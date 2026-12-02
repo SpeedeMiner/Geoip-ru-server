@@ -34,5 +34,5 @@ PINNED V38 RESOLVER SOURCE	geoip_RU_v38_pinned_antifilter-ipresolve.lst	https://
 PINNED V38 SUBNET SOURCE	geoip_RU_v38_pinned_antifilter-subnet.lst	https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-subnet.lst	2554552742bc0da516a321db66b36fa6cece28c4b3c64b66ff6d12320b33bdb6	1109	downloaded
 ANTIFILTER SUBNET LIST	antifilter-subnet.lst	https://antifilter.download/list/subnet.lst	9e8267298be21d6c85011fe3ec4e62f687214e76912b59fb16ca660c19d1d25e	1079	downloaded
 ANTIFILTER IPSUM IPV4 /24 SUMMARY	antifilter-ipsum.lst	https://antifilter.download/list/ipsum.lst	e0e9b301d95fa8d5097665075d7cea4c6eaa1e7d75e887f1e93d7279f067c754	192873	downloaded
-ANTIFILTER COMMUNITY CANDIDATES	antifilter-community.lst	https://community.antifilter.download/list/community.lst	b828eb4c5e8e4d3704c75d460d33560031648fe14a6ed0947f24bb55732b059d	14976	downloaded
+ANTIFILTER COMMUNITY CANDIDATES	antifilter-community.lst	https://community.antifilter.download/list/community.lst	d2699d2eae03851e76479e0e98fbe4ead9937b7d8bd63a5634e321806d942bbe	14990	downloaded
 RE-FILTER CANDIDATES	refilter-ipsum.lst	https://raw.githubusercontent.com/1andrevich/Re-filter-lists/refs/heads/main/ipsum.lst	5812c97fd18e82e9df9ed259f3204d02542ede8d7db3467895f665451f550eab	471886	downloaded

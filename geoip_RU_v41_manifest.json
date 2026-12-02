@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-02T08:42:44.178156+00:00",
+  "generated_at": "2026-12-02T10:45:03.065756+00:00",
   "base_v37_sha256": "17a976a08324c0e4a1191248a448d1e98a9006473086af3ccfbd3045c4946ffd",
   "output_sha256": "2002a2c92d12d52f44e200912db83263cc851622aca56e6b8be77d8c8c282907",
   "output_bytes": 518669,
@@ -37,7 +37,7 @@
       "license": "MIT"
     }
   },
-  "input_provenance_sha256": "6e2bb48581d92fbde8dd0851111962c64532777ef6cda7e2a2514d07f1ddf701",
+  "input_provenance_sha256": "fd2ebd3a89570ad98eb8f77c1e6855dc91fb365a45e4572dee6e3fd1c0fb92ca",
   "telegram_official": {
     "cidrs": 14,
     "input_sha256": "3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651"
