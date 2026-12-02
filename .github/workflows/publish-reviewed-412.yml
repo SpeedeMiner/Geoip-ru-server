@@ -1,0 +1,310 @@
+name: Publish reviewed candidate from run 412
+on:
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/publish-reviewed-412.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: geoip-direct-ru-by-kz-v41-refs/heads/main
+  cancel-in-progress: false
+  queue: max
+
+env:
+  HYDRA_INPUT: hydra-geoip.dat
+  GRIMBIRD_INPUT: grimbird-geoip.dat
+  DIGNE_INPUT: digne-geoip.dat
+  DAVOYAN_INPUT: davoyan-geoip.dat
+  KIRILL_INPUT: kirill-geoip.dat
+  GOLUKON_INPUT: golukon-geoip.dat
+  V2FLY_INPUT: v2fly-geoip.dat
+  V2FLY_SHA_INPUT: v2fly-geoip.dat.sha256sum
+  LOYALSOLDIER_RU_INPUT: loyalsoldier-ru.dat
+  LOYALSOLDIER_BY_INPUT: loyalsoldier-by.dat
+  LOYALSOLDIER_PRIVATE_INPUT: loyalsoldier-private.dat
+  HXEHEX_INPUT: hxehex-cidrwhitelist.txt
+  W1ZARDZ_INPUT: w1zardz-ru-ipv4.txt
+  KY_STANDARD_V4_INPUT: kyoresuas-ru-standard-ipv4.txt
+  KY_STANDARD_V6_INPUT: kyoresuas-ru-standard-ipv6.txt
+  KY_SERVICES_INPUT: kyoresuas-services.json
+  HXEHEX_IP_INPUT: hxehex-ipwhitelist.txt
+  ESCAPINGWORM_OPERATOR_INPUT: escapingworm-operator-cidr.txt
+  RU_ASN_REGISTRY: geoip_RU_registered_asns.txt
+  BY_KZ_ASN_REGISTRY: geoip_BY_KZ_registered_asns.txt
+  COMPANY_ASN_REGISTRY: geoip_RU_company_asns.txt
+  COMPANY_ASN_POLICY: geoip_RU_company_asn_policy.tsv
+  AFRINIC_STATS: delegated-afrinic-latest
+  APNIC_STATS: delegated-apnic-latest
+  ARIN_STATS: delegated-arin-extended-latest
+  LACNIC_STATS: delegated-lacnic-latest
+  RIPENCC_STATS: delegated-ripencc-latest
+  IPVERSE_BGP_ARCHIVE: as-ip-blocks.tar.gz
+  REGISTRY_INPUTS_ARCHIVE: v41-registry-inputs.tar.gz
+  REGISTRY_INPUTS_SHA: geoip_RU_v41_registry_inputs.sha256sum
+  RU_PREFIX_INPUT: geoip_RU_BY_KZ_asn_bgp_prefixes.txt
+  RIR_PREFIX_INPUT: geoip_RU_rir_registered_prefixes.txt
+  RIR_STATS: geoip_RU_rir_stats.txt
+  RIR_RUKZBY_PREFIX_INPUT: geoip_RU_BY_KZ_rir_registered_prefixes.tsv
+  RIR_RUKZBY_STATS: geoip_RU_BY_KZ_rir_stats.txt
+  GLOBAL_BGP_PREFIX_INPUT: geoip_RU_global_bgp_prefixes.txt
+  IANA_V4_CSV: iana-ipv4-special-registry.csv
+  IANA_V6_CSV: iana-ipv6-special-registry.csv
+  IANA_PRIVATE_PREFIX_INPUT: geoip_RU_iana_non_global_prefixes.txt
+  IANA_REACHABLE_PREFIX_INPUT: geoip_RU_iana_global_exceptions.txt
+  QUALITY_REPORT: geoip_RU_v37_base_quality_report.txt
+  V41_QUALITY_REPORT: geoip_RU_quality_report.txt
+  V41_METRICS: geoip_RU_v41_source_metrics.tsv
+  V41_PREFIX_PROVENANCE: geoip_RU_v41_prefix_provenance.tsv
+  V41_BLOCKED_PROVENANCE: geoip_RU_v41_blocked_provenance.tsv
+  V41_BLOCKED_FILE: geoip_RU_v41_blocked_ip_exclusions.txt
+  V41_BLOCKED_SHA: geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum
+  V41_MANIFEST: geoip_RU_v41_manifest.json
+  PROVENANCE_FILE: geoip_RU_v37_additional_provenance.tsv
+  ASN_MANIFEST: geoip_RU_BY_KZ_asn_manifest.txt
+  COMPANY_ASN_MANIFEST: geoip_RU_company_asn_manifest.tsv
+  COMPANY_ASN_PREFIXES: geoip_RU_company_asn_bgp_prefixes.txt
+  REGIONAL_ORIGIN_PREFIXES: geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt
+  CORE_COMPANY_PREFIXES: geoip_RU_company_asn_core_bgp_prefixes.txt
+  SHARED_INFRASTRUCTURE_PREFIXES: geoip_RU_shared_infrastructure_bgp_prefixes.txt
+  ASN_STATS: geoip_RU_BY_KZ_asn_stats.txt
+  SOURCE_COUNTS: geoip_RU_source_counts.txt
+  CATEGORY_AUDIT: geoip_RU_category_audit.tsv
+  OUTPUT_FILE: geoip_RU_v37_base.dat
+  V41_OUTPUT_FILE: geoip_RU.dat
+  CATEGORY_FILE: geoip_RU_categories.txt
+  SOURCE_FILE: geoip_RU_sources.txt
+  OUTPUT_SHA_FILE: geoip_RU.dat.sha256sum
+  BLOCKED_IP_INPUT: geoip_RU_blocked_ip_exclusions.txt
+  BLOCKED_IP_EXACT_INPUT: geoip_RU_blocked_ip_exact_and_legacy_hard.txt
+  BLOCKED_IPRESOLVE_ONLY_INPUT: geoip_RU_blocked_ipresolve_resolver_only.txt
+  BLOCKED_IP_SHA_FILE: geoip_RU_blocked_ip_exclusions.txt.sha256sum
+  BLOCKED_IP_RAW_INPUT: antifilter-ip.lst
+  BLOCKED_IPRESOLVE_INPUT: antifilter-ipresolve.lst
+  BLOCKED_SUBNET_INPUT: antifilter-subnet.lst
+  BLOCKED_COMMUNITY_INPUT: antifilter-community.lst
+  BLOCKED_REFILTER_INPUT: refilter-ipsum.lst
+  BLOCKED_IPSUM_INPUT: antifilter-ipsum.lst
+  BLOCKED_BASELINE_INPUT: geoip_RU_v38_approved_blocked_baseline.txt
+  V38_PINNED_IP_INPUT: geoip_RU_v38_pinned_antifilter-ip.lst
+  V38_PINNED_IPRESOLVE_INPUT: geoip_RU_v38_pinned_antifilter-ipresolve.lst
+  V38_PINNED_SUBNET_INPUT: geoip_RU_v38_pinned_antifilter-subnet.lst
+  BLOCKED_REVIEW_INPUT: geoip_RU_blocked_review_candidates.tsv
+  BLOCKED_STATS_INPUT: geoip_RU_blocked_source_stats.txt
+  BLOCKED_CHECKSUMS_INPUT: geoip_RU_blocked_sources.sha256
+  INPUT_PROVENANCE: geoip_RU_input_provenance.tsv
+  TELEGRAM_OFFICIAL_INPUT: telegram-official-cidrs.txt
+  UPSTREAM_INPUTS_ARCHIVE: v41-upstream-inputs.tar.gz
+  UPSTREAM_INPUTS_SHA: geoip_RU_v41_upstream_inputs.sha256sum
+  INPUT_PROVENANCE_SHA: geoip_RU_input_provenance.tsv.sha256sum
+  BLOCK_INPUTS_ARCHIVE: v41-block-inputs.tar.gz
+  BLOCK_INPUTS_SHA: geoip_RU_v41_block_inputs.sha256sum
+  RELEASE_MANIFEST: geoip_RU_v41_release_manifest.json
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    defaults:
+      run:
+        working-directory: candidate
+    steps:
+      - name: Checkout publication checks
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 8d3277befb5ef7abd26fac7f8bb75186c2175428
+
+      - name: Download validated build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: geoip-direct-rukzby-v41-candidate
+          path: candidate
+          run-id: 46843060961
+          github-token: ${{ github.token }}
+
+      - name: Pin reviewed candidate and release baseline
+        run: |
+          test "$(sha256sum geoip_RU.dat | cut -d' ' -f1)" = 2002a2c92d12d52f44e200912db83263cc851622aca56e6b8be77d8c8c282907
+          test "$(git ls-remote origin refs/heads/release | cut -f1)" = aadb31e20c76a632240d0e46f1b1cd46fabab3e5
+
+      - name: Verify independent publication bounds against prior release
+        shell: bash
+        env:
+          REVIEWED_SHA: 2002a2c92d12d52f44e200912db83263cc851622aca56e6b8be77d8c8c282907
+          REVIEWED_BLOCK_FEEDS_SHA: ''
+        run: bash ../.github/scripts/verify_v41_publication_candidate.sh
+
+      - name: Verify reviewed IPv6 admission in the downloaded candidate
+        run: |
+          python3 ../.github/scripts/v41_reviewed_ipv6_admission.py \
+            --table ../.github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
+            --regional-table ../.github/data/v41-regional-admission-exclusions.tsv \
+            --hydra "$HYDRA_INPUT" \
+            --manifest "$V41_MANIFEST" --geoip "$V41_OUTPUT_FILE"
+
+      - name: Stage the versioned snapshot tag
+        id: snapshot_ref
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNAPSHOT_VERSION: ''
+        run: bash ../.github/scripts/publish_v41_git_refs.sh
+
+      - name: Publish versioned GeoIP snapshot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNAPSHOT_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
+        run: bash ../.github/scripts/publish_v41_snapshot_release.sh
+
+      - name: Verify public snapshot files and promote the release branch
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNAPSHOT_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
+          SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
+        run: bash ../.github/scripts/promote_v41_release.sh
+
+      - name: Publish GitHub Release
+        # v3.0.3; pin the action implementation to an immutable commit.
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64
+        with:
+          tag_name: latest-geoip-client-v41
+          name: "GeoIP DIRECT RU+BY+KZ CLIENT v41"
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            candidate/geoip_RU.dat
+            candidate/geoip_RU.dat.sha256sum
+            candidate/geoip_RU.srs
+            candidate/geoip_RU.srs.sha256sum
+            candidate/geoip_PRIVATE.srs
+            candidate/geoip_PRIVATE.srs.sha256sum
+            candidate/geoip_RU.mrs
+            candidate/geoip_RU.mrs.sha256sum
+            candidate/geoip_RU_categories.txt
+            candidate/geoip_RU_sources.txt
+            candidate/geoip_RU_source_counts.txt
+            candidate/geoip_RU_category_audit.tsv
+            candidate/geoip_RU_quality_report.txt
+            candidate/geoip_RU_v41_manifest.json
+            candidate/geoip_RU_v41_release_manifest.json
+            candidate/geoip_RU_v41_block_inputs.sha256sum
+            candidate/hydra-geoip.dat
+            candidate/geoip_RU_v41_source_metrics.tsv
+            candidate/geoip_RU_v41_prefix_provenance.tsv
+            candidate/geoip_RU_v41_blocked_provenance.tsv
+            candidate/geoip_RU_v41_blocked_ip_exclusions.txt
+            candidate/geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum
+            candidate/geoip_RU_company_asn_bgp_prefixes.txt
+            candidate/geoip_RU_company_asn_core_bgp_prefixes.txt
+            candidate/geoip_RU_shared_infrastructure_bgp_prefixes.txt
+            candidate/geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt
+            candidate/geoip_RU_company_asn_policy.tsv
+            candidate/geoip_RU_company_asn_registry.sha256sum
+            candidate/geoip_RU_blocked_ip_exact_and_legacy_hard.txt
+            candidate/geoip_RU_blocked_ipresolve_resolver_only.txt
+            candidate/geoip_RU_v38_pinned_antifilter-ip.lst
+            candidate/geoip_RU_v38_pinned_antifilter-ipresolve.lst
+            candidate/geoip_RU_v38_pinned_antifilter-subnet.lst
+            candidate/geoip_RU_v37_base_quality_report.txt
+            candidate/geoip_RU_v37_additional_provenance.tsv
+            candidate/geoip_RU_BY_KZ_rir_registered_prefixes.tsv
+            candidate/geoip_RU_BY_KZ_rir_stats.txt
+            candidate/geoip_RU_BY_KZ_asn_manifest.txt
+            candidate/geoip_RU_company_asn_manifest.tsv
+            candidate/geoip_RU_company_asns.txt
+            candidate/geoip_RU_BY_KZ_asn_stats.txt
+            candidate/geoip_RU_BY_KZ_asn_bgp_prefixes.txt
+            candidate/geoip_RU_registered_asns.txt
+            candidate/geoip_BY_KZ_registered_asns.txt
+            candidate/geoip_RU_blocked_ip_exclusions.txt
+            candidate/geoip_RU_blocked_ip_exclusions.txt.sha256sum
+            candidate/geoip_RU_blocked_review_candidates.tsv
+            candidate/geoip_RU_blocked_source_stats.txt
+            candidate/geoip_RU_blocked_sources.sha256
+            candidate/geoip_RU_input_provenance.tsv
+            candidate/geoip_RU_input_provenance.tsv.sha256sum
+            candidate/geoip_RU_v41_upstream_inputs.sha256sum
+            candidate/antifilter-ip.lst
+            candidate/antifilter-ipresolve.lst
+            candidate/geoip_RU_v38_approved_blocked_baseline.txt
+            candidate/antifilter-subnet.lst
+            candidate/antifilter-ipsum.lst
+            candidate/antifilter-community.lst
+            candidate/refilter-ipsum.lst
+            candidate/kyoresuas-ru-standard-ipv4.txt
+            candidate/kyoresuas-ru-standard-ipv6.txt
+            candidate/kyoresuas-services.json
+            candidate/w1zardz-ru-ipv4.txt
+            candidate/hxehex-ipwhitelist.txt
+            candidate/escapingworm-operator-cidr.txt
+            candidate/geoip_RU_rir_registered_prefixes.txt
+            candidate/geoip_RU_rir_stats.txt
+            candidate/geoip_RU_global_bgp_prefixes.txt
+          body_path: docs/V41_ROLLING_RELEASE_NOTES.md
+
+      - name: Verify public rolling files against the release commit
+        shell: bash
+        env:
+          SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
+        run: bash ../.github/scripts/verify_v41_rolling_release.sh
+
+      - name: Report an incomplete rolling update
+        if: failure() && steps.snapshot_ref.outcome == 'success'
+        shell: bash
+        run: |
+          echo "::warning::Check the versioned snapshot, release ref, and rolling assets separately before retrying publication."
+
+      - name: Purge jsDelivr compatibility URLs
+        shell: bash
+        id: cdn_ref
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
+          V41_CDN_FALLBACK_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
+        run: bash ../.github/scripts/deliver_v41_cdn.sh
+
+      - name: Print download and audit URLs
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          echo "GitHub Release: ${{ github.server_url }}/${{ github.repository }}/releases/download/latest-geoip-client-v41/geoip_RU.dat"
+          echo "Versioned GitHub snapshot: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ steps.snapshot_ref.outputs.snapshot }}"
+          echo "Release commit: ${{ steps.snapshot_ref.outputs.snapshot_sha }}"
+          echo "Raw release branch: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU.dat"
+          echo "CDN commit: ${{ steps.cdn_ref.outputs.cdn_sha }}"
+          echo "CDN status: ${{ steps.cdn_ref.outputs.cdn_status }}"
+          if [[ "${{ steps.cdn_ref.outputs.cdn_status }}" == verified ]]; then
+            echo "jsDelivr DAT: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.dat"
+            echo "jsDelivr RU SRS: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.srs"
+            echo "jsDelivr PRIVATE SRS: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_PRIVATE.srs"
+            echo "jsDelivr RU MRS: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.mrs"
+            echo "jsDelivr RU MRS SHA-256: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.mrs.sha256sum"
+          else
+            echo "Use the versioned GitHub snapshot above until jsDelivr delivery is verified."
+          fi
+          echo "Quality report: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_quality_report.txt"
+          echo "v37 baseline prefix provenance: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v37_additional_provenance.tsv"
+          echo "v41 service/resource prefix provenance: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_prefix_provenance.tsv"
+          echo "v41 blocked-prefix provenance: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_blocked_provenance.tsv"
+          echo "v41 source manifest: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_manifest.json"
+          echo "Input source hashes: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_input_provenance.tsv"
+          echo "Source contribution report: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_source_counts.txt"
+          echo "Company ASN manifest: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_company_asn_manifest.tsv"
+          echo "Company ASN exact origin prefixes: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_company_asn_bgp_prefixes.txt"
+          echo "CORE_CORPORATE origins: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_company_asn_core_bgp_prefixes.txt"
+          echo "SHARED_INFRA origins: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_shared_infrastructure_bgp_prefixes.txt"
+          echo "ASN exception policy: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_company_asn_policy.tsv"
+          echo "Exact/legacy hard blocks: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
+          echo "Resolver-only block candidates: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_ipresolve_resolver_only.txt"
+          echo "RIR RU+BY+KZ resource inventory: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_BY_KZ_rir_registered_prefixes.tsv"
+          echo "RIR RU-only legacy corroboration list: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_rir_registered_prefixes.txt"
+          echo "Global BGP observation set: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_global_bgp_prefixes.txt"
+          echo "BY/KZ RIR ASN inventory: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_BY_KZ_registered_asns.txt"
+          echo "v37 approved blocked prefixes: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_ip_exclusions.txt"
+          echo "v41 expanded RKN exclusions: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_blocked_ip_exclusions.txt"
+          echo "Blocked feed stats: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_source_stats.txt"
+          echo "Blocked source review candidates: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_review_candidates.tsv"
