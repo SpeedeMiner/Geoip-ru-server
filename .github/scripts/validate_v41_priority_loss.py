@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 
 from build_v41_overlay import intervals, subtract, interval_size
+from validate_v41_publication_bounds import read as read_validated_dat
 
 ASN_RE = re.compile(r"\bAS([0-9]+)\b")
 COUNTRIES = ("RU", "BY", "KZ")
@@ -79,6 +80,27 @@ def compare(previous, candidate):
     return rows
 
 
+def reconcile_covered_asn_loss(rows, previous, candidate, candidate_ru):
+    """Automatically accept only ASN input losses fully retained in final RU.
+
+    The DAT reader validates the complete candidate independently. Country inventory
+    losses and absent baselines still require review.
+    """
+    for row in rows:
+        group, family = row["group"], row["family"]
+        if not row["needs_review"] or not group.startswith("AS") or family not in (4, 6):
+            continue
+        lost = subtract(intervals(previous[group], family), intervals(candidate[group], family))
+        if not lost:
+            continue
+        missing = interval_size(subtract(lost, candidate_ru[family]))
+        row["candidate_ru_uncovered"] = str(missing)
+        if missing == 0:
+            row["status"] = "auto-covered-in-ru"
+            row["needs_review"] = False
+    return rows
+
+
 def verify_binding(manifest_path, dat, origins, rir, company):
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     def sha(path):
@@ -104,6 +126,8 @@ def main():
     for flag in ("candidate-dat", "previous-origins", "candidate-origins", "previous-rir", "candidate-rir", "priority-asns", "manifest", "company-prefixes"):
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--reviewed-sha256", default="")
+    parser.add_argument("--auto-covered-asn-loss", action="store_true",
+                        help="Accept ASN source losses only if all lost addresses remain in validated RU.")
     parser.add_argument("--report-only", action="store_true", help="Report without applying the publication gate.")
     args = parser.parse_args()
     verify_binding(args.manifest, args.candidate_dat, args.candidate_origins, args.candidate_rir, args.company_prefixes)
@@ -111,6 +135,9 @@ def main():
     old = {**read_origins(args.previous_origins, asns), **read_regions(args.previous_rir)}
     new = {**read_origins(args.candidate_origins, asns), **read_regions(args.candidate_rir)}
     rows = compare(old, new)
+    if args.auto_covered_asn_loss:
+        validated, _ = read_validated_dat(args.candidate_dat)
+        reconcile_covered_asn_loss(rows, old, new, validated["RU"])
     digest = hashlib.sha256(args.candidate_dat.read_bytes()).hexdigest()
     report = {"candidate_sha256": digest, "threshold": "removed > 10% of prior address space per family",
               "scope": "input inventories before DIRECT policy; groups may overlap", "rows": rows}
