@@ -5,7 +5,7 @@ on:
     paths: [".github/workflows/audit-as49505-411.yml"]
 permissions:
   contents: read
-  actions: read
+  actions: write
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -48,3 +48,10 @@ jobs:
           for url in "https://stat.ripe.net/data/prefix-overview/data.json?resource=2a12:a507::/32" "https://stat.ripe.net/data/routing-history/data.json?resource=2a12:a507::/32"; do
             curl -fsSL --retry 2 "$url" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(json.dumps(d.get("data",{}),sort_keys=True))'
           done
+      - name: Request official CDN repair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/release | cut -f1)" = dfb7634b668b33c6c758b08420efe9cc5fde8f0e
+          gh workflow run geoip-v41-cdn-repair.yml --ref main
