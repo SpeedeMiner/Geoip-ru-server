@@ -54,6 +54,34 @@ class PriorityLossTests(unittest.TestCase):
         self.assertEqual(rows[1]["status"], "no-baseline")
         self.assertFalse(rows[1]["needs_review"])
 
+
+    def test_covered_asn_loss_is_accepted_only_if_every_address_remains(self):
+        old = {"AS49505": nets("2001:db8::/32", "2001:db9::/32")}
+        new = {"AS49505": nets("2001:db8::/32")}
+        rows = gate.compare(old, new)
+        ru = {4: [], 6: gate.intervals(nets("2001:db9::/32"), 6)}
+        gate.reconcile_covered_asn_loss(rows, old, new, ru)
+        self.assertEqual(rows[1]["status"], "auto-covered-in-ru")
+        self.assertEqual(rows[1]["candidate_ru_uncovered"], "0")
+        self.assertFalse(rows[1]["needs_review"])
+        gate.enforce(rows, "a" * 64, "")
+
+        rows = gate.compare(old, new)
+        ru[6] = gate.intervals(nets("2001:db9::/33"), 6)
+        gate.reconcile_covered_asn_loss(rows, old, new, ru)
+        self.assertTrue(rows[1]["needs_review"])
+        self.assertNotEqual(rows[1]["candidate_ru_uncovered"], "0")
+        with self.assertRaises(ValueError):
+            gate.enforce(rows, "a" * 64, "")
+
+    def test_country_loss_and_missing_baseline_remain_blocked(self):
+        old = {"RU": nets("192.0.2.0/24"), "AS123": set()}
+        new = {"RU": set(), "AS123": nets("192.0.2.0/24")}
+        rows = gate.compare(old, new)
+        gate.reconcile_covered_asn_loss(rows, old, new, {4: gate.intervals(nets("192.0.2.0/24"), 4), 6: []})
+        self.assertTrue(next(row for row in rows if row["group"] == "RU" and row["family"] == 4)["needs_review"])
+        self.assertTrue(next(row for row in rows if row["group"] == "AS123" and row["family"] == 0)["needs_review"])
+
     def test_parses_priority_origins_and_rir(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
