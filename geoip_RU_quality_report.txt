@@ -1,7 +1,7 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-11-30T14:33:04.193420+00:00
-Base v37 GeoIP SHA-256: 19e77790ccd454a731589f4908199f47a552c1dba9c9cdb1f1432d18a439f0c2
-v41 GeoIP SHA-256: 5de740a000f677d45b619dcc2f4290c920203f6fc6d7b34d1263805353dac834
+Generated UTC: 2026-12-02T08:42:44.108653+00:00
+Base v37 GeoIP SHA-256: 17a976a08324c0e4a1191248a448d1e98a9006473086af3ccfbd3045c4946ffd
+v41 GeoIP SHA-256: 2002a2c92d12d52f44e200912db83263cc851622aca56e6b8be77d8c8c282907
 
 POLICY
 - Only reviewed exact foreign conflicts constrain geographic admission; explicit Hydra DIRECT/WHITELIST or a measured CDN IP can survive.
@@ -21,30 +21,30 @@ POLICY
 - IP GeoIP cannot distinguish unrelated tenants on shared IPs; broad RKN summaries can overblock co-resident services.
 
 BASELINE V37
-RU CIDRs: 78665
-RU IPv4 addresses: 52726107
-RU IPv6 addresses: 1193561052169521771547508472807425
+RU CIDRs: 78862
+RU IPv4 addresses: 52727112
+RU IPv6 addresses: 1193482137118794787398871177756673
 
 V41 FINAL
-RU CIDRs: 33257
-RU IPv4 addresses: 53502616
-RU IPv6 addresses: 1207233178621692466871627914674176
-New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 776509
-New IPv6 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 13672131287873973782636140691455
+RU CIDRs: 33409
+RU IPv4 addresses: 53519099
+RU IPv6 addresses: 1207788087662153777809109796519936
+New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 791987
+New IPv6 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 14305955379062268868755317587967
 PRIVATE IPv4 addresses: 592708862
 PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
 
 RIR RESOURCE INVENTORY
-RU resource CIDRs: 13695
-BY resource CIDRs: 142
+RU resource CIDRs: 13698
+BY resource CIDRs: 143
 KZ resource CIDRs: 796
-RIR rows with registry/status provenance: 14633
+RIR rows with registry/status provenance: 14637
 RIR registration is resource-holder evidence, not physical geolocation or proof of current BGP reachability.
 
 HYDRA ROUTING-INTENT COVERAGE
-Hydra DIRECT CIDRs: 36569
+Hydra DIRECT CIDRs: 36529
 Hydra WHITELIST CIDRs: 6710
-Hydra DIRECT/WHITELIST eligible after PRIVATE and v41 blocks: {'ipv4': 49195917, 'ipv6': 2847605430048405157970666586112}
+Hydra DIRECT/WHITELIST eligible after PRIVATE and v41 blocks: {'ipv4': 49219086, 'ipv6': 2847604221122585543341491879936}
 Hydra is routing-intent, not a geolocation or corporate attribution; it does not override blocked/PRIVATE.
 
 SERVICE DIRECT INPUTS
@@ -62,22 +62,22 @@ HXEHEX host diagnostic input status: AVAILABLE
 HXEHEX is retained for comparison only. It contributes no DIRECT routes or resolver exemptions.
 
 RKN BLOCKS AND CORPORATE COMPANY-ASN EXCEPTION
-Original v37 approved blocked CIDRs: 198994
-Effective v41 blocked CIDRs after class-aware exceptions: 118027
-Total block addresses exempted: IPv4=10946 IPv6=0
-Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=10946 IPv6=0
-CORE_CORPORATE exempted DIRECT addresses after PRIVATE: IPv4=34 IPv6=0
-SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=3351 IPv6=0
-All company origin prefixes: 4023; IPv4 addresses=21736704; IPv6 addresses=24956406964478534324363257184256
-CORE_CORPORATE origin prefixes: 331; SHARED_INFRA origin prefixes: 3692
-Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 13567
-Antifilter ipsum raw/valid/invalid rows: 13567/13567/0
+Original v37 approved blocked CIDRs: 198402
+Effective v41 blocked CIDRs after class-aware exceptions: 117569
+Total block addresses exempted: IPv4=10960 IPv6=0
+Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=10960 IPv6=0
+CORE_CORPORATE exempted DIRECT addresses after PRIVATE: IPv4=35 IPv6=0
+SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=3352 IPv6=0
+All company origin prefixes: 4028; IPv4 addresses=21736960; IPv6 addresses=24877178801964269986769713233920
+CORE_CORPORATE origin prefixes: 331; SHARED_INFRA origin prefixes: 3697
+Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 12340
+Antifilter ipsum raw/valid/invalid rows: 12340/12340/0
 Antifilter ipsum diagnostic input status: AVAILABLE
-Potential additional IPv4 DIRECT address space affected by /24 review candidates: 17225
+Potential additional IPv4 DIRECT address space affected by /24 review candidates: 17221
 Potential additional IPv6 DIRECT address space affected by /24 review candidates: 0
 ipsum /24 candidates remain review-only. DNS-derived and unverified historical evidence cannot carve selected origin or RIR-resource coverage. Explicit IP/subnet evidence and Telegram take precedence.
 The /24 impact estimate excludes the exact corporate company-ASN prefix space exempted by the v41 policy.
-Combined v41 effective blocked IPv4 address space: 575282
+Combined v41 effective blocked IPv4 address space: 575189
 Combined v41 effective blocked IPv6 address space: 79232998217542796110242775040
 ipsum is a third-party RKN-derived /24 summary, not a direct official RKN API.
 Every /24 carve affects the whole 256-address block; on shared hosting/CDNs it may send unrelated co-resident destinations through VPN.
@@ -90,7 +90,7 @@ FILES
 - geoip_RU_v41_blocked_ip_exclusions.txt: effective non-corporate blocked set applied to v41.
 - geoip_RU_company_asn_bgp_prefixes.txt: exact prefixes originated by the curated corporate company-ASN allowlist.
 
-SHA-256 output: 5de740a000f677d45b619dcc2f4290c920203f6fc6d7b34d1263805353dac834
+SHA-256 output: 2002a2c92d12d52f44e200912db83263cc851622aca56e6b8be77d8c8c282907
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS
