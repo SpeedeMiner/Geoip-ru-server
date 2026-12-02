@@ -68,7 +68,7 @@ python3 ../.github/scripts/validate_v41_priority_loss.py \
   --manifest "$V41_MANIFEST" --company-prefixes "$COMPANY_ASN_PREFIXES" \
   --previous-origins "$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" --candidate-origins "$RU_PREFIX_INPUT" \
   --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
-  --reviewed-sha256 "$REVIEWED_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+  --reviewed-sha256 "$REVIEWED_SHA" --auto-covered-asn-loss | tee -a "$GITHUB_STEP_SUMMARY"
 python3 ../.github/scripts/validate_v41_source_health.py \
   --previous "$previous_provenance" --candidate "$INPUT_PROVENANCE" --manifest "$V41_MANIFEST" \
   --dat "$V41_OUTPUT_FILE" | tee -a "$GITHUB_STEP_SUMMARY"
