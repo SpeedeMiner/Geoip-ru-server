@@ -16,7 +16,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run download 46754709995 -n geoip-direct-rukzby-v41-candidate -D candidate
+          gh run download 46843060961 -n geoip-direct-rukzby-v41-candidate -D candidate
           ref="$(git ls-remote origin refs/heads/release | cut -f1)"
           echo "Prior release commit: $ref"
           for file in geoip_RU.dat geoip_RU.dat.sha256sum geoip_RU_BY_KZ_asn_bgp_prefixes.txt; do
