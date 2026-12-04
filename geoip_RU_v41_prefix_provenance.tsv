@@ -2,6 +2,7 @@ source_id	category	service	tier	asn_list	domains	prefix
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	62.76.205.3/32
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	62.76.205.110/32
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	62.76.205.134/32
+kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	78.159.249.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	80.66.92.0/22
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	81.161.99.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	84.252.144.0/22
@@ -10,15 +11,16 @@ kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,601
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	84.252.152.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	91.203.225.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	91.217.194.0/24
+kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	91.231.236.0/24
+kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	91.238.111.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	95.181.177.60/32
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	95.181.181.235/32
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.71.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.81.0/24
-kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.89.0/24
-kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.110.0/24
+kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.84.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.121.0/24
-kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.122.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	178.248.236.0/24
+kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	185.31.113.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	185.65.148.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	185.157.96.0/22
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	185.163.159.86/32
@@ -42,11 +44,11 @@ kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	91.199.205.0/24
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	91.218.132.0/22
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	91.231.235.0/24
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	132.243.177.0/24
-kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	151.236.83.0/24
-kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	151.236.110.0/24
+kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	151.236.117.0/24
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	158.160.22.26/32
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	178.130.128.0/23
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	178.248.232.0/24
+kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	185.31.114.0/24
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	193.17.93.93/32
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	193.17.93.194/32
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	194.8.224.0/23
@@ -140,7 +142,6 @@ kyoresuas-standard	banks	Другие банки	lite		41	195.242.83.13/32
 kyoresuas-standard	banks	Другие банки	lite		41	195.242.83.14/32
 kyoresuas-standard	banks	Другие банки	lite		41	217.16.29.236/32
 kyoresuas-standard	classifieds	Авито	standard	201012	29	95.181.182.185/32
-kyoresuas-standard	classifieds	Авито	standard	201012	29	151.236.71.0/24
 kyoresuas-standard	classifieds	Авито	standard	201012	29	176.109.112.0/23
 kyoresuas-standard	classifieds	Авито	standard	201012	29	176.114.120.0/21
 kyoresuas-standard	classifieds	Авито	standard	201012	29	185.89.12.0/24
@@ -151,7 +152,9 @@ kyoresuas-standard	classifieds	Циан	standard		29	185.129.100.112/32
 kyoresuas-standard	classifieds	Циан	standard		29	188.72.103.103/32
 kyoresuas-standard	classifieds	hh.ru	standard	47724	14	94.124.200.0/22
 kyoresuas-standard	classifieds	hh.ru	standard	47724	14	94.124.206.0/23
+kyoresuas-standard	delivery	Самокат	standard		15	37.220.161.0/24
 kyoresuas-standard	delivery	Самокат	standard		15	46.235.185.0/24
+kyoresuas-standard	delivery	Самокат	standard		15	78.41.110.0/24
 kyoresuas-standard	delivery	Самокат	standard		15	91.206.127.0/24
 kyoresuas-standard	delivery	Самокат	standard		15	91.221.165.0/24
 kyoresuas-standard	delivery	Самокат	standard		15	92.53.68.16/32
@@ -183,9 +186,9 @@ kyoresuas-standard	delivery	СДЭК	standard		7	155.212.234.0/24
 kyoresuas-standard	delivery	Додо Пицца	standard		4	91.221.164.0/24
 kyoresuas-standard	delivery	Додо Пицца	standard		4	109.238.88.0/24
 kyoresuas-standard	delivery	Додо Пицца	standard		4	109.238.90.0/24
-kyoresuas-standard	delivery	Бургер Кинг	standard		5	45.145.188.166/32
 kyoresuas-standard	delivery	Бургер Кинг	standard		5	77.105.184.159/32
 kyoresuas-standard	delivery	Бургер Кинг	standard		5	91.221.164.0/24
+kyoresuas-standard	delivery	Бургер Кинг	standard		5	176.119.1.96/32
 kyoresuas-standard	delivery	Бургер Кинг	standard		5	193.19.100.31/32
 kyoresuas-standard	delivery	Бургер Кинг	standard		5	194.190.0.0/24
 kyoresuas-standard	delivery	Вкусно — и точка	standard		3	185.65.148.0/23
@@ -201,7 +204,7 @@ kyoresuas-standard	education	Skillfactory	standard		3	178.248.236.0/24
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	37.220.161.0/24
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	46.235.184.0/23
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	46.235.188.0/23
-kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	78.41.110.0/23
+kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	78.41.111.0/24
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	93.93.91.0/24
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	109.207.0.0/20
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	193.162.30.0/24
@@ -236,7 +239,7 @@ kyoresuas-standard	government	Федеральные ведомства	lite	829
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	46.61.214.90/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	46.61.237.34/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	46.235.186.0/24
-kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	46.235.188.0/23
+kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	46.235.188.0/24
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	78.41.111.0/24
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	82.202.190.114/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	85.142.19.102/32
@@ -267,6 +270,7 @@ kyoresuas-standard	government	Федеральные ведомства	lite	829
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.209.66.0/23
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.209.81.0/24
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.209.86.0/23
+kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.209.199.0/24
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	212.164.140.44/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	212.164.140.54/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	212.192.156.40/32
@@ -320,26 +324,26 @@ kyoresuas-standard	maps	2ГИС	standard	197482	96	46.243.227.60/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	77.223.109.226/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	77.223.109.228/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	77.223.109.230/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	85.193.65.152/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	87.249.44.53/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	89.109.251.24/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	79.111.119.96/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	87.103.245.205/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	89.109.251.19/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	90.188.6.85/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	91.206.16.3/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	91.221.198.0/23
 kyoresuas-standard	maps	2ГИС	standard	197482	96	91.236.48.0/22
-kyoresuas-standard	maps	2ГИС	standard	197482	96	93.191.12.44/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	92.241.18.100/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	92.255.126.17/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	95.129.232.210/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	95.129.236.72/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	95.156.79.220/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	128.0.27.167/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	176.57.65.88/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	176.57.65.177/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	178.176.128.128/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	185.211.244.47/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	195.90.182.235/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	195.122.253.38/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	185.104.248.112/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	212.20.1.22/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	212.20.1.178/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	212.20.1.254/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	217.69.139.133/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	217.170.87.229/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	2a03:d000:2c02::128/128
 kyoresuas-standard	marketplaces	Ozon	standard	44386,207986	69	31.130.142.0/23
 kyoresuas-standard	marketplaces	Ozon	standard	44386,207986	69	46.226.122.0/24
@@ -377,12 +381,10 @@ kyoresuas-standard	marketplaces	Мегамаркет	standard		5	185.31.113.0/24
 kyoresuas-standard	marketplaces	AliExpress Россия	standard		5	188.72.103.102/32
 kyoresuas-standard	marketplaces	Юла	standard		5	185.180.201.252/32
 kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	87.251.92.0/23
-kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	91.240.169.0/24
-kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.65.0/24
-kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.72.0/24
+kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	91.231.236.0/24
+kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	91.238.111.0/24
+kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.81.0/24
 kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.84.0/24
-kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.89.0/24
-kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.102.0/24
 kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.110.0/24
 kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.122.0/24
 kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	185.170.0.0/22
@@ -428,6 +430,7 @@ kyoresuas-standard	retail	Лента	standard		4	178.248.239.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	94.79.19.57/32
 kyoresuas-standard	retail	ВкусВилл	standard		9	151.236.71.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	151.236.118.0/24
+kyoresuas-standard	retail	ВкусВилл	standard		9	151.236.121.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	178.248.232.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	185.31.113.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	185.178.210.133/32
@@ -442,8 +445,8 @@ kyoresuas-standard	retail	ВсеИнструменты.ру	standard		16	151.236
 kyoresuas-standard	retail	ВсеИнструменты.ру	standard		16	185.40.155.13/32
 kyoresuas-standard	retail	ВсеИнструменты.ру	standard		16	185.169.155.0/24
 kyoresuas-standard	retail	ВсеИнструменты.ру	standard		16	185.215.4.45/32
-kyoresuas-standard	retail	DNS	standard		4	91.231.239.0/24
 kyoresuas-standard	retail	DNS	standard		4	95.181.177.99/32
+kyoresuas-standard	retail	DNS	standard		4	151.236.68.0/24
 kyoresuas-standard	retail	DNS	standard		4	151.236.118.0/24
 kyoresuas-standard	retail	DNS	standard		4	185.65.148.0/24
 kyoresuas-standard	retail	М.Видео и Эльдорадо	standard		9	95.181.182.182/32
@@ -545,7 +548,9 @@ kyoresuas-standard	social	VK	lite	47541,47542,47764,28709,62243	48	138.16.192.0/
 kyoresuas-standard	social	VK	lite	47541,47542,47764,28709,62243	48	138.16.240.0/20
 kyoresuas-standard	social	VK	lite	47541,47542,47764,28709,62243	48	146.185.208.0/22
 kyoresuas-standard	social	VK	lite	47541,47542,47764,28709,62243	48	146.185.240.0/22
+kyoresuas-standard	social	VK	lite	47541,47542,47764,28709,62243	48	154.86.123.0/24
 kyoresuas-standard	social	VK	lite	47541,47542,47764,28709,62243	48	154.90.70.0/23
+kyoresuas-standard	social	VK	lite	47541,47542,47764,28709,62243	48	154.200.0.0/24
 kyoresuas-standard	social	VK	lite	47541,47542,47764,28709,62243	48	155.212.192.0/20
 kyoresuas-standard	social	VK	lite	47541,47542,47764,28709,62243	48	160.5.208.0/20
 kyoresuas-standard	social	VK	lite	47541,47542,47764,28709,62243	48	161.104.104.0/21
@@ -743,11 +748,8 @@ kyoresuas-standard	streaming	Иви	standard	57629	17	2a0d:3843:3030::/48
 kyoresuas-standard	streaming	Иви	standard	57629	17	2a0d:3843:3034::/48
 kyoresuas-standard	streaming	Okko	standard	211609	31	31.132.32.0/23
 kyoresuas-standard	streaming	Okko	standard	211609	31	31.132.34.0/24
-kyoresuas-standard	streaming	Okko	standard	211609	31	46.42.187.0/24
 kyoresuas-standard	streaming	Okko	standard	211609	31	80.94.84.0/22
-kyoresuas-standard	streaming	Okko	standard	211609	31	109.238.88.0/24
 kyoresuas-standard	streaming	Okko	standard	211609	31	109.238.90.0/24
-kyoresuas-standard	streaming	Okko	standard	211609	31	151.236.73.0/24
 kyoresuas-standard	streaming	Okko	standard	211609	31	155.212.234.0/24
 kyoresuas-standard	streaming	Okko	standard	211609	31	178.18.217.0/24
 kyoresuas-standard	streaming	Okko	standard	211609	31	178.18.218.0/23
@@ -793,16 +795,13 @@ kyoresuas-standard	streaming	Витрина ТВ	standard	41718	3	194.156.120.0/
 kyoresuas-standard	streaming	Витрина ТВ	standard	41718	3	195.216.153.0/24
 kyoresuas-standard	tech	RuStore	standard		28	90.156.232.47/32
 kyoresuas-standard	tech	RuStore	standard		28	90.156.232.221/32
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.192/31
 kyoresuas-standard	tech	RuStore	standard		28	95.163.58.194/32
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.197/32
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.198/31
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.201/32
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.202/31
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.204/30
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.208/30
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.213/32
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.214/31
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.196/30
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.200/30
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.205/32
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.208/31
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.211/32
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.212/30
 kyoresuas-standard	tech	RuStore	standard		28	95.163.58.216/30
 kyoresuas-standard	tech	RuStore	standard		28	95.163.60.61/32
 kyoresuas-standard	tech	RuStore	standard		28	95.163.60.62/31
@@ -911,6 +910,7 @@ kyoresuas-standard	telecom	T2	standard		35	37.220.163.0/24
 kyoresuas-standard	telecom	T2	standard		35	46.235.184.0/24
 kyoresuas-standard	telecom	T2	standard		35	46.235.186.0/24
 kyoresuas-standard	telecom	T2	standard		35	46.235.188.0/24
+kyoresuas-standard	telecom	T2	standard		35	46.235.190.0/24
 kyoresuas-standard	telecom	T2	standard		35	78.41.110.0/23
 kyoresuas-standard	telecom	T2	standard		35	92.51.23.10/32
 kyoresuas-standard	telecom	T2	standard		35	93.93.89.0/24
@@ -1127,13 +1127,13 @@ kyoresuas-standard	yandex	Яндекс	standard	13238,208398,200350,215013	147	2
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	37.220.162.0/23
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	91.221.164.0/23
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	95.181.182.182/31
-kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	151.236.72.0/23
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	151.236.80.0/23
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	178.248.232.0/21
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	185.65.148.0/22
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	185.129.100.112/31
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	193.17.93.194/31
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	195.209.80.0/22
+kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	195.209.198.0/23
 w1zardz-service-direct	excluded-game-ip					38.244.136.0/24
 w1zardz-service-direct	excluded-game-ip					104.26.6.129/32
 w1zardz-service-direct	excluded-game-ip					104.26.7.129/32
@@ -1290,6 +1290,7 @@ w1zardz-service-direct						78.155.198.0/24
 w1zardz-service-direct						78.159.240.0/21
 w1zardz-service-direct						78.159.248.0/22
 w1zardz-service-direct						78.159.252.0/23
+w1zardz-service-direct						79.111.119.96/32
 w1zardz-service-direct						79.133.168.0/22
 w1zardz-service-direct						79.137.139.0/24
 w1zardz-service-direct						79.137.157.0/24
@@ -1389,7 +1390,6 @@ w1zardz-service-direct						85.142.115.0/24
 w1zardz-service-direct						85.143.112.110/32
 w1zardz-service-direct						85.158.185.0/24
 w1zardz-service-direct						85.192.32.0/22
-w1zardz-service-direct						85.193.65.152/32
 w1zardz-service-direct						85.193.70.155/32
 w1zardz-service-direct						85.193.70.213/32
 w1zardz-service-direct						85.193.71.82/32
@@ -1397,6 +1397,7 @@ w1zardz-service-direct						85.198.76.0/22
 w1zardz-service-direct						85.209.149.83/32
 w1zardz-service-direct						85.233.75.14/32
 w1zardz-service-direct						86.109.210.185/32
+w1zardz-service-direct						87.103.245.205/32
 w1zardz-service-direct						87.226.155.117/32
 w1zardz-service-direct						87.226.155.212/32
 w1zardz-service-direct						87.226.162.216/32
@@ -1409,7 +1410,6 @@ w1zardz-service-direct						87.242.112.0/22
 w1zardz-service-direct						87.245.154.0/24
 w1zardz-service-direct						87.245.199.64/32
 w1zardz-service-direct						87.249.32.214/32
-w1zardz-service-direct						87.249.44.53/32
 w1zardz-service-direct						87.250.224.0/19
 w1zardz-service-direct						87.251.65.0/24
 w1zardz-service-direct						87.251.92.0/23
@@ -1420,7 +1420,7 @@ w1zardz-service-direct						89.104.87.124/32
 w1zardz-service-direct						89.104.112.0/23
 w1zardz-service-direct						89.108.122.195/32
 w1zardz-service-direct						89.108.124.30/32
-w1zardz-service-direct						89.109.251.24/32
+w1zardz-service-direct						89.109.251.19/32
 w1zardz-service-direct						89.125.125.0/24
 w1zardz-service-direct						89.169.90.10/31
 w1zardz-service-direct						89.169.128.0/18
@@ -1447,6 +1447,7 @@ w1zardz-service-direct						90.156.216.0/22
 w1zardz-service-direct						90.156.232.0/21
 w1zardz-service-direct						90.156.244.0/24
 w1zardz-service-direct						90.156.247.0/24
+w1zardz-service-direct						90.188.6.85/32
 w1zardz-service-direct						91.107.80.0/22
 w1zardz-service-direct						91.109.201.40/32
 w1zardz-service-direct						91.109.201.87/32
@@ -1649,10 +1650,10 @@ w1zardz-service-direct						109.95.80.178/32
 w1zardz-service-direct						109.120.144.17/32
 w1zardz-service-direct						109.120.144.29/32
 w1zardz-service-direct						109.120.144.42/32
-w1zardz-service-direct						109.120.144.68/32
-w1zardz-service-direct						109.120.144.89/32
-w1zardz-service-direct						109.120.144.152/32
-w1zardz-service-direct						109.120.144.164/32
+w1zardz-service-direct						109.120.144.49/32
+w1zardz-service-direct						109.120.144.52/32
+w1zardz-service-direct						109.120.144.74/32
+w1zardz-service-direct						109.120.144.206/32
 w1zardz-service-direct						109.120.144.232/32
 w1zardz-service-direct						109.120.180.0/22
 w1zardz-service-direct						109.120.188.0/22
@@ -1931,7 +1932,6 @@ w1zardz-service-direct						193.232.108.28/32
 w1zardz-service-direct						193.233.68.141/32
 w1zardz-service-direct						193.238.46.0/23
 w1zardz-service-direct						193.238.119.0/24
-w1zardz-service-direct						193.238.176.80/32
 w1zardz-service-direct						193.239.228.0/24
 w1zardz-service-direct						194.0.219.107/32
 w1zardz-service-direct						194.1.214.0/24
@@ -144288,6 +144288,7 @@ hydra-direct	routing-intent					5.35.127.190/32
 hydra-direct	routing-intent					5.35.127.192/26
 hydra-direct	routing-intent					5.35.128.0/19
 hydra-direct	routing-intent					5.39.160.0/21
+hydra-direct	routing-intent					5.39.252.66/32
 hydra-direct	routing-intent					5.42.0.0/18
 hydra-direct	routing-intent					5.42.64.0/28
 hydra-direct	routing-intent					5.42.64.16/30
@@ -146053,7 +146054,6 @@ hydra-direct	routing-intent					31.77.47.0/24
 hydra-direct	routing-intent					31.77.60.0/24
 hydra-direct	routing-intent					31.77.71.0/24
 hydra-direct	routing-intent					31.77.78.0/24
-hydra-direct	routing-intent					31.77.104.0/24
 hydra-direct	routing-intent					31.77.136.0/24
 hydra-direct	routing-intent					31.77.143.0/24
 hydra-direct	routing-intent					31.77.164.0/23
@@ -146312,7 +146312,7 @@ hydra-direct	routing-intent					31.135.32.0/19
 hydra-direct	routing-intent					31.135.64.0/18
 hydra-direct	routing-intent					31.135.176.0/23
 hydra-direct	routing-intent					31.135.178.0/24
-hydra-direct	routing-intent					31.135.180.0/22
+hydra-direct	routing-intent					31.135.180.0/23
 hydra-direct	routing-intent					31.135.184.0/21
 hydra-direct	routing-intent					31.135.224.0/19
 hydra-direct	routing-intent					31.148.0.0/22
@@ -147967,6 +147967,7 @@ hydra-direct	routing-intent					45.84.12.0/22
 hydra-direct	routing-intent					45.84.60.0/22
 hydra-direct	routing-intent					45.84.68.0/22
 hydra-direct	routing-intent					45.84.84.0/22
+hydra-direct	routing-intent					45.84.88.0/24
 hydra-direct	routing-intent					45.84.128.0/22
 hydra-direct	routing-intent					45.84.152.0/22
 hydra-direct	routing-intent					45.84.176.0/23
@@ -148085,6 +148086,26 @@ hydra-direct	routing-intent					45.87.246.128/25
 hydra-direct	routing-intent					45.87.247.0/24
 hydra-direct	routing-intent					45.87.252.0/23
 hydra-direct	routing-intent					45.87.255.0/24
+hydra-direct	routing-intent					45.88.13.0/32
+hydra-direct	routing-intent					45.88.13.4/30
+hydra-direct	routing-intent					45.88.13.8/31
+hydra-direct	routing-intent					45.88.13.11/32
+hydra-direct	routing-intent					45.88.13.12/30
+hydra-direct	routing-intent					45.88.13.16/28
+hydra-direct	routing-intent					45.88.13.32/27
+hydra-direct	routing-intent					45.88.13.64/26
+hydra-direct	routing-intent					45.88.13.128/27
+hydra-direct	routing-intent					45.88.13.160/28
+hydra-direct	routing-intent					45.88.13.176/29
+hydra-direct	routing-intent					45.88.13.184/30
+hydra-direct	routing-intent					45.88.13.188/32
+hydra-direct	routing-intent					45.88.13.190/31
+hydra-direct	routing-intent					45.88.13.192/27
+hydra-direct	routing-intent					45.88.13.224/29
+hydra-direct	routing-intent					45.88.13.232/30
+hydra-direct	routing-intent					45.88.13.236/31
+hydra-direct	routing-intent					45.88.13.239/32
+hydra-direct	routing-intent					45.88.13.240/28
 hydra-direct	routing-intent					45.88.52.0/22
 hydra-direct	routing-intent					45.88.100.0/24
 hydra-direct	routing-intent					45.88.148.0/22
@@ -148680,7 +148701,7 @@ hydra-direct	routing-intent					45.132.204.0/23
 hydra-direct	routing-intent					45.132.206.0/24
 hydra-direct	routing-intent					45.132.252.0/24
 hydra-direct	routing-intent					45.132.254.0/23
-hydra-direct	routing-intent					45.133.30.0/23
+hydra-direct	routing-intent					45.133.31.0/24
 hydra-direct	routing-intent					45.133.32.0/22
 hydra-direct	routing-intent					45.133.96.0/22
 hydra-direct	routing-intent					45.133.106.0/23
@@ -149459,6 +149480,8 @@ hydra-direct	routing-intent					45.159.84.0/24
 hydra-direct	routing-intent					45.159.87.0/24
 hydra-direct	routing-intent					45.159.104.0/22
 hydra-direct	routing-intent					45.159.136.0/22
+hydra-direct	routing-intent					45.159.145.0/24
+hydra-direct	routing-intent					45.159.146.0/23
 hydra-direct	routing-intent					45.159.200.0/22
 hydra-direct	routing-intent					45.159.208.0/22
 hydra-direct	routing-intent					45.159.248.0/24
@@ -149487,6 +149510,7 @@ hydra-direct	routing-intent					45.196.140.0/24
 hydra-direct	routing-intent					45.196.142.0/23
 hydra-direct	routing-intent					45.196.152.0/24
 hydra-direct	routing-intent					45.196.198.0/23
+hydra-direct	routing-intent					45.198.205.0/24
 hydra-direct	routing-intent					45.199.246.0/23
 hydra-direct	routing-intent					45.199.248.0/24
 hydra-direct	routing-intent					45.199.251.0/24
@@ -150427,6 +150451,7 @@ hydra-direct	routing-intent					51.250.64.0/18
 hydra-direct	routing-intent					51.250.128.0/17
 hydra-direct	routing-intent					57.86.0.0/19
 hydra-direct	routing-intent					57.86.172.0/22
+hydra-direct	routing-intent					62.3.0.128/32
 hydra-direct	routing-intent					62.3.13.0/24
 hydra-direct	routing-intent					62.3.34.0/24
 hydra-direct	routing-intent					62.3.48.0/24
@@ -150774,6 +150799,9 @@ hydra-direct	routing-intent					62.115.53.113/32
 hydra-direct	routing-intent					62.115.58.30/31
 hydra-direct	routing-intent					62.115.58.88/32
 hydra-direct	routing-intent					62.115.113.108/30
+hydra-direct	routing-intent					62.115.115.247/32
+hydra-direct	routing-intent					62.115.115.249/32
+hydra-direct	routing-intent					62.115.115.251/32
 hydra-direct	routing-intent					62.115.116.6/31
 hydra-direct	routing-intent					62.115.121.147/32
 hydra-direct	routing-intent					62.115.122.41/32
@@ -150791,6 +150819,7 @@ hydra-direct	routing-intent					62.115.136.178/32
 hydra-direct	routing-intent					62.115.137.204/31
 hydra-direct	routing-intent					62.115.137.224/31
 hydra-direct	routing-intent					62.115.138.0/24
+hydra-direct	routing-intent					62.115.139.50/32
 hydra-direct	routing-intent					62.115.139.100/31
 hydra-direct	routing-intent					62.115.139.103/32
 hydra-direct	routing-intent					62.115.139.122/31
@@ -150799,6 +150828,7 @@ hydra-direct	routing-intent					62.115.141.28/31
 hydra-direct	routing-intent					62.115.142.176/31
 hydra-direct	routing-intent					62.115.143.25/32
 hydra-direct	routing-intent					62.115.143.31/32
+hydra-direct	routing-intent					62.115.145.97/32
 hydra-direct	routing-intent					62.115.145.220/31
 hydra-direct	routing-intent					62.115.147.142/31
 hydra-direct	routing-intent					62.115.147.226/31
@@ -150810,8 +150840,9 @@ hydra-direct	routing-intent					62.115.162.24/31
 hydra-direct	routing-intent					62.115.162.90/32
 hydra-direct	routing-intent					62.115.163.241/32
 hydra-direct	routing-intent					62.115.168.40/32
-hydra-direct	routing-intent					62.115.168.176/32
+hydra-direct	routing-intent					62.115.168.176/31
 hydra-direct	routing-intent					62.115.174.114/31
+hydra-direct	routing-intent					62.115.175.239/32
 hydra-direct	routing-intent					62.115.176.198/31
 hydra-direct	routing-intent					62.115.177.130/31
 hydra-direct	routing-intent					62.115.178.58/32
@@ -150819,7 +150850,7 @@ hydra-direct	routing-intent					62.115.179.82/32
 hydra-direct	routing-intent					62.115.182.240/32
 hydra-direct	routing-intent					62.115.183.122/31
 hydra-direct	routing-intent					62.115.184.162/32
-hydra-direct	routing-intent					62.115.185.56/32
+hydra-direct	routing-intent					62.115.185.56/31
 hydra-direct	routing-intent					62.115.185.90/32
 hydra-direct	routing-intent					62.115.187.140/32
 hydra-direct	routing-intent					62.115.187.142/32
@@ -150827,6 +150858,7 @@ hydra-direct	routing-intent					62.115.188.48/31
 hydra-direct	routing-intent					62.115.190.12/32
 hydra-direct	routing-intent					62.115.191.164/32
 hydra-direct	routing-intent					62.115.192.190/32
+hydra-direct	routing-intent					62.115.196.194/32
 hydra-direct	routing-intent					62.115.198.164/31
 hydra-direct	routing-intent					62.115.199.174/31
 hydra-direct	routing-intent					62.115.200.156/31
@@ -150834,11 +150866,13 @@ hydra-direct	routing-intent					62.115.202.137/32
 hydra-direct	routing-intent					62.115.202.138/32
 hydra-direct	routing-intent					62.115.202.140/32
 hydra-direct	routing-intent					62.115.202.168/32
+hydra-direct	routing-intent					62.115.207.91/32
 hydra-direct	routing-intent					62.115.209.144/31
 hydra-direct	routing-intent					62.115.209.228/31
 hydra-direct	routing-intent					62.115.211.112/31
 hydra-direct	routing-intent					62.115.211.170/31
 hydra-direct	routing-intent					62.115.214.198/32
+hydra-direct	routing-intent					62.115.216.8/32
 hydra-direct	routing-intent					62.117.64.0/18
 hydra-direct	routing-intent					62.118.0.0/17
 hydra-direct	routing-intent					62.118.128.0/18
@@ -151973,6 +152007,7 @@ hydra-direct	routing-intent					78.132.128.0/17
 hydra-direct	routing-intent					78.136.192.0/19
 hydra-direct	routing-intent					78.136.224.0/20
 hydra-direct	routing-intent					78.136.240.0/21
+hydra-direct	routing-intent					78.136.255.0/24
 hydra-direct	routing-intent					78.137.104.0/21
 hydra-direct	routing-intent					78.138.128.0/18
 hydra-direct	routing-intent					78.139.64.0/18
@@ -153496,6 +153531,7 @@ hydra-direct	routing-intent					81.177.215.0/24
 hydra-direct	routing-intent					81.177.216.0/21
 hydra-direct	routing-intent					81.177.224.0/19
 hydra-direct	routing-intent					81.195.0.0/16
+hydra-direct	routing-intent					81.198.58.54/32
 hydra-direct	routing-intent					81.200.0.0/20
 hydra-direct	routing-intent					81.200.16.0/21
 hydra-direct	routing-intent					81.200.24.0/22
@@ -155221,6 +155257,7 @@ hydra-direct	routing-intent					87.239.24.0/21
 hydra-direct	routing-intent					87.239.32.0/21
 hydra-direct	routing-intent					87.239.104.0/21
 hydra-direct	routing-intent					87.239.144.0/21
+hydra-direct	routing-intent					87.239.190.26/32
 hydra-direct	routing-intent					87.240.0.0/18
 hydra-direct	routing-intent					87.240.128.0/18
 hydra-direct	routing-intent					87.241.192.0/18
@@ -155268,16 +155305,18 @@ hydra-direct	routing-intent					87.245.228.199/32
 hydra-direct	routing-intent					87.245.229.130/31
 hydra-direct	routing-intent					87.245.229.132/31
 hydra-direct	routing-intent					87.245.229.134/32
+hydra-direct	routing-intent					87.245.230.94/32
 hydra-direct	routing-intent					87.245.230.96/29
 hydra-direct	routing-intent					87.245.230.104/30
 hydra-direct	routing-intent					87.245.230.108/31
+hydra-direct	routing-intent					87.245.231.9/32
+hydra-direct	routing-intent					87.245.231.167/32
 hydra-direct	routing-intent					87.245.232.28/32
 hydra-direct	routing-intent					87.245.232.54/32
 hydra-direct	routing-intent					87.245.232.63/32
 hydra-direct	routing-intent					87.245.232.101/32
 hydra-direct	routing-intent					87.245.232.128/32
 hydra-direct	routing-intent					87.245.232.143/32
-hydra-direct	routing-intent					87.245.232.218/32
 hydra-direct	routing-intent					87.245.233.17/32
 hydra-direct	routing-intent					87.245.233.42/31
 hydra-direct	routing-intent					87.245.233.60/32
@@ -155304,6 +155343,7 @@ hydra-direct	routing-intent					87.245.234.181/32
 hydra-direct	routing-intent					87.245.234.182/32
 hydra-direct	routing-intent					87.245.234.190/32
 hydra-direct	routing-intent					87.245.234.194/32
+hydra-direct	routing-intent					87.245.234.201/32
 hydra-direct	routing-intent					87.245.234.209/32
 hydra-direct	routing-intent					87.245.234.224/32
 hydra-direct	routing-intent					87.245.234.239/32
@@ -155312,8 +155352,16 @@ hydra-direct	routing-intent					87.245.235.66/32
 hydra-direct	routing-intent					87.245.235.74/32
 hydra-direct	routing-intent					87.245.235.254/32
 hydra-direct	routing-intent					87.245.236.96/27
+hydra-direct	routing-intent					87.245.238.9/32
+hydra-direct	routing-intent					87.245.238.10/32
+hydra-direct	routing-intent					87.245.238.15/32
+hydra-direct	routing-intent					87.245.238.56/32
+hydra-direct	routing-intent					87.245.238.63/32
+hydra-direct	routing-intent					87.245.242.103/32
+hydra-direct	routing-intent					87.245.245.98/32
 hydra-direct	routing-intent					87.245.249.87/32
 hydra-direct	routing-intent					87.245.250.0/24
+hydra-direct	routing-intent					87.245.252.146/32
 hydra-direct	routing-intent					87.245.253.32/30
 hydra-direct	routing-intent					87.245.255.0/24
 hydra-direct	routing-intent					87.247.132.0/22
@@ -155831,6 +155879,7 @@ hydra-direct	routing-intent					89.31.32.0/21
 hydra-direct	routing-intent					89.31.80.0/20
 hydra-direct	routing-intent					89.31.104.0/21
 hydra-direct	routing-intent					89.31.112.0/21
+hydra-direct	routing-intent					89.31.122.116/32
 hydra-direct	routing-intent					89.31.184.0/21
 hydra-direct	routing-intent					89.31.220.0/22
 hydra-direct	routing-intent					89.36.140.0/24
@@ -155893,7 +155942,6 @@ hydra-direct	routing-intent					89.107.11.0/24
 hydra-direct	routing-intent					89.107.32.0/21
 hydra-direct	routing-intent					89.107.80.0/21
 hydra-direct	routing-intent					89.107.112.0/20
-hydra-direct	routing-intent					89.107.128.0/24
 hydra-direct	routing-intent					89.107.136.0/21
 hydra-direct	routing-intent					89.107.192.0/20
 hydra-direct	routing-intent					89.108.64.0/20
@@ -156106,6 +156154,7 @@ hydra-direct	routing-intent					89.125.55.0/24
 hydra-direct	routing-intent					89.125.103.0/24
 hydra-direct	routing-intent					89.125.121.0/24
 hydra-direct	routing-intent					89.125.125.0/24
+hydra-direct	routing-intent					89.125.131.182/32
 hydra-direct	routing-intent					89.125.136.0/24
 hydra-direct	routing-intent					89.125.214.0/23
 hydra-direct	routing-intent					89.125.217.0/24
@@ -156946,6 +156995,7 @@ hydra-direct	routing-intent					91.122.224.0/19
 hydra-direct	routing-intent					91.123.16.0/20
 hydra-direct	routing-intent					91.123.80.0/20
 hydra-direct	routing-intent					91.124.175.0/24
+hydra-direct	routing-intent					91.129.14.156/32
 hydra-direct	routing-intent					91.132.20.0/22
 hydra-direct	routing-intent					91.132.96.0/22
 hydra-direct	routing-intent					91.132.100.0/23
@@ -159645,7 +159695,6 @@ hydra-direct	routing-intent					92.49.128.0/18
 hydra-direct	routing-intent					92.50.128.0/17
 hydra-direct	routing-intent					92.51.0.0/19
 hydra-direct	routing-intent					92.51.36.0/22
-hydra-direct	routing-intent					92.51.40.0/22
 hydra-direct	routing-intent					92.51.44.0/23
 hydra-direct	routing-intent					92.51.46.0/24
 hydra-direct	routing-intent					92.51.47.0/26
@@ -159912,6 +159961,7 @@ hydra-direct	routing-intent					92.118.196.0/22
 hydra-direct	routing-intent					92.118.200.0/22
 hydra-direct	routing-intent					92.119.13.0/24
 hydra-direct	routing-intent					92.119.40.0/22
+hydra-direct	routing-intent					92.119.90.158/32
 hydra-direct	routing-intent					92.119.131.0/24
 hydra-direct	routing-intent					92.119.158.0/24
 hydra-direct	routing-intent					92.119.159.0/28
@@ -160599,6 +160649,7 @@ hydra-direct	routing-intent					93.170.254.0/23
 hydra-direct	routing-intent					93.171.2.0/23
 hydra-direct	routing-intent					93.171.6.0/23
 hydra-direct	routing-intent					93.171.8.0/22
+hydra-direct	routing-intent					93.171.12.0/24
 hydra-direct	routing-intent					93.171.14.0/23
 hydra-direct	routing-intent					93.171.16.0/20
 hydra-direct	routing-intent					93.171.32.0/19
@@ -161673,6 +161724,7 @@ hydra-direct	routing-intent					94.247.208.0/22
 hydra-direct	routing-intent					94.247.212.0/24
 hydra-direct	routing-intent					94.247.240.0/20
 hydra-direct	routing-intent					94.249.158.0/24
+hydra-direct	routing-intent					94.249.171.0/24
 hydra-direct	routing-intent					94.250.248.0/23
 hydra-direct	routing-intent					94.250.250.0/27
 hydra-direct	routing-intent					94.250.250.32/29
@@ -161777,6 +161829,8 @@ hydra-direct	routing-intent					95.47.202.0/23
 hydra-direct	routing-intent					95.47.224.0/21
 hydra-direct	routing-intent					95.47.233.0/24
 hydra-direct	routing-intent					95.47.234.0/23
+hydra-direct	routing-intent					95.47.236.235/32
+hydra-direct	routing-intent					95.47.236.243/32
 hydra-direct	routing-intent					95.47.240.0/22
 hydra-direct	routing-intent					95.47.244.0/24
 hydra-direct	routing-intent					95.47.246.0/23
@@ -162886,6 +162940,7 @@ hydra-direct	routing-intent					103.113.68.192/26
 hydra-direct	routing-intent					103.114.40.0/24
 hydra-direct	routing-intent					103.124.167.0/24
 hydra-direct	routing-intent					103.127.77.0/24
+hydra-direct	routing-intent					103.127.218.162/32
 hydra-direct	routing-intent					103.136.43.0/26
 hydra-direct	routing-intent					103.136.43.64/28
 hydra-direct	routing-intent					103.136.43.80/29
@@ -162902,6 +162957,7 @@ hydra-direct	routing-intent					103.136.43.202/31
 hydra-direct	routing-intent					103.136.43.204/30
 hydra-direct	routing-intent					103.136.43.208/28
 hydra-direct	routing-intent					103.136.43.224/27
+hydra-direct	routing-intent					103.137.247.100/32
 hydra-direct	routing-intent					103.145.20.0/24
 hydra-direct	routing-intent					103.146.97.0/24
 hydra-direct	routing-intent					103.151.135.0/30
@@ -163166,6 +163222,7 @@ hydra-direct	routing-intent					109.95.224.0/21
 hydra-direct	routing-intent					109.95.248.0/21
 hydra-direct	routing-intent					109.104.141.0/24
 hydra-direct	routing-intent					109.105.64.0/19
+hydra-direct	routing-intent					109.105.97.28/32
 hydra-direct	routing-intent					109.105.128.0/20
 hydra-direct	routing-intent					109.105.144.0/21
 hydra-direct	routing-intent					109.105.160.0/19
@@ -163432,6 +163489,7 @@ hydra-direct	routing-intent					109.205.212.0/24
 hydra-direct	routing-intent					109.205.242.0/24
 hydra-direct	routing-intent					109.205.248.0/21
 hydra-direct	routing-intent					109.206.128.0/19
+hydra-direct	routing-intent					109.206.242.111/32
 hydra-direct	routing-intent					109.207.0.0/20
 hydra-direct	routing-intent					109.207.80.0/20
 hydra-direct	routing-intent					109.207.160.0/21
@@ -163561,7 +163619,7 @@ hydra-direct	routing-intent					109.238.204.0/24
 hydra-direct	routing-intent					109.238.240.0/20
 hydra-direct	routing-intent					109.239.128.0/22
 hydra-direct	routing-intent					109.239.132.110/31
-hydra-direct	routing-intent					109.239.132.230/31
+hydra-direct	routing-intent					109.239.132.230/32
 hydra-direct	routing-intent					109.239.133.0/24
 hydra-direct	routing-intent					109.239.134.0/24
 hydra-direct	routing-intent					109.239.135.11/32
@@ -163577,6 +163635,7 @@ hydra-direct	routing-intent					109.239.135.233/32
 hydra-direct	routing-intent					109.239.136.0/22
 hydra-direct	routing-intent					109.239.141.0/24
 hydra-direct	routing-intent					109.239.142.0/24
+hydra-direct	routing-intent					109.239.143.15/32
 hydra-direct	routing-intent					109.239.208.0/20
 hydra-direct	routing-intent					109.248.0.0/21
 hydra-direct	routing-intent					109.248.10.0/23
@@ -163696,6 +163755,7 @@ hydra-direct	routing-intent					111.88.208.0/22
 hydra-direct	routing-intent					111.88.216.0/21
 hydra-direct	routing-intent					111.88.224.0/21
 hydra-direct	routing-intent					111.88.240.0/20
+hydra-direct	routing-intent					112.174.88.117/32
 hydra-direct	routing-intent					113.30.154.0/24
 hydra-direct	routing-intent					115.186.2.0/23
 hydra-direct	routing-intent					116.206.95.0/24
@@ -163772,7 +163832,60 @@ hydra-direct	routing-intent					130.41.185.128/27
 hydra-direct	routing-intent					130.41.185.224/27
 hydra-direct	routing-intent					130.41.215.64/27
 hydra-direct	routing-intent					130.41.215.192/26
+hydra-direct	routing-intent					130.49.76.0/32
+hydra-direct	routing-intent					130.49.76.2/31
+hydra-direct	routing-intent					130.49.76.4/30
+hydra-direct	routing-intent					130.49.76.8/29
+hydra-direct	routing-intent					130.49.76.16/28
+hydra-direct	routing-intent					130.49.76.32/27
+hydra-direct	routing-intent					130.49.76.64/26
+hydra-direct	routing-intent					130.49.76.128/26
+hydra-direct	routing-intent					130.49.76.192/30
+hydra-direct	routing-intent					130.49.76.196/31
+hydra-direct	routing-intent					130.49.76.198/32
+hydra-direct	routing-intent					130.49.76.200/29
+hydra-direct	routing-intent					130.49.76.208/28
+hydra-direct	routing-intent					130.49.76.224/30
+hydra-direct	routing-intent					130.49.76.228/31
+hydra-direct	routing-intent					130.49.76.230/32
+hydra-direct	routing-intent					130.49.76.232/29
+hydra-direct	routing-intent					130.49.76.240/28
+hydra-direct	routing-intent					130.49.77.2/31
+hydra-direct	routing-intent					130.49.77.24/30
+hydra-direct	routing-intent					130.49.77.44/32
+hydra-direct	routing-intent					130.49.77.72/32
+hydra-direct	routing-intent					130.49.77.104/29
+hydra-direct	routing-intent					130.49.77.117/32
+hydra-direct	routing-intent					130.49.77.144/28
+hydra-direct	routing-intent					130.49.77.173/32
+hydra-direct	routing-intent					130.49.77.176/28
+hydra-direct	routing-intent					130.49.77.206/32
+hydra-direct	routing-intent					130.49.77.224/28
+hydra-direct	routing-intent					130.49.77.240/29
+hydra-direct	routing-intent					130.49.78.21/32
+hydra-direct	routing-intent					130.49.78.72/32
+hydra-direct	routing-intent					130.49.78.128/26
+hydra-direct	routing-intent					130.49.79.30/32
+hydra-direct	routing-intent					130.49.79.64/26
+hydra-direct	routing-intent					130.49.79.160/28
+hydra-direct	routing-intent					130.49.79.177/32
+hydra-direct	routing-intent					130.49.79.192/30
+hydra-direct	routing-intent					130.49.79.196/31
+hydra-direct	routing-intent					130.49.79.240/28
 hydra-direct	routing-intent					130.49.95.0/24
+hydra-direct	routing-intent					130.49.113.0/32
+hydra-direct	routing-intent					130.49.113.2/31
+hydra-direct	routing-intent					130.49.113.4/30
+hydra-direct	routing-intent					130.49.113.8/29
+hydra-direct	routing-intent					130.49.113.16/28
+hydra-direct	routing-intent					130.49.113.32/27
+hydra-direct	routing-intent					130.49.113.64/26
+hydra-direct	routing-intent					130.49.113.128/25
+hydra-direct	routing-intent					130.49.115.35/32
+hydra-direct	routing-intent					130.49.115.105/32
+hydra-direct	routing-intent					130.49.115.132/32
+hydra-direct	routing-intent					130.49.115.144/28
+hydra-direct	routing-intent					130.49.115.192/26
 hydra-direct	routing-intent					130.49.128.0/23
 hydra-direct	routing-intent					130.49.132.0/22
 hydra-direct	routing-intent					130.49.136.0/21
@@ -164044,6 +164157,8 @@ hydra-direct	routing-intent					139.28.72.0/22
 hydra-direct	routing-intent					139.28.180.0/22
 hydra-direct	routing-intent					139.28.212.0/22
 hydra-direct	routing-intent					139.28.222.0/23
+hydra-direct	routing-intent					139.45.200.82/32
+hydra-direct	routing-intent					139.45.206.210/32
 hydra-direct	routing-intent					139.45.220.0/23
 hydra-direct	routing-intent					139.45.222.0/24
 hydra-direct	routing-intent					139.45.224.0/19
@@ -164148,7 +164263,15 @@ hydra-direct	routing-intent					141.11.174.0/24
 hydra-direct	routing-intent					141.98.28.0/22
 hydra-direct	routing-intent					141.98.84.0/22
 hydra-direct	routing-intent					141.98.132.0/22
-hydra-direct	routing-intent					141.98.168.0/23
+hydra-direct	routing-intent					141.98.168.0/24
+hydra-direct	routing-intent					141.98.169.0/26
+hydra-direct	routing-intent					141.98.169.64/28
+hydra-direct	routing-intent					141.98.169.80/29
+hydra-direct	routing-intent					141.98.169.88/31
+hydra-direct	routing-intent					141.98.169.91/32
+hydra-direct	routing-intent					141.98.169.92/30
+hydra-direct	routing-intent					141.98.169.96/27
+hydra-direct	routing-intent					141.98.169.128/25
 hydra-direct	routing-intent					141.98.170.0/24
 hydra-direct	routing-intent					141.98.188.0/22
 hydra-direct	routing-intent					141.98.232.0/24
@@ -164238,7 +164361,9 @@ hydra-direct	routing-intent					143.20.228.10/32
 hydra-direct	routing-intent					144.31.15.0/24
 hydra-direct	routing-intent					144.31.48.0/23
 hydra-direct	routing-intent					144.31.50.0/24
+hydra-direct	routing-intent					144.31.58.93/32
 hydra-direct	routing-intent					144.31.61.0/24
+hydra-direct	routing-intent					144.31.80.8/32
 hydra-direct	routing-intent					144.31.93.0/24
 hydra-direct	routing-intent					144.31.107.0/24
 hydra-direct	routing-intent					144.31.129.0/24
@@ -164897,14 +165022,20 @@ hydra-direct	routing-intent					153.80.75.0/24
 hydra-direct	routing-intent					153.80.76.0/23
 hydra-direct	routing-intent					153.80.78.0/24
 hydra-direct	routing-intent					153.80.83.0/24
+hydra-direct	routing-intent					153.80.85.0/24
 hydra-direct	routing-intent					153.80.87.0/24
-hydra-direct	routing-intent					153.80.89.0/24
-hydra-direct	routing-intent					153.80.90.0/23
+hydra-direct	routing-intent					153.80.88.0/22
+hydra-direct	routing-intent					153.80.92.0/24
+hydra-direct	routing-intent					153.80.101.0/24
+hydra-direct	routing-intent					153.80.102.0/24
+hydra-direct	routing-intent					153.80.105.0/24
 hydra-direct	routing-intent					153.80.106.0/23
 hydra-direct	routing-intent					153.80.109.0/24
 hydra-direct	routing-intent					153.80.117.0/24
 hydra-direct	routing-intent					153.80.118.0/24
 hydra-direct	routing-intent					153.80.120.0/23
+hydra-direct	routing-intent					153.80.122.0/24
+hydra-direct	routing-intent					153.80.131.0/24
 hydra-direct	routing-intent					153.80.149.0/24
 hydra-direct	routing-intent					153.80.153.0/24
 hydra-direct	routing-intent					153.80.163.0/24
@@ -164940,6 +165071,9 @@ hydra-direct	routing-intent					154.14.171.208/29
 hydra-direct	routing-intent					154.14.195.80/29
 hydra-direct	routing-intent					154.14.239.52/30
 hydra-direct	routing-intent					154.57.203.0/24
+hydra-direct	routing-intent					154.59.226.141/32
+hydra-direct	routing-intent					154.59.227.33/32
+hydra-direct	routing-intent					154.59.227.201/32
 hydra-direct	routing-intent					154.83.196.0/24
 hydra-direct	routing-intent					154.85.91.0/24
 hydra-direct	routing-intent					154.85.93.0/24
@@ -164952,9 +165086,7 @@ hydra-direct	routing-intent					154.86.120.0/21
 hydra-direct	routing-intent					154.90.64.0/24
 hydra-direct	routing-intent					154.90.66.0/24
 hydra-direct	routing-intent					154.90.68.0/22
-hydra-direct	routing-intent					154.90.72.0/22
-hydra-direct	routing-intent					154.90.76.0/23
-hydra-direct	routing-intent					154.90.78.0/24
+hydra-direct	routing-intent					154.90.72.0/21
 hydra-direct	routing-intent					154.90.133.0/24
 hydra-direct	routing-intent					154.90.188.0/24
 hydra-direct	routing-intent					154.90.190.0/23
@@ -165426,6 +165558,7 @@ hydra-direct	routing-intent					166.1.226.0/24
 hydra-direct	routing-intent					166.1.229.0/24
 hydra-direct	routing-intent					166.1.231.0/24
 hydra-direct	routing-intent					166.49.253.34/32
+hydra-direct	routing-intent					166.88.228.198/32
 hydra-direct	routing-intent					167.104.64.0/22
 hydra-direct	routing-intent					167.114.239.210/32
 hydra-direct	routing-intent					167.148.221.0/24
@@ -165638,6 +165771,8 @@ hydra-direct	routing-intent					176.56.32.0/24
 hydra-direct	routing-intent					176.56.34.0/23
 hydra-direct	routing-intent					176.56.36.0/24
 hydra-direct	routing-intent					176.56.48.0/21
+hydra-direct	routing-intent					176.56.179.109/32
+hydra-direct	routing-intent					176.56.179.128/32
 hydra-direct	routing-intent					176.57.64.0/28
 hydra-direct	routing-intent					176.57.64.16/30
 hydra-direct	routing-intent					176.57.64.21/32
@@ -166475,6 +166610,9 @@ hydra-direct	routing-intent					177.1.199.120/29
 hydra-direct	routing-intent					177.28.4.0/24
 hydra-direct	routing-intent					177.28.7.0/24
 hydra-direct	routing-intent					177.29.204.0/22
+hydra-direct	routing-intent					177.122.7.0/24
+hydra-direct	routing-intent					177.122.29.0/24
+hydra-direct	routing-intent					177.166.155.0/24
 hydra-direct	routing-intent					177.177.185.0/24
 hydra-direct	routing-intent					177.177.212.0/23
 hydra-direct	routing-intent					177.177.219.0/24
@@ -166500,18 +166638,22 @@ hydra-direct	routing-intent					178.18.96.0/20
 hydra-direct	routing-intent					178.18.151.0/24
 hydra-direct	routing-intent					178.18.208.0/20
 hydra-direct	routing-intent					178.18.224.1/32
-hydra-direct	routing-intent					178.18.224.7/32
-hydra-direct	routing-intent					178.18.224.12/32
+hydra-direct	routing-intent					178.18.224.2/32
+hydra-direct	routing-intent					178.18.224.6/31
+hydra-direct	routing-intent					178.18.224.12/31
 hydra-direct	routing-intent					178.18.224.16/31
-hydra-direct	routing-intent					178.18.224.20/32
-hydra-direct	routing-intent					178.18.224.23/32
+hydra-direct	routing-intent					178.18.224.20/30
+hydra-direct	routing-intent					178.18.224.24/32
 hydra-direct	routing-intent					178.18.224.28/32
 hydra-direct	routing-intent					178.18.224.30/31
 hydra-direct	routing-intent					178.18.224.36/31
 hydra-direct	routing-intent					178.18.224.42/31
 hydra-direct	routing-intent					178.18.224.46/31
+hydra-direct	routing-intent					178.18.224.54/32
 hydra-direct	routing-intent					178.18.224.56/32
+hydra-direct	routing-intent					178.18.224.61/32
 hydra-direct	routing-intent					178.18.224.63/32
+hydra-direct	routing-intent					178.18.224.68/32
 hydra-direct	routing-intent					178.18.224.70/32
 hydra-direct	routing-intent					178.18.224.73/32
 hydra-direct	routing-intent					178.18.224.80/32
@@ -166526,8 +166668,8 @@ hydra-direct	routing-intent					178.18.224.104/31
 hydra-direct	routing-intent					178.18.224.106/32
 hydra-direct	routing-intent					178.18.224.112/32
 hydra-direct	routing-intent					178.18.224.120/32
-hydra-direct	routing-intent					178.18.224.124/32
-hydra-direct	routing-intent					178.18.224.126/31
+hydra-direct	routing-intent					178.18.224.124/30
+hydra-direct	routing-intent					178.18.224.130/32
 hydra-direct	routing-intent					178.18.224.132/31
 hydra-direct	routing-intent					178.18.224.135/32
 hydra-direct	routing-intent					178.18.224.136/32
@@ -166541,6 +166683,7 @@ hydra-direct	routing-intent					178.18.224.152/32
 hydra-direct	routing-intent					178.18.224.154/32
 hydra-direct	routing-intent					178.18.224.156/32
 hydra-direct	routing-intent					178.18.224.161/32
+hydra-direct	routing-intent					178.18.224.165/32
 hydra-direct	routing-intent					178.18.224.173/32
 hydra-direct	routing-intent					178.18.224.176/31
 hydra-direct	routing-intent					178.18.224.179/32
@@ -166552,6 +166695,7 @@ hydra-direct	routing-intent					178.18.224.196/31
 hydra-direct	routing-intent					178.18.224.198/32
 hydra-direct	routing-intent					178.18.224.200/31
 hydra-direct	routing-intent					178.18.224.204/32
+hydra-direct	routing-intent					178.18.224.207/32
 hydra-direct	routing-intent					178.18.224.210/31
 hydra-direct	routing-intent					178.18.224.212/31
 hydra-direct	routing-intent					178.18.224.214/32
@@ -166559,7 +166703,7 @@ hydra-direct	routing-intent					178.18.224.223/32
 hydra-direct	routing-intent					178.18.224.224/31
 hydra-direct	routing-intent					178.18.224.227/32
 hydra-direct	routing-intent					178.18.224.232/32
-hydra-direct	routing-intent					178.18.224.239/32
+hydra-direct	routing-intent					178.18.224.238/31
 hydra-direct	routing-intent					178.18.224.241/32
 hydra-direct	routing-intent					178.18.224.242/31
 hydra-direct	routing-intent					178.18.224.247/32
@@ -166573,15 +166717,19 @@ hydra-direct	routing-intent					178.18.225.4/32
 hydra-direct	routing-intent					178.18.225.6/31
 hydra-direct	routing-intent					178.18.225.9/32
 hydra-direct	routing-intent					178.18.225.10/32
-hydra-direct	routing-intent					178.18.225.14/32
+hydra-direct	routing-intent					178.18.225.12/32
+hydra-direct	routing-intent					178.18.225.14/31
 hydra-direct	routing-intent					178.18.225.16/30
 hydra-direct	routing-intent					178.18.225.32/31
 hydra-direct	routing-intent					178.18.225.34/32
 hydra-direct	routing-intent					178.18.225.37/32
 hydra-direct	routing-intent					178.18.225.40/32
+hydra-direct	routing-intent					178.18.225.42/32
 hydra-direct	routing-intent					178.18.225.45/32
 hydra-direct	routing-intent					178.18.225.47/32
+hydra-direct	routing-intent					178.18.225.48/32
 hydra-direct	routing-intent					178.18.225.50/31
+hydra-direct	routing-intent					178.18.225.53/32
 hydra-direct	routing-intent					178.18.225.55/32
 hydra-direct	routing-intent					178.18.225.56/32
 hydra-direct	routing-intent					178.18.225.61/32
@@ -166605,26 +166753,29 @@ hydra-direct	routing-intent					178.18.225.120/32
 hydra-direct	routing-intent					178.18.225.123/32
 hydra-direct	routing-intent					178.18.225.126/32
 hydra-direct	routing-intent					178.18.225.128/32
+hydra-direct	routing-intent					178.18.225.130/32
 hydra-direct	routing-intent					178.18.225.132/31
 hydra-direct	routing-intent					178.18.225.134/32
 hydra-direct	routing-intent					178.18.225.142/31
-hydra-direct	routing-intent					178.18.225.144/32
-hydra-direct	routing-intent					178.18.225.146/32
+hydra-direct	routing-intent					178.18.225.144/30
 hydra-direct	routing-intent					178.18.225.149/32
 hydra-direct	routing-intent					178.18.225.150/32
 hydra-direct	routing-intent					178.18.225.154/32
 hydra-direct	routing-intent					178.18.225.162/32
+hydra-direct	routing-intent					178.18.225.170/32
 hydra-direct	routing-intent					178.18.225.174/31
 hydra-direct	routing-intent					178.18.225.176/32
 hydra-direct	routing-intent					178.18.225.179/32
-hydra-direct	routing-intent					178.18.225.184/32
+hydra-direct	routing-intent					178.18.225.184/31
 hydra-direct	routing-intent					178.18.225.187/32
 hydra-direct	routing-intent					178.18.225.189/32
 hydra-direct	routing-intent					178.18.225.191/32
 hydra-direct	routing-intent					178.18.225.197/32
+hydra-direct	routing-intent					178.18.225.199/32
 hydra-direct	routing-intent					178.18.225.200/32
 hydra-direct	routing-intent					178.18.225.203/32
 hydra-direct	routing-intent					178.18.225.204/32
+hydra-direct	routing-intent					178.18.225.208/31
 hydra-direct	routing-intent					178.18.225.210/32
 hydra-direct	routing-intent					178.18.225.216/30
 hydra-direct	routing-intent					178.18.225.223/32
@@ -166632,27 +166783,31 @@ hydra-direct	routing-intent					178.18.225.224/32
 hydra-direct	routing-intent					178.18.225.227/32
 hydra-direct	routing-intent					178.18.225.228/32
 hydra-direct	routing-intent					178.18.225.231/32
-hydra-direct	routing-intent					178.18.225.232/32
-hydra-direct	routing-intent					178.18.225.234/32
+hydra-direct	routing-intent					178.18.225.232/30
 hydra-direct	routing-intent					178.18.225.239/32
 hydra-direct	routing-intent					178.18.225.240/32
 hydra-direct	routing-intent					178.18.225.243/32
+hydra-direct	routing-intent					178.18.225.245/32
 hydra-direct	routing-intent					178.18.225.246/31
 hydra-direct	routing-intent					178.18.225.250/32
 hydra-direct	routing-intent					178.18.225.254/31
 hydra-direct	routing-intent					178.18.226.5/32
 hydra-direct	routing-intent					178.18.226.10/32
-hydra-direct	routing-intent					178.18.226.12/32
-hydra-direct	routing-intent					178.18.226.14/31
+hydra-direct	routing-intent					178.18.226.12/30
 hydra-direct	routing-intent					178.18.226.16/31
 hydra-direct	routing-intent					178.18.226.19/32
 hydra-direct	routing-intent					178.18.226.20/31
+hydra-direct	routing-intent					178.18.226.23/32
 hydra-direct	routing-intent					178.18.226.24/31
 hydra-direct	routing-intent					178.18.226.26/32
-hydra-direct	routing-intent					178.18.226.31/32
+hydra-direct	routing-intent					178.18.226.30/31
 hydra-direct	routing-intent					178.18.226.32/29
 hydra-direct	routing-intent					178.18.226.40/32
+hydra-direct	routing-intent					178.18.226.44/32
+hydra-direct	routing-intent					178.18.226.47/32
 hydra-direct	routing-intent					178.18.226.51/32
+hydra-direct	routing-intent					178.18.226.54/32
+hydra-direct	routing-intent					178.18.226.56/32
 hydra-direct	routing-intent					178.18.226.58/32
 hydra-direct	routing-intent					178.18.226.60/32
 hydra-direct	routing-intent					178.18.226.64/31
@@ -166662,18 +166817,20 @@ hydra-direct	routing-intent					178.18.226.73/32
 hydra-direct	routing-intent					178.18.226.75/32
 hydra-direct	routing-intent					178.18.226.79/32
 hydra-direct	routing-intent					178.18.226.80/30
+hydra-direct	routing-intent					178.18.226.84/32
 hydra-direct	routing-intent					178.18.226.87/32
 hydra-direct	routing-intent					178.18.226.89/32
 hydra-direct	routing-intent					178.18.226.90/31
 hydra-direct	routing-intent					178.18.226.93/32
 hydra-direct	routing-intent					178.18.226.94/32
+hydra-direct	routing-intent					178.18.226.96/32
 hydra-direct	routing-intent					178.18.226.98/32
-hydra-direct	routing-intent					178.18.226.100/32
+hydra-direct	routing-intent					178.18.226.100/31
 hydra-direct	routing-intent					178.18.226.103/32
 hydra-direct	routing-intent					178.18.226.106/31
 hydra-direct	routing-intent					178.18.226.111/32
 hydra-direct	routing-intent					178.18.226.113/32
-hydra-direct	routing-intent					178.18.226.115/32
+hydra-direct	routing-intent					178.18.226.114/31
 hydra-direct	routing-intent					178.18.226.116/31
 hydra-direct	routing-intent					178.18.226.119/32
 hydra-direct	routing-intent					178.18.226.120/32
@@ -166682,31 +166839,35 @@ hydra-direct	routing-intent					178.18.226.127/32
 hydra-direct	routing-intent					178.18.226.128/32
 hydra-direct	routing-intent					178.18.226.131/32
 hydra-direct	routing-intent					178.18.226.132/32
+hydra-direct	routing-intent					178.18.226.139/32
 hydra-direct	routing-intent					178.18.226.140/31
 hydra-direct	routing-intent					178.18.226.142/32
 hydra-direct	routing-intent					178.18.226.144/32
 hydra-direct	routing-intent					178.18.226.147/32
+hydra-direct	routing-intent					178.18.226.149/32
 hydra-direct	routing-intent					178.18.226.150/31
 hydra-direct	routing-intent					178.18.226.152/32
 hydra-direct	routing-intent					178.18.226.157/32
 hydra-direct	routing-intent					178.18.226.160/32
-hydra-direct	routing-intent					178.18.226.167/32
+hydra-direct	routing-intent					178.18.226.166/31
+hydra-direct	routing-intent					178.18.226.169/32
 hydra-direct	routing-intent					178.18.226.174/31
 hydra-direct	routing-intent					178.18.226.177/32
 hydra-direct	routing-intent					178.18.226.178/31
 hydra-direct	routing-intent					178.18.226.180/32
-hydra-direct	routing-intent					178.18.226.187/32
+hydra-direct	routing-intent					178.18.226.186/31
 hydra-direct	routing-intent					178.18.226.189/32
 hydra-direct	routing-intent					178.18.226.190/32
 hydra-direct	routing-intent					178.18.226.199/32
 hydra-direct	routing-intent					178.18.226.200/31
+hydra-direct	routing-intent					178.18.226.203/32
 hydra-direct	routing-intent					178.18.226.205/32
 hydra-direct	routing-intent					178.18.226.208/31
 hydra-direct	routing-intent					178.18.226.211/32
 hydra-direct	routing-intent					178.18.226.213/32
 hydra-direct	routing-intent					178.18.226.215/32
 hydra-direct	routing-intent					178.18.226.217/32
-hydra-direct	routing-intent					178.18.226.222/32
+hydra-direct	routing-intent					178.18.226.222/31
 hydra-direct	routing-intent					178.18.226.226/32
 hydra-direct	routing-intent					178.18.226.229/32
 hydra-direct	routing-intent					178.18.226.234/32
@@ -166714,23 +166875,27 @@ hydra-direct	routing-intent					178.18.226.238/32
 hydra-direct	routing-intent					178.18.226.240/31
 hydra-direct	routing-intent					178.18.226.243/32
 hydra-direct	routing-intent					178.18.226.245/32
+hydra-direct	routing-intent					178.18.226.247/32
 hydra-direct	routing-intent					178.18.226.248/31
 hydra-direct	routing-intent					178.18.226.250/32
 hydra-direct	routing-intent					178.18.226.252/30
 hydra-direct	routing-intent					178.18.227.3/32
-hydra-direct	routing-intent					178.18.227.5/32
+hydra-direct	routing-intent					178.18.227.4/31
+hydra-direct	routing-intent					178.18.227.7/32
 hydra-direct	routing-intent					178.18.227.9/32
 hydra-direct	routing-intent					178.18.227.10/31
+hydra-direct	routing-intent					178.18.227.17/32
 hydra-direct	routing-intent					178.18.227.37/32
 hydra-direct	routing-intent					178.18.227.40/32
 hydra-direct	routing-intent					178.18.227.42/32
 hydra-direct	routing-intent					178.18.227.44/32
-hydra-direct	routing-intent					178.18.227.49/32
+hydra-direct	routing-intent					178.18.227.48/31
 hydra-direct	routing-intent					178.18.227.52/32
 hydra-direct	routing-intent					178.18.227.54/32
 hydra-direct	routing-intent					178.18.227.58/32
 hydra-direct	routing-intent					178.18.227.61/32
 hydra-direct	routing-intent					178.18.227.63/32
+hydra-direct	routing-intent					178.18.227.68/32
 hydra-direct	routing-intent					178.18.227.77/32
 hydra-direct	routing-intent					178.18.227.78/31
 hydra-direct	routing-intent					178.18.227.82/32
@@ -166739,13 +166904,19 @@ hydra-direct	routing-intent					178.18.227.86/31
 hydra-direct	routing-intent					178.18.227.96/32
 hydra-direct	routing-intent					178.18.227.98/31
 hydra-direct	routing-intent					178.18.227.100/31
-hydra-direct	routing-intent					178.18.227.104/32
+hydra-direct	routing-intent					178.18.227.104/31
 hydra-direct	routing-intent					178.18.227.108/32
 hydra-direct	routing-intent					178.18.227.117/32
 hydra-direct	routing-intent					178.18.227.118/31
 hydra-direct	routing-intent					178.18.227.120/31
+hydra-direct	routing-intent					178.18.227.123/32
 hydra-direct	routing-intent					178.18.227.124/32
+hydra-direct	routing-intent					178.18.227.139/32
+hydra-direct	routing-intent					178.18.227.140/32
 hydra-direct	routing-intent					178.18.227.143/32
+hydra-direct	routing-intent					178.18.227.145/32
+hydra-direct	routing-intent					178.18.227.149/32
+hydra-direct	routing-intent					178.18.227.254/32
 hydra-direct	routing-intent					178.18.228.0/23
 hydra-direct	routing-intent					178.18.232.0/23
 hydra-direct	routing-intent					178.19.240.0/20
@@ -167241,7 +167412,6 @@ hydra-direct	routing-intent					178.171.71.0/24
 hydra-direct	routing-intent					178.171.72.0/22
 hydra-direct	routing-intent					178.171.82.0/23
 hydra-direct	routing-intent					178.171.84.0/23
-hydra-direct	routing-intent					178.171.89.0/24
 hydra-direct	routing-intent					178.171.96.0/22
 hydra-direct	routing-intent					178.171.109.0/24
 hydra-direct	routing-intent					178.171.122.0/24
@@ -168261,6 +168431,7 @@ hydra-direct	routing-intent					185.7.200.0/22
 hydra-direct	routing-intent					185.7.232.0/22
 hydra-direct	routing-intent					185.8.4.0/22
 hydra-direct	routing-intent					185.8.20.0/22
+hydra-direct	routing-intent					185.8.57.9/32
 hydra-direct	routing-intent					185.8.124.0/22
 hydra-direct	routing-intent					185.8.156.0/22
 hydra-direct	routing-intent					185.8.180.0/22
@@ -168668,6 +168839,7 @@ hydra-direct	routing-intent					185.31.132.0/22
 hydra-direct	routing-intent					185.31.160.0/21
 hydra-direct	routing-intent					185.31.192.0/22
 hydra-direct	routing-intent					185.31.201.0/24
+hydra-direct	routing-intent					185.32.6.14/32
 hydra-direct	routing-intent					185.32.56.0/24
 hydra-direct	routing-intent					185.32.57.0/27
 hydra-direct	routing-intent					185.32.57.32/29
@@ -168955,6 +169127,7 @@ hydra-direct	routing-intent					185.48.72.0/22
 hydra-direct	routing-intent					185.48.112.0/22
 hydra-direct	routing-intent					185.48.184.0/22
 hydra-direct	routing-intent					185.48.236.0/22
+hydra-direct	routing-intent					185.48.240.84/32
 hydra-direct	routing-intent					185.49.64.0/22
 hydra-direct	routing-intent					185.49.108.0/22
 hydra-direct	routing-intent					185.49.240.0/22
@@ -171884,6 +172057,7 @@ hydra-direct	routing-intent					185.229.184.0/22
 hydra-direct	routing-intent					185.229.192.0/22
 hydra-direct	routing-intent					185.229.205.0/24
 hydra-direct	routing-intent					185.229.232.0/22
+hydra-direct	routing-intent					185.230.53.0/24
 hydra-direct	routing-intent					185.230.140.0/23
 hydra-direct	routing-intent					185.230.142.0/24
 hydra-direct	routing-intent					185.230.188.0/23
@@ -173376,6 +173550,7 @@ hydra-direct	routing-intent					188.191.184.0/21
 hydra-direct	routing-intent					188.191.192.0/21
 hydra-direct	routing-intent					188.191.240.0/21
 hydra-direct	routing-intent					188.209.137.0/24
+hydra-direct	routing-intent					188.214.158.30/32
 hydra-direct	routing-intent					188.215.92.0/24
 hydra-direct	routing-intent					188.220.106.0/24
 hydra-direct	routing-intent					188.221.118.0/24
@@ -175688,6 +175863,11 @@ hydra-direct	routing-intent					193.238.48.0/22
 hydra-direct	routing-intent					193.238.74.0/23
 hydra-direct	routing-intent					193.238.108.0/23
 hydra-direct	routing-intent					193.238.110.0/25
+hydra-direct	routing-intent					193.238.110.128/29
+hydra-direct	routing-intent					193.238.110.138/31
+hydra-direct	routing-intent					193.238.110.140/30
+hydra-direct	routing-intent					193.238.110.144/28
+hydra-direct	routing-intent					193.238.110.160/27
 hydra-direct	routing-intent					193.238.110.192/26
 hydra-direct	routing-intent					193.238.111.0/24
 hydra-direct	routing-intent					193.238.116.0/22
@@ -176366,6 +176546,7 @@ hydra-direct	routing-intent					194.87.8.0/23
 hydra-direct	routing-intent					194.87.13.0/24
 hydra-direct	routing-intent					194.87.15.0/24
 hydra-direct	routing-intent					194.87.19.0/24
+hydra-direct	routing-intent					194.87.23.17/32
 hydra-direct	routing-intent					194.87.37.0/24
 hydra-direct	routing-intent					194.87.43.0/24
 hydra-direct	routing-intent					194.87.46.0/24
@@ -176635,6 +176816,8 @@ hydra-direct	routing-intent					194.143.148.0/22
 hydra-direct	routing-intent					194.145.147.0/24
 hydra-direct	routing-intent					194.145.158.0/24
 hydra-direct	routing-intent					194.145.168.0/22
+hydra-direct	routing-intent					194.145.216.150/32
+hydra-direct	routing-intent					194.145.216.157/32
 hydra-direct	routing-intent					194.146.113.0/24
 hydra-direct	routing-intent					194.146.119.0/24
 hydra-direct	routing-intent					194.146.200.0/22
@@ -178480,6 +178663,7 @@ hydra-direct	routing-intent					209.206.21.0/24
 hydra-direct	routing-intent					209.206.29.32/28
 hydra-direct	routing-intent					209.209.114.0/24
 hydra-direct	routing-intent					209.242.210.0/23
+hydra-direct	routing-intent					210.132.124.170/32
 hydra-direct	routing-intent					210.175.224.128/25
 hydra-direct	routing-intent					210.175.225.0/24
 hydra-direct	routing-intent					210.175.226.0/24
@@ -178926,6 +179110,8 @@ hydra-direct	routing-intent					212.164.87.0/24
 hydra-direct	routing-intent					212.164.88.0/21
 hydra-direct	routing-intent					212.164.96.0/19
 hydra-direct	routing-intent					212.164.128.0/17
+hydra-direct	routing-intent					212.168.42.49/32
+hydra-direct	routing-intent					212.168.42.55/32
 hydra-direct	routing-intent					212.176.0.0/16
 hydra-direct	routing-intent					212.188.0.0/17
 hydra-direct	routing-intent					212.192.5.0/24
@@ -180328,10 +180514,7 @@ hydra-direct	routing-intent					217.198.0.0/20
 hydra-direct	routing-intent					217.198.80.0/20
 hydra-direct	routing-intent					217.198.160.0/20
 hydra-direct	routing-intent					217.199.208.0/20
-hydra-direct	routing-intent					217.199.224.0/21
-hydra-direct	routing-intent					217.199.232.0/23
-hydra-direct	routing-intent					217.199.234.0/24
-hydra-direct	routing-intent					217.199.236.0/22
+hydra-direct	routing-intent					217.199.224.0/20
 hydra-direct	routing-intent					217.199.240.0/21
 hydra-direct	routing-intent					217.199.248.0/22
 hydra-direct	routing-intent					217.199.252.0/24
@@ -187235,9 +187418,7 @@ all-company-asn-origins	curated company ASN origin					5.53.120.0/22
 all-company-asn-origins	curated company ASN origin					5.53.126.0/23
 all-company-asn-origins	curated company ASN origin					5.61.16.0/21
 all-company-asn-origins	curated company ASN origin					5.61.232.0/21
-all-company-asn-origins	curated company ASN origin					5.63.152.0/22
-all-company-asn-origins	curated company ASN origin					5.63.156.0/24
-all-company-asn-origins	curated company ASN origin					5.63.158.0/23
+all-company-asn-origins	curated company ASN origin					5.63.152.0/21
 all-company-asn-origins	curated company ASN origin					5.77.0.0/20
 all-company-asn-origins	curated company ASN origin					5.101.40.0/22
 all-company-asn-origins	curated company ASN origin					5.101.48.0/22
@@ -187460,9 +187641,7 @@ all-company-asn-origins	curated company ASN origin					37.139.40.0/22
 all-company-asn-origins	curated company ASN origin					37.139.60.0/22
 all-company-asn-origins	curated company ASN origin					37.139.192.0/18
 all-company-asn-origins	curated company ASN origin					37.140.128.0/18
-all-company-asn-origins	curated company ASN origin					37.140.192.0/23
-all-company-asn-origins	curated company ASN origin					37.140.194.0/24
-all-company-asn-origins	curated company ASN origin					37.140.196.0/22
+all-company-asn-origins	curated company ASN origin					37.140.192.0/21
 all-company-asn-origins	curated company ASN origin					37.144.0.0/14
 all-company-asn-origins	curated company ASN origin					37.190.0.0/17
 all-company-asn-origins	curated company ASN origin					37.192.0.0/14
@@ -188294,6 +188473,7 @@ all-company-asn-origins	curated company ASN origin					82.200.58.0/24
 all-company-asn-origins	curated company ASN origin					82.202.128.0/22
 all-company-asn-origins	curated company ASN origin					82.202.136.0/21
 all-company-asn-origins	curated company ASN origin					82.202.156.0/22
+all-company-asn-origins	curated company ASN origin					82.202.184.0/23
 all-company-asn-origins	curated company ASN origin					82.202.186.0/23
 all-company-asn-origins	curated company ASN origin					82.202.188.0/22
 all-company-asn-origins	curated company ASN origin					82.202.192.0/18
@@ -188423,7 +188603,8 @@ all-company-asn-origins	curated company ASN origin					85.26.176.0/23
 all-company-asn-origins	curated company ASN origin					85.26.178.0/24
 all-company-asn-origins	curated company ASN origin					85.26.181.0/24
 all-company-asn-origins	curated company ASN origin					85.26.182.0/23
-all-company-asn-origins	curated company ASN origin					85.26.184.0/22
+all-company-asn-origins	curated company ASN origin					85.26.185.0/24
+all-company-asn-origins	curated company ASN origin					85.26.186.0/23
 all-company-asn-origins	curated company ASN origin					85.26.188.0/23
 all-company-asn-origins	curated company ASN origin					85.26.191.0/24
 all-company-asn-origins	curated company ASN origin					85.28.206.0/23
@@ -188733,7 +188914,7 @@ all-company-asn-origins	curated company ASN origin					89.186.224.0/19
 all-company-asn-origins	curated company ASN origin					89.186.234.0/24
 all-company-asn-origins	curated company ASN origin					89.190.224.0/19
 all-company-asn-origins	curated company ASN origin					89.191.224.0/24
-all-company-asn-origins	curated company ASN origin					89.191.229.0/24
+all-company-asn-origins	curated company ASN origin					89.191.228.0/23
 all-company-asn-origins	curated company ASN origin					89.191.236.0/22
 all-company-asn-origins	curated company ASN origin					89.204.0.0/17
 all-company-asn-origins	curated company ASN origin					89.208.84.0/22
@@ -189685,7 +189866,9 @@ all-company-asn-origins	curated company ASN origin					153.51.96.0/19
 all-company-asn-origins	curated company ASN origin					153.51.160.0/19
 all-company-asn-origins	curated company ASN origin					153.80.232.0/23
 all-company-asn-origins	curated company ASN origin					153.80.253.0/24
+all-company-asn-origins	curated company ASN origin					154.86.123.0/24
 all-company-asn-origins	curated company ASN origin					154.90.70.0/23
+all-company-asn-origins	curated company ASN origin					154.200.0.0/24
 all-company-asn-origins	curated company ASN origin					155.212.128.0/20
 all-company-asn-origins	curated company ASN origin					155.212.144.0/22
 all-company-asn-origins	curated company ASN origin					155.212.152.0/23
@@ -189959,6 +190142,7 @@ all-company-asn-origins	curated company ASN origin					185.42.14.0/24
 all-company-asn-origins	curated company ASN origin					185.42.80.0/22
 all-company-asn-origins	curated company ASN origin					185.43.84.0/22
 all-company-asn-origins	curated company ASN origin					185.46.8.0/22
+all-company-asn-origins	curated company ASN origin					185.46.153.0/24
 all-company-asn-origins	curated company ASN origin					185.46.154.0/24
 all-company-asn-origins	curated company ASN origin					185.47.165.0/24
 all-company-asn-origins	curated company ASN origin					185.47.204.0/22
@@ -190233,6 +190417,8 @@ all-company-asn-origins	curated company ASN origin					191.44.37.0/24
 all-company-asn-origins	curated company ASN origin					191.44.38.0/24
 all-company-asn-origins	curated company ASN origin					191.44.54.0/24
 all-company-asn-origins	curated company ASN origin					191.44.56.0/24
+all-company-asn-origins	curated company ASN origin					191.133.147.0/24
+all-company-asn-origins	curated company ASN origin					191.133.168.0/24
 all-company-asn-origins	curated company ASN origin					192.109.91.0/24
 all-company-asn-origins	curated company ASN origin					192.109.100.0/24
 all-company-asn-origins	curated company ASN origin					192.144.12.0/22
@@ -190459,6 +190645,7 @@ all-company-asn-origins	curated company ASN origin					195.19.80.0/24
 all-company-asn-origins	curated company ASN origin					195.19.82.0/23
 all-company-asn-origins	curated company ASN origin					195.19.96.0/20
 all-company-asn-origins	curated company ASN origin					195.19.144.0/24
+all-company-asn-origins	curated company ASN origin					195.19.175.0/24
 all-company-asn-origins	curated company ASN origin					195.19.195.0/24
 all-company-asn-origins	curated company ASN origin					195.19.199.0/24
 all-company-asn-origins	curated company ASN origin					195.19.202.0/24
@@ -191080,7 +191267,7 @@ all-company-asn-origins	curated company ASN origin					2a03:d000:7000::/39
 all-company-asn-origins	curated company ASN origin					2a03:d000:7301::/48
 all-company-asn-origins	curated company ASN origin					2a03:d000:7302::/47
 all-company-asn-origins	curated company ASN origin					2a03:d000:7380::/48
-all-company-asn-origins	curated company ASN origin					2a03:d000:8000::/40
+all-company-asn-origins	curated company ASN origin					2a03:d000:8000::/41
 all-company-asn-origins	curated company ASN origin					2a03:d000:8400::/39
 all-company-asn-origins	curated company ASN origin					2a03:d000:8600::/41
 all-company-asn-origins	curated company ASN origin					2a03:d000:8701::/48
@@ -191242,6 +191429,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					79.137.183.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					79.137.240.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					80.173.148.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					81.19.64.0/19
+core-company-asn-origins	CORE_CORPORATE exact origin					82.202.184.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					82.202.186.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					82.202.188.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					83.166.232.0/21
@@ -191348,7 +191536,9 @@ core-company-asn-origins	CORE_CORPORATE exact origin					138.16.240.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					141.8.128.0/18
 core-company-asn-origins	CORE_CORPORATE exact origin					146.185.208.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					146.185.240.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					154.86.123.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					154.90.70.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					154.200.0.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					155.212.192.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					157.22.224.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					160.5.208.0/20
@@ -191576,9 +191766,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.44.62.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.53.120.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.53.120.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.53.126.0/23
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.63.152.0/22
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.63.156.0/24
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.63.158.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.63.152.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.77.0.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.101.48.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					5.101.68.0/23
@@ -191783,9 +191971,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.122.0.0/17
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.128.164.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.139.60.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.139.192.0/18
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.140.192.0/23
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.140.194.0/24
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.140.196.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.140.192.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.144.0.0/14
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.190.0.0/17
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					37.192.0.0/14
@@ -192705,7 +192891,8 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.176.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.178.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.181.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.182.0/23
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.184.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.185.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.186.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.188.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.191.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.28.206.0/23
@@ -193003,7 +193190,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					89.186.224.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					89.186.234.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					89.190.224.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					89.191.224.0/24
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					89.191.229.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					89.191.228.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					89.191.236.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					89.204.0.0/17
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					89.221.16.0/20
@@ -194117,6 +194304,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					185.42.14.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					185.42.80.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					185.43.84.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					185.46.8.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					185.46.153.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					185.46.154.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					185.47.165.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					185.47.204.0/22
@@ -194358,6 +194546,8 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.44.37.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.44.38.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.44.54.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.44.56.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.133.147.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.133.168.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					192.109.91.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					192.109.100.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					192.144.12.0/22
@@ -194569,6 +194759,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.19.80.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.19.82.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.19.96.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.19.144.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.19.175.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.19.195.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.19.199.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.19.202.0/24
@@ -195111,7 +195302,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					2a03:d000:7000::
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					2a03:d000:7301::/48
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					2a03:d000:7302::/47
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					2a03:d000:7380::/48
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					2a03:d000:8000::/40
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					2a03:d000:8000::/41
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					2a03:d000:8400::/39
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					2a03:d000:8600::/41
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					2a03:d000:8701::/48
@@ -195279,9 +195470,9 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.3.92.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.3.96.0/19
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.3.128.0/17
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.8.4.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.8.8.0/21
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.8.16.0/23
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.8.18.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.8.16.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.8.36.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.8.44.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.8.46.0/23
@@ -195313,6 +195504,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.32.144.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.34.0.0/17
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.35.40.0/22
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.35.48.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.35.64.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.35.72.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					5.35.80.0/23
@@ -196073,7 +196265,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.200.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.207.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.210.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.216.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.216.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.222.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.241.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.242.0/24
@@ -196377,8 +196569,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.142.34.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.142.36.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.142.44.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.142.208.0/23
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.142.211.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.142.208.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.142.252.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.143.20.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.143.84.0/22
@@ -196437,6 +196628,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.150.67.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.150.113.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.150.114.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.150.148.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.150.204.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.150.206.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					45.150.238.0/23
@@ -196762,6 +196954,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					46.166.224.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					46.166.232.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					46.166.240.0/21
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					46.166.248.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					46.167.64.0/18
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					46.172.0.0/18
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					46.172.96.0/19
@@ -197343,7 +197536,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					77.106.224.0/19
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					77.108.192.0/18
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					77.110.80.0/20
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					77.110.112.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					77.110.113.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					77.120.56.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					77.121.14.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					77.121.32.0/19
@@ -197824,7 +198017,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					80.115.192.0/19
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					80.173.160.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					80.173.162.0/23
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					80.173.164.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					80.173.164.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					80.173.168.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					80.240.32.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					80.240.36.0/23
@@ -198361,8 +198554,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					83.167.96.0/19
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					83.171.212.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					83.171.224.0/22
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					83.171.240.0/23
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					83.171.242.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					83.171.240.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					83.171.244.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					83.171.252.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					83.172.24.0/21
@@ -198500,8 +198692,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					84.54.254.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					84.201.240.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					84.234.104.0/22
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					84.237.0.0/22
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					84.237.4.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					84.237.0.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					84.237.11.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					84.237.16.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					84.237.32.0/23
@@ -199353,7 +199544,6 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					89.253.192.0/18
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					89.255.64.0/19
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					89.255.97.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					89.255.98.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					89.255.100.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					89.255.108.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					89.255.117.0/24
@@ -199896,7 +200086,6 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.210.92.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.210.96.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.210.112.0/22
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.210.120.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.210.132.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.210.144.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.210.146.0/24
@@ -199936,6 +200125,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.228.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.236.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.212.32.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.212.47.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.212.50.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.212.60.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.212.68.0/24
@@ -201516,6 +201706,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					94.247.248.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					94.249.134.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					94.249.144.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					94.249.171.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					94.250.248.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					94.251.4.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					94.251.8.0/21
@@ -202158,8 +202349,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.238.240.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.239.32.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.239.208.0/20
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.3.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.4.0/22
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.0.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.8.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.10.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.12.0/22
@@ -202188,7 +202378,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.192.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.208.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.212.0/23
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.216.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.216.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.218.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.220.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					109.248.224.0/24
@@ -202340,7 +202530,8 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					138.124.253.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					138.124.254.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					138.226.235.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					138.249.0.0/22
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					138.249.0.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					138.249.3.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					138.249.9.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					138.249.12.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					138.249.15.0/24
@@ -202390,7 +202581,8 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					141.101.212.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					141.101.220.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					141.101.222.0/23
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					141.101.224.0/22
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					141.101.224.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					141.101.226.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					141.101.228.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					141.101.231.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					141.101.233.0/24
@@ -202524,7 +202716,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					146.158.92.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					146.158.95.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					146.158.96.0/19
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					146.185.204.0/22
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					146.185.200.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					146.185.212.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					146.185.222.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					146.185.224.0/21
@@ -202944,9 +203136,10 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.184.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.224.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.228.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.231.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.232.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.237.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.239.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.238.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.240.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.242.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					176.96.244.0/22
@@ -203268,12 +203461,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.57.72.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.57.80.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.57.96.0/19
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.57.192.0/22
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.57.196.0/23
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.57.198.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.57.200.0/21
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.57.208.0/20
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.57.224.0/19
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.57.192.0/18
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.74.64.0/18
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.74.128.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.74.131.0/24
@@ -203435,6 +203623,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.210.56.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.210.58.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.210.64.0/19
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.211.153.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.211.160.0/19
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.212.0.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					178.212.36.0/22
@@ -203854,7 +204043,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.36.172.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.37.56.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.37.128.0/22
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.37.166.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.37.164.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.37.188.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.37.194.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.37.236.0/24
@@ -204821,6 +205010,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.218.108.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.218.180.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.218.182.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.218.205.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.219.4.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.219.40.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.219.52.0/22
@@ -204941,6 +205131,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.244.20.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.244.41.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.244.42.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.244.44.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.244.50.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.244.76.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.244.132.0/22
@@ -205193,7 +205384,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					188.130.152.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					188.130.155.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					188.130.156.0/22
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					188.130.160.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					188.130.160.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					188.130.163.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					188.130.165.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					188.130.166.0/23
@@ -205581,7 +205772,6 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.41.140.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.41.203.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.42.114.0/23
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.42.120.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.42.123.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.42.142.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.42.145.0/24
@@ -205631,6 +205821,10 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.84.76.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.84.78.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.84.90.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.84.113.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.84.180.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.84.187.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.84.244.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.93.28.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.93.60.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.93.120.0/22
@@ -205679,7 +205873,6 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.105.126.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.105.129.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.105.131.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.105.156.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.105.169.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.105.174.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.105.198.0/24
@@ -205737,8 +205930,12 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.110.174.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.110.236.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.111.2.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.111.45.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.111.47.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.111.80.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.111.86.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.111.156.0/22
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.111.160.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.111.175.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.111.176.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					193.111.252.0/22
@@ -206583,7 +206780,6 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					194.165.18.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					194.165.22.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					194.165.57.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					194.165.61.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					194.165.63.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					194.169.50.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					194.169.56.0/22
@@ -207047,6 +207243,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					195.114.112.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					195.114.116.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					195.114.119.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					195.114.123.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					195.128.48.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					195.128.64.0/19
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					195.128.96.0/22
@@ -207714,7 +207911,8 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					212.192.46.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					212.192.48.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					212.192.64.0/20
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					212.192.80.0/22
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					212.192.80.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					212.192.82.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					212.192.88.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					212.192.112.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					212.192.128.0/20
@@ -208680,7 +208878,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:7640:400::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:7640:9000::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:7b60::/32
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:7e20::/31
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:7e20::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:7e27::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:7f20::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:8380::/32
@@ -208705,6 +208903,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:ba80:3000::/36
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:ba80:4000::/34
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:ba80:8000::/33
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:bc40::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:e5c0::/33
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:e5c0:8003::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a01:e5c0:8004::/48
@@ -209209,7 +209408,6 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a06:941:2::/47
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a06:942::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a06:942:2::/48
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a06:1281:11::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a06:1301:4005::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a06:1301:4070::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a06:1301:4110::/48
@@ -209353,7 +209551,9 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0a:e00::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0a:f00::/29
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0a:2100::/29
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0a:2b40::/29
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0a:2b41::/32
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0a:2b42::/31
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0a:2b44::/30
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0a:2d01::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0a:4785::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0a:4d00::/29
@@ -209406,10 +209606,8 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4880:2::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4e07:be::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4e07:f4::/48
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4e07:2c0::/44
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4e07:900::/48
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4e07:a50::/48
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4e07:a60::/44
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4e07:a00::/40
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4e07:6300::/47
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4e07:6310::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0b:4e07:63f0::/47
@@ -209518,6 +209716,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0c:f643::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:380::/29
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:580::/32
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:6c2::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d81::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:e00::/29
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:ec0::/29
@@ -209584,7 +209783,6 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:8fc0::/29
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:9480::/29
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:9f00::/32
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:ad44::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:ad46::/31
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:afc4::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:afc7::/32
@@ -209628,6 +209826,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d940:a031::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d940:a050::/44
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d940:b000::/39
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d941:2c00::/38
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:df80::/31
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:e247::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:e280::/31
@@ -209730,7 +209929,6 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0f:6280:111e::/47
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0f:6280:2000::/40
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0f:6282::/36
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0f:6282:2222::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0f:6284:9::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0f:6284:53::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0f:6284:4219::/48
@@ -209766,6 +209964,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0f:fb00::/29
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a10:540::/29
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a10:641::/32
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a10:a80::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a10:dc7::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a10:1040::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a10:2040::/29
@@ -209857,9 +210056,9 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:aac7::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:ab80::/31
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:ab83::/32
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:ab84::/30
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:ab84::/32
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:ab86::/31
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:af00::/29
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:b4c0::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:b4c4::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:b4c7::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:b781::/32
@@ -209877,13 +210076,15 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:cd07::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:d080::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:d084::/32
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:d881::/32
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:d885::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:d886::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:e140::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:e2c3::/32
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:e2c5::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:e380::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:e382::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:e387::/32
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:eac0::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:eac2::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:eac4::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a11:eac7::/32
@@ -209907,7 +210108,6 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:1cc6::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:2205::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:2207::/32
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:2802::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:2806::/31
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:2fc4::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:3580::/29
@@ -209936,6 +210136,8 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:b2c0:2::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:b3c0:1::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:b403::/32
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:b404::/32
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:b406::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:b4c0::/29
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:b780::/29
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a12:bc81::/32
@@ -210064,7 +210266,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					45.130.41.212/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					45.130.41.235/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					45.134.125.71/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					45.145.188.166/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					45.155.92.19/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					45.155.105.30/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					46.17.203.154/32
@@ -210122,6 +210323,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					77.244.222.74/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					78.40.217.75/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					78.108.80.125/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					79.111.119.96/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					79.143.30.16/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					80.64.101.79/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					80.68.253.14/32
@@ -210198,7 +210400,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.142.19.98/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.142.19.102/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.143.112.110/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					85.193.65.152/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.193.70.155/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.193.70.213/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.193.71.82/32
@@ -210208,6 +210409,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.209.149.83/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.233.75.14/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					86.109.210.185/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					87.103.245.205/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.226.155.117/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.226.155.212/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.226.162.216/32
@@ -210216,7 +210418,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.236.16.8/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.245.199.64/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.249.32.214/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					87.249.44.53/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.250.247.183/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.250.250.8/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.250.250.109/32
@@ -210248,7 +210449,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.104.87.124/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.108.122.195/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.108.124.30/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					89.109.251.24/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					89.109.251.19/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.175.190.152/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.208.226.45/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.208.226.50/32
@@ -210266,6 +210467,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					90.156.232.41/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					90.156.232.47/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					90.156.232.221/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					90.188.6.85/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.109.201.40/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.109.201.87/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.109.201.105/32
@@ -210281,6 +210483,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.201.52.81/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.201.237.94/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.205.183.83/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					91.206.16.3/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.206.100.10/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.206.100.17/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.206.100.27/32
@@ -210322,6 +210525,8 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					92.53.68.16/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					92.53.96.144/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					92.53.96.195/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					92.241.18.100/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					92.255.126.17/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.77.162.59/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.88.179.201/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.91.8.37/32
@@ -210334,7 +210539,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.191.11.66/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.191.11.74/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.191.11.194/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					93.191.12.44/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					94.25.116.37/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					94.26.239.24/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					94.26.249.177/32
@@ -210353,9 +210557,8 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.56.199/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.189/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.194/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.197/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.201/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.213/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.205/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.211/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.60.61/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.61.6/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.61.31/32
@@ -210403,7 +210606,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					109.232.248.1/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					109.234.11.124/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					109.234.158.166/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					128.0.27.167/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					128.140.168.201/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					128.140.172.5/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					135.106.158.74/32
@@ -210446,6 +210648,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					176.109.83.89/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					176.109.93.8/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					176.109.93.26/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					176.119.1.96/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					176.211.43.200/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					176.211.106.41/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					178.20.44.248/32
@@ -210506,6 +210709,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.72.229.14/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.79.118.12/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.99.141.41/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					185.104.248.112/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.111.86.11/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.111.86.13/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.129.100.112/32
@@ -210537,7 +210741,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.180.201.252/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.194.32.239/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.200.242.8/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					185.211.244.47/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.215.4.10/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.215.4.40/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					185.215.4.45/32
@@ -210627,8 +210830,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					195.88.224.71/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					195.88.224.82/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					195.88.224.86/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					195.90.182.235/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					195.122.253.38/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					195.128.85.185/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					195.128.157.237/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					195.133.242.136/32
@@ -210774,7 +210975,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.65.3.196/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.65.3.198/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.66.146.28/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					217.69.139.133/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.69.139.215/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.69.139.216/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.69.140.121/32
@@ -210796,6 +210996,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.118.87.98/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.118.87.119/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.118.87.127/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					217.170.87.229/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.175.17.196/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.195.76.247/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					217.195.86.165/32
@@ -210938,7 +211139,6 @@ verified-service-resolver-protected	Verified service resolver protection					45.
 verified-service-resolver-protected	Verified service resolver protection					45.134.125.71/32
 verified-service-resolver-protected	Verified service resolver protection					45.136.20.0/22
 verified-service-resolver-protected	Verified service resolver protection					45.143.84.0/22
-verified-service-resolver-protected	Verified service resolver protection					45.145.188.166/32
 verified-service-resolver-protected	Verified service resolver protection					45.152.114.0/24
 verified-service-resolver-protected	Verified service resolver protection					45.155.60.0/24
 verified-service-resolver-protected	Verified service resolver protection					45.155.92.19/32
@@ -211015,6 +211215,7 @@ verified-service-resolver-protected	Verified service resolver protection					78.
 verified-service-resolver-protected	Verified service resolver protection					78.159.240.0/21
 verified-service-resolver-protected	Verified service resolver protection					78.159.248.0/22
 verified-service-resolver-protected	Verified service resolver protection					78.159.252.0/23
+verified-service-resolver-protected	Verified service resolver protection					79.111.119.96/32
 verified-service-resolver-protected	Verified service resolver protection					79.137.139.0/24
 verified-service-resolver-protected	Verified service resolver protection					79.137.157.0/24
 verified-service-resolver-protected	Verified service resolver protection					79.137.164.0/24
@@ -211123,7 +211324,6 @@ verified-service-resolver-protected	Verified service resolver protection					85.
 verified-service-resolver-protected	Verified service resolver protection					85.143.112.110/32
 verified-service-resolver-protected	Verified service resolver protection					85.158.185.0/24
 verified-service-resolver-protected	Verified service resolver protection					85.192.32.0/22
-verified-service-resolver-protected	Verified service resolver protection					85.193.65.152/32
 verified-service-resolver-protected	Verified service resolver protection					85.193.70.155/32
 verified-service-resolver-protected	Verified service resolver protection					85.193.70.213/32
 verified-service-resolver-protected	Verified service resolver protection					85.193.71.82/32
@@ -211136,6 +211336,7 @@ verified-service-resolver-protected	Verified service resolver protection					85.
 verified-service-resolver-protected	Verified service resolver protection					85.209.149.83/32
 verified-service-resolver-protected	Verified service resolver protection					85.233.75.14/32
 verified-service-resolver-protected	Verified service resolver protection					86.109.210.185/32
+verified-service-resolver-protected	Verified service resolver protection					87.103.245.205/32
 verified-service-resolver-protected	Verified service resolver protection					87.226.155.117/32
 verified-service-resolver-protected	Verified service resolver protection					87.226.155.212/32
 verified-service-resolver-protected	Verified service resolver protection					87.226.162.216/32
@@ -211149,7 +211350,6 @@ verified-service-resolver-protected	Verified service resolver protection					87.
 verified-service-resolver-protected	Verified service resolver protection					87.245.154.0/24
 verified-service-resolver-protected	Verified service resolver protection					87.245.199.64/32
 verified-service-resolver-protected	Verified service resolver protection					87.249.32.214/32
-verified-service-resolver-protected	Verified service resolver protection					87.249.44.53/32
 verified-service-resolver-protected	Verified service resolver protection					87.250.224.0/19
 verified-service-resolver-protected	Verified service resolver protection					87.251.65.0/24
 verified-service-resolver-protected	Verified service resolver protection					87.251.92.0/23
@@ -211160,7 +211360,7 @@ verified-service-resolver-protected	Verified service resolver protection					89.
 verified-service-resolver-protected	Verified service resolver protection					89.104.112.0/23
 verified-service-resolver-protected	Verified service resolver protection					89.108.122.195/32
 verified-service-resolver-protected	Verified service resolver protection					89.108.124.30/32
-verified-service-resolver-protected	Verified service resolver protection					89.109.251.24/32
+verified-service-resolver-protected	Verified service resolver protection					89.109.251.19/32
 verified-service-resolver-protected	Verified service resolver protection					89.169.90.10/31
 verified-service-resolver-protected	Verified service resolver protection					89.169.128.0/18
 verified-service-resolver-protected	Verified service resolver protection					89.175.190.152/32
@@ -211187,6 +211387,7 @@ verified-service-resolver-protected	Verified service resolver protection					90.
 verified-service-resolver-protected	Verified service resolver protection					90.156.232.0/21
 verified-service-resolver-protected	Verified service resolver protection					90.156.244.0/24
 verified-service-resolver-protected	Verified service resolver protection					90.156.247.0/24
+verified-service-resolver-protected	Verified service resolver protection					90.188.6.85/32
 verified-service-resolver-protected	Verified service resolver protection					91.107.80.0/22
 verified-service-resolver-protected	Verified service resolver protection					91.109.201.40/32
 verified-service-resolver-protected	Verified service resolver protection					91.109.201.87/32
@@ -211207,6 +211408,7 @@ verified-service-resolver-protected	Verified service resolver protection					91.
 verified-service-resolver-protected	Verified service resolver protection					91.201.237.94/32
 verified-service-resolver-protected	Verified service resolver protection					91.203.225.0/24
 verified-service-resolver-protected	Verified service resolver protection					91.205.183.83/32
+verified-service-resolver-protected	Verified service resolver protection					91.206.16.3/32
 verified-service-resolver-protected	Verified service resolver protection					91.206.100.0/23
 verified-service-resolver-protected	Verified service resolver protection					91.206.127.0/24
 verified-service-resolver-protected	Verified service resolver protection					91.207.59.163/32
@@ -211265,6 +211467,7 @@ verified-service-resolver-protected	Verified service resolver protection					92.
 verified-service-resolver-protected	Verified service resolver protection					92.53.68.16/32
 verified-service-resolver-protected	Verified service resolver protection					92.53.96.144/32
 verified-service-resolver-protected	Verified service resolver protection					92.53.96.195/32
+verified-service-resolver-protected	Verified service resolver protection					92.241.18.100/32
 verified-service-resolver-protected	Verified service resolver protection					92.255.1.0/24
 verified-service-resolver-protected	Verified service resolver protection					92.255.3.0/24
 verified-service-resolver-protected	Verified service resolver protection					92.255.13.0/24
@@ -211287,7 +211490,6 @@ verified-service-resolver-protected	Verified service resolver protection					93.
 verified-service-resolver-protected	Verified service resolver protection					93.191.11.66/32
 verified-service-resolver-protected	Verified service resolver protection					93.191.11.74/32
 verified-service-resolver-protected	Verified service resolver protection					93.191.11.194/32
-verified-service-resolver-protected	Verified service resolver protection					93.191.12.44/32
 verified-service-resolver-protected	Verified service resolver protection					94.25.116.37/32
 verified-service-resolver-protected	Verified service resolver protection					94.26.239.24/32
 verified-service-resolver-protected	Verified service resolver protection					94.26.249.177/32
@@ -211362,7 +211564,6 @@ verified-service-resolver-protected	Verified service resolver protection					109
 verified-service-resolver-protected	Verified service resolver protection					109.238.90.0/23
 verified-service-resolver-protected	Verified service resolver protection					111.88.144.0/20
 verified-service-resolver-protected	Verified service resolver protection					111.88.240.0/20
-verified-service-resolver-protected	Verified service resolver protection					128.0.27.167/32
 verified-service-resolver-protected	Verified service resolver protection					128.75.224.0/19
 verified-service-resolver-protected	Verified service resolver protection					128.140.168.0/21
 verified-service-resolver-protected	Verified service resolver protection					130.49.224.0/19
@@ -211387,7 +211588,9 @@ verified-service-resolver-protected	Verified service resolver protection					153
 verified-service-resolver-protected	Verified service resolver protection					153.51.96.0/19
 verified-service-resolver-protected	Verified service resolver protection					153.51.160.0/19
 verified-service-resolver-protected	Verified service resolver protection					153.80.233.0/24
+verified-service-resolver-protected	Verified service resolver protection					154.86.123.0/24
 verified-service-resolver-protected	Verified service resolver protection					154.90.70.0/23
+verified-service-resolver-protected	Verified service resolver protection					154.200.0.0/24
 verified-service-resolver-protected	Verified service resolver protection					155.212.192.0/20
 verified-service-resolver-protected	Verified service resolver protection					155.212.234.0/23
 verified-service-resolver-protected	Verified service resolver protection					157.22.187.220/32
@@ -211414,6 +211617,7 @@ verified-service-resolver-protected	Verified service resolver protection					176
 verified-service-resolver-protected	Verified service resolver protection					176.109.112.0/23
 verified-service-resolver-protected	Verified service resolver protection					176.112.168.0/21
 verified-service-resolver-protected	Verified service resolver protection					176.114.120.0/21
+verified-service-resolver-protected	Verified service resolver protection					176.119.1.96/32
 verified-service-resolver-protected	Verified service resolver protection					176.122.25.0/24
 verified-service-resolver-protected	Verified service resolver protection					176.122.27.0/24
 verified-service-resolver-protected	Verified service resolver protection					176.211.43.200/32
@@ -211500,6 +211704,7 @@ verified-service-resolver-protected	Verified service resolver protection					185
 verified-service-resolver-protected	Verified service resolver protection					185.94.108.0/22
 verified-service-resolver-protected	Verified service resolver protection					185.99.141.41/32
 verified-service-resolver-protected	Verified service resolver protection					185.100.104.0/22
+verified-service-resolver-protected	Verified service resolver protection					185.104.248.112/32
 verified-service-resolver-protected	Verified service resolver protection					185.111.86.11/32
 verified-service-resolver-protected	Verified service resolver protection					185.111.86.13/32
 verified-service-resolver-protected	Verified service resolver protection					185.112.250.0/24
@@ -211540,7 +211745,6 @@ verified-service-resolver-protected	Verified service resolver protection					185
 verified-service-resolver-protected	Verified service resolver protection					185.200.242.8/32
 verified-service-resolver-protected	Verified service resolver protection					185.203.72.0/24
 verified-service-resolver-protected	Verified service resolver protection					185.206.164.0/22
-verified-service-resolver-protected	Verified service resolver protection					185.211.244.47/32
 verified-service-resolver-protected	Verified service resolver protection					185.215.4.0/24
 verified-service-resolver-protected	Verified service resolver protection					185.216.194.0/23
 verified-service-resolver-protected	Verified service resolver protection					185.216.207.222/32
@@ -211682,8 +211886,6 @@ verified-service-resolver-protected	Verified service resolver protection					195
 verified-service-resolver-protected	Verified service resolver protection					195.88.224.71/32
 verified-service-resolver-protected	Verified service resolver protection					195.88.224.82/32
 verified-service-resolver-protected	Verified service resolver protection					195.88.224.86/32
-verified-service-resolver-protected	Verified service resolver protection					195.90.182.235/32
-verified-service-resolver-protected	Verified service resolver protection					195.122.253.38/32
 verified-service-resolver-protected	Verified service resolver protection					195.128.85.185/32
 verified-service-resolver-protected	Verified service resolver protection					195.128.157.237/32
 verified-service-resolver-protected	Verified service resolver protection					195.133.242.136/32
@@ -211885,6 +212087,7 @@ verified-service-resolver-protected	Verified service resolver protection					217
 verified-service-resolver-protected	Verified service resolver protection					217.118.87.98/32
 verified-service-resolver-protected	Verified service resolver protection					217.118.87.119/32
 verified-service-resolver-protected	Verified service resolver protection					217.118.87.127/32
+verified-service-resolver-protected	Verified service resolver protection					217.170.87.229/32
 verified-service-resolver-protected	Verified service resolver protection					217.174.188.0/22
 verified-service-resolver-protected	Verified service resolver protection					217.175.17.196/32
 verified-service-resolver-protected	Verified service resolver protection					217.195.76.247/32
@@ -217680,6 +217883,7 @@ rir-resource-RU	RIR resource registration	RU				109.68.212.0/22
 rir-resource-RU	RIR resource registration	RU				109.69.16.0/21
 rir-resource-RU	RIR resource registration	RU				109.69.24.0/21
 rir-resource-RU	RIR resource registration	RU				109.69.72.0/21
+rir-resource-RU	RIR resource registration	RU				109.69.176.0/21
 rir-resource-RU	RIR resource registration	RU				109.70.24.0/21
 rir-resource-RU	RIR resource registration	RU				109.70.75.0/24
 rir-resource-RU	RIR resource registration	RU				109.70.184.0/21
@@ -218497,7 +218701,9 @@ rir-resource-RU	RIR resource registration	RU				176.109.144.0/20
 rir-resource-RU	RIR resource registration	RU				176.109.176.0/20
 rir-resource-RU	RIR resource registration	RU				176.109.224.0/19
 rir-resource-RU	RIR resource registration	RU				176.110.64.0/19
-rir-resource-RU	RIR resource registration	RU				176.110.120.0/22
+rir-resource-RU	RIR resource registration	RU				176.110.120.0/23
+rir-resource-RU	RIR resource registration	RU				176.110.122.0/24
+rir-resource-RU	RIR resource registration	RU				176.110.123.0/24
 rir-resource-RU	RIR resource registration	RU				176.110.127.0/24
 rir-resource-RU	RIR resource registration	RU				176.110.128.0/20
 rir-resource-RU	RIR resource registration	RU				176.110.160.0/19
@@ -223732,6 +223938,7 @@ rir-resource-RU	RIR resource registration	RU				2001:678:11c0::/48
 rir-resource-RU	RIR resource registration	RU				2001:678:11d4::/48
 rir-resource-RU	RIR resource registration	RU				2001:678:12b0::/48
 rir-resource-RU	RIR resource registration	RU				2001:678:13e0::/48
+rir-resource-RU	RIR resource registration	RU				2001:678:143c::/48
 rir-resource-RU	RIR resource registration	RU				2001:67c:20::/48
 rir-resource-RU	RIR resource registration	RU				2001:67c:84::/48
 rir-resource-RU	RIR resource registration	RU				2001:67c:e8::/48
@@ -224731,6 +224938,7 @@ rir-resource-RU	RIR resource registration	RU				2a05:fb40::/29
 rir-resource-RU	RIR resource registration	RU				2a06:300::/29
 rir-resource-RU	RIR resource registration	RU				2a06:440::/29
 rir-resource-RU	RIR resource registration	RU				2a06:1300::/29
+rir-resource-RU	RIR resource registration	RU				2a06:1600::/29
 rir-resource-RU	RIR resource registration	RU				2a06:2500::/29
 rir-resource-RU	RIR resource registration	RU				2a06:2680::/29
 rir-resource-RU	RIR resource registration	RU				2a06:2880::/29
@@ -226297,7 +226505,6 @@ rir-resource-KZ	RIR resource registration	KZ				95.182.16.0/21
 rir-resource-KZ	RIR resource registration	KZ				103.116.196.0/22
 rir-resource-KZ	RIR resource registration	KZ				103.241.108.0/22
 rir-resource-KZ	RIR resource registration	KZ				108.174.78.0/24
-rir-resource-KZ	RIR resource registration	KZ				109.69.176.0/21
 rir-resource-KZ	RIR resource registration	KZ				109.71.32.0/21
 rir-resource-KZ	RIR resource registration	KZ				109.163.192.0/21
 rir-resource-KZ	RIR resource registration	KZ				109.166.56.0/21
@@ -226690,7 +226897,6 @@ rir-resource-KZ	RIR resource registration	KZ				2a05:e040::/29
 rir-resource-KZ	RIR resource registration	KZ				2a05:f040::/29
 rir-resource-KZ	RIR resource registration	KZ				2a06:580::/29
 rir-resource-KZ	RIR resource registration	KZ				2a06:940::/29
-rir-resource-KZ	RIR resource registration	KZ				2a06:1600::/29
 rir-resource-KZ	RIR resource registration	KZ				2a06:1a00::/29
 rir-resource-KZ	RIR resource registration	KZ				2a06:4080::/29
 rir-resource-KZ	RIR resource registration	KZ				2a06:6780::/29
