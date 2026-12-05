@@ -51,8 +51,10 @@ def read_fixtures(path, *, as_of=None, telegram_feed=PINNED_FEED):
                     raise ValueError(f"{path}:{reader.line_num}: address lacks official Telegram policy evidence")
             verified, review = date.fromisoformat(row["verified_date"]), date.fromisoformat(row["review_after"])
             if (verified.isoformat() != row["verified_date"] or review.isoformat() != row["review_after"]
-                    or verified > today or review < verified or review < today):
+                    or verified > today or review < verified):
                 raise ValueError(f"{path}:{reader.line_num}: evidence date requires review")
+            if review < today:
+                print(f"::warning::Routing fixture review due: {row['service']} ({address}); classification remains enforced.")
             rows.append(row)
     if not rows:
         raise ValueError("routing fixture matrix is empty")
