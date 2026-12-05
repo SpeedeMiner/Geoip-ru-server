@@ -36,6 +36,10 @@ on:
       - ".github/data/v41-audit-priority-asns.tsv"
       - ".github/data/v41-audit-global-networks.json"
       - ".github/scripts/check_v41_bgp_observations.py"
+      - ".github/scripts/v41_corporate_ris_audit.py"
+      - ".github/scripts/v41_corporate_review_report.py"
+      - ".github/scripts/test_v41_corporate_review_report.py"
+      - ".github/scripts/test_v41_corporate_ris_audit.py"
       - ".github/scripts/audit_v41_prefix_candidates.py"
       - ".github/data/v41-coverage-candidates.tsv"
       - ".github/scripts/v41_static_overrides.py"
@@ -778,6 +782,53 @@ jobs:
           name: v41-pr-direct-delta
           path: ${{ runner.temp }}/v41-pr-direct-delta.json
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Review dated rules and route fragmentation (advisory)
+        continue-on-error: true
+        shell: bash
+        run: |
+          python3 .github/scripts/v41_corporate_review_report.py \
+            --overrides .github/data/v41-static-overrides.tsv \
+            --retention .github/data/v41-temporary-release-retention.tsv \
+            --origins "$RU_PREFIX_INPUT" --rir "$RIR_RUKZBY_PREFIX_INPUT" \
+            --hard "$BLOCKED_IP_EXACT_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" \
+            --geographic-ipv4 .github/data/v41-regional-admission-exclusions.tsv \
+            --geographic-ipv6 .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
+            --output "$RUNNER_TEMP/v41-corporate-review.json" --summary "$GITHUB_STEP_SUMMARY" \
+            || echo '::warning::Dated corporate review is unknown; see job log.'
+
+      - name: Retain dated review evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-corporate-dated-review
+          path: ${{ runner.temp }}/v41-corporate-review.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Cross-check corporate origins with RIPE RIS (advisory)
+        timeout-minutes: 10
+        continue-on-error: true
+        shell: bash
+        run: |
+          if ! python3 .github/scripts/v41_corporate_ris_audit.py \
+            --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
+            --output "$RUNNER_TEMP/v41-corporate-ris.json" --summary "$GITHUB_STEP_SUMMARY"; then
+            echo '::warning::Corporate RIS comparison unknown; publication is unaffected.'
+            echo '## Corporate RIS: unknown (comparison failed)' >> "$GITHUB_STEP_SUMMARY"
+            printf '%s\n' '{"status":"unknown","reason":"comparison failed"}' > "$RUNNER_TEMP/v41-corporate-ris.json"
+          fi
+
+      - name: Retain corporate RIPE RIS observations
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-corporate-ris-advisory
+          path: ${{ runner.temp }}/v41-corporate-ris.json
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Cross-check priority BGP origins (advisory)
