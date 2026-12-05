@@ -7,6 +7,7 @@ not be overridden by any DIRECT origin or service mask. No remote API calls.
 from __future__ import annotations
 
 import argparse
+from datetime import date
 import hashlib
 import ipaddress
 import json
@@ -16,6 +17,9 @@ import build_v41_overlay as builder
 from v41_reviewed_ipv6_admission import verify_reviewed_ipv6_admission_manifest
 from validate_v41_overlay import verify_unreachable_manifest
 from v41_direct_admission import ROLE, cdn_networks, verify_cdn_manifest
+from v41_corporate_byoip import read_registry as read_byoip
+
+BYOIP_PATH = Path(__file__).resolve().parent.parent / "data/v41-reviewed-corporate-byoip.tsv"
 from prepare_blocked_sources_v41 import (
     CONFIRMED_IP, HARD_SOURCE_LABELS, TELEGRAM_PREFIXES,
     read_confirmed_ip_records, read_feed, subnet_auto_approved,
@@ -111,7 +115,7 @@ def literal_service_exceptions(regions, sources, *, w1zardz_literal_hosts=None):
     return result
 
 
-def inspect_policy(ru, private, effective, hard_rows, core, shared, service):
+def inspect_policy(ru, private, effective, hard_rows, core, shared, service, telegram=(), local_cloud=()):
     """Exact disjoint address sets, not CIDR row counts. Raises on unsafe output."""
     if any(net.prefixlen != net.max_prefixlen for net in service):
         raise ValueError("Hard service exceptions must be literal host prefixes")
@@ -129,10 +133,18 @@ def inspect_policy(ru, private, effective, hard_rows, core, shared, service):
         if builder.intersect(ru_i, builder.intervals(effective, version)):
             raise ValueError(f"IPv{version} DIRECT intersects effective blocked set")
         hard_direct = builder.intersect(ru_i, builder.intervals(hard, version))
-        if hard_direct:
+        mandatory_hard = {prefix for prefix, labels in hard_rows if labels != {"antifilter-subnet.lst"}} | set(telegram)
+        allowed = builder.subtract(builder.intervals(set(core) | set(local_cloud), version), builder.intervals(mandatory_hard, version))
+        unprotected = builder.subtract(hard_direct, allowed)
+        if unprotected:
             ip = ipaddress.IPv4Address if version == 4 else ipaddress.IPv6Address
             raise ValueError(f"IPv{version} unprotected hard-block leak in DIRECT, "
-                             f"first address={ip(hard_direct[0][0])}")
+                             f"first address={ip(unprotected[0][0])}")
+        mandatory_iv = builder.intervals(mandatory_hard, version)
+        expected_core = builder.subtract(builder.intervals(core, version), builder.intervals(private, version))
+        expected_core = builder.subtract(expected_core, mandatory_iv)
+        if builder.subtract(expected_core, ru_i):
+            raise ValueError(f"IPv{version} CORE/BYOIP coverage missing after mandatory exceptions")
         core_part = builder.intersect(hard_direct, builder.intervals(core, version))
         shared_part = builder.subtract(
             builder.intersect(hard_direct, builder.intervals(shared, version)), core_part)
@@ -176,7 +188,7 @@ def format_quality_section(result: dict) -> str:
     lines = ["", REPORT_MARKER, "Status: PASS",
              "Inputs: this build's SHA256-verified manifest, GeoIP, and source sidecars",
              "Policy: PRIVATE and effective hard blocks excluded from DIRECT",
-             "No hard-IP exceptions for any ASN or service protection class",
+             "CORE and reviewed BYOIP may override external subnet masks; confirmed IP and Telegram remain mandatory",
              "Exception source membership does not prove a current regulator IP block"]
     for family, summary in result["families"].items():
         lines.append(f"{family}: hard_direct={summary['hard_direct_overridden_addresses']}"
@@ -204,6 +216,8 @@ def main() -> int:
                   "shared", "rir", "kyoresuas_v4", "kyoresuas_v6",
                   "kyoresuas_services", "w1zardz", "hxehex_ip", "escapingworm", "regional_origin_prefixes"):
         p.add_argument("--" + field.replace("_", "-"), type=Path, required=True)
+    from validate_v41_telegram import PINNED_FEED, read_telegram_feed
+    p.add_argument("--telegram-feed", type=Path, default=PINNED_FEED)
     p.add_argument("--current-subnet-feed", type=Path, required=True)
     p.add_argument("--confirmed-ip-records", type=Path, required=True)
     p.add_argument("--regional-admission-exclusions", type=Path, required=True)
@@ -218,7 +232,7 @@ def main() -> int:
         if set(categories) != {"RU", "PRIVATE"}:
             raise ValueError("Expected GeoIP categories RU and PRIVATE only")
         temporary = builder.verify_temporary_retention_manifest(a.temporary_retention, manifest)
-        builder.require_temporary_retention(temporary, builder.intervals(categories["RU"], 4))
+        builder.require_temporary_retention(temporary, builder.intervals(categories["RU"], 4), date.fromisoformat(manifest["review_as_of"]))
         regional_review = builder.parse_regional_admission_exclusions(a.regional_admission_exclusions)
         ipv6_review = verify_reviewed_ipv6_admission_manifest(a.reviewed_ipv6_admission_exclusions, manifest)
         if (manifest.get("regional_admission_exclusions", {}).get("records") != list(regional_review.values())
@@ -231,6 +245,11 @@ def main() -> int:
             set(regional_review) | set(ipv6_review), hydra["hydra-direct"], hydra["hydra-whitelist"], cdn)
         effective = builder.parse_cidr_file(a.effective)[0]
         core = builder.parse_cidr_file(a.core, allow_hosts=False)[0]
+        byoip = set(read_byoip(BYOIP_PATH))
+        if manifest.get("input_sha256", {}).get("reviewed_corporate_byoip") != digest(BYOIP_PATH):
+            raise ValueError("corporate BYOIP registry hash mismatch")
+        core |= byoip
+        admission = builder.subtract_networks(admission, core)
         shared = builder.parse_cidr_file(a.shared, allow_hosts=False)[0]
         regions, _ = builder.parse_rir_tsv(a.rir)
 
@@ -251,13 +270,23 @@ def main() -> int:
         regional_origins = builder.parse_cidr_file(a.regional_origin_prefixes, allow_hosts=False)[0]
         unreachable = verify_unreachable_manifest(manifest, builder.union_networks(*regions.values()),
                                                    regional_origins, core | shared, set(reviewed))
-        admission.update(unreachable)
+        admission.update(builder.subtract_networks(unreachable, core))
         builder.assert_regional_admission_disjoint(categories["RU"], admission)
         builder.assert_reviewed_operator_coverage(
-            categories["RU"], categories["PRIVATE"], {prefix for prefix, _ in hard_rows}, admission, reviewed
+            categories["RU"], categories["PRIVATE"], effective, admission, reviewed
         )
+        telegram = read_telegram_feed(a.telegram_feed)
+        if manifest.get("telegram_official", {}).get("input_sha256") != digest(a.telegram_feed):
+            raise ValueError("Official Telegram snapshot hash mismatch")
+        from v41_corporate_priority import local_cloud_prefixes
+        local_cloud = local_cloud_prefixes(a.regional_origin_prefixes)
+        policy_path = BYOIP_PATH.parent / "geoip_RU_company_asn_policy.tsv"
+        if manifest.get("input_sha256", {}).get("corporate_asn_policy") != digest(policy_path):
+            raise ValueError("corporate ASN policy hash mismatch")
+        if manifest.get("input_sha256", {}).get("routing_fixtures") != digest(BYOIP_PATH.parent / "v41-routing-fixtures.tsv"):
+            raise ValueError("routing fixtures hash mismatch")
         result = inspect_policy(categories["RU"], categories["PRIVATE"], effective,
-                                hard_rows, core, shared, service)
+                                hard_rows, core, shared, service, telegram, local_cloud)
 
         original = a.quality.read_text(encoding="utf-8")
         if REPORT_MARKER in original:

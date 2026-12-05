@@ -43,7 +43,7 @@ class ReachabilityIntegrationTests(unittest.TestCase):
                 "DE": ["26.0.0.0/24"],
             })
             rir = write("rir.tsv", "country\tprefix\tregistry\tstatus\nRU\t11.0.0.0/24\tripencc\tallocated\nBY\t16.0.0.0/24\tripencc\tallocated\nKZ\t17.0.0.0/24\tripencc\tallocated\n")
-            geo = write("geo.tsv", "prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on\n11.0.0.0/25\tRU\tUS\tAS123\t2026-11-13\n")
+            geo = write("geo.tsv", "prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on\n11.0.0.0/25\tRU\tUS\tAS123\t2026-11-13\n13.0.0.0/25\tRU\tUS\tAS123\t2026-11-13\n27.0.0.0/24\tRU\tUS\tAS123\t2026-11-13\n")
             geo6 = write("geo6.tsv", "\t".join(IPV6_HEADER) + "\n"
                          "2001:4860:1234::/48\tAS123\tDE\tselected_origin_ASN\t2026-11-15\t"
                          "https://rdap.db.ripe.net/ip/2001:4860:1234::/48\thttps://example.test/geofeed.csv\n")
@@ -59,23 +59,27 @@ class ReachabilityIntegrationTests(unittest.TestCase):
                                 "13.0.0.0/25\tINBOUND_GEO_IP_BLOCK\thttps://example.test/b\t2020-01-01\t2099-01-01\n"
                                 "2001:4860:5678::/48\tIP_LAYER_BLOCK\thttps://example.test/c\t2020-01-01\t2099-01-01\n"
                                 "2001:4860:aa::/48\tIP_LAYER_BLOCK\thttps://example.test/d\t2020-01-01\t2099-01-01\n")
+            byoip = write("byoip.tsv", "prefix\tcompany\tevidence_url\tchecked_on\treview_after\n"
+                          "27.0.0.0/24\tExample\thttps://example.test/evidence\t2026-01-01\t2027-01-01\n")
+            for name in ("geoip_RU_company_asn_policy.tsv", "v41-routing-fixtures.tsv"):
+                write(name, (Path(__file__).resolve().parent.parent / "data" / name).read_text(encoding="utf-8"))
             services = [{"name": str(i), "tier": "standard", "ipv4": ["18.0.0.1/32"], "ipv6": [], "domains": 0} for i in range(50)]
             service_json = write("services.json", json.dumps({"categories": [{"id": "test", "services": services}]}))
             files = {
-                "base": base, "hydra": hydra, "rir": rir,
+                "base": base, "hydra": hydra, "rir": rir, "corporate-byoip": byoip,
                 "kyoresuas-v4": write("ky4", "18.0.0.1/32\n"),
                 "kyoresuas-v6": write("ky6", "2001:4860:4860::8888/128\n"),
                 "kyoresuas-services": service_json,
                 "w1zardz": write("w1", "19.0.0.1/32\n"),
                 "hxehex-ip": write("hxe", "24.0.0.1/32\n"),
                 "escapingworm": write("escape", "20.0.0.1/32\n13.0.0.129/32\n"),
-                "blocked-base": write("blocked", "13.0.0.129/32\n22.0.0.1/32\n"),
-                "blocked-exact": write("exact", "13.0.0.129/32\n"),
-                "blocked-resolved": write("resolved", "22.0.0.1/32\n"),
+                "blocked-base": write("blocked", "13.0.0.128/25\n13.0.0.129/32\n13.0.0.40/32\n22.0.0.1/32\n27.0.0.0/24\n"),
+                "blocked-exact": write("exact", "13.0.0.128/25 # sources=antifilter-subnet.lst\n13.0.0.129/32 # sources=reviewed-rkn-ip-record\n27.0.0.0/24 # sources=antifilter-subnet.lst\n"),
+                "blocked-resolved": write("resolved", "13.0.0.40/32\n22.0.0.1/32\n"),
                 "company-prefixes": write("company", "13.0.0.0/24\n14.0.0.0/24\n2001:4860:aa::/48\n"),
                 "core-company-prefixes": write("core", "13.0.0.0/24\n2001:4860:aa::/48\n"),
                 "shared-infrastructure-prefixes": write("shared", "14.0.0.0/24\n"),
-                "regional-origin-prefixes": write("origins", "15.0.0.0/24\n"),
+                "regional-origin-prefixes": write("origins", "15.0.0.0/24 # AS123\n"),
                 "reviewed-operator-prefixes": operator, "regional-admission-exclusions": geo,
                 "reviewed-ipv6-admission-exclusions": geo6, "ipsum": write("ipsum", "# diagnostic empty\n"),
                 "telegram-feed": PINNED_FEED,
@@ -87,6 +91,8 @@ class ReachabilityIntegrationTests(unittest.TestCase):
             records = read_reviewed(unreachable)
             with patch.object(builder, "UNREACHABLE_PATH", unreachable), patch.object(builder, "read_unreachable", return_value=records), patch.object(builder, "CDN_PATH", cdn_path), patch.object(builder, "read_cdn", return_value=cdn), patch.object(sys, "argv", argv):
                 self.assertEqual(builder.main(), 0)
+            conflict = json.loads(outputs["manifest"].read_text())["corporate_priority_conflicts"]["ipv4"]["external"]["cidrs"]
+            self.assertIn("13.0.0.40/32", conflict, "DNS-derived conflict must remain visible in manifest")
             result = builder.parse_geoip_dat(outputs["output"])["RU"]
             contains = lambda addr: any(ipaddress.ip_address(addr) in net for net in result)
             self.assertTrue(contains("11.0.0.1"), "explicit Hydra DIRECT must survive a geographic conflict")
@@ -94,6 +100,9 @@ class ReachabilityIntegrationTests(unittest.TestCase):
             self.assertTrue(contains("11.0.0.99"), "measured CDN host may override only geographic admission")
             self.assertFalse(contains("11.0.0.100"), "do not promote adjacent CDN IPs")
             self.assertTrue(contains("11.0.0.130"), "preserve regional neighbor")
+            self.assertTrue(contains("13.0.0.1"), "CORE must survive a geographic admission mask")
+            self.assertTrue(contains("13.0.0.130"), "CORE must survive an external subnet mask")
+            self.assertTrue(contains("27.0.0.1"), "BYOIP must survive geographic and external masks")
             self.assertTrue(contains("25.0.0.1"), "Hydra WHITELIST is eligible independently")
             self.assertTrue(contains("20.0.0.1"), "the explicit operator WHITELIST is eligible")
             self.assertFalse(contains("26.0.0.1"), "a foreign country category is never routed")
@@ -119,7 +128,7 @@ class ReachabilityIntegrationTests(unittest.TestCase):
                 quality=outputs["quality"], rir=rir, regional_admission_exclusions=geo,
                 reviewed_operator_prefixes=operator, reviewed_ipv6_admission_exclusions=geo6, telegram_feed=PINNED_FEED,
             )
-            with patch.object(validator, "UNREACHABLE_PATH", unreachable), patch.object(validator, "read_reviewed", return_value=records), patch.object(validator, "verify_cdn_manifest", side_effect=lambda m: admission.verify_cdn_manifest(m, cdn_path)):
+            with patch.object(validator, "BYOIP_PATH", byoip), patch.object(validator, "UNREACHABLE_PATH", unreachable), patch.object(validator, "read_reviewed", return_value=records), patch.object(validator, "verify_cdn_manifest", side_effect=lambda m: admission.verify_cdn_manifest(m, cdn_path)):
                 self.assertEqual(validator.validate(args)["status"], "VALID")
                 original = outputs["output"].read_bytes()
                 original_manifest = outputs["manifest"].read_text(encoding="utf-8")

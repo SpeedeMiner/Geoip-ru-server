@@ -84,6 +84,7 @@ def main() -> int:
     parser.add_argument("--geoip", type=Path, required=True)
     parser.add_argument("--hydra", type=Path, required=True)
     parser.add_argument("--regional-table", type=Path, required=True)
+    parser.add_argument("--core", type=Path, required=True)
     args = parser.parse_args()
     try:
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
@@ -105,9 +106,16 @@ def main() -> int:
             raise ValueError("Hydra input SHA-256 mismatch")
         hydra = builder.parse_hydra_direct_whitelist(args.hydra)
         cdn = cdn_networks(verify_cdn_manifest(manifest))
+        from v41_corporate_byoip import read_registry
+        byoip_path = Path(__file__).resolve().parent.parent / "data/v41-reviewed-corporate-byoip.tsv"
+        if manifest.get("input_sha256", {}).get("reviewed_corporate_byoip") != hashlib.sha256(byoip_path.read_bytes()).hexdigest():
+            raise ValueError("Corporate BYOIP hash mismatch")
+        if manifest.get("input_sha256", {}).get("corporate_core_prefixes") != hashlib.sha256(args.core.read_bytes()).hexdigest():
+            raise ValueError("Corporate core hash mismatch")
+        core = builder.parse_cidr_file(args.core, allow_hosts=False)[0] | set(read_registry(byoip_path))
         builder.assert_regional_admission_disjoint(
             categories["RU"], builder.subtract_networks(
-                set(rows) | set(regional), hydra["hydra-direct"], hydra["hydra-whitelist"], cdn))
+                set(rows) | set(regional), hydra["hydra-direct"], hydra["hydra-whitelist"], cdn, core))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         parser.exit(1, f"ERROR: {exc}\n")
     print(f"Reviewed foreign admission: verified {len(regional)} IPv4 and {len(rows)} IPv6 exact records")

@@ -121,6 +121,9 @@ class ReviewedIPv6AdmissionTests(unittest.TestCase):
             dat, manifest = p / "geoip.dat", p / "manifest.json"
             hydra = p / "hydra.dat"
             hydra.write_bytes(builder.encode_geoip({"DIRECT": {NL}, "WHITELIST": {DE}}))
+            core = p / "core.txt"
+            core.write_text("2001:db8::/32\n", encoding="utf-8")
+            byoip = script.parent.parent / "data/v41-reviewed-corporate-byoip.tsv"
             geo4 = p / "geo4.tsv"
             geo4.write_text("prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on\n", encoding="utf-8")
             for network in (RU, ANYCAST, KP, NL, DE):
@@ -132,7 +135,8 @@ class ReviewedIPv6AdmissionTests(unittest.TestCase):
                     dat.write_bytes(blob)
                     manifest.write_text(json.dumps({
                         "output_sha256": hashlib.sha256(blob).hexdigest(),
-                        "input_sha256": {RECORD_KEY: hashlib.sha256(DATA.read_bytes()).hexdigest(),
+                        "input_sha256": {"corporate_core_prefixes": hashlib.sha256(core.read_bytes()).hexdigest(),
+                                         "reviewed_corporate_byoip": hashlib.sha256(byoip.read_bytes()).hexdigest(), RECORD_KEY: hashlib.sha256(DATA.read_bytes()).hexdigest(),
                                          "hydra_geoip": hashlib.sha256(hydra.read_bytes()).hexdigest(),
                                          "regional_admission_exclusions": hashlib.sha256(geo4.read_bytes()).hexdigest(),
                                          CDN_KEY: hashlib.sha256(CDN_PATH.read_bytes()).hexdigest()},
@@ -143,7 +147,7 @@ class ReviewedIPv6AdmissionTests(unittest.TestCase):
                     result = subprocess.run(
                         [sys.executable, str(script), "--table", str(DATA),
                          "--manifest", str(manifest), "--geoip", str(dat),
-                         "--regional-table", str(geo4), "--hydra", str(hydra)],
+                         "--regional-table", str(geo4), "--hydra", str(hydra), "--core", str(core)],
                         capture_output=True, text=True,
                     )
                     if network == KP:

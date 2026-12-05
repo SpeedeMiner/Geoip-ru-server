@@ -36,6 +36,10 @@ on:
       - ".github/data/v41-audit-priority-asns.tsv"
       - ".github/data/v41-audit-global-networks.json"
       - ".github/scripts/check_v41_bgp_observations.py"
+      - ".github/scripts/v41_corporate_ris_audit.py"
+      - ".github/scripts/v41_corporate_review_report.py"
+      - ".github/scripts/test_v41_corporate_review_report.py"
+      - ".github/scripts/test_v41_corporate_ris_audit.py"
       - ".github/scripts/audit_v41_prefix_candidates.py"
       - ".github/data/v41-coverage-candidates.tsv"
       - ".github/scripts/v41_static_overrides.py"
@@ -479,6 +483,7 @@ jobs:
             --manifest "$V41_MANIFEST" \
             --quality "$V41_QUALITY_REPORT" \
             --hard "$BLOCKED_IP_EXACT_INPUT" \
+            --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
             --current-subnet-feed "$BLOCKED_SUBNET_INPUT" \
             --confirmed-ip-records .github/data/v41-reviewed-rkn-ip-records.tsv \
             --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
@@ -780,6 +785,69 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Review dated rules and route fragmentation (advisory)
+        continue-on-error: true
+        shell: bash
+        run: |
+          previous="$RUNNER_TEMP/previous-geoip_RU.dat"
+          checksum="$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum"
+          if [[ ! -s "$previous" || ! -s "$checksum" ]]; then
+            ref="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)" || ref=""
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+              base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}"
+              curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$base/geoip_RU.dat" -o "$previous" || true
+              curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$base/geoip_RU.dat.sha256sum" -o "$checksum" || true
+            fi
+          fi
+          options=()
+          if [[ -s "$previous" && -s "$checksum" ]] && [[ "$(sha256sum "$previous" | cut -d' ' -f1)" == "$(awk 'NR==1 {print $1}' "$checksum")" ]]; then
+            options+=(--previous-geoip "$previous")
+          else
+            echo '::warning::Previous verified DAT unavailable; fragmentation delta unknown.'
+          fi
+          python3 .github/scripts/v41_corporate_review_report.py "${options[@]}" \
+            --overrides .github/data/v41-static-overrides.tsv \
+            --retention .github/data/v41-temporary-release-retention.tsv \
+            --origins "$RU_PREFIX_INPUT" --rir "$RIR_RUKZBY_PREFIX_INPUT" \
+            --hard "$BLOCKED_IP_EXACT_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" --archive "$IPVERSE_BGP_ARCHIVE" --ip-list "$BLOCKED_IP_RAW_INPUT" --ipresolve "$BLOCKED_IPRESOLVE_INPUT" --policy-manifest "$V41_MANIFEST" \
+            --geographic-ipv4 .github/data/v41-regional-admission-exclusions.tsv \
+            --geographic-ipv6 .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
+            --output "$RUNNER_TEMP/v41-corporate-review.json" --summary "$GITHUB_STEP_SUMMARY" \
+            || echo '::warning::Dated corporate review is unknown; see job log.'
+
+      - name: Retain dated review evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-corporate-dated-review
+          path: ${{ runner.temp }}/v41-corporate-review.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Cross-check corporate origins with RIPE RIS (advisory)
+        timeout-minutes: 10
+        continue-on-error: true
+        shell: bash
+        run: |
+          if ! python3 .github/scripts/v41_corporate_ris_audit.py \
+            --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
+            --output "$RUNNER_TEMP/v41-corporate-ris.json" --summary "$GITHUB_STEP_SUMMARY"; then
+            echo '::warning::Corporate RIS comparison unknown; publication is unaffected.'
+            echo '## Corporate RIS: unknown (comparison failed)' >> "$GITHUB_STEP_SUMMARY"
+            printf '%s\n' '{"status":"unknown","reason":"comparison failed"}' > "$RUNNER_TEMP/v41-corporate-ris.json"
+          fi
+
+      - name: Retain corporate RIPE RIS observations
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-corporate-ris-advisory
+          path: ${{ runner.temp }}/v41-corporate-ris.json
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Cross-check priority BGP origins (advisory)
         if: github.event_name == 'pull_request'
         shell: bash
@@ -846,14 +914,30 @@ jobs:
           sha256sum -c geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum
           "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/ru.json" geoip_RU.srs
           "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/private.json" geoip_PRIVATE.srs
-          python3 .github/scripts/validate_v41_routing_matrix.py --dat "$V41_OUTPUT_FILE" \
-            --ru-srs-source "$compiler_dir/ru.json" --private-srs-source "$compiler_dir/private.json" \
-            --fixtures .github/data/v41-routing-fixtures.tsv --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
-            --summary "$GITHUB_STEP_SUMMARY"
           V41_TEST_MIHOMO="$compiler_dir/mihomo" V41_TEST_SING_BOX="$compiler_dir/sing-box" \
             python3 -m unittest discover -s .github/scripts -p 'test_build_v41_mrs.py' -v
           python3 .github/scripts/build_v41_mrs.py --mihomo "$compiler_dir/mihomo" \
             --sing-box "$compiler_dir/sing-box" --output . --metrics "$RUNNER_TEMP/v41-size-metrics.json"
+          "$compiler_dir/mihomo" convert-ruleset ipcidr mrs geoip_RU.mrs "$compiler_dir/ru.mrs.txt"
+          python3 .github/scripts/validate_v41_routing_matrix.py --dat "$V41_OUTPUT_FILE" \
+            --ru-srs-source "$compiler_dir/ru.json" --private-srs-source "$compiler_dir/private.json" \
+            --ru-mrs-source "$compiler_dir/ru.mrs.txt" \
+            --fixtures .github/data/v41-routing-fixtures.tsv --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
+            --summary "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            mkdir -p "$RUNNER_TEMP/v41-offline-tools"
+            cp "$compiler_dir/sing-box" "$compiler_dir/mihomo" /tmp/geoip-direct-ru-by-kz-v37-builder "$RUNNER_TEMP/v41-offline-tools/"
+            (cd "$RUNNER_TEMP/v41-offline-tools" && sha256sum * > SHA256SUMS)
+          fi
+
+      - name: Retain pinned binaries for offline replay
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-offline-replay-tools
+          path: ${{ runner.temp }}/v41-offline-tools/
+          if-no-files-found: error
+          retention-days: 3
 
       - name: Exercise candidate rule sets in isolated clients
         if: github.event_name == 'pull_request'
@@ -1115,6 +1199,7 @@ jobs:
           python3 ../.github/scripts/v41_reviewed_ipv6_admission.py \
             --table ../.github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
             --regional-table ../.github/data/v41-regional-admission-exclusions.tsv \
+            --core "$CORE_COMPANY_PREFIXES" \
             --hydra "$HYDRA_INPUT" \
             --manifest "$V41_MANIFEST" --geoip "$V41_OUTPUT_FILE"
 

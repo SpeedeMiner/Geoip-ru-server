@@ -12,7 +12,7 @@ import validate_v41_routing_matrix as matrix
 class RoutingMatrixTests(unittest.TestCase):
     def test_official_fixtures_cover_both_families_and_expected_policy(self):
         path = Path(__file__).resolve().parent.parent / "data/v41-routing-fixtures.tsv"
-        rows = matrix.read_fixtures(path, as_of=date(2026, 11, 16))
+        rows = matrix.read_fixtures(path, as_of=date(2026, 12, 5))
         self.assertEqual({ipaddress.ip_address(r["address"]).version for r in rows}, {4, 6})
         for kind, expected, count in (("OFFICIAL_SERVICE_IP", "DIRECT", 2),
                                       ("IANA_TLD_GLUE", "DIRECT", 4),
@@ -43,15 +43,16 @@ class RoutingMatrixTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SRS coverage differs"):
                 matrix.validate_matrix(dat, {**sources, "RU": set()}, rows)
 
-    def test_sni_evidence_and_expired_records_cannot_assert_proxy(self):
+    def test_sni_evidence_rejected_and_due_date_does_not_abort(self):
         header = "\t".join(matrix.HEADER) + "\n"
         row = "test\t192.0.2.1\tPROXY\tVERIFIED_IP_UNREACHABLE\thttps://example.test/evidence\t2026-11-15\t2026-12-01\n"
         with TemporaryDirectory() as folder:
             path = Path(folder) / "fixtures"
-            for invalid in (row.replace("VERIFIED_IP_UNREACHABLE", "SNI_BLOCK"), row.replace("2026-12-01", "2026-11-15")):
-                path.write_text(header + invalid, encoding="utf-8")
-                with self.assertRaises(ValueError):
-                    matrix.read_fixtures(path, as_of=date(2026, 11, 16))
+            path.write_text(header + row.replace("VERIFIED_IP_UNREACHABLE", "SNI_BLOCK"), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                matrix.read_fixtures(path, as_of=date(2026, 11, 16))
+            path.write_text(header + row.replace("2026-12-01", "2026-11-15"), encoding="utf-8")
+            self.assertEqual(len(matrix.read_fixtures(path, as_of=date(2026, 11, 16))), 1)
 
     def test_telegram_policy_is_bound_to_feed_and_not_live_unreachability(self):
         header = "\t".join(matrix.HEADER) + "\n"

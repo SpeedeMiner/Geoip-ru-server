@@ -1,0 +1,48 @@
+name: Corporate CDN ASN evidence
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/v41-cdn-asn-evidence.yml'
+      - '.github/data/geoip_RU_company_asns.tsv'
+      - '.github/data/geoip_RU_company_asn_policy.tsv'
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Query authoritative registries and RIPEstat
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir evidence
+          fetch() {
+            local label="$1" url="$2"
+            if curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+              --connect-timeout 10 --max-time 35 --max-filesize 10485760 "$url" -o "evidence/${label}.json" \
+              && python3 -m json.tool "evidence/${label}.json" >/dev/null; then
+              echo "$label: received" >> "$GITHUB_STEP_SUMMARY"
+            else
+              rm -f "evidence/${label}.json"
+              echo "$label: unknown (request failed or invalid JSON)" >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning::$label request unavailable"
+            fi
+          }
+          echo '## CDN ASN source evidence' >> "$GITHUB_STEP_SUMMARY"
+          date -u +'%Y-%m-%dT%H:%M:%SZ' > evidence/fetched_at.txt
+          fetch lacnic_as262254 'https://rdap.lacnic.net/rdap/autnum/262254'
+          fetch ripe_as57363 'https://rdap.db.ripe.net/autnum/57363'
+          fetch ris_as262254 'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS262254'
+          fetch ris_as57363 'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS57363'
+      - name: Retain source evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-cdn-asn-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
