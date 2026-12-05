@@ -1,0 +1,17 @@
+ASN	PROVIDER	POLICY	EVIDENCE_URL
+AS13335	Cloudflare	SHADOW_ONLY	https://rdap.org/autnum/13335
+AS20940	Akamai	SHADOW_ONLY	https://rdap.org/autnum/20940
+AS16625	Akamai	SHADOW_ONLY	https://rdap.org/autnum/16625
+AS21342	Akamai	SHADOW_ONLY	https://rdap.org/autnum/21342
+AS32787	Akamai	SHADOW_ONLY	https://rdap.org/autnum/32787
+AS63949	Akamai Connected Cloud	SHADOW_ONLY	https://rdap.org/autnum/63949
+AS54113	Fastly	SHADOW_ONLY	https://rdap.org/autnum/54113
+AS16509	AWS	SHADOW_ONLY	https://rdap.org/autnum/16509
+AS14618	AWS	SHADOW_ONLY	https://rdap.org/autnum/14618
+AS15169	Google	SHADOW_ONLY	https://rdap.org/autnum/15169
+AS36040	Google	SHADOW_ONLY	https://rdap.org/autnum/36040
+AS396982	Google	SHADOW_ONLY	https://rdap.org/autnum/396982
+AS8075	Microsoft	SHADOW_ONLY	https://rdap.org/autnum/8075
+AS24940	Hetzner	SHADOW_ONLY	https://rdap.org/autnum/24940
+AS16276	OVH	SHADOW_ONLY	https://rdap.org/autnum/16276
+AS14061	DigitalOcean	SHADOW_ONLY	https://rdap.org/autnum/14061

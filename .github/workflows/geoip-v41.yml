@@ -825,6 +825,28 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Capture RISwhois snapshot (shadow only)
+        timeout-minutes: 10
+        continue-on-error: true
+        shell: bash
+        run: |
+          python3 .github/scripts/v41_riswhois.py \
+            --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
+            --output-dir "$RUNNER_TEMP/v41-riswhois" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain RISwhois shadow inputs and report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-riswhois-shadow
+          path: |
+            ${{ runner.temp }}/v41-riswhois/v41-riswhois-inputs.tar.gz
+            ${{ runner.temp }}/v41-riswhois/v41-corporate-ris.json
+            ${{ runner.temp }}/v41-riswhois/riswhois-manifest.json
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Cross-check corporate origins with RIPE RIS (advisory)
         timeout-minutes: 10
         continue-on-error: true
