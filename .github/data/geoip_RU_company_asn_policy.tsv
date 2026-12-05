@@ -111,3 +111,43 @@ AS43601	SHARED_INFRA	Bank CenterCredit	Bank-operated origin; no claim that all t
 AS43934	SHARED_INFRA	KISC	Payment infrastructure origin; no claim that all traffic is first-party; preserve all hard exclusions
 AS44288	SHARED_INFRA	Banks Processing Center	Payment infrastructure origin; no claim that all traffic is first-party; preserve all hard exclusions
 AS62170	SHARED_INFRA	Sberbank BY	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS43298	SHARED_INFRA	StormWall	Shared infrastructure; no claim that all tenants are first-party
+AS59796	SHARED_INFRA	StormWall	Shared infrastructure; no claim that all tenants are first-party
+AS201706	SHARED_INFRA	Servicepipe	Shared infrastructure; no claim that all tenants are first-party
+AS42240	SHARED_INFRA	Variti	Shared infrastructure; no claim that all tenants are first-party
+AS43048	SHARED_INFRA	MITIGATOR	Shared infrastructure; no claim that all tenants are first-party
+AS49063	SHARED_INFRA	Rostelecom-DC	Shared infrastructure; no claim that all tenants are first-party
+AS50166	SHARED_INFRA	Rostelecom-DC	Shared infrastructure; no claim that all tenants are first-party
+AS35295	SHARED_INFRA	RU-CENTER	Shared infrastructure; no claim that all tenants are first-party
+AS47595	SHARED_INFRA	RU-CENTER	Shared infrastructure; no claim that all tenants are first-party
+AS48287	SHARED_INFRA	RU-CENTER	Shared infrastructure; no claim that all tenants are first-party
+AS35278	SHARED_INFRA	Sprinthost	Shared infrastructure; no claim that all tenants are first-party
+AS44112	SHARED_INFRA	SpaceWeb	Shared infrastructure; no claim that all tenants are first-party
+AS8985	CORE_CORPORATE	MSK-IX	First-party origin; curated entity attribution
+AS42385	CORE_CORPORATE	MSK-IX	First-party origin; curated entity attribution
+AS41615	CORE_CORPORATE	Rosselkhozbank	First-party origin; curated entity attribution
+AS214283	CORE_CORPORATE	Tochka Bank	First-party origin; curated entity attribution
+AS35021	CORE_CORPORATE	MOEX	First-party origin; curated entity attribution
+AS206673	CORE_CORPORATE	Sberbank	First-party origin; curated entity attribution
+AS58112	CORE_CORPORATE	Sberbank	First-party origin; curated entity attribution
+AS57629	CORE_CORPORATE	Ivi	First-party origin; curated entity attribution
+AS212211	CORE_CORPORATE	CDEK	First-party origin; curated entity attribution
+AS198027	CORE_CORPORATE	X5 Group	First-party origin; curated entity attribution
+AS215810	CORE_CORPORATE	X5 Group	First-party origin; curated entity attribution
+AS57512	CORE_CORPORATE	Sportmaster	First-party origin; curated entity attribution
+AS202760	CORE_CORPORATE	Dixy	First-party origin; curated entity attribution
+AS201606	CORE_CORPORATE	Aeroflot	First-party origin; curated entity attribution
+AS24955	SHARED_INFRA	Ufanet	Shared infrastructure; no claim that all tenants are first-party
+AS207240	SHARED_INFRA	Ufanet	Shared infrastructure; no claim that all tenants are first-party
+AS35807	SHARED_INFRA	SkyNet	Shared infrastructure; no claim that all tenants are first-party
+AS28840	SHARED_INFRA	Tattelecom	Shared infrastructure; no claim that all tenants are first-party
+AS8369	SHARED_INFRA	Intersvyaz	Shared infrastructure; no claim that all tenants are first-party
+AS8492	SHARED_INFRA	OBIT	Shared infrastructure; no claim that all tenants are first-party
+AS20632	SHARED_INFRA	MegaFon	Shared infrastructure; no claim that all tenants are first-party
+AS12332	SHARED_INFRA	Rostelecom	Shared infrastructure; no claim that all tenants are first-party
+AS197379	CORE_CORPORATE	Invitro	First-party origin; curated entity attribution
+AS206295	CORE_CORPORATE	Medsi	First-party origin; curated entity attribution
+AS207361	CORE_CORPORATE	UserGate	First-party origin; curated entity attribution
+AS204678	CORE_CORPORATE	UserGate	First-party origin; curated entity attribution
+AS202070	CORE_CORPORATE	Gazprom Neft	First-party origin; curated entity attribution
+AS48396	CORE_CORPORATE	Nornickel	First-party origin; curated entity attribution
