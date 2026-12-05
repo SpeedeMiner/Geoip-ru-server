@@ -67,10 +67,32 @@ def run(root, data, registry_path, output, ris_dir=None, summary=None, label="cu
     if digest(dat) != manifest["output_sha256"]:
         raise ValueError("DAT differs from bound manifest")
     final = b.parse_geoip_dat(dat)["RU"]
-    layers, evidence = read_layers(root, dat, data, manifest)
+    layers, _ = read_layers(root, dat, data, manifest)
     layers.pop("v37-base")
     layers["reviewed-byoip"] = set(read_registry(data / "v41-reviewed-corporate-byoip.tsv"))
-    geo = {k: v for k, v in evidence.items() if k.startswith("base-input:")}
+    # Mirror the geographic category admission in geoip-v37-builder.
+    # In particular Digne RU-IP and Grimbird RU-* are real GeoIP inputs,
+    # while direct/whitelist categories are not geographic evidence.
+    geo = {}
+    for filename in ("v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat",
+                     "davoyan-geoip.dat", "digne-geoip.dat", "golukon-geoip.dat", "grimbird-geoip.dat"):
+        for category, networks in b.parse_geoip_dat(root / filename).items():
+            c = category.lower()
+            if any(token in c for token in ("blocked", "blacklist", "deny", "antifilter", "re-filter")):
+                continue
+            if filename == "v2fly-geoip.dat":
+                admitted = c in {"ru", "by", "kz"}
+            elif filename == "loyalsoldier-by.dat":
+                admitted = c == "by"
+            elif filename == "digne-geoip.dat":
+                admitted = c in {"ru", "ru-ip"}
+            elif filename == "grimbird-geoip.dat":
+                admitted = c == "ru" or (c.startswith("ru-") and not any(
+                    token in c for token in ("direct", "whitelist", "wl-")))
+            else:
+                admitted = c == "ru"
+            if admitted:
+                geo[f"base-input:{filename}:{category}"] = networks
     if not geo:
         raise ValueError("no geographic source evidence")
     asns = registry(registry_path)

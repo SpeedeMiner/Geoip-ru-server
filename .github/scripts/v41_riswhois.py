@@ -6,7 +6,6 @@ import ipaddress
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-import shutil
 import tarfile
 import time
 from urllib.request import Request, urlopen
@@ -28,8 +27,10 @@ def digest(path):
     return h.hexdigest()
 
 
-def parse_dump(path, family, minimum_rows=1000):
+def parse_dump(path, family, minimum_rows=None):
     """Read origin<TAB>prefix<TAB>peers, retaining all valid origins for MOAS."""
+    if minimum_rows is None:
+        minimum_rows = 100000 if family == 4 else 10000
     routes = {}
     counts = {"rows": 0, "excluded": 0, "low_visibility": 0, "as_set": 0}
     with gzip.open(path, "rt", encoding="ascii") as stream:
@@ -37,7 +38,7 @@ def parse_dump(path, family, minimum_rows=1000):
             line = line.strip()
             if not line or line.startswith(("%", "#")):
                 continue
-            origin, prefix, peers = line.split()
+            origin, prefix, peers = line.rsplit(None, 2)
             net = ipaddress.ip_network(prefix, strict=True)
             peers = int(peers)
             if net.version != family or peers < 0:
@@ -46,14 +47,17 @@ def parse_dump(path, family, minimum_rows=1000):
             if net.prefixlen == 0 or (family == 6 and net.subnet_of(MAPPED)):
                 counts["excluded"] += 1
                 continue
-            if not origin.isdecimal():
-                # AS sets cannot be attributed to a single origin.
+            token = origin.removeprefix("AS")
+            if token.isdecimal():
+                asn = int(token)
+                if not 0 < asn <= 4294967295:
+                    counts["excluded"] += 1
+                    continue
+            else:
+                # Do not silently erase an ambiguous origin from MOAS evidence.
+                # Sentinel 0 is never a selected corporate/global ASN.
                 counts["as_set"] += 1
-                continue
-            asn = int(origin)
-            if not 0 < asn <= 4294967295:
-                counts["excluded"] += 1
-                continue
+                asn = 0
             if peers < MIN_PEERS:
                 counts["low_visibility"] += 1
             seen = routes.setdefault(net, {})
