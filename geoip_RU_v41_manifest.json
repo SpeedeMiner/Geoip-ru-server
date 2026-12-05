@@ -1,9 +1,9 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-05T17:49:51.867269+00:00",
+  "generated_at": "2026-12-05T18:35:38.387639+00:00",
   "base_v37_sha256": "d4880be32a4d9e8339cd637bb904ee053997a739480776990baad04452a2c3e1",
-  "output_sha256": "03e76b54e0f51f3a847d27b90f642269a7161c0a42f282360506b5c78f16cf43",
-  "output_bytes": 505613,
+  "output_sha256": "a1c07c703860cfd61a3c508938b3a454185f8743f4c747e03b966607f82db075",
+  "output_bytes": 505273,
   "sources": {
     "kyoresuas-standard": {
       "repository": "kyoresuas/ru-direct",
@@ -316,10 +316,11 @@
     "direct_cidrs": 36703,
     "whitelist_cidrs": 6710,
     "combined_eligible_address_space": {
-      "ipv4": 49229255,
+      "ipv4": 49222780,
       "ipv6": 2847605430048405157970666586112
     },
-    "precedence": "PRIVATE > effective v41 blocked set > Hydra DIRECT/WHITELIST",
+    "precedence": "PRIVATE > effective v41 blocked set > Global Guard > eligible Hydra DIRECT/WHITELIST",
+    "direct_role": "global-guard-filterable-routing-intent",
     "whitelist_role": "routing-intent",
     "input_sha256": "b21d23f29181c7f67d0e225162a2828e9738e15e5c3da16ba61bef554a7582db"
   },
@@ -419,11 +420,11 @@
     "ipv6": 1192488978880722361482586619904000
   },
   "final_v41_address_space": {
-    "ipv4": 53471198,
+    "ipv4": 53464723,
     "ipv6": 1207070555735007227997707613241344
   },
   "new_after_policy": {
-    "ipv4": 758296,
+    "ipv4": 758232,
     "ipv6": 14583386929702351659541939093504
   },
   "safety": {
@@ -1013,48 +1014,785 @@
     "antifilter_ipsum": "ac351ee3b5f56838000789b4c5710c0645752c3cf906c3d7f099a406daa8fd23"
   },
   "global_infrastructure_guard": {
-    "schema": 1,
-    "mode": "DENY_GEOIP_ONLY",
+    "schema": 2,
+    "mode": "DENY_GEOIP_OR_HYDRA_DIRECT_ONLY",
+    "hydra_direct_audit": {
+      "whitelist_role": "unchanged-independent-routing-intent",
+      "apns_removed": {
+        "ipv4": {
+          "addresses": "0",
+          "cidrs": 0
+        },
+        "ipv6": {
+          "addresses": "0",
+          "cidrs": 0
+        }
+      },
+      "golden_direct_removed": {
+        "ipv4": {
+          "addresses": "0",
+          "cidrs": 0
+        },
+        "ipv6": {
+          "addresses": "0",
+          "cidrs": 0
+        }
+      },
+      "before_ru": {
+        "ipv4": {
+          "addresses": "53471198",
+          "cidrs": 17635
+        },
+        "ipv6": {
+          "addresses": "1207070555735007227997707613241344",
+          "cidrs": 14826
+        }
+      },
+      "after_ru": {
+        "ipv4": {
+          "addresses": "53464723",
+          "cidrs": 17601
+        },
+        "ipv6": {
+          "addresses": "1207070555735007227997707613241344",
+          "cidrs": 14826
+        }
+      },
+      "marginal_removed": {
+        "ipv4": {
+          "addresses": "6475",
+          "cidrs": 41
+        },
+        "ipv6": {
+          "addresses": "0",
+          "cidrs": 0
+        }
+      },
+      "providers": {
+        "AWS": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "Akamai": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "Akamai Connected Cloud": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "Cloudflare": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "DigitalOcean": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "Fastly": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "Google": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "4608",
+              "cidrs": 5
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "4608",
+              "cidrs": 5
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "4608",
+              "cidrs": 5
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "Hetzner": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "Microsoft": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "320",
+              "cidrs": 2
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "320",
+              "cidrs": 2
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "320",
+              "cidrs": 2
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "OVH": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "2059",
+              "cidrs": 36
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "2059",
+              "cidrs": 36
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "1547",
+              "cidrs": 34
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "512",
+              "cidrs": 2
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "ALL_GLOBAL_UNION": {
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "6987",
+              "cidrs": 43
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "6987",
+              "cidrs": 43
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "6475",
+              "cidrs": 41
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "512",
+              "cidrs": 2
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        }
+      }
+    },
     "registry_sha256": "9cf3127b754d870dc3c7bc4d0378f8a54b15fd1b3c084daeb1a6b3ab8712ce9d",
     "ipverse_sha256": "56a5cba9217bc1dd729aba5c5640c1ee0259de126098a638aa1029022f389cfe",
-    "ris_inputs_sha256": "e6bc52373761b8bd8e72b6f6f369f2ceeeb30911f2f9b66d12c0ecba652f7a38",
+    "ris_inputs_sha256": "cd3c8a0a4d86f43620561434a03d41dd0de57fbdef6a0442023a97c14236f115",
     "ris_sources": {
       "4": {
-        "bytes": 5677465,
+        "bytes": 5676373,
         "counts": {
           "as_set": 275,
           "excluded": 44,
-          "low_visibility": 103177,
-          "rows": 1268999
+          "low_visibility": 103272,
+          "rows": 1269047
         },
-        "fetched_at": "2026-12-05T17:47:34.374916+00:00",
-        "last_modified": "Sat, 05 Dec 2026 17:31:00 GMT",
-        "sha256": "369279a5085fd7ed10c2e99975212ab694bbbf59842663f30796ca008ff92b84",
+        "fetched_at": "2026-12-05T18:32:49.760616+00:00",
+        "last_modified": "Sat, 05 Dec 2026 18:29:29 GMT",
+        "sha256": "ac77e640624fd18b4e88d01d0a1292cdca95fdbbd3eeb873116f4e94dcb6a3b5",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
       },
       "6": {
-        "bytes": 1352321,
+        "bytes": 1353560,
         "counts": {
           "as_set": 43,
           "excluded": 68,
-          "low_visibility": 41671,
-          "rows": 321030
+          "low_visibility": 41655,
+          "rows": 320997
         },
-        "fetched_at": "2026-12-05T17:47:38.004366+00:00",
-        "last_modified": "Sat, 05 Dec 2026 17:37:05 GMT",
-        "sha256": "5127fb70e9dbd87f1b64d7a400252f5615c0ed07037cd6dc20700e2b835bf587",
+        "fetched_at": "2026-12-05T18:32:54.387991+00:00",
+        "last_modified": "Sat, 05 Dec 2026 18:30:17 GMT",
+        "sha256": "8ebe5f06fd6f52c5c9507c123d3371a438c32bf6c26efccf226e952b5ad59872",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
       }
     },
-    "mask_sha256": "0b78625a70d00949e1ecdd9b65276a3ded41e9eb2a2d2855a946e3978659c692",
+    "mask_sha256": "dd971ff9a67d15d93dcf152db81d8f4c1de61a32876698f05a38f7961cbdab9b",
     "removed_addresses": {
-      "ipv4": "46503",
+      "ipv4": "52978",
       "ipv6": "1805239714206685904246931456"
     },
     "removed_cidrs": {
-      "ipv4": 553,
+      "ipv4": 586,
       "ipv6": 422
     }
   },

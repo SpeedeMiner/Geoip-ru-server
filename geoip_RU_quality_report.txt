@@ -1,7 +1,7 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-05T17:49:51.781188+00:00
+Generated UTC: 2026-12-05T18:35:38.314673+00:00
 Base v37 GeoIP SHA-256: d4880be32a4d9e8339cd637bb904ee053997a739480776990baad04452a2c3e1
-v41 GeoIP SHA-256: 03e76b54e0f51f3a847d27b90f642269a7161c0a42f282360506b5c78f16cf43
+v41 GeoIP SHA-256: a1c07c703860cfd61a3c508938b3a454185f8743f4c747e03b966607f82db075
 
 POLICY
 - Only reviewed exact foreign conflicts constrain geographic admission; explicit Hydra DIRECT/WHITELIST or a measured CDN IP can survive.
@@ -26,10 +26,10 @@ RU IPv4 addresses: 52759405
 RU IPv6 addresses: 1192488978880722361482586619904000
 
 V41 FINAL
-RU CIDRs: 32461
-RU IPv4 addresses: 53471198
+RU CIDRs: 32427
+RU IPv4 addresses: 53464723
 RU IPv6 addresses: 1207070555735007227997707613241344
-New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 758296
+New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 758232
 New IPv6 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 14583386929702351659541939093504
 PRIVATE IPv4 addresses: 592708862
 PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
@@ -44,8 +44,9 @@ RIR registration is resource-holder evidence, not physical geolocation or proof 
 HYDRA ROUTING-INTENT COVERAGE
 Hydra DIRECT CIDRs: 36703
 Hydra WHITELIST CIDRs: 6710
-Hydra DIRECT/WHITELIST eligible after PRIVATE and v41 blocks: {'ipv4': 49229255, 'ipv6': 2847605430048405157970666586112}
+Hydra DIRECT/WHITELIST eligible after PRIVATE and v41 blocks: {'ipv4': 49222780, 'ipv6': 2847605430048405157970666586112}
 Hydra is routing-intent, not a geolocation or corporate attribution; it does not override blocked/PRIVATE.
+Global Guard filters Hydra DIRECT without independent evidence; WHITELIST keeps its prior role.
 
 SERVICE DIRECT INPUTS
 Kyoresuas Standard services represented in service catalog: 90
@@ -90,7 +91,7 @@ FILES
 - geoip_RU_v41_blocked_ip_exclusions.txt: effective non-corporate blocked set applied to v41.
 - geoip_RU_company_asn_bgp_prefixes.txt: exact prefixes originated by the curated corporate company-ASN allowlist.
 
-SHA-256 output: 03e76b54e0f51f3a847d27b90f642269a7161c0a42f282360506b5c78f16cf43
+SHA-256 output: a1c07c703860cfd61a3c508938b3a454185f8743f4c747e03b966607f82db075
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS
