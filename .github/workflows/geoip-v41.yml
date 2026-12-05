@@ -847,6 +847,71 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Audit global origin overlap against current candidate (shadow)
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          python3 .github/scripts/v41_global_infrastructure_shadow.py \
+            --root . --data .github/data \
+            --registry .github/data/v41-global-infrastructure-asns.tsv \
+            --ris-dir "$RUNNER_TEMP/v41-riswhois" \
+            --output "$RUNNER_TEMP/v41-global-shadow/current" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Audit pinned December 5 snapshot (shadow)
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release=4c87545e177a5a3a3113ea45b4912ac322d6bc65
+          source=a7401268aa6bd0b7fe25ecbd3aeaff3b57ea87f5
+          tag=geoip-v41-snapshot-47520703620.1
+          assets="$RUNNER_TEMP/v41-shadow-assets"
+          restored="$RUNNER_TEMP/v41-shadow-restored"
+          mkdir -p "$assets"
+          git fetch --no-tags origin "$source" "$release"
+          git show "$release:geoip_RU_v41_release_manifest.json" > "$assets/manifest.json"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$assets" \
+            --pattern as-ip-blocks.tar.gz --pattern 'v41-*-inputs.tar.gz' \
+            --pattern geoip_RU_input_provenance.tsv --pattern geoip_RU.dat \
+            --pattern geoip_RU_v41_manifest.json
+          python3 .github/scripts/verify_v41_snapshot_replay.py \
+            --manifest "$assets/manifest.json" --manifest-sha256 "$(sha256sum "$assets/manifest.json" | cut -d' ' -f1)" \
+            restore-inputs --inputs "$assets" --source-repo . --output "$restored"
+          python3 - "$assets" <<'PY'
+          import hashlib, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          manifest = json.loads((root / "manifest.json").read_text())
+          for name in ("geoip_RU.dat", "geoip_RU_v41_manifest.json"):
+              payload = (root / name).read_bytes()
+              assert manifest["assets"][name] == {"bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+          PY
+          cp "$assets/geoip_RU.dat" "$assets/geoip_RU_v41_manifest.json" "$restored/"
+          for name in geoip_RU_BY_KZ_rir_registered_prefixes.tsv \
+            geoip_RU_company_asn_bgp_prefixes.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt \
+            geoip_RU_BY_KZ_asn_bgp_prefixes.txt; do
+            git show "$release:$name" > "$restored/$name"
+          done
+          mkdir -p "$RUNNER_TEMP/v41-shadow-source"
+          git archive "$source" .github/data | tar -x -C "$RUNNER_TEMP/v41-shadow-source"
+          python3 .github/scripts/v41_global_infrastructure_shadow.py \
+            --root "$restored" --data "$RUNNER_TEMP/v41-shadow-source/.github/data" \
+            --registry .github/data/v41-global-infrastructure-asns.tsv \
+            --output "$RUNNER_TEMP/v41-global-shadow/pinned" \
+            --label "$tag" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain global origin shadow audits
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-global-infrastructure-shadow
+          path: ${{ runner.temp }}/v41-global-shadow/
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Cross-check corporate origins with RIPE RIS (advisory)
         timeout-minutes: 10
         continue-on-error: true

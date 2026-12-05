@@ -1,0 +1,171 @@
+"""Read-only address-space audit. Never modify routing or DAT."""
+import argparse
+import csv
+import ipaddress
+import json
+from pathlib import Path
+import tarfile
+
+import build_v41_overlay as b
+from audit_v41_direct_provenance import read_layers, split_evidence
+from v41_corporate_byoip import read_registry
+from v41_riswhois import digest, parse_dump, MIN_PEERS, MAPPED
+
+
+def registry(path):
+    rows = {}
+    with path.open() as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            asn = int(row["ASN"].removeprefix("AS"))
+            if asn in rows or row["POLICY"] != "SHADOW_ONLY":
+                raise ValueError("invalid or duplicate shadow ASN")
+            rows[asn] = row["PROVIDER"]
+    if not rows:
+        raise ValueError("empty global ASN registry")
+    return rows
+
+
+def all_origins(path):
+    with tarfile.open(path, "r|gz") as archive:
+        for item in archive:
+            if not item.isfile() or not item.name.endswith("/aggregated.json"):
+                continue
+            if not 0 < item.size <= 10 * 1024 * 1024:
+                raise ValueError("invalid ipverse member size")
+            with archive.extractfile(item) as stream:
+                row = json.load(stream)
+            asn = int(row["asn"])
+            nets = set()
+            for family in (4, 6):
+                for text in row["prefixes"][f"ipv{family}"]:
+                    n = ipaddress.ip_network(text, strict=True)
+                    if n.version != family:
+                        raise ValueError("ipverse family mismatch")
+                    if n.prefixlen and not (family == 6 and n.subnet_of(MAPPED)):
+                        nets.add(n)
+            yield asn, nets, row.get("metadata", {})
+
+
+def classify(final, geo, independent, provider, ambiguity, family):
+    scope = b.intersect(b.intervals(final, family), b.intervals(provider, family))
+    evidence = {}
+    for label, networks in {**geo, **independent, **ambiguity}.items():
+        overlap = b.intersect(b.intervals(networks, family), scope)
+        if overlap:
+            evidence[label] = overlap
+    for lo, hi, labels in split_evidence(scope, evidence):
+        geo_hit = any(k in geo for k in labels)
+        protected = any(k in independent or k in ambiguity for k in labels)
+        decision = "PRESERVE" if protected else ("GEOIP_ONLY" if geo_hit else "UNATTRIBUTED_REVIEW")
+        yield lo, hi, labels, decision
+
+
+def run(root, data, registry_path, output, ris_dir=None, summary=None, label="current"):
+    output.mkdir(parents=True, exist_ok=True)
+    manifest = json.loads((root / "geoip_RU_v41_manifest.json").read_text())
+    dat = root / "geoip_RU.dat"
+    if digest(dat) != manifest["output_sha256"]:
+        raise ValueError("DAT differs from bound manifest")
+    final = b.parse_geoip_dat(dat)["RU"]
+    layers, evidence = read_layers(root, dat, data, manifest)
+    layers.pop("v37-base")
+    layers["reviewed-byoip"] = set(read_registry(data / "v41-reviewed-corporate-byoip.tsv"))
+    geo = {k: v for k, v in evidence.items() if k.startswith("base-input:")}
+    if not geo:
+        raise ValueError("no geographic source evidence")
+    asns = registry(registry_path)
+    archive = root / "as-ip-blocks.tar.gz"
+    providers, ownership = {}, {}
+    global_exact = set()
+    for asn, nets, metadata in all_origins(archive):
+        if asn not in asns:
+            continue
+        providers.setdefault(asns[asn], set()).update(nets)
+        global_exact.update(nets)
+        ownership[str(asn)] = metadata
+    ris_meta, ris_tables = {}, {}
+    if ris_dir is not None:
+        ris_meta = json.loads((ris_dir / "riswhois-manifest.json").read_text())
+        for family in (4, 6):
+            spec = ris_meta["sources"][str(family)]
+            if spec["status"] != "available":
+                continue
+            p = ris_dir / f"riswhoisdump.IPv{family}.gz"
+            if digest(p) != spec["sha256"]:
+                raise ValueError("RIS digest mismatch")
+            table, _ = parse_dump(p, family)
+            ris_tables[family] = table
+            for n, origins in table.items():
+                for asn, peers in origins.items():
+                    if asn in asns and peers >= MIN_PEERS:
+                        providers.setdefault(asns[asn], set()).add(n)
+                        global_exact.add(n)
+    global_union = b.union_networks(*providers.values())
+    scope = {v: b.intersect(b.intervals(final, v), b.intervals(global_union, v)) for v in (4, 6)}
+    # Preserve any competing non-global origin; ipverse aggregation can hide
+    # exact MOAS and more-specific routes.
+    ambiguous, exact = set(), set()
+    def add_conflict(n):
+        parts = b.intersect_one_range(int(n.network_address), int(n.broadcast_address), scope[n.version])
+        if parts:
+            ambiguous.update(b.networks_from_intervals(parts, n.version))
+            if n in global_exact:
+                exact.update(b.networks_from_intervals(parts, n.version))
+    for asn, nets, _ in all_origins(archive):
+        if asn not in asns:
+            for n in nets:
+                add_conflict(n)
+    for table in ris_tables.values():
+        for n, origins in table.items():
+            if any(asn not in asns for asn in origins):
+                add_conflict(n)
+    ambiguity = {"ambiguous-non-global-origin": ambiguous, "exact-moas": exact}
+    report = {"schema": 1, "mode": "SHADOW_ONLY", "label": label,
+              "dat_sha256": digest(dat), "ipverse_sha256": digest(archive),
+              "registry_sha256": digest(registry_path), "ownership_metadata": ownership,
+              "missing_asns": sorted(set(asns) - {int(a) for a in ownership}),
+              "ris_sources": ris_meta.get("sources", {}), "providers": {}}
+    with (output / "v41-global-infrastructure-audit.tsv").open("w", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t")
+        writer.writerow(["provider", "family", "cidr", "addresses", "decision", "evidence"])
+        for name, networks in [*sorted(providers.items()), ("ALL_GLOBAL_UNION", global_union)]:
+            report["providers"][name] = {}
+            for family in (4, 6):
+                counts = {"overlap": 0, "GEOIP_ONLY": 0, "PRESERVE": 0, "UNATTRIBUTED_REVIEW": 0}
+                cidrs = dict.fromkeys(counts, 0)
+                for lo, hi, labels, decision in classify(final, geo, layers, networks, ambiguity, family):
+                    count = hi - lo + 1
+                    counts["overlap"] += count
+                    counts[decision] += count
+                    for n in sorted(b.networks_from_intervals([(lo, hi)], family)):
+                        cidrs["overlap"] += 1
+                        cidrs[decision] += 1
+                        writer.writerow([name, family, str(n), n.num_addresses, decision, ",".join(labels)])
+                report["providers"][name][str(family)] = {"addresses": {k: str(v) for k, v in counts.items()}, "partition_cidrs": cidrs}
+    (output / "v41-global-infrastructure-summary.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    lines = [f"Global infrastructure shadow ({label}); no routing changes"]
+    for name, stats in report["providers"].items():
+        lines.append(f"{name}: IPv4 {stats['4']['addresses']}; IPv6 {stats['6']['addresses']}")
+    message = "\n".join(lines) + "\n"
+    print(message)
+    if summary:
+        with summary.open("a") as stream:
+            stream.write(message)
+    return report
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root", type=Path, required=True)
+    p.add_argument("--data", type=Path, required=True)
+    p.add_argument("--registry", type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--ris-dir", type=Path)
+    p.add_argument("--summary", type=Path)
+    p.add_argument("--label", default="current")
+    a = p.parse_args()
+    run(a.root, a.data, a.registry, a.output, a.ris_dir, a.summary, a.label)
+
+
+if __name__ == "__main__":
+    main()
