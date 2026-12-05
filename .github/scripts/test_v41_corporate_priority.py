@@ -27,6 +27,14 @@ class PriorityTests(unittest.TestCase):
         self.assertEqual(masks['conflicts']['ipv4']['external']['addresses'], '256')
         self.assertEqual(masks['conflicts']['ipv4']['geography']['addresses'], '256')
 
+    def test_local_cloud_rejects_external_subnet_but_mandatory_wins(self):
+        local = nets('5.5.5.0/24')
+        masks = p.compute_masks(set(), set(), set(), nets('5.5.5.1/32'),
+                                nets('5.5.5.0/24'), set(), local)
+        out = p.apply_to_direct(local, masks)
+        self.assertFalse(contains(out, '5.5.5.1'))
+        self.assertTrue(contains(out, '5.5.5.2'))
+
     def test_ipv6_partial_overlap_exact_subtraction(self):
         masks = p.compute_masks(nets('2001:db8::/48'), set(), set(),
                                 nets('2001:db8:1::/48'),

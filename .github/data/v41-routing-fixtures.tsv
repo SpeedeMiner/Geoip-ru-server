@@ -7,3 +7,5 @@ Yandex DNS Basic IPv6	2a02:6b8::feed:ff	DIRECT	OFFICIAL_SERVICE_IP	https://dns.y
 .kz authoritative DNS IPv6 (ns1.nic.kz)	2a01:7640:9000::7	DIRECT	IANA_TLD_GLUE	https://www.iana.org/domains/root/db/kz.html	2026-11-16	2027-02-16
 Telegram policy representative IPv4	91.108.4.1	PROXY	TELEGRAM_POLICY_EXCLUSION	https://core.telegram.org/resources/cidr.txt	2026-11-16	2027-02-16
 Telegram policy representative IPv6	2001:67c:4e8::1	PROXY	TELEGRAM_POLICY_EXCLUSION	https://core.telegram.org/resources/cidr.txt	2026-11-16	2027-02-16
+Yandex Turkey hostname IPv4	45.148.65.5	DIRECT	OBSERVED_SERVICE_DNS	https://www.netify.ai/resources/hostnames/www.yandex.com.tr	2026-12-05	2027-02-16
+Yandex Turkey hostname IPv6	2a14:48c6::11	DIRECT	OBSERVED_SERVICE_DNS	https://www.netify.ai/resources/hostnames/www.yandex.com.tr	2026-12-05	2027-02-16

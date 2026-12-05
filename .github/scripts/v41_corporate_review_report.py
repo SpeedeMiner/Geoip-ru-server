@@ -10,6 +10,7 @@ from pathlib import Path
 import build_v41_overlay as b
 from v41_static_overrides import read_overrides
 from v41_reviewed_ipv6_admission import read_reviewed_ipv6_admission
+from check_v41_bgp_observations import read_ipverse
 
 
 def overlap(net, others):
@@ -60,6 +61,8 @@ def main():
     for name in ('overrides', 'retention', 'origins', 'rir', 'hard', 'core', 'geoip', 'geographic_ipv4', 'geographic_ipv6', 'output'):
         p.add_argument('--' + name.replace('_', '-'), type=Path, required=True)
     p.add_argument('--previous-geoip', type=Path)
+    p.add_argument('--archive', type=Path)
+    p.add_argument('--policy-manifest', type=Path)
     p.add_argument('--summary', type=Path)
     a = p.parse_args()
     current = b.parse_geoip_dat(a.geoip)['RU']
@@ -69,6 +72,17 @@ def main():
     hard = b.parse_cidr_file(a.hard)[0]
     today = datetime.now(timezone.utc).date()
     rows = collect(read_overrides(a.overrides), a.retention, origins, rir, hard, current, today)
+    if a.archive:
+        wanted = {int(row["asn"][2:]) for row in rows if row["asn"]}
+        observed = read_ipverse(a.archive, wanted)
+        for row in rows:
+            if row["asn"]:
+                asn = int(row["asn"][2:])
+                net = ipaddress.ip_network(row["prefix"])
+                row["ipverse_exact_origin"] = ("observed" if asn in observed and coverage(net, observed[asn][net.version]) else "not_observed")
+            else:
+                row["ipverse_exact_origin"] = "unknown_no_asn"
+            row["hard_conflict_status"] = "active" if row["hard_overlap_addresses"] else "not_observed"
     core = b.parse_cidr_file(a.core, allow_hosts=False)[0]
     private = b.parse_geoip_dat(a.geoip)['PRIVATE']
     geo = set(b.parse_regional_admission_exclusions(a.geographic_ipv4)) | set(read_reviewed_ipv6_admission(a.geographic_ipv6))
@@ -84,18 +98,34 @@ def main():
     document = {'date_utc': today.isoformat(), 'review': rows, 'core_missing_from_ru': core_loss,
                 'fragmentation': fragmentation(current),
                 'notes': 'Origin coverage includes static pins and selected ASN union, not proof of current BGP or this exact ASN. RIR coverage is RU/BY/KZ inventory only.'}
+    if a.policy_manifest:
+        policy = json.loads(a.policy_manifest.read_text(encoding='utf-8'))
+        document['corporate_priority_conflicts'] = policy['corporate_priority_conflicts']
     if a.previous_geoip:
         document['previous_fragmentation'] = fragmentation(b.parse_geoip_dat(a.previous_geoip)['RU'])
         document['cidr_delta'] = {fam: document['fragmentation'][fam]['cidrs'] - document['previous_fragmentation'][fam]['cidrs'] for fam in ('ipv4', 'ipv6')}
     a.output.write_text(json.dumps(document, indent=2, sort_keys=True) + '\n', encoding='utf-8')
     lines = ['## Dated route reviews and fragmentation', '',
              f"IPv4 CIDRs: {document['fragmentation']['ipv4']['cidrs']}; /24–/32: {document['fragmentation']['ipv4']['prefixes_24_to_32']} ({document['fragmentation']['ipv4']['share_24_to_32']:.2%}). IPv6 CIDRs: {document['fragmentation']['ipv6']['cidrs']}."]
+    if 'cidr_delta' in document:
+        before = document['previous_fragmentation']['ipv4']
+        after = document['fragmentation']['ipv4']
+        lines.append(f"CIDR delta vs previous release: IPv4={document['cidr_delta']['ipv4']:+}, IPv6={document['cidr_delta']['ipv6']:+}; /24–/32 share={before['share_24_to_32']:.2%} → {after['share_24_to_32']:.2%}.")
+    else:
+        lines.append('Previous verified release unavailable; fragmentation delta unknown.')
     lines.append(f"CORE address-space missing from RU after PRIVATE: IPv4={core_loss['ipv4']['missing_addresses']}, IPv6={core_loss['ipv6']['missing_addresses']}. See artifact for exact prefixes.")
+    if 'corporate_priority_conflicts' in document:
+        lines.append('### Corporate priority conflicts (mandatory exclusions retain priority)')
+        for family, labels in document['corporate_priority_conflicts'].items():
+            for label, result in labels.items():
+                if int(result['addresses']):
+                    cidrs = result['cidrs']
+                    lines.append(f"- {family} {label}: {result['addresses']} addresses; CIDRs: {', '.join(cidrs[:100])}" + (f"; {len(cidrs)-100} more in manifest" if len(cidrs) > 100 else ''))
     for family, values in core_loss.items():
         lines.append(f"{family} CORE overlaps: hard={values['hard_overlap_addresses']}, geographic={values['geographic_overlap_addresses']} addresses.")
     for row in rows:
         if row['due_status'] != 'later':
-            lines.append(f"- {row['prefix']}: {row['due_status']}; dates={row['sources']}; selected-origin coverage={row['selected_origin_or_static_cover']}; RIR coverage={row['rir_cover']}; hard overlap addresses={row['hard_overlap_addresses']}; RU coverage={row['final_ru_cover']}")
+            lines.append(f"- {row['prefix']}: {row['due_status']}; dates={row['sources']}; selected-origin coverage={row['selected_origin_or_static_cover']}; exact ASN BGP={row.get('ipverse_exact_origin', 'unknown')}; RIR coverage={row['rir_cover']}; hard conflict={row.get('hard_conflict_status', 'unknown')}; hard overlap addresses={row['hard_overlap_addresses']}; RU coverage={row['final_ru_cover']}")
     lines.append('Selected-origin/static union and regional RIR coverage do not prove ownership or exact-origin attribution. No routes changed.')
     text = '\n'.join(lines) + '\n'
     print(text)

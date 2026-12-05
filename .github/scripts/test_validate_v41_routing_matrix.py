@@ -12,7 +12,7 @@ import validate_v41_routing_matrix as matrix
 class RoutingMatrixTests(unittest.TestCase):
     def test_official_fixtures_cover_both_families_and_expected_policy(self):
         path = Path(__file__).resolve().parent.parent / "data/v41-routing-fixtures.tsv"
-        rows = matrix.read_fixtures(path, as_of=date(2026, 11, 16))
+        rows = matrix.read_fixtures(path, as_of=date(2026, 12, 5))
         self.assertEqual({ipaddress.ip_address(r["address"]).version for r in rows}, {4, 6})
         for kind, expected, count in (("OFFICIAL_SERVICE_IP", "DIRECT", 2),
                                       ("IANA_TLD_GLUE", "DIRECT", 4),

@@ -12,7 +12,7 @@ from build_v41_overlay import intervals, parse_geoip_dat
 from validate_v41_telegram import PINNED_FEED, read_telegram_feed
 
 HEADER = ["service", "address", "expected", "evidence_type", "evidence_url", "verified_date", "review_after"]
-EVIDENCE_TYPES = {"DIRECT": {"OFFICIAL_SERVICE_IP", "IANA_TLD_GLUE"},
+EVIDENCE_TYPES = {"DIRECT": {"OFFICIAL_SERVICE_IP", "IANA_TLD_GLUE", "OBSERVED_SERVICE_DNS"},
                   "PROXY": {"VERIFIED_IP_UNREACHABLE", "TELEGRAM_POLICY_EXCLUSION"}}
 IANA_TLDS = {f"https://www.iana.org/domains/root/db/{region}.html": region.upper()
              for region in ("by", "kz")}
@@ -93,6 +93,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("dat", "ru-srs-source", "private-srs-source", "fixtures"):
         parser.add_argument("--" + flag, type=Path, required=True)
+    parser.add_argument("--ru-mrs-source", type=Path)
     parser.add_argument("--summary", type=Path)
     parser.add_argument("--telegram-feed", type=Path, default=PINNED_FEED)
     args = parser.parse_args()
@@ -102,6 +103,16 @@ def main():
                                           "PRIVATE": read_srs_source(args.private_srs_source)}, rows)
     except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
         parser.exit(1, f"ERROR: {exc}\n")
+    if args.ru_mrs_source:
+        mrs = {ipaddress.ip_network(line, strict=True) for line in args.ru_mrs_source.read_text(encoding="ascii").splitlines() if line.strip()}
+        dat_ru = parse_geoip_dat(args.dat)["RU"]
+        if any(intervals(mrs, v) != intervals(dat_ru, v) for v in (4, 6)):
+            parser.exit(1, "ERROR: MRS coverage differs from DAT RU\n")
+        for row in rows:
+            ip = ipaddress.ip_address(row["address"])
+            match = any(n.version == ip.version and ip in n for n in mrs)
+            if match != (row["expected"] == "DIRECT"):
+                parser.exit(1, f"ERROR: MRS fixture failed for {row['service']}\n")
     regions = sorted({IANA_TLDS[r["evidence_url"]] for r in rows if r["evidence_type"] == "IANA_TLD_GLUE"})
     policy_proxy = sum(r["evidence_type"] == "TELEGRAM_POLICY_EXCLUSION" for r in rows)
     verified_proxy = sum(r["evidence_type"] == "VERIFIED_IP_UNREACHABLE" for r in rows)

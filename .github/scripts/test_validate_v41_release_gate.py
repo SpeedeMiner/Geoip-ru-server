@@ -18,6 +18,14 @@ def nets(*rows):
 
 
 class ReleaseGateTests(unittest.TestCase):
+    def test_core_external_subnet_preserved_and_missing_coverage_fails(self):
+        core = nets("192.0.2.0/24", "2001:db8::/120")
+        rows = [(ipaddress.ip_network("192.0.2.128/25"), {"antifilter-subnet.lst"})]
+        result = inspect_policy(core, set(), set(), rows, core, set(), set())
+        self.assertEqual(result["families"]["ipv4"]["classes"]["CORE_CORPORATE"]["addresses"], 128)
+        with self.assertRaisesRegex(ValueError, "CORE/BYOIP coverage missing"):
+            inspect_policy(nets("192.0.2.0/25", "2001:db8::/120"), set(), set(), rows, core, set(), set())
+
     def test_confirmed_ip_blocks_win_over_every_direct_protection_class(self):
         ru = nets("192.0.2.1/32", "2001:db8::1/128")
         for role in ("core", "shared", "service"):

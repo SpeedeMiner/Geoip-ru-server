@@ -1,13 +1,13 @@
 ASN	EXCEPTION_CLASS	COMPANY_GROUP	POLICY_NOTE
 AS13238	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
-AS200350	SHARED_INFRA	Yandex	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS200350	SHARED_INFRA	Yandex	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
 AS202611	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
 AS215013	SHARED_INFRA	Yandex	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
 AS208795	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
 AS207304	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
 AS212066	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
 AS44534	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
-AS210656	SHARED_INFRA	Yandex	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS210656	SHARED_INFRA	Yandex	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
 AS207207	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
 AS213952	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
 AS215109	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
@@ -22,9 +22,9 @@ AS201512	SHARED_INFRA	Wildberries	Shared hosting, CDN, cloud, access or transit 
 AS211517	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
 AS44386	CORE_CORPORATE	Ozon	Dedicated corporate/first-party origin
 AS35237	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
-AS49505	SHARED_INFRA	Selectel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
-AS50340	SHARED_INFRA	Selectel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
-AS208677	SHARED_INFRA	Cloud.ru	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS49505	SHARED_INFRA	Selectel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS50340	SHARED_INFRA	Selectel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS208677	SHARED_INFRA	Cloud.ru	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
 AS210756	SHARED_INFRA	EdgeCenter	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
 AS57724	SHARED_INFRA	DDoS-Guard	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
 AS9123	SHARED_INFRA	Timeweb	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
@@ -116,8 +116,8 @@ AS59796	SHARED_INFRA	StormWall	Shared infrastructure; no claim that all tenants 
 AS201706	SHARED_INFRA	Servicepipe	Shared infrastructure; no claim that all tenants are first-party
 AS42240	SHARED_INFRA	Variti	Shared infrastructure; no claim that all tenants are first-party
 AS43048	SHARED_INFRA	MITIGATOR	Shared infrastructure; no claim that all tenants are first-party
-AS49063	SHARED_INFRA	Rostelecom-DC	Shared infrastructure; no claim that all tenants are first-party
-AS50166	SHARED_INFRA	Rostelecom-DC	Shared infrastructure; no claim that all tenants are first-party
+AS49063	SHARED_INFRA	Rostelecom-DC	Shared infrastructure; no claim that all tenants are first-party; LOCAL_CLOUD
+AS50166	SHARED_INFRA	Rostelecom-DC	Shared infrastructure; no claim that all tenants are first-party; LOCAL_CLOUD
 AS35295	SHARED_INFRA	RU-CENTER	Shared infrastructure; no claim that all tenants are first-party
 AS47595	SHARED_INFRA	RU-CENTER	Shared infrastructure; no claim that all tenants are first-party
 AS48287	SHARED_INFRA	RU-CENTER	Shared infrastructure; no claim that all tenants are first-party

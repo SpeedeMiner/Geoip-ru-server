@@ -47,8 +47,7 @@ class TemporaryRetentionTests(unittest.TestCase):
     def test_review_date_does_not_auto_remove(self):
         records = self.load_rows(self.row("156.224.80.0/24", review="2020-01-01"))
         require_temporary_retention(records, intervals(records, 4))
-        with self.assertRaisesRegex(ValueError, "requires review"):
-            require_temporary_retention(records, [])
+        self.assertEqual(require_temporary_retention(records, []), ["156.224.80.0/24"])
 
     def test_coverage_accepts_split_representation(self):
         records = self.load_rows(self.row("156.224.80.0/24"))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from datetime import date
 import hashlib
 import json
 import ipaddress
@@ -14,6 +15,10 @@ from validate_v41_telegram import PINNED_FEED, read_telegram_feed
 from v41_reviewed_ipv6_admission import verify_reviewed_ipv6_admission_manifest
 from v41_reviewed_unreachable import DEFAULT_PATH as UNREACHABLE_PATH, read_reviewed
 from v41_direct_admission import ROLE, cdn_networks, verify_cdn_manifest
+from v41_corporate_byoip import read_registry as read_byoip
+from v41_corporate_priority import compute_masks, read_mandatory, local_cloud_prefixes
+
+BYOIP_PATH = Path(__file__).resolve().parent.parent / "data/v41-reviewed-corporate-byoip.tsv"
 
 
 def sha256(path: Path) -> str:
@@ -74,6 +79,8 @@ def validate(args: argparse.Namespace) -> dict:
     blocked_resolved = builder.parse_cidr_file(args.blocked_resolved)[0]
     company_all = builder.parse_cidr_file(args.company_all, allow_hosts=False)[0]
     company_core = builder.parse_cidr_file(args.company_core, allow_hosts=False)[0]
+    byoip = set(read_byoip(BYOIP_PATH))
+    corporate = company_core | byoip
     shared = builder.parse_cidr_file(args.company_shared, allow_hosts=False)[0]
     regional_all = builder.parse_cidr_file(args.regional_origin_prefixes, allow_hosts=False)[0]
     regional_only = builder.subtract_networks(regional_all, company_all)
@@ -109,6 +116,11 @@ def validate(args: argparse.Namespace) -> dict:
         blocked_exact, blocked_resolved, company_core, shared, regional_only | regional_resources, service_exact, service_resolver,
         non_exempt=telegram, reviewed_operator_prefixes=reviewed,
     )
+    raw_effective = effective
+    mandatory = read_mandatory(args.blocked_exact, telegram)
+    local_cloud = local_cloud_prefixes(args.regional_origin_prefixes)
+    protection = compute_masks(company_core, byoip, decoded["PRIVATE"], mandatory, effective, set(), local_cloud)
+    effective = set(builder.collapse(protection["mandatory"] | protection["external_effective"]))
     output_blocked = builder.parse_cidr_file(args.effective_blocked)[0]
     if output_blocked != effective:
         raise ValueError("Published v41 effective block output differs from the class-aware policy calculation")
@@ -117,20 +129,24 @@ def validate(args: argparse.Namespace) -> dict:
     regional_admission = builder.parse_regional_admission_exclusions(args.regional_admission_exclusions)
     ipv6_admission = verify_reviewed_ipv6_admission_manifest(args.reviewed_ipv6_admission_exclusions, manifest)
     cdn = cdn_networks(verify_cdn_manifest(manifest))
-    unreachable = verify_unreachable_manifest(manifest, regional_resources, regional_all, company_all, reviewed)
+    unreachable = verify_unreachable_manifest(manifest, regional_resources, regional_all, company_all | byoip, reviewed)
     geography = set(regional_admission) | set(ipv6_admission)
+    expected_conflicts = compute_masks(company_core, byoip, decoded["PRIVATE"], mandatory, raw_effective, geography, local_cloud)["conflicts"]
+    if manifest.get("corporate_priority_conflicts") != expected_conflicts:
+        raise ValueError("corporate priority conflict provenance mismatch")
     exemptions = hydra_routes | cdn
-    foreign = builder.subtract_networks(geography, exemptions)
+    foreign = builder.subtract_networks(geography, exemptions, corporate)
+    unreachable = builder.subtract_networks(unreachable, corporate)
     admission = foreign | unreachable
     builder.assert_regional_admission_disjoint(decoded["RU"], admission)
-    builder.assert_reviewed_operator_coverage(decoded["RU"], decoded["PRIVATE"], blocked_exact | telegram, admission, reviewed)
+    builder.assert_reviewed_operator_coverage(decoded["RU"], decoded["PRIVATE"], effective, admission, reviewed)
     for version in (4, 6):
         ru_iv = builder.intervals(decoded["RU"], version)
         private_iv = builder.intervals(decoded["PRIVATE"], version)
         blocked_iv = builder.intervals(output_blocked, version)
-        exact_iv = builder.intervals(blocked_exact | telegram, version)
+        exact_iv = builder.intervals(effective, version)
         admission_iv = builder.intervals(admission, version)
-        core_iv = builder.intervals(company_core, version)
+        core_iv = builder.intervals(corporate, version)
         shared_iv = builder.intervals(shared, version)
         regional_iv = builder.intervals(regional_only | regional_resources, version)
         service_resolver_iv = builder.intervals(service_resolver, version)
@@ -172,11 +188,11 @@ def validate(args: argparse.Namespace) -> dict:
             raise ValueError(f"Hydra DIRECT/WHITELIST IPv{version} eligible coverage missing")
 
     temporary = builder.verify_temporary_retention_manifest(getattr(args, "temporary_retention", None), manifest)
-    builder.require_temporary_retention(temporary, builder.intervals(decoded["RU"], 4))
+    builder.require_temporary_retention(temporary, builder.intervals(decoded["RU"], 4), date.fromisoformat(manifest["review_as_of"]))
     hxehex, hxehex_stats, _ = builder.load_hxehex_diagnostics(args.hxehex_ip)
     excluded = builder.read_w1zardz_exclusions(builder.W1ZARDZ_EXCLUSIONS)
     independently_admitted = builder.union_networks(
-        base["RU"], regional_resources, regional_all, company_all, reviewed, set(temporary),
+        base["RU"], regional_resources, regional_all, company_all, reviewed, set(temporary), byoip,
         *service_sources.values(), hydra_routes, cdn,
     )
     assert_hxehex_diagnostic_only(decoded["RU"], independently_admitted, hxehex)
@@ -263,16 +279,21 @@ def validate(args: argparse.Namespace) -> dict:
     if manifest.get("telegram_official") != {"cidrs": len(telegram), "input_sha256": sha256(args.telegram_feed)}:
         raise ValueError("Manifest official Telegram snapshot mismatch")
 
+    if manifest.get("input_sha256", {}).get("reviewed_corporate_byoip") != sha256(BYOIP_PATH):
+        raise ValueError("corporate BYOIP registry hash mismatch")
+    policy_path = BYOIP_PATH.parent / "geoip_RU_company_asn_policy.tsv"
+    if manifest.get("input_sha256", {}).get("corporate_asn_policy") != sha256(policy_path):
+        raise ValueError("corporate ASN policy hash mismatch")
     safety = manifest.get("safety", {})
     required_flags = {
         "private_precedence_applied": True,
         "official_telegram_precedes_all_direct_exceptions": True,
         "confirmed_ip_subnet_precedes_all_direct_exceptions": True,
-        "shared_infrastructure_prefixes_exempt_from_resolver_layer_only": True,
-        "rkn_exact_ip_and_subnet_blocks_apply_to_shared_infrastructure": True,
+        "shared_infrastructure_prefixes_exempt_from_resolver_layer_only": False,
+        "rkn_exact_ip_and_subnet_blocks_apply_to_shared_infrastructure": False,
         "legacy_v38_reclassification_preserves_approved_union": True,
         "rir_rukzby_selected_origin_resolver_protected": True,
-        "all_direct_protection_masks_are_resolver_only": True,
+        "all_direct_protection_masks_are_resolver_only": False,
         "private_precedence_over_all_exceptions": True,
         "ipsum_24_auto_carved": False,
     }

@@ -13,6 +13,7 @@ import csv
 import hashlib
 import ipaddress
 import json
+import os
 import re
 from collections import defaultdict
 from datetime import date, datetime, timezone
@@ -781,7 +782,7 @@ def temporary_retention_manifest(path, records):
         "input_sha256": sha256(path.read_bytes()),
         "scope": "exact release retention, not origin or reachability evidence",
         "precedence": "after existing admission, effective blocks and PRIVATE",
-        "review_on_is_manual": True,
+        "review_on_is_manual": False,
         "records": [records[net] for net in sorted(records)],
     }
 
@@ -798,13 +799,18 @@ def verify_temporary_retention_manifest(path, manifest):
     return retentions
 
 
-def require_temporary_retention(retentions, direct_ipv4):
+def require_temporary_retention(retentions, direct_ipv4, as_of=None):
     """Hold an incomplete candidate for review without bypassing effective masks."""
     missing = [str(net) for net in sorted(retentions)
                if subtract(intervals((net,), 4), direct_ipv4)]
-    if missing:
-        raise ValueError("Temporary retention coverage requires review after route exclusions: "
-                         + ", ".join(missing))
+    today = as_of or date.fromisoformat(os.environ.get("V41_REVIEW_AS_OF", datetime.now(timezone.utc).date().isoformat()))
+    pending = [net for net in missing if date.fromisoformat(retentions[ipaddress.ip_network(net)]["review_on"]) > today]
+    due = [net for net in missing if net not in pending]
+    if due:
+        print("::warning::Due retention conflicts resolved by current routing policy: " + ", ".join(due))
+    if pending:
+        raise ValueError("Temporary retention coverage requires review after route exclusions: " + ", ".join(pending))
+    return due
 
 
 def main():
@@ -840,7 +846,11 @@ def main():
     parser.add_argument("--blocked-provenance", type=Path, required=True)
     parser.add_argument("--blocked-output", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--corporate-byoip", type=Path, default=Path(__file__).resolve().parent.parent / "data/v41-reviewed-corporate-byoip.tsv")
     args = parser.parse_args()
+    from v41_corporate_byoip import read_registry as read_byoip
+    from v41_corporate_priority import compute_masks, read_mandatory, local_cloud_prefixes
+    byoip = set(read_byoip(args.corporate_byoip))
     base_bytes = args.base.read_bytes()
     base = parse_geoip_dat(args.base)
     if set(base) != {"RU", "PRIVATE"}:
@@ -900,13 +910,18 @@ def main():
         shared_infrastructure_prefixes, regional_only | regional_union, service_exact, service_resolver,
         non_exempt=telegram, reviewed_operator_prefixes=reviewed_prefixes,
     )
+    raw_blocked = blocked
+    mandatory = read_mandatory(args.blocked_exact, telegram)
+    local_cloud = local_cloud_prefixes(args.regional_origin_prefixes)
+    priority = compute_masks(core_company_prefixes, byoip, private, mandatory, blocked, set(), local_cloud)
+    blocked = set(collapse(priority["mandatory"] | priority["external_effective"]))
     ipsum_effective = subtract_networks(
         ipsum, core_company_prefixes | shared_infrastructure_prefixes | regional_only | regional_union
         | service_resolver | reviewed_prefixes
     )
 
     # Explicit Hydra DIRECT/WHITELIST are routing intent, not block exemptions.
-    additions = regional_union | service_union | company_prefixes | regional_only | hydra_routes
+    additions = regional_union | service_union | company_prefixes | regional_only | hydra_routes | byoip
     source_stats["all-company-asn-origins"] = company_prefix_stats
     source_stats["core-company-asn-origins"] = core_company_stats
     source_stats["shared-infrastructure-asn-origins"] = shared_infrastructure_stats
@@ -975,7 +990,7 @@ def main():
             "domains": "", "prefix": row["prefix"],
         })
     unreachable_records = read_unreachable()
-    protected_core = regional_union | company_prefixes | regional_only | reviewed_prefixes
+    protected_core = regional_union | company_prefixes | regional_only | reviewed_prefixes | byoip
     unreachable_mask = reviewed_unreachable_mask(unreachable_records, protected_core)
     cdn = read_cdn()
     cdn_hosts = cdn_networks(cdn)
@@ -988,9 +1003,10 @@ def main():
     # Exact reviewed foreign assignments are not regional admission. Preserve an
     # independent DIRECT/WHITELIST contribution from Hydra or a measured CDN host.
     geographic_admission_mask = subtract_networks(set(admission_exclusions) | set(ipv6_admission),
-                                                  hydra_routes, cdn_hosts)
+                                                  hydra_routes, cdn_hosts, core_company_prefixes, byoip)
     # A current positive measurement does not override a reviewed IP-layer block.
-    admission_mask = geographic_admission_mask | unreachable_mask
+    priority = compute_masks(core_company_prefixes, byoip, private, mandatory, raw_blocked, set(admission_exclusions) | set(ipv6_admission), local_cloud)
+    admission_mask = geographic_admission_mask | subtract_networks(unreachable_mask, core_company_prefixes, byoip)
     for prefix, row in unreachable_records.items():
         prefix_rows.append({"source_id": "reviewed-unreachable", "category": row["kind"],
                             "service": row["evidence"], "tier": row["review_after"],
@@ -1241,15 +1257,15 @@ def main():
         f"- Geographic evidence records: IPv4={len(admission_exclusions)} IPv6={len(ipv6_admission)}",
         f"- Reviewed IP-unreachable exclusions after core protection: IPv4={unreachable_removed[4]} IPv6={unreachable_removed[6]}",
         "- PRIVATE has absolute precedence.",
-        "- CORE_CORPORATE exact origin prefixes are protected from the resolver layer only.",
-        "- SHARED_INFRA exact origin prefixes are protected only against the resolver-only layer.",
+        "- CORE_CORPORATE and reviewed BYOIP are protected from external and geographic masks; mandatory exclusions still apply.",
+        "- SHARED_INFRA is protected against resolver-only blocks; LOCAL_CLOUD also resists external subnet masks.",
         "- Official Telegram CIDRs are non-exempt in DIRECT. HXEHEX evidence does not participate in service protection.",
         "- Current ip.lst and ipresolve.lst are DNS-derived; unverified historical v38 is advisory.",
         "- Current bounded subnet feed and reviewed direct registry IP/subnet records remain hard.",
         "- MOAS is CORE_CORPORATE when any exact origin is CORE; otherwise SHARED_INFRA receives resolver-only protection.",
         "- RIR RU+BY+KZ selected origins and registered resources protect against the resolver layer, not hard blocks.",
         "- Regional registration alone does not imply corporate ownership.",
-        "- No origin, literal service host or operator whitelist may override hard IP/subnet evidence.",
+        "- Confirmed exact records and Telegram cannot be overridden; corporate and local-cloud origin can override external subnet masks.",
         "- PRIVATE has absolute precedence over every origin class and all block exceptions.",
         "- IP GeoIP cannot distinguish unrelated tenants on shared IPs; broad RKN summaries can overblock co-resident services.",
         "",
@@ -1427,19 +1443,23 @@ def main():
             "release_workflow_is_main_only":True,
             "bulk_country_geolocation_used_as_admission_gate":False,
             "private_precedence_applied":True,
-            "rkn_exact_ip_and_subnet_blocks_apply_to_shared_infrastructure":True,
+            "rkn_exact_ip_and_subnet_blocks_apply_to_shared_infrastructure":False,
             "confirmed_ip_subnet_precedes_all_direct_exceptions":True,
             "official_telegram_precedes_all_direct_exceptions":True,
-            "shared_infrastructure_prefixes_exempt_from_resolver_layer_only":True,
+            "shared_infrastructure_prefixes_exempt_from_resolver_layer_only":False,
             "legacy_v38_reclassification_preserves_approved_union":True,
             "rir_rukzby_selected_origin_resolver_protected":True,
-            "all_direct_protection_masks_are_resolver_only":True,
+            "all_direct_protection_masks_are_resolver_only":False,
             "private_precedence_over_all_exceptions":True,
             "ipsum_24_auto_carved":False,
             "hydra_direct_whitelist_added_without_block_exemption":True,
             "candidate_status":"REVIEW",
         },
+        "review_as_of": os.environ.get("V41_REVIEW_AS_OF", datetime.now(timezone.utc).date().isoformat()),
+        "corporate_priority_conflicts": priority["conflicts"],
         "input_sha256":{
+            "reviewed_corporate_byoip": sha256(args.corporate_byoip.read_bytes()),
+            "corporate_asn_policy": sha256((Path(__file__).resolve().parent.parent / "data/geoip_RU_company_asn_policy.tsv").read_bytes()),
             "base_v37_geoip":sha256(args.base.read_bytes()),
             "hydra_geoip":sha256(args.hydra.read_bytes()),
             "regional_rir_inventory":sha256(args.rir.read_bytes()),
