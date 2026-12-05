@@ -1,5 +1,5 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-05T10:36:29.838266+00:00
+Generated UTC: 2026-12-05T10:58:37.949713+00:00
 Base v37 GeoIP SHA-256: 250bd91af914ebdd7eb33b31c7f13e60cd39b3ef4c4e2cb569225302673d6aac
 v41 GeoIP SHA-256: 6f07ba364b910fb364fcdfe01cb21e260746cc63e7c89acab214e1df00f0ca96
 
@@ -67,9 +67,9 @@ Effective v41 blocked CIDRs after class-aware exceptions: 118281
 Total block addresses exempted: IPv4=11096 IPv6=0
 Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=11096 IPv6=0
 CORE_CORPORATE exempted DIRECT addresses after PRIVATE: IPv4=39 IPv6=0
-SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=3739 IPv6=0
-All company origin prefixes: 4605; IPv4 addresses=23520000; IPv6 addresses=27175113462368494424455435517952
-CORE_CORPORATE origin prefixes: 456; SHARED_INFRA origin prefixes: 4149
+SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=3793 IPv6=0
+All company origin prefixes: 4758; IPv4 addresses=23612160; IPv6 addresses=27175113462368494424455435517952
+CORE_CORPORATE origin prefixes: 456; SHARED_INFRA origin prefixes: 4302
 Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 13488
 Antifilter ipsum raw/valid/invalid rows: 13488/13488/0
 Antifilter ipsum diagnostic input status: AVAILABLE

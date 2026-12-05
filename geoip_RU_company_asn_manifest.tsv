@@ -142,6 +142,7 @@ AS209030	Kaspersky	AO Kaspersky Lab	https://bgp.he.net/AS209030	yes	RU	3	0	yes	n
 AS209973	Sovcombank	PJSC Sovkombank (Moscow origin)	https://rdap.db.ripe.net/autnum/209973	yes	RU	1	0	yes	no
 AS210656	Yandex	Yandex.Cloud LLC	https://whois.ipip.net/AS210656	yes	RU	9	0	yes	no
 AS210756	EdgeCenter	EdgeCenter LLC	https://www.bigdatacloud.com/asn-lookup/AS210756	yes	RU	76	11	yes	no
+AS210976	Timeweb	Timeweb, LLP (KZ; TWC-EU cloud origin)	https://rdap.db.ripe.net/autnum/210976	yes	KZ	153	0	no	yes
 AS211517	Wildberries	LLC Wildberries (Georgia/affiliate ASN)	https://iamroot.tech/asndatabase/?search=AS211517	yes	RU	1	2	yes	no
 AS212066	Yandex	Buyuk Reklam Cozumleri LLC (Yandex Turkey; origin ASN, not upstream)	https://www.iplocate.io/AS212066	yes	TR	2	2	no	no
 AS212211	CDEK	CDEK-Global LLC	https://rdap.db.ripe.net/autnum/212211	yes	RU	1	0	yes	no

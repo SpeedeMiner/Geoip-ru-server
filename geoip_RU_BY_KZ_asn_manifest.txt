@@ -4780,7 +4780,7 @@ AS210926	-	-	RIR_RU	WORLDBYTE-NET	Dmitrii Logachev	RU	1	0
 AS210928	-	-	RIR_RU	RDBNN24	RDB 24 Ltd.	RU	3	0
 AS210931	-	-	RIR_RU	VDSTEL-AS	VDS-TELECOM LLC	RU	1	0
 AS210956	-	-	RIR_RU	ATK-AS	Abkhazskaya Telekommunikatsionnaya Kompaniya LLC	RU	1	0
-AS210976	-	-	RIR_BY_KZ	TWC-EU	Timeweb LLP	KZ	153	0
+AS210976	Timeweb	Timeweb, LLP (KZ; TWC-EU cloud origin)	RIR_BY_KZ+COMPANY_ALLOWLIST	TWC-EU	Timeweb LLP	KZ	153	0
 AS210989	-	-	RIR_RU	VAC	Private institution of culture Museum Victoria - the Art of Being Contemporary	RU	1	0
 AS211000	-	-	RIR_RU	DH-TD-AS	DoorHan - Torgovyj Dom LLC	RU	2	1
 AS211002	-	-	RIR_RU	G2NET-AS	G2 LLC	RU	1	1
