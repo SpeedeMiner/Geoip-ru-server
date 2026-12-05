@@ -98,6 +98,57 @@ def acquire(directory):
     return routes, meta
 
 
+def verify_bundle(path, destination=None):
+    """Verify the exact manifest and gzip digests. Optionally restore offline."""
+    allowed = {"riswhois-manifest.json", "riswhoisdump.IPv4.gz", "riswhoisdump.IPv6.gz"}
+    with tarfile.open(path, "r:gz") as archive:
+        members = {}
+        for member in archive:
+            if (member.name not in allowed or member.name in members or not member.isfile()
+                    or not 0 < member.size <= MAX_BYTES):
+                raise ValueError("invalid RIS bundle member")
+            members[member.name] = member
+        manifest_member = members.get("riswhois-manifest.json")
+        if manifest_member is None or manifest_member.size > 65536:
+            raise ValueError("invalid RIS bundle manifest")
+        raw = archive.extractfile(manifest_member).read()
+        meta = json.loads(raw)
+        if meta.get("schema") != 1 or meta.get("min_peers_seeing") != MIN_PEERS:
+            raise ValueError("invalid RIS bundle schema/visibility threshold")
+        if set(meta.get("sources", {})) != {"4", "6"}:
+            raise ValueError("RIS bundle missing family metadata")
+        wanted = {"riswhois-manifest.json"}
+        for family in (4, 6):
+            row = meta["sources"][str(family)]
+            if row.get("url") != URLS[family]:
+                raise ValueError("invalid RIS input URL")
+            name = f"riswhoisdump.IPv{family}.gz"
+            if row.get("status") == "unknown":
+                continue
+            if row.get("status") != "available" or name not in members:
+                raise ValueError("invalid RIS input status")
+            wanted.add(name)
+            if row.get("bytes") != members[name].size:
+                raise ValueError("RIS input size mismatch")
+            h = hashlib.sha256()
+            with archive.extractfile(members[name]) as source:
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    h.update(chunk)
+            if h.hexdigest() != row.get("sha256"):
+                raise ValueError("RIS input SHA-256 mismatch")
+        if set(members) != wanted:
+            raise ValueError("unexpected RIS family bytes")
+        if destination is not None:
+            destination.mkdir(parents=True, exist_ok=False)
+            for name, member in members.items():
+                with archive.extractfile(member) as source, (destination / name).open("xb") as out:
+                    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                        out.write(chunk)
+            import shutil
+            shutil.copyfile(path, destination / "v41-riswhois-inputs.tar.gz")
+    return meta
+
+
 def corporate_report(asns, observed, routes):
     selected = set(asns)
     seen = {asn: {4: set(), 6: set()} for asn in asns}
@@ -152,6 +203,7 @@ def main():
             path = a.output_dir / name
             if path.exists():
                 tar.add(path, arcname=name)
+    verify_bundle(a.output_dir / "v41-riswhois-inputs.tar.gz")
     lines = [f"RISwhois: checked={len(asns)} unknown={unknown} RIS-only ASNs={candidates}"]
     for asn, row in report.items():
         if not row["ipverse_present"] or any(int(f.get("ris_only_addresses", 0)) for f in row["families"].values()):

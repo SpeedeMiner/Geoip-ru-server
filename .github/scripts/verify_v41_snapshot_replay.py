@@ -21,7 +21,7 @@ from bundle_v41_registry_inputs import (
     BLOCK_MEMBERS, MANIFEST as BUNDLE_MANIFEST, MAX_PROVENANCE, MEMBERS, restore,
 )
 from v41_release_manifest import (CORE, LEGACY_CORE, LEGACY_SNAPSHOT, MAX_BYTES,
-                                  PRIVATE_MRS, SCHEMA, SNAPSHOT, reject_private_mrs)
+                                  PRIVATE_MRS, SCHEMA, SNAPSHOT, RIS_SCHEMA, RIS_SNAPSHOT, RIS_INPUTS, reject_private_mrs)
 from verify_v41_ipverse_archive import verify_archive
 
 PROVENANCE = "geoip_RU_input_provenance.tsv"
@@ -32,7 +32,8 @@ CATALOG = ".github/data/v41-upstream-sources.json"
 TELEGRAM = "telegram-official-cidrs.txt"
 SHA256 = re.compile(r"[0-9a-f]{64}")
 SHA1 = re.compile(r"[0-9a-f]{40}")
-SCHEMAS = {1: (LEGACY_CORE, LEGACY_SNAPSHOT), SCHEMA: (CORE, SNAPSHOT)}
+SCHEMAS = {1: (LEGACY_CORE, LEGACY_SNAPSHOT), SCHEMA: (CORE, SNAPSHOT),
+           RIS_SCHEMA: (CORE, RIS_SNAPSHOT)}
 
 
 @contextmanager
@@ -152,7 +153,8 @@ def restore_inputs(manifest, inputs, source_repo, output):
         work = Path(temporary)
         staged = work / "staged"
         staged.mkdir()
-        for name in INPUTS:
+        input_names = INPUTS + ((RIS_INPUTS,) if manifest["schema"] == RIS_SCHEMA else ())
+        for name in input_names:
             with (staged / name).open("xb") as stream:
                 actual = hash_file(inputs / name, asset_specs[name]["bytes"], stream)
             if actual != asset_specs[name]:
@@ -165,6 +167,10 @@ def restore_inputs(manifest, inputs, source_repo, output):
             bundle_out = work / archive.removesuffix(".tar.gz")
             restore(provenance, staged / archive, bundle_out, members=members)
             paths.update({name: bundle_out / name for name in members})
+        if manifest["schema"] == RIS_SCHEMA:
+            from v41_riswhois import verify_bundle
+            verify_bundle(staged / RIS_INPUTS)
+            paths[RIS_INPUTS] = staged / RIS_INPUTS
         # Publish the local files only after all checks. mkdir refuses even an
         # empty existing directory, unlike renaming over an empty directory.
         target.mkdir(mode=0o700)

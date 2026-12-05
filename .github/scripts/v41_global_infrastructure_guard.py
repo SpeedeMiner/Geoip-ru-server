@@ -10,7 +10,7 @@ from pathlib import Path
 
 import build_v41_overlay as b
 from v41_global_infrastructure_shadow import geographic_sources, origin_evidence, classify
-from v41_riswhois import digest
+from v41_riswhois import digest, verify_bundle
 
 REGISTRY = Path(__file__).resolve().parent.parent / "data/v41-global-infrastructure-asns.tsv"
 BUNDLE = "v41-riswhois-inputs.tar.gz"
@@ -25,6 +25,11 @@ def mask_digest(mask):
 def compute(legacy, independent, root, ris_dir, registry=REGISTRY):
     """M = (G ∩ B) \\ A, with visible equal/more-specific origin protection."""
     root, ris_dir = Path(root), Path(ris_dir)
+    meta_bound = verify_bundle(ris_dir / BUNDLE)
+    if meta_bound != json.loads((ris_dir / 'riswhois-manifest.json').read_text()):
+        raise ValueError('RIS manifest differs from retained bundle')
+    if meta_bound['ipverse_sha256'] != digest(root / 'as-ip-blocks.tar.gz'):
+        raise ValueError('RIS bundle refers to a different ipverse input')
     geo = geographic_sources(root)
     providers, owners, ambiguity, diagnostics, meta = origin_evidence(
         root / "as-ip-blocks.tar.gz", registry, legacy, ris_dir, active=True)

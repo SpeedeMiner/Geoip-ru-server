@@ -297,6 +297,7 @@ jobs:
           python3 .github/scripts/v41_riswhois.py \
             --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
             --output-dir "$RUNNER_TEMP/v41-riswhois" --summary "$GITHUB_STEP_SUMMARY"
+          cp "$RUNNER_TEMP/v41-riswhois/v41-riswhois-inputs.tar.gz" .
 
       - name: Retain RISwhois shadow inputs and report
         if: always()
@@ -1061,6 +1062,51 @@ jobs:
             --source-sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY" \
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
 
+      - name: Full offline snapshot replay (all four client files)
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          restore="$RUNNER_TEMP/v41-full-offline"
+          manifest="$PWD/$RELEASE_MANIFEST"
+          manifest_sha="$(sha256sum "$manifest" | cut -d' ' -f1)"
+          python3 .github/scripts/verify_v41_snapshot_replay.py \
+            --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
+            restore-inputs --inputs . --source-repo . --output "$restore"
+          cp -a .github "$restore/"
+          python3 - "$restore" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, ".github/scripts")
+          from v41_riswhois import verify_bundle
+          p = Path(sys.argv[1])
+          verify_bundle(p / "v41-riswhois-inputs.tar.gz", p / "ris")
+          PY
+          export OFFLINE_RIS="$restore/ris" OFFLINE_TOOLS="$RUNNER_TEMP/v41-offline-tools"
+          export V41_REVIEW_AS_OF="$(python3 -c 'import json;print(json.load(open("geoip_RU_v41_manifest.json"))["review_as_of"])')"
+          (cd "$OFFLINE_TOOLS" && sha256sum -c SHA256SUMS)
+          # Root is used only to create the network namespace; the build
+          # runs as the original unprivileged runner UID with no network.
+          (
+            cd "$restore"
+            sudo -E unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+              bash .github/scripts/replay_v41_offline.sh
+          )
+          python3 .github/scripts/verify_v41_snapshot_replay.py \
+            --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
+            compare-client --replay "$restore" | tee "$RUNNER_TEMP/v41-offline-replay-result.json"
+          echo 'FULL_OFFLINE_SNAPSHOT_REPLAY: PASS' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain full offline replay result
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-full-offline-replay
+          path: ${{ runner.temp }}/v41-offline-replay-result.json
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Upload v41 validated build artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -1070,6 +1116,7 @@ jobs:
             v41-registry-inputs.tar.gz
             v41-upstream-inputs.tar.gz
             v41-block-inputs.tar.gz
+            v41-riswhois-inputs.tar.gz
             geoip_RU_v41_block_inputs.sha256sum
             v41-global-geoip-exclusions.txt
             geoip_RU_v41_release_manifest.json

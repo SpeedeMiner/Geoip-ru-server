@@ -69,3 +69,17 @@ not match or could not be read. Exit 2 means invalid manifest, malformed
 invocation, or unsuccessful restore. Failure does not replace existing
 files. A fresh quality report and policy manifest can have different
 generation timestamps even when all client files match.
+
+## Schema 3: RISwhois and complete offline CI rebuild
+
+Schema 3 retains the same client file inventory, and additionally binds
+v41-riswhois-inputs.tar.gz. Download that asset with the other snapshot
+archives. The raw RIS gzip files are not Git or CDN files. The verifier
+validates the compressed bundle and its per-family URL, byte count and hash.
+An unavailable family is explicitly recorded and has no RIS evidence.
+
+The pull-request workflow verifies all input assets, restores them into a
+fresh directory, copies the pinned tool binaries and invokes
+replay_v41_offline.sh without network access. The source date is pinned to
+the original policy review date. The DAT, RU and PRIVATE SRS and RU MRS
+plus four checksum sidecars must match byte-for-byte.
