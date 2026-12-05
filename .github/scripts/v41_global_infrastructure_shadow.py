@@ -17,7 +17,7 @@ def registry(path):
     with path.open() as stream:
         for row in csv.DictReader(stream, delimiter="\t"):
             asn = int(row["ASN"].removeprefix("AS"))
-            if asn in rows or row["POLICY"] != "SHADOW_ONLY":
+            if asn in rows or row["POLICY"] not in {"SHADOW_ONLY", "DENY_GEOIP_ONLY"}:
                 raise ValueError("invalid or duplicate shadow ASN")
             rows[asn] = row["PROVIDER"]
     if not rows:
@@ -80,8 +80,15 @@ def ris_conflicts(table, asns):
                 yield net, asn, peers, peers >= MIN_PEERS
 
 
-def origin_evidence(archive, registry_path, final, ris_dir=None):
+def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False):
     asns = registry(registry_path)
+    if active:
+        with registry_path.open() as stream:
+            asns = {int(row["ASN"].removeprefix("AS")): row["PROVIDER"]
+                    for row in csv.DictReader(stream, delimiter="\t")
+                    if row["POLICY"] == "DENY_GEOIP_ONLY"}
+        if not asns:
+            raise ValueError("active global ASN registry empty")
     providers, ownership = {}, {}
     for asn, nets, metadata in all_origins(archive):
         if asn in asns:
@@ -134,16 +141,7 @@ def origin_evidence(archive, registry_path, final, ris_dir=None):
     return providers, ownership, ambiguity, diagnostics, ris_meta
 
 
-def run(root, data, registry_path, output, ris_dir=None, summary=None, label="current"):
-    output.mkdir(parents=True, exist_ok=True)
-    manifest = json.loads((root / "geoip_RU_v41_manifest.json").read_text())
-    dat = root / "geoip_RU.dat"
-    if digest(dat) != manifest["output_sha256"]:
-        raise ValueError("DAT differs from bound manifest")
-    final = b.parse_geoip_dat(dat)["RU"]
-    layers, _ = read_layers(root, dat, data, manifest)
-    layers.pop("v37-base")
-    layers["reviewed-byoip"] = set(read_registry(data / "v41-reviewed-corporate-byoip.tsv"))
+def geographic_sources(root):
     # Mirror the geographic category admission in geoip-v37-builder.
     # In particular Digne RU-IP and Grimbird RU-* are real GeoIP inputs,
     # while direct/whitelist categories are not geographic evidence.
@@ -169,12 +167,28 @@ def run(root, data, registry_path, output, ris_dir=None, summary=None, label="cu
                 geo[f"base-input:{filename}:{category}"] = networks
     if not geo:
         raise ValueError("no geographic source evidence")
+    return geo
+
+
+def run(root, data, registry_path, output, ris_dir=None, summary=None, label="current"):
+    output.mkdir(parents=True, exist_ok=True)
+    manifest = json.loads((root / "geoip_RU_v41_manifest.json").read_text())
+    dat = root / "geoip_RU.dat"
+    if digest(dat) != manifest["output_sha256"]:
+        raise ValueError("DAT differs from bound manifest")
+    final = b.parse_geoip_dat(dat)["RU"]
+    if label == "current" and (root / "v41-global-pre-guard.dat").is_file():
+        final = b.parse_geoip_dat(root / "v41-global-pre-guard.dat")["RU"]
+    layers, _ = read_layers(root, dat, data, manifest)
+    layers.pop("v37-base")
+    layers["reviewed-byoip"] = set(read_registry(data / "v41-reviewed-corporate-byoip.tsv"))
+    geo = geographic_sources(root)
     providers, ownership, ambiguity, diagnostics, ris_meta = origin_evidence(
         root / "as-ip-blocks.tar.gz", registry_path, final, ris_dir)
     asns = registry(registry_path)
     archive = root / "as-ip-blocks.tar.gz"
     global_union = b.union_networks(*providers.values())
-    report = {"schema": 1, "mode": "SHADOW_ONLY", "label": label,
+    report = {"schema": 1, "mode": "SHADOW_AUDIT", "label": label,
               "dat_sha256": digest(dat), "ipverse_sha256": digest(archive),
               "registry_sha256": digest(registry_path), "ownership_metadata": ownership,
               "missing_asns": sorted(set(asns) - {int(a) for a in ownership}),

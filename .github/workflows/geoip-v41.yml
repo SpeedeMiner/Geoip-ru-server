@@ -38,6 +38,7 @@ on:
       - ".github/scripts/v41_riswhois.py"
       - ".github/scripts/test_v41_riswhois.py"
       - ".github/scripts/v41_global_infrastructure_shadow.py"
+      - ".github/scripts/v41_global_infrastructure_guard.py"
       - ".github/scripts/test_v41_global_infrastructure_shadow.py"
       - ".github/data/v41-global-infrastructure-asns.tsv"
       - ".github/scripts/check_v41_bgp_observations.py"
@@ -289,6 +290,27 @@ jobs:
             --stats "$BLOCKED_STATS_INPUT" \
             --checksums "$BLOCKED_CHECKSUMS_INPUT"
 
+      - name: Capture RISwhois snapshot and corporate origins
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          python3 .github/scripts/v41_riswhois.py \
+            --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
+            --output-dir "$RUNNER_TEMP/v41-riswhois" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain RISwhois shadow inputs and report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-riswhois-shadow
+          path: |
+            ${{ runner.temp }}/v41-riswhois/v41-riswhois-inputs.tar.gz
+            ${{ runner.temp }}/v41-riswhois/v41-corporate-ris.json
+            ${{ runner.temp }}/v41-riswhois/riswhois-manifest.json
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Build unified DIRECT GeoIP RU+BY+KZ v37 with curated blocked-destination exclusions
         shell: bash
         run: |
@@ -353,6 +375,7 @@ jobs:
           # Assemble v41 from the v37 trusted base plus regional RIR resources and
           # named service-direct routes, then apply only the already approved exact/bounded RKN set.
           python3 .github/scripts/build_v41_overlay.py \
+            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" \
             --base "$OUTPUT_FILE" \
             --input-provenance "$INPUT_PROVENANCE" \
             --hydra "$HYDRA_INPUT" \
@@ -420,6 +443,7 @@ jobs:
           test -s "$RIR_RUKZBY_PREFIX_INPUT"
           test -s "$RIR_RUKZBY_STATS"
           python3 .github/scripts/validate_v41_overlay.py \
+            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" \
             --base "$OUTPUT_FILE" \
             --geoip "$V41_OUTPUT_FILE" \
             --hydra "$HYDRA_INPUT" \
@@ -483,6 +507,7 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
           python3 .github/scripts/validate_v41_release_gate.py \
+            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" --base "$OUTPUT_FILE" \
             --geoip "$V41_OUTPUT_FILE" \
             --hydra "$HYDRA_INPUT" \
             --manifest "$V41_MANIFEST" \
@@ -830,28 +855,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Capture RISwhois snapshot (shadow only)
-        timeout-minutes: 10
-        continue-on-error: true
-        shell: bash
-        run: |
-          python3 .github/scripts/v41_riswhois.py \
-            --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
-            --output-dir "$RUNNER_TEMP/v41-riswhois" --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Retain RISwhois shadow inputs and report
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: v41-riswhois-shadow
-          path: |
-            ${{ runner.temp }}/v41-riswhois/v41-riswhois-inputs.tar.gz
-            ${{ runner.temp }}/v41-riswhois/v41-corporate-ris.json
-            ${{ runner.temp }}/v41-riswhois/riswhois-manifest.json
-          if-no-files-found: warn
-          retention-days: 30
-
       - name: Audit global origin overlap against current candidate (shadow)
         if: github.event_name == 'pull_request'
         timeout-minutes: 10
@@ -914,29 +917,6 @@ jobs:
         with:
           name: v41-global-infrastructure-shadow
           path: ${{ runner.temp }}/v41-global-shadow/
-          if-no-files-found: warn
-          retention-days: 30
-
-      - name: Cross-check corporate origins with RIPE RIS (advisory)
-        timeout-minutes: 10
-        continue-on-error: true
-        shell: bash
-        run: |
-          if ! python3 .github/scripts/v41_corporate_ris_audit.py \
-            --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
-            --output "$RUNNER_TEMP/v41-corporate-ris.json" --summary "$GITHUB_STEP_SUMMARY"; then
-            echo '::warning::Corporate RIS comparison unknown; publication is unaffected.'
-            echo '## Corporate RIS: unknown (comparison failed)' >> "$GITHUB_STEP_SUMMARY"
-            printf '%s\n' '{"status":"unknown","reason":"comparison failed"}' > "$RUNNER_TEMP/v41-corporate-ris.json"
-          fi
-
-      - name: Retain corporate RIPE RIS observations
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: v41-corporate-ris-advisory
-          path: ${{ runner.temp }}/v41-corporate-ris.json
           if-no-files-found: warn
           retention-days: 30
 
@@ -1091,6 +1071,7 @@ jobs:
             v41-upstream-inputs.tar.gz
             v41-block-inputs.tar.gz
             geoip_RU_v41_block_inputs.sha256sum
+            v41-global-geoip-exclusions.txt
             geoip_RU_v41_release_manifest.json
             geoip_RU_v41_upstream_inputs.sha256sum
             telegram-official-cidrs.txt

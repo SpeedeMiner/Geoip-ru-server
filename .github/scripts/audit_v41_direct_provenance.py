@@ -580,8 +580,14 @@ def main():
     moas = add_exact_moas_evidence(args.inputs, origins)
     effective = verified_effective_mask(args.inputs, layers, manifest)
     admission, without_hydra = admission_masks(args.data, layers, manifest)
-    report = build_report(args.previous,args.candidate,providers,layers,private|effective|admission,
-                          origins,previous_providers,no_hydra_masks=private|effective|without_hydra)
+    global_mask = set()
+    if 'global_infrastructure_guard' in manifest:
+        from v41_global_infrastructure_guard import mask_digest
+        global_mask = b.parse_cidr_file(args.inputs/'v41-global-geoip-exclusions.txt')[0]
+        if mask_digest(global_mask) != manifest['global_infrastructure_guard']['mask_sha256']:
+            raise ValueError('global guard mask differs from manifest')
+    report = build_report(args.previous,args.candidate,providers,layers,private|effective|admission|global_mask,
+                          origins,previous_providers,no_hydra_masks=private|effective|without_hydra|global_mask)
     files = {'provider_snapshot':args.snapshot, 'previous_dat':args.previous,
              'candidate_dat':args.candidate, 'base_dat':args.base, 'previous_dat_checksum':args.previous_checksum}
     if args.previous_snapshot:

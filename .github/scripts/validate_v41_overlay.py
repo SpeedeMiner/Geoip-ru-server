@@ -205,9 +205,21 @@ def validate(args: argparse.Namespace) -> dict:
             or manifest.get("input_sha256", {}).get("w1zardz_gaming_exclusions") != sha256(builder.W1ZARDZ_EXCLUSIONS)
             or manifest.get("service_sources", {}).get("w1zardz-service-direct") != source_stats["w1zardz-service-direct"]):
         raise ValueError("W1ZARDZ source/exclusion provenance mismatch")
+    global_mask = set()
+    if getattr(args, "global_guard_root", None) is not None:
+        from v41_global_infrastructure_guard import verify
+        independent = builder.union_networks(regional_resources, regional_all, company_all, reviewed,
+                                               set(temporary), byoip, local_cloud, *service_sources.values(),
+                                               hydra_routes, cdn)
+        independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
+        legacy = builder.subtract_networks(independently_admitted, decoded["PRIVATE"], output_blocked | admission)
+        global_mask = verify(legacy, independent, decoded["RU"], args.global_guard_root, args.ris_dir,
+                             manifest["global_infrastructure_guard"])
+    elif "global_infrastructure_guard" in manifest:
+        raise ValueError("global guard manifest requires local input verification")
     for version in (4, 6):
         expected = builder.subtract(builder.intervals(independently_admitted, version), builder.intervals(decoded["PRIVATE"], version))
-        expected = builder.subtract(expected, builder.intervals(output_blocked | admission, version))
+        expected = builder.subtract(expected, builder.intervals(output_blocked | admission | global_mask, version))
         if expected != builder.intervals(decoded["RU"], version):
             raise ValueError(f"DIRECT IPv{version} differs from exact reachability policy")
     if (manifest.get("regional_admission_exclusions", {}).get("role") != ROLE
@@ -364,6 +376,8 @@ def main() -> int:
         parser.add_argument("--" + name.replace("_", "-"), type=Path, required=True)
     parser.add_argument("--telegram-feed", type=Path, default=PINNED_FEED)
     parser.add_argument("--temporary-retention", type=Path)
+    parser.add_argument("--global-guard-root", type=Path)
+    parser.add_argument("--ris-dir", type=Path)
     args = parser.parse_args()
     try:
         validate(args)
