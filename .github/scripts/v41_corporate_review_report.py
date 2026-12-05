@@ -11,6 +11,7 @@ import build_v41_overlay as b
 from v41_static_overrides import read_overrides
 from v41_reviewed_ipv6_admission import read_reviewed_ipv6_admission
 from check_v41_bgp_observations import read_ipverse
+from prepare_blocked_sources_v41 import read_feed, MIN_HOST_FEED_APPROVED
 
 
 def overlap(net, others):
@@ -56,12 +57,34 @@ def collect(overrides, retention, origins, rir, hard, ru, today):
     return list(rows.values())
 
 
+
+def fresh_dns_feed(path, name, *, minimum=MIN_HOST_FEED_APPROVED):
+    if path is None:
+        return None
+    try:
+        values, lines, invalid = read_feed(path, name)
+        networks = {ipaddress.ip_network(value, strict=True) for value in values}
+        hosts = {net for net in networks if net.prefixlen == net.max_prefixlen}
+        return hosts if len(hosts) >= minimum and invalid <= max(10, int(lines * 0.001)) else None
+    except (OSError, ValueError):
+        return None
+
+
+def dns_conflict(net, feeds):
+    per_source = {name: ("unknown" if networks is None else ("active" if overlap(net, networks) else "inactive"))
+                  for name, networks in feeds.items()}
+    status = ("active" if "active" in per_source.values() else
+              "unknown" if "unknown" in per_source.values() else "inactive")
+    return status, per_source
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('overrides', 'retention', 'origins', 'rir', 'hard', 'core', 'geoip', 'geographic_ipv4', 'geographic_ipv6', 'output'):
         p.add_argument('--' + name.replace('_', '-'), type=Path, required=True)
     p.add_argument('--previous-geoip', type=Path)
     p.add_argument('--archive', type=Path)
+    p.add_argument('--ip-list', type=Path)
+    p.add_argument('--ipresolve', type=Path)
     p.add_argument('--policy-manifest', type=Path)
     p.add_argument('--summary', type=Path)
     a = p.parse_args()
@@ -84,6 +107,11 @@ def main():
                 row["ipverse_exact_origin"] = "unknown_no_asn"
             row["hard_conflict_status"] = "active" if row["hard_overlap_addresses"] else "inactive"
             row["policy_result"] = "fully_direct" if row["final_ru_cover"] else "not_fully_direct"
+    dns_feeds = {"ip.lst": fresh_dns_feed(a.ip_list, "ip.lst"),
+                 "ipresolve.lst": fresh_dns_feed(a.ipresolve, "ipresolve.lst")}
+    for row in rows:
+        net = ipaddress.ip_network(row["prefix"], strict=True)
+        row["dns_conflict_status"], row["dns_conflict_sources"] = dns_conflict(net, dns_feeds)
     core = b.parse_cidr_file(a.core, allow_hosts=False)[0]
     private = b.parse_geoip_dat(a.geoip)['PRIVATE']
     geo = set(b.parse_regional_admission_exclusions(a.geographic_ipv4)) | set(read_reviewed_ipv6_admission(a.geographic_ipv6))
@@ -126,7 +154,7 @@ def main():
         lines.append(f"{family} CORE overlaps: hard={values['hard_overlap_addresses']}, geographic={values['geographic_overlap_addresses']} addresses.")
     for row in rows:
         if row['due_status'] != 'later':
-            lines.append(f"- {row['prefix']}: {row['due_status']}; dates={row['sources']}; selected-origin coverage={row['selected_origin_or_static_cover']}; exact ASN BGP={row.get('ipverse_exact_origin', 'unknown')}; RIR coverage={row['rir_cover']}; hard conflict={row.get('hard_conflict_status', 'unknown')}; hard overlap addresses={row['hard_overlap_addresses']}; policy result={row.get('policy_result', 'unknown')}")
+            lines.append(f"- {row['prefix']}: {row['due_status']}; dates={row['sources']}; selected-origin coverage={row['selected_origin_or_static_cover']}; exact ASN BGP={row.get('ipverse_exact_origin', 'unknown')}; RIR coverage={row['rir_cover']}; DNS conflict={row.get('dns_conflict_status', 'unknown')} {row.get('dns_conflict_sources', {})}; hard conflict={row.get('hard_conflict_status', 'unknown')}; hard overlap addresses={row['hard_overlap_addresses']}; policy result={row.get('policy_result', 'unknown')}")
     lines.append('Selected-origin/static union and regional RIR coverage do not prove ownership or exact-origin attribution. No routes changed.')
     text = '\n'.join(lines) + '\n'
     print(text)

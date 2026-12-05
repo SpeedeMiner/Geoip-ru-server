@@ -809,7 +809,7 @@ jobs:
             --overrides .github/data/v41-static-overrides.tsv \
             --retention .github/data/v41-temporary-release-retention.tsv \
             --origins "$RU_PREFIX_INPUT" --rir "$RIR_RUKZBY_PREFIX_INPUT" \
-            --hard "$BLOCKED_IP_EXACT_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" --archive "$IPVERSE_BGP_ARCHIVE" --policy-manifest "$V41_MANIFEST" \
+            --hard "$BLOCKED_IP_EXACT_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" --archive "$IPVERSE_BGP_ARCHIVE" --ip-list "$BLOCKED_IP_RAW_INPUT" --ipresolve "$BLOCKED_IPRESOLVE_INPUT" --policy-manifest "$V41_MANIFEST" \
             --geographic-ipv4 .github/data/v41-regional-admission-exclusions.tsv \
             --geographic-ipv6 .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
             --output "$RUNNER_TEMP/v41-corporate-review.json" --summary "$GITHUB_STEP_SUMMARY" \

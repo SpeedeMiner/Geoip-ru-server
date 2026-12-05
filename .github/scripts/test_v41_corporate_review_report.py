@@ -8,6 +8,19 @@ import v41_corporate_review_report as review
 
 
 class CorporateReviewTests(unittest.TestCase):
+    def test_fresh_dns_status_never_treats_missing_as_inactive(self):
+        net = ipaddress.ip_network("1.1.1.0/24")
+        host = ipaddress.ip_network("1.1.1.2/32")
+        self.assertEqual(review.dns_conflict(net, {"ip": set(), "resolve": None})[0], "unknown")
+        self.assertEqual(review.dns_conflict(net, {"ip": {host}, "resolve": None})[0], "active")
+        self.assertEqual(review.dns_conflict(net, {"ip": set(), "resolve": set()})[0], "inactive")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed"
+            path.write_text("1.1.1.0/24\n")
+            self.assertIsNone(review.fresh_dns_feed(path, "test", minimum=1))
+            path.write_text("1.1.1.2\n")
+            self.assertEqual(review.fresh_dns_feed(path, "test", minimum=1), {host})
+
     def test_fragmentation_separates_address_families(self):
         rows = {ipaddress.ip_network('1.1.1.0/24'), ipaddress.ip_network('2.0.0.0/8'),
                 ipaddress.ip_network('2001:db8::/32')}
