@@ -1,5 +1,7 @@
 import ipaddress
+import tempfile
 import unittest
+from pathlib import Path
 import v41_corporate_priority as p
 
 
@@ -13,6 +15,12 @@ def contains(sets, address):
 
 
 class PriorityTests(unittest.TestCase):
+    def test_timeweb_origin_is_recognized_as_local_cloud(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            origin = Path(tmp) / 'origins.txt'
+            origin.write_text('5.42.127.0/24 # AS210976[Timeweb]\n', encoding='utf-8')
+            self.assertEqual(p.local_cloud_prefixes(origin), nets('5.42.127.0/24'))
+
     def test_core_and_byoip_survive_geo_and_external_but_not_mandatory(self):
         masks = p.compute_masks(nets('1.1.1.0/24'), nets('2.2.2.0/24'),
             nets('1.1.1.0/28'), nets('1.1.1.16/28'), nets('1.1.1.0/24', '3.3.3.0/24'),

@@ -37,8 +37,10 @@ jobs:
           date -u +'%Y-%m-%dT%H:%M:%SZ' > evidence/fetched_at.txt
           fetch lacnic_as262254 'https://rdap.lacnic.net/rdap/autnum/262254'
           fetch ripe_as57363 'https://rdap.db.ripe.net/autnum/57363'
+          fetch ripe_as210976 'https://rdap.db.ripe.net/autnum/210976'
           fetch ris_as262254 'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS262254'
           fetch ris_as57363 'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS57363'
+          fetch ris_as210976 'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS210976'
       - name: Retain source evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
