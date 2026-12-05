@@ -26,3 +26,21 @@ ipverse), actual RIS-only intervals, the pinned release baseline
 geoip-v41-snapshot-47520703620.1, and the AWS / global GeoIP-only intersection.
 Do not enable the mask based on a partial audit. Offline replay and all
 required CI checks must pass before asking for final approval.
+
+## Phase 2 (draft; no publication authorization)
+
+The guard uses the legacy final DIRECT output as its upper bound, and
+requires exact raw geographic input evidence. Independent admissions
+(including literal static overrides, regional resources, reviewed company
+origins and measured CDN hosts) are protected. RIS origin evidence requires
+five peers on both sides. The ipverse snapshot is a separate aggregated
+inventory with no peer count; explicitly low-visibility matching RIS
+conflicts cannot be promoted by it. Equal/more-specific non-global
+origins protect only the part on which they are at least as specific.
+Less-specific covers and weak routes are diagnostic only. The release
+gate independently recomputes exact coverage from pinned inputs.
+
+Schema 3 binds the RIS archive in the versioned snapshot release asset.
+The archive is never copied into a Git tree or CDN branch. The old daily
+RIPEstat corporate sweep is removed. The draft must remain unmerged until
+CI, golden routing tests and the full network-isolated replay are reviewed.

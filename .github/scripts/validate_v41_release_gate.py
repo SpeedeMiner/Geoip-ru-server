@@ -309,8 +309,9 @@ def main() -> int:
         original = a.quality.read_text(encoding="utf-8")
         if REPORT_MARKER in original:
             raise ValueError("release gate report marker already exists in quality report")
+        guard_line = "\nGLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS\n" if a.global_guard_root is not None else ""
         a.quality.write_text(original.rstrip("\n") + "\n"
-                             + format_quality_section(result), encoding="utf-8")
+                             + format_quality_section(result) + guard_line, encoding="utf-8")
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         print(f"Updated release quality report: {a.quality}")
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:

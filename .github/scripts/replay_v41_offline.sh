@@ -2,7 +2,7 @@
 # Executed in a network namespace on the Actions runner. All raw inputs were
 # restored and verified before invoking this script. No download or Git calls.
 set -euo pipefail
-: "OFFLINE_TOOLS:?" "OFFLINE_RIS:?" "V41_REVIEW_AS_OF:?"
+: "${OFFLINE_TOOLS:?}" "${OFFLINE_RIS:?}" "${V41_REVIEW_AS_OF:?}"
 rir_reference_utc="$V41_REVIEW_AS_OF"
 cp .github/data/geoip_RU_company_asns.tsv "$COMPANY_ASN_REGISTRY"
 cp .github/data/geoip_RU_company_asn_policy.tsv "$COMPANY_ASN_POLICY"

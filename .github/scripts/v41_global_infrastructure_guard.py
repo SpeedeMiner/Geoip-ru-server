@@ -4,6 +4,7 @@ Inputs are local, pinned ipverse and RIS dumps. No network calls. The mask is
 computed only inside the already valid legacy DIRECT output, never used to
 override PRIVATE or a hard exclusion, and never adds any address.
 """
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -30,7 +31,16 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY):
         raise ValueError('RIS manifest differs from retained bundle')
     if meta_bound['ipverse_sha256'] != digest(root / 'as-ip-blocks.tar.gz'):
         raise ValueError('RIS bundle refers to a different ipverse input')
+    if meta_bound['policy_sha256'] != digest(Path(__file__).resolve().parent.parent / 'data/geoip_RU_company_asn_policy.tsv'):
+        raise ValueError('RIS bundle refers to a different corporate policy')
     geo = geographic_sources(root)
+    with (root / 'geoip_RU_input_provenance.tsv').open() as stream:
+        provenance = list(csv.DictReader(stream, delimiter='\t'))
+    names = {label.split(':')[1] for label in geo}
+    for name in names:
+        rows = [row for row in provenance if row['LOCAL_FILE'] == name]
+        if len(rows) != 1 or rows[0]['STATUS'] != 'downloaded' or rows[0]['SHA256'] != digest(root / name):
+            raise ValueError('global guard geographic input is not bound: ' + name)
     providers, owners, ambiguity, diagnostics, meta = origin_evidence(
         root / "as-ip-blocks.tar.gz", registry, legacy, ris_dir, active=True)
     global_union = b.union_networks(*providers.values())

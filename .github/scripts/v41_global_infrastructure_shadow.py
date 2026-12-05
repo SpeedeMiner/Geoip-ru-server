@@ -73,6 +73,24 @@ def conflict_kind(net, globals_by_length):
     return "covering-or-disjoint"
 
 
+def conflict_parts(net, globals_by_length, scope, more_specific_cache):
+    """Protect only portions where this origin is at least as specific.
+
+    A local /40 nested in a global /32 cannot protect a still more specific
+    global /48 contained within that /40.
+    """
+    kind = conflict_kind(net, globals_by_length)
+    if kind == "covering-or-disjoint":
+        return kind, []
+    key = (net.version, net.prefixlen)
+    if key not in more_specific_cache:
+        more_specific_cache[key] = b.intervals(
+            (n for length, group in globals_by_length[net.version].items()
+             if length > net.prefixlen for n in group), net.version)
+    parts = b.intersect_one_range(int(net.network_address), int(net.broadcast_address), scope)
+    return kind, b.subtract(parts, more_specific_cache[key])
+
+
 def ris_conflicts(table, asns):
     for net, origins in table.items():
         for asn, peers in origins.items():
@@ -116,6 +134,7 @@ def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False
     for n in global_union:
         lengths[n.version].setdefault(n.prefixlen, set()).add(n)
     ambiguity = {"exact-moas": set(), "more-specific-local-origin": set()}
+    more_specific_cache = {}
     diagnostics = {"weak": [], "covering": [], "ipverse_conflict_peers": "not supplied"}
     def add_conflict(n, asn, source, peers=None):
         parts = b.intersect_one_range(int(n.network_address), int(n.broadcast_address), scope[n.version])
@@ -125,14 +144,18 @@ def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False
         if peers is not None and peers < MIN_PEERS:
             diagnostics["weak"].append([str(n), asn, peers, kind])
             return
-        if kind == "covering-or-disjoint":
+        kind, protected = conflict_parts(n, lengths, scope[n.version], more_specific_cache)
+        if protected != parts:
             diagnostics["covering"].append([str(n), asn, peers, source])
-            return
-        ambiguity[kind].update(b.networks_from_intervals(parts, n.version))
+        if protected:
+            ambiguity[kind].update(b.networks_from_intervals(protected, n.version))
     for asn, nets, _ in all_origins(archive):
         if asn not in asns:
             for n in nets:
-                add_conflict(n, asn, "ipverse")
+                # A matching explicitly low-visibility RIS observation cannot
+                # be promoted by ipverse, which carries no peer counts.
+                peers = ris_tables.get(n.version, {}).get(n, {}).get(asn)
+                add_conflict(n, asn, "ipverse", peers)
     for table in ris_tables.values():
         for n, asn, peers, _ in ris_conflicts(table, asns):
             add_conflict(n, asn, "RIS", peers)
