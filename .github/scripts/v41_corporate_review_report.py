@@ -12,6 +12,7 @@ from v41_static_overrides import read_overrides
 from v41_reviewed_ipv6_admission import read_reviewed_ipv6_admission
 from check_v41_bgp_observations import read_ipverse
 from prepare_blocked_sources_v41 import read_feed, MIN_HOST_FEED_APPROVED
+from v41_corporate_byoip import read_registry as read_byoip
 
 
 def overlap(net, others):
@@ -34,7 +35,7 @@ def fragmentation(networks):
     return result
 
 
-def collect(overrides, retention, origins, rir, hard, ru, today):
+def collect(overrides, retention, origins, rir, hard, ru, today, byoip=None):
     rows = {}
     for prefix, row in overrides.items():
         rows[prefix] = {'prefix': prefix, 'asn': row['asn'],
@@ -47,6 +48,11 @@ def collect(overrides, retention, origins, rir, hard, ru, today):
             prefix = str(ipaddress.ip_network(row['prefix'], strict=True))
             date.fromisoformat(row['review_on'])
             rows.setdefault(prefix, {'prefix': prefix, 'asn': None, 'sources': {}})['sources']['retention'] = row['review_on']
+    for net, evidence in (byoip or {}).items():
+        prefix = str(net)
+        row = rows.setdefault(prefix, {'prefix': prefix, 'asn': None, 'sources': {}})
+        row['sources']['corporate_byoip'] = evidence['review_after']
+        row['byoip_company'] = evidence['company']
     for row in rows.values():
         net = ipaddress.ip_network(row['prefix'], strict=True)
         days = min((date.fromisoformat(value) - today).days for value in row['sources'].values())
@@ -86,6 +92,7 @@ def main():
     p.add_argument('--ip-list', type=Path)
     p.add_argument('--ipresolve', type=Path)
     p.add_argument('--policy-manifest', type=Path)
+    p.add_argument('--corporate-byoip', type=Path, default=Path(__file__).resolve().parent.parent / 'data/v41-reviewed-corporate-byoip.tsv')
     p.add_argument('--summary', type=Path)
     a = p.parse_args()
     current = b.parse_geoip_dat(a.geoip)['RU']
@@ -94,7 +101,7 @@ def main():
     rir = b.union_networks(*regions.values())
     hard = b.parse_cidr_file(a.hard)[0]
     today = datetime.now(timezone.utc).date()
-    rows = collect(read_overrides(a.overrides), a.retention, origins, rir, hard, current, today)
+    rows = collect(read_overrides(a.overrides), a.retention, origins, rir, hard, current, today, read_byoip(a.corporate_byoip))
     if a.archive:
         wanted = {int(row["asn"][2:]) for row in rows if row["asn"]}
         observed = read_ipverse(a.archive, wanted)

@@ -21,6 +21,17 @@ class CorporateReviewTests(unittest.TestCase):
             path.write_text("1.1.1.2\n")
             self.assertEqual(review.fresh_dns_feed(path, "test", minimum=1), {host})
 
+    def test_byoip_due_date_is_reported_without_asn_claim(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'retention.tsv'
+            path.write_text('prefix\tprevious_release\treview_on\n')
+            net = ipaddress.ip_network('1.1.1.0/24')
+            records = {net: {'company': 'Example', 'review_after': '2026-12-05'}}
+            rows = review.collect({}, path, set(), set(), set(), {net}, date(2026, 12, 5), records)
+            self.assertEqual(rows[0]['due_status'], 'due')
+            self.assertIsNone(rows[0]['asn'])
+            self.assertEqual(rows[0]['byoip_company'], 'Example')
+
     def test_fragmentation_separates_address_families(self):
         rows = {ipaddress.ip_network('1.1.1.0/24'), ipaddress.ip_network('2.0.0.0/8'),
                 ipaddress.ip_network('2001:db8::/32')}
