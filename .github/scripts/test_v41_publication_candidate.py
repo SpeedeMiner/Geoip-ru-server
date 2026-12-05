@@ -1,0 +1,207 @@
+"""Exercise the production shell orchestrator with offline fixture dependencies.
+
+Use real bash, grep, sha256sum, and the inline Python schema gate. The external
+download, compiler installation and Python validator entry points are test doubles;
+their invocation order and fail-closed behavior are checked here. Their algorithms
+are covered by their own tests and the live v41 build.
+"""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).resolve().parent / "verify_v41_publication_candidate.sh"
+HARD = "PRE_PUBLICATION_V41_HARD_POLICY_GATE"
+GUARD = "GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS"
+REF = "a" * 40
+VALIDATORS = [
+    "build_v41_srs.py",
+    "bundle_v41_registry_inputs.py",
+    "v41_release_manifest.py",
+    "build_v41_mrs.py",
+    "bundle_v41_registry_inputs.py",
+    "verify_v41_ipverse_archive.py",
+    "bundle_v41_registry_inputs.py",
+    "validate_v41_telegram.py",
+    "validate_v41_block_feed_counts.py",
+    "validate_v41_publication_bounds.py",
+    "validate_v41_priority_loss.py",
+    "validate_v41_source_health.py",
+]
+
+
+class PublicationCandidateTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.candidate = root / "candidate"
+        self.candidate.mkdir()
+        scripts = root / ".github" / "scripts"
+        scripts.mkdir(parents=True)
+        shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
+        self.script = scripts / SCRIPT.name
+        (scripts / "install_v41_rule_compilers.sh").write_text(
+            'install_v41_sing_box() { touch "$1/sing-box"; }\n'
+            'install_v41_mihomo() { touch "$1/mihomo"; }\n'
+        )
+        self.log = root / "calls"
+        self.github_env = root / "github-env"
+        self.summary = root / "summary"
+        runner = root / "runner"
+        runner.mkdir()
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        previous = root / "previous"
+        previous.mkdir()
+        self.env = {
+            "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
+            "REAL_PYTHON": sys.executable,
+            "TEST_CALLS": str(self.log), "TEST_REF": REF,
+            "TEST_PREVIOUS": str(previous), "TEST_FAIL_VALIDATOR": "",
+            "GITHUB_REPOSITORY": "example/geoip",
+            "GITHUB_ENV": str(self.github_env),
+            "GITHUB_STEP_SUMMARY": str(self.summary),
+            "RUNNER_TEMP": str(runner),
+            "REVIEWED_SHA": "", "REVIEWED_BLOCK_FEEDS_SHA": "",
+            "V41_OUTPUT_FILE": "geoip_RU.dat",
+            "OUTPUT_SHA_FILE": "geoip_RU.dat.sha256sum",
+            "V41_BLOCKED_SHA": "blocked.sha256sum",
+            "BLOCK_INPUTS_SHA": "block-archive.sha256sum",
+            "REGISTRY_INPUTS_SHA": "registry.sha256sum",
+            "UPSTREAM_INPUTS_SHA": "upstream.sha256sum",
+            "INPUT_PROVENANCE": "inputs.tsv",
+            "BLOCK_INPUTS_ARCHIVE": "block-archive.tar.gz",
+            "REGISTRY_INPUTS_ARCHIVE": "registry.tar.gz",
+            "UPSTREAM_INPUTS_ARCHIVE": "upstream.tar.gz",
+            "IPVERSE_BGP_ARCHIVE": "ipverse.tar.gz",
+            "RELEASE_MANIFEST": "release.json",
+            "V41_MANIFEST": "overlay.json",
+            "TELEGRAM_OFFICIAL_INPUT": "telegram.txt",
+            "V41_QUALITY_REPORT": "quality.txt",
+            "BLOCKED_STATS_INPUT": "stats.tsv",
+            "BLOCKED_IP_RAW_INPUT": "ip.lst",
+            "BLOCKED_IPRESOLVE_INPUT": "ipresolve.lst",
+            "BLOCKED_SUBNET_INPUT": "subnet.lst",
+            "RU_PREFIX_INPUT": "origins.txt",
+            "RIR_RUKZBY_PREFIX_INPUT": "rir.tsv",
+            "COMPANY_ASN_PREFIXES": "company.txt",
+        }
+        for name, checksum in [
+            ("geoip_RU.dat", self.env["OUTPUT_SHA_FILE"]),
+            ("geoip_RU.srs", "geoip_RU.srs.sha256sum"),
+            ("geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum"),
+            ("blocked.txt", self.env["V41_BLOCKED_SHA"]),
+            (self.env["BLOCK_INPUTS_ARCHIVE"], self.env["BLOCK_INPUTS_SHA"]),
+            (self.env["REGISTRY_INPUTS_ARCHIVE"], self.env["REGISTRY_INPUTS_SHA"]),
+            (self.env["UPSTREAM_INPUTS_ARCHIVE"], self.env["UPSTREAM_INPUTS_SHA"]),
+        ]:
+            data = name.encode()
+            (self.candidate / name).write_bytes(data)
+            (self.candidate / checksum).write_text(f"{sha256(data).hexdigest()}  {name}\n")
+        for key in ("INPUT_PROVENANCE", "V41_MANIFEST", "TELEGRAM_OFFICIAL_INPUT",
+                    "BLOCKED_STATS_INPUT", "BLOCKED_IP_RAW_INPUT", "BLOCKED_IPRESOLVE_INPUT",
+                    "BLOCKED_SUBNET_INPUT", "RU_PREFIX_INPUT", "RIR_RUKZBY_PREFIX_INPUT",
+                    "COMPANY_ASN_PREFIXES", "IPVERSE_BGP_ARCHIVE"):
+            (self.candidate / self.env[key]).write_text("fixture\n")
+        for name in ("geoip_RU_blocked_source_stats.txt", "geoip_RU_input_provenance.tsv",
+                     "origins.txt", "rir.tsv"):
+            (previous / name).write_text("prior fixture\n")
+        (previous / "geoip_RU.dat").write_bytes(b"previous DAT")
+        (previous / "geoip_RU.dat.sha256sum").write_text(
+            sha256(b"previous DAT").hexdigest() + "  geoip_RU.dat\n"
+        )
+        self.quality(HARD, GUARD)
+        self.schema(3)
+        # All mocks live in the temporary test directory, never in production.
+        self.mock(bin_dir / "python3", '''
+import os, sys
+from pathlib import Path
+args = sys.argv[1:]
+if args[0] == "-":
+    os.execv(os.environ["REAL_PYTHON"], [os.environ["REAL_PYTHON"], *args])
+name = Path(args[0]).name
+with open(os.environ["TEST_CALLS"], "a") as log:
+    print(name, file=log)
+if name == os.environ["TEST_FAIL_VALIDATOR"]:
+    sys.exit(19)
+''')
+        self.mock(bin_dir / "git", '''
+import os, sys
+assert sys.argv[1:] == ["ls-remote", "--exit-code", "origin", "refs/heads/release"]
+print(os.environ["TEST_REF"] + "\\trefs/heads/release")
+''')
+        self.mock(bin_dir / "curl", '''
+import os, pathlib, shutil, sys
+args = sys.argv[1:]
+url = args[args.index("-o") - 1]
+base = "https://raw.githubusercontent.com/example/geoip/" + os.environ["TEST_REF"] + "/"
+assert url.startswith(base)
+name = url[len(base):]
+assert "/" not in name
+shutil.copyfile(pathlib.Path(os.environ["TEST_PREVIOUS"]) / name, args[args.index("-o") + 1])
+''')
+
+    def mock(self, path, body):
+        path.write_text("#!" + sys.executable + "\n" + body)
+        path.chmod(0o700)
+
+    def quality(self, *lines):
+        (self.candidate / self.env["V41_QUALITY_REPORT"]).write_text("\n".join(lines) + "\n")
+
+    def schema(self, value):
+        (self.candidate / self.env["RELEASE_MANIFEST"]).write_text(json.dumps({"schema": value}))
+
+    def invoke(self):
+        self.log.unlink(missing_ok=True)
+        self.github_env.unlink(missing_ok=True)
+        # No positional arguments: matches the actual publish job.
+        return subprocess.run(["bash", str(self.script)], cwd=self.candidate,
+                              env=self.env, text=True, capture_output=True, timeout=30)
+
+    def calls(self):
+        return self.log.read_text().splitlines()
+
+    def test_valid_candidate_executes_all_checks_exactly_once(self):
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls(), VALIDATORS)
+        self.assertEqual(self.github_env.read_text(), f"PREVIOUS_RELEASE_SHA={REF}\n")
+
+    def test_missing_or_partial_gate_rejects_candidate(self):
+        for lines in [(HARD,), (GUARD,), (HARD, GUARD + " extra"), (HARD + " extra", GUARD)]:
+            with self.subTest(lines=lines):
+                self.quality(*lines)
+                result = self.invoke()
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.calls(), VALIDATORS[:8])
+                self.assertFalse(self.github_env.exists())
+
+    def test_wrong_schema_rejects_candidate(self):
+        for value in (1, 2, 4, "3", None):
+            with self.subTest(schema=value):
+                self.schema(value)
+                result = self.invoke()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("production publication requires the RIS-bound schema 3", result.stderr)
+                self.assertEqual(self.calls(), VALIDATORS[:8])
+                self.assertFalse(self.github_env.exists())
+
+    def test_failed_publication_validator_stops_before_promotion(self):
+        for name in VALIDATORS[8:]:
+            with self.subTest(validator=name):
+                self.env["TEST_FAIL_VALIDATOR"] = name
+                result = self.invoke()
+                self.assertEqual(result.returncode, 19, result.stdout + result.stderr)
+                self.assertEqual(self.calls(), VALIDATORS[:VALIDATORS.index(name) + 1])
+                self.assertFalse(self.github_env.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
