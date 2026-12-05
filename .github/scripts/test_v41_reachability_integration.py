@@ -61,7 +61,8 @@ class ReachabilityIntegrationTests(unittest.TestCase):
                                 "2001:4860:aa::/48\tIP_LAYER_BLOCK\thttps://example.test/d\t2020-01-01\t2099-01-01\n")
             byoip = write("byoip.tsv", "prefix\tcompany\tevidence_url\tchecked_on\treview_after\n"
                           "27.0.0.0/24\tExample\thttps://example.test/evidence\t2026-01-01\t2027-01-01\n")
-            write("geoip_RU_company_asn_policy.tsv", (Path(__file__).resolve().parent.parent / "data/geoip_RU_company_asn_policy.tsv").read_text(encoding="utf-8"))
+            for name in ("geoip_RU_company_asn_policy.tsv", "v41-routing-fixtures.tsv"):
+                write(name, (Path(__file__).resolve().parent.parent / "data" / name).read_text(encoding="utf-8"))
             services = [{"name": str(i), "tier": "standard", "ipv4": ["18.0.0.1/32"], "ipv6": [], "domains": 0} for i in range(50)]
             service_json = write("services.json", json.dumps({"categories": [{"id": "test", "services": services}]}))
             files = {

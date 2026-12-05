@@ -284,6 +284,8 @@ def validate(args: argparse.Namespace) -> dict:
     policy_path = BYOIP_PATH.parent / "geoip_RU_company_asn_policy.tsv"
     if manifest.get("input_sha256", {}).get("corporate_asn_policy") != sha256(policy_path):
         raise ValueError("corporate ASN policy hash mismatch")
+    if manifest.get("input_sha256", {}).get("routing_fixtures") != sha256(BYOIP_PATH.parent / "v41-routing-fixtures.tsv"):
+        raise ValueError("routing fixtures hash mismatch")
     safety = manifest.get("safety", {})
     required_flags = {
         "private_precedence_applied": True,

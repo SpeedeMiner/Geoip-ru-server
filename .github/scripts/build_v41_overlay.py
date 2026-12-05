@@ -1461,6 +1461,7 @@ def main():
         "input_sha256":{
             "reviewed_corporate_byoip": sha256(args.corporate_byoip.read_bytes()),
             "corporate_asn_policy": sha256((Path(__file__).resolve().parent.parent / "data/geoip_RU_company_asn_policy.tsv").read_bytes()),
+            "routing_fixtures": sha256((Path(__file__).resolve().parent.parent / "data/v41-routing-fixtures.tsv").read_bytes()),
             "base_v37_geoip":sha256(args.base.read_bytes()),
             "hydra_geoip":sha256(args.hydra.read_bytes()),
             "regional_rir_inventory":sha256(args.rir.read_bytes()),

@@ -283,6 +283,8 @@ def main() -> int:
         policy_path = BYOIP_PATH.parent / "geoip_RU_company_asn_policy.tsv"
         if manifest.get("input_sha256", {}).get("corporate_asn_policy") != digest(policy_path):
             raise ValueError("corporate ASN policy hash mismatch")
+        if manifest.get("input_sha256", {}).get("routing_fixtures") != digest(BYOIP_PATH.parent / "v41-routing-fixtures.tsv"):
+            raise ValueError("routing fixtures hash mismatch")
         result = inspect_policy(categories["RU"], categories["PRIVATE"], effective,
                                 hard_rows, core, shared, service, telegram, local_cloud)
 
