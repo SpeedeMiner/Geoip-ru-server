@@ -851,6 +851,7 @@ def main():
     from v41_corporate_byoip import read_registry as read_byoip
     from v41_corporate_priority import compute_masks, read_mandatory, local_cloud_prefixes
     byoip = set(read_byoip(args.corporate_byoip))
+    review_as_of = date.fromisoformat(os.environ.get("V41_REVIEW_AS_OF", datetime.now(timezone.utc).date().isoformat()))
     base_bytes = args.base.read_bytes()
     base = parse_geoip_dat(args.base)
     if set(base) != {"RU", "PRIVATE"}:
@@ -1040,7 +1041,7 @@ def main():
     if any(subtract(intervals(hydra_expected, v), intervals(final, v)) for v in (4, 6)):
         raise ValueError("Hydra DIRECT/WHITELIST coverage missing after PRIVATE/block policy")
     final_iv = {v: intervals(final, v) for v in (4, 6)}
-    require_temporary_retention(temporary_retention, final_iv[4])
+    require_temporary_retention(temporary_retention, final_iv[4], review_as_of)
     final_private = set(collapse(private))
 
     new_vs_base = {}
@@ -1455,7 +1456,7 @@ def main():
             "hydra_direct_whitelist_added_without_block_exemption":True,
             "candidate_status":"REVIEW",
         },
-        "review_as_of": os.environ.get("V41_REVIEW_AS_OF", datetime.now(timezone.utc).date().isoformat()),
+        "review_as_of": review_as_of.isoformat(),
         "corporate_priority_conflicts": priority["conflicts"],
         "input_sha256":{
             "reviewed_corporate_byoip": sha256(args.corporate_byoip.read_bytes()),

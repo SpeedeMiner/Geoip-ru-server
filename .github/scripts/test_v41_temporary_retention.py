@@ -1,4 +1,5 @@
 import ipaddress
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -48,6 +49,12 @@ class TemporaryRetentionTests(unittest.TestCase):
         records = self.load_rows(self.row("156.224.80.0/24", review="2020-01-01"))
         require_temporary_retention(records, intervals(records, 4))
         self.assertEqual(require_temporary_retention(records, []), ["156.224.80.0/24"])
+
+    def test_review_reference_date_can_be_replayed(self):
+        records = self.load_rows(self.row("156.224.80.0/24", review="2026-12-17"))
+        with self.assertRaisesRegex(ValueError, "requires review"):
+            require_temporary_retention(records, [], date(2026, 12, 16))
+        self.assertEqual(require_temporary_retention(records, [], date(2026, 12, 17)), ["156.224.80.0/24"])
 
     def test_coverage_accepts_split_representation(self):
         records = self.load_rows(self.row("156.224.80.0/24"))
