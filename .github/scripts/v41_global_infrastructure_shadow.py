@@ -7,7 +7,7 @@ from pathlib import Path
 import tarfile
 
 import build_v41_overlay as b
-from audit_v41_direct_provenance import read_layers, split_evidence
+from audit_v41_direct_provenance import read_layers, split_evidence, global_guard_layers
 from v41_corporate_byoip import read_registry
 from v41_riswhois import digest, parse_dump, MIN_PEERS, MAPPED
 
@@ -203,9 +203,10 @@ def run(root, data, registry_path, output, ris_dir=None, summary=None, label="cu
     if label == "current" and (root / "v41-global-pre-guard.dat").is_file():
         final = b.parse_geoip_dat(root / "v41-global-pre-guard.dat")["RU"]
     layers, _ = read_layers(root, dat, data, manifest)
-    layers.pop("v37-base")
+    direct, layers = global_guard_layers(layers)
     layers["reviewed-byoip"] = set(read_registry(data / "v41-reviewed-corporate-byoip.tsv"))
     geo = geographic_sources(root)
+    geo["hydra-direct:hydra-geoip.dat:DIRECT"] = direct
     providers, ownership, ambiguity, diagnostics, ris_meta = origin_evidence(
         root / "as-ip-blocks.tar.gz", registry_path, final, ris_dir)
     asns = registry(registry_path)

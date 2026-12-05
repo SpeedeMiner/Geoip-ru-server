@@ -281,6 +281,14 @@ def read_layers(root, base, data, manifest):
 
 
 
+def global_guard_layers(layers):
+    """Keep DIRECT attribution but separate it from independent protection."""
+    independent = dict(layers)
+    independent.pop("v37-base", None)
+    direct = independent.pop("hydra-direct")
+    return direct, independent
+
+
 def add_exact_moas_evidence(root, origins):
     # Retained ipverse only. Match exact selected prefixes, not covering routes.
     archive_path = root / 'as-ip-blocks.tar.gz'
@@ -610,6 +618,13 @@ def main():
     if 'temporary_release_retention' in manifest:
         files['policy/v41-temporary-release-retention.tsv'] = args.data/'v41-temporary-release-retention.tsv'
     files['policy/'+b.W1ZARDZ_EXCLUSIONS.name] = b.W1ZARDZ_EXCLUSIONS
+    if 'global_infrastructure_guard' in manifest:
+        guard = manifest['global_infrastructure_guard']
+        report['global_guard_hydra_direct'] = guard.get('hydra_direct_audit')
+        files['inputs/global-guard-mask'] = args.inputs/'v41-global-geoip-exclusions.txt'
+        report['hydra_direct_role'] = ('guard-filterable admission, not independent protection'
+                                       if guard.get('schema') == 2 else 'legacy independent admission')
+        report['hydra_whitelist_role'] = 'independent routing intent, unchanged'
     report['input_sha256'] = {k:digest(path.read_bytes()) for k,path in sorted(files.items())}
     report['provider_snapshot_fetched_at'] = snapshot['fetched_at']
     report['previous_release_commit'] = args.previous_release
