@@ -1,7 +1,7 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-05T12:42:36.123028+00:00
+Generated UTC: 2026-12-05T17:49:51.781188+00:00
 Base v37 GeoIP SHA-256: d4880be32a4d9e8339cd637bb904ee053997a739480776990baad04452a2c3e1
-v41 GeoIP SHA-256: edbbcaac4d44eeaacde1ea02f5d76ac6f656b48da13b25d2c4569383bd8dcd9e
+v41 GeoIP SHA-256: 03e76b54e0f51f3a847d27b90f642269a7161c0a42f282360506b5c78f16cf43
 
 POLICY
 - Only reviewed exact foreign conflicts constrain geographic admission; explicit Hydra DIRECT/WHITELIST or a measured CDN IP can survive.
@@ -26,9 +26,9 @@ RU IPv4 addresses: 52759405
 RU IPv6 addresses: 1192488978880722361482586619904000
 
 V41 FINAL
-RU CIDRs: 33428
-RU IPv4 addresses: 53517701
-RU IPv6 addresses: 1207072360974721434683611860172800
+RU CIDRs: 32461
+RU IPv4 addresses: 53471198
+RU IPv6 addresses: 1207070555735007227997707613241344
 New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 758296
 New IPv6 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 14583386929702351659541939093504
 PRIVATE IPv4 addresses: 592708862
@@ -90,7 +90,7 @@ FILES
 - geoip_RU_v41_blocked_ip_exclusions.txt: effective non-corporate blocked set applied to v41.
 - geoip_RU_company_asn_bgp_prefixes.txt: exact prefixes originated by the curated corporate company-ASN allowlist.
 
-SHA-256 output: edbbcaac4d44eeaacde1ea02f5d76ac6f656b48da13b25d2c4569383bd8dcd9e
+SHA-256 output: 03e76b54e0f51f3a847d27b90f642269a7161c0a42f282360506b5c78f16cf43
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS
@@ -108,3 +108,5 @@ ipv6: hard_direct=0, unprotected=0
   OTHER: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 Observed CIDRs describe current DIRECT/hard overlaps, not blocks or approvals
 Unresolved source conflicts: audit-only; no automatic changes to DIRECT
+
+GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS

@@ -14,4 +14,4 @@ admission_exclusions_sha256	admitted_input_cidrs	aggregate_feed_prefixes	aggrega
 						0	199424	199343		81		0	0		0			88	operator-routing-intent				operator-whitelist		88	88
 							49228297	48789049		439049		2847605430048405157970666586112	2609667148363723281847315070976		237938281684681876123351515136								hydra-direct		36703	36703
 							219006	218129		876		0	0		0								hydra-whitelist		6710	6710
-						0	141664	18719	18925	0		0	0	0	0			141664	diagnostic-only				hxehex-mobile-hosts	AVAILABLE	141664	141664
+						0	141664	18719	18921	0		0	0	0	0			141664	diagnostic-only				hxehex-mobile-hosts	AVAILABLE	141664	141664
