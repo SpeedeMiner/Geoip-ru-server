@@ -224,6 +224,9 @@ def main() -> int:
     p.add_argument("--reviewed-ipv6-admission-exclusions", type=Path, required=True)
     p.add_argument("--reviewed-operator-prefixes", type=Path, required=True)
     p.add_argument("--temporary-retention", type=Path)
+    p.add_argument("--global-guard-root", type=Path)
+    p.add_argument("--ris-dir", type=Path)
+    p.add_argument("--base", type=Path)
     a = p.parse_args()
     try:
         manifest = json.loads(a.manifest.read_text(encoding="utf-8"))
@@ -285,14 +288,30 @@ def main() -> int:
             raise ValueError("corporate ASN policy hash mismatch")
         if manifest.get("input_sha256", {}).get("routing_fixtures") != digest(BYOIP_PATH.parent / "v41-routing-fixtures.tsv"):
             raise ValueError("routing fixtures hash mismatch")
+        if a.global_guard_root is not None:
+            from v41_global_infrastructure_guard import verify
+            if a.base is None or a.ris_dir is None:
+                raise ValueError("global guard gate requires base and retained RIS inputs")
+            independent = builder.union_networks(*regions.values(), regional_origins, core, shared,
+                                                   local_cloud, *sources.values(), *hydra.values(),
+                                                   set(reviewed), set(temporary), cdn)
+            independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
+            base = builder.parse_geoip_dat(a.base)
+            legacy = builder.subtract_networks(base["RU"] | independent, categories["PRIVATE"], effective | admission)
+            verify(legacy, independent, categories["RU"], a.global_guard_root, a.ris_dir,
+                   manifest["global_infrastructure_guard"])
+            print("GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS")
+        elif "global_infrastructure_guard" in manifest:
+            raise ValueError("global guard inputs missing at release gate")
         result = inspect_policy(categories["RU"], categories["PRIVATE"], effective,
                                 hard_rows, core, shared, service, telegram, local_cloud)
 
         original = a.quality.read_text(encoding="utf-8")
         if REPORT_MARKER in original:
             raise ValueError("release gate report marker already exists in quality report")
+        guard_line = "\nGLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS\n" if a.global_guard_root is not None else ""
         a.quality.write_text(original.rstrip("\n") + "\n"
-                             + format_quality_section(result), encoding="utf-8")
+                             + format_quality_section(result) + guard_line, encoding="utf-8")
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         print(f"Updated release quality report: {a.quality}")
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:

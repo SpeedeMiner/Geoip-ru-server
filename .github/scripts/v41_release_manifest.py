@@ -10,6 +10,8 @@ import re
 RU_MRS = "geoip_RU.mrs"
 PRIVATE_MRS = ("geoip_PRIVATE.mrs", "geoip_PRIVATE.mrs.sha256sum")
 SCHEMA = 2
+RIS_SCHEMA = 3
+RIS_INPUTS = 'v41-riswhois-inputs.tar.gz'
 LEGACY_CORE = (
     "geoip_RU.dat", "geoip_RU.dat.sha256sum",
     "geoip_RU.srs", "geoip_RU.srs.sha256sum",
@@ -23,6 +25,7 @@ INPUT_AND_AUDIT_ASSETS = (
 )
 LEGACY_SNAPSHOT = LEGACY_CORE + INPUT_AND_AUDIT_ASSETS
 SNAPSHOT = CORE + INPUT_AND_AUDIT_ASSETS
+RIS_SNAPSHOT = SNAPSHOT + (RIS_INPUTS,)
 MANIFEST = "geoip_RU_v41_release_manifest.json"
 MAX_BYTES = 128 * 1024 * 1024
 
@@ -54,7 +57,16 @@ def make(root, source_sha, repository, run_id, run_attempt):
             or not re.fullmatch(r"[1-9][0-9]{0,19}", run_id)
             or not re.fullmatch(r"[1-9][0-9]{0,9}", run_attempt)):
         raise ValueError("invalid workflow build identity")
-    files = {name: describe(root / name) for name in SNAPSHOT}
+    policy = json.loads((root / "geoip_RU_v41_manifest.json").read_bytes())
+    guarded = "global_infrastructure_guard" in policy
+    files = {name: describe(root / name) for name in (RIS_SNAPSHOT if guarded else SNAPSHOT)}
+    if guarded:
+        if policy["global_infrastructure_guard"]["ris_inputs_sha256"] != files[RIS_INPUTS]["sha256"]:
+            raise ValueError("policy manifest does not bind RIS snapshot")
+        from v41_riswhois import verify_bundle
+        verify_bundle(root / RIS_INPUTS)
+    elif (root / RIS_INPUTS).exists():
+        raise ValueError("unbound RIS snapshot is forbidden")
     for name in CORE[::2]:
         check = root / (name + ".sha256sum")
         if check.read_bytes() != f"{files[name]['sha256']}  {name}\n".encode("ascii"):
@@ -64,7 +76,7 @@ def make(root, source_sha, repository, run_id, run_attempt):
             or policy.get("input_provenance_sha256") != files["geoip_RU_input_provenance.tsv"]["sha256"]):
         raise ValueError("policy manifest does not bind the DAT and input provenance")
     return {
-        "schema": SCHEMA,
+        "schema": RIS_SCHEMA if guarded else SCHEMA,
         "source_commit": source_sha,
         "workflow_run": f"https://github.com/{repository}/actions/runs/{run_id}",
         "run_attempt": int(run_attempt),
@@ -80,11 +92,13 @@ def verify(root, manifest, names, *, allow_legacy=False):
         raise ValueError("oversized release manifest")
     data = json.loads(raw)
     schema = data.get("schema")
-    inventories = {SCHEMA: SNAPSHOT}
+    inventories = {SCHEMA: SNAPSHOT, RIS_SCHEMA: RIS_SNAPSHOT}
     if allow_legacy:
         inventories[1] = LEGACY_SNAPSHOT
     if type(schema) is not int or schema not in inventories or set(data.get("assets", {})) != set(inventories[schema]):
         raise ValueError("invalid release manifest")
+    if schema == RIS_SCHEMA and tuple(names) == SNAPSHOT:
+        names = RIS_SNAPSHOT
     for name in names:
         expected = data["assets"][name]
         cap = expected.get("bytes")
@@ -92,6 +106,12 @@ def verify(root, manifest, names, *, allow_legacy=False):
             raise ValueError(f"invalid byte count for {name}")
         if describe(root / name, cap=cap) != expected:
             raise ValueError(f"release asset mismatch: {name}")
+    if schema == RIS_SCHEMA and RIS_INPUTS in names:
+        from v41_riswhois import verify_bundle
+        verify_bundle(root / RIS_INPUTS)
+        policy = json.loads((root / "geoip_RU_v41_manifest.json").read_bytes())
+        if policy["global_infrastructure_guard"]["ris_inputs_sha256"] != data["assets"][RIS_INPUTS]["sha256"]:
+            raise ValueError("RIS asset not bound to policy manifest")
 
 
 def main():

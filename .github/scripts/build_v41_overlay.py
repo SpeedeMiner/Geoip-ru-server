@@ -847,6 +847,8 @@ def main():
     parser.add_argument("--blocked-output", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--corporate-byoip", type=Path, default=Path(__file__).resolve().parent.parent / "data/v41-reviewed-corporate-byoip.tsv")
+    parser.add_argument("--global-guard-root", type=Path)
+    parser.add_argument("--ris-dir", type=Path)
     args = parser.parse_args()
     from v41_corporate_byoip import read_registry as read_byoip
     from v41_corporate_priority import compute_masks, read_mandatory, local_cloud_prefixes
@@ -1027,6 +1029,18 @@ def main():
     # Convert to exact intervals before subtracting PRIVATE and RKN block prefixes.
     routing_exclusions = blocked | admission_mask
     final = set(collapse(subtract_networks(preblock, private, routing_exclusions)))
+    global_guard_record = None
+    if args.global_guard_root is not None:
+        from v41_global_infrastructure_guard import compute, write_mask
+        if args.ris_dir is None:
+            raise ValueError("global guard requires the retained RIS input bundle")
+        independent = additions | static_override_networks | local_cloud
+        global_mask, global_guard_record = compute(final, independent, args.global_guard_root, args.ris_dir)
+        (args.global_guard_root / "v41-global-pre-guard.dat").write_bytes(encode_geoip({"PRIVATE": set(collapse(private)), "RU": final}))
+        write_mask(args.global_guard_root / "v41-global-geoip-exclusions.txt", global_mask)
+        final = set(collapse(subtract_networks(final, global_mask)))
+        routing_exclusions |= global_mask
+        print("Global infrastructure guard: " + json.dumps(global_guard_record, sort_keys=True))
     admission_iv = {v: intervals(admission_mask, v) for v in (4, 6)}
     admission_removed = {
         v: interval_size(intersect(subtract(subtract(subtract(preblock_iv[v], private_iv[v]), blocked_iv[v]), intervals(unreachable_mask, v)), intervals(geographic_admission_mask, v)))
@@ -1486,6 +1500,8 @@ def main():
             "antifilter_ipsum":sha256(args.ipsum.read_bytes()),
         },
     }
+    if global_guard_record is not None:
+        manifest["global_infrastructure_guard"] = global_guard_record
     if retention_manifest is not None:
         manifest["temporary_release_retention"] = retention_manifest
     args.manifest.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")

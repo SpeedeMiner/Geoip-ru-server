@@ -35,6 +35,12 @@ on:
       - ".github/scripts/v41_cdn_ip_advisory.py"
       - ".github/data/v41-audit-priority-asns.tsv"
       - ".github/data/v41-audit-global-networks.json"
+      - ".github/scripts/v41_riswhois.py"
+      - ".github/scripts/test_v41_riswhois.py"
+      - ".github/scripts/v41_global_infrastructure_shadow.py"
+      - ".github/scripts/v41_global_infrastructure_guard.py"
+      - ".github/scripts/test_v41_global_infrastructure_shadow.py"
+      - ".github/data/v41-global-infrastructure-asns.tsv"
       - ".github/scripts/check_v41_bgp_observations.py"
       - ".github/scripts/v41_corporate_ris_audit.py"
       - ".github/scripts/v41_corporate_review_report.py"
@@ -284,6 +290,28 @@ jobs:
             --stats "$BLOCKED_STATS_INPUT" \
             --checksums "$BLOCKED_CHECKSUMS_INPUT"
 
+      - name: Capture RISwhois snapshot and corporate origins
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          python3 .github/scripts/v41_riswhois.py \
+            --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
+            --output-dir "$RUNNER_TEMP/v41-riswhois" --summary "$GITHUB_STEP_SUMMARY"
+          cp "$RUNNER_TEMP/v41-riswhois/v41-riswhois-inputs.tar.gz" .
+
+      - name: Retain RISwhois shadow inputs and report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-riswhois-shadow
+          path: |
+            ${{ runner.temp }}/v41-riswhois/v41-riswhois-inputs.tar.gz
+            ${{ runner.temp }}/v41-riswhois/v41-corporate-ris.json
+            ${{ runner.temp }}/v41-riswhois/riswhois-manifest.json
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Build unified DIRECT GeoIP RU+BY+KZ v37 with curated blocked-destination exclusions
         shell: bash
         run: |
@@ -348,6 +376,7 @@ jobs:
           # Assemble v41 from the v37 trusted base plus regional RIR resources and
           # named service-direct routes, then apply only the already approved exact/bounded RKN set.
           python3 .github/scripts/build_v41_overlay.py \
+            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" \
             --base "$OUTPUT_FILE" \
             --input-provenance "$INPUT_PROVENANCE" \
             --hydra "$HYDRA_INPUT" \
@@ -415,6 +444,7 @@ jobs:
           test -s "$RIR_RUKZBY_PREFIX_INPUT"
           test -s "$RIR_RUKZBY_STATS"
           python3 .github/scripts/validate_v41_overlay.py \
+            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" \
             --base "$OUTPUT_FILE" \
             --geoip "$V41_OUTPUT_FILE" \
             --hydra "$HYDRA_INPUT" \
@@ -478,6 +508,7 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
           python3 .github/scripts/validate_v41_release_gate.py \
+            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" --base "$OUTPUT_FILE" \
             --geoip "$V41_OUTPUT_FILE" \
             --hydra "$HYDRA_INPUT" \
             --manifest "$V41_MANIFEST" \
@@ -825,26 +856,68 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Cross-check corporate origins with RIPE RIS (advisory)
+      - name: Audit global origin overlap against current candidate (shadow)
+        if: github.event_name == 'pull_request'
         timeout-minutes: 10
-        continue-on-error: true
         shell: bash
         run: |
-          if ! python3 .github/scripts/v41_corporate_ris_audit.py \
-            --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
-            --output "$RUNNER_TEMP/v41-corporate-ris.json" --summary "$GITHUB_STEP_SUMMARY"; then
-            echo '::warning::Corporate RIS comparison unknown; publication is unaffected.'
-            echo '## Corporate RIS: unknown (comparison failed)' >> "$GITHUB_STEP_SUMMARY"
-            printf '%s\n' '{"status":"unknown","reason":"comparison failed"}' > "$RUNNER_TEMP/v41-corporate-ris.json"
-          fi
+          python3 .github/scripts/v41_global_infrastructure_shadow.py \
+            --root . --data .github/data \
+            --registry .github/data/v41-global-infrastructure-asns.tsv \
+            --ris-dir "$RUNNER_TEMP/v41-riswhois" \
+            --output "$RUNNER_TEMP/v41-global-shadow/current" --summary "$GITHUB_STEP_SUMMARY"
 
-      - name: Retain corporate RIPE RIS observations
-        if: always()
-        continue-on-error: true
+      - name: Audit pinned December 5 snapshot (shadow)
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release=4c87545e177a5a3a3113ea45b4912ac322d6bc65
+          source=a7401268aa6bd0b7fe25ecbd3aeaff3b57ea87f5
+          tag=geoip-v41-snapshot-47520703620.1
+          assets="$RUNNER_TEMP/v41-shadow-assets"
+          restored="$RUNNER_TEMP/v41-shadow-restored"
+          mkdir -p "$assets"
+          git fetch --no-tags origin "$source" "$release"
+          git show "$release:geoip_RU_v41_release_manifest.json" > "$assets/manifest.json"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$assets" \
+            --pattern as-ip-blocks.tar.gz --pattern 'v41-*-inputs.tar.gz' \
+            --pattern geoip_RU_input_provenance.tsv --pattern geoip_RU.dat \
+            --pattern geoip_RU_v41_manifest.json
+          python3 .github/scripts/verify_v41_snapshot_replay.py \
+            --manifest "$assets/manifest.json" --manifest-sha256 "$(sha256sum "$assets/manifest.json" | cut -d' ' -f1)" \
+            restore-inputs --inputs "$assets" --source-repo . --output "$restored"
+          python3 - "$assets" <<'PY'
+          import hashlib, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          manifest = json.loads((root / "manifest.json").read_text())
+          for name in ("geoip_RU.dat", "geoip_RU_v41_manifest.json"):
+              payload = (root / name).read_bytes()
+              assert manifest["assets"][name] == {"bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+          PY
+          cp "$assets/geoip_RU.dat" "$assets/geoip_RU_v41_manifest.json" "$restored/"
+          for name in geoip_RU_BY_KZ_rir_registered_prefixes.tsv \
+            geoip_RU_company_asn_bgp_prefixes.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt \
+            geoip_RU_BY_KZ_asn_bgp_prefixes.txt; do
+            git show "$release:$name" > "$restored/$name"
+          done
+          mkdir -p "$RUNNER_TEMP/v41-shadow-source"
+          git archive "$source" .github/data | tar -x -C "$RUNNER_TEMP/v41-shadow-source"
+          python3 .github/scripts/v41_global_infrastructure_shadow.py \
+            --root "$restored" --data "$RUNNER_TEMP/v41-shadow-source/.github/data" \
+            --registry .github/data/v41-global-infrastructure-asns.tsv \
+            --output "$RUNNER_TEMP/v41-global-shadow/pinned" \
+            --label "$tag" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain global origin shadow audits
+        if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: v41-corporate-ris-advisory
-          path: ${{ runner.temp }}/v41-corporate-ris.json
+          name: v41-global-infrastructure-shadow
+          path: ${{ runner.temp }}/v41-global-shadow/
           if-no-files-found: warn
           retention-days: 30
 
@@ -989,6 +1062,86 @@ jobs:
             --source-sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY" \
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
 
+      - name: Full offline snapshot replay (all four client files)
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          restore="$RUNNER_TEMP/v41-full-offline"
+          manifest="$PWD/$RELEASE_MANIFEST"
+          manifest_sha="$(sha256sum "$manifest" | cut -d' ' -f1)"
+          python3 .github/scripts/verify_v41_snapshot_replay.py \
+            --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
+            restore-inputs --inputs . --source-repo . --output "$restore"
+          cp -a .github "$restore/"
+          python3 - "$restore" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, ".github/scripts")
+          from v41_riswhois import verify_bundle
+          p = Path(sys.argv[1])
+          verify_bundle(p / "v41-riswhois-inputs.tar.gz", p / "ris")
+          PY
+          export OFFLINE_RIS="$restore/ris" OFFLINE_TOOLS="$RUNNER_TEMP/v41-offline-tools"
+          export V41_REVIEW_AS_OF="$(python3 -c 'import json;print(json.load(open("geoip_RU_v41_manifest.json"))["review_as_of"])')"
+          (cd "$OFFLINE_TOOLS" && sha256sum -c SHA256SUMS)
+          # Pass only build inputs, not the runner's complete environment.
+          # NUL-delimited name=value records are data, never sourced as shell code.
+          replay_env="$(mktemp "$RUNNER_TEMP/v41-replay-env.XXXXXX")"
+          trap 'rm -f -- "$replay_env"' EXIT
+          replay_vars=(
+            AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
+            BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
+            BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT
+            BLOCKED_IP_INPUT BLOCKED_IP_RAW_INPUT BLOCKED_IP_SHA_FILE BLOCKED_REFILTER_INPUT
+            BLOCKED_REVIEW_INPUT BLOCKED_STATS_INPUT BLOCKED_SUBNET_INPUT BY_KZ_ASN_REGISTRY
+            CATEGORY_AUDIT CATEGORY_FILE COMPANY_ASN_MANIFEST COMPANY_ASN_POLICY
+            COMPANY_ASN_PREFIXES COMPANY_ASN_REGISTRY CORE_COMPANY_PREFIXES DAVOYAN_INPUT
+            DIGNE_INPUT ESCAPINGWORM_OPERATOR_INPUT GLOBAL_BGP_PREFIX_INPUT GOLUKON_INPUT
+            GRIMBIRD_INPUT HXEHEX_INPUT HXEHEX_IP_INPUT HYDRA_INPUT IANA_PRIVATE_PREFIX_INPUT
+            IANA_REACHABLE_PREFIX_INPUT IANA_V4_CSV IANA_V6_CSV INPUT_PROVENANCE
+            INPUT_PROVENANCE_SHA IPVERSE_BGP_ARCHIVE KIRILL_INPUT KY_SERVICES_INPUT
+            KY_STANDARD_V4_INPUT KY_STANDARD_V6_INPUT LACNIC_STATS LOYALSOLDIER_BY_INPUT
+            LOYALSOLDIER_PRIVATE_INPUT LOYALSOLDIER_RU_INPUT OFFLINE_RIS OFFLINE_TOOLS OUTPUT_FILE
+            OUTPUT_SHA_FILE PROVENANCE_FILE QUALITY_REPORT REGIONAL_ORIGIN_PREFIXES RIPENCC_STATS
+            RIR_PREFIX_INPUT RIR_RUKZBY_PREFIX_INPUT RIR_RUKZBY_STATS RIR_STATS RU_ASN_REGISTRY
+            RU_PREFIX_INPUT SHARED_INFRASTRUCTURE_PREFIXES SOURCE_COUNTS SOURCE_FILE
+            TELEGRAM_OFFICIAL_INPUT V2FLY_INPUT V38_PINNED_IPRESOLVE_INPUT V38_PINNED_IP_INPUT
+            V38_PINNED_SUBNET_INPUT V41_BLOCKED_FILE V41_BLOCKED_PROVENANCE V41_BLOCKED_SHA
+            V41_MANIFEST V41_METRICS V41_OUTPUT_FILE V41_PREFIX_PROVENANCE V41_QUALITY_REPORT
+            V41_REVIEW_AS_OF W1ZARDZ_INPUT
+            PATH
+          )
+          for name in "${replay_vars[@]}"; do
+            printf '%s=%s\0' "$name" "${!name:?missing offline replay variable}" >> "$replay_env"
+          done
+          # sudo receives only command arguments; no SETENV permission needed.
+          # Root creates the namespace, then setpriv drops UID/GID before the
+          # environment file is read or any build code runs.
+          runner_uid="$(id -u)"
+          runner_gid="$(id -g)"
+          parent_netns="$(readlink /proc/self/ns/net)"
+          (
+            cd "$restore"
+            sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
+              /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh \
+                "$replay_env" "$runner_uid" "$parent_netns"
+          )
+          python3 .github/scripts/verify_v41_snapshot_replay.py \
+            --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
+            compare-client --replay "$restore" | tee "$RUNNER_TEMP/v41-offline-replay-result.json"
+          echo 'FULL_OFFLINE_SNAPSHOT_REPLAY: PASS' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain full offline replay result
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-full-offline-replay
+          path: ${{ runner.temp }}/v41-offline-replay-result.json
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Upload v41 validated build artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -998,7 +1151,9 @@ jobs:
             v41-registry-inputs.tar.gz
             v41-upstream-inputs.tar.gz
             v41-block-inputs.tar.gz
+            v41-riswhois-inputs.tar.gz
             geoip_RU_v41_block_inputs.sha256sum
+            v41-global-geoip-exclusions.txt
             geoip_RU_v41_release_manifest.json
             geoip_RU_v41_upstream_inputs.sha256sum
             telegram-official-cidrs.txt

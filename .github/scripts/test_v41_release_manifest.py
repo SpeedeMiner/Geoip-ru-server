@@ -4,7 +4,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from bundle_v41_registry_inputs import BLOCK_MEMBERS, create, restore
-from v41_release_manifest import CORE, PRIVATE_MRS, SCHEMA, SNAPSHOT, describe, make, verify
+from v41_release_manifest import CORE, PRIVATE_MRS, SCHEMA, SNAPSHOT, RIS_SCHEMA, RIS_SNAPSHOT, RIS_INPUTS, describe, make, verify
+from v41_riswhois import URLS
+import tarfile
 
 
 class ReleaseManifestTests(unittest.TestCase):
@@ -44,6 +46,32 @@ class ReleaseManifestTests(unittest.TestCase):
                 verify(p, manifest, CORE)
             with self.assertRaisesRegex(ValueError, "checksum sidecar does not match geoip_PRIVATE.srs"):
                 make(p, "a"*40, "example/geoip", "123", "1")
+
+    def test_schema_three_binds_ris_bundle_and_preserves_client_inventory(self):
+        with TemporaryDirectory() as directory:
+            p = Path(directory)
+            for name in SNAPSHOT:
+                (p / name).write_text(name)
+            for name in CORE[::2]:
+                (p / (name + ".sha256sum")).write_text(f"{describe(p / name)['sha256']}  {name}\n")
+            raw = p / "riswhois-manifest.json"
+            raw.write_text(json.dumps({"schema": 1, "min_peers_seeing": 5, "sources": {
+                str(v): {"url": URLS[v], "status": "unknown"} for v in (4, 6)}}))
+            with tarfile.open(p / RIS_INPUTS, "w:gz") as tar:
+                tar.add(raw, arcname=raw.name)
+            policy = p / "geoip_RU_v41_manifest.json"
+            policy.write_text(json.dumps({"output_sha256": describe(p / "geoip_RU.dat")["sha256"],
+                "input_provenance_sha256": describe(p / "geoip_RU_input_provenance.tsv")["sha256"],
+                "global_infrastructure_guard": {"ris_inputs_sha256": describe(p / RIS_INPUTS)["sha256"]}}))
+            data = make(p, "a"*40, "example/geoip", "123", "1")
+            self.assertEqual(data["schema"], RIS_SCHEMA)
+            self.assertEqual(set(data["assets"]), set(RIS_SNAPSHOT))
+            manifest = p / "manifest.json"
+            manifest.write_text(json.dumps(data))
+            verify(p, manifest, SNAPSHOT)
+            (p / RIS_INPUTS).write_bytes(b"tampered")
+            with self.assertRaisesRegex(ValueError, "release asset mismatch"):
+                verify(p, manifest, SNAPSHOT)
 
     def test_block_bundle_archives_exact_optional_fallback(self):
         with TemporaryDirectory() as directory:

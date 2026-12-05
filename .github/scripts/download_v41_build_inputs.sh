@@ -100,6 +100,9 @@ download_optional_file() {
 
 # Pin one UTC date for mirrors and both registry inventories.
 rir_reference_utc="$(date -u +%F)"
+if [[ -n "${GITHUB_ENV:-}" ]]; then
+  printf 'V41_REVIEW_AS_OF=%s\n' "$rir_reference_utc" >> "$GITHUB_ENV"
+fi
 
 # Resolve each publisher once per run, verify the fetched bytes and record the exact refs.
 python3 .github/scripts/download_v41_upstream_sources.py \

@@ -74,6 +74,13 @@ python3 "$scripts/bundle_v41_registry_inputs.py" --block-inputs verify \
 
 # Compare the actual public release files against the manifest in the staged Git tree.
 git -C "$dest" show "$SNAPSHOT_SHA:geoip_RU_v41_release_manifest.json" > "$dest/staged-manifest.json"
+if python3 -c 'import json,sys;sys.exit(json.load(open(sys.argv[1]))["schema"] != 3)' "$dest/staged-manifest.json"; then
+# The RIS dump bundle is a snapshot asset only, never a Git tree member.
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+  --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 --max-filesize 134217728 \
+  --output "$dest/v41-riswhois-inputs.tar.gz" \
+  "https://github.com/$GITHUB_REPOSITORY/releases/download/$SNAPSHOT_TAG/v41-riswhois-inputs.tar.gz"
+fi
 for name in "${V41_CLIENT_ASSETS[@]}" geoip_RU_v41_manifest.json \
             geoip_RU_quality_report.txt geoip_RU_input_provenance.tsv geoip_RU_v41_release_manifest.json; do
   curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \

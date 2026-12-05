@@ -1,0 +1,17 @@
+ASN	PROVIDER	POLICY	EVIDENCE_URL	IPVERSE_OWNER	IPVERSE_EVIDENCE
+AS13335	Cloudflare	DENY_GEOIP_ONLY	https://rdap.org/autnum/13335	Cloudflare Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/13335/aggregated.json
+AS20940	Akamai	DENY_GEOIP_ONLY	https://rdap.org/autnum/20940	Akamai International B.V.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/20940/aggregated.json
+AS16625	Akamai	DENY_GEOIP_ONLY	https://rdap.org/autnum/16625	Akamai Technologies Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/16625/aggregated.json
+AS21342	Akamai	DENY_GEOIP_ONLY	https://rdap.org/autnum/21342	Akamai International B.V.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/21342/aggregated.json
+AS32787	Akamai	DENY_GEOIP_ONLY	https://rdap.org/autnum/32787	Akamai Technologies Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/32787/aggregated.json
+AS63949	Akamai Connected Cloud	DENY_GEOIP_ONLY	https://rdap.org/autnum/63949	Akamai Technologies Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/63949/aggregated.json
+AS54113	Fastly	DENY_GEOIP_ONLY	https://rdap.org/autnum/54113	Fastly Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/54113/aggregated.json
+AS16509	AWS	DENY_GEOIP_ONLY	https://rdap.org/autnum/16509	Amazon.com Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/16509/aggregated.json
+AS14618	AWS	DENY_GEOIP_ONLY	https://rdap.org/autnum/14618	Amazon.com Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/14618/aggregated.json
+AS15169	Google	DENY_GEOIP_ONLY	https://rdap.org/autnum/15169	Google LLC	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/15169/aggregated.json
+AS36040	Google	DENY_GEOIP_ONLY	https://rdap.org/autnum/36040	Google LLC	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/36040/aggregated.json
+AS396982	Google	DENY_GEOIP_ONLY	https://rdap.org/autnum/396982	Google LLC	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/396982/aggregated.json
+AS8075	Microsoft	DENY_GEOIP_ONLY	https://rdap.org/autnum/8075	Microsoft Corporation	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/8075/aggregated.json
+AS24940	Hetzner	DENY_GEOIP_ONLY	https://rdap.org/autnum/24940	Hetzner Online GmbH	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/24940/aggregated.json
+AS16276	OVH	DENY_GEOIP_ONLY	https://rdap.org/autnum/16276	OVH SAS	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/16276/aggregated.json
+AS14061	DigitalOcean	DENY_GEOIP_ONLY	https://rdap.org/autnum/14061	DigitalOcean LLC	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/14061/aggregated.json
