@@ -2,7 +2,30 @@
 # Executed in a network namespace on the Actions runner. All raw inputs were
 # restored and verified before invoking this script. No download or Git calls.
 set -euo pipefail
+# The caller passes an explicit data file, not sudo-preserved environment.
+if [[ $# -ne 3 || ! -f "$1" || ! -r "$1" ]]; then
+  echo "Usage: replay_v41_offline.sh ENV_FILE RUNNER_UID PARENT_NETNS" >&2
+  exit 2
+fi
+env_file="$1"
+expected_uid="$2"
+parent_netns="$3"
+actual_uid="$(id -u)"
+actual_netns="$(readlink /proc/self/ns/net)"
+if [[ "$actual_uid" == 0 || "$actual_uid" != "$expected_uid" || -z "$parent_netns" || "$actual_netns" == "$parent_netns" ]]; then
+  echo "ERROR: offline replay requires the original non-root UID and a separate network namespace" >&2
+  exit 1
+fi
+while IFS= read -r -d '' entry; do
+  if [[ ! "$entry" =~ ^[A-Z][A-Z0-9_]*= ]]; then
+    echo "ERROR: malformed replay environment record" >&2
+    exit 2
+  fi
+  export "$entry"
+done < "$env_file"
+unset entry env_file
 : "${OFFLINE_TOOLS:?}" "${OFFLINE_RIS:?}" "${V41_REVIEW_AS_OF:?}"
+echo "OFFLINE_REPLAY_ISOLATION: PASS uid=$actual_uid netns=$actual_netns"
 rir_reference_utc="$V41_REVIEW_AS_OF"
 cp .github/data/geoip_RU_company_asns.tsv "$COMPANY_ASN_REGISTRY"
 cp .github/data/geoip_RU_company_asn_policy.tsv "$COMPANY_ASN_POLICY"
