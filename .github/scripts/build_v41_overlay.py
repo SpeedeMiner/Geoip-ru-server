@@ -911,7 +911,6 @@ def main():
         shared_infrastructure_prefixes, regional_only | regional_union, service_exact, service_resolver,
         non_exempt=telegram, reviewed_operator_prefixes=reviewed_prefixes,
     )
-    raw_blocked = blocked
     mandatory = read_mandatory(args.blocked_exact, telegram)
     local_cloud = local_cloud_prefixes(args.regional_origin_prefixes)
     priority = compute_masks(core_company_prefixes, byoip, private, mandatory, blocked, set(), local_cloud)
@@ -1006,7 +1005,7 @@ def main():
     geographic_admission_mask = subtract_networks(set(admission_exclusions) | set(ipv6_admission),
                                                   hydra_routes, cdn_hosts, core_company_prefixes, byoip)
     # A current positive measurement does not override a reviewed IP-layer block.
-    priority = compute_masks(core_company_prefixes, byoip, private, mandatory, raw_blocked, set(admission_exclusions) | set(ipv6_admission), local_cloud)
+    priority = compute_masks(core_company_prefixes, byoip, private, mandatory, blocked_exact | blocked_resolved | telegram, set(admission_exclusions) | set(ipv6_admission), local_cloud)
     admission_mask = geographic_admission_mask | subtract_networks(unreachable_mask, core_company_prefixes, byoip)
     for prefix, row in unreachable_records.items():
         prefix_rows.append({"source_id": "reviewed-unreachable", "category": row["kind"],

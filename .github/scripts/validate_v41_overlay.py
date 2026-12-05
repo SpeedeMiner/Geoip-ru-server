@@ -116,7 +116,6 @@ def validate(args: argparse.Namespace) -> dict:
         blocked_exact, blocked_resolved, company_core, shared, regional_only | regional_resources, service_exact, service_resolver,
         non_exempt=telegram, reviewed_operator_prefixes=reviewed,
     )
-    raw_effective = effective
     mandatory = read_mandatory(args.blocked_exact, telegram)
     local_cloud = local_cloud_prefixes(args.regional_origin_prefixes)
     protection = compute_masks(company_core, byoip, decoded["PRIVATE"], mandatory, effective, set(), local_cloud)
@@ -131,7 +130,7 @@ def validate(args: argparse.Namespace) -> dict:
     cdn = cdn_networks(verify_cdn_manifest(manifest))
     unreachable = verify_unreachable_manifest(manifest, regional_resources, regional_all, company_all | byoip, reviewed)
     geography = set(regional_admission) | set(ipv6_admission)
-    expected_conflicts = compute_masks(company_core, byoip, decoded["PRIVATE"], mandatory, raw_effective, geography, local_cloud)["conflicts"]
+    expected_conflicts = compute_masks(company_core, byoip, decoded["PRIVATE"], mandatory, blocked_exact | blocked_resolved | telegram, geography, local_cloud)["conflicts"]
     if manifest.get("corporate_priority_conflicts") != expected_conflicts:
         raise ValueError("corporate priority conflict provenance mismatch")
     exemptions = hydra_routes | cdn
