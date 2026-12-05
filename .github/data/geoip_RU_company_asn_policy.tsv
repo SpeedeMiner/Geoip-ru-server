@@ -151,3 +151,4 @@ AS207361	CORE_CORPORATE	UserGate	First-party origin; curated entity attribution
 AS204678	CORE_CORPORATE	UserGate	First-party origin; curated entity attribution
 AS202070	CORE_CORPORATE	Gazprom Neft	First-party origin; curated entity attribution
 AS48396	CORE_CORPORATE	Nornickel	First-party origin; curated entity attribution
+AS57363	SHARED_INFRA	CDNvideo	Shared CDN; no claim that all tenants are first-party
