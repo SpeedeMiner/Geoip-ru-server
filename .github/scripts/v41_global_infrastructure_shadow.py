@@ -60,6 +60,80 @@ def classify(final, geo, independent, provider, ambiguity, family):
         yield lo, hi, labels, decision
 
 
+def conflict_kind(net, globals_by_length):
+    """A covering local aggregate is not evidence against a nested global route.
+
+    ipverse has no peer counts; it supplies the pinned aggregated origin
+    inventory. RIS evidence is independently subject to the visibility floor.
+    """
+    lengths = globals_by_length.get(net.version, {})
+    for length in sorted(lengths, reverse=True):
+        if length <= net.prefixlen and net.supernet(new_prefix=length) in lengths[length]:
+            return "exact-moas" if length == net.prefixlen else "more-specific-local-origin"
+    return "covering-or-disjoint"
+
+
+def ris_conflicts(table, asns):
+    for net, origins in table.items():
+        for asn, peers in origins.items():
+            if asn not in asns:
+                yield net, asn, peers, peers >= MIN_PEERS
+
+
+def origin_evidence(archive, registry_path, final, ris_dir=None):
+    asns = registry(registry_path)
+    providers, ownership = {}, {}
+    for asn, nets, metadata in all_origins(archive):
+        if asn in asns:
+            providers.setdefault(asns[asn], set()).update(nets)
+            ownership[str(asn)] = metadata
+    ris_meta, ris_tables = {}, {}
+    if ris_dir is not None:
+        ris_meta = json.loads((ris_dir / "riswhois-manifest.json").read_text())
+        for family in (4, 6):
+            spec = ris_meta["sources"][str(family)]
+            if spec["status"] != "available":
+                continue
+            p = ris_dir / f"riswhoisdump.IPv{family}.gz"
+            if digest(p) != spec["sha256"]:
+                raise ValueError("RIS digest mismatch")
+            table, _ = parse_dump(p, family)
+            ris_tables[family] = table
+            for n, origins in table.items():
+                for asn, peers in origins.items():
+                    if asn in asns and peers >= MIN_PEERS:
+                        providers.setdefault(asns[asn], set()).add(n)
+    global_union = b.union_networks(*providers.values())
+    scope = {v: b.intersect(b.intervals(final, v), b.intervals(global_union, v)) for v in (4, 6)}
+    lengths = {4: {}, 6: {}}
+    for n in global_union:
+        lengths[n.version].setdefault(n.prefixlen, set()).add(n)
+    ambiguity = {"exact-moas": set(), "more-specific-local-origin": set()}
+    diagnostics = {"weak": [], "covering": [], "ipverse_conflict_peers": "not supplied"}
+    def add_conflict(n, asn, source, peers=None):
+        parts = b.intersect_one_range(int(n.network_address), int(n.broadcast_address), scope[n.version])
+        if not parts:
+            return
+        kind = conflict_kind(n, lengths)
+        if peers is not None and peers < MIN_PEERS:
+            diagnostics["weak"].append([str(n), asn, peers, kind])
+            return
+        if kind == "covering-or-disjoint":
+            diagnostics["covering"].append([str(n), asn, peers, source])
+            return
+        ambiguity[kind].update(b.networks_from_intervals(parts, n.version))
+    for asn, nets, _ in all_origins(archive):
+        if asn not in asns:
+            for n in nets:
+                add_conflict(n, asn, "ipverse")
+    for table in ris_tables.values():
+        for n, asn, peers, _ in ris_conflicts(table, asns):
+            add_conflict(n, asn, "RIS", peers)
+    for key in ("weak", "covering"):
+        diagnostics[key].sort(key=lambda x: (x[0], x[1], str(x[2]), x[3]))
+    return providers, ownership, ambiguity, diagnostics, ris_meta
+
+
 def run(root, data, registry_path, output, ris_dir=None, summary=None, label="current"):
     output.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((root / "geoip_RU_v41_manifest.json").read_text())
@@ -95,58 +169,16 @@ def run(root, data, registry_path, output, ris_dir=None, summary=None, label="cu
                 geo[f"base-input:{filename}:{category}"] = networks
     if not geo:
         raise ValueError("no geographic source evidence")
+    providers, ownership, ambiguity, diagnostics, ris_meta = origin_evidence(
+        root / "as-ip-blocks.tar.gz", registry_path, final, ris_dir)
     asns = registry(registry_path)
     archive = root / "as-ip-blocks.tar.gz"
-    providers, ownership = {}, {}
-    global_exact = set()
-    for asn, nets, metadata in all_origins(archive):
-        if asn not in asns:
-            continue
-        providers.setdefault(asns[asn], set()).update(nets)
-        global_exact.update(nets)
-        ownership[str(asn)] = metadata
-    ris_meta, ris_tables = {}, {}
-    if ris_dir is not None:
-        ris_meta = json.loads((ris_dir / "riswhois-manifest.json").read_text())
-        for family in (4, 6):
-            spec = ris_meta["sources"][str(family)]
-            if spec["status"] != "available":
-                continue
-            p = ris_dir / f"riswhoisdump.IPv{family}.gz"
-            if digest(p) != spec["sha256"]:
-                raise ValueError("RIS digest mismatch")
-            table, _ = parse_dump(p, family)
-            ris_tables[family] = table
-            for n, origins in table.items():
-                for asn, peers in origins.items():
-                    if asn in asns and peers >= MIN_PEERS:
-                        providers.setdefault(asns[asn], set()).add(n)
-                        global_exact.add(n)
     global_union = b.union_networks(*providers.values())
-    scope = {v: b.intersect(b.intervals(final, v), b.intervals(global_union, v)) for v in (4, 6)}
-    # Preserve any competing non-global origin; ipverse aggregation can hide
-    # exact MOAS and more-specific routes.
-    ambiguous, exact = set(), set()
-    def add_conflict(n):
-        parts = b.intersect_one_range(int(n.network_address), int(n.broadcast_address), scope[n.version])
-        if parts:
-            ambiguous.update(b.networks_from_intervals(parts, n.version))
-            if n in global_exact:
-                exact.update(b.networks_from_intervals(parts, n.version))
-    for asn, nets, _ in all_origins(archive):
-        if asn not in asns:
-            for n in nets:
-                add_conflict(n)
-    for table in ris_tables.values():
-        for n, origins in table.items():
-            if any(asn not in asns for asn in origins):
-                add_conflict(n)
-    ambiguity = {"ambiguous-non-global-origin": ambiguous, "exact-moas": exact}
     report = {"schema": 1, "mode": "SHADOW_ONLY", "label": label,
               "dat_sha256": digest(dat), "ipverse_sha256": digest(archive),
               "registry_sha256": digest(registry_path), "ownership_metadata": ownership,
               "missing_asns": sorted(set(asns) - {int(a) for a in ownership}),
-              "ris_sources": ris_meta.get("sources", {}), "providers": {}}
+              "ris_sources": ris_meta.get("sources", {}), "origin_diagnostics": diagnostics, "providers": {}}
     with (output / "v41-global-infrastructure-audit.tsv").open("w", newline="") as stream:
         writer = csv.writer(stream, delimiter="\t")
         writer.writerow(["provider", "family", "cidr", "addresses", "decision", "evidence"])
