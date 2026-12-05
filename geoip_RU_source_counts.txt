@@ -10,11 +10,11 @@ v2fly	25885	0	0	0	25885
 loyalsoldier-private	0	0	28	0	28
 kirill	0	32839	0	0	32839
 hxehex-whitelist	0	30228	0	0	30228
-w1zardz-ru	0	1039	0	0	1039
+w1zardz-ru	0	1040	0	0	1040
 ru-asn-bgp	0	0	0	23765	23765
 rir-ru	0	0	0	13708	13708
 global-bgp	0	0	0	520989	520989
 iana-non-global	0	0	33	0	33
 iana-global-exceptions	0	0	0	14	14
-blocked-direct-exclusions	0	0	0	199408	199408
-TOTAL	147994	133058	61	757884	1038997
+blocked-direct-exclusions	0	0	0	199811	199811
+TOTAL	147994	133059	61	758287	1039401
