@@ -923,7 +923,7 @@ def main():
     )
 
     # Explicit Hydra DIRECT/WHITELIST are routing intent, not block exemptions.
-    additions = regional_union | service_union | company_prefixes | regional_only | hydra_routes | byoip
+    additions = regional_union | service_union | company_prefixes | regional_only | byoip
     source_stats["all-company-asn-origins"] = company_prefix_stats
     source_stats["core-company-asn-origins"] = core_company_stats
     source_stats["shared-infrastructure-asn-origins"] = shared_infrastructure_stats
@@ -1013,6 +1013,8 @@ def main():
         prefix_rows.append({"source_id": "reviewed-unreachable", "category": row["kind"],
                             "service": row["evidence"], "tier": row["review_after"],
                             "asn_list": "", "domains": "", "prefix": prefix})
+    guard_independent = additions | hydra_sources["hydra-whitelist"] | static_override_networks | local_cloud
+    additions.update(hydra_routes)
     preblock = base_ru | additions
     preblock_iv = {v: intervals(preblock, v) for v in (4, 6)}
     core_company_iv = {v: intervals(core_company_prefixes, v) for v in (4, 6)}
@@ -1030,12 +1032,14 @@ def main():
     routing_exclusions = blocked | admission_mask
     final = set(collapse(subtract_networks(preblock, private, routing_exclusions)))
     global_guard_record = None
+    global_mask = set()
     if args.global_guard_root is not None:
         from v41_global_infrastructure_guard import compute, write_mask
         if args.ris_dir is None:
             raise ValueError("global guard requires the retained RIS input bundle")
-        independent = additions | static_override_networks | local_cloud
-        global_mask, global_guard_record = compute(final, independent, args.global_guard_root, args.ris_dir)
+        global_mask, global_guard_record = compute(
+            final, guard_independent, args.global_guard_root, args.ris_dir,
+            audit_path=args.global_guard_root / "v41-hydra-direct-global-audit.tsv")
         (args.global_guard_root / "v41-global-pre-guard.dat").write_bytes(encode_geoip({"PRIVATE": set(collapse(private)), "RU": final}))
         write_mask(args.global_guard_root / "v41-global-geoip-exclusions.txt", global_mask)
         final = set(collapse(subtract_networks(final, global_mask)))
@@ -1062,6 +1066,7 @@ def main():
         source_iv = intervals(additions, v)
         new_vs_base[v] = subtract(subtract(source_iv, private_iv[v]), blocked_iv[v])
         new_vs_base[v] = subtract(subtract(new_vs_base[v], admission_iv[v]), base_ru_iv[v])
+        new_vs_base[v] = intersect(new_vs_base[v], final_iv[v])
 
     # RIR prefix attribution, including country and registry. These rows are
     # separate from service-derived source provenance and do not infer geography.
@@ -1116,7 +1121,7 @@ def main():
             row[f"ipv{v}_already_in_v37"] = interval_size(intersect(src_iv, base_ru_iv[v]))
             eligible = subtract(src_iv, private_iv[v])
             eligible = subtract(subtract(eligible, blocked_iv[v]), admission_iv[v])
-            row[f"ipv{v}_new_after_policy"] = interval_size(subtract(eligible, base_ru_iv[v]))
+            row[f"ipv{v}_new_after_policy"] = interval_size(subtract(intersect(eligible, final_iv[v]), base_ru_iv[v]))
         row.update({k:str(v) for k,v in source_stats.get(source_id,{}).items() if isinstance(v,(str,int))})
         metrics_rows.append(row)
 
@@ -1309,6 +1314,7 @@ def main():
         f"Hydra WHITELIST CIDRs: {len(hydra_sources['hydra-whitelist'])}",
         f"Hydra DIRECT/WHITELIST eligible after PRIVATE and v41 blocks: {addr_counts(hydra_expected)}",
         "Hydra is routing-intent, not a geolocation or corporate attribution; it does not override blocked/PRIVATE.",
+        "Global Guard filters Hydra DIRECT without independent evidence; WHITELIST keeps its prior role.",
         "",
         "SERVICE DIRECT INPUTS",
         f"Kyoresuas Standard services represented in service catalog: {service_stats_count(source_stats)}",
@@ -1395,7 +1401,8 @@ def main():
             "direct_cidrs": len(hydra_sources["hydra-direct"]),
             "whitelist_cidrs": len(hydra_sources["hydra-whitelist"]),
             "combined_eligible_address_space": addr_counts(hydra_expected),
-            "precedence": "PRIVATE > effective v41 blocked set > Hydra DIRECT/WHITELIST",
+            "precedence": "PRIVATE > effective v41 blocked set > Global Guard > eligible Hydra DIRECT/WHITELIST",
+            "direct_role": "global-guard-filterable-routing-intent" if global_guard_record is not None else "routing-intent",
             "whitelist_role": "routing-intent",
             "input_sha256": sha256(args.hydra.read_bytes()),
         },

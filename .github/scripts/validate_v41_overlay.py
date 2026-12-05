@@ -180,12 +180,6 @@ def validate(args: argparse.Namespace) -> dict:
         if builder.subtract(blocked_shared, allowed_shared_hard):
             raise ValueError(f"Effective block intersects SHARED_INFRA outside exact/legacy hard blocks in IPv{version}")
 
-    # Recompute expected coverage from both explicit Hydra categories.
-    expected_hydra = builder.subtract_networks(hydra_routes, decoded["PRIVATE"], output_blocked | admission)
-    for version in (4, 6):
-        if builder.subtract(builder.intervals(expected_hydra, version), builder.intervals(decoded["RU"], version)):
-            raise ValueError(f"Hydra DIRECT/WHITELIST IPv{version} eligible coverage missing")
-
     temporary = builder.verify_temporary_retention_manifest(getattr(args, "temporary_retention", None), manifest)
     builder.require_temporary_retention(temporary, builder.intervals(decoded["RU"], 4), date.fromisoformat(manifest["review_as_of"]))
     hxehex, hxehex_stats, _ = builder.load_hxehex_diagnostics(args.hxehex_ip)
@@ -210,13 +204,20 @@ def validate(args: argparse.Namespace) -> dict:
         from v41_global_infrastructure_guard import verify
         independent = builder.union_networks(regional_resources, regional_all, company_all, reviewed,
                                                set(temporary), byoip, local_cloud, *service_sources.values(),
-                                               hydra_routes, cdn)
+                                               hydra_sources['hydra-whitelist'], cdn)
         independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
         legacy = builder.subtract_networks(independently_admitted, decoded["PRIVATE"], output_blocked | admission)
         global_mask = verify(legacy, independent, decoded["RU"], args.global_guard_root, args.ris_dir,
                              manifest["global_infrastructure_guard"])
     elif "global_infrastructure_guard" in manifest:
         raise ValueError("global guard manifest requires local input verification")
+    # The exact verified Global Guard mask is part of DIRECT eligibility.
+    expected_hydra = builder.subtract_networks(hydra_routes, decoded["PRIVATE"], output_blocked | admission | global_mask)
+    for version in (4, 6):
+        if builder.subtract(builder.intervals(expected_hydra, version), builder.intervals(decoded["RU"], version)):
+            raise ValueError(f"Hydra DIRECT/WHITELIST IPv{version} eligible coverage missing")
+    if getattr(args, "global_guard_root", None) is not None and manifest["hydra_routing_intent"].get("direct_role") != "global-guard-filterable-routing-intent":
+        raise ValueError("Hydra DIRECT guard role missing")
     for version in (4, 6):
         expected = builder.subtract(builder.intervals(independently_admitted, version), builder.intervals(decoded["PRIVATE"], version))
         expected = builder.subtract(expected, builder.intervals(output_blocked | admission | global_mask, version))

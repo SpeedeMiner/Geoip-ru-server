@@ -293,11 +293,11 @@ def main() -> int:
             if a.base is None or a.ris_dir is None:
                 raise ValueError("global guard gate requires base and retained RIS inputs")
             independent = builder.union_networks(*regions.values(), regional_origins, core, shared,
-                                                   local_cloud, *sources.values(), *hydra.values(),
+                                                   local_cloud, *sources.values(), hydra['hydra-whitelist'],
                                                    set(reviewed), set(temporary), cdn)
             independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
             base = builder.parse_geoip_dat(a.base)
-            legacy = builder.subtract_networks(base["RU"] | independent, categories["PRIVATE"], effective | admission)
+            legacy = builder.subtract_networks(base["RU"] | independent | hydra["hydra-direct"], categories["PRIVATE"], effective | admission)
             verify(legacy, independent, categories["RU"], a.global_guard_root, a.ris_dir,
                    manifest["global_infrastructure_guard"])
             print("GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS")

@@ -867,7 +867,7 @@ jobs:
             --ris-dir "$RUNNER_TEMP/v41-riswhois" \
             --output "$RUNNER_TEMP/v41-global-shadow/current" --summary "$GITHUB_STEP_SUMMARY"
 
-      - name: Audit pinned December 5 snapshot (shadow)
+      - name: Audit pinned post-PR68 snapshot (Hydra DIRECT)
         if: github.event_name == 'pull_request'
         timeout-minutes: 12
         env:
@@ -875,9 +875,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          release=4c87545e177a5a3a3113ea45b4912ac322d6bc65
-          source=a7401268aa6bd0b7fe25ecbd3aeaff3b57ea87f5
-          tag=geoip-v41-snapshot-47520703620.1
+          release=a5cba14ce896872c00c4399727e34b910a2dc1d0
+          source=db70c62c7d3057a4979ae4d8b6d36242d54ea7eb
+          tag=geoip-v41-snapshot-47549538380.1
           assets="$RUNNER_TEMP/v41-shadow-assets"
           restored="$RUNNER_TEMP/v41-shadow-restored"
           mkdir -p "$assets"
@@ -906,11 +906,32 @@ jobs:
           done
           mkdir -p "$RUNNER_TEMP/v41-shadow-source"
           git archive "$source" .github/data | tar -x -C "$RUNNER_TEMP/v41-shadow-source"
-          python3 .github/scripts/v41_global_infrastructure_shadow.py \
-            --root "$restored" --data "$RUNNER_TEMP/v41-shadow-source/.github/data" \
-            --registry .github/data/v41-global-infrastructure-asns.tsv \
-            --output "$RUNNER_TEMP/v41-global-shadow/pinned" \
-            --label "$tag" --summary "$GITHUB_STEP_SUMMARY"
+          python3 - "$restored" "$RUNNER_TEMP/v41-shadow-source/.github/data" "$RUNNER_TEMP/v41-global-shadow/pinned" <<'PY'
+          import json, sys
+          from pathlib import Path
+          sys.path.insert(0, ".github/scripts")
+          import build_v41_overlay as b
+          from audit_v41_direct_provenance import read_layers, global_guard_layers
+          from v41_corporate_byoip import read_registry
+          from v41_global_infrastructure_guard import compute, write_mask
+          from v41_riswhois import verify_bundle
+          root, data, out = map(Path, sys.argv[1:])
+          manifest = json.loads((root / "geoip_RU_v41_manifest.json").read_text())
+          dat = root / "geoip_RU.dat"
+          before = b.parse_geoip_dat(dat)["RU"]
+          layers, _ = read_layers(root, dat, data, manifest)
+          direct, independent = global_guard_layers(layers)
+          independent["reviewed-byoip"] = set(read_registry(data / "v41-reviewed-corporate-byoip.tsv"))
+          verify_bundle(root / "v41-riswhois-inputs.tar.gz", root / "ris")
+          mask, report = compute(before, b.union_networks(*independent.values()), root, root / "ris",
+                                 audit_path=out / "hydra-direct-global-audit.tsv")
+          if any(b.subtract(b.intervals(mask, v), b.intervals(direct, v)) for v in (4, 6)):
+              raise ValueError("pinned post-PR68 audit unexpectedly removed non-Hydra coverage")
+          write_mask(out / "removed-cidrs.txt", mask)
+          print("PINNED_HYDRA_DIRECT_AUDIT: " + json.dumps(report["hydra_direct_audit"], sort_keys=True))
+          PY
+          mkdir -p "$RUNNER_TEMP/v41-global-shadow/current"
+          cp v41-hydra-direct-global-audit.tsv v41-hydra-direct-global-audit.json "$RUNNER_TEMP/v41-global-shadow/current/"
 
       - name: Retain global origin shadow audits
         if: always() && github.event_name == 'pull_request'
