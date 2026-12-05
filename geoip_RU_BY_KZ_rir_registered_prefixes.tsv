@@ -7081,6 +7081,7 @@ RU	157.228.80.0/22	ripencc	allocated
 RU	157.228.96.0/24	ripencc	assigned
 RU	157.228.97.0/24	ripencc	assigned
 RU	157.228.98.0/24	ripencc	assigned
+RU	157.228.99.0/24	ripencc	assigned
 RU	158.46.0.0/16	ripencc	allocated
 RU	158.58.128.0/21	ripencc	allocated
 RU	158.160.0.0/16	ripencc	assigned
@@ -10540,7 +10541,7 @@ RU	194.60.236.0/22	ripencc	assigned
 RU	194.60.242.0/24	ripencc	assigned
 RU	194.60.246.0/24	ripencc	assigned
 RU	194.60.247.0/24	ripencc	assigned
-RU	194.60.248.0/23	ripencc	assigned
+RU	194.60.248.0/23	ripencc	allocated
 RU	194.61.24.0/24	ripencc	allocated
 RU	194.61.25.0/24	ripencc	allocated
 RU	194.61.60.0/22	ripencc	assigned
