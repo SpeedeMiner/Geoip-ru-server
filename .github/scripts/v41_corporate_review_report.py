@@ -82,7 +82,8 @@ def main():
                 row["ipverse_exact_origin"] = ("observed" if asn in observed and coverage(net, observed[asn][net.version]) else "not_observed")
             else:
                 row["ipverse_exact_origin"] = "unknown_no_asn"
-            row["hard_conflict_status"] = "active" if row["hard_overlap_addresses"] else "not_observed"
+            row["hard_conflict_status"] = "active" if row["hard_overlap_addresses"] else "inactive"
+            row["policy_result"] = "fully_direct" if row["final_ru_cover"] else "not_fully_direct"
     core = b.parse_cidr_file(a.core, allow_hosts=False)[0]
     private = b.parse_geoip_dat(a.geoip)['PRIVATE']
     geo = set(b.parse_regional_admission_exclusions(a.geographic_ipv4)) | set(read_reviewed_ipv6_admission(a.geographic_ipv6))
@@ -125,7 +126,7 @@ def main():
         lines.append(f"{family} CORE overlaps: hard={values['hard_overlap_addresses']}, geographic={values['geographic_overlap_addresses']} addresses.")
     for row in rows:
         if row['due_status'] != 'later':
-            lines.append(f"- {row['prefix']}: {row['due_status']}; dates={row['sources']}; selected-origin coverage={row['selected_origin_or_static_cover']}; exact ASN BGP={row.get('ipverse_exact_origin', 'unknown')}; RIR coverage={row['rir_cover']}; hard conflict={row.get('hard_conflict_status', 'unknown')}; hard overlap addresses={row['hard_overlap_addresses']}; RU coverage={row['final_ru_cover']}")
+            lines.append(f"- {row['prefix']}: {row['due_status']}; dates={row['sources']}; selected-origin coverage={row['selected_origin_or_static_cover']}; exact ASN BGP={row.get('ipverse_exact_origin', 'unknown')}; RIR coverage={row['rir_cover']}; hard conflict={row.get('hard_conflict_status', 'unknown')}; hard overlap addresses={row['hard_overlap_addresses']}; policy result={row.get('policy_result', 'unknown')}")
     lines.append('Selected-origin/static union and regional RIR coverage do not prove ownership or exact-origin attribution. No routes changed.')
     text = '\n'.join(lines) + '\n'
     print(text)
