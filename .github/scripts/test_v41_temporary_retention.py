@@ -24,7 +24,7 @@ class TemporaryRetentionTests(unittest.TestCase):
         return f"{prefix}\t{sha or self.baseline}\t{review}\n"
 
     def test_incident_registry_contains_only_the_six_exact_routes(self):
-        path = Path(__file__).resolve().parent.parent / "data/v41-temporary-release-retention.tsv"
+        path = Path(__file__).resolve().parent.parent / "data/v41-legacy-retention.tsv"
         records = read_temporary_retention(path)
         self.assertEqual(set(map(str, records)), {
             "156.224.80.0/24", "156.241.186.0/24", "177.29.246.0/24",
@@ -39,7 +39,8 @@ class TemporaryRetentionTests(unittest.TestCase):
 
     def test_empty_duplicate_or_bad_provenance(self):
         good = self.row("156.224.80.0/24")
-        for invalid in ("", good + good, self.row("156.224.80.0/24", sha="abcdef"),
+        self.assertEqual(self.load_rows(""), {})
+        for invalid in (good + good, self.row("156.224.80.0/24", sha="abcdef"),
                         self.row("156.224.80.0/24", review="20261217"),
                         "156.224.80.0/24\n", good.rstrip() + "\textra\n"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):

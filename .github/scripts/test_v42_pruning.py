@@ -2,6 +2,8 @@ import json
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
+import ipaddress
 
 from build_v41_overlay import load_service_inputs, read_temporary_retention
 from validate_v41_source_health import required_sources
@@ -25,6 +27,12 @@ class PruningTests(unittest.TestCase):
         self.assertEqual(len(FILES.keys() - EXTRACT_RETIRED), 8)
         self.assertEqual(read_temporary_retention(DATA / "v41-temporary-release-retention.tsv"), {})
         self.assertEqual(len(read_temporary_retention(DATA / "v41-legacy-retention.tsv")), 6)
+
+    def test_services_without_retired_files(self):
+        args = SimpleNamespace(w1zardz=Path("w1"), escapingworm=None)
+        with patch("build_v41_overlay.parse_cidr_file", return_value=({ipaddress.ip_network("192.0.2.0/24")}, {"raw_rows": 1})):
+            sources, _, _ = load_service_inputs(args, reduced=True)
+        self.assertEqual(set(sources), {"w1zardz-service-direct"})
 
     def test_no_quorum(self):
         for name in ("grimbird", "davoyan"):
