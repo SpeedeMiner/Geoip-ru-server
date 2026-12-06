@@ -15,44 +15,63 @@ tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 raw="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$CDN_SHA"
 cdn="https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@cdn"
-fetch() {
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-    --connect-timeout 8 --max-time 20 --max-filesize 8388608 --output "$2" "$1"
+probe() {
+  local url="$1" file="$2" out="$3" code expected actual
+  rm -f -- "$out" "$out.headers"
+  if code="$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --connect-timeout 8 --max-time 20 --max-filesize 8388608 --dump-header "$out.headers" \
+      --write-out '%{http_code}' --output "$out" "$url")" && cmp -s "$file" "$out"; then
+    return 0
+  fi
+  expected="$(sha256sum "$file" | cut -d' ' -f1)"
+  actual=unavailable
+  if [[ -f "$out" ]]; then actual="$(sha256sum "$out" | cut -d' ' -f1)"; fi
+  printf '::warning::Read-back mismatch: %s HTTP=%s expected_sha256=%s actual_sha256=%s\n' \
+    "$url" "${code:-000}" "$expected" "$actual"
+  if [[ -f "$out.headers" ]]; then
+    awk 'tolower($0) ~ /^(age|etag|cf-cache-status|x-served-by):/ { sub(/\r$/, ""); print }' "$out.headers"
+  fi
+  return 1
 }
-verify_bytes() {
-  local url="$1" expected="$2" out="$3" delay
-  for delay in 0 5 12; do
+
+# One shared retry schedule per phase. Successfully verified files leave the
+# pending queue immediately. No purge here: it belongs to the caller.
+verify_pending() {
+  local base="$1" phase="$2" delay file
+  shift 2
+  pending=("${V41_CDN_FILES[@]}")
+  local next=()
+  for delay in "$@"; do
     if (( delay )); then sleep "$delay"; fi
-    if fetch "$url" "$out" && cmp -s "$expected" "$out"; then
-      return 0
-    fi
+    next=()
+    for file in "${pending[@]}"; do
+      if probe "$base/$file" "$file" "$tmp/$phase-$file"; then
+        if [[ "$phase" == public ]]; then echo "jsDelivr serving verified bytes: $file"; fi
+      else
+        next+=("$file")
+      fi
+    done
+    pending=("${next[@]}")
+    if (( ${#pending[@]} == 0 )); then return 0; fi
   done
   return 1
 }
 
 if [[ "$mode" != public ]]; then
-  for file in "${V41_CDN_FILES[@]}"; do
-    if ! verify_bytes "$raw/$file" "$file" "$tmp/$file"; then
-      echo "::error::Pinned CDN branch commit bytes not confirmed after retries: $file"
-      exit 1
-    fi
-  done
+  if ! verify_pending "$raw" pinned 0 5 12; then
+    echo "::error::Pinned CDN branch commit bytes not confirmed after retries: ${pending[*]}"
+    exit 1
+  fi
   echo "GitHub Raw serving pinned CDN commit $CDN_SHA"
   [[ "$mode" != pinned ]] || exit 0
 fi
 
-failed=()
-for file in "${V41_CDN_FILES[@]}"; do
-  if verify_bytes "$cdn/$file" "$file" "$tmp/cdn-$file"; then
-    echo "jsDelivr serving verified bytes: $file"
-  else
-    failed+=("$file")
+if ! verify_pending "$cdn" public 0 5 15 30 60 120; then
+  for file in "${pending[@]}"; do
     echo "::warning::jsDelivr bytes not confirmed: $file. Use GitHub Release."
-  fi
-done
-if (( ${#failed[@]} )); then
+  done
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-    printf 'jsDelivr read-back not confirmed: %s\n' "${failed[*]}" >> "$GITHUB_STEP_SUMMARY"
+    printf 'jsDelivr read-back not confirmed: %s\n' "${pending[*]}" >> "$GITHUB_STEP_SUMMARY"
   fi
   exit 1
 fi
