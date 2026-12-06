@@ -195,6 +195,18 @@ def prepare(root):
             shutil.copyfile(path, root / path)
 
 
+def carve_audit(root):
+    """Partition the actual v37 loss by first later stage that masks it."""
+    loss = policy.subtract_networks(read(root / "P05"), read(root / "P06"))
+    result = {"initial": stats(policy.collapse(loss))}
+    for key in ("P07", "P08", "P09", "P10", "P11"):
+        remaining = policy.subtract_networks(loss, read(root / key))
+        result[key] = stats(policy.collapse(policy.subtract_networks(loss, remaining)))
+        loss = remaining
+    result["remaining"] = stats(policy.collapse(loss))
+    return result
+
+
 def shadow(out, reference, pinned):
     out.mkdir()
     work = out.parent / (out.name + "-work")
@@ -216,6 +228,8 @@ def shadow(out, reference, pinned):
     decoded = policy.parse_geoip_dat(baseline)
     virtual = policy.encode_geoip({"PRIVATE": read(b / "P01"), "RU": read(b / "P06")})
     print("BASE", digest(baseline.read_bytes()), digest(virtual))
+    if read(b / "P05") != read(single / "P06"):
+        errors.append("single-pass did not preserve pre-carve set")
     if baseline.read_bytes() != virtual or (pinned and digest(virtual) != BASE):
         errors.append("baseline bytes")
     for i in range(1, 13):
@@ -252,7 +266,9 @@ def shadow(out, reference, pinned):
     delta, gone, gained = compare(read(b / "P12"), read(single / "P12"))
     diagnostic = [("single", True, n) for n in gained] + [("single", False, n) for n in gone]
     unknown = differences(out / "v42-single-pass-delta.tsv", diagnostic, b)
-    summary = {"points": report, "clients": hashes, "timing": timing, "single": delta,
+    carve = carve_audit(b)
+    print("CARVE", {key: [v["4"][1], v["6"][1]] for key, v in carve.items()})
+    summary = {"carve": carve, "points": report, "clients": hashes, "timing": timing, "single": delta,
                "single_unexplained": unknown, "unexplained": unexplained, "errors": errors,
                "review_date": ENV["V41_REVIEW_AS_OF"], "base_sha256": digest(virtual)}
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
@@ -266,6 +282,8 @@ def shadow(out, reference, pinned):
             counts[key] = counts.get(key, 0) + int(row["ADDRESSES"])
         print("LAYERS", counts)
     shutil.rmtree(work)
+    if unknown:
+        errors.append("unexplained diagnostic delta")
     require_equal(errors)
 
 
