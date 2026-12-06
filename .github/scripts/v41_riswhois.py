@@ -27,7 +27,7 @@ def digest(path):
     return h.hexdigest()
 
 
-def parse_dump(path, family, minimum_rows=None):
+def parse_dump(path, family, minimum_rows=None, *, retain=None):
     """Read origin<TAB>prefix<TAB>peers, retaining all valid origins for MOAS."""
     if minimum_rows is None:
         minimum_rows = 100000 if family == 4 else 10000
@@ -60,6 +60,8 @@ def parse_dump(path, family, minimum_rows=None):
                 asn = 0
             if peers < MIN_PEERS:
                 counts["low_visibility"] += 1
+            if retain is not None and not retain(net, asn):
+                continue
             seen = routes.setdefault(net, {})
             seen[asn] = max(peers, seen.get(asn, 0))
     if counts["rows"] < minimum_rows or not routes:
