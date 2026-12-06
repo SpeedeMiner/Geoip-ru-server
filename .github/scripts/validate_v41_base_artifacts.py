@@ -220,7 +220,7 @@ required_quality_markers = (
     "IPv4 output CIDRs:", "IPv6 output CIDRs:", "fully_observed", "partially_observed",
     "not_observed", "exact same-prefix global BGP announcement", "no global BGP address-space overlap",
     "Loyalsoldier/v2fly overlap as share of union address space", "IPv6 address-space equivalent in /32-sized units",
-    "Reconciled source role totals:", "Grimbird and Digne are treated as one correlated group",
+    "Reconciled source role totals:", "Active: Grimbird, Davoyan. DigneZzZ and Golukon: advisory-no-routing-change",
     "curated Russian-company ASN allowlist", "regardless of ipverse countryCode",
     *expected_quality_markers(static_overrides),
     "Approved blocked prefix records loaded", "subnet.lst bounded CIDRs", "RunetFreedom's explicitly configured Telegram routes",
@@ -256,7 +256,7 @@ print("Hydra direct/whitelist is validated as candidate signal input, not as a s
 print("No v24 baseline is downloaded or used.")
 print("PRIVATE has precedence; direct/whitelist candidates are not subtracted.")
 print("RIR-RU/BY/KZ, curated company-affiliate ASN (all countryCode values), and global ipverse BGP audit artifacts are present.")
-print("Grimbird and Digne are treated as one correlated evidence group.")
+print("Grimbird and Davoyan active. DigneZzZ and Golukon advisory.")
 print("Per-prefix provenance and full/partial/not-observed BGP coverage are included.")
 print("Exact same-prefix BGP announcements are distinguished from address-space overlap.")
 print("Trusted-source overlap is measured by exact address-space intersection, not CIDR-count subtraction.")

@@ -1251,9 +1251,8 @@ func main() {
 	trustedPublic.subtract(privateTrie)
 
 	// Additional feeds are admitted where corroborated by two distinct logical
-	// source groups, RU/BY/KZ RIR/company ASN BGP, or RIR-RU registration. Grimbird and Digne are
-	// grouped together because their datasets are materially correlated and must
-	// not count as two independent confirmations of one another.
+	// source groups, RU/BY/KZ RIR/company ASN BGP, or RIR-RU registration. v41 excludes
+	// both duplicate feeds before any agreement or regional intersection.
 	duplicatesAdvisory := os.Getenv("V41_ADVISORY_DUPES") == "1"
 	additionalUnion, additionalGroups := additionalVotes(additional, duplicatesAdvisory)
 	groupLabel := "Correlated group: Grimbird + Digne"
@@ -1481,7 +1480,7 @@ func main() {
 		feedPolicy,
 		"Hydra roscomvpn-geoip currently publishes direct/whitelist/private, not strict geoip:ru; its direct/whitelist CIDRs are diagnostic candidates only, not an additional RU GeoIP feed.",
 		"Additional-feed admission: overlap of two distinct logical source groups OR overlap with RIR-RU/BY/KZ or company-allowlisted ASN BGP OR overlap with an RIR-RU registered address resource.",
-		"Correlation control: Grimbird and Digne never vote independently and cannot independently corroborate one another.",
+		"Correlation control: Grimbird and Digne cannot independently corroborate one another.",
 		"Per-prefix additional-feed evidence is exported in geoip_RU_additional_provenance.tsv; overlap columns are independent and may overlap.",
 		"All observed prefixes originated by RIR-RU or RIR-BY/KZ ASNs, plus curated Russian-company affiliate ASNs, are included regardless of ipverse countryCode; this identifies the network operator, not physical server location.",
 		"RIR-RU IPv4/IPv6 resources are corroboration only; RIR-BY/KZ ASNs contribute observed origin prefixes, while registration country does not prove physical server location.",
@@ -1613,7 +1612,7 @@ func main() {
 		"- RKN-derived blocked inputs are third-party snapshots; approved exact host IPs and bounded explicit network prefixes carve DIRECT, but these feeds are not comprehensive proof of every blocked domain or country-specific BY/KZ restriction.",
 		"- ipverse global coverage is a 90-day observed-AS aggregate, not a real-time global BGP RIB.",
 		"- CIDR counts are not address counts; IPv4/IPv6 address coverage above is calculated exactly from disjoint prefixes.",
-		"- Grimbird and Digne never cast separate votes; other feeds may still share upstream data and are not guaranteed statistically independent.",
+		"- Grimbird and Digne are treated as one correlated group in legacy builds only. In v41 Digne has no vote; other feeds may still share upstream data and are not guaranteed statistically independent.",
 	)
 	if err := writeQualityReport(qualityPath, quality); err != nil {
 		panic(err)
