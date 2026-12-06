@@ -1445,6 +1445,19 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Download validated artifact for publication staging preflight
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: geoip-direct-rukzby-v41-candidate
+          path: ${{ runner.temp }}/v41-publication-preflight
+
+      - name: Check publication staging from the actual candidate artifact (no writes)
+        if: github.event_name == 'pull_request'
+        working-directory: ${{ runner.temp }}/v41-publication-preflight
+        shell: bash
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/publish_v41_git_refs.sh" --check-only
+
       - name: Report exact Antifilter delta and last verified live resolver input
         if: github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != ''
         continue-on-error: true
@@ -1669,12 +1682,12 @@ jobs:
             candidate/antifilter-ipsum.lst
             candidate/antifilter-community.lst
             candidate/refilter-ipsum.lst
-            candidate/kyoresuas-ru-standard-ipv4.txt
-            candidate/kyoresuas-ru-standard-ipv6.txt
-            candidate/kyoresuas-services.json
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-ru-standard-ipv4.txt' || '' }}
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-ru-standard-ipv6.txt' || '' }}
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-services.json' || '' }}
             candidate/w1zardz-ru-ipv4.txt
-            candidate/hxehex-ipwhitelist.txt
-            candidate/escapingworm-operator-cidr.txt
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/hxehex-ipwhitelist.txt' || '' }}
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/escapingworm-operator-cidr.txt' || '' }}
             candidate/geoip_RU_rir_registered_prefixes.txt
             candidate/geoip_RU_rir_stats.txt
             candidate/geoip_RU_global_bgp_prefixes.txt
