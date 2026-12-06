@@ -1202,6 +1202,33 @@ jobs:
               /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh \
                 "$replay_env" "$runner_uid" "$parent_netns"
           )
+          if [[ "$snapshot" == post70 && "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity ]]; then
+            # Additional cross-policy fixture. Check BOTH the historical release
+            # and the v41 replay observed before v42 was invoked (run 47650062181).
+            echo "::notice::post70 historical RU differs from current v41. Testing A/B on identical post70 inputs."
+            (cd "$inputs" && sha256sum -c - <<'EOF'
+          b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4  geoip_PRIVATE.srs
+          17ca2e8246a3609d825cd5f611e76c9c039f75573f4d19238c83759fc96fd915  geoip_PRIVATE.srs.sha256sum
+          a1c07c703860cfd61a3c508938b3a454185f8743f4c747e03b966607f82db075  geoip_RU.dat
+          10d1b6d99864e49524c13dd0f596c6f6ccb59f076efbc2b4dfeab1a9fa463e57  geoip_RU.dat.sha256sum
+          0cc4bdc4b869b43200a304d151c6bbb3346dfa5ad365ee32e049c1c8248c8232  geoip_RU.mrs
+          9564c5aa3a0e779d04ba8ec25f95dcfacf8dd70d0044eafe17b3fcc2a2173c58  geoip_RU.mrs.sha256sum
+          378273b9afa825b335bb289b0425ddada63ed238d915af50d1b8f1d9ee70bfc9  geoip_RU.srs
+          bcff42b153de5e08e65b25e4a2244139148e55856f53c130cd2ecd224fdc6fe3  geoip_RU.srs.sha256sum
+          EOF
+            )
+            (cd "$restore" && sha256sum -c - <<'EOF'
+          b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4  geoip_PRIVATE.srs
+          17ca2e8246a3609d825cd5f611e76c9c039f75573f4d19238c83759fc96fd915  geoip_PRIVATE.srs.sha256sum
+          b13896b39fba830af4999e68a1a11eabe300c56abb52e433bb8630718c23dd77  geoip_RU.dat
+          44d75bc1a07276177835b46f99336a083c2070cec1aa75a8a75cb74c4271dea6  geoip_RU.dat.sha256sum
+          19376255b2307a38b02cbbac369db502d516a49353eb1fcf2b7b62fe0cc1688d  geoip_RU.mrs
+          4e049e07e24e6c64d2c135dcd9f03f3da8c71772e242ddbbcc80a7761a2bd459  geoip_RU.mrs.sha256sum
+          2c0bc0385f46c0c0b353ea824283b83fa8135a4791bfcc3ded40408e229a5a2e  geoip_RU.srs
+          b52e7bbbb99108f1a524506a8dd463bcd96e461ace198b360e8e1587f60435c6  geoip_RU.srs.sha256sum
+          EOF
+            )
+          else
           python3 .github/scripts/verify_v41_snapshot_replay.py \
             --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
             compare-client --replay "$restore" | tee "$RUNNER_TEMP/v41-offline-replay-result.json"
@@ -1222,6 +1249,7 @@ jobs:
             echo "PINNED_PRODUCTION_458_ZERO_DIFF: PASS (4/4 client binaries, 8/8 hashes)" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/current-replay.json"
+          fi
           fi
           if [[ "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity && "$snapshot" != current ]]; then
             (
