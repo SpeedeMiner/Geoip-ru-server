@@ -813,7 +813,7 @@ def require_temporary_retention(retentions, direct_ipv4, as_of=None):
     return due
 
 
-def main():
+def main(*, virtual_base=None, observe=None, normalized_geo=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", type=Path, required=True)
     parser.add_argument("--hydra", type=Path, required=True)
@@ -854,8 +854,12 @@ def main():
     from v41_corporate_priority import compute_masks, read_mandatory, local_cloud_prefixes
     byoip = set(read_byoip(args.corporate_byoip))
     review_as_of = date.fromisoformat(os.environ.get("V41_REVIEW_AS_OF", datetime.now(timezone.utc).date().isoformat()))
-    base_bytes = args.base.read_bytes()
-    base = parse_geoip_dat(args.base)
+    if virtual_base is None:
+        base_bytes = args.base.read_bytes()
+        base = parse_geoip_dat(args.base)
+    else:
+        base = virtual_base
+        base_bytes = encode_geoip(base)
     if set(base) != {"RU", "PRIVATE"}:
         raise ValueError(f"v37 baseline must contain exactly RU and PRIVATE; got {sorted(base)}")
     base_ru, private = set(base["RU"]), set(base["PRIVATE"])
@@ -1039,7 +1043,8 @@ def main():
             raise ValueError("global guard requires the retained RIS input bundle")
         global_mask, global_guard_record = compute(
             final, guard_independent, args.global_guard_root, args.ris_dir,
-            audit_path=args.global_guard_root / "v41-hydra-direct-global-audit.tsv")
+            audit_path=args.global_guard_root / "v41-hydra-direct-global-audit.tsv",
+            **({"normalized_geo": normalized_geo} if normalized_geo is not None else {}))
         (args.global_guard_root / "v41-global-pre-guard.dat").write_bytes(encode_geoip({"PRIVATE": set(collapse(private)), "RU": final}))
         write_mask(args.global_guard_root / "v41-global-geoip-exclusions.txt", global_mask)
         final = set(collapse(subtract_networks(final, global_mask)))
@@ -1218,6 +1223,11 @@ def main():
             })
 
     output_entries = {"PRIVATE":final_private,"RU":final}
+    if observe is not None:
+        observe({"P07": additions, "P08": blocked, "P09": admission_mask,
+                 "P10": global_mask, "P11": unobserved_mask, "P12": final,
+                 "core": core_company_prefixes, "shared": shared_infrastructure_prefixes,
+                 "cloud": local_cloud, "byoip": byoip, "static": static_override_networks})
     payload = encode_geoip(output_entries)
     args.output.write_bytes(payload)
     decoded = parse_geoip_dat(args.output)
@@ -1493,7 +1503,7 @@ def main():
             "reviewed_corporate_byoip": sha256(args.corporate_byoip.read_bytes()),
             "corporate_asn_policy": sha256((Path(__file__).resolve().parent.parent / "data/geoip_RU_company_asn_policy.tsv").read_bytes()),
             "routing_fixtures": sha256((Path(__file__).resolve().parent.parent / "data/v41-routing-fixtures.tsv").read_bytes()),
-            "base_v37_geoip":sha256(args.base.read_bytes()),
+            "base_v37_geoip":sha256(base_bytes),
             "hydra_geoip":sha256(args.hydra.read_bytes()),
             "regional_rir_inventory":sha256(args.rir.read_bytes()),
             "regional_admission_exclusions":sha256(args.regional_admission_exclusions.read_bytes()),

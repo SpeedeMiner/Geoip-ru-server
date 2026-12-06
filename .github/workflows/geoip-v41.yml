@@ -1094,7 +1094,7 @@ jobs:
           python3 .github/scripts/v41_ipv6_evidence.py . "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" "$RUNNER_TEMP/evidence/current"
 
       - name: Download production snapshot after PR 70 for this change
-        if: github.event_name == 'pull_request' && github.head_ref == 'feat/v41-advisory-dupes-ipv6-ris-diag'
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-advisory-dupes-ipv6-ris-diag' || github.head_ref == 'feat/v42-stage2-3-shadow-parity')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
@@ -1104,7 +1104,7 @@ jobs:
           path: ${{ runner.temp }}/post70
 
       - name: Download immutable production 458 for hardening zero-diff replay
-        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-hardening-gates-cdn-ci' || github.head_ref == 'feat/v42-stage1-go-extractor')
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-hardening-gates-cdn-ci' || github.head_ref == 'feat/v42-stage1-go-extractor' || github.head_ref == 'feat/v42-stage2-3-shadow-parity')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
@@ -1115,18 +1115,24 @@ jobs:
 
       - name: Full offline snapshot replay (all four client files)
         if: github.event_name == 'pull_request'
-        timeout-minutes: 15
+        timeout-minutes: 55
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/evidence"
+          mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/v42-reports"
           snapshots=(current)
+          if [[ "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity ]]; then
+            (cd .github/scripts && python3 -m unittest discover -v -p 'test_v42_*.py')
+            (cd .github/scripts/geoip-v37-builder && go test -c -mod=readonly -o "$RUNNER_TEMP/v42-reference" .)
+            snapshots+=(post72)
+          fi
           if [[ -d "$RUNNER_TEMP/post70" ]]; then snapshots+=(post70); fi
           if [[ "$GITHUB_HEAD_REF" == feat/v41-hardening-gates-cdn-ci || "$GITHUB_HEAD_REF" == feat/v42-stage1-go-extractor ]]; then snapshots+=(post72); fi
           for snapshot in "${snapshots[@]}"; do
           inputs="$PWD"
           restore="$RUNNER_TEMP/v41-full-offline"
           if [[ "$snapshot" == post70 ]]; then
+            git fetch --no-tags origin 00dc297fd065d48895c3e0bdf17c7c1fb1eb6434
             inputs="$RUNNER_TEMP/post70"
             restore="$RUNNER_TEMP/post70-replay"
             grep -Fq '00dc297fd065d48895c3e0bdf17c7c1fb1eb6434' "$inputs/$RELEASE_MANIFEST"
@@ -1196,6 +1202,33 @@ jobs:
               /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh \
                 "$replay_env" "$runner_uid" "$parent_netns"
           )
+          if [[ "$snapshot" == post70 && "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity ]]; then
+            # Additional cross-policy fixture. Check BOTH the historical release
+            # and the v41 replay observed before v42 was invoked (run 47650062181).
+            echo "::notice::post70 historical RU differs from current v41. Testing A/B on identical post70 inputs."
+            (cd "$inputs" && sha256sum -c - <<'EOF'
+          b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4  geoip_PRIVATE.srs
+          17ca2e8246a3609d825cd5f611e76c9c039f75573f4d19238c83759fc96fd915  geoip_PRIVATE.srs.sha256sum
+          a1c07c703860cfd61a3c508938b3a454185f8743f4c747e03b966607f82db075  geoip_RU.dat
+          10d1b6d99864e49524c13dd0f596c6f6ccb59f076efbc2b4dfeab1a9fa463e57  geoip_RU.dat.sha256sum
+          0cc4bdc4b869b43200a304d151c6bbb3346dfa5ad365ee32e049c1c8248c8232  geoip_RU.mrs
+          9564c5aa3a0e779d04ba8ec25f95dcfacf8dd70d0044eafe17b3fcc2a2173c58  geoip_RU.mrs.sha256sum
+          378273b9afa825b335bb289b0425ddada63ed238d915af50d1b8f1d9ee70bfc9  geoip_RU.srs
+          bcff42b153de5e08e65b25e4a2244139148e55856f53c130cd2ecd224fdc6fe3  geoip_RU.srs.sha256sum
+          EOF
+            )
+            (cd "$restore" && sha256sum -c - <<'EOF'
+          b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4  geoip_PRIVATE.srs
+          17ca2e8246a3609d825cd5f611e76c9c039f75573f4d19238c83759fc96fd915  geoip_PRIVATE.srs.sha256sum
+          b13896b39fba830af4999e68a1a11eabe300c56abb52e433bb8630718c23dd77  geoip_RU.dat
+          44d75bc1a07276177835b46f99336a083c2070cec1aa75a8a75cb74c4271dea6  geoip_RU.dat.sha256sum
+          19376255b2307a38b02cbbac369db502d516a49353eb1fcf2b7b62fe0cc1688d  geoip_RU.mrs
+          4e049e07e24e6c64d2c135dcd9f03f3da8c71772e242ddbbcc80a7761a2bd459  geoip_RU.mrs.sha256sum
+          2c0bc0385f46c0c0b353ea824283b83fa8135a4791bfcc3ded40408e229a5a2e  geoip_RU.srs
+          b52e7bbbb99108f1a524506a8dd463bcd96e461ace198b360e8e1587f60435c6  geoip_RU.srs.sha256sum
+          EOF
+            )
+          else
           python3 .github/scripts/verify_v41_snapshot_replay.py \
             --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
             compare-client --replay "$restore" | tee "$RUNNER_TEMP/v41-offline-replay-result.json"
@@ -1217,6 +1250,15 @@ jobs:
           else
             cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/current-replay.json"
           fi
+          fi
+          if [[ "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity && "$snapshot" != current ]]; then
+            (
+              cd "$restore"
+              sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
+                /usr/bin/env -i PATH=/usr/bin:/bin python3 -u .github/scripts/v42_shadow_parity.py \
+                "$replay_env" "$parent_netns" "$RUNNER_TEMP/v42-reports/$snapshot" "$RUNNER_TEMP/v42-reference" "$snapshot"
+            )
+          fi
           rm -f -- "$replay_env"
           done
           cp "$RUNNER_TEMP/evidence/current-replay.json" "$RUNNER_TEMP/v41-offline-replay-result.json"
@@ -1230,6 +1272,16 @@ jobs:
           name: v41-ipv6-bgp-evidence
           path: ${{ runner.temp }}/evidence/
           retention-days: 30
+
+      - name: Retain offline v42 shadow evidence
+        if: always() && github.event_name == 'pull_request' && github.head_ref == 'feat/v42-stage2-3-shadow-parity'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v42-shadow-parity
+          path: |
+            ${{ runner.temp }}/v42-reports/post72/*
+            ${{ runner.temp }}/v42-reports/post70/*
+          if-no-files-found: error
 
       - name: Retain full offline replay result
         if: always() && github.event_name == 'pull_request'

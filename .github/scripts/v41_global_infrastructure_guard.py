@@ -96,7 +96,7 @@ def hydra_audit(legacy, direct, whitelist, providers, mask, data, audit_path=Non
     return report
 
 
-def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path=None):
+def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path=None, normalized_geo=None):
     """M = (G ∩ B) \\ A, with visible equal/more-specific origin protection."""
     root, ris_dir = Path(root), Path(ris_dir)
     meta_bound = verify_bundle(ris_dir / BUNDLE)
@@ -108,7 +108,8 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path
         raise ValueError('RIS bundle refers to a different corporate policy')
     # Advisory duplicates never decide an active deny mask. Shadow reports may
     # still inspect them. Frozen production 458 replay enforces zero byte diff.
-    geo = geographic_sources(root, include_advisory=False)
+    geo = (geographic_sources(root, include_advisory=False) if normalized_geo is None
+           else dict(normalized_geo))
     hydra = b.parse_hydra_direct_whitelist(root / "hydra-geoip.dat")
     direct, whitelist = hydra["hydra-direct"], hydra["hydra-whitelist"]
     geo["hydra-direct:hydra-geoip.dat:DIRECT"] = direct
@@ -122,7 +123,7 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path
         if len(rows) != 1 or rows[0]['STATUS'] != 'downloaded' or rows[0]['SHA256'] != digest(root / name):
             raise ValueError('global guard geographic input is not bound: ' + name)
     providers, owners, ambiguity, diagnostics, meta = origin_evidence(
-        root / "as-ip-blocks.tar.gz", registry, legacy, ris_dir, active=True)
+        root / "as-ip-blocks.tar.gz", registry, legacy, ris_dir, active=True, **({"scoped": True} if normalized_geo is not None else {}))
     global_union = b.union_networks(*providers.values())
     # classify excludes un-attributed v37 contributions instead of guessing
     # they are geographic. The independent union includes literal overrides.
