@@ -245,7 +245,14 @@ def exercise(assets, client, out):
             with log_path.open("wb") as log:
                 router = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
                 await_listener(router, port)
-                for label, target, expected, expect_dns in CASES:
+                # Snapshot-policy fixtures test classification, not live access.
+                from validate_v41_routing_matrix import read_fixtures
+                fixtures = Path(__file__).resolve().parent.parent / "data/v41-routing-fixtures.tsv"
+                extra = [("snapshot-" + str(i), row["address"],
+                          "proxy" if row["expected"] == "PROXY" else "direct", False)
+                         for i, row in enumerate(read_fixtures(fixtures))
+                         if row["evidence_type"] == "SNAPSHOT_POLICY"]
+                for label, target, expected, expect_dns in CASES + extra:
                     i, j = len(deliveries), len(queries)
                     try:
                         request(port, target)

@@ -14,6 +14,9 @@ from validate_v41_telegram import PINNED_FEED, read_telegram_feed
 HEADER = ["service", "address", "expected", "evidence_type", "evidence_url", "verified_date", "review_after"]
 EVIDENCE_TYPES = {"DIRECT": {"OFFICIAL_SERVICE_IP", "IANA_TLD_GLUE", "OBSERVED_SERVICE_DNS"},
                   "PROXY": {"VERIFIED_IP_UNREACHABLE", "TELEGRAM_POLICY_EXCLUSION"}}
+EVIDENCE_TYPES["DIRECT"].add("SNAPSHOT_POLICY")
+EVIDENCE_TYPES["PROXY"].add("SNAPSHOT_POLICY")
+EVIDENCE_TYPES["PRIVATE"] = {"SNAPSHOT_POLICY"}
 IANA_TLDS = {f"https://www.iana.org/domains/root/db/{region}.html": region.upper()
              for region in ("by", "kz")}
 TELEGRAM_CIDR_URL = "https://core.telegram.org/resources/cidr.txt"
@@ -83,10 +86,12 @@ def validate_matrix(dat, sources, rows):
         address = ipaddress.ip_address(row["address"])
         direct = any(address.version == net.version and address in net for net in categories["RU"])
         private = any(address.version == net.version and address in net for net in categories["PRIVATE"])
-        if private or direct != (row["expected"] == "DIRECT"):
+        actual = "PRIVATE" if private else "DIRECT" if direct else "PROXY"
+        if actual != row["expected"]:
             raise ValueError(f"routing fixture failed: {row['service']} ({address}) expected {row['expected']}")
     return {"fixtures": len(rows), "direct": sum(row["expected"] == "DIRECT" for row in rows),
             "proxy": sum(row["expected"] == "PROXY" for row in rows),
+            "private": sum(row["expected"] == "PRIVATE" for row in rows),
             "ipv4": sum(ipaddress.ip_address(row["address"]).version == 4 for row in rows),
             "ipv6": sum(ipaddress.ip_address(row["address"]).version == 6 for row in rows)}
 
@@ -119,7 +124,7 @@ def main():
     policy_proxy = sum(r["evidence_type"] == "TELEGRAM_POLICY_EXCLUSION" for r in rows)
     verified_proxy = sum(r["evidence_type"] == "VERIFIED_IP_UNREACHABLE" for r in rows)
     text = (f"### Routing fixtures: PASS ({report['fixtures']} addresses)\n\n"
-            f"IPv4={report['ipv4']}, IPv6={report['ipv6']}, DIRECT={report['direct']}, PROXY={report['proxy']}. "
+            f"IPv4={report['ipv4']}, IPv6={report['ipv6']}, DIRECT={report['direct']}, PROXY={report['proxy']}, PRIVATE={report['private']}. "
             f"IANA TLD controls: {', '.join(regions) or 'none'}. "
             f"Telegram policy exclusions={policy_proxy}, reviewed IP-level unreachability={verified_proxy}. "
             "Policy fixtures check client classification, not live access from Russia.\n")

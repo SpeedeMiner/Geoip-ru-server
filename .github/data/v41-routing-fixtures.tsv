@@ -9,3 +9,11 @@ Telegram policy representative IPv4	91.108.4.1	PROXY	TELEGRAM_POLICY_EXCLUSION	h
 Telegram policy representative IPv6	2001:67c:4e8::1	PROXY	TELEGRAM_POLICY_EXCLUSION	https://core.telegram.org/resources/cidr.txt	2026-11-16	2027-02-16
 Yandex Turkey hostname IPv4	45.148.65.5	DIRECT	OBSERVED_SERVICE_DNS	https://www.netify.ai/resources/hostnames/www.yandex.com.tr	2026-12-05	2027-02-16
 Yandex Turkey hostname IPv6	2a14:48c6::11	DIRECT	OBSERVED_SERVICE_DNS	https://www.netify.ai/resources/hostnames/www.yandex.com.tr	2026-12-05	2027-02-16
+PRIVATE IPv4	10.0.0.1	PRIVATE	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
+PRIVATE IPv6	fd00::1	PRIVATE	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
+LOCAL_CLOUD external mask conflict	109.234.153.14	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
+Global Guard Google	34.99.32.1	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
+Global Guard Microsoft	64.4.32.6	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
+Global Guard OVH	5.135.69.1	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
+Unobserved IPv6 regional retained	2001:678:13::1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
+Unobserved IPv6 nonregional removed	2001:678:858::1	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
