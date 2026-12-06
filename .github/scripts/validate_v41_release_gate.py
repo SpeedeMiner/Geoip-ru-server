@@ -240,7 +240,9 @@ def main() -> int:
     p.add_argument("--temporary-retention", type=Path)
     p.add_argument("--global-guard-root", type=Path)
     p.add_argument("--ris-dir", type=Path)
-    p.add_argument("--base", type=Path)
+    inputs = p.add_mutually_exclusive_group()
+    inputs.add_argument("--normalized", type=Path)
+    inputs.add_argument("--base", type=Path)
     a = p.parse_args()
     try:
         manifest = json.loads(a.manifest.read_text(encoding="utf-8"))
@@ -305,14 +307,23 @@ def main() -> int:
             raise ValueError("routing fixtures hash mismatch")
         if a.global_guard_root is not None:
             from v41_global_infrastructure_guard import verify
-            if a.base is None or a.ris_dir is None:
+            if not (a.base or a.normalized) or a.ris_dir is None:
                 raise ValueError("global guard gate requires base and retained RIS inputs")
             independent = builder.union_networks(*regions.values(), regional_origins, core, shared,
                                                    local_cloud, *sources.values(), hydra['hydra-whitelist'],
                                                    set(reviewed), set(temporary), cdn)
             independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
-            base = builder.parse_geoip_dat(a.base)
-            legacy = builder.subtract_networks(base["RU"] | independent | hydra["hydra-direct"], categories["PRIVATE"], effective | admission)
+            from v42_legacy_compat import check_contract, contract, load_inputs
+            additions = independent | hydra["hydra-direct"]
+            if a.normalized:
+                base, _, legacy, _ = load_inputs(a.normalized, additions=additions, exclusions=effective | admission)
+                check_contract(manifest, contract(a.normalized, base))
+                if any(builder.intervals(base["PRIVATE"], v) != builder.intervals(categories["PRIVATE"], v) for v in (4, 6)):
+                    raise ValueError("normalized PRIVATE mismatch")
+            else:
+                check_contract(manifest, {"base_v37_sha256": digest(a.base)})
+                base = builder.parse_geoip_dat(a.base)
+                legacy = builder.subtract_networks(base["RU"] | additions, categories["PRIVATE"], effective | admission)
             service_exact, service_resolver = builder.build_service_protection_masks(
                 regions, sources, w1zardz_literal_hosts=builder.original_w1zardz_hosts(
                     a.w1zardz, sources["w1zardz-service-direct"]))

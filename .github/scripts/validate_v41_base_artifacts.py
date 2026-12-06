@@ -4,11 +4,21 @@ from collections import defaultdict
 from v41_diagnostic_sources import STATUS, verify_unavailable_file
 from v41_static_overrides import expected_quality_markers, read_overrides
 from v41_source_counts import read_source_counts
-output, manifest, company_manifest, bgp_stats, rir_stats, counts, quality, provenance, category_audit, by_kz_asns, blocked_ips, blocked_review, blocked_stats, blocked_checksums, input_provenance = sys.argv[1:]
+import argparse
+from pathlib import Path
+parser = argparse.ArgumentParser()
+parser.add_argument("--mode", choices=("legacy", "v42"), default="legacy")
+parser.add_argument("--normalized", type=Path)
+options, paths = parser.parse_known_args()
+if (options.mode == "v42") != bool(options.normalized):
+    parser.error("v42 requires --normalized exclusively")
+output, manifest, company_manifest, bgp_stats, rir_stats, counts, quality, provenance, category_audit, by_kz_asns, blocked_ips, blocked_review, blocked_stats, blocked_checksums, input_provenance = paths
 minimums = ((output, 4), (manifest, 100), (company_manifest, 300), (bgp_stats, 100), (rir_stats, 100),
             (counts, 100), (quality, 1600), (provenance, 50), (category_audit, 50), (by_kz_asns, 100), (blocked_ips, 10000),
             (blocked_review, 20), (blocked_stats, 100), (blocked_checksums, 200), (input_provenance, 100))
 for path, minimum in minimums:
+    if options.normalized and path in (output, provenance):
+        continue
     if not os.path.isfile(path) or os.path.getsize(path) < minimum:
         raise SystemExit(f"Missing or unexpectedly small v37 artifact: {path}")
 
@@ -109,90 +119,97 @@ for filename in ("antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-su
     if filename not in checksum_text:
         raise SystemExit(f"Blocked-source checksum manifest is missing snapshot: {filename}")
 
-try:
-    count_map = read_source_counts(counts)
-except (OSError, ValueError, csv.Error) as exc:
-    raise SystemExit(f"Invalid source counts: {exc}") from exc
+if options.normalized:
+    from v42_reports import reports
+    tables = reports(options.normalized)
+    for name, path in (("SOURCE_COUNTS", counts), ("CATEGORY_AUDIT", category_audit), ("SOURCE_FILE", os.environ["SOURCE_FILE"])):
+        if Path(path).read_bytes() != tables[name]:
+            raise ValueError("normalized report mismatch: " + name)
+else:
+    try:
+        count_map = read_source_counts(counts)
+    except (OSError, ValueError, csv.Error) as exc:
+        raise SystemExit(f"Invalid source counts: {exc}") from exc
 
-required_ru = ("grimbird", "davoyan", "loyalsoldier", "v2fly", "loyalsoldier-by")
-required_other = ("hydra", "loyalsoldier-private", "ru-asn-bgp", "rir-ru", "global-bgp",
-                  "iana-non-global", "iana-global-exceptions", "blocked-direct-exclusions")
-def source_total(name):
-    return sum(int(value) for value in count_map.get(name, ["", "0", "0", "0", "0", "0"])[1:5])
+    required_ru = ("grimbird", "davoyan", "loyalsoldier", "v2fly", "loyalsoldier-by")
+    required_other = ("hydra", "loyalsoldier-private", "ru-asn-bgp", "rir-ru", "global-bgp",
+                      "iana-non-global", "iana-global-exceptions", "blocked-direct-exclusions")
+    def source_total(name):
+        return sum(int(value) for value in count_map.get(name, ["", "0", "0", "0", "0", "0"])[1:5])
 
-missing_ru = [name for name in required_ru if source_total(name) <= 0]
-missing_other = [name for name in required_other if source_total(name) <= 0]
-if missing_ru or missing_other:
-    raise SystemExit("Required v37 inputs missing/empty: RU feeds=" + ", ".join(missing_ru) +
-                     "; other inputs=" + ", ".join(missing_other))
+    missing_ru = [name for name in required_ru if source_total(name) <= 0]
+    missing_other = [name for name in required_other if source_total(name) <= 0]
+    if missing_ru or missing_other:
+        raise SystemExit("Required v37 inputs missing/empty: RU feeds=" + ", ".join(missing_ru) +
+                         "; other inputs=" + ", ".join(missing_other))
 
-total_row = count_map.get("TOTAL")
-if not total_row:
-    raise SystemExit("Source count TOTAL row is missing")
-sums = [sum(int(row[i]) for row in count_map.values() if row[0] != "TOTAL") for i in range(1, 6)]
-declared = [int(value) for value in total_row[1:6]]
-if sums != declared:
-    raise SystemExit(f"Source count totals do not reconcile: summed={sums} declared={declared}")
+    total_row = count_map.get("TOTAL")
+    if not total_row:
+        raise SystemExit("Source count TOTAL row is missing")
+    sums = [sum(int(row[i]) for row in count_map.values() if row[0] != "TOTAL") for i in range(1, 6)]
+    declared = [int(value) for value in total_row[1:6]]
+    if sums != declared:
+        raise SystemExit(f"Source count totals do not reconcile: summed={sums} declared={declared}")
 
-import ipaddress
-with open(provenance, encoding="utf-8") as source:
-    provenance_rows = [line.rstrip("\n").split("\t") for line in source if line.strip()]
-provenance_header = provenance_rows[0]
-if len(provenance_header) != 14 or provenance_header[:3] != ["PREFIX", "FAMILY", "PREFIX_ADDRESSES"]:
-    raise SystemExit("Additional-prefix provenance TSV has unexpected schema")
-for row in provenance_rows[1:]:
-    if len(row) != 14:
-        raise SystemExit(f"Malformed additional-prefix provenance row: {row[:3]}")
-    network = ipaddress.ip_network(row[0], strict=True)
-    expected_family = "IPv4" if network.version == 4 else "IPv6"
-    expected_addresses = 1 << (network.max_prefixlen - network.prefixlen)
-    if row[1] != expected_family or int(row[2]) != expected_addresses:
-        raise SystemExit(f"Prefix family/address-count mismatch in provenance row: {row[:3]}")
-    for index in (3, 4, 5, 6, 8, 9, 10, 11, 12, 13):
-        value = int(row[index])
-        if value < 0 or value > expected_addresses:
-            raise SystemExit(f"Invalid overlap count in provenance row {row[0]} column {provenance_header[index]}")
+    import ipaddress
+    with open(provenance, encoding="utf-8") as source:
+        provenance_rows = [line.rstrip("\n").split("\t") for line in source if line.strip()]
+    provenance_header = provenance_rows[0]
+    if len(provenance_header) != 14 or provenance_header[:3] != ["PREFIX", "FAMILY", "PREFIX_ADDRESSES"]:
+        raise SystemExit("Additional-prefix provenance TSV has unexpected schema")
+    for row in provenance_rows[1:]:
+        if len(row) != 14:
+            raise SystemExit(f"Malformed additional-prefix provenance row: {row[:3]}")
+        network = ipaddress.ip_network(row[0], strict=True)
+        expected_family = "IPv4" if network.version == 4 else "IPv6"
+        expected_addresses = 1 << (network.max_prefixlen - network.prefixlen)
+        if row[1] != expected_family or int(row[2]) != expected_addresses:
+            raise SystemExit(f"Prefix family/address-count mismatch in provenance row: {row[:3]}")
+        for index in (3, 4, 5, 6, 8, 9, 10, 11, 12, 13):
+            value = int(row[index])
+            if value < 0 or value > expected_addresses:
+                raise SystemExit(f"Invalid overlap count in provenance row {row[0]} column {provenance_header[index]}")
 
-with open(category_audit, encoding="utf-8") as source:
-    category_rows = [line.rstrip("\n").split("\t") for line in source if line.strip()]
-category_header = ["SOURCE", "NORMALIZED_CATEGORY", "ASSIGNED_ROLE", "VALID_CIDR_INPUT_RECORDS"]
-if not category_rows or category_rows[0] != category_header:
-    raise SystemExit("Raw GeoIP category audit has an unexpected schema")
-role_totals_by_source = defaultdict(lambda: defaultdict(int))
-for row in category_rows[1:]:
-    if len(row) != 4:
-        raise SystemExit(f"Malformed raw category audit row: {row}")
-    source_name, category, role, raw_count = row
-    if role not in {"ru", "ru-by", "ru-kz", "candidate", "private", "ignored"}:
-        raise SystemExit(f"Unknown category assignment role: {role}")
-    value = int(raw_count)
-    if value <= 0:
-        raise SystemExit(f"Non-positive raw category count: {row}")
-    role_totals_by_source[source_name][role] += value
-required_regional_roles = {
-    ("loyalsoldier-by", "by", "ru-by"),
-    ("v2fly", "by", "ru-by"),
-    ("v2fly", "kz", "ru-kz"),
-    ("loyalsoldier", "ru", "ru"),
-    ("v2fly", "ru", "ru"),
-}
-observed_regional_roles = {
-    (row[0], row[1], row[2]) for row in category_rows[1:] if len(row) == 4 and int(row[3]) > 0
-}
-missing_regional_roles = sorted(required_regional_roles - observed_regional_roles)
-if missing_regional_roles:
-    raise SystemExit(f"Missing required GeoIP category assignments: {missing_regional_roles}")
+    with open(category_audit, encoding="utf-8") as source:
+        category_rows = [line.rstrip("\n").split("\t") for line in source if line.strip()]
+    category_header = ["SOURCE", "NORMALIZED_CATEGORY", "ASSIGNED_ROLE", "VALID_CIDR_INPUT_RECORDS"]
+    if not category_rows or category_rows[0] != category_header:
+        raise SystemExit("Raw GeoIP category audit has an unexpected schema")
+    role_totals_by_source = defaultdict(lambda: defaultdict(int))
+    for row in category_rows[1:]:
+        if len(row) != 4:
+            raise SystemExit(f"Malformed raw category audit row: {row}")
+        source_name, category, role, raw_count = row
+        if role not in {"ru", "ru-by", "ru-kz", "candidate", "private", "ignored"}:
+            raise SystemExit(f"Unknown category assignment role: {role}")
+        value = int(raw_count)
+        if value <= 0:
+            raise SystemExit(f"Non-positive raw category count: {row}")
+        role_totals_by_source[source_name][role] += value
+    required_regional_roles = {
+        ("loyalsoldier-by", "by", "ru-by"),
+        ("v2fly", "by", "ru-by"),
+        ("v2fly", "kz", "ru-kz"),
+        ("loyalsoldier", "ru", "ru"),
+        ("v2fly", "ru", "ru"),
+    }
+    observed_regional_roles = {
+        (row[0], row[1], row[2]) for row in category_rows[1:] if len(row) == 4 and int(row[3]) > 0
+    }
+    missing_regional_roles = sorted(required_regional_roles - observed_regional_roles)
+    if missing_regional_roles:
+        raise SystemExit(f"Missing required GeoIP category assignments: {missing_regional_roles}")
 
-dat_sources = ("hydra", "grimbird", "digne", "davoyan", "kirill", "golukon", "v2fly", "loyalsoldier", "loyalsoldier-private", "loyalsoldier-by")
-for source_name in dat_sources:
-    row = count_map.get(source_name)
-    if not row:
-        raise SystemExit(f"Missing source count row for GeoIP dat source: {source_name}")
-    actual = [sum(role_totals_by_source[source_name][role] for role in ("ru", "ru-by", "ru-kz")),
-              role_totals_by_source[source_name]["candidate"], role_totals_by_source[source_name]["private"]]
-    expected = [int(row[1]), int(row[2]), int(row[3])]
-    if actual != expected:
-        raise SystemExit(f"Raw category-to-role counts do not reconcile for {source_name}: audit={actual} builder={expected}")
+    dat_sources = ("hydra", "grimbird", "digne", "davoyan", "kirill", "golukon", "v2fly", "loyalsoldier", "loyalsoldier-private", "loyalsoldier-by")
+    for source_name in dat_sources:
+        row = count_map.get(source_name)
+        if not row:
+            raise SystemExit(f"Missing source count row for GeoIP dat source: {source_name}")
+        actual = [sum(role_totals_by_source[source_name][role] for role in ("ru", "ru-by", "ru-kz")),
+                  role_totals_by_source[source_name]["candidate"], role_totals_by_source[source_name]["private"]]
+        expected = [int(row[1]), int(row[2]), int(row[3])]
+        if actual != expected:
+            raise SystemExit(f"Raw category-to-role counts do not reconcile for {source_name}: audit={actual} builder={expected}")
 
 with open(company_manifest, encoding="utf-8") as source:
     company_rows = [line.rstrip("\n").split("\t") for line in source if line.strip()]
@@ -213,22 +230,23 @@ for required_group in ("Yandex", "VK/Mail.ru", "Wildberries", "Ozon", "Sberbank"
         raise SystemExit(f"Company ASN allowlist is missing required group: {required_group}")
 
 quality_text = open(quality, encoding="utf-8").read()
-static_overrides = read_overrides()
-required_quality_markers = (
-    "UNIFIED DIRECT REGION RU+BY+KZ", "BLOCKED DESTINATION EXCLUSIONS",
-    "Telemetry/privacy-risk labels are informational only", "telemetry stays DIRECT", "exact host IPs", "PRIVATE",
-    "IPv4 output CIDRs:", "IPv6 output CIDRs:", "fully_observed", "partially_observed",
-    "not_observed", "exact same-prefix global BGP announcement", "no global BGP address-space overlap",
-    "Loyalsoldier/v2fly overlap as share of union address space", "IPv6 address-space equivalent in /32-sized units",
-    "Reconciled source role totals:", "Active: Grimbird, Davoyan. DigneZzZ and Golukon: advisory-no-routing-change",
-    "curated Russian-company ASN allowlist", "regardless of ipverse countryCode",
-    *expected_quality_markers(static_overrides),
-    "Approved blocked prefix records loaded", "subnet.lst bounded CIDRs", "RunetFreedom's explicitly configured Telegram routes",
-    "community.lst and Re-filter ipsum.lst are exported as review-only candidates",
-)
-missing_quality_markers = [marker for marker in required_quality_markers if marker not in quality_text]
-if missing_quality_markers:
-    raise SystemExit("Quality report is missing required sections: " + ", ".join(missing_quality_markers))
+if not options.normalized:
+    static_overrides = read_overrides()
+    required_quality_markers = (
+        "UNIFIED DIRECT REGION RU+BY+KZ", "BLOCKED DESTINATION EXCLUSIONS",
+        "Telemetry/privacy-risk labels are informational only", "telemetry stays DIRECT", "exact host IPs", "PRIVATE",
+        "IPv4 output CIDRs:", "IPv6 output CIDRs:", "fully_observed", "partially_observed",
+        "not_observed", "exact same-prefix global BGP announcement", "no global BGP address-space overlap",
+        "Loyalsoldier/v2fly overlap as share of union address space", "IPv6 address-space equivalent in /32-sized units",
+        "Reconciled source role totals:", "Active: Grimbird, Davoyan. DigneZzZ and Golukon: advisory-no-routing-change",
+        "curated Russian-company ASN allowlist", "regardless of ipverse countryCode",
+        *expected_quality_markers(static_overrides),
+        "Approved blocked prefix records loaded", "subnet.lst bounded CIDRs", "RunetFreedom's explicitly configured Telegram routes",
+        "community.lst and Re-filter ipsum.lst are exported as review-only candidates",
+    )
+    missing_quality_markers = [marker for marker in required_quality_markers if marker not in quality_text]
+    if missing_quality_markers:
+        raise SystemExit("Quality report is missing required sections: " + ", ".join(missing_quality_markers))
 
 # The published quality report must carry the measured company-ASN registry
 # metrics from the extractor, and its registry count must reconcile to the
@@ -247,6 +265,9 @@ for marker in (
     if marker not in quality_text:
         raise SystemExit(f"Quality report is missing company-ASN audit metric: {marker}")
 
+if options.normalized:
+    print("Validated v42 normalized inputs and company metrics")
+    sys.exit(0)
 print(f"Validated GeoIP protobuf payload: {os.path.getsize(output)} bytes")
 print("Unified DIRECT region: RU+BY+KZ (single emitted RU category) plus confirmed company affiliates.")
 print("Regional sources: Loyalsoldier RU/BY and v2fly RU/BY/KZ.")

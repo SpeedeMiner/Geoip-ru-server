@@ -60,7 +60,7 @@ def worker(mode):
         subprocess.run(builder, check=True)
     else:
         subprocess.run([builder[0], "extract", ".", "normalized"], check=True)
-    sys.argv = command("python3 .github/scripts/build_v41_overlay.py")[1:]
+    sys.argv = command("python3 .github/scripts/build_v42_policy.py")[1:]
     if mode == "A":
         status = policy.main(observe=write_sets)
     elif mode == "single":

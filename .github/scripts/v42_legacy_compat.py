@@ -3,7 +3,7 @@ import itertools
 import os
 
 import build_v41_overlay as policy
-from v42_geoip_admission import admitted, classify, read_prefixes
+from v42_geoip_admission import classify, read_prefixes
 from v42_normalized_inputs import NormalizedInputs
 
 
@@ -35,25 +35,73 @@ def reconstruct(groups, private, asn, rir, blocked, *, advisory=True, single_pas
             "P05": before, "P06": base, "rir": rir, "legacy": blocked}
 
 
-def run(observe, *, single_pass=False):
-    reader = NormalizedInputs("normalized")
-    advisory = os.environ["V41_ADVISORY_DUPES"] == "1"
-    groups = admitted(reader, advisory)
-    stages = reconstruct(groups, set(reader.private()),
-                         read_prefixes(os.environ["RU_PREFIX_INPUT"]),
-                         read_prefixes(os.environ["RIR_PREFIX_INPUT"]),
-                         read_prefixes(os.environ["BLOCKED_IP_INPUT"], blocked=True),
-                         advisory=advisory, single_pass=single_pass)
-    observe(stages)
-    base = {"RU": stages["P06"], "PRIVATE": stages["P01"]}
+def reconstruct_policy_inputs(normalized, sidecars):
+    """Pure transformation of materialized source/category sets and policy evidence."""
+    groups = {k: set() for k in ("trusted", "grimbird", "davoyan", "digne", "golukon")}
     geo = {}
-    for source, category in reader.index:
-        if classify(source, category, True) in {"trusted", "grimbird", "davoyan"}:
+    for (source, category), nets in normalized.items():
+        role = classify(source, category, sidecars["advisory"])
+        if role in groups:
+            groups[role].update(nets)
+        if role in {"trusted", "grimbird", "davoyan"}:
             filename = {"loyalsoldier": "loyalsoldier-ru.dat",
                         "loyalsoldier-by": "loyalsoldier-by.dat"}.get(source, source + "-geoip.dat")
-            label = f"base-input:{filename}:{category.upper()}"
-            geo.setdefault(label, set()).update(reader.load(source, category))
+            geo.setdefault(f"base-input:{filename}:{category.upper()}", set()).update(nets)
     if not geo:
         raise ValueError("missing geographic evidence")
-    del stages, groups, reader
-    return policy.main(virtual_base=base, observe=observe, normalized_geo=geo)
+    stages = reconstruct(groups, set(normalized["private", "PRIVATE"]), sidecars["asn"],
+                         sidecars["rir"], sidecars["blocked"], advisory=sidecars["advisory"],
+                         single_pass=sidecars.get("single_pass", True))
+    base = {"RU": stages["P06"], "PRIVATE": stages["P01"]}
+    candidate = policy.subtract_networks(base["RU"] | sidecars["additions"],
+                                         base["PRIVATE"], sidecars["exclusions"])
+    return base, geo, candidate, stages
+
+
+def load_inputs(directory, *, additions=frozenset(), exclusions=frozenset(), single_pass=True):
+    from v42_geoip_admission import validate_masks
+    reader = NormalizedInputs(directory)
+    advisory = os.environ.get("V41_ADVISORY_DUPES", "1") == "1"
+    sets = {("private", "PRIVATE"): reader.private()}
+    for key, row in reader.index.items():
+        role = classify(*key, advisory=advisory)
+        if role and role != "private":
+            validate_masks(row)
+            if role not in ("candidate", "advisory"):
+                sets[key] = reader.load(*key)
+    return reconstruct_policy_inputs(sets, dict(
+        asn=read_prefixes(os.environ["RU_PREFIX_INPUT"]),
+        rir=read_prefixes(os.environ["RIR_PREFIX_INPUT"]),
+        blocked=read_prefixes(os.environ["BLOCKED_IP_INPUT"], blocked=True),
+        advisory=advisory, single_pass=single_pass, additions=additions, exclusions=exclusions))
+
+
+def contract(directory, base):
+    from pathlib import Path
+    import hashlib
+    lines = (f"{label} {net}\n" for label in ("PRIVATE", "RU")
+             for net in sorted(policy.collapse(base[label]), key=lambda n: (n.version, int(n.network_address), n.prefixlen)))
+    return dict(pipeline_contract="v42-normalized-v1",
+                normalized_manifest_sha256=hashlib.sha256((Path(directory) / "manifest.json").read_bytes()).hexdigest(),
+                pre_overlay_sha256=hashlib.sha256("".join(lines).encode("ascii")).hexdigest())
+
+
+def check_contract(manifest, expected):
+    keys = {"pipeline_contract", "normalized_manifest_sha256", "pre_overlay_sha256", "base_v37_sha256"}
+    if {k: manifest[k] for k in keys & manifest.keys()} != expected:
+        raise ValueError("mixed or mismatched pipeline contract")
+    nested = manifest["input_sha256"]
+    if "base_v37_sha256" in expected:
+        if nested.get("base_v37_geoip") != expected["base_v37_sha256"]:
+            raise ValueError("legacy base binding mismatch")
+    elif "base_v37_geoip" in nested:
+        raise ValueError("unexpected legacy input")
+
+
+def run(observe, *, single_pass=False):
+    directory = os.environ.get("NORMALIZED_DIR", "normalized")
+    base, geo, _, stages = load_inputs(directory, single_pass=single_pass)
+    observe(stages)
+    del stages
+    return policy.main(virtual_base=base, observe=observe, normalized_geo=geo,
+                       normalized_contract=contract(directory, base) if single_pass else None)

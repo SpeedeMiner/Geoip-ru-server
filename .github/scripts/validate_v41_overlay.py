@@ -97,7 +97,17 @@ def validate(args: argparse.Namespace) -> dict:
     service_sources, source_stats, _ = builder.load_service_inputs(feeds)
     rir_resources, _ = builder.parse_rir_tsv(args.rir)
     regional_resources = builder.union_networks(*rir_resources.values())
-    base = builder.parse_geoip_dat(args.base)
+    from v42_legacy_compat import load_inputs, contract, check_contract
+    directory = getattr(args, "normalized", None)
+    if directory:
+        base, _, _, _ = load_inputs(directory)
+        expected_contract = contract(directory, base)
+        if any(builder.intervals(base["PRIVATE"], v) != builder.intervals(decoded["PRIVATE"], v) for v in (4, 6)):
+            raise ValueError("normalized PRIVATE mismatch")
+    else:
+        base = builder.parse_geoip_dat(args.base)
+        expected_contract = {"base_v37_sha256": sha256(args.base)}
+    check_contract(json.loads(args.manifest.read_bytes()), expected_contract)
     if set(base) != {"RU", "PRIVATE"}:
         raise ValueError("Expected v37 base categories RU and PRIVATE")
     hydra_sources = builder.parse_hydra_direct_whitelist(args.hydra)
@@ -246,8 +256,7 @@ def validate(args: argparse.Namespace) -> dict:
         raise ValueError("Foreign admission removal counts do not match the actual policy")
 
     hxehex_info = manifest.get("diagnostic_sources", {}).get("hxehex-mobile-hosts", {})
-    if (manifest.get("base_v37_sha256") != sha256(args.base)
-            or manifest.get("input_sha256", {}).get("hxehex_ipwhitelist") != sha256(args.hxehex_ip)
+    if (manifest.get("input_sha256", {}).get("hxehex_ipwhitelist") != sha256(args.hxehex_ip)
             or hxehex_info.get("role") != "diagnostic-only"
             or hxehex_info.get("status") != hxehex_stats["status"]
             or hxehex_info.get("unique_cidrs") != len(hxehex)
@@ -369,7 +378,7 @@ def assert_no_w1zardz_only_gaming_routes(ru, independently_admitted, excluded):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in (
-        "geoip", "base", "hydra", "blocked_union", "blocked_exact", "blocked_resolved",
+        "geoip", "hydra", "blocked_union", "blocked_exact", "blocked_resolved",
         "company_all", "company_core", "company_shared", "regional_origin_prefixes",
         "kyoresuas_v4", "kyoresuas_v6", "kyoresuas_services", "w1zardz",
         "hxehex_ip", "escapingworm", "effective_blocked", "ipsum",
@@ -377,6 +386,9 @@ def main() -> int:
         "reviewed_ipv6_admission_exclusions",
     ):
         parser.add_argument("--" + name.replace("_", "-"), type=Path, required=True)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--normalized", type=Path)
+    inputs.add_argument("--base", type=Path)
     parser.add_argument("--telegram-feed", type=Path, default=PINNED_FEED)
     parser.add_argument("--temporary-retention", type=Path)
     parser.add_argument("--global-guard-root", type=Path)
