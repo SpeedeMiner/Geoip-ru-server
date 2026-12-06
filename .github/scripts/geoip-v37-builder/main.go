@@ -1042,6 +1042,33 @@ func writeQualityReport(path string, lines []string) error {
 	return os.WriteFile(path, []byte(content), 0644)
 }
 
+func additionalVotes(additional map[string]*ipTrie, advisory bool) (*ipTrie, map[string]*ipTrie) {
+	if advisory {
+		active := newIPTrie()
+		groups := make(map[string]*ipTrie)
+		for _, name := range []string{"grimbird", "davoyan"} {
+			groups[name] = additional[name]
+			unionInto(active, additional[name])
+		}
+		return active, groups
+	}
+	additionalUnion := newIPTrie()
+	extraNames := []string{"grimbird", "digne", "davoyan", "golukon"}
+	for _, name := range extraNames {
+		unionInto(additionalUnion, additional[name])
+	}
+	additionalGroups := map[string]*ipTrie{
+		"grimbird+digne-correlation-group": newIPTrie(),
+		"davoyan":                          newIPTrie(),
+		"golukon":                          newIPTrie(),
+	}
+	unionInto(additionalGroups["grimbird+digne-correlation-group"], additional["grimbird"])
+	unionInto(additionalGroups["grimbird+digne-correlation-group"], additional["digne"])
+	unionInto(additionalGroups["davoyan"], additional["davoyan"])
+	unionInto(additionalGroups["golukon"], additional["golukon"])
+	return additionalUnion, additionalGroups
+}
+
 func main() {
 	if len(os.Args) != 26 {
 		fmt.Fprintf(os.Stderr, "usage: %s <hydra> <grimbird> <digne> <davoyan> <kirill> <golukon> <v2fly> <loyalsoldier-ru> <loyalsoldier-private> <hxehex> <w1zardz> <regional-asn-bgp> <rir-ru> <global-bgp> <iana-non-global> <iana-global-exceptions> <output> <categories> <sources> <source-counts> <category-audit> <quality-report> <additional-provenance> <loyalsoldier-by> <blocked-ip-list>\n", os.Args[0])
@@ -1224,23 +1251,19 @@ func main() {
 	trustedPublic.subtract(privateTrie)
 
 	// Additional feeds are admitted where corroborated by two distinct logical
-	// source groups, RU/BY/KZ RIR/company ASN BGP, or RIR-RU registration. Grimbird and Digne are
-	// grouped together because their datasets are materially correlated and must
-	// not count as two independent confirmations of one another.
-	additionalUnion := newIPTrie()
-	extraNames := []string{"grimbird", "digne", "davoyan", "golukon"}
-	for _, name := range extraNames {
-		unionInto(additionalUnion, additional[name])
+	// source groups, RU/BY/KZ RIR/company ASN BGP, or RIR-RU registration. v41 excludes
+	// both duplicate feeds before any agreement or regional intersection.
+	duplicatesAdvisory := os.Getenv("V41_ADVISORY_DUPES") == "1"
+	additionalUnion, additionalGroups := additionalVotes(additional, duplicatesAdvisory)
+	groupLabel := "Correlated group: Grimbird + Digne"
+	groupKey := "grimbird+digne-correlation-group"
+	golukonLabel := "Independent group: Golukon"
+	feedPolicy := "Additional RU GeoIP feeds: Grimbird, Digne, Davoyan, Golukon."
+	if duplicatesAdvisory {
+		groupLabel, groupKey = "Independent group: Grimbird", "grimbird"
+		golukonLabel = "Advisory only: Golukon"
+		feedPolicy = "Active: Grimbird, Davoyan. DigneZzZ and Golukon: advisory-no-routing-change (Loyalsoldier duplicates)."
 	}
-	additionalGroups := map[string]*ipTrie{
-		"grimbird+digne-correlation-group": newIPTrie(),
-		"davoyan":                          newIPTrie(),
-		"golukon":                          newIPTrie(),
-	}
-	unionInto(additionalGroups["grimbird+digne-correlation-group"], additional["grimbird"])
-	unionInto(additionalGroups["grimbird+digne-correlation-group"], additional["digne"])
-	unionInto(additionalGroups["davoyan"], additional["davoyan"])
-	unionInto(additionalGroups["golukon"], additional["golukon"])
 	additionalTwoSources := buildTwoGroupAgreement(additionalGroups)
 	additionalWithRUBGP := cloneTrie(additionalUnion)
 	additionalWithRUBGP.intersect(asnRU)
@@ -1454,10 +1477,10 @@ func main() {
 		"The single emitted RU category is the unified DIRECT region: geographic RU + BY + KZ, plus confirmed company-affiliate origin ASNs, minus approved blocked destinations and higher-priority PRIVATE space.",
 		"Geographic sources: Loyalsoldier geoip:ru and geoip:by; v2fly geoip.dat categories ru, by and kz. The client still receives one geoip_RU.dat with only RU and PRIVATE categories.",
 		"v24 is not fetched, protected, or used as a regression baseline.",
-		"Additional RU GeoIP feeds: Grimbird, Digne, Davoyan, Golukon.",
+		feedPolicy,
 		"Hydra roscomvpn-geoip currently publishes direct/whitelist/private, not strict geoip:ru; its direct/whitelist CIDRs are diagnostic candidates only, not an additional RU GeoIP feed.",
 		"Additional-feed admission: overlap of two distinct logical source groups OR overlap with RIR-RU/BY/KZ or company-allowlisted ASN BGP OR overlap with an RIR-RU registered address resource.",
-		"Correlation control: Grimbird and Digne are grouped together and cannot independently corroborate one another.",
+		"Correlation control: Grimbird and Digne cannot independently corroborate one another.",
 		"Per-prefix additional-feed evidence is exported in geoip_RU_additional_provenance.tsv; overlap columns are independent and may overlap.",
 		"All observed prefixes originated by RIR-RU or RIR-BY/KZ ASNs, plus curated Russian-company affiliate ASNs, are included regardless of ipverse countryCode; this identifies the network operator, not physical server location.",
 		"RIR-RU IPv4/IPv6 resources are corroboration only; RIR-BY/KZ ASNs contribute observed origin prefixes, while registration country does not prove physical server location.",
@@ -1542,9 +1565,10 @@ func main() {
 		"ipverse is an up-to-90-day observation set, not a real-time global RIB; absent means not observed in this dataset, not proven unroutable.",
 		"",
 		"=== LOGICAL SOURCE GROUPS ===",
-		statsLine("Correlated group: Grimbird + Digne", additionalGroups["grimbird+digne-correlation-group"]),
+		feedPolicy,
+		statsLine(groupLabel, additionalGroups[groupKey]),
 		statsLine("Independent group: Davoyan", additionalGroups["davoyan"]),
-		statsLine("Independent group: Golukon", additionalGroups["golukon"]),
+		statsLine(golukonLabel, additional["golukon"]),
 		"Two-feed acceptance is computed between these logical groups; Grimbird and Digne cannot self-confirm.",
 		"",
 		"=== ADDITIONAL PREFIX PROVENANCE ===",
@@ -1589,7 +1613,7 @@ func main() {
 		"- RKN-derived blocked inputs are third-party snapshots; approved exact host IPs and bounded explicit network prefixes carve DIRECT, but these feeds are not comprehensive proof of every blocked domain or country-specific BY/KZ restriction.",
 		"- ipverse global coverage is a 90-day observed-AS aggregate, not a real-time global BGP RIB.",
 		"- CIDR counts are not address counts; IPv4/IPv6 address coverage above is calculated exactly from disjoint prefixes.",
-		"- Grimbird and Digne are treated as one correlated group; other feeds may still share upstream data and are not guaranteed statistically independent.",
+		"- Grimbird and Digne are treated as one correlated group in legacy builds only. In v41 Digne has no vote; other feeds may still share upstream data and are not guaranteed statistically independent.",
 	)
 	if err := writeQualityReport(qualityPath, quality); err != nil {
 		panic(err)
@@ -1610,6 +1634,6 @@ func main() {
 	fmt.Println("v2fly public coverage preservation: PASSED (subject to PRIVATE)")
 	fmt.Println("PRIVATE/RU disjointness invariant: PASSED")
 	fmt.Println("Direct/whitelist carve-out: DISABLED")
-	fmt.Println("Grimbird/Digne correlation grouping: PASSED")
+	fmt.Println("Additional feed correlation control: PASSED")
 	fmt.Println("Global BGP prefix-level coverage classification: COMPLETED")
 }

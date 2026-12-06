@@ -118,6 +118,7 @@ permissions:
   contents: read
 
 env:
+  V41_ADVISORY_DUPES: "1"
   HYDRA_INPUT: hydra-geoip.dat
   GRIMBIRD_INPUT: grimbird-geoip.dat
   DIGNE_INPUT: digne-geoip.dat
@@ -212,6 +213,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
 
 
     steps:
@@ -220,6 +222,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - name: Setup Go
         # v7.0.0; pin the action implementation to an immutable commit.
@@ -1083,18 +1086,43 @@ jobs:
             --source-sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY" \
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
 
+      - name: IPv6 evidence (diagnostic only)
+        continue-on-error: true
+        run: |
+          python3 .github/scripts/v41_ipv6_evidence.py . "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" "$RUNNER_TEMP/evidence/current"
+
+      - name: Download production snapshot after PR 70 for this change
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/v41-advisory-dupes-ipv6-ris-diag'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47553974455
+          artifact-ids: 15947246757
+          merge-multiple: true
+          path: ${{ runner.temp }}/post70
+
       - name: Full offline snapshot replay (all four client files)
         if: github.event_name == 'pull_request'
         timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence"
+          snapshots=(current)
+          if [[ -d "$RUNNER_TEMP/post70" ]]; then snapshots+=(post70); fi
+          for snapshot in "${snapshots[@]}"; do
+          inputs="$PWD"
           restore="$RUNNER_TEMP/v41-full-offline"
-          manifest="$PWD/$RELEASE_MANIFEST"
+          if [[ "$snapshot" == post70 ]]; then
+            inputs="$RUNNER_TEMP/post70"
+            restore="$RUNNER_TEMP/post70-replay"
+            grep -Fq '00dc297fd065d48895c3e0bdf17c7c1fb1eb6434' "$inputs/$RELEASE_MANIFEST"
+          fi
+          manifest="$inputs/$RELEASE_MANIFEST"
           manifest_sha="$(sha256sum "$manifest" | cut -d' ' -f1)"
           python3 .github/scripts/verify_v41_snapshot_replay.py \
             --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
-            restore-inputs --inputs . --source-repo . --output "$restore"
+            restore-inputs --inputs "$inputs" --source-repo . --output "$restore"
           cp -a .github "$restore/"
           python3 - "$restore" <<'PY'
           import sys
@@ -1105,14 +1133,14 @@ jobs:
           verify_bundle(p / "v41-riswhois-inputs.tar.gz", p / "ris")
           PY
           export OFFLINE_RIS="$restore/ris" OFFLINE_TOOLS="$RUNNER_TEMP/v41-offline-tools"
-          export V41_REVIEW_AS_OF="$(python3 -c 'import json;print(json.load(open("geoip_RU_v41_manifest.json"))["review_as_of"])')"
+          export V41_REVIEW_AS_OF="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["review_as_of"])' "$inputs/$V41_MANIFEST")"
           (cd "$OFFLINE_TOOLS" && sha256sum -c SHA256SUMS)
           # Pass only build inputs, not the runner's complete environment.
           # NUL-delimited name=value records are data, never sourced as shell code.
           replay_env="$(mktemp "$RUNNER_TEMP/v41-replay-env.XXXXXX")"
           trap 'rm -f -- "$replay_env"' EXIT
           replay_vars=(
-            AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
+            V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
             BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
             BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT
             BLOCKED_IP_INPUT BLOCKED_IP_RAW_INPUT BLOCKED_IP_SHA_FILE BLOCKED_REFILTER_INPUT
@@ -1152,7 +1180,26 @@ jobs:
           python3 .github/scripts/verify_v41_snapshot_replay.py \
             --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
             compare-client --replay "$restore" | tee "$RUNNER_TEMP/v41-offline-replay-result.json"
+          if [[ "$snapshot" == post70 ]]; then
+            cmp "$inputs/geoip_RU.dat" "$restore/geoip_RU.dat"
+            (cd "$restore" && sha256sum geoip_RU.dat geoip_RU.srs geoip_PRIVATE.srs geoip_RU.mrs)
+            python3 .github/scripts/v41_ipv6_evidence.py "$restore" "$restore/ris/riswhoisdump.IPv6.gz" "$RUNNER_TEMP/evidence/post70" || echo "::warning::Pinned diagnostic unavailable"
+          else
+            cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/current-replay.json"
+          fi
+          rm -f -- "$replay_env"
+          done
+          cp "$RUNNER_TEMP/evidence/current-replay.json" "$RUNNER_TEMP/v41-offline-replay-result.json"
           echo 'FULL_OFFLINE_SNAPSHOT_REPLAY: PASS' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain IPv6 evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v41-ipv6-bgp-evidence
+          path: ${{ runner.temp }}/evidence/
+          retention-days: 30
 
       - name: Retain full offline replay result
         if: always() && github.event_name == 'pull_request'
