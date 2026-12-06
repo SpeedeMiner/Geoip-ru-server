@@ -104,7 +104,7 @@ def load_ipverse(root, provenance):
             parsed, invalid, _ = parse_announced_prefixes(prefixes)
             if invalid:
                 raise ValueError("invalid ipverse prefixes")
-            nets.update(net for family, net in parsed if family == 6)
+            nets.update(net for _, net in parsed if net.version == 6)
     if len(seen) < MIN_AGGREGATED_RECORDS or not nets:
         raise ValueError("incomplete ipverse")
     return b.intervals(nets, 6)
