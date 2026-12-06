@@ -1,5 +1,5 @@
 SOURCE	LOCAL_FILE	FETCH_URL	SHA256	BYTES	STATUS
-ROLLING davoyan-geoip.dat	davoyan-geoip.dat	https://raw.githubusercontent.com/Davoyan/xray-routing/d409ec457cdccf5d1414a860baf619511ad8a037/release/geoip.dat	d64ca9e7f47236a993061d0c64da6008f7282fc48bf8b6809f4c681eeebe75b6	518407	downloaded
+ROLLING davoyan-geoip.dat	davoyan-geoip.dat	https://raw.githubusercontent.com/Davoyan/xray-routing/ead04446d5fee84cdfe93e74020b0c458f5902f7/release/geoip.dat	d64ca9e7f47236a993061d0c64da6008f7282fc48bf8b6809f4c681eeebe75b6	518407	downloaded
 ROLLING digne-geoip.dat	digne-geoip.dat	https://raw.githubusercontent.com/DigneZzZ/routing/63b175beb08969bf130d66763fad4b983626aebc/v2ray/geoip.dat	f7447d32de6b542d02ccacc6808c9919211fe6318d4e54c61f55edfeb47b4cf4	813953	downloaded
 ROLLING escapingworm-operator-cidr.txt	escapingworm-operator-cidr.txt	https://raw.githubusercontent.com/escapingworm/russia-whitelist/2bb6c0788f21986b7928d986ea2577c6ebc11b36/ru-whitelist-cidr.txt	cb36cdc22acd9d177a1402b074f5180f1a3286cd856fb6aba7afbf6333a795e4	1395	downloaded
 ROLLING golukon-geoip.dat	golukon-geoip.dat	https://raw.githubusercontent.com/golukon/russia-only-geoip/8d36870c0c38fd173e010ce37b215651850c6ac6/geoip.dat	8ff53e861a27d354e23ddbb3ded78eb970741b7b3ac6bc9353cdea401aee5b21	132828	downloaded
