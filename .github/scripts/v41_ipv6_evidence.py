@@ -12,6 +12,7 @@ from v41_corporate_byoip import read_registry
 from v41_corporate_priority import local_cloud_prefixes
 from v41_riswhois import MIN_PEERS, parse_dump
 
+MIN_RIS_PREFIXLEN = 12
 DEPENDENT = ("2a02:6160::/32", "2a04:d2c0::/29", "2a04:e080::/29", "2a0b:d700::/29")
 MASKS = ("29-32", "33-47", "48", "49-63", "64", "other")
 
@@ -32,10 +33,15 @@ def ris_indexes(path):
         routes, _ = parse_dump(path, 6)
     except (OSError, ValueError, EOFError) as exc:
         print("RIS UNKNOWN", exc)
-        return None
-    return tuple(intervals((net for net, origins in routes.items()
+        return None, None
+    # Count distinct prefixes once, even for multi-origin announcements.
+    ignored = [net for net in routes if net.prefixlen < MIN_RIS_PREFIXLEN]
+    for net in ignored:
+        del routes[net]
+    indexes = tuple(intervals((net for net, origins in routes.items()
                             if any(test(n) for n in origins.values())), 6)
                  for test in (lambda n: n >= MIN_PEERS, lambda n: 0 < n < MIN_PEERS))
+    return indexes, len(ignored)
 
 
 def classify(net, ipverse, ris):
@@ -84,7 +90,7 @@ def main(root, dump, out):
     ru = sorted(n for n in parse_geoip_dat(root / "geoip_RU.dat")["RU"] if n.version == 6)
     with (root / "geoip_RU_global_bgp_prefixes.txt").open() as f:
         ip = intervals((ip_network(s.split()[0]) for s in f if not s.startswith("#") and ":" in s), 6)
-    ris = ris_indexes(dump)
+    ris, ignored = ris_indexes(dump)
     masks = layers(root)
 
     def row(net):
@@ -109,7 +115,8 @@ def main(root, dump, out):
                 key = "protected" if item["basis"] != "GeoIP-only" else "GeoIP-only"
                 groups[bucket(net.prefixlen)][key] += 1
     count = sum(g["GeoIP-only"] for g in groups.values())
-    result = dict(role="diagnostic-only", total=len(ru), statuses=total, no_ipverse=sum(absent.values()),
+    result = dict(ignored_overbroad_routes=ignored,
+                  role="diagnostic-only", total=len(ru), statuses=total, no_ipverse=sum(absent.values()),
                   no_ipverse_status=absent, unobserved=groups, potential_geo_only_cidrs=count,
                   estimated_dat_bytes=22 * count, dependent=[row(ip_network(s)) for s in DEPENDENT])
     print("IPv6 evidence", json.dumps(result))
