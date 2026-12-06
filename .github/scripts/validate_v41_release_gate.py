@@ -298,8 +298,13 @@ def main() -> int:
             independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
             base = builder.parse_geoip_dat(a.base)
             legacy = builder.subtract_networks(base["RU"] | independent | hydra["hydra-direct"], categories["PRIVATE"], effective | admission)
+            service_exact, service_resolver = builder.build_service_protection_masks(
+                regions, sources, w1zardz_literal_hosts=builder.original_w1zardz_hosts(
+                    a.w1zardz, sources["w1zardz-service-direct"]))
             verify(legacy, independent, categories["RU"], a.global_guard_root, a.ris_dir,
-                   manifest["global_infrastructure_guard"])
+                   manifest["global_infrastructure_guard"],
+                   unobserved_record=manifest["unobserved_non_regional_ipv6_guard"],
+                   extra_protected=hydra["hydra-direct"] | hydra["hydra-whitelist"] | service_exact | service_resolver)
             print("GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS")
         elif "global_infrastructure_guard" in manifest:
             raise ValueError("global guard inputs missing at release gate")

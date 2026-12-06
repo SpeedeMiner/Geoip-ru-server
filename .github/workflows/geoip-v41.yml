@@ -22,6 +22,8 @@ on:
       - ".github/workflows/geoip-v41-cdn-repair.yml"
       - ".github/scripts/build_rir_rukzby_prefixes.py"
       - ".github/scripts/build_v41_overlay.py"
+      - ".github/scripts/v41_unobserved_ipv6_guard.py"
+      - ".github/scripts/test_v41_unobserved_ipv6_guard.py"
       - ".github/scripts/v41_direct_admission.py"
       - ".github/data/v41-reviewed-reachable-cdn.tsv"
       - ".github/scripts/build_v41_srs.py"

@@ -1045,6 +1045,15 @@ def main():
         final = set(collapse(subtract_networks(final, global_mask)))
         routing_exclusions |= global_mask
         print("Global infrastructure guard: " + json.dumps(global_guard_record, sort_keys=True))
+    unobserved_record = None
+    if args.global_guard_root is not None:
+        from v41_unobserved_ipv6_guard import compute as compute_unobserved
+        unobserved_mask, unobserved_record = compute_unobserved(
+            final, guard_independent | hydra_routes | service_exact | service_resolver,
+            args.global_guard_root, args.ris_dir)
+        final = set(collapse(subtract_networks(final, unobserved_mask)))
+        routing_exclusions |= unobserved_mask
+        print("Unobserved IPv6 guard: " + json.dumps(unobserved_record, sort_keys=True))
     admission_iv = {v: intervals(admission_mask, v) for v in (4, 6)}
     admission_removed = {
         v: interval_size(intersect(subtract(subtract(subtract(preblock_iv[v], private_iv[v]), blocked_iv[v]), intervals(unreachable_mask, v)), intervals(geographic_admission_mask, v)))
@@ -1361,6 +1370,8 @@ def main():
         "",
         "SHA-256 output: "+sha256(payload),
     ]
+    if unobserved_record is not None:
+        quality.append("UNOBSERVED_NON_REGIONAL_IPV6_GUARD: " + json.dumps(unobserved_record, sort_keys=True))
     args.quality.write_text("\n".join(quality)+"\n",encoding="utf-8")
     manifest = {
         "schema":2,
@@ -1509,6 +1520,8 @@ def main():
     }
     if global_guard_record is not None:
         manifest["global_infrastructure_guard"] = global_guard_record
+    if unobserved_record is not None:
+        manifest["unobserved_non_regional_ipv6_guard"] = unobserved_record
     if retention_manifest is not None:
         manifest["temporary_release_retention"] = retention_manifest
     args.manifest.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")

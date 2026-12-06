@@ -1,0 +1,96 @@
+import unittest
+from ipaddress import ip_network as net
+from pathlib import Path
+from unittest.mock import patch
+
+from build_v41_overlay import intervals
+from v41_unobserved_ipv6_guard import compute, select
+from v41_ipv6_evidence import ris_indexes
+
+
+class UnobservedIPv6GuardTest(unittest.TestCase):
+    def test_remove_only_unprotected_nonregional(self):
+        rows = {net(f"2001:db8:{i:x}::/48") for i in range(1, 9)}
+        a = sorted(rows)
+        regional = intervals(a[:3], 6)
+        protected = {net("2001:db8:4::1/128"), a[4]}
+        ip = intervals([net("2001:db8:6::/64")], 6)
+        weak = intervals([a[6]], 6)
+        mask, groups, _, kept, protected_kept = select(
+            rows | {net("192.0.2.0/24")}, protected, regional,
+            {"SC": intervals([a[7]], 6)}, ip, ([], weak))
+        self.assertEqual(mask, {a[7]})
+        self.assertEqual(groups, {"SC": 1})
+        self.assertEqual(kept, 3)
+        self.assertEqual(protected_kept, 2)
+
+    def test_partial_regional_and_strong_ris_preserved(self):
+        target = net("2001:db8::/32")
+        mask, *_ = select({target}, set(), intervals([net("2001:db8:1::/48")], 6),
+                          {}, [], ([], []))
+        self.assertFalse(mask)
+        mask, *_ = select({target}, set(), [], {}, [], (intervals([net("2001:db8:1::/48")], 6), []))
+        self.assertFalse(mask)
+
+    @patch("v41_ipv6_evidence.parse_dump")
+    def test_overbroad_routes_not_evidence(self, parse):
+        parse.return_value = ({net("2000::/3"): {1: 15},
+                               net("2a00::/12"): {2: 1}}, {})
+        ris, ignored = ris_indexes(Path("fixture"))
+        self.assertEqual(ignored, 1)
+        target = net("2001:db8::/32")
+        mask, *_ = select({target}, set(), [], {}, [], ris)
+        self.assertEqual(mask, {target})
+
+    def test_fail_open_missing_provenance(self):
+        target = net("2001:db8::/32")
+        mask, report = compute({target}, set(), Path("/nonexistent"), Path("/nonexistent"))
+        self.assertFalse(mask)
+        self.assertEqual(report["status"], "skipped")
+        self.assertEqual(report["removed_cidrs"], 0)
+
+    def test_fail_open_sources(self):
+        from tempfile import TemporaryDirectory
+        for source in ("load_rir", "load_ipverse", "load_ris"):
+            with self.subTest(source=source), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "geoip_RU_input_provenance.tsv").write_text("LOCAL_FILE\n")
+                with patch("v41_unobserved_ipv6_guard.load_rir", return_value=([], {})), \
+                     patch("v41_unobserved_ipv6_guard.load_ipverse", return_value=[]), \
+                     patch("v41_unobserved_ipv6_guard.load_ris", return_value=(([], []), 0)), \
+                     patch("v41_unobserved_ipv6_guard." + source, side_effect=OSError("missing")):
+                    mask, report = compute({net("2001:db8::/32")}, set(), root, root)
+                    self.assertFalse(mask)
+                    self.assertEqual(report["status"], "skipped")
+                    self.assertEqual(report["removed_addresses"], "0")
+
+    def test_golden_is_protected_in_compute(self):
+        from tempfile import TemporaryDirectory
+        target = net("2a02:6b8::/32")
+        other = net("2001:db8:20::/48")
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geoip_RU_input_provenance.tsv").write_text("LOCAL_FILE\n")
+            with patch("v41_unobserved_ipv6_guard.load_rir", return_value=([], {})), \
+                 patch("v41_unobserved_ipv6_guard.load_ipverse", return_value=[]), \
+                 patch("v41_unobserved_ipv6_guard.load_ris", return_value=(([], []), 2)):
+                mask, report = compute({target, other}, set(), root, root)
+            self.assertEqual(mask, {other})
+            self.assertEqual(report["protected_unobserved_retained"], 1)
+            self.assertEqual(report["status"], "applied")
+
+    def test_truncated_delegated_file_cannot_prove_absence(self):
+        from tempfile import TemporaryDirectory
+        from v41_unobserved_ipv6_guard import RIRS, load_rir
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for registry, name in RIRS.items():
+                (root / name).write_text(
+                    f"2|{registry}|1|2|20260101|20260101|+0000\n"
+                    f"{registry}|*|asn|*|0|summary\n"
+                    f"{registry}|*|ipv4|*|0|summary\n"
+                    f"{registry}|*|ipv6|*|2|summary\n"
+                    f"{registry}|RU|ipv6|2001:db8::|32|20260101|allocated\n")
+            with patch("v41_unobserved_ipv6_guard.bound_file", side_effect=lambda root, name, rows: root / name):
+                with self.assertRaises(ValueError):
+                    load_rir(root, [])

@@ -172,3 +172,8 @@ origin не суммируются. Без валидного RIS статус U
 GeoIP-only означает отсутствие перечисленных независимых оснований.
 Оценка DAT — 22 байта на обычную IPv6-запись protobuf без поправки на длину
 внешнего сообщения. Отчёт не изменяет маршруты и не доказывает недоступность.
+
+
+### Unobserved non-regional GeoIP-only IPv6 guard
+
+After the existing Global Infrastructure Guard, remove only complete canonical IPv6 CIDRs with no interval intersection in frozen ipverse or RISwhois at any positive visibility (ignore RIS routes shorter than /12), no intersection with any RU/BY/KZ record from all five delegated RIR snapshots, and no intersection with independent admissions, corporate/core/shared/local-cloud/BYOIP, overrides, reviewed operators, service protection, Hydra DIRECT/WHITELIST, or golden fixtures. Partial intersection preserves the entire CIDR. No additions, no IPv4 or PRIVATE changes, no client format changes. Missing, unbound or malformed evidence skips this guard and records zero removals in quality and manifest; existing mandatory source-integrity checks elsewhere are not weakened. Absence from these snapshots is not proof of global unroutability. The same guard is recomputed at the build validation and release gates, and on frozen offline replay. RIR group counts and exact address-space delta are recorded in the manifest. Publication bounds remain 1% for IPv6; if exceeded, review the exact candidate and use the existing workflow_dispatch reviewed_geoip_sha256 input only for that exact DAT SHA-256. A new build with different inputs must be reviewed again. No automatic override.
