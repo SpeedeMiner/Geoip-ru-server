@@ -1,5 +1,5 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-06T09:51:51.353615+00:00
+Generated UTC: 2026-12-06T11:14:24.309027+00:00
 Base v37 GeoIP SHA-256: e6b0a8b8b8dab73b04571afafbeb847114700ca590526df711bd138d996973ec
 v41 GeoIP SHA-256: 6ca942f3dd9d25bf968404ea1a0ed126fd19e0fcb3bcb2ac6b6ef71917d02a4f
 
@@ -98,13 +98,20 @@ PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS
 Inputs: this build's SHA256-verified manifest, GeoIP, and source sidecars
 Policy: PRIVATE and effective hard blocks excluded from DIRECT
-CORE and reviewed BYOIP may override external subnet masks; confirmed IP and Telegram remain mandatory
+CORE, reviewed BYOIP and LOCAL_CLOUD may override external subnet masks; confirmed IP and Telegram remain mandatory
+LOCAL_CLOUD remains subject to explicit geographic admission exclusions
 Exception source membership does not prove a current regulator IP block
 ipv4: hard_direct=0, unprotected=0
+  PROTECTED_COVERAGE CORE_CORPORATE: eligible=521472, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE BYOIP: eligible=0, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1039872, missing_addresses=0, missing_cidrs=0
   CORE_CORPORATE: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   SHARED_INFRA: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   OTHER: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 ipv6: hard_direct=0, unprotected=0
+  PROTECTED_COVERAGE CORE_CORPORATE: eligible=3164328273992523040547349200896, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE BYOIP: eligible=0, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1204541045666886914689516699648, missing_addresses=0, missing_cidrs=0
   CORE_CORPORATE: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   SHARED_INFRA: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   OTHER: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
