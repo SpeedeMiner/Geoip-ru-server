@@ -98,7 +98,7 @@ def ris_conflicts(table, asns):
                 yield net, asn, peers, peers >= MIN_PEERS
 
 
-def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False):
+def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False, scoped=False):
     asns = registry(registry_path)
     if active:
         with registry_path.open() as stream:
@@ -122,7 +122,20 @@ def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False
             p = ris_dir / f"riswhoisdump.IPv{family}.gz"
             if digest(p) != spec["sha256"]:
                 raise ValueError("RIS digest mismatch")
-            table, _ = parse_dump(p, family)
+            if scoped:
+                # Every provider route is needed to construct the scope. Other
+                # origins can only affect add_conflict inside final ∩ providers.
+                eligible = b.intervals(final, family)
+
+                def retain(net, asn):
+                    if asn in asns:
+                        return True
+                    start = int(net.network_address)
+                    return bool(b.intersect_one_range(start, start + net.num_addresses - 1, eligible))
+
+                table, _ = parse_dump(p, family, retain=retain)
+            else:
+                table, _ = parse_dump(p, family)
             ris_tables[family] = table
             for n, origins in table.items():
                 for asn, peers in origins.items():
