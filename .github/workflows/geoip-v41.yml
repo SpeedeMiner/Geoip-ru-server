@@ -1132,6 +1132,7 @@ jobs:
             grep -Fq '00dc297fd065d48895c3e0bdf17c7c1fb1eb6434' "$inputs/$RELEASE_MANIFEST"
           fi
           if [[ "$snapshot" == post72 ]]; then
+            git fetch --no-tags origin ea06295e860da45735b3811ada6445478cf97fbb
             inputs="$RUNNER_TEMP/post72"
             restore="$RUNNER_TEMP/post72-replay"
             printf '%s  %s\n' 03870f3bf57da1387d8ae838e73cd83f6429944338fc4029bb53c81f92a2c6e3 "$inputs/$RELEASE_MANIFEST" | sha256sum -c -
