@@ -1,4 +1,4 @@
-Generated UTC: 2026-12-06T15:17:02.451868+00:00
+Generated UTC: 2026-12-06T20:43:45.914960+00:00
 Freshness reference UTC date: 2026-12-06
 Unique RU-registered ASNs: 5785
 Unique BY-registered ASNs: 117
@@ -17,8 +17,8 @@ IPv6 CIDR expansion delta (components minus raw records): 0
 Raw ASN resource records: 5785
 Interpretation: one raw IPv4 resource interval can expand to multiple CIDR components; this is conversion, not contribution from another RIR. Unique output CIDRs are de-duplicated across all registries.
 Caveat: RIR country describes registration, not physical hosting location.
-afrinic: snapshot=2026-12-05, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
-apnic: snapshot=2026-12-05, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
+afrinic: snapshot=2026-12-06, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
+apnic: snapshot=2026-12-06, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
 arin: snapshot=2026-12-06, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
 lacnic: snapshot=2026-12-04, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
 ripencc: snapshot=2026-12-05, ASN records=5785, IPv4 resource records=11493, IPv4 CIDR components=11526, IPv6 resource records=2182, IPv6 CIDR components=2182, registry-local unique CIDRs=13708 (zero valid for an RIR with no RU records of this type)
