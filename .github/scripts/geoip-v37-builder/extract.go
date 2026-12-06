@@ -145,6 +145,12 @@ func extractNormalized(in, out string) error {
 	privateRaw := priv.toPrefixes()
 	var ids []string
 	for id := range normalizedFiles {
+		if os.Getenv("V42_PIPELINE_MODE") == "v42" {
+			switch id {
+			case "grimbird", "davoyan", "digne", "golukon", "kirill", "hxehex-whitelist":
+				continue
+			}
+		}
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)

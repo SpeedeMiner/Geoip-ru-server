@@ -11,7 +11,11 @@ TELEGRAM = frozenset("""
 """.split())
 
 
-def classify(source, category, advisory=True):
+def classify(source, category, advisory=True, *, reduced=False):
+    if reduced:
+        from v42_sources import EXTRACT_RETIRED
+        if source.strip().lower() in EXTRACT_RETIRED:
+            return None
     s, c = source.strip().lower(), category.strip().lower()
     if any(word in c for word in DENY):
         return None

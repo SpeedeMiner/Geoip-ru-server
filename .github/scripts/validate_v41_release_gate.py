@@ -56,7 +56,12 @@ def check_manifest(manifest: dict, args) -> None:
     recorded = manifest.get("input_sha256")
     if not isinstance(recorded, dict):
         raise ValueError("missing manifest input SHA-256 mapping")
+    from v42_sources import SERVICE_KEYS
     for field, key in SOURCE_KEYS.items():
+        if getattr(args, "normalized", None) and key in SERVICE_KEYS:
+            if key in recorded:
+                raise ValueError("retired source in v42 manifest")
+            continue
         if recorded.get(key) != digest(getattr(args, field)):
             raise ValueError(f"build input SHA-256 mismatch: {key}")
     if recorded.get("w1zardz_gaming_exclusions") != digest(builder.W1ZARDZ_EXCLUSIONS):
@@ -279,7 +284,7 @@ def main() -> int:
         for field in ("kyoresuas_v4", "kyoresuas_v6", "kyoresuas_services",
                       "w1zardz", "escapingworm"):
             setattr(feed, field, getattr(a, field))
-        sources, _, _ = builder.load_service_inputs(feed)
+        sources, _, _ = builder.load_service_inputs(feed, reduced=bool(a.normalized))
         service = literal_service_exceptions(
             regions, sources,
             w1zardz_literal_hosts=builder.original_w1zardz_hosts(a.w1zardz, sources["w1zardz-service-direct"]),

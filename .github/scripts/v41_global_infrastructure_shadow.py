@@ -185,6 +185,10 @@ def geographic_sources(root, *, include_advisory=True):
     geo = {}
     for filename in ("v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat",
                      "davoyan-geoip.dat", "digne-geoip.dat", "golukon-geoip.dat", "grimbird-geoip.dat"):
+        from v42_sources import RETIRED
+        if filename in RETIRED and (root / "geoip_RU_v41_manifest.json").is_file():
+            if json.loads((root / "geoip_RU_v41_manifest.json").read_bytes()).get("source_profile") == "v42-pruned":
+                continue
         if not include_advisory and filename in ADVISORY_DAT:
             continue
         if advisory_placeholder(root, filename):

@@ -1,11 +1,10 @@
 """Reconcile normalized streams with raw input hashes and retained audit tables."""
-import csv
 import hashlib
 import json
 import os
 from pathlib import Path
 
-from v41_diagnostic_sources import STATUS, verify_unavailable_file
+from v42_sources import EXTRACT_RETIRED
 from v42_geoip_admission import classify, validate_masks
 from v42_normalized_inputs import NormalizedInputs
 
@@ -31,24 +30,17 @@ def reports(directory):
     reader = NormalizedInputs(directory)
     inputs = json.loads((reader.root / "manifest.json").read_bytes())["inputs"]
     sources = {row["source_id"]: row for row in inputs}
-    if sources.keys() - FILES.keys():
+    if sources.keys() != FILES.keys() - EXTRACT_RETIRED:
         raise ValueError("unknown normalized source")
     for name, filename in FILES.items():
-        if name not in sources:
-            if name not in {"digne", "kirill", "golukon", "hxehex-whitelist"}:
-                raise ValueError("missing required source " + name)
-            with open(os.environ["INPUT_PROVENANCE"], encoding="utf-8") as stream:
-                row, = [r for r in csv.DictReader(stream, delimiter="\t") if r["LOCAL_FILE"] == filename]
-            if row["STATUS"] != STATUS:
-                raise ValueError("missing downloaded source")
-            verify_unavailable_file(filename, row["SOURCE"], row["FETCH_URL"], row["SHA256"], row["BYTES"])
+        if name in EXTRACT_RETIRED:
             continue
         item = sources[name]
         if hashlib.sha256(Path(filename).read_bytes()).hexdigest() != item["input_sha256"] or item["invalid"]:
             raise ValueError("invalid raw input or checksum: " + filename)
     required = {("v2fly", c) for c in ("ru", "by", "kz")} | {
         ("loyalsoldier", "ru"), ("loyalsoldier-by", "by"), ("loyalsoldier-private", "private"),
-        ("davoyan", "ru"), ("hydra", "direct"), ("hydra", "whitelist")}
+        ("hydra", "direct"), ("hydra", "whitelist")}
     active = set()
     counts = ["source_id\tcategories\tcidrs\tskipped\tinvalid"]
     audit = ["source_id\traw_category_json\tbefore\tafter"]

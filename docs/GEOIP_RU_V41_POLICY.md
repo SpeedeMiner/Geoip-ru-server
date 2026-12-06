@@ -1,5 +1,13 @@
 # Политика маршрутизации GeoIP v41 — DIRECT для RU, BY и KZ
 
+## v42 reduced input profile
+
+The frozen #458 leave-one-out audit measured zero unique final addresses for Kyoresuas Standard, Escapingworm, the Grimbird/Davoyan quorum and six temporary retentions. v42 drops these admissions and their service masks together. P03 stays empty. Digne, Golukon, Kirill and HXEHEX are excluded from the production catalog and extraction. The full catalog and original retention table remain available to legacy rollback and PR-only reference builds. Earlier descriptions of these feeds below apply to that historical path.
+
+Source health requires 22 files instead of 28. Extraction reads eight instead of fourteen. PRIVATE, Telegram, Hydra DIRECT and WHITELIST, W1ZARDZ, regional and corporate policy remain unchanged. The resolver snapshot can share live bytes only on a pinned SHA-256 match. A different or unavailable live feed requires the independent v38 download. Both attribution labels survive replay.
+
+Individual zero contributions do not prove joint equivalence. The pruning PR checks the live candidate and #458 against full legacy builds and compares all four client binaries and their checksum files offline.
+
 ## Актуальные правила Direct by Reachability
 
 1. **Допуск в `RU`.** Категория задаёт маршрутизацию, а не географию. Используются страновые категории RU/BY/KZ, ресурсы RIR, выбранные региональные и кураторские origin ASN, отдельные подтверждённые операторские префиксы и явно настроенные сервисные источники. Посторонние страновые категории, произвольные upstream-списки и целые глобальные CDN ASN автоматически не импортируются. RIR, BGP, DNS и имя ASN сами по себе не доказывают доступность из РФ.

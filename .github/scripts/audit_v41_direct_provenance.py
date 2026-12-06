@@ -258,6 +258,9 @@ def read_layers(root, base, data, manifest):
                 origins.setdefault('origin:'+label.strip(), set()).add(net)
     for filename in ('v2fly-geoip.dat', 'loyalsoldier-ru.dat', 'loyalsoldier-by.dat',
                      'davoyan-geoip.dat', 'digne-geoip.dat', 'golukon-geoip.dat', 'grimbird-geoip.dat'):
+        from v42_sources import RETIRED
+        if manifest.get("source_profile") == "v42-pruned" and filename in RETIRED:
+            continue
         from v41_diagnostic_sources import advisory_placeholder
         if advisory_placeholder(root, filename):
             continue
@@ -268,13 +271,15 @@ def read_layers(root, base, data, manifest):
         'kyoresuas_v4':'kyoresuas-ru-standard-ipv4.txt','kyoresuas_v6':'kyoresuas-ru-standard-ipv6.txt',
         'kyoresuas_services':'kyoresuas-services.json','w1zardz':'w1zardz-ru-ipv4.txt',
         'escapingworm':'escapingworm-operator-cidr.txt'}.items()})
-    service, _, _ = b.load_service_inputs(feed)
+    service, _, _ = b.load_service_inputs(feed, reduced=manifest.get("source_profile") == "v42-pruned")
     layers.update(service)
     layers.update(b.parse_hydra_direct_whitelist(root / 'hydra-geoip.dat'))
     layers['reviewed-operators'] = set(b.parse_reviewed_operator_prefixes(data / 'v41-reviewed-operator-prefixes.tsv'))
     layers['static-overrides'] = {ipaddress.ip_network(p) for p in b.read_overrides(data / 'v41-static-overrides.tsv')}
     retention_path = (data / 'v41-temporary-release-retention.tsv'
                       if 'temporary_release_retention' in manifest else None)
+    if retention_path and manifest.get("source_profile") != "v42-pruned" and (data / "v41-legacy-retention.tsv").exists():
+        retention_path = data / "v41-legacy-retention.tsv"
     layers['temporary-retention'] = set(b.verify_temporary_retention_manifest(retention_path, manifest))
     cdn = read_cdn(data / 'v41-reviewed-reachable-cdn.tsv', as_of=date.fromisoformat(manifest['generated_at'][:10]))
     if manifest[CDN_KEY]['records'] != list(cdn.values()):
@@ -372,7 +377,10 @@ def verify_inputs(root, base, candidate, data):
         CDN_KEY:data/'v41-reviewed-reachable-cdn.tsv',
     }
     if isinstance(base, dict):
+        from v42_sources import SERVICE_KEYS
         del bindings['base_v37_geoip']
+        for key in SERVICE_KEYS:
+            bindings.pop(key, None)
     for key,path in bindings.items():
         if digest(path.read_bytes()) != manifest['input_sha256'][key]:
             raise ValueError('input differs from retained manifest: '+key)
@@ -640,6 +648,9 @@ def main():
             'digne-geoip.dat','golukon-geoip.dat','grimbird-geoip.dat','kyoresuas-ru-standard-ipv4.txt',
             'kyoresuas-ru-standard-ipv6.txt','kyoresuas-services.json','w1zardz-ru-ipv4.txt',
             'escapingworm-operator-cidr.txt']
+    if args.normalized:
+        from v42_sources import RETIRED
+        used = [name for name in used if name not in RETIRED]
     files.update({f'inputs/{name}':args.inputs/name for name in used})
     for name in ('v41-regional-admission-exclusions.tsv','v41-reviewed-ipv6-admission-exclusions.tsv',
                  'v41-reviewed-operator-prefixes.tsv', 'v41-static-overrides.tsv',

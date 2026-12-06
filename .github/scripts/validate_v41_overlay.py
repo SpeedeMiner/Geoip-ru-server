@@ -94,7 +94,7 @@ def validate(args: argparse.Namespace) -> dict:
     feeds.w1zardz = args.w1zardz
     feeds.escapingworm = args.escapingworm
     telegram = read_telegram_feed(args.telegram_feed)
-    service_sources, source_stats, _ = builder.load_service_inputs(feeds)
+    service_sources, source_stats, _ = builder.load_service_inputs(feeds, reduced=bool(getattr(args, "normalized", None)))
     rir_resources, _ = builder.parse_rir_tsv(args.rir)
     regional_resources = builder.union_networks(*rir_resources.values())
     from v42_legacy_compat import load_inputs, contract, check_contract
@@ -192,7 +192,7 @@ def validate(args: argparse.Namespace) -> dict:
 
     temporary = builder.verify_temporary_retention_manifest(getattr(args, "temporary_retention", None), manifest)
     builder.require_temporary_retention(temporary, builder.intervals(decoded["RU"], 4), date.fromisoformat(manifest["review_as_of"]))
-    hxehex, hxehex_stats, _ = builder.load_hxehex_diagnostics(args.hxehex_ip)
+    hxehex, hxehex_stats, _ = builder.load_hxehex_diagnostics(None if directory else args.hxehex_ip)
     excluded = builder.read_w1zardz_exclusions(builder.W1ZARDZ_EXCLUSIONS)
     independently_admitted = builder.union_networks(
         base["RU"], regional_resources, regional_all, company_all, reviewed, set(temporary), byoip,
@@ -256,7 +256,7 @@ def validate(args: argparse.Namespace) -> dict:
         raise ValueError("Foreign admission removal counts do not match the actual policy")
 
     hxehex_info = manifest.get("diagnostic_sources", {}).get("hxehex-mobile-hosts", {})
-    if (manifest.get("input_sha256", {}).get("hxehex_ipwhitelist") != sha256(args.hxehex_ip)
+    if (manifest.get("input_sha256", {}).get("hxehex_ipwhitelist") != (None if directory else sha256(args.hxehex_ip))
             or hxehex_info.get("role") != "diagnostic-only"
             or hxehex_info.get("status") != hxehex_stats["status"]
             or hxehex_info.get("unique_cidrs") != len(hxehex)
@@ -280,7 +280,7 @@ def validate(args: argparse.Namespace) -> dict:
     if (manifest.get("safety", {}).get("hydra_direct_whitelist_added_without_block_exemption") is not True
             or manifest["hydra_routing_intent"].get("whitelist_role") != "routing-intent"
             or manifest.get("service_sources", {}).get("operator-whitelist", {}).get("role")
-            != "operator-routing-intent"
+            != (None if directory else "operator-routing-intent")
             or manifest["hydra_routing_intent"].get("combined_eligible_address_space")
             != builder.addr_counts(expected_hydra)):
         raise ValueError("DIRECT/WHITELIST policy provenance mismatch")

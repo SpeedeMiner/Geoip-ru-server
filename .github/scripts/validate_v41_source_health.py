@@ -24,7 +24,12 @@ REQUIRED = frozenset({
 })
 
 
-def read_provenance(path):
+def required_sources(mode):
+    from v42_sources import RETIRED
+    return REQUIRED - RETIRED if mode == "v42" else REQUIRED
+
+
+def read_provenance(path, required=REQUIRED):
     found = {}
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
@@ -32,7 +37,7 @@ def read_provenance(path):
             raise ValueError("unexpected input provenance schema")
         for row in reader:
             name = row.get("LOCAL_FILE")
-            if name not in REQUIRED | ADVISORY:
+            if name not in required | ADVISORY:
                 continue
             if name in ADVISORY:
                 if (None not in row and row["STATUS"] == "downloaded"
@@ -45,14 +50,14 @@ def read_provenance(path):
                     or not row["BYTES"].isdigit() or int(row["BYTES"]) <= 0):
                 raise ValueError(f"invalid or duplicate required provenance: {name}")
             found[name] = int(row["BYTES"])
-    if not REQUIRED <= set(found):
-        raise ValueError(f"missing required provenance: {sorted(REQUIRED - set(found))}")
+    if not required <= set(found):
+        raise ValueError(f"missing required provenance: {sorted(required - set(found))}")
     return found
 
 
-def compare(previous, current):
+def compare(previous, current, required=REQUIRED):
     rows = [{"file": name, "previous_bytes": previous[name], "current_bytes": current[name],
-             "required": True, "needs_review": current[name] * 2 < previous[name]} for name in sorted(REQUIRED)]
+             "required": True, "needs_review": current[name] * 2 < previous[name]} for name in sorted(required)]
     for name in sorted(ADVISORY):
         before, after = previous.get(name, 0), current.get(name, 0)
         rows.append({"file": name, "previous_bytes": before, "current_bytes": after,
@@ -79,9 +84,11 @@ def main():
     if (data.get("output_sha256") != candidate_sha
             or data.get("input_provenance_sha256") != hashlib.sha256(args.candidate.read_bytes()).hexdigest()):
         raise ValueError("candidate DAT and source provenance do not match manifest")
-    rows = compare(read_provenance(args.previous), read_provenance(args.candidate))
+    import os
+    required = required_sources(os.environ.get("V42_PIPELINE_MODE"))
+    rows = compare(read_provenance(args.previous, required), read_provenance(args.candidate, required), required)
     needs_review = any(row["required"] and row["needs_review"] for row in rows)
-    print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(REQUIRED),
+    print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
                       "advisory_sources": len(ADVISORY),
                       "minimum": "50% of previous bytes; structural validation remains mandatory",
                       "needs_review": needs_review, "sources": rows}), flush=True)
