@@ -430,6 +430,40 @@ func loadGeoIPSource(source sourceFile, coreRU, candidates, privateTrie, protect
 	return ruCount, candidateCount, privateCount, nil
 }
 
+func textRecord(record, path string) (netip.Prefix, bool, error) {
+	line := strings.TrimSpace(strings.TrimPrefix(record, "\ufeff"))
+	if line == "" || strings.HasPrefix(line, "#") {
+		return netip.Prefix{}, false, nil
+	}
+	if idx := strings.IndexByte(line, '#'); idx >= 0 {
+		line = strings.TrimSpace(line[:idx])
+	}
+	upper := strings.ToUpper(line)
+	for _, prefix := range []string{"IP-CIDR,", "IP-CIDR6,", "IPSET,", "CIDR,"} {
+		if strings.HasPrefix(upper, prefix) {
+			line = strings.TrimSpace(line[len(prefix):])
+			break
+		}
+	}
+	fields := strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' || r == ',' || r == ';' })
+	for _, field := range fields {
+		field = strings.Trim(field, "[](){}\"'")
+		if field == "" {
+			continue
+		}
+		if prefix, parseErr := netip.ParsePrefix(field); parseErr == nil {
+			if prefix.Bits() == 0 || prefix != prefix.Masked() {
+				return netip.Prefix{}, false, fmt.Errorf("invalid or non-canonical prefix in %s: %s", path, field)
+			}
+			return prefix, true, nil
+		}
+		if addr, parseErr := netip.ParseAddr(field); parseErr == nil {
+			return netip.PrefixFrom(addr, addr.BitLen()).Masked(), true, nil
+		}
+	}
+	return netip.Prefix{}, false, nil
+}
+
 func loadTextPrefixes(trie *ipTrie, path string) (int, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -440,39 +474,13 @@ func loadTextPrefixes(trie *ipTrie, path string) (int, error) {
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
-		line := strings.TrimSpace(strings.TrimPrefix(scanner.Text(), "\ufeff"))
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
+		prefix, ok, err := textRecord(scanner.Text(), path)
+		if err != nil {
+			return added, err
 		}
-		if idx := strings.IndexByte(line, '#'); idx >= 0 {
-			line = strings.TrimSpace(line[:idx])
-		}
-		upper := strings.ToUpper(line)
-		for _, prefix := range []string{"IP-CIDR,", "IP-CIDR6,", "IPSET,", "CIDR,"} {
-			if strings.HasPrefix(upper, prefix) {
-				line = strings.TrimSpace(line[len(prefix):])
-				break
-			}
-		}
-		fields := strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' || r == ',' || r == ';' })
-		for _, field := range fields {
-			field = strings.Trim(field, "[](){}\"'")
-			if field == "" {
-				continue
-			}
-			if prefix, parseErr := netip.ParsePrefix(field); parseErr == nil {
-				if prefix.Bits() == 0 || prefix != prefix.Masked() {
-					return added, fmt.Errorf("invalid or non-canonical prefix in %s: %s", path, field)
-				}
-				trie.insert(prefix)
-				added++
-				break
-			}
-			if addr, parseErr := netip.ParseAddr(field); parseErr == nil {
-				trie.insert(netip.PrefixFrom(addr, addr.BitLen()).Masked())
-				added++
-				break
-			}
+		if ok {
+			trie.insert(prefix)
+			added++
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -1070,6 +1078,13 @@ func additionalVotes(additional map[string]*ipTrie, advisory bool) (*ipTrie, map
 }
 
 func main() {
+	if len(os.Args) == 4 && os.Args[1] == "extract" {
+		if err := extractNormalized(os.Args[2], os.Args[3]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) != 26 {
 		fmt.Fprintf(os.Stderr, "usage: %s <hydra> <grimbird> <digne> <davoyan> <kirill> <golukon> <v2fly> <loyalsoldier-ru> <loyalsoldier-private> <hxehex> <w1zardz> <regional-asn-bgp> <rir-ru> <global-bgp> <iana-non-global> <iana-global-exceptions> <output> <categories> <sources> <source-counts> <category-audit> <quality-report> <additional-provenance> <loyalsoldier-by> <blocked-ip-list>\n", os.Args[0])
 		os.Exit(2)

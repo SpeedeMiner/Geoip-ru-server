@@ -1104,7 +1104,7 @@ jobs:
           path: ${{ runner.temp }}/post70
 
       - name: Download immutable production 458 for hardening zero-diff replay
-        if: github.event_name == 'pull_request' && github.head_ref == 'feat/v41-hardening-gates-cdn-ci'
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-hardening-gates-cdn-ci' || github.head_ref == 'feat/v42-stage1-go-extractor')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
@@ -1122,7 +1122,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/evidence"
           snapshots=(current)
           if [[ -d "$RUNNER_TEMP/post70" ]]; then snapshots+=(post70); fi
-          if [[ "$GITHUB_HEAD_REF" == feat/v41-hardening-gates-cdn-ci ]]; then snapshots+=(post72); fi
+          if [[ "$GITHUB_HEAD_REF" == feat/v41-hardening-gates-cdn-ci || "$GITHUB_HEAD_REF" == feat/v42-stage1-go-extractor ]]; then snapshots+=(post72); fi
           for snapshot in "${snapshots[@]}"; do
           inputs="$PWD"
           restore="$RUNNER_TEMP/v41-full-offline"
@@ -1132,6 +1132,7 @@ jobs:
             grep -Fq '00dc297fd065d48895c3e0bdf17c7c1fb1eb6434' "$inputs/$RELEASE_MANIFEST"
           fi
           if [[ "$snapshot" == post72 ]]; then
+            git fetch --no-tags origin ea06295e860da45735b3811ada6445478cf97fbb
             inputs="$RUNNER_TEMP/post72"
             restore="$RUNNER_TEMP/post72-replay"
             printf '%s  %s\n' 03870f3bf57da1387d8ae838e73cd83f6429944338fc4029bb53c81f92a2c6e3 "$inputs/$RELEASE_MANIFEST" | sha256sum -c -
@@ -1207,6 +1208,10 @@ jobs:
               cmp "$inputs/$file" "$restore/$file"
               cmp "$inputs/$file.sha256sum" "$restore/$file.sha256sum"
             done
+            if [[ "$GITHUB_HEAD_REF" == feat/v42-stage1-go-extractor ]]; then
+              (cd .github/scripts && python3 -m unittest test_v42_normalized_inputs)
+              (cd .github/scripts/geoip-v37-builder && V42_FROZEN_DIR="$restore" go test -v -count=1 -run '^TestFrozenNormalized$' .)
+            fi
             cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/post72-replay.json"
             echo "PINNED_PRODUCTION_458_ZERO_DIFF: PASS (4/4 client binaries, 8/8 hashes)" | tee -a "$GITHUB_STEP_SUMMARY"
           else
