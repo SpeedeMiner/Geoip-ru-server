@@ -1168,7 +1168,6 @@ w1zardz-service-direct						31.177.104.0/22
 w1zardz-service-direct						31.184.228.0/23
 w1zardz-service-direct						31.184.252.99/32
 w1zardz-service-direct						31.186.102.100/32
-w1zardz-service-direct						31.186.134.105/32
 w1zardz-service-direct						37.9.64.0/18
 w1zardz-service-direct						37.9.245.41/32
 w1zardz-service-direct						37.9.245.58/32
@@ -1213,7 +1212,6 @@ w1zardz-service-direct						45.132.16.0/24
 w1zardz-service-direct						45.134.125.71/32
 w1zardz-service-direct						45.136.20.0/22
 w1zardz-service-direct						45.136.204.0/23
-w1zardz-service-direct						45.141.102.99/32
 w1zardz-service-direct						45.143.84.0/22
 w1zardz-service-direct						45.152.114.0/24
 w1zardz-service-direct						45.155.60.0/24
@@ -1253,6 +1251,7 @@ w1zardz-service-direct						62.76.205.0/24
 w1zardz-service-direct						62.84.112.0/20
 w1zardz-service-direct						62.109.11.76/32
 w1zardz-service-direct						62.109.21.200/32
+w1zardz-service-direct						62.113.114.46/32
 w1zardz-service-direct						62.122.213.0/24
 w1zardz-service-direct						62.122.214.0/23
 w1zardz-service-direct						62.148.128.5/32
@@ -1283,7 +1282,7 @@ w1zardz-service-direct						78.155.198.0/24
 w1zardz-service-direct						78.159.240.0/21
 w1zardz-service-direct						78.159.248.0/22
 w1zardz-service-direct						78.159.252.0/23
-w1zardz-service-direct						79.111.119.96/32
+w1zardz-service-direct						79.120.8.41/32
 w1zardz-service-direct						79.133.168.0/22
 w1zardz-service-direct						79.137.139.0/24
 w1zardz-service-direct						79.137.157.0/24
@@ -1379,6 +1378,7 @@ w1zardz-service-direct						85.137.92.20/32
 w1zardz-service-direct						85.142.19.10/32
 w1zardz-service-direct						85.142.19.97/32
 w1zardz-service-direct						85.142.19.98/32
+w1zardz-service-direct						85.142.100.8/32
 w1zardz-service-direct						85.142.115.0/24
 w1zardz-service-direct						85.143.112.110/32
 w1zardz-service-direct						85.158.185.0/24
@@ -1402,7 +1402,6 @@ w1zardz-service-direct						87.242.112.0/22
 w1zardz-service-direct						87.245.154.0/24
 w1zardz-service-direct						87.245.199.64/32
 w1zardz-service-direct						87.249.32.214/32
-w1zardz-service-direct						87.249.44.53/32
 w1zardz-service-direct						87.250.224.0/19
 w1zardz-service-direct						87.251.65.0/24
 w1zardz-service-direct						87.251.92.0/23
@@ -1413,6 +1412,7 @@ w1zardz-service-direct						89.104.87.124/32
 w1zardz-service-direct						89.104.112.0/23
 w1zardz-service-direct						89.108.122.195/32
 w1zardz-service-direct						89.108.124.30/32
+w1zardz-service-direct						89.109.251.21/32
 w1zardz-service-direct						89.125.125.0/24
 w1zardz-service-direct						89.169.90.10/31
 w1zardz-service-direct						89.169.128.0/18
@@ -1520,6 +1520,7 @@ w1zardz-service-direct						91.232.230.139/32
 w1zardz-service-direct						91.233.216.0/22
 w1zardz-service-direct						91.236.49.1/32
 w1zardz-service-direct						91.236.49.2/32
+w1zardz-service-direct						91.236.49.5/32
 w1zardz-service-direct						91.236.49.6/32
 w1zardz-service-direct						91.236.51.50/32
 w1zardz-service-direct						91.236.51.117/32
@@ -1599,7 +1600,6 @@ w1zardz-service-direct						95.163.239.81/32
 w1zardz-service-direct						95.163.244.135/32
 w1zardz-service-direct						95.163.248.0/21
 w1zardz-service-direct						95.167.23.5/32
-w1zardz-service-direct						95.167.23.6/32
 w1zardz-service-direct						95.167.154.115/32
 w1zardz-service-direct						95.167.220.237/32
 w1zardz-service-direct						95.167.245.92/32
@@ -1639,14 +1639,14 @@ w1zardz-service-direct						104.26.10.221/32
 w1zardz-service-direct						104.26.11.221/32
 w1zardz-service-direct						104.26.13.47/32
 w1zardz-service-direct						109.95.80.178/32
+w1zardz-service-direct						109.120.144.9/32
 w1zardz-service-direct						109.120.144.17/32
+w1zardz-service-direct						109.120.144.20/32
 w1zardz-service-direct						109.120.144.27/32
 w1zardz-service-direct						109.120.144.29/32
-w1zardz-service-direct						109.120.144.31/32
-w1zardz-service-direct						109.120.144.42/32
-w1zardz-service-direct						109.120.144.49/32
+w1zardz-service-direct						109.120.144.36/32
 w1zardz-service-direct						109.120.144.162/32
-w1zardz-service-direct						109.120.144.243/32
+w1zardz-service-direct						109.120.144.197/32
 w1zardz-service-direct						109.120.180.0/22
 w1zardz-service-direct						109.120.188.0/22
 w1zardz-service-direct						109.172.113.210/32
@@ -1924,6 +1924,7 @@ w1zardz-service-direct						193.232.108.28/32
 w1zardz-service-direct						193.233.68.141/32
 w1zardz-service-direct						193.238.46.0/23
 w1zardz-service-direct						193.238.119.0/24
+w1zardz-service-direct						193.238.176.80/32
 w1zardz-service-direct						193.239.228.0/24
 w1zardz-service-direct						194.0.219.107/32
 w1zardz-service-direct						194.1.214.0/24
@@ -211237,7 +211238,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					31.131.197.240/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					31.184.252.99/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					31.186.102.100/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					31.186.134.105/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					37.9.64.225/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					37.9.112.5/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					37.9.245.41/32
@@ -211316,7 +211316,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					77.244.222.74/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					78.40.217.75/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					78.108.80.125/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					79.111.119.96/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					79.120.8.41/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					79.143.30.16/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					80.64.101.79/32
@@ -211413,7 +211412,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.236.16.8/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.245.199.64/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.249.32.214/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					87.249.44.53/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.250.247.183/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.250.250.8/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					87.250.250.109/32
@@ -211510,6 +211508,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.232.230.139/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.236.49.1/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.236.49.2/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					91.236.49.5/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.236.49.6/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.236.51.50/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					91.236.51.117/32
@@ -211574,7 +211573,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.239.81/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.244.135/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.167.23.5/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					95.167.23.6/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.167.154.115/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.167.220.237/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.167.245.92/32
@@ -212100,7 +212098,6 @@ verified-service-resolver-protected	Verified service resolver protection					31.
 verified-service-resolver-protected	Verified service resolver protection					31.184.228.0/23
 verified-service-resolver-protected	Verified service resolver protection					31.184.252.99/32
 verified-service-resolver-protected	Verified service resolver protection					31.186.102.100/32
-verified-service-resolver-protected	Verified service resolver protection					31.186.134.105/32
 verified-service-resolver-protected	Verified service resolver protection					37.9.4.0/23
 verified-service-resolver-protected	Verified service resolver protection					37.9.51.0/24
 verified-service-resolver-protected	Verified service resolver protection					37.9.64.0/18
@@ -212216,7 +212213,6 @@ verified-service-resolver-protected	Verified service resolver protection					78.
 verified-service-resolver-protected	Verified service resolver protection					78.159.240.0/21
 verified-service-resolver-protected	Verified service resolver protection					78.159.248.0/22
 verified-service-resolver-protected	Verified service resolver protection					78.159.252.0/23
-verified-service-resolver-protected	Verified service resolver protection					79.111.119.96/32
 verified-service-resolver-protected	Verified service resolver protection					79.120.8.41/32
 verified-service-resolver-protected	Verified service resolver protection					79.137.139.0/24
 verified-service-resolver-protected	Verified service resolver protection					79.137.157.0/24
@@ -212353,7 +212349,6 @@ verified-service-resolver-protected	Verified service resolver protection					87.
 verified-service-resolver-protected	Verified service resolver protection					87.245.154.0/24
 verified-service-resolver-protected	Verified service resolver protection					87.245.199.64/32
 verified-service-resolver-protected	Verified service resolver protection					87.249.32.214/32
-verified-service-resolver-protected	Verified service resolver protection					87.249.44.53/32
 verified-service-resolver-protected	Verified service resolver protection					87.250.224.0/19
 verified-service-resolver-protected	Verified service resolver protection					87.251.65.0/24
 verified-service-resolver-protected	Verified service resolver protection					87.251.92.0/23

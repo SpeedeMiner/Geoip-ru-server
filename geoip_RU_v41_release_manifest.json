@@ -38,35 +38,35 @@
     },
     "geoip_RU_input_provenance.tsv": {
       "bytes": 8486,
-      "sha256": "3f3f5da92e3c5fe87dcccd487bbf3c78f90ba2421fcca3f98f4b2c5489a34aa5"
+      "sha256": "ac8b45ee53452806a4ca5da9c4fe37df8015a4eb473808b6ebd44c34f646c3c2"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 11457,
-      "sha256": "d61f7d1d14db82396d9946afc596bde444c47030d3b6972155d521656e5463ba"
+      "sha256": "2ea5490b7b9bd3502213011e49ddca84bef98116a6018dd3ec5197cc3ff8a049"
     },
     "geoip_RU_v41_manifest.json": {
       "bytes": 55777,
-      "sha256": "f89e17358ed6ebfe9687047b8b7f11eedc3c8ddbf7710b347dcfbbb5dca1ab35"
+      "sha256": "5908af0058d928a69a62b295ff7e499d08e9e97a003f0b5562c077adb51414dc"
     },
     "v41-block-inputs.tar.gz": {
-      "bytes": 1860357,
-      "sha256": "8ddd26d8311a05fe441c14828d98009bc0bbdc4527f23d41adec47fed033957f"
+      "bytes": 1860354,
+      "sha256": "c4f9caeb5d5be9c9cb72b601c51bd51b8f95ba02b25124375f58fce343de1fff"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 5187087,
-      "sha256": "e3c6ea7e2eb35abc25eafaa61e800a9f434e2107ff3985434f216c36b00a0072"
+      "bytes": 5187089,
+      "sha256": "da7ac4ab7ad9e9f6f214da02e53587b0d950efe39cdbc47baaf2bdbdc20b9383"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 6895771,
-      "sha256": "4f26378f9e7ded364e6126fcd583e634788addf176b265f3c700b9f1f17abf47"
+      "bytes": 6898023,
+      "sha256": "b8d72aafe901981913b00b1ca42970b491a9bbc5a6c5c0ee6aab2cda8e71c80a"
     },
     "v41-upstream-inputs.tar.gz": {
-      "bytes": 5922165,
-      "sha256": "2baa209705a15404b492db32bfe1683ca179908c5ca450b356a8a9da5a06df09"
+      "bytes": 5922169,
+      "sha256": "817a35de980b2d4afcb4e7da5ba731f33a75879b8b9ede8a136c8a02e03111d4"
     }
   },
   "run_attempt": 1,
   "schema": 3,
   "source_commit": "cf6030554b91ee398d9438241669e56bfb0a8b4b",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47647607072"
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47650372168"
 }

@@ -1,5 +1,5 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-06T12:15:35.662206+00:00
+Generated UTC: 2026-12-06T12:44:10.793777+00:00
 Base v37 GeoIP SHA-256: 5ccf1373b0c61fec8bcd31ff09821f619298d19f5c41a794d97aac8d89436178
 v41 GeoIP SHA-256: 00d7801e9b4dbae7b949f62506a541bddd4caa95f7d169685abfaac0a6ddf6e4
 
@@ -50,11 +50,11 @@ Global Guard filters Hydra DIRECT without independent evidence; WHITELIST keeps 
 
 SERVICE DIRECT INPUTS
 Kyoresuas Standard services represented in service catalog: 90
-W1ZARDZ unique service/direct prefixes: 1033
+W1ZARDZ unique service/direct prefixes: 1034
 IPv4 addresses removed from the W1ZARDZ input by the gaming policy: 262
 Escapingworm operator whitelist prefixes: 88
-Literal service hosts (resolver protection only): 852
-Service resolver-protected address space: {'ipv4': 883102, 'ipv6': 3243491154512528188165459017733}
+Literal service hosts (resolver protection only): 849
+Service resolver-protected address space: {'ipv4': 883099, 'ipv6': 3243491154512528188165459017733}
 Service and operator whitelist routes are separate from geographic/RIR resource evidence.
 Explicit service DIRECT can overlap shared providers; only reviewed exact foreign conflicts constrain geographic admission.
 

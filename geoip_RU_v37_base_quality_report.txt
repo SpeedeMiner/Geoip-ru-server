@@ -97,11 +97,11 @@ Candidates overlapping trusted GeoIP layers: CIDR=26267 IPv4=46903685 IPv6=87259
 
 === BUILD COUNTERS ===
 Geographic DIRECT source CIDR inputs (RU+BY+KZ trusted + additional): 148054
-Direct/whitelist candidate CIDR inputs: 133059
+Direct/whitelist candidate CIDR inputs: 133060
 RU/BY/KZ RIR/company ASN BGP CIDR inputs: 23772
 RIR-RU CIDR inputs: 13708
 Global ipverse BGP CIDR inputs: 521230
-Reconciled source role totals: RU=148054 candidate=133059 PRIVATE=61 other_evidence=758883 total=1040057
+Reconciled source role totals: RU=148054 candidate=133060 PRIVATE=61 other_evidence=758883 total=1040058
 Source contribution report separates builder-assigned roles; geoip_RU_category_audit.tsv additionally counts valid CIDR rows by each raw GeoIP category and assigned role, including ignored categories.
 Raw GeoIP category audit rows (category/role combinations): 283
 IANA non-global CIDR inputs: 33
@@ -123,7 +123,7 @@ Inclusion policy: prefixes originated by allowlisted company ASNs are included r
 Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.
 Per-ASN evidence and prefix counts: geoip_RU_company_asn_manifest.tsv
 
-Generated UTC: 2026-12-06T12:12:13.864322+00:00
+Generated UTC: 2026-12-06T12:41:27.690997+00:00
 ipverse aggregated.json files: 97653
 RIR delegated-stats registered RU ASNs: 5785
 RIR delegated-stats registered BY/KZ ASNs: 387
