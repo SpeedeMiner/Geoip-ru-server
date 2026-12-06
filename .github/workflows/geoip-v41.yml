@@ -1452,19 +1452,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Download validated artifact for publication staging preflight
-        if: github.event_name == 'pull_request'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: geoip-direct-rukzby-v41-candidate
-          path: ${{ runner.temp }}/v41-publication-preflight
-
-      - name: Check publication staging from the actual candidate artifact (no writes)
-        if: github.event_name == 'pull_request'
-        working-directory: ${{ runner.temp }}/v41-publication-preflight
-        shell: bash
-        run: bash "$GITHUB_WORKSPACE/.github/scripts/publish_v41_git_refs.sh" --check-only
-
       - name: Report exact Antifilter delta and last verified live resolver input
         if: github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != ''
         continue-on-error: true
@@ -1560,6 +1547,29 @@ jobs:
             ${{ runner.temp }}/v41-direct-provenance.tsv
           if-no-files-found: warn
           retention-days: 30
+
+  publish-preflight:
+    needs: build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout publication scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Download validated artifact for publication staging preflight
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: geoip-direct-rukzby-v41-candidate
+          path: ${{ runner.temp }}/v41-publication-preflight
+
+      - name: Check publication staging from the actual candidate artifact (no writes)
+        working-directory: ${{ runner.temp }}/v41-publication-preflight
+        shell: bash
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/publish_v41_git_refs.sh" --check-only
 
   publish:
     needs: build
