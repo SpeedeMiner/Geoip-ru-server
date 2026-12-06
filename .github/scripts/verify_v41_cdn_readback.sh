@@ -58,10 +58,21 @@ verify_pending() {
 }
 
 if [[ "$mode" != public ]]; then
-  if ! verify_pending "$raw" pinned 0 5 12; then
-    echo "::error::Pinned CDN branch commit bytes not confirmed after retries: ${pending[*]}"
-    exit 1
-  fi
+  # The immutable raw origin retains its short, strict per-file retry.
+  for file in "${V41_CDN_FILES[@]}"; do
+    confirmed=0
+    for delay in 0 5 12; do
+      if (( delay )); then sleep "$delay"; fi
+      if probe "$raw/$file" "$file" "$tmp/pinned-$file"; then
+        confirmed=1
+        break
+      fi
+    done
+    if (( ! confirmed )); then
+      echo "::error::Pinned CDN branch commit bytes not confirmed after retries: $file"
+      exit 1
+    fi
+  done
   echo "GitHub Raw serving pinned CDN commit $CDN_SHA"
   [[ "$mode" != pinned ]] || exit 0
 fi

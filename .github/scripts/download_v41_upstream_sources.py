@@ -210,6 +210,15 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download):
                         unavailable(name, advisory_url(name))
                         continue
                     raise ValueError(f"upstream identity mismatch: {name} ({url})")
+                if advisory:
+                    from build_v41_overlay import parse_geoip_dat
+                    try:
+                        categories = parse_geoip_dat(part)
+                        if not any(categories.values()):
+                            raise ValueError("empty advisory DAT")
+                    except (ValueError, UnicodeError, OSError):
+                        unavailable(name, advisory_url(name))
+                        continue
                 if name in TEXT_PREFIX_FEEDS:
                     count4, count6 = validate_text_prefix_feed(name, data)
                     print(f"{name}: validated distinct CIDRs IPv4={count4}, IPv6={count6}", flush=True)

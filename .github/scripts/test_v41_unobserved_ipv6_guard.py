@@ -94,3 +94,16 @@ class UnobservedIPv6GuardTest(unittest.TestCase):
             with patch("v41_unobserved_ipv6_guard.bound_file", side_effect=lambda root, name, rows: root / name):
                 with self.assertRaises(ValueError):
                     load_rir(root, [])
+
+    def test_snapshot_proxy_fixture_does_not_protect_removed_prefix(self):
+        from tempfile import TemporaryDirectory
+        target = net("2001:678:858::/48")
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geoip_RU_input_provenance.tsv").write_text("LOCAL_FILE\n")
+            with patch("v41_unobserved_ipv6_guard.load_rir", return_value=([], {})), \
+                 patch("v41_unobserved_ipv6_guard.load_ipverse", return_value=[]), \
+                 patch("v41_unobserved_ipv6_guard.load_ris", return_value=(([], []), 2)):
+                mask, report = compute({target}, set(), root, root)
+            self.assertEqual(mask, {target})
+            self.assertEqual(report["status"], "applied")

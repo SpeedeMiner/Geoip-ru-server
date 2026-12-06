@@ -231,6 +231,10 @@ if stale and os.environ.get("TEST_TRANSIENT")=="1":
     stale=not Path("retried").exists()
     Path("retried").touch()
 out.write_text("stale" if stale else filename)
+if "--dump-header" in sys.argv:
+    Path(sys.argv[sys.argv.index("--dump-header")+1]).write_text(
+        'HTTP/2 200\nAge: 123\nETag: "fixture"\nCF-Cache-Status: HIT\nX-Served-By: fixture\n')
+    print("200", end="")
 ''')
             curl.chmod(0o700)
             sleep = root / "sleep"
@@ -260,8 +264,15 @@ out.write_text("stale" if stale else filename)
         r, calls = self.invoke(mismatch=FILES[0])
         self.assertEqual(r.returncode, 1)
         self.assertIn("Use GitHub Release", r.stdout)
-        self.assertEqual(len(calls), 2 * len(FILES) + 2)
-        self.assertTrue(calls[-1].endswith(FILES[-1]))
+        self.assertEqual(len(calls), 2 * len(FILES) + 5)
+        self.assertEqual(calls[-5:], [f"cdn.jsdelivr.net {FILES[0]}"] * 5)
+        self.assertIn("HTTP=200", r.stdout)
+        self.assertIn("expected_sha256=", r.stdout)
+        self.assertIn("actual_sha256=", r.stdout)
+        self.assertIn("Age: 123", r.stdout)
+        self.assertIn('ETag: "fixture"', r.stdout)
+        self.assertIn("CF-Cache-Status: HIT", r.stdout)
+        self.assertIn("X-Served-By: fixture", r.stdout)
 
 
     def test_pinned_raw_retries_transient_transport_error_but_fails_closed(self):

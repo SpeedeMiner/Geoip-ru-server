@@ -106,7 +106,9 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path
         raise ValueError('RIS bundle refers to a different ipverse input')
     if meta_bound['policy_sha256'] != digest(Path(__file__).resolve().parent.parent / 'data/geoip_RU_company_asn_policy.tsv'):
         raise ValueError('RIS bundle refers to a different corporate policy')
-    geo = geographic_sources(root)
+    # Advisory duplicates never decide an active deny mask. Shadow reports may
+    # still inspect them. Frozen production 458 replay enforces zero byte diff.
+    geo = geographic_sources(root, include_advisory=False)
     hydra = b.parse_hydra_direct_whitelist(root / "hydra-geoip.dat")
     direct, whitelist = hydra["hydra-direct"], hydra["hydra-whitelist"]
     geo["hydra-direct:hydra-geoip.dat:DIRECT"] = direct

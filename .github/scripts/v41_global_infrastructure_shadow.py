@@ -164,14 +164,16 @@ def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False
     return providers, ownership, ambiguity, diagnostics, ris_meta
 
 
-def geographic_sources(root):
+def geographic_sources(root, *, include_advisory=True):
     # Mirror the geographic category admission in geoip-v37-builder.
     # In particular Digne RU-IP and Grimbird RU-* are real GeoIP inputs,
     # while direct/whitelist categories are not geographic evidence.
-    from v41_diagnostic_sources import advisory_placeholder
+    from v41_diagnostic_sources import ADVISORY_DAT, advisory_placeholder
     geo = {}
     for filename in ("v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat",
                      "davoyan-geoip.dat", "digne-geoip.dat", "golukon-geoip.dat", "grimbird-geoip.dat"):
+        if not include_advisory and filename in ADVISORY_DAT:
+            continue
         if advisory_placeholder(root, filename):
             print(f"::warning::{filename}: advisory geographic evidence unavailable")
             continue

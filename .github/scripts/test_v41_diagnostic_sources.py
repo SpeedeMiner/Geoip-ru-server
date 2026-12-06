@@ -69,6 +69,25 @@ class DiagnosticTransportTests(unittest.TestCase):
             fetch(self.catalog, self.provenance, self.root, transfer=transfer)
         self.assertEqual(self.provenance.read_text(), HEADER)
 
+    def test_all_advisory_dat_outages_roundtrip_exact_placeholders(self):
+        from v41_diagnostic_sources import ADVISORY_DAT, advisory_url, advisory_placeholder
+        self.catalog.write_text(json.dumps([
+            {"repository": repo, selector: value, "files": {name: path}}
+            for name, (repo, selector, value, path) in ADVISORY_DAT.items()
+        ]))
+        def unavailable(url, output, cap, **kwargs):
+            raise TransferError(url)
+        fetch(self.catalog, self.provenance, self.root, transfer=unavailable)
+        self.assertEqual(self.provenance.read_text().count(STATUS), 3)
+        (self.root / "geoip_RU_input_provenance.tsv").write_bytes(self.provenance.read_bytes())
+        archive = self.root / "advisory.tar.gz"
+        restored = self.root / "restored-advisory"
+        create(self.provenance, self.root, archive, members=tuple(ADVISORY_DAT))
+        restore(self.provenance, archive, restored, members=tuple(ADVISORY_DAT))
+        for name in ADVISORY_DAT:
+            self.assertEqual((restored / name).read_bytes(), placeholder(advisory_url(name)))
+            self.assertTrue(advisory_placeholder(self.root, name))
+
     def test_unavailability_cannot_extend_to_routing_source(self):
         self.catalog.write_text(json.dumps([{"repository": HXEHEX_REPO, "branch": "main",
                                              "files": {**HXEHEX_FILES, "other.dat": "geoip.dat"}}]))
