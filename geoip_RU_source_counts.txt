@@ -1,9 +1,9 @@
 SOURCE	RU_CATEGORY_CIDR_INPUTS	CANDIDATE_CIDR_INPUTS	PRIVATE_CIDR_INPUTS	OTHER_EVIDENCE_CIDR_INPUTS	TOTAL_CIDR_INPUTS
 hydra	0	43413	0	0	43413
-grimbird	25446	0	0	0	25446
+grimbird	25502	0	0	0	25502
 digne	25451	25451	0	0	50902
 davoyan	31705	88	0	0	31793
-golukon	13254	0	0	0	13254
+golukon	13258	0	0	0	13258
 loyalsoldier	25451	0	0	0	25451
 loyalsoldier-by	802	0	0	0	802
 v2fly	25885	0	0	0	25885
@@ -11,10 +11,10 @@ loyalsoldier-private	0	0	28	0	28
 kirill	0	32839	0	0	32839
 hxehex-whitelist	0	30228	0	0	30228
 w1zardz-ru	0	1040	0	0	1040
-ru-asn-bgp	0	0	0	23765	23765
+ru-asn-bgp	0	0	0	23772	23772
 rir-ru	0	0	0	13708	13708
-global-bgp	0	0	0	520989	520989
+global-bgp	0	0	0	521230	521230
 iana-non-global	0	0	33	0	33
 iana-global-exceptions	0	0	0	14	14
-blocked-direct-exclusions	0	0	0	199811	199811
-TOTAL	147994	133059	61	758287	1039401
+blocked-direct-exclusions	0	0	0	199752	199752
+TOTAL	148054	133059	61	758476	1039650

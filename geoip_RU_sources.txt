@@ -2,10 +2,10 @@ GeoIP DIRECT RU+BY+KZ CLIENT v37 — unified regional direct coverage, company-a
 The single emitted RU category is the unified DIRECT region: geographic RU + BY + KZ, plus confirmed company-affiliate origin ASNs, minus approved blocked destinations and higher-priority PRIVATE space.
 Geographic sources: Loyalsoldier geoip:ru and geoip:by; v2fly geoip.dat categories ru, by and kz. The client still receives one geoip_RU.dat with only RU and PRIVATE categories.
 v24 is not fetched, protected, or used as a regression baseline.
-Additional RU GeoIP feeds: Grimbird, Digne, Davoyan, Golukon.
+Active: Grimbird, Davoyan. DigneZzZ and Golukon: advisory-no-routing-change (Loyalsoldier duplicates).
 Hydra roscomvpn-geoip currently publishes direct/whitelist/private, not strict geoip:ru; its direct/whitelist CIDRs are diagnostic candidates only, not an additional RU GeoIP feed.
 Additional-feed admission: overlap of two distinct logical source groups OR overlap with RIR-RU/BY/KZ or company-allowlisted ASN BGP OR overlap with an RIR-RU registered address resource.
-Correlation control: Grimbird and Digne are grouped together and cannot independently corroborate one another.
+Correlation control: Grimbird and Digne cannot independently corroborate one another.
 Per-prefix additional-feed evidence is exported in geoip_RU_additional_provenance.tsv; overlap columns are independent and may overlap.
 All observed prefixes originated by RIR-RU or RIR-BY/KZ ASNs, plus curated Russian-company affiliate ASNs, are included regardless of ipverse countryCode; this identifies the network operator, not physical server location.
 RIR-RU IPv4/IPv6 resources are corroboration only; RIR-BY/KZ ASNs contribute observed origin prefixes, while registration country does not prove physical server location.

@@ -188779,7 +188779,8 @@ all-company-asn-origins	curated company ASN origin					85.26.176.0/23
 all-company-asn-origins	curated company ASN origin					85.26.178.0/24
 all-company-asn-origins	curated company ASN origin					85.26.181.0/24
 all-company-asn-origins	curated company ASN origin					85.26.182.0/23
-all-company-asn-origins	curated company ASN origin					85.26.184.0/22
+all-company-asn-origins	curated company ASN origin					85.26.185.0/24
+all-company-asn-origins	curated company ASN origin					85.26.186.0/23
 all-company-asn-origins	curated company ASN origin					85.26.188.0/23
 all-company-asn-origins	curated company ASN origin					85.26.191.0/24
 all-company-asn-origins	curated company ASN origin					85.28.206.0/23
@@ -190911,6 +190912,7 @@ all-company-asn-origins	curated company ASN origin					191.44.54.0/24
 all-company-asn-origins	curated company ASN origin					191.44.56.0/24
 all-company-asn-origins	curated company ASN origin					191.133.147.0/24
 all-company-asn-origins	curated company ASN origin					191.133.168.0/24
+all-company-asn-origins	curated company ASN origin					191.133.246.0/23
 all-company-asn-origins	curated company ASN origin					192.109.91.0/24
 all-company-asn-origins	curated company ASN origin					192.109.100.0/24
 all-company-asn-origins	curated company ASN origin					192.144.12.0/22
@@ -190950,7 +190952,6 @@ all-company-asn-origins	curated company ASN origin					193.104.70.0/24
 all-company-asn-origins	curated company ASN origin					193.104.120.0/24
 all-company-asn-origins	curated company ASN origin					193.104.128.0/24
 all-company-asn-origins	curated company ASN origin					193.105.4.0/24
-all-company-asn-origins	curated company ASN origin					193.105.156.0/24
 all-company-asn-origins	curated company ASN origin					193.108.114.0/24
 all-company-asn-origins	curated company ASN origin					193.108.115.0/24
 all-company-asn-origins	curated company ASN origin					193.111.251.0/24
@@ -191307,11 +191308,13 @@ all-company-asn-origins	curated company ASN origin					195.208.2.0/23
 all-company-asn-origins	curated company ASN origin					195.208.20.0/23
 all-company-asn-origins	curated company ASN origin					195.208.24.0/21
 all-company-asn-origins	curated company ASN origin					195.208.39.0/24
+all-company-asn-origins	curated company ASN origin					195.208.56.0/24
 all-company-asn-origins	curated company ASN origin					195.208.60.0/23
 all-company-asn-origins	curated company ASN origin					195.208.64.0/21
 all-company-asn-origins	curated company ASN origin					195.208.72.0/22
 all-company-asn-origins	curated company ASN origin					195.208.76.0/23
 all-company-asn-origins	curated company ASN origin					195.208.109.0/24
+all-company-asn-origins	curated company ASN origin					195.208.113.0/24
 all-company-asn-origins	curated company ASN origin					195.208.117.0/24
 all-company-asn-origins	curated company ASN origin					195.208.118.0/23
 all-company-asn-origins	curated company ASN origin					195.208.120.0/21
@@ -193917,7 +193920,8 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.176.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.178.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.181.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.182.0/23
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.184.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.185.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.186.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.188.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.26.191.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					85.28.206.0/23
@@ -195876,6 +195880,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.44.54.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.44.56.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.133.147.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.133.168.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					191.133.246.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					192.109.91.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					192.109.100.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					192.144.12.0/22
@@ -195912,7 +195917,6 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					193.104.64.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					193.104.120.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					193.104.128.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					193.105.4.0/24
-shared-infrastructure-asn-origins	SHARED_INFRA exact origin					193.105.156.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					193.108.114.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					193.108.115.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					193.111.251.0/24
@@ -196213,10 +196217,12 @@ shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.0.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.2.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.20.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.39.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.56.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.60.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.64.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.72.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.76.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.113.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.117.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.118.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA exact origin					195.208.120.0/21
@@ -197212,6 +197218,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					9.247.23.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					9.247.66.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					9.247.77.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					9.247.195.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					9.247.217.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					9.247.225.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					13.143.207.0/24
@@ -197248,7 +197255,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					31.28.224.0/19
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					31.29.128.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					31.29.147.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					31.29.149.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					31.29.148.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					31.29.168.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					31.29.176.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					31.29.178.0/23
@@ -197721,7 +197728,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.200.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.207.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.210.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.216.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.216.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.222.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.241.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					37.235.242.0/24
@@ -199103,7 +199110,10 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.140.216.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.140.219.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.140.220.0/22
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.140.224.0/19
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.140.224.0/21
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.140.232.0/22
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.140.236.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.140.240.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.142.220.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.142.232.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					78.142.236.0/23
@@ -199557,6 +199567,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					81.22.46.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					81.22.48.0/20
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					81.22.192.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					81.22.194.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					81.22.200.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					81.22.208.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					81.23.0.0/21
@@ -199750,7 +199761,11 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.144.64.0/19
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.146.16.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.146.32.0/19
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.147.64.0/19
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.147.64.0/20
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.147.80.0/22
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.147.84.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.147.86.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.147.88.0/21
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.147.96.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.147.100.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					82.147.102.0/24
@@ -201375,7 +201390,8 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.128.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.140.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.172.0/22
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.180.0/22
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.180.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.182.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.184.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.192.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					91.211.195.0/24
@@ -204941,6 +204957,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					179.253.176.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					179.254.81.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					179.254.106.0/24
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					179.254.113.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					181.202.0.0/16
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.2.32.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					185.2.50.0/24
@@ -209269,8 +209286,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					213.226.100.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					213.226.113.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					213.226.115.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					213.226.120.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					213.226.122.0/23
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					213.226.120.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					213.232.68.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					213.232.194.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					213.232.196.0/23
@@ -210222,7 +210238,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a03:8640::/31
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a03:8700::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a03:9000::/38
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a03:9000:400::/40
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a03:9000:400::/39
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a03:9120::/32
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a03:9400::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a03:9b60::/32
@@ -210801,6 +210817,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d940:201d::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d940:201f::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d940:9007::/48
+rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d940:9023::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d940:90aa::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d940:90ae::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a0d:d940:a031::/48

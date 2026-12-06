@@ -1,7 +1,7 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-05T18:35:38.314673+00:00
-Base v37 GeoIP SHA-256: d4880be32a4d9e8339cd637bb904ee053997a739480776990baad04452a2c3e1
-v41 GeoIP SHA-256: a1c07c703860cfd61a3c508938b3a454185f8743f4c747e03b966607f82db075
+Generated UTC: 2026-12-06T08:12:51.157462+00:00
+Base v37 GeoIP SHA-256: e6b0a8b8b8dab73b04571afafbeb847114700ca590526df711bd138d996973ec
+v41 GeoIP SHA-256: 3be1a187e4c2c01f66d1a99bce449d3d37b2256fd6e92dabdee731f388058a15
 
 POLICY
 - Only reviewed exact foreign conflicts constrain geographic admission; explicit Hydra DIRECT/WHITELIST or a measured CDN IP can survive.
@@ -21,16 +21,16 @@ POLICY
 - IP GeoIP cannot distinguish unrelated tenants on shared IPs; broad RKN summaries can overblock co-resident services.
 
 BASELINE V37
-RU CIDRs: 79874
-RU IPv4 addresses: 52759405
-RU IPv6 addresses: 1192488978880722361482586619904000
+RU CIDRs: 79841
+RU IPv4 addresses: 52759424
+RU IPv6 addresses: 1190508273608939933428118846439424
 
 V41 FINAL
-RU CIDRs: 32427
-RU IPv4 addresses: 53464723
-RU IPv6 addresses: 1207070555735007227997707613241344
-New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 758232
-New IPv6 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 14583386929702351659541939093504
+RU CIDRs: 32430
+RU IPv4 addresses: 53466002
+RU IPv6 addresses: 1205089851672150619557869014482944
+New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 759493
+New IPv6 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 14583388138628171274171113799680
 PRIVATE IPv4 addresses: 592708862
 PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
 
@@ -63,22 +63,22 @@ HXEHEX host diagnostic input status: AVAILABLE
 HXEHEX is retained for comparison only. It contributes no DIRECT routes or resolver exemptions.
 
 RKN BLOCKS AND CORPORATE COMPANY-ASN EXCEPTION
-Original v37 approved blocked CIDRs: 199811
-Effective v41 blocked CIDRs after class-aware exceptions: 118572
-Total block addresses exempted: IPv4=11138 IPv6=0
-Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=11138 IPv6=0
+Original v37 approved blocked CIDRs: 199752
+Effective v41 blocked CIDRs after class-aware exceptions: 118542
+Total block addresses exempted: IPv4=11125 IPv6=0
+Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=11125 IPv6=0
 CORE_CORPORATE exempted DIRECT addresses after PRIVATE: IPv4=39 IPv6=0
-SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=3813 IPv6=0
-All company origin prefixes: 4758; IPv4 addresses=23612160; IPv6 addresses=27175113462368494424455435517952
-CORE_CORPORATE origin prefixes: 456; SHARED_INFRA origin prefixes: 4302
-Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 14029
-Antifilter ipsum raw/valid/invalid rows: 14029/14029/0
+SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=3808 IPv6=0
+All company origin prefixes: 4761; IPv4 addresses=23612928; IPv6 addresses=27175113462368494424455435517952
+CORE_CORPORATE origin prefixes: 456; SHARED_INFRA origin prefixes: 4305
+Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 13956
+Antifilter ipsum raw/valid/invalid rows: 13956/13956/0
 Antifilter ipsum diagnostic input status: AVAILABLE
-Potential additional IPv4 DIRECT address space affected by /24 review candidates: 17522
+Potential additional IPv4 DIRECT address space affected by /24 review candidates: 17267
 Potential additional IPv6 DIRECT address space affected by /24 review candidates: 0
 ipsum /24 candidates remain review-only. DNS-derived and unverified historical evidence cannot carve selected origin or RIR-resource coverage. Explicit IP/subnet evidence and Telegram take precedence.
 The /24 impact estimate excludes the exact corporate company-ASN prefix space exempted by the v41 policy.
-Combined v41 effective blocked IPv4 address space: 576418
+Combined v41 effective blocked IPv4 address space: 576372
 Combined v41 effective blocked IPv6 address space: 79232998217542796110242775040
 ipsum is a third-party RKN-derived /24 summary, not a direct official RKN API.
 Every /24 carve affects the whole 256-address block; on shared hosting/CDNs it may send unrelated co-resident destinations through VPN.
@@ -91,7 +91,7 @@ FILES
 - geoip_RU_v41_blocked_ip_exclusions.txt: effective non-corporate blocked set applied to v41.
 - geoip_RU_company_asn_bgp_prefixes.txt: exact prefixes originated by the curated corporate company-ASN allowlist.
 
-SHA-256 output: a1c07c703860cfd61a3c508938b3a454185f8743f4c747e03b966607f82db075
+SHA-256 output: 3be1a187e4c2c01f66d1a99bce449d3d37b2256fd6e92dabdee731f388058a15
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS

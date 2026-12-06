@@ -1,5 +1,5 @@
-Generated UTC: 2026-12-05T18:31:38.867227+00:00
-Freshness reference UTC date: 2026-12-05
+Generated UTC: 2026-12-06T08:10:22.361587+00:00
+Freshness reference UTC date: 2026-12-06
 Unique RU-registered ASNs: 5785
 Unique BY-registered ASNs: 117
 Unique KZ-registered ASNs: 270
@@ -21,4 +21,4 @@ afrinic: snapshot=2026-12-05, ASN records=0, IPv4 resource records=0, IPv4 CIDR 
 apnic: snapshot=2026-12-05, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
 arin: snapshot=2026-12-05, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
 lacnic: snapshot=2026-12-04, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
-ripencc: snapshot=2026-12-04, ASN records=5785, IPv4 resource records=11493, IPv4 CIDR components=11526, IPv6 resource records=2182, IPv6 CIDR components=2182, registry-local unique CIDRs=13708 (zero valid for an RIR with no RU records of this type)
+ripencc: snapshot=2026-12-05, ASN records=5785, IPv4 resource records=11493, IPv4 CIDR components=11526, IPv6 resource records=2182, IPv6 CIDR components=2182, registry-local unique CIDRs=13708 (zero valid for an RIR with no RU records of this type)
