@@ -12,7 +12,7 @@ class SourceHealthTests(unittest.TestCase):
         catalog = json.loads(path.read_text(encoding="utf-8"))
         names = {name for group in catalog for name in group["files"]}
         diagnostic = {"hxehex-cidrwhitelist.txt", "hxehex-ipwhitelist.txt"}
-        self.assertLessEqual(names - diagnostic, health.REQUIRED)
+        self.assertLessEqual(names - diagnostic, health.REQUIRED | health.ADVISORY)
 
     def write(self, path, *, omit=None, bad=None):
         rows = ["SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n"]
@@ -46,3 +46,19 @@ class SourceHealthTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fell below 50%"):
             health.enforce(list(rows.values()))
         health.enforce(list(rows.values()), report_only=True)
+
+    def test_missing_and_shrunken_advisory_warn_but_never_block(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        old = dict.fromkeys(health.REQUIRED | health.ADVISORY, 1000)
+        current = dict.fromkeys(health.REQUIRED, 1000)
+        current["digne-geoip.dat"] = 499
+        current["golukon-geoip.dat"] = 500
+        rows = health.compare(old, current)
+        output = StringIO()
+        with redirect_stdout(output):
+            health.enforce(rows)
+        self.assertIn("digne-geoip.dat", output.getvalue())
+        self.assertIn("kirill-geoip.dat", output.getvalue())
+        self.assertNotIn("golukon-geoip.dat", output.getvalue())
+        self.assertFalse(any(r["required"] and r["needs_review"] for r in rows))

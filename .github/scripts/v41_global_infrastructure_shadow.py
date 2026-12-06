@@ -168,9 +168,13 @@ def geographic_sources(root):
     # Mirror the geographic category admission in geoip-v37-builder.
     # In particular Digne RU-IP and Grimbird RU-* are real GeoIP inputs,
     # while direct/whitelist categories are not geographic evidence.
+    from v41_diagnostic_sources import advisory_placeholder
     geo = {}
     for filename in ("v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat",
                      "davoyan-geoip.dat", "digne-geoip.dat", "golukon-geoip.dat", "grimbird-geoip.dat"):
+        if advisory_placeholder(root, filename):
+            print(f"::warning::{filename}: advisory geographic evidence unavailable")
+            continue
         for category, networks in b.parse_geoip_dat(root / filename).items():
             c = category.lower()
             if any(token in c for token in ("blocked", "blacklist", "deny", "antifilter", "re-filter")):

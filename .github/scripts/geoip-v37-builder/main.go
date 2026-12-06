@@ -1102,6 +1102,15 @@ func main() {
 
 	for _, source := range files {
 		if source.Kind == "dat" {
+			advisory := os.Getenv("V41_ADVISORY_DUPES") == "1" && (source.Name == "digne" || source.Name == "golukon" || source.Name == "kirill")
+			if advisory {
+				data, err := os.ReadFile(source.Path)
+				if err == nil && bytes.HasPrefix(data, []byte("# Optional source unavailable during this build: ")) {
+					counts[source.Name] = sourceCounts{}
+					fmt.Fprintf(os.Stderr, "::warning::%s: advisory GeoIP input unavailable\n", source.Name)
+					continue
+				}
+			}
 			ruCount, candidateCount, privateCount, err := loadGeoIPSource(source, coreRU, candidates, privateTrie, protectedLoyalsoldierRU, protectedV2FlyRU, regionalDirect, regionalRawCounts, additional, categoryAudit)
 			if err != nil {
 				panic(fmt.Errorf("%s: %w", source.Name, err))
@@ -1122,7 +1131,7 @@ func main() {
 				panic("Hydra direct/whitelist input contains no candidate CIDRs; refusing silent source loss")
 			}
 			if source.Name == "grimbird" || source.Name == "digne" || source.Name == "davoyan" || source.Name == "golukon" || source.Name == "loyalsoldier" || source.Name == "v2fly" || source.Name == "loyalsoldier-by" {
-				if ruCount == 0 {
+				if ruCount == 0 && !advisory {
 					panic(fmt.Errorf("source %s has no accepted DIRECT geographic CIDRs; refusing silent source loss", source.Name))
 				}
 			}

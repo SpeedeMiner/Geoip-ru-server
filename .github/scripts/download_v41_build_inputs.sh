@@ -194,13 +194,13 @@ download_file "ANTIFILTER EXACT BLOCKED IP LIST" "$BLOCKED_IP_RAW_INPUT" \
 download_optional_file "ANTIFILTER IPRESOLVE LIST" "$BLOCKED_IPRESOLVE_INPUT" \
   "https://antifilter.download/list/ipresolve.lst"
 
-# Preserve the previously approved blocked-set if ipresolve is empty.
+# Always union the immutable v38 approved baseline with current approved inputs.
 # The baseline is pinned to the exact v38 release commit and SHA-256.
 download_file "PINNED V38 APPROVED BLOCKED BASELINE" "$BLOCKED_BASELINE_INPUT" \
   "https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/3033248ea54cb298bafded25ddcd2805d5f0e7ac/geoip_RU_v38_blocked_ip_exclusions.txt"
 # Historical v38 raw feed snapshots are immutable release assets.
-# Restore *only* proven resolver-derived baseline entries. An unknown
-# old baseline entry retains its hard/exact status.
+# Reclassify historical evidence using the pinned raw sources: unverified
+# historical rows are external/resolver-only in v41; reviewed IP and Telegram stay mandatory.
 download_file "PINNED V38 EXACT IP SOURCE" "$V38_PINNED_IP_INPUT" \
   "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ip.lst"
 download_file "PINNED V38 RESOLVER SOURCE" "$V38_PINNED_IPRESOLVE_INPUT" \
@@ -226,8 +226,8 @@ sha256sum "$INPUT_PROVENANCE" > "$INPUT_PROVENANCE_SHA"
 sha256sum -c "$INPUT_PROVENANCE_SHA"
 
 # Validate every required core source and the additive ASN/BGP inputs before parsing.
-for file in "$HYDRA_INPUT" "$GRIMBIRD_INPUT" "$DIGNE_INPUT" "$DAVOYAN_INPUT" \
-            "$GOLUKON_INPUT" "$V2FLY_INPUT" "$V2FLY_SHA_INPUT" \
+for file in "$HYDRA_INPUT" "$GRIMBIRD_INPUT" "$DAVOYAN_INPUT" \
+            "$V2FLY_INPUT" "$V2FLY_SHA_INPUT" \
             "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT" \
             "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_BASELINE_INPUT" \
             "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" "$BLOCKED_IPSUM_INPUT" "$HXEHEX_INPUT" "$W1ZARDZ_INPUT" \
@@ -239,7 +239,7 @@ for file in "$HYDRA_INPUT" "$GRIMBIRD_INPUT" "$DIGNE_INPUT" "$DAVOYAN_INPUT" \
 done
 test "$(wc -c < "$IPVERSE_BGP_ARCHIVE")" -gt 5000000
 gzip -t "$IPVERSE_BGP_ARCHIVE"
-for file in "$HYDRA_INPUT" "$GRIMBIRD_INPUT" "$DIGNE_INPUT" "$DAVOYAN_INPUT" "$KIRILL_INPUT" "$GOLUKON_INPUT" "$V2FLY_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT"; do
+for file in "$HYDRA_INPUT" "$GRIMBIRD_INPUT" "$DAVOYAN_INPUT" "$V2FLY_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT"; do
   test "$(wc -c < "$file")" -gt 100 || { echo "::error::Unexpectedly small GeoIP source: $file"; exit 1; }
 done
 ls -lh "$HYDRA_INPUT" "$GRIMBIRD_INPUT" "$DIGNE_INPUT" "$DAVOYAN_INPUT" "$KIRILL_INPUT" \

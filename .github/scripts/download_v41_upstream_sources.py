@@ -11,7 +11,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
-from v41_diagnostic_sources import HXEHEX_FILES, HXEHEX_REPO, STATUS, placeholder
+from v41_diagnostic_sources import HXEHEX_FILES, HXEHEX_REPO, STATUS, placeholder, advisory_group, advisory_url
 
 CAP = 64 * 1024 * 1024
 PART = re.compile(r"[A-Za-z0-9_.-]+")
@@ -169,36 +169,46 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download):
             print(f"::warning::{name}: diagnostic input unavailable, no routing change", flush=True)
 
         for group in groups:
+            advisory = advisory_group(group)
             diagnostic = group == {"repository": HXEHEX_REPO, "branch": "main", "files": HXEHEX_FILES}
             # Resolve all paths together, so a metadata outage cannot mix commits
             # or leave partially staged output for this publisher.
             try:
                 entries = list(resolve(group, get))
-            except TransferError as exc:
-                if not diagnostic:
+            except (TransferError, KeyError, ValueError) as exc:
+                if not advisory and (not diagnostic or not isinstance(exc, TransferError)):
                     raise
                 for name in group["files"]:
                     if name in seen:
                         raise ValueError(f"duplicate source: {name}") from exc
                     seen.add(name)
-                    unavailable(name, exc.url)
+                    unavailable(name, advisory_url(name) if advisory else exc.url)
                 continue
             for name, url, size, git_hash, release_hash in entries:
-                if name in seen or type(size) is not int or not 0 < size <= CAP:
+                if name in seen:
+                    raise ValueError(f"duplicate source: {name}")
+                if advisory and type(size) is int and 0 <= size <= 100:
+                    seen.add(name)
+                    unavailable(name, advisory_url(name))
+                    continue
+                if type(size) is not int or not 0 < size <= CAP:
                     raise ValueError(f"duplicate or invalid source: {name}")
                 seen.add(name)
                 part = staging / name
                 try:
                     transfer(url, part, size)
                 except TransferError:
-                    if not diagnostic:
+                    if not (diagnostic or advisory):
                         raise
-                    unavailable(name, url)
+                    unavailable(name, advisory_url(name) if advisory else url)
                     continue
                 data = part.read_bytes()
                 actual = hashlib.sha256(data).hexdigest()
                 if (len(data) != size or (release_hash and actual != release_hash)
                         or (git_hash and hashlib.sha1(f"blob {size}\0".encode() + data).hexdigest() != git_hash)):
+                    if advisory:
+                        unavailable(name, advisory_url(name))
+                        continue
                     raise ValueError(f"upstream identity mismatch: {name} ({url})")
                 if name in TEXT_PREFIX_FEEDS:
                     count4, count6 = validate_text_prefix_feed(name, data)
