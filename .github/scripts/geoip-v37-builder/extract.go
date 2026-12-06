@@ -192,6 +192,16 @@ func extractNormalized(in, out string) error {
 			if err != nil {
 				return err
 			}
+			// Validate admission against raw masks, before sibling aggregation.
+			for _, family := range []int{32, 128} {
+				minimum := family + 1
+				for _, n := range raw {
+					if n.Addr().BitLen() == family && n.Bits() < minimum {
+						minimum = n.Bits()
+					}
+				}
+				row[fmt.Sprintf("min_bits_%d", family)] = minimum
+			}
 			sets = append(sets, row)
 			label, _ := json.Marshal(cat)
 			fmt.Fprintf(&audit, "%s\t%s\t%d\t%d\n", id, label, len(raw), len(p))
