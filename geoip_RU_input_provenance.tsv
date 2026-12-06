@@ -20,7 +20,7 @@ ROLLING w1zardz-ru-ipv4.txt	w1zardz-ru-ipv4.txt	https://raw.githubusercontent.co
 TELEGRAM OFFICIAL CIDRS	telegram-official-cidrs.txt	https://core.telegram.org/resources/cidr.txt	3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651	227	downloaded
 AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.apnic.net/pub/stats/afrinic/delegated-afrinic-latest	1fcde64439503d763c7c48d403c49361b90b65f2bfe461c646961f7ea7b33e1b	495714	downloaded
 APNIC DELEGATED STATS	delegated-apnic-latest	https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest	1a5ac7852e25521e35caff559913415a9ac046a2ba409a05d9deb688774ad75b	4368190	downloaded
-ARIN DELEGATED STATS	delegated-arin-extended-latest	https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest	9221908cbf41f5e4e7c285626e201e7c99a9396864a5b305ee782cc6588593d1	12953316	downloaded
+ARIN DELEGATED STATS	delegated-arin-extended-latest	https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest	6f4d867666be43dcdb5466d9020dcd9c0d16ec5ce1d3811484a5d18e5ea78c4b	12953316	downloaded
 LACNIC DELEGATED STATS	delegated-lacnic-latest	https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest	6f8ca05789757c04db6392ce68b5cef934ab217a7ba62c266361f9eb8900425f	4596794	downloaded
 RIPE NCC DELEGATED STATS	delegated-ripencc-latest	https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest	63cdd4709396ce3f17ffc425f2fbcbcbe150e9dd0dbe0dd3020fcc6e0b5f93bb	8329219	downloaded
 IANA IPV4 SPECIAL REGISTRY	iana-ipv4-special-registry.csv	https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry-1.csv	cbc4b7653c8bc640ba1e8e5d4ebbf11e7c7a1d867e7f1593aad001d3f8632aac	2445	downloaded
