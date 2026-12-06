@@ -55,13 +55,30 @@ def read_small(path, cap):
     return data
 
 
+HISTORICAL = "geoip_RU_v38_pinned_antifilter-ipresolve.lst"
+LIVE = "antifilter-ipresolve.lst"
+
+
+def selected_members(provenance, members):
+    from v42_sources import RETIRED
+    if not RETIRED.intersection(members):
+        return members
+    rows = csv.DictReader(io.StringIO(read_small(provenance, MAX_PROVENANCE).decode()), delimiter="\t")
+    if not any(row["LOCAL_FILE"] in RETIRED for row in rows):
+        return tuple(name for name in members if name not in RETIRED)
+    return members
+
+
 def metadata(provenance, members=MEMBERS):
     raw = read_small(provenance, MAX_PROVENANCE)
     table = csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""), delimiter="\t")
     if table.fieldnames != HEADER:
         raise ValueError("unexpected input provenance header")
     rows = {}
+    alias = False
     for row in table:
+        if row["LOCAL_FILE"] == HISTORICAL and row["SOURCE"] == "PINNED V38 RESOLVER SOURCE (alias)":
+            alias = True
         if row["LOCAL_FILE"] not in members:
             continue
         name = row["LOCAL_FILE"]
@@ -89,6 +106,10 @@ def metadata(provenance, members=MEMBERS):
         rows[name] = {"size": size, "sha256": row["SHA256"]}
     if rows.keys() != set(members) or sum(r["size"] for r in rows.values()) > MAX_PAYLOAD:
         raise ValueError("registry inputs missing or too large")
+    if alias and members == BLOCK_MEMBERS:
+        if rows[HISTORICAL] != rows[LIVE] or rows[LIVE]["sha256"] != "8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44":
+            raise ValueError("unverified historical resolver alias")
+        del rows[HISTORICAL]
     return {"schema": 1, "provenance_sha256": sha(raw), "files": rows}
 
 
@@ -97,7 +118,9 @@ def manifest_bytes(meta):
 
 
 def create(provenance, source, out, *, members=MEMBERS):
+    members = selected_members(provenance, members)
     meta = metadata(provenance, members)
+    members = tuple(name for name in members if name in meta["files"])
     out.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=out.parent, prefix=out.name + ".")
     part = Path(name)
@@ -118,7 +141,7 @@ def create(provenance, source, out, *, members=MEMBERS):
                     member = tarfile.TarInfo(key)
                     member.size, member.mode, member.mtime = len(data), 0o644, 0
                     tar.addfile(member, io.BytesIO(data))
-        result, _ = checked_members(provenance, part, members=members)
+        result, _ = checked_members(provenance, part, members=BLOCK_MEMBERS if LIVE in members else members)
         # No pre-existing output can be overwritten, even after a successful replay.
         os.link(part, out)
     finally:
@@ -127,7 +150,9 @@ def create(provenance, source, out, *, members=MEMBERS):
 
 
 def checked_members(provenance, archive, *, members=MEMBERS):
+    members = selected_members(provenance, members)
     meta = metadata(provenance, members)
+    members = tuple(name for name in members if name in meta["files"])
     expected_manifest = manifest_bytes(meta)
     names = (MANIFEST, *members)
     expected_payload = sum(x["size"] for x in meta["files"].values()) + len(expected_manifest)
@@ -168,11 +193,15 @@ def verify(provenance, archive, *, members=MEMBERS):
 
 
 def restore(provenance, archive, output, *, members=MEMBERS):
+    members = selected_members(provenance, members)
     result, files = checked_members(provenance, archive, members=members)
     # Verify every byte before writing. Never touch an existing directory.
     output.mkdir()
     try:
         for name in members:
+            if name == HISTORICAL and name not in files:
+                os.link(output / LIVE, output / name)
+                continue
             with (output / name).open("xb") as f:
                 f.write(files[name])
     except OSError:

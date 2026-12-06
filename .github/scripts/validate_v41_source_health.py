@@ -24,7 +24,12 @@ REQUIRED = frozenset({
 })
 
 
-def read_provenance(path):
+def required_sources(mode):
+    from v42_sources import RETIRED
+    return REQUIRED - RETIRED if mode == "v42" else REQUIRED
+
+
+def read_provenance(path, required=REQUIRED):
     found = {}
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
@@ -32,7 +37,7 @@ def read_provenance(path):
             raise ValueError("unexpected input provenance schema")
         for row in reader:
             name = row.get("LOCAL_FILE")
-            if name not in REQUIRED | ADVISORY:
+            if name not in required | ADVISORY:
                 continue
             if name in ADVISORY:
                 if (None not in row and row["STATUS"] == "downloaded"
@@ -45,14 +50,44 @@ def read_provenance(path):
                     or not row["BYTES"].isdigit() or int(row["BYTES"]) <= 0):
                 raise ValueError(f"invalid or duplicate required provenance: {name}")
             found[name] = int(row["BYTES"])
-    if not REQUIRED <= set(found):
-        raise ValueError(f"missing required provenance: {sorted(REQUIRED - set(found))}")
+    if not required <= set(found):
+        raise ValueError(f"missing required provenance: {sorted(required - set(found))}")
     return found
 
 
-def compare(previous, current):
+# Snapshot #458 retains the last known full-profile evidence for the six
+# sources removed by v42. Never use it for still-active sources.
+ROLLBACK_REFERENCE = Path(__file__).resolve().parent.parent / "data/v42-legacy-source-health-458.tsv"
+ROLLBACK_SHA256 = "a91953f10b9ba4153ce626d020c5539393ecbfd1b206181fcd12c084efdbba31"
+
+
+def read_previous(path, required, previous_manifest=None):
+    retired = REQUIRED - required_sources("v42")
+    if required != REQUIRED or previous_manifest is None:
+        return read_provenance(path, required)
+    prior = json.loads(previous_manifest.read_text(encoding="utf-8"))
+    if prior.get("input_provenance_sha256") != hashlib.sha256(path.read_bytes()).hexdigest():
+        raise ValueError("previous provenance does not match previous manifest")
+    if prior.get("pipeline_contract") != "v42-normalized-v1" or "base_v37_sha256" in prior:
+        return read_provenance(path, required)
+    with path.open(encoding="utf-8", newline="") as stream:
+        names = {row.get("LOCAL_FILE") for row in csv.DictReader(stream, delimiter="\t")}
+    if names & retired:
+        # A full-profile v42 predecessor still has its own baseline; partial
+        # evidence is an error, not a reason to fall back.
+        return read_provenance(path, required)
+    current = read_provenance(path, required - retired)
+    if hashlib.sha256(ROLLBACK_REFERENCE.read_bytes()).hexdigest() != ROLLBACK_SHA256:
+        raise ValueError("pinned rollback provenance checksum mismatch")
+    pinned = read_provenance(ROLLBACK_REFERENCE, retired)
+    current.update({name: pinned[name] for name in retired})
+    print("::notice::Legacy source health: restored six retired-source baselines from snapshot #458")
+    return current
+
+
+def compare(previous, current, required=REQUIRED):
     rows = [{"file": name, "previous_bytes": previous[name], "current_bytes": current[name],
-             "required": True, "needs_review": current[name] * 2 < previous[name]} for name in sorted(REQUIRED)]
+             "required": True, "needs_review": current[name] * 2 < previous[name]} for name in sorted(required)]
     for name in sorted(ADVISORY):
         before, after = previous.get(name, 0), current.get(name, 0)
         rows.append({"file": name, "previous_bytes": before, "current_bytes": after,
@@ -72,6 +107,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("previous", "candidate", "manifest", "dat"):
         parser.add_argument("--" + flag, type=Path, required=True)
+    parser.add_argument("--previous-manifest", type=Path)
     parser.add_argument("--report-only", action="store_true")
     args = parser.parse_args()
     data = json.loads(args.manifest.read_text(encoding="utf-8"))
@@ -79,9 +115,12 @@ def main():
     if (data.get("output_sha256") != candidate_sha
             or data.get("input_provenance_sha256") != hashlib.sha256(args.candidate.read_bytes()).hexdigest()):
         raise ValueError("candidate DAT and source provenance do not match manifest")
-    rows = compare(read_provenance(args.previous), read_provenance(args.candidate))
+    import os
+    required = required_sources(os.environ.get("V42_PIPELINE_MODE"))
+    rows = compare(read_previous(args.previous, required, args.previous_manifest),
+                   read_provenance(args.candidate, required), required)
     needs_review = any(row["required"] and row["needs_review"] for row in rows)
-    print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(REQUIRED),
+    print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
                       "advisory_sources": len(ADVISORY),
                       "minimum": "50% of previous bytes; structural validation remains mandatory",
                       "needs_review": needs_review, "sources": rows}), flush=True)

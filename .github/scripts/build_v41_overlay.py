@@ -662,53 +662,56 @@ def parse_ipsum(path: Path):
         "unique_valid_prefixes": len(networks), "status": "DEGRADED_DIAGNOSTIC" if degraded else "AVAILABLE",
     }
 
-def load_service_inputs(args):
+def load_service_inputs(args, *, reduced=False):
     """Load only feeds eligible to contribute DIRECT routes."""
     sources = {}
     source_stats = {}
     provenance_rows = []
-    ky_service_prefixes, service_rows, service_count, services_generated = parse_services_json(args.kyoresuas_services)
-    if service_count < 50:
-        raise ValueError(f"Kyoresuas ru-standard service catalog unexpectedly small: {service_count} services")
-    # Keep the JSON-only set separate: aggregate feeds are added below, and
-    # mutating this set would make the provenance metric report the union.
-    sources["kyoresuas-standard"] = set(ky_service_prefixes)
-    # Preserve the publisher's aggregate IPv4/IPv6 files as a cross-check. Any
-    # aggregate prefix not present in the service JSON remains attributed to the
-    # same publisher/tier, rather than being dropped or misattributed.
-    v4, stat4 = parse_cidr_file(args.kyoresuas_v4, allow_hosts=True)
-    v6, stat6 = parse_cidr_file(args.kyoresuas_v6, allow_hosts=True)
-    if any(n.version != 4 for n in v4) or any(n.version != 6 for n in v6):
-        raise ValueError("Kyoresuas Standard IPv4/IPv6 feed family mismatch")
-    ky_feed = v4 | v6
-    unmatched = ky_feed - ky_service_prefixes
-    sources["kyoresuas-standard"].update(ky_feed)
-    for net in sorted(unmatched, key=lambda n:(n.version,int(n.network_address),n.prefixlen)):
-        service_rows.append({
-            "source_id":"kyoresuas-standard",
-            "category":"aggregate-only",
-            "service":"aggregate prefix not mapped in services.json",
-            "tier":"standard",
-            "asn_list":"",
-            "domains":"0",
-            "prefix":str(net),
-        })
-    source_stats["kyoresuas-standard"] = {
-        "raw_files": [args.kyoresuas_v4.name, args.kyoresuas_v6.name, args.kyoresuas_services.name],
-        "service_count": service_count,
-        "services_generated_at": services_generated,
-        "service_json_prefixes": len(ky_service_prefixes),
-        "aggregate_feed_prefixes": len(ky_feed),
-        "aggregate_only_prefixes": len(unmatched),
-        "ipv4_raw_rows": stat4["raw_rows"],
-        "ipv6_raw_rows": stat6["raw_rows"],
-    }
-    provenance_rows.extend(service_rows)
+    if not reduced:
+        ky_service_prefixes, service_rows, service_count, services_generated = parse_services_json(args.kyoresuas_services)
+        if service_count < 50:
+            raise ValueError(f"Kyoresuas ru-standard service catalog unexpectedly small: {service_count} services")
+        # Keep the JSON-only set separate: aggregate feeds are added below, and
+        # mutating this set would make the provenance metric report the union.
+        sources["kyoresuas-standard"] = set(ky_service_prefixes)
+        # Preserve the publisher's aggregate IPv4/IPv6 files as a cross-check. Any
+        # aggregate prefix not present in the service JSON remains attributed to the
+        # same publisher/tier, rather than being dropped or misattributed.
+        v4, stat4 = parse_cidr_file(args.kyoresuas_v4, allow_hosts=True)
+        v6, stat6 = parse_cidr_file(args.kyoresuas_v6, allow_hosts=True)
+        if any(n.version != 4 for n in v4) or any(n.version != 6 for n in v6):
+            raise ValueError("Kyoresuas Standard IPv4/IPv6 feed family mismatch")
+        ky_feed = v4 | v6
+        unmatched = ky_feed - ky_service_prefixes
+        sources["kyoresuas-standard"].update(ky_feed)
+        for net in sorted(unmatched, key=lambda n:(n.version,int(n.network_address),n.prefixlen)):
+            service_rows.append({
+                "source_id":"kyoresuas-standard",
+                "category":"aggregate-only",
+                "service":"aggregate prefix not mapped in services.json",
+                "tier":"standard",
+                "asn_list":"",
+                "domains":"0",
+                "prefix":str(net),
+            })
+        source_stats["kyoresuas-standard"] = {
+            "raw_files": [args.kyoresuas_v4.name, args.kyoresuas_v6.name, args.kyoresuas_services.name],
+            "service_count": service_count,
+            "services_generated_at": services_generated,
+            "service_json_prefixes": len(ky_service_prefixes),
+            "aggregate_feed_prefixes": len(ky_feed),
+            "aggregate_only_prefixes": len(unmatched),
+            "ipv4_raw_rows": stat4["raw_rows"],
+            "ipv6_raw_rows": stat6["raw_rows"],
+        }
+        provenance_rows.extend(service_rows)
 
     for source_id, path in (
         ("w1zardz-service-direct", args.w1zardz),
         ("operator-whitelist", args.escapingworm),
     ):
+        if reduced and source_id == "operator-whitelist":
+            continue
         networks, stats = parse_cidr_file(path, allow_hosts=True)
         if source_id == "w1zardz-service-direct":
             w1zardz_excluded = read_w1zardz_exclusions(W1ZARDZ_EXCLUSIONS)
@@ -739,6 +742,8 @@ def load_service_inputs(args):
 
 def load_hxehex_diagnostics(path):
     """Retain source rows for attribution without giving them routing authority."""
+    if path is None:
+        return set(), {"role": "diagnostic-only", "status": "RETIRED", "raw_files": []}, []
     try:
         networks, stats = parse_cidr_file(path, allow_hosts=True)
     except ValueError as exc:
@@ -772,8 +777,6 @@ def read_temporary_retention(path: Path):
             if date.fromisoformat(row["review_on"]).isoformat() != row["review_on"]:
                 raise ValueError(f"Temporary retention review date must be YYYY-MM-DD: {net}")
             records[net] = row
-    if not records:
-        raise ValueError("Temporary retention registry is empty")
     return records
 
 
@@ -868,8 +871,9 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
 
     rir, rir_rows = parse_rir_tsv(args.rir)
     telegram = read_telegram_feed(args.telegram_feed)
-    service_sources, source_stats, prefix_rows = load_service_inputs(args)
-    hxehex_diagnostics, hxehex_stats, hxehex_rows = load_hxehex_diagnostics(args.hxehex_ip)
+    reduced = normalized_contract is not None
+    service_sources, source_stats, prefix_rows = load_service_inputs(args, reduced=reduced)
+    hxehex_diagnostics, hxehex_stats, hxehex_rows = load_hxehex_diagnostics(None if reduced else args.hxehex_ip)
     prefix_rows.extend(hxehex_rows)
     hydra_sources = parse_hydra_direct_whitelist(args.hydra)
     hydra_routes = union_networks(*hydra_sources.values())
@@ -901,7 +905,8 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     regional_only = subtract_networks(regional_with_companies, company_prefixes)
     reviewed = parse_reviewed_operator_prefixes(args.reviewed_operator_prefixes)
     reviewed_prefixes = set(reviewed)
-    source_stats["operator-whitelist"]["role"] = "operator-routing-intent"
+    if not reduced:
+        source_stats["operator-whitelist"]["role"] = "operator-routing-intent"
     service_union = union_networks(*service_sources.values())
     service_exact, service_resolver = build_service_protection_masks(
         rir, service_sources,
@@ -1339,7 +1344,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         f"Kyoresuas Standard services represented in service catalog: {service_stats_count(source_stats)}",
         f"W1ZARDZ unique service/direct prefixes: {len(service_sources['w1zardz-service-direct'])}",
         f"IPv4 addresses removed from the W1ZARDZ input by the gaming policy: {source_stats['w1zardz-service-direct']['excluded_ipv4_addresses']}",
-        f"Escapingworm operator whitelist prefixes: {len(service_sources['operator-whitelist'])}",
+        f"Escapingworm operator whitelist prefixes: {len(service_sources.get('operator-whitelist', ())) }",
         f"Literal service hosts (resolver protection only): {len(service_exact)}",
         f"Service resolver-protected address space: {addr_counts(service_resolver)}",
         "Service and operator whitelist routes are separate from geographic/RIR resource evidence.",
@@ -1386,6 +1391,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     manifest = {
         "schema":2,
         "generated_at":datetime.now(timezone.utc).isoformat(),
+        **({"source_profile": "v42-pruned"} if reduced else {}),
         **(normalized_contract or {"base_v37_sha256": sha256(base_bytes)}),
         "output_sha256":sha256(payload),
         "output_bytes":len(payload),
@@ -1511,13 +1517,15 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             "reviewed_unreachable":sha256(UNREACHABLE_PATH.read_bytes()),
             CDN_KEY:sha256(CDN_PATH.read_bytes()),
             "reviewed_operator_prefixes":source_stats[reviewed_source]["input_sha256"],
-            "kyoresuas_standard_ipv4":sha256(args.kyoresuas_v4.read_bytes()),
-            "kyoresuas_standard_ipv6":sha256(args.kyoresuas_v6.read_bytes()),
-            "kyoresuas_services_json":sha256(args.kyoresuas_services.read_bytes()),
+            **({} if reduced else {
+                "kyoresuas_standard_ipv4":sha256(args.kyoresuas_v4.read_bytes()),
+                "kyoresuas_standard_ipv6":sha256(args.kyoresuas_v6.read_bytes()),
+                "kyoresuas_services_json":sha256(args.kyoresuas_services.read_bytes()),
+                "hxehex_ipwhitelist":sha256(args.hxehex_ip.read_bytes()),
+                "escapingworm_operator_whitelist":sha256(args.escapingworm.read_bytes()),
+            }),
             "w1zardz_direct":sha256(args.w1zardz.read_bytes()),
             "w1zardz_gaming_exclusions":sha256(W1ZARDZ_EXCLUSIONS.read_bytes()),
-            "hxehex_ipwhitelist":sha256(args.hxehex_ip.read_bytes()),
-            "escapingworm_operator_whitelist":sha256(args.escapingworm.read_bytes()),
             "v37_blocked_base":sha256(args.blocked_base.read_bytes()),
             "corporate_company_asn_origin_prefixes":sha256(args.company_prefixes.read_bytes()),
             "corporate_core_prefixes":sha256(args.core_company_prefixes.read_bytes()),

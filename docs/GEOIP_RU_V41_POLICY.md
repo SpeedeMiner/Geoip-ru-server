@@ -1,5 +1,13 @@
 # Политика маршрутизации GeoIP v41 — DIRECT для RU, BY и KZ
 
+## v42 reduced input profile
+
+The frozen #458 leave-one-out audit measured zero unique final addresses for Kyoresuas Standard, Escapingworm, the Grimbird/Davoyan quorum and six temporary retentions. v42 drops these admissions and their service masks together. P03 stays empty. Digne, Golukon, Kirill and HXEHEX are excluded from the production catalog and extraction. The full catalog and original retention table remain available to legacy rollback and PR-only reference builds. Earlier descriptions of these feeds below apply to that historical path.
+
+Source health requires 22 files instead of 28. Extraction reads eight instead of fourteen. PRIVATE, Telegram, Hydra DIRECT and WHITELIST, W1ZARDZ, regional and corporate policy remain unchanged. The resolver snapshot can share live bytes only on a pinned SHA-256 match. A different or unavailable live feed requires the independent v38 download. Both attribution labels survive replay.
+
+Individual zero contributions do not prove joint equivalence. The pruning PR checks the live candidate and #458 against full legacy builds and compares all four client binaries and their checksum files offline.
+
 ## Актуальные правила Direct by Reachability
 
 1. **Допуск в `RU`.** Категория задаёт маршрутизацию, а не географию. Используются страновые категории RU/BY/KZ, ресурсы RIR, выбранные региональные и кураторские origin ASN, отдельные подтверждённые операторские префиксы и явно настроенные сервисные источники. Посторонние страновые категории, произвольные upstream-списки и целые глобальные CDN ASN автоматически не импортируются. RIR, BGP, DNS и имя ASN сами по себе не доказывают доступность из РФ.
@@ -185,3 +193,7 @@ After the existing Global Infrastructure Guard, remove only complete canonical I
 - Release gate independently measures eligible CORE_CORPORATE, reviewed BYOIP and LOCAL_CLOUD coverage and rejects nonzero loss. PRIVATE and mandatory reviewed IP/Telegram win; LOCAL_CLOUD is also subject to explicit geographic admission exclusions. The pinned v38 baseline is always combined with current approved evidence, not only when ipresolve fails; unverified historical rows are external/resolver-only.
 - Snapshot-policy fixtures are regression checks, never new admission or guard exemptions. PRIVATE is checked as a distinct category and routes DIRECT in the isolated client. Eight added addresses were verified on production #458 (artifact 15981622868; BGP evidence #453 and #458). The pinned PR replay checks all four client binaries and all four sidecars byte-for-byte against #458, in addition to live-candidate replay.
 - jsDelivr public read-back retries only pending files on delays 0/5/15/30/60/120 seconds. Purge is separate and never repeated by read-back; failures log expected/actual SHA-256, HTTP and cache headers. V41_REQUIRE_CDN_READBACK defaults to 0.
+
+### v42 publication and rollback source health
+
+The snapshot staging inventory follows the selected pipeline: the legacy-only raw inputs and v37 provenance are mandatory only in `legacy`; v42 retains its normalized manifest instead. PR CI stages the downloaded validated artifact locally without publishing. On a rollback after a reduced v42 release, the previous v42 manifest must bind the previous provenance. Only the six completely absent retired required source sizes are restored from the immutable [snapshot #458 provenance](https://github.com/SpeedeMiner/Geoip-ru-server/blob/ff9e8e38380adc61fe671535c13548eb735c222e/geoip_RU_input_provenance.tsv), SHA-256 `a91953f10b9ba4153ce626d020c5539393ecbfd1b206181fcd12c084efdbba31`. The checked-in copy is hash-verified; partial retired inventories, missing active inputs, and candidate shrinkage remain blocking. The legacy policy and its full input catalog remain unchanged.

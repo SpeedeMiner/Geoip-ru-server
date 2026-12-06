@@ -34,6 +34,7 @@ class PublicationWorkflowTests(unittest.TestCase):
             "GITHUB_REPOSITORY": self.repo, "GITHUB_TOKEN": "test-only",
             "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUN_ID": "123",
             "GITHUB_RUN_ATTEMPT": "1", "GITHUB_OUTPUT": str(self.output),
+            "V42_PIPELINE_MODE": "legacy",
         }
 
     @staticmethod
@@ -62,6 +63,9 @@ class PublicationWorkflowTests(unittest.TestCase):
             filename = name.lower()
             self.env[name] = filename
             (self.candidate / filename).write_text(filename, encoding="utf-8")
+        for name in ("PROVENANCE_FILE", "KY_STANDARD_V4_INPUT", "KY_STANDARD_V6_INPUT", "KY_SERVICES_INPUT", "HXEHEX_IP_INPUT", "ESCAPINGWORM_OPERATOR_INPUT"):
+            self.env[name] = name.lower()
+            (self.candidate / self.env[name]).write_text(name, encoding="utf-8")
         (self.candidate / "geoip_RU_company_asn_registry.sha256sum").write_text("test", encoding="utf-8")
         self.prepare_rule_set_assets()
 
@@ -198,6 +202,34 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.assertNotEqual(stale.returncode, 0)
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), start)
         self.assertEqual(self.git("rev-parse", "v41.3", cwd=self.remote), target)
+        self.assertEqual(self.git("tag", "--list", cwd=self.remote), "v41.3")
+
+    def test_v42_stages_without_retired_files_and_preflight_never_writes(self):
+        self.setup_git()
+        self.env["V42_PIPELINE_MODE"] = "v42"
+        retired = ("PROVENANCE_FILE", "KY_STANDARD_V4_INPUT", "KY_STANDARD_V6_INPUT", "KY_SERVICES_INPUT", "HXEHEX_IP_INPUT", "ESCAPINGWORM_OPERATOR_INPUT")
+        for name in retired:
+            (self.candidate / self.env[name]).unlink()
+        normalized = self.candidate / "normalized"
+        normalized.mkdir()
+        (normalized / "manifest.json").write_text("{}")
+        start = self.env["PREVIOUS_RELEASE_SHA"]
+        preflight = subprocess.run(["bash", str(SCRIPTS / "publish_v41_git_refs.sh"), "--check-only"],
+                                   cwd=self.candidate, env=self.env, text=True, capture_output=True)
+        self.assertEqual(preflight.returncode, 0, preflight.stderr)
+        self.assertEqual(self.git("tag", "--list", cwd=self.remote), "")
+        target = self.stage()
+        names = self.git("ls-tree", "-r", "--name-only", target, cwd=self.remote).splitlines()
+        self.assertIn("normalized/manifest.json", names)
+        for name in retired:
+            self.assertNotIn(self.env[name], names)
+        self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), start)
+        (normalized / "manifest.json").unlink()
+        missing = self.invoke("publish_v41_git_refs.sh", SNAPSHOT_VERSION="v41.4")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertEqual(self.git("tag", "--list", cwd=self.remote), "v41.3")
+        invalid = self.invoke("publish_v41_git_refs.sh", SNAPSHOT_VERSION="v41.4", V42_PIPELINE_MODE="typo")
+        self.assertNotEqual(invalid.returncode, 0)
         self.assertEqual(self.git("tag", "--list", cwd=self.remote), "v41.3")
 
     def test_scheduled_tag_and_invalid_manual_version(self):

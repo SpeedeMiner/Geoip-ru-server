@@ -167,6 +167,7 @@ def main() -> int:
     rows: dict[str, dict[str, int]] = {}
     feed_status: dict[str, str] = {source: "AVAILABLE" for source in source_paths}
     telegram_set = set(TELEGRAM_PREFIXES)
+    resolver_cache = None
     historical_dns_hosts: set[str] = set()
     historical_resolver_hosts: set[str] = set()
     historical_subnet_count = 0
@@ -178,6 +179,8 @@ def main() -> int:
         )
         for hist_source, role in historic_specs:
             hist_nets, hist_lines, hist_invalid = read_feed(source_paths[hist_source], hist_source)
+            if role == "resolver" and args.historical_ipresolve.samefile(args.ipresolve):
+                resolver_cache = (hist_nets, hist_lines, hist_invalid)
             hist_unique = set(hist_nets)
             if hist_lines == 0 or not hist_unique or hist_invalid > max(50, int(hist_lines * 0.005)):
                 raise SystemExit(f"Invalid pinned historical v38 feed {hist_source}: lines={hist_lines}, valid={len(hist_unique)}, invalid={hist_invalid}")
@@ -232,7 +235,7 @@ def main() -> int:
     # evidence that no destinations are blocked: the pinned v38 approved baseline
     # carries forward its previously accepted resolved-IP entries.
     for source in ("antifilter-ip.lst", "antifilter-ipresolve.lst"):
-        nets, lines, invalid = read_feed(source_paths[source], source)
+        nets, lines, invalid = (resolver_cache if source == "antifilter-ipresolve.lst" and resolver_cache else read_feed(source_paths[source], source))
         unique = set(nets)
         approved = 0
         review_count = 0
@@ -368,8 +371,13 @@ def main() -> int:
     args.stats.write_text("\n".join(stats_lines) + "\n", encoding="utf-8")
 
     checksum_lines = []
+    digests = {}
     for source, path in source_paths.items():
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        stat = path.stat()
+        key = (stat.st_dev, stat.st_ino)
+        if key not in digests:
+            digests[key] = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = digests[key]
         checksum_lines.append(f"{digest}  {path.name}  source={source}")
     checksum_lines.append(f"{hashlib.sha256(args.approved.read_bytes()).hexdigest()}  {args.approved.name}  normalized=approved-union")
     checksum_lines.append(f"{hashlib.sha256(args.exact_approved.read_bytes()).hexdigest()}  {args.exact_approved.name}  normalized=exact-hard")

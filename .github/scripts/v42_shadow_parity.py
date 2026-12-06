@@ -54,6 +54,9 @@ def command(prefix):
 
 
 def worker(mode):
+    ENV["V42_PIPELINE_MODE"] = "v42" if mode == "single" else "legacy"
+    if mode != "single":
+        ENV["RETENTION_TABLE"] = ".github/data/v41-legacy-retention.tsv"
     started = time.monotonic()
     builder = command('"$OFFLINE_TOOLS/geoip-direct')
     if mode == "A":
@@ -231,8 +234,9 @@ def shadow(out, reference, pinned):
     decoded = policy.parse_geoip_dat(baseline)
     virtual = policy.encode_geoip({"PRIVATE": read(b / "P01"), "RU": read(b / "P06")})
     print("BASE", digest(baseline.read_bytes()), digest(virtual))
-    if read(b / "P05") != read(single / "P06"):
-        errors.append("single-pass did not preserve pre-carve set")
+    expected = policy.subtract_networks(read(b / "P02") | read(b / "P04"), read(b / "P01"))
+    if read(single / "P03") or policy.collapse(expected) != policy.collapse(read(single / "P06")):
+        errors.append("unexpected reduced pre-overlay set")
     if baseline.read_bytes() != virtual or (pinned and digest(virtual) != BASE):
         errors.append("baseline bytes")
     for i in range(1, 13):

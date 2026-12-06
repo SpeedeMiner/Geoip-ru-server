@@ -40,7 +40,7 @@ def reconstruct_policy_inputs(normalized, sidecars):
     groups = {k: set() for k in ("trusted", "grimbird", "davoyan", "digne", "golukon")}
     geo = {}
     for (source, category), nets in normalized.items():
-        role = classify(source, category, sidecars["advisory"])
+        role = classify(source, category, sidecars["advisory"], reduced=sidecars.get("single_pass", True))
         if role in groups:
             groups[role].update(nets)
         if role in {"trusted", "grimbird", "davoyan"}:
@@ -64,7 +64,7 @@ def load_inputs(directory, *, additions=frozenset(), exclusions=frozenset(), sin
     advisory = os.environ.get("V41_ADVISORY_DUPES", "1") == "1"
     sets = {("private", "PRIVATE"): reader.private()}
     for key, row in reader.index.items():
-        role = classify(*key, advisory=advisory)
+        role = classify(*key, advisory=advisory, reduced=single_pass)
         if role and role != "private":
             validate_masks(row)
             if role not in ("candidate", "advisory"):

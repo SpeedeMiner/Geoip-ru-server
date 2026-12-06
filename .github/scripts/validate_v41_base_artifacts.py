@@ -69,6 +69,9 @@ expected_input_files = {
     "geoip_RU_v38_pinned_antifilter-subnet.lst", "antifilter-subnet.lst", "antifilter-ipsum.lst",
     "antifilter-community.lst", "refilter-ipsum.lst",
 }
+if options.normalized:
+    from v42_sources import RETIRED
+    expected_input_files -= RETIRED
 missing_input_files = sorted(expected_input_files - seen_input_files)
 if missing_input_files:
     raise SystemExit("Input provenance is missing downloaded source files: " + ", ".join(missing_input_files))

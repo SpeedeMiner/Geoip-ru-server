@@ -125,6 +125,7 @@ permissions:
 env:
   V42_PIPELINE_MODE: ${{ vars.V42_PIPELINE_MODE || 'v42' }}
   NORMALIZED_DIR: normalized
+  RETENTION_TABLE: ${{ vars.V42_PIPELINE_MODE == 'legacy' && '.github/data/v41-legacy-retention.tsv' || '.github/data/v41-temporary-release-retention.tsv' }}
   V41_ADVISORY_DUPES: "1"
   HYDRA_INPUT: hydra-geoip.dat
   GRIMBIRD_INPUT: grimbird-geoip.dat
@@ -342,7 +343,7 @@ jobs:
             printf 'Normalized v42 input audit\n' > "$QUALITY_REPORT"
             ;;
           legacy)
-            legacy_files=("$OUTPUT_FILE" "$PROVENANCE_FILE")
+            legacy_files=("$OUTPUT_FILE" "$PROVENANCE_FILE" "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT")
           /tmp/geoip-direct-ru-by-kz-v37-builder \
             "$HYDRA_INPUT" \
             "$GRIMBIRD_INPUT" \
@@ -420,7 +421,7 @@ jobs:
             --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
             --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
             --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
-            --temporary-retention .github/data/v41-temporary-release-retention.tsv \
+            --temporary-retention "$RETENTION_TABLE" \
             --ipsum "$BLOCKED_IPSUM_INPUT" \
             --output "$V41_OUTPUT_FILE" \
             --categories "$CATEGORY_FILE" \
@@ -438,7 +439,7 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
 
-          for file in "${legacy_files[@]}" "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_IPSUM_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$HYDRA_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS" "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT"; do
+          for file in "${legacy_files[@]}" "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_IPSUM_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$HYDRA_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS"; do
             test -s "$file" || { echo "::error::Missing or empty v41 build artifact: $file"; exit 1; }
           done
 
@@ -489,7 +490,7 @@ jobs:
             --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
             --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
             --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
-            --temporary-retention .github/data/v41-temporary-release-retention.tsv \
+            --temporary-retention "$RETENTION_TABLE" \
             --effective-blocked "$V41_BLOCKED_FILE" \
             --ipsum "$BLOCKED_IPSUM_INPUT" \
             --manifest "$V41_MANIFEST" \
@@ -546,7 +547,7 @@ jobs:
             --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
             --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
             --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
-            --temporary-retention .github/data/v41-temporary-release-retention.tsv \
+            --temporary-retention "$RETENTION_TABLE" \
             --effective "$V41_BLOCKED_FILE" \
             --core "$CORE_COMPANY_PREFIXES" \
             --shared "$SHARED_INFRASTRUCTURE_PREFIXES" \
@@ -661,9 +662,16 @@ jobs:
             --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
             | tee -a "$GITHUB_STEP_SUMMARY"
           echo '### Required source size health' >> "$GITHUB_STEP_SUMMARY"
+          previous_health=()
+          if [[ "$V42_PIPELINE_MODE" == legacy ]]; then
+            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+              --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
+              "$base/geoip_RU_v41_manifest.json" -o "$RUNNER_TEMP/previous-source-health-manifest.json"
+            previous_health=(--previous-manifest "$RUNNER_TEMP/previous-source-health-manifest.json")
+          fi
           python3 .github/scripts/validate_v41_source_health.py --report-only \
             --previous "$RUNNER_TEMP/previous-geoip_RU_input_provenance.tsv" --candidate "$INPUT_PROVENANCE" \
-            --manifest "$V41_MANIFEST" --dat "$V41_OUTPUT_FILE" | tee -a "$GITHUB_STEP_SUMMARY"
+            --manifest "$V41_MANIFEST" --dat "$V41_OUTPUT_FILE" "${previous_health[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           printf 'release_sha=%s\n' "$ref" >> "$GITHUB_OUTPUT"
 
       - name: Trace removed IPv4 against selected source snapshots
@@ -864,7 +872,7 @@ jobs:
           fi
           python3 .github/scripts/v41_corporate_review_report.py "${options[@]}" \
             --overrides .github/data/v41-static-overrides.tsv \
-            --retention .github/data/v41-temporary-release-retention.tsv \
+            --retention "$RETENTION_TABLE" \
             --origins "$RU_PREFIX_INPUT" --rir "$RIR_RUKZBY_PREFIX_INPUT" \
             --hard "$BLOCKED_IP_EXACT_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" --archive "$IPVERSE_BGP_ARCHIVE" --ip-list "$BLOCKED_IP_RAW_INPUT" --ipresolve "$BLOCKED_IPRESOLVE_INPUT" --policy-manifest "$V41_MANIFEST" \
             --geographic-ipv4 .github/data/v41-regional-admission-exclusions.tsv \
@@ -1125,7 +1133,7 @@ jobs:
           path: ${{ runner.temp }}/post70
 
       - name: Download immutable production 458 for hardening zero-diff replay
-        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-hardening-gates-cdn-ci' || github.head_ref == 'feat/v42-stage1-go-extractor' || (github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'))
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v42-prune-zero-loo-sources' || github.head_ref == 'feat/v41-hardening-gates-cdn-ci' || github.head_ref == 'feat/v42-stage1-go-extractor' || (github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'))
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
@@ -1133,6 +1141,16 @@ jobs:
           artifact-ids: 15981622868
           merge-multiple: true
           path: ${{ runner.temp }}/post72
+
+      - name: Fetch retired feeds for PR-only legacy comparison
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/v42-prune-zero-loo-sources'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/legacy-only"
+          python3 .github/scripts/download_v41_upstream_sources.py --profile reference \
+            --catalog .github/data/v41-upstream-sources.json --root "$RUNNER_TEMP/legacy-only" \
+            --provenance "$RUNNER_TEMP/legacy-only/reference.tsv"
 
       - name: Full offline snapshot replay (all four client files)
         if: github.event_name == 'pull_request'
@@ -1142,7 +1160,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/v42-reports"
           snapshots=(current)
-          if [[ ( "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity || "$GITHUB_HEAD_REF" == feat/v42-stage4-switch-and-core-loo-audit ) ]]; then
+          if [[ ( "$GITHUB_HEAD_REF" == feat/v42-prune-zero-loo-sources || "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity || "$GITHUB_HEAD_REF" == feat/v42-stage4-switch-and-core-loo-audit ) ]]; then
             (cd .github/scripts && python3 -m unittest discover -v -p 'test_v42_*.py')
             (cd .github/scripts/geoip-v37-builder && go test -c -mod=readonly -o "$RUNNER_TEMP/v42-reference" .)
             snapshots+=(post72)
@@ -1186,7 +1204,7 @@ jobs:
           replay_env="$(mktemp "$RUNNER_TEMP/v41-replay-env.XXXXXX")"
           trap 'rm -f -- "$replay_env"' EXIT
           replay_vars=(
-            V42_PIPELINE_MODE NORMALIZED_DIR
+            V42_PIPELINE_MODE NORMALIZED_DIR RETENTION_TABLE
             V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
             BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
             BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT
@@ -1273,9 +1291,13 @@ jobs:
             cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/current-replay.json"
           fi
           fi
-          if [[ ( "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity || "$GITHUB_HEAD_REF" == feat/v42-stage4-switch-and-core-loo-audit ) && "$snapshot" != current ]]; then
+          if [[ ( "$GITHUB_HEAD_REF" == feat/v42-prune-zero-loo-sources || "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity || "$GITHUB_HEAD_REF" == feat/v42-stage4-switch-and-core-loo-audit ) && ( "$snapshot" != current || "$GITHUB_HEAD_REF" == feat/v42-prune-zero-loo-sources ) ]]; then
             (
               cd "$restore"
+              if [[ "$snapshot" == current ]]; then
+                cp "$RUNNER_TEMP/legacy-only/"* .
+                cat reference.tsv >> "$INPUT_PROVENANCE"
+              fi
               sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
                 /usr/bin/env -i PATH=/usr/bin:/bin python3 -u .github/scripts/v42_shadow_parity.py \
                 "$replay_env" "$parent_netns" "$RUNNER_TEMP/v42-reports/$snapshot" "$RUNNER_TEMP/v42-reference" "$snapshot"
@@ -1324,11 +1346,12 @@ jobs:
           retention-days: 30
 
       - name: Retain offline v42 shadow evidence
-        if: always() && github.event_name == 'pull_request' && (github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit')
+        if: always() && github.event_name == 'pull_request' && (github.head_ref == 'feat/v42-prune-zero-loo-sources' || github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v42-shadow-parity
           path: |
+            ${{ runner.temp }}/v42-reports/current/*
             ${{ runner.temp }}/v42-reports/post72/*
             ${{ runner.temp }}/v42-reports/post70/*
           if-no-files-found: error
@@ -1525,6 +1548,29 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  publish-preflight:
+    needs: build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout publication scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Download validated artifact for publication staging preflight
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: geoip-direct-rukzby-v41-candidate
+          path: ${{ runner.temp }}/v41-publication-preflight
+
+      - name: Check publication staging from the actual candidate artifact (no writes)
+        working-directory: ${{ runner.temp }}/v41-publication-preflight
+        shell: bash
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/publish_v41_git_refs.sh" --check-only
+
   publish:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -1653,12 +1699,12 @@ jobs:
             candidate/antifilter-ipsum.lst
             candidate/antifilter-community.lst
             candidate/refilter-ipsum.lst
-            candidate/kyoresuas-ru-standard-ipv4.txt
-            candidate/kyoresuas-ru-standard-ipv6.txt
-            candidate/kyoresuas-services.json
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-ru-standard-ipv4.txt' || '' }}
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-ru-standard-ipv6.txt' || '' }}
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-services.json' || '' }}
             candidate/w1zardz-ru-ipv4.txt
-            candidate/hxehex-ipwhitelist.txt
-            candidate/escapingworm-operator-cidr.txt
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/hxehex-ipwhitelist.txt' || '' }}
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/escapingworm-operator-cidr.txt' || '' }}
             candidate/geoip_RU_rir_registered_prefixes.txt
             candidate/geoip_RU_rir_stats.txt
             candidate/geoip_RU_global_bgp_prefixes.txt

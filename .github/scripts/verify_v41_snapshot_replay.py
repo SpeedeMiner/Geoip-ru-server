@@ -160,6 +160,8 @@ def restore_inputs(manifest, inputs, source_repo, output):
             if actual != asset_specs[name]:
                 raise ValueError(f"release input mismatch: {name}")
         provenance = staged / PROVENANCE
+        from bundle_v41_registry_inputs import selected_members
+        member_groups = tuple(selected_members(provenance, group) for group in member_groups)
         with redirect_stdout(sys.stderr):
             verify_archive(provenance, staged / IPVERSE)
         paths = {name: staged / name for name in INPUTS[:2]}

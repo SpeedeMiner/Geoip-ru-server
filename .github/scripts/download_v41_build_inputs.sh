@@ -106,9 +106,11 @@ fi
 
 # Resolve each publisher once per run, verify the fetched bytes and record the exact refs.
 python3 .github/scripts/download_v41_upstream_sources.py \
-  --catalog .github/data/v41-upstream-sources.json --provenance "$INPUT_PROVENANCE"
+  --profile "${V42_PIPELINE_MODE:-legacy}" --catalog .github/data/v41-upstream-sources.json --provenance "$INPUT_PROVENANCE"
 # Fail early on a structurally invalid required catalog, before fetching RIRs.
-python3 .github/scripts/validate_v41_services_input.py "$KY_SERVICES_INPUT"
+if [[ "${V42_PIPELINE_MODE:-legacy}" == legacy ]]; then
+  python3 .github/scripts/validate_v41_services_input.py "$KY_SERVICES_INPUT"
+fi
 download_file "TELEGRAM OFFICIAL CIDRS" "$TELEGRAM_OFFICIAL_INPUT" \
   "https://core.telegram.org/resources/cidr.txt"
 python3 .github/scripts/validate_v41_telegram.py --official-feed "$TELEGRAM_OFFICIAL_INPUT"
@@ -203,8 +205,16 @@ download_file "PINNED V38 APPROVED BLOCKED BASELINE" "$BLOCKED_BASELINE_INPUT" \
 # historical rows are external/resolver-only in v41; reviewed IP and Telegram stay mandatory.
 download_file "PINNED V38 EXACT IP SOURCE" "$V38_PINNED_IP_INPUT" \
   "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ip.lst"
+# Only alias a cryptographically pinned match. A changed or unavailable live list
+# must still fetch the independent historical evidence.
+if [[ "${V42_PIPELINE_MODE:-legacy}" == v42 && "$(sha256sum "$BLOCKED_IPRESOLVE_INPUT" | cut -d' ' -f1)" == 8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44 ]]; then
+  ln "$BLOCKED_IPRESOLVE_INPUT" "$V38_PINNED_IPRESOLVE_INPUT"
+  record_source_download "PINNED V38 RESOLVER SOURCE (alias)" "$V38_PINNED_IPRESOLVE_INPUT" \
+    "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ipresolve.lst" downloaded
+else
 download_file "PINNED V38 RESOLVER SOURCE" "$V38_PINNED_IPRESOLVE_INPUT" \
   "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ipresolve.lst"
+fi
 download_file "PINNED V38 SUBNET SOURCE" "$V38_PINNED_SUBNET_INPUT" \
   "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-subnet.lst"
 download_file "ANTIFILTER SUBNET LIST" "$BLOCKED_SUBNET_INPUT" \
@@ -225,13 +235,18 @@ download_optional_file "RE-FILTER CANDIDATES" "$BLOCKED_REFILTER_INPUT" \
 sha256sum "$INPUT_PROVENANCE" > "$INPUT_PROVENANCE_SHA"
 sha256sum -c "$INPUT_PROVENANCE_SHA"
 
+legacy_dat=()
+legacy_feeds=()
+if [[ "${V42_PIPELINE_MODE:-legacy}" == legacy ]]; then
+  legacy_dat=("$GRIMBIRD_INPUT" "$DAVOYAN_INPUT")
+  legacy_feeds=("$DIGNE_INPUT" "$KIRILL_INPUT" "$GOLUKON_INPUT" "$HXEHEX_INPUT" "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT")
+fi
 # Validate every required core source and the additive ASN/BGP inputs before parsing.
-for file in "$HYDRA_INPUT" "$GRIMBIRD_INPUT" "$DAVOYAN_INPUT" \
+for file in "$HYDRA_INPUT" "${legacy_dat[@]}" \
             "$V2FLY_INPUT" "$V2FLY_SHA_INPUT" \
             "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT" \
             "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_BASELINE_INPUT" \
-            "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" "$BLOCKED_IPSUM_INPUT" "$HXEHEX_INPUT" "$W1ZARDZ_INPUT" \
-            "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT" \
+            "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" "$BLOCKED_IPSUM_INPUT" "${legacy_feeds[@]}" "$W1ZARDZ_INPUT" \
             "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS" "$AFRINIC_STATS" "$APNIC_STATS" \
             "$ARIN_STATS" "$LACNIC_STATS" "$RIPENCC_STATS" "$RU_ASN_REGISTRY" \
             "$IPVERSE_BGP_ARCHIVE" "$IANA_V4_CSV" "$IANA_V6_CSV"; do
@@ -239,13 +254,12 @@ for file in "$HYDRA_INPUT" "$GRIMBIRD_INPUT" "$DAVOYAN_INPUT" \
 done
 test "$(wc -c < "$IPVERSE_BGP_ARCHIVE")" -gt 5000000
 gzip -t "$IPVERSE_BGP_ARCHIVE"
-for file in "$HYDRA_INPUT" "$GRIMBIRD_INPUT" "$DAVOYAN_INPUT" "$V2FLY_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT"; do
+for file in "$HYDRA_INPUT" "${legacy_dat[@]}" "$V2FLY_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT"; do
   test "$(wc -c < "$file")" -gt 100 || { echo "::error::Unexpectedly small GeoIP source: $file"; exit 1; }
 done
-ls -lh "$HYDRA_INPUT" "$GRIMBIRD_INPUT" "$DIGNE_INPUT" "$DAVOYAN_INPUT" "$KIRILL_INPUT" \
-       "$GOLUKON_INPUT" "$V2FLY_INPUT" "$V2FLY_SHA_INPUT" \
+ls -lh "$HYDRA_INPUT" "${legacy_dat[@]}" "$V2FLY_INPUT" "$V2FLY_SHA_INPUT" \
        "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT" \
-       "$HXEHEX_INPUT" "$W1ZARDZ_INPUT" "$AFRINIC_STATS" "$APNIC_STATS" \
+       "${legacy_feeds[@]}" "$W1ZARDZ_INPUT" "$AFRINIC_STATS" "$APNIC_STATS" \
        "$ARIN_STATS" "$LACNIC_STATS" "$RIPENCC_STATS" "$RU_ASN_REGISTRY" "$IPVERSE_BGP_ARCHIVE" \
        "$IANA_V4_CSV" "$IANA_V6_CSV" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" \
        "$BLOCKED_SUBNET_INPUT" "$BLOCKED_COMMUNITY_INPUT" "$BLOCKED_REFILTER_INPUT"

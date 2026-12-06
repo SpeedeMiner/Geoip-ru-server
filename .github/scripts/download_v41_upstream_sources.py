@@ -149,10 +149,12 @@ def resolve(group, get):
         raise ValueError(f"invalid upstream selector in {repo}")
 
 
-def fetch(catalog, provenance, root=Path("."), *, transfer=download):
+def fetch(catalog, provenance, root=Path("."), *, transfer=download, profile="legacy"):
     groups = json.loads(catalog.read_text(encoding="utf-8"))
     if not isinstance(groups, list) or not groups:
         raise ValueError("empty upstream catalog")
+    from v42_sources import select
+    groups = select(groups, profile)
     seen = set()
     with TemporaryDirectory(dir=root) as directory:
         staging = Path(directory)
@@ -241,5 +243,6 @@ if __name__ == "__main__":
     p.add_argument("--catalog", type=Path, required=True)
     p.add_argument("--provenance", type=Path, required=True)
     p.add_argument("--root", type=Path, default=Path("."))
+    p.add_argument("--profile", default="legacy")
     a = p.parse_args()
-    fetch(a.catalog, a.provenance, a.root)
+    fetch(a.catalog, a.provenance, a.root, profile=a.profile)
