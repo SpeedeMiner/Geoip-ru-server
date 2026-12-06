@@ -136,10 +136,6 @@ class ReleaseGateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "corporate_core_prefixes"):
                 check_manifest(manifest, args)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_local_cloud_coverage_and_exact_boundary(self):
         cloud = nets("192.0.2.0/24", "2001:db8::/120")
         mandatory = nets("192.0.2.255/32")
@@ -161,3 +157,6 @@ if __name__ == "__main__":
         report = inspect_policy(core | byoip, set(), set(), [], core, set(), set(), byoip=byoip)
         self.assertEqual(report["families"]["ipv4"]["protected_coverage"]["CORE_CORPORATE"]["eligible_addresses"], "1")
         self.assertEqual(report["families"]["ipv6"]["protected_coverage"]["BYOIP"]["eligible_addresses"], "1")
+
+if __name__ == "__main__":
+    unittest.main()
