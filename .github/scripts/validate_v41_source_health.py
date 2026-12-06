@@ -6,10 +6,13 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from v41_diagnostic_sources import ADVISORY_DAT
+
+ADVISORY = frozenset(ADVISORY_DAT)
 
 REQUIRED = frozenset({
-    "davoyan-geoip.dat", "digne-geoip.dat", "golukon-geoip.dat", "grimbird-geoip.dat",
-    "hydra-geoip.dat", "kirill-geoip.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum",
+    "davoyan-geoip.dat", "grimbird-geoip.dat",
+    "hydra-geoip.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum",
     "loyalsoldier-by.dat", "loyalsoldier-private.dat", "loyalsoldier-ru.dat",
     "escapingworm-operator-cidr.txt", "w1zardz-ru-ipv4.txt", "kyoresuas-ru-standard-ipv4.txt",
     "kyoresuas-ru-standard-ipv6.txt", "kyoresuas-services.json", "telegram-official-cidrs.txt",
@@ -29,25 +32,39 @@ def read_provenance(path):
             raise ValueError("unexpected input provenance schema")
         for row in reader:
             name = row.get("LOCAL_FILE")
-            if name not in REQUIRED:
+            if name not in REQUIRED | ADVISORY:
+                continue
+            if name in ADVISORY:
+                if (None not in row and row["STATUS"] == "downloaded"
+                        and re.fullmatch(r"[0-9a-f]{64}", row["SHA256"] or "")
+                        and (row["BYTES"] or "").isdigit() and int(row["BYTES"]) > 0):
+                    found[name] = int(row["BYTES"])
                 continue
             if (None in row or name in found or row["STATUS"] != "downloaded"
                     or not re.fullmatch(r"[0-9a-f]{64}", row["SHA256"])
                     or not row["BYTES"].isdigit() or int(row["BYTES"]) <= 0):
                 raise ValueError(f"invalid or duplicate required provenance: {name}")
             found[name] = int(row["BYTES"])
-    if set(found) != REQUIRED:
+    if not REQUIRED <= set(found):
         raise ValueError(f"missing required provenance: {sorted(REQUIRED - set(found))}")
     return found
 
 
 def compare(previous, current):
-    return [{"file": name, "previous_bytes": previous[name], "current_bytes": current[name],
-             "needs_review": current[name] * 2 < previous[name]} for name in sorted(REQUIRED)]
+    rows = [{"file": name, "previous_bytes": previous[name], "current_bytes": current[name],
+             "required": True, "needs_review": current[name] * 2 < previous[name]} for name in sorted(REQUIRED)]
+    for name in sorted(ADVISORY):
+        before, after = previous.get(name, 0), current.get(name, 0)
+        rows.append({"file": name, "previous_bytes": before, "current_bytes": after,
+                     "required": False, "needs_review": not after or after * 2 < before})
+    return rows
 
 
 def enforce(rows, report_only=False):
-    if any(row["needs_review"] for row in rows) and not report_only:
+    for row in rows:
+        if not row.get("required", True) and row["needs_review"]:
+            print(f"::warning::Advisory source missing or below 50%: {row['file']}", flush=True)
+    if any(row.get("required", True) and row["needs_review"] for row in rows) and not report_only:
         raise ValueError("required source size fell below 50% of previous release; repair or explicitly revise the source guard")
 
 
@@ -63,8 +80,9 @@ def main():
             or data.get("input_provenance_sha256") != hashlib.sha256(args.candidate.read_bytes()).hexdigest()):
         raise ValueError("candidate DAT and source provenance do not match manifest")
     rows = compare(read_provenance(args.previous), read_provenance(args.candidate))
-    needs_review = any(row["needs_review"] for row in rows)
-    print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(rows),
+    needs_review = any(row["required"] and row["needs_review"] for row in rows)
+    print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(REQUIRED),
+                      "advisory_sources": len(ADVISORY),
                       "minimum": "50% of previous bytes; structural validation remains mandatory",
                       "needs_review": needs_review, "sources": rows}), flush=True)
     enforce(rows, args.report_only)

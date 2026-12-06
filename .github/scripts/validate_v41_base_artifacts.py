@@ -114,7 +114,7 @@ try:
 except (OSError, ValueError, csv.Error) as exc:
     raise SystemExit(f"Invalid source counts: {exc}") from exc
 
-required_ru = ("grimbird", "digne", "davoyan", "golukon", "loyalsoldier", "v2fly", "loyalsoldier-by")
+required_ru = ("grimbird", "davoyan", "loyalsoldier", "v2fly", "loyalsoldier-by")
 required_other = ("hydra", "loyalsoldier-private", "ru-asn-bgp", "rir-ru", "global-bgp",
                   "iana-non-global", "iana-global-exceptions", "blocked-direct-exclusions")
 def source_total(name):

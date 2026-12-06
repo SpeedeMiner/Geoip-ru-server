@@ -12,7 +12,7 @@ import validate_v41_routing_matrix as matrix
 class RoutingMatrixTests(unittest.TestCase):
     def test_official_fixtures_cover_both_families_and_expected_policy(self):
         path = Path(__file__).resolve().parent.parent / "data/v41-routing-fixtures.tsv"
-        rows = matrix.read_fixtures(path, as_of=date(2026, 12, 5))
+        rows = matrix.read_fixtures(path, as_of=date(2026, 12, 6))
         self.assertEqual({ipaddress.ip_address(r["address"]).version for r in rows}, {4, 6})
         for kind, expected, count in (("OFFICIAL_SERVICE_IP", "DIRECT", 2),
                                       ("IANA_TLD_GLUE", "DIRECT", 4),
@@ -21,6 +21,8 @@ class RoutingMatrixTests(unittest.TestCase):
             self.assertEqual(len(group), count)
             self.assertEqual({ipaddress.ip_address(r["address"]).version for r in group}, {4, 6})
             self.assertTrue(all(r["expected"] == expected for r in group))
+        self.assertEqual(len(rows), 18)
+        self.assertEqual(sum(r["expected"] == "PRIVATE" for r in rows), 2)
         for url in matrix.IANA_TLDS:
             self.assertEqual({ipaddress.ip_address(r["address"]).version for r in rows
                               if r["evidence_url"] == url}, {4, 6})
@@ -37,7 +39,10 @@ class RoutingMatrixTests(unittest.TestCase):
             sources = {"RU": matrix.read_srs_source(ru), "PRIVATE": matrix.read_srs_source(private)}
             rows = [{"service": "local", "address": "192.0.2.1", "expected": "DIRECT"},
                     {"service": "outside", "address": "198.51.100.1", "expected": "PROXY"}]
-            self.assertEqual(matrix.validate_matrix(dat, sources, rows)["fixtures"], 2)
+            rows.extend([{"service": "first private", "address": "10.0.0.0", "expected": "PRIVATE"},
+                         {"service": "last private", "address": "10.255.255.255", "expected": "PRIVATE"},
+                         {"service": "outside private", "address": "11.0.0.0", "expected": "PROXY"}])
+            self.assertEqual(matrix.validate_matrix(dat, sources, rows)["fixtures"], 5)
             with self.assertRaisesRegex(ValueError, "routing fixture failed"):
                 matrix.validate_matrix(dat, sources, [{**rows[0], "expected": "PROXY"}])
             with self.assertRaisesRegex(ValueError, "SRS coverage differs"):

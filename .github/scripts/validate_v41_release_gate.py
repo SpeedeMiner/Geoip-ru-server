@@ -115,10 +115,11 @@ def literal_service_exceptions(regions, sources, *, w1zardz_literal_hosts=None):
     return result
 
 
-def inspect_policy(ru, private, effective, hard_rows, core, shared, service, telegram=(), local_cloud=()):
+def inspect_policy(ru, private, effective, hard_rows, core, shared, service, telegram=(), local_cloud=(), *, byoip=(), admission=()):
     """Exact disjoint address sets, not CIDR row counts. Raises on unsafe output."""
     if any(net.prefixlen != net.max_prefixlen for net in service):
         raise ValueError("Hard service exceptions must be literal host prefixes")
+    corporate = set(core) | set(byoip)
     hard = {prefix for prefix, _ in hard_rows}
     current_ip = {prefix for prefix, labels in hard_rows if "antifilter-ip.lst" in labels}
     current_subnet = {prefix for prefix, labels in hard_rows if "antifilter-subnet.lst" in labels}
@@ -134,18 +135,27 @@ def inspect_policy(ru, private, effective, hard_rows, core, shared, service, tel
             raise ValueError(f"IPv{version} DIRECT intersects effective blocked set")
         hard_direct = builder.intersect(ru_i, builder.intervals(hard, version))
         mandatory_hard = {prefix for prefix, labels in hard_rows if labels != {"antifilter-subnet.lst"}} | set(telegram)
-        allowed = builder.subtract(builder.intervals(set(core) | set(local_cloud), version), builder.intervals(mandatory_hard, version))
+        allowed = builder.subtract(builder.intervals(corporate | set(local_cloud), version), builder.intervals(mandatory_hard, version))
         unprotected = builder.subtract(hard_direct, allowed)
         if unprotected:
             ip = ipaddress.IPv4Address if version == 4 else ipaddress.IPv6Address
             raise ValueError(f"IPv{version} unprotected hard-block leak in DIRECT, "
                              f"first address={ip(unprotected[0][0])}")
         mandatory_iv = builder.intervals(mandatory_hard, version)
-        expected_core = builder.subtract(builder.intervals(core, version), builder.intervals(private, version))
-        expected_core = builder.subtract(expected_core, mandatory_iv)
-        if builder.subtract(expected_core, ru_i):
-            raise ValueError(f"IPv{version} CORE/BYOIP coverage missing after mandatory exceptions")
-        core_part = builder.intersect(hard_direct, builder.intervals(core, version))
+        losses = {}
+        for name, layer in (("CORE_CORPORATE", core), ("BYOIP", byoip), ("LOCAL_CLOUD", local_cloud)):
+            expected = builder.subtract(builder.intervals(layer, version), builder.intervals(private, version))
+            expected = builder.subtract(expected, mandatory_iv)
+            if name == "LOCAL_CLOUD":
+                expected = builder.subtract(expected, builder.intervals(admission, version))
+            missing = builder.subtract(expected, ru_i)
+            losses[name] = {"eligible_addresses": str(builder.interval_size(expected)),
+                            "missing_addresses": str(builder.interval_size(missing)),
+                            "missing_cidrs": len(builder.networks_from_intervals(missing, version))}
+            if missing:
+                label = "LOCAL_CLOUD" if name == "LOCAL_CLOUD" else "CORE/BYOIP"
+                raise ValueError(f"IPv{version} {label} coverage missing after mandatory exceptions: {name} {losses[name]}")
+        core_part = builder.intersect(hard_direct, builder.intervals(corporate, version))
         shared_part = builder.subtract(
             builder.intersect(hard_direct, builder.intervals(shared, version)), core_part)
         other_part = builder.subtract(builder.subtract(hard_direct, core_part), shared_part)
@@ -180,6 +190,7 @@ def inspect_policy(ru, private, effective, hard_rows, core, shared, service, tel
             "hard_direct_overridden_addresses": builder.interval_size(hard_direct),
             "unprotected_hard_direct_addresses": 0,
             "classes": summary,
+            "protected_coverage": losses,
         }
     return result
 
@@ -188,11 +199,14 @@ def format_quality_section(result: dict) -> str:
     lines = ["", REPORT_MARKER, "Status: PASS",
              "Inputs: this build's SHA256-verified manifest, GeoIP, and source sidecars",
              "Policy: PRIVATE and effective hard blocks excluded from DIRECT",
-             "CORE and reviewed BYOIP may override external subnet masks; confirmed IP and Telegram remain mandatory",
+             "CORE, reviewed BYOIP and LOCAL_CLOUD may override external subnet masks; confirmed IP and Telegram remain mandatory",
+             "LOCAL_CLOUD remains subject to explicit geographic admission exclusions",
              "Exception source membership does not prove a current regulator IP block"]
     for family, summary in result["families"].items():
         lines.append(f"{family}: hard_direct={summary['hard_direct_overridden_addresses']}"
                      ", unprotected=0")
+        for name, fields in summary["protected_coverage"].items():
+            lines.append(f"  PROTECTED_COVERAGE {name}: eligible={fields['eligible_addresses']}, missing_addresses={fields['missing_addresses']}, missing_cidrs={fields['missing_cidrs']}")
         for name, fields in summary["classes"].items():
             lines.append(f"  {name}: addresses={fields['addresses']}, "
                          f"current_ip_lst={fields['current_antifilter_ip']}, "
@@ -251,6 +265,7 @@ def main() -> int:
         byoip = set(read_byoip(BYOIP_PATH))
         if manifest.get("input_sha256", {}).get("reviewed_corporate_byoip") != digest(BYOIP_PATH):
             raise ValueError("corporate BYOIP registry hash mismatch")
+        corporate_core = set(core)
         core |= byoip
         admission = builder.subtract_networks(admission, core)
         shared = builder.parse_cidr_file(a.shared, allow_hosts=False)[0]
@@ -309,7 +324,8 @@ def main() -> int:
         elif "global_infrastructure_guard" in manifest:
             raise ValueError("global guard inputs missing at release gate")
         result = inspect_policy(categories["RU"], categories["PRIVATE"], effective,
-                                hard_rows, core, shared, service, telegram, local_cloud)
+                                hard_rows, corporate_core, shared, service, telegram, local_cloud,
+                                byoip=byoip, admission=admission)
 
         original = a.quality.read_text(encoding="utf-8")
         if REPORT_MARKER in original:

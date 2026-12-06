@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/workflows/v41-client-dns-validation.yml"
       - ".github/scripts/check_v41_client_dns_local.py"
+      - ".github/data/v41-routing-fixtures.tsv"
+      - ".github/scripts/validate_v41_routing_matrix.py"
 
 permissions:
   contents: read
@@ -37,15 +39,15 @@ jobs:
           }
           get sing-box.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.13.12/sing-box-1.13.12-linux-amd64.tar.gz
           get xray.zip https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-linux-64.zip
-          release=https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/63b8abf0ba6c2264724a58ec9a2fb7035c5130a6
+          release=https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/ff9e8e38380adc61fe671535c13548eb735c222e
           for file in geoip_RU.dat geoip_RU.srs geoip_PRIVATE.srs; do
             get "$file" "$release/$file"
           done
           sha256sum -c <<'SUMS'
           1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4  sing-box.tar.gz
           8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40  xray.zip
-          3dbbffd624d8bc4a50dac860135664578bd2e7742bdf66baa399beab3c65d3ec  geoip_RU.dat
-          eee02d9b1c6178bc360778c9ea6f45b0ebe5a63fe7bb1a375cb3f8f791a8ff87  geoip_RU.srs
+          6ca942f3dd9d25bf968404ea1a0ed126fd19e0fcb3bcb2ac6b6ef71917d02a4f  geoip_RU.dat
+          5efe8417044f3c1a760279e7dfd42dccffeffe6615d3c481813612de6ec8fcdc  geoip_RU.srs
           b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4  geoip_PRIVATE.srs
           SUMS
           tar -xOzf sing-box.tar.gz sing-box-1.13.12-linux-amd64/sing-box > sing-box

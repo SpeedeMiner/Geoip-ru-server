@@ -59,7 +59,8 @@ def hydra_audit(legacy, direct, whitelist, providers, mask, data, audit_path=Non
         "2403:300:a51::/48", "2a01:b740:a42::/48")}
     with (data / "v41-routing-fixtures.tsv").open() as stream:
         golden = {ipaddress.ip_network(row["address"]) for row in
-                  csv.DictReader(stream, delimiter="\t") if row["expected"] == "DIRECT"}
+                  csv.DictReader(stream, delimiter="\t") if row["expected"] == "DIRECT"
+                  and row["evidence_type"] != "SNAPSHOT_POLICY"}
     if intersection(marginal, apns | golden):
         raise ValueError("Hydra DIRECT global guard overlaps APNs or DIRECT golden fixture; review required")
     old = b.subtract_networks(legacy, b.subtract_networks(mask, marginal))
@@ -105,7 +106,9 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path
         raise ValueError('RIS bundle refers to a different ipverse input')
     if meta_bound['policy_sha256'] != digest(Path(__file__).resolve().parent.parent / 'data/geoip_RU_company_asn_policy.tsv'):
         raise ValueError('RIS bundle refers to a different corporate policy')
-    geo = geographic_sources(root)
+    # Advisory duplicates never decide an active deny mask. Shadow reports may
+    # still inspect them. Frozen production 458 replay enforces zero byte diff.
+    geo = geographic_sources(root, include_advisory=False)
     hydra = b.parse_hydra_direct_whitelist(root / "hydra-geoip.dat")
     direct, whitelist = hydra["hydra-direct"], hydra["hydra-whitelist"]
     geo["hydra-direct:hydra-geoip.dat:DIRECT"] = direct

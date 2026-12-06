@@ -136,6 +136,27 @@ class ReleaseGateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "corporate_core_prefixes"):
                 check_manifest(manifest, args)
 
+    def test_local_cloud_coverage_and_exact_boundary(self):
+        cloud = nets("192.0.2.0/24", "2001:db8::/120")
+        mandatory = nets("192.0.2.255/32")
+        admission = nets("2001:db8::ff/128")
+        from build_v41_overlay import subtract_networks
+        ru = subtract_networks(cloud, mandatory, admission)
+        hard = [(n, {"reviewed-rkn-ip-record"}) for n in mandatory]
+        result = inspect_policy(ru, set(), mandatory, hard, set(), cloud, set(),
+                                local_cloud=cloud, admission=admission)
+        self.assertEqual(result["families"]["ipv4"]["protected_coverage"]["LOCAL_CLOUD"]["missing_addresses"], "0")
+        self.assertEqual(result["families"]["ipv6"]["protected_coverage"]["LOCAL_CLOUD"]["eligible_addresses"], "255")
+        with self.assertRaisesRegex(ValueError, "LOCAL_CLOUD coverage missing"):
+            inspect_policy(subtract_networks(ru, nets("192.0.2.0/32")), set(), mandatory,
+                           hard, set(), cloud, set(), local_cloud=cloud, admission=admission)
+
+    def test_byoip_counter_is_separate(self):
+        core = nets("192.0.2.1/32")
+        byoip = nets("2001:db8::1/128")
+        report = inspect_policy(core | byoip, set(), set(), [], core, set(), set(), byoip=byoip)
+        self.assertEqual(report["families"]["ipv4"]["protected_coverage"]["CORE_CORPORATE"]["eligible_addresses"], "1")
+        self.assertEqual(report["families"]["ipv6"]["protected_coverage"]["BYOIP"]["eligible_addresses"], "1")
 
 if __name__ == "__main__":
     unittest.main()

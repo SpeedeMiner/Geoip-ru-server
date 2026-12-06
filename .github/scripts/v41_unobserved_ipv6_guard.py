@@ -177,7 +177,8 @@ def compute(ru, protected, root, ris_dir):
         stage = "golden"
         with (DATA / "v41-routing-fixtures.tsv").open() as stream:
             golden = {ipaddress.ip_network(row["address"]) for row in
-                      csv.DictReader(stream, delimiter="\t")}
+                      csv.DictReader(stream, delimiter="\t")
+                      if row["evidence_type"] != "SNAPSHOT_POLICY"}
         if not golden:
             raise ValueError("empty golden fixtures")
     except INPUT_ERRORS as exc:
