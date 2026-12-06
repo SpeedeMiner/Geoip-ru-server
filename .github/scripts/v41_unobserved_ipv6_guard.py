@@ -47,20 +47,29 @@ def load_rir(root, provenance):
     for registry, name in RIRS.items():
         path = bound_file(root, name, provenance)
         lines = path.read_text(encoding="utf-8").splitlines()
-        snapshot_header(lines, registry)
+        header = snapshot_header(lines, registry)
+        totals, summaries = Counter(), {}
         count = 0
         for raw in lines:
             line = raw.lstrip("\ufeff").strip()
             if not line or line.startswith("#"):
                 continue
             fields = [x.strip() for x in line.split("|")]
-            if fields[0] != registry:
+            if fields == header:
                 continue
-            if len(fields) >= 6 and fields[5].lower() == "summary":
+            if fields[0] != registry:
+                raise ValueError("unexpected registry row: " + registry)
+            if len(fields) == 6 and fields[5].lower() == "summary":
+                if fields[2] in summaries:
+                    raise ValueError("duplicate delegated summary")
+                summaries[fields[2]] = int(fields[4])
                 continue
             if len(fields) < 7:
                 raise ValueError("malformed delegated row: " + registry)
             _, country, kind, start, value, _, status = fields[:7]
+            if kind not in {"asn", "ipv4", "ipv6"}:
+                raise ValueError("unknown delegated record type")
+            totals[kind] += 1
             if kind != "ipv6":
                 continue
             net = ipaddress.ip_network(f"{start}/{value}", strict=True)
@@ -77,8 +86,10 @@ def load_rir(root, provenance):
                          country if len(country) == 2 and country.isalpha() else
                          "no-country-" + status)
                 groups[label].add(net)
-        if not count:
-            raise ValueError("empty delegated IPv6: " + registry)
+        if (not count or sum(totals.values()) != int(header[3])
+                or set(summaries) != {"asn", "ipv4", "ipv6"}
+                or any(totals[k] != v for k, v in summaries.items())):
+            raise ValueError("incomplete delegated inventory: " + registry)
     return b.intervals(regional, 6), {k: b.intervals(v, 6) for k, v in groups.items()}
 
 

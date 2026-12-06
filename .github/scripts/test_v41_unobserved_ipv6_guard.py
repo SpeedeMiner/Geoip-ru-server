@@ -63,3 +63,34 @@ class UnobservedIPv6GuardTest(unittest.TestCase):
                     self.assertFalse(mask)
                     self.assertEqual(report["status"], "skipped")
                     self.assertEqual(report["removed_addresses"], "0")
+
+    def test_golden_is_protected_in_compute(self):
+        from tempfile import TemporaryDirectory
+        target = net("2a02:6b8::/32")
+        other = net("2001:db8:20::/48")
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geoip_RU_input_provenance.tsv").write_text("LOCAL_FILE\n")
+            with patch("v41_unobserved_ipv6_guard.load_rir", return_value=([], {})), \
+                 patch("v41_unobserved_ipv6_guard.load_ipverse", return_value=[]), \
+                 patch("v41_unobserved_ipv6_guard.load_ris", return_value=(([], []), 2)):
+                mask, report = compute({target, other}, set(), root, root)
+            self.assertEqual(mask, {other})
+            self.assertEqual(report["protected_unobserved_retained"], 1)
+            self.assertEqual(report["status"], "applied")
+
+    def test_truncated_delegated_file_cannot_prove_absence(self):
+        from tempfile import TemporaryDirectory
+        from v41_unobserved_ipv6_guard import RIRS, load_rir
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for registry, name in RIRS.items():
+                (root / name).write_text(
+                    f"2|{registry}|1|2|20260101|20260101|+0000\n"
+                    f"{registry}|*|asn|*|0|summary\n"
+                    f"{registry}|*|ipv4|*|0|summary\n"
+                    f"{registry}|*|ipv6|*|2|summary\n"
+                    f"{registry}|RU|ipv6|2001:db8::|32|20260101|allocated\n")
+            with patch("v41_unobserved_ipv6_guard.bound_file", side_effect=lambda root, name, rows: root / name):
+                with self.assertRaises(ValueError):
+                    load_rir(root, [])
