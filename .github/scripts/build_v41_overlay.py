@@ -813,7 +813,7 @@ def require_temporary_retention(retentions, direct_ipv4, as_of=None):
     return due
 
 
-def main(*, virtual_base=None, observe=None):
+def main(*, virtual_base=None, observe=None, normalized_geo=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", type=Path, required=True)
     parser.add_argument("--hydra", type=Path, required=True)
@@ -1043,7 +1043,8 @@ def main(*, virtual_base=None, observe=None):
             raise ValueError("global guard requires the retained RIS input bundle")
         global_mask, global_guard_record = compute(
             final, guard_independent, args.global_guard_root, args.ris_dir,
-            audit_path=args.global_guard_root / "v41-hydra-direct-global-audit.tsv")
+            audit_path=args.global_guard_root / "v41-hydra-direct-global-audit.tsv",
+            **({"normalized_geo": normalized_geo} if normalized_geo is not None else {}))
         (args.global_guard_root / "v41-global-pre-guard.dat").write_bytes(encode_geoip({"PRIVATE": set(collapse(private)), "RU": final}))
         write_mask(args.global_guard_root / "v41-global-geoip-exclusions.txt", global_mask)
         final = set(collapse(subtract_networks(final, global_mask)))
