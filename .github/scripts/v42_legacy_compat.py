@@ -3,7 +3,7 @@ import itertools
 import os
 
 import build_v41_overlay as policy
-from v42_geoip_admission import admitted, read_prefixes
+from v42_geoip_admission import admitted, classify, read_prefixes
 from v42_normalized_inputs import NormalizedInputs
 
 
@@ -46,5 +46,14 @@ def run(observe, *, single_pass=False):
                          advisory=advisory, single_pass=single_pass)
     observe(stages)
     base = {"RU": stages["P06"], "PRIVATE": stages["P01"]}
+    geo = {}
+    for source, category in reader.index:
+        if classify(source, category, True) in {"trusted", "grimbird", "davoyan"}:
+            filename = {"loyalsoldier": "loyalsoldier-ru.dat",
+                        "loyalsoldier-by": "loyalsoldier-by.dat"}.get(source, source + "-geoip.dat")
+            label = f"base-input:{filename}:{category.upper()}"
+            geo.setdefault(label, set()).update(reader.load(source, category))
+    if not geo:
+        raise ValueError("missing geographic evidence")
     del stages, groups, reader
-    return policy.main(virtual_base=base, observe=observe)
+    return policy.main(virtual_base=base, observe=observe, normalized_geo=geo)
