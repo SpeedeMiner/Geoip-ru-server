@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+from hashlib import sha256
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -33,6 +34,47 @@ class SourceHealthTests(unittest.TestCase):
             self.write(path, bad=name)
             with self.assertRaisesRegex(ValueError, "invalid or duplicate"):
                 health.read_provenance(path)
+
+    def test_rollback_after_pruned_v42_uses_only_pinned_retired_baselines(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "inputs.tsv"
+            manifest = Path(folder) / "manifest.json"
+            self.write(path)
+            retired = health.REQUIRED - health.required_sources("v42")
+            all_rows = path.read_text().splitlines(keepends=True)
+            rows = [row for row in all_rows if row.split("\t")[1] not in retired]
+
+            def bind(values, contract="v42-normalized-v1"):
+                path.write_text("".join(values))
+                manifest.write_text(json.dumps({
+                    "pipeline_contract": contract,
+                    "input_provenance_sha256": sha256(path.read_bytes()).hexdigest(),
+                }))
+
+            bind(rows)
+            previous = health.read_previous(path, health.REQUIRED, manifest)
+            self.assertEqual(set(previous), health.REQUIRED)
+            self.assertEqual(previous["hydra-geoip.dat"], 1000)
+            self.assertEqual(previous["grimbird-geoip.dat"], 401688)
+            candidate = dict(previous)
+            candidate["grimbird-geoip.dat"] = 1
+            with self.assertRaisesRegex(ValueError, "fell below 50%"):
+                health.enforce(health.compare(previous, candidate))
+            with self.assertRaisesRegex(ValueError, "missing required"):
+                health.read_provenance(path, health.REQUIRED)
+            bind(rows + [row for row in all_rows if row.split("\t")[1] == "grimbird-geoip.dat"])
+            with self.assertRaisesRegex(ValueError, "missing required"):
+                health.read_previous(path, health.REQUIRED, manifest)
+            bind([row for row in rows if row.split("\t")[1] != "hydra-geoip.dat"])
+            with self.assertRaisesRegex(ValueError, "missing required"):
+                health.read_previous(path, health.REQUIRED, manifest)
+            bind(rows, "legacy")
+            with self.assertRaisesRegex(ValueError, "missing required"):
+                health.read_previous(path, health.REQUIRED, manifest)
+            bind(rows)
+            path.write_text(path.read_text() + "\\n")
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                health.read_previous(path, health.REQUIRED, manifest)
 
     def test_below_half_is_flagged_without_confusing_exact_half(self):
         old = dict.fromkeys(health.REQUIRED, 1000)

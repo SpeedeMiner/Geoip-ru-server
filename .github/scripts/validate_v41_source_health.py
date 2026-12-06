@@ -55,6 +55,36 @@ def read_provenance(path, required=REQUIRED):
     return found
 
 
+# Snapshot #458 retains the last known full-profile evidence for the six
+# sources removed by v42. Never use it for still-active sources.
+ROLLBACK_REFERENCE = Path(__file__).resolve().parent.parent / "data/v42-legacy-source-health-458.tsv"
+ROLLBACK_SHA256 = "a91953f10b9ba4153ce626d020c5539393ecbfd1b206181fcd12c084efdbba31"
+
+
+def read_previous(path, required, previous_manifest=None):
+    retired = REQUIRED - required_sources("v42")
+    if required != REQUIRED or previous_manifest is None:
+        return read_provenance(path, required)
+    prior = json.loads(previous_manifest.read_text(encoding="utf-8"))
+    if prior.get("input_provenance_sha256") != hashlib.sha256(path.read_bytes()).hexdigest():
+        raise ValueError("previous provenance does not match previous manifest")
+    if prior.get("pipeline_contract") != "v42-normalized-v1" or "base_v37_sha256" in prior:
+        return read_provenance(path, required)
+    with path.open(encoding="utf-8", newline="") as stream:
+        names = {row.get("LOCAL_FILE") for row in csv.DictReader(stream, delimiter="\t")}
+    if names & retired:
+        # A full-profile v42 predecessor still has its own baseline; partial
+        # evidence is an error, not a reason to fall back.
+        return read_provenance(path, required)
+    current = read_provenance(path, required - retired)
+    if hashlib.sha256(ROLLBACK_REFERENCE.read_bytes()).hexdigest() != ROLLBACK_SHA256:
+        raise ValueError("pinned rollback provenance checksum mismatch")
+    pinned = read_provenance(ROLLBACK_REFERENCE, retired)
+    current.update({name: pinned[name] for name in retired})
+    print("::notice::Legacy source health: restored six retired-source baselines from snapshot #458")
+    return current
+
+
 def compare(previous, current, required=REQUIRED):
     rows = [{"file": name, "previous_bytes": previous[name], "current_bytes": current[name],
              "required": True, "needs_review": current[name] * 2 < previous[name]} for name in sorted(required)]
@@ -77,6 +107,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("previous", "candidate", "manifest", "dat"):
         parser.add_argument("--" + flag, type=Path, required=True)
+    parser.add_argument("--previous-manifest", type=Path)
     parser.add_argument("--report-only", action="store_true")
     args = parser.parse_args()
     data = json.loads(args.manifest.read_text(encoding="utf-8"))
@@ -86,7 +117,8 @@ def main():
         raise ValueError("candidate DAT and source provenance do not match manifest")
     import os
     required = required_sources(os.environ.get("V42_PIPELINE_MODE"))
-    rows = compare(read_provenance(args.previous, required), read_provenance(args.candidate, required), required)
+    rows = compare(read_previous(args.previous, required, args.previous_manifest),
+                   read_provenance(args.candidate, required), required)
     needs_review = any(row["required"] and row["needs_review"] for row in rows)
     print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
                       "advisory_sources": len(ADVISORY),

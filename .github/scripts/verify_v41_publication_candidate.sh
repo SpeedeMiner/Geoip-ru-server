@@ -75,7 +75,15 @@ python3 ../.github/scripts/validate_v41_priority_loss.py \
   --previous-origins "$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" --candidate-origins "$RU_PREFIX_INPUT" \
   --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
   --reviewed-sha256 "$REVIEWED_SHA" --auto-covered-asn-loss | tee -a "$GITHUB_STEP_SUMMARY"
+previous_health=()
+if [[ "${V42_PIPELINE_MODE:-v42}" == legacy ]]; then
+  previous_manifest="$RUNNER_TEMP/previous-source-health-manifest.json"
+  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+    --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
+    "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU_v41_manifest.json" -o "$previous_manifest"
+  previous_health=(--previous-manifest "$previous_manifest")
+fi
 python3 ../.github/scripts/validate_v41_source_health.py \
   --previous "$previous_provenance" --candidate "$INPUT_PROVENANCE" --manifest "$V41_MANIFEST" \
-  --dat "$V41_OUTPUT_FILE" | tee -a "$GITHUB_STEP_SUMMARY"
+  --dat "$V41_OUTPUT_FILE" "${previous_health[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
 printf 'PREVIOUS_RELEASE_SHA=%s\n' "$ref" >> "$GITHUB_ENV"

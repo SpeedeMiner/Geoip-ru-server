@@ -662,9 +662,16 @@ jobs:
             --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
             | tee -a "$GITHUB_STEP_SUMMARY"
           echo '### Required source size health' >> "$GITHUB_STEP_SUMMARY"
+          previous_health=()
+          if [[ "$V42_PIPELINE_MODE" == legacy ]]; then
+            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+              --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
+              "$base/geoip_RU_v41_manifest.json" -o "$RUNNER_TEMP/previous-source-health-manifest.json"
+            previous_health=(--previous-manifest "$RUNNER_TEMP/previous-source-health-manifest.json")
+          fi
           python3 .github/scripts/validate_v41_source_health.py --report-only \
             --previous "$RUNNER_TEMP/previous-geoip_RU_input_provenance.tsv" --candidate "$INPUT_PROVENANCE" \
-            --manifest "$V41_MANIFEST" --dat "$V41_OUTPUT_FILE" | tee -a "$GITHUB_STEP_SUMMARY"
+            --manifest "$V41_MANIFEST" --dat "$V41_OUTPUT_FILE" "${previous_health[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           printf 'release_sha=%s\n' "$ref" >> "$GITHUB_OUTPUT"
 
       - name: Trace removed IPv4 against selected source snapshots
