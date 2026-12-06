@@ -208,7 +208,9 @@ def validate(args: argparse.Namespace) -> dict:
         independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
         legacy = builder.subtract_networks(independently_admitted, decoded["PRIVATE"], output_blocked | admission)
         global_mask = verify(legacy, independent, decoded["RU"], args.global_guard_root, args.ris_dir,
-                             manifest["global_infrastructure_guard"])
+                             manifest["global_infrastructure_guard"],
+                             unobserved_record=manifest["unobserved_non_regional_ipv6_guard"],
+                             extra_protected=hydra_routes | service_exact | service_resolver)
     elif "global_infrastructure_guard" in manifest:
         raise ValueError("global guard manifest requires local input verification")
     # The exact verified Global Guard mask is part of DIRECT eligibility.

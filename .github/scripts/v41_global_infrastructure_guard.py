@@ -144,11 +144,20 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path
     return mask, record
 
 
-def verify(legacy, independent, actual, root, ris_dir, record):
+def verify(legacy, independent, actual, root, ris_dir, record, *,
+           unobserved_record=None, extra_protected=()):
     mask, expected_record = compute(legacy, independent, root, ris_dir)
     if expected_record != record:
         raise ValueError("global guard manifest differs from pinned inputs")
-    expected = b.subtract_networks(legacy, mask)
+    expected = set(b.collapse(b.subtract_networks(legacy, mask)))
+    if unobserved_record is not None:
+        from v41_unobserved_ipv6_guard import compute as compute_unobserved
+        unobserved_mask, expected_unobserved = compute_unobserved(
+            expected, set(independent) | set(extra_protected), root, ris_dir)
+        if expected_unobserved != unobserved_record:
+            raise ValueError("unobserved IPv6 guard manifest differs from pinned inputs")
+        expected = b.subtract_networks(expected, unobserved_mask)
+        mask |= unobserved_mask
     for family in (4, 6):
         if b.intervals(expected, family) != b.intervals(actual, family):
             raise ValueError(f"global guard IPv{family} exact coverage mismatch")
