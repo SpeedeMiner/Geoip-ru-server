@@ -1565,6 +1565,7 @@ func main() {
 		"ipverse is an up-to-90-day observation set, not a real-time global RIB; absent means not observed in this dataset, not proven unroutable.",
 		"",
 		"=== LOGICAL SOURCE GROUPS ===",
+		feedPolicy,
 		statsLine(groupLabel, additionalGroups[groupKey]),
 		statsLine("Independent group: Davoyan", additionalGroups["davoyan"]),
 		statsLine(golukonLabel, additional["golukon"]),
