@@ -10,14 +10,11 @@ kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,601
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	84.252.152.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	91.203.225.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	91.217.194.0/24
-kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	91.231.236.0/24
+kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	91.240.171.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	95.181.177.60/32
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	95.181.181.235/32
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.71.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.81.0/24
-kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.102.0/24
-kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.121.0/24
-kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	151.236.122.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	178.248.236.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	185.65.148.0/24
 kyoresuas-standard	banks	Сбербанк	lite	35237,43396,44408,45000,47457,60122,205161,206673,42974	54	185.157.96.0/22
@@ -40,12 +37,10 @@ kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	84.201.187.121/32
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	91.194.226.0/23
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	91.199.205.0/24
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	91.218.132.0/22
-kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	91.231.235.0/24
+kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	91.240.170.0/24
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	132.243.177.0/24
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	151.236.83.0/24
-kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	151.236.106.0/24
-kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	151.236.110.0/24
-kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	151.236.115.0/24
+kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	151.236.91.0/24
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	158.160.22.26/32
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	178.130.128.0/23
 kyoresuas-standard	banks	Т-Банк	lite	43399,12686	45	178.248.232.0/24
@@ -205,12 +200,12 @@ kyoresuas-standard	education	Skillfactory	standard		3	178.248.236.0/24
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	37.220.161.0/24
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	46.235.184.0/23
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	46.235.188.0/23
-kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	78.41.110.0/23
+kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	78.41.111.0/24
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	93.93.91.0/24
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	109.207.0.0/20
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	193.162.30.0/24
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	212.193.152.0/23
-kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	212.193.157.0/24
+kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	212.193.156.0/23
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	213.59.253.6/31
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	213.59.253.8/32
 kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,212575	30	213.59.253.21/32
@@ -224,6 +219,7 @@ kyoresuas-standard	government	Госуслуги и Госключ	lite	196747,2
 kyoresuas-standard	government	ФНС и Мой налог	lite		11	37.220.161.0/24
 kyoresuas-standard	government	ФНС и Мой налог	lite		11	37.220.163.0/24
 kyoresuas-standard	government	ФНС и Мой налог	lite		11	46.235.184.0/24
+kyoresuas-standard	government	ФНС и Мой налог	lite		11	46.235.186.0/24
 kyoresuas-standard	government	ФНС и Мой налог	lite		11	78.41.110.0/24
 kyoresuas-standard	government	ФНС и Мой налог	lite		11	93.93.89.0/24
 kyoresuas-standard	government	ФНС и Мой налог	lite		11	195.208.66.0/24
@@ -239,7 +235,8 @@ kyoresuas-standard	government	Федеральные ведомства	lite	829
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	46.61.214.90/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	46.61.237.34/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	46.235.186.0/24
-kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	46.235.188.0/24
+kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	46.235.188.0/23
+kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	78.41.111.0/24
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	82.202.190.114/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	85.142.19.102/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	89.208.226.45/32
@@ -266,10 +263,9 @@ kyoresuas-standard	government	Федеральные ведомства	lite	829
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	194.226.116.0/22
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.161.52.0/23
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.208.66.0/24
-kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.209.66.0/23
+kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.209.66.0/24
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.209.81.0/24
-kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.209.86.0/23
-kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.209.199.0/24
+kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	195.209.86.0/24
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	212.164.140.44/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	212.164.140.54/32
 kyoresuas-standard	government	Федеральные ведомства	lite	8291,43797,199922	37	212.192.156.40/32
@@ -318,33 +314,34 @@ kyoresuas-standard	government	Почта России	lite		15	212.164.140.155/3
 kyoresuas-standard	government	Почта России	lite		15	212.164.140.157/32
 kyoresuas-standard	government	Почта России	lite		15	212.164.140.159/32
 kyoresuas-standard	government	Почта России	lite		15	213.232.192.181/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	31.186.134.105/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	45.9.26.244/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	45.141.102.99/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	46.243.227.60/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	62.113.114.46/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	77.223.109.226/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	77.223.109.228/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	77.223.109.230/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	79.111.119.96/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	87.249.44.53/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	89.109.251.19/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	79.120.8.41/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	83.243.68.157/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	85.142.100.8/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	89.109.251.21/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	89.109.251.22/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	89.179.240.219/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	91.221.198.0/23
 kyoresuas-standard	maps	2ГИС	standard	197482	96	91.236.48.0/22
+kyoresuas-standard	maps	2ГИС	standard	197482	96	92.63.176.247/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	92.241.18.6/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	93.95.100.85/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	92.241.18.100/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	92.255.126.1/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	92.255.126.21/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	95.129.232.210/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	95.129.236.72/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	95.156.79.220/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	95.165.169.188/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	176.57.65.88/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	176.57.65.177/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	178.176.128.128/32
+kyoresuas-standard	maps	2ГИС	standard	197482	96	188.168.24.22/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	212.20.1.22/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	212.20.1.178/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	212.20.1.254/32
-kyoresuas-standard	maps	2ГИС	standard	197482	96	213.108.170.26/32
 kyoresuas-standard	maps	2ГИС	standard	197482	96	2a03:d000:2c02::128/128
 kyoresuas-standard	marketplaces	Ozon	standard	44386,207986	69	31.130.142.0/23
 kyoresuas-standard	marketplaces	Ozon	standard	44386,207986	69	46.226.122.0/24
@@ -377,14 +374,11 @@ kyoresuas-standard	marketplaces	Lamoda	standard	57906	12	193.238.119.0/24
 kyoresuas-standard	marketplaces	Lamoda	standard	57906	12	2a11:27c0:10::182/128
 kyoresuas-standard	marketplaces	Мегамаркет	standard		5	91.206.127.0/24
 kyoresuas-standard	marketplaces	Мегамаркет	standard		5	151.236.71.0/24
-kyoresuas-standard	marketplaces	Мегамаркет	standard		5	151.236.122.0/24
-kyoresuas-standard	marketplaces	Мегамаркет	standard		5	185.31.113.0/24
 kyoresuas-standard	marketplaces	AliExpress Россия	standard		5	188.72.103.102/32
 kyoresuas-standard	marketplaces	Юла	standard		5	185.180.201.252/32
 kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	87.251.92.0/23
+kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	91.240.171.0/24
 kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.81.0/24
-kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.110.0/24
-kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.121.0/24
 kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	151.236.122.0/24
 kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	185.170.0.0/22
 kyoresuas-standard	payments	Мир и СБП	lite	21292,41185,41187,50339,60967	8	194.190.0.0/24
@@ -427,13 +421,8 @@ kyoresuas-standard	retail	Магнит	standard		27	194.190.0.0/24
 kyoresuas-standard	retail	Лента	standard		4	178.248.232.0/24
 kyoresuas-standard	retail	Лента	standard		4	178.248.239.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	94.79.19.57/32
-kyoresuas-standard	retail	ВкусВилл	standard		9	151.236.65.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	151.236.71.0/24
-kyoresuas-standard	retail	ВкусВилл	standard		9	151.236.89.0/24
-kyoresuas-standard	retail	ВкусВилл	standard		9	151.236.112.0/24
-kyoresuas-standard	retail	ВкусВилл	standard		9	151.236.117.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	151.236.118.0/24
-kyoresuas-standard	retail	ВкусВилл	standard		9	151.236.122.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	178.248.232.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	185.31.113.0/24
 kyoresuas-standard	retail	ВкусВилл	standard		9	185.178.210.133/32
@@ -796,16 +785,17 @@ kyoresuas-standard	streaming	Витрина ТВ	standard	41718	3	194.156.120.0/
 kyoresuas-standard	streaming	Витрина ТВ	standard	41718	3	195.216.153.0/24
 kyoresuas-standard	tech	RuStore	standard		28	90.156.232.47/32
 kyoresuas-standard	tech	RuStore	standard		28	90.156.232.221/32
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.192/32
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.194/31
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.196/30
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.200/30
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.205/32
-kyoresuas-standard	tech	RuStore	standard		28	95.163.58.206/31
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.192/30
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.197/32
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.198/31
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.200/31
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.203/32
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.204/31
+kyoresuas-standard	tech	RuStore	standard		28	95.163.58.206/32
 kyoresuas-standard	tech	RuStore	standard		28	95.163.58.208/29
 kyoresuas-standard	tech	RuStore	standard		28	95.163.58.216/30
 kyoresuas-standard	tech	RuStore	standard		28	95.163.60.61/32
-kyoresuas-standard	tech	RuStore	standard		28	95.163.60.62/31
+kyoresuas-standard	tech	RuStore	standard		28	95.163.60.62/32
 kyoresuas-standard	tech	RuStore	standard		28	95.163.61.6/32
 kyoresuas-standard	tech	RuStore	standard		28	95.163.61.31/32
 kyoresuas-standard	tech	RuStore	standard		28	95.163.61.56/32
@@ -1126,14 +1116,15 @@ kyoresuas-standard	yandex	Яндекс	standard	13238,208398,200350,215013	147	2
 kyoresuas-standard	yandex	Яндекс	standard	13238,208398,200350,215013	147	2a0d:d6c7:14::/47
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	37.220.162.0/23
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	91.221.164.0/23
+kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	91.240.170.0/23
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	95.181.182.182/31
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	151.236.80.0/23
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	178.248.232.0/21
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	185.65.148.0/22
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	185.129.100.112/31
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	193.17.93.194/31
+kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	195.209.66.0/23
 kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	195.209.80.0/22
-kyoresuas-standard	aggregate-only	aggregate prefix not mapped in services.json	standard		0	195.209.198.0/23
 w1zardz-service-direct	excluded-game-ip					38.244.136.0/24
 w1zardz-service-direct	excluded-game-ip					104.26.6.129/32
 w1zardz-service-direct	excluded-game-ip					104.26.7.129/32
@@ -211267,7 +211258,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					45.130.41.212/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					45.130.41.235/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					45.134.125.71/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					45.141.102.99/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					45.155.92.19/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					45.155.105.30/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					46.17.203.154/32
@@ -211304,6 +211294,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					62.76.205.134/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					62.109.11.76/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					62.109.21.200/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					62.113.114.46/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					62.148.128.5/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					62.152.42.89/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					62.217.160.5/32
@@ -211326,6 +211317,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					78.40.217.75/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					78.108.80.125/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					79.111.119.96/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					79.120.8.41/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					79.143.30.16/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					80.64.101.79/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					80.68.253.14/32
@@ -211381,6 +211373,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					83.222.28.59/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					83.222.28.201/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					83.242.98.105/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					83.243.68.157/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					84.38.188.134/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					84.38.189.59/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					84.42.98.72/32
@@ -211401,6 +211394,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.142.19.97/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.142.19.98/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.142.19.102/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					85.142.100.8/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.143.112.110/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.193.70.155/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					85.193.70.213/32
@@ -211451,10 +211445,9 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.104.87.124/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.108.122.195/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.108.124.30/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					89.109.251.19/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					89.109.251.21/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.109.251.22/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.175.190.152/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					89.179.240.219/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.208.226.45/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.208.226.50/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					89.221.236.13/32
@@ -211527,11 +211520,14 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					92.53.68.16/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					92.53.96.144/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					92.53.96.195/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					92.63.176.247/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					92.241.18.6/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					92.241.18.100/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					92.255.126.1/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					92.255.126.21/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.77.162.59/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.88.179.201/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.91.8.37/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					93.95.100.85/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.95.101.202/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.158.134.102/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					93.158.134.144/32
@@ -211558,9 +211554,11 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.52.80/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.56.199/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.189/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.192/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.205/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.197/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.203/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.58.206/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.60.61/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.60.62/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.61.6/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.61.31/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.61.56/32
@@ -211575,7 +211573,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.227.216/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.239.81/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.163.244.135/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					95.165.169.188/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.167.23.5/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.167.23.6/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					95.167.154.115/32
@@ -211758,6 +211755,7 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					188.127.231.79/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					188.162.60.204/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					188.162.60.226/32
+verified-service-exact-hosts	Literal service host (resolver protection only)					188.168.24.22/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					188.170.66.11/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					188.170.66.75/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					188.186.157.51/32
@@ -211942,7 +211940,6 @@ verified-service-exact-hosts	Literal service host (resolver protection only)				
 verified-service-exact-hosts	Literal service host (resolver protection only)					213.87.50.101/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					213.87.50.103/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					213.87.50.250/32
-verified-service-exact-hosts	Literal service host (resolver protection only)					213.108.170.26/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					213.167.56.230/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					213.172.3.49/32
 verified-service-exact-hosts	Literal service host (resolver protection only)					213.180.193.135/32
@@ -212141,7 +212138,6 @@ verified-service-resolver-protected	Verified service resolver protection					45.
 verified-service-resolver-protected	Verified service resolver protection					45.130.41.235/32
 verified-service-resolver-protected	Verified service resolver protection					45.134.125.71/32
 verified-service-resolver-protected	Verified service resolver protection					45.136.20.0/22
-verified-service-resolver-protected	Verified service resolver protection					45.141.102.99/32
 verified-service-resolver-protected	Verified service resolver protection					45.143.84.0/22
 verified-service-resolver-protected	Verified service resolver protection					45.152.114.0/24
 verified-service-resolver-protected	Verified service resolver protection					45.155.60.0/24
@@ -212189,6 +212185,7 @@ verified-service-resolver-protected	Verified service resolver protection					62.
 verified-service-resolver-protected	Verified service resolver protection					62.84.112.0/20
 verified-service-resolver-protected	Verified service resolver protection					62.109.11.76/32
 verified-service-resolver-protected	Verified service resolver protection					62.109.21.200/32
+verified-service-resolver-protected	Verified service resolver protection					62.113.114.46/32
 verified-service-resolver-protected	Verified service resolver protection					62.122.213.0/24
 verified-service-resolver-protected	Verified service resolver protection					62.122.214.0/23
 verified-service-resolver-protected	Verified service resolver protection					62.148.128.5/32
@@ -212220,6 +212217,7 @@ verified-service-resolver-protected	Verified service resolver protection					78.
 verified-service-resolver-protected	Verified service resolver protection					78.159.248.0/22
 verified-service-resolver-protected	Verified service resolver protection					78.159.252.0/23
 verified-service-resolver-protected	Verified service resolver protection					79.111.119.96/32
+verified-service-resolver-protected	Verified service resolver protection					79.120.8.41/32
 verified-service-resolver-protected	Verified service resolver protection					79.137.139.0/24
 verified-service-resolver-protected	Verified service resolver protection					79.137.157.0/24
 verified-service-resolver-protected	Verified service resolver protection					79.137.164.0/24
@@ -212302,6 +212300,7 @@ verified-service-resolver-protected	Verified service resolver protection					83.
 verified-service-resolver-protected	Verified service resolver protection					83.217.216.0/22
 verified-service-resolver-protected	Verified service resolver protection					83.222.28.0/22
 verified-service-resolver-protected	Verified service resolver protection					83.242.98.105/32
+verified-service-resolver-protected	Verified service resolver protection					83.243.68.157/32
 verified-service-resolver-protected	Verified service resolver protection					84.23.52.0/22
 verified-service-resolver-protected	Verified service resolver protection					84.38.188.134/32
 verified-service-resolver-protected	Verified service resolver protection					84.38.189.59/32
@@ -212324,6 +212323,7 @@ verified-service-resolver-protected	Verified service resolver protection					85.
 verified-service-resolver-protected	Verified service resolver protection					85.142.19.97/32
 verified-service-resolver-protected	Verified service resolver protection					85.142.19.98/32
 verified-service-resolver-protected	Verified service resolver protection					85.142.19.102/32
+verified-service-resolver-protected	Verified service resolver protection					85.142.100.8/32
 verified-service-resolver-protected	Verified service resolver protection					85.142.115.0/24
 verified-service-resolver-protected	Verified service resolver protection					85.143.112.110/32
 verified-service-resolver-protected	Verified service resolver protection					85.158.185.0/24
@@ -212364,12 +212364,11 @@ verified-service-resolver-protected	Verified service resolver protection					89.
 verified-service-resolver-protected	Verified service resolver protection					89.104.112.0/23
 verified-service-resolver-protected	Verified service resolver protection					89.108.122.195/32
 verified-service-resolver-protected	Verified service resolver protection					89.108.124.30/32
-verified-service-resolver-protected	Verified service resolver protection					89.109.251.19/32
+verified-service-resolver-protected	Verified service resolver protection					89.109.251.21/32
 verified-service-resolver-protected	Verified service resolver protection					89.109.251.22/32
 verified-service-resolver-protected	Verified service resolver protection					89.169.90.10/31
 verified-service-resolver-protected	Verified service resolver protection					89.169.128.0/18
 verified-service-resolver-protected	Verified service resolver protection					89.175.190.152/32
-verified-service-resolver-protected	Verified service resolver protection					89.179.240.219/32
 verified-service-resolver-protected	Verified service resolver protection					89.208.84.0/22
 verified-service-resolver-protected	Verified service resolver protection					89.208.196.0/22
 verified-service-resolver-protected	Verified service resolver protection					89.208.208.0/22
@@ -212471,7 +212470,9 @@ verified-service-resolver-protected	Verified service resolver protection					92.
 verified-service-resolver-protected	Verified service resolver protection					92.53.68.16/32
 verified-service-resolver-protected	Verified service resolver protection					92.53.96.144/32
 verified-service-resolver-protected	Verified service resolver protection					92.53.96.195/32
+verified-service-resolver-protected	Verified service resolver protection					92.63.176.247/32
 verified-service-resolver-protected	Verified service resolver protection					92.241.18.6/32
+verified-service-resolver-protected	Verified service resolver protection					92.241.18.100/32
 verified-service-resolver-protected	Verified service resolver protection					92.255.1.0/24
 verified-service-resolver-protected	Verified service resolver protection					92.255.3.0/24
 verified-service-resolver-protected	Verified service resolver protection					92.255.13.0/24
@@ -212486,7 +212487,6 @@ verified-service-resolver-protected	Verified service resolver protection					93.
 verified-service-resolver-protected	Verified service resolver protection					93.93.88.0/22
 verified-service-resolver-protected	Verified service resolver protection					93.93.92.0/23
 verified-service-resolver-protected	Verified service resolver protection					93.93.94.0/24
-verified-service-resolver-protected	Verified service resolver protection					93.95.100.85/32
 verified-service-resolver-protected	Verified service resolver protection					93.95.101.202/32
 verified-service-resolver-protected	Verified service resolver protection					93.158.128.0/18
 verified-service-resolver-protected	Verified service resolver protection					93.183.78.37/32
@@ -212529,7 +212529,6 @@ verified-service-resolver-protected	Verified service resolver protection					95.
 verified-service-resolver-protected	Verified service resolver protection					95.163.239.81/32
 verified-service-resolver-protected	Verified service resolver protection					95.163.244.135/32
 verified-service-resolver-protected	Verified service resolver protection					95.163.248.0/21
-verified-service-resolver-protected	Verified service resolver protection					95.165.169.188/32
 verified-service-resolver-protected	Verified service resolver protection					95.167.23.5/32
 verified-service-resolver-protected	Verified service resolver protection					95.167.23.6/31
 verified-service-resolver-protected	Verified service resolver protection					95.167.154.115/32
@@ -212772,6 +212771,7 @@ verified-service-resolver-protected	Verified service resolver protection					188
 verified-service-resolver-protected	Verified service resolver protection					188.162.60.204/32
 verified-service-resolver-protected	Verified service resolver protection					188.162.60.210/31
 verified-service-resolver-protected	Verified service resolver protection					188.162.60.226/32
+verified-service-resolver-protected	Verified service resolver protection					188.168.24.22/32
 verified-service-resolver-protected	Verified service resolver protection					188.170.66.11/32
 verified-service-resolver-protected	Verified service resolver protection					188.170.66.75/32
 verified-service-resolver-protected	Verified service resolver protection					188.186.157.51/32
@@ -213046,7 +213046,6 @@ verified-service-resolver-protected	Verified service resolver protection					213
 verified-service-resolver-protected	Verified service resolver protection					213.87.47.118/32
 verified-service-resolver-protected	Verified service resolver protection					213.87.47.184/32
 verified-service-resolver-protected	Verified service resolver protection					213.87.50.0/23
-verified-service-resolver-protected	Verified service resolver protection					213.108.170.26/32
 verified-service-resolver-protected	Verified service resolver protection					213.130.80.0/21
 verified-service-resolver-protected	Verified service resolver protection					213.165.192.0/19
 verified-service-resolver-protected	Verified service resolver protection					213.167.56.230/32
