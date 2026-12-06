@@ -243,7 +243,7 @@ def split_evidence(scope, layers):
 
 def read_layers(root, base, data, manifest):
     """Reconstruct the actual candidate union; preserve every selected MOAS label."""
-    layers = {'v37-base': b.parse_geoip_dat(base)['RU']}
+    layers = {'normalized-base': base['RU']} if isinstance(base, dict) else {'v37-base': b.parse_geoip_dat(base)['RU']}
     rir, _ = b.parse_rir_tsv(root / 'geoip_RU_BY_KZ_rir_registered_prefixes.tsv')
     layers.update({'rir-'+cc: ns for cc, ns in rir.items()})
     for label, filename in [('corporate','geoip_RU_company_asn_bgp_prefixes.txt'),
@@ -258,6 +258,9 @@ def read_layers(root, base, data, manifest):
                 origins.setdefault('origin:'+label.strip(), set()).add(net)
     for filename in ('v2fly-geoip.dat', 'loyalsoldier-ru.dat', 'loyalsoldier-by.dat',
                      'davoyan-geoip.dat', 'digne-geoip.dat', 'golukon-geoip.dat', 'grimbird-geoip.dat'):
+        from v41_diagnostic_sources import advisory_placeholder
+        if advisory_placeholder(root, filename):
+            continue
         for category, networks in b.parse_geoip_dat(root / filename).items():
             if category in {'RU', 'BY', 'KZ'}:
                 origins['base-input:'+filename+':'+category] = networks
@@ -285,6 +288,7 @@ def global_guard_layers(layers):
     """Keep DIRECT attribution but separate it from independent protection."""
     independent = dict(layers)
     independent.pop("v37-base", None)
+    independent.pop("normalized-base", None)
     direct = independent.pop("hydra-direct")
     return direct, independent
 
@@ -367,6 +371,8 @@ def verify_inputs(root, base, candidate, data):
         'reviewed_unreachable':data/'v41-reviewed-unreachable.tsv',
         CDN_KEY:data/'v41-reviewed-reachable-cdn.tsv',
     }
+    if isinstance(base, dict):
+        del bindings['base_v37_geoip']
     for key,path in bindings.items():
         if digest(path.read_bytes()) != manifest['input_sha256'][key]:
             raise ValueError('input differs from retained manifest: '+key)
@@ -562,7 +568,10 @@ def main():
     p.add_argument('--previous-checksum', type=Path)
     p.add_argument('--candidate', type=Path)
     p.add_argument('--inputs', type=Path)
-    p.add_argument('--base', type=Path)
+    choice = p.add_mutually_exclusive_group()
+    choice.add_argument('--base', type=Path)
+    choice.add_argument('--normalized', type=Path)
+    p.add_argument('--ris-dir', type=Path)
     p.add_argument('--data', type=Path, default=Path(__file__).resolve().parent.parent/'data')
     p.add_argument('--output', type=Path)
     p.add_argument('--summary', type=Path)
@@ -573,7 +582,7 @@ def main():
         collect(args.catalog, args.collect_snapshot)
         return
     if not all((args.snapshot,args.previous,args.previous_checksum,args.previous_release,
-                args.candidate,args.inputs,args.base,args.output)):
+                args.candidate,args.inputs,args.base or args.normalized,args.output)):
         p.error('audit requires --snapshot --previous --previous-checksum --previous-release --candidate --inputs --base --output')
     if not re.fullmatch(r'[0-9a-f]{40}', args.previous_release):
         p.error('--previous-release must be a full commit SHA')
@@ -582,9 +591,13 @@ def main():
             raise ValueError('previous DAT does not match its pinned release checksum')
     snapshot, providers = load_snapshot(args.snapshot)
     previous_doc, previous_providers = load_snapshot(args.previous_snapshot) if args.previous_snapshot else (None, None)
-    manifest = verify_inputs(args.inputs, args.base, args.candidate, args.data)
-    layers, origins = read_layers(args.inputs, args.base, args.data, manifest)
-    private = b.parse_geoip_dat(args.candidate)['PRIVATE']
+    from v42_legacy_compat import load_inputs, check_contract, contract
+    base = load_inputs(args.normalized)[0] if args.normalized else args.base
+    manifest = verify_inputs(args.inputs, base, args.candidate, args.data)
+    check_contract(manifest, contract(args.normalized, base) if args.normalized else
+                   {'base_v37_sha256': digest(args.base.read_bytes())})
+    layers, origins = read_layers(args.inputs, base, args.data, manifest)
+    private = (base if args.normalized else b.parse_geoip_dat(base))['PRIVATE']
     moas = add_exact_moas_evidence(args.inputs, origins)
     effective = verified_effective_mask(args.inputs, layers, manifest)
     admission, without_hydra = admission_masks(args.data, layers, manifest)
@@ -594,10 +607,27 @@ def main():
         global_mask = b.parse_cidr_file(args.inputs/'v41-global-geoip-exclusions.txt')[0]
         if mask_digest(global_mask) != manifest['global_infrastructure_guard']['mask_sha256']:
             raise ValueError('global guard mask differs from manifest')
+        if 'unobserved_non_regional_ipv6_guard' in manifest:
+            from v41_unobserved_ipv6_guard import compute
+            rir = {cc: layers['rir-'+cc] for cc in ('RU','BY','KZ')}
+            exact, resolver = b.build_service_protection_masks(
+                rir, layers, w1zardz_literal_hosts=b.original_w1zardz_hosts(
+                    args.inputs/'w1zardz-ru-ipv4.txt', layers['w1zardz-service-direct']))
+            direct, independent = global_guard_layers(layers)
+            before = b.subtract_networks(b.union_networks(*layers.values()), private, effective | admission | global_mask)
+            mask, record = compute(before, b.union_networks(*independent.values(), direct, exact, resolver),
+                                   args.inputs, args.ris_dir)
+            if record != manifest['unobserved_non_regional_ipv6_guard']:
+                raise ValueError('unobserved IPv6 guard mismatch')
+            global_mask |= mask
     report = build_report(args.previous,args.candidate,providers,layers,private|effective|admission|global_mask,
                           origins,previous_providers,no_hydra_masks=private|effective|without_hydra|global_mask)
     files = {'provider_snapshot':args.snapshot, 'previous_dat':args.previous,
-             'candidate_dat':args.candidate, 'base_dat':args.base, 'previous_dat_checksum':args.previous_checksum}
+             'candidate_dat':args.candidate, 'previous_dat_checksum':args.previous_checksum}
+    if args.normalized:
+        files['normalized_manifest'] = args.normalized/'manifest.json'
+    else:
+        files['base_dat'] = args.base
     if args.previous_snapshot:
         files['previous_provider_snapshot'] = args.previous_snapshot
     used = ['as-ip-blocks.tar.gz', 'geoip_RU_input_provenance.tsv', 'geoip_RU_v41_manifest.json',

@@ -154,7 +154,19 @@ func extractNormalized(in, out string) error {
 	audit.WriteString("source_id\traw_category_json\tbefore\tafter\n")
 	found := false
 	for _, id := range ids {
-		groups, meta, err := normRead(filepath.Join(in, normalizedFiles[id]))
+		path := filepath.Join(in, normalizedFiles[id])
+		// The Python gate verifies exact unavailable markers against retained provenance.
+		switch id {
+		case "digne", "kirill", "golukon", "hxehex-whitelist":
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if bytes.HasPrefix(data, []byte("# Optional source unavailable during this build: ")) {
+				continue
+			}
+		}
+		groups, meta, err := normRead(path)
 		if err != nil {
 			return err
 		}

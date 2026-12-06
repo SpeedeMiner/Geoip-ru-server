@@ -22,6 +22,9 @@ on:
       - ".github/workflows/geoip-v41-cdn-repair.yml"
       - ".github/scripts/build_rir_rukzby_prefixes.py"
       - ".github/scripts/build_v41_overlay.py"
+      - ".github/scripts/build_v42_policy.py"
+      - ".github/scripts/v42_*.py"
+      - ".github/scripts/audit_v42_core_and_loo.py"
       - ".github/scripts/v41_unobserved_ipv6_guard.py"
       - ".github/scripts/test_v41_unobserved_ipv6_guard.py"
       - ".github/scripts/v41_direct_admission.py"
@@ -120,6 +123,8 @@ permissions:
   contents: read
 
 env:
+  V42_PIPELINE_MODE: ${{ vars.V42_PIPELINE_MODE || 'v42' }}
+  NORMALIZED_DIR: normalized
   V41_ADVISORY_DUPES: "1"
   HYDRA_INPUT: hydra-geoip.dat
   GRIMBIRD_INPUT: grimbird-geoip.dat
@@ -317,7 +322,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Build unified DIRECT GeoIP RU+BY+KZ v37 with curated blocked-destination exclusions
+      - name: Build DIRECT GeoIP with selected pipeline
         shell: bash
         run: |
           set -euo pipefail
@@ -329,6 +334,15 @@ jobs:
           )
           python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
+          legacy_files=()
+          case "$V42_PIPELINE_MODE" in
+          v42)
+            /usr/bin/time -f "extract wall=%e s peak=%M KiB" /tmp/geoip-direct-ru-by-kz-v37-builder extract . "$NORMALIZED_DIR"
+            python3 .github/scripts/v42_reports.py
+            printf 'Normalized v42 input audit\n' > "$QUALITY_REPORT"
+            ;;
+          legacy)
+            legacy_files=("$OUTPUT_FILE" "$PROVENANCE_FILE")
           /tmp/geoip-direct-ru-by-kz-v37-builder \
             "$HYDRA_INPUT" \
             "$GRIMBIRD_INPUT" \
@@ -355,6 +369,9 @@ jobs:
             "$PROVENANCE_FILE" \
             "$LOYALSOLDIER_BY_INPUT" \
             "$BLOCKED_IP_INPUT"
+            ;;
+          *) exit 2 ;;
+          esac
 
           # The ASN extractor produces the measured allowlist statistics and per-countryCode
           # audit. Include them in the quality report itself (not only as a separate artifact),
@@ -380,7 +397,7 @@ jobs:
 
           # Assemble v41 from the v37 trusted base plus regional RIR resources and
           # named service-direct routes, then apply only the already approved exact/bounded RKN set.
-          python3 .github/scripts/build_v41_overlay.py \
+          /usr/bin/time -f "policy wall=%e s peak=%M KiB" python3 .github/scripts/build_v42_policy.py \
             --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" \
             --base "$OUTPUT_FILE" \
             --input-provenance "$INPUT_PROVENANCE" \
@@ -414,7 +431,6 @@ jobs:
             --blocked-output "$V41_BLOCKED_FILE" \
             --manifest "$V41_MANIFEST"
 
-          test -s "$OUTPUT_FILE" || { echo "::error::v37 base GeoIP protobuf was not created: $OUTPUT_FILE"; exit 1; }
           test -s "$V41_OUTPUT_FILE" || { echo "::error::v41 GeoIP protobuf was not created: $V41_OUTPUT_FILE"; exit 1; }
           rm -f "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA"
           sha256sum "$V41_OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
@@ -422,21 +438,24 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
 
-          for file in "$OUTPUT_FILE" "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$PROVENANCE_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_IPSUM_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$HYDRA_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS" "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT"; do
+          for file in "${legacy_files[@]}" "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_IPSUM_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$HYDRA_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS" "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT"; do
             test -s "$file" || { echo "::error::Missing or empty v41 build artifact: $file"; exit 1; }
           done
 
-      - name: Validate v37 base and final v41 RU+BY+KZ DIRECT protobuf
+      - name: Validate pipeline inputs and DIRECT protobuf
         shell: bash
         run: |
           set -euo pipefail
           # Re-check the checksum in the independent quality-validation step.
-          test -s "$OUTPUT_FILE" || { echo "::error::Missing protobuf: $OUTPUT_FILE"; exit 1; }
+          input=(--base "$OUTPUT_FILE")
+          if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
           test -s "$OUTPUT_SHA_FILE" || { echo "::error::Missing protobuf checksum: $OUTPUT_SHA_FILE"; exit 1; }
           sha256sum -c "$OUTPUT_SHA_FILE"
           test -s "$INPUT_PROVENANCE_SHA" || { echo "::error::Missing input provenance checksum"; exit 1; }
           sha256sum -c "$INPUT_PROVENANCE_SHA"
-          python3 .github/scripts/validate_v41_base_artifacts.py "$OUTPUT_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "$RIR_STATS" "$SOURCE_COUNTS" "$QUALITY_REPORT" "$PROVENANCE_FILE" "$CATEGORY_AUDIT" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE"
+          normalized_args=()
+          if [[ "$V42_PIPELINE_MODE" == v42 ]]; then normalized_args=("${input[@]}"); fi
+          python3 .github/scripts/validate_v41_base_artifacts.py --mode "$V42_PIPELINE_MODE" "${normalized_args[@]}" "$OUTPUT_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "$RIR_STATS" "$SOURCE_COUNTS" "$QUALITY_REPORT" "$PROVENANCE_FILE" "$CATEGORY_AUDIT" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE"
 
           # Independent v41 validation: the final GeoIP must contain exactly RU and PRIVATE,
           # with PRIVATE and the combined RKN set excluded from RU.
@@ -450,7 +469,7 @@ jobs:
           test -s "$RIR_RUKZBY_STATS"
           python3 .github/scripts/validate_v41_overlay.py \
             --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" \
-            --base "$OUTPUT_FILE" \
+            "${input[@]}" \
             --geoip "$V41_OUTPUT_FILE" \
             --hydra "$HYDRA_INPUT" \
             --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
@@ -512,8 +531,10 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_validate_v41_release_gate.py' -v
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
+          input=(--base "$OUTPUT_FILE")
+          if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
           python3 .github/scripts/validate_v41_release_gate.py \
-            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" --base "$OUTPUT_FILE" \
+            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${input[@]}" \
             --geoip "$V41_OUTPUT_FILE" \
             --hydra "$HYDRA_INPUT" \
             --manifest "$V41_MANIFEST" \
@@ -1094,7 +1115,7 @@ jobs:
           python3 .github/scripts/v41_ipv6_evidence.py . "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" "$RUNNER_TEMP/evidence/current"
 
       - name: Download production snapshot after PR 70 for this change
-        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-advisory-dupes-ipv6-ris-diag' || github.head_ref == 'feat/v42-stage2-3-shadow-parity')
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-advisory-dupes-ipv6-ris-diag' || (github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'))
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
@@ -1104,7 +1125,7 @@ jobs:
           path: ${{ runner.temp }}/post70
 
       - name: Download immutable production 458 for hardening zero-diff replay
-        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-hardening-gates-cdn-ci' || github.head_ref == 'feat/v42-stage1-go-extractor' || github.head_ref == 'feat/v42-stage2-3-shadow-parity')
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-hardening-gates-cdn-ci' || github.head_ref == 'feat/v42-stage1-go-extractor' || (github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'))
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
@@ -1121,7 +1142,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/v42-reports"
           snapshots=(current)
-          if [[ "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity ]]; then
+          if [[ ( "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity || "$GITHUB_HEAD_REF" == feat/v42-stage4-switch-and-core-loo-audit ) ]]; then
             (cd .github/scripts && python3 -m unittest discover -v -p 'test_v42_*.py')
             (cd .github/scripts/geoip-v37-builder && go test -c -mod=readonly -o "$RUNNER_TEMP/v42-reference" .)
             snapshots+=(post72)
@@ -1165,6 +1186,7 @@ jobs:
           replay_env="$(mktemp "$RUNNER_TEMP/v41-replay-env.XXXXXX")"
           trap 'rm -f -- "$replay_env"' EXIT
           replay_vars=(
+            V42_PIPELINE_MODE NORMALIZED_DIR
             V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
             BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
             BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT
@@ -1202,7 +1224,7 @@ jobs:
               /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh \
                 "$replay_env" "$runner_uid" "$parent_netns"
           )
-          if [[ "$snapshot" == post70 && "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity ]]; then
+          if [[ "$snapshot" == post70 && ( "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity || "$GITHUB_HEAD_REF" == feat/v42-stage4-switch-and-core-loo-audit ) ]]; then
             # Additional cross-policy fixture. Check BOTH the historical release
             # and the v41 replay observed before v42 was invoked (run 47650062181).
             echo "::notice::post70 historical RU differs from current v41. Testing A/B on identical post70 inputs."
@@ -1251,7 +1273,7 @@ jobs:
             cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/current-replay.json"
           fi
           fi
-          if [[ "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity && "$snapshot" != current ]]; then
+          if [[ ( "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity || "$GITHUB_HEAD_REF" == feat/v42-stage4-switch-and-core-loo-audit ) && "$snapshot" != current ]]; then
             (
               cd "$restore"
               sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
@@ -1264,6 +1286,34 @@ jobs:
           cp "$RUNNER_TEMP/evidence/current-replay.json" "$RUNNER_TEMP/v41-offline-replay-result.json"
           echo 'FULL_OFFLINE_SNAPSHOT_REPLAY: PASS' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Frozen #458 authoritative core and leave-one-out audit (diagnostic only)
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'
+        continue-on-error: true
+        timeout-minutes: 45
+        shell: bash
+        run: |
+          set -euo pipefail
+          restore="$RUNNER_TEMP/post72-replay"
+          normalized="$RUNNER_TEMP/v42-core-normalized"
+          output="$RUNNER_TEMP/v42-core-and-loo-audit"
+          runner_uid="$(id -u)"
+          runner_gid="$(id -g)"
+          sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
+            "$RUNNER_TEMP/v41-offline-tools/geoip-direct-ru-by-kz-v37-builder" extract "$restore" "$normalized"
+          sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
+            /usr/bin/env -i PATH=/usr/bin:/bin TZ=UTC python3 -u "$restore/.github/scripts/audit_v42_core_and_loo.py" "$restore" "$normalized" "$output"
+          cat "$output/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain frozen core and LOO diagnostic
+        if: always() && github.event_name == 'pull_request' && github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v42-core-and-loo-audit
+          path: ${{ runner.temp }}/v42-core-and-loo-audit/
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Retain IPv6 evidence
         if: always()
         continue-on-error: true
@@ -1274,7 +1324,7 @@ jobs:
           retention-days: 30
 
       - name: Retain offline v42 shadow evidence
-        if: always() && github.event_name == 'pull_request' && github.head_ref == 'feat/v42-stage2-3-shadow-parity'
+        if: always() && github.event_name == 'pull_request' && (github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v42-shadow-parity
@@ -1355,8 +1405,8 @@ jobs:
             geoip_RU_shared_infrastructure_bgp_prefixes.txt
             geoip_RU_source_counts.txt
             geoip_RU_sources.txt
-            geoip_RU_v37_additional_provenance.tsv
-            geoip_RU_v37_base.dat
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'geoip_RU_v37_additional_provenance.tsv' || 'normalized/manifest.json' }}
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'geoip_RU_v37_base.dat' || 'normalized/**/*.gz' }}
             geoip_RU_v37_base_quality_report.txt
             geoip_RU_v38_approved_blocked_baseline.txt
             geoip_RU_v38_pinned_antifilter-ip.lst
@@ -1450,12 +1500,14 @@ jobs:
         run: |
           set -eEuo pipefail
           trap 'echo "::warning::Provider/Hydra report unavailable; overlaps are unknown."' ERR
+          input=(--base "$OUTPUT_FILE")
+          if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
           python3 .github/scripts/audit_v41_direct_provenance.py \
             --snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz" \
             --previous "$RUNNER_TEMP/previous-geoip_RU.dat" \
             --previous-checksum "$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum" \
             --previous-release "$ADVISORY_RELEASE_SHA" --candidate "$V41_OUTPUT_FILE" \
-            --inputs . --base "$OUTPUT_FILE" --output "$RUNNER_TEMP/v41-direct-provenance.json" \
+            --inputs . "${input[@]}" --ris-dir "$RUNNER_TEMP/v41-riswhois" --output "$RUNNER_TEMP/v41-direct-provenance.json" \
             --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ASN and scoped provider advisories
@@ -1576,7 +1628,7 @@ jobs:
             candidate/geoip_RU_v38_pinned_antifilter-ipresolve.lst
             candidate/geoip_RU_v38_pinned_antifilter-subnet.lst
             candidate/geoip_RU_v37_base_quality_report.txt
-            candidate/geoip_RU_v37_additional_provenance.tsv
+            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/geoip_RU_v37_additional_provenance.tsv' || 'candidate/normalized/manifest.json' }}
             candidate/geoip_RU_BY_KZ_rir_registered_prefixes.tsv
             candidate/geoip_RU_BY_KZ_rir_stats.txt
             candidate/geoip_RU_BY_KZ_asn_manifest.txt
@@ -1653,7 +1705,9 @@ jobs:
             echo "Use the versioned GitHub snapshot above until jsDelivr delivery is verified."
           fi
           echo "Quality report: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_quality_report.txt"
-          echo "v37 baseline prefix provenance: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v37_additional_provenance.tsv"
+          if [[ "$V42_PIPELINE_MODE" == legacy ]]; then
+            echo "v37 baseline prefix provenance: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v37_additional_provenance.tsv"
+          fi
           echo "v41 service/resource prefix provenance: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_prefix_provenance.tsv"
           echo "v41 blocked-prefix provenance: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_blocked_provenance.tsv"
           echo "v41 source manifest: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_manifest.json"

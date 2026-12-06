@@ -60,17 +60,20 @@ def worker(mode):
         subprocess.run(builder, check=True)
     else:
         subprocess.run([builder[0], "extract", ".", "normalized"], check=True)
-    sys.argv = command("python3 .github/scripts/build_v41_overlay.py")[1:]
+    sys.argv = command("python3 .github/scripts/build_v42_policy.py")[1:]
     if mode == "A":
         status = policy.main(observe=write_sets)
+    elif mode == "single":
+        from build_v42_policy import main as single_pass_main
+        ENV["V42_PIPELINE_MODE"] = "v42"
+        status = single_pass_main(observe=write_sets)
     else:
-        status = run(write_sets, single_pass=mode == "single")
+        status = run(write_sets)
     if status:
         raise RuntimeError(status)
     policy_seconds = time.monotonic() - started
-    if mode != "single":
-        for name in ("srs", "mrs"):
-            subprocess.run(command(f"python3 .github/scripts/build_v41_{name}.py"), check=True)
+    for name in ("srs", "mrs"):
+        subprocess.run(command(f"python3 .github/scripts/build_v41_{name}.py"), check=True)
     metrics = {"policy_s": round(policy_seconds, 3),
                "wall_s": round(time.monotonic() - started, 3),
                "peak_kib": max(resource.getrusage(who).ru_maxrss for who in
@@ -248,9 +251,14 @@ def shadow(out, reference, pinned):
             changes.extend((key, False, n) for n in gone)
             changes.extend((key, True, n) for n in gained)
     hashes = {}
+    single_hashes = {}
     for name, expected in CLIENTS.items():
         left, right = (a / name).read_bytes(), (b / name).read_bytes()
         hashes[name] = [len(left), digest(left), len(right), digest(right)]
+        candidate = (single / name).read_bytes()
+        single_hashes[name] = [len(candidate), digest(candidate)]
+        if left != candidate:
+            errors.append("single-pass bytes: " + name)
         if left != right or left != Path(name).read_bytes() or (pinned and (len(left), digest(left)) != expected):
             errors.append(name)
     report["P13"] = {}
@@ -268,7 +276,8 @@ def shadow(out, reference, pinned):
     unknown = differences(out / "v42-single-pass-delta.tsv", diagnostic, b)
     carve = carve_audit(b)
     print("CARVE", {key: [v["4"][1], v["6"][1]] for key, v in carve.items()})
-    summary = {"carve": carve, "points": report, "clients": hashes, "timing": timing, "single": delta,
+    summary = {"carve": carve, "points": report, "clients": hashes, "single_clients": single_hashes,
+               "timing": timing, "single": delta,
                "single_unexplained": unknown, "unexplained": unexplained, "errors": errors,
                "review_date": ENV["V41_REVIEW_AS_OF"], "base_sha256": digest(virtual)}
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
@@ -282,8 +291,8 @@ def shadow(out, reference, pinned):
             counts[key] = counts.get(key, 0) + int(row["ADDRESSES"])
         print("LAYERS", counts)
     shutil.rmtree(work)
-    if unknown:
-        errors.append("unexplained diagnostic delta")
+    if unknown or gone or gained:
+        errors.append("nonzero single-pass delta")
     require_equal(errors)
 
 

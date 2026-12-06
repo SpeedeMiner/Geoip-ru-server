@@ -813,9 +813,9 @@ def require_temporary_retention(retentions, direct_ipv4, as_of=None):
     return due
 
 
-def main(*, virtual_base=None, observe=None, normalized_geo=None):
+def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_contract=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", type=Path, required=True)
+    parser.add_argument("--base", type=Path, required=virtual_base is None)
     parser.add_argument("--hydra", type=Path, required=True)
     parser.add_argument("--rir", type=Path, required=True)
     parser.add_argument("--kyoresuas-v4", type=Path, required=True)
@@ -859,7 +859,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None):
         base = parse_geoip_dat(args.base)
     else:
         base = virtual_base
-        base_bytes = encode_geoip(base)
+        base_bytes = None if normalized_contract else encode_geoip(base)
     if set(base) != {"RU", "PRIVATE"}:
         raise ValueError(f"v37 baseline must contain exactly RU and PRIVATE; got {sorted(base)}")
     base_ru, private = set(base["RU"]), set(base["PRIVATE"])
@@ -1287,7 +1287,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None):
     quality = [
         "GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions",
         "Generated UTC: "+datetime.now(timezone.utc).isoformat(),
-        "Base v37 GeoIP SHA-256: "+sha256(base_bytes),
+        ("Virtual pre-overlay SHA-256: " + normalized_contract["pre_overlay_sha256"] if normalized_contract else "Base v37 GeoIP SHA-256: "+sha256(base_bytes)),
         "v41 GeoIP SHA-256: "+sha256(payload),
         "",
         "POLICY",
@@ -1386,7 +1386,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None):
     manifest = {
         "schema":2,
         "generated_at":datetime.now(timezone.utc).isoformat(),
-        "base_v37_sha256":sha256(base_bytes),
+        **(normalized_contract or {"base_v37_sha256": sha256(base_bytes)}),
         "output_sha256":sha256(payload),
         "output_bytes":len(payload),
         "sources":SOURCE_REFS,
@@ -1503,7 +1503,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None):
             "reviewed_corporate_byoip": sha256(args.corporate_byoip.read_bytes()),
             "corporate_asn_policy": sha256((Path(__file__).resolve().parent.parent / "data/geoip_RU_company_asn_policy.tsv").read_bytes()),
             "routing_fixtures": sha256((Path(__file__).resolve().parent.parent / "data/v41-routing-fixtures.tsv").read_bytes()),
-            "base_v37_geoip":sha256(base_bytes),
+            **({} if normalized_contract else {"base_v37_geoip": sha256(base_bytes)}),
             "hydra_geoip":sha256(args.hydra.read_bytes()),
             "regional_rir_inventory":sha256(args.rir.read_bytes()),
             "regional_admission_exclusions":sha256(args.regional_admission_exclusions.read_bytes()),

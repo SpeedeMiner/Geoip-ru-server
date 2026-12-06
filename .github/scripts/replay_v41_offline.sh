@@ -89,6 +89,15 @@ python3 .github/scripts/prepare_blocked_sources_v41.py \
   --review "$BLOCKED_REVIEW_INPUT" \
   --stats "$BLOCKED_STATS_INPUT" \
   --checksums "$BLOCKED_CHECKSUMS_INPUT"
+legacy_files=()
+case "$V42_PIPELINE_MODE" in
+v42)
+  "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" extract . "$NORMALIZED_DIR"
+  python3 .github/scripts/v42_reports.py
+  printf 'Normalized v42 input audit\n' > "$QUALITY_REPORT"
+  ;;
+legacy)
+  legacy_files=("$OUTPUT_FILE" "$PROVENANCE_FILE")
 "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" \
   "$HYDRA_INPUT" \
   "$GRIMBIRD_INPUT" \
@@ -115,6 +124,9 @@ python3 .github/scripts/prepare_blocked_sources_v41.py \
   "$PROVENANCE_FILE" \
   "$LOYALSOLDIER_BY_INPUT" \
   "$BLOCKED_IP_INPUT"
+  ;;
+*) exit 2 ;;
+esac
 
 # The ASN extractor produces the measured allowlist statistics and per-countryCode
 # audit. Include them in the quality report itself (not only as a separate artifact),
@@ -140,7 +152,7 @@ sha256sum "$BLOCKED_IP_INPUT" > "$BLOCKED_IP_SHA_FILE"
 
 # Assemble v41 from the v37 trusted base plus regional RIR resources and
 # named service-direct routes, then apply only the already approved exact/bounded RKN set.
-python3 .github/scripts/build_v41_overlay.py \
+python3 .github/scripts/build_v42_policy.py \
   --global-guard-root . --ris-dir "$OFFLINE_RIS" \
   --base "$OUTPUT_FILE" \
   --input-provenance "$INPUT_PROVENANCE" \
@@ -174,7 +186,6 @@ python3 .github/scripts/build_v41_overlay.py \
   --blocked-output "$V41_BLOCKED_FILE" \
   --manifest "$V41_MANIFEST"
 
-test -s "$OUTPUT_FILE" || { echo "::error::v37 base GeoIP protobuf was not created: $OUTPUT_FILE"; exit 1; }
 test -s "$V41_OUTPUT_FILE" || { echo "::error::v41 GeoIP protobuf was not created: $V41_OUTPUT_FILE"; exit 1; }
 rm -f "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA"
 sha256sum "$V41_OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
@@ -182,7 +193,7 @@ sha256sum "$V41_BLOCKED_FILE" > "$V41_BLOCKED_SHA"
 sha256sum -c "$OUTPUT_SHA_FILE"
 sha256sum -c "$V41_BLOCKED_SHA"
 
-for file in "$OUTPUT_FILE" "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$PROVENANCE_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_IPSUM_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$HYDRA_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS" "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT"; do
+for file in "${legacy_files[@]}" "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_IPSUM_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$HYDRA_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS" "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT"; do
   test -s "$file" || { echo "::error::Missing or empty v41 build artifact: $file"; exit 1; }
 done
 python3 .github/scripts/build_v41_srs.py --sing-box "$OFFLINE_TOOLS/sing-box"
