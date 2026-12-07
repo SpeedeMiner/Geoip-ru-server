@@ -71,8 +71,15 @@ def load_inputs(directory, *, additions=frozenset(), exclusions=frozenset(), sin
             validate_masks(row)
             if role not in ("candidate", "advisory"):
                 sets[key] = reader.load(*key)
+    selected = os.environ["RU_PREFIX_INPUT"]
+    if single_pass:
+        from pathlib import Path
+        from v42_shared_infra import read_inputs as read_origin_inputs
+        asn = read_origin_inputs(Path(selected).parent, selected=selected)["admitted"]
+    else:
+        asn = read_prefixes(selected)
     return reconstruct_policy_inputs(sets, dict(
-        asn=read_prefixes(os.environ["RU_PREFIX_INPUT"]),
+        asn=asn,
         rir=read_prefixes(os.environ["RIR_PREFIX_INPUT"]),
         blocked=read_prefixes(os.environ["BLOCKED_IP_INPUT"], blocked=True),
         advisory=advisory, single_pass=single_pass, additions=additions, exclusions=exclusions))

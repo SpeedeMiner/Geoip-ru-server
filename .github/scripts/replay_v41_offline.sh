@@ -134,7 +134,11 @@ esac
 {
   printf '\n=== CURATED RUSSIAN-COMPANY ASN ALLOWLIST ===\n'
   printf 'Selection source: curated Russian-company ASN allowlist from %s.\n' "$COMPANY_ASN_REGISTRY"
-  printf 'Inclusion policy: prefixes originated by allowlisted company ASNs are included regardless of ipverse countryCode.\n'
+  if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
+    printf 'Inclusion policy: CORE_CORPORATE and LOCAL_CLOUD retain admission; ordinary SHARED_INFRA is classification-only.\n'
+  else
+    printf 'Inclusion policy: prefixes originated by allowlisted company ASNs are included regardless of ipverse countryCode.\n'
+  fi
   printf 'Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.\n'
   printf 'Per-ASN evidence and prefix counts: %s\n\n' "$COMPANY_ASN_MANIFEST"
   cat "$ASN_STATS"

@@ -915,6 +915,11 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         raise ValueError("CORE/SHARED prefix masks must exactly partition the all-company prefix set")
     regional_with_companies, regional_origin_stats = parse_cidr_file(args.regional_origin_prefixes, allow_hosts=False)
     regional_only = subtract_networks(regional_with_companies, company_prefixes)
+    origin_evidence = None
+    if reduced:
+        from v42_shared_infra import read_inputs as read_origin_inputs
+        origin_evidence = read_origin_inputs(args.regional_origin_prefixes.parent)
+        regional_only = origin_evidence["regional"]
     reviewed = parse_reviewed_operator_prefixes(args.reviewed_operator_prefixes)
     reviewed_prefixes = set(reviewed)
     if not reduced:
@@ -947,26 +952,31 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     # DNS and unverified history cannot cut registered regional resources or exact reviewed operator routes.
     # Explicit subnet/IP evidence and Telegram remain unconditional.
     active_resolved = set() if reduced else blocked_resolved
+    local_cloud = local_cloud_prefixes(args.regional_origin_prefixes)
+    company_admission = core_company_prefixes | local_cloud if reduced else company_prefixes
+    shared_protection = subtract_networks(local_cloud, core_company_prefixes) if reduced else shared_infrastructure_prefixes
     blocked, _ = class_aware_effective_block_set(
         blocked_exact, active_resolved, core_company_prefixes,
-        shared_infrastructure_prefixes, regional_only | regional_union, service_exact, service_resolver,
+        shared_protection, regional_only | regional_union, service_exact, service_resolver,
         non_exempt=telegram, reviewed_operator_prefixes=reviewed_prefixes,
     )
     resolved_only = subtract_networks(blocked_resolved, blocked_exact | telegram)
     mandatory = read_mandatory(args.blocked_exact, telegram)
-    local_cloud = local_cloud_prefixes(args.regional_origin_prefixes)
     priority = compute_masks(core_company_prefixes, byoip, private, mandatory, blocked, set(), local_cloud)
     blocked = set(collapse(priority["mandatory"] | priority["external_effective"]))
     ipsum_effective = subtract_networks(
-        ipsum, core_company_prefixes | shared_infrastructure_prefixes | regional_only | regional_union
+        ipsum, core_company_prefixes | shared_protection | regional_only | regional_union
         | service_resolver | reviewed_prefixes
     )
 
     # Explicit Hydra DIRECT/WHITELIST are routing intent, not block exemptions.
-    additions = regional_union | service_union | company_prefixes | regional_only | byoip
+    additions = regional_union | service_union | company_admission | regional_only | byoip
     source_stats["all-company-asn-origins"] = company_prefix_stats
     source_stats["core-company-asn-origins"] = core_company_stats
     source_stats["shared-infrastructure-asn-origins"] = shared_infrastructure_stats
+    if reduced:
+        source_stats["all-company-asn-origins"]["role"] = "origin-inventory"
+        source_stats["shared-infrastructure-asn-origins"]["role"] = "classification-inventory"
     source_stats["rir-rukzby-selected-origin-protected"] = regional_origin_stats
     source_stats["verified-service-exact-hosts"] = {"valid_rows": len(service_exact), "invalid_rows": 0}
     source_stats["verified-service-resolver-protected"] = {"valid_rows": len(service_resolver), "invalid_rows": 0}
@@ -981,7 +991,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     for source_id, networks, category in (
         ("all-company-asn-origins", company_prefixes, "curated company ASN origin"),
         ("core-company-asn-origins", core_company_prefixes, "CORE_CORPORATE exact origin"),
-        ("shared-infrastructure-asn-origins", shared_infrastructure_prefixes, "SHARED_INFRA exact origin"),
+        ("shared-infrastructure-asn-origins", shared_infrastructure_prefixes, "SHARED_INFRA origin inventory" if reduced else "SHARED_INFRA exact origin"),
         ("rir-rukzby-selected-origin-protected", regional_only, "RIR RU+BY+KZ selected-origin resolver exception"),
         ("verified-service-exact-hosts", service_exact, "Literal service host (resolver protection only)"),
         ("verified-service-resolver-protected", service_resolver, "Verified service resolver protection"),
@@ -1032,7 +1042,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             "domains": "", "prefix": row["prefix"],
         })
     unreachable_records = read_unreachable()
-    protected_core = regional_union | company_prefixes | regional_only | reviewed_prefixes | byoip | verified_overlay
+    protected_core = regional_union | company_admission | regional_only | reviewed_prefixes | byoip | verified_overlay
     unreachable_mask = reviewed_unreachable_mask(unreachable_records, protected_core)
     cdn = read_cdn()
     cdn_hosts = cdn_networks(cdn)
@@ -1058,7 +1068,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     preblock = base_ru | additions
     preblock_iv = {v: intervals(preblock, v) for v in (4, 6)}
     core_company_iv = {v: intervals(core_company_prefixes, v) for v in (4, 6)}
-    shared_infrastructure_iv = {v: intervals(shared_infrastructure_prefixes, v) for v in (4, 6)}
+    shared_infrastructure_iv = {v: intervals(shared_protection, v) for v in (4, 6)}
     regional_only_iv = {v: intervals(regional_only, v) for v in (4, 6)}
     regional_resource_iv = {v: intervals(regional_union, v) for v in (4, 6)}
     service_exact_iv = {v: intervals(service_exact, v) for v in (4, 6)}
@@ -1112,6 +1122,9 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     final_iv = {v: intervals(final, v) for v in (4, 6)}
     require_temporary_retention(temporary_retention, final_iv[4], review_as_of)
     final_private = set(collapse(private))
+    if reduced:
+        from v42_shared_infra import classification_rows
+        prefix_rows.extend(classification_rows(origin_evidence, final))
 
     new_vs_base = {}
     for v in (4, 6):
@@ -1337,11 +1350,13 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         f"- Reviewed IP-unreachable exclusions after core protection: IPv4={unreachable_removed[4]} IPv6={unreachable_removed[6]}",
         "- PRIVATE has absolute precedence.",
         "- CORE_CORPORATE and reviewed BYOIP are protected from external and geographic masks; mandatory exclusions still apply.",
-        "- SHARED_INFRA is protected against resolver-only blocks; LOCAL_CLOUD also resists external subnet masks.",
+        ("- Ordinary SHARED_INFRA is classification-only; LOCAL_CLOUD retains existing admission and external subnet protection." if reduced else
+         "- SHARED_INFRA is protected against resolver-only blocks; LOCAL_CLOUD also resists external subnet masks."),
         "- Official Telegram CIDRs are non-exempt in DIRECT. HXEHEX evidence does not participate in service protection.",
         "- Current ip.lst and ipresolve.lst are DNS-derived; unverified historical v38 is advisory.",
         "- Current bounded subnet feed and reviewed direct registry IP/subnet records remain hard.",
-        "- MOAS is CORE_CORPORATE when any exact origin is CORE; otherwise SHARED_INFRA receives resolver-only protection.",
+        ("- MOAS admits a prefix only through an independent regional origin, protected corporate/cloud origin or another approved source." if reduced else
+         "- MOAS is CORE_CORPORATE when any exact origin is CORE; otherwise SHARED_INFRA receives resolver-only protection."),
         "- RIR RU+BY+KZ selected origins and registered resources protect against the resolver layer, not hard blocks.",
         "- Regional registration alone does not imply corporate ownership.",
         "- Confirmed exact records and Telegram cannot be overridden; corporate and local-cloud origin can override external subnet masks.",
@@ -1427,7 +1442,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     manifest = {
         "schema":2,
         "generated_at":datetime.now(timezone.utc).isoformat(),
-        **({"source_profile": "v42-authoritative-core"} if reduced else {}),
+        **({"source_profile": "v42-authoritative-core", "shared_infra_admission": origin_evidence["binding"]} if reduced else {}),
         **(normalized_contract or {"base_v37_sha256": sha256(base_bytes)}),
         "output_sha256":sha256(payload),
         "output_bytes":len(payload),

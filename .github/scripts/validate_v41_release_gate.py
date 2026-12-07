@@ -307,6 +307,12 @@ def main() -> int:
         verify_hard_evidence(hard_rows, a.current_subnet_feed, a.confirmed_ip_records)
         reviewed = builder.parse_reviewed_operator_prefixes(a.reviewed_operator_prefixes)
         regional_origins = builder.parse_cidr_file(a.regional_origin_prefixes, allow_hosts=False)[0]
+        shared_admission = shared
+        if reduced:
+            from v42_shared_infra import verify_inputs as verify_origin_inputs
+            evidence = verify_origin_inputs(a.regional_origin_prefixes.parent, manifest)
+            regional_origins = evidence["regional"]
+            shared_admission = evidence["cloud"]
         verified_overlay = None
         if reduced:
             from v42_service_overlay import read_overlay_registry, verify_overlay_manifest
@@ -321,7 +327,7 @@ def main() -> int:
                 verified_overlay = set()
         unreachable = verify_unreachable_manifest(
             manifest, builder.union_networks(*regions.values()),
-            regional_origins, core | shared, set(reviewed) | (verified_overlay or set()))
+            regional_origins, core | shared_admission, set(reviewed) | (verified_overlay or set()))
         admission.update(builder.subtract_networks(unreachable, core))
         builder.assert_regional_admission_disjoint(categories["RU"], admission)
         builder.assert_reviewed_operator_coverage(
@@ -341,7 +347,7 @@ def main() -> int:
             from v41_global_infrastructure_guard import verify
             if not (a.base or a.normalized) or a.ris_dir is None:
                 raise ValueError("global guard gate requires base and retained RIS inputs")
-            independent = builder.union_networks(*regions.values(), regional_origins, core, shared,
+            independent = builder.union_networks(*regions.values(), regional_origins, core, shared_admission,
                                                    local_cloud, *sources.values(), verified_overlay or set(),
                                                    hydra['hydra-whitelist'], set(reviewed), set(temporary), cdn)
             independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())

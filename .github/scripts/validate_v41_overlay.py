@@ -101,6 +101,15 @@ def validate(args: argparse.Namespace) -> dict:
     directory = getattr(args, "normalized", None)
     reduced = bool(directory)
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    company_admission = company_all
+    shared_protection = shared
+    if reduced:
+        from v42_shared_infra import verify_inputs as verify_origin_inputs
+        evidence = verify_origin_inputs(args.regional_origin_prefixes.parent, manifest)
+        regional_only = evidence["regional"]
+        regional_all = regional_only
+        company_admission = company_core | evidence["cloud"]
+        shared_protection = builder.subtract_networks(evidence["cloud"], company_core)
     if directory:
         base, _, _, _ = load_inputs(directory)
         expected_contract = contract(directory, base)
@@ -149,7 +158,7 @@ def validate(args: argparse.Namespace) -> dict:
 
     active_resolved = set() if reduced else blocked_resolved
     effective, _ = builder.class_aware_effective_block_set(
-        blocked_exact, active_resolved, company_core, shared, regional_only | regional_resources, service_exact, service_resolver,
+        blocked_exact, active_resolved, company_core, shared_protection, regional_only | regional_resources, service_exact, service_resolver,
         non_exempt=telegram, reviewed_operator_prefixes=reviewed,
     )
     resolved_only = builder.subtract_networks(blocked_resolved, blocked_exact | telegram)
@@ -164,7 +173,7 @@ def validate(args: argparse.Namespace) -> dict:
     regional_admission = builder.parse_regional_admission_exclusions(args.regional_admission_exclusions)
     ipv6_admission = verify_reviewed_ipv6_admission_manifest(args.reviewed_ipv6_admission_exclusions, manifest)
     cdn = cdn_networks(verify_cdn_manifest(manifest))
-    unreachable = verify_unreachable_manifest(manifest, regional_resources, regional_all, company_all | byoip, reviewed | verified_overlay)
+    unreachable = verify_unreachable_manifest(manifest, regional_resources, regional_all, company_admission | byoip, reviewed | verified_overlay)
     geography = set(regional_admission) | set(ipv6_admission)
     expected_conflicts = compute_masks(company_core, byoip, decoded["PRIVATE"], mandatory, blocked_exact | active_resolved | telegram, geography, local_cloud)["conflicts"]
     if manifest.get("corporate_priority_conflicts") != expected_conflicts:
@@ -182,7 +191,7 @@ def validate(args: argparse.Namespace) -> dict:
         exact_iv = builder.intervals(effective, version)
         admission_iv = builder.intervals(admission, version)
         core_iv = builder.intervals(corporate, version)
-        shared_iv = builder.intervals(shared, version)
+        shared_iv = builder.intervals(shared_protection, version)
         regional_iv = builder.intervals(regional_only | regional_resources, version)
         service_resolver_iv = builder.intervals(service_resolver, version)
         if builder.intersect(ru_iv, private_iv):
@@ -221,7 +230,7 @@ def validate(args: argparse.Namespace) -> dict:
     hxehex, hxehex_stats, _ = builder.load_hxehex_diagnostics(None if directory else args.hxehex_ip)
     excluded = builder.read_w1zardz_exclusions(builder.W1ZARDZ_EXCLUSIONS)
     independently_admitted = builder.union_networks(
-        base["RU"], regional_resources, regional_all, company_all, reviewed, set(temporary), byoip,
+        base["RU"], regional_resources, regional_all, company_admission, reviewed, set(temporary), byoip,
         *service_sources.values(), verified_overlay, hydra_routes, cdn,
     )
     assert_hxehex_diagnostic_only(decoded["RU"], independently_admitted, hxehex)
@@ -238,7 +247,7 @@ def validate(args: argparse.Namespace) -> dict:
     global_mask = set()
     if getattr(args, "global_guard_root", None) is not None:
         from v41_global_infrastructure_guard import verify
-        independent = builder.union_networks(regional_resources, regional_all, company_all, reviewed,
+        independent = builder.union_networks(regional_resources, regional_all, company_admission, reviewed,
                                                set(temporary), byoip, local_cloud, *service_sources.values(),
                                                verified_overlay, hydra_sources['hydra-whitelist'], cdn)
         independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
