@@ -996,6 +996,7 @@ jobs:
           verify_bundle(root / "v41-riswhois-inputs.tar.gz", root / "ris")
           mask, report = compute(before, b.union_networks(*independent.values()), root, root / "ris",
                                  registry=data / "v41-global-infrastructure-asns.tsv",
+                                 policy_path=data / "geoip_RU_company_asn_policy.tsv",
                                  audit_path=out / "hydra-direct-global-audit.tsv")
           if any(b.subtract(b.intervals(mask, v), b.intervals(direct, v)) for v in (4, 6)):
               raise ValueError("pinned post-PR68 audit unexpectedly removed non-Hydra coverage")
