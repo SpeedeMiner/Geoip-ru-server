@@ -77,7 +77,7 @@ def collect_cdn_database(spec, snapshot, path):
         response = subprocess.run(['curl', '--fail', '--location', '--silent', '--show-error',
             '--proto', '=https', '--proto-redir', '=https', '--connect-timeout', '10',
             '--max-time', '25', '--max-filesize', str(cdn.MAX_BYTES), '--output', str(path), url],
-            capture_output=True, timeout=30)
+            check=False, capture_output=True, timeout=30)
         if response.returncode:
             return
         with path.open('rb') as stream:
@@ -126,7 +126,7 @@ def collect(catalog, output):
                 result = subprocess.run(['curl', '--fail', '--location', '--silent', '--show-error',
                     '--proto', '=https', '--proto-redir', '=https', '--connect-timeout', '15',
                     '--max-time', '90', '--retry', '2', '--max-filesize', str(CAP),
-                    '--output', str(path), url], capture_output=True)
+                    '--output', str(path), url], check=False, capture_output=True, timeout=300)
                 if result.returncode:
                     cache[url] = None
                     continue

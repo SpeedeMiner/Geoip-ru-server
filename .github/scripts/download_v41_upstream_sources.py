@@ -85,7 +85,7 @@ def download(url, output, cap, *, metadata=False):
     try:
         subprocess.run([*cmd, "--output", str(output), url],
                        input=f"Authorization: Bearer {token}\n".encode() if token else None,
-                       check=True)
+                       check=True, timeout=240)
     except subprocess.CalledProcessError as exc:
         # Local write, invocation and TLS trust failures are not source outages.
         if exc.returncode in {5, 6, 7, 16, 18, 22, 28, 52, 55, 56, 92, 95, 96}:

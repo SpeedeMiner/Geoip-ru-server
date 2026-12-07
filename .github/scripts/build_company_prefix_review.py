@@ -189,44 +189,42 @@ def read_global_bgp_origins(
     malformed_json = 0
 
     try:
-        archive = tarfile.open(archive_path, mode="r:gz")
+        with tarfile.open(archive_path, mode="r:gz") as archive:
+            for member in archive:
+                if not member.isfile() or not member.name.endswith("aggregated.json"):
+                    continue
+                stream = archive.extractfile(member)
+                if stream is None:
+                    malformed_json += 1
+                    continue
+                try:
+                    item = json.load(stream)
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    malformed_json += 1
+                    continue
+                json_files += 1
+
+                try:
+                    asn = int(item.get("asn"))
+                except (AttributeError, TypeError, ValueError):
+                    continue
+                metadata = item.get("metadata") or {}
+                country_code = str(metadata.get("countryCode") or "UNKNOWN").upper()
+                prefixes = item.get("prefixes") or {}
+                for family, version in (("ipv4", 4), ("ipv6", 6)):
+                    for raw_prefix in prefixes.get(family, []) or []:
+                        try:
+                            network = ipaddress.ip_network(str(raw_prefix), strict=False)
+                        except ValueError:
+                            continue
+                        if network.version != version or network.prefixlen == 0:
+                            continue
+                        normalized = network.with_prefixlen
+                        if normalized in target_prefixes:
+                            origins[normalized].add(asn)
+                            countries[normalized][asn] = country_code
     except (tarfile.TarError, OSError) as exc:
         raise ValueError(f"invalid ipverse BGP archive {archive_path}: {exc}") from exc
-
-    with archive:
-        for member in archive:
-            if not member.isfile() or not member.name.endswith("aggregated.json"):
-                continue
-            stream = archive.extractfile(member)
-            if stream is None:
-                malformed_json += 1
-                continue
-            try:
-                item = json.load(stream)
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                malformed_json += 1
-                continue
-            json_files += 1
-
-            try:
-                asn = int(item.get("asn"))
-            except (AttributeError, TypeError, ValueError):
-                continue
-            metadata = item.get("metadata") or {}
-            country_code = str(metadata.get("countryCode") or "UNKNOWN").upper()
-            prefixes = item.get("prefixes") or {}
-            for family, version in (("ipv4", 4), ("ipv6", 6)):
-                for raw_prefix in prefixes.get(family, []) or []:
-                    try:
-                        network = ipaddress.ip_network(str(raw_prefix), strict=False)
-                    except ValueError:
-                        continue
-                    if network.version != version or network.prefixlen == 0:
-                        continue
-                    normalized = network.with_prefixlen
-                    if normalized in target_prefixes:
-                        origins[normalized].add(asn)
-                        countries[normalized][asn] = country_code
 
     if malformed_json:
         raise ValueError(

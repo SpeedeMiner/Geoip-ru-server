@@ -16,7 +16,7 @@ class SourceLockTests(TestCase):
             entry = {"url": "https://github.com/a/b/releases/download/v1/geoip.dat",
                      "sha256": hashlib.sha256(b"good").hexdigest(), "bytes": 4}
             l.write_text(json.dumps({"test.dat": entry}))
-            def download(cmd, check):
+            def download(cmd, check, timeout=None):
                 Path(cmd[cmd.index("--output") + 1]).write_bytes(b"fake")
             with mock.patch("download_v41_locked_sources.subprocess.run", side_effect=download):
                 with self.assertRaisesRegex(ValueError, "mismatch"):

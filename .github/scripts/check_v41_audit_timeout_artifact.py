@@ -113,7 +113,7 @@ def produce(path):
             code = subprocess.run(
                 ["timeout", "--kill-after=1s", "3s", sys.executable, "-u", __file__,
                  "simulate", str(root), "--phase", phase],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=6,
+                check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=6,
             )
             if code.returncode != 124:
                 raise ValueError(f"{phase}: expected timeout status 124, got {code.returncode}\n{code.stdout}")

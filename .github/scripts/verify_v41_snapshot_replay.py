@@ -122,7 +122,7 @@ def read_historical_catalog(source_repo, source_commit):
     env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_TERMINAL_PROMPT="0")
     prefix = ["git", "--no-replace-objects", "-c", "protocol.allow=never", "-C", str(source_repo.resolve())]
     def git(*args):
-        result = subprocess.run([*prefix, *args], capture_output=True, env=env, timeout=20)
+        result = subprocess.run([*prefix, *args], check=False, capture_output=True, env=env, timeout=20)
         if result.returncode:
             raise ValueError(f"exact source commit or catalog unavailable locally: {source_commit}")
         return result.stdout

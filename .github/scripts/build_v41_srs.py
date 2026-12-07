@@ -43,8 +43,10 @@ def compile_and_verify(sing_box, output, categories):
             source.write_text(json.dumps({"version": 1, "rules": [
                 {"ip_cidr": [str(net) for net in collapse(networks)]}
             ]}, separators=(",", ":")) + "\n")
-            subprocess.run([sing_box, "rule-set", "compile", "--output", str(binary), str(source)], check=True)
-            subprocess.run([sing_box, "rule-set", "decompile", "--output", str(decompiled), str(binary)], check=True)
+            subprocess.run([sing_box, "rule-set", "compile", "--output", str(binary), str(source)],
+                           check=True, timeout=120)
+            subprocess.run([sing_box, "rule-set", "decompile", "--output", str(decompiled), str(binary)],
+                           check=True, timeout=120)
             result = json.loads(decompiled.read_bytes())
             rules = result["rules"]
             if (result["version"] != 1 or len(rules) != 1 or set(rules[0]) != {"ip_cidr"}

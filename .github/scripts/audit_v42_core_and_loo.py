@@ -2,7 +2,7 @@
 """Diagnostic-only frozen policy replay. Never writes a client rule set."""
 import argparse
 import csv
-from collections import defaultdict, Counter
+from collections import defaultdict
 from datetime import date
 import ipaddress
 import json

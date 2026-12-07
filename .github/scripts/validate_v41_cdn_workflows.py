@@ -46,7 +46,7 @@ def validate(workflows):
             for s in j.get("steps", []):
                 if "run" in s and s.get("shell", "bash") == "bash":
                     result = subprocess.run(["bash", "-n"], input=s["run"], text=True,
-                                            capture_output=True)
+                                            check=False, capture_output=True, timeout=10)
                     if result.returncode:
                         raise ValueError(f"{name}: {s.get('name')}: {result.stderr.strip()}")
 
