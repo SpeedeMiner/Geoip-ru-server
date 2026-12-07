@@ -1,5 +1,5 @@
 SOURCE	LOCAL_FILE	FETCH_URL	SHA256	BYTES	STATUS
-ROLLING hydra-geoip.dat	hydra-geoip.dat	https://github.com/hydraponique/roscomvpn-geoip/releases/download/202612061146/geoip.dat	b21d23f29181c7f67d0e225162a2828e9738e15e5c3da16ba61bef554a7582db	435712	downloaded
+ROLLING hydra-geoip.dat	hydra-geoip.dat	https://github.com/hydraponique/roscomvpn-geoip/releases/download/202612071311/geoip.dat	b21d23f29181c7f67d0e225162a2828e9738e15e5c3da16ba61bef554a7582db	435712	downloaded
 ROLLING loyalsoldier-by.dat	loyalsoldier-by.dat	https://raw.githubusercontent.com/Loyalsoldier/geoip/f056ef9baa0cfd2709f941d1eeabb72a136ca9a3/dat/by.dat	c1e4ab56f25a4c1e80a6e1b3a12a20987dbed7f7e61ae05f7e8757ad6181e4d4	12095	downloaded
 ROLLING loyalsoldier-private.dat	loyalsoldier-private.dat	https://raw.githubusercontent.com/Loyalsoldier/geoip/f056ef9baa0cfd2709f941d1eeabb72a136ca9a3/dat/private.dat	4acc277c0425871bf1171a06302a60fec1d7ced5db204bb5b4090a5b6e0efe99	436	downloaded
 ROLLING loyalsoldier-ru.dat	loyalsoldier-ru.dat	https://raw.githubusercontent.com/Loyalsoldier/geoip/f056ef9baa0cfd2709f941d1eeabb72a136ca9a3/dat/ru.dat	61b0f9974a26a4cafef2682e4ccaf1c6d74b305e85a3090f8eb0c14c747f1e79	401002	downloaded
