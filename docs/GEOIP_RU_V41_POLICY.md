@@ -1,5 +1,7 @@
 # Политика маршрутизации GeoIP v41 — DIRECT для RU, BY и KZ
 
+> **Production v42:** этот документ сохраняет историческое описание v41 и legacy fallback. Актуальные основания допуска, роль advisory-источников и контрольные показатели приведены в [README](../README.md#2-архитектура-production-v42) и [паспорте сборки](Geoip-ru-server_v41_passport.md).
+
 ## v42 reduced input profile
 
 The frozen #458 leave-one-out audit measured zero unique final addresses for Kyoresuas Standard, Escapingworm, the Grimbird/Davoyan quorum and six temporary retentions. v42 drops these admissions and their service masks together. P03 stays empty. Digne, Golukon, Kirill and HXEHEX are excluded from the production catalog and extraction. The full catalog and original retention table remain available to legacy rollback and PR-only reference builds. Earlier descriptions of these feeds below apply to that historical path.
