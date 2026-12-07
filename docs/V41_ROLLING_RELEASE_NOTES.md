@@ -1,5 +1,7 @@
 # GeoIP DIRECT RU+BY+KZ CLIENT v41 — Regional and Service DIRECT
 
+> Historical v41 and legacy-fallback notes follow. Production v42 admission, service overlay and classification-only SHARED_INFRA are documented in the [current README](../README.md) and [project passport](Geoip-ru-server_v41_passport.md).
+
 ## Routing policy
 - Exactly two GeoIP categories are emitted: `RU` and `PRIVATE`. `RU` is the unified DIRECT bucket for RU+BY+KZ address resources and origins, plus reviewed service and Hydra DIRECT/WHITELIST intent.
 - PRIVATE always wins. The full official Telegram prefix set, bounded Antifilter subnet input and separately reviewed direct IP/subnet records cannot be overridden by any DIRECT protection class.
