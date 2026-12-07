@@ -158,7 +158,7 @@ AS209084	CORE_CORPORATE	Bank of Russia	First-party origin; curated entity attrib
 AS43247	CORE_CORPORATE	YooMoney	First-party origin; curated entity attribution
 AS49002	CORE_CORPORATE	Russian Post	First-party origin; curated entity attribution
 AS20702	CORE_CORPORATE	RZD	First-party origin; curated entity attribution
-AS51981	CORE_CORPORATE	Bank SPB	First-party origin; curated entity attribution
+AS51981	CORE_CORPORATE	Fincorp Bank	First-party origin; curated entity attribution
 AS206904	CORE_CORPORATE	Citilink	First-party origin; curated entity attribution
 AS201394	CORE_CORPORATE	Lenta	First-party origin; curated entity attribution
 AS49012	CORE_CORPORATE	Lenta	First-party origin; curated entity attribution
@@ -167,7 +167,6 @@ AS51309	CORE_CORPORATE	Interfax	First-party origin; curated entity attribution
 AS205765	CORE_CORPORATE	NTV-Plus	First-party origin; curated entity attribution
 AS207692	CORE_CORPORATE	CTC Media	First-party origin; curated entity attribution
 AS41706	CORE_CORPORATE	Rosneft	First-party origin; curated entity attribution
-AS61974	CORE_CORPORATE	Aeroexpress	First-party origin; curated entity attribution
 AS8342	SHARED_INFRA	RTComm	Shared infrastructure; no claim that all tenants are first-party
 AS25532	SHARED_INFRA	Masterhost	Shared infrastructure; no claim that all tenants are first-party
 AS48282	SHARED_INFRA	VDSina	Shared infrastructure; no claim that all tenants are first-party
