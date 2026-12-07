@@ -310,6 +310,7 @@ def _build_synthetic_environment(root: Path) -> dict[str, Path | list[ipaddress.
         "# blank and comment lines follow",
         "",
         "13335\t198.51.100.0/24\t25",
+        "13335\t192.0.2.0/24\t5",           # Provider outside final must remain in inventory.
         "13335\t198.51.104.0/24\t5",         # RIS-only global route at exact boundary MIN_PEERS=5
         "13335\t198.51.105.0/24\t4",         # Global route below boundary (4 < 5) -> NOT added to providers
         "AS64500\t198.51.101.0/24\t4",       # Low-visibility RIS entry matching ipverse_candidate -> demotes ipverse!
@@ -327,6 +328,7 @@ def _build_synthetic_environment(root: Path) -> dict[str, Path | list[ipaddress.
         "13335\t2001:db8:100::/48\t30",
         "15169\t2001:db8:400::/48\t3",
         "15169\t2001:0db8:0400::/48\t6",     # Duplicate (prefix, asn) promoted from 3 to max=6 (strong only!)
+        "15169\t2001:db8:dead::/48\t5",      # Provider outside final must remain in inventory.
         "15169\t2001:db8:700::/48\t5",       # RIS-only global IPv6 route at exact boundary peers=5
         "64501\t2001:db8:700:1::/64\t5",     # More-specific RIS conflict at boundary peers=5
         "64502\t2001:db8:700::/48\t4",       # Weak RIS conflict at boundary peers=4
@@ -459,6 +461,63 @@ def _build_synthetic_environment(root: Path) -> dict[str, Path | list[ipaddress.
         "scope": scope_path,
         "final": final_networks,
     }
+
+
+@pytest.mark.parametrize("family,scope_cidr,rows,expected", [
+    (4, "198.51.100.0/24", [
+        ("192.0.2.0/24", 64500, 50),
+        ("198.51.0.0/16", 64501, 5),
+        ("198.51.100.0/24", 64502, 0),
+        ("198.51.100.0/24", 64503, 4),
+        ("198.51.100.128/25", 64504, 5),
+        ("198.51.101.0/24", 64505, 50),
+    ], {
+        "198.51.0.0/16": {64501: 5},
+        "198.51.100.0/24": {64502: 0, 64503: 4},
+        "198.51.100.128/25": {64504: 5},
+    }),
+    (6, "2001:db8:100::/48", [
+        ("2000::/3", 64501, 5),
+        ("2001:db8:100::/48", 64502, 0),
+        ("2001:db8:100::/48", 64503, 4),
+        ("2001:db8:100:1::/64", 64504, 5),
+        ("2001:db8:101::/48", 64505, 50),
+    ], {
+        "2000::/3": {64501: 5},
+        "2001:db8:100::/48": {64502: 0, 64503: 4},
+        "2001:db8:100:1::/64": {64504: 5},
+    }),
+])
+def test_go_ris_scope_filters_before_network_allocation(
+    tmp_path, monkeypatch, family, scope_cidr, rows, expected,
+):
+    path = tmp_path / "synthetic-ris.txt"
+    path.write_text(
+        "cidr\tasn\tpeers\n"
+        + "".join(f"{cidr}\t{asn}\t{peers}\n" for cidr, asn, peers in rows),
+        encoding="utf-8",
+    )
+    scope_net = ipaddress.ip_network(scope_cidr)
+    lo, hi = int(scope_net.network_address), int(scope_net.broadcast_address)
+    net_cls = shadow._NETWORK_CLASS_BY_FAMILY[family]
+    allocated = []
+
+    def checked_network(value):
+        network = net_cls(value)
+        assert network.overlaps(scope_net), "out-of-scope network materialized"
+        allocated.append(network)
+        return network
+
+    monkeypatch.setitem(shadow._NETWORK_CLASS_BY_FAMILY, family, checked_network)
+    table = shadow._read_scoped_ris_table(path, family, [(lo, hi)], [hi])
+    assert {str(n): origins for n, origins in table.items()} == expected
+    assert len(allocated) == sum(len(origins) for origins in expected.values())
+    assert shadow._read_scoped_ris_table(path, family, [], []) == {}
+    # Invalid CIDRs must still fail validation even when the scope is empty.
+    bad_cidr = f"{scope_net.network_address + 1}/{scope_net.prefixlen}"
+    path.write_text(f"cidr\tasn\tpeers\n{bad_cidr}\t64500\t5\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        shadow._read_scoped_ris_table(path, family, [], [])
 
 
 def test_full_shadow_parity_go_equals_python(
