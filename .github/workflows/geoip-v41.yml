@@ -3,6 +3,12 @@ name: Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41
 on:
   workflow_dispatch:
     inputs:
+      V42_BGP_INDEX_ENGINE:
+        description: BGP index engine (python rolls back to the reference implementation)
+        required: false
+        type: choice
+        options: [go, python]
+        default: go
       reviewed_geoip_sha256:
         description: SHA-256 of an independently reviewed candidate (only for relative delta overruns)
         required: false
@@ -124,6 +130,7 @@ permissions:
   contents: read
 
 env:
+  V42_BGP_INDEX_ENGINE: "go"
   V42_PIPELINE_MODE: ${{ vars.V42_PIPELINE_MODE || 'v42' }}
   NORMALIZED_DIR: normalized
   RETENTION_TABLE: ${{ vars.V42_PIPELINE_MODE == 'legacy' && '.github/data/v41-legacy-retention.tsv' || '.github/data/v41-temporary-release-retention.tsv' }}
@@ -224,10 +231,19 @@ jobs:
       contents: read
       actions: read
     env:
+      V42_BGP_INDEX_ENGINE: ${{ inputs.V42_BGP_INDEX_ENGINE || vars.V42_BGP_INDEX_ENGINE || 'go' }}
       V41_COMPILER_CACHE_DIR: /home/runner/.cache/v41-rule-compilers
 
 
     steps:
+      - name: Validate BGP index engine
+        shell: bash
+        run: |
+          case "$V42_BGP_INDEX_ENGINE" in
+            go|python) ;;
+            *) echo "::error::Invalid V42_BGP_INDEX_ENGINE: $V42_BGP_INDEX_ENGINE"; exit 1 ;;
+          esac
+
       - name: Checkout repository
         # v7.0.1; pin the action implementation to an immutable commit.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -262,20 +278,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/download_v41_build_inputs.sh
 
-      # The ASN extraction and the RISwhois capture are independent: they share only
-      # read-only inputs (the ipverse archive and the corporate ASN policy) and write
-      # disjoint outputs, so they run concurrently with separate logs and exit statuses.
-      - name: Extract RU/BY/KZ registered ASN prefixes and capture RISwhois snapshot (parallel)
+      # Python keeps the existing independent parallel pair. Go must capture RIS first
+      # to build one immutable index shared by extraction, policy and both validators.
+      - name: Extract RU/BY/KZ registered ASN prefixes and capture RISwhois snapshot
         shell: bash
         run: |
           set -euo pipefail
           source .github/scripts/v41_parallel_pair.sh
 
           extract_asn_prefixes() {
+            local -a bgp_args=()
+            if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
+              bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
+            fi
             python3 .github/scripts/extract_ru_asn_prefixes_v41.py --self-test "$COMPANY_ASN_REGISTRY" "$BY_KZ_ASN_REGISTRY"
             python3 .github/scripts/extract_ru_asn_prefixes_v41.py "$IPVERSE_BGP_ARCHIVE" "$RU_ASN_REGISTRY" "$BY_KZ_ASN_REGISTRY" \
               "$COMPANY_ASN_REGISTRY" "$RU_PREFIX_INPUT" "$GLOBAL_BGP_PREFIX_INPUT" \
-              "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS"
+              "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "${bgp_args[@]}"
             python3 .github/scripts/build_company_asn_prefix_classes_v41.py \
               --selected-prefixes "$RU_PREFIX_INPUT" \
               --company-asns "$COMPANY_ASN_REGISTRY" \
@@ -303,8 +322,32 @@ jobs:
             cp "$RUNNER_TEMP/v41-riswhois/v41-riswhois-inputs.tar.gz" .
           }
 
-          v41_run_pair "Extract RU/BY/KZ ASN prefixes" extract_asn_prefixes \
-            "Capture RISwhois snapshot and corporate origins" capture_riswhois
+          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
+            capture_riswhois
+            (
+              cd .github/scripts/geoip-v37-builder
+              GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
+            )
+            # RIS capture can be unavailable; preserve its existing fail-open input semantics.
+            ris_args=()
+            if [[ -f "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv4.gz" ]]; then
+              ris_args+=(--ris-ipv4 "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv4.gz")
+            fi
+            if [[ -f "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" ]]; then
+              ris_args+=(--ris-ipv6 "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz")
+            fi
+            /tmp/geoip-direct-ru-by-kz-v37-builder bgp-index \
+              --ipverse-archive "$IPVERSE_BGP_ARCHIVE" "${ris_args[@]}" \
+              --rir-ru-asns "$RU_ASN_REGISTRY" --rir-by-kz-asns "$BY_KZ_ASN_REGISTRY" \
+              --company-asns "$COMPANY_ASN_REGISTRY" \
+              --global-asns .github/data/v41-global-infrastructure-asns.tsv \
+              --out-dir "$RUNNER_TEMP/v42-bgp-index" \
+              --min-peers 5 --min-ris-ipv6-prefixlen 12
+            extract_asn_prefixes
+          else
+            v41_run_pair "Extract RU/BY/KZ ASN prefixes" extract_asn_prefixes \
+              "Capture RISwhois snapshot and corporate origins" capture_riswhois
+          fi
 
       - name: Prepare current and legacy block layers after ASN selection
         shell: bash
@@ -349,7 +392,9 @@ jobs:
             cd .github/scripts/geoip-v37-builder
             test -z "$(gofmt -l main.go main_test.go)"
             GOTOOLCHAIN=local go test -mod=readonly ./...
-            GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
+            if [[ "$V42_BGP_INDEX_ENGINE" == python ]]; then
+              GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
+            fi
           )
           # Full Python suite on pytest-xdist with hash-pinned tooling. The discovered unittest
           # case count is the floor for the number of tests pytest must have executed.
@@ -440,8 +485,12 @@ jobs:
 
           # Assemble v41 from the v37 trusted base plus regional RIR resources and
           # named service-direct routes, then apply only the already approved exact/bounded RKN set.
+          bgp_args=()
+          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
+            bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
+          fi
           /usr/bin/time -f "policy wall=%e s peak=%M KiB" python3 .github/scripts/build_v42_policy.py \
-            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" \
+            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
             --base "$OUTPUT_FILE" \
             --input-provenance "$INPUT_PROVENANCE" \
             --hydra "$HYDRA_INPUT" \
@@ -587,12 +636,16 @@ jobs:
           sha256sum -c "$V41_BLOCKED_SHA"
           input=(--base "$OUTPUT_FILE")
           if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
+          bgp_args=()
+          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
+            bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
+          fi
           gate_quality="$RUNNER_TEMP/v41-quality-report-gate-copy.txt"
           cp -- "$V41_QUALITY_REPORT" "$gate_quality"
 
           validate_overlay() {
             python3 .github/scripts/validate_v41_overlay.py \
-              --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" \
+              --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
               "${input[@]}" \
               --geoip "$V41_OUTPUT_FILE" \
               --hydra "$HYDRA_INPUT" \
@@ -623,7 +676,7 @@ jobs:
 
           enforce_release_gate() {
             python3 .github/scripts/validate_v41_release_gate.py \
-              --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${input[@]}" \
+              --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" "${input[@]}" \
               --geoip "$V41_OUTPUT_FILE" \
               --hydra "$HYDRA_INPUT" \
               --manifest "$V41_MANIFEST" \
