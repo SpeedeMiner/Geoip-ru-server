@@ -91,10 +91,10 @@ func TestParsePythonCIDRAndRFC5952Canonicalization(t *testing.T) {
 		{"2001:db8:0:1:1:1:1:1/128", "2001:db8:0:1:1:1:1:1/128", 6, false},
 		{"2001:0db8:0200:0000:0000:0000:0000:0000/48", "2001:db8:200::/48", 6, false},
 		{"2001:db8::1", "2001:db8::1/128", 6, false},
-		// IPv4-mapped IPv6 must format in pure RFC 5952 hex to match Python ipaddress.
-		{"::ffff:192.0.2.0/120", "::ffff:c000:200/120", 6, false},
-		{"::ffff:192.0.2.5/120", "::ffff:c000:200/120", 6, true},
-		{"::ffff:0:0/96", "::ffff:0:0/96", 6, false},
+		// IPv4-mapped IPv6 uses dotted-quad in current Python ipaddress.
+		{"::ffff:192.0.2.0/120", "::ffff:192.0.2.0/120", 6, false},
+		{"::ffff:192.0.2.5/120", "::ffff:192.0.2.0/120", 6, true},
+		{"::ffff:0:0/96", "::ffff:0.0.0.0/96", 6, false},
 	}
 
 	for _, tc := range validCases {

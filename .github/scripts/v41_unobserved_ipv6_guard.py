@@ -16,7 +16,7 @@ import build_v41_overlay as b
 import v41_riswhois
 from build_rir_rukzby_prefixes import snapshot_header
 from v41_asn_observations import parse_announced_prefixes
-from v41_ipv6_evidence import classify, coverage, ris_indexes
+from v41_ipv6_evidence import MIN_RIS_PREFIXLEN, classify, coverage, ris_indexes
 from v41_riswhois import digest, verify_bundle
 from verify_v41_ipverse_archive import MIN_AGGREGATED_RECORDS, verify_archive
 
@@ -193,6 +193,9 @@ def load_ris(ris_dir, *, engine=None, bgp_index_dir=None):
         manifest = json.loads((index_dir / "index-manifest.json").read_text(encoding="utf-8"))
         if manifest.get("schema") != BGP_INDEX_SCHEMA:
             raise ValueError("invalid BGP index schema")
+        if (manifest.get("min_peers") != v41_riswhois.MIN_PEERS
+                or manifest.get("min_ris_ipv6_prefixlen") != MIN_RIS_PREFIXLEN):
+            raise ValueError("BGP index RIS IPv6 thresholds do not match guard policy")
         ris6 = manifest.get("ris", {}).get("6", {})
         if (not ris6.get("present") or ris6.get("sha256") != row["sha256"]
                 or int(ris6.get("bytes", -1)) != int(row["bytes"])):

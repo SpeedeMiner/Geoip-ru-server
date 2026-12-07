@@ -375,6 +375,9 @@ def run_extraction(
                         if is_company_asn:
                             company_prefix_origins[normalized].add(asn)
                     for normalized in rec["ipv6"]:
+                        # Older Python ipaddress versions render mapped IPv6 as hex.
+                        if normalized.startswith("::ffff:") and "." in normalized:
+                            normalized = str(ipaddress.ip_network(normalized))
                         selected_prefix_origins[normalized].add(asn)
                         if is_rir_ru_asn:
                             rir_prefix_origins[normalized].add(asn)
@@ -464,7 +467,14 @@ def run_extraction(
         indexed_global_path = index_dir / "global_bgp_prefixes.txt"
         try:
             with indexed_global_path.open(encoding="utf-8") as src, open(global_prefixes_path, "w", encoding="utf-8") as dst:
-                shutil.copyfileobj(src, dst)
+                if str(ipaddress.ip_network("::ffff:0:0/96")) == "::ffff:0.0.0.0/96":
+                    shutil.copyfileobj(src, dst)
+                else:
+                    # Keep byte parity on older Python without reparsing ordinary CIDRs.
+                    for line in src:
+                        if line.startswith("::ffff:") and "." in line:
+                            line = str(ipaddress.ip_network(line.rstrip("\n"))) + "\n"
+                        dst.write(line)
         except OSError as exc:
             raise SystemExit(f"Failed to read indexed global prefixes: {exc}") from exc
 

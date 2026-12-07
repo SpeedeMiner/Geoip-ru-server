@@ -175,19 +175,10 @@ func (t *ipTrie) overlaps(prefix netip.Prefix) bool {
 	return hasCoveredDescendant(node)
 }
 
-// formatCanonicalPrefix renders p.Masked() in strict RFC 5952 form matching
-// Python's str(ipaddress.ip_network(s, strict=False)), including pure hex
-// hextets for IPv4-mapped IPv6 prefixes (where netip uses dotted-quad).
+// formatCanonicalPrefix uses netip's canonical masked representation, including
+// dotted-quad IPv4-mapped IPv6 as in current Python ipaddress.
 func formatCanonicalPrefix(p netip.Prefix) string {
-	p = p.Masked()
-	addr := p.Addr()
-	if addr.Is4In6() {
-		b := addr.As16()
-		hi := uint16(b[12])<<8 | uint16(b[13])
-		lo := uint16(b[14])<<8 | uint16(b[15])
-		return fmt.Sprintf("::ffff:%x:%x/%d", hi, lo, p.Bits())
-	}
-	return p.String()
+	return p.Masked().String()
 }
 
 func compareCanonicalPrefixes(a, b netip.Prefix) int {

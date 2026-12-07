@@ -195,7 +195,8 @@ def _build_synthetic_environment(root: Path) -> dict[str, Path | list[ipaddress.
         ["5.3.0.0/16", "198.51.100.0/24"],  # 198.51.100.0/24 is exact MOAS with AS13335
         [
             "2001:0DB8:0100:0000:0000:0000:0000:0000/48",  # uncompressed uppercase -> 2001:db8:100::/48 (exact MOAS with AS13335)
-            "2001:0db8:0000:0000:0001:0000:0000:0000/96",  # RFC 5952 tie-break -> 2001:db8::1:0:0:0/96
+            "2001:0db8:0000:0000:0001:0000:0000:0000/96",  # RFC 5952 tie-break
+            "::ffff:c000:200/120",  # selected mapped route: both textual forms must agree
         ],
     )
     add_asn_member(
@@ -608,6 +609,14 @@ def test_full_shadow_parity_go_equals_python(
     assert py_rec["ignored_overbroad_ris_routes"] == 1
     assert py_rec["removed_cidrs"] > 0
     assert _serialize_ipv6_guard(py_mask, py_rec) == _serialize_ipv6_guard(go_mask, go_rec)
+
+    # A differently configured index must never establish false IPv6 absence.
+    manifest_path = scoped_idx / "index-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["min_peers"] = 6
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="thresholds do not match"):
+        ipv6_guard.load_ris(env["ris_dir"], engine="go", bgp_index_dir=scoped_idx)
 
 
 def test_noncanonical_and_malformed_record_parity(
