@@ -21,7 +21,7 @@ while IFS= read -r -d '' entry; do
     echo "ERROR: malformed replay environment record" >&2
     exit 2
   fi
-  export "$entry"
+  export "${entry?}"
 done < "$env_file"
 unset entry env_file
 : "${OFFLINE_TOOLS:?}" "${OFFLINE_RIS:?}" "${V41_REVIEW_AS_OF:?}"

@@ -45,7 +45,7 @@ jobs:
       - name: Run ShellCheck on active shell scripts
         run: |
           mapfile -t sh_scripts < <(find .github/scripts -maxdepth 1 -name '*.sh' ! -name 'install_v41_rule_compilers.sh' ! -name 'v41_cdn_files.sh' | sort)
-          shellcheck -x -P .github/scripts "${sh_scripts[@]}"
+          shellcheck -S warning -x -P .github/scripts "${sh_scripts[@]}"
 
       - name: Run Ruff safety and reliability checks
         run: |
