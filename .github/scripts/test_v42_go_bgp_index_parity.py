@@ -1,0 +1,743 @@
+"""Byte-for-byte parity tests between Python BGP parsers and Go `bgp-index`."""
+from __future__ import annotations
+
+import datetime
+import gzip
+import hashlib
+import io
+import ipaddress
+import json
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
+
+import pytest
+
+SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import extract_ru_asn_prefixes_v41 as extractor
+import v41_global_infrastructure_shadow as shadow
+import v41_riswhois
+import v41_unobserved_ipv6_guard as ipv6_guard
+import verify_v41_ipverse_archive as verify_ipverse
+
+BUILDER_DIR = SCRIPTS_DIR / "geoip-v37-builder"
+
+
+@pytest.fixture(scope="module")
+def go_builder_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    bin_dir = tmp_path_factory.mktemp("geoip_builder_bin")
+    exe_name = "geoip-v37-builder.exe" if sys.platform == "win32" else "geoip-v37-builder"
+    out_bin = bin_dir / exe_name
+    subprocess.run(
+        ["go", "build", "-o", str(out_bin), "."],
+        cwd=BUILDER_DIR,
+        check=True,
+    )
+    return out_bin
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _write_tar_gz(path: Path, members: list[tuple[str, bytes | None]]) -> tuple[str, int]:
+    buf = io.BytesIO()
+    with (
+        gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as gz,
+        tarfile.open(mode="w", fileobj=gz) as tf,
+    ):
+        for name, payload in members:
+            info = tarfile.TarInfo(name=name)
+            info.mtime = 0
+            if payload is None:
+                info.type = tarfile.DIRTYPE
+                info.mode = 0o755
+                tf.addfile(info)
+            else:
+                info.type = tarfile.REGTYPE
+                info.mode = 0o644
+                info.size = len(payload)
+                tf.addfile(info, io.BytesIO(payload))
+    raw = buf.getvalue()
+    path.write_bytes(raw)
+    return _sha256_bytes(raw), len(raw)
+
+
+def _write_gzip_lines(path: Path, lines: list[str]) -> tuple[str, int]:
+    buf = io.BytesIO()
+    payload = ("\n".join(lines) + "\n").encode("ascii")
+    with gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as gz:
+        gz.write(payload)
+    raw = buf.getvalue()
+    path.write_bytes(raw)
+    return _sha256_bytes(raw), len(raw)
+
+
+def _serialize_origin_evidence(result) -> bytes:
+    providers, ownership, ambiguity, diagnostics, ris_meta = result
+    normalized = {
+        "providers": {
+            name: sorted(str(n) for n in nets)
+            for name, nets in sorted(providers.items())
+        },
+        "ownership": ownership,
+        "ambiguity": {
+            kind: sorted(str(n) for n in nets)
+            for kind, nets in sorted(ambiguity.items())
+        },
+        "diagnostics": diagnostics,
+        "ris_meta": ris_meta,
+    }
+    return (json.dumps(normalized, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _serialize_ipv6_guard(mask, record) -> bytes:
+    normalized = {
+        "mask": [str(n) for n in sorted(mask)],
+        "record": record,
+    }
+    return (json.dumps(normalized, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _build_synthetic_environment(root: Path) -> dict[str, Path | list[ipaddress.IPv4Network | ipaddress.IPv6Network]]:
+    """Construct a rich synthetic BGP dataset exercising every consumer edge case."""
+    data_dir = root / "data"
+    ris_dir = root / "ris"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    ris_dir.mkdir(parents=True, exist_ok=True)
+
+    # 26 RIR-RU ASNs (20 active + 1 empty + 5 inactive; includes 197695 regional-only).
+    ru_asns = [12389, 8359, 31133, 197695] + [40000 + i for i in range(1, 23)]
+    rir_ru_path = root / "rir_ru_asns.txt"
+    rir_ru_path.write_text(
+        "# Synthetic RIR-RU ASNs\n" + "\n".join(f"AS{asn}" for asn in ru_asns) + "\n",
+        encoding="utf-8",
+    )
+
+    # 25 RIR-BY/KZ ASNs (6 active + 1 empty + 18 inactive).
+    by_kz_asns = [25106, 6697, 207304, 9198, 35168, 44397, 50000] + [50000 + i for i in range(1, 19)]
+    rir_by_kz_path = root / "rir_by_kz_asns.txt"
+    rir_by_kz_path.write_text(
+        "# Synthetic RIR-BY/KZ ASNs\n" + "\n".join(f"AS{asn}" for asn in by_kz_asns) + "\n",
+        encoding="utf-8",
+    )
+
+    # 11 Company ASNs (includes multi-basis RIR+company, foreign-affiliate, 197695, and static override ASN 212066).
+    company_rows = [
+        (13238, "Yandex", "Yandex LLC", "https://example.test/13238"),
+        (208795, "Yandex", "Yandex Cloud KZ", "https://example.test/208795"),
+        (207304, "Yandex", "Yandex KZ Origin", "https://example.test/207304"),
+        (212066, "Yandex", "Yandex TR Origin", "https://example.test/212066"),
+        (47764, "VK", "VK Company", "https://example.test/47764"),
+        (197695, "RegRu", "REG.RU Hosting", "https://example.test/197695"),
+        (60001, "Selectel", "Selectel Cloud", "https://example.test/60001"),
+        (60002, "Ozon Tech", "Ozon Holding", "https://example.test/60002"),
+        (60003, "Wildberries", "WB Network", "https://example.test/60003"),
+        (60004, "SberCloud", "Cloud Tech", "https://example.test/60004"),
+        (60005, "EmptyCorp", "No BGP Routes LLC", "https://example.test/60005"),
+    ]
+    company_path = root / "company_asns.tsv"
+    company_path.write_text(
+        "# Curated company ASNs\n"
+        + "\n".join(f"AS{asn}\t{grp}\t{ent}\t{url}" for asn, grp, ent, url in company_rows)
+        + "\n",
+        encoding="utf-8",
+    )
+
+    overrides_path = data_dir / "v41-static-overrides.tsv"
+    overrides_path.write_text(
+        "cidr\tasn\treason\tadded_date\treview_after\n"
+        "185.32.187.0/24\tAS212066\tPinned corporate route\t2026-01-01\t2027-06-01\n"
+        "2a02:6b8:c00::/40\tAS212066\tPinned corporate IPv6\t2026-01-01\t2027-06-01\n",
+        encoding="utf-8",
+    )
+
+    # Global infrastructure ASN registry (both DENY_GEOIP_ONLY and SHADOW_ONLY + 1 missing ASN).
+    global_reg_path = data_dir / "v41-global-infrastructure-asns.tsv"
+    global_reg_path.write_text(
+        "ASN\tPROVIDER\tPOLICY\n"
+        "AS13335\tCloudflare\tDENY_GEOIP_ONLY\n"
+        "AS15169\tGoogle\tDENY_GEOIP_ONLY\n"
+        "AS16509\tAmazon\tSHADOW_ONLY\n"
+        "AS8075\tMicrosoft\tSHADOW_ONLY\n",
+        encoding="utf-8",
+    )
+
+    # Build strict-clean ipverse archive members covering:
+    # - IPv4, compressed & uncompressed RFC 5952 IPv6, tie-breaks, adjacent blocks, IPv4-mapped IPv6
+    # - MOAS conflicts (exact, more-specific, covering, nested global-in-local-in-global)
+    # - Empty prefix arrays on selected & global ASNs
+    # - Country mismatches, tabs/newlines in handle/description
+    members: list[tuple[str, bytes | None]] = [
+        ("as-ip-blocks/", None),
+        ("as-ip-blocks/README.txt", b"synthetic archive\n"),
+    ]
+
+    def add_asn_member(asn: int, country: str, handle: str, desc: str, v4: list[str], v6: list[str]) -> None:
+        doc = {
+            "asn": asn,
+            "metadata": {"countryCode": country, "handle": handle, "description": desc},
+            "prefixes": {"ipv4": v4, "ipv6": v6},
+        }
+        members.append((f"as-ip-blocks/as/{asn}/", None))
+        members.append((f"as-ip-blocks/as/{asn}/aggregated.json", json.dumps(doc).encode("utf-8")))
+
+    # Selected RIR-RU ASNs (20 active + 1 empty).
+    add_asn_member(
+        12389,
+        "ru",
+        "ROSTELECOM\tAS",
+        "PJSC\nRostelecom",
+        ["5.3.0.0/16", "198.51.100.0/24"],  # 198.51.100.0/24 is exact MOAS with AS13335
+        [
+            "2001:0DB8:0100:0000:0000:0000:0000:0000/48",  # uncompressed uppercase -> 2001:db8:100::/48 (exact MOAS with AS13335)
+            "2001:0db8:0000:0000:0001:0000:0000:0000/96",  # RFC 5952 tie-break
+            "::ffff:c000:200/120",  # selected mapped route: both textual forms must agree
+        ],
+    )
+    add_asn_member(
+        8359,
+        "NL",  # RIR-RU mismatch audit
+        "MTS-AS",
+        "MTS PJSC",
+        ["198.51.100.0/24", "198.51.102.128/25"],  # multi-selected-ASN prefix + more-specific inside AS15169 /24
+        ["2001:db9:301:100::/56"],  # nested local /56 inside global /48 inside local /40 inside global /32
+    )
+    add_asn_member(
+        31133,
+        "RU",
+        "MF-MGSM",
+        "MegaFon",
+        ["198.51.0.0/16"],  # covering aggregate over 198.51.100.0/24 (must NOT protect)
+        ["2001:db8:500::/48", "2001:db8:501::/48", "2001:db8:502::/48"],  # adjacent IPv6 blocks
+    )
+    add_asn_member(
+        197695,
+        "RU",
+        "REGRU-AS",
+        "REG.RU",
+        ["89.108.64.0/19"],
+        ["2a00:f940::/32"],
+    )
+    for idx in range(1, 17):
+        add_asn_member(
+            40000 + idx,
+            "RU",
+            f"RU-NET-{idx}",
+            f"Russian ISP {idx}",
+            [f"100.{64 + idx}.0.0/24"],
+            [f"2001:db8:a{idx:02x}::/48"],
+        )
+    # Empty record on selected RIR-RU ASN.
+    add_asn_member(40017, "RU", "EMPTY-RU", "No active routes", [], [])
+
+    # Selected RIR-BY/KZ ASNs (6 active + 1 empty).
+    add_asn_member(25106, "BY", "MTS-BY", "Mobile TeleSystems BY", ["178.172.128.0/17"], ["2a02:2208::/32"])
+    add_asn_member(6697, "BY", "BELTELECOM", "Beltelecom", ["37.212.0.0/14"], ["2a02:bf0::/33"])
+    add_asn_member(207304, "KZ", "YANDEX-KZ", "Yandex KZ", ["77.88.10.0/24"], ["2a02:6b8:b00::/40"])
+    add_asn_member(9198, "DE", "KAZTELECOM", "Kazakhtelecom", ["2.132.0.0/14"], [])  # BY/KZ mismatch
+    add_asn_member(35168, "KZ", "TRANSTELECOM-KZ", "TTC KZ", ["89.218.0.0/16"], [])
+    add_asn_member(44397, "BY", "UNATEL-BY", "Unatel", ["185.152.136.0/22"], [])
+    add_asn_member(50000, "KZ", "EMPTY-KZ", "Empty KZ ASN", [], [])
+
+    # Curated company ASNs (foreign affiliates + static override ASN + empty company ASN).
+    add_asn_member(13238, "RU", "YANDEX", "Yandex", ["77.88.0.0/18"], ["2a02:6b8::/32"])
+    add_asn_member(208795, "KZ", "YANDEX-CLOUD-KZ", "Yandex Cloud KZ", ["130.193.32.0/19"], ["2a02:6b8:c01::/48"])
+    add_asn_member(212066, "TR", "YANDEX-TR", "Yandex Turkey", ["185.32.187.0/24"], [])  # v4 covered, v6 static unobserved
+    add_asn_member(47764, "RU", "VK-AS", "VK", ["95.163.32.0/19"], ["2a00:1148::/32"])
+    add_asn_member(60001, "RU", "SELECTEL", "Selectel", ["92.53.96.0/20"], [])
+    add_asn_member(60005, "CY", "EMPTY-CORP", "Empty Company ASN", [], [])
+
+    # Global infrastructure ASNs.
+    add_asn_member(
+        13335,
+        "US",
+        "CLOUDFLARENET",
+        "Cloudflare, Inc.",
+        ["198.51.100.0/24", "198.51.101.0/24", "0.0.0.0/0"],
+        [
+            "2001:0db8:0100:0000::/48",
+            "2001:db9::/32",
+            "2001:db9:301::/48",  # nested global /48 inside local /40 (2001:db9:300::/40) inside global /32!
+            "::ffff:192.0.2.0/120",
+        ],
+    )
+    add_asn_member(
+        15169,
+        "US",
+        "GOOGLE",
+        "Google LLC",
+        ["198.51.102.0/24"],
+        ["2001:db8:400::/48"],
+    )
+    add_asn_member(
+        16509,
+        "US",
+        "AMAZON-02",
+        "Amazon.com, Inc.",
+        ["198.51.103.0/24", "198.51.100.128/25"],  # SHADOW_ONLY: provider when active=False, conflict when active=True!
+        ["2001:db8:600::/48"],
+    )
+
+    # Non-global foreign ASNs (in-scope MOAS conflicts, duplicate in-member prefix, and out-of-scope routes).
+    add_asn_member(
+        64500,
+        "DE",
+        "FOREIGN-MOAS",
+        "Foreign Carrier",
+        ["198.51.101.0/24", "198.51.101.0/24", "203.0.113.0/24"],  # 198.51.101.0/24 has RIS peers=4 -> demoted!
+        ["2001:db9:300::/40", "2001:db8:dead::/48"],  # /40 sits between global /32 and global /48
+    )
+    add_asn_member(
+        64509,
+        "FR",
+        "EMPTY-FOREIGN",
+        "Empty Foreign",
+        [],
+        [],
+    )
+
+    archive_path = root / "as-ip-blocks.tar.gz"
+    ipverse_sha, ipverse_bytes = _write_tar_gz(archive_path, members)
+
+    # RISwhois IPv4 & IPv6 dumps with boundary peers (0, 1, 4, 5, 6), AS-SETs, comments, /0, AS0, overbroad IPv6 < /12.
+    ris_v4_lines = [
+        "% RISwhois IPv4 synthetic dump",
+        "# blank and comment lines follow",
+        "",
+        "13335\t198.51.100.0/24\t25",
+        "13335\t198.51.104.0/24\t5",         # RIS-only global route at exact boundary MIN_PEERS=5
+        "13335\t198.51.105.0/24\t4",         # Global route below boundary (4 < 5) -> NOT added to providers
+        "AS64500\t198.51.101.0/24\t4",       # Low-visibility RIS entry matching ipverse_candidate -> demotes ipverse!
+        "64501\t198.51.104.128/25\t5",       # Boundary peers=5 more-specific conflict on RIS-only global route
+        "64502\t198.51.104.0/24\t1",         # Weak conflict (peers=1)
+        "64503\t198.51.104.0/24\t0",         # Zero-peer conflict (peers=0)
+        "{64510, 64511}\t198.51.102.0/24\t6",  # AS-SET conflict (peers=6 >= 5)
+        "203.0.113.0/24".replace("203.0.113.0/24", "64520\t203.0.113.0/24\t40"),  # Out-of-scope route
+        "0\t198.51.100.0/24\t10",            # AS0 excluded
+        "64501\t0.0.0.0/0\t99",              # /0 excluded
+    ]
+    ris_v6_lines = [
+        "% RISwhois IPv6 synthetic dump",
+        "",
+        "13335\t2001:db8:100::/48\t30",
+        "15169\t2001:db8:400::/48\t3",
+        "15169\t2001:0db8:0400::/48\t6",     # Duplicate (prefix, asn) promoted from 3 to max=6 (strong only!)
+        "15169\t2001:db8:700::/48\t5",       # RIS-only global IPv6 route at exact boundary peers=5
+        "64501\t2001:db8:700:1::/64\t5",     # More-specific RIS conflict at boundary peers=5
+        "64502\t2001:db8:700::/48\t4",       # Weak RIS conflict at boundary peers=4
+        "64503\t2001:db8:800::/48\t4",       # Weak-only IPv6 route (preserves 2001:db8:800::/48 in IPv6 guard as LOW_VISIBILITY!)
+        "64504\t2001:db8:801::/48\t0",       # peers=0 -> NOT in weak or strong -> UNOBSERVED_BOTH in IPv6 guard!
+        "64505\t2000::/3\t50",               # Overbroad (< /12) ignored route #1
+        "64506\t2000::/3\t60",               # Multi-origin on same overbroad /3 -> still counted once!
+        "64507\t::ffff:192.0.2.0/120\t15",   # IPv4-mapped IPv6 excluded
+        "64507\t::/0\t15",                   # ::/0 excluded
+    ]
+
+    ris4_path = ris_dir / "riswhoisdump.IPv4.gz"
+    ris6_path = ris_dir / "riswhoisdump.IPv6.gz"
+    ris4_sha, ris4_bytes = _write_gzip_lines(ris4_path, ris_v4_lines)
+    ris6_sha, ris6_bytes = _write_gzip_lines(ris6_path, ris_v6_lines)
+
+    ris_manifest = {
+        "schema": 1,
+        "min_peers_seeing": 5,
+        "ipverse_sha256": ipverse_sha,
+        "policy_sha256": "0" * 64,
+        "sources": {
+            "4": {
+                "url": v41_riswhois.URLS[4],
+                "status": "available",
+                "sha256": ris4_sha,
+                "bytes": ris4_bytes,
+            },
+            "6": {
+                "url": v41_riswhois.URLS[6],
+                "status": "available",
+                "sha256": ris6_sha,
+                "bytes": ris6_bytes,
+            },
+        },
+    }
+    ris_manifest_bytes = (json.dumps(ris_manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    (ris_dir / "riswhois-manifest.json").write_bytes(ris_manifest_bytes)
+    _write_tar_gz(
+        ris_dir / "v41-riswhois-inputs.tar.gz",
+        [
+            ("riswhois-manifest.json", ris_manifest_bytes),
+            ("riswhoisdump.IPv4.gz", ris4_path.read_bytes()),
+            ("riswhoisdump.IPv6.gz", ris6_path.read_bytes()),
+        ],
+    )
+
+    # RIR delegated files + provenance + golden routing fixtures for v41_unobserved_ipv6_guard.
+    prov_rows = [
+        ("ipverse", "as-ip-blocks.tar.gz", "https://example.test/as-ip-blocks.tar.gz", ipverse_sha, str(ipverse_bytes), "downloaded"),
+    ]
+    rir_ipv6_allocs = {
+        "ripencc": [
+            ("RU", "2001:db8:900::", "48", "allocated"),   # Regional unobserved -> retained!
+            ("DE", "2001:db8:801::", "48", "allocated"),   # Foreign with RIS peers=0 -> removed under group "DE"!
+            ("NL", "2001:db8:902::", "48", "allocated"),   # Foreign unobserved -> removed under group "NL"!
+            ("US", "2001:db8:800::", "48", "allocated"),   # Foreign with RIS peers=4 -> LOW_VISIBILITY -> kept!
+        ],
+        "arin": [("US", "2001:db8:903::", "48", "assigned")],      # Protected unobserved -> retained!
+        "apnic": [("JP", "2001:db8:904::", "48", "allocated")],    # Golden fixture unobserved -> retained!
+        "lacnic": [("BR", "2001:db8:905::", "48", "available")],   # Available status unobserved -> removed under "available"!
+        "afrinic": [("ZA", "2001:db8:100::", "48", "allocated")],  # Observed in ipverse+RIS -> kept!
+    }
+    for reg, filename in ipv6_guard.RIRS.items():
+        v6_rows = rir_ipv6_allocs[reg]
+        total_records = 2 + len(v6_rows)
+        lines = [
+            f"2|{reg}|20261207|{total_records}|19830101|20261207|+0000",
+            f"{reg}|*|asn|*|1|summary",
+            f"{reg}|*|ipv4|*|1|summary",
+            f"{reg}|*|ipv6|*|{len(v6_rows)}|summary",
+            f"{reg}|RU|asn|12389|1|20000101|allocated",
+            f"{reg}|RU|ipv4|5.3.0.0|65536|20000101|allocated",
+        ]
+        for cc, start, plen, status in v6_rows:
+            lines.append(f"{reg}|{cc}|ipv6|{start}|{plen}|20200101|{status}")
+        raw_rir = ("\n".join(lines) + "\n").encode("utf-8")
+        (root / filename).write_bytes(raw_rir)
+        prov_rows.append((reg, filename, f"https://example.test/{filename}", _sha256_bytes(raw_rir), str(len(raw_rir)), "downloaded"))
+
+    prov_path = root / "geoip_RU_input_provenance.tsv"
+    prov_lines = ["\t".join(verify_ipverse.HEADER)] + ["\t".join(r) for r in prov_rows]
+    prov_path.write_text("\n".join(prov_lines) + "\n", encoding="utf-8")
+
+    fixtures_path = data_dir / "v41-routing-fixtures.tsv"
+    fixtures_path.write_text(
+        "address\tevidence_type\n"
+        "2001:db8:904::1/128\tINDEPENDENT_BGP\n"
+        "2001:db8:999::1/128\tSNAPSHOT_POLICY\n",
+        encoding="utf-8",
+    )
+
+    final_networks = [
+        ipaddress.ip_network("198.51.100.0/24"),
+        ipaddress.ip_network("198.51.101.0/24"),
+        ipaddress.ip_network("198.51.102.0/24"),
+        ipaddress.ip_network("198.51.103.0/24"),
+        ipaddress.ip_network("198.51.104.0/24"),
+        ipaddress.ip_network("198.51.105.0/24"),
+        ipaddress.ip_network("2001:db8:100::/48"),
+        ipaddress.ip_network("2001:db9:300::/40"),
+        ipaddress.ip_network("2001:db8:400::/48"),
+        ipaddress.ip_network("2001:db8:500::/48"),
+        ipaddress.ip_network("2001:db8:501::/48"),
+        ipaddress.ip_network("2001:db8:700::/48"),
+        ipaddress.ip_network("2001:db8:800::/48"),
+        ipaddress.ip_network("2001:db8:801::/48"),
+        ipaddress.ip_network("2001:db8:900::/48"),
+        ipaddress.ip_network("2001:db8:902::/48"),
+        ipaddress.ip_network("2001:db8:903::/48"),
+        ipaddress.ip_network("2001:db8:904::/48"),
+        ipaddress.ip_network("2001:db8:905::/48"),
+        ipaddress.ip_network("2001:db8:906::/48"),  # No RIR record & unobserved -> removed under "no-RIR-record"!
+    ]
+    scope_path = root / "scope_prefixes.txt"
+    scope_path.write_text("\n".join(str(n) for n in final_networks) + "\n", encoding="utf-8")
+
+    return {
+        "root": root,
+        "data_dir": data_dir,
+        "ris_dir": ris_dir,
+        "archive": archive_path,
+        "ris4": ris4_path,
+        "ris6": ris6_path,
+        "rir_ru": rir_ru_path,
+        "rir_by_kz": rir_by_kz_path,
+        "company": company_path,
+        "overrides": overrides_path,
+        "global_reg": global_reg_path,
+        "scope": scope_path,
+        "final": final_networks,
+    }
+
+
+def test_full_shadow_parity_go_equals_python(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    go_builder_bin: Path,
+) -> None:
+    env = _build_synthetic_environment(tmp_path)
+
+    # Lower production volume floors identically for both engines on the synthetic snapshot.
+    monkeypatch.setattr(extractor, "MIN_AGGREGATED_RECORDS", 10)
+    monkeypatch.setattr(extractor, "MIN_GLOBAL_PREFIXES", 10)
+    monkeypatch.setattr(ipv6_guard, "MIN_AGGREGATED_RECORDS", 10)
+    monkeypatch.setattr(ipv6_guard, "DATA", env["data_dir"])
+    monkeypatch.setattr(verify_ipverse, "MIN_BYTES", 100)
+    monkeypatch.setitem(v41_riswhois.DEFAULT_MIN_ROWS, 4, 5)
+    monkeypatch.setitem(v41_riswhois.DEFAULT_MIN_ROWS, 6, 5)
+
+    # Build Go BGP index (both scoped and unscoped) in single streaming passes.
+    scoped_idx = tmp_path / "bgp_index_scoped"
+    subprocess.run(
+        [
+            str(go_builder_bin),
+            "bgp-index",
+            "--ipverse-archive", str(env["archive"]),
+            "--ris-ipv4", str(env["ris4"]),
+            "--ris-ipv6", str(env["ris6"]),
+            "--rir-ru-asns", str(env["rir_ru"]),
+            "--rir-by-kz-asns", str(env["rir_by_kz"]),
+            "--company-asns", str(env["company"]),
+            "--global-asns", str(env["global_reg"]),
+            "--scope-prefixes", str(env["scope"]),
+            "--out-dir", str(scoped_idx),
+        ],
+        check=True,
+    )
+
+    unscoped_idx = tmp_path / "bgp_index_unscoped"
+    subprocess.run(
+        [
+            str(go_builder_bin),
+            "bgp-index",
+            "--ipverse-archive", str(env["archive"]),
+            "--ris-ipv4", str(env["ris4"]),
+            "--ris-ipv6", str(env["ris6"]),
+            "--rir-ru-asns", str(env["rir_ru"]),
+            "--rir-by-kz-asns", str(env["rir_by_kz"]),
+            "--company-asns", str(env["company"]),
+            "--global-asns", str(env["global_reg"]),
+            "--out-dir", str(unscoped_idx),
+        ],
+        check=True,
+    )
+
+    # 1. Byte-for-byte parity for extract_ru_asn_prefixes_v41.py (all 5 output files including global_bgp_prefixes).
+    fixed_now = datetime.datetime(2026, 12, 7, 18, 0, 0, tzinfo=datetime.UTC)
+    py_ext_dir = tmp_path / "ext_py"
+    go_ext_dir = tmp_path / "ext_go"
+    py_ext_dir.mkdir()
+    go_ext_dir.mkdir()
+
+    out_names = ("ru_prefixes.txt", "global_bgp_prefixes.txt", "asn_manifest.tsv", "company_manifest.tsv", "stats.txt")
+    extractor.run_extraction(
+        env["archive"],
+        env["rir_ru"],
+        env["rir_by_kz"],
+        env["company"],
+        *(py_ext_dir / n for n in out_names),
+        engine="python",
+        overrides_path=env["overrides"],
+        now_utc=fixed_now,
+    )
+    extractor.run_extraction(
+        env["archive"],
+        env["rir_ru"],
+        env["rir_by_kz"],
+        env["company"],
+        *(go_ext_dir / n for n in out_names),
+        engine="go",
+        bgp_index_dir=scoped_idx,
+        overrides_path=env["overrides"],
+        now_utc=fixed_now,
+    )
+    for name in out_names:
+        py_bytes = (py_ext_dir / name).read_bytes()
+        go_bytes = (go_ext_dir / name).read_bytes()
+        assert py_bytes == go_bytes, f"byte mismatch in extractor output {name}"
+        assert len(py_bytes) > 0
+
+    # 2. Byte-for-byte parity for v41_global_infrastructure_shadow.origin_evidence across active & scoped modes.
+    for active in (False, True):
+        for scoped in (False, True):
+            py_ev = shadow.origin_evidence(
+                env["archive"],
+                env["global_reg"],
+                env["final"],
+                env["ris_dir"],
+                active=active,
+                scoped=scoped,
+                engine="python",
+            )
+            go_ev_scoped = shadow.origin_evidence(
+                env["archive"],
+                env["global_reg"],
+                env["final"],
+                env["ris_dir"],
+                active=active,
+                scoped=scoped,
+                engine="go",
+                bgp_index_dir=scoped_idx,
+            )
+            go_ev_unscoped = shadow.origin_evidence(
+                env["archive"],
+                env["global_reg"],
+                env["final"],
+                env["ris_dir"],
+                active=active,
+                scoped=scoped,
+                engine="go",
+                bgp_index_dir=unscoped_idx,
+            )
+            py_payload = _serialize_origin_evidence(py_ev)
+            assert py_payload == _serialize_origin_evidence(go_ev_scoped), (
+                f"origin_evidence mismatch (scoped index) for active={active}, scoped={scoped}"
+            )
+            assert py_payload == _serialize_origin_evidence(go_ev_unscoped), (
+                f"origin_evidence mismatch (unscoped index) for active={active}, scoped={scoped}"
+            )
+
+    # 3. Byte-for-byte parity for v41_unobserved_ipv6_guard.compute.
+    protected = {ipaddress.ip_network("2001:db8:903::/48")}
+    py_mask, py_rec = ipv6_guard.compute(
+        env["final"],
+        protected,
+        env["root"],
+        env["ris_dir"],
+        engine="python",
+    )
+    go_mask, go_rec = ipv6_guard.compute(
+        env["final"],
+        protected,
+        env["root"],
+        env["ris_dir"],
+        engine="go",
+        bgp_index_dir=scoped_idx,
+    )
+    assert py_rec["status"] == "applied"
+    assert py_rec["ignored_overbroad_ris_routes"] == 1
+    assert py_rec["removed_cidrs"] > 0
+    assert _serialize_ipv6_guard(py_mask, py_rec) == _serialize_ipv6_guard(go_mask, go_rec)
+
+    # A differently configured index must never establish false IPv6 absence.
+    manifest_path = scoped_idx / "index-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["min_peers"] = 6
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="thresholds do not match"):
+        ipv6_guard.load_ris(env["ris_dir"], engine="go", bgp_index_dir=scoped_idx)
+
+
+def test_noncanonical_and_malformed_record_parity(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    go_builder_bin: Path,
+) -> None:
+    """Verify host-bit normalization, invalid CIDR skipping, and strict consumer error isolation."""
+    env = _build_synthetic_environment(tmp_path)
+    monkeypatch.setattr(extractor, "MIN_AGGREGATED_RECORDS", 1)
+    monkeypatch.setattr(extractor, "MIN_GLOBAL_PREFIXES", 1)
+    monkeypatch.setattr(ipv6_guard, "MIN_AGGREGATED_RECORDS", 1)
+    monkeypatch.setattr(ipv6_guard, "DATA", env["data_dir"])
+    monkeypatch.setattr(verify_ipverse, "MIN_BYTES", 50)
+    monkeypatch.setitem(v41_riswhois.DEFAULT_MIN_ROWS, 4, 1)
+    monkeypatch.setitem(v41_riswhois.DEFAULT_MIN_ROWS, 6, 1)
+
+    # Replace archive with one containing host-bits IPv4/IPv6 + invalid IPv4 CIDR string:
+    # - extractor normalizes host bits and counts invalid IPv4 + /0;
+    # - ipv6_guard ignores unparsed IPv4 strings and normalizes host-bits IPv6;
+    # - shadow.origin_evidence rejects non-canonical/invalid CIDRs with ValueError.
+    noisy_members: list[tuple[str, bytes | None]] = []
+    noisy_asns = (
+        [(12389, "RU", ["198.51.100.9/24", "0.0.0.1/0", "not-a-cidr"], ["2001:0DB8:0100::99/48"])]
+        + [(40000 + i, "RU", [f"100.{70 + i}.0.5/24"], [f"2001:db8:b{i:02x}::1/48"]) for i in range(1, 20)]
+        + [
+            (25106, "BY", ["178.172.128.1/17"], ["2a02:2208::1/32"]),
+            (6697, "BY", ["37.212.0.1/14"], []),
+            (207304, "KZ", ["77.88.10.1/24"], []),
+            (9198, "KZ", ["2.132.0.1/14"], []),
+            (35168, "KZ", ["89.218.0.1/16"], []),
+            (212066, "TR", ["185.32.187.0/24"], []),
+            (13335, "US", ["198.51.100.0/24"], ["2001:db8:100::/48"]),
+        ]
+    )
+    for asn, cc, v4, v6 in noisy_asns:
+        payload = json.dumps({
+            "asn": asn,
+            "metadata": {"countryCode": cc, "handle": f"H{asn}", "description": f"D{asn}"},
+            "prefixes": {"ipv4": v4, "ipv6": v6},
+        }).encode("utf-8")
+        noisy_members.append((f"as-ip-blocks/as/{asn}/aggregated.json", payload))
+
+    noisy_sha, noisy_bytes = _write_tar_gz(env["archive"], noisy_members)
+
+    # Update provenance binding for the new archive digest/bytes.
+    prov_path = env["root"] / "geoip_RU_input_provenance.tsv"
+    prov_lines = prov_path.read_text(encoding="utf-8").splitlines()
+    updated = []
+    for line in prov_lines:
+        if "\tas-ip-blocks.tar.gz\t" in line:
+            parts = line.split("\t")
+            parts[3], parts[4] = noisy_sha, str(noisy_bytes)
+            line = "\t".join(parts)
+        updated.append(line)
+    prov_path.write_text("\n".join(updated) + "\n", encoding="utf-8")
+
+    idx_dir = tmp_path / "noisy_idx"
+    subprocess.run(
+        [
+            str(go_builder_bin),
+            "bgp-index",
+            "--ipverse-archive", str(env["archive"]),
+            "--ris-ipv4", str(env["ris4"]),
+            "--ris-ipv6", str(env["ris6"]),
+            "--rir-ru-asns", str(env["rir_ru"]),
+            "--rir-by-kz-asns", str(env["rir_by_kz"]),
+            "--company-asns", str(env["company"]),
+            "--global-asns", str(env["global_reg"]),
+            "--out-dir", str(idx_dir),
+        ],
+        check=True,
+    )
+
+    fixed_now = datetime.datetime(2026, 12, 7, 19, 0, 0, tzinfo=datetime.UTC)
+    py_dir, go_dir = tmp_path / "noisy_py", tmp_path / "noisy_go"
+    py_dir.mkdir()
+    go_dir.mkdir()
+    names = ("ru.txt", "global.txt", "asn.tsv", "comp.tsv", "stats.txt")
+
+    extractor.run_extraction(
+        env["archive"], env["rir_ru"], env["rir_by_kz"], env["company"],
+        *(py_dir / n for n in names),
+        engine="python", overrides_path=env["overrides"], now_utc=fixed_now,
+    )
+    extractor.run_extraction(
+        env["archive"], env["rir_ru"], env["rir_by_kz"], env["company"],
+        *(go_dir / n for n in names),
+        engine="go", bgp_index_dir=idx_dir, overrides_path=env["overrides"], now_utc=fixed_now,
+    )
+    for n in names:
+        assert (py_dir / n).read_bytes() == (go_dir / n).read_bytes(), f"noisy extractor mismatch in {n}"
+
+    # IPv6 guard must succeed identically (unparsed IPv4 strings ignored; IPv6 host-bits normalized).
+    py_mask, py_rec = ipv6_guard.compute(env["final"], set(), env["root"], env["ris_dir"], engine="python")
+    go_mask, go_rec = ipv6_guard.compute(
+        env["final"], set(), env["root"], env["ris_dir"], engine="go", bgp_index_dir=idx_dir
+    )
+    assert py_rec["status"] == "applied"
+    assert _serialize_ipv6_guard(py_mask, py_rec) == _serialize_ipv6_guard(go_mask, go_rec)
+
+    # Shadow origin_evidence must fail closed with ValueError under BOTH engines.
+    with pytest.raises(ValueError):
+        shadow.origin_evidence(env["archive"], env["global_reg"], env["final"], env["ris_dir"], engine="python")
+    with pytest.raises(ValueError):
+        shadow.origin_evidence(
+            env["archive"], env["global_reg"], env["final"], env["ris_dir"], engine="go", bgp_index_dir=idx_dir
+        )
+
+
+def test_extractor_cli_argument_parsing() -> None:
+    pos, eng, idx = extractor._parse_cli_args(["a", "b", "c", "d", "e", "f", "g", "h", "i"])
+    assert (len(pos), eng, idx) == (9, None, None)
+    assert extractor._resolve_engine(eng, idx) == ("python", None)
+
+    pos, eng, idx = extractor._parse_cli_args(
+        ["--engine=go", "--bgp-index-dir", "/tmp/bgp-idx", "a", "b", "c", "d", "e", "f", "g", "h", "i"]
+    )
+    assert (len(pos), eng, idx) == (9, "go", "/tmp/bgp-idx")
+    assert extractor._resolve_engine(eng, idx) == ("go", Path("/tmp/bgp-idx"))
+
+    with pytest.raises(SystemExit):
+        extractor._resolve_engine("go", None)
+
