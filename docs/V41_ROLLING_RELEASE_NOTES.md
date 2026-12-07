@@ -10,6 +10,8 @@ The rolling release keeps its established tag `latest-geoip-client-v41` and clie
 - **`SHARED_INFRA` is `classification-only-v1`:** ordinary shared infrastructure provides classification and provenance, not admission on its own. Regional, protected or reviewed routes can still qualify independently.
 - Hydra, W1ZARDZ and historical feeds provide advisory/evidence only; they do not independently admit addresses. Effective hard exclusions, including the official Telegram feed and reviewed direct-IP blocks, retain precedence. DNS-derived signals are treated separately from confirmed IP blocks.
 
+The curated company ASN registry contains 179 entries (173 with ipverse BGP data on the 2026-12-07 control release). Eligible protected IPv4/IPv6 coverage is 100% for CORE_CORPORATE, LOCAL_CLOUD and VERIFIED_SERVICE_OVERLAY, not unconditional admission of every company ASN announcement. See the [ASN coverage passport](https://github.com/SpeedeMiner/Geoip-ru-server/blob/main/docs/Geoip-ru-server_v41_passport.md) for the class breakdown, pinned evidence, regional statistics and historical per-ASN coverage matrix.
+
 ## Quality gates and reproducibility
 
 The Hard Policy Gate checks hard exclusions and protected coverage; missing protected addresses and CIDRs must be 0/0. The Global Infrastructure Guard enforces reviewed global-provider policy, including `AS36183` and the `AS714` prohibition. Golden Routing Fixtures cover 36 addresses and 88 client routing choices. Telegram protection, the `PRIVATE` invariant (228-byte PRIVATE SRS on the baseline), and independent publication bounds also gate the candidate; no reviewed override is used for a normal run.
