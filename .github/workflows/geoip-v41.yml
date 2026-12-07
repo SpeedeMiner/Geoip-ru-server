@@ -115,7 +115,7 @@ on:
       - main
 
 concurrency:
-  group: geoip-direct-ru-by-kz-v41-${{ github.ref }}
+  group: geoip-direct-ru-by-kz-v41-${{ github.event_name == 'pull_request' && github.sha || github.ref }}
   cancel-in-progress: false
   queue: max
 
