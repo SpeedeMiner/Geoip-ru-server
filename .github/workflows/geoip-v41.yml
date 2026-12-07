@@ -46,6 +46,7 @@ on:
       - ".github/scripts/v41_global_infrastructure_guard.py"
       - ".github/scripts/test_v41_global_infrastructure_shadow.py"
       - ".github/data/v41-global-infrastructure-asns.tsv"
+      - ".github/data/v42-verified-service-overlay.tsv"
       - ".github/scripts/check_v41_bgp_observations.py"
       - ".github/scripts/v41_corporate_ris_audit.py"
       - ".github/scripts/v41_corporate_review_report.py"
@@ -115,7 +116,7 @@ on:
       - main
 
 concurrency:
-  group: geoip-direct-ru-by-kz-v41-${{ github.event_name == 'pull_request' && github.sha || github.ref }}
+  group: geoip-direct-ru-by-kz-v41-${{ github.ref }}
   cancel-in-progress: false
   queue: max
 
