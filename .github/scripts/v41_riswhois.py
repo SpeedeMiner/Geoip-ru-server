@@ -7,7 +7,7 @@ import json
 import tarfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -18,6 +18,7 @@ URLS = {v: f"https://www.ris.ripe.net/dumps/riswhoisdump.IPv{v}.gz" for v in (4,
 MIN_PEERS = 5
 MAPPED = ipaddress.ip_network("::ffff:0:0/96")
 MAX_BYTES = 256 * 1024 * 1024
+DEFAULT_MIN_ROWS = {4: 100000, 6: 10000}
 
 
 def digest(path):
@@ -31,7 +32,7 @@ def digest(path):
 def parse_dump(path, family, minimum_rows=None, *, retain=None):
     """Read origin<TAB>prefix<TAB>peers, retaining all valid origins for MOAS."""
     if minimum_rows is None:
-        minimum_rows = 100000 if family == 4 else 10000
+        minimum_rows = DEFAULT_MIN_ROWS[family]
     routes = {}
     counts = {"rows": 0, "excluded": 0, "low_visibility": 0, "as_set": 0}
     with gzip.open(path, "rt", encoding="ascii") as stream:
@@ -94,7 +95,7 @@ def _acquire_family(directory, family, url):
             row["reason"] = f"{type(exc).__name__}: {exc}"
             if attempt < 2:
                 time.sleep(2 ** attempt)
-    row["fetched_at"] = datetime.now(timezone.utc).isoformat()
+    row["fetched_at"] = datetime.now(UTC).isoformat()
     return family, parsed, row
 
 

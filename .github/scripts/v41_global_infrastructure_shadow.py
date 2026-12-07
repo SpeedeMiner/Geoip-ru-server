@@ -9,9 +9,12 @@ from bisect import bisect_left
 from pathlib import Path
 
 import build_v41_overlay as b
+import v41_riswhois
 from audit_v41_direct_provenance import global_guard_layers, read_layers, split_evidence
 from v41_corporate_byoip import read_registry
 from v41_riswhois import MAPPED, MIN_PEERS, digest, parse_dump
+
+BGP_INDEX_SCHEMA = "v42-bgp-index-v1"
 
 _AF_BY_FAMILY = {4: socket.AF_INET, 6: socket.AF_INET6}
 _MAX_PREFIX_BY_FAMILY = {4: 32, 6: 128}
@@ -139,7 +142,188 @@ def ris_conflicts(table, asns):
                 yield net, asn, peers, peers >= MIN_PEERS
 
 
-def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False, scoped=False):
+def _resolve_engine(engine, bgp_index_dir):
+    if engine is None:
+        engine = "go" if bgp_index_dir is not None else "python"
+    if engine not in {"python", "go"}:
+        raise ValueError(f"unsupported BGP engine: {engine!r}")
+    if engine == "go" and bgp_index_dir is None:
+        raise ValueError("--bgp-index-dir is required when --engine=go")
+    return engine, (Path(bgp_index_dir) if bgp_index_dir is not None else None)
+
+
+def _read_indexed_asns(path):
+    result = set()
+    with path.open(encoding="utf-8") as stream:
+        for raw in stream:
+            value = raw.strip().upper()
+            if not value or value.startswith("#"):
+                continue
+            result.add(int(value.removeprefix("AS")))
+    return result
+
+
+def _finalize_origin_evidence(asns, final_intervals, providers, ownership, ipverse_candidates, ris_tables, ris_meta):
+    global_union = b.union_networks(*providers.values())
+    scope = {v: b.intersect(final_intervals[v], b.intervals(global_union, v)) for v in (4, 6)}
+    lengths = {4: {}, 6: {}}
+    for n in global_union:
+        lengths[n.version].setdefault(n.prefixlen, set()).add(n)
+    ambiguity = {"exact-moas": set(), "more-specific-local-origin": set()}
+    more_specific_cache = {}
+    diagnostics = {"weak": [], "covering": [], "ipverse_conflict_peers": "not supplied"}
+
+    def add_conflict(n, asn, source, peers=None):
+        parts = b.intersect_one_range(int(n.network_address), int(n.broadcast_address), scope[n.version])
+        if not parts:
+            return
+        kind = conflict_kind(n, lengths)
+        if peers is not None and peers < MIN_PEERS:
+            diagnostics["weak"].append([str(n), asn, peers, kind])
+            return
+        kind, protected = conflict_parts(n, lengths, scope[n.version], more_specific_cache)
+        if protected != parts:
+            diagnostics["covering"].append([str(n), asn, peers, source])
+        if protected:
+            ambiguity[kind].update(b.networks_from_intervals(protected, n.version))
+
+    scope_ends = {v: [hi for _, hi in scope[v]] for v in (4, 6)}
+    for family in (4, 6):
+        s_intervals = scope[family]
+        if not s_intervals:
+            continue
+        s_ends = scope_ends[family]
+        net_cls = _NETWORK_CLASS_BY_FAMILY[family]
+        ris_family = ris_tables.get(family, {})
+        for addr, plen, end, asn in ipverse_candidates[family]:
+            if _intervals_overlap(addr, end, s_intervals, s_ends):
+                n = net_cls((addr, plen))
+                # A matching explicitly low-visibility RIS observation cannot
+                # be promoted by ipverse, which carries no peer counts.
+                peers = ris_family.get(n, {}).get(asn)
+                add_conflict(n, asn, "ipverse", peers)
+    for table in ris_tables.values():
+        for n, asn, peers, _ in ris_conflicts(table, asns):
+            add_conflict(n, asn, "RIS", peers)
+    for key in ("weak", "covering"):
+        diagnostics[key].sort(key=lambda x: (x[0], x[1], str(x[2]), x[3]))
+    return providers, ownership, ambiguity, diagnostics, ris_meta
+
+
+def _origin_evidence_from_go_index(index_dir, asns, final_intervals, final_ends, ris_dir=None):
+    manifest = json.loads((index_dir / "index-manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("schema") != BGP_INDEX_SCHEMA:
+        raise ValueError(f"unsupported BGP index schema: {manifest.get('schema')!r}")
+    shadow_err = manifest["ipverse"].get("shadow_error", "")
+    if shadow_err:
+        raise ValueError(shadow_err)
+    indexed_global_asns = _read_indexed_asns(index_dir / "global_asns.txt")
+    if not set(asns).issubset(indexed_global_asns):
+        raise ValueError("BGP index global_asns does not cover global ASN registry")
+
+    if manifest.get("has_scope"):
+        scope_nets = {4: [], 6: []}
+        with (index_dir / "scope_prefixes.txt").open(encoding="utf-8") as stream:
+            for raw in stream:
+                token = raw.strip()
+                if not token or token.startswith("#"):
+                    continue
+                family = 6 if ":" in token else 4
+                addr, plen, _ = _parse_cidr_range(token, family)
+                scope_nets[family].append(_NETWORK_CLASS_BY_FAMILY[family]((addr, plen)))
+        indexed_scope = {v: b.intervals(scope_nets[v], v) for v in (4, 6)}
+        for v in (4, 6):
+            if b.subtract(final_intervals[v], indexed_scope[v]):
+                raise ValueError("BGP index scope does not cover final prefixes")
+
+    providers, ownership = {}, {}
+    ipverse_candidates = {4: [], 6: []}
+    with (index_dir / "global_asn_ipverse.jsonl").open(encoding="utf-8") as stream:
+        for raw_line in stream:
+            line = raw_line.strip()
+            if not line:
+                continue
+            rec = json.loads(line)
+            asn = int(rec["asn"])
+            if asn in asns:
+                nets = providers.setdefault(asns[asn], set())
+                for family, key in ((4, "ipv4"), (6, "ipv6")):
+                    net_cls = _NETWORK_CLASS_BY_FAMILY[family]
+                    for text in rec[key]:
+                        addr, plen, _ = _parse_cidr_range(text, family)
+                        if plen and not (family == 6 and plen >= 96 and (addr >> 32) == 0xFFFF):
+                            nets.add(net_cls((addr, plen)))
+                ownership[str(asn)] = rec.get("metadata", {})
+            else:
+                for family, key in ((4, "ipv4"), (6, "ipv6")):
+                    f_intervals = final_intervals[family]
+                    if not f_intervals:
+                        continue
+                    f_ends = final_ends[family]
+                    candidates = ipverse_candidates[family]
+                    for text in rec[key]:
+                        addr, plen, end = _parse_cidr_range(text, family)
+                        if not plen or (family == 6 and plen >= 96 and (addr >> 32) == 0xFFFF):
+                            continue
+                        if _intervals_overlap(addr, end, f_intervals, f_ends):
+                            candidates.append((addr, plen, end, asn))
+
+    with (index_dir / "ipverse_conflicts.tsv").open(encoding="utf-8") as stream:
+        if stream.readline().rstrip("\r\n") != "family\tcidr\tasn":
+            raise ValueError("invalid ipverse_conflicts.tsv header")
+        for raw_line in stream:
+            line = raw_line.rstrip("\r\n")
+            if not line:
+                continue
+            fam_s, cidr_s, asn_s = line.split("\t")
+            family = int(fam_s)
+            f_intervals = final_intervals[family]
+            if not f_intervals:
+                continue
+            addr, plen, end = _parse_cidr_range(cidr_s, family)
+            if _intervals_overlap(addr, end, f_intervals, final_ends[family]):
+                ipverse_candidates[family].append((addr, plen, end, int(asn_s)))
+
+    ris_meta, ris_tables = {}, {}
+    if ris_dir is not None:
+        ris_meta = json.loads((ris_dir / "riswhois-manifest.json").read_text(encoding="utf-8"))
+        for family in (4, 6):
+            spec = ris_meta["sources"][str(family)]
+            if spec["status"] != "available":
+                continue
+            p = ris_dir / f"riswhoisdump.IPv{family}.gz"
+            if digest(p) != spec["sha256"]:
+                raise ValueError("RIS digest mismatch")
+            ris_idx = manifest.get("ris", {}).get(str(family), {})
+            if not ris_idx.get("present") or ris_idx.get("sha256") != spec["sha256"]:
+                raise ValueError("RIS index missing or digest mismatch")
+            if (ris_idx["counts"]["rows"] < v41_riswhois.DEFAULT_MIN_ROWS[family]
+                    or ris_idx["distinct_prefixes"] == 0):
+                raise ValueError("RIS dump unexpectedly small or empty")
+            net_cls = _NETWORK_CLASS_BY_FAMILY[family]
+            table = {}
+            with (index_dir / f"ris_routes_v{family}.tsv").open(encoding="utf-8") as stream:
+                if stream.readline().rstrip("\r\n") != "cidr\tasn\tpeers":
+                    raise ValueError("invalid ris_routes TSV header")
+                for raw_line in stream:
+                    line = raw_line.rstrip("\r\n")
+                    if not line:
+                        continue
+                    cidr_s, asn_s, peers_s = line.split("\t")
+                    addr, plen, _ = _parse_cidr_range(cidr_s, family)
+                    n = net_cls((addr, plen))
+                    asn = int(asn_s)
+                    peers = int(peers_s)
+                    table.setdefault(n, {})[asn] = peers
+                    if asn in asns and peers >= MIN_PEERS:
+                        providers.setdefault(asns[asn], set()).add(n)
+            ris_tables[family] = table
+
+    return _finalize_origin_evidence(asns, final_intervals, providers, ownership, ipverse_candidates, ris_tables, ris_meta)
+
+
+def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False, scoped=False, engine=None, bgp_index_dir=None):
+    resolved_engine, index_dir = _resolve_engine(engine, bgp_index_dir)
     asns = registry(registry_path)
     if active:
         with registry_path.open() as stream:
@@ -148,9 +332,12 @@ def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False
                     if row["POLICY"] == "DENY_GEOIP_ONLY"}
         if not asns:
             raise ValueError("active global ASN registry empty")
-    providers, ownership = {}, {}
     final_intervals = {v: b.intervals(final, v) for v in (4, 6)}
     final_ends = {v: [hi for _, hi in final_intervals[v]] for v in (4, 6)}
+    if resolved_engine == "go":
+        return _origin_evidence_from_go_index(index_dir, asns, final_intervals, final_ends, ris_dir)
+
+    providers, ownership = {}, {}
     ipverse_candidates = {4: [], 6: []}
     with tarfile.open(archive, "r:gz") as tar:
         for item in tar:
@@ -221,48 +408,7 @@ def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False
                 for asn, peers in origins.items():
                     if asn in asns and peers >= MIN_PEERS:
                         providers.setdefault(asns[asn], set()).add(n)
-    global_union = b.union_networks(*providers.values())
-    scope = {v: b.intersect(final_intervals[v], b.intervals(global_union, v)) for v in (4, 6)}
-    lengths = {4: {}, 6: {}}
-    for n in global_union:
-        lengths[n.version].setdefault(n.prefixlen, set()).add(n)
-    ambiguity = {"exact-moas": set(), "more-specific-local-origin": set()}
-    more_specific_cache = {}
-    diagnostics = {"weak": [], "covering": [], "ipverse_conflict_peers": "not supplied"}
-    def add_conflict(n, asn, source, peers=None):
-        parts = b.intersect_one_range(int(n.network_address), int(n.broadcast_address), scope[n.version])
-        if not parts:
-            return
-        kind = conflict_kind(n, lengths)
-        if peers is not None and peers < MIN_PEERS:
-            diagnostics["weak"].append([str(n), asn, peers, kind])
-            return
-        kind, protected = conflict_parts(n, lengths, scope[n.version], more_specific_cache)
-        if protected != parts:
-            diagnostics["covering"].append([str(n), asn, peers, source])
-        if protected:
-            ambiguity[kind].update(b.networks_from_intervals(protected, n.version))
-    scope_ends = {v: [hi for _, hi in scope[v]] for v in (4, 6)}
-    for family in (4, 6):
-        s_intervals = scope[family]
-        if not s_intervals:
-            continue
-        s_ends = scope_ends[family]
-        net_cls = _NETWORK_CLASS_BY_FAMILY[family]
-        ris_family = ris_tables.get(family, {})
-        for addr, plen, end, asn in ipverse_candidates[family]:
-            if _intervals_overlap(addr, end, s_intervals, s_ends):
-                n = net_cls((addr, plen))
-                # A matching explicitly low-visibility RIS observation cannot
-                # be promoted by ipverse, which carries no peer counts.
-                peers = ris_family.get(n, {}).get(asn)
-                add_conflict(n, asn, "ipverse", peers)
-    for table in ris_tables.values():
-        for n, asn, peers, _ in ris_conflicts(table, asns):
-            add_conflict(n, asn, "RIS", peers)
-    for key in ("weak", "covering"):
-        diagnostics[key].sort(key=lambda x: (x[0], x[1], str(x[2]), x[3]))
-    return providers, ownership, ambiguity, diagnostics, ris_meta
+    return _finalize_origin_evidence(asns, final_intervals, providers, ownership, ipverse_candidates, ris_tables, ris_meta)
 
 
 def geographic_sources(root, *, include_advisory=True):
@@ -274,10 +420,13 @@ def geographic_sources(root, *, include_advisory=True):
     for filename in ("v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat",
                      "davoyan-geoip.dat", "digne-geoip.dat", "golukon-geoip.dat", "grimbird-geoip.dat"):
         from v42_sources import RETIRED
-        if filename in RETIRED and (root / "geoip_RU_v41_manifest.json").is_file():
-            if json.loads((root / "geoip_RU_v41_manifest.json").read_bytes()).get("source_profile") in {
-                    "v42-pruned", "v42-authoritative-core"}:
-                continue
+        if (
+            filename in RETIRED
+            and (root / "geoip_RU_v41_manifest.json").is_file()
+            and json.loads((root / "geoip_RU_v41_manifest.json").read_bytes()).get("source_profile")
+            in {"v42-pruned", "v42-authoritative-core"}
+        ):
+            continue
         if not include_advisory and filename in ADVISORY_DAT:
             continue
         if advisory_placeholder(root, filename):
@@ -305,7 +454,7 @@ def geographic_sources(root, *, include_advisory=True):
     return geo
 
 
-def run(root, data, registry_path, output, ris_dir=None, summary=None, label="current"):
+def run(root, data, registry_path, output, ris_dir=None, summary=None, label="current", *, engine=None, bgp_index_dir=None):
     output.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((root / "geoip_RU_v41_manifest.json").read_text())
     dat = root / "geoip_RU.dat"
@@ -320,7 +469,7 @@ def run(root, data, registry_path, output, ris_dir=None, summary=None, label="cu
     geo = geographic_sources(root)
     geo["hydra-direct:hydra-geoip.dat:DIRECT"] = direct
     providers, ownership, ambiguity, diagnostics, ris_meta = origin_evidence(
-        root / "as-ip-blocks.tar.gz", registry_path, final, ris_dir)
+        root / "as-ip-blocks.tar.gz", registry_path, final, ris_dir, engine=engine, bgp_index_dir=bgp_index_dir)
     asns = registry(registry_path)
     archive = root / "as-ip-blocks.tar.gz"
     global_union = b.union_networks(*providers.values())
@@ -367,8 +516,10 @@ def main():
     p.add_argument("--ris-dir", type=Path)
     p.add_argument("--summary", type=Path)
     p.add_argument("--label", default="current")
+    p.add_argument("--engine", choices=("python", "go"))
+    p.add_argument("--bgp-index-dir", type=Path)
     a = p.parse_args()
-    run(a.root, a.data, a.registry, a.output, a.ris_dir, a.summary, a.label)
+    run(a.root, a.data, a.registry, a.output, a.ris_dir, a.summary, a.label, engine=a.engine, bgp_index_dir=a.bgp_index_dir)
 
 
 if __name__ == "__main__":

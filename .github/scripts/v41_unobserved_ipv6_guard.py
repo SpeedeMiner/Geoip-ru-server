@@ -2,20 +2,25 @@
 
 No network requests. Unknown input health never establishes absence.
 """
+import argparse
 import csv
 import hashlib
 import ipaddress
 import json
+import socket
 import tarfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
 import build_v41_overlay as b
+import v41_riswhois
 from build_rir_rukzby_prefixes import snapshot_header
 from v41_asn_observations import parse_announced_prefixes
 from v41_ipv6_evidence import classify, coverage, ris_indexes
 from v41_riswhois import digest, verify_bundle
 from verify_v41_ipverse_archive import MIN_AGGREGATED_RECORDS, verify_archive
+
+BGP_INDEX_SCHEMA = "v42-bgp-index-v1"
 
 KEY = "unobserved_non_regional_ipv6_guard"
 REGIONAL = {"RU", "BY", "KZ"}
@@ -93,9 +98,61 @@ def load_rir(root, provenance):
     return b.intervals(regional, 6), {k: b.intervals(v, 6) for k, v in groups.items()}
 
 
-def load_ipverse(root, provenance):
+def _resolve_engine(engine, bgp_index_dir):
+    if engine is None:
+        engine = "go" if bgp_index_dir is not None else "python"
+    if engine not in {"python", "go"}:
+        raise ValueError(f"unsupported BGP engine: {engine!r}")
+    if engine == "go" and bgp_index_dir is None:
+        raise ValueError("--bgp-index-dir is required when --engine=go")
+    return engine, (Path(bgp_index_dir) if bgp_index_dir is not None else None)
+
+
+def _read_ipv6_intervals_from_index(path):
+    intervals = []
+    with path.open(encoding="utf-8") as stream:
+        for raw in stream:
+            token = raw.strip()
+            if not token or token.startswith("#"):
+                continue
+            addr_s, plen_s = token.split("/", 1)
+            plen = int(plen_s)
+            if not 0 < plen <= 128:
+                raise ValueError(f"invalid indexed IPv6 prefix length: {token}")
+            lo = int.from_bytes(socket.inet_pton(socket.AF_INET6, addr_s), "big")
+            hosts = (1 << (128 - plen)) - 1
+            if lo & hosts:
+                raise ValueError(f"non-canonical indexed IPv6 prefix: {token}")
+            hi = lo + hosts
+            if intervals and intervals[-1][1] + 1 >= lo:
+                if hi > intervals[-1][1]:
+                    intervals[-1] = (intervals[-1][0], hi)
+            else:
+                intervals.append((lo, hi))
+    return intervals
+
+
+def load_ipverse(root, provenance, *, engine=None, bgp_index_dir=None):
+    resolved_engine, index_dir = _resolve_engine(engine, bgp_index_dir)
     path = bound_file(root, "as-ip-blocks.tar.gz", provenance)
     verify_archive(root / "geoip_RU_input_provenance.tsv", path)
+    if resolved_engine == "go":
+        manifest = json.loads((index_dir / "index-manifest.json").read_text(encoding="utf-8"))
+        if manifest.get("schema") != BGP_INDEX_SCHEMA:
+            raise ValueError("invalid BGP index schema")
+        ip_meta = manifest["ipverse"]
+        expected_row = next(r for r in provenance if r["LOCAL_FILE"] == "as-ip-blocks.tar.gz")
+        if ip_meta.get("sha256") != expected_row["SHA256"] or int(ip_meta.get("bytes", -1)) != int(expected_row["BYTES"]):
+            raise ValueError("BGP index ipverse digest/size mismatch")
+        if ip_meta.get("ipv6_guard_error"):
+            raise ValueError(ip_meta["ipv6_guard_error"])
+        if int(ip_meta["ipv6_guard_seen_asns"]) < MIN_AGGREGATED_RECORDS or int(ip_meta["ipv6_guard_compressed_cidrs"]) <= 0:
+            raise ValueError("incomplete ipverse")
+        intervals = _read_ipv6_intervals_from_index(index_dir / "ipv6_guard_ipverse_prefixes.txt")
+        if not intervals:
+            raise ValueError("incomplete ipverse")
+        return intervals
+
     nets, seen = set(), set()
     with tarfile.open(path, "r:gz") as archive:
         for member in archive:
@@ -124,13 +181,33 @@ def load_ipverse(root, provenance):
     return b.intervals(nets, 6)
 
 
-def load_ris(ris_dir):
+def load_ris(ris_dir, *, engine=None, bgp_index_dir=None):
+    resolved_engine, index_dir = _resolve_engine(engine, bgp_index_dir)
     bundle = verify_bundle(ris_dir / "v41-riswhois-inputs.tar.gz")
     row = bundle["sources"]["6"]
     path = ris_dir / "riswhoisdump.IPv6.gz"
     if (row["status"] != "available" or path.stat().st_size != row["bytes"]
             or digest(path) != row["sha256"]):
         raise ValueError("unavailable or unbound RIS IPv6")
+    if resolved_engine == "go":
+        manifest = json.loads((index_dir / "index-manifest.json").read_text(encoding="utf-8"))
+        if manifest.get("schema") != BGP_INDEX_SCHEMA:
+            raise ValueError("invalid BGP index schema")
+        ris6 = manifest.get("ris", {}).get("6", {})
+        if (not ris6.get("present") or ris6.get("sha256") != row["sha256"]
+                or int(ris6.get("bytes", -1)) != int(row["bytes"])):
+            raise ValueError("unavailable or unbound RIS IPv6 index")
+        if (int(ris6["counts"]["rows"]) < v41_riswhois.DEFAULT_MIN_ROWS[6]
+                or int(ris6["distinct_prefixes"]) <= 0):
+            raise ValueError("empty or invalid RIS IPv6 evidence")
+        strong = _read_ipv6_intervals_from_index(index_dir / "ipv6_guard_ris_strong_prefixes.txt")
+        weak = _read_ipv6_intervals_from_index(index_dir / "ipv6_guard_ris_weak_prefixes.txt")
+        indexes = (strong, weak)
+        ignored = int(ris6.get("ipv6_guard_ignored_overbroad_routes", 0))
+        if not any(indexes):
+            raise ValueError("empty or invalid RIS IPv6 evidence")
+        return indexes, ignored
+
     indexes, ignored = ris_indexes(path)
     if indexes is None or not any(indexes):
         raise ValueError("empty or invalid RIS IPv6 evidence")
@@ -161,7 +238,7 @@ def select(ru, protected, regional, foreign, ipverse, ris):
     }, regional_kept, protected_kept
 
 
-def compute(ru, protected, root, ris_dir):
+def compute(ru, protected, root, ris_dir, *, engine=None, bgp_index_dir=None):
     root, ris_dir = Path(root), Path(ris_dir)
     before = sum(n.num_addresses for n in ru if n.version == 6)
     record = {"role": "ipv6-whole-cidr-only", "status": "skipped", "reason": None,
@@ -169,14 +246,15 @@ def compute(ru, protected, root, ris_dir):
               "before_ipv6_addresses": str(before), "after_ipv6_addresses": str(before)}
     stage = "provenance"
     try:
+        resolved_engine, index_dir = _resolve_engine(engine, bgp_index_dir)
         with (root / "geoip_RU_input_provenance.tsv").open() as stream:
             provenance = list(csv.DictReader(stream, delimiter="\t"))
         stage = "RIR"
         regional, foreign = load_rir(root, provenance)
         stage = "ipverse"
-        ipverse = load_ipverse(root, provenance)
+        ipverse = load_ipverse(root, provenance, engine=resolved_engine, bgp_index_dir=index_dir)
         stage = "RIS IPv6"
-        ris, ignored = load_ris(ris_dir)
+        ris, ignored = load_ris(ris_dir, engine=resolved_engine, bgp_index_dir=index_dir)
         stage = "golden"
         with (DATA / "v41-routing-fixtures.tsv").open() as stream:
             golden = {ipaddress.ip_network(row["address"]) for row in
@@ -197,3 +275,21 @@ def compute(ru, protected, root, ris_dir):
                   ignored_overbroad_ris_routes=ignored,
                   mask_sha256=hashlib.sha256("".join(str(n) + "\n" for n in sorted(mask)).encode()).hexdigest())
     return mask, record
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root", type=Path, required=True)
+    p.add_argument("--ris-dir", type=Path, required=True)
+    p.add_argument("--ru-dat", type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--engine", choices=("python", "go"))
+    p.add_argument("--bgp-index-dir", type=Path)
+    a = p.parse_args(argv)
+    ru = b.parse_geoip_dat(a.ru_dat)["RU"]
+    mask, record = compute(ru, set(), a.root, a.ris_dir, engine=a.engine, bgp_index_dir=a.bgp_index_dir)
+    a.output.write_text(json.dumps({"record": record, "removed": [str(n) for n in sorted(mask)]}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
