@@ -31,8 +31,8 @@ jobs:
           set -euo pipefail
           sha256sum frozen/geoip_RU.dat
           git fetch --no-tags --depth=1 origin ea06295e860da45735b3811ada6445478cf97fbb
-          python3 .github/scripts/verify_v41_snapshot_replay.py --manifest frozen/geoip_RU_v41_release_manifest.json --manifest-sha256 03870f3bf57da1387d8ae838e73cd83f6429944338fc4029bb53c81f92a2c6e3 restore-inputs --inputs frozen --source-repo . --output restored
-          cp -a restored/. frozen/
+          python3 .github/scripts/verify_v41_snapshot_replay.py --manifest frozen/geoip_RU_v41_release_manifest.json --manifest-sha256 03870f3bf57da1387d8ae838e73cd83f6429944338fc4029bb53c81f92a2c6e3 restore-inputs --inputs frozen --source-repo . --output "$RUNNER_TEMP/restored"
+          cp -a "$RUNNER_TEMP/restored/." frozen/
           wc -c frozen/geoip_RU.{dat,srs,mrs}
           sha256sum frozen/geoip_RU.{dat,srs,mrs}
           cp -r .github frozen/
