@@ -153,3 +153,29 @@ AS204678	CORE_CORPORATE	UserGate	First-party origin; curated entity attribution
 AS202070	CORE_CORPORATE	Gazprom Neft	First-party origin; curated entity attribution
 AS48396	CORE_CORPORATE	Nornickel	First-party origin; curated entity attribution
 AS57363	SHARED_INFRA	CDNvideo	Shared CDN; no claim that all tenants are first-party
+AS8904	CORE_CORPORATE	Bank of Russia	First-party origin; curated entity attribution
+AS209084	CORE_CORPORATE	Bank of Russia	First-party origin; curated entity attribution
+AS43247	CORE_CORPORATE	YooMoney	First-party origin; curated entity attribution
+AS49002	CORE_CORPORATE	Russian Post	First-party origin; curated entity attribution
+AS20702	CORE_CORPORATE	RZD	First-party origin; curated entity attribution
+AS51981	CORE_CORPORATE	Bank SPB	First-party origin; curated entity attribution
+AS206904	CORE_CORPORATE	Citilink	First-party origin; curated entity attribution
+AS201394	CORE_CORPORATE	Lenta	First-party origin; curated entity attribution
+AS49012	CORE_CORPORATE	Lenta	First-party origin; curated entity attribution
+AS201800	CORE_CORPORATE	Delovie Linii	First-party origin; curated entity attribution
+AS51309	CORE_CORPORATE	Interfax	First-party origin; curated entity attribution
+AS205765	CORE_CORPORATE	NTV-Plus	First-party origin; curated entity attribution
+AS207692	CORE_CORPORATE	CTC Media	First-party origin; curated entity attribution
+AS41706	CORE_CORPORATE	Rosneft	First-party origin; curated entity attribution
+AS61974	CORE_CORPORATE	Aeroexpress	First-party origin; curated entity attribution
+AS8342	SHARED_INFRA	RTComm	Shared infrastructure; no claim that all tenants are first-party
+AS25532	SHARED_INFRA	Masterhost	Shared infrastructure; no claim that all tenants are first-party
+AS48282	SHARED_INFRA	VDSina	Shared infrastructure; no claim that all tenants are first-party
+AS200044	SHARED_INFRA	Stack Group	Shared infrastructure; no claim that all tenants are first-party
+AS20764	SHARED_INFRA	RASCOM	Shared infrastructure; no claim that all tenants are first-party
+AS57304	SHARED_INFRA	RETN	Shared infrastructure; no claim that all tenants are first-party
+AS39927	SHARED_INFRA	E-Light-Telecom	Shared infrastructure; no claim that all tenants are first-party
+AS2854	SHARED_INFRA	Orange RU	Shared infrastructure; no claim that all tenants are first-party
+AS47775	SHARED_INFRA	Ufanet	Shared infrastructure; no claim that all tenants are first-party
+AS35000	SHARED_INFRA	Severen-Telecom	Shared infrastructure; no claim that all tenants are first-party
+AS29124	SHARED_INFRA	Iskratelecom	Shared infrastructure; no claim that all tenants are first-party
