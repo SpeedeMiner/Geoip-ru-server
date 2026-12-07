@@ -87,34 +87,38 @@ telegram_wide = {
     "2001:67c:4e8::/48", "2001:b28:f23c::/47", "2001:b28:f23f::/48", "2a0a:f280::/32",
 }
 blocked_count = 0
-for number, raw in enumerate(open(blocked_ips, encoding="utf-8"), 1):
-    line = raw.strip()
-    if not line or line.startswith("#"):
-        continue
-    if "#" in line:
-        line = line.split("#", 1)[0].strip()
-    token = line.split()[0].strip('[](){}\"\'')
-    try:
-        net = ipaddress.ip_network(token, strict=True) if "/" in token else ipaddress.ip_network(token + ("/32" if ":" not in token else "/128"), strict=True)
-    except ValueError as exc:
-        raise SystemExit(f"Invalid approved blocked prefix at line {number}: {token}: {exc}")
-    allowed = (net.prefixlen == net.max_prefixlen or
-               (net.version == 4 and net.prefixlen >= 16) or
-               (net.version == 6 and net.prefixlen >= 112) or token in telegram_wide)
-    if not allowed:
-        raise SystemExit(f"Approved blocked prefix exceeds carve threshold at line {number}: {token}")
-    blocked_count += 1
+with open(blocked_ips, encoding="utf-8") as blocked_file:
+    for number, raw in enumerate(blocked_file, 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "#" in line:
+            line = line.split("#", 1)[0].strip()
+        token = line.split()[0].strip('[](){}\"\'')
+        try:
+            net = ipaddress.ip_network(token, strict=True) if "/" in token else ipaddress.ip_network(token + ("/32" if ":" not in token else "/128"), strict=True)
+        except ValueError as exc:
+            raise SystemExit(f"Invalid approved blocked prefix at line {number}: {token}: {exc}") from exc
+        allowed = (net.prefixlen == net.max_prefixlen or
+                   (net.version == 4 and net.prefixlen >= 16) or
+                   (net.version == 6 and net.prefixlen >= 112) or token in telegram_wide)
+        if not allowed:
+            raise SystemExit(f"Approved blocked prefix exceeds carve threshold at line {number}: {token}")
+        blocked_count += 1
 if blocked_count < 1000:
     raise SystemExit(f"Approved blocked-prefix input unexpectedly small: {blocked_count}")
-review_header = open(blocked_review, encoding="utf-8").readline().strip()
+with open(blocked_review, encoding="utf-8") as f:
+    review_header = f.readline().strip()
 if review_header != "SOURCE\tPREFIX\tREASON":
     raise SystemExit("Blocked review-only candidate file has an unexpected schema")
-blocked_stats_text = open(blocked_stats, encoding="utf-8").read()
+with open(blocked_stats, encoding="utf-8") as f:
+    blocked_stats_text = f.read()
 for marker in ("antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-subnet.lst",
                "community-antifilter-community.lst", "re-filter-ipsum.lst", "runetfreedom-static-telegram", "v38-approved-baseline"):
     if marker not in blocked_stats_text:
         raise SystemExit(f"Blocked source statistics are missing source: {marker}")
-checksum_text = open(blocked_checksums, encoding="utf-8").read()
+with open(blocked_checksums, encoding="utf-8") as f:
+    checksum_text = f.read()
 for filename in ("antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-subnet.lst",
                  "antifilter-community.lst", "refilter-ipsum.lst", "geoip_RU_v38_approved_blocked_baseline.txt",
                  "geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
@@ -232,7 +236,8 @@ for required_group in ("Yandex", "VK/Mail.ru", "Wildberries", "Ozon", "Sberbank"
     if required_group not in company_groups:
         raise SystemExit(f"Company ASN allowlist is missing required group: {required_group}")
 
-quality_text = open(quality, encoding="utf-8").read()
+with open(quality, encoding="utf-8") as f:
+    quality_text = f.read()
 if not options.normalized:
     static_overrides = read_overrides()
     required_quality_markers = (

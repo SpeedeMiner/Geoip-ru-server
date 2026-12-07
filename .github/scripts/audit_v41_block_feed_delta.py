@@ -225,7 +225,7 @@ def get_published(repo, history, ref, folder, *, archive_cache=None):
             "--max-filesize", str(MAX_MEMBER), "--output", str(folder / ARCHIVE),
             f"https://github.com/{repo}/releases/download/{tag.strip()}/{ARCHIVE}",
         ]
-        transfer = subprocess.run(command, timeout=35, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        transfer = subprocess.run(command, check=False, timeout=35, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         if transfer.returncode:
             raise ValueError(f"published block-input transfer failed (curl {transfer.returncode}): "
                              + transfer.stderr.decode("utf-8", errors="replace").strip()[:120])

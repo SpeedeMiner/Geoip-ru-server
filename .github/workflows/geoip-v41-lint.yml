@@ -12,6 +12,9 @@ on:
       - ".github/scripts/verify_v41_publication_candidate.sh"
       - ".github/workflows/geoip-v41-lint.yml"
       - ".github/scripts/*v41*.py"
+      - ".github/scripts/*v42*.py"
+      - ".github/scripts/*.sh"
+      - ".gitattributes"
       - "docs/V41_ROLLING_RELEASE_NOTES.md"
       - ".github/data/geoip_RU_company_*.tsv"
       - ".github/data/v41-reviewed-ipv6-admission-exclusions.tsv"
@@ -22,21 +25,33 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Parse workflow YAML and compile v41 Python sources
+      - name: Parse workflow YAML and compile v41/v42 Python sources
         run: |
           python3 - <<'PY'
-          import pathlib, subprocess, sys
+          import pathlib
           import yaml
           workflow=pathlib.Path(".github/workflows/geoip-v41.yml")
           with workflow.open(encoding="utf-8") as f:
               data=yaml.safe_load(f)
           if not isinstance(data,dict) or "jobs" not in data:
               raise SystemExit("Invalid workflow mapping")
-          for path in sorted(pathlib.Path(".github/scripts").glob("*v41*.py")):
-              compile(path.read_text(encoding="utf-8"),str(path),"exec")
-              print("PYTHON OK",path)
+          for pattern in ("*v41*.py", "*v42*.py"):
+              for path in sorted(pathlib.Path(".github/scripts").glob(pattern)):
+                  compile(path.read_text(encoding="utf-8"),str(path),"exec")
+                  print("PYTHON OK",path)
           print("YAML OK",list(data.keys()), "jobs",list(data["jobs"]))
           PY
+
+      - name: Run ShellCheck on active shell scripts
+        run: |
+          mapfile -t sh_scripts < <(find .github/scripts -maxdepth 1 -name '*.sh' ! -name 'install_v41_rule_compilers.sh' ! -name 'v41_cdn_files.sh' | sort)
+          shellcheck -x -P .github/scripts "${sh_scripts[@]}"
+
+      - name: Run Ruff safety and reliability checks
+        run: |
+          python3 -m pip install --quiet ruff==0.17.6
+          mapfile -t py_scripts < <(find .github/scripts -maxdepth 1 -name '*.py' ! -name 'test_*.py' ! -name '*v38*' ! -name '*v39*' | sort)
+          ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 "${py_scripts[@]}"
 
       - name: Verify CDN publication and repair workflow boundaries
         run: python3 .github/scripts/validate_v41_cdn_workflows.py

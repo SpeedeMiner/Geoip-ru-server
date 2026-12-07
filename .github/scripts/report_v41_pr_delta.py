@@ -111,7 +111,7 @@ def report(candidate, reference, current_metrics, previous_metrics, revision):
     for key in SOURCES:
         lines.append(f"| {key} | {old[key][0]} → {new[key][0]} | {old[key][1]} → {new[key][1]} | {old[key][2]} → {new[key][2]} |")
     for key in OPTIONAL_SOURCES:
-        def show(index):
+        def show(index, key=key):
             left = str(old[key][index]) if key in old else "нет данных"
             right = str(new[key][index]) if key in new else "нет данных"
             return f"{left} → {right}"
@@ -126,7 +126,7 @@ def cdn_summary(advisory):
     if overlaps:
         lines += ["| Provider | IPv4 + / − | IPv6 + / − |", "|---|---:|---:|"]
         for row in overlaps:
-            def counts(family):
+            def counts(family, row=row):
                 parts = row.get(family)
                 return (f"+{parts['added']['addresses']} / −{parts['removed']['addresses']}"
                         if parts else "Unknown")

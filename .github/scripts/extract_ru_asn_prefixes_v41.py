@@ -2,7 +2,6 @@ import collections
 import datetime
 import ipaddress
 import json
-import pathlib
 import sys
 import tarfile
 from v41_asn_observations import parse_announced_prefixes
@@ -19,8 +18,8 @@ def read_rir_asns(path, label, minimum=25):
                 continue
             try:
                 asn = int(value.removeprefix("AS"))
-            except ValueError:
-                raise SystemExit(f"Invalid ASN in RIR registry {path}: {raw.rstrip()!r}")
+            except ValueError as exc:
+                raise SystemExit(f"Invalid ASN in RIR registry {path}: {raw.rstrip()!r}") from exc
             if not 0 < asn <= 4294967295:
                 raise SystemExit(f"ASN outside valid range in {path}: {raw.rstrip()!r}")
             result.add(asn)
@@ -45,8 +44,8 @@ def read_company_asns(path):
                 )
             try:
                 asn = int(fields[0].upper().removeprefix("AS"))
-            except ValueError:
-                raise SystemExit(f"Invalid company ASN on line {number}: {fields[0]!r}")
+            except ValueError as exc:
+                raise SystemExit(f"Invalid company ASN on line {number}: {fields[0]!r}") from exc
             if not 0 < asn <= 4294967295:
                 raise SystemExit(f"Company ASN outside valid range on line {number}: {asn}")
             row = {"group": fields[1], "entity": fields[2], "evidence": fields[3]}
@@ -178,92 +177,90 @@ raw_company_v4 = raw_company_v6 = 0
 raw_global_v4 = raw_global_v6 = 0
 
 try:
-    archive = tarfile.open(archive_path, mode="r:gz")
-except (tarfile.TarError, OSError) as exc:
-    raise SystemExit(f"Invalid ipverse archive: {exc}")
-
-with archive:
-    for member in archive:
-        if not member.isfile() or not member.name.endswith("aggregated.json"):
-            continue
-        stream = archive.extractfile(member)
-        if stream is None:
-            malformed_json += 1
-            continue
-        try:
-            item = json.load(stream)
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            malformed_json += 1
-            continue
-        archive_json_files += 1
-        try:
-            asn = int(item.get("asn"))
-        except (TypeError, ValueError):
-            continue
-
-        metadata = item.get("metadata") or {}
-        prefixes = item.get("prefixes") or {}
-        country_code = str(metadata.get("countryCode") or "UNKNOWN").upper()
-        is_rir_ru_asn = asn in registered_ru_asns
-        is_rir_by_kz_asn = asn in registered_by_kz_asns
-        is_company_asn = asn in company_asns
-        selected = is_selected_asn(asn, registered_ru_asns, registered_by_kz_asns, company_asns)
-
-        parsed, invalid, normalized = parse_announced_prefixes(prefixes)
-        invalid_prefixes += invalid
-        normalized_prefixes += normalized
-        if selected:
-            row = active_selected_asns.setdefault(asn, {
-                "company_group": company_asns.get(asn, {}).get("group", "-"),
-                "company_entity": company_asns.get(asn, {}).get("entity", "-"),
-                "selection_reason": "+".join(
-                    reason for reason, present in (("RIR_RU", is_rir_ru_asn), ("RIR_BY_KZ", is_rir_by_kz_asn), ("COMPANY_ALLOWLIST", is_company_asn)) if present
-                ),
-                "handle": str(metadata.get("handle") or "-").replace("\t", " ").replace("\n", " "),
-                "description": str(metadata.get("description") or "-").replace("\t", " ").replace("\n", " "),
-                "ipverse_country": country_code,
-                "ipv4": 0,
-                "ipv6": 0,
-            })
-            if is_company_asn:
-                company_ipverse_countries[country_code] += 1
-            if is_rir_ru_asn and country_code != "RU":
-                rir_country_mismatch[country_code] += 1
-            if is_rir_by_kz_asn and country_code not in {"BY", "KZ"}:
-                regional_country_mismatch[country_code] += 1
-
-        for family, network in parsed:
-            normalized = str(network)
-            global_prefixes.add(normalized)
-            if network.version == 4:
-                raw_global_v4 += 1
-            else:
-                raw_global_v6 += 1
-            if not selected:
+    with tarfile.open(archive_path, mode="r:gz") as archive:
+        for member in archive:
+            if not member.isfile() or not member.name.endswith("aggregated.json"):
+                continue
+            stream = archive.extractfile(member)
+            if stream is None:
+                malformed_json += 1
+                continue
+            try:
+                item = json.load(stream)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                malformed_json += 1
+                continue
+            archive_json_files += 1
+            try:
+                asn = int(item.get("asn"))
+            except (TypeError, ValueError):
                 continue
 
-            selected_prefix_origins[normalized].add(asn)
-            row = active_selected_asns[asn]
-            row[family] += 1
-            if network.version == 4:
-                raw_selected_v4 += 1
-            else:
-                raw_selected_v6 += 1
+            metadata = item.get("metadata") or {}
+            prefixes = item.get("prefixes") or {}
+            country_code = str(metadata.get("countryCode") or "UNKNOWN").upper()
+            is_rir_ru_asn = asn in registered_ru_asns
+            is_rir_by_kz_asn = asn in registered_by_kz_asns
+            is_company_asn = asn in company_asns
+            selected = is_selected_asn(asn, registered_ru_asns, registered_by_kz_asns, company_asns)
 
-            if is_rir_ru_asn:
-                rir_prefix_origins[normalized].add(asn)
+            parsed, invalid, normalized = parse_announced_prefixes(prefixes)
+            invalid_prefixes += invalid
+            normalized_prefixes += normalized
+            if selected:
+                row = active_selected_asns.setdefault(asn, {
+                    "company_group": company_asns.get(asn, {}).get("group", "-"),
+                    "company_entity": company_asns.get(asn, {}).get("entity", "-"),
+                    "selection_reason": "+".join(
+                        reason for reason, present in (("RIR_RU", is_rir_ru_asn), ("RIR_BY_KZ", is_rir_by_kz_asn), ("COMPANY_ALLOWLIST", is_company_asn)) if present
+                    ),
+                    "handle": str(metadata.get("handle") or "-").replace("\t", " ").replace("\n", " "),
+                    "description": str(metadata.get("description") or "-").replace("\t", " ").replace("\n", " "),
+                    "ipverse_country": country_code,
+                    "ipv4": 0,
+                    "ipv6": 0,
+                })
+                if is_company_asn:
+                    company_ipverse_countries[country_code] += 1
+                if is_rir_ru_asn and country_code != "RU":
+                    rir_country_mismatch[country_code] += 1
+                if is_rir_by_kz_asn and country_code not in {"BY", "KZ"}:
+                    regional_country_mismatch[country_code] += 1
+
+            for family, network in parsed:
+                normalized = str(network)
+                global_prefixes.add(normalized)
                 if network.version == 4:
-                    raw_rir_v4 += 1
+                    raw_global_v4 += 1
                 else:
-                    raw_rir_v6 += 1
-            if is_rir_by_kz_asn:
-                regional_prefix_origins[normalized].add(asn)
-            if is_company_asn:
-                company_prefix_origins[normalized].add(asn)
+                    raw_global_v6 += 1
+                if not selected:
+                    continue
+
+                selected_prefix_origins[normalized].add(asn)
+                row = active_selected_asns[asn]
+                row[family] += 1
                 if network.version == 4:
-                    raw_company_v4 += 1
+                    raw_selected_v4 += 1
                 else:
-                    raw_company_v6 += 1
+                    raw_selected_v6 += 1
+
+                if is_rir_ru_asn:
+                    rir_prefix_origins[normalized].add(asn)
+                    if network.version == 4:
+                        raw_rir_v4 += 1
+                    else:
+                        raw_rir_v6 += 1
+                if is_rir_by_kz_asn:
+                    regional_prefix_origins[normalized].add(asn)
+                if is_company_asn:
+                    company_prefix_origins[normalized].add(asn)
+                    if network.version == 4:
+                        raw_company_v4 += 1
+                    else:
+                        raw_company_v6 += 1
+except (tarfile.TarError, OSError) as exc:
+    raise SystemExit(f"Invalid ipverse archive: {exc}") from exc
 
 active_selected_asns = {
     asn: row for asn, row in active_selected_asns.items() if row["ipv4"] + row["ipv6"] > 0
@@ -392,9 +389,9 @@ stats = [
     f"Raw global IPv4 prefix records: {raw_global_v4}",
     f"Raw global IPv6 prefix records: {raw_global_v6}",
     f"Prefixes originated by multiple selected ASNs: {sum(1 for values in selected_prefix_origins.values() if len(values) > 1)}",
-    f"Company ASN ipverse countryCode distribution (audit only): " + (", ".join(f"{key}={value}" for key, value in sorted(company_ipverse_countries.items())) or "none"),
-    f"RIR-RU ASN ipverse countryCode mismatches (audit only): " + (", ".join(f"{key}={value}" for key, value in sorted(rir_country_mismatch.items())) or "none"),
-    f"RIR-BY/KZ ASN ipverse countryCode mismatches (audit only): " + (", ".join(f"{key}={value}" for key, value in sorted(regional_country_mismatch.items())) or "none"),
+    "Company ASN ipverse countryCode distribution (audit only): " + (", ".join(f"{key}={value}" for key, value in sorted(company_ipverse_countries.items())) or "none"),
+    "RIR-RU ASN ipverse countryCode mismatches (audit only): " + (", ".join(f"{key}={value}" for key, value in sorted(rir_country_mismatch.items())) or "none"),
+    "RIR-BY/KZ ASN ipverse countryCode mismatches (audit only): " + (", ".join(f"{key}={value}" for key, value in sorted(regional_country_mismatch.items())) or "none"),
     f"Invalid/default prefixes skipped: {invalid_prefixes}",
     f"Non-canonical prefix rows normalized: {normalized_prefixes}",
     "Country handling: ipverse countryCode is not used as an inclusion filter for selected RIR-RU, RIR-BY/KZ or company-affiliate origin ASNs.",

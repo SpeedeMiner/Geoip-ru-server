@@ -22,7 +22,6 @@ import re
 import sys
 from collections import defaultdict
 from pathlib import Path
-from typing import Iterable
 
 # Curated prefixes explicitly present in runetfreedom/russia-blocked-geoip/config.json
 # under ru-blocked / ru-blocked-community. These are kept as exact service prefixes,

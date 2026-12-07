@@ -10,7 +10,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
-def fetch(lock, provenance, root=Path.cwd()):
+def fetch(lock, provenance, root=None):
+    if root is None:
+        root = Path.cwd()
     entries = json.loads(lock.read_text(encoding="utf-8"))
     if not isinstance(entries, dict) or not entries:
         raise ValueError("empty source lock")
@@ -38,6 +40,7 @@ def fetch(lock, provenance, root=Path.cwd()):
                  "--retry", "3", "--retry-max-time", "240",
                  "--max-filesize", str(size), "--output", str(part), url],
                 check=True,
+                timeout=300,
             )
             actual = hashlib.sha256(part.read_bytes()).hexdigest()
             if part.stat().st_size != size or actual != expected:

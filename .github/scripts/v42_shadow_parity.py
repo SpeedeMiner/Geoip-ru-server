@@ -60,9 +60,9 @@ def worker(mode):
     started = time.monotonic()
     builder = command('"$OFFLINE_TOOLS/geoip-direct')
     if mode == "A":
-        subprocess.run(builder, check=True)
+        subprocess.run(builder, check=True, timeout=600)
     else:
-        subprocess.run([builder[0], "extract", ".", "normalized"], check=True)
+        subprocess.run([builder[0], "extract", ".", "normalized"], check=True, timeout=300)
     sys.argv = command("python3 .github/scripts/build_v42_policy.py")[1:]
     if mode == "A":
         status = policy.main(observe=write_sets)
@@ -76,7 +76,7 @@ def worker(mode):
         raise RuntimeError(status)
     policy_seconds = time.monotonic() - started
     for name in ("srs", "mrs"):
-        subprocess.run(command(f"python3 .github/scripts/build_v41_{name}.py"), check=True)
+        subprocess.run(command(f"python3 .github/scripts/build_v41_{name}.py"), check=True, timeout=300)
     metrics = {"policy_s": round(policy_seconds, 3),
                "wall_s": round(time.monotonic() - started, 3),
                "peak_kib": max(resource.getrusage(who).ru_maxrss for who in
@@ -221,13 +221,13 @@ def shadow(out, reference, pinned):
     timing = {}
     for root in (a, b, single):
         prepare(root)
-        subprocess.run([sys.executable, SCRIPT, "worker", root.name], cwd=root, check=True)
+        subprocess.run([sys.executable, SCRIPT, "worker", root.name], cwd=root, check=True, timeout=900)
         timing[root.name] = json.loads((root / "timing.json").read_text())
         print("BENCH", root.name, timing[root.name], flush=True)
         if root != a and (root / ENV["OUTPUT_FILE"]).exists():
             raise ValueError("candidate wrote legacy base")
     subprocess.run([reference, "-test.run=^TestShadowReference$", "-test.v"], cwd=a,
-                   env=dict(ENV, V42_REFERENCE="1"), check=True)
+                   env=dict(ENV, V42_REFERENCE="1"), check=True, timeout=600)
     errors, changes, report = [], [], {}
     report["P00"] = raw_check(a, b, out, errors)
     baseline = a / ENV["OUTPUT_FILE"]

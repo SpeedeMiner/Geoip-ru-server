@@ -36,7 +36,7 @@ for expected_registry, path in inputs:
     try:
         lines = path.read_text(encoding="utf-8", errors="strict").splitlines()
     except (OSError, UnicodeError) as exc:
-        raise SystemExit(f"Cannot read {expected_registry} delegated stats: {exc}")
+        raise SystemExit(f"Cannot read {expected_registry} delegated stats: {exc}") from exc
     if not lines:
         raise SystemExit(f"Empty delegated stats file: {path}")
 
@@ -59,8 +59,8 @@ for expected_registry, path in inputs:
 
     try:
         snapshot_date = datetime.datetime.strptime(header[5], "%Y%m%d").date()
-    except ValueError:
-        raise SystemExit(f"Invalid snapshot enddate in {expected_registry}: {header[5]!r}")
+    except ValueError as exc:
+        raise SystemExit(f"Invalid snapshot enddate in {expected_registry}: {header[5]!r}") from exc
     try:
         validate_snapshot_age(expected_registry, snapshot_date, reference)
     except ValueError as exc:

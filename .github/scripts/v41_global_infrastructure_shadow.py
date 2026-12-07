@@ -40,7 +40,7 @@ def _parse_cidr_range(text, family):
     except OSError:
         n = ipaddress.ip_network(text, strict=True)
         if n.version != family:
-            raise ValueError("ipverse family mismatch")
+            raise ValueError("ipverse family mismatch") from None
         return int(n.network_address), n.prefixlen, int(n.broadcast_address)
     hosts = _HOSTS_BY_FAMILY[family][plen]
     if addr & hosts:
