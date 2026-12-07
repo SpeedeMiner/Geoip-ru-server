@@ -30,8 +30,21 @@ jobs:
       - run: |
           set -euo pipefail
           sha256sum frozen/geoip_RU.dat
-          ls frozen
+          git fetch --no-tags --depth=1 origin ea06295e860da45735b3811ada6445478cf97fbb
+          python3 .github/scripts/verify_v41_snapshot_replay.py --manifest frozen/geoip_RU_v41_release_manifest.json --manifest-sha256 03870f3bf57da1387d8ae838e73cd83f6429944338fc4029bb53c81f92a2c6e3 restore-inputs --inputs frozen --source-repo . --output restored
+          cp -a restored/. frozen/
+          wc -c frozen/geoip_RU.{dat,srs,mrs}
+          sha256sum frozen/geoip_RU.{dat,srs,mrs}
           cp -r .github frozen/
+          (cd frozen && PYTHONPATH=.github/scripts python3 - <<'PY'
+          import build_v41_overlay as b
+          from pathlib import Path
+          from v41_global_infrastructure_shadow import all_origins
+          for asn,nets,meta in all_origins(Path("as-ip-blocks.tar.gz")):
+              if asn in {200449,209671,211112,202614,36183,714,13178,9123,48108,35237,57724,43399,15632,41551,35022,197068,50339,21292,41185,41187,60967,35673,39433,51365,43601,44288,62170,43298,59796,201706}:
+                  print('ORIGIN',asn,meta.get('description'),sorted(map(str,nets))[:4])
+          PY
+          )
           (cd .github/scripts/geoip-v37-builder && go build -mod=readonly -o "$RUNNER_TEMP/extract" .)
           "$RUNNER_TEMP/extract" extract "$PWD/frozen" "$RUNNER_TEMP/normalized"
           PYTHONPATH=.github/scripts python3 - <<'PY'
