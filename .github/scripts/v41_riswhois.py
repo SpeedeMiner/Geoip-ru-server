@@ -4,10 +4,11 @@ import gzip
 import hashlib
 import ipaddress
 import json
-from datetime import datetime, timezone
-from pathlib import Path
 import tarfile
 import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
 from urllib.request import Request, urlopen
 
 from check_v41_bgp_observations import compare, read_ipverse
@@ -69,33 +70,44 @@ def parse_dump(path, family, minimum_rows=None, *, retain=None):
     return routes, counts
 
 
+def _acquire_family(directory, family, url):
+    path = directory / f"riswhoisdump.IPv{family}.gz"
+    row = {"url": url, "status": "unknown"}
+    parsed = None
+    for attempt in range(3):
+        try:
+            with urlopen(Request(url, headers={"User-Agent": "GeoIP-v41/1"}), timeout=45) as response, path.open("wb") as out:
+                size = 0
+                while chunk := response.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > MAX_BYTES:
+                        raise ValueError("RIS input exceeds size cap")
+                    out.write(chunk)
+                row["last_modified"] = response.headers.get("Last-Modified")
+            parsed, counts = parse_dump(path, family)
+            row.update(status="available", sha256=digest(path), bytes=path.stat().st_size, counts=counts)
+            row.pop("reason", None)
+            break
+        except (OSError, ValueError, EOFError) as exc:
+            path.unlink(missing_ok=True)
+            parsed = None
+            row["reason"] = f"{type(exc).__name__}: {exc}"
+            if attempt < 2:
+                time.sleep(2 ** attempt)
+    row["fetched_at"] = datetime.now(timezone.utc).isoformat()
+    return family, parsed, row
+
+
 def acquire(directory):
     directory.mkdir(parents=True, exist_ok=True)
     meta, routes = {}, {}
-    for family, url in URLS.items():
-        path = directory / f"riswhoisdump.IPv{family}.gz"
-        row = {"url": url, "status": "unknown"}
-        for attempt in range(3):
-            try:
-                with urlopen(Request(url, headers={"User-Agent": "GeoIP-v41/1"}), timeout=45) as response, path.open("wb") as out:
-                    size = 0
-                    while chunk := response.read(1024 * 1024):
-                        size += len(chunk)
-                        if size > MAX_BYTES:
-                            raise ValueError("RIS input exceeds size cap")
-                        out.write(chunk)
-                    row["last_modified"] = response.headers.get("Last-Modified")
-                parsed, counts = parse_dump(path, family)
-                routes[family] = parsed
-                row.update(status="available", sha256=digest(path), bytes=path.stat().st_size, counts=counts)
-                row.pop("reason", None)
-                break
-            except (OSError, ValueError, EOFError) as exc:
-                path.unlink(missing_ok=True)
-                row["reason"] = f"{type(exc).__name__}: {exc}"
-                if attempt < 2:
-                    time.sleep(2 ** attempt)
-        row["fetched_at"] = datetime.now(timezone.utc).isoformat()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(_acquire_family, directory, family, url) for family, url in URLS.items()]
+        results = {family: (parsed, row) for family, parsed, row in (future.result() for future in futures)}
+    for family in URLS:
+        parsed, row = results[family]
+        if parsed is not None:
+            routes[family] = parsed
         meta[str(family)] = row
     return routes, meta
 
@@ -200,7 +212,7 @@ def main():
                 "ipverse_sha256": digest(a.archive), "policy_sha256": digest(a.policy)}
     (a.output_dir / "riswhois-manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     (a.output_dir / "v41-corporate-ris.json").write_text(json.dumps({"manifest": manifest, "asns": report}, indent=2, sort_keys=True) + "\n")
-    with tarfile.open(a.output_dir / "v41-riswhois-inputs.tar.gz", "w:gz") as tar:
+    with tarfile.open(a.output_dir / "v41-riswhois-inputs.tar.gz", "w:gz", compresslevel=1) as tar:
         for name in ("riswhois-manifest.json", "riswhoisdump.IPv4.gz", "riswhoisdump.IPv6.gz"):
             path = a.output_dir / name
             if path.exists():

@@ -122,6 +122,105 @@ class ShadowTest(unittest.TestCase):
             counts[decision] = counts.get(decision, 0) + hi - lo + 1
         self.assertEqual(counts, {"GEOIP_ONLY": 1, "PRESERVE": 1, "UNATTRIBUTED_REVIEW": 2})
 
+    def test_origin_evidence_single_pass_and_prefilters_non_global(self):
+        import io
+        import json
+        import tarfile
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        import v41_global_infrastructure_shadow as shadow
+        from v41_riswhois import MIN_PEERS, URLS, digest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            registry_path = root / "registry.tsv"
+            registry_path.write_text("ASN\tPROVIDER\tPOLICY\nAS13335\tCLOUDFLARE\tDENY_GEOIP_ONLY\n")
+            archive = root / "as-ip-blocks.tar.gz"
+            records = [
+                ("as/13335/aggregated.json", {
+                    "asn": 13335,
+                    "prefixes": {"ipv4": ["192.0.2.0/24", "0.0.0.0/0"], "ipv6": ["2606:4700::/32", "::ffff:0:0/96"]},
+                    "metadata": {"handle": "CLOUDFLARENET"},
+                }),
+                ("as/64512/aggregated.json", {
+                    "asn": 64512,
+                    "prefixes": {
+                        "ipv4": ["192.0.2.0/24", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"],
+                        "ipv6": ["2606:4700:1::/48", "2001:db8:99::/48", "::/0", "::ffff:192.0.2.0/120"],
+                    },
+                }),
+                ("as/64513/aggregated.json", {
+                    "asn": 64513,
+                    "prefixes": {"ipv4": ["198.51.100.0/25"], "ipv6": ["2001:db8:1::/48"]},
+                }),
+            ]
+            with tarfile.open(archive, "w:gz") as tar:
+                for name, obj in records:
+                    payload = json.dumps(obj).encode()
+                    info = tarfile.TarInfo(name)
+                    info.size = len(payload)
+                    tar.addfile(info, io.BytesIO(payload))
+            ris_dir = root / "ris"
+            ris_dir.mkdir()
+            import gzip
+            ris4 = ris_dir / "riswhoisdump.IPv4.gz"
+            with gzip.open(ris4, "wt") as stream:
+                stream.write("13335\t192.0.2.0/24\t10\n64512\t192.0.2.128/25\t3\n")
+            ris_meta = {
+                "schema": 1,
+                "min_peers_seeing": MIN_PEERS,
+                "sources": {
+                    "4": {"status": "available", "url": URLS[4], "sha256": digest(ris4)},
+                    "6": {"status": "unknown", "url": URLS[6]},
+                },
+            }
+            (ris_dir / "riswhois-manifest.json").write_text(json.dumps(ris_meta))
+            final = nets("192.0.2.0/24", "198.51.100.0/24", "2606:4700::/32")
+            real_open = tarfile.open
+            real_v4 = ipaddress.IPv4Network
+            real_v6 = ipaddress.IPv6Network
+            real_parse_dump = shadow.parse_dump
+            open_calls = 0
+            constructed = []
+
+            def tracked_open(*args, **kwargs):
+                nonlocal open_calls
+                open_calls += 1
+                return real_open(*args, **kwargs)
+
+            def tracked_v4(address, *args, **kwargs):
+                net = real_v4(address, *args, **kwargs)
+                constructed.append(str(net))
+                return net
+
+            def tracked_v6(address, *args, **kwargs):
+                net = real_v6(address, *args, **kwargs)
+                constructed.append(str(net))
+                return net
+
+            def small_parse_dump(path, family, **kwargs):
+                return real_parse_dump(path, family, minimum_rows=1, **kwargs)
+
+            with patch("v41_global_infrastructure_shadow.tarfile.open", side_effect=tracked_open), \
+                    patch("v41_global_infrastructure_shadow.parse_dump", side_effect=small_parse_dump), \
+                    patch.dict(shadow._NETWORK_CLASS_BY_FAMILY, {4: tracked_v4, 6: tracked_v6}):
+                providers, ownership, ambiguity, diagnostics, meta = shadow.origin_evidence(
+                    archive, registry_path, final, ris_dir)
+
+            self.assertEqual(open_calls, 1)
+            for skipped in ("203.0.113.0/24", "198.51.100.0/24", "198.51.100.0/25",
+                            "2001:db8:99::/48", "2001:db8:1::/48"):
+                self.assertNotIn(skipped, constructed)
+            self.assertEqual(providers, {"CLOUDFLARE": nets("192.0.2.0/24", "2606:4700::/32")})
+            self.assertEqual(ownership, {"13335": {"handle": "CLOUDFLARENET"}})
+            self.assertEqual(ambiguity["exact-moas"], nets("192.0.2.0/24"))
+            self.assertEqual(ambiguity["more-specific-local-origin"], nets("2606:4700:1::/48"))
+            self.assertEqual(diagnostics["weak"], [["192.0.2.128/25", 64512, 3, "more-specific-local-origin"]])
+            self.assertEqual(diagnostics["covering"], [])
+            self.assertEqual(meta, ris_meta)
+
 
 if __name__ == "__main__":
     unittest.main()
