@@ -1328,6 +1328,24 @@ jobs:
             echo "PINNED_PRODUCTION_458_ZERO_DIFF: PASS (4/4 client binaries, 8/8 hashes)" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/current-replay.json"
+            if [[ "$GITHUB_HEAD_REF" == feat/v42-shared-infra-classification-only ]]; then
+              # Replay the exact prior production policy on this candidate\x27s retained inputs.
+              old_source=95b6b8428019bfc306b0bd86ed070e7ef4abee1d
+              old_restore="$RUNNER_TEMP/v42-shared-before"
+              git fetch --no-tags origin "$old_source"
+              python3 .github/scripts/verify_v41_snapshot_replay.py \
+                --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
+                restore-inputs --inputs "$inputs" --source-repo . --output "$old_restore"
+              git archive "$old_source" .github | tar -x -C "$old_restore"
+              (
+                cd "$old_restore"
+                sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
+                  /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh \
+                    "$replay_env" "$runner_uid" "$parent_netns"
+              )
+              python3 .github/scripts/audit_v42_shared_infra.py "$old_restore" "$restore" "$RUNNER_TEMP/evidence/shared-infra-ab"
+              cat "$RUNNER_TEMP/evidence/shared-infra-ab/summary.json" >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
           fi
           if [[ ( "$GITHUB_HEAD_REF" == feat/v42-prune-zero-loo-sources || "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity || "$GITHUB_HEAD_REF" == feat/v42-stage4-switch-and-core-loo-audit ) && ( "$snapshot" != current || "$GITHUB_HEAD_REF" == feat/v42-prune-zero-loo-sources ) ]]; then

@@ -260,6 +260,13 @@ def read_layers(root, base, data, manifest, *, ris_dir=None):
             net = ipaddress.ip_network(prefix.strip())
             for label in labels.strip().split(','):
                 origins.setdefault('origin:'+label.strip(), set()).add(net)
+    if manifest.get("shared_infra_admission") is not None:
+        from v42_shared_infra import verify_inputs as verify_origin_inputs
+        evidence = verify_origin_inputs(root, manifest, data)
+        layers["corporate"] = evidence["core"] | evidence["cloud"]
+        layers["selected-origins"] = evidence["regional"]
+        for asn, nets in evidence["ordinary_shared"].items():
+            origins[f"classification:SHARED_INFRA:AS{asn}"] = nets
     for filename in ('v2fly-geoip.dat', 'loyalsoldier-ru.dat', 'loyalsoldier-by.dat',
                      'davoyan-geoip.dat', 'digne-geoip.dat', 'golukon-geoip.dat', 'grimbird-geoip.dat'):
         from v42_sources import RETIRED
@@ -350,7 +357,8 @@ def verified_effective_mask(root, layers, manifest):
         raise ValueError('Telegram differs from the bound policy input')
     telegram = read_telegram_feed(telegram_path)
     rir = {cc:layers['rir-'+cc] for cc in ('RU','BY','KZ')}
-    regional = b.subtract_networks(layers['selected-origins'], layers['corporate'])
+    regional = (layers['selected-origins'] if manifest.get('shared_infra_admission') is not None
+                else b.subtract_networks(layers['selected-origins'], layers['corporate']))
     service_exact, service_resolver = b.build_service_protection_masks(
         rir, layers, w1zardz_literal_hosts=b.original_w1zardz_hosts(
             root/'w1zardz-ru-ipv4.txt', layers['w1zardz-service-direct']))
@@ -359,11 +367,15 @@ def verified_effective_mask(root, layers, manifest):
     v42_core = manifest.get('source_profile') == 'v42-authoritative-core'
     resolved = set() if v42_core else b.parse_blocked_base(root/'geoip_RU_blocked_ipresolve_resolver_only.txt')
     core = b.parse_cidr_file(root/'geoip_RU_company_asn_core_bgp_prefixes.txt', allow_hosts=False)[0]
+    shared = b.parse_cidr_file(root/'geoip_RU_shared_infrastructure_bgp_prefixes.txt', allow_hosts=False)[0]
+    if manifest.get('shared_infra_admission') is not None:
+        from v41_corporate_priority import local_cloud_prefixes
+        shared = b.subtract_networks(local_cloud_prefixes(root/'geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt'), core)
     effective, _ = b.class_aware_effective_block_set(
         b.parse_blocked_base(root/'geoip_RU_blocked_ip_exact_and_legacy_hard.txt'),
         resolved,
         core,
-        b.parse_cidr_file(root/'geoip_RU_shared_infrastructure_bgp_prefixes.txt', allow_hosts=False)[0],
+        shared,
         regional | b.union_networks(*rir.values()), service_exact, service_resolver,
         non_exempt=telegram, reviewed_operator_prefixes=layers['reviewed-operators'])
     from v41_corporate_priority import compute_masks, local_cloud_prefixes, read_mandatory
