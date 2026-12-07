@@ -15,9 +15,10 @@ import re
 import tarfile
 
 from v41_asn_observations import parse_announced_prefixes
-from v41_riswhois import BUNDLE as RIS_BUNDLE, MAPPED, MIN_PEERS, digest, parse_dump, verify_bundle
+from v41_riswhois import MAPPED, MIN_PEERS, digest, parse_dump, verify_bundle
 from verify_v41_ipverse_archive import verify_archive
 
+RIS_BUNDLE = "v41-riswhois-inputs.tar.gz"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DEFAULT_PATH = DATA_DIR / "v42-verified-service-overlay.tsv"
 GLOBAL_GUARD_PATH = DATA_DIR / "v41-global-infrastructure-asns.tsv"
@@ -72,7 +73,7 @@ def read_overlay_registry(
             asn = int(asn_text[2:])
             if not 1 <= asn <= 4294967295 or asn in records:
                 raise ValueError(f"{path}:{reader.line_num}: duplicate or out-of-range ASN {asn_text}")
-            if asn in guard_asns:
+            if asn == 714 or asn in guard_asns:
                 raise ValueError(f"{path}:{reader.line_num}: Global Guard ASN {asn_text} cannot enter service overlay")
             country = row["country"]
             if not re.fullmatch(r"[A-Z]{2}", country) or country in REGIONAL_COUNTRIES:
@@ -137,6 +138,8 @@ def extract_overlay_prefixes(
         meta = verify_bundle(ris_dir / RIS_BUNDLE)
         if meta != json.loads((ris_dir / "riswhois-manifest.json").read_text(encoding="utf-8")):
             raise ValueError("RIS manifest differs from retained bundle")
+        if meta["ipverse_sha256"] != digest(archive_path):
+            raise ValueError("RIS bundle refers to a different ipverse input")
         ris_sha = digest(ris_dir / RIS_BUNDLE)
         ris_sources = meta["sources"]
         for family in (4, 6):
