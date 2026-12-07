@@ -3,13 +3,54 @@ import argparse
 import csv
 import ipaddress
 import json
-from pathlib import Path
+import socket
 import tarfile
+from bisect import bisect_left
+from pathlib import Path
 
 import build_v41_overlay as b
-from audit_v41_direct_provenance import read_layers, split_evidence, global_guard_layers
+from audit_v41_direct_provenance import global_guard_layers, read_layers, split_evidence
 from v41_corporate_byoip import read_registry
-from v41_riswhois import digest, parse_dump, MIN_PEERS, MAPPED
+from v41_riswhois import MAPPED, MIN_PEERS, digest, parse_dump
+
+_AF_BY_FAMILY = {4: socket.AF_INET, 6: socket.AF_INET6}
+_MAX_PREFIX_BY_FAMILY = {4: 32, 6: 128}
+_HOSTS_BY_FAMILY = {
+    4: tuple((1 << (32 - prefixlen)) - 1 for prefixlen in range(33)),
+    6: tuple((1 << (128 - prefixlen)) - 1 for prefixlen in range(129)),
+}
+_NETWORK_CLASS_BY_FAMILY = {4: ipaddress.IPv4Network, 6: ipaddress.IPv6Network}
+
+
+def _parse_cidr_range(text, family):
+    addr_s, sep, plen_s = text.partition("/")
+    if sep:
+        if not plen_s.isascii() or not plen_s.isdecimal() or (len(plen_s) > 1 and plen_s[0] == "0"):
+            n = ipaddress.ip_network(text, strict=True)
+            if n.version != family:
+                raise ValueError("ipverse family mismatch")
+            return int(n.network_address), n.prefixlen, int(n.broadcast_address)
+        plen = int(plen_s)
+        if plen > _MAX_PREFIX_BY_FAMILY[family]:
+            raise ValueError(f"invalid prefix length: {text}")
+    else:
+        plen = _MAX_PREFIX_BY_FAMILY[family]
+    try:
+        addr = int.from_bytes(socket.inet_pton(_AF_BY_FAMILY[family], addr_s), "big")
+    except OSError:
+        n = ipaddress.ip_network(text, strict=True)
+        if n.version != family:
+            raise ValueError("ipverse family mismatch")
+        return int(n.network_address), n.prefixlen, int(n.broadcast_address)
+    hosts = _HOSTS_BY_FAMILY[family][plen]
+    if addr & hosts:
+        raise ValueError(f"{text} has host bits set")
+    return addr, plen, addr + hosts
+
+
+def _intervals_overlap(addr, end, intervals, ends):
+    idx = bisect_left(ends, addr)
+    return idx < len(ends) and intervals[idx][0] <= end
 
 
 def registry(path):
@@ -26,7 +67,7 @@ def registry(path):
 
 
 def all_origins(path):
-    with tarfile.open(path, "r|gz") as archive:
+    with tarfile.open(path, "r:gz") as archive:
         for item in archive:
             if not item.isfile() or not item.name.endswith("/aggregated.json"):
                 continue
@@ -108,10 +149,49 @@ def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False
         if not asns:
             raise ValueError("active global ASN registry empty")
     providers, ownership = {}, {}
-    for asn, nets, metadata in all_origins(archive):
-        if asn in asns:
-            providers.setdefault(asns[asn], set()).update(nets)
-            ownership[str(asn)] = metadata
+    final_intervals = {v: b.intervals(final, v) for v in (4, 6)}
+    final_ends = {v: [hi for _, hi in final_intervals[v]] for v in (4, 6)}
+    ipverse_candidates = {4: [], 6: []}
+    with tarfile.open(archive, "r:gz") as tar:
+        for item in tar:
+            if not item.isfile() or not item.name.endswith("/aggregated.json"):
+                continue
+            if not 0 < item.size <= 10 * 1024 * 1024:
+                raise ValueError("invalid ipverse member size")
+            with tar.extractfile(item) as stream:
+                row = json.load(stream)
+            asn = int(row["asn"])
+            prefixes = row["prefixes"]
+            if asn in asns:
+                nets = providers.setdefault(asns[asn], set())
+                for family in (4, 6):
+                    net_cls = _NETWORK_CLASS_BY_FAMILY[family]
+                    for text in prefixes[f"ipv{family}"]:
+                        addr, plen, _ = _parse_cidr_range(text, family)
+                        if plen and not (family == 6 and plen >= 96 and (addr >> 32) == 0xFFFF):
+                            nets.add(net_cls((addr, plen)))
+                ownership[str(asn)] = row.get("metadata", {})
+            else:
+                for family in (4, 6):
+                    f_intervals = final_intervals[family]
+                    if not f_intervals:
+                        continue
+                    f_ends = final_ends[family]
+                    candidates = ipverse_candidates[family]
+                    seen = None
+                    for text in prefixes[f"ipv{family}"]:
+                        addr, plen, end = _parse_cidr_range(text, family)
+                        if not plen or (family == 6 and plen >= 96 and (addr >> 32) == 0xFFFF):
+                            continue
+                        if _intervals_overlap(addr, end, f_intervals, f_ends):
+                            key = (addr, plen)
+                            if seen is None:
+                                seen = {key}
+                            elif key in seen:
+                                continue
+                            else:
+                                seen.add(key)
+                            candidates.append((addr, plen, end, asn))
     ris_meta, ris_tables = {}, {}
     if ris_dir is not None:
         ris_meta = json.loads((ris_dir / "riswhois-manifest.json").read_text())
@@ -125,9 +205,9 @@ def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False
             if scoped:
                 # Every provider route is needed to construct the scope. Other
                 # origins can only affect add_conflict inside final ∩ providers.
-                eligible = b.intervals(final, family)
+                eligible = final_intervals[family]
 
-                def retain(net, asn):
+                def retain(net, asn, eligible=eligible):
                     if asn in asns:
                         return True
                     start = int(net.network_address)
@@ -142,7 +222,7 @@ def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False
                     if asn in asns and peers >= MIN_PEERS:
                         providers.setdefault(asns[asn], set()).add(n)
     global_union = b.union_networks(*providers.values())
-    scope = {v: b.intersect(b.intervals(final, v), b.intervals(global_union, v)) for v in (4, 6)}
+    scope = {v: b.intersect(final_intervals[v], b.intervals(global_union, v)) for v in (4, 6)}
     lengths = {4: {}, 6: {}}
     for n in global_union:
         lengths[n.version].setdefault(n.prefixlen, set()).add(n)
@@ -162,12 +242,20 @@ def origin_evidence(archive, registry_path, final, ris_dir=None, *, active=False
             diagnostics["covering"].append([str(n), asn, peers, source])
         if protected:
             ambiguity[kind].update(b.networks_from_intervals(protected, n.version))
-    for asn, nets, _ in all_origins(archive):
-        if asn not in asns:
-            for n in nets:
+    scope_ends = {v: [hi for _, hi in scope[v]] for v in (4, 6)}
+    for family in (4, 6):
+        s_intervals = scope[family]
+        if not s_intervals:
+            continue
+        s_ends = scope_ends[family]
+        net_cls = _NETWORK_CLASS_BY_FAMILY[family]
+        ris_family = ris_tables.get(family, {})
+        for addr, plen, end, asn in ipverse_candidates[family]:
+            if _intervals_overlap(addr, end, s_intervals, s_ends):
+                n = net_cls((addr, plen))
                 # A matching explicitly low-visibility RIS observation cannot
                 # be promoted by ipverse, which carries no peer counts.
-                peers = ris_tables.get(n.version, {}).get(n, {}).get(asn)
+                peers = ris_family.get(n, {}).get(asn)
                 add_conflict(n, asn, "ipverse", peers)
     for table in ris_tables.values():
         for n, asn, peers, _ in ris_conflicts(table, asns):

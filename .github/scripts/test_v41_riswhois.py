@@ -61,6 +61,56 @@ class RISWhoisTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 parse_dump(p, 6, minimum_rows=1)
 
+    def test_acquire_parallel_preserves_deterministic_order(self):
+        import io
+        import time
+        from unittest.mock import patch
+
+        from v41_riswhois import acquire
+
+        def payload(text):
+            buf = io.BytesIO()
+            with gzip.GzipFile(fileobj=buf, mode="wb") as gz:
+                gz.write(text.encode("ascii"))
+            return buf.getvalue()
+
+        v4_bytes = payload("13335\t1.1.1.0/24\t5\n")
+        v6_bytes = payload("13335\t2606:4700::/32\t6\n")
+
+        class FakeResponse:
+            def __init__(self, data, delay):
+                self._buf = io.BytesIO(data)
+                self._delay = delay
+                self.headers = {"Last-Modified": "Mon, 01 Jan 2026 00:00:00 GMT"}
+
+            def __enter__(self):
+                if self._delay:
+                    time.sleep(self._delay)
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, n):
+                return self._buf.read(n)
+
+        def fake_urlopen(request, timeout=45):
+            if request.full_url == URLS[4]:
+                return FakeResponse(v4_bytes, 0.05)
+            return FakeResponse(v6_bytes, 0.0)
+
+        def fake_parse(path, family):
+            return parse_dump(path, family, minimum_rows=1)
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch("v41_riswhois.urlopen", side_effect=fake_urlopen), \
+                patch("v41_riswhois.parse_dump", side_effect=fake_parse):
+            routes, meta = acquire(Path(tmp))
+        self.assertEqual(list(routes), [4, 6])
+        self.assertEqual(list(meta), ["4", "6"])
+        self.assertEqual(meta["4"]["status"], "available")
+        self.assertEqual(meta["6"]["status"], "available")
+
 
 if __name__ == "__main__":
     unittest.main()

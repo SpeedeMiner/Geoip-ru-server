@@ -107,3 +107,37 @@ class UnobservedIPv6GuardTest(unittest.TestCase):
                 mask, report = compute({target}, set(), root, root)
             self.assertEqual(mask, {target})
             self.assertEqual(report["status"], "applied")
+
+    def test_load_ipverse_skips_ipv4_network_construction(self):
+        import io
+        import json
+        import tarfile
+        from tempfile import TemporaryDirectory
+
+        from v41_unobserved_ipv6_guard import load_ipverse
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "as-ip-blocks.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                for asn, v4, v6 in (
+                    (13335, ["1.1.1.0/24", "1.0.0.0/24"], ["2606:4700::/32"]),
+                    (64512, ["192.0.2.0/24"], []),
+                ):
+                    payload = json.dumps({"asn": asn, "prefixes": {"ipv4": v4, "ipv6": v6}}).encode()
+                    info = tarfile.TarInfo(f"as/{asn}/aggregated.json")
+                    info.size = len(payload)
+                    tar.addfile(info, io.BytesIO(payload))
+            seen_calls = []
+
+            def fake_parse(prefixes):
+                seen_calls.append(prefixes)
+                return [(text, net(text)) for text in prefixes["ipv6"]], [], []
+
+            with patch("v41_unobserved_ipv6_guard.bound_file", return_value=archive), \
+                 patch("v41_unobserved_ipv6_guard.verify_archive"), \
+                 patch("v41_unobserved_ipv6_guard.MIN_AGGREGATED_RECORDS", 2), \
+                 patch("v41_unobserved_ipv6_guard.parse_announced_prefixes", side_effect=fake_parse):
+                result = load_ipverse(root, [])
+            self.assertEqual(result, intervals([net("2606:4700::/32")], 6))
+            self.assertEqual(seen_calls, [{"ipv4": [], "ipv6": ["2606:4700::/32"]}])

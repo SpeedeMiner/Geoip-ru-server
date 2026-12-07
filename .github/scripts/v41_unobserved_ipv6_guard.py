@@ -112,10 +112,13 @@ def load_ipverse(root, provenance):
             prefixes = obj["prefixes"]
             if any(not isinstance(prefixes.get(k), list) for k in ("ipv4", "ipv6")):
                 raise ValueError("invalid ipverse families")
-            parsed, invalid, _ = parse_announced_prefixes(prefixes)
-            if invalid:
+            if any(not isinstance(text, str) for text in prefixes["ipv4"]):
                 raise ValueError("invalid ipverse prefixes")
-            nets.update(net for _, net in parsed if net.version == 6)
+            if prefixes["ipv6"]:
+                parsed, invalid, _ = parse_announced_prefixes({"ipv4": [], "ipv6": prefixes["ipv6"]})
+                if invalid:
+                    raise ValueError("invalid ipverse prefixes")
+                nets.update(net for _, net in parsed if net.version == 6)
     if len(seen) < MIN_AGGREGATED_RECORDS or not nets:
         raise ValueError("incomplete ipverse")
     return b.intervals(nets, 6)
