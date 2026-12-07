@@ -210,6 +210,30 @@ def _finalize_origin_evidence(asns, final_intervals, providers, ownership, ipver
     return providers, ownership, ambiguity, diagnostics, ris_meta
 
 
+def _iter_indexed_ris_rows(path):
+    with path.open(encoding="utf-8") as stream:
+        if stream.readline().rstrip("\r\n") != "cidr\tasn\tpeers":
+            raise ValueError("invalid ris_routes TSV header")
+        for raw_line in stream:
+            line = raw_line.rstrip("\r\n")
+            if not line:
+                continue
+            cidr_s, asn_s, peers_s = line.split("\t")
+            yield cidr_s, int(asn_s), int(peers_s)
+
+
+def _read_scoped_ris_table(path, family, scope, ends):
+    table = {}
+    net_cls = _NETWORK_CLASS_BY_FAMILY[family]
+    for cidr_s, asn, peers in _iter_indexed_ris_rows(path):
+        addr, plen, end = _parse_cidr_range(cidr_s, family)
+        # Keep weak/zero-peer rows too: they can demote ipverse evidence.
+        if _intervals_overlap(addr, end, scope, ends):
+            n = net_cls((addr, plen))
+            table.setdefault(n, {})[asn] = peers
+    return table
+
+
 def _origin_evidence_from_go_index(index_dir, asns, final_intervals, final_ends, ris_dir=None):
     manifest = json.loads((index_dir / "index-manifest.json").read_text(encoding="utf-8"))
     if manifest.get("schema") != BGP_INDEX_SCHEMA:
@@ -268,23 +292,7 @@ def _origin_evidence_from_go_index(index_dir, asns, final_intervals, final_ends,
                         if _intervals_overlap(addr, end, f_intervals, f_ends):
                             candidates.append((addr, plen, end, asn))
 
-    with (index_dir / "ipverse_conflicts.tsv").open(encoding="utf-8") as stream:
-        if stream.readline().rstrip("\r\n") != "family\tcidr\tasn":
-            raise ValueError("invalid ipverse_conflicts.tsv header")
-        for raw_line in stream:
-            line = raw_line.rstrip("\r\n")
-            if not line:
-                continue
-            fam_s, cidr_s, asn_s = line.split("\t")
-            family = int(fam_s)
-            f_intervals = final_intervals[family]
-            if not f_intervals:
-                continue
-            addr, plen, end = _parse_cidr_range(cidr_s, family)
-            if _intervals_overlap(addr, end, f_intervals, final_ends[family]):
-                ipverse_candidates[family].append((addr, plen, end, int(asn_s)))
-
-    ris_meta, ris_tables = {}, {}
+    ris_meta, ris_tables, ris_paths = {}, {}, {}
     if ris_dir is not None:
         ris_meta = json.loads((ris_dir / "riswhois-manifest.json").read_text(encoding="utf-8"))
         for family in (4, 6):
@@ -300,24 +308,44 @@ def _origin_evidence_from_go_index(index_dir, asns, final_intervals, final_ends,
             if (ris_idx["counts"]["rows"] < v41_riswhois.DEFAULT_MIN_ROWS[family]
                     or ris_idx["distinct_prefixes"] == 0):
                 raise ValueError("RIS dump unexpectedly small or empty")
+            # First pass: all visible provider routes, including those outside
+            # final. They are part of the returned provider inventory and define
+            # the exact conflict scope (ipverse providers plus RIS providers).
+            path = index_dir / f"ris_routes_v{family}.tsv"
+            ris_paths[family] = path
             net_cls = _NETWORK_CLASS_BY_FAMILY[family]
-            table = {}
-            with (index_dir / f"ris_routes_v{family}.tsv").open(encoding="utf-8") as stream:
-                if stream.readline().rstrip("\r\n") != "cidr\tasn\tpeers":
-                    raise ValueError("invalid ris_routes TSV header")
-                for raw_line in stream:
-                    line = raw_line.rstrip("\r\n")
-                    if not line:
-                        continue
-                    cidr_s, asn_s, peers_s = line.split("\t")
+            for cidr_s, asn, peers in _iter_indexed_ris_rows(path):
+                if asn in asns and peers >= MIN_PEERS:
                     addr, plen, _ = _parse_cidr_range(cidr_s, family)
-                    n = net_cls((addr, plen))
-                    asn = int(asn_s)
-                    peers = int(peers_s)
-                    table.setdefault(n, {})[asn] = peers
-                    if asn in asns and peers >= MIN_PEERS:
-                        providers.setdefault(asns[asn], set()).add(n)
-            ris_tables[family] = table
+                    providers.setdefault(asns[asn], set()).add(net_cls((addr, plen)))
+
+    global_union = b.union_networks(*providers.values())
+    scope = {v: b.intersect(final_intervals[v], b.intervals(global_union, v)) for v in (4, 6)}
+    scope_ends = {v: [hi for _, hi in scope[v]] for v in (4, 6)}
+    del global_union
+
+    # Second pass over the compact TSV, not the original RIS dump. Validate
+    # every CIDR but allocate network objects and origin dicts only in scope.
+    for family, path in ris_paths.items():
+        ris_tables[family] = _read_scoped_ris_table(path, family, scope[family], scope_ends[family])
+
+    with (index_dir / "ipverse_conflicts.tsv").open(encoding="utf-8") as stream:
+        if stream.readline().rstrip("\r\n") != "family\tcidr\tasn":
+            raise ValueError("invalid ipverse_conflicts.tsv header")
+        for raw_line in stream:
+            line = raw_line.rstrip("\r\n")
+            if not line:
+                continue
+            fam_s, cidr_s, asn_s = line.split("\t")
+            family = int(fam_s)
+            f_intervals = final_intervals[family]
+            if not f_intervals:
+                continue
+            addr, plen, end = _parse_cidr_range(cidr_s, family)
+            if _intervals_overlap(addr, end, f_intervals, final_ends[family]):
+                asn = int(asn_s)
+                if _intervals_overlap(addr, end, scope[family], scope_ends[family]):
+                    ipverse_candidates[family].append((addr, plen, end, asn))
 
     return _finalize_origin_evidence(asns, final_intervals, providers, ownership, ipverse_candidates, ris_tables, ris_meta)
 
