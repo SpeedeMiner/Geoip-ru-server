@@ -257,10 +257,14 @@ def main() -> int:
     p.add_argument("--verified-service-overlay", type=Path, default=BYOIP_PATH.parent / "v42-verified-service-overlay.tsv")
     p.add_argument("--global-guard-root", type=Path)
     p.add_argument("--ris-dir", type=Path)
+    p.add_argument("--engine", choices=("python", "go"), default="python")
+    p.add_argument("--bgp-index-dir", type=Path, default=None)
     inputs = p.add_mutually_exclusive_group()
     inputs.add_argument("--normalized", type=Path)
     inputs.add_argument("--base", type=Path)
     a = p.parse_args()
+    if a.engine == "go" and a.bgp_index_dir is None:
+        p.error("--bgp-index-dir is required when --engine=go")
     try:
         manifest = json.loads(a.manifest.read_text(encoding="utf-8"))
         check_manifest(manifest, a)
@@ -371,7 +375,7 @@ def main() -> int:
                    manifest["global_infrastructure_guard"],
                    unobserved_record=manifest["unobserved_non_regional_ipv6_guard"],
                    extra_protected=hydra["hydra-direct"] | hydra["hydra-whitelist"] | service_exact | service_resolver,
-                   authoritative_core=reduced)
+                   authoritative_core=reduced, engine=a.engine, bgp_index_dir=a.bgp_index_dir)
             print("GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS")
         elif "global_infrastructure_guard" in manifest:
             raise ValueError("global guard inputs missing at release gate")

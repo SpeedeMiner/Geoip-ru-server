@@ -256,7 +256,9 @@ def validate(args: argparse.Namespace) -> dict:
                              manifest["global_infrastructure_guard"],
                              unobserved_record=manifest["unobserved_non_regional_ipv6_guard"],
                              extra_protected=hydra_routes | service_exact | service_resolver,
-                             authoritative_core=reduced)
+                             authoritative_core=reduced,
+                             engine=getattr(args, "engine", "python"),
+                             bgp_index_dir=getattr(args, "bgp_index_dir", None))
     elif "global_infrastructure_guard" in manifest:
         raise ValueError("global guard manifest requires local input verification")
     # The exact verified Global Guard mask is part of DIRECT eligibility.
@@ -432,7 +434,11 @@ def main() -> int:
     parser.add_argument("--verified-service-overlay", type=Path, default=BYOIP_PATH.parent / "v42-verified-service-overlay.tsv")
     parser.add_argument("--global-guard-root", type=Path)
     parser.add_argument("--ris-dir", type=Path)
+    parser.add_argument("--engine", choices=("python", "go"), default="python")
+    parser.add_argument("--bgp-index-dir", type=Path, default=None)
     args = parser.parse_args()
+    if args.engine == "go" and args.bgp_index_dir is None:
+        parser.error("--bgp-index-dir is required when --engine=go")
     try:
         validate(args)
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
