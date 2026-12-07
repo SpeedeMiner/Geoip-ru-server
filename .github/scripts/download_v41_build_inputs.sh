@@ -105,44 +105,96 @@ if [[ -n "${GITHUB_ENV:-}" ]]; then
 fi
 
 # Resolve each publisher once per run, verify the fetched bytes and record the exact refs.
-python3 .github/scripts/download_v41_upstream_sources.py \
-  --profile "${V42_PIPELINE_MODE:-legacy}" --catalog .github/data/v41-upstream-sources.json --provenance "$INPUT_PROVENANCE"
-# Fail early on a structurally invalid required catalog, before fetching RIRs.
-if [[ "${V42_PIPELINE_MODE:-legacy}" == legacy ]]; then
-  python3 .github/scripts/validate_v41_services_input.py "$KY_SERVICES_INPUT"
-fi
-download_file "TELEGRAM OFFICIAL CIDRS" "$TELEGRAM_OFFICIAL_INPUT" \
-  "https://core.telegram.org/resources/cidr.txt"
-python3 .github/scripts/validate_v41_telegram.py --official-feed "$TELEGRAM_OFFICIAL_INPUT"
+#
+# Independent downloads run concurrently (at most V41_DOWNLOAD_WORKERS, default 5).
+# Every job keeps the exact retry/timeout/mirror/validation behaviour of the
+# sequential helpers above. Each job writes provenance rows to its own file, and the
+# rows are merged into INPUT_PROVENANCE strictly in the original queue order only
+# after all jobs have finished, so the provenance file is byte-for-byte what the
+# sequential implementation produced. Any failed required download fails the script.
+V41_JOB_CMDS=()
+V41_JOB_PHASE=()
 
-echo "==============================================="
-echo "Downloading additive RU ASN/BGP data"
-echo "==============================================="
+v41_queue() {
+  V41_JOB_CMDS+=("$(printf '%q ' "$@")")
+  V41_JOB_PHASE+=(1)
+}
+
+# Jobs that depend on the result of a phase-1 job. They keep their queue slot.
+v41_queue_late() {
+  V41_JOB_CMDS+=("$(printf '%q ' "$@")")
+  V41_JOB_PHASE+=(2)
+}
+
+v41_run_phase() {
+  local phase="$1" stage="$2" limit="${V41_DOWNLOAD_WORKERS:-5}" i
+  for i in "${!V41_JOB_CMDS[@]}"; do
+    [[ "${V41_JOB_PHASE[$i]}" == "$phase" ]] || continue
+    while (( $(jobs -rp | wc -l) >= limit )); do sleep 0.2; done
+    (
+      # set -e stays active here; the EXIT trap records the real exit status.
+      trap 'echo "$?" > "$stage/$i.rc"' EXIT
+      INPUT_PROVENANCE="$stage/$i.tsv"
+      : > "$INPUT_PROVENANCE"
+      eval "${V41_JOB_CMDS[$i]}"
+    ) > "$stage/$i.log" 2>&1 &
+  done
+  wait
+  local failed=0 rc
+  for i in "${!V41_JOB_CMDS[@]}"; do
+    [[ "${V41_JOB_PHASE[$i]}" == "$phase" ]] || continue
+    cat "$stage/$i.log"
+    rc="$(cat "$stage/$i.rc" 2>/dev/null || echo 1)"
+    if [[ "$rc" != 0 ]]; then
+      echo "::error::Download job #$i failed (exit $rc): ${V41_JOB_CMDS[$i]}"
+      failed=1
+    fi
+  done
+  return "$failed"
+}
+
+v41_fetch_upstream() {
+  python3 .github/scripts/download_v41_upstream_sources.py \
+    --profile "${V42_PIPELINE_MODE:-legacy}" --catalog .github/data/v41-upstream-sources.json --provenance "$INPUT_PROVENANCE"
+}
+
+# Only alias a cryptographically pinned match. A changed or unavailable live list
+# must still fetch the independent historical evidence.
+v41_fetch_v38_resolver() {
+  if [[ "${V42_PIPELINE_MODE:-legacy}" == v42 && "$(sha256sum "$BLOCKED_IPRESOLVE_INPUT" | cut -d' ' -f1)" == 8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44 ]]; then
+    ln "$BLOCKED_IPRESOLVE_INPUT" "$V38_PINNED_IPRESOLVE_INPUT"
+    record_source_download "PINNED V38 RESOLVER SOURCE (alias)" "$V38_PINNED_IPRESOLVE_INPUT" \
+      "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ipresolve.lst" downloaded
+  else
+    download_file "PINNED V38 RESOLVER SOURCE" "$V38_PINNED_IPRESOLVE_INPUT" \
+      "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ipresolve.lst"
+  fi
+}
+
+v41_queue v41_fetch_upstream
+v41_queue download_file "TELEGRAM OFFICIAL CIDRS" "$TELEGRAM_OFFICIAL_INPUT" \
+  "https://core.telegram.org/resources/cidr.txt"
 
 # RIPEstat's Country Resource List is itself derived from RIR delegated
 # statistics. Avoid making the RIPEstat API a single point of failure:
 # fetch each RIR's authoritative daily file, with cross-RIR mirrors.
-echo "==============================================="
-echo "Downloading five RIR delegated statistics files"
-echo "==============================================="
-
-download_file "AFRINIC DELEGATED STATS" "$AFRINIC_STATS" \
+v41_queue download_file "AFRINIC DELEGATED STATS" "$AFRINIC_STATS" \
   "https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest" \
   "https://ftp.apnic.net/pub/stats/afrinic/delegated-afrinic-latest" \
   "https://ftp.ripe.net/pub/stats/afrinic/delegated-afrinic-latest"
 
-download_file "APNIC DELEGATED STATS" "$APNIC_STATS" \
+v41_queue download_file "APNIC DELEGATED STATS" "$APNIC_STATS" \
   "https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest" \
   "https://ftp.ripe.net/pub/stats/apnic/delegated-apnic-latest" \
   "https://ftp.afrinic.net/pub/stats/apnic/delegated-apnic-latest"
 
-download_file "ARIN DELEGATED STATS" "$ARIN_STATS" \
+v41_queue download_file "ARIN DELEGATED STATS" "$ARIN_STATS" \
   "https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest" \
   "https://ftp.arin.net/pub/stats/arin/delegated-arin-latest" \
   "https://ftp.ripe.net/pub/stats/arin/delegated-arin-extended-latest" \
   "https://ftp.apnic.net/pub/stats/arin/delegated-arin-extended-latest"
 
-download_file "LACNIC DELEGATED STATS" "$LACNIC_STATS" \
+v41_queue download_file "LACNIC DELEGATED STATS" "$LACNIC_STATS" \
   "https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-latest" \
   "https://ftp.ripe.net/pub/stats/lacnic/delegated-lacnic-latest" \
   "https://ftp.apnic.net/pub/stats/lacnic/delegated-lacnic-latest" \
@@ -150,7 +202,7 @@ download_file "LACNIC DELEGATED STATS" "$LACNIC_STATS" \
   "https://ftp.ripe.net/pub/stats/lacnic/delegated-lacnic-extended-latest" \
   "https://ftp.apnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest"
 
-download_file "RIPE NCC DELEGATED STATS" "$RIPENCC_STATS" \
+v41_queue download_file "RIPE NCC DELEGATED STATS" "$RIPENCC_STATS" \
   "https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest" \
   "https://ftp.apnic.net/pub/stats/ripencc/delegated-ripencc-latest" \
   "https://ftp.afrinic.net/pub/stats/ripencc/delegated-ripencc-latest"
@@ -160,10 +212,70 @@ download_file "RIPE NCC DELEGATED STATS" "$RIPENCC_STATS" \
 # Non-globally-reachable entries
 # are included in PRIVATE; globally-reachable exceptions are subtracted back
 # out so broad special-purpose blocks do not swallow explicit exceptions.
-download_file "IANA IPV4 SPECIAL REGISTRY" "$IANA_V4_CSV" \
+v41_queue download_file "IANA IPV4 SPECIAL REGISTRY" "$IANA_V4_CSV" \
   "https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry-1.csv"
-download_file "IANA IPV6 SPECIAL REGISTRY" "$IANA_V6_CSV" \
+v41_queue download_file "IANA IPV6 SPECIAL REGISTRY" "$IANA_V6_CSV" \
   "https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry-1.csv"
+
+v41_queue download_file "IPVERSE ASN/BGP ARCHIVE" "$IPVERSE_BGP_ARCHIVE" \
+  "https://codeload.github.com/ipverse/as-ip-blocks/tar.gz/refs/heads/master" \
+  "https://github.com/ipverse/as-ip-blocks/releases/latest/download/as-ip-blocks.tar.gz"
+
+# Import RunetFreedom's source categories as separate feeds; do NOT use
+# geoip-ru-only.dat because it also contains PRIVATE and ru-whitelist.
+# ip.lst and ipresolve.lst are host-IP lists; subnet.lst is explicit RKN-derived CIDR.
+v41_queue download_file "ANTIFILTER EXACT BLOCKED IP LIST" "$BLOCKED_IP_RAW_INPUT" \
+  "https://antifilter.download/list/ip.lst"
+v41_queue download_optional_file "ANTIFILTER IPRESOLVE LIST" "$BLOCKED_IPRESOLVE_INPUT" \
+  "https://antifilter.download/list/ipresolve.lst"
+
+# Always union the immutable v38 approved baseline with current approved inputs.
+# The baseline is pinned to the exact v38 release commit and SHA-256.
+v41_queue download_file "PINNED V38 APPROVED BLOCKED BASELINE" "$BLOCKED_BASELINE_INPUT" \
+  "https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/3033248ea54cb298bafded25ddcd2805d5f0e7ac/geoip_RU_v38_blocked_ip_exclusions.txt"
+# Historical v38 raw feed snapshots are immutable release assets.
+# Reclassify historical evidence using the pinned raw sources: unverified
+# historical rows are external/resolver-only in v41; reviewed IP and Telegram stay mandatory.
+v41_queue download_file "PINNED V38 EXACT IP SOURCE" "$V38_PINNED_IP_INPUT" \
+  "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ip.lst"
+# Depends on the live ipresolve.lst download; runs in the second phase but keeps its slot.
+v41_queue_late v41_fetch_v38_resolver
+v41_queue download_file "PINNED V38 SUBNET SOURCE" "$V38_PINNED_SUBNET_INPUT" \
+  "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-subnet.lst"
+v41_queue download_file "ANTIFILTER SUBNET LIST" "$BLOCKED_SUBNET_INPUT" \
+  "https://antifilter.download/list/subnet.lst"
+# Officially described by the aggregator as /24 summarization of individual
+# RKN-derived IPs. The v41 builder applies it separately and reports its
+# wider shared-hosting/CDN collateral risk instead of hiding it in subnet.lst.
+v41_queue download_optional_file "ANTIFILTER IPSUM IPV4 /24 SUMMARY" "$BLOCKED_IPSUM_INPUT" \
+  "https://antifilter.download/list/ipsum.lst" "diagnostic-unavailable"
+
+# Community and Re-filter are intentionally review-only. They must never
+# be silently promoted into automatic DIRECT exclusions.
+v41_queue download_optional_file "ANTIFILTER COMMUNITY CANDIDATES" "$BLOCKED_COMMUNITY_INPUT" \
+  "https://community.antifilter.download/list/community.lst"
+v41_queue download_optional_file "RE-FILTER CANDIDATES" "$BLOCKED_REFILTER_INPUT" \
+  "https://raw.githubusercontent.com/1andrevich/Re-filter-lists/refs/heads/main/ipsum.lst"
+
+stage_dir="$(mktemp -d)"
+trap 'rm -rf -- "$stage_dir"' EXIT
+echo "Running ${#V41_JOB_CMDS[@]} source downloads with up to ${V41_DOWNLOAD_WORKERS:-5} workers"
+v41_run_phase 1 "$stage_dir" || { echo "::error::At least one required source download failed"; exit 1; }
+v41_run_phase 2 "$stage_dir" || { echo "::error::At least one required source download failed"; exit 1; }
+# Deterministic provenance: original sequential order, regardless of completion order.
+for i in "${!V41_JOB_CMDS[@]}"; do
+  cat "$stage_dir/$i.tsv" >> "$INPUT_PROVENANCE"
+done
+
+# Fail early on a structurally invalid required catalog.
+if [[ "${V42_PIPELINE_MODE:-legacy}" == legacy ]]; then
+  python3 .github/scripts/validate_v41_services_input.py "$KY_SERVICES_INPUT"
+fi
+python3 .github/scripts/validate_v41_telegram.py --official-feed "$TELEGRAM_OFFICIAL_INPUT"
+
+echo "==============================================="
+echo "Derived RU ASN/BGP data"
+echo "==============================================="
 
 # Extract RU-registered ASNs AND RU-registered IPv4/IPv6 resources from
 # the five authoritative RIR delegated-stat snapshots. IP registration
@@ -183,54 +295,6 @@ python3 .github/scripts/build_rir_rukzby_prefixes.py \
 # prefixes and explicit globally-reachable exceptions.
 python3 .github/scripts/build_v41_iana_special_prefixes.py "$IANA_V4_CSV" "$IANA_V6_CSV" \
   "$IANA_PRIVATE_PREFIX_INPUT" "$IANA_REACHABLE_PREFIX_INPUT"
-
-download_file "IPVERSE ASN/BGP ARCHIVE" "$IPVERSE_BGP_ARCHIVE" \
-  "https://codeload.github.com/ipverse/as-ip-blocks/tar.gz/refs/heads/master" \
-  "https://github.com/ipverse/as-ip-blocks/releases/latest/download/as-ip-blocks.tar.gz"
-
-# Import RunetFreedom's source categories as separate feeds; do NOT use
-# geoip-ru-only.dat because it also contains PRIVATE and ru-whitelist.
-# ip.lst and ipresolve.lst are host-IP lists; subnet.lst is explicit RKN-derived CIDR.
-download_file "ANTIFILTER EXACT BLOCKED IP LIST" "$BLOCKED_IP_RAW_INPUT" \
-  "https://antifilter.download/list/ip.lst"
-download_optional_file "ANTIFILTER IPRESOLVE LIST" "$BLOCKED_IPRESOLVE_INPUT" \
-  "https://antifilter.download/list/ipresolve.lst"
-
-# Always union the immutable v38 approved baseline with current approved inputs.
-# The baseline is pinned to the exact v38 release commit and SHA-256.
-download_file "PINNED V38 APPROVED BLOCKED BASELINE" "$BLOCKED_BASELINE_INPUT" \
-  "https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/3033248ea54cb298bafded25ddcd2805d5f0e7ac/geoip_RU_v38_blocked_ip_exclusions.txt"
-# Historical v38 raw feed snapshots are immutable release assets.
-# Reclassify historical evidence using the pinned raw sources: unverified
-# historical rows are external/resolver-only in v41; reviewed IP and Telegram stay mandatory.
-download_file "PINNED V38 EXACT IP SOURCE" "$V38_PINNED_IP_INPUT" \
-  "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ip.lst"
-# Only alias a cryptographically pinned match. A changed or unavailable live list
-# must still fetch the independent historical evidence.
-if [[ "${V42_PIPELINE_MODE:-legacy}" == v42 && "$(sha256sum "$BLOCKED_IPRESOLVE_INPUT" | cut -d' ' -f1)" == 8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44 ]]; then
-  ln "$BLOCKED_IPRESOLVE_INPUT" "$V38_PINNED_IPRESOLVE_INPUT"
-  record_source_download "PINNED V38 RESOLVER SOURCE (alias)" "$V38_PINNED_IPRESOLVE_INPUT" \
-    "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ipresolve.lst" downloaded
-else
-download_file "PINNED V38 RESOLVER SOURCE" "$V38_PINNED_IPRESOLVE_INPUT" \
-  "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ipresolve.lst"
-fi
-download_file "PINNED V38 SUBNET SOURCE" "$V38_PINNED_SUBNET_INPUT" \
-  "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-subnet.lst"
-download_file "ANTIFILTER SUBNET LIST" "$BLOCKED_SUBNET_INPUT" \
-  "https://antifilter.download/list/subnet.lst"
-# Officially described by the aggregator as /24 summarization of individual
-# RKN-derived IPs. The v41 builder applies it separately and reports its
-# wider shared-hosting/CDN collateral risk instead of hiding it in subnet.lst.
-download_optional_file "ANTIFILTER IPSUM IPV4 /24 SUMMARY" "$BLOCKED_IPSUM_INPUT" \
-  "https://antifilter.download/list/ipsum.lst" "diagnostic-unavailable"
-
-# Community and Re-filter are intentionally review-only. They must never
-# be silently promoted into automatic DIRECT exclusions.
-download_optional_file "ANTIFILTER COMMUNITY CANDIDATES" "$BLOCKED_COMMUNITY_INPUT" \
-  "https://community.antifilter.download/list/community.lst"
-download_optional_file "RE-FILTER CANDIDATES" "$BLOCKED_REFILTER_INPUT" \
-  "https://raw.githubusercontent.com/1andrevich/Re-filter-lists/refs/heads/main/ipsum.lst"
 
 sha256sum "$INPUT_PROVENANCE" > "$INPUT_PROVENANCE_SHA"
 sha256sum -c "$INPUT_PROVENANCE_SHA"

@@ -1,12 +1,28 @@
 #!/usr/bin/env bash
 # Source from v41 jobs. Each tool is pinned to an official release archive.
+# V41_COMPILER_CACHE_DIR (optional) keeps already downloaded archives between jobs.
+# A cached archive is never trusted: its pinned SHA-256 is verified before use, and
+# the copy placed next to the extracted tool is verified again.
 
 v41_fetch_compiler() {
-  local url="$1" archive="$2" digest="$3"
+  local url="$1" archive="$2" digest="$3" cache="${V41_COMPILER_CACHE_DIR:-}" cached=""
+  if [[ -n "$cache" ]]; then
+    cached="$cache/$(basename "$archive")"
+    if [[ -f "$cached" ]] && printf '%s  %s\n' "$digest" "$cached" | sha256sum -c - > /dev/null 2>&1; then
+      cp -- "$cached" "$archive" || return
+      echo "Using SHA-256-verified cached archive: $(basename "$archive")"
+      printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
+      return
+    fi
+  fi
   curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
     --retry 3 --connect-timeout 15 --max-time 120 --max-filesize 30000000 \
     --output "$archive" "$url" || return
-  printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
+  printf '%s  %s\n' "$digest" "$archive" | sha256sum -c - || return
+  if [[ -n "$cache" ]]; then
+    # Only a verified archive reaches the cache.
+    mkdir -p -- "$cache" && cp -- "$archive" "$cached.part" && mv -f -- "$cached.part" "$cached" || true
+  fi
 }
 
 install_v41_sing_box() {
