@@ -12,7 +12,7 @@ import validate_v41_routing_matrix as matrix
 class RoutingMatrixTests(unittest.TestCase):
     def test_official_fixtures_cover_both_families_and_expected_policy(self):
         path = Path(__file__).resolve().parent.parent / "data/v41-routing-fixtures.tsv"
-        rows = matrix.read_fixtures(path, as_of=date(2026, 12, 6))
+        rows = matrix.read_fixtures(path, as_of=date(2026, 12, 7))
         self.assertEqual({ipaddress.ip_address(r["address"]).version for r in rows}, {4, 6})
         for kind, expected, count in (("OFFICIAL_SERVICE_IP", "DIRECT", 2),
                                       ("IANA_TLD_GLUE", "DIRECT", 4),
@@ -21,7 +21,13 @@ class RoutingMatrixTests(unittest.TestCase):
             self.assertEqual(len(group), count)
             self.assertEqual({ipaddress.ip_address(r["address"]).version for r in group}, {4, 6})
             self.assertTrue(all(r["expected"] == expected for r in group))
-        self.assertEqual(len(rows), 18)
+        self.assertEqual(len(rows), 36)
+        routes = {r["address"]: r["expected"] for r in rows}
+        for ip in ("192.34.200.1", "151.244.91.1", "109.248.238.1", "46.102.104.1",
+                   "185.170.1.1", "153.80.232.1", "171.22.242.1", "109.238.88.1"):
+            self.assertEqual(routes[ip], "DIRECT")
+        for ip in ("172.224.0.1", "139.178.128.1"):
+            self.assertEqual(routes[ip], "PROXY")
         self.assertEqual(sum(r["expected"] == "PRIVATE" for r in rows), 2)
         for url in matrix.IANA_TLDS:
             self.assertEqual({ipaddress.ip_address(r["address"]).version for r in rows

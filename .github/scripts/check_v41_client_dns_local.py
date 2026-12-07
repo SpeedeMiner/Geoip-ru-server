@@ -248,8 +248,13 @@ def exercise(assets, client, out):
                 # Snapshot-policy fixtures test classification, not live access.
                 from validate_v41_routing_matrix import read_fixtures
                 fixtures = Path(__file__).resolve().parent.parent / "data/v41-routing-fixtures.tsv"
+                # The standalone DNS job pins pre-overlay #458. Keep its
+                # historical routing expectations separate from candidate CI.
+                is_458 = hashlib.sha256((assets / "geoip_RU.dat").read_bytes()).hexdigest() == (
+                    "6ca942f3dd9d25bf968404ea1a0ed126fd19e0fcb3bcb2ac6b6ef71917d02a4f")
+                historical = {"109.248.238.1": "PROXY"} if is_458 else {}
                 extra = [("snapshot-" + str(i), row["address"],
-                          "proxy" if row["expected"] == "PROXY" else "direct", False)
+                          "proxy" if historical.get(row["address"], row["expected"]) == "PROXY" else "direct", False)
                          for i, row in enumerate(read_fixtures(fixtures))
                          if row["evidence_type"] == "SNAPSHOT_POLICY"]
                 for label, target, expected, expect_dns in CASES + extra:

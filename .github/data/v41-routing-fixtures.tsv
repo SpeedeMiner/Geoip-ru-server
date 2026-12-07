@@ -17,3 +17,21 @@ Global Guard Microsoft	64.4.32.6	PROXY	SNAPSHOT_POLICY	https://github.com/Speede
 Global Guard OVH	5.135.69.1	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
 Unobserved IPv6 regional retained	2001:678:13::1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
 Unobserved IPv6 nonregional removed	2001:678:858::1	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-06	2027-02-16
+Alfa-Bank AS15632	185.154.124.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Qrator CZ AS200449	192.34.200.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Servicepipe AS201706	109.238.88.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Kinescope AS202614	46.102.104.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Qrator CZ AS209671	151.244.91.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Qrator UAE AS211112	109.248.238.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Sberbank AS35237	185.157.96.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Kaspi AS35673	194.187.244.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Akamai AS36183	172.224.0.1	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Halyk AS39433	185.151.40.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+VTB AS41551	193.104.70.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+StormWall AS43298	171.22.242.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+T-Bank AS43399	178.130.128.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+NSPK SBP AS50339	185.170.1.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Belinvestbank AS51365	194.62.64.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+DDoS-Guard AS57724	153.80.232.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Sberbank BY AS62170	87.252.232.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Apple AS714	139.178.128.1	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07

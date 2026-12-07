@@ -37,25 +37,27 @@ def reconstruct(groups, private, asn, rir, blocked, *, advisory=True, single_pas
 
 def reconstruct_policy_inputs(normalized, sidecars):
     """Pure transformation of materialized source/category sets and policy evidence."""
+    single_pass = sidecars.get("single_pass", True)
     groups = {k: set() for k in ("trusted", "grimbird", "davoyan", "digne", "golukon")}
     geo = {}
     for (source, category), nets in normalized.items():
-        role = classify(source, category, sidecars["advisory"], reduced=sidecars.get("single_pass", True))
+        role = classify(source, category, sidecars["advisory"], reduced=single_pass)
         if role in groups:
             groups[role].update(nets)
-        if role in {"trusted", "grimbird", "davoyan"}:
+        if role in {"trusted", "grimbird", "davoyan"} or (
+                single_pass and role == "advisory" and source in {"v2fly", "loyalsoldier", "loyalsoldier-by"}):
             filename = {"loyalsoldier": "loyalsoldier-ru.dat",
                         "loyalsoldier-by": "loyalsoldier-by.dat"}.get(source, source + "-geoip.dat")
             geo.setdefault(f"base-input:{filename}:{category.upper()}", set()).update(nets)
-    if not geo:
+    if not geo and not single_pass:
         raise ValueError("missing geographic evidence")
     stages = reconstruct(groups, set(normalized["private", "PRIVATE"]), sidecars["asn"],
                          sidecars["rir"], sidecars["blocked"], advisory=sidecars["advisory"],
-                         single_pass=sidecars.get("single_pass", True))
+                         single_pass=single_pass)
     base = {"RU": stages["P06"], "PRIVATE": stages["P01"]}
     candidate = policy.subtract_networks(base["RU"] | sidecars["additions"],
                                          base["PRIVATE"], sidecars["exclusions"])
-    return base, geo, candidate, stages
+    return base, (geo if not single_pass else (geo or None)), candidate, stages
 
 
 def load_inputs(directory, *, additions=frozenset(), exclusions=frozenset(), single_pass=True):

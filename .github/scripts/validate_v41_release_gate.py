@@ -66,6 +66,9 @@ def check_manifest(manifest: dict, args) -> None:
             raise ValueError(f"build input SHA-256 mismatch: {key}")
     if recorded.get("w1zardz_gaming_exclusions") != digest(builder.W1ZARDZ_EXCLUSIONS):
         raise ValueError("build input SHA-256 mismatch: w1zardz_gaming_exclusions")
+    if getattr(args, "normalized", None):
+        if recorded.get("verified_service_overlay") != digest(args.verified_service_overlay):
+            raise ValueError("build input SHA-256 mismatch: verified_service_overlay")
 
 
 def read_hard_sources(path: Path):
@@ -120,7 +123,8 @@ def literal_service_exceptions(regions, sources, *, w1zardz_literal_hosts=None):
     return result
 
 
-def inspect_policy(ru, private, effective, hard_rows, core, shared, service, telegram=(), local_cloud=(), *, byoip=(), admission=()):
+def inspect_policy(ru, private, effective, hard_rows, core, shared, service, telegram=(), local_cloud=(), *,
+                   byoip=(), admission=(), service_overlay=None):
     """Exact disjoint address sets, not CIDR row counts. Raises on unsafe output."""
     if any(net.prefixlen != net.max_prefixlen for net in service):
         raise ValueError("Hard service exceptions must be literal host prefixes")
@@ -148,17 +152,24 @@ def inspect_policy(ru, private, effective, hard_rows, core, shared, service, tel
                              f"first address={ip(unprotected[0][0])}")
         mandatory_iv = builder.intervals(mandatory_hard, version)
         losses = {}
-        for name, layer in (("CORE_CORPORATE", core), ("BYOIP", byoip), ("LOCAL_CLOUD", local_cloud)):
+        protected_layers = [("CORE_CORPORATE", core), ("BYOIP", byoip), ("LOCAL_CLOUD", local_cloud)]
+        if service_overlay is not None:
+            protected_layers.append(("VERIFIED_SERVICE_OVERLAY", service_overlay))
+        for name, layer in protected_layers:
             expected = builder.subtract(builder.intervals(layer, version), builder.intervals(private, version))
-            expected = builder.subtract(expected, mandatory_iv)
-            if name == "LOCAL_CLOUD":
+            if name == "VERIFIED_SERVICE_OVERLAY":
+                expected = builder.subtract(expected, builder.intervals(effective, version))
                 expected = builder.subtract(expected, builder.intervals(admission, version))
+            else:
+                expected = builder.subtract(expected, mandatory_iv)
+                if name == "LOCAL_CLOUD":
+                    expected = builder.subtract(expected, builder.intervals(admission, version))
             missing = builder.subtract(expected, ru_i)
             losses[name] = {"eligible_addresses": str(builder.interval_size(expected)),
                             "missing_addresses": str(builder.interval_size(missing)),
                             "missing_cidrs": len(builder.networks_from_intervals(missing, version))}
             if missing:
-                label = "LOCAL_CLOUD" if name == "LOCAL_CLOUD" else "CORE/BYOIP"
+                label = name if name in ("LOCAL_CLOUD", "VERIFIED_SERVICE_OVERLAY") else "CORE/BYOIP"
                 raise ValueError(f"IPv{version} {label} coverage missing after mandatory exceptions: {name} {losses[name]}")
         core_part = builder.intersect(hard_direct, builder.intervals(corporate, version))
         shared_part = builder.subtract(
@@ -243,6 +254,7 @@ def main() -> int:
     p.add_argument("--reviewed-ipv6-admission-exclusions", type=Path, required=True)
     p.add_argument("--reviewed-operator-prefixes", type=Path, required=True)
     p.add_argument("--temporary-retention", type=Path)
+    p.add_argument("--verified-service-overlay", type=Path, default=BYOIP_PATH.parent / "v42-verified-service-overlay.tsv")
     p.add_argument("--global-guard-root", type=Path)
     p.add_argument("--ris-dir", type=Path)
     inputs = p.add_mutually_exclusive_group()
@@ -263,7 +275,9 @@ def main() -> int:
                 or manifest.get("regional_admission_exclusions", {}).get("role") != ROLE
                 or manifest.get("reviewed_ipv6_admission_exclusions", {}).get("role") != ROLE):
             raise ValueError("Missing exact foreign admission policy")
-        hydra = builder.parse_hydra_direct_whitelist(a.hydra)
+        reduced = bool(a.normalized)
+        hydra_raw = builder.parse_hydra_direct_whitelist(a.hydra)
+        hydra = ({"hydra-direct": set(), "hydra-whitelist": set()} if reduced else hydra_raw)
         cdn = cdn_networks(verify_cdn_manifest(manifest))
         admission = builder.subtract_networks(
             set(regional_review) | set(ipv6_review), hydra["hydra-direct"], hydra["hydra-whitelist"], cdn)
@@ -284,7 +298,7 @@ def main() -> int:
         for field in ("kyoresuas_v4", "kyoresuas_v6", "kyoresuas_services",
                       "w1zardz", "escapingworm"):
             setattr(feed, field, getattr(a, field))
-        sources, _, _ = builder.load_service_inputs(feed, reduced=bool(a.normalized))
+        sources, _, _ = builder.load_service_inputs(feed, reduced=reduced)
         service = literal_service_exceptions(
             regions, sources,
             w1zardz_literal_hosts=builder.original_w1zardz_hosts(a.w1zardz, sources["w1zardz-service-direct"]),
@@ -293,8 +307,21 @@ def main() -> int:
         verify_hard_evidence(hard_rows, a.current_subnet_feed, a.confirmed_ip_records)
         reviewed = builder.parse_reviewed_operator_prefixes(a.reviewed_operator_prefixes)
         regional_origins = builder.parse_cidr_file(a.regional_origin_prefixes, allow_hosts=False)[0]
-        unreachable = verify_unreachable_manifest(manifest, builder.union_networks(*regions.values()),
-                                                   regional_origins, core | shared, set(reviewed))
+        verified_overlay = None
+        if reduced:
+            from v42_service_overlay import read_overlay_registry, verify_overlay_manifest
+            as_of = date.fromisoformat(manifest["review_as_of"])
+            read_overlay_registry(a.verified_service_overlay, as_of=as_of)
+            if a.global_guard_root is not None:
+                verified_overlay = verify_overlay_manifest(
+                    manifest, a.global_guard_root, a.ris_dir, registry_path=a.verified_service_overlay, as_of=as_of)
+            elif "verified_service_overlay" in manifest:
+                raise ValueError("verified service overlay manifest requires local BGP input verification")
+            else:
+                verified_overlay = set()
+        unreachable = verify_unreachable_manifest(
+            manifest, builder.union_networks(*regions.values()),
+            regional_origins, core | shared, set(reviewed) | (verified_overlay or set()))
         admission.update(builder.subtract_networks(unreachable, core))
         builder.assert_regional_admission_disjoint(categories["RU"], admission)
         builder.assert_reviewed_operator_coverage(
@@ -315,8 +342,8 @@ def main() -> int:
             if not (a.base or a.normalized) or a.ris_dir is None:
                 raise ValueError("global guard gate requires base and retained RIS inputs")
             independent = builder.union_networks(*regions.values(), regional_origins, core, shared,
-                                                   local_cloud, *sources.values(), hydra['hydra-whitelist'],
-                                                   set(reviewed), set(temporary), cdn)
+                                                   local_cloud, *sources.values(), verified_overlay or set(),
+                                                   hydra['hydra-whitelist'], set(reviewed), set(temporary), cdn)
             independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
             from v42_legacy_compat import check_contract, contract, load_inputs
             additions = independent | hydra["hydra-direct"]
@@ -332,16 +359,19 @@ def main() -> int:
             service_exact, service_resolver = builder.build_service_protection_masks(
                 regions, sources, w1zardz_literal_hosts=builder.original_w1zardz_hosts(
                     a.w1zardz, sources["w1zardz-service-direct"]))
+            if verified_overlay:
+                service_resolver = set(builder.collapse(service_resolver | verified_overlay))
             verify(legacy, independent, categories["RU"], a.global_guard_root, a.ris_dir,
                    manifest["global_infrastructure_guard"],
                    unobserved_record=manifest["unobserved_non_regional_ipv6_guard"],
-                   extra_protected=hydra["hydra-direct"] | hydra["hydra-whitelist"] | service_exact | service_resolver)
+                   extra_protected=hydra["hydra-direct"] | hydra["hydra-whitelist"] | service_exact | service_resolver,
+                   authoritative_core=reduced)
             print("GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS")
         elif "global_infrastructure_guard" in manifest:
             raise ValueError("global guard inputs missing at release gate")
         result = inspect_policy(categories["RU"], categories["PRIVATE"], effective,
                                 hard_rows, corporate_core, shared, service, telegram, local_cloud,
-                                byoip=byoip, admission=admission)
+                                byoip=byoip, admission=admission, service_overlay=verified_overlay)
 
         original = a.quality.read_text(encoding="utf-8")
         if REPORT_MARKER in original:

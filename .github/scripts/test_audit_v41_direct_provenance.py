@@ -135,7 +135,11 @@ class DirectProvenanceAuditTests(unittest.TestCase):
             hashes={'telegram_official':{'input_sha256':hashlib.sha256(telegram.encode()).hexdigest()}}
             (root/'telegram-official-cidrs.txt').write_text(telegram)
             (root/'geoip_RU_v41_blocked_ip_exclusions.txt').write_text('4.4.4.4/32\n')
-            for name in ('geoip_RU_blocked_ip_exact_and_legacy_hard.txt',
+            (root/'geoip_RU_blocked_ip_exact_and_legacy_hard.txt').write_text(
+                '8.8.8.8/32 # sources=reviewed-rkn-ip-record\n')
+            (root/'geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt').write_text(
+                '8.8.8.8/32 # AS15169\n')
+            for name in (
                          'geoip_RU_blocked_ipresolve_resolver_only.txt',
                          'geoip_RU_company_asn_core_bgp_prefixes.txt',
                          'geoip_RU_shared_infrastructure_bgp_prefixes.txt','w1zardz-ru-ipv4.txt'):

@@ -717,15 +717,20 @@ def load_service_inputs(args, *, reduced=False):
             w1zardz_excluded = read_w1zardz_exclusions(W1ZARDZ_EXCLUSIONS)
             networks, removed = filter_w1zardz_routes(networks, w1zardz_excluded)
             stats.update({
-                "admitted_input_cidrs": len(networks),
+                "admitted_input_cidrs": 0 if reduced else len(networks),
                 "excluded_ipv4_addresses": addr_counts(removed)["ipv4"],
                 "admission_exclusions_sha256": sha256(W1ZARDZ_EXCLUSIONS.read_bytes()),
+                **({"role": "advisory-only", "advisory_filtered_cidrs": len(networks)} if reduced else {}),
             })
             for net in sorted(removed, key=lambda n: (int(n.network_address), n.prefixlen)):
                 provenance_rows.append({
                     "source_id": source_id, "category": "excluded-game-ip",
                     "service": "", "tier": "", "asn_list": "", "domains": "", "prefix": str(net),
                 })
+            if reduced:
+                sources[source_id] = set()
+                source_stats[source_id] = {"raw_files": [path.name], **stats}
+                continue
         sources[source_id] = networks
         source_stats[source_id] = {"raw_files":[path.name], **stats}
         for net in sorted(networks, key=lambda n:(n.version,int(n.network_address),n.prefixlen)):
@@ -850,6 +855,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     parser.add_argument("--blocked-output", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--corporate-byoip", type=Path, default=Path(__file__).resolve().parent.parent / "data/v41-reviewed-corporate-byoip.tsv")
+    parser.add_argument("--verified-service-overlay", type=Path, default=Path(__file__).resolve().parent.parent / "data/v42-verified-service-overlay.tsv")
     parser.add_argument("--global-guard-root", type=Path)
     parser.add_argument("--ris-dir", type=Path)
     args = parser.parse_args()
@@ -875,14 +881,20 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     service_sources, source_stats, prefix_rows = load_service_inputs(args, reduced=reduced)
     hxehex_diagnostics, hxehex_stats, hxehex_rows = load_hxehex_diagnostics(None if reduced else args.hxehex_ip)
     prefix_rows.extend(hxehex_rows)
-    hydra_sources = parse_hydra_direct_whitelist(args.hydra)
+    hydra_raw = parse_hydra_direct_whitelist(args.hydra)
+    hydra_sources = ({"hydra-direct": set(), "hydra-whitelist": set()} if reduced else hydra_raw)
     hydra_routes = union_networks(*hydra_sources.values())
-    for hydra_id, hydra_nets in hydra_sources.items():
-        source_stats[hydra_id] = {"raw_files": [args.hydra.name], "valid_rows": len(hydra_nets)}
-        for net in sorted(hydra_nets, key=lambda n: (n.version, int(n.network_address), n.prefixlen)):
-            prefix_rows.append({"source_id": hydra_id,
-                "category": "routing-intent",
-                "service": "", "tier": "", "asn_list": "", "domains": "", "prefix": str(net)})
+    for hydra_id, hydra_nets in hydra_raw.items():
+        source_stats[hydra_id] = {
+            "raw_files": [args.hydra.name],
+            "valid_rows": len(hydra_nets),
+            **({"role": "advisory-only", "admitted_rows": 0} if reduced else {}),
+        }
+        if not reduced:
+            for net in sorted(hydra_nets, key=lambda n: (n.version, int(n.network_address), n.prefixlen)):
+                prefix_rows.append({"source_id": hydra_id,
+                    "category": "routing-intent",
+                    "service": "", "tier": "", "asn_list": "", "domains": "", "prefix": str(net)})
     regional_union = union_networks(*rir.values())
     blocked_base = parse_blocked_base(args.blocked_base)
     blocked_exact = parse_blocked_base(args.blocked_exact)
@@ -907,21 +919,40 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     reviewed_prefixes = set(reviewed)
     if not reduced:
         source_stats["operator-whitelist"]["role"] = "operator-routing-intent"
-    service_union = union_networks(*service_sources.values())
+    verified_overlay = set()
+    overlay_record = None
+    if reduced:
+        from v42_service_overlay import SOURCE_ID as OVERLAY_SOURCE_ID, extract_overlay_prefixes, read_overlay_registry
+        overlay_registry = read_overlay_registry(args.verified_service_overlay, as_of=review_as_of)
+        if args.global_guard_root is not None:
+            verified_overlay, overlay_record, overlay_rows = extract_overlay_prefixes(
+                args.global_guard_root, args.ris_dir, registry_path=args.verified_service_overlay, as_of=review_as_of)
+            prefix_rows.extend(overlay_rows)
+        source_stats[OVERLAY_SOURCE_ID] = {
+            "raw_files": [args.verified_service_overlay.name],
+            "valid_rows": len(overlay_registry),
+            "unique_cidrs": len(verified_overlay),
+            "input_sha256": sha256(args.verified_service_overlay.read_bytes()),
+        }
+    service_union = union_networks(*service_sources.values(), verified_overlay)
     service_exact, service_resolver = build_service_protection_masks(
         rir, service_sources,
         w1zardz_literal_hosts=original_w1zardz_hosts(args.w1zardz, service_sources["w1zardz-service-direct"]),
     )
+    if verified_overlay:
+        service_resolver = set(collapse(service_resolver | verified_overlay))
 
     ipsum, ipsum_stats = parse_ipsum(args.ipsum)
 
     # DNS and unverified history cannot cut registered regional resources or exact reviewed operator routes.
     # Explicit subnet/IP evidence and Telegram remain unconditional.
-    blocked, resolved_only = class_aware_effective_block_set(
-        blocked_exact, blocked_resolved, core_company_prefixes,
+    active_resolved = set() if reduced else blocked_resolved
+    blocked, _ = class_aware_effective_block_set(
+        blocked_exact, active_resolved, core_company_prefixes,
         shared_infrastructure_prefixes, regional_only | regional_union, service_exact, service_resolver,
         non_exempt=telegram, reviewed_operator_prefixes=reviewed_prefixes,
     )
+    resolved_only = subtract_networks(blocked_resolved, blocked_exact | telegram)
     mandatory = read_mandatory(args.blocked_exact, telegram)
     local_cloud = local_cloud_prefixes(args.regional_origin_prefixes)
     priority = compute_masks(core_company_prefixes, byoip, private, mandatory, blocked, set(), local_cloud)
@@ -1001,7 +1032,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             "domains": "", "prefix": row["prefix"],
         })
     unreachable_records = read_unreachable()
-    protected_core = regional_union | company_prefixes | regional_only | reviewed_prefixes | byoip
+    protected_core = regional_union | company_prefixes | regional_only | reviewed_prefixes | byoip | verified_overlay
     unreachable_mask = reviewed_unreachable_mask(unreachable_records, protected_core)
     cdn = read_cdn()
     cdn_hosts = cdn_networks(cdn)
@@ -1016,7 +1047,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     geographic_admission_mask = subtract_networks(set(admission_exclusions) | set(ipv6_admission),
                                                   hydra_routes, cdn_hosts, core_company_prefixes, byoip)
     # A current positive measurement does not override a reviewed IP-layer block.
-    priority = compute_masks(core_company_prefixes, byoip, private, mandatory, blocked_exact | blocked_resolved | telegram, set(admission_exclusions) | set(ipv6_admission), local_cloud)
+    priority = compute_masks(core_company_prefixes, byoip, private, mandatory, blocked_exact | active_resolved | telegram, set(admission_exclusions) | set(ipv6_admission), local_cloud)
     admission_mask = geographic_admission_mask | subtract_networks(unreachable_mask, core_company_prefixes, byoip)
     for prefix, row in unreachable_records.items():
         prefix_rows.append({"source_id": "reviewed-unreachable", "category": row["kind"],
@@ -1049,6 +1080,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         global_mask, global_guard_record = compute(
             final, guard_independent, args.global_guard_root, args.ris_dir,
             audit_path=args.global_guard_root / "v41-hydra-direct-global-audit.tsv",
+            authoritative_core=reduced,
             **({"normalized_geo": normalized_geo} if normalized_geo is not None else {}))
         (args.global_guard_root / "v41-global-pre-guard.dat").write_bytes(encode_geoip({"PRIVATE": set(collapse(private)), "RU": final}))
         write_mask(args.global_guard_root / "v41-global-geoip-exclusions.txt", global_mask)
@@ -1056,6 +1088,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         routing_exclusions |= global_mask
         print("Global infrastructure guard: " + json.dumps(global_guard_record, sort_keys=True))
     unobserved_record = None
+    unobserved_mask = set()
     if args.global_guard_root is not None:
         from v41_unobserved_ipv6_guard import compute as compute_unobserved
         unobserved_mask, unobserved_record = compute_unobserved(
@@ -1132,6 +1165,8 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         ("reviewed-reachable-cdn", cdn_hosts),
     ]
     measured_sources.append((reviewed_source, reviewed_prefixes))
+    if reduced:
+        measured_sources.append(("verified-service-overlay", verified_overlay))
     for source_id, networks in measured_sources + list(service_sources.items()) + list(hydra_sources.items()):
         row = {"source_id":source_id,"unique_cidrs":len(networks)}
         for v in (4, 6):
@@ -1232,7 +1267,8 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         observe({"P07": additions, "P08": blocked, "P09": admission_mask,
                  "P10": global_mask, "P11": unobserved_mask, "P12": final,
                  "core": core_company_prefixes, "shared": shared_infrastructure_prefixes,
-                 "cloud": local_cloud, "byoip": byoip, "static": static_override_networks})
+                 "cloud": local_cloud, "byoip": byoip, "static": static_override_networks,
+                 **({"service_overlay": verified_overlay} if reduced else {})})
     payload = encode_geoip(output_entries)
     args.output.write_bytes(payload)
     decoded = parse_geoip_dat(args.output)
@@ -1391,7 +1427,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     manifest = {
         "schema":2,
         "generated_at":datetime.now(timezone.utc).isoformat(),
-        **({"source_profile": "v42-pruned"} if reduced else {}),
+        **({"source_profile": "v42-authoritative-core"} if reduced else {}),
         **(normalized_contract or {"base_v37_sha256": sha256(base_bytes)}),
         "output_sha256":sha256(payload),
         "output_bytes":len(payload),
@@ -1425,12 +1461,14 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             },
         },
         "hydra_routing_intent": {
-            "direct_cidrs": len(hydra_sources["hydra-direct"]),
-            "whitelist_cidrs": len(hydra_sources["hydra-whitelist"]),
+            "direct_cidrs": len(hydra_raw["hydra-direct"]),
+            "whitelist_cidrs": len(hydra_raw["hydra-whitelist"]),
             "combined_eligible_address_space": addr_counts(hydra_expected),
-            "precedence": "PRIVATE > effective v41 blocked set > Global Guard > eligible Hydra DIRECT/WHITELIST",
-            "direct_role": "global-guard-filterable-routing-intent" if global_guard_record is not None else "routing-intent",
-            "whitelist_role": "routing-intent",
+            "precedence": ("advisory-only in v42 Authoritative Core; contributes zero DIRECT routes or exemptions"
+                           if reduced else "PRIVATE > effective v41 blocked set > Global Guard > eligible Hydra DIRECT/WHITELIST"),
+            "direct_role": ("advisory-only" if reduced else (
+                "global-guard-filterable-routing-intent" if global_guard_record is not None else "routing-intent")),
+            "whitelist_role": "advisory-only" if reduced else "routing-intent",
             "input_sha256": sha256(args.hydra.read_bytes()),
         },
         "corporate_company_asn_prefixes":{
@@ -1517,6 +1555,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             "reviewed_unreachable":sha256(UNREACHABLE_PATH.read_bytes()),
             CDN_KEY:sha256(CDN_PATH.read_bytes()),
             "reviewed_operator_prefixes":source_stats[reviewed_source]["input_sha256"],
+            **({"verified_service_overlay": source_stats["verified-service-overlay"]["input_sha256"]} if reduced else {}),
             **({} if reduced else {
                 "kyoresuas_standard_ipv4":sha256(args.kyoresuas_v4.read_bytes()),
                 "kyoresuas_standard_ipv6":sha256(args.kyoresuas_v6.read_bytes()),
@@ -1536,6 +1575,8 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             "antifilter_ipsum":sha256(args.ipsum.read_bytes()),
         },
     }
+    if overlay_record is not None:
+        manifest["verified_service_overlay"] = overlay_record
     if global_guard_record is not None:
         manifest["global_infrastructure_guard"] = global_guard_record
     if unobserved_record is not None:

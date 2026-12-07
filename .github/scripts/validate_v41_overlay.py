@@ -99,6 +99,8 @@ def validate(args: argparse.Namespace) -> dict:
     regional_resources = builder.union_networks(*rir_resources.values())
     from v42_legacy_compat import load_inputs, contract, check_contract
     directory = getattr(args, "normalized", None)
+    reduced = bool(directory)
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     if directory:
         base, _, _, _ = load_inputs(directory)
         expected_contract = contract(directory, base)
@@ -107,25 +109,50 @@ def validate(args: argparse.Namespace) -> dict:
     else:
         base = builder.parse_geoip_dat(args.base)
         expected_contract = {"base_v37_sha256": sha256(args.base)}
-    check_contract(json.loads(args.manifest.read_bytes()), expected_contract)
+    check_contract(manifest, expected_contract)
     if set(base) != {"RU", "PRIVATE"}:
         raise ValueError("Expected v37 base categories RU and PRIVATE")
-    hydra_sources = builder.parse_hydra_direct_whitelist(args.hydra)
+    hydra_raw = builder.parse_hydra_direct_whitelist(args.hydra)
+    hydra_sources = ({"hydra-direct": set(), "hydra-whitelist": set()} if reduced else hydra_raw)
     hydra_routes = hydra_sources["hydra-direct"] | hydra_sources["hydra-whitelist"]
     reviewed = set(builder.parse_reviewed_operator_prefixes(args.reviewed_operator_prefixes))
+    verified_overlay = set()
+    if reduced:
+        from v42_service_overlay import DEFAULT_PATH as OVERLAY_DEFAULT_PATH, read_overlay_registry, verify_overlay_manifest
+        overlay_path = getattr(args, "verified_service_overlay", None) or OVERLAY_DEFAULT_PATH
+        as_of = date.fromisoformat(manifest["review_as_of"])
+        overlay_registry = read_overlay_registry(overlay_path, as_of=as_of)
+        if manifest.get("input_sha256", {}).get("verified_service_overlay") != sha256(overlay_path):
+            raise ValueError("Verified service overlay input SHA-256 mismatch")
+        if getattr(args, "global_guard_root", None) is not None:
+            verified_overlay = verify_overlay_manifest(
+                manifest, args.global_guard_root, args.ris_dir, registry_path=overlay_path, as_of=as_of)
+        elif "verified_service_overlay" in manifest:
+            raise ValueError("verified service overlay manifest requires local BGP input verification")
+        if manifest.get("service_sources", {}).get("verified-service-overlay") != {
+            "raw_files": [overlay_path.name],
+            "valid_rows": len(overlay_registry),
+            "unique_cidrs": len(verified_overlay),
+            "input_sha256": sha256(overlay_path),
+        }:
+            raise ValueError("Verified service overlay source_stats mismatch")
     service_exact, service_resolver = builder.build_service_protection_masks(
         rir_resources, service_sources,
         w1zardz_literal_hosts=builder.original_w1zardz_hosts(args.w1zardz, service_sources["w1zardz-service-direct"]),
     )
+    if verified_overlay:
+        service_resolver = set(builder.collapse(service_resolver | verified_overlay))
     if company_core & shared or company_core | shared != company_all:
         raise ValueError("Company core/shared masks are not a disjoint exact partition")
     if any(builder.intervals(blocked_union, version) != builder.intervals(blocked_exact | blocked_resolved, version) for version in (4, 6)):
         raise ValueError("Approved blocked address-space union differs from exact + resolver sidecars")
 
-    effective, resolved_only = builder.class_aware_effective_block_set(
-        blocked_exact, blocked_resolved, company_core, shared, regional_only | regional_resources, service_exact, service_resolver,
+    active_resolved = set() if reduced else blocked_resolved
+    effective, _ = builder.class_aware_effective_block_set(
+        blocked_exact, active_resolved, company_core, shared, regional_only | regional_resources, service_exact, service_resolver,
         non_exempt=telegram, reviewed_operator_prefixes=reviewed,
     )
+    resolved_only = builder.subtract_networks(blocked_resolved, blocked_exact | telegram)
     mandatory = read_mandatory(args.blocked_exact, telegram)
     local_cloud = local_cloud_prefixes(args.regional_origin_prefixes)
     protection = compute_masks(company_core, byoip, decoded["PRIVATE"], mandatory, effective, set(), local_cloud)
@@ -134,13 +161,12 @@ def validate(args: argparse.Namespace) -> dict:
     if output_blocked != effective:
         raise ValueError("Published v41 effective block output differs from the class-aware policy calculation")
 
-    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     regional_admission = builder.parse_regional_admission_exclusions(args.regional_admission_exclusions)
     ipv6_admission = verify_reviewed_ipv6_admission_manifest(args.reviewed_ipv6_admission_exclusions, manifest)
     cdn = cdn_networks(verify_cdn_manifest(manifest))
-    unreachable = verify_unreachable_manifest(manifest, regional_resources, regional_all, company_all | byoip, reviewed)
+    unreachable = verify_unreachable_manifest(manifest, regional_resources, regional_all, company_all | byoip, reviewed | verified_overlay)
     geography = set(regional_admission) | set(ipv6_admission)
-    expected_conflicts = compute_masks(company_core, byoip, decoded["PRIVATE"], mandatory, blocked_exact | blocked_resolved | telegram, geography, local_cloud)["conflicts"]
+    expected_conflicts = compute_masks(company_core, byoip, decoded["PRIVATE"], mandatory, blocked_exact | active_resolved | telegram, geography, local_cloud)["conflicts"]
     if manifest.get("corporate_priority_conflicts") != expected_conflicts:
         raise ValueError("corporate priority conflict provenance mismatch")
     exemptions = hydra_routes | cdn
@@ -196,7 +222,7 @@ def validate(args: argparse.Namespace) -> dict:
     excluded = builder.read_w1zardz_exclusions(builder.W1ZARDZ_EXCLUSIONS)
     independently_admitted = builder.union_networks(
         base["RU"], regional_resources, regional_all, company_all, reviewed, set(temporary), byoip,
-        *service_sources.values(), hydra_routes, cdn,
+        *service_sources.values(), verified_overlay, hydra_routes, cdn,
     )
     assert_hxehex_diagnostic_only(decoded["RU"], independently_admitted, hxehex)
     if builder.intersect(builder.intervals(excluded, 4),
@@ -214,13 +240,14 @@ def validate(args: argparse.Namespace) -> dict:
         from v41_global_infrastructure_guard import verify
         independent = builder.union_networks(regional_resources, regional_all, company_all, reviewed,
                                                set(temporary), byoip, local_cloud, *service_sources.values(),
-                                               hydra_sources['hydra-whitelist'], cdn)
+                                               verified_overlay, hydra_sources['hydra-whitelist'], cdn)
         independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
         legacy = builder.subtract_networks(independently_admitted, decoded["PRIVATE"], output_blocked | admission)
         global_mask = verify(legacy, independent, decoded["RU"], args.global_guard_root, args.ris_dir,
                              manifest["global_infrastructure_guard"],
                              unobserved_record=manifest["unobserved_non_regional_ipv6_guard"],
-                             extra_protected=hydra_routes | service_exact | service_resolver)
+                             extra_protected=hydra_routes | service_exact | service_resolver,
+                             authoritative_core=reduced)
     elif "global_infrastructure_guard" in manifest:
         raise ValueError("global guard manifest requires local input verification")
     # The exact verified Global Guard mask is part of DIRECT eligibility.
@@ -228,7 +255,8 @@ def validate(args: argparse.Namespace) -> dict:
     for version in (4, 6):
         if builder.subtract(builder.intervals(expected_hydra, version), builder.intervals(decoded["RU"], version)):
             raise ValueError(f"Hydra DIRECT/WHITELIST IPv{version} eligible coverage missing")
-    if getattr(args, "global_guard_root", None) is not None and manifest["hydra_routing_intent"].get("direct_role") != "global-guard-filterable-routing-intent":
+    expected_direct_role = "advisory-only" if reduced else "global-guard-filterable-routing-intent"
+    if getattr(args, "global_guard_root", None) is not None and manifest["hydra_routing_intent"].get("direct_role") != expected_direct_role:
         raise ValueError("Hydra DIRECT guard role missing")
     for version in (4, 6):
         expected = builder.subtract(builder.intervals(independently_admitted, version), builder.intervals(decoded["PRIVATE"], version))
@@ -277,8 +305,9 @@ def validate(args: argparse.Namespace) -> dict:
         raise ValueError("Hydra input SHA-256 mismatch")
     if manifest.get("hydra_routing_intent", {}).get("input_sha256") != sha256(args.hydra):
         raise ValueError("Hydra provenance SHA-256 mismatch")
+    expected_whitelist_role = "advisory-only" if reduced else "routing-intent"
     if (manifest.get("safety", {}).get("hydra_direct_whitelist_added_without_block_exemption") is not True
-            or manifest["hydra_routing_intent"].get("whitelist_role") != "routing-intent"
+            or manifest["hydra_routing_intent"].get("whitelist_role") != expected_whitelist_role
             or manifest.get("service_sources", {}).get("operator-whitelist", {}).get("role")
             != (None if directory else "operator-routing-intent")
             or manifest["hydra_routing_intent"].get("combined_eligible_address_space")
@@ -362,8 +391,8 @@ def validate(args: argparse.Namespace) -> dict:
         "regional_additional_origin_prefixes": len(regional_only),
         "verified_service_exact_hosts": len(service_exact),
         "verified_service_resolver_prefixes": len(service_resolver),
-        "hydra_direct_prefixes": len(hydra_sources["hydra-direct"]),
-        "hydra_whitelist_prefixes": len(hydra_sources["hydra-whitelist"]),
+        "hydra_direct_prefixes": len(hydra_raw["hydra-direct"]),
+        "hydra_whitelist_prefixes": len(hydra_raw["hydra-whitelist"]),
         "status": "VALID",
     }
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))
@@ -391,6 +420,7 @@ def main() -> int:
     inputs.add_argument("--base", type=Path)
     parser.add_argument("--telegram-feed", type=Path, default=PINNED_FEED)
     parser.add_argument("--temporary-retention", type=Path)
+    parser.add_argument("--verified-service-overlay", type=Path, default=BYOIP_PATH.parent / "v42-verified-service-overlay.tsv")
     parser.add_argument("--global-guard-root", type=Path)
     parser.add_argument("--ris-dir", type=Path)
     args = parser.parse_args()

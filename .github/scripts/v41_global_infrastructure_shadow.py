@@ -187,7 +187,8 @@ def geographic_sources(root, *, include_advisory=True):
                      "davoyan-geoip.dat", "digne-geoip.dat", "golukon-geoip.dat", "grimbird-geoip.dat"):
         from v42_sources import RETIRED
         if filename in RETIRED and (root / "geoip_RU_v41_manifest.json").is_file():
-            if json.loads((root / "geoip_RU_v41_manifest.json").read_bytes()).get("source_profile") == "v42-pruned":
+            if json.loads((root / "geoip_RU_v41_manifest.json").read_bytes()).get("source_profile") in {
+                    "v42-pruned", "v42-authoritative-core"}:
                 continue
         if not include_advisory and filename in ADVISORY_DAT:
             continue
@@ -225,7 +226,7 @@ def run(root, data, registry_path, output, ris_dir=None, summary=None, label="cu
     final = b.parse_geoip_dat(dat)["RU"]
     if label == "current" and (root / "v41-global-pre-guard.dat").is_file():
         final = b.parse_geoip_dat(root / "v41-global-pre-guard.dat")["RU"]
-    layers, _ = read_layers(root, dat, data, manifest)
+    layers, _ = read_layers(root, dat, data, manifest, ris_dir=ris_dir)
     direct, layers = global_guard_layers(layers)
     layers["reviewed-byoip"] = set(read_registry(data / "v41-reviewed-corporate-byoip.tsv"))
     geo = geographic_sources(root)
