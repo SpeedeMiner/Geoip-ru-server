@@ -31,6 +31,8 @@ sha256sum -c geoip_RU.dat.sha256sum geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha
 
 `SHARED_INFRA` работает в режиме `classification-only-v1`: классификация сама по себе не допускает адреса в DIRECT. Hydra, W1ZARDZ и исторические фиды используются как advisory/evidence, без самостоятельного допуска. Источники могут пересекаться; регистрация, origin и доступность сервиса — разные свидетельства.
 
+**Корпоративный реестр ASN.** Контрольный выпуск 7 декабря 2026 года: 179 ASN, из них 173 с BGP-данными ipverse; `CORE_CORPORATE` — 89/84, `LOCAL_CLOUD` — 8/8, обычный `SHARED_INFRA` — 82/81 (всего / с BGP). Реестры: [организации и ASN](.github/data/geoip_RU_company_asns.tsv) и [классы политики](.github/data/geoip_RU_company_asn_policy.tsv). Hard Policy Gate подтверждает 100% покрытия допустимых IPv4 и IPv6 для CORE_CORPORATE, LOCAL_CLOUD и VERIFIED_SERVICE_OVERLAY (потери 0 адресов / 0 CIDR); проверенный BYOIP в этом снимке пуст. PRIVATE, Telegram и обязательные IP-исключения имеют приоритет. Это не гарантия покрытия всех анонсов 179 ASN или доступности каждого сервиса. [Корпоративное покрытие, региональная статистика и ссылки на отчёты](docs/Geoip-ru-server_v41_passport.md#корпоративный-реестр-asn-и-гарантия-покрытия).
+
 ## 3. Исключения и контроль
 
 `PRIVATE` имеет приоритет над `RU`. Telegram и другие жёсткие исключения проверяются отдельно. Правила и пороги задаются кодом и реестрами сборки.
