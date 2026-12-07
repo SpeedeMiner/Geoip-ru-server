@@ -111,8 +111,14 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *,
         raise ValueError('RIS bundle refers to a different corporate policy')
     # Advisory duplicates never decide an active deny mask. Shadow reports may
     # still inspect them. Frozen production 458 replay enforces zero byte diff.
-    geo = (geographic_sources(root, include_advisory=False) if normalized_geo is None
-           else dict(normalized_geo))
+    # Authoritative admission has no legacy geographic inputs. Both the
+    # builder and independent verifiers must avoid retired DAT files.
+    if authoritative_core:
+        geo = {}
+    elif normalized_geo is not None:
+        geo = dict(normalized_geo)
+    else:
+        geo = geographic_sources(root, include_advisory=False)
     hydra = b.parse_hydra_direct_whitelist(root / "hydra-geoip.dat")
     direct, whitelist = hydra["hydra-direct"], hydra["hydra-whitelist"]
     geo["hydra-direct:hydra-geoip.dat:DIRECT"] = direct
