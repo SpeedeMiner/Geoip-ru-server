@@ -6,31 +6,31 @@ Inclusion policy: prefixes originated by allowlisted company ASNs are included r
 Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.
 Per-ASN evidence and prefix counts: geoip_RU_company_asn_manifest.tsv
 
-Generated UTC: 2026-12-06T20:44:29.555701+00:00
-ipverse aggregated.json files: 97653
+Generated UTC: 2026-12-07T08:56:07.814393+00:00
+ipverse aggregated.json files: 97647
 RIR delegated-stats registered RU ASNs: 5785
 RIR delegated-stats registered BY/KZ ASNs: 387
 Curated Russian-company ASN allowlist entries: 154
 Curated company ASNs with ipverse BGP data: 148
-Selected RIR-RU/BY/KZ or company ASNs with ipverse BGP data: 5343
+Selected RIR-RU/BY/KZ or company ASNs with ipverse BGP data: 5341
 Active BY/KZ RIR ASNs with ipverse announcements: 337
-Unique prefixes originated by RIR-RU ASNs: 21558
-Unique prefixes originated by RIR-BY/KZ ASNs: 2158
-Unique prefixes originated by curated Russian-company/affiliate ASNs (observed in ipverse): 4761
-Unique prefixes in DIRECT company-ASN layer (observed + static overrides): 4761
+Unique prefixes originated by RIR-RU ASNs: 21562
+Unique prefixes originated by RIR-BY/KZ ASNs: 2159
+Unique prefixes originated by curated Russian-company/affiliate ASNs (observed in ipverse): 4762
+Unique prefixes in DIRECT company-ASN layer (observed + static overrides): 4762
 Static DIRECT override list: 45.148.65.0/24, 156.224.80.0/24, 156.241.186.0/24, 177.29.246.0/24, 177.122.107.0/24, 177.122.160.0/24, 177.166.21.0/24, 2a14:48c6::/48
 Static DIRECT BGP-covered overrides: 2 of 8
 Static DIRECT selected overrides: 8 of 8
-Unique prefixes in DIRECT ASN-origin/pinned layer (RIR-RU/BY/KZ OR company allowlist): 23772
-Raw selected IPv4 prefix records (RIR-RU OR company allowlist): 21697
-Raw selected IPv6 prefix records (RIR-RU OR company allowlist): 2175
-Raw company-allowlisted IPv4 prefix records: 4401
+Unique prefixes in DIRECT ASN-origin/pinned layer (RIR-RU/BY/KZ OR company allowlist): 23777
+Raw selected IPv4 prefix records (RIR-RU OR company allowlist): 21701
+Raw selected IPv6 prefix records (RIR-RU OR company allowlist): 2176
+Raw company-allowlisted IPv4 prefix records: 4402
 Raw company-allowlisted IPv6 prefix records: 374
-Raw RIR-RU IPv4 prefix records: 19747
+Raw RIR-RU IPv4 prefix records: 19751
 Raw RIR-RU IPv6 prefix records: 1905
-Unique global ipverse prefixes: 521230
-Raw global IPv4 prefix records: 427698
-Raw global IPv6 prefix records: 97788
+Unique global ipverse prefixes: 521296
+Raw global IPv4 prefix records: 427617
+Raw global IPv6 prefix records: 97933
 Prefixes originated by multiple selected ASNs: 100
 Company ASN ipverse countryCode distribution (audit only): BY=3, CH=1, KZ=7, RU=137, SK=1, TR=1, UNKNOWN=1
 RIR-RU ASN ipverse countryCode mismatches (audit only): UNKNOWN=263
@@ -46,10 +46,10 @@ Approved exclusions: geoip_RU_blocked_ip_exclusions.txt
 Review-only candidates (never carved): geoip_RU_blocked_review_candidates.tsv
 Source counters: geoip_RU_blocked_source_stats.txt
 SOURCE	STATUS	DATA_LINES	VALID_UNIQUE_PREFIXES	APPROVED_PREFIXES	REVIEW_PREFIXES	INVALID_LINES
-antifilter-ip.lst	AVAILABLE	37764	37764	37764	0	0
+antifilter-ip.lst	AVAILABLE	39407	39407	39407	0	0
 antifilter-ipresolve.lst	AVAILABLE	154198	154198	154157	41	0
 antifilter-subnet.lst	AVAILABLE	69	69	68	1	0
-community-antifilter-community.lst	AVAILABLE	927	927	0	927	0
+community-antifilter-community.lst	AVAILABLE	925	925	0	925	0
 re-filter-ipsum.lst	AVAILABLE	27546	27526	0	27526	0
 v38-approved-baseline	AVAILABLE	193307	193307	193307	0	0
 v38-historical-ip.lst	AVAILABLE	50830	50830	50830	0	0
@@ -57,23 +57,23 @@ v38-historical-ipresolve.lst	AVAILABLE	154198	154198	154198	0	0
 v38-historical-subnet.lst	AVAILABLE	71	71	71	0	0
 reviewed-rkn-ip-record	AVAILABLE	746	746	746	0	0
 runetfreedom-static-telegram	CURATED	12	12	12	0	0
-TOTAL_APPROVED_UNIQUE	-	-	200159	200159	-	-
-TOTAL_REVIEW_ROWS	-	-	-	0	28495	-
+TOTAL_APPROVED_UNIQUE	-	-	200606	200606	-	-
+TOTAL_REVIEW_ROWS	-	-	-	0	28493	-
 
 Source snapshots and normalized checksum manifest: geoip_RU_blocked_sources.sha256
-bd0d7b52b67af9ea6b3af25e20faa75a4b0aaa4561c9a78da1ec74a082ad0f41  antifilter-ip.lst  source=antifilter-ip.lst
+664fd20c6e4d80bc80610d3935ce4fed884348bcdf58dd4e716afde02b8291c5  antifilter-ip.lst  source=antifilter-ip.lst
 8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44  antifilter-ipresolve.lst  source=antifilter-ipresolve.lst
 9e8267298be21d6c85011fe3ec4e62f687214e76912b59fb16ca660c19d1d25e  antifilter-subnet.lst  source=antifilter-subnet.lst
-8c36ad20a16c0c299a09b6aa6a329a8771fd247d297135a89548374f517e8667  antifilter-community.lst  source=community-antifilter-community.lst
+1f589f7f8eed1ff464aa2f3bfd7b7b8b125ddcb7b1826f2a2a62fc7a8974a7d2  antifilter-community.lst  source=community-antifilter-community.lst
 5812c97fd18e82e9df9ed259f3204d02542ede8d7db3467895f665451f550eab  refilter-ipsum.lst  source=re-filter-ipsum.lst
 df909b12b985b23080075821cedc5e2f73b7b1f89abcd9950293b400ce1e4a5d  geoip_RU_v38_approved_blocked_baseline.txt  source=v38-approved-baseline
 c9c0656d0188f4afa740d71332b618d42b5606ab27e7561790f47b588781d1cb  geoip_RU_v38_pinned_antifilter-ip.lst  source=v38-historical-ip.lst
 8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44  geoip_RU_v38_pinned_antifilter-ipresolve.lst  source=v38-historical-ipresolve.lst
 2554552742bc0da516a321db66b36fa6cece28c4b3c64b66ff6d12320b33bdb6  geoip_RU_v38_pinned_antifilter-subnet.lst  source=v38-historical-subnet.lst
 82f7c328989d62cf2383fbe5d983a2efaf610272c292ab6930d0c7c3165240a3  v41-reviewed-rkn-ip-records.tsv  source=reviewed-rkn-ip-record
-f67b834d1ba70f8df6ce3e1a7fa544cac56f003f14518cc9b124e3436be37f9e  geoip_RU_blocked_ip_exclusions.txt  normalized=approved-union
+202de59dc2ce235e0405b7ffcea1e418092e06f5c51424d56160b0bb267cceeb  geoip_RU_blocked_ip_exclusions.txt  normalized=approved-union
 588e1b1764484c4a061ca729b7a64ee92e663cead7db11fc32132d023450a2f1  geoip_RU_blocked_ip_exact_and_legacy_hard.txt  normalized=exact-hard
-0889b04b8e34e0677d0deccbcce7b7306b7c3aa9b6393b0a202979600e396aff  geoip_RU_blocked_ipresolve_resolver_only.txt  normalized=resolver-only
-649028ddac474494b09ac1501d683619cf06a3fe1001d0fe392d1dd68e799b31  geoip_RU_blocked_review_candidates.tsv  normalized=review-only
+aab26f58778d3849a3e7c9692e748628cd4f5b94a9b236177d962cf1e823e7c3  geoip_RU_blocked_ipresolve_resolver_only.txt  normalized=resolver-only
+e5b33ecad2bcc07054f8028e8d387434da38fd4b87ba53726e6dc17e4dbc0fec  geoip_RU_blocked_review_candidates.tsv  normalized=review-only
 
-Approved blocked-prefix SHA256: f67b834d1ba70f8df6ce3e1a7fa544cac56f003f14518cc9b124e3436be37f9e
+Approved blocked-prefix SHA256: 202de59dc2ce235e0405b7ffcea1e418092e06f5c51424d56160b0bb267cceeb
