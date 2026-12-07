@@ -6,33 +6,33 @@ Inclusion policy: prefixes originated by allowlisted company ASNs are included r
 Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.
 Per-ASN evidence and prefix counts: geoip_RU_company_asn_manifest.tsv
 
-Generated UTC: 2026-12-07T08:56:07.814393+00:00
+Generated UTC: 2026-12-07T10:31:50.360660+00:00
 ipverse aggregated.json files: 97647
 RIR delegated-stats registered RU ASNs: 5785
 RIR delegated-stats registered BY/KZ ASNs: 387
-Curated Russian-company ASN allowlist entries: 154
-Curated company ASNs with ipverse BGP data: 148
+Curated Russian-company ASN allowlist entries: 179
+Curated company ASNs with ipverse BGP data: 173
 Selected RIR-RU/BY/KZ or company ASNs with ipverse BGP data: 5341
 Active BY/KZ RIR ASNs with ipverse announcements: 337
 Unique prefixes originated by RIR-RU ASNs: 21562
 Unique prefixes originated by RIR-BY/KZ ASNs: 2159
-Unique prefixes originated by curated Russian-company/affiliate ASNs (observed in ipverse): 4762
-Unique prefixes in DIRECT company-ASN layer (observed + static overrides): 4762
+Unique prefixes originated by curated Russian-company/affiliate ASNs (observed in ipverse): 5045
+Unique prefixes in DIRECT company-ASN layer (observed + static overrides): 5045
 Static DIRECT override list: 45.148.65.0/24, 156.224.80.0/24, 156.241.186.0/24, 177.29.246.0/24, 177.122.107.0/24, 177.122.160.0/24, 177.166.21.0/24, 2a14:48c6::/48
 Static DIRECT BGP-covered overrides: 2 of 8
 Static DIRECT selected overrides: 8 of 8
 Unique prefixes in DIRECT ASN-origin/pinned layer (RIR-RU/BY/KZ OR company allowlist): 23777
 Raw selected IPv4 prefix records (RIR-RU OR company allowlist): 21701
 Raw selected IPv6 prefix records (RIR-RU OR company allowlist): 2176
-Raw company-allowlisted IPv4 prefix records: 4402
-Raw company-allowlisted IPv6 prefix records: 374
+Raw company-allowlisted IPv4 prefix records: 4668
+Raw company-allowlisted IPv6 prefix records: 393
 Raw RIR-RU IPv4 prefix records: 19751
 Raw RIR-RU IPv6 prefix records: 1905
 Unique global ipverse prefixes: 521296
 Raw global IPv4 prefix records: 427617
 Raw global IPv6 prefix records: 97933
 Prefixes originated by multiple selected ASNs: 100
-Company ASN ipverse countryCode distribution (audit only): BY=3, CH=1, KZ=7, RU=137, SK=1, TR=1, UNKNOWN=1
+Company ASN ipverse countryCode distribution (audit only): BY=3, CH=1, KZ=7, RU=162, SK=1, TR=1, UNKNOWN=1
 RIR-RU ASN ipverse countryCode mismatches (audit only): UNKNOWN=263
 RIR-BY/KZ ASN ipverse countryCode mismatches (audit only): UNKNOWN=9
 Invalid/default prefixes skipped: 0
@@ -62,7 +62,7 @@ TOTAL_REVIEW_ROWS	-	-	-	0	28493	-
 
 Source snapshots and normalized checksum manifest: geoip_RU_blocked_sources.sha256
 664fd20c6e4d80bc80610d3935ce4fed884348bcdf58dd4e716afde02b8291c5  antifilter-ip.lst  source=antifilter-ip.lst
-8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44  antifilter-ipresolve.lst  source=antifilter-ipresolve.lst
+6b29a534c362b7f762caaaa70b9fabee0a06464d7a71f96eeb83a2b99b8c91c2  antifilter-ipresolve.lst  source=antifilter-ipresolve.lst
 9e8267298be21d6c85011fe3ec4e62f687214e76912b59fb16ca660c19d1d25e  antifilter-subnet.lst  source=antifilter-subnet.lst
 1f589f7f8eed1ff464aa2f3bfd7b7b8b125ddcb7b1826f2a2a62fc7a8974a7d2  antifilter-community.lst  source=community-antifilter-community.lst
 5812c97fd18e82e9df9ed259f3204d02542ede8d7db3467895f665451f550eab  refilter-ipsum.lst  source=re-filter-ipsum.lst

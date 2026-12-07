@@ -1,5 +1,5 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-07T08:58:34.389073+00:00
+Generated UTC: 2026-12-07T10:35:02.059298+00:00
 Virtual pre-overlay SHA-256: 957cae4daade6b868641295b30ea0a0f4bd73c288b9f32c9b9b68e004bd33163
 v41 GeoIP SHA-256: 11b1056a54859b651966802059a2e71d58830a8ab33335eb5a44d5bbd59488f1
 
@@ -68,9 +68,9 @@ Effective v41 blocked CIDRs after class-aware exceptions: 420
 Total block addresses exempted: IPv4=199602 IPv6=0
 Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=11385 IPv6=0
 CORE_CORPORATE exempted DIRECT addresses after PRIVATE: IPv4=40 IPv6=0
-SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=3825 IPv6=0
-All company origin prefixes: 4762; IPv4 addresses=23612928; IPv6 addresses=27175113462368494424455435517952
-CORE_CORPORATE origin prefixes: 456; SHARED_INFRA origin prefixes: 4306
+SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=4877 IPv6=0
+All company origin prefixes: 5045; IPv4 addresses=24870400; IPv6 addresses=29868875823556760361152628654080
+CORE_CORPORATE origin prefixes: 487; SHARED_INFRA origin prefixes: 4558
 Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 15097
 Antifilter ipsum raw/valid/invalid rows: 15097/15097/0
 Antifilter ipsum diagnostic input status: AVAILABLE
@@ -102,7 +102,7 @@ CORE, reviewed BYOIP and LOCAL_CLOUD may override external subnet masks; confirm
 LOCAL_CLOUD remains subject to explicit geographic admission exclusions
 Exception source membership does not prove a current regulator IP block
 ipv4: hard_direct=0, unprotected=0
-  PROTECTED_COVERAGE CORE_CORPORATE: eligible=521472, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE CORE_CORPORATE: eligible=550144, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE BYOIP: eligible=0, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1039872, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE VERIFIED_SERVICE_OVERLAY: eligible=5376, missing_addresses=0, missing_cidrs=0
@@ -110,7 +110,7 @@ ipv4: hard_direct=0, unprotected=0
   SHARED_INFRA: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   OTHER: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 ipv6: hard_direct=0, unprotected=0
-  PROTECTED_COVERAGE CORE_CORPORATE: eligible=3164328273992523040547349200896, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE CORE_CORPORATE: eligible=3243557645432606992770067857408, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE BYOIP: eligible=0, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1204541045666886914689516699648, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE VERIFIED_SERVICE_OVERLAY: eligible=158473249990003279995533787136, missing_addresses=0, missing_cidrs=0
