@@ -46,6 +46,7 @@ jobs:
           PY
           )
           (cd .github/scripts/geoip-v37-builder && go build -mod=readonly -o "$RUNNER_TEMP/extract" .)
+          (cd frozen && python3 .github/scripts/build_v41_iana_special_prefixes.py iana-ipv4-special-registry.csv iana-ipv6-special-registry.csv geoip_RU_iana_non_global_prefixes.txt geoip_RU_iana_global_exceptions.txt)
           "$RUNNER_TEMP/extract" extract "$PWD/frozen" "$RUNNER_TEMP/normalized"
           PYTHONPATH=.github/scripts python3 - <<'PY'
           from pathlib import Path
