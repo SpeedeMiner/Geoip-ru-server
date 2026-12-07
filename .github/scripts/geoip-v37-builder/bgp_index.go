@@ -522,6 +522,7 @@ func rsplitWhitespace2(s string) (origin, prefix, peers string, ok bool) {
 
 type decodedFamilyList struct {
 	present        bool
+	extractEmpty   bool
 	isList         bool
 	allStrings     bool
 	strings        []string
@@ -534,13 +535,16 @@ func decodePrefixFamily(raw json.RawMessage, exists bool) decodedFamilyList {
 	}
 	b := bytes.TrimSpace(raw)
 	if len(b) == 0 || bytes.Equal(b, []byte("null")) {
-		return decodedFamilyList{present: true, isList: false}
+		// The extractor treats a null family as empty; strict readers require lists.
+		return decodedFamilyList{present: true, extractEmpty: true}
 	}
 	if b[0] != '[' {
 		return decodedFamilyList{present: true, isList: false}
 	}
 	var strList []string
-	if err := json.Unmarshal(b, &strList); err == nil {
+	// Unmarshal into []string silently accepts null elements as empty strings.
+	// Such elements must still be rejected by the strict IPv4 guard.
+	if err := json.Unmarshal(b, &strList); err == nil && !bytes.Contains(b, []byte("null")) {
 		return decodedFamilyList{
 			present:    true,
 			isList:     true,
@@ -927,7 +931,7 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 
 		if prefixesIsObject {
 			for _, famList := range []decodedFamilyList{v4List, v6List} {
-				if famList.present && !famList.isList && pyASNValid {
+				if famList.present && !famList.isList && !famList.extractEmpty && pyASNValid {
 					// If ipv4/ipv6 is neither null/absent nor a JSON array (e.g. an int),
 					// Python's `for raw in prefixes.get(family, []) or []` raises TypeError.
 					return fmt.Errorf("non-array prefix list in %s", hdr.Name)

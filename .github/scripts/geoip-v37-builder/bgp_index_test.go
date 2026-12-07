@@ -470,3 +470,42 @@ func TestBGPIndexErrorHandlingAndConsumerIsolation(t *testing.T) {
 		t.Fatalf("expected exit code 1 on non-canonical RIS CIDR, got code=%d err=%v", code, err)
 	}
 }
+
+func TestBGPIndexNullFamilyIsolation(t *testing.T) {
+	nullFamily := decodePrefixFamily(json.RawMessage("null"), true)
+	if !nullFamily.extractEmpty || nullFamily.isList {
+		t.Fatalf("null family must be empty only for extractor: %+v", nullFamily)
+	}
+	nullItem := decodePrefixFamily(json.RawMessage(`[null,"198.51.100.0/24"]`), true)
+	if !nullItem.isList || nullItem.allStrings || nullItem.nonStringCount != 1 || len(nullItem.strings) != 1 {
+		t.Fatalf("null element must not be treated as a valid string: %+v", nullItem)
+	}
+
+	tmp := t.TempDir()
+	archive := filepath.Join(tmp, "null.tar.gz")
+	out := filepath.Join(tmp, "out")
+	writeSyntheticTarGz(t, archive, []syntheticTarMember{
+		{
+			name:    "as-ip-blocks/as/12389/aggregated.json",
+			content: []byte(`{"asn":12389,"prefixes":{"ipv4":null,"ipv6":["2001:db8::/32"]}}`),
+		},
+		{
+			name:    "as-ip-blocks/as/12390/aggregated.json",
+			content: []byte(`{"asn":12390,"prefixes":{"ipv4":[null],"ipv6":[]}}`),
+		},
+	})
+	if code, err := runBGPIndexCLI([]string{"--ipverse-archive", archive, "--out-dir", out}); err != nil || code != 0 {
+		t.Fatalf("extractor-compatible archive rejected: code=%d err=%v", code, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(out, "index-manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m bgpIndexManifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.IPverse.InvalidPrefixes != 1 || m.IPverse.ShadowError == "" || m.IPverse.IPv6GuardError == "" {
+		t.Fatalf("unexpected null family/element validation: %+v", m.IPverse)
+	}
+}
