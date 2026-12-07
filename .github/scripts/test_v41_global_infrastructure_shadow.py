@@ -57,6 +57,62 @@ class ShadowTest(unittest.TestCase):
             self.assertFalse(b.subtract(b.intervals(independent, v), b.intervals(remaining, v)))
         self.assertIn(ipaddress.ip_network("198.51.100.0/24"), remaining)
 
+    def test_pinned_ris_policy_binding_survives_checkout_policy_update(self):
+        import json
+        import tarfile
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        import v41_global_infrastructure_guard as guard
+        from v41_riswhois import MIN_PEERS, URLS, digest, verify_bundle
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            historical = root / "historical"
+            historical.mkdir()
+            policy = historical / "geoip_RU_company_asn_policy.tsv"
+            policy.write_text("historical policy\n")
+            current = root / policy.name
+            current.write_bytes(policy.read_bytes())
+            registry = historical / "v41-global-infrastructure-asns.tsv"
+            registry.write_text("fixture registry\n")
+            (historical / "v41-routing-fixtures.tsv").write_text("address\texpected\tevidence_type\n")
+            archive = root / "as-ip-blocks.tar.gz"
+            archive.write_bytes(b"pinned ipverse")
+            hydra = root / "hydra-geoip.dat"
+            hydra.write_bytes(b"pinned Hydra")
+            (root / "geoip_RU_input_provenance.tsv").write_text(
+                "LOCAL_FILE\tSTATUS\tSHA256\n"
+                f"{hydra.name}\tdownloaded\t{digest(hydra)}\n")
+            meta = {
+                "schema": 1, "min_peers_seeing": MIN_PEERS,
+                "sources": {str(v): {"status": "unknown", "url": URLS[v]} for v in (4, 6)},
+                "ipverse_sha256": digest(archive), "policy_sha256": digest(policy),
+            }
+            manifest = root / "riswhois-manifest.json"
+            manifest.write_text(json.dumps(meta))
+            bundle = root / guard.BUNDLE
+            with tarfile.open(bundle, "w:gz") as tar:
+                tar.add(manifest, arcname=manifest.name)
+            ris = root / "ris"
+            verify_bundle(bundle, ris)
+            with patch.object(guard, "POLICY", current), \
+                    patch.object(guard, "geographic_sources", return_value={}), \
+                    patch.object(guard.b, "parse_hydra_direct_whitelist",
+                                 return_value={"hydra-direct": set(), "hydra-whitelist": set()}), \
+                    patch.object(guard, "origin_evidence",
+                                 return_value=({"fixture": set()}, {}, {}, {}, meta)):
+                args = (set(), set(), root, ris)
+                expected = guard.compute(*args, registry=registry)
+                current.write_text("updated checkout policy\n")
+                with self.assertRaisesRegex(ValueError, "different corporate policy"):
+                    guard.compute(*args, registry=registry)
+                self.assertEqual(guard.compute(*args, registry=registry, policy_path=policy), expected)
+                policy.write_text("tampered historical policy\n")
+                with self.assertRaisesRegex(ValueError, "different corporate policy"):
+                    guard.compute(*args, registry=registry, policy_path=policy)
+
     def test_ipv6_host_and_unattributed(self):
         final = nets("2001:db8::/126")
         rows = list(classify(final, {"geo": nets("2001:db8::/127")},

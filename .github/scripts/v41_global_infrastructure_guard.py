@@ -15,6 +15,7 @@ from v41_global_infrastructure_shadow import geographic_sources, origin_evidence
 from v41_riswhois import digest, verify_bundle
 
 REGISTRY = Path(__file__).resolve().parent.parent / "data/v41-global-infrastructure-asns.tsv"
+POLICY = REGISTRY.with_name("geoip_RU_company_asn_policy.tsv")
 BUNDLE = "v41-riswhois-inputs.tar.gz"
 KEY = "global_infrastructure_guard"
 
@@ -99,15 +100,20 @@ def hydra_audit(legacy, direct, whitelist, providers, mask, data, audit_path=Non
 
 
 def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *,
-            audit_path=None, normalized_geo=None, authoritative_core=False):
-    """M = (G ∩ B) \\ A, with visible equal/more-specific origin protection."""
+            audit_path=None, normalized_geo=None, authoritative_core=False, policy_path=None):
+    """M = (G ∩ B) \\ A, with visible equal/more-specific origin protection.
+
+    Current builds use the checkout policy. Historical audits must explicitly
+    supply the policy from the same pinned source commit as their RIS bundle.
+    """
     root, ris_dir = Path(root), Path(ris_dir)
     meta_bound = verify_bundle(ris_dir / BUNDLE)
     if meta_bound != json.loads((ris_dir / 'riswhois-manifest.json').read_text()):
         raise ValueError('RIS manifest differs from retained bundle')
     if meta_bound['ipverse_sha256'] != digest(root / 'as-ip-blocks.tar.gz'):
         raise ValueError('RIS bundle refers to a different ipverse input')
-    if meta_bound['policy_sha256'] != digest(Path(__file__).resolve().parent.parent / 'data/geoip_RU_company_asn_policy.tsv'):
+    policy_path = POLICY if policy_path is None else Path(policy_path)
+    if meta_bound['policy_sha256'] != digest(policy_path):
         raise ValueError('RIS bundle refers to a different corporate policy')
     # Advisory duplicates never decide an active deny mask. Shadow reports may
     # still inspect them. Frozen production 458 replay enforces zero byte diff.
