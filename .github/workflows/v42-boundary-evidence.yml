@@ -344,6 +344,8 @@ jobs:
                   if not src: continue
                   missing=b.subtract(src,iv[v])
                   covered=b.subtract(src,missing)
+                  if str(label) in ('57724','9123') and v==4:
+                      print('GAPS',label,list(map(str,b.networks_from_intervals(missing,v))))
                   count=lambda rows:sum(y-x+1 for x,y in rows)
                   addr=ipaddress.IPv4Address if v==4 else ipaddress.IPv6Address
                   print('COVERAGE',label,v,count(covered),count(src),str(addr(covered[0][0])) if covered else '-',str(addr(missing[0][0])) if missing else '-')
@@ -355,6 +357,7 @@ jobs:
                   rows,invalid,_=parse_announced_prefixes(item['prefixes'])
                   assert not invalid
                   report(item['asn'],{net for _,net in rows})
+          print("FRAGMENT",sum(n.version==4 and n.prefixlen>=25 for n in ru))
           report('ip.lst',b.parse_blocked_base(Path('antifilter-ip.lst')))
           PY
 
@@ -855,6 +858,9 @@ jobs:
           done
           mkdir -p "$RUNNER_TEMP/v41-shadow-source"
           git archive "$source" .github/data | tar -x -C "$RUNNER_TEMP/v41-shadow-source"
+          # Freeze the pre-78 provider scope for this historical Hydra-only assertion.
+          git fetch --no-tags origin 810914d3ea8e90d3a051d548e82d2622406c288e
+          git show 810914d3ea8e90d3a051d548e82d2622406c288e:.github/data/v41-global-infrastructure-asns.tsv > "$RUNNER_TEMP/v41-shadow-source/.github/data/v41-global-infrastructure-asns.tsv"
           python3 - "$restored" "$RUNNER_TEMP/v41-shadow-source/.github/data" "$RUNNER_TEMP/v41-global-shadow/pinned" <<'PY'
           import json, sys
           from pathlib import Path
@@ -873,6 +879,7 @@ jobs:
           independent["reviewed-byoip"] = set(read_registry(data / "v41-reviewed-corporate-byoip.tsv"))
           verify_bundle(root / "v41-riswhois-inputs.tar.gz", root / "ris")
           mask, report = compute(before, b.union_networks(*independent.values()), root, root / "ris",
+                                 registry=data / "v41-global-infrastructure-asns.tsv",
                                  audit_path=out / "hydra-direct-global-audit.tsv")
           if any(b.subtract(b.intervals(mask, v), b.intervals(direct, v)) for v in (4, 6)):
               raise ValueError("pinned post-PR68 audit unexpectedly removed non-Hydra coverage")
