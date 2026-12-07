@@ -443,6 +443,36 @@ jobs:
             test -s "$file" || { echo "::error::Missing or empty v41 build artifact: $file"; exit 1; }
           done
 
+      - name: Report PR 78 BGP coverage and exact Antifilter overlap
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/v42-authoritative-core-policy'
+        run: |
+          PYTHONPATH=.github/scripts python3 - <<'PY'
+          import tarfile, json, ipaddress, hashlib
+          from pathlib import Path
+          import build_v41_overlay as b
+          from v41_asn_observations import parse_announced_prefixes
+          ru = b.parse_geoip_dat(Path('geoip_RU.dat'))['RU']
+          iv = {v:b.intervals(ru,v) for v in (4,6)}
+          def report(label, nets):
+              for v in (4,6):
+                  src=b.intervals(nets,v)
+                  if not src: continue
+                  missing=b.subtract(src,iv[v])
+                  covered=b.subtract(src,missing)
+                  count=lambda rows:sum(y-x+1 for x,y in rows)
+                  addr=ipaddress.IPv4Address if v==4 else ipaddress.IPv6Address
+                  print('COVERAGE',label,v,count(covered),count(src),str(addr(covered[0][0])) if covered else '-',str(addr(missing[0][0])) if missing else '-')
+          wanted={200449,209671,211112,202614,36183,714,13178,9123,48108,35237,57724,43399,15632,41551,35022,197068,50339,21292,41185,41187,60967,35673,39433,51365,43601,44288,62170,43298,59796,201706}
+          with tarfile.open('as-ip-blocks.tar.gz','r|gz') as t:
+              for m in t:
+                  if not m.name.endswith('/aggregated.json') or m.name.split('/')[-2] not in set(map(str,wanted)): continue
+                  item=json.load(t.extractfile(m))
+                  rows,invalid,_=parse_announced_prefixes(item['prefixes'])
+                  assert not invalid
+                  report(item['asn'],{net for _,net in rows})
+          report('ip.lst',b.parse_blocked_base(Path('antifilter-ip.lst')))
+          PY
+
       - name: Validate pipeline inputs and DIRECT protobuf
         shell: bash
         run: |
