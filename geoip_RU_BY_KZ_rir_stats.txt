@@ -1,8 +1,8 @@
-Generated UTC: 2026-12-07T14:35:44.686406+00:00
+Generated UTC: 2026-12-07T16:02:49.778831+00:00
 Freshness reference UTC date: 2026-12-07
 Rows are resource registration evidence; they do not imply physical geolocation or current BGP reachability.
 afrinic: snapshot=2026-12-06; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
-apnic: snapshot=2026-12-06; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
+apnic: snapshot=2026-12-07; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
 arin: snapshot=2026-12-07; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
 lacnic: snapshot=2026-12-04; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
 ripencc: snapshot=2026-12-06; resource_records=14611; CIDR_components=14645; unique_country_registry_rows=14645
