@@ -1350,11 +1350,13 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         f"- Reviewed IP-unreachable exclusions after core protection: IPv4={unreachable_removed[4]} IPv6={unreachable_removed[6]}",
         "- PRIVATE has absolute precedence.",
         "- CORE_CORPORATE and reviewed BYOIP are protected from external and geographic masks; mandatory exclusions still apply.",
-        "- SHARED_INFRA is protected against resolver-only blocks; LOCAL_CLOUD also resists external subnet masks.",
+        ("- Ordinary SHARED_INFRA is classification-only; LOCAL_CLOUD retains existing admission and external subnet protection." if reduced else
+         "- SHARED_INFRA is protected against resolver-only blocks; LOCAL_CLOUD also resists external subnet masks."),
         "- Official Telegram CIDRs are non-exempt in DIRECT. HXEHEX evidence does not participate in service protection.",
         "- Current ip.lst and ipresolve.lst are DNS-derived; unverified historical v38 is advisory.",
         "- Current bounded subnet feed and reviewed direct registry IP/subnet records remain hard.",
-        "- MOAS is CORE_CORPORATE when any exact origin is CORE; otherwise SHARED_INFRA receives resolver-only protection.",
+        ("- MOAS admits a prefix only through an independent regional origin, protected corporate/cloud origin or another approved source." if reduced else
+         "- MOAS is CORE_CORPORATE when any exact origin is CORE; otherwise SHARED_INFRA receives resolver-only protection."),
         "- RIR RU+BY+KZ selected origins and registered resources protect against the resolver layer, not hard blocks.",
         "- Regional registration alone does not imply corporate ownership.",
         "- Confirmed exact records and Telegram cannot be overridden; corporate and local-cloud origin can override external subnet masks.",
