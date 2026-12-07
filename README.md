@@ -1,5 +1,7 @@
 # GeoIP DIRECT RU + BY + KZ v42
 
+[Индекс документации](docs/README.md)
+
 ## 1. Назначение и Direct by Reachability
 
 Проект автоматически собирает IPv4/IPv6-базу для раздельного туннелирования. `geoip_RU.dat` содержит две категории для Xray/V2Ray — `RU` и `PRIVATE`. Из того же DAT собираются два SRS для sing-box и один MRS (`RU`) для mihomo.
