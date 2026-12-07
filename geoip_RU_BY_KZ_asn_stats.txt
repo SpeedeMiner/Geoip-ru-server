@@ -1,4 +1,4 @@
-Generated UTC: 2026-12-07T16:03:03.193552+00:00
+Generated UTC: 2026-12-07T16:22:11.649657+00:00
 ipverse aggregated.json files: 97647
 RIR delegated-stats registered RU ASNs: 5785
 RIR delegated-stats registered BY/KZ ASNs: 387
