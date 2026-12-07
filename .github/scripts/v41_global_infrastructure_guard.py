@@ -24,18 +24,18 @@ def mask_digest(mask):
     return hashlib.sha256(payload.encode("ascii")).hexdigest()
 
 
-def mask_from_evidence(legacy, geo, independent, provider, ambiguity):
+def mask_from_evidence(legacy, geo, independent, provider, ambiguity, *, authoritative_core=False):
     """Only eligible, unprotected geographic or Hydra DIRECT coverage is denied."""
     mask = set()
     for family in (4, 6):
         for lo, hi, _, decision in classify(
                 legacy, geo, {"independent": independent}, provider, ambiguity, family):
-            if decision == "GEOIP_ONLY":
+            if decision == "GEOIP_ONLY" or (authoritative_core and decision != "PRESERVE"):
                 mask.update(b.networks_from_intervals([(lo, hi)], family))
     return set(b.collapse(mask))
 
 
-def hydra_audit(legacy, direct, whitelist, providers, mask, data, audit_path=None):
+def hydra_audit(legacy, direct, whitelist, providers, mask, data, audit_path=None, *, authoritative_core=False):
     """Measure the marginal effect relative to the old DIRECT exemption.
 
     All counts are address-space unions per provider; provider rows may overlap.
@@ -50,7 +50,7 @@ def hydra_audit(legacy, direct, whitelist, providers, mask, data, audit_path=Non
                             "cidrs": sum(n.version == v for n in nets)} for v in (4, 6)}
 
     marginal = intersection(mask, direct)
-    if intersection(mask, whitelist):
+    if not authoritative_core and intersection(mask, whitelist):
         raise ValueError("global guard removed Hydra WHITELIST")
     # Audit only: the checked ranges do not create admissions or exceptions.
     # https://support.apple.com/en-ie/102266
@@ -61,11 +61,13 @@ def hydra_audit(legacy, direct, whitelist, providers, mask, data, audit_path=Non
         golden = {ipaddress.ip_network(row["address"]) for row in
                   csv.DictReader(stream, delimiter="\t") if row["expected"] == "DIRECT"
                   and row["evidence_type"] != "SNAPSHOT_POLICY"}
-    if intersection(marginal, apns | golden):
+    checked = golden if authoritative_core else (apns | golden)
+    if intersection(marginal, checked):
         raise ValueError("Hydra DIRECT global guard overlaps APNs or DIRECT golden fixture; review required")
     old = b.subtract_networks(legacy, b.subtract_networks(mask, marginal))
     new = b.subtract_networks(legacy, mask)
-    report = {"whitelist_role": "unchanged-independent-routing-intent",
+    report = {"whitelist_role": ("advisory-no-admission" if authoritative_core
+                                 else "unchanged-independent-routing-intent"),
               "apns_removed": stats(intersection(marginal, apns)),
               "golden_direct_removed": stats(intersection(marginal, golden)),
               "before_ru": stats(old), "after_ru": stats(new),
@@ -96,7 +98,8 @@ def hydra_audit(legacy, direct, whitelist, providers, mask, data, audit_path=Non
     return report
 
 
-def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path=None, normalized_geo=None):
+def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *,
+            audit_path=None, normalized_geo=None, authoritative_core=False):
     """M = (G ∩ B) \\ A, with visible equal/more-specific origin protection."""
     root, ris_dir = Path(root), Path(ris_dir)
     meta_bound = verify_bundle(ris_dir / BUNDLE)
@@ -113,8 +116,9 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path
     hydra = b.parse_hydra_direct_whitelist(root / "hydra-geoip.dat")
     direct, whitelist = hydra["hydra-direct"], hydra["hydra-whitelist"]
     geo["hydra-direct:hydra-geoip.dat:DIRECT"] = direct
-    # WHITELIST keeps its previous explicit admission role.
-    independent = b.union_networks(independent, whitelist)
+    if not authoritative_core:
+        # WHITELIST keeps its previous explicit admission role in legacy mode.
+        independent = b.union_networks(independent, whitelist)
     with (root / 'geoip_RU_input_provenance.tsv').open() as stream:
         provenance = list(csv.DictReader(stream, delimiter='\t'))
     names = {label.split(':')[1] for label in geo}
@@ -123,12 +127,15 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path
         if len(rows) != 1 or rows[0]['STATUS'] != 'downloaded' or rows[0]['SHA256'] != digest(root / name):
             raise ValueError('global guard geographic input is not bound: ' + name)
     providers, owners, ambiguity, diagnostics, meta = origin_evidence(
-        root / "as-ip-blocks.tar.gz", registry, legacy, ris_dir, active=True, **({"scoped": True} if normalized_geo is not None else {}))
+        root / "as-ip-blocks.tar.gz", registry, legacy, ris_dir, active=True,
+        **({"scoped": True} if normalized_geo is not None or authoritative_core else {}))
     global_union = b.union_networks(*providers.values())
     # classify excludes un-attributed v37 contributions instead of guessing
     # they are geographic. The independent union includes literal overrides.
-    mask = mask_from_evidence(legacy, geo, independent, global_union, ambiguity)
-    hydra_report = hydra_audit(legacy, direct, whitelist, providers, mask, registry.parent, audit_path)
+    mask = mask_from_evidence(legacy, geo, independent, global_union, ambiguity,
+                              authoritative_core=authoritative_core)
+    hydra_report = hydra_audit(legacy, direct, whitelist, providers, mask, registry.parent,
+                               audit_path, authoritative_core=authoritative_core)
     for family in (4, 6):
         if b.intersect(b.intervals(mask, family), b.intervals(independent, family)):
             raise ValueError("global guard intersects independent admission")
@@ -149,8 +156,9 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *, audit_path
 
 
 def verify(legacy, independent, actual, root, ris_dir, record, *,
-           unobserved_record=None, extra_protected=()):
-    mask, expected_record = compute(legacy, independent, root, ris_dir)
+           unobserved_record=None, extra_protected=(), authoritative_core=False):
+    mask, expected_record = compute(legacy, independent, root, ris_dir,
+                                    authoritative_core=authoritative_core)
     if expected_record != record:
         raise ValueError("global guard manifest differs from pinned inputs")
     expected = set(b.collapse(b.subtract_networks(legacy, mask)))

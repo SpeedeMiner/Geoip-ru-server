@@ -241,14 +241,18 @@ def split_evidence(scope, layers):
         previous = point
 
 
-def read_layers(root, base, data, manifest):
+def read_layers(root, base, data, manifest, *, ris_dir=None):
     """Reconstruct the actual candidate union; preserve every selected MOAS label."""
+    v42_profile = manifest.get("source_profile") in {"v42-pruned", "v42-authoritative-core"}
+    v42_core = manifest.get("source_profile") == "v42-authoritative-core"
     layers = {'normalized-base': base['RU']} if isinstance(base, dict) else {'v37-base': b.parse_geoip_dat(base)['RU']}
     rir, _ = b.parse_rir_tsv(root / 'geoip_RU_BY_KZ_rir_registered_prefixes.tsv')
     layers.update({'rir-'+cc: ns for cc, ns in rir.items()})
     for label, filename in [('corporate','geoip_RU_company_asn_bgp_prefixes.txt'),
                             ('selected-origins','geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt')]:
         layers[label] = b.parse_cidr_file(root / filename)[0]
+    from v41_corporate_byoip import read_registry as read_byoip
+    layers['reviewed-byoip'] = set(read_byoip(data / 'v41-reviewed-corporate-byoip.tsv'))
     origins = {}
     for line in (root / 'geoip_RU_BY_KZ_asn_bgp_prefixes.txt').read_text().splitlines():
         prefix, sep, labels = line.partition('#')
@@ -259,7 +263,7 @@ def read_layers(root, base, data, manifest):
     for filename in ('v2fly-geoip.dat', 'loyalsoldier-ru.dat', 'loyalsoldier-by.dat',
                      'davoyan-geoip.dat', 'digne-geoip.dat', 'golukon-geoip.dat', 'grimbird-geoip.dat'):
         from v42_sources import RETIRED
-        if manifest.get("source_profile") == "v42-pruned" and filename in RETIRED:
+        if v42_profile and filename in RETIRED:
             continue
         from v41_diagnostic_sources import advisory_placeholder
         if advisory_placeholder(root, filename):
@@ -271,14 +275,26 @@ def read_layers(root, base, data, manifest):
         'kyoresuas_v4':'kyoresuas-ru-standard-ipv4.txt','kyoresuas_v6':'kyoresuas-ru-standard-ipv6.txt',
         'kyoresuas_services':'kyoresuas-services.json','w1zardz':'w1zardz-ru-ipv4.txt',
         'escapingworm':'escapingworm-operator-cidr.txt'}.items()})
-    service, _, _ = b.load_service_inputs(feed, reduced=manifest.get("source_profile") == "v42-pruned")
+    service, _, _ = b.load_service_inputs(feed, reduced=v42_profile)
     layers.update(service)
-    layers.update(b.parse_hydra_direct_whitelist(root / 'hydra-geoip.dat'))
+    hydra_raw = b.parse_hydra_direct_whitelist(root / 'hydra-geoip.dat')
+    if v42_core:
+        for hydra_key, hydra_nets in hydra_raw.items():
+            origins['advisory:' + hydra_key] = hydra_nets
+        layers['hydra-direct'] = set()
+        layers['hydra-whitelist'] = set()
+        if 'verified_service_overlay' in manifest:
+            from v42_service_overlay import verify_overlay_manifest
+            layers['verified-service-overlay'] = verify_overlay_manifest(
+                manifest, root, ris_dir, registry_path=data / 'v42-verified-service-overlay.tsv',
+                as_of=date.fromisoformat(manifest['review_as_of']))
+    else:
+        layers.update(hydra_raw)
     layers['reviewed-operators'] = set(b.parse_reviewed_operator_prefixes(data / 'v41-reviewed-operator-prefixes.tsv'))
     layers['static-overrides'] = {ipaddress.ip_network(p) for p in b.read_overrides(data / 'v41-static-overrides.tsv')}
     retention_path = (data / 'v41-temporary-release-retention.tsv'
                       if 'temporary_release_retention' in manifest else None)
-    if retention_path and manifest.get("source_profile") != "v42-pruned" and (data / "v41-legacy-retention.tsv").exists():
+    if retention_path and not v42_profile and (data / "v41-legacy-retention.tsv").exists():
         retention_path = data / "v41-legacy-retention.tsv"
     layers['temporary-retention'] = set(b.verify_temporary_retention_manifest(retention_path, manifest))
     cdn = read_cdn(data / 'v41-reviewed-reachable-cdn.tsv', as_of=date.fromisoformat(manifest['generated_at'][:10]))
@@ -338,13 +354,25 @@ def verified_effective_mask(root, layers, manifest):
     service_exact, service_resolver = b.build_service_protection_masks(
         rir, layers, w1zardz_literal_hosts=b.original_w1zardz_hosts(
             root/'w1zardz-ru-ipv4.txt', layers['w1zardz-service-direct']))
+    if layers.get('verified-service-overlay'):
+        service_resolver = set(b.collapse(service_resolver | layers['verified-service-overlay']))
+    v42_core = manifest.get('source_profile') == 'v42-authoritative-core'
+    resolved = set() if v42_core else b.parse_blocked_base(root/'geoip_RU_blocked_ipresolve_resolver_only.txt')
+    core = b.parse_cidr_file(root/'geoip_RU_company_asn_core_bgp_prefixes.txt', allow_hosts=False)[0]
     effective, _ = b.class_aware_effective_block_set(
         b.parse_blocked_base(root/'geoip_RU_blocked_ip_exact_and_legacy_hard.txt'),
-        b.parse_blocked_base(root/'geoip_RU_blocked_ipresolve_resolver_only.txt'),
-        b.parse_cidr_file(root/'geoip_RU_company_asn_core_bgp_prefixes.txt', allow_hosts=False)[0],
+        resolved,
+        core,
         b.parse_cidr_file(root/'geoip_RU_shared_infrastructure_bgp_prefixes.txt', allow_hosts=False)[0],
         regional | b.union_networks(*rir.values()), service_exact, service_resolver,
         non_exempt=telegram, reviewed_operator_prefixes=layers['reviewed-operators'])
+    from v41_corporate_priority import compute_masks, local_cloud_prefixes, read_mandatory
+    mandatory = read_mandatory(root/'geoip_RU_blocked_ip_exact_and_legacy_hard.txt', telegram)
+    local_cloud = local_cloud_prefixes(root/'geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt')
+    byoip = layers.get('reviewed-byoip', set())
+    private = b.parse_geoip_dat(root/'geoip_RU.dat')['PRIVATE'] if (root/'geoip_RU.dat').is_file() else set()
+    protection = compute_masks(core, byoip, private, mandatory, effective, set(), local_cloud)
+    effective = set(b.collapse(protection['mandatory'] | protection['external_effective']))
     actual = b.parse_blocked_base(root/'geoip_RU_v41_blocked_ip_exclusions.txt')
     if any(b.intervals(actual,v) != b.intervals(effective,v) for v in (4,6)):
         raise ValueError('effective exclusions differ from the bound policy inputs')
@@ -381,6 +409,8 @@ def verify_inputs(root, base, candidate, data):
         del bindings['base_v37_geoip']
         for key in SERVICE_KEYS:
             bindings.pop(key, None)
+        if manifest.get('source_profile') == 'v42-authoritative-core':
+            bindings['verified_service_overlay'] = data / 'v42-verified-service-overlay.tsv'
     for key,path in bindings.items():
         if digest(path.read_bytes()) != manifest['input_sha256'][key]:
             raise ValueError('input differs from retained manifest: '+key)
@@ -409,18 +439,23 @@ def verify_inputs(root, base, candidate, data):
     return manifest
 
 
-def admission_masks(data, layers, manifest):
+def admission_masks(data, layers, manifest, root=None):
     geographic = set(b.parse_regional_admission_exclusions(data/'v41-regional-admission-exclusions.tsv'))
     geographic.update(b.read_reviewed_ipv6_admission(data/'v41-reviewed-ipv6-admission-exclusions.tsv'))
+    byoip = layers.get('reviewed-byoip', set())
+    core = (b.parse_cidr_file(root/'geoip_RU_company_asn_core_bgp_prefixes.txt', allow_hosts=False)[0]
+            if root is not None and (root/'geoip_RU_company_asn_core_bgp_prefixes.txt').is_file() else set())
     protected = b.union_networks(*(layers[key] for key in (
-        'rir-RU', 'rir-BY', 'rir-KZ', 'corporate', 'selected-origins', 'reviewed-operators')))
+        'rir-RU', 'rir-BY', 'rir-KZ', 'corporate', 'selected-origins', 'reviewed-operators')),
+        byoip, layers.get('verified-service-overlay', set()))
     cutoff = date.fromisoformat(manifest['generated_at'][:10])
-    unreachable = b.reviewed_unreachable_mask(
-        read_unreachable(data/'v41-reviewed-unreachable.tsv', as_of=cutoff), protected)
+    unreachable = b.subtract_networks(
+        b.reviewed_unreachable_mask(read_unreachable(data/'v41-reviewed-unreachable.tsv', as_of=cutoff), protected),
+        core, byoip)
     measured = layers['measured-cdn']
     hydra = b.union_networks(layers['hydra-direct'], layers['hydra-whitelist'])
-    return (b.subtract_networks(geographic, measured, hydra) | unreachable,
-            b.subtract_networks(geographic, measured) | unreachable)
+    return (b.subtract_networks(geographic, measured, hydra, core, byoip) | unreachable,
+            b.subtract_networks(geographic, measured, core, byoip) | unreachable)
 
 
 def build_report(previous, candidate, providers, layers, masks, origins=None, previous_providers=None,
@@ -604,11 +639,11 @@ def main():
     manifest = verify_inputs(args.inputs, base, args.candidate, args.data)
     check_contract(manifest, contract(args.normalized, base) if args.normalized else
                    {'base_v37_sha256': digest(args.base.read_bytes())})
-    layers, origins = read_layers(args.inputs, base, args.data, manifest)
+    layers, origins = read_layers(args.inputs, base, args.data, manifest, ris_dir=args.ris_dir)
     private = (base if args.normalized else b.parse_geoip_dat(base))['PRIVATE']
     moas = add_exact_moas_evidence(args.inputs, origins)
     effective = verified_effective_mask(args.inputs, layers, manifest)
-    admission, without_hydra = admission_masks(args.data, layers, manifest)
+    admission, without_hydra = admission_masks(args.data, layers, manifest, root=args.inputs)
     global_mask = set()
     if 'global_infrastructure_guard' in manifest:
         from v41_global_infrastructure_guard import mask_digest
@@ -616,14 +651,18 @@ def main():
         if mask_digest(global_mask) != manifest['global_infrastructure_guard']['mask_sha256']:
             raise ValueError('global guard mask differs from manifest')
         if 'unobserved_non_regional_ipv6_guard' in manifest:
+            from v41_corporate_priority import local_cloud_prefixes
             from v41_unobserved_ipv6_guard import compute
             rir = {cc: layers['rir-'+cc] for cc in ('RU','BY','KZ')}
             exact, resolver = b.build_service_protection_masks(
                 rir, layers, w1zardz_literal_hosts=b.original_w1zardz_hosts(
                     args.inputs/'w1zardz-ru-ipv4.txt', layers['w1zardz-service-direct']))
+            if layers.get('verified-service-overlay'):
+                resolver = set(b.collapse(resolver | layers['verified-service-overlay']))
+            local_cloud = local_cloud_prefixes(args.inputs/'geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt')
             direct, independent = global_guard_layers(layers)
             before = b.subtract_networks(b.union_networks(*layers.values()), private, effective | admission | global_mask)
-            mask, record = compute(before, b.union_networks(*independent.values(), direct, exact, resolver),
+            mask, record = compute(before, b.union_networks(*independent.values(), direct, exact, resolver, local_cloud),
                                    args.inputs, args.ris_dir)
             if record != manifest['unobserved_non_regional_ipv6_guard']:
                 raise ValueError('unobserved IPv6 guard mismatch')
@@ -658,14 +697,20 @@ def main():
         files[f'policy/{name}'] = args.data/name
     if 'temporary_release_retention' in manifest:
         files['policy/v41-temporary-release-retention.tsv'] = args.data/'v41-temporary-release-retention.tsv'
+    if manifest.get('source_profile') == 'v42-authoritative-core':
+        files['policy/v42-verified-service-overlay.tsv'] = args.data/'v42-verified-service-overlay.tsv'
     files['policy/'+b.W1ZARDZ_EXCLUSIONS.name] = b.W1ZARDZ_EXCLUSIONS
     if 'global_infrastructure_guard' in manifest:
         guard = manifest['global_infrastructure_guard']
         report['global_guard_hydra_direct'] = guard.get('hydra_direct_audit')
         files['inputs/global-guard-mask'] = args.inputs/'v41-global-geoip-exclusions.txt'
-        report['hydra_direct_role'] = ('guard-filterable admission, not independent protection'
-                                       if guard.get('schema') == 2 else 'legacy independent admission')
-        report['hydra_whitelist_role'] = 'independent routing intent, unchanged'
+        if manifest.get('source_profile') == 'v42-authoritative-core':
+            report['hydra_direct_role'] = 'advisory-only, zero admission'
+            report['hydra_whitelist_role'] = 'advisory-only, zero admission'
+        else:
+            report['hydra_direct_role'] = ('guard-filterable admission, not independent protection'
+                                           if guard.get('schema') == 2 else 'legacy independent admission')
+            report['hydra_whitelist_role'] = 'independent routing intent, unchanged'
     report['input_sha256'] = {k:digest(path.read_bytes()) for k,path in sorted(files.items())}
     report['provider_snapshot_fetched_at'] = snapshot['fetched_at']
     report['previous_release_commit'] = args.previous_release

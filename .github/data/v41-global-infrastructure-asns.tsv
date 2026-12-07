@@ -4,6 +4,7 @@ AS20940	Akamai	DENY_GEOIP_ONLY	https://rdap.org/autnum/20940	Akamai Internationa
 AS16625	Akamai	DENY_GEOIP_ONLY	https://rdap.org/autnum/16625	Akamai Technologies Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/16625/aggregated.json
 AS21342	Akamai	DENY_GEOIP_ONLY	https://rdap.org/autnum/21342	Akamai International B.V.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/21342/aggregated.json
 AS32787	Akamai	DENY_GEOIP_ONLY	https://rdap.org/autnum/32787	Akamai Technologies Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/32787/aggregated.json
+AS36183	Akamai	DENY_GEOIP_ONLY	https://rdap.org/autnum/36183	Akamai Technologies Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/36183/aggregated.json
 AS63949	Akamai Connected Cloud	DENY_GEOIP_ONLY	https://rdap.org/autnum/63949	Akamai Technologies Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/63949/aggregated.json
 AS54113	Fastly	DENY_GEOIP_ONLY	https://rdap.org/autnum/54113	Fastly Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/54113/aggregated.json
 AS16509	AWS	DENY_GEOIP_ONLY	https://rdap.org/autnum/16509	Amazon.com Inc.	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/16509/aggregated.json

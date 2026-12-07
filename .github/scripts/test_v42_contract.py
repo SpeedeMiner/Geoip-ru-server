@@ -33,8 +33,9 @@ class PipelineContractTests(unittest.TestCase):
         sidecars = dict(asn=set(), rir=set(), blocked={net("192.0.2.0/24")}, advisory=True,
                         additions={net("198.51.100.0/24")}, exclusions={net("192.0.2.0/25")})
         base, geo, candidate, _ = reconstruct_policy_inputs(raw, sidecars)
-        self.assertEqual(base["RU"], {net("192.0.2.0/24")})
+        # v42 Authoritative Core: v2fly is advisory evidence, never admission.
+        self.assertEqual(base["RU"], set())
         self.assertIn("base-input:v2fly-geoip.dat:RU", geo)
-        self.assertEqual(candidate, {net("192.0.2.128/25"), net("198.51.100.0/24")})
+        self.assertEqual(candidate, {net("198.51.100.0/24")})
         old = reconstruct_policy_inputs(raw, dict(sidecars, single_pass=False))[0]
         self.assertFalse(old["RU"])

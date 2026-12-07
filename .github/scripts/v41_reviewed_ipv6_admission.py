@@ -113,9 +113,10 @@ def main() -> int:
         if manifest.get("input_sha256", {}).get("corporate_core_prefixes") != hashlib.sha256(args.core.read_bytes()).hexdigest():
             raise ValueError("Corporate core hash mismatch")
         core = builder.parse_cidr_file(args.core, allow_hosts=False)[0] | set(read_registry(byoip_path))
+        exempt = (cdn, core) if manifest.get("source_profile") == "v42-authoritative-core" else (
+            hydra["hydra-direct"], hydra["hydra-whitelist"], cdn, core)
         builder.assert_regional_admission_disjoint(
-            categories["RU"], builder.subtract_networks(
-                set(rows) | set(regional), hydra["hydra-direct"], hydra["hydra-whitelist"], cdn, core))
+            categories["RU"], builder.subtract_networks(set(rows) | set(regional), *exempt))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         parser.exit(1, f"ERROR: {exc}\n")
     print(f"Reviewed foreign admission: verified {len(regional)} IPv4 and {len(rows)} IPv6 exact records")

@@ -67,7 +67,7 @@ def layers(root):
     names = {"core-company-asn-origins": "CORE_CORPORATE", "static-override": "overrides"}
     services = {"kyoresuas-standard", "operator-whitelist", "w1zardz-service-direct",
                 "hydra-whitelist", "reviewed-operator-prefixes", "reviewed-reachable-cdn",
-                "temporary-release-retention"}
+                "temporary-release-retention", "verified-service-overlay"}
     with (root / "geoip_RU_v41_prefix_provenance.tsv").open() as f:
         for row in csv.DictReader(f, delimiter="\t"):
             source = row["source_id"]

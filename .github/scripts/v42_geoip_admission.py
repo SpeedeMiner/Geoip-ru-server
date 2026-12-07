@@ -14,8 +14,16 @@ TELEGRAM = frozenset("""
 def classify(source, category, advisory=True, *, reduced=False):
     if reduced:
         from v42_sources import EXTRACT_RETIRED
-        if source.strip().lower() in EXTRACT_RETIRED:
+        s, c = source.strip().lower(), category.strip().lower()
+        if s in EXTRACT_RETIRED or any(word in c for word in DENY):
             return None
+        if c == "private":
+            return "private" if s == "loyalsoldier-private" else None
+        if (s == "v2fly" and c in {"ru", "by", "kz"}) or (s, c) in {
+                ("loyalsoldier", "ru"), ("loyalsoldier-by", "by"),
+                ("hydra", "direct"), ("hydra", "whitelist"), ("w1zardz-ru", "text")}:
+            return "advisory"
+        return None
     s, c = source.strip().lower(), category.strip().lower()
     if any(word in c for word in DENY):
         return None
