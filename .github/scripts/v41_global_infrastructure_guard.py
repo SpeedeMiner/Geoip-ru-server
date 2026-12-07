@@ -100,7 +100,8 @@ def hydra_audit(legacy, direct, whitelist, providers, mask, data, audit_path=Non
 
 
 def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *,
-            audit_path=None, normalized_geo=None, authoritative_core=False, policy_path=None):
+            audit_path=None, normalized_geo=None, authoritative_core=False, policy_path=None,
+            engine="python", bgp_index_dir=None):
     """M = (G ∩ B) \\ A, with visible equal/more-specific origin protection.
 
     Current builds use the checkout policy. Historical audits must explicitly
@@ -140,6 +141,7 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *,
             raise ValueError('global guard geographic input is not bound: ' + name)
     providers, owners, ambiguity, diagnostics, meta = origin_evidence(
         root / "as-ip-blocks.tar.gz", registry, legacy, ris_dir, active=True,
+        engine=engine, bgp_index_dir=bgp_index_dir,
         **({"scoped": True} if normalized_geo is not None or authoritative_core else {}))
     global_union = b.union_networks(*providers.values())
     # classify excludes un-attributed v37 contributions instead of guessing
@@ -168,16 +170,19 @@ def compute(legacy, independent, root, ris_dir, registry=REGISTRY, *,
 
 
 def verify(legacy, independent, actual, root, ris_dir, record, *,
-           unobserved_record=None, extra_protected=(), authoritative_core=False):
+           unobserved_record=None, extra_protected=(), authoritative_core=False,
+           engine="python", bgp_index_dir=None):
     mask, expected_record = compute(legacy, independent, root, ris_dir,
-                                    authoritative_core=authoritative_core)
+                                    authoritative_core=authoritative_core,
+                                    engine=engine, bgp_index_dir=bgp_index_dir)
     if expected_record != record:
         raise ValueError("global guard manifest differs from pinned inputs")
     expected = set(b.collapse(b.subtract_networks(legacy, mask)))
     if unobserved_record is not None:
         from v41_unobserved_ipv6_guard import compute as compute_unobserved
         unobserved_mask, expected_unobserved = compute_unobserved(
-            expected, set(independent) | set(extra_protected), root, ris_dir)
+            expected, set(independent) | set(extra_protected), root, ris_dir,
+            engine=engine, bgp_index_dir=bgp_index_dir)
         if expected_unobserved != unobserved_record:
             raise ValueError("unobserved IPv6 guard manifest differs from pinned inputs")
         expected = b.subtract_networks(expected, unobserved_mask)

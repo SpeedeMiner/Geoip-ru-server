@@ -858,7 +858,11 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     parser.add_argument("--verified-service-overlay", type=Path, default=Path(__file__).resolve().parent.parent / "data/v42-verified-service-overlay.tsv")
     parser.add_argument("--global-guard-root", type=Path)
     parser.add_argument("--ris-dir", type=Path)
+    parser.add_argument("--engine", choices=("python", "go"), default="python")
+    parser.add_argument("--bgp-index-dir", type=Path, default=None)
     args = parser.parse_args()
+    if args.engine == "go" and args.bgp_index_dir is None:
+        parser.error("--bgp-index-dir is required when --engine=go")
     from v41_corporate_byoip import read_registry as read_byoip
     from v41_corporate_priority import compute_masks, read_mandatory, local_cloud_prefixes
     byoip = set(read_byoip(args.corporate_byoip))
@@ -1090,7 +1094,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         global_mask, global_guard_record = compute(
             final, guard_independent, args.global_guard_root, args.ris_dir,
             audit_path=args.global_guard_root / "v41-hydra-direct-global-audit.tsv",
-            authoritative_core=reduced,
+            authoritative_core=reduced, engine=args.engine, bgp_index_dir=args.bgp_index_dir,
             **({"normalized_geo": normalized_geo} if normalized_geo is not None else {}))
         (args.global_guard_root / "v41-global-pre-guard.dat").write_bytes(encode_geoip({"PRIVATE": set(collapse(private)), "RU": final}))
         write_mask(args.global_guard_root / "v41-global-geoip-exclusions.txt", global_mask)
@@ -1103,7 +1107,8 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         from v41_unobserved_ipv6_guard import compute as compute_unobserved
         unobserved_mask, unobserved_record = compute_unobserved(
             final, guard_independent | hydra_routes | service_exact | service_resolver,
-            args.global_guard_root, args.ris_dir)
+            args.global_guard_root, args.ris_dir,
+            engine=args.engine, bgp_index_dir=args.bgp_index_dir)
         final = set(collapse(subtract_networks(final, unobserved_mask)))
         routing_exclusions |= unobserved_mask
         print("Unobserved IPv6 guard: " + json.dumps(unobserved_record, sort_keys=True))
