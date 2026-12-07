@@ -2,11 +2,11 @@ Normalized v42 input audit
 
 === CURATED RUSSIAN-COMPANY ASN ALLOWLIST ===
 Selection source: curated Russian-company ASN allowlist from geoip_RU_company_asns.txt.
-Inclusion policy: prefixes originated by allowlisted company ASNs are included regardless of ipverse countryCode.
+Inclusion policy: CORE_CORPORATE and LOCAL_CLOUD retain admission; ordinary SHARED_INFRA is classification-only.
 Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.
 Per-ASN evidence and prefix counts: geoip_RU_company_asn_manifest.tsv
 
-Generated UTC: 2026-12-07T10:31:50.360660+00:00
+Generated UTC: 2026-12-07T12:24:00.454034+00:00
 ipverse aggregated.json files: 97647
 RIR delegated-stats registered RU ASNs: 5785
 RIR delegated-stats registered BY/KZ ASNs: 387
@@ -62,7 +62,7 @@ TOTAL_REVIEW_ROWS	-	-	-	0	28493	-
 
 Source snapshots and normalized checksum manifest: geoip_RU_blocked_sources.sha256
 664fd20c6e4d80bc80610d3935ce4fed884348bcdf58dd4e716afde02b8291c5  antifilter-ip.lst  source=antifilter-ip.lst
-6b29a534c362b7f762caaaa70b9fabee0a06464d7a71f96eeb83a2b99b8c91c2  antifilter-ipresolve.lst  source=antifilter-ipresolve.lst
+8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44  antifilter-ipresolve.lst  source=antifilter-ipresolve.lst
 9e8267298be21d6c85011fe3ec4e62f687214e76912b59fb16ca660c19d1d25e  antifilter-subnet.lst  source=antifilter-subnet.lst
 1f589f7f8eed1ff464aa2f3bfd7b7b8b125ddcb7b1826f2a2a62fc7a8974a7d2  antifilter-community.lst  source=community-antifilter-community.lst
 5812c97fd18e82e9df9ed259f3204d02542ede8d7db3467895f665451f550eab  refilter-ipsum.lst  source=re-filter-ipsum.lst
