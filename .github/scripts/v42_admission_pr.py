@@ -25,6 +25,16 @@ from v42_asn_admission import (
     rollback_uncreated_pr,
 )
 from v42_asn_research import atomic_write, load_research_state, save_research_state
+from v42_maintenance_actions import (
+    MANAGED_MAINTENANCE_BRANCH,
+    apply_maintenance_plan,
+    load_maintenance_state,
+    reconcile_maintenance_state,
+    record_maintenance_auth_blocked,
+    record_maintenance_pr_created,
+    record_maintenance_validation_outcome,
+    rollback_uncreated_maintenance_pr,
+)
 
 ALLOWED_MANAGED_PR_AUTHORS = frozenset({
     "github-actions[bot]",
@@ -498,6 +508,302 @@ def publish_admission_pr(
     }
 
 
+def _build_maintenance_pr_body(plan: dict[str, Any], batch_id: str) -> str:
+    actions = plan.get("selected_actions") or []
+    payload = {
+        "batch_id": batch_id,
+        "evidence_fingerprint": plan.get("evidence_fingerprint", ""),
+        "rules_version": plan.get("rules_version", ""),
+        "base_sha": plan.get("base_sha", ""),
+        "touched_files": plan.get("touched_files", []),
+        "action_ids": [a.get("action_id") for a in actions],
+        "action_types": [a.get("action_type") for a in actions],
+    }
+    lines = [
+        "Automated GeoIP v42 maintenance & review-schedule corrective action batch.",
+        "",
+        f"- **Batch ID**: `{batch_id}`",
+        f"- **Base SHA**: `{plan.get('base_sha', '')}`",
+        f"- **Evidence Fingerprint**: `{plan.get('evidence_fingerprint', '')}`",
+        f"- **Touched Files**: {', '.join(f'`{f}`' for f in (plan.get('touched_files') or []))}",
+        "",
+        "```json",
+        json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False),
+        "```",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def publish_maintenance_pr(
+    state: dict[str, Any],
+    plan: dict[str, Any],
+    *,
+    repo: str,
+    token: str,
+    repo_dir: Path,
+    data_dir: Path = DATA_DIR,
+    company_txt_path: Path = DEFAULT_COMPANY_TXT_PATH,
+    state_path: Path | None = None,
+    branch: str = MANAGED_MAINTENANCE_BRANCH,
+    runner: RunnerFn = _default_runner,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Publish a corrective maintenance PR using the shared PR/auth/auto-merge safety pipeline."""
+    current = now or datetime.now(timezone.utc)
+    batch_id = str(plan.get("batch_id") or "")
+    touched_files = list(plan.get("touched_files") or [])
+    if not plan.get("has_changes") or not touched_files:
+        return {"status": "NO_CHANGES", "reason": "empty_maintenance_plan", "batch_id": batch_id}
+
+    token_ok, token_reason = preflight_admission_token(repo, token, repo_dir=repo_dir, runner=runner)
+    if not token_ok:
+        bid = record_maintenance_auth_blocked(
+            state,
+            batch_id=batch_id or None,
+            plan=plan,
+            reason=token_reason,
+            state_path=state_path,
+            now=current,
+        )
+        return {"status": "BLOCKED_AUTHORIZATION", "reason": token_reason, "batch_id": bid}
+
+    gh_env = {"GH_TOKEN": token}
+    git_env = _git_auth_env(token)
+
+    fetch_proc = runner(["git", "fetch", "origin", "main"], repo_dir, git_env)
+    if fetch_proc.returncode != 0:
+        is_auth, auth_reason = classify_github_auth_error(fetch_proc.stderr or fetch_proc.stdout, fetch_proc.returncode)
+        if batch_id:
+            rollback_uncreated_maintenance_pr(
+                state,
+                batch_id,
+                reason=auth_reason if is_auth else "git_fetch_failed",
+                is_auth_error=is_auth,
+                state_path=state_path,
+                now=current,
+            )
+        return {
+            "status": "BLOCKED_AUTHORIZATION" if is_auth else "FETCH_FAILED",
+            "reason": auth_reason if is_auth else "git_fetch_failed",
+        }
+
+    fresh_base_sha = runner(["git", "rev-parse", "origin/main"], repo_dir, git_env).stdout.strip()
+    list_proc = runner(
+        [
+            "gh",
+            "pr",
+            "list",
+            "--head",
+            branch,
+            "--state",
+            "open",
+            "--json",
+            "number,url,state,headRefName,headRefOid,baseRefOid,autoMergeRequest,statusCheckRollup,author",
+        ],
+        repo_dir,
+        gh_env,
+    )
+    if list_proc.returncode != 0:
+        is_auth, auth_reason = classify_github_auth_error(list_proc.stderr or list_proc.stdout, list_proc.returncode)
+        if batch_id:
+            rollback_uncreated_maintenance_pr(
+                state,
+                batch_id,
+                reason=auth_reason if is_auth else "gh_pr_list_failed",
+                is_auth_error=is_auth,
+                state_path=state_path,
+                now=current,
+            )
+        return {
+            "status": "BLOCKED_AUTHORIZATION" if is_auth else "PR_LIST_FAILED",
+            "reason": auth_reason if is_auth else "gh_pr_list_failed",
+        }
+
+    open_prs = json.loads(list_proc.stdout or "[]")
+    prev_head_sha = ""
+    for b in (state.get("batches") or {}).values():
+        if isinstance(b, dict) and b.get("branch") == branch and b.get("head_sha"):
+            prev_head_sha = str(b["head_sha"])
+
+    safe_ok, safe_reason = check_managed_branch_safety(
+        open_prs,
+        managed_branch=branch,
+        expected_head_sha=prev_head_sha,
+    )
+    if not safe_ok:
+        return {"status": "LOCKED", "reason": safe_reason, "batch_id": batch_id}
+
+    co_proc = runner(["git", "checkout", "-B", branch, fresh_base_sha], repo_dir, git_env)
+    if co_proc.returncode != 0:
+        if batch_id:
+            rollback_uncreated_maintenance_pr(state, batch_id, reason="git_checkout_failed", state_path=state_path, now=current)
+        return {"status": "CHECKOUT_FAILED", "reason": "git_checkout_failed"}
+
+    # Apply planned files onto clean branch tip and record batch
+    batch_id = apply_maintenance_plan(
+        plan,
+        state,
+        data_dir=data_dir,
+        company_txt_path=company_txt_path,
+        state_path=state_path,
+        now=current,
+    )
+    record_maintenance_validation_outcome(state, batch_id, passed=True, state_path=state_path, now=current)
+
+    runner(["git", "config", "user.name", "github-actions[bot]"], repo_dir, git_env)
+    runner(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], repo_dir, git_env)
+    runner(["git", "add", *touched_files], repo_dir, git_env)
+
+    diff_proc = runner(["git", "diff", "--cached", "--quiet"], repo_dir, git_env)
+    if diff_proc.returncode == 0:
+        rollback_uncreated_maintenance_pr(state, batch_id, reason="no_staged_maintenance_changes", state_path=state_path, now=current)
+        return {"status": "NO_CHANGES", "reason": "no_staged_maintenance_changes", "batch_id": batch_id}
+
+    commit_proc = runner(["git", "commit", "-m", "chore(v42): automated maintenance and review action"], repo_dir, git_env)
+    if commit_proc.returncode != 0:
+        rollback_uncreated_maintenance_pr(state, batch_id, reason="git_commit_failed", state_path=state_path, now=current)
+        return {"status": "COMMIT_FAILED", "reason": "git_commit_failed", "batch_id": batch_id}
+
+    head_sha = runner(["git", "rev-parse", "HEAD"], repo_dir, git_env).stdout.strip()
+    ls_proc = runner(["git", "ls-remote", "--heads", "origin", branch], repo_dir, git_env)
+    remote_sha = ls_proc.stdout.strip().split()[0] if ls_proc.stdout.strip() else ""
+    push_cmd = (
+        ["git", "push", f"--force-with-lease=refs/heads/{branch}:{remote_sha}", "origin", branch]
+        if remote_sha
+        else ["git", "push", "origin", branch]
+    )
+    push_proc = runner(push_cmd, repo_dir, git_env)
+    if push_proc.returncode != 0:
+        is_auth, auth_reason = classify_github_auth_error(push_proc.stderr or push_proc.stdout, push_proc.returncode)
+        rollback_uncreated_maintenance_pr(
+            state,
+            batch_id,
+            reason=auth_reason if is_auth else "git_push_failed",
+            is_auth_error=is_auth,
+            state_path=state_path,
+            now=current,
+        )
+        return {
+            "status": "BLOCKED_AUTHORIZATION" if is_auth else "PUSH_FAILED",
+            "reason": auth_reason if is_auth else "git_push_failed",
+            "batch_id": batch_id,
+        }
+
+    body_text = _build_maintenance_pr_body(plan, batch_id)
+    body_file = repo_dir / ".git" / "v42_maintenance_pr_body.md"
+    if not body_file.parent.is_dir():
+        body_file = Path(os.environ.get("RUNNER_TEMP") or repo_dir) / "v42_maintenance_pr_body.md"
+    atomic_write(body_file, body_text)
+
+    existing_pr = open_prs[0]["number"] if open_prs else None
+    if existing_pr is None:
+        create_proc = runner(
+            [
+                "gh",
+                "pr",
+                "create",
+                "--base",
+                "main",
+                "--head",
+                branch,
+                "--title",
+                "chore(v42): automated maintenance & review schedule update",
+                "--body-file",
+                str(body_file),
+            ],
+            repo_dir,
+            gh_env,
+        )
+        if create_proc.returncode != 0:
+            is_auth, auth_reason = classify_github_auth_error(create_proc.stderr or create_proc.stdout, create_proc.returncode)
+            rollback_uncreated_maintenance_pr(
+                state,
+                batch_id,
+                reason=auth_reason if is_auth else "gh_pr_create_failed",
+                is_auth_error=is_auth,
+                state_path=state_path,
+                now=current,
+            )
+            return {
+                "status": "BLOCKED_AUTHORIZATION" if is_auth else "PR_CREATE_FAILED",
+                "reason": auth_reason if is_auth else "gh_pr_create_failed",
+                "batch_id": batch_id,
+            }
+        pr_url = create_proc.stdout.strip().splitlines()[-1]
+        pr_number = int(pr_url.rstrip("/").split("/")[-1])
+    else:
+        pr_number = int(existing_pr)
+        pr_url = str(open_prs[0].get("url") or f"https://github.com/{repo}/pull/{pr_number}")
+        edit_proc = runner(["gh", "pr", "edit", str(pr_number), "--body-file", str(body_file)], repo_dir, gh_env)
+        if edit_proc.returncode != 0:
+            is_auth, auth_reason = classify_github_auth_error(edit_proc.stderr or edit_proc.stdout, edit_proc.returncode)
+            if is_auth:
+                record_maintenance_auth_blocked(state, batch_id=batch_id, reason=auth_reason, state_path=state_path, now=current)
+                return {"status": "BLOCKED_AUTHORIZATION", "reason": auth_reason, "batch_id": batch_id}
+
+    view_proc = runner(
+        ["gh", "pr", "view", str(pr_number), "--json", "number,url,baseRefOid,headRefOid,state"],
+        repo_dir,
+        gh_env,
+    )
+    if view_proc.returncode != 0:
+        record_maintenance_pr_created(
+            state,
+            batch_id,
+            pr_number=pr_number,
+            pr_url=pr_url,
+            head_sha=head_sha,
+            base_sha=fresh_base_sha,
+            auto_merge_enabled=False,
+            state_path=state_path,
+            now=current,
+        )
+        return {"status": "PR_CREATED", "pr_number": pr_number, "auto_merge_enabled": False, "reason": "pr_view_failed"}
+
+    pr_info = json.loads(view_proc.stdout or "{}")
+    pr_base_sha = str(pr_info.get("baseRefOid") or "")
+    pr_head_sha = str(pr_info.get("headRefOid") or "")
+
+    auto_merge_enabled = False
+    merge_note = "ok"
+    if pr_head_sha != head_sha:
+        merge_note = "head_sha_mismatch"
+    elif pr_base_sha != fresh_base_sha:
+        merge_note = "base_sha_mismatch"
+    else:
+        merge_proc = runner(
+            ["gh", "pr", "merge", str(pr_number), "--auto", "--squash", "--match-head-commit", head_sha],
+            repo_dir,
+            gh_env,
+        )
+        if merge_proc.returncode == 0:
+            auto_merge_enabled = True
+        else:
+            is_auth, auth_reason = classify_github_auth_error(merge_proc.stderr or merge_proc.stdout, merge_proc.returncode)
+            merge_note = auth_reason if is_auth else "auto_merge_not_enabled"
+
+    record_maintenance_pr_created(
+        state,
+        batch_id,
+        pr_number=pr_number,
+        pr_url=str(pr_info.get("url") or pr_url),
+        head_sha=head_sha,
+        base_sha=fresh_base_sha,
+        auto_merge_enabled=auto_merge_enabled,
+        state_path=state_path,
+        now=current,
+    )
+    return {
+        "status": "PR_CREATED",
+        "batch_id": batch_id,
+        "pr_number": pr_number,
+        "head_sha": head_sha,
+        "base_sha": fresh_base_sha,
+        "auto_merge_enabled": auto_merge_enabled,
+        "reason": merge_note,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -530,6 +836,27 @@ def main(argv: list[str] | None = None) -> int:
     p_pub.add_argument("--force-with-lease", action="store_true")
     p_pub.add_argument("--match-head-commit", action="store_true")
 
+    p_mrec = sub.add_parser("reconcile-maintenance")
+    p_mrec.add_argument("--state", type=Path, required=True)
+    p_mrec.add_argument("--prs-json", type=Path, required=True)
+    p_mrec.add_argument("--main-sha", required=True)
+    p_mrec.add_argument("--manifest-json", type=Path, default=None)
+    p_mrec.add_argument("--release-confirmed", action="store_true")
+    p_mrec.add_argument("--has-valid-token", action="store_true")
+    p_mrec.add_argument("--token-error", default="")
+    p_mrec.add_argument("--out", type=Path, default=None)
+
+    p_mpub = sub.add_parser("publish-maintenance-pr")
+    p_mpub.add_argument("--repo", required=True)
+    p_mpub.add_argument("--repo-dir", type=Path, default=Path("."))
+    p_mpub.add_argument("--data-dir", type=Path, default=DATA_DIR)
+    p_mpub.add_argument("--company-txt", type=Path, default=DEFAULT_COMPANY_TXT_PATH)
+    p_mpub.add_argument("--state", type=Path, required=True)
+    p_mpub.add_argument("--plan-json", type=Path, required=True)
+    p_mpub.add_argument("--branch", default=MANAGED_MAINTENANCE_BRANCH)
+    p_mpub.add_argument("--force-with-lease", action="store_true")
+    p_mpub.add_argument("--match-head-commit", action="store_true")
+
     args = parser.parse_args(argv)
     if args.cmd == "preflight":
         token = os.environ.get("AUTO_ADMISSION_TOKEN", "")
@@ -537,6 +864,49 @@ def main(argv: list[str] | None = None) -> int:
         res = {"token_ok": ok, "reason": reason}
         print(json.dumps(res, ensure_ascii=False))
         return 0
+
+    if args.cmd == "reconcile-maintenance":
+        m_state = load_maintenance_state(args.state)
+        prs = json.loads(args.prs_json.read_text(encoding="utf-8")) if args.prs_json.is_file() else []
+        manifest = json.loads(args.manifest_json.read_text(encoding="utf-8")) if (args.manifest_json and args.manifest_json.is_file()) else None
+
+        def _is_anc_m(a: str, b: str) -> bool:
+            proc = _default_runner(["git", "merge-base", "--is-ancestor", a, b], Path("."))
+            return proc.returncode == 0
+
+        res = reconcile_maintenance_state(
+            m_state,
+            github_prs=prs,
+            current_main_sha=args.main_sha,
+            published_manifest=manifest,
+            published_release_confirmed=args.release_confirmed,
+            is_ancestor_fn=_is_anc_m,
+            has_valid_token=args.has_valid_token,
+            token_error=args.token_error,
+            state_path=args.state,
+        )
+        if args.out:
+            atomic_write(args.out, json.dumps(res, indent=2, ensure_ascii=False) + "\n")
+        print(json.dumps(res, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "publish-maintenance-pr":
+        m_state = load_maintenance_state(args.state)
+        plan = json.loads(args.plan_json.read_text(encoding="utf-8"))
+        token = os.environ.get("AUTO_ADMISSION_TOKEN", "")
+        res = publish_maintenance_pr(
+            m_state,
+            plan,
+            repo=args.repo,
+            token=token,
+            repo_dir=args.repo_dir,
+            data_dir=args.data_dir,
+            company_txt_path=args.company_txt,
+            state_path=args.state,
+            branch=args.branch,
+        )
+        print(json.dumps(res, ensure_ascii=False))
+        return 0 if res.get("status") in {"PR_CREATED", "BLOCKED_AUTHORIZATION", "LOCKED", "NO_CHANGES"} else 1
 
     if args.cmd == "reconcile":
         state = load_research_state(args.state)
@@ -564,6 +934,49 @@ def main(argv: list[str] | None = None) -> int:
             atomic_write(args.out, json.dumps(res, indent=2, ensure_ascii=False) + "\n")
         print(json.dumps(res, ensure_ascii=False))
         return 0
+
+    if args.cmd == "reconcile-maintenance":
+        m_state = load_maintenance_state(args.state)
+        prs = json.loads(args.prs_json.read_text(encoding="utf-8")) if args.prs_json.is_file() else []
+        manifest = json.loads(args.manifest_json.read_text(encoding="utf-8")) if (args.manifest_json and args.manifest_json.is_file()) else None
+
+        def _is_anc_m(a: str, b: str) -> bool:
+            proc = _default_runner(["git", "merge-base", "--is-ancestor", a, b], Path("."))
+            return proc.returncode == 0
+
+        res = reconcile_maintenance_state(
+            m_state,
+            github_prs=prs,
+            current_main_sha=args.main_sha,
+            published_manifest=manifest,
+            published_release_confirmed=args.release_confirmed,
+            is_ancestor_fn=_is_anc_m,
+            has_valid_token=args.has_valid_token,
+            token_error=args.token_error,
+            state_path=args.state,
+        )
+        if args.out:
+            atomic_write(args.out, json.dumps(res, indent=2, ensure_ascii=False) + "\n")
+        print(json.dumps(res, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "publish-maintenance-pr":
+        m_state = load_maintenance_state(args.state)
+        plan = json.loads(args.plan_json.read_text(encoding="utf-8"))
+        token = os.environ.get("AUTO_ADMISSION_TOKEN", "")
+        res = publish_maintenance_pr(
+            m_state,
+            plan,
+            repo=args.repo,
+            token=token,
+            repo_dir=args.repo_dir,
+            data_dir=args.data_dir,
+            company_txt_path=args.company_txt,
+            state_path=args.state,
+            branch=args.branch,
+        )
+        print(json.dumps(res, ensure_ascii=False))
+        return 0 if res.get("status") in {"PR_CREATED", "BLOCKED_AUTHORIZATION", "LOCKED", "NO_CHANGES"} else 1
 
     state = load_research_state(args.state)
     plan = json.loads(args.plan_json.read_text(encoding="utf-8"))

@@ -25,6 +25,7 @@ STATE_FILES = (
     "v42-asn-research-state.json",
     "v42-findings-state.json",
     "v42-review-state.json",
+    "v42-maintenance-actions-state.json",
     "v42-production-health-state.json",
     "asn_audit_prev.json",
     "dns_bgp_audit_prev.json",
@@ -489,7 +490,7 @@ def merge_findings_states(remote_state: dict[str, Any], local_state: dict[str, A
 
 
 def merge_review_states(remote_state: dict[str, Any], local_state: dict[str, Any]) -> dict[str, Any]:
-    """Deterministically merge v42-review-state.json entries by checked_at."""
+    """Deterministically merge v42-review-state.json entries by checked_at, preserving sticky legacy completion."""
     if not remote_state:
         return dict(local_state)
     if not local_state:
@@ -507,13 +508,61 @@ def merge_review_states(remote_state: dict[str, Any], local_state: dict[str, Any
         l_v = l_ent.get(key)
         if r_v is None:
             out[key] = dict(l_v)
-        elif l_v is None:
+            continue
+        if l_v is None:
             out[key] = dict(r_v)
+            continue
+
+        r_hist_done = key.startswith("v41-legacy-retention.tsv:") and r_v.get("status") == "HISTORICAL_REVIEW_COMPLETED"
+        l_hist_done = key.startswith("v41-legacy-retention.tsv:") and l_v.get("status") == "HISTORICAL_REVIEW_COMPLETED"
+        if r_hist_done and not l_hist_done:
+            chosen = dict(r_v)
+        elif l_hist_done and not r_hist_done:
+            chosen = dict(l_v)
         else:
             r_ts = str(r_v.get("checked_at") or "")
             l_ts = str(l_v.get("checked_at") or "")
-            out[key] = dict(l_v if l_ts >= r_ts else r_v)
+            chosen = dict(l_v if l_ts >= r_ts else r_v)
+
+        hist_map: dict[tuple[str, str], dict[str, Any]] = {}
+        for item in (r_v.get("history") or []) + (l_v.get("history") or []):
+            if isinstance(item, dict):
+                hk = (str(item.get("checked_at") or ""), str(item.get("decision") or ""))
+                hist_map[hk] = item
+        if hist_map:
+            chosen["history"] = [hist_map[k] for k in sorted(hist_map)][:][-20:]
+        out[key] = chosen
     merged["entries"] = out
+    return merged
+
+
+def merge_maintenance_actions_states(remote_state: dict[str, Any], local_state: dict[str, Any]) -> dict[str, Any]:
+    """Deterministically merge v42-maintenance-actions-state.json batches and actions."""
+    if not remote_state:
+        return dict(local_state)
+    if not local_state:
+        return dict(remote_state)
+    merged = dict(remote_state)
+    merged["schema"] = local_state.get("schema") or remote_state.get("schema") or "v42-maintenance-actions-v1"
+    merged["state_version"] = max(int(remote_state.get("state_version") or 0), int(local_state.get("state_version") or 0)) + 1
+    merged["updated_at"] = max(str(remote_state.get("updated_at") or ""), str(local_state.get("updated_at") or ""))
+
+    for section in ("batches", "actions"):
+        r_sec = remote_state.get(section) or {}
+        l_sec = local_state.get(section) or {}
+        out_sec: dict[str, Any] = {}
+        for key in sorted(set(r_sec) | set(l_sec)):
+            rv = r_sec.get(key)
+            lv = l_sec.get(key)
+            if rv is None:
+                out_sec[key] = dict(lv)
+            elif lv is None:
+                out_sec[key] = dict(rv)
+            else:
+                r_ts = str(rv.get("updated_at") or "")
+                l_ts = str(lv.get("updated_at") or "")
+                out_sec[key] = dict(lv if l_ts >= r_ts else rv)
+        merged[section] = out_sec
     return merged
 
 
@@ -592,6 +641,8 @@ def _merge_state_file(name: str, remote_data: dict[str, Any], local_data: dict[s
         return merge_findings_states(remote_data, local_data)
     if name == "v42-review-state.json":
         return merge_review_states(remote_data, local_data)
+    if name == "v42-maintenance-actions-state.json":
+        return merge_maintenance_actions_states(remote_data, local_data)
     if name == "v42-production-health-state.json":
         return merge_production_health_states(remote_data, local_data)
     if name == "asn_audit_prev.json":

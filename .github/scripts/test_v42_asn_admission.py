@@ -121,10 +121,10 @@ class AsnAdmissionTests(unittest.TestCase):
             now = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
             stale_ts = (now - timedelta(days=30)).isoformat()
             state = load_research_state(state_path)
-            state["candidates"]["714"] = _make_approved_entry(714)  # Global guard
+            state["candidates"]["714"] = _make_approved_entry(714, fetched_at=now.isoformat())  # Global guard
             state["candidates"]["65401"] = _make_approved_entry(65401, fetched_at=stale_ts)  # Stale
-            state["candidates"]["65402"] = _make_approved_entry(65402, rules_version="tampered-v0")  # Tampered rules
-            state["candidates"]["65403"] = _make_approved_entry(65403, uncov_v4=5_000_000)  # Oversized single ASN
+            state["candidates"]["65402"] = _make_approved_entry(65402, fetched_at=now.isoformat(), rules_version="tampered-v0")  # Tampered rules
+            state["candidates"]["65403"] = _make_approved_entry(65403, fetched_at=now.isoformat(), uncov_v4=5_000_000)  # Oversized single ASN
 
             plan = plan_admission_batch(state, data_dir=data_dir, company_txt_path=txt_path, now=now)
             self.assertFalse(plan["has_changes"])
