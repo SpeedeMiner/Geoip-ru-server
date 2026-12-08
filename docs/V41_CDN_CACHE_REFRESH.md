@@ -120,4 +120,4 @@ fallback. An outdated catalog is reported separately from outdated
 download bytes. Either still fails the command. This flag only adds
 read-only diagnostics and is not used by the publishing workflows.
 
-[Cutover runbook](V41_CDN_CUTOVER_RUNBOOK.md) · [Publication journal](V41_CDN_PUBLICATION_JOURNAL_20261115.md).
+[Cutover runbook](archive/v41/cdn/V41_CDN_CUTOVER_RUNBOOK.md) · [Publication journal](archive/v41/cdn/V41_CDN_PUBLICATION_JOURNAL_20261115.md).

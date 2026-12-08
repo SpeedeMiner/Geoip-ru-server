@@ -77,6 +77,6 @@ checksum files to turn a failed read-back into success.
 
 Replace `@release` with `@cdn` only for the three supported filenames in
 existing client configs for this repository. See the
-[client URLs and verification notes](V41_CDN_CACHE_REFRESH.md).
+[client URLs and verification notes](../../../V41_CDN_CACHE_REFRESH.md).
 Older URLs may still be retrievable. The new publishing workflow does not
 advertise or refresh them. It does not revoke third-party caches.
