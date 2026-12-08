@@ -13,7 +13,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
-RULES_VERSION = "v42-auto-research-v1"
+RULES_VERSION = "v42-auto-research-v2"
 REGIONAL_COUNTRIES = frozenset({"RU", "BY", "KZ"})
 COUNTRY_NAME_MAP = {
     "RUSSIAN FEDERATION": "RU",
@@ -40,6 +40,12 @@ HOSTING_ISP_KEYWORDS = (
     "broadband",
     "transit",
     "carrier",
+    "backbone",
+    "retn",
+    "retnet",
+    "retnnet",
+    "globalone",
+    "globalonebel",
     "ddos-guard",
     "birzha",
     "server",
@@ -565,6 +571,7 @@ def collect_asn_evidence(
         sources.add("ripestat:whois")
         as_name = as_name or w_as["as_name"]
         org_handle = org_handle or w_as["org_handle"]
+        org_name = org_name or w_as["org_name"]
         descr_list.extend(w_as["descr"])
         if w_as["country"]:
             reg_country = reg_country or w_as["country"]
@@ -702,13 +709,14 @@ def evaluate_candidate(
     elif not org_name and not holder:
         org_rel = "UNKNOWN"
 
-    # 2. Ownership confidence
+    # 2. Ownership confidence (require independent registration + BGP holder corroboration;
+    # single org_name or RPKI/BGP alone is never HIGH)
     if org_name and holder:
         ownership_conf = "HIGH"
-    elif org_name or (holder and org_handle):
-        ownership_conf = "HIGH"
-    elif holder or as_name:
+    elif org_name or (holder and org_handle) or holder or as_name:
         ownership_conf = "MEDIUM"
+        if not org_name:
+            missing.append("confirmed_organization_name")
     else:
         ownership_conf = "UNKNOWN"
         missing.append("confirmed_organization_name")
@@ -756,6 +764,8 @@ def evaluate_candidate(
         missing.append("regional_country_signals")
 
     # 4. Infrastructure type & confidence
+    # Generic legal forms (LLC/JSC/OOO/etc.) and absence of hosting keywords NEVER prove CORPORATE.
+    # Bare "cloud" keyword NEVER proves LOCAL_CLOUD without independent corroboration.
     text_blob = " ".join([holder, org_name, as_name, *evidence.get("descr", []), evidence.get("peeringdb_name", "")]).lower()
     pdb_type = (evidence.get("peeringdb_type") or "").strip()
 
@@ -765,27 +775,32 @@ def evaluate_candidate(
     # Exclude generic legal-form tokens (llc/jsc/ooo/etc.) when checking if an entity has an explicit non-hosting corporate identity
     domain_corp_hints = tuple(k for k in CORPORATE_ENTITY_HINTS if k not in {"corp", "jsc", "pjsc", "cjsc", "llc", "ooo", "ao ", "pao ", "ano "})
     is_domain_corp = any(k in text_blob for k in domain_corp_hints) or pdb_type in {"Enterprise", "Educational/Research", "Non-Profit"}
-    is_corp_hint = any(k in text_blob for k in CORPORATE_ENTITY_HINTS) or pdb_type in {"Enterprise", "Educational/Research", "Non-Profit"}
+    has_cloud_corroboration = bool(
+        (pdb_type in {"Content", "NSP", "Enterprise"})
+        or (org_name and org_handle and ownership_conf == "HIGH")
+    )
 
     if is_cdn and not is_domain_corp:
         infra_type = "CDN"
-        infra_conf = "HIGH" if pdb_type or org_name else "MEDIUM"
+        infra_conf = "HIGH" if pdb_type or (org_name and holder) else "MEDIUM"
     elif is_hosting_isp and not is_domain_corp:
-        infra_type = "ISP" if any(k in text_blob for k in ("isp", "telecom", "telecommunication", "broadband", "birzha")) else "HOSTING"
-        infra_conf = "HIGH" if pdb_type or org_name else "MEDIUM"
+        infra_type = "ISP" if any(k in text_blob for k in ("isp", "telecom", "telecommunication", "broadband", "birzha", "retn", "retnet", "retnnet", "globalone", "globalonebel", "carrier", "transit", "backbone")) else "HOSTING"
+        infra_conf = "HIGH" if pdb_type or (org_name and holder) else "MEDIUM"
     elif is_cloud and not is_domain_corp:
-        infra_type = "CLOUD"
-        infra_conf = "HIGH" if pdb_type or org_name else "MEDIUM"
-    elif is_corp_hint and ownership_conf == "HIGH":
+        if has_cloud_corroboration:
+            infra_type = "CLOUD"
+            infra_conf = "HIGH" if pdb_type or (org_name and org_handle) else "MEDIUM"
+        else:
+            infra_type = "SHARED_CLOUD_UNVERIFIED"
+            infra_conf = "LOW"
+            missing.append("independent_local_cloud_corroboration")
+    elif is_domain_corp and ownership_conf == "HIGH":
         infra_type = "CORPORATE"
         infra_conf = "HIGH"
-    elif ownership_conf == "HIGH":
-        infra_type = "CORPORATE"
-        infra_conf = "MEDIUM"
     else:
         infra_type = "UNKNOWN"
         infra_conf = "UNKNOWN"
-        missing.append("infrastructure_classification")
+        missing.append("confirmed_infrastructure_purpose")
 
     # 5. Evidence status
     indep_count = len(evidence.get("independent_families") or [])
@@ -832,7 +847,13 @@ def evaluate_candidate(
         else:
             lifecycle = "EVIDENCE_INSUFFICIENT"
     elif infra_type == "CLOUD":
-        if regional_aff in REGIONAL_COUNTRIES and evidence_status == "SUFFICIENT" and announcement_status == "ACTIVE" and not conflicts:
+        if (
+            regional_aff in REGIONAL_COUNTRIES
+            and evidence_status == "SUFFICIENT"
+            and announcement_status == "ACTIVE"
+            and infra_conf == "HIGH"
+            and not conflicts
+        ):
             rec_class = "LOCAL_CLOUD"
             false_risk = "LOW"
             lifecycle = "AUTO_APPROVED"
@@ -843,6 +864,15 @@ def evaluate_candidate(
             lifecycle = "INACTIVE_MONITORING" if announcement_status == "INACTIVE" else (
                 "EVIDENCE_CONFLICTING" if evidence_status == "CONFLICTING" else "EVIDENCE_INSUFFICIENT"
             )
+    elif infra_type == "SHARED_CLOUD_UNVERIFIED":
+        rec_class = "SHARED_INFRA"
+        false_risk = "MEDIUM" if regional_aff in REGIONAL_COUNTRIES else "UNKNOWN"
+        if announcement_status == "INACTIVE":
+            lifecycle = "INACTIVE_MONITORING"
+            reasons.append("Unverified cloud ASN has no active BGP announcements; scheduled for monitoring")
+        else:
+            lifecycle = "EVIDENCE_INSUFFICIENT"
+            reasons.append("Cloud keyword alone without independent corroboration cannot admit LOCAL_CLOUD")
     elif infra_type == "CORPORATE":
         rec_class = "CORE_CORPORATE"
         if announcement_status == "INACTIVE":
@@ -868,7 +898,11 @@ def evaluate_candidate(
     else:
         rec_class = "UNKNOWN"
         false_risk = "UNKNOWN"
-        lifecycle = "SOURCE_UNAVAILABLE" if evidence_status == "SOURCE_UNAVAILABLE" else "EVIDENCE_INSUFFICIENT"
+        lifecycle = (
+            "SOURCE_UNAVAILABLE"
+            if evidence_status == "SOURCE_UNAVAILABLE"
+            else ("EVIDENCE_CONFLICTING" if evidence_status == "CONFLICTING" else "EVIDENCE_INSUFFICIENT")
+        )
         reasons.append("Unable to classify infrastructure with sufficient confidence")
 
     if coverage.get("zero_gain_protected_shift"):
@@ -922,6 +956,16 @@ def evaluate_candidate(
             },
             "conflicts": conflicts,
             "missing_evidence": missing,
+            "evidence_checks": {
+                "ownership_verified": ownership_conf == "HIGH",
+                "regional_verified": regional_conf == "HIGH" and regional_aff in REGIONAL_COUNTRIES,
+                "infrastructure_purpose_verified": infra_conf == "HIGH" and infra_type not in {"UNKNOWN", "SHARED_CLOUD_UNVERIFIED"},
+                "prefix_usage_verified": bool(v4 or v6) and (
+                    any(s == "valid" for s in (evidence.get("rpki_statuses") or []))
+                    or any(c in REGIONAL_COUNTRIES for c in (evidence.get("prefix_countries") or []))
+                ),
+                "no_third_party_hosting_signals": not (is_cdn or is_hosting_isp or is_cloud),
+            },
             "rules_version": RULES_VERSION,
         },
     }
@@ -942,6 +986,7 @@ def load_research_state(path: Path | None) -> dict[str, Any]:
         "discovery_cursor": 0,
         "research_cursor": 0,
         "skipped_handles": [],
+        "retry_handles": [],
         "candidates": {},
     }
     if path is None or not path.is_file():
@@ -955,6 +1000,7 @@ def load_research_state(path: Path | None) -> dict[str, Any]:
         data.setdefault("discovery_cursor", 0)
         data.setdefault("research_cursor", 0)
         data.setdefault("skipped_handles", [])
+        data.setdefault("retry_handles", [])
         return data
     except (OSError, ValueError):
         return default

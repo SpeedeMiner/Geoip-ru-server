@@ -509,6 +509,7 @@ def discover_candidate_asns(
     research_state_path: Path | None = None,
     max_queries: int = 20,
     max_research: int = 50,
+    checkpoint_interval: int = 5,
 ) -> dict[str, Any]:
     """Discover new corporate ASN candidates and run multi-source research + exact DAT coverage."""
     if client is None:
@@ -531,22 +532,41 @@ def discover_candidate_asns(
 
     handles = _extract_ripe_handles(company_registry)
     errors: list[str] = []
+    retry_queue: dict[str, dict[str, Any]] = {
+        str(item["handle"]): dict(item)
+        for item in (state.get("retry_handles") or [])
+        if isinstance(item, dict) and item.get("handle")
+    }
+
     if handles:
         sorted_handles = sorted(handles.items())
         total_units = len(sorted_handles)
-        raw_cursor = state.get("discovery_cursor") or (previous_discovery.get("next_cursor", 0) if previous_report else 0)
+        raw_cursor = state.get("discovery_cursor")
+        if (research_state_path is None or raw_cursor is None) and previous_report and previous_discovery.get("next_cursor") is not None:
+            raw_cursor = previous_discovery.get("next_cursor", 0)
         start_cursor = int(raw_cursor) % total_units if (isinstance(raw_cursor, int) and raw_cursor >= 0 and total_units > 0) else 0
         rotated_handles = sorted_handles[start_cursor:] + sorted_handles[:start_cursor]
         queried_units = 0
-        query_items: list[tuple[str, set[str]]] = []
+        query_items: list[tuple[str, set[str], bool]] = []
+        # Process retry_handles first without advancing discovery_cursor past them
+        for r_handle in sorted(retry_queue):
+            if queried_units >= max_queries:
+                break
+            groups = handles.get(r_handle) or set(retry_queue[r_handle].get("groups") or [])
+            query_items.append((r_handle, groups, True))
+            queried_units += 1
         for handle, groups in rotated_handles:
             if queried_units >= max_queries:
                 break
+            if handle in retry_queue:
+                continue
             queried_units += 1
-            query_items.append((handle, groups))
-        next_cursor = (start_cursor + queried_units) % total_units if total_units > 0 else 0
+            query_items.append((handle, groups, False))
+        next_cursor = start_cursor
     else:
-        raw_cursor = state.get("discovery_cursor") or (previous_discovery.get("next_cursor", 0) if previous_report else 0)
+        raw_cursor = state.get("discovery_cursor")
+        if raw_cursor is None and previous_report:
+            raw_cursor = previous_discovery.get("next_cursor", 0)
         if not isinstance(raw_cursor, int) or raw_cursor < 0:
             raw_cursor = 0
         group_budget = max(1, max_queries // 2)
@@ -554,18 +574,19 @@ def discover_candidate_asns(
             client, company_registry, start_cursor=raw_cursor, max_groups=group_budget
         )
         errors.extend(whois_errors)
-        query_items = sorted(resolved_handles.items())[:max_queries]
+        query_items = [(h, g, False) for h, g in sorted(resolved_handles.items())[:max_queries]]
 
-    state["discovery_cursor"] = next_cursor
     candidates_by_asn: dict[int, dict[str, Any]] = {}
-    skipped_handles: list[dict[str, Any]] = []
+    skipped_handles: list[dict[str, Any]] = list(state.get("skipped_handles") or [])
+    skipped_by_handle = {str(item.get("handle")): item for item in skipped_handles if isinstance(item, dict) and item.get("handle")}
     queried = 0
+    advanced_non_retry = 0
+    budget_expired = False
     now = datetime.now(timezone.utc)
 
-    for handle, groups in query_items:
+    for handle, groups, is_retry in query_items:
         if queried >= max_queries:
             break
-        queried += 1
         attr = "org" if handle.startswith("ORG-") else "mnt-by"
         url = (
             "https://rest.db.ripe.net/search.json?"
@@ -573,19 +594,39 @@ def discover_candidate_asns(
         )
         try:
             data = client.get_json(url)
+            queried += 1
+            retry_queue.pop(handle, None)
+            if not is_retry and handles and total_units > 0:
+                advanced_non_retry += 1
+                next_cursor = (start_cursor + advanced_non_retry) % total_units
+                state["discovery_cursor"] = next_cursor
+        except AuditBudgetExpired:
+            budget_expired = True
+            break
         except SourceUnavailableError as exc:
+            queried += 1
             errors.append(str(exc))
+            retry_queue[handle] = {
+                "handle": handle,
+                "groups": sorted(groups),
+                "last_error": str(exc),
+                "failed_at": now.isoformat(),
+            }
+            if not is_retry and handles and total_units > 0:
+                advanced_non_retry += 1
+                next_cursor = (start_cursor + advanced_non_retry) % total_units
+                state["discovery_cursor"] = next_cursor
             continue
 
         objects = ((data.get("objects") or {}).get("object")) or []
         if len(objects) > 100 and attr == "mnt-by":
-            skipped_handles.append({
+            skipped_by_handle[handle] = {
                 "handle": handle,
                 "attr": attr,
                 "count": len(objects),
                 "reason": "exceeded_100_objects_generic_mnt",
                 "skipped_at": now.isoformat(),
-            })
+            }
             continue
         for obj in objects:
             pk = ((obj.get("primary-key") or {}).get("attribute") or [{}])[0].get("value", "")
@@ -609,6 +650,11 @@ def discover_candidate_asns(
             entry["evidence_sources"].add(f"ripe-db:inverse-{attr}:{handle}")
             entry["discovery_reasons"].add(f"Shared RIPE {attr} handle {handle}")
 
+    if not handles and not budget_expired:
+        state["discovery_cursor"] = next_cursor
+    state["retry_handles"] = [retry_queue[k] for k in sorted(retry_queue)]
+    skipped_handles = [skipped_by_handle[k] for k in sorted(skipped_by_handle)]
+
     # Enqueue all discovered candidates into persistent state without [:50] truncation
     for asn, item in candidates_by_asn.items():
         key = str(asn)
@@ -631,71 +677,85 @@ def discover_candidate_asns(
             existing["discovery_reasons"] = merged_reasons
 
     state["skipped_handles"] = skipped_handles
-    batch_asns = select_research_batch(state, max_items=max_research, now=now)
+    # Checkpoint immediately after discovery so discovered candidates and cursor are durable
+    save_research_state(research_state_path, state)
 
     final_candidates: list[dict[str, Any]] = []
-    budget_expired = False
-    for asn in batch_asns:
-        st_entry = state["candidates"].get(str(asn), {})
+    if not budget_expired and max_research > 0:
+        prev_research_cursor = int(state.get("research_cursor") or 0)
+        batch_asns = select_research_batch(state, max_items=max_research, now=now)
+        processed_in_batch = 0
         try:
-            evidence = collect_asn_evidence(
-                asn,
-                client=client,
-                discovery_reasons=st_entry.get("discovery_reasons") or [],
-                evidence_sources=st_entry.get("evidence_sources") or [],
-                presumed_group=st_entry.get("presumed_group") or "",
-            )
-        except AuditBudgetExpired:
-            budget_expired = True
-            break
-        except SourceUnavailableError as exc:
-            errors.append(str(exc))
-            continue
+            for asn in batch_asns:
+                st_entry = state["candidates"].get(str(asn), {})
+                try:
+                    evidence = collect_asn_evidence(
+                        asn,
+                        client=client,
+                        discovery_reasons=st_entry.get("discovery_reasons") or [],
+                        evidence_sources=st_entry.get("evidence_sources") or [],
+                        presumed_group=st_entry.get("presumed_group") or "",
+                    )
+                except AuditBudgetExpired:
+                    budget_expired = True
+                    # Rewind research_cursor to not skip unresearched ASNs in batch_asns
+                    state["research_cursor"] = prev_research_cursor + processed_in_batch
+                    break
+                except SourceUnavailableError as exc:
+                    errors.append(str(exc))
+                    processed_in_batch += 1
+                    continue
 
-        errors.extend(evidence.get("errors") or [])
-        coverage = compute_exact_dat_coverage(
-            evidence.get("ipv4_prefixes") or [],
-            evidence.get("ipv6_prefixes") or [],
-            coverage_sets,
-        )
-        evaluation = evaluate_candidate(
-            evidence,
-            coverage=coverage,
-            company_registry=company_registry,
-            overlay_registry=overlay_registry,
-            global_guard_asns=global_guard_asns,
-        )
+                processed_in_batch += 1
+                errors.extend(evidence.get("errors") or [])
+                coverage = compute_exact_dat_coverage(
+                    evidence.get("ipv4_prefixes") or [],
+                    evidence.get("ipv6_prefixes") or [],
+                    coverage_sets,
+                )
+                evaluation = evaluate_candidate(
+                    evidence,
+                    coverage=coverage,
+                    company_registry=company_registry,
+                    overlay_registry=overlay_registry,
+                    global_guard_asns=global_guard_asns,
+                )
 
-        lifecycle = evaluation["lifecycle_status"]
-        attempts = int(st_entry.get("recheck_attempts") or 0)
-        if lifecycle in {"EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "SOURCE_UNAVAILABLE", "INACTIVE_MONITORING", "VALIDATION_FAILED"}:
-            next_at = next_recheck_timestamp(attempts, now=now)
-            attempts += 1
-        else:
-            next_at = ""
+                lifecycle = evaluation["lifecycle_status"]
+                attempts = int(st_entry.get("recheck_attempts") or 0)
+                if lifecycle in {"EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "SOURCE_UNAVAILABLE", "INACTIVE_MONITORING", "VALIDATION_FAILED"}:
+                    next_at = next_recheck_timestamp(attempts, now=now)
+                    attempts += 1
+                else:
+                    next_at = ""
 
-        st_entry.update(evaluation)
-        st_entry["last_researched_at"] = now.isoformat()
-        st_entry["next_recheck_at"] = next_at
-        st_entry["recheck_attempts"] = attempts
-        state["candidates"][str(asn)] = st_entry
+                st_entry.update(evaluation)
+                st_entry["last_researched_at"] = now.isoformat()
+                st_entry["next_recheck_at"] = next_at
+                st_entry["recheck_attempts"] = attempts
+                state["candidates"][str(asn)] = st_entry
 
-        fp = evaluation["fingerprint"]
-        dedup_status = "UNCHANGED" if prev_fingerprints.get(asn) == fp else ("CHANGED" if asn in prev_fingerprints else "NEW")
-        candidate_row = {
-            **evaluation,
-            "rir_country": evaluation["registration_country"],
-            "presumed_group": evaluation["proposed_group"],
-            "evidence_sources": evaluation["decision_record"]["sources"],
-            "discovery_reason": "; ".join(st_entry.get("discovery_reasons") or evaluation["decision_record"]["reasons"]),
-            "current_ru_coverage": coverage["covered_v4_ips"],
-            "potential_coverage_gain": coverage["uncovered_v4_ips"],
-            "manual_review_required": lifecycle != "AUTO_APPROVED",
-            "dedup_status": dedup_status,
-        }
-        final_candidates.append(candidate_row)
+                fp = evaluation["fingerprint"]
+                dedup_status = "UNCHANGED" if prev_fingerprints.get(asn) == fp else ("CHANGED" if asn in prev_fingerprints else "NEW")
+                candidate_row = {
+                    **evaluation,
+                    "rir_country": evaluation["registration_country"],
+                    "presumed_group": evaluation["proposed_group"],
+                    "evidence_sources": evaluation["decision_record"]["sources"],
+                    "discovery_reason": "; ".join(st_entry.get("discovery_reasons") or evaluation["decision_record"]["reasons"]),
+                    "current_ru_coverage": coverage["covered_v4_ips"],
+                    "potential_coverage_gain": coverage["uncovered_v4_ips"],
+                    "manual_review_required": lifecycle != "AUTO_APPROVED",
+                    "dedup_status": dedup_status,
+                }
+                final_candidates.append(candidate_row)
 
-    save_research_state(research_state_path, state)
+                if checkpoint_interval > 0 and processed_in_batch % checkpoint_interval == 0:
+                    save_research_state(research_state_path, state)
+        finally:
+            save_research_state(research_state_path, state)
+    else:
+        save_research_state(research_state_path, state)
 
     status = "PASS"
     if budget_expired:

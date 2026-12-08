@@ -21,7 +21,7 @@ on:
         type: string
         default: "50"
       max_batch_asns:
-        description: "Max ASNs to admit in a single automated PR"
+        description: "Max ASNs to admit in a single automated PR (capped at 25)"
         required: false
         type: string
         default: "25"
@@ -43,17 +43,31 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Python dependencies
         run: |
           python3 -m pip install --quiet -r .github/scripts/requirements-ci-tests.txt
           python3 -m pip install --quiet ruff==0.17.6
 
+      - name: Pull authoritative persistent state
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-state" "$RUNNER_TEMP/v42-release" "$RUNNER_TEMP/v42-audit-out" "$RUNNER_TEMP/v42-audit-cache"
+          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'" \
+            python3 .github/scripts/v42_state_sync.py pull \
+              --repo-dir . \
+              --state-dir "$RUNNER_TEMP/v42-state" \
+              --seed-research .github/data/v42-asn-research-state.json
+
       - name: Fetch latest published release DAT and verify manifest SHA-256
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/v42-release" "$RUNNER_TEMP/v42-audit-out" "$RUNNER_TEMP/v42-audit-cache"
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${rel_sha}"
           for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
@@ -78,8 +92,9 @@ jobs:
           MAX_RESEARCH: ${{ inputs.max_research || '50' }}
         run: |
           set -euo pipefail
+          rc=0
           timeout 25m python3 .github/scripts/v42_asn_audit.py \
-            --research-state ".github/data/v42-asn-research-state.json" \
+            --research-state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --cache-dir "$RUNNER_TEMP/v42-audit-cache/asn" \
             --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" \
             --hard-exclusions "$RUNNER_TEMP/v42-release/geoip_RU_v41_blocked_ip_exclusions.txt" \
@@ -89,7 +104,12 @@ jobs:
             --max-discovery-queries "$MAX_QUERIES" \
             --max-research "$MAX_RESEARCH" \
             --json-out "$RUNNER_TEMP/v42-audit-out/asn_audit.json" \
-            --md-out "$RUNNER_TEMP/v42-audit-out/asn_audit.md"
+            --md-out "$RUNNER_TEMP/v42-audit-out/asn_audit.md" || rc=$?
+          if [[ "$rc" == 124 ]]; then
+            echo "::warning::ASN research reached 25 minutes; preserving latest checkpointed state"
+          elif [[ "$rc" != 0 ]]; then
+            exit "$rc"
+          fi
 
       - name: Plan or apply deterministic ASN admission
         id: admission
@@ -99,12 +119,16 @@ jobs:
           MAX_BATCH_ASNS: ${{ inputs.max_batch_asns || '25' }}
         run: |
           set -euo pipefail
+          if (( MAX_BATCH_ASNS > 25 )); then
+            echo "::warning::Clamping max_batch_asns from $MAX_BATCH_ASNS to 25"
+            MAX_BATCH_ASNS=25
+          fi
           mode_flag="--apply"
           if [[ "$DRY_RUN" == "true" ]]; then
             mode_flag="--dry-run"
           fi
           python3 .github/scripts/v42_asn_admission.py \
-            --state ".github/data/v42-asn-research-state.json" \
+            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --max-batch-asns "$MAX_BATCH_ASNS" \
             --mark-admitted \
             "$mode_flag" \
@@ -130,16 +154,29 @@ jobs:
         run: |
           set -euo pipefail
           branch="auto/v42-asn-admission"
+          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'"
+
+          git fetch origin main
+          base_sha="$(git rev-parse origin/main)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$branch"
-          git add .github/data/geoip_RU_company_asns.tsv .github/data/geoip_RU_company_asn_policy.tsv geoip_RU_company_asns.txt .github/data/v42-asn-research-state.json
+          git checkout -B "$branch" "$base_sha"
+          git add .github/data/geoip_RU_company_asns.tsv .github/data/geoip_RU_company_asn_policy.tsv geoip_RU_company_asns.txt
           if git diff --cached --quiet; then
             echo "No staged registry changes; skipping PR creation."
             exit 0
           fi
           git commit -m "feat(v42): automated corporate ASN admission"
-          git push -f origin "$branch"
+          head_sha="$(git rev-parse HEAD)"
+
+          remote_branch_sha="$(git ls-remote --heads origin "$branch" | cut -f1)"
+          if [[ -n "$remote_branch_sha" ]]; then
+            git push --force-with-lease="refs/heads/${branch}:${remote_branch_sha}" origin "$branch"
+          else
+            git push origin "$branch"
+          fi
+
           existing_pr="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
           if [[ -z "$existing_pr" ]]; then
             pr_url="$(gh pr create \
@@ -153,11 +190,36 @@ jobs:
             gh pr edit "$existing_pr" --body-file "$RUNNER_TEMP/v42-audit-out/admission_plan.json"
             echo "Updated existing PR #$existing_pr"
           fi
-          if [[ "$USING_CUSTOM_TOKEN" == "true" ]]; then
-            gh pr merge "$existing_pr" --auto --squash || echo "::warning::Auto-merge could not be enabled (check repository allow_auto_merge setting)"
-          else
-            echo "::notice::PR created with GITHUB_TOKEN; configure AUTO_ADMISSION_TOKEN secret and allow_auto_merge to trigger pull_request CI and auto-merge automatically."
+
+          pr_base_sha="$(gh pr view "$existing_pr" --json baseRefOid --jq '.baseRefOid')"
+          if [[ "$pr_base_sha" != "$base_sha" ]]; then
+            echo "::warning::PR #$existing_pr baseRefOid ($pr_base_sha) differs from current origin/main ($base_sha); skipping auto-merge."
+            exit 0
           fi
+
+          if [[ "$USING_CUSTOM_TOKEN" == "true" ]]; then
+            gh pr merge "$existing_pr" --auto --squash --match-head-commit "$head_sha" || echo "::warning::Auto-merge could not be enabled (check repository allow_auto_merge and branch protection)"
+          else
+            echo "::warning::BLOCKED_NO_AUTO_ADMISSION_TOKEN: PR #$existing_pr created with GITHUB_TOKEN; pull_request CI checks will not run and auto-merge is blocked until AUTO_ADMISSION_TOKEN secret is configured."
+          fi
+
+      - name: Persist authoritative research state (even on has_changes=false or partial runs)
+        if: always() && inputs.dry_run != true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! -s "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" ]]; then
+            echo "No state file to persist."
+            exit 0
+          fi
+          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'" \
+            python3 .github/scripts/v42_state_sync.py push \
+              --repo-dir . \
+              --state-dir "$RUNNER_TEMP/v42-state" \
+              --message "chore(v42): sync persistent research state from auto-admission [skip ci]"
 
       - name: Upload admission artifacts
         if: always()
