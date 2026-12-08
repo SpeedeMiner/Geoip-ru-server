@@ -388,7 +388,7 @@ def _resolve_group_handles_via_whois(
                 val = (attr.get("value") or "").strip().upper()
                 if key == "org" and val.startswith("ORG-"):
                     handles.setdefault(val, set()).add(group)
-                elif key == "mnt-by" and val:
+                elif key == "mnt-by" and val and not val.startswith(("RIPE-NCC-", "ARIN-", "APNIC-", "LACNIC-", "AFRINIC-")):
                     handles.setdefault(val, set()).add(group)
     next_cursor = (cursor + queried_groups) % total_groups
     return handles, total_groups, cursor, next_cursor, errors
@@ -463,6 +463,9 @@ def discover_candidate_asns(
             continue
 
         objects = ((data.get("objects") or {}).get("object")) or []
+        if len(objects) > 100 and attr == "mnt-by":
+            # Generic/shared ISP maintainer; skip to avoid unbounded noise and API load.
+            continue
         for obj in objects:
             pk = ((obj.get("primary-key") or {}).get("attribute") or [{}])[0].get("value", "")
             if not pk.upper().startswith("AS") or not pk[2:].isdigit():
@@ -486,7 +489,7 @@ def discover_candidate_asns(
             entry["discovery_reasons"].add(f"Shared RIPE {attr} handle {handle}")
 
     final_candidates: list[dict[str, Any]] = []
-    for asn in sorted(candidates_by_asn):
+    for asn in sorted(candidates_by_asn)[:50]:
         item = candidates_by_asn[asn]
         try:
             snap = fetch_ripestat_asn_snapshot(client, asn)
