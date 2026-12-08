@@ -4547,9 +4547,18 @@
       "registration_country": "BY"
     }
   },
-  "discovery_cursor": 24,
+  "discovery_cursor": 25,
   "discovery_cursor_meta": {},
   "handle_states": {
+    "AS2820-MNT": {
+      "groups": [
+        "CROC"
+      ],
+      "handle": "AS2820-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-08T17:45:47.690688+00:00",
+      "version": 1
+    },
     "MNT-RETNRU": {
       "groups": [
         "CM-RU-AS Cool Messages"
@@ -4557,6 +4566,15 @@
       "handle": "MNT-RETNRU",
       "status": "completed",
       "updated_at": "2026-12-08T17:37:07.084598+00:00",
+      "version": 1
+    },
+    "ORG-CJSC29-RIPE": {
+      "groups": [
+        "CROC"
+      ],
+      "handle": "ORG-CJSC29-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-08T17:45:47.690688+00:00",
       "version": 1
     },
     "ORG-CM11-RIPE": {
@@ -4576,6 +4594,6 @@
   "rules_version": "v42-auto-research-v1",
   "schema": "v42-asn-research-state-v1",
   "skipped_handles": [],
-  "state_version": 2,
-  "updated_at": "2026-12-08T17:37:09.847848+00:00"
+  "state_version": 3,
+  "updated_at": "2026-12-08T17:45:49.004673+00:00"
 }
