@@ -6,13 +6,7 @@ w1zardz-service-direct	excluded-game-ip					143.20.177.3/32
 w1zardz-service-direct	excluded-game-ip					172.64.150.18/32
 w1zardz-service-direct	excluded-game-ip					172.67.73.25/32
 w1zardz-service-direct	excluded-game-ip					172.67.73.142/32
-verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		31.57.152.0/24
 verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		45.132.16.0/24
-verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		45.135.239.0/24
-verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		89.125.171.0/24
-verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		89.219.1.0/24
-verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		93.171.200.0/24
-verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		181.214.208.0/24
 verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		185.9.185.0/24
 verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		186.2.160.0/22
 verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		186.2.165.0/24
@@ -34195,15 +34189,10 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a14:e900:9120::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a14:e900:9200::/44
 verified-service-resolver-protected	Verified service resolver protection					5.252.32.0/22
-verified-service-resolver-protected	Verified service resolver protection					31.57.152.0/24
 verified-service-resolver-protected	Verified service resolver protection					45.132.16.0/24
-verified-service-resolver-protected	Verified service resolver protection					45.135.239.0/24
 verified-service-resolver-protected	Verified service resolver protection					46.102.104.0/24
 verified-service-resolver-protected	Verified service resolver protection					46.174.140.0/22
 verified-service-resolver-protected	Verified service resolver protection					83.147.21.0/24
-verified-service-resolver-protected	Verified service resolver protection					89.125.171.0/24
-verified-service-resolver-protected	Verified service resolver protection					89.219.1.0/24
-verified-service-resolver-protected	Verified service resolver protection					93.171.200.0/24
 verified-service-resolver-protected	Verified service resolver protection					103.134.155.0/24
 verified-service-resolver-protected	Verified service resolver protection					109.248.238.0/24
 verified-service-resolver-protected	Verified service resolver protection					143.246.36.0/22
@@ -34211,7 +34200,6 @@ verified-service-resolver-protected	Verified service resolver protection					151
 verified-service-resolver-protected	Verified service resolver protection					160.25.253.0/24
 verified-service-resolver-protected	Verified service resolver protection					160.79.120.0/24
 verified-service-resolver-protected	Verified service resolver protection					163.5.133.0/24
-verified-service-resolver-protected	Verified service resolver protection					181.214.208.0/24
 verified-service-resolver-protected	Verified service resolver protection					185.9.185.0/24
 verified-service-resolver-protected	Verified service resolver protection					185.104.208.0/22
 verified-service-resolver-protected	Verified service resolver protection					185.121.240.0/22
