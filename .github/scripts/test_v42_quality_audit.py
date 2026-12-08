@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Pinned-fixture regression tests for v42 quality control automation."""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import json
+import tempfile
+import unittest
+import urllib.error
+from datetime import date
+from pathlib import Path
+
+from v42_asn_audit import (
+    BoundedHttpClient,
+    discover_candidate_asns,
+    monitor_existing_asns,
+)
+from v42_dns_bgp_audit import (
+    DEFAULT_DOMAINS_PATH,
+    IntervalIndex,
+    read_control_domains,
+    run_dns_bgp_audit,
+)
+from v42_review_schedule import DATA_DIR, audit_review_dates
+
+
+def _mock_fetcher(responses: dict[str, dict | Exception]):
+    def fetch(url: str, _timeout: float) -> bytes:
+        for needle, val in responses.items():
+            if needle in url:
+                if isinstance(val, Exception):
+                    raise val
+                return json.dumps(val).encode("utf-8")
+        raise urllib.error.URLError(f"Unmocked URL: {url}")
+
+    return fetch
+
+
+class ReviewScheduleTests(unittest.TestCase):
+    def test_real_repo_review_schedule_is_deterministic_and_non_mutating(self):
+        r1 = audit_review_dates(DATA_DIR, as_of=date(2026, 12, 8))
+        r2 = audit_review_dates(DATA_DIR, as_of=date(2026, 12, 8))
+        self.assertEqual(r1, r2)
+        self.assertEqual(r1["status"], "ADVISORY")
+        self.assertEqual(r1["reviewed_operator_prefixes"]["cap"], 121)
+        legacy_items = [i for i in r1["actionable_items"] if i["file"] == "v41-legacy-retention.tsv"]
+        self.assertEqual(len(legacy_items), 6)
+        self.assertTrue(all(i["status"] == "DUE_SOON" and i["advisory_only"] for i in legacy_items))
+
+    def test_overdue_detection_and_yandex_turkey_future_date(self):
+        r_feb = audit_review_dates(DATA_DIR, as_of=date(2027, 2, 16))
+        self.assertEqual(r_feb["status"], "REVIEW_DUE")
+        turkey = [i for i in r_feb["actionable_items"] if i["file"] == "v41-static-overrides.tsv"]
+        self.assertEqual(len(turkey), 2)
+        self.assertTrue(all(i["status"] == "OVERDUE" for i in turkey))
+
+
+class AsnMonitoringAndDiscoveryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.company_reg = {
+            65001: {"group": "TestCorp", "entity": "Test Corp LLC (ORG-TC1-RIPE)", "evidence": "https://rdap.db.ripe.net/autnum/65001"},
+            65002: {"group": "TestCorp2", "entity": "Test Corp 2", "evidence": "https://rdap.db.ripe.net/autnum/65002"},
+        }
+        self.company_pol = {
+            65001: {"class": "CORE_CORPORATE", "group": "TestCorp", "note": "core"},
+            65002: {"class": "SHARED_INFRA", "group": "TestCorp2", "note": "shared"},
+        }
+        self.overlay = {
+            59692: {"asn": "AS59692", "service": "DDoS-Guard", "country": "AE"},
+        }
+
+    def test_monitoring_detects_owner_country_disappearance_spike_guard_and_hard_overlap(self):
+        client = BoundedHttpClient(
+            min_interval=0.0,
+            max_retries=0,
+            fetcher=_mock_fetcher({
+                "as-overview/data.json?resource=AS65001": {"data": {"holder": "New Hosting ISP LLC", "country": "RU", "announced": False}},
+                "announced-prefixes/data.json?resource=AS65001": {"data": {"prefixes": []}},
+                "as-overview/data.json?resource=AS65002": {"data": {"holder": "Test Corp 2", "country": "RU", "announced": True}},
+                "announced-prefixes/data.json?resource=AS65002": {"data": {"prefixes": [{"prefix": f"198.51.{i}.0/24"} for i in range(30)]}},
+                "as-overview/data.json?resource=AS59692": {"data": {"holder": "DDoS-Guard", "country": "KZ", "announced": True}},
+                "announced-prefixes/data.json?resource=AS59692": {"data": {"prefixes": [{"prefix": "186.2.163.0/24"}]}},
+            }),
+        )
+        prev = {
+            "monitored_asns": [
+                {"asn": 65001, "snapshot": {"holder": "Old Corp", "country": "RU", "ipv4_prefixes": ["192.0.2.0/24"], "ipv6_prefixes": []}},
+                {"asn": 65002, "snapshot": {"holder": "Test Corp 2", "country": "RU", "ipv4_prefixes": ["198.51.0.0/24"], "ipv6_prefixes": []}},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            hard = Path(tmp) / "hard.txt"
+            hard.write_text("186.2.163.0/24\n", encoding="utf-8")
+            report = monitor_existing_asns(
+                company_registry=self.company_reg,
+                company_policy=self.company_pol,
+                overlay_registry=self.overlay,
+                global_guard_asns=frozenset({714, 65002}),
+                client=client,
+                previous_report=prev,
+                hard_exclusions_path=hard,
+            )
+        by_asn = {item["asn"]: item for item in report["monitored_asns"]}
+        f65001 = {f["type"] for f in by_asn[65001]["findings"]}
+        self.assertIn("BGP_ANNOUNCEMENTS_DISAPPEARED", f65001)
+        self.assertIn("OWNER_CHANGED", f65001)
+        self.assertIn("POSSIBLE_MIXED_HOSTING", f65001)
+
+        f65002 = {f["type"] for f in by_asn[65002]["findings"]}
+        self.assertIn("GLOBAL_GUARD_OVERLAP", f65002)
+        self.assertIn("ANOMALOUS_ROUTE_SPIKE", f65002)
+
+        f59692 = {f["type"] for f in by_asn[59692]["findings"]}
+        self.assertIn("COUNTRY_CHANGED_SIGNAL", f59692)
+        self.assertIn("HARD_EXCLUSION_OVERLAP", f59692)
+
+    def test_discovery_finds_candidate_deduplicates_and_skips_guard(self):
+        client = BoundedHttpClient(
+            min_interval=0.0,
+            max_retries=0,
+            fetcher=_mock_fetcher({
+                "search.json": {
+                    "objects": {
+                        "object": [
+                            {"primary-key": {"attribute": [{"value": "AS65001"}]}, "attributes": {"attribute": []}},
+                            {"primary-key": {"attribute": [{"value": "AS714"}]}, "attributes": {"attribute": []}},
+                            {"primary-key": {"attribute": [{"value": "AS65100"}]}, "attributes": {"attribute": [{"name": "as-name", "value": "TEST-NEW-AS"}]}},
+                        ]
+                    }
+                },
+                "as-overview/data.json?resource=AS65100": {"data": {"holder": "Test Subsidiary LLC", "country": "RU", "announced": True}},
+                "announced-prefixes/data.json?resource=AS65100": {"data": {"prefixes": [{"prefix": "203.0.113.0/24"}]}},
+            }),
+        )
+        d1 = discover_candidate_asns(
+            company_registry=self.company_reg,
+            overlay_registry=self.overlay,
+            global_guard_asns=frozenset({714}),
+            client=client,
+        )
+        self.assertEqual(d1["candidates_total"], 1)
+        cand = d1["candidates"][0]
+        self.assertEqual(cand["asn"], 65100)
+        self.assertEqual(cand["dedup_status"], "NEW")
+        self.assertTrue(cand["manual_review_required"])
+        self.assertEqual(cand["potential_coverage_gain"], 1)
+
+        d2 = discover_candidate_asns(
+            company_registry=self.company_reg,
+            overlay_registry=self.overlay,
+            global_guard_asns=frozenset({714}),
+            client=client,
+            previous_report={"discovery": d1},
+        )
+        self.assertEqual(d2["new_or_changed"], 0)
+        self.assertEqual(d2["candidates"][0]["dedup_status"], "UNCHANGED")
+
+    def test_api_unavailability_never_reports_pass(self):
+        client = BoundedHttpClient(
+            min_interval=0.0,
+            max_retries=0,
+            fetcher=_mock_fetcher({"stat.ripe.net": TimeoutError("timed out"), "rest.db.ripe.net": TimeoutError("timed out")}),
+        )
+        mon = monitor_existing_asns(
+            company_registry=self.company_reg,
+            company_policy=self.company_pol,
+            overlay_registry=self.overlay,
+            global_guard_asns=frozenset({714}),
+            client=client,
+        )
+        self.assertEqual(mon["status"], "SOURCE_UNAVAILABLE")
+        disc = discover_candidate_asns(
+            company_registry=self.company_reg,
+            overlay_registry=self.overlay,
+            global_guard_asns=frozenset({714}),
+            client=client,
+        )
+        self.assertEqual(disc["status"], "SOURCE_UNAVAILABLE")
+
+
+class DnsBgpAuditTests(unittest.TestCase):
+    def test_control_domains_file_valid_and_covers_categories(self):
+        rows = read_control_domains(DEFAULT_DOMAINS_PATH)
+        cats = {r["category"] for r in rows}
+        for required in ("bank", "gov", "marketplace", "retail", "cloud", "ru_cdn", "anti_ddos", "video", "logistics", "auth", "api", "static", "foreign_control", "global_cdn_cloud", "telegram_policy"):
+            self.assertIn(required, cats)
+
+    def test_metrics_and_telegram_policy_handling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dom_path = Path(tmp) / "domains.tsv"
+            dom_path.write_text(
+                "domain\tcategory\texpected_policy\tnotes\n"
+                "sberbank.ru\tbank\tDIRECT_REQUIRED\tbank\n"
+                "missed.ru\tcloud\tDIRECT_REQUIRED\tmissed\n"
+                "github.com\tforeign_control\tPROXY_REQUIRED\tforeign\n"
+                "leak.com\tglobal_cdn_cloud\tPROXY_REQUIRED\tfp\n"
+                "telegram.org\ttelegram_policy\tDOMAIN_POLICY\ttelegram\n",
+                encoding="utf-8",
+            )
+            ru_index = IntervalIndex([
+                ipaddress.ip_network("185.157.96.0/24"),
+                ipaddress.ip_network("198.51.100.0/24"),
+                ipaddress.ip_network("2001:db8:1::/48"),
+            ])
+            dns_map = {
+                "sberbank.ru": {"A": ["185.157.96.1"], "AAAA": ["2001:db8:1::1"], "CNAME": [], "errors": []},
+                "missed.ru": {"A": ["203.0.113.5"], "AAAA": [], "CNAME": [], "errors": []},
+                "github.com": {"A": ["140.82.121.4"], "AAAA": ["2606:50c0::1"], "CNAME": [], "errors": []},
+                "leak.com": {"A": ["198.51.100.9"], "AAAA": [], "CNAME": [], "errors": []},
+                "telegram.org": {"A": ["149.154.167.99"], "AAAA": ["2001:67c:4e8::1"], "CNAME": [], "errors": []},
+            }
+            report = run_dns_bgp_audit(
+                domains_path=dom_path,
+                ru_index=ru_index,
+                resolver=lambda d: dns_map[d],
+                asn_lookup=lambda _ip: {"prefix": "0.0.0.0/0", "asns": ["AS65001"]},
+            )
+            v4 = report["metrics"]["ipv4"]
+            v6 = report["metrics"]["ipv6"]
+            # Telegram is POLICY_SKIPPED, not FN!
+            self.assertEqual((v4["TP"], v4["TN"], v4["FP"], v4["FN"]), (1, 1, 1, 1))
+            self.assertEqual(v4["recall"], 0.5)
+            self.assertEqual(v4["precision"], 0.5)
+            self.assertEqual((v6["TP"], v6["TN"], v6["FP"], v6["FN"], v6["UNKNOWN"]), (1, 1, 0, 0, 2))
+            self.assertEqual(v6["recall"], 1.0)
+
+    def test_production_registries_unmodified_by_audits(self):
+        tracked = [
+            DATA_DIR / "geoip_RU_company_asns.tsv",
+            DATA_DIR / "geoip_RU_company_asn_policy.tsv",
+            DATA_DIR / "v42-verified-service-overlay.tsv",
+        ]
+        before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in tracked}
+        audit_review_dates(DATA_DIR, as_of=date(2026, 12, 8))
+        after = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in tracked}
+        self.assertEqual(before, after)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,101 @@
+name: GeoIP v42 Weekly Quality & ASN Audit
+
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      max_discovery_queries:
+        description: "Max RIPE DB inverse queries for ASN discovery"
+        required: false
+        default: "20"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: geoip-v42-quality-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Restore previous audit reports for deduplication and deltas
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/v42-audit-prev
+          key: v42-quality-audit-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            v42-quality-audit-${{ github.ref_name }}-
+
+      - name: Fetch latest published release inputs (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-release" "$RUNNER_TEMP/v42-audit-out" "$RUNNER_TEMP/v42-audit-cache"
+          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/release"
+          for name in geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
+            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+              --connect-timeout 10 --max-time 30 --retry 2 \
+              "$base/$name" -o "$RUNNER_TEMP/v42-release/$name"
+          done
+
+      - name: Run review schedule audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/v42_review_schedule.py \
+            --json-out "$RUNNER_TEMP/v42-audit-out/review_schedule.json" \
+            --md-out "$RUNNER_TEMP/v42-audit-out/review_schedule.md"
+          cat "$RUNNER_TEMP/v42-audit-out/review_schedule.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run corporate ASN monitoring & discovery audit
+        shell: bash
+        env:
+          MAX_QUERIES: ${{ inputs.max_discovery_queries || '20' }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/v42_asn_audit.py \
+            --previous-report "$RUNNER_TEMP/v42-audit-prev/asn_audit.json" \
+            --cache-dir "$RUNNER_TEMP/v42-audit-cache/asn" \
+            --hard-exclusions "$RUNNER_TEMP/v42-release/geoip_RU_v41_blocked_ip_exclusions.txt" \
+            --ru-prefixes "$RUNNER_TEMP/v42-release/geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt" \
+            --max-discovery-queries "$MAX_QUERIES" \
+            --json-out "$RUNNER_TEMP/v42-audit-out/asn_audit.json" \
+            --md-out "$RUNNER_TEMP/v42-audit-out/asn_audit.md"
+          cat "$RUNNER_TEMP/v42-audit-out/asn_audit.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run DNS/BGP Recall & Precision audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/v42_dns_bgp_audit.py \
+            --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" \
+            --previous-report "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json" \
+            --cache-dir "$RUNNER_TEMP/v42-audit-cache/dns" \
+            --json-out "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.json" \
+            --md-out "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.md"
+          cat "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update cached baseline for next run
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-audit-prev"
+          cp "$RUNNER_TEMP/v42-audit-out/asn_audit.json" "$RUNNER_TEMP/v42-audit-prev/asn_audit.json"
+          cp "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.json" "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json"
+
+      - name: Upload quality audit reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v42-quality-audit-reports
+          path: ${{ runner.temp }}/v42-audit-out/
+          if-no-files-found: error
+          retention-days: 30
