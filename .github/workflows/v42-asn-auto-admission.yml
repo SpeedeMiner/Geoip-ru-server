@@ -160,7 +160,7 @@ jobs:
 
       - name: Upload admission artifacts
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c7746abedbc21242d135b4605902
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v42-asn-admission-reports
           path: ${{ runner.temp }}/v42-audit-out/
