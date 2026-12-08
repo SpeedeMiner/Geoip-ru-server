@@ -15,14 +15,15 @@ import re
 import tarfile
 
 from v41_asn_observations import parse_announced_prefixes
+from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH as GLOBAL_GUARD_PATH, load_global_guard_asns, validate_not_global_guard_asn
 from v41_riswhois import MAPPED, MIN_PEERS, digest, parse_dump, verify_bundle
 from verify_v41_ipverse_archive import verify_archive
 
 RIS_BUNDLE = "v41-riswhois-inputs.tar.gz"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DEFAULT_PATH = DATA_DIR / "v42-verified-service-overlay.tsv"
-GLOBAL_GUARD_PATH = DATA_DIR / "v41-global-infrastructure-asns.tsv"
 HEADER = ["asn", "service", "country", "reason", "reviewed_at", "source_evidence"]
+HEADER_WITH_EXCLUSIONS = [*HEADER, "excluded_prefixes"]
 REGIONAL_COUNTRIES = frozenset({"RU", "BY", "KZ"})
 RECORD_KEY = "verified_service_overlay"
 SOURCE_ID = "verified-service-overlay"
@@ -43,13 +44,24 @@ def _valid_route(net: ipaddress._BaseNetwork) -> bool:
     return True
 
 
-def _global_guard_asns(path: Path) -> set[int]:
-    with path.open(encoding="utf-8", newline="") as stream:
-        return {
-            int(row["ASN"].removeprefix("AS"))
-            for row in csv.DictReader(stream, delimiter="\t")
-            if row["POLICY"] == "DENY_GEOIP_ONLY"
-        }
+def _parse_excluded_prefixes(raw: str, path: Path, line_num: int) -> list[str]:
+    if raw == "-":
+        return []
+    seen: set[ipaddress._BaseNetwork] = set()
+    ordered: list[str] = []
+    for part in raw.split(","):
+        token = part.strip()
+        if not token:
+            raise ValueError(f"{path}:{line_num}: empty excluded prefix entry")
+        try:
+            net = ipaddress.ip_network(token, strict=True)
+        except ValueError as exc:
+            raise ValueError(f"{path}:{line_num}: invalid excluded prefix {token!r}") from exc
+        if str(net) != token or not _valid_route(net) or net in seen:
+            raise ValueError(f"{path}:{line_num}: invalid or duplicate excluded prefix {token!r}")
+        seen.add(net)
+        ordered.append(str(net))
+    return ordered
 
 
 def read_overlay_registry(
@@ -58,14 +70,15 @@ def read_overlay_registry(
     as_of: date | None = None,
     global_guard_path: Path = GLOBAL_GUARD_PATH,
 ) -> dict[int, dict[str, str]]:
-    guard_asns = _global_guard_asns(global_guard_path) if global_guard_path.is_file() else set()
+    guard_asns = load_global_guard_asns(global_guard_path)
     records: dict[int, dict[str, str]] = {}
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
-        if reader.fieldnames != HEADER:
+        if reader.fieldnames not in (HEADER, HEADER_WITH_EXCLUSIONS):
             raise ValueError(f"{path}: invalid verified service overlay header")
+        active_fields = reader.fieldnames
         for row in reader:
-            if None in row or any(not (row.get(k) or "").strip() or row[k] != row[k].strip() for k in HEADER):
+            if None in row or any(not (row.get(k) or "").strip() or row[k] != row[k].strip() for k in active_fields):
                 raise ValueError(f"{path}:{reader.line_num}: incomplete or unstripped row")
             asn_text = row["asn"]
             if not re.fullmatch(r"AS[1-9][0-9]{0,9}", asn_text):
@@ -73,8 +86,10 @@ def read_overlay_registry(
             asn = int(asn_text[2:])
             if not 1 <= asn <= 4294967295 or asn in records:
                 raise ValueError(f"{path}:{reader.line_num}: duplicate or out-of-range ASN {asn_text}")
-            if asn == 714 or asn in guard_asns:
-                raise ValueError(f"{path}:{reader.line_num}: Global Guard ASN {asn_text} cannot enter service overlay")
+            try:
+                validate_not_global_guard_asn(asn, context="service overlay", guard_asns=guard_asns)
+            except ValueError as exc:
+                raise ValueError(f"{path}:{reader.line_num}: {exc}") from exc
             country = row["country"]
             if not re.fullmatch(r"[A-Z]{2}", country) or country in REGIONAL_COUNTRIES:
                 raise ValueError(f"{path}:{reader.line_num}: expected foreign ISO country code, got {country!r}")
@@ -84,7 +99,9 @@ def read_overlay_registry(
             evidence = row["source_evidence"]
             if not re.fullmatch(r"https://[^\s/]+/[^\s]*", evidence):
                 raise ValueError(f"{path}:{reader.line_num}: invalid source_evidence URL")
-            records[asn] = {k: row[k] for k in HEADER}
+            if "excluded_prefixes" in row:
+                _parse_excluded_prefixes(row["excluded_prefixes"], path, reader.line_num)
+            records[asn] = {k: row[k] for k in active_fields}
     if not records:
         raise ValueError(f"{path}: verified service overlay registry cannot be empty")
     return records
@@ -162,12 +179,19 @@ def extract_overlay_prefixes(
     union_raw: set[ipaddress._BaseNetwork] = set()
     for asn in sorted(wanted):
         info = records[asn]
-        combined = set(b.collapse(ipverse_by_asn[asn] | ris_by_asn[asn]))
+        raw_excluded = info.get("excluded_prefixes", "-")
+        excluded = {
+            ipaddress.ip_network(p, strict=True)
+            for p in (_parse_excluded_prefixes(raw_excluded, registry_path, 0) if raw_excluded != "-" else [])
+        }
+        observed = ipverse_by_asn[asn] | ris_by_asn[asn]
+        filtered = set(b.subtract_networks(observed, excluded)) if excluded else observed
+        combined = set(b.collapse(filtered))
         if not combined:
             raise ValueError(f"verified service overlay ASN AS{asn} ({info['service']}) has no observed BGP prefixes")
         union_raw.update(combined)
         counts = b.addr_counts(combined)
-        per_asn[info["asn"]] = {
+        entry = {
             "service": info["service"],
             "country": info["country"],
             "ipverse_cidrs": len(ipverse_by_asn[asn]),
@@ -175,6 +199,9 @@ def extract_overlay_prefixes(
             "collapsed_cidrs": len(combined),
             "address_space": counts,
         }
+        if excluded:
+            entry["excluded_prefixes"] = sorted(str(n) for n in excluded)
+        per_asn[info["asn"]] = entry
         for net in sorted(combined, key=lambda n: (n.version, int(n.network_address), n.prefixlen)):
             provenance_rows.append({
                 "source_id": SOURCE_ID,

@@ -8,6 +8,7 @@ import tarfile
 from pathlib import Path
 
 from v41_asn_observations import parse_announced_prefixes
+from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns, validate_not_global_guard_asn
 from v41_static_overrides import read_overrides, unobserved
 from verify_v41_ipverse_archive import MIN_AGGREGATED_RECORDS
 
@@ -34,8 +35,9 @@ def read_rir_asns(path, label, minimum=25):
     return result
 
 
-def read_company_asns(path):
+def read_company_asns(path, *, global_guard_path=DEFAULT_GLOBAL_GUARD_PATH):
     # TSV format: ASN<TAB>COMPANY_GROUP<TAB>LEGAL_ENTITY_OR_NOTE<TAB>EVIDENCE_URL
+    guard_asns = load_global_guard_asns(global_guard_path)
     result = {}
     line_count = 0
     with open(path, encoding="utf-8") as source:
@@ -54,6 +56,10 @@ def read_company_asns(path):
                 raise SystemExit(f"Invalid company ASN on line {number}: {fields[0]!r}") from exc
             if not 0 < asn <= 4294967295:
                 raise SystemExit(f"Company ASN outside valid range on line {number}: {asn}")
+            try:
+                validate_not_global_guard_asn(asn, context="corporate ASN registry", guard_asns=guard_asns)
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from exc
             row = {"group": fields[1], "entity": fields[2], "evidence": fields[3]}
             if asn in result and result[asn] != row:
                 raise SystemExit(f"Conflicting company ownership entries for AS{asn}")

@@ -105,7 +105,12 @@ class CompanyASNPrefixClassTests(unittest.TestCase):
                     out.write(f"{bad_asn}\tBadCorp\tBad Corp\thttps://rdap.org/autnum/{bad_asn[2:]}\n")
                 with policy.open("a", encoding="utf-8") as out:
                     out.write(f"{bad_asn}\tCORE_CORPORATE\tBadCorp\tShould fail\n")
-                reg = read_company_registry(registry)
+                with self.assertRaisesRegex(ValueError, "Global Guard ASN"):
+                    read_company_registry(registry)
+                reg = {
+                    int(bad_asn[2:]): {"group": "BadCorp", "entity": "Bad Corp", "evidence": "https://rdap.org"},
+                    **read_company_registry(self.make_inputs(root / "clean")[0] if not (root / "clean").mkdir() else root / "clean" / "geoip_RU_company_asns.tsv"),
+                }
                 with self.assertRaisesRegex(ValueError, "Global Guard ASN"):
                     read_policy(policy, reg)
 
