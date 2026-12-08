@@ -20,7 +20,7 @@ concurrency:
 jobs:
   quality-audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -75,15 +75,23 @@ jobs:
           MAX_QUERIES: ${{ inputs.max_discovery_queries || '20' }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/v42_asn_audit.py \
+          rc=0
+          timeout 25m python3 .github/scripts/v42_asn_audit.py \
             --previous-report "$RUNNER_TEMP/v42-audit-prev/asn_audit.json" \
             --cache-dir "$RUNNER_TEMP/v42-audit-cache/asn" \
             --hard-exclusions "$RUNNER_TEMP/v42-release/geoip_RU_v41_blocked_ip_exclusions.txt" \
             --ru-prefixes "$RUNNER_TEMP/v42-release/geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt" \
             --max-discovery-queries "$MAX_QUERIES" \
             --json-out "$RUNNER_TEMP/v42-audit-out/asn_audit.json" \
-            --md-out "$RUNNER_TEMP/v42-audit-out/asn_audit.md"
-          cat "$RUNNER_TEMP/v42-audit-out/asn_audit.md" >> "$GITHUB_STEP_SUMMARY"
+            --md-out "$RUNNER_TEMP/v42-audit-out/asn_audit.md" || rc=$?
+          if [[ "$rc" == 124 && -s "$RUNNER_TEMP/v42-audit-out/asn_audit.json" ]]; then
+            echo "::warning::ASN audit reached 25 minutes; keeping the latest checkpoint"
+          elif [[ "$rc" != 0 ]]; then
+            exit "$rc"
+          fi
+          if [[ -f "$RUNNER_TEMP/v42-audit-out/asn_audit.md" ]]; then
+            cat "$RUNNER_TEMP/v42-audit-out/asn_audit.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Run DNS/BGP Recall & Precision audit
         shell: bash
@@ -104,7 +112,35 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/v42-audit-prev"
           if [[ -f "$RUNNER_TEMP/v42-audit-out/asn_audit.json" ]]; then
-            cp "$RUNNER_TEMP/v42-audit-out/asn_audit.json" "$RUNNER_TEMP/v42-audit-prev/asn_audit.json"
+            python3 - "$RUNNER_TEMP" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          path = root / "v42-audit-prev/asn_audit.json"
+          current = json.loads((root / "v42-audit-out/asn_audit.json").read_text())
+          previous = json.loads(path.read_text()) if path.is_file() else {}
+          monitoring = current["monitoring"]
+          if monitoring["status"] != "PARTIAL_BUDGET":
+              prior_monitoring = previous.get("monitoring") or previous
+              snapshots = {}
+              for item in prior_monitoring.get("monitored_asns", []):
+                  if item.get("snapshot"):
+                      snapshots[(item["asn"], item.get("layer"))] = item
+              rows = []
+              for item in monitoring["monitored_asns"]:
+                  snapshot = item if item.get("snapshot") else snapshots.get((item["asn"], item.get("layer")))
+                  if snapshot:
+                      rows.append(snapshot)
+              if rows:
+                  previous["monitoring"] = {"monitored_asns": rows}
+          discovery = current["discovery"]
+          if discovery["status"] == "PASS":
+              candidates = {item["asn"]: item for item in (previous.get("discovery") or {}).get("candidates", [])}
+              candidates.update((item["asn"], item) for item in discovery["candidates"])
+              discovery["candidates"] = list(candidates.values())
+              previous["discovery"] = discovery
+          if previous:
+              path.write_text(json.dumps(previous))
+          PY
           fi
           if [[ -f "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.json" ]]; then
             cp "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.json" "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json"
@@ -115,6 +151,8 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v42-quality-audit-reports
-          path: ${{ runner.temp }}/v42-audit-out/
+          path: |
+            ${{ runner.temp }}/v42-audit-out/*.json
+            ${{ runner.temp }}/v42-audit-out/*.md
           if-no-files-found: warn
           retention-days: 30

@@ -14,8 +14,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from bisect import bisect_left
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Lock
 from typing import Any, Callable
 
 from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
@@ -32,16 +36,33 @@ class SourceUnavailableError(RuntimeError):
     """Raised when an upstream research API cannot be reached or rate-limits."""
 
 
+class AuditBudgetExpired(RuntimeError):
+    """The ASN audit has exhausted its time budget."""
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=".audit-", delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(text)
+            stream.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
 class BoundedHttpClient:
     """Rate-limited, bounded-retry HTTP JSON client with optional disk cache."""
 
     def __init__(
         self,
         *,
-        timeout: float = 12.0,
-        max_retries: int = 2,
+        timeout: float = 8.0,
+        max_retries: int = 1,
         min_interval: float = 0.25,
         cache_dir: Path | None = None,
+        deadline: float | None = None,
         fetcher: Callable[[str, float], bytes] | None = None,
     ) -> None:
         self.timeout = timeout
@@ -50,12 +71,32 @@ class BoundedHttpClient:
         self.cache_dir = cache_dir
         self._fetcher = fetcher
         self._last_request_ts = 0.0
+        self._rate_lock = Lock()
+        self._cache_lock = Lock()
+        self.deadline = deadline
+
+    def remaining(self) -> float | None:
+        if self.deadline is None:
+            return None
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise AuditBudgetExpired
+        return remaining
+
+    def _pause(self, delay: float) -> None:
+        remaining = self.remaining()
+        if remaining is not None and delay >= remaining:
+            raise AuditBudgetExpired
+        if delay > 0:
+            time.sleep(delay)
 
     def get_json(self, url: str) -> dict[str, Any]:
+        self.remaining()
+        cache_file = None
         if self.cache_dir is not None:
             key = hashlib.sha256(url.encode("utf-8")).hexdigest()
             cache_file = self.cache_dir / f"{key}.json"
-            if cache_file.is_file():
+            with self._cache_lock:
                 try:
                     return json.loads(cache_file.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
@@ -63,36 +104,41 @@ class BoundedHttpClient:
 
         last_err: Exception | None = None
         for attempt in range(self.max_retries + 1):
-            elapsed = time.monotonic() - self._last_request_ts
-            if self.min_interval > 0 and elapsed < self.min_interval:
-                time.sleep(self.min_interval - elapsed)
-            self._last_request_ts = time.monotonic()
+            with self._rate_lock:
+                elapsed = time.monotonic() - self._last_request_ts
+                self._pause(self.min_interval - elapsed)
+                remaining = self.remaining()
+                timeout = self.timeout if remaining is None else min(self.timeout, remaining)
+                self._last_request_ts = time.monotonic()
             try:
                 if self._fetcher is not None:
-                    raw = self._fetcher(url, self.timeout)
+                    raw = self._fetcher(url, timeout)
                 else:
                     req = urllib.request.Request(
                         url,
                         headers={"User-Agent": "Geoip-ru-server-v42-audit/1.0", "Accept": "application/json"},
                     )
-                    with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    with urllib.request.urlopen(req, timeout=timeout) as resp:
                         raw = resp.read()
                 payload = json.loads(raw.decode("utf-8"))
-                if self.cache_dir is not None:
-                    self.cache_dir.mkdir(parents=True, exist_ok=True)
-                    key = hashlib.sha256(url.encode("utf-8")).hexdigest()
-                    (self.cache_dir / f"{key}.json").write_text(json.dumps(payload), encoding="utf-8")
+                if cache_file is not None:
+                    with self._cache_lock:
+                        try:
+                            _atomic_write(cache_file, json.dumps(payload))
+                        except OSError:
+                            # A cache write failure must not trigger another HTTP request.
+                            pass
                 return payload
             except urllib.error.HTTPError as exc:
                 last_err = exc
                 if exc.code in (429, 502, 503, 504) and attempt < self.max_retries:
-                    time.sleep(min(2.0 * (attempt + 1), 5.0))
+                    self._pause(min(2.0 * (attempt + 1), 5.0))
                     continue
                 raise SourceUnavailableError(f"HTTP {exc.code} for {url}") from exc
             except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
                 last_err = exc
                 if attempt < self.max_retries:
-                    time.sleep(1.0 * (attempt + 1))
+                    self._pause(1.0 * (attempt + 1))
                     continue
                 raise SourceUnavailableError(f"Request failed for {url}: {exc}") from exc
         raise SourceUnavailableError(f"Request failed for {url}: {last_err}")
@@ -137,18 +183,34 @@ def _load_prefix_set(path: Path | None) -> list[ipaddress._BaseNetwork]:
     return nets
 
 
-def _prefixes_overlap(prefixes: list[str], mask_nets: list[ipaddress._BaseNetwork]) -> list[str]:
-    if not prefixes or not mask_nets:
-        return []
-    hits: list[str] = []
-    for p in prefixes:
-        try:
-            net = ipaddress.ip_network(p, strict=False)
-        except ValueError:
-            continue
-        if any(net.version == m.version and net.overlaps(m) for m in mask_nets):
-            hits.append(p)
-    return hits
+class PrefixOverlapIndex:
+    def __init__(self, networks: list[ipaddress._BaseNetwork]) -> None:
+        self._ranges: dict[int, tuple[list[int], list[int]]] = {}
+        for version in (4, 6):
+            intervals = sorted(
+                (int(net.network_address), int(net.broadcast_address))
+                for net in networks if net.version == version
+            )
+            starts: list[int] = []
+            ends: list[int] = []
+            for start, end in intervals:
+                starts.append(start)
+                # The largest end seen so far also covers nested prefixes.
+                ends.append(max(end, ends[-1]) if ends else end)
+            self._ranges[version] = starts, ends
+
+    def overlapping(self, prefixes: list[str]) -> list[str]:
+        hits: list[str] = []
+        for prefix in prefixes:
+            try:
+                net = ipaddress.ip_network(prefix, strict=False)
+            except ValueError:
+                continue
+            starts, ends = self._ranges[net.version]
+            index = bisect_left(ends, int(net.network_address))
+            if index < len(starts) and starts[index] <= int(net.broadcast_address):
+                hits.append(prefix)
+        return hits
 
 
 def monitor_existing_asns(
@@ -161,15 +223,17 @@ def monitor_existing_asns(
     previous_report: dict[str, Any] | None = None,
     hard_exclusions_path: Path | None = None,
     max_asns: int | None = None,
+    checkpoint: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Monitor existing corporate and Verified Service Overlay ASNs for anomalies."""
     prev_by_asn: dict[int, dict[str, Any]] = {}
-    if previous_report:
-        for item in (previous_report.get("monitored_asns") or []):
+    baseline = (previous_report or {}).get("monitoring") or previous_report or {}
+    if baseline:
+        for item in (baseline.get("monitored_asns") or []):
             if isinstance(item, dict) and "asn" in item:
                 prev_by_asn[int(item["asn"])] = item
 
-    hard_nets = _load_prefix_set(hard_exclusions_path)
+    hard_index = PrefixOverlapIndex(_load_prefix_set(hard_exclusions_path))
     all_targets: list[tuple[int, str, str, str]] = []
     for asn in sorted(company_registry):
         cls = company_policy.get(asn, {}).get("class", "UNKNOWN")
@@ -180,11 +244,8 @@ def monitor_existing_asns(
     if max_asns is not None and max_asns > 0:
         all_targets = all_targets[:max_asns]
 
-    results: list[dict[str, Any]] = []
-    unavailable_count = 0
-    alert_count = 0
-
-    for asn, source_layer, group_name, policy_class in all_targets:
+    def monitor_target(target: tuple[int, str, str, str]) -> dict[str, Any]:
+        asn, source_layer, group_name, policy_class = target
         findings: list[dict[str, str]] = []
         if asn in global_guard_asns:
             findings.append({
@@ -201,7 +262,6 @@ def monitor_existing_asns(
                 snap = fetch_ripestat_asn_snapshot(client, asn)
             except SourceUnavailableError as exc:
                 status = "SOURCE_UNAVAILABLE"
-                unavailable_count += 1
                 findings.append({
                     "type": "SOURCE_UNAVAILABLE",
                     "signal_kind": "SOURCE_UNAVAILABLE",
@@ -240,15 +300,13 @@ def monitor_existing_asns(
                         "evidence": f"RIR country {snap['country']} differs from registry {expected_country} (review signal)",
                     })
 
-            if hard_nets:
-                hard_hits = _prefixes_overlap(snap["ipv4_prefixes"] + snap["ipv6_prefixes"], hard_nets)
-                if hard_hits:
-                    findings.append({
-                        "type": "HARD_EXCLUSION_OVERLAP",
-                        "signal_kind": "CONFIRMED_CHANGE",
-                        "risk": "MEDIUM",
-                        "evidence": f"{len(hard_hits)} prefix(es) overlap hard exclusions (e.g. {hard_hits[0]})",
-                    })
+            if hard_hits := hard_index.overlapping(snap["ipv4_prefixes"] + snap["ipv6_prefixes"]):
+                findings.append({
+                    "type": "HARD_EXCLUSION_OVERLAP",
+                    "signal_kind": "CONFIRMED_CHANGE",
+                    "risk": "MEDIUM",
+                    "evidence": f"{len(hard_hits)} prefix(es) overlap hard exclusions (e.g. {hard_hits[0]})",
+                })
 
             prev = prev_by_asn.get(asn)
             if prev and prev.get("snapshot"):
@@ -267,13 +325,15 @@ def monitor_existing_asns(
                         "risk": "MEDIUM",
                         "evidence": f"Country changed from {prev_snap['country']} to {snap['country']} (review signal)",
                     })
-                prev_v4 = set(prev_snap.get("ipv4_prefixes", []))
-                prev_v6 = set(prev_snap.get("ipv6_prefixes", []))
+                prev_v4 = prev_snap.get("ipv4_prefixes")
+                prev_v6 = prev_snap.get("ipv6_prefixes")
                 cur_v4 = set(snap["ipv4_prefixes"])
                 cur_v6 = set(snap["ipv6_prefixes"])
                 excluded_raw = overlay_registry.get(asn, {}).get("excluded_prefixes", "-")
                 excluded_set = set() if excluded_raw == "-" else {p.strip() for p in excluded_raw.split(",") if p.strip()}
-                new_prefixes = sorted((cur_v4 - prev_v4 - excluded_set) | (cur_v6 - prev_v6 - excluded_set))
+                new_v4 = cur_v4 - set(prev_v4) if isinstance(prev_v4, list) else set()
+                new_v6 = cur_v6 - set(prev_v6) if isinstance(prev_v6, list) else set()
+                new_prefixes = sorted((new_v4 | new_v6) - excluded_set)
                 if new_prefixes:
                     findings.append({
                         "type": "NEW_PREFIXES_DETECTED",
@@ -296,7 +356,7 @@ def monitor_existing_asns(
                                     })
                             except SourceUnavailableError:
                                 pass
-                prev_total = len(prev_v4) + len(prev_v6)
+                prev_total = len(prev_v4) + len(prev_v6) if isinstance(prev_v4, list) and isinstance(prev_v6, list) else 0
                 if prev_total > 0 and total_prefixes >= max(prev_total * 2, prev_total + 25):
                     findings.append({
                         "type": "ANOMALOUS_ROUTE_SPIKE",
@@ -307,9 +367,8 @@ def monitor_existing_asns(
 
             if any(f["risk"] in {"HIGH", "MEDIUM"} for f in findings):
                 status = "REVIEW_REQUIRED"
-                alert_count += 1
 
-        results.append({
+        return {
             "asn": asn,
             "layer": source_layer,
             "group": group_name,
@@ -317,24 +376,74 @@ def monitor_existing_asns(
             "status": status,
             "findings": findings,
             "snapshot": snap,
-        })
+        }
 
-    overall = "PASS"
-    if unavailable_count == len(results) and results:
-        overall = "SOURCE_UNAVAILABLE"
-    elif unavailable_count > 0:
-        overall = "PARTIAL_SOURCE_UNAVAILABLE"
-    elif alert_count > 0:
-        overall = "REVIEW_REQUIRED"
+    results: dict[int, dict[str, Any]] = {}
 
-    return {
-        "status": overall,
-        "baseline_status": "FOUND" if previous_report else "MISSING_OR_EXPIRED",
-        "total_monitored": len(results),
-        "alerts": alert_count,
-        "source_unavailable": unavailable_count,
-        "monitored_asns": results,
-    }
+    def report(partial: bool) -> dict[str, Any]:
+        rows = [results[index] for index in sorted(results)]
+        unavailable_count = sum(item["status"] == "SOURCE_UNAVAILABLE" for item in rows)
+        alert_count = sum(item["status"] == "REVIEW_REQUIRED" for item in rows)
+        overall = "PASS"
+        if partial:
+            overall = "PARTIAL_BUDGET"
+        elif rows and unavailable_count == len(rows):
+            overall = "SOURCE_UNAVAILABLE"
+        elif unavailable_count:
+            overall = "PARTIAL_SOURCE_UNAVAILABLE"
+        elif alert_count:
+            overall = "REVIEW_REQUIRED"
+        return {
+            "status": overall,
+            "baseline_status": "FOUND" if baseline else "MISSING_OR_EXPIRED",
+            "total_targets": len(all_targets),
+            "total_monitored": len(rows),
+            "alerts": alert_count,
+            "source_unavailable": unavailable_count,
+            "monitored_asns": rows,
+        }
+
+    if checkpoint is not None:
+        checkpoint(report(partial=True))
+    pool = ThreadPoolExecutor(max_workers=4)
+    targets = iter(enumerate(all_targets))
+    pending = {}
+
+    def submit_next() -> None:
+        task = next(targets, None)
+        if task is not None:
+            index, target = task
+            pending[pool.submit(monitor_target, target)] = index
+
+    try:
+        for _ in range(4):
+            submit_next()
+        expired = False
+        while pending:
+            remaining = client.remaining() if client is not None else None
+            done, _ = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+            if not done:
+                break
+            for future in done:
+                index = pending.pop(future)
+                try:
+                    results[index] = future.result()
+                except AuditBudgetExpired:
+                    expired = True
+                    continue
+                count = len(results)
+                if count % 10 == 0:
+                    print(f"ASN monitoring: {count}/{len(all_targets)} processed", flush=True)
+                if checkpoint is not None and count % 20 == 0:
+                    checkpoint(report(partial=True))
+                if not expired:
+                    submit_next()
+    except AuditBudgetExpired:
+        pass
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+    return report(partial=len(results) < len(all_targets))
 
 
 def _extract_ripe_handles(company_registry: dict[int, dict[str, str]]) -> dict[str, set[str]]:
@@ -409,10 +518,11 @@ def discover_candidate_asns(
         return {"status": "SOURCE_UNAVAILABLE", "candidates": [], "errors": ["No HTTP client configured"]}
 
     known_asns = set(company_registry) | set(overlay_registry) | set(global_guard_asns)
-    ru_nets = _load_prefix_set(ru_prefixes_path)
+    ru_index = PrefixOverlapIndex(_load_prefix_set(ru_prefixes_path))
+    previous_discovery = (previous_report or {}).get("discovery") or {}
     prev_fingerprints: dict[int, str] = {}
     if previous_report:
-        for cand in (previous_report.get("discovery", {}).get("candidates") or []):
+        for cand in (previous_discovery.get("candidates") or []):
             if "asn" in cand and "fingerprint" in cand:
                 prev_fingerprints[int(cand["asn"])] = cand["fingerprint"]
 
@@ -423,7 +533,7 @@ def discover_candidate_asns(
         total_units = len(sorted_handles)
         start_cursor = 0
         if previous_report and total_units > 0:
-            raw_cursor = (previous_report.get("discovery") or {}).get("next_cursor", 0)
+            raw_cursor = previous_discovery.get("next_cursor", 0)
             if isinstance(raw_cursor, int) and raw_cursor >= 0:
                 start_cursor = raw_cursor % total_units
         rotated_handles = sorted_handles[start_cursor:] + sorted_handles[:start_cursor]
@@ -436,7 +546,9 @@ def discover_candidate_asns(
             query_items.append((handle, groups))
         next_cursor = (start_cursor + queried_units) % total_units if total_units > 0 else 0
     else:
-        raw_cursor = int((previous_report or {}).get("discovery", {}).get("next_cursor", 0) or 0)
+        raw_cursor = previous_discovery.get("next_cursor", 0)
+        if not isinstance(raw_cursor, int) or raw_cursor < 0:
+            raw_cursor = 0
         group_budget = max(1, max_queries // 2)
         resolved_handles, total_units, start_cursor, next_cursor, whois_errors = _resolve_group_handles_via_whois(
             client, company_registry, start_cursor=raw_cursor, max_groups=group_budget
@@ -489,17 +601,21 @@ def discover_candidate_asns(
             entry["discovery_reasons"].add(f"Shared RIPE {attr} handle {handle}")
 
     final_candidates: list[dict[str, Any]] = []
+    budget_expired = False
     for asn in sorted(candidates_by_asn)[:50]:
         item = candidates_by_asn[asn]
         try:
             snap = fetch_ripestat_asn_snapshot(client, asn)
+        except AuditBudgetExpired:
+            budget_expired = True
+            break
         except SourceUnavailableError as exc:
             errors.append(str(exc))
             snap = {"holder": item["organization"], "country": "UNKNOWN", "ipv4_prefixes": [], "ipv6_prefixes": [], "sources": []}
 
         v4 = snap["ipv4_prefixes"]
         v6 = snap["ipv6_prefixes"]
-        already_in_ru = len(_prefixes_overlap(v4 + v6, ru_nets))
+        already_in_ru = len(ru_index.overlapping(v4 + v6))
         potential_gain = len(v4) + len(v6) - already_in_ru
         holder = snap["holder"] or item["organization"]
         is_hosting = any(h in holder.lower() for h in HOSTING_HINTS)
@@ -538,7 +654,9 @@ def discover_candidate_asns(
         })
 
     status = "PASS"
-    if errors and not final_candidates and queried > 0:
+    if budget_expired:
+        status = "PARTIAL_BUDGET"
+    elif errors and not final_candidates and queried > 0:
         status = "SOURCE_UNAVAILABLE"
     elif errors:
         status = "PARTIAL_SOURCE_UNAVAILABLE"
@@ -566,11 +684,27 @@ def run_asn_audit(
     ru_prefixes_path: Path | None = None,
     max_monitor: int | None = None,
     max_discovery_queries: int = 20,
+    checkpoint: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     company_registry = read_company_registry(data_dir / "geoip_RU_company_asns.tsv")
     company_policy = read_policy(data_dir / "geoip_RU_company_asn_policy.tsv", company_registry)
     overlay_registry = read_overlay_registry(OVERLAY_DEFAULT_PATH)
     guard_asns = load_global_guard_asns(DEFAULT_GLOBAL_GUARD_PATH)
+
+    discovery_pending: dict[str, Any] = {"status": "PARTIAL_BUDGET", "candidates": []}
+
+    def make_report(monitoring: dict[str, Any], discovery: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "schema": "v42-asn-audit-v1",
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "baseline_status": "FOUND" if previous_report else "MISSING_OR_EXPIRED",
+            "monitoring": monitoring,
+            "discovery": discovery,
+        }
+
+    def save_monitoring(monitoring: dict[str, Any]) -> None:
+        if checkpoint is not None:
+            checkpoint(make_report(monitoring, discovery_pending))
 
     monitoring = monitor_existing_asns(
         company_registry=company_registry,
@@ -581,23 +715,24 @@ def run_asn_audit(
         previous_report=previous_report,
         hard_exclusions_path=hard_exclusions_path,
         max_asns=max_monitor,
+        checkpoint=save_monitoring if checkpoint is not None else None,
     )
-    discovery = discover_candidate_asns(
-        company_registry=company_registry,
-        overlay_registry=overlay_registry,
-        global_guard_asns=guard_asns,
-        client=client,
-        previous_report=previous_report,
-        ru_prefixes_path=ru_prefixes_path,
-        max_queries=max_discovery_queries,
-    )
-    return {
-        "schema": "v42-asn-audit-v1",
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "baseline_status": "FOUND" if previous_report else "MISSING_OR_EXPIRED",
-        "monitoring": monitoring,
-        "discovery": discovery,
-    }
+    save_monitoring(monitoring)
+    discovery = discovery_pending
+    if monitoring["status"] != "PARTIAL_BUDGET":
+        try:
+            discovery = discover_candidate_asns(
+                company_registry=company_registry,
+                overlay_registry=overlay_registry,
+                global_guard_asns=guard_asns,
+                client=client,
+                previous_report=previous_report,
+                ru_prefixes_path=ru_prefixes_path,
+                max_queries=max_discovery_queries,
+            )
+        except AuditBudgetExpired:
+            pass
+    return make_report(monitoring, discovery)
 
 
 def format_markdown(report: dict[str, Any]) -> str:
@@ -639,6 +774,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ru-prefixes", type=Path, default=None)
     parser.add_argument("--max-monitor", type=int, default=None)
     parser.add_argument("--max-discovery-queries", type=int, default=20)
+    parser.add_argument("--budget-seconds", type=float, default=25 * 60)
     parser.add_argument("--json-out", type=Path, default=None)
     parser.add_argument("--md-out", type=Path, default=None)
     args = parser.parse_args(argv)
@@ -647,7 +783,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.previous_report and args.previous_report.is_file():
         prev = json.loads(args.previous_report.read_text(encoding="utf-8"))
 
-    client = BoundedHttpClient(cache_dir=args.cache_dir)
+    def save_report(report: dict[str, Any]) -> None:
+        if args.json_out:
+            _atomic_write(args.json_out, json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+        if args.md_out:
+            _atomic_write(args.md_out, format_markdown(report))
+
+    client = BoundedHttpClient(cache_dir=args.cache_dir, deadline=time.monotonic() + args.budget_seconds)
     report = run_asn_audit(
         data_dir=args.data_dir,
         client=client,
@@ -656,15 +798,10 @@ def main(argv: list[str] | None = None) -> int:
         ru_prefixes_path=args.ru_prefixes,
         max_monitor=args.max_monitor,
         max_discovery_queries=args.max_discovery_queries,
+        checkpoint=save_report,
     )
-    md = format_markdown(report)
-    if args.json_out:
-        args.json_out.parent.mkdir(parents=True, exist_ok=True)
-        args.json_out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if args.md_out:
-        args.md_out.parent.mkdir(parents=True, exist_ok=True)
-        args.md_out.write_text(md, encoding="utf-8")
-    print(md)
+    save_report(report)
+    print(format_markdown(report))
     return 0
 
 
