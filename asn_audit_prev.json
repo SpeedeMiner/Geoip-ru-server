@@ -3781,15 +3781,15 @@
     "candidates_total": 0,
     "errors": [],
     "new_or_changed": 0,
-    "next_cursor": 23,
+    "next_cursor": 24,
     "queried_handles": 2,
     "queued_total": 48,
     "skipped_handles": [],
-    "start_cursor": 22,
+    "start_cursor": 23,
     "status": "PASS",
     "total_handles": 157
   },
-  "generated_at": "2026-12-08T10:33:07.047195+00:00",
+  "generated_at": "2026-12-08T17:37:09.850167+00:00",
   "monitoring": {
     "monitored_asns": [
       {
@@ -18896,14 +18896,7 @@
       },
       {
         "asn": 51115,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es) detected (e.g. 177.122.76.0/24)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Qrator",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -18947,7 +18940,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 51136,
@@ -20417,14 +20410,7 @@
       },
       {
         "asn": 197695,
-        "findings": [
-          {
-            "evidence": "2 new prefix(es) detected (e.g. 195.209.188.0/24, 212.193.162.0/24)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "REG.RU",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -20953,7 +20939,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 198027,

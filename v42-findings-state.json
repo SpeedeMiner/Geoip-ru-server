@@ -4,171 +4,743 @@
     "AS197695:NEW_PREFIXES_DETECTED": {
       "asn": 197695,
       "attempts": 0,
+      "corrective_action_status": "NONE",
       "evidence": "2 new prefix(es) detected (e.g. 195.209.188.0/24, 212.193.162.0/24)",
       "fingerprint": "47865a4f39492309",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS197695:NEW_PREFIXES_DETECTED",
-      "last_researched": "",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
       "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2026-12-08T14:42:29.350899+00:00",
+      "next_recheck": "",
       "pr_number": null,
-      "resolution": "",
+      "recommended_action": "NONE",
+      "resolution": "Condition no longer observed in verified monitoring pass",
       "severity": "MEDIUM",
-      "status": "INVESTIGATING",
+      "status": "RESOLVED",
       "subject": "AS197695",
       "type": "NEW_PREFIXES_DETECTED"
     },
     "AS202611:POSSIBLE_MIXED_HOSTING": {
       "asn": 202611,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "MONITORING_ONLY",
       "evidence": "CORE_CORPORATE AS202611 holder 'YCTL Yandex.Telecom LLC' matches hosting/ISP keyword",
-      "fingerprint": "300a5fb7cc596788",
+      "evidence_fingerprint": "850d470432763554",
+      "evidence_snapshot": {
+        "cloud_families": [],
+        "descr": [],
+        "first_party_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION"
+        ],
+        "group_name": "Yandex",
+        "holder": "YCTL Yandex.Telecom LLC",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "org_name": "Yandex.Telecom LLC",
+        "peeringdb_present": false,
+        "peeringdb_type": "",
+        "policy_class": "CORE_CORPORATE",
+        "roles": {
+          "CLOUD_SERVICES": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "CORPORATE_SERVICES": {
+            "families": [
+              "RIPE_DB_REGISTRATION",
+              "BGP_ROUTING"
+            ],
+            "present": true,
+            "signals": [
+              "group_match:yandex",
+              "corp_indicator:yandex"
+            ]
+          },
+          "MIXED_USE": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "OPERATOR_INFRA": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "OWN_CONTENT": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "PUBLIC_HOSTING": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "THIRD_PARTY_CLIENTS": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "TRANSIT": {
+            "families": [],
+            "present": false,
+            "signals": []
+          }
+        },
+        "third_party_families": [],
+        "verified_facts": {
+          "as_name": "YCTL",
+          "email_domains": [
+            "yandex-team.ru"
+          ],
+          "holder": "YCTL Yandex.Telecom LLC",
+          "org_name": "Yandex.Telecom LLC",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "fingerprint": "4b84557a2ac6aab5",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS202611:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2027-03-08T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2027-03-08T17:35:39.631723+00:00",
+      "policy_fingerprint": "f7bbc7b29800a979",
       "pr_number": null,
-      "resolution": "Corporate group 'Yandex' infrastructure verified; Telecom/Cloud naming alone is not proof of third-party hosting",
+      "recommended_action": "PERIODIC_RECHECK",
+      "resolution": "Corporate group 'Yandex' first-party/own-content infrastructure verified across BGP_ROUTING, RIPE_DB_REGISTRATION; retaining CORE_CORPORATE",
+      "rules_version": "v42-findings-v2",
       "severity": "INFO",
       "status": "EXPECTED",
+      "sub_status": "FIRST_PARTY_VERIFIED",
       "subject": "AS202611",
       "type": "POSSIBLE_MIXED_HOSTING"
     },
     "AS206673:POSSIBLE_MIXED_HOSTING": {
       "asn": 206673,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "MONITORING_ONLY",
       "evidence": "CORE_CORPORATE AS206673 holder 'Sberbank-Telecom Sberbank-Telecom LLC' matches hosting/ISP keyword",
-      "fingerprint": "31a124f002f2d874",
+      "evidence_fingerprint": "008a52454430d3b7",
+      "evidence_snapshot": {
+        "cloud_families": [],
+        "descr": [],
+        "first_party_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION"
+        ],
+        "group_name": "Sberbank",
+        "holder": "Sberbank-Telecom Sberbank-Telecom LLC",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "org_name": "Sberbank-Telecom LLC",
+        "peeringdb_present": false,
+        "peeringdb_type": "",
+        "policy_class": "CORE_CORPORATE",
+        "roles": {
+          "CLOUD_SERVICES": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "CORPORATE_SERVICES": {
+            "families": [
+              "RIPE_DB_REGISTRATION",
+              "BGP_ROUTING"
+            ],
+            "present": true,
+            "signals": [
+              "group_match:sberbank"
+            ]
+          },
+          "MIXED_USE": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "OPERATOR_INFRA": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "OWN_CONTENT": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "PUBLIC_HOSTING": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "THIRD_PARTY_CLIENTS": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "TRANSIT": {
+            "families": [],
+            "present": false,
+            "signals": []
+          }
+        },
+        "third_party_families": [],
+        "verified_facts": {
+          "as_name": "Sberbank-Telecom",
+          "email_domains": [
+            "sberbank-tele.com"
+          ],
+          "holder": "Sberbank-Telecom Sberbank-Telecom LLC",
+          "org_name": "Sberbank-Telecom LLC",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "fingerprint": "f4d73fcee30d0ca4",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS206673:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2027-03-08T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2027-03-08T17:35:39.631723+00:00",
+      "policy_fingerprint": "697c08e76f8fb1cd",
       "pr_number": null,
-      "resolution": "Corporate group 'Sberbank' infrastructure verified; Telecom/Cloud naming alone is not proof of third-party hosting",
+      "recommended_action": "PERIODIC_RECHECK",
+      "resolution": "Corporate group 'Sberbank' first-party/own-content infrastructure verified across BGP_ROUTING, RIPE_DB_REGISTRATION; retaining CORE_CORPORATE",
+      "rules_version": "v42-findings-v2",
       "severity": "INFO",
       "status": "EXPECTED",
+      "sub_status": "FIRST_PARTY_VERIFIED",
       "subject": "AS206673",
       "type": "POSSIBLE_MIXED_HOSTING"
     },
     "AS208795:POSSIBLE_MIXED_HOSTING": {
       "asn": 208795,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "NONE",
       "evidence": "CORE_CORPORATE AS208795 holder 'YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP' matches hosting/ISP keyword",
-      "fingerprint": "0b500f5a03814686",
+      "evidence_fingerprint": "7b4a345d268cc60f",
+      "evidence_snapshot": {
+        "cloud_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION"
+        ],
+        "descr": [],
+        "first_party_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION"
+        ],
+        "group_name": "Yandex",
+        "holder": "YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "org_name": "\"Cloud Services Kazakhstan\" LLP",
+        "peeringdb_present": false,
+        "peeringdb_type": "",
+        "policy_class": "CORE_CORPORATE",
+        "roles": {
+          "CLOUD_SERVICES": {
+            "families": [
+              "RIPE_DB_REGISTRATION",
+              "BGP_ROUTING"
+            ],
+            "present": true,
+            "signals": [
+              "cloud:cloud services"
+            ]
+          },
+          "CORPORATE_SERVICES": {
+            "families": [
+              "RIPE_DB_REGISTRATION",
+              "BGP_ROUTING"
+            ],
+            "present": true,
+            "signals": [
+              "group_match:yandex"
+            ]
+          },
+          "MIXED_USE": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "OPERATOR_INFRA": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "OWN_CONTENT": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "PUBLIC_HOSTING": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "THIRD_PARTY_CLIENTS": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "TRANSIT": {
+            "families": [],
+            "present": false,
+            "signals": []
+          }
+        },
+        "third_party_families": [],
+        "verified_facts": {
+          "as_name": "YANDEXCLOUDKZ",
+          "email_domains": [
+            "yandex-team.ru"
+          ],
+          "holder": "YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP",
+          "org_name": "\"Cloud Services Kazakhstan\" LLP",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "fingerprint": "8e1461a96e01f4c0",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS208795:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2027-03-08T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2026-12-22T17:35:39.631723+00:00",
+      "policy_fingerprint": "9f821f4770e080e8",
       "pr_number": null,
-      "resolution": "Corporate group 'Yandex' infrastructure verified; Telecom/Cloud naming alone is not proof of third-party hosting",
-      "severity": "INFO",
-      "status": "EXPECTED",
+      "recommended_action": "COLLECT_MULTI_SOURCE_INFRA_EVIDENCE",
+      "resolution": "Single-source or ambiguous cloud/operator signal (third_party=[], cloud=['BGP_ROUTING', 'RIPE_DB_REGISTRATION']); retaining CORE_CORPORATE pending multi-source verification",
+      "rules_version": "v42-findings-v2",
+      "severity": "MEDIUM",
+      "status": "EVIDENCE_INSUFFICIENT",
+      "sub_status": "EVIDENCE_INSUFFICIENT",
       "subject": "AS208795",
       "type": "POSSIBLE_MIXED_HOSTING"
     },
     "AS213952:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 213952,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "NONE",
       "evidence": "AS213952 currently announces 0 prefixes in RIPEstat",
-      "fingerprint": "be13a7cc9cf27c35",
+      "evidence_fingerprint": "abc7694f13386802",
+      "evidence_snapshot": {
+        "holder": "YACLOUDII Yandex.Telecom LLC",
+        "org_handle": "ORG-YCTL2-RIPE",
+        "org_name": "Yandex.Telecom LLC",
+        "prev_prefixes_checked": [],
+        "registration_country": "RU",
+        "routing_status": {
+          "active": false,
+          "data_call_status": "supported",
+          "last_seen": "",
+          "query_starttime": "",
+          "ris_peers_seeing": 0,
+          "v4_prefixes": 0,
+          "v6_prefixes": 0
+        },
+        "sources": [
+          "rdap:ripe-autnum",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ]
+      },
+      "fingerprint": "21c2fe7e9ea98e82",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS213952:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2026-12-09T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "policy_fingerprint": "88cc02d268a870d3",
       "pr_number": null,
-      "resolution": "ASN registration preserved; 0 announcements observed (TEMPORARILY_UNOBSERVED); next recheck in 1d",
+      "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
+      "resolution": "ASN registration preserved (holder=YACLOUDII Yandex.Telecom LLC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
-      "sub_status": "TEMPORARILY_UNOBSERVED",
+      "sub_status": "INACTIVE_MONITORING",
       "subject": "AS213952",
       "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
     },
     "AS213952:POSSIBLE_MIXED_HOSTING": {
       "asn": 213952,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "MONITORING_ONLY",
       "evidence": "CORE_CORPORATE AS213952 holder 'YACLOUDII Yandex.Telecom LLC' matches hosting/ISP keyword",
-      "fingerprint": "8bc6eb26e56a5fea",
+      "evidence_fingerprint": "a9639d794cb1996c",
+      "evidence_snapshot": {
+        "cloud_families": [],
+        "descr": [],
+        "first_party_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION"
+        ],
+        "group_name": "Yandex",
+        "holder": "YACLOUDII Yandex.Telecom LLC",
+        "independent_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS"
+        ],
+        "org_name": "Yandex.Telecom LLC",
+        "peeringdb_present": false,
+        "peeringdb_type": "",
+        "policy_class": "CORE_CORPORATE",
+        "roles": {
+          "CLOUD_SERVICES": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "CORPORATE_SERVICES": {
+            "families": [
+              "RIPE_DB_REGISTRATION",
+              "BGP_ROUTING"
+            ],
+            "present": true,
+            "signals": [
+              "group_match:yandex",
+              "corp_indicator:yandex"
+            ]
+          },
+          "MIXED_USE": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "OPERATOR_INFRA": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "OWN_CONTENT": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "PUBLIC_HOSTING": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "THIRD_PARTY_CLIENTS": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "TRANSIT": {
+            "families": [],
+            "present": false,
+            "signals": []
+          }
+        },
+        "third_party_families": [],
+        "verified_facts": {
+          "as_name": "YACLOUDII",
+          "email_domains": [
+            "yandex-team.ru"
+          ],
+          "holder": "YACLOUDII Yandex.Telecom LLC",
+          "org_name": "Yandex.Telecom LLC",
+          "peeringdb_type": "",
+          "rpki_statuses": []
+        }
+      },
+      "fingerprint": "b7fc3951fa8de812",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS213952:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2027-03-08T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2027-03-08T17:35:39.631723+00:00",
+      "policy_fingerprint": "88cc02d268a870d3",
       "pr_number": null,
-      "resolution": "Corporate group 'Yandex' infrastructure verified; Telecom/Cloud naming alone is not proof of third-party hosting",
+      "recommended_action": "PERIODIC_RECHECK",
+      "resolution": "Corporate group 'Yandex' first-party/own-content infrastructure verified across BGP_ROUTING, RIPE_DB_REGISTRATION; retaining CORE_CORPORATE",
+      "rules_version": "v42-findings-v2",
       "severity": "INFO",
       "status": "EXPECTED",
+      "sub_status": "FIRST_PARTY_VERIFIED",
       "subject": "AS213952",
       "type": "POSSIBLE_MIXED_HOSTING"
     },
     "AS215109:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 215109,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "NONE",
       "evidence": "AS215109 currently announces 0 prefixes in RIPEstat",
-      "fingerprint": "95ada6e19f5e0abd",
+      "evidence_fingerprint": "e813a3815c2e350a",
+      "evidence_snapshot": {
+        "holder": "YANDEX-COM YANDEX LLC",
+        "org_handle": "ORG-YA1-RIPE",
+        "org_name": "YANDEX LLC",
+        "prev_prefixes_checked": [],
+        "registration_country": "RU",
+        "routing_status": {
+          "active": false,
+          "data_call_status": "supported",
+          "last_seen": "",
+          "query_starttime": "",
+          "ris_peers_seeing": 0,
+          "v4_prefixes": 0,
+          "v6_prefixes": 0
+        },
+        "sources": [
+          "rdap:ripe-autnum",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ]
+      },
+      "fingerprint": "f38ad3863401f1df",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS215109:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2026-12-09T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "policy_fingerprint": "8aa51664cca456f3",
       "pr_number": null,
-      "resolution": "ASN registration preserved; 0 announcements observed (TEMPORARILY_UNOBSERVED); next recheck in 1d",
+      "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
+      "resolution": "ASN registration preserved (holder=YANDEX-COM YANDEX LLC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
-      "sub_status": "TEMPORARILY_UNOBSERVED",
+      "sub_status": "INACTIVE_MONITORING",
       "subject": "AS215109",
       "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
     },
     "AS24638:POSSIBLE_MIXED_HOSTING": {
       "asn": 24638,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "MONITORING_ONLY",
       "evidence": "CORE_CORPORATE AS24638 holder 'RAMBLER-TELECOM-AS Rambler Internet Holding LLC' matches hosting/ISP keyword",
-      "fingerprint": "25b6c931976ef1ba",
+      "evidence_fingerprint": "1b4158b718faf8c8",
+      "evidence_snapshot": {
+        "cloud_families": [],
+        "descr": [],
+        "first_party_families": [
+          "BGP_ROUTING",
+          "PEERINGDB",
+          "RIPE_DB_REGISTRATION"
+        ],
+        "group_name": "Rambler",
+        "holder": "RAMBLER-TELECOM-AS Rambler Internet Holding LLC",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PEERINGDB",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "org_name": "Rambler Internet Holding LLC",
+        "peeringdb_present": true,
+        "peeringdb_type": "Content",
+        "policy_class": "CORE_CORPORATE",
+        "roles": {
+          "CLOUD_SERVICES": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "CORPORATE_SERVICES": {
+            "families": [
+              "RIPE_DB_REGISTRATION",
+              "BGP_ROUTING",
+              "PEERINGDB"
+            ],
+            "present": true,
+            "signals": [
+              "group_match:rambler",
+              "corp_indicator:holding"
+            ]
+          },
+          "MIXED_USE": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "OPERATOR_INFRA": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "OWN_CONTENT": {
+            "families": [
+              "PEERINGDB",
+              "RIPE_DB_REGISTRATION",
+              "BGP_ROUTING"
+            ],
+            "present": true,
+            "signals": [
+              "peeringdb:info_type=Content",
+              "own_content:internet holding",
+              "own_content:rambler",
+              "own_content:content"
+            ]
+          },
+          "PUBLIC_HOSTING": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "THIRD_PARTY_CLIENTS": {
+            "families": [],
+            "present": false,
+            "signals": []
+          },
+          "TRANSIT": {
+            "families": [],
+            "present": false,
+            "signals": []
+          }
+        },
+        "third_party_families": [],
+        "verified_facts": {
+          "as_name": "RAMBLER-TELECOM-AS",
+          "email_domains": [
+            "rambler-co.ru"
+          ],
+          "holder": "RAMBLER-TELECOM-AS Rambler Internet Holding LLC",
+          "org_name": "Rambler Internet Holding LLC",
+          "peeringdb_type": "Content",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "fingerprint": "76c8ca59301ef6fc",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS24638:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2027-01-07T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2027-03-08T17:35:39.631723+00:00",
+      "policy_fingerprint": "8d1d8361a6c4c602",
       "pr_number": null,
-      "resolution": "PeeringDB info_type='Content' indicates third-party/mixed infrastructure; prepare reclassification PR",
-      "severity": "MEDIUM",
-      "status": "CONFIRMED",
+      "recommended_action": "PERIODIC_RECHECK",
+      "resolution": "Corporate group 'Rambler' first-party/own-content infrastructure verified across BGP_ROUTING, PEERINGDB, RIPE_DB_REGISTRATION; retaining CORE_CORPORATE",
+      "rules_version": "v42-findings-v2",
+      "severity": "INFO",
+      "status": "EXPECTED",
+      "sub_status": "FIRST_PARTY_VERIFIED",
       "subject": "AS24638",
       "type": "POSSIBLE_MIXED_HOSTING"
     },
     "AS47595:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 47595,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "NONE",
       "evidence": "AS47595 currently announces 0 prefixes in RIPEstat",
-      "fingerprint": "f8f174ae3294f5aa",
+      "evidence_fingerprint": "5170b8287dbba101",
+      "evidence_snapshot": {
+        "holder": "ZAO-RU-NIC-AS JSC \"RU-CENTER\"",
+        "org_handle": "ORG-JR15-RIPE",
+        "org_name": "JSC \"RU-CENTER\"",
+        "prev_prefixes_checked": [],
+        "registration_country": "RU",
+        "routing_status": {
+          "active": false,
+          "data_call_status": "supported",
+          "last_seen": "2023-09-05T16:00:00",
+          "query_starttime": "",
+          "ris_peers_seeing": 0,
+          "v4_prefixes": 0,
+          "v6_prefixes": 0
+        },
+        "sources": [
+          "rdap:ripe-autnum",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ]
+      },
+      "fingerprint": "5fa64699857f52b2",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS47595:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2026-12-09T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "policy_fingerprint": "01f6afba1cd2b602",
       "pr_number": null,
-      "resolution": "ASN registration preserved; 0 announcements observed (TEMPORARILY_UNOBSERVED); next recheck in 1d",
+      "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
+      "resolution": "ASN registration preserved (holder=ZAO-RU-NIC-AS JSC \"RU-CENTER\"); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
-      "sub_status": "TEMPORARILY_UNOBSERVED",
+      "sub_status": "INACTIVE_MONITORING",
       "subject": "AS47595",
       "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
     },
     "AS48282:HARD_EXCLUSION_OVERLAP": {
       "asn": 48282,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "MONITORING_ONLY",
       "evidence": "1 prefix(es) overlap hard exclusions (e.g. 91.212.150.0/24)",
-      "fingerprint": "0173c38a239761ef",
+      "evidence_fingerprint": "a4af2149f567f55f",
+      "evidence_snapshot": {
+        "ambiguous_in_dat_ips_v4": 0,
+        "ambiguous_in_dat_ips_v6": 0,
+        "asn": 48282,
+        "categories": {
+          "mandatory_hard:ipv4": {
+            "category": "mandatory_hard",
+            "in_dat_ips": 0,
+            "ip_version": 4,
+            "leaked_cidrs": [],
+            "overlap_cidrs": [
+              "91.212.150.48/32"
+            ],
+            "overlap_ips": 1
+          }
+        },
+        "is_byoip": false,
+        "is_local_cloud": false,
+        "leaked_violation_ips_v4": 0,
+        "leaked_violation_ips_v6": 0,
+        "overlap_ips_v4": 1,
+        "overlap_ips_v6": 0,
+        "policy_class": "SHARED_INFRA",
+        "policy_note": "Shared infrastructure; no claim that all tenants are first-party",
+        "protected_in_dat_ips_v4": 0,
+        "protected_in_dat_ips_v6": 0
+      },
+      "fingerprint": "70dde8a5b3819536",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS48282:HARD_EXCLUSION_OVERLAP",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2027-01-07T17:35:39.631723+00:00",
+      "policy_fingerprint": "2f93317a85c72a9c",
       "pr_number": null,
-      "resolution": "Hard exclusions properly stripped from final DAT across 1 overlapping prefix(es)",
+      "recommended_action": "PERIODIC_RECHECK",
+      "resolution": "Hard exclusions properly stripped from final DAT across 1 overlapping layer(s)",
+      "rules_version": "v42-findings-v2",
       "severity": "INFO",
       "status": "EXPECTED",
       "sub_status": "EXPECTED_POLICY_OVERLAP",
@@ -177,51 +749,114 @@
     },
     "AS49053:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 49053,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "NONE",
       "evidence": "AS49053 currently announces 0 prefixes in RIPEstat",
-      "fingerprint": "d969589d61f701ae",
+      "evidence_fingerprint": "a82babd1cdfb31f2",
+      "evidence_snapshot": {
+        "holder": "AS_WB-TECH LLC Wildberries",
+        "org_handle": "ORG-LW30-RIPE",
+        "org_name": "LLC Wildberries",
+        "prev_prefixes_checked": [],
+        "registration_country": "RU",
+        "routing_status": {
+          "active": false,
+          "data_call_status": "supported",
+          "last_seen": "2026-11-09T00:00:00",
+          "query_starttime": "",
+          "ris_peers_seeing": 0,
+          "v4_prefixes": 0,
+          "v6_prefixes": 0
+        },
+        "sources": [
+          "rdap:ripe-autnum",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ]
+      },
+      "fingerprint": "9664b690defa744f",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS49053:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2026-12-09T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "policy_fingerprint": "3a2c2b6a60cc7f8d",
       "pr_number": null,
-      "resolution": "ASN registration preserved; 0 announcements observed (TEMPORARILY_UNOBSERVED); next recheck in 1d",
+      "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
+      "resolution": "ASN registration preserved (holder=AS_WB-TECH LLC Wildberries); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
-      "sub_status": "TEMPORARILY_UNOBSERVED",
+      "sub_status": "INACTIVE_MONITORING",
       "subject": "AS49053",
       "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
     },
     "AS51115:NEW_PREFIXES_DETECTED": {
       "asn": 51115,
       "attempts": 0,
+      "corrective_action_status": "NONE",
       "evidence": "1 new prefix(es) detected (e.g. 177.122.76.0/24)",
       "fingerprint": "0afa6fceaa555008",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS51115:NEW_PREFIXES_DETECTED",
-      "last_researched": "",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
       "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2026-12-08T14:42:29.350899+00:00",
+      "next_recheck": "",
       "pr_number": null,
-      "resolution": "",
+      "recommended_action": "NONE",
+      "resolution": "Condition no longer observed in verified monitoring pass",
       "severity": "MEDIUM",
-      "status": "INVESTIGATING",
+      "status": "RESOLVED",
       "subject": "AS51115",
       "type": "NEW_PREFIXES_DETECTED"
     },
     "AS57724:HARD_EXCLUSION_OVERLAP": {
       "asn": 57724,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "MONITORING_ONLY",
       "evidence": "1 prefix(es) overlap hard exclusions (e.g. 185.178.208.0/24)",
-      "fingerprint": "e1c97b80b942c4ce",
+      "evidence_fingerprint": "0f99c162c9e8c076",
+      "evidence_snapshot": {
+        "ambiguous_in_dat_ips_v4": 0,
+        "ambiguous_in_dat_ips_v6": 0,
+        "asn": 57724,
+        "categories": {
+          "mandatory_hard:ipv4": {
+            "category": "mandatory_hard",
+            "in_dat_ips": 0,
+            "ip_version": 4,
+            "leaked_cidrs": [],
+            "overlap_cidrs": [
+              "185.178.208.129/32",
+              "185.178.208.149/32"
+            ],
+            "overlap_ips": 2
+          }
+        },
+        "is_byoip": false,
+        "is_local_cloud": false,
+        "leaked_violation_ips_v4": 0,
+        "leaked_violation_ips_v6": 0,
+        "overlap_ips_v4": 2,
+        "overlap_ips_v6": 0,
+        "policy_class": "SHARED_INFRA",
+        "policy_note": "Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks",
+        "protected_in_dat_ips_v4": 0,
+        "protected_in_dat_ips_v6": 0
+      },
+      "fingerprint": "e22c657296196874",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS57724:HARD_EXCLUSION_OVERLAP",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2027-01-07T17:35:39.631723+00:00",
+      "policy_fingerprint": "6b6603cf95cb9e01",
       "pr_number": null,
-      "resolution": "Hard exclusions properly stripped from final DAT across 1 overlapping prefix(es)",
+      "recommended_action": "PERIODIC_RECHECK",
+      "resolution": "Hard exclusions properly stripped from final DAT across 1 overlapping layer(s)",
+      "rules_version": "v42-findings-v2",
       "severity": "INFO",
       "status": "EXPECTED",
       "sub_status": "EXPECTED_POLICY_OVERLAP",
@@ -230,52 +865,141 @@
     },
     "AS58112:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 58112,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "NONE",
       "evidence": "AS58112 currently announces 0 prefixes in RIPEstat",
-      "fingerprint": "295b814b90ad5a9d",
+      "evidence_fingerprint": "cd39f6ec09c7e71c",
+      "evidence_snapshot": {
+        "holder": "Sber-BAL-VDI Sberbank of Russia PJSC",
+        "org_handle": "ORG-SORP1-RIPE",
+        "org_name": "Sberbank of Russia PJSC",
+        "prev_prefixes_checked": [],
+        "registration_country": "RU",
+        "routing_status": {
+          "active": false,
+          "data_call_status": "supported",
+          "last_seen": "2021-12-01T08:00:00",
+          "query_starttime": "",
+          "ris_peers_seeing": 0,
+          "v4_prefixes": 0,
+          "v6_prefixes": 0
+        },
+        "sources": [
+          "rdap:ripe-autnum",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ]
+      },
+      "fingerprint": "3da001cf73ca3c7d",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS58112:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2026-12-09T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "policy_fingerprint": "72537e6b7fed887d",
       "pr_number": null,
-      "resolution": "ASN registration preserved; 0 announcements observed (TEMPORARILY_UNOBSERVED); next recheck in 1d",
+      "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
+      "resolution": "ASN registration preserved (holder=Sber-BAL-VDI Sberbank of Russia PJSC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
-      "sub_status": "TEMPORARILY_UNOBSERVED",
+      "sub_status": "INACTIVE_MONITORING",
       "subject": "AS58112",
       "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
     },
     "AS59840:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 59840,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "NONE",
       "evidence": "AS59840 currently announces 0 prefixes in RIPEstat",
-      "fingerprint": "2f50431a690231c8",
+      "evidence_fingerprint": "a25ead551764dfdd",
+      "evidence_snapshot": {
+        "holder": "BALTBANK-AS JSC \"Alfa-Bank\"",
+        "org_handle": "ORG-AMR1-RIPE",
+        "org_name": "JSC \"Alfa-Bank\"",
+        "prev_prefixes_checked": [],
+        "registration_country": "RU",
+        "routing_status": {
+          "active": false,
+          "data_call_status": "supported",
+          "last_seen": "2026-11-10T08:00:00",
+          "query_starttime": "",
+          "ris_peers_seeing": 0,
+          "v4_prefixes": 0,
+          "v6_prefixes": 0
+        },
+        "sources": [
+          "rdap:ripe-autnum",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ]
+      },
+      "fingerprint": "98b19f49aabdd4ed",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS59840:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "2026-12-09T14:42:29.350899+00:00",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "policy_fingerprint": "2de45aa6113a6914",
       "pr_number": null,
-      "resolution": "ASN registration preserved; 0 announcements observed (TEMPORARILY_UNOBSERVED); next recheck in 1d",
+      "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
+      "resolution": "ASN registration preserved (holder=BALTBANK-AS JSC \"Alfa-Bank\"); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
-      "sub_status": "TEMPORARILY_UNOBSERVED",
+      "sub_status": "INACTIVE_MONITORING",
       "subject": "AS59840",
       "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
     },
     "AS9123:HARD_EXCLUSION_OVERLAP": {
       "asn": 9123,
-      "attempts": 1,
+      "attempts": 2,
+      "corrective_action_status": "MONITORING_ONLY",
       "evidence": "2 prefix(es) overlap hard exclusions (e.g. 45.144.220.0/24)",
-      "fingerprint": "b93a0781dc8de621",
+      "evidence_fingerprint": "fbd2c28c5207091a",
+      "evidence_snapshot": {
+        "ambiguous_in_dat_ips_v4": 0,
+        "ambiguous_in_dat_ips_v6": 0,
+        "asn": 9123,
+        "categories": {
+          "mandatory_hard:ipv4": {
+            "category": "mandatory_hard",
+            "in_dat_ips": 0,
+            "ip_version": 4,
+            "leaked_cidrs": [],
+            "overlap_cidrs": [
+              "45.144.220.204/32",
+              "92.53.124.171/32"
+            ],
+            "overlap_ips": 2
+          }
+        },
+        "is_byoip": false,
+        "is_local_cloud": false,
+        "leaked_violation_ips_v4": 0,
+        "leaked_violation_ips_v6": 0,
+        "overlap_ips_v4": 2,
+        "overlap_ips_v6": 0,
+        "policy_class": "SHARED_INFRA",
+        "policy_note": "Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks",
+        "protected_in_dat_ips_v4": 0,
+        "protected_in_dat_ips_v6": 0
+      },
+      "fingerprint": "11f14629758b85dd",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
       "key": "AS9123:HARD_EXCLUSION_OVERLAP",
-      "last_researched": "2026-12-08T14:42:29.350899+00:00",
-      "last_seen": "2026-12-08T14:42:29.350899+00:00",
-      "next_recheck": "",
+      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_seen": "2026-12-08T17:35:39.631723+00:00",
+      "next_recheck": "2027-01-07T17:35:39.631723+00:00",
+      "policy_fingerprint": "e5d082d83043d873",
       "pr_number": null,
-      "resolution": "Hard exclusions properly stripped from final DAT across 2 overlapping prefix(es)",
+      "recommended_action": "PERIODIC_RECHECK",
+      "resolution": "Hard exclusions properly stripped from final DAT across 1 overlapping layer(s)",
+      "rules_version": "v42-findings-v2",
       "severity": "INFO",
       "status": "EXPECTED",
       "sub_status": "EXPECTED_POLICY_OVERLAP",
@@ -284,8 +1008,8 @@
     }
   },
   "incidents": [],
-  "rules_version": null,
+  "rules_version": "v42-findings-v2",
   "schema": "v42-findings-state-v1",
-  "state_version": 1,
-  "updated_at": "2026-12-08T14:43:16.842389+00:00"
+  "state_version": 3,
+  "updated_at": "2026-12-08T17:37:06.911651+00:00"
 }

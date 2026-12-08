@@ -4547,14 +4547,35 @@
       "registration_country": "BY"
     }
   },
-  "discovery_cursor": 23,
-  "handle_states": {},
+  "discovery_cursor": 24,
+  "discovery_cursor_meta": {},
+  "handle_states": {
+    "MNT-RETNRU": {
+      "groups": [
+        "CM-RU-AS Cool Messages"
+      ],
+      "handle": "MNT-RETNRU",
+      "status": "completed",
+      "updated_at": "2026-12-08T17:37:07.084598+00:00",
+      "version": 1
+    },
+    "ORG-CM11-RIPE": {
+      "groups": [
+        "CM-RU-AS Cool Messages"
+      ],
+      "handle": "ORG-CM11-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-08T17:37:07.084598+00:00",
+      "version": 1
+    }
+  },
   "known_discovery_units": [],
   "research_cursor": 0,
+  "research_cursor_meta": {},
   "retry_handles": [],
   "rules_version": "v42-auto-research-v1",
   "schema": "v42-asn-research-state-v1",
   "skipped_handles": [],
-  "state_version": 1,
-  "updated_at": "2026-12-08T14:43:19.731915+00:00"
+  "state_version": 2,
+  "updated_at": "2026-12-08T17:37:09.847848+00:00"
 }
