@@ -1079,6 +1079,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-monitor", type=int, default=None)
     parser.add_argument("--max-discovery-queries", type=int, default=20)
     parser.add_argument("--max-research", type=int, default=50)
+    parser.add_argument("--due-recheck", action="store_true", help="Run bounded due findings/BGP recheck only")
+    parser.add_argument("--max-due-items", type=int, default=20)
     parser.add_argument("--budget-seconds", type=float, default=25 * 60)
     parser.add_argument("--json-out", type=Path, default=None)
     parser.add_argument("--md-out", type=Path, default=None)
@@ -1095,6 +1097,74 @@ def main(argv: list[str] | None = None) -> int:
             _atomic_write(args.md_out, format_markdown(report))
 
     client = BoundedHttpClient(cache_dir=args.cache_dir, deadline=time.monotonic() + args.budget_seconds)
+    if args.due_recheck:
+        import build_v41_overlay as _builder
+        from v42_findings import (
+            load_categorized_exclusions,
+            load_findings_state,
+            run_due_findings_recheck,
+            save_findings_state,
+        )
+
+        if args.findings_state is None:
+            raise SystemExit("--findings-state is required with --due-recheck")
+        company_registry = read_company_registry(args.data_dir / "geoip_RU_company_asns.tsv")
+        company_policy = read_policy(args.data_dir / "geoip_RU_company_asn_policy.tsv", company_registry)
+        overlay_registry = read_overlay_registry(OVERLAY_DEFAULT_PATH)
+        guard_asns = load_global_guard_asns(DEFAULT_GLOBAL_GUARD_PATH)
+        f_state = load_findings_state(args.findings_state)
+        r_state = load_research_state(args.research_state) if args.research_state else None
+        cov_sets = load_dat_coverage_sets(
+            dat_path=args.dat,
+            ru_prefixes_path=args.ru_prefixes,
+            hard_exclusions_path=args.hard_exclusions,
+            admission_exclusions_path=args.admission_exclusions,
+        )
+        private_nets: list[ipaddress._BaseNetwork] = []
+        for _ver in (4, 6):
+            _ivs = list(zip(cov_sets["private"]._starts[_ver], cov_sets["private"]._ends[_ver]))
+            if _ivs:
+                private_nets.extend(_builder.networks_from_intervals(_ivs, _ver))
+        exclusion_layers = load_categorized_exclusions(
+            hard_exclusions_exact_path=args.hard_exclusions_exact,
+            hard_exclusions_path=args.hard_exclusions,
+            reviewed_rkn_path=args.data_dir / "v41-reviewed-rkn-ip-records.tsv",
+            admission_exclusions_path=args.admission_exclusions or (args.data_dir / "v41-regional-admission-exclusions.tsv"),
+            ipv6_admission_exclusions_path=args.data_dir / "v41-reviewed-ipv6-admission-exclusions.tsv",
+            reviewed_unreachable_path=args.data_dir / "v41-reviewed-unreachable.tsv",
+            private_nets=private_nets,
+        )
+        due_summary = run_due_findings_recheck(
+            findings_state=f_state,
+            client=client,
+            company_registry=company_registry,
+            company_policy=company_policy,
+            overlay_registry=overlay_registry,
+            global_guard_asns=guard_asns,
+            hard_nets=_load_prefix_set(args.hard_exclusions),
+            exclusion_layers=exclusion_layers,
+            coverage_sets=cov_sets,
+            research_state=r_state,
+            max_items=args.max_due_items,
+        )
+        save_findings_state(args.findings_state, f_state)
+        if args.research_state and r_state is not None:
+            save_research_state(args.research_state, r_state)
+        if args.json_out:
+            _atomic_write(args.json_out, json.dumps(due_summary, indent=2, ensure_ascii=False) + "\n")
+        if args.md_out:
+            md_lines = [
+                "## Daily Due Findings Recheck",
+                "",
+                f"- **Selected**: `{due_summary.get('selected', 0)}`",
+                f"- **Processed**: `{due_summary.get('processed', 0)}`",
+                f"- **Resolved**: `{due_summary.get('resolved', 0)}`",
+                f"- **Remaining due**: `{due_summary.get('remaining_due', 0)}`",
+            ]
+            _atomic_write(args.md_out, "\n".join(md_lines) + "\n")
+        print(json.dumps(due_summary, ensure_ascii=False))
+        return 0
+
     report = run_asn_audit(
         data_dir=args.data_dir,
         client=client,

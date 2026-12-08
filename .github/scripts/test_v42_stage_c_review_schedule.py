@@ -51,7 +51,11 @@ class ReviewScheduleStageCTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             data_dir = Path(tmp) / "data"
             data_dir.mkdir()
-            for fname in ("v41-legacy-retention.tsv", "geoip_RU_company_asns.tsv", "v41-global-infrastructure-asns.tsv"):
+            for fname in (
+                *(spec[0] for spec in DATE_SPECS),
+                "geoip_RU_company_asns.tsv",
+                "v41-global-infrastructure-asns.tsv",
+            ):
                 shutil.copy2(REPO_DATA / fname, data_dir / fname)
             state_path = Path(tmp) / "review_state.json"
 

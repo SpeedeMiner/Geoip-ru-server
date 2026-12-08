@@ -60,6 +60,14 @@ CLOUD_KEYWORDS = (
     "o2 cloud",
     "cognitive cloud",
 )
+VERIFIED_LOCAL_CLOUD_MARKERS = (
+    "yandex.cloud",
+    "selectel",
+    "vk cloud",
+    "sbercloud",
+    "cloud.ru",
+    "mcs.mail.ru",
+)
 CDN_KEYWORDS = ("cdn", "content delivery", "edge network", "akamai", "cloudflare", "fastly")
 CORPORATE_ENTITY_HINTS = (
     "bank",
@@ -491,6 +499,7 @@ def collect_asn_evidence(
     """Collect multi-source, source-family-tagged evidence for a candidate ASN."""
     sources: set[str] = set(evidence_sources or [])
     errors: list[str] = []
+    mandatory_source_errors: list[str] = []
     country_signals: list[dict[str, str]] = []
 
     holder = ""
@@ -523,6 +532,7 @@ def collect_asn_evidence(
         raise
     except SourceUnavailableError as exc:
         errors.append(str(exc))
+        mandatory_source_errors.append(f"ripestat:as-overview:{exc}")
 
     try:
         ap = (client.get_json(f"https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS{asn}").get("data") or {})
@@ -536,6 +546,7 @@ def collect_asn_evidence(
         raise
     except SourceUnavailableError as exc:
         errors.append(str(exc))
+        mandatory_source_errors.append(f"ripestat:announced-prefixes:{exc}")
 
     # 2. RIPEstat rir-stats-country (RIR delegated statistics)
     try:
@@ -551,8 +562,10 @@ def collect_asn_evidence(
         raise
     except SourceUnavailableError as exc:
         errors.append(str(exc))
+        mandatory_source_errors.append(f"ripestat:rir-stats-country:{exc}")
 
     # 3. RDAP autnum
+    rdap_failed = False
     try:
         rdap_raw = client.get_json(f"https://rdap.db.ripe.net/autnum/{asn}")
         sources.add("rdap:ripe-autnum")
@@ -573,9 +586,11 @@ def collect_asn_evidence(
     except AuditBudgetExpired:
         raise
     except SourceUnavailableError as exc:
+        rdap_failed = True
         errors.append(str(exc))
 
     # 4. RIPEstat WHOIS on AS and ORG object (same RIPE_DB_REGISTRATION family, enriches org country/name)
+    whois_failed = False
     try:
         w_as = _parse_ripestat_whois(
             client.get_json(f"https://stat.ripe.net/data/whois/data.json?resource=AS{asn}").get("data") or {}
@@ -591,7 +606,11 @@ def collect_asn_evidence(
     except AuditBudgetExpired:
         raise
     except SourceUnavailableError as exc:
+        whois_failed = True
         errors.append(str(exc))
+
+    if rdap_failed and whois_failed:
+        mandatory_source_errors.append("ripe_registration_both_unavailable")
 
     if org_handle:
         try:
@@ -678,6 +697,7 @@ def collect_asn_evidence(
         "discovery_reasons": list(discovery_reasons or []),
         "presumed_group": presumed_group,
         "errors": errors,
+        "mandatory_source_errors": mandatory_source_errors,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -778,18 +798,34 @@ def evaluate_candidate(
     # 4. Infrastructure type & confidence
     # Generic legal forms (LLC/JSC/OOO/etc.) and absence of hosting keywords NEVER prove CORPORATE.
     # Bare "cloud" keyword NEVER proves LOCAL_CLOUD without independent corroboration.
+    # PeeringDB info_type='Content' is NOT third-party hosting by itself.
+    raw_sources = evidence.get("sources") or []
+    if raw_sources:
+        indep_families = sorted({source_family(str(s)) for s in raw_sources} - {"OTHER", "DISCOVERY_SIGNAL"})
+    else:
+        indep_families = sorted({str(f) for f in (evidence.get("independent_families") or [])} - {"OTHER", "DISCOVERY_SIGNAL"})
+
     text_blob = " ".join([holder, org_name, as_name, *evidence.get("descr", []), evidence.get("peeringdb_name", "")]).lower()
     pdb_type = (evidence.get("peeringdb_type") or "").strip()
 
     is_cdn = any(re.search(rf"\b{re.escape(k)}\b", text_blob) for k in CDN_KEYWORDS)
     is_cloud = any(k in text_blob for k in CLOUD_KEYWORDS)
-    is_hosting_isp = any(re.search(rf"\b{re.escape(k)}\b", text_blob) for k in HOSTING_ISP_KEYWORDS) or pdb_type in {"Cable/DSL/ISP", "NSP", "Content"}
+    is_hosting_isp = any(re.search(rf"\b{re.escape(k)}\b", text_blob) for k in HOSTING_ISP_KEYWORDS) or pdb_type in {"Cable/DSL/ISP", "NSP"}
     # Exclude generic legal-form tokens (llc/jsc/ooo/etc.) when checking if an entity has an explicit non-hosting corporate identity
     domain_corp_hints = tuple(k for k in CORPORATE_ENTITY_HINTS if k not in {"corp", "jsc", "pjsc", "cjsc", "llc", "ooo", "ao ", "pao ", "ano "})
     is_domain_corp = any(k in text_blob for k in domain_corp_hints) or pdb_type in {"Enterprise", "Educational/Research", "Non-Profit"}
     has_cloud_corroboration = bool(
-        (pdb_type in {"Content", "NSP", "Enterprise"})
-        or (org_name and org_handle and ownership_conf == "HIGH")
+        ownership_conf == "HIGH"
+        and regional_conf == "HIGH"
+        and (
+            any(m in text_blob for m in VERIFIED_LOCAL_CLOUD_MARKERS)
+            or (
+                pdb_type in {"Enterprise", "Content"}
+                and bool(evidence.get("peeringdb_name") or evidence.get("peeringdb_website"))
+                and "PEERINGDB" in indep_families
+                and len(indep_families) >= 3
+            )
+        )
     )
 
     if is_cdn and not is_domain_corp:
@@ -815,11 +851,20 @@ def evaluate_candidate(
         missing.append("confirmed_infrastructure_purpose")
 
     # 5. Evidence status
-    indep_count = len(evidence.get("independent_families") or [])
+    mandatory_errors = list(evidence.get("mandatory_source_errors") or [])
+    for err in evidence.get("errors") or []:
+        if any(ep in str(err) for ep in ("as-overview", "announced-prefixes", "rir-stats-country")):
+            if str(err) not in mandatory_errors:
+                mandatory_errors.append(str(err))
+
+    indep_count = len(indep_families)
     if conflicts:
         evidence_status = "CONFLICTING"
     elif not evidence.get("sources"):
         evidence_status = "SOURCE_UNAVAILABLE"
+    elif mandatory_errors:
+        evidence_status = "INSUFFICIENT"
+        missing.append("mandatory_source_error")
     elif ownership_conf == "HIGH" and regional_conf == "HIGH" and indep_count >= 2:
         evidence_status = "SUFFICIENT"
     else:
@@ -956,7 +1001,8 @@ def evaluate_candidate(
         "decision_record": {
             "reasons": reasons,
             "sources": evidence.get("sources") or [],
-            "independent_families": evidence.get("independent_families") or [],
+            "independent_families": indep_families,
+            "mandatory_source_errors": mandatory_errors,
             "fetched_at": evidence.get("fetched_at") or "",
             "verified_facts": {
                 "org_name": org_name,

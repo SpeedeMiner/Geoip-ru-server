@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import hashlib
+import ipaddress
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -13,7 +14,7 @@ from typing import Any, Callable
 
 from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
 from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns, validate_not_global_guard_asn
-from v42_asn_research import RULES_VERSION, atomic_write, load_research_state, save_research_state
+from v42_asn_research import RULES_VERSION, IntervalSet, atomic_write, load_research_state, save_research_state
 from v42_service_overlay import DEFAULT_PATH as OVERLAY_DEFAULT_PATH, read_overlay_registry
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -27,8 +28,14 @@ REGIONAL_COUNTRIES = frozenset({"RU", "BY", "KZ"})
 DEFAULT_MAX_BATCH_ASNS = 25
 DEFAULT_MAX_ASN_IPV4_IPS = 1_000_000
 DEFAULT_MAX_BATCH_IPV4_IPS = 2_000_000
+DEFAULT_MAX_ASN_PROTECTED_V4_IPS = DEFAULT_MAX_ASN_IPV4_IPS
+DEFAULT_MAX_BATCH_PROTECTED_V4_IPS = DEFAULT_MAX_BATCH_IPV4_IPS
 DEFAULT_MAX_BATCH_IPV6_PREFIXES = 100
+DEFAULT_MIN_IPV6_PREFIXLEN = 29
+DEFAULT_MAX_ASN_IPV6_SLASH48_UNITS = 65_536
+DEFAULT_MAX_BATCH_IPV6_SLASH48_UNITS = 262_144
 DEFAULT_MAX_EVIDENCE_AGE_DAYS = 14
+MAX_FUTURE_CLOCK_SKEW_SECONDS = 300
 
 ADMISSION_LIFECYCLE_STATUSES = frozenset({
     "AUTO_APPROVED",
@@ -97,6 +104,41 @@ def _policy_class_for_tsv(rec_class: str) -> str:
     return "SHARED_INFRA"
 
 
+def _compute_prefix_volumes(v4_prefixes: list[str], v6_prefixes: list[str]) -> dict[str, Any]:
+    """Compute merged IPv4/IPv6 address-space volume and IPv6 prefix-width bounds."""
+    v4_nets: list[ipaddress._BaseNetwork] = []
+    v6_nets: list[ipaddress._BaseNetwork] = []
+    for raw in v4_prefixes or []:
+        try:
+            net = ipaddress.ip_network(str(raw).strip(), strict=False)
+            if net.version == 4:
+                v4_nets.append(net)
+        except ValueError:
+            continue
+    for raw in v6_prefixes or []:
+        try:
+            net = ipaddress.ip_network(str(raw).strip(), strict=False)
+            if net.version == 6:
+                v6_nets.append(net)
+        except ValueError:
+            continue
+
+    v4_set = IntervalSet(v4_nets)
+    v6_set = IntervalSet(v6_nets)
+    slash48_size = 1 << 80
+    v6_units = sum(
+        (end - start + 1 + slash48_size - 1) // slash48_size
+        for start, end in zip(v6_set._starts[6], v6_set._ends[6])
+    )
+    return {
+        "announced_v4_ips": v4_set.total_ips(4),
+        "announced_v6_ips": v6_set.total_ips(6),
+        "v6_prefix_count": len(set(v6_nets)),
+        "v6_min_prefixlen": min((n.prefixlen for n in v6_nets), default=None),
+        "v6_slash48_units": v6_units,
+    }
+
+
 def validate_candidate_for_admission(
     entry: dict[str, Any],
     *,
@@ -105,6 +147,9 @@ def validate_candidate_for_admission(
     global_guard_asns: frozenset[int],
     now: datetime,
     max_asn_ipv4_ips: int = DEFAULT_MAX_ASN_IPV4_IPS,
+    max_asn_protected_v4_ips: int = DEFAULT_MAX_ASN_PROTECTED_V4_IPS,
+    min_ipv6_prefixlen: int = DEFAULT_MIN_IPV6_PREFIXLEN,
+    max_asn_ipv6_slash48_units: int = DEFAULT_MAX_ASN_IPV6_SLASH48_UNITS,
     max_evidence_age_days: int = DEFAULT_MAX_EVIDENCE_AGE_DAYS,
 ) -> tuple[bool, str]:
     """Check whether a candidate satisfies all deterministic v42 admission gates."""
@@ -143,17 +188,44 @@ def validate_candidate_for_admission(
         return False, f"rules_version_mismatch_{decision.get('rules_version')}"
     if decision.get("conflicts"):
         return False, "unresolved_conflicts"
+    if decision.get("mandatory_source_errors"):
+        return False, "mandatory_source_errors_present"
     if len(decision.get("independent_families") or []) < 2:
         return False, "insufficient_independent_families"
 
     fetched_at = _parse_iso_dt(decision.get("fetched_at") or entry.get("last_researched_at"))
-    if fetched_at is None or (now - fetched_at) > timedelta(days=max_evidence_age_days):
+    if fetched_at is None:
+        return False, "stale_or_missing_evidence_timestamp"
+    if fetched_at > now + timedelta(seconds=MAX_FUTURE_CLOCK_SKEW_SECONDS):
+        return False, "future_evidence_timestamp"
+    if (now - fetched_at) > timedelta(days=max_evidence_age_days):
         return False, "stale_or_missing_evidence_timestamp"
 
-    cov = entry.get("coverage") or {}
+    cov = entry.get("coverage")
+    if (
+        not isinstance(cov, dict)
+        or cov.get("uncovered_v4_ips") is None
+        or cov.get("uncovered_v6_ips") is None
+        or cov.get("coverage_missing")
+    ):
+        return False, "missing_or_incomplete_coverage_data"
+
     uncov_v4 = int(cov.get("uncovered_v4_ips") or 0)
     if uncov_v4 > max_asn_ipv4_ips:
         return False, f"exceeds_single_asn_ipv4_budget_{uncov_v4}"
+
+    vols = _compute_prefix_volumes(
+        entry.get("active_ipv4_prefixes") or [],
+        entry.get("active_ipv6_prefixes") or [],
+    )
+    protected_v4 = max(int(cov.get("announced_v4_ips") or 0), vols["announced_v4_ips"])
+    if rec_class in {"CORE_CORPORATE", "LOCAL_CLOUD"} and protected_v4 > max_asn_protected_v4_ips:
+        return False, f"exceeds_single_asn_protected_ipv4_budget_{protected_v4}"
+
+    if vols["v6_min_prefixlen"] is not None and vols["v6_min_prefixlen"] < min_ipv6_prefixlen:
+        return False, f"ipv6_prefix_too_broad_/{vols['v6_min_prefixlen']}"
+    if vols["v6_slash48_units"] > max_asn_ipv6_slash48_units:
+        return False, f"exceeds_single_asn_ipv6_volume_{vols['v6_slash48_units']}"
 
     return True, "ok"
 
@@ -190,10 +262,14 @@ def _is_entry_evidence_fresh(
         return False
     if dec.get("conflicts"):
         return False
+    if dec.get("mandatory_source_errors"):
+        return False
     if len(dec.get("independent_families") or []) < 2:
         return False
     fetched_at = _parse_iso_dt(dec.get("fetched_at") or entry.get("last_researched_at"))
     if fetched_at is None:
+        return False
+    if fetched_at > now + timedelta(seconds=MAX_FUTURE_CLOCK_SKEW_SECONDS):
         return False
     return (now - fetched_at) <= timedelta(days=max_evidence_age_days)
 
@@ -206,7 +282,12 @@ def plan_admission_batch(
     max_batch_asns: int = DEFAULT_MAX_BATCH_ASNS,
     max_asn_ipv4_ips: int = DEFAULT_MAX_ASN_IPV4_IPS,
     max_batch_ipv4_ips: int = DEFAULT_MAX_BATCH_IPV4_IPS,
+    max_asn_protected_v4_ips: int = DEFAULT_MAX_ASN_PROTECTED_V4_IPS,
+    max_batch_protected_v4_ips: int = DEFAULT_MAX_BATCH_PROTECTED_V4_IPS,
     max_batch_ipv6_prefixes: int = DEFAULT_MAX_BATCH_IPV6_PREFIXES,
+    min_ipv6_prefixlen: int = DEFAULT_MIN_IPV6_PREFIXLEN,
+    max_asn_ipv6_slash48_units: int = DEFAULT_MAX_ASN_IPV6_SLASH48_UNITS,
+    max_batch_ipv6_slash48_units: int = DEFAULT_MAX_BATCH_IPV6_SLASH48_UNITS,
     max_evidence_age_days: int = DEFAULT_MAX_EVIDENCE_AGE_DAYS,
     base_sha: str = "",
     allow_extended_batch: bool = False,
@@ -231,7 +312,9 @@ def plan_admission_batch(
     selected: list[dict[str, Any]] = []
     deferred: list[dict[str, Any]] = []
     batch_v4_ips = 0
+    batch_protected_v4_ips = 0
     batch_v6_prefixes = 0
+    batch_v6_slash48_units = 0
 
     for key in sorted((state.get("candidates") or {}).keys(), key=lambda x: int(x) if x.isdigit() else 0):
         entry = state["candidates"][key]
@@ -245,6 +328,9 @@ def plan_admission_batch(
             global_guard_asns=global_guard_asns,
             now=current,
             max_asn_ipv4_ips=max_asn_ipv4_ips,
+            max_asn_protected_v4_ips=max_asn_protected_v4_ips,
+            min_ipv6_prefixlen=min_ipv6_prefixlen,
+            max_asn_ipv6_slash48_units=max_asn_ipv6_slash48_units,
             max_evidence_age_days=max_evidence_age_days,
         )
         if not ok:
@@ -254,6 +340,12 @@ def plan_admission_batch(
         cov = entry.get("coverage") or {}
         uncov_v4 = int(cov.get("uncovered_v4_ips") or 0)
         v6_count = len(entry.get("active_ipv6_prefixes") or [])
+        vols = _compute_prefix_volumes(
+            entry.get("active_ipv4_prefixes") or [],
+            entry.get("active_ipv6_prefixes") or [],
+        )
+        protected_v4 = max(int(cov.get("announced_v4_ips") or 0), vols["announced_v4_ips"]) if entry.get("recommended_class") in {"CORE_CORPORATE", "LOCAL_CLOUD"} else 0
+        v6_units = vols["v6_slash48_units"]
 
         if len(selected) >= max_batch_asns:
             deferred.append({"asn": asn, "reason": "batch_asn_cap_reached"})
@@ -261,12 +353,20 @@ def plan_admission_batch(
         if batch_v4_ips + uncov_v4 > max_batch_ipv4_ips:
             deferred.append({"asn": asn, "reason": "batch_ipv4_cap_reached"})
             continue
+        if protected_v4 and batch_protected_v4_ips + protected_v4 > max_batch_protected_v4_ips:
+            deferred.append({"asn": asn, "reason": "batch_protected_ipv4_cap_reached"})
+            continue
         if batch_v6_prefixes + v6_count > max_batch_ipv6_prefixes:
             deferred.append({"asn": asn, "reason": "batch_ipv6_cap_reached"})
             continue
+        if batch_v6_slash48_units + v6_units > max_batch_ipv6_slash48_units:
+            deferred.append({"asn": asn, "reason": "batch_ipv6_volume_cap_reached"})
+            continue
 
         batch_v4_ips += uncov_v4
+        batch_protected_v4_ips += protected_v4
         batch_v6_prefixes += v6_count
+        batch_v6_slash48_units += v6_units
         selected.append(entry)
 
     orig_tsv = tsv_path.read_text(encoding="utf-8")
@@ -328,7 +428,9 @@ def plan_admission_batch(
         "selected_entries": selected,
         "deferred": deferred,
         "batch_uncovered_v4_ips": batch_v4_ips,
+        "batch_protected_v4_ips": batch_protected_v4_ips,
         "batch_v6_prefixes": batch_v6_prefixes,
+        "batch_v6_slash48_units": batch_v6_slash48_units,
         "updated_files": {
             "tsv": updated_tsv,
             "txt": updated_txt,
@@ -1150,7 +1252,9 @@ def main(argv: list[str] | None = None) -> int:
         "selected_asns": plan["selected_asns"],
         "deferred": plan["deferred"],
         "batch_uncovered_v4_ips": plan["batch_uncovered_v4_ips"],
+        "batch_protected_v4_ips": plan.get("batch_protected_v4_ips", 0),
         "batch_v6_prefixes": plan["batch_v6_prefixes"],
+        "batch_v6_slash48_units": plan.get("batch_v6_slash48_units", 0),
     }
     if args.plan_out:
         atomic_write(args.plan_out, json.dumps(summary, indent=2, ensure_ascii=False) + "\n")
