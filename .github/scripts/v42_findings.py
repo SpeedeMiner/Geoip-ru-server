@@ -1481,6 +1481,8 @@ def run_due_findings_recheck(
     company_policy: dict[int, dict[str, str]] | None = None,
     overlay_registry: dict[int, dict[str, str]] | None = None,
     global_guard_asns: frozenset[int] = frozenset(),
+    hard_nets: list[ipaddress._BaseNetwork] | None = None,
+    exclusion_layers: dict[str, list[ipaddress._BaseNetwork]] | None = None,
     coverage_sets: dict[str, IntervalSet] | None = None,
     previous_snapshots: dict[int, dict[str, Any]] | None = None,
     research_state: dict[str, Any] | None = None,
@@ -1523,6 +1525,31 @@ def run_due_findings_recheck(
                         migrated_to=inv.get("migrated_to") or {},
                         now_iso=now_iso,
                     )
+            elif ftype == "HARD_EXCLUSION_OVERLAP" and (
+                (hard_nets is not None or exclusion_layers is not None) and coverage_sets is not None
+            ):
+                prefixes: list[str] = []
+                if client is not None:
+                    ap = client.get_json(f"https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS{asn}")
+                    prefixes = [
+                        str(p.get("prefix"))
+                        for p in ((ap.get("data") or {}).get("prefixes") or [])
+                        if isinstance(p, dict) and p.get("prefix")
+                    ]
+                if not prefixes:
+                    prev_snap = (previous_snapshots or {}).get(asn) or {}
+                    prefixes = list(prev_snap.get("prefixes") or prev_snap.get("ipv4_prefixes") or [])
+                inv = investigate_hard_exclusion_overlap(
+                    asn=asn,
+                    policy_class=policy_class,
+                    announced_prefixes=prefixes,
+                    hard_nets=hard_nets or [],
+                    dat_ru_set=coverage_sets["ru"],
+                    exclusion_layers=exclusion_layers,
+                    policy_note=(company_policy or {}).get(asn, {}).get("note") or "",
+                    is_global_guard_asn=(asn in global_guard_asns),
+                    now=current,
+                )
             elif ftype == "POSSIBLE_MIXED_HOSTING" and coverage_sets is not None:
                 inv = investigate_possible_mixed_hosting(
                     asn=asn,

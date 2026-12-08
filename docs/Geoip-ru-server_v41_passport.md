@@ -1,6 +1,6 @@
 # Паспорт GeoIP DIRECT RU + BY + KZ: production v42
 
-Актуальный паспорт проекта и архитектуры для `main` (зафиксированный кодовый базовый коммит `f8437b11613dbb92ae91a1209417fe432c78b2ec`, PR #94–100). Контрольные количественные показатели приведены по опубликованному снимку `geoip-v41-snapshot-48039325241.1` и не являются неизменными размерами ежедневных сборок. Исторический паспорт v41 и его исходные свидетельства сохранены [в истории Git](https://github.com/SpeedeMiner/Geoip-ru-server/blob/985f2ea22281e0dc636c03264d21f4a841b79ba1/docs/Geoip-ru-server_v41_passport.md).
+Актуальный паспорт проекта и архитектуры для `main` (зафиксированный кодовый базовый коммит `be4992f18cbe271bbee56e4d08ae069defff92c1`, PR #106–#115). Контрольные количественные показатели приведены по опубликованному снимку `geoip-v41-snapshot-48114674711.1` и не являются неизменными размерами ежедневных сборок. Исторический паспорт v41 и его исходные свидетельства сохранены [в истории Git](https://github.com/SpeedeMiner/Geoip-ru-server/blob/985f2ea22281e0dc636c03264d21f4a841b79ba1/docs/Geoip-ru-server_v41_passport.md).
 
 ## Назначение и семантика
 
@@ -29,35 +29,39 @@ flowchart TD
     end
 
     subgraph MAINT["Autonomous Maintenance & Quality"]
-        C3["3. Quality Audit<br/>(v42-quality-audit.yml)"]
-        C4["4. ASN Discovery<br/>(ORG/MNT, safe cursor)"]
-        C5["5. Automated Research<br/>(v42-auto-research-v2)"]
-        C6["6. Persistent State<br/>(v42-maintenance-state)"]
-        C7["7. ASN Monitoring & Findings<br/>(v42_findings.py)"]
-        C8["8. Review Schedule<br/>(10 dated registries)"]
-        C9["9. Admission & Corrective PR<br/>(max_batch_asns=25)"]
-        C10["10. Mandatory CI<br/>(build, lint, evidence, publish-preflight)"]
-        C11["11. Auto Merge<br/>(requires AUTO_ADMISSION_TOKEN)"]
+        C3["3. Weekly Quality Audit<br/>(v42-quality-audit.yml, Sun 03:17 UTC)"]
+        D1["4. Daily Due Maintenance<br/>(v42-daily-maintenance.yml, 05:15 UTC)"]
+        C4["ASN Discovery & Monitoring<br/>(v42_asn_audit.py)"]
+        C5["Automated Research<br/>(v42-auto-research-v2)"]
+        C6["Persistent State<br/>(v42-maintenance-state)"]
+        C7["Findings Lifecycle<br/>(v42-findings-v2)"]
+        C8["Review Schedule<br/>(10 dated registries)"]
+        C9["Admission & Corrective PR<br/>(v42_asn_admission.py / v42_maintenance_actions.py)"]
+        C10["Mandatory PR CI<br/>(build, lint, evidence, publish-preflight)"]
+        C11["Auto Merge<br/>(AUTO_ADMISSION_TOKEN)"]
 
         C3 --> C4 --> C5 --> C6
         C3 --> C7 --> C6
         C3 --> C8 --> C6
+        D1 --> C7
+        D1 --> C8
         C6 --> C9 --> C10
         C10 -->|PASS| C11
         C10 -->|FAIL| C6
     end
 
     C1 -. "Published DAT SHA-256" .-> C3
+    C1 -. "Published DAT SHA-256" .-> D1
     C12 --> C7
     C11 --> C1
 ```
 
 **Ключевые границы изоляции:**
 - Production не обращается к исследовательским API (`RIPEstat`, `RIPE DB inverse search`, `dns.google`) и не зависит от них.
-- Quality Audit (`v42-quality-audit.yml`) синхронизирует постоянную очередь, lifecycle предупреждений (`v42_findings.py`) и результаты `v42_review_schedule.py` в изолированную служебную ветку `v42-maintenance-state` (без триггера production-сборки на `main`).
-- Production Health (`v42-production-health.yml`) ежедневно контролирует статус сборки/публикации, возраст релиза и SHA-256 всех 5 клиентских файлов на GitHub Release, ветках `release`/`cdn` и jsDelivr.
+- Quality Audit (`v42-quality-audit.yml`) и Daily Due Maintenance (`v42-daily-maintenance.yml`) синхронизируют постоянную очередь, lifecycle предупреждений (`v42_findings.py`), результаты `v42_review_schedule.py` (10 реестров) и очередь corrective actions (`v42_maintenance_actions.py`) в изолированную служебную ветку `v42-maintenance-state` (без триггера production-сборки на `main`).
+- Production Health (`v42-production-health.yml`) ежедневно контролирует статус сборки/публикации, возраст релиза (`<= 30ч`) и SHA-256 всех 5 клиентских файлов на GitHub Release, ветках `release`/`cdn` и `cdn.jsdelivr.net/@cdn` с ограниченным 1x автовосстановлением.
 - `DNS/BGP Recall & Precision` проверяет именно опубликованный `geoip_RU.dat` из ветки `release` (предварительно сверяя SHA-256 с `geoip_RU_v41_release_manifest.json`).
-- Новые кандидаты ASN исследуются автоматически ([`v42_asn_research.py`](../.github/scripts/v42_asn_research.py)) и при выполнении всех детерминированных критериев передаются в автоматический PR-контур ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml)) через валидированный PR и CI; недостаточно исследованные кандидаты автоматически перепроверяются по расписанию без ручного участия владельца.
+- Новые кандидаты ASN (`v42-asn-auto-admission.yml`) и корректирующие действия (`v42-daily-maintenance.yml`) проходят детерминированную валидацию и передаются в PR-контур (`v42_admission_pr.py`) с обязательными PR checks и `AUTO_ADMISSION_TOKEN`; при недоступности или истечении токена состояние сохраняется в `BLOCKED_AUTHORIZATION` без потери очереди.
 
 ## Источники данных, сборка и порядок политики
 
@@ -88,18 +92,18 @@ flowchart TD
 
 | Класс | ASN в реестре | Роль |
 | --- | ---: | --- |
-| `CORE_CORPORATE` | 133 | Защищённый корпоративный допуск |
-| `SHARED_INFRA` (включая `LOCAL_CLOUD`) | 101 | — |
+| `CORE_CORPORATE` | 167 | Защищённый корпоративный допуск |
+| `SHARED_INFRA` (включая `LOCAL_CLOUD`) | 108 | — |
 | ↳ в том числе `LOCAL_CLOUD` | 14 | Защищённый облачный допуск (атрибут `SHARED_INFRA`) |
-| ↳ обычный `SHARED_INFRA` | 87 | Классификация и provenance (`classification-only-v1`), без самостоятельного допуска |
-| **Всего корпоративных ASN** | **234** | Реестр [geoip_RU_company_asns.tsv](../.github/data/geoip_RU_company_asns.tsv) и [geoip_RU_company_asn_policy.tsv](../.github/data/geoip_RU_company_asn_policy.tsv) |
+| ↳ обычный `SHARED_INFRA` | 94 | Классификация и provenance (`classification-only-v1`), без самостоятельного допуска |
+| **Всего корпоративных ASN** | **275** | Реестр [geoip_RU_company_asns.tsv](../.github/data/geoip_RU_company_asns.tsv) и [geoip_RU_company_asn_policy.tsv](../.github/data/geoip_RU_company_asn_policy.tsv) |
 | `VERIFIED_SERVICE_OVERLAY` (отдельный реестр) | 6 | Сервисные ASN ([v42-verified-service-overlay.tsv](../.github/data/v42-verified-service-overlay.tsv)) |
 
-`LOCAL_CLOUD` (14 ASN) входит в состав `SHARED_INFRA` (101 ASN) и не суммируется повторно.
+`LOCAL_CLOUD` (14 ASN) входит в состав `SHARED_INFRA` (108 ASN) и не суммируется повторно.
 
 **Различие между ipverse и живым мониторингом RIPEstat:**
-- По закреплённому BGP-снимку ipverse (релиз `dfcee8e4bf69ac16d012e41401ab7c38d24db0fe`) BGP-данные наблюдаются для **228** из 234 корпоративных ASN (6 ASN не имеют наблюдаемых префиксов в окне ipverse).
-- Живой еженедельный мониторинг `v42-quality-audit.yml` через RIPEstat проверяет **240** целевых ASN суммарно (**234** корпоративных ASN + **6** ASN из `Verified Service Overlay`). Эти метрики относятся к разным источникам и не взаимозаменяемы.
+- По закреплённому BGP-снимку ipverse (релиз `02780d96ba49756a1502887ae55c16c8b255e61b`) BGP-данные наблюдаются для **269** из 275 корпоративных ASN (6 ASN не имеют наблюдаемых префиксов в окне ipverse).
+- Живой мониторинг `v42-quality-audit.yml` через RIPEstat проверяет **281** целевой ASN суммарно (**275** корпоративных ASN + **6** ASN из `Verified Service Overlay`). Эти метрики относятся к разным источникам и не взаимозаменяемы.
 
 **Hard Policy Gate (снимок `geoip-v41-snapshot-48039325241.1`) — PASS:**
 
@@ -144,15 +148,15 @@ flowchart TD
 
 ## Контрольные показатели и статистика
 
-### Базовый снимок production v42 (после PR #96–#99)
+### Контрольный снимок production v42 (после PR #115)
 
-- **Snapshot tag:** [`geoip-v41-snapshot-48039325241.1`](https://github.com/SpeedeMiner/Geoip-ru-server/releases/tag/geoip-v41-snapshot-48039325241.1)
-- **Дата и время публикации:** `2026-12-08T10:29:09Z` (отчёт качества `10:27:14Z`, статистика ASN `10:25:28Z`)
-- **Production run ID:** [`48039325241`](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48039325241)
-- **Source commit:** `73881ec5a19f8b7be94b1054f3d3b5ca7fbcd8f7`
-- **Release branch SHA:** `dfcee8e4bf69ac16d012e41401ab7c38d24db0fe`
+- **Snapshot tag:** [`geoip-v41-snapshot-48114674711.1`](https://github.com/SpeedeMiner/Geoip-ru-server/releases/tag/geoip-v41-snapshot-48114674711.1)
+- **Дата и время публикации:** `2026-12-08T17:11:12Z`
+- **Production run ID:** [`48114674711`](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48114674711)
+- **Source commit:** `be4992f18cbe271bbee56e4d08ae069defff92c1`
+- **Release branch SHA:** `02780d96ba49756a1502887ae55c16c8b255e61b`
 - **CDN branch SHA:** `752ef90414281ec36f983ad603b766a7531919c9`
-- **Источники статистики:** [`geoip_RU_v41_manifest.json`](https://github.com/SpeedeMiner/Geoip-ru-server/blob/dfcee8e4bf69ac16d012e41401ab7c38d24db0fe/geoip_RU_v41_manifest.json), [`geoip_RU_quality_report.txt`](https://github.com/SpeedeMiner/Geoip-ru-server/blob/dfcee8e4bf69ac16d012e41401ab7c38d24db0fe/geoip_RU_quality_report.txt), [`geoip_RU_BY_KZ_asn_stats.txt`](https://github.com/SpeedeMiner/Geoip-ru-server/blob/dfcee8e4bf69ac16d012e41401ab7c38d24db0fe/geoip_RU_BY_KZ_asn_stats.txt).
+- **Источники статистики:** [`geoip_RU_v41_manifest.json`](https://github.com/SpeedeMiner/Geoip-ru-server/blob/02780d96ba49756a1502887ae55c16c8b255e61b/geoip_RU_v41_manifest.json), [`geoip_RU_quality_report.txt`](https://github.com/SpeedeMiner/Geoip-ru-server/blob/02780d96ba49756a1502887ae55c16c8b255e61b/geoip_RU_quality_report.txt), [`geoip_RU_BY_KZ_asn_stats.txt`](https://github.com/SpeedeMiner/Geoip-ru-server/blob/02780d96ba49756a1502887ae55c16c8b255e61b/geoip_RU_BY_KZ_asn_stats.txt).
 
 | Показатель | Значение контрольного снимка |
 | --- | ---: |

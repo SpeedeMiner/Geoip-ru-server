@@ -17,7 +17,7 @@ classifies regional ISPs, hostings, and transit providers as ordinary `SHARED_IN
 shared-infrastructure-classification layer for surviving ordinary SHARED_INFRA
 addresses (not an admission layer). Independent overlay/release validation
 reconstructs the new admission union; historical manifests continue to use
-their original classification semantics in provenance audits. Under `v42-auto-research-v2`, `CORE_CORPORATE` and `LOCAL_CLOUD` additionally require independent infrastructure-purpose corroboration (generic legal forms such as `LLC`/`JSC` and bare `cloud` keywords without corroboration are not sufficient; transit/carrier providers such as `AS199966` and `AS28849` are classified as `SHARED_INFRA`).
+their original classification semantics in provenance audits. Under `v42-auto-research-v2`, `CORE_CORPORATE` and `LOCAL_CLOUD` additionally require independent infrastructure-purpose corroboration (generic legal forms such as `LLC`/`JSC` and bare `cloud` keywords without corroboration are not sufficient; transit/carrier providers such as `AS199966` and `AS28849` are classified as `SHARED_INFRA`). Under `v42-findings-v2` (`v42_findings.py`), PeeringDB `info_type='Content'` is classified as `OWN_CONTENT` (first-party infrastructure) and is not sufficient evidence for `SHARED_INFRA` or third-party mixed hosting (confirmed on `AS24638` Rambler).
 
 The PR-only offline A/B audit replays the prior main and the candidate against
 the same retained inputs, review date and tools. It reports exact removed CIDRs,
