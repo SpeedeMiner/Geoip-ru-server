@@ -1,7 +1,7 @@
 # v41.1 exact BGP prefixes with a curated corporate or RIR-RU/BY/KZ origin ASN
 # Prefixes come from the same pinned ipverse archive-derived selected-origin input used by the v37 base build.
-# selected_origin_input_sha256=bbc9254fe60108fca3e1871486cf04adbfbfb80490aee09f032a24a4ed734969
-# company_asn_registry_sha256=1dc5d6d32228c69efe393f107334f2aeb78f31044dc2bfcddb0e23736ce5b2a2
+# selected_origin_input_sha256=68ae50112f6a01940786af8ee8d8df368be3dd71efe0820778e53cdc68783221
+# company_asn_registry_sha256=ce94956ce21e58e893f0ffe33e746ddad8925e1f1050de5a95c5d1962e315805
 # rir_ru_asn_registry_sha256=f366c36bc339469526feba1dcfb275d033680722d763caafec8242a1344b65eb
 # rir_by_kz_asn_registry_sha256=371cf46e8bbfb4b5176616602b5f24425b8db63c3e9acd9aea8e354d49dc06b7
 2.16.20.0/23 # AS12389
@@ -12691,8 +12691,6 @@
 155.212.245.0/24 # AS211183
 155.212.246.0/23 # AS211183
 155.212.252.0/22 # AS205642
-156.224.80.0/24 # AS219216
-156.241.186.0/24 # AS218568
 157.22.152.0/22 # AS29226
 157.22.158.0/23 # AS208777
 157.22.168.0/22 # AS202498
@@ -13544,11 +13542,7 @@
 177.3.255.0/24 # AS218259
 177.28.4.0/24 # AS62082
 177.28.7.0/24 # AS219183
-177.29.246.0/24 # AS39578
 177.122.64.0/24 # AS218041
-177.122.107.0/24 # AS57227
-177.122.160.0/24 # AS219225
-177.166.21.0/24 # AS219284
 177.177.212.0/23 # AS57494
 177.177.215.0/24 # AS210976
 177.177.219.0/24 # AS57494

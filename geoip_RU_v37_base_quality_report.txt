@@ -6,33 +6,33 @@ Inclusion policy: CORE_CORPORATE and LOCAL_CLOUD retain admission; ordinary SHAR
 Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.
 Per-ASN evidence and prefix counts: geoip_RU_company_asn_manifest.tsv
 
-Generated UTC: 2026-12-08T05:01:01.097406+00:00
+Generated UTC: 2026-12-08T06:02:24.885326+00:00
 ipverse aggregated.json files: 97652
 RIR delegated-stats registered RU ASNs: 5786
 RIR delegated-stats registered BY/KZ ASNs: 388
-Curated Russian-company ASN allowlist entries: 179
-Curated company ASNs with ipverse BGP data: 173
+Curated Russian-company ASN allowlist entries: 184
+Curated company ASNs with ipverse BGP data: 178
 Selected RIR-RU/BY/KZ or company ASNs with ipverse BGP data: 5346
 Active BY/KZ RIR ASNs with ipverse announcements: 337
 Unique prefixes originated by RIR-RU ASNs: 21563
 Unique prefixes originated by RIR-BY/KZ ASNs: 2157
-Unique prefixes originated by curated Russian-company/affiliate ASNs (observed in ipverse): 5042
-Unique prefixes in DIRECT company-ASN layer (observed + static overrides): 5042
-Static DIRECT override list: 45.148.65.0/24, 156.224.80.0/24, 156.241.186.0/24, 177.29.246.0/24, 177.122.107.0/24, 177.122.160.0/24, 177.166.21.0/24, 2a14:48c6::/48
-Static DIRECT BGP-covered overrides: 2 of 8
-Static DIRECT selected overrides: 8 of 8
-Unique prefixes in DIRECT ASN-origin/pinned layer (RIR-RU/BY/KZ OR company allowlist): 23775
+Unique prefixes originated by curated Russian-company/affiliate ASNs (observed in ipverse): 5053
+Unique prefixes in DIRECT company-ASN layer (observed + static overrides): 5053
+Static DIRECT override list: 45.148.65.0/24, 2a14:48c6::/48
+Static DIRECT BGP-covered overrides: 2 of 2
+Static DIRECT selected overrides: 2 of 2
+Unique prefixes in DIRECT ASN-origin/pinned layer (RIR-RU/BY/KZ OR company allowlist): 23769
 Raw selected IPv4 prefix records (RIR-RU OR company allowlist): 21694
 Raw selected IPv6 prefix records (RIR-RU OR company allowlist): 2182
-Raw company-allowlisted IPv4 prefix records: 4663
-Raw company-allowlisted IPv6 prefix records: 394
+Raw company-allowlisted IPv4 prefix records: 4671
+Raw company-allowlisted IPv6 prefix records: 398
 Raw RIR-RU IPv4 prefix records: 19745
 Raw RIR-RU IPv6 prefix records: 1912
 Unique global ipverse prefixes: 521350
 Raw global IPv4 prefix records: 427671
 Raw global IPv6 prefix records: 97959
 Prefixes originated by multiple selected ASNs: 101
-Company ASN ipverse countryCode distribution (audit only): BY=3, CH=1, KZ=7, RU=162, SK=1, TR=1, UNKNOWN=1
+Company ASN ipverse countryCode distribution (audit only): BY=3, CH=1, KZ=7, RU=167, SK=1, TR=1, UNKNOWN=1
 RIR-RU ASN ipverse countryCode mismatches (audit only): UNKNOWN=263
 RIR-BY/KZ ASN ipverse countryCode mismatches (audit only): UNKNOWN=9
 Invalid/default prefixes skipped: 0

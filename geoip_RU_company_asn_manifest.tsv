@@ -141,6 +141,7 @@ AS200350	Yandex	Yandex.Cloud LLC	https://wbdt.ru/AS200350	yes	RU	34	2	yes	no
 AS201012	Avito	KEH eCommerce LLC (Avito)	https://bgp.tools/as/201012	yes	RU	3	0	yes	no
 AS201394	Lenta	Lenta Ltd	https://rdap.db.ripe.net/autnum/201394	yes	RU	2	0	yes	no
 AS201512	Wildberries	LLC Wildberries (CDN ASN)	https://iamroot.tech/asndatabase/?search=AS201512	yes	RU	4	1	yes	no
+AS201513	Wildberries	LLC Wildberries (Kazakhstan infrastructure)	https://rdap.db.ripe.net/autnum/201513	yes	RU	2	2	yes	no
 AS201606	Aeroflot	LLC AFLT-SYSTEMS	https://rdap.db.ripe.net/autnum/201606	yes	RU	1	0	yes	no
 AS201706	Servicepipe	SERVICEPIPE LLC	https://rdap.db.ripe.net/autnum/201706	yes	RU	12	1	yes	no
 AS201800	Delovie Linii	LLC Delovie Linii	https://rdap.db.ripe.net/autnum/201800	yes	RU	4	0	yes	no
@@ -160,6 +161,7 @@ AS207304	Yandex	Y. Izdeu men Jarnama LLP (Yandex Kazakhstan)	https://www.iplocat
 AS207353	RUTUBE	Ruform LLC	https://rdap.db.ripe.net/autnum/207353	yes	RU	11	0	yes	no
 AS207361	UserGate	LLC Usergate	https://rdap.db.ripe.net/autnum/207361	yes	RU	1	0	yes	no
 AS207692	CTC Media	CTC JSC	https://rdap.db.ripe.net/autnum/207692	yes	RU	1	0	yes	no
+AS207986	Ozon	LLC OZON BANK	https://rdap.db.ripe.net/autnum/207986	yes	RU	3	0	yes	no
 AS208677	Cloud.ru	Cloud Technologies LLC / Cloud.ru	https://asn.ipinfo.app/AS208677	yes	RU	96	1	yes	no
 AS208795	Yandex	Cloud Services Kazakhstan LLP (Yandex Cloud public-connectivity ASN; KZ regional origin, not an ownership claim)	https://yandex.cloud/ru-kz/docs/interconnect/concepts/pub-con	yes	KZ	6	1	no	yes
 AS209030	Kaspersky	AO Kaspersky Lab	https://bgp.he.net/AS209030	yes	RU	3	0	yes	no
@@ -171,10 +173,13 @@ AS210976	Timeweb	Timeweb, LLP (KZ; TWC-EU cloud origin)	https://rdap.db.ripe.net
 AS211517	Wildberries	LLC Wildberries (Georgia/affiliate ASN)	https://iamroot.tech/asndatabase/?search=AS211517	yes	RU	1	2	yes	no
 AS212066	Yandex	Buyuk Reklam Cozumleri LLC (Yandex Turkey; origin ASN, not upstream)	https://www.iplocate.io/AS212066	yes	TR	2	2	no	no
 AS212211	CDEK	CDEK-Global LLC	https://rdap.db.ripe.net/autnum/212211	yes	RU	1	0	yes	no
+AS213105	Wildberries	LLC Wildberries (eAPTEKA)	https://rdap.db.ripe.net/autnum/213105	yes	RU	1	0	yes	no
 AS213533	Beget	Beget LLC (regional origin)	https://rdap.db.ripe.net/autnum/213533	yes	RU	2	0	yes	no
 AS213952	Yandex	Yandex.Telecom LLC	https://ipgeolocation.io/browse/asn/AS213952	no	-	0	0	yes	no
 AS214283	Tochka Bank	JSC Tochka	https://rdap.db.ripe.net/autnum/214283	yes	RU	2	0	yes	no
+AS214367	Paygine	JSC Pay Engine	https://rdap.db.ripe.net/autnum/214367	yes	RU	1	0	yes	no
 AS214822	RuVDS	MT Finance LLC	https://rdap.db.ripe.net/autnum/214822	yes	RU	63	0	yes	no
 AS215013	Yandex	Yandex.Cloud LLC (YCCDN)	https://ipctl.io/as/215013	yes	RU	6	3	yes	no
+AS215070	Wildberries	LLC Wildberries (Belarus infrastructure)	https://rdap.db.ripe.net/autnum/215070	yes	RU	1	2	yes	no
 AS215109	Yandex	YANDEX LLC (not visible in global BGP since 2025-11-13)	https://bgp.he.net/AS215109	no	-	0	0	yes	no
 AS215810	X5 Group	PJSC X5 Corporate Center	https://rdap.db.ripe.net/autnum/215810	yes	RU	1	0	yes	no

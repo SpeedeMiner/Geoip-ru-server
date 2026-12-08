@@ -48,12 +48,6 @@ verified-service-overlay	AE	Qrator Labs	verified-bgp-origin	AS211112		109.248.23
 verified-service-overlay	AE	Qrator Labs	verified-bgp-origin	AS211112		2a14:d580::/32
 static-override	reviewed static DIRECT override	Existing approved Yandex Turkey DIRECT override; migration date		AS212066		45.148.65.0/24
 static-override	reviewed static DIRECT override	Existing approved Yandex Turkey DIRECT override; migration date		AS212066		2a14:48c6::/48
-static-override	reviewed static DIRECT override	Retain published exact prefix pending RU reachability review; ASN is historical		AS219216		156.224.80.0/24
-static-override	reviewed static DIRECT override	Retain published exact prefix pending RU reachability review; ASN is historical		AS218568		156.241.186.0/24
-static-override	reviewed static DIRECT override	Retain published exact prefix pending RU reachability review; ASN is historical		AS39578		177.29.246.0/24
-static-override	reviewed static DIRECT override	Retain published exact prefix pending RU reachability review; ASN is historical		AS57227		177.122.107.0/24
-static-override	reviewed static DIRECT override	Retain published exact prefix pending RU reachability review; ASN is historical		AS219225		177.122.160.0/24
-static-override	reviewed static DIRECT override	Retain published exact prefix pending RU reachability review; ASN is historical		AS219284		177.166.21.0/24
 all-company-asn-origins	curated company ASN origin					2.16.20.0/23
 all-company-asn-origins	curated company ASN origin					2.16.53.0/24
 all-company-asn-origins	curated company ASN origin					2.17.144.0/23
@@ -269,6 +263,7 @@ all-company-asn-origins	curated company ASN origin					31.129.32.0/19
 all-company-asn-origins	curated company ASN origin					31.129.96.0/20
 all-company-asn-origins	curated company ASN origin					31.130.128.0/22
 all-company-asn-origins	curated company ASN origin					31.130.134.0/23
+all-company-asn-origins	curated company ASN origin					31.130.142.0/23
 all-company-asn-origins	curated company ASN origin					31.130.144.0/21
 all-company-asn-origins	curated company ASN origin					31.130.152.0/22
 all-company-asn-origins	curated company ASN origin					31.131.92.0/22
@@ -557,6 +552,7 @@ all-company-asn-origins	curated company ASN origin					45.159.208.0/22
 all-company-asn-origins	curated company ASN origin					45.196.110.0/24
 all-company-asn-origins	curated company ASN origin					46.8.4.0/24
 all-company-asn-origins	curated company ASN origin					46.8.177.0/24
+all-company-asn-origins	curated company ASN origin					46.8.207.0/24
 all-company-asn-origins	curated company ASN origin					46.8.248.0/24
 all-company-asn-origins	curated company ASN origin					46.16.12.0/22
 all-company-asn-origins	curated company ASN origin					46.16.36.0/24
@@ -1592,6 +1588,7 @@ all-company-asn-origins	curated company ASN origin					85.136.196.0/22
 all-company-asn-origins	curated company ASN origin					85.140.0.0/15
 all-company-asn-origins	curated company ASN origin					85.142.100.0/24
 all-company-asn-origins	curated company ASN origin					85.142.115.0/24
+all-company-asn-origins	curated company ASN origin					85.158.185.0/24
 all-company-asn-origins	curated company ASN origin					85.159.40.0/21
 all-company-asn-origins	curated company ASN origin					85.172.0.0/14
 all-company-asn-origins	curated company ASN origin					85.172.171.0/24
@@ -1976,7 +1973,9 @@ all-company-asn-origins	curated company ASN origin					90.156.228.0/23
 all-company-asn-origins	curated company ASN origin					90.156.230.0/24
 all-company-asn-origins	curated company ASN origin					90.156.232.0/21
 all-company-asn-origins	curated company ASN origin					90.156.240.0/22
+all-company-asn-origins	curated company ASN origin					90.156.244.0/24
 all-company-asn-origins	curated company ASN origin					90.156.245.0/24
+all-company-asn-origins	curated company ASN origin					90.156.246.0/24
 all-company-asn-origins	curated company ASN origin					90.156.247.0/24
 all-company-asn-origins	curated company ASN origin					90.157.1.0/24
 all-company-asn-origins	curated company ASN origin					90.157.6.0/23
@@ -3939,6 +3938,7 @@ all-company-asn-origins	curated company ASN origin					194.5.92.0/23
 all-company-asn-origins	curated company ASN origin					194.5.94.0/24
 all-company-asn-origins	curated company ASN origin					194.8.160.0/19
 all-company-asn-origins	curated company ASN origin					194.8.224.0/23
+all-company-asn-origins	curated company ASN origin					194.9.208.0/22
 all-company-asn-origins	curated company ASN origin					194.24.9.0/24
 all-company-asn-origins	curated company ASN origin					194.24.240.0/23
 all-company-asn-origins	curated company ASN origin					194.26.138.0/24
@@ -4551,6 +4551,7 @@ all-company-asn-origins	curated company ASN origin					213.180.192.0/19
 all-company-asn-origins	curated company ASN origin					213.182.160.0/19
 all-company-asn-origins	curated company ASN origin					213.183.96.0/20
 all-company-asn-origins	curated company ASN origin					213.183.112.0/22
+all-company-asn-origins	curated company ASN origin					213.184.154.0/24
 all-company-asn-origins	curated company ASN origin					213.184.155.0/24
 all-company-asn-origins	curated company ASN origin					213.184.156.0/22
 all-company-asn-origins	curated company ASN origin					213.189.193.0/24
@@ -4761,6 +4762,7 @@ all-company-asn-origins	curated company ASN origin					2a00:1fc2::/36
 all-company-asn-origins	curated company ASN origin					2a00:46e0:2::/48
 all-company-asn-origins	curated company ASN origin					2a00:4c00:3::/48
 all-company-asn-origins	curated company ASN origin					2a00:56c0::/32
+all-company-asn-origins	curated company ASN origin					2a00:5da0:8010::/48
 all-company-asn-origins	curated company ASN origin					2a00:62c0::/32
 all-company-asn-origins	curated company ASN origin					2a00:7700::/32
 all-company-asn-origins	curated company ASN origin					2a00:8580::/40
@@ -4845,8 +4847,11 @@ all-company-asn-origins	curated company ASN origin					2a02:aec0:c::/47
 all-company-asn-origins	curated company ASN origin					2a02:f800::/29
 all-company-asn-origins	curated company ASN origin					2a03:600::/32
 all-company-asn-origins	curated company ASN origin					2a03:720::/32
+all-company-asn-origins	curated company ASN origin					2a03:720:5::/48
 all-company-asn-origins	curated company ASN origin					2a03:720:40::/48
+all-company-asn-origins	curated company ASN origin					2a03:720:60::/48
 all-company-asn-origins	curated company ASN origin					2a03:720:70::/48
+all-company-asn-origins	curated company ASN origin					2a03:720:1060::/48
 all-company-asn-origins	curated company ASN origin					2a03:720:1070::/48
 all-company-asn-origins	curated company ASN origin					2a03:1ac0::/32
 all-company-asn-origins	curated company ASN origin					2a03:1ac0:2e92::/48
@@ -5116,6 +5121,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					5.255.192.0/18
 core-company-asn-origins	CORE_CORPORATE exact origin					5.255.203.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					5.255.205.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					31.41.243.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					31.130.142.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					31.131.184.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					31.177.104.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					31.184.228.0/23
@@ -5135,6 +5141,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					45.138.0.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					45.148.65.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					45.159.104.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					45.159.107.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					46.8.207.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					46.17.200.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					46.28.16.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					46.28.20.0/23
@@ -5182,6 +5189,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					84.252.160.0/19
 core-company-asn-origins	CORE_CORPORATE exact origin					84.252.160.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					85.118.176.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					85.142.115.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					85.158.185.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					85.192.32.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					85.198.76.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					85.202.240.0/20
@@ -5206,7 +5214,9 @@ core-company-asn-origins	CORE_CORPORATE exact origin					90.156.148.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					90.156.212.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					90.156.216.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					90.156.232.0/21
+core-company-asn-origins	CORE_CORPORATE exact origin					90.156.244.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					90.156.245.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					90.156.246.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					90.156.247.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.107.80.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					91.108.54.0/24
@@ -5389,6 +5399,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					193.238.132.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					194.1.214.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.1.240.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					194.8.224.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					194.9.208.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					194.49.120.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					194.54.14.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					194.84.37.0/24
@@ -5452,6 +5463,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					212.233.88.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					212.233.96.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					212.233.120.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					213.180.192.0/19
+core-company-asn-origins	CORE_CORPORATE exact origin					213.184.154.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					213.184.155.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					213.184.156.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					213.219.212.0/22
@@ -5491,6 +5503,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					2001:6d0:ffd8::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a00:1148::/29
 core-company-asn-origins	CORE_CORPORATE exact origin					2a00:46e0:2::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a00:4c00:3::/48
+core-company-asn-origins	CORE_CORPORATE exact origin					2a00:5da0:8010::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a00:b4c0::/32
 core-company-asn-origins	CORE_CORPORATE exact origin					2a00:bdc0::/33
 core-company-asn-origins	CORE_CORPORATE exact origin					2a00:bdc0:8000::/34
@@ -5510,7 +5523,10 @@ core-company-asn-origins	CORE_CORPORATE exact origin					2a02:26a8:f001::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a02:26a8:fffe::/47
 core-company-asn-origins	CORE_CORPORATE exact origin					2a02:5180::/32
 core-company-asn-origins	CORE_CORPORATE exact origin					2a03:720::/32
+core-company-asn-origins	CORE_CORPORATE exact origin					2a03:720:5::/48
+core-company-asn-origins	CORE_CORPORATE exact origin					2a03:720:60::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a03:720:70::/48
+core-company-asn-origins	CORE_CORPORATE exact origin					2a03:720:1060::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a03:720:1070::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a03:2480:68::/47
 core-company-asn-origins	CORE_CORPORATE exact origin					2a03:2480:70::/48
@@ -22812,8 +22828,6 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					155.212.245.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					155.212.246.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					155.212.252.0/22
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					156.224.80.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					156.241.186.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					157.22.152.0/22
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					157.22.158.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					157.22.168.0/22
@@ -23663,11 +23677,7 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.3.255.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.28.4.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.28.7.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.29.246.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.122.64.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.122.107.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.122.160.0/24
-rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.166.21.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.177.212.0/23
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.177.215.0/24
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					177.177.219.0/24

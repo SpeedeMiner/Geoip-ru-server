@@ -1,8 +1,8 @@
 # v41 SHARED_INFRA origin prefixes (protected from resolver-only blocks)
 # Exact selected-origin prefixes from the same pinned ipverse snapshot used by the base builder.
-# selected_origin_input_sha256=bbc9254fe60108fca3e1871486cf04adbfbfb80490aee09f032a24a4ed734969
-# company_registry_sha256=1dc5d6d32228c69efe393f107334f2aeb78f31044dc2bfcddb0e23736ce5b2a2
-# exception_policy_sha256=eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd
+# selected_origin_input_sha256=68ae50112f6a01940786af8ee8d8df368be3dd71efe0820778e53cdc68783221
+# company_registry_sha256=ce94956ce21e58e893f0ffe33e746ddad8925e1f1050de5a95c5d1962e315805
+# exception_policy_sha256=1a67d147645ecaf0ff01be319b05b514f62c056847ed52384358fdbae1b89465
 2.16.20.0/23 # AS12389
 2.16.53.0/24 # AS12389
 2.17.144.0/23 # AS12389

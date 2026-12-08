@@ -1,7 +1,7 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-08T05:02:42.346847+00:00
-Virtual pre-overlay SHA-256: 46643e4743a0316e0bfb0ae1cbb5aacb7adfce2a792edbde383859d875fbfa68
-v41 GeoIP SHA-256: 654ee1d1f134c42d2c9f0ab5487fe0a23cdc0587ead5d149c17ca9336fc8c1c1
+Generated UTC: 2026-12-08T06:03:38.295435+00:00
+Virtual pre-overlay SHA-256: 465477cba258890a45abb5d0b9e9df1ecf1e6e93aec688b26ba5584a3d5a0c5b
+v41 GeoIP SHA-256: b390ae77fcb99f6c056ed80861843c8ed624a14bd95e9ef34a2706c00ba2eb63
 
 POLICY
 - Only reviewed exact foreign conflicts constrain geographic admission; explicit Hydra DIRECT/WHITELIST or a measured CDN IP can survive.
@@ -21,13 +21,13 @@ POLICY
 - IP GeoIP cannot distinguish unrelated tenants on shared IPs; broad RKN summaries can overblock co-resident services.
 
 BASELINE V37
-RU CIDRs: 15249
-RU IPv4 addresses: 49237504
+RU CIDRs: 15243
+RU IPv4 addresses: 49235968
 RU IPv6 addresses: 213463730073437274528514922512384
 
 V41 FINAL
-RU CIDRs: 14556
-RU IPv4 addresses: 51963068
+RU CIDRs: 14550
+RU IPv4 addresses: 51961532
 RU IPv6 addresses: 931672150319662927200394470752256
 New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 2726084
 New IPv6 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 718208425081928931130396247064576
@@ -67,10 +67,10 @@ Original v37 approved blocked CIDRs: 200375
 Effective v41 blocked CIDRs after class-aware exceptions: 420
 Total block addresses exempted: IPv4=199371 IPv6=0
 Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=11366 IPv6=0
-CORE_CORPORATE exempted DIRECT addresses after PRIVATE: IPv4=40 IPv6=0
+CORE_CORPORATE exempted DIRECT addresses after PRIVATE: IPv4=41 IPv6=0
 SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=467 IPv6=0
-All company origin prefixes: 5042; IPv4 addresses=24869888; IPv6 addresses=29948103986071024698746172604416
-CORE_CORPORATE origin prefixes: 486; SHARED_INFRA origin prefixes: 4556
+All company origin prefixes: 5053; IPv4 addresses=24872704; IPv6 addresses=29948105194996844313375347310592
+CORE_CORPORATE origin prefixes: 497; SHARED_INFRA origin prefixes: 4556
 Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 14787
 Antifilter ipsum raw/valid/invalid rows: 14787/14787/0
 Antifilter ipsum diagnostic input status: AVAILABLE
@@ -91,7 +91,7 @@ FILES
 - geoip_RU_v41_blocked_ip_exclusions.txt: effective non-corporate blocked set applied to v41.
 - geoip_RU_company_asn_bgp_prefixes.txt: exact prefixes originated by the curated corporate company-ASN allowlist.
 
-SHA-256 output: 654ee1d1f134c42d2c9f0ab5487fe0a23cdc0587ead5d149c17ca9336fc8c1c1
+SHA-256 output: b390ae77fcb99f6c056ed80861843c8ed624a14bd95e9ef34a2706c00ba2eb63
 UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses": "931672150319662927200394470752256", "before_ipv6_addresses": "931672150319662927200394470752256", "ignored_overbroad_ris_routes": 2, "mask_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "protected_unobserved_retained": 0, "reason": null, "regional_unobserved_retained": 1199, "removed_addresses": "0", "removed_addresses_by_rir_group": {}, "removed_cidrs": 0, "removed_cidrs_by_rir_group": {}, "role": "ipv6-whole-cidr-only", "status": "applied"}
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
@@ -102,7 +102,7 @@ CORE, reviewed BYOIP and LOCAL_CLOUD may override external subnet masks; confirm
 LOCAL_CLOUD remains subject to explicit geographic admission exclusions
 Exception source membership does not prove a current regulator IP block
 ipv4: hard_direct=0, unprotected=0
-  PROTECTED_COVERAGE CORE_CORPORATE: eligible=549632, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE CORE_CORPORATE: eligible=552448, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE BYOIP: eligible=0, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1040384, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE VERIFIED_SERVICE_OVERLAY: eligible=9984, missing_addresses=0, missing_cidrs=0
@@ -110,7 +110,7 @@ ipv4: hard_direct=0, unprotected=0
   SHARED_INFRA: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   OTHER: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 ipv6: hard_direct=0, unprotected=0
-  PROTECTED_COVERAGE CORE_CORPORATE: eligible=3243557645432606992770067857408, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE CORE_CORPORATE: eligible=3243558854358426607399242563584, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE BYOIP: eligible=0, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1283769208181151252283060649984, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE VERIFIED_SERVICE_OVERLAY: eligible=158480503544920967770582024192, missing_addresses=0, missing_cidrs=0

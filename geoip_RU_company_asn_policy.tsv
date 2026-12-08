@@ -20,7 +20,11 @@ AS49053	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
 AS57073	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
 AS201512	SHARED_INFRA	Wildberries	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
 AS211517	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
+AS213105	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
+AS215070	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
+AS201513	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
 AS44386	CORE_CORPORATE	Ozon	Dedicated corporate/first-party origin
+AS207986	CORE_CORPORATE	Ozon	Dedicated corporate/first-party origin
 AS35237	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
 AS49505	SHARED_INFRA	Selectel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
 AS50340	SHARED_INFRA	Selectel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
@@ -178,3 +182,4 @@ AS2854	SHARED_INFRA	Orange RU	Shared infrastructure; no claim that all tenants a
 AS47775	SHARED_INFRA	Ufanet	Shared infrastructure; no claim that all tenants are first-party
 AS35000	SHARED_INFRA	Severen-Telecom	Shared infrastructure; no claim that all tenants are first-party
 AS29124	SHARED_INFRA	Iskratelecom	Shared infrastructure; no claim that all tenants are first-party
+AS214367	CORE_CORPORATE	Paygine	Dedicated corporate/first-party origin
