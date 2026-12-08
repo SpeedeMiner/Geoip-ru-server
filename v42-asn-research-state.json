@@ -4546,11 +4546,11 @@
       "registration_country": "BY"
     }
   },
-  "discovery_cursor": 22,
+  "discovery_cursor": 23,
   "research_cursor": 0,
   "retry_handles": [],
   "rules_version": "v42-auto-research-v1",
   "schema": "v42-asn-research-state-v1",
   "skipped_handles": [],
-  "updated_at": "2026-12-08T14:37:42.561587+00:00"
+  "updated_at": "2026-12-08T14:43:19.731915+00:00"
 }

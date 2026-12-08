@@ -1,0 +1,102 @@
+{
+  "entries": {
+    "v41-legacy-retention.tsv:156.224.80.0/24": {
+      "announced": true,
+      "checked_at": "2026-12-08T00:00:00+00:00",
+      "dat_covered_ips": 0,
+      "decision": "HISTORICAL_REVIEW_COMPLETED",
+      "independent_direct_basis": false,
+      "note": "Legacy retention unused in v42; historical TSV preserved untouched",
+      "origins": [
+        17561
+      ],
+      "prefix": "156.224.80.0/24",
+      "rir_countries": [
+        "SC"
+      ],
+      "status": "HISTORICAL_REVIEW_COMPLETED",
+      "total_ips": 256
+    },
+    "v41-legacy-retention.tsv:156.241.186.0/24": {
+      "announced": true,
+      "checked_at": "2026-12-08T00:00:00+00:00",
+      "dat_covered_ips": 0,
+      "decision": "HISTORICAL_REVIEW_COMPLETED",
+      "independent_direct_basis": false,
+      "note": "Legacy retention unused in v42; historical TSV preserved untouched",
+      "origins": [
+        17561
+      ],
+      "prefix": "156.241.186.0/24",
+      "rir_countries": [
+        "SC"
+      ],
+      "status": "HISTORICAL_REVIEW_COMPLETED",
+      "total_ips": 256
+    },
+    "v41-legacy-retention.tsv:177.122.107.0/24": {
+      "announced": false,
+      "checked_at": "2026-12-08T00:00:00+00:00",
+      "dat_covered_ips": 0,
+      "decision": "HISTORICAL_REVIEW_COMPLETED",
+      "independent_direct_basis": false,
+      "note": "Legacy retention unused in v42; historical TSV preserved untouched",
+      "origins": [],
+      "prefix": "177.122.107.0/24",
+      "rir_countries": [
+        "VG"
+      ],
+      "status": "HISTORICAL_REVIEW_COMPLETED",
+      "total_ips": 256
+    },
+    "v41-legacy-retention.tsv:177.122.160.0/24": {
+      "announced": false,
+      "checked_at": "2026-12-08T00:00:00+00:00",
+      "dat_covered_ips": 0,
+      "decision": "HISTORICAL_REVIEW_COMPLETED",
+      "independent_direct_basis": false,
+      "note": "Legacy retention unused in v42; historical TSV preserved untouched",
+      "origins": [],
+      "prefix": "177.122.160.0/24",
+      "rir_countries": [
+        "VG"
+      ],
+      "status": "HISTORICAL_REVIEW_COMPLETED",
+      "total_ips": 256
+    },
+    "v41-legacy-retention.tsv:177.166.21.0/24": {
+      "announced": true,
+      "checked_at": "2026-12-08T00:00:00+00:00",
+      "dat_covered_ips": 0,
+      "decision": "HISTORICAL_REVIEW_COMPLETED",
+      "independent_direct_basis": false,
+      "note": "Legacy retention unused in v42; historical TSV preserved untouched",
+      "origins": [
+        152606
+      ],
+      "prefix": "177.166.21.0/24",
+      "rir_countries": [
+        "VG"
+      ],
+      "status": "HISTORICAL_REVIEW_COMPLETED",
+      "total_ips": 256
+    },
+    "v41-legacy-retention.tsv:177.29.246.0/24": {
+      "announced": false,
+      "checked_at": "2026-12-08T00:00:00+00:00",
+      "dat_covered_ips": 0,
+      "decision": "HISTORICAL_REVIEW_COMPLETED",
+      "independent_direct_basis": false,
+      "note": "Legacy retention unused in v42; historical TSV preserved untouched",
+      "origins": [],
+      "prefix": "177.29.246.0/24",
+      "rir_countries": [
+        "VG"
+      ],
+      "status": "HISTORICAL_REVIEW_COMPLETED",
+      "total_ips": 256
+    }
+  },
+  "schema": "v42-review-state-v1",
+  "updated_at": "2026-12-08T14:39:52.843058+00:00"
+}
