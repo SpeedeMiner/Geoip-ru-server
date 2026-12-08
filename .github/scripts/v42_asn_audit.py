@@ -350,6 +350,50 @@ def _extract_ripe_handles(company_registry: dict[int, dict[str, str]]) -> dict[s
     return orgs
 
 
+def _resolve_group_handles_via_whois(
+    client: BoundedHttpClient,
+    company_registry: dict[int, dict[str, str]],
+    *,
+    start_cursor: int,
+    max_groups: int,
+) -> tuple[dict[str, set[str]], int, int, int, list[str]]:
+    """Resolve ORG/MNT handles from RIPEstat WHOIS for a rotated slice of corporate groups."""
+    by_group: dict[str, list[int]] = {}
+    for asn, row in sorted(company_registry.items()):
+        by_group.setdefault(row["group"], []).append(asn)
+    sorted_groups = sorted(by_group.items())
+    total_groups = len(sorted_groups)
+    if total_groups == 0:
+        return {}, 0, 0, 0, []
+
+    cursor = start_cursor % total_groups
+    rotated = sorted_groups[cursor:] + sorted_groups[:cursor]
+    handles: dict[str, set[str]] = {}
+    errors: list[str] = []
+    queried_groups = 0
+    for group, asns in rotated:
+        if queried_groups >= max_groups:
+            break
+        queried_groups += 1
+        rep_asn = asns[0]
+        url = f"https://stat.ripe.net/data/whois/data.json?resource=AS{rep_asn}"
+        try:
+            payload = client.get_json(url).get("data") or {}
+        except SourceUnavailableError as exc:
+            errors.append(str(exc))
+            continue
+        for rec in payload.get("records") or []:
+            for attr in rec:
+                key = (attr.get("key") or "").lower()
+                val = (attr.get("value") or "").strip().upper()
+                if key == "org" and val.startswith("ORG-"):
+                    handles.setdefault(val, set()).add(group)
+                elif key == "mnt-by" and val:
+                    handles.setdefault(val, set()).add(group)
+    next_cursor = (cursor + queried_groups) % total_groups
+    return handles, total_groups, cursor, next_cursor, errors
+
+
 def discover_candidate_asns(
     *,
     company_registry: dict[int, dict[str, str]],
@@ -373,20 +417,37 @@ def discover_candidate_asns(
                 prev_fingerprints[int(cand["asn"])] = cand["fingerprint"]
 
     handles = _extract_ripe_handles(company_registry)
-    sorted_handles = sorted(handles.items())
-    total_handles = len(sorted_handles)
-    start_cursor = 0
-    if previous_report and total_handles > 0:
-        raw_cursor = (previous_report.get("discovery") or {}).get("next_cursor", 0)
-        if isinstance(raw_cursor, int) and raw_cursor >= 0:
-            start_cursor = raw_cursor % total_handles
-    rotated_handles = sorted_handles[start_cursor:] + sorted_handles[:start_cursor]
+    errors: list[str] = []
+    if handles:
+        sorted_handles = sorted(handles.items())
+        total_units = len(sorted_handles)
+        start_cursor = 0
+        if previous_report and total_units > 0:
+            raw_cursor = (previous_report.get("discovery") or {}).get("next_cursor", 0)
+            if isinstance(raw_cursor, int) and raw_cursor >= 0:
+                start_cursor = raw_cursor % total_units
+        rotated_handles = sorted_handles[start_cursor:] + sorted_handles[:start_cursor]
+        queried_units = 0
+        query_items: list[tuple[str, set[str]]] = []
+        for handle, groups in rotated_handles:
+            if queried_units >= max_queries:
+                break
+            queried_units += 1
+            query_items.append((handle, groups))
+        next_cursor = (start_cursor + queried_units) % total_units if total_units > 0 else 0
+    else:
+        raw_cursor = int((previous_report or {}).get("discovery", {}).get("next_cursor", 0) or 0)
+        group_budget = max(1, max_queries // 2)
+        resolved_handles, total_units, start_cursor, next_cursor, whois_errors = _resolve_group_handles_via_whois(
+            client, company_registry, start_cursor=raw_cursor, max_groups=group_budget
+        )
+        errors.extend(whois_errors)
+        query_items = sorted(resolved_handles.items())[:max_queries]
 
     candidates_by_asn: dict[int, dict[str, Any]] = {}
-    errors: list[str] = []
     queried = 0
 
-    for handle, groups in rotated_handles:
+    for handle, groups in query_items:
         if queried >= max_queries:
             break
         queried += 1
@@ -479,11 +540,10 @@ def discover_candidate_asns(
     elif errors:
         status = "PARTIAL_SOURCE_UNAVAILABLE"
 
-    next_cursor = (start_cursor + queried) % total_handles if total_handles > 0 else 0
     return {
         "status": status,
         "baseline_status": "FOUND" if previous_report else "MISSING_OR_EXPIRED",
-        "total_handles": total_handles,
+        "total_handles": total_units,
         "start_cursor": start_cursor,
         "next_cursor": next_cursor,
         "queried_handles": queried,
