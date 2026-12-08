@@ -96,11 +96,12 @@ def load_ru_index(
 
 
 def doh_resolve(client: BoundedHttpClient, domain: str) -> dict[str, Any]:
-    """Resolve A, AAAA, and CNAME records via DNS-over-HTTPS."""
+    """Resolve A, AAAA, and CNAME records via DNS-over-HTTPS with explicit status."""
     a_records: list[str] = []
     aaaa_records: list[str] = []
     cnames: list[str] = []
     errors: list[str] = []
+    statuses: dict[str, str] = {}
 
     for rtype in ("A", "AAAA"):
         url = "https://dns.google/resolve?" + urllib.parse.urlencode({"name": domain, "type": rtype})
@@ -108,8 +109,22 @@ def doh_resolve(client: BoundedHttpClient, domain: str) -> dict[str, Any]:
             payload = client.get_json(url)
         except SourceUnavailableError as exc:
             errors.append(str(exc))
+            statuses[rtype] = "DNS_UNAVAILABLE"
             continue
-        for ans in payload.get("Answer") or []:
+        rcode = payload.get("Status")
+        answers = payload.get("Answer") or []
+        if rcode == 3:
+            statuses[rtype] = "NXDOMAIN"
+            continue
+        if rcode == 2:
+            statuses[rtype] = "SERVFAIL"
+            errors.append(f"SERVFAIL for {domain} {rtype}")
+            continue
+        if rcode not in (0, None):
+            statuses[rtype] = f"RCODE_{rcode}"
+            continue
+        found_target = False
+        for ans in answers:
             ans_type = ans.get("type")
             data = (ans.get("data") or "").strip().rstrip(".")
             if not data:
@@ -118,13 +133,20 @@ def doh_resolve(client: BoundedHttpClient, domain: str) -> dict[str, Any]:
                 cnames.append(data)
             elif ans_type == 1 and rtype == "A":
                 a_records.append(data)
+                found_target = True
             elif ans_type == 28 and rtype == "AAAA":
                 aaaa_records.append(data)
+                found_target = True
+        if found_target:
+            statuses[rtype] = "OK"
+        else:
+            statuses[rtype] = "NO_AAAA" if rtype == "AAAA" else "NODATA"
 
     return {
         "A": sorted(set(a_records)),
         "AAAA": sorted(set(aaaa_records)),
         "CNAME": sorted(set(cnames)),
+        "statuses": statuses,
         "errors": errors,
     }
 
@@ -176,24 +198,33 @@ def _compute_family_metrics(records: list[dict[str, Any]], family: str) -> dict[
     }
 
 
-def _evaluate_family(expected_policy: str, ips: list[str], ru_index: IntervalIndex) -> dict[str, Any]:
+def _evaluate_family(
+    expected_policy: str,
+    ips: list[str],
+    ru_index: IntervalIndex,
+    dns_status: str = "OK",
+) -> dict[str, Any]:
+    if expected_policy == "DOMAIN_POLICY":
+        in_ru = [ip for ip in ips if ru_index.contains(ip)] if ips else []
+        out_ru = [ip for ip in ips if not ru_index.contains(ip)] if ips else []
+        return {"ips": ips, "in_ru": in_ru, "out_ru": out_ru, "dns_status": dns_status, "outcome": "DOMAIN_POLICY"}
+    if expected_policy == "UNKNOWN":
+        in_ru = [ip for ip in ips if ru_index.contains(ip)] if ips else []
+        out_ru = [ip for ip in ips if not ru_index.contains(ip)] if ips else []
+        return {"ips": ips, "in_ru": in_ru, "out_ru": out_ru, "dns_status": dns_status, "outcome": "UNKNOWN_POLICY"}
+
     if not ips:
-        return {"ips": [], "in_ru": [], "out_ru": [], "outcome": "UNKNOWN" if expected_policy in {"DIRECT_REQUIRED", "PROXY_REQUIRED"} else "POLICY_SKIPPED"}
+        return {"ips": [], "in_ru": [], "out_ru": [], "dns_status": dns_status, "outcome": "UNKNOWN"}
 
     in_ru = [ip for ip in ips if ru_index.contains(ip)]
     out_ru = [ip for ip in ips if not ru_index.contains(ip)]
 
-    if expected_policy in {"DOMAIN_POLICY", "UNKNOWN"}:
-        return {"ips": ips, "in_ru": in_ru, "out_ru": out_ru, "outcome": "POLICY_SKIPPED"}
     if expected_policy == "DIRECT_REQUIRED":
-        outcome = "TP" if in_ru and not out_ru else ("PARTIAL_FN" if in_ru else "FN")
-        # Treat partial miss on DIRECT_REQUIRED as FN so gaps are surfaced
-        if outcome == "PARTIAL_FN":
-            outcome = "FN"
-        return {"ips": ips, "in_ru": in_ru, "out_ru": out_ru, "outcome": outcome}
+        outcome = "TP" if in_ru and not out_ru else "FN"
+        return {"ips": ips, "in_ru": in_ru, "out_ru": out_ru, "dns_status": dns_status, "outcome": outcome}
     # PROXY_REQUIRED
     outcome = "FP" if in_ru else "TN"
-    return {"ips": ips, "in_ru": in_ru, "out_ru": out_ru, "outcome": outcome}
+    return {"ips": ips, "in_ru": in_ru, "out_ru": out_ru, "dns_status": dns_status, "outcome": outcome}
 
 
 def run_dns_bgp_audit(
@@ -222,7 +253,8 @@ def run_dns_bgp_audit(
 
         ips_all = dns_res.get("A", []) + dns_res.get("AAAA", [])
         origin_asns: set[str] = set()
-        for ip_text in ips_all[:4]:
+        asn_unavailable = False
+        for ip_text in ips_all[:16]:
             if ip_text not in asn_cache:
                 if asn_lookup is not None:
                     asn_cache[ip_text] = asn_lookup(ip_text)
@@ -230,19 +262,26 @@ def run_dns_bgp_audit(
                     try:
                         asn_cache[ip_text] = ripestat_ip_origin(client, ip_text)
                     except SourceUnavailableError:
-                        asn_cache[ip_text] = {"prefix": "", "asns": []}
+                        asn_cache[ip_text] = {"prefix": "", "asns": [], "status": "SOURCE_UNAVAILABLE"}
                 else:
-                    asn_cache[ip_text] = {"prefix": "", "asns": []}
+                    asn_cache[ip_text] = {"prefix": "", "asns": [], "status": "SOURCE_UNAVAILABLE"}
+            if asn_cache[ip_text].get("status") == "SOURCE_UNAVAILABLE":
+                asn_unavailable = True
             origin_asns.update(asn_cache[ip_text].get("asns") or [])
 
-        v4_eval = _evaluate_family(expected, dns_res.get("A", []), ru_index)
-        v6_eval = _evaluate_family(expected, dns_res.get("AAAA", []), ru_index)
+        statuses = dns_res.get("statuses") or {}
+        v4_status = statuses.get("A", "OK" if dns_res.get("A") else "NODATA")
+        v6_status = statuses.get("AAAA", "OK" if dns_res.get("AAAA") else "NO_AAAA")
+        v4_eval = _evaluate_family(expected, dns_res.get("A", []), ru_index, v4_status)
+        v6_eval = _evaluate_family(expected, dns_res.get("AAAA", []), ru_index, v6_status)
+        asn_status = "OK" if origin_asns else ("SOURCE_UNAVAILABLE" if asn_unavailable else ("ASN_UNKNOWN" if ips_all else "NO_IPS"))
         records.append({
             "domain": domain,
             "category": item["category"],
             "expected_policy": expected,
             "cname": dns_res.get("CNAME", []),
             "origin_asns": sorted(origin_asns),
+            "asn_status": asn_status,
             "ipv4": v4_eval,
             "ipv6": v6_eval,
         })
@@ -266,15 +305,18 @@ def run_dns_bgp_audit(
     ]
 
     status = "PASS"
-    if source_errors == len(domains) and domains:
+    if (source_errors == len(domains) or metrics_v4["resolved_domains"] == 0) and domains:
         status = "SOURCE_UNAVAILABLE"
+    elif source_errors > 0:
+        status = "PARTIAL_SOURCE_UNAVAILABLE"
     elif metrics_v4["FP"] > 0 or metrics_v4["FN"] > 0 or metrics_v6["FP"] > 0 or metrics_v6["FN"] > 0:
         status = "REVIEW_REQUIRED"
 
     return {
         "schema": "v42-dns-bgp-audit-v1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "note": "Control-domain sample only; not a global GeoIP accuracy claim. DOMAIN_POLICY (e.g. Telegram) is evaluated separately from GeoIP FN.",
+        "baseline_status": "FOUND" if previous_report else "MISSING_OR_EXPIRED",
+        "note": "Control-domain sample only; not a global GeoIP accuracy claim. DOMAIN_POLICY (e.g. Telegram) and NO_AAAA are not counted as GeoIP FN.",
         "status": status,
         "metrics": {"ipv4": metrics_v4, "ipv6": metrics_v6},
         "deltas_vs_previous": deltas,
@@ -288,9 +330,9 @@ def format_markdown(report: dict[str, Any]) -> str:
     lines = [
         "## DNS/BGP Recall & Precision Audit (Control Sample)",
         "",
-        f"- **Status**: `{report['status']}`",
-        f"- **IPv4**: TP={v4['TP']}, TN={v4['TN']}, FP={v4['FP']}, FN={v4['FN']}, UNKNOWN={v4['UNKNOWN']}, Recall={v4['recall']}, Precision={v4['precision']}, FPR={v4['fpr']}",
-        f"- **IPv6**: TP={v6['TP']}, TN={v6['TN']}, FP={v6['FP']}, FN={v6['FN']}, UNKNOWN={v6['UNKNOWN']}, Recall={v6['recall']}, Precision={v6['precision']}, FPR={v6['fpr']}",
+        f"- **Status**: `{report['status']}` (baseline=`{report.get('baseline_status', 'UNKNOWN')}`)",
+        f"- **IPv4**: resolved={v4['resolved_domains']}/{v4['total_domains']} ({v4['resolved_share']}), TP={v4['TP']}, TN={v4['TN']}, FP={v4['FP']}, FN={v4['FN']}, UNKNOWN={v4['UNKNOWN']}, Recall={v4['recall']}, Precision={v4['precision']}, Specificity={v4['specificity']}, FPR={v4['fpr']}",
+        f"- **IPv6**: resolved={v6['resolved_domains']}/{v6['total_domains']} ({v6['resolved_share']}), TP={v6['TP']}, TN={v6['TN']}, FP={v6['FP']}, FN={v6['FN']}, UNKNOWN={v6['UNKNOWN']}, Recall={v6['recall']}, Precision={v6['precision']}, Specificity={v6['specificity']}, FPR={v6['fpr']}",
         f"- **Deltas vs previous**: {len(report['deltas_vs_previous'])}",
         "",
         "| Domain | Category | Expected | IPv4 | IPv6 | Origin ASNs |",

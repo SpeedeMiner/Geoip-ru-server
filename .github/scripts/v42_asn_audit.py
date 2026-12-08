@@ -19,23 +19,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
+from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns
 from v42_service_overlay import DEFAULT_PATH as OVERLAY_DEFAULT_PATH, read_overlay_registry
-
-try:
-    from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns
-except ImportError:
-    import csv as _csv
-
-    DEFAULT_GLOBAL_GUARD_PATH = Path(__file__).resolve().parent.parent / "data" / "v41-global-infrastructure-asns.tsv"
-
-    def load_global_guard_asns(path: Path = DEFAULT_GLOBAL_GUARD_PATH) -> frozenset[int]:
-        guarded = {714}
-        if path.is_file():
-            with path.open(encoding="utf-8", newline="") as stream:
-                for row in _csv.DictReader(stream, delimiter="\t"):
-                    if row.get("POLICY") == "DENY_GEOIP_ONLY":
-                        guarded.add(int(row["ASN"].removeprefix("AS")))
-        return frozenset(guarded)
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 RIPE_ORG_RE = re.compile(r"(ORG-[A-Z0-9-]+-RIPE)", re.IGNORECASE)
@@ -204,6 +189,7 @@ def monitor_existing_asns(
         if asn in global_guard_asns:
             findings.append({
                 "type": "GLOBAL_GUARD_OVERLAP",
+                "signal_kind": "CONFIRMED_CHANGE",
                 "risk": "HIGH",
                 "evidence": f"AS{asn} is present in Global Guard DENY_GEOIP_ONLY / AS714",
             })
@@ -216,7 +202,12 @@ def monitor_existing_asns(
             except SourceUnavailableError as exc:
                 status = "SOURCE_UNAVAILABLE"
                 unavailable_count += 1
-                findings.append({"type": "SOURCE_UNAVAILABLE", "risk": "UNKNOWN", "evidence": str(exc)})
+                findings.append({
+                    "type": "SOURCE_UNAVAILABLE",
+                    "signal_kind": "SOURCE_UNAVAILABLE",
+                    "risk": "UNKNOWN",
+                    "evidence": str(exc),
+                })
         else:
             status = "UNKNOWN"
 
@@ -225,6 +216,7 @@ def monitor_existing_asns(
             if total_prefixes == 0:
                 findings.append({
                     "type": "BGP_ANNOUNCEMENTS_DISAPPEARED",
+                    "signal_kind": "CONFIRMED_CHANGE",
                     "risk": "HIGH" if policy_class == "CORE_CORPORATE" else "MEDIUM",
                     "evidence": f"AS{asn} currently announces 0 prefixes in RIPEstat",
                 })
@@ -233,6 +225,7 @@ def monitor_existing_asns(
             if policy_class == "CORE_CORPORATE" and any(hint in holder_lower for hint in HOSTING_HINTS):
                 findings.append({
                     "type": "POSSIBLE_MIXED_HOSTING",
+                    "signal_kind": "HEURISTIC_RISK",
                     "risk": "MEDIUM",
                     "evidence": f"CORE_CORPORATE AS{asn} holder {snap['holder']!r} matches hosting/ISP keyword",
                 })
@@ -242,6 +235,7 @@ def monitor_existing_asns(
                 if snap["country"] and snap["country"] != expected_country:
                     findings.append({
                         "type": "COUNTRY_CHANGED_SIGNAL",
+                        "signal_kind": "HEURISTIC_RISK",
                         "risk": "MEDIUM",
                         "evidence": f"RIR country {snap['country']} differs from registry {expected_country} (review signal)",
                     })
@@ -251,6 +245,7 @@ def monitor_existing_asns(
                 if hard_hits:
                     findings.append({
                         "type": "HARD_EXCLUSION_OVERLAP",
+                        "signal_kind": "CONFIRMED_CHANGE",
                         "risk": "MEDIUM",
                         "evidence": f"{len(hard_hits)} prefix(es) overlap hard exclusions (e.g. {hard_hits[0]})",
                     })
@@ -261,19 +256,51 @@ def monitor_existing_asns(
                 if prev_snap.get("holder") and snap["holder"] and prev_snap["holder"] != snap["holder"]:
                     findings.append({
                         "type": "OWNER_CHANGED",
+                        "signal_kind": "CONFIRMED_CHANGE",
                         "risk": "HIGH",
                         "evidence": f"Holder changed from {prev_snap['holder']!r} to {snap['holder']!r}",
                     })
                 if prev_snap.get("country") and snap["country"] and prev_snap["country"] != snap["country"]:
                     findings.append({
                         "type": "COUNTRY_CHANGED_SIGNAL",
+                        "signal_kind": "HEURISTIC_RISK",
                         "risk": "MEDIUM",
                         "evidence": f"Country changed from {prev_snap['country']} to {snap['country']} (review signal)",
                     })
-                prev_total = len(prev_snap.get("ipv4_prefixes", [])) + len(prev_snap.get("ipv6_prefixes", []))
+                prev_v4 = set(prev_snap.get("ipv4_prefixes", []))
+                prev_v6 = set(prev_snap.get("ipv6_prefixes", []))
+                cur_v4 = set(snap["ipv4_prefixes"])
+                cur_v6 = set(snap["ipv6_prefixes"])
+                excluded_raw = overlay_registry.get(asn, {}).get("excluded_prefixes", "-")
+                excluded_set = set() if excluded_raw == "-" else {p.strip() for p in excluded_raw.split(",") if p.strip()}
+                new_prefixes = sorted((cur_v4 - prev_v4 - excluded_set) | (cur_v6 - prev_v6 - excluded_set))
+                if new_prefixes:
+                    findings.append({
+                        "type": "NEW_PREFIXES_DETECTED",
+                        "signal_kind": "CONFIRMED_CHANGE",
+                        "risk": "HIGH" if source_layer == "VERIFIED_SERVICE_OVERLAY" else "MEDIUM",
+                        "evidence": f"{len(new_prefixes)} new prefix(es) detected (e.g. {', '.join(new_prefixes[:3])})",
+                    })
+                    if client is not None:
+                        for new_p in new_prefixes[:3]:
+                            try:
+                                po_url = "https://stat.ripe.net/data/prefix-overview/data.json?" + urllib.parse.urlencode({"resource": new_p})
+                                po_data = client.get_json(po_url).get("data") or {}
+                                origins = sorted({int(a["asn"]) for a in (po_data.get("asns") or []) if "asn" in a})
+                                if len(origins) > 1 or (origins and asn not in origins):
+                                    findings.append({
+                                        "type": "MOAS_OR_ORIGIN_CHANGE",
+                                        "signal_kind": "CONFIRMED_CHANGE",
+                                        "risk": "HIGH",
+                                        "evidence": f"New prefix {new_p} observed with origins {origins}",
+                                    })
+                            except SourceUnavailableError:
+                                pass
+                prev_total = len(prev_v4) + len(prev_v6)
                 if prev_total > 0 and total_prefixes >= max(prev_total * 2, prev_total + 25):
                     findings.append({
                         "type": "ANOMALOUS_ROUTE_SPIKE",
+                        "signal_kind": "HEURISTIC_RISK",
                         "risk": "HIGH",
                         "evidence": f"Prefix count jumped from {prev_total} to {total_prefixes}",
                     })
@@ -302,6 +329,7 @@ def monitor_existing_asns(
 
     return {
         "status": overall,
+        "baseline_status": "FOUND" if previous_report else "MISSING_OR_EXPIRED",
         "total_monitored": len(results),
         "alerts": alert_count,
         "source_unavailable": unavailable_count,
@@ -345,11 +373,20 @@ def discover_candidate_asns(
                 prev_fingerprints[int(cand["asn"])] = cand["fingerprint"]
 
     handles = _extract_ripe_handles(company_registry)
+    sorted_handles = sorted(handles.items())
+    total_handles = len(sorted_handles)
+    start_cursor = 0
+    if previous_report and total_handles > 0:
+        raw_cursor = (previous_report.get("discovery") or {}).get("next_cursor", 0)
+        if isinstance(raw_cursor, int) and raw_cursor >= 0:
+            start_cursor = raw_cursor % total_handles
+    rotated_handles = sorted_handles[start_cursor:] + sorted_handles[:start_cursor]
+
     candidates_by_asn: dict[int, dict[str, Any]] = {}
     errors: list[str] = []
     queried = 0
 
-    for handle, groups in sorted(handles.items()):
+    for handle, groups in rotated_handles:
         if queried >= max_queries:
             break
         queried += 1
@@ -442,8 +479,13 @@ def discover_candidate_asns(
     elif errors:
         status = "PARTIAL_SOURCE_UNAVAILABLE"
 
+    next_cursor = (start_cursor + queried) % total_handles if total_handles > 0 else 0
     return {
         "status": status,
+        "baseline_status": "FOUND" if previous_report else "MISSING_OR_EXPIRED",
+        "total_handles": total_handles,
+        "start_cursor": start_cursor,
+        "next_cursor": next_cursor,
         "queried_handles": queried,
         "candidates_total": len(final_candidates),
         "new_or_changed": sum(1 for c in final_candidates if c["dedup_status"] != "UNCHANGED"),
@@ -489,6 +531,7 @@ def run_asn_audit(
     return {
         "schema": "v42-asn-audit-v1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "baseline_status": "FOUND" if previous_report else "MISSING_OR_EXPIRED",
         "monitoring": monitoring,
         "discovery": discovery,
     }
@@ -500,8 +543,9 @@ def format_markdown(report: dict[str, Any]) -> str:
     lines = [
         "## Corporate ASN Monitoring & Discovery",
         "",
+        f"- **Baseline**: `{report.get('baseline_status', 'UNKNOWN')}`",
         f"- **Monitoring status**: `{mon['status']}` (monitored={mon['total_monitored']}, alerts={mon['alerts']}, source_unavailable={mon['source_unavailable']})",
-        f"- **Discovery status**: `{disc['status']}` (candidates={disc.get('candidates_total', 0)}, new_or_changed={disc.get('new_or_changed', 0)})",
+        f"- **Discovery status**: `{disc['status']}` (queried={disc.get('queried_handles', 0)}/{disc.get('total_handles', 0)} from cursor {disc.get('start_cursor', 0)} -> {disc.get('next_cursor', 0)}, candidates={disc.get('candidates_total', 0)}, new_or_changed={disc.get('new_or_changed', 0)})",
         "",
     ]
     alert_rows = [item for item in mon["monitored_asns"] if item["findings"]]

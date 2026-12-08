@@ -19,6 +19,7 @@ from v42_asn_audit import (
 from v42_dns_bgp_audit import (
     DEFAULT_DOMAINS_PATH,
     IntervalIndex,
+    doh_resolve,
     read_control_domains,
     run_dns_bgp_audit,
 )
@@ -114,6 +115,58 @@ class AsnMonitoringAndDiscoveryTests(unittest.TestCase):
         f59692 = {f["type"] for f in by_asn[59692]["findings"]}
         self.assertIn("COUNTRY_CHANGED_SIGNAL", f59692)
         self.assertIn("HARD_EXCLUSION_OVERLAP", f59692)
+
+    def test_monitoring_detects_new_prefixes_and_moas_on_as59692(self):
+        client = BoundedHttpClient(
+            min_interval=0.0,
+            max_retries=0,
+            fetcher=_mock_fetcher({
+                "as-overview/data.json?resource=AS59692": {"data": {"holder": "DDoS-Guard", "country": "AE", "announced": True}},
+                "announced-prefixes/data.json?resource=AS59692": {
+                    "data": {"prefixes": [{"prefix": "186.2.163.0/24"}, {"prefix": "198.51.100.0/24"}]}
+                },
+                "prefix-overview/data.json?resource=198.51.100.0%2F24": {
+                    "data": {"asns": [{"asn": 59692}, {"asn": 64500}]}
+                },
+            }),
+        )
+        prev = {
+            "monitored_asns": [
+                {"asn": 59692, "snapshot": {"holder": "DDoS-Guard", "country": "AE", "ipv4_prefixes": ["186.2.163.0/24"], "ipv6_prefixes": []}},
+            ]
+        }
+        report = monitor_existing_asns(
+            company_registry={},
+            company_policy={},
+            overlay_registry={59692: {"asn": "AS59692", "service": "DDoS-Guard", "country": "AE", "excluded_prefixes": "-"}},
+            global_guard_asns=frozenset({714}),
+            client=client,
+            previous_report=prev,
+        )
+        self.assertEqual(report["baseline_status"], "FOUND")
+        findings = {f["type"]: f for f in report["monitored_asns"][0]["findings"]}
+        self.assertIn("NEW_PREFIXES_DETECTED", findings)
+        self.assertEqual(findings["NEW_PREFIXES_DETECTED"]["signal_kind"], "CONFIRMED_CHANGE")
+        self.assertIn("MOAS_OR_ORIGIN_CHANGE", findings)
+
+    def test_discovery_rotates_cursor_across_runs(self):
+        reg = {
+            65001: {"group": "G1", "entity": "Org1 (ORG-A1-RIPE)", "evidence": "https://rdap.db.ripe.net/autnum/65001"},
+            65002: {"group": "G2", "entity": "Org2 (ORG-B2-RIPE)", "evidence": "https://rdap.db.ripe.net/autnum/65002"},
+            65003: {"group": "G3", "entity": "Org3 (ORG-C3-RIPE)", "evidence": "https://rdap.db.ripe.net/autnum/65003"},
+        }
+        seen_queries: list[str] = []
+
+        def fetch(url: str, _timeout: float) -> bytes:
+            seen_queries.append(url)
+            return json.dumps({"objects": {"object": []}}).encode("utf-8")
+
+        client = BoundedHttpClient(min_interval=0.0, max_retries=0, fetcher=fetch)
+        d1 = discover_candidate_asns(company_registry=reg, overlay_registry={}, global_guard_asns=frozenset({714}), client=client, max_queries=2)
+        self.assertEqual((d1["start_cursor"], d1["next_cursor"], d1["baseline_status"]), (0, 2, "MISSING_OR_EXPIRED"))
+        d2 = discover_candidate_asns(company_registry=reg, overlay_registry={}, global_guard_asns=frozenset({714}), client=client, previous_report={"discovery": d1}, max_queries=2)
+        self.assertEqual((d2["start_cursor"], d2["next_cursor"], d2["baseline_status"]), (2, 1, "FOUND"))
+        self.assertTrue(any("ORG-C3-RIPE" in u for u in seen_queries[2:]))
 
     def test_discovery_finds_candidate_deduplicates_and_skips_guard(self):
         client = BoundedHttpClient(
@@ -224,6 +277,28 @@ class DnsBgpAuditTests(unittest.TestCase):
             self.assertEqual(v4["precision"], 0.5)
             self.assertEqual((v6["TP"], v6["TN"], v6["FP"], v6["FN"], v6["UNKNOWN"]), (1, 1, 0, 0, 2))
             self.assertEqual(v6["recall"], 1.0)
+            self.assertEqual(report["baseline_status"], "MISSING_OR_EXPIRED")
+
+    def test_doh_statuses_distinguish_no_aaaa_nxdomain_servfail(self):
+        client = BoundedHttpClient(
+            min_interval=0.0,
+            max_retries=0,
+            fetcher=_mock_fetcher({
+                "name=ok.ru&type=A": {"Status": 0, "Answer": [{"type": 1, "data": "185.157.96.1"}]},
+                "name=ok.ru&type=AAAA": {"Status": 0, "Answer": []},
+                "name=nx.ru&type=A": {"Status": 3},
+                "name=nx.ru&type=AAAA": {"Status": 3},
+                "name=sf.ru&type=A": {"Status": 2},
+                "name=sf.ru&type=AAAA": {"Status": 2},
+            }),
+        )
+        r_ok = doh_resolve(client, "ok.ru")
+        self.assertEqual(r_ok["statuses"], {"A": "OK", "AAAA": "NO_AAAA"})
+        r_nx = doh_resolve(client, "nx.ru")
+        self.assertEqual(r_nx["statuses"], {"A": "NXDOMAIN", "AAAA": "NXDOMAIN"})
+        r_sf = doh_resolve(client, "sf.ru")
+        self.assertEqual(r_sf["statuses"], {"A": "SERVFAIL", "AAAA": "SERVFAIL"})
+        self.assertEqual(len(r_sf["errors"]), 2)
 
     def test_production_registries_unmodified_by_audits(self):
         tracked = [

@@ -35,17 +35,30 @@ jobs:
           restore-keys: |
             v42-quality-audit-${{ github.ref_name }}-
 
-      - name: Fetch latest published release inputs (read-only)
+      - name: Fetch latest published release inputs and verify manifest SHA-256 (read-only)
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/v42-release" "$RUNNER_TEMP/v42-audit-out" "$RUNNER_TEMP/v42-audit-cache"
-          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/release"
-          for name in geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
+          rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
+          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${rel_sha}"
+          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
             curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
               --connect-timeout 10 --max-time 30 --retry 2 \
               "$base/$name" -o "$RUNNER_TEMP/v42-release/$name"
           done
+          python3 - "$RUNNER_TEMP/v42-release" "$rel_sha" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import hashlib, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          rel_sha = sys.argv[2]
+          manifest = json.loads((root / "geoip_RU_v41_release_manifest.json").read_text(encoding="utf-8"))
+          expected_sha = manifest["assets"]["geoip_RU.dat"]["sha256"]
+          actual_sha = hashlib.sha256((root / "geoip_RU.dat").read_bytes()).hexdigest()
+          if actual_sha != expected_sha:
+              raise SystemExit(f"geoip_RU.dat SHA-256 mismatch: {actual_sha} != {expected_sha}")
+          print(f"- **Release commit**: `{rel_sha}`")
+          print(f"- **geoip_RU.dat SHA-256**: `{actual_sha}` (verified against release manifest)\n")
+          PY
 
       - name: Run review schedule audit
         shell: bash
@@ -85,17 +98,23 @@ jobs:
           cat "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Update cached baseline for next run
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/v42-audit-prev"
-          cp "$RUNNER_TEMP/v42-audit-out/asn_audit.json" "$RUNNER_TEMP/v42-audit-prev/asn_audit.json"
-          cp "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.json" "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json"
+          if [[ -f "$RUNNER_TEMP/v42-audit-out/asn_audit.json" ]]; then
+            cp "$RUNNER_TEMP/v42-audit-out/asn_audit.json" "$RUNNER_TEMP/v42-audit-prev/asn_audit.json"
+          fi
+          if [[ -f "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.json" ]]; then
+            cp "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.json" "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json"
+          fi
 
       - name: Upload quality audit reports
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v42-quality-audit-reports
           path: ${{ runner.temp }}/v42-audit-out/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
