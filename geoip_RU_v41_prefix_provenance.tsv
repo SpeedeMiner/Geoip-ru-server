@@ -6,6 +6,27 @@ w1zardz-service-direct	excluded-game-ip					143.20.177.3/32
 w1zardz-service-direct	excluded-game-ip					172.64.150.18/32
 w1zardz-service-direct	excluded-game-ip					172.67.73.25/32
 w1zardz-service-direct	excluded-game-ip					172.67.73.142/32
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		31.57.152.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		45.132.16.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		45.135.239.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		89.125.171.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		89.219.1.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		93.171.200.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		181.214.208.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		185.9.185.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		186.2.160.0/22
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		186.2.165.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		186.2.166.0/23
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		186.2.168.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		186.2.170.0/23
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		186.2.172.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		186.2.174.0/23
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		190.115.16.0/22
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		190.115.20.0/23
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		190.115.22.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		190.115.24.0/22
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		190.115.28.0/24
+verified-service-overlay	AE	DDoS-Guard	verified-bgp-origin	AS59692		190.115.30.0/23
 verified-service-overlay	SK	StormWall	verified-bgp-origin	AS59796		5.252.32.0/22
 verified-service-overlay	SK	StormWall	verified-bgp-origin	AS59796		103.134.155.0/24
 verified-service-overlay	SK	StormWall	verified-bgp-origin	AS59796		143.246.36.0/22
@@ -73,6 +94,7 @@ all-company-asn-origins	curated company ASN origin					5.8.69.0/24
 all-company-asn-origins	curated company ASN origin					5.8.72.0/21
 all-company-asn-origins	curated company ASN origin					5.8.74.0/24
 all-company-asn-origins	curated company ASN origin					5.8.79.0/24
+all-company-asn-origins	curated company ASN origin					5.8.180.0/23
 all-company-asn-origins	curated company ASN origin					5.8.192.0/21
 all-company-asn-origins	curated company ASN origin					5.8.200.0/21
 all-company-asn-origins	curated company ASN origin					5.8.208.0/23
@@ -90,6 +112,8 @@ all-company-asn-origins	curated company ASN origin					5.19.128.0/17
 all-company-asn-origins	curated company ASN origin					5.22.157.0/24
 all-company-asn-origins	curated company ASN origin					5.23.48.0/21
 all-company-asn-origins	curated company ASN origin					5.35.0.0/19
+all-company-asn-origins	curated company ASN origin					5.35.64.0/22
+all-company-asn-origins	curated company ASN origin					5.35.72.0/21
 all-company-asn-origins	curated company ASN origin					5.35.82.0/23
 all-company-asn-origins	curated company ASN origin					5.35.84.0/22
 all-company-asn-origins	curated company ASN origin					5.35.88.0/21
@@ -271,6 +295,8 @@ all-company-asn-origins	curated company ASN origin					31.131.184.0/22
 all-company-asn-origins	curated company ASN origin					31.131.196.0/22
 all-company-asn-origins	curated company ASN origin					31.131.248.0/21
 all-company-asn-origins	curated company ASN origin					31.131.252.0/23
+all-company-asn-origins	curated company ASN origin					31.132.32.0/23
+all-company-asn-origins	curated company ASN origin					31.132.34.0/24
 all-company-asn-origins	curated company ASN origin					31.132.240.0/20
 all-company-asn-origins	curated company ASN origin					31.134.224.0/19
 all-company-asn-origins	curated company ASN origin					31.134.242.0/23
@@ -310,6 +336,9 @@ all-company-asn-origins	curated company ASN origin					31.186.96.0/21
 all-company-asn-origins	curated company ASN origin					31.186.102.0/23
 all-company-asn-origins	curated company ASN origin					31.192.162.0/24
 all-company-asn-origins	curated company ASN origin					31.204.96.0/20
+all-company-asn-origins	curated company ASN origin					31.207.68.0/23
+all-company-asn-origins	curated company ASN origin					31.207.70.0/24
+all-company-asn-origins	curated company ASN origin					31.207.72.0/24
 all-company-asn-origins	curated company ASN origin					31.207.74.0/23
 all-company-asn-origins	curated company ASN origin					31.207.76.0/23
 all-company-asn-origins	curated company ASN origin					31.207.128.0/17
@@ -459,6 +488,7 @@ all-company-asn-origins	curated company ASN origin					45.82.15.0/24
 all-company-asn-origins	curated company ASN origin					45.82.82.0/24
 all-company-asn-origins	curated company ASN origin					45.84.3.0/24
 all-company-asn-origins	curated company ASN origin					45.84.128.0/22
+all-company-asn-origins	curated company ASN origin					45.84.152.0/22
 all-company-asn-origins	curated company ASN origin					45.84.224.0/22
 all-company-asn-origins	curated company ASN origin					45.89.24.0/22
 all-company-asn-origins	curated company ASN origin					45.89.188.0/23
@@ -527,6 +557,7 @@ all-company-asn-origins	curated company ASN origin					45.144.220.0/23
 all-company-asn-origins	curated company ASN origin					45.144.222.0/24
 all-company-asn-origins	curated company ASN origin					45.145.4.0/24
 all-company-asn-origins	curated company ASN origin					45.145.64.0/22
+all-company-asn-origins	curated company ASN origin					45.145.188.0/22
 all-company-asn-origins	curated company ASN origin					45.146.164.0/22
 all-company-asn-origins	curated company ASN origin					45.147.162.0/23
 all-company-asn-origins	curated company ASN origin					45.147.176.0/22
@@ -593,6 +624,10 @@ all-company-asn-origins	curated company ASN origin					46.45.227.0/24
 all-company-asn-origins	curated company ASN origin					46.45.235.0/24
 all-company-asn-origins	curated company ASN origin					46.45.236.0/24
 all-company-asn-origins	curated company ASN origin					46.45.238.0/23
+all-company-asn-origins	curated company ASN origin					46.46.128.0/19
+all-company-asn-origins	curated company ASN origin					46.46.160.0/20
+all-company-asn-origins	curated company ASN origin					46.46.176.0/21
+all-company-asn-origins	curated company ASN origin					46.46.184.0/22
 all-company-asn-origins	curated company ASN origin					46.46.188.0/23
 all-company-asn-origins	curated company ASN origin					46.47.192.0/18
 all-company-asn-origins	curated company ASN origin					46.48.128.0/17
@@ -680,6 +715,7 @@ all-company-asn-origins	curated company ASN origin					46.166.94.0/23
 all-company-asn-origins	curated company ASN origin					46.172.160.0/19
 all-company-asn-origins	curated company ASN origin					46.173.16.0/22
 all-company-asn-origins	curated company ASN origin					46.173.21.0/24
+all-company-asn-origins	curated company ASN origin					46.173.22.0/23
 all-company-asn-origins	curated company ASN origin					46.173.24.0/22
 all-company-asn-origins	curated company ASN origin					46.173.28.0/23
 all-company-asn-origins	curated company ASN origin					46.175.200.0/21
@@ -762,6 +798,7 @@ all-company-asn-origins	curated company ASN origin					62.33.0.0/16
 all-company-asn-origins	curated company ASN origin					62.64.0.0/19
 all-company-asn-origins	curated company ASN origin					62.68.128.0/20
 all-company-asn-origins	curated company ASN origin					62.68.144.0/24
+all-company-asn-origins	curated company ASN origin					62.76.11.0/24
 all-company-asn-origins	curated company ASN origin					62.76.79.0/24
 all-company-asn-origins	curated company ASN origin					62.76.228.0/24
 all-company-asn-origins	curated company ASN origin					62.76.233.0/24
@@ -1135,9 +1172,11 @@ all-company-asn-origins	curated company ASN origin					79.136.172.0/22
 all-company-asn-origins	curated company ASN origin					79.136.216.0/21
 all-company-asn-origins	curated company ASN origin					79.136.232.0/21
 all-company-asn-origins	curated company ASN origin					79.136.240.0/20
+all-company-asn-origins	curated company ASN origin					79.137.132.0/24
 all-company-asn-origins	curated company ASN origin					79.137.139.0/24
 all-company-asn-origins	curated company ASN origin					79.137.157.0/24
 all-company-asn-origins	curated company ASN origin					79.137.164.0/24
+all-company-asn-origins	curated company ASN origin					79.137.167.0/24
 all-company-asn-origins	curated company ASN origin					79.137.174.0/23
 all-company-asn-origins	curated company ASN origin					79.137.180.0/24
 all-company-asn-origins	curated company ASN origin					79.137.183.0/24
@@ -1146,6 +1185,7 @@ all-company-asn-origins	curated company ASN origin					79.139.128.0/17
 all-company-asn-origins	curated company ASN origin					79.140.96.0/20
 all-company-asn-origins	curated company ASN origin					79.141.48.0/20
 all-company-asn-origins	curated company ASN origin					79.141.48.0/23
+all-company-asn-origins	curated company ASN origin					79.141.64.0/20
 all-company-asn-origins	curated company ASN origin					79.141.208.0/20
 all-company-asn-origins	curated company ASN origin					79.142.80.0/21
 all-company-asn-origins	curated company ASN origin					79.142.88.0/22
@@ -1189,6 +1229,7 @@ all-company-asn-origins	curated company ASN origin					80.83.232.0/23
 all-company-asn-origins	curated company ASN origin					80.83.234.0/24
 all-company-asn-origins	curated company ASN origin					80.83.236.0/22
 all-company-asn-origins	curated company ASN origin					80.85.144.0/24
+all-company-asn-origins	curated company ASN origin					80.85.248.0/21
 all-company-asn-origins	curated company ASN origin					80.88.48.0/20
 all-company-asn-origins	curated company ASN origin					80.89.139.0/24
 all-company-asn-origins	curated company ASN origin					80.90.112.0/20
@@ -1207,6 +1248,7 @@ all-company-asn-origins	curated company ASN origin					80.93.181.0/24
 all-company-asn-origins	curated company ASN origin					80.93.182.0/24
 all-company-asn-origins	curated company ASN origin					80.93.188.0/24
 all-company-asn-origins	curated company ASN origin					80.93.190.0/23
+all-company-asn-origins	curated company ASN origin					80.94.84.0/22
 all-company-asn-origins	curated company ASN origin					80.95.32.0/20
 all-company-asn-origins	curated company ASN origin					80.173.148.0/23
 all-company-asn-origins	curated company ASN origin					80.234.0.0/17
@@ -1287,6 +1329,7 @@ all-company-asn-origins	curated company ASN origin					81.19.64.0/19
 all-company-asn-origins	curated company ASN origin					81.19.135.0/24
 all-company-asn-origins	curated company ASN origin					81.19.136.0/24
 all-company-asn-origins	curated company ASN origin					81.20.160.0/20
+all-company-asn-origins	curated company ASN origin					81.23.10.0/23
 all-company-asn-origins	curated company ASN origin					81.23.144.0/20
 all-company-asn-origins	curated company ASN origin					81.23.160.0/20
 all-company-asn-origins	curated company ASN origin					81.24.128.0/20
@@ -1563,6 +1606,7 @@ all-company-asn-origins	curated company ASN origin					85.94.16.0/23
 all-company-asn-origins	curated company ASN origin					85.94.28.0/22
 all-company-asn-origins	curated company ASN origin					85.95.160.0/19
 all-company-asn-origins	curated company ASN origin					85.112.32.0/19
+all-company-asn-origins	curated company ASN origin					85.112.98.0/24
 all-company-asn-origins	curated company ASN origin					85.113.192.0/20
 all-company-asn-origins	curated company ASN origin					85.113.193.0/24
 all-company-asn-origins	curated company ASN origin					85.113.194.0/24
@@ -2028,9 +2072,13 @@ all-company-asn-origins	curated company ASN origin					91.122.0.0/16
 all-company-asn-origins	curated company ASN origin					91.123.16.0/20
 all-company-asn-origins	curated company ASN origin					91.135.156.0/23
 all-company-asn-origins	curated company ASN origin					91.142.72.0/22
+all-company-asn-origins	curated company ASN origin					91.142.80.0/21
+all-company-asn-origins	curated company ASN origin					91.142.90.0/23
+all-company-asn-origins	curated company ASN origin					91.142.92.0/22
 all-company-asn-origins	curated company ASN origin					91.142.135.0/24
 all-company-asn-origins	curated company ASN origin					91.143.48.0/20
 all-company-asn-origins	curated company ASN origin					91.147.0.0/18
+all-company-asn-origins	curated company ASN origin					91.184.232.0/21
 all-company-asn-origins	curated company ASN origin					91.184.244.0/22
 all-company-asn-origins	curated company ASN origin					91.185.76.0/22
 all-company-asn-origins	curated company ASN origin					91.185.87.0/24
@@ -2063,17 +2111,20 @@ all-company-asn-origins	curated company ASN origin					91.201.11.0/24
 all-company-asn-origins	curated company ASN origin					91.202.84.0/22
 all-company-asn-origins	curated company ASN origin					91.202.220.0/22
 all-company-asn-origins	curated company ASN origin					91.203.168.0/22
+all-company-asn-origins	curated company ASN origin					91.203.225.0/24
 all-company-asn-origins	curated company ASN origin					91.204.72.0/24
 all-company-asn-origins	curated company ASN origin					91.204.96.0/22
 all-company-asn-origins	curated company ASN origin					91.205.0.0/22
 all-company-asn-origins	curated company ASN origin					91.205.168.0/22
 all-company-asn-origins	curated company ASN origin					91.205.240.0/22
 all-company-asn-origins	curated company ASN origin					91.206.14.0/23
+all-company-asn-origins	curated company ASN origin					91.206.100.0/23
 all-company-asn-origins	curated company ASN origin					91.206.127.0/24
 all-company-asn-origins	curated company ASN origin					91.207.42.0/23
 all-company-asn-origins	curated company ASN origin					91.207.58.0/23
 all-company-asn-origins	curated company ASN origin					91.207.170.0/23
 all-company-asn-origins	curated company ASN origin					91.208.43.0/24
+all-company-asn-origins	curated company ASN origin					91.208.149.0/24
 all-company-asn-origins	curated company ASN origin					91.209.76.0/24
 all-company-asn-origins	curated company ASN origin					91.209.119.0/24
 all-company-asn-origins	curated company ASN origin					91.209.147.0/24
@@ -2092,6 +2143,7 @@ all-company-asn-origins	curated company ASN origin					91.217.102.0/23
 all-company-asn-origins	curated company ASN origin					91.217.180.0/24
 all-company-asn-origins	curated company ASN origin					91.217.194.0/24
 all-company-asn-origins	curated company ASN origin					91.217.227.0/24
+all-company-asn-origins	curated company ASN origin					91.217.233.0/24
 all-company-asn-origins	curated company ASN origin					91.218.40.0/22
 all-company-asn-origins	curated company ASN origin					91.218.132.0/22
 all-company-asn-origins	curated company ASN origin					91.219.188.0/22
@@ -2125,12 +2177,14 @@ all-company-asn-origins	curated company ASN origin					91.231.134.0/24
 all-company-asn-origins	curated company ASN origin					91.231.234.0/23
 all-company-asn-origins	curated company ASN origin					91.231.236.0/23
 all-company-asn-origins	curated company ASN origin					91.231.239.0/24
+all-company-asn-origins	curated company ASN origin					91.232.94.0/23
 all-company-asn-origins	curated company ASN origin					91.233.216.0/22
 all-company-asn-origins	curated company ASN origin					91.235.92.0/22
 all-company-asn-origins	curated company ASN origin					91.236.48.0/22
 all-company-asn-origins	curated company ASN origin					91.236.196.0/22
 all-company-asn-origins	curated company ASN origin					91.238.108.0/23
 all-company-asn-origins	curated company ASN origin					91.238.110.0/24
+all-company-asn-origins	curated company ASN origin					91.238.224.0/24
 all-company-asn-origins	curated company ASN origin					91.239.63.0/24
 all-company-asn-origins	curated company ASN origin					91.240.168.0/22
 all-company-asn-origins	curated company ASN origin					91.240.254.0/24
@@ -2149,6 +2203,7 @@ all-company-asn-origins	curated company ASN origin					92.38.188.0/22
 all-company-asn-origins	curated company ASN origin					92.38.217.0/24
 all-company-asn-origins	curated company ASN origin					92.39.64.0/20
 all-company-asn-origins	curated company ASN origin					92.39.208.0/20
+all-company-asn-origins	curated company ASN origin					92.42.6.0/24
 all-company-asn-origins	curated company ASN origin					92.42.14.0/23
 all-company-asn-origins	curated company ASN origin					92.42.15.0/24
 all-company-asn-origins	curated company ASN origin					92.42.88.0/21
@@ -2231,6 +2286,7 @@ all-company-asn-origins	curated company ASN origin					92.242.46.0/23
 all-company-asn-origins	curated company ASN origin					92.242.56.0/24
 all-company-asn-origins	curated company ASN origin					92.242.57.0/24
 all-company-asn-origins	curated company ASN origin					92.242.60.0/23
+all-company-asn-origins	curated company ASN origin					92.242.62.0/23
 all-company-asn-origins	curated company ASN origin					92.242.70.0/23
 all-company-asn-origins	curated company ASN origin					92.243.96.0/19
 all-company-asn-origins	curated company ASN origin					92.245.32.0/19
@@ -2254,6 +2310,7 @@ all-company-asn-origins	curated company ASN origin					92.255.44.0/22
 all-company-asn-origins	curated company ASN origin					92.255.50.0/24
 all-company-asn-origins	curated company ASN origin					92.255.51.0/24
 all-company-asn-origins	curated company ASN origin					92.255.58.0/23
+all-company-asn-origins	curated company ASN origin					92.255.62.0/23
 all-company-asn-origins	curated company ASN origin					92.255.66.0/23
 all-company-asn-origins	curated company ASN origin					92.255.76.0/22
 all-company-asn-origins	curated company ASN origin					92.255.104.0/21
@@ -2294,6 +2351,7 @@ all-company-asn-origins	curated company ASN origin					93.181.226.0/23
 all-company-asn-origins	curated company ASN origin					93.181.228.0/22
 all-company-asn-origins	curated company ASN origin					93.181.232.0/21
 all-company-asn-origins	curated company ASN origin					93.181.240.0/20
+all-company-asn-origins	curated company ASN origin					93.183.64.0/22
 all-company-asn-origins	curated company ASN origin					93.183.80.0/22
 all-company-asn-origins	curated company ASN origin					93.183.92.0/22
 all-company-asn-origins	curated company ASN origin					93.185.16.0/20
@@ -2302,6 +2360,7 @@ all-company-asn-origins	curated company ASN origin					93.188.184.0/22
 all-company-asn-origins	curated company ASN origin					93.188.200.0/22
 all-company-asn-origins	curated company ASN origin					93.188.207.0/24
 all-company-asn-origins	curated company ASN origin					93.189.8.0/21
+all-company-asn-origins	curated company ASN origin					93.189.226.0/23
 all-company-asn-origins	curated company ASN origin					93.189.228.0/22
 all-company-asn-origins	curated company ASN origin					93.190.244.0/24
 all-company-asn-origins	curated company ASN origin					93.191.72.0/21
@@ -2421,6 +2480,7 @@ all-company-asn-origins	curated company ASN origin					94.143.56.0/21
 all-company-asn-origins	curated company ASN origin					94.154.64.0/20
 all-company-asn-origins	curated company ASN origin					94.158.22.0/23
 all-company-asn-origins	curated company ASN origin					94.158.192.0/20
+all-company-asn-origins	curated company ASN origin					94.159.93.0/24
 all-company-asn-origins	curated company ASN origin					94.180.64.0/21
 all-company-asn-origins	curated company ASN origin					94.181.59.0/24
 all-company-asn-origins	curated company ASN origin					94.188.0.0/17
@@ -2585,6 +2645,7 @@ all-company-asn-origins	curated company ASN origin					95.131.24.0/21
 all-company-asn-origins	curated company ASN origin					95.137.0.0/17
 all-company-asn-origins	curated company ASN origin					95.139.0.0/17
 all-company-asn-origins	curated company ASN origin					95.139.128.0/17
+all-company-asn-origins	curated company ASN origin					95.140.82.0/24
 all-company-asn-origins	curated company ASN origin					95.140.146.0/23
 all-company-asn-origins	curated company ASN origin					95.140.152.0/21
 all-company-asn-origins	curated company ASN origin					95.141.0.0/20
@@ -2729,6 +2790,7 @@ all-company-asn-origins	curated company ASN origin					109.71.244.0/24
 all-company-asn-origins	curated company ASN origin					109.71.245.0/24
 all-company-asn-origins	curated company ASN origin					109.71.246.0/24
 all-company-asn-origins	curated company ASN origin					109.71.247.0/24
+all-company-asn-origins	curated company ASN origin					109.73.14.0/24
 all-company-asn-origins	curated company ASN origin					109.73.192.0/21
 all-company-asn-origins	curated company ASN origin					109.73.201.0/24
 all-company-asn-origins	curated company ASN origin					109.73.202.0/23
@@ -2826,6 +2888,7 @@ all-company-asn-origins	curated company ASN origin					109.172.68.0/24
 all-company-asn-origins	curated company ASN origin					109.172.77.0/24
 all-company-asn-origins	curated company ASN origin					109.172.84.0/22
 all-company-asn-origins	curated company ASN origin					109.172.88.0/22
+all-company-asn-origins	curated company ASN origin					109.172.96.0/22
 all-company-asn-origins	curated company ASN origin					109.173.0.0/17
 all-company-asn-origins	curated company ASN origin					109.184.0.0/16
 all-company-asn-origins	curated company ASN origin					109.187.0.0/16
@@ -2883,6 +2946,8 @@ all-company-asn-origins	curated company ASN origin					109.248.196.0/24
 all-company-asn-origins	curated company ASN origin					109.252.0.0/16
 all-company-asn-origins	curated company ASN origin					111.88.96.0/19
 all-company-asn-origins	curated company ASN origin					111.88.144.0/20
+all-company-asn-origins	curated company ASN origin					111.88.164.0/22
+all-company-asn-origins	curated company ASN origin					111.88.172.0/22
 all-company-asn-origins	curated company ASN origin					111.88.216.0/21
 all-company-asn-origins	curated company ASN origin					111.88.224.0/21
 all-company-asn-origins	curated company ASN origin					111.88.240.0/20
@@ -2912,9 +2977,13 @@ all-company-asn-origins	curated company ASN origin					129.101.92.0/22
 all-company-asn-origins	curated company ASN origin					129.101.96.0/20
 all-company-asn-origins	curated company ASN origin					129.101.120.0/21
 all-company-asn-origins	curated company ASN origin					130.0.216.0/21
+all-company-asn-origins	curated company ASN origin					130.49.132.0/23
+all-company-asn-origins	curated company ASN origin					130.49.134.0/24
+all-company-asn-origins	curated company ASN origin					130.49.136.0/22
 all-company-asn-origins	curated company ASN origin					130.49.148.0/22
 all-company-asn-origins	curated company ASN origin					130.49.182.0/23
 all-company-asn-origins	curated company ASN origin					130.49.184.0/24
+all-company-asn-origins	curated company ASN origin					130.49.208.0/22
 all-company-asn-origins	curated company ASN origin					130.49.212.0/24
 all-company-asn-origins	curated company ASN origin					130.49.216.0/24
 all-company-asn-origins	curated company ASN origin					130.49.217.0/24
@@ -2941,6 +3010,7 @@ all-company-asn-origins	curated company ASN origin					136.169.216.0/22
 all-company-asn-origins	curated company ASN origin					136.169.224.0/20
 all-company-asn-origins	curated company ASN origin					136.234.0.0/18
 all-company-asn-origins	curated company ASN origin					136.234.64.0/19
+all-company-asn-origins	curated company ASN origin					136.234.124.0/23
 all-company-asn-origins	curated company ASN origin					136.234.126.0/24
 all-company-asn-origins	curated company ASN origin					136.234.173.0/24
 all-company-asn-origins	curated company ASN origin					136.234.175.0/24
@@ -2950,6 +3020,7 @@ all-company-asn-origins	curated company ASN origin					138.16.160.0/19
 all-company-asn-origins	curated company ASN origin					138.16.192.0/20
 all-company-asn-origins	curated company ASN origin					138.16.240.0/20
 all-company-asn-origins	curated company ASN origin					139.45.224.0/19
+all-company-asn-origins	curated company ASN origin					139.45.248.0/21
 all-company-asn-origins	curated company ASN origin					139.100.160.0/23
 all-company-asn-origins	curated company ASN origin					139.100.192.0/19
 all-company-asn-origins	curated company ASN origin					139.100.224.0/20
@@ -3076,6 +3147,7 @@ all-company-asn-origins	curated company ASN origin					151.236.122.0/23
 all-company-asn-origins	curated company ASN origin					151.236.127.0/24
 all-company-asn-origins	curated company ASN origin					151.237.240.0/21
 all-company-asn-origins	curated company ASN origin					151.248.112.0/20
+all-company-asn-origins	curated company ASN origin					152.89.133.0/24
 all-company-asn-origins	curated company ASN origin					152.89.196.0/24
 all-company-asn-origins	curated company ASN origin					153.51.32.0/19
 all-company-asn-origins	curated company ASN origin					153.51.96.0/19
@@ -3100,6 +3172,7 @@ all-company-asn-origins	curated company ASN origin					155.212.214.0/23
 all-company-asn-origins	curated company ASN origin					155.212.216.0/21
 all-company-asn-origins	curated company ASN origin					155.212.234.0/23
 all-company-asn-origins	curated company ASN origin					155.212.236.0/22
+all-company-asn-origins	curated company ASN origin					157.22.168.0/22
 all-company-asn-origins	curated company ASN origin					157.22.224.0/22
 all-company-asn-origins	curated company ASN origin					158.46.0.0/17
 all-company-asn-origins	curated company ASN origin					158.46.224.0/20
@@ -3189,6 +3262,7 @@ all-company-asn-origins	curated company ASN origin					176.114.120.0/21
 all-company-asn-origins	curated company ASN origin					176.117.16.0/20
 all-company-asn-origins	curated company ASN origin					176.118.8.0/21
 all-company-asn-origins	curated company ASN origin					176.118.16.0/20
+all-company-asn-origins	curated company ASN origin					176.119.0.0/21
 all-company-asn-origins	curated company ASN origin					176.119.147.0/24
 all-company-asn-origins	curated company ASN origin					176.119.160.0/19
 all-company-asn-origins	curated company ASN origin					176.123.160.0/21
@@ -3228,6 +3302,9 @@ all-company-asn-origins	curated company ASN origin					178.16.150.0/24
 all-company-asn-origins	curated company ASN origin					178.16.152.0/22
 all-company-asn-origins	curated company ASN origin					178.16.156.0/24
 all-company-asn-origins	curated company ASN origin					178.16.158.0/23
+all-company-asn-origins	curated company ASN origin					178.18.217.0/24
+all-company-asn-origins	curated company ASN origin					178.18.218.0/23
+all-company-asn-origins	curated company ASN origin					178.18.220.0/22
 all-company-asn-origins	curated company ASN origin					178.20.40.0/21
 all-company-asn-origins	curated company ASN origin					178.20.232.0/21
 all-company-asn-origins	curated company ASN origin					178.21.8.0/24
@@ -3242,6 +3319,7 @@ all-company-asn-origins	curated company ASN origin					178.35.0.0/16
 all-company-asn-origins	curated company ASN origin					178.44.0.0/14
 all-company-asn-origins	curated company ASN origin					178.49.0.0/16
 all-company-asn-origins	curated company ASN origin					178.57.72.0/21
+all-company-asn-origins	curated company ASN origin					178.57.95.0/24
 all-company-asn-origins	curated company ASN origin					178.64.0.0/13
 all-company-asn-origins	curated company ASN origin					178.72.64.0/18
 all-company-asn-origins	curated company ASN origin					178.72.128.0/18
@@ -3264,6 +3342,7 @@ all-company-asn-origins	curated company ASN origin					178.130.48.0/20
 all-company-asn-origins	curated company ASN origin					178.130.128.0/23
 all-company-asn-origins	curated company ASN origin					178.130.130.0/24
 all-company-asn-origins	curated company ASN origin					178.130.131.0/24
+all-company-asn-origins	curated company ASN origin					178.130.140.0/22
 all-company-asn-origins	curated company ASN origin					178.132.200.0/21
 all-company-asn-origins	curated company ASN origin					178.132.206.0/23
 all-company-asn-origins	curated company ASN origin					178.140.0.0/16
@@ -3272,6 +3351,7 @@ all-company-asn-origins	curated company ASN origin					178.154.128.0/18
 all-company-asn-origins	curated company ASN origin					178.154.192.0/18
 all-company-asn-origins	curated company ASN origin					178.155.0.0/17
 all-company-asn-origins	curated company ASN origin					178.159.16.0/20
+all-company-asn-origins	curated company ASN origin					178.159.32.0/23
 all-company-asn-origins	curated company ASN origin					178.161.128.0/17
 all-company-asn-origins	curated company ASN origin					178.161.151.0/24
 all-company-asn-origins	curated company ASN origin					178.161.223.0/24
@@ -3326,7 +3406,9 @@ all-company-asn-origins	curated company ASN origin					178.210.64.0/19
 all-company-asn-origins	curated company ASN origin					178.211.1.0/24
 all-company-asn-origins	curated company ASN origin					178.212.208.0/21
 all-company-asn-origins	curated company ASN origin					178.213.16.0/21
+all-company-asn-origins	curated company ASN origin					178.213.78.0/24
 all-company-asn-origins	curated company ASN origin					178.214.224.0/19
+all-company-asn-origins	curated company ASN origin					178.216.96.0/21
 all-company-asn-origins	curated company ASN origin					178.216.216.0/21
 all-company-asn-origins	curated company ASN origin					178.217.0.0/21
 all-company-asn-origins	curated company ASN origin					178.217.40.0/21
@@ -3337,13 +3419,17 @@ all-company-asn-origins	curated company ASN origin					178.234.16.0/21
 all-company-asn-origins	curated company ASN origin					178.234.48.0/20
 all-company-asn-origins	curated company ASN origin					178.234.64.0/18
 all-company-asn-origins	curated company ASN origin					178.234.128.0/17
+all-company-asn-origins	curated company ASN origin					178.236.138.0/24
 all-company-asn-origins	curated company ASN origin					178.237.16.0/20
 all-company-asn-origins	curated company ASN origin					178.237.16.0/22
 all-company-asn-origins	curated company ASN origin					178.237.21.0/24
 all-company-asn-origins	curated company ASN origin					178.237.22.0/24
 all-company-asn-origins	curated company ASN origin					178.237.24.0/24
 all-company-asn-origins	curated company ASN origin					178.237.28.0/24
+all-company-asn-origins	curated company ASN origin					178.237.202.0/24
 all-company-asn-origins	curated company ASN origin					178.248.232.0/21
+all-company-asn-origins	curated company ASN origin					178.249.68.0/22
+all-company-asn-origins	curated company ASN origin					178.250.152.0/22
 all-company-asn-origins	curated company ASN origin					178.251.216.0/21
 all-company-asn-origins	curated company ASN origin					178.253.22.0/23
 all-company-asn-origins	curated company ASN origin					178.253.40.0/22
@@ -3362,6 +3448,7 @@ all-company-asn-origins	curated company ASN origin					185.5.160.0/22
 all-company-asn-origins	curated company ASN origin					185.6.44.0/22
 all-company-asn-origins	curated company ASN origin					185.6.80.0/22
 all-company-asn-origins	curated company ASN origin					185.6.236.0/22
+all-company-asn-origins	curated company ASN origin					185.6.244.0/22
 all-company-asn-origins	curated company ASN origin					185.7.147.0/24
 all-company-asn-origins	curated company ASN origin					185.7.200.0/22
 all-company-asn-origins	curated company ASN origin					185.7.232.0/22
@@ -3373,6 +3460,7 @@ all-company-asn-origins	curated company ASN origin					185.11.72.0/22
 all-company-asn-origins	curated company ASN origin					185.11.72.0/23
 all-company-asn-origins	curated company ASN origin					185.11.74.0/24
 all-company-asn-origins	curated company ASN origin					185.11.134.0/23
+all-company-asn-origins	curated company ASN origin					185.12.28.0/22
 all-company-asn-origins	curated company ASN origin					185.12.208.0/22
 all-company-asn-origins	curated company ASN origin					185.12.208.0/23
 all-company-asn-origins	curated company ASN origin					185.12.228.0/22
@@ -3396,10 +3484,12 @@ all-company-asn-origins	curated company ASN origin					185.19.204.0/22
 all-company-asn-origins	curated company ASN origin					185.20.224.0/22
 all-company-asn-origins	curated company ASN origin					185.21.140.0/24
 all-company-asn-origins	curated company ASN origin					185.21.142.0/24
+all-company-asn-origins	curated company ASN origin					185.22.180.0/22
 all-company-asn-origins	curated company ASN origin					185.23.34.0/23
 all-company-asn-origins	curated company ASN origin					185.26.112.0/22
 all-company-asn-origins	curated company ASN origin					185.27.148.0/22
 all-company-asn-origins	curated company ASN origin					185.28.85.0/24
+all-company-asn-origins	curated company ASN origin					185.29.130.0/24
 all-company-asn-origins	curated company ASN origin					185.31.112.0/22
 all-company-asn-origins	curated company ASN origin					185.31.164.0/22
 all-company-asn-origins	curated company ASN origin					185.32.84.0/22
@@ -3417,6 +3507,7 @@ all-company-asn-origins	curated company ASN origin					185.39.148.0/22
 all-company-asn-origins	curated company ASN origin					185.39.206.0/24
 all-company-asn-origins	curated company ASN origin					185.42.14.0/24
 all-company-asn-origins	curated company ASN origin					185.42.80.0/22
+all-company-asn-origins	curated company ASN origin					185.42.164.0/22
 all-company-asn-origins	curated company ASN origin					185.43.84.0/22
 all-company-asn-origins	curated company ASN origin					185.46.8.0/22
 all-company-asn-origins	curated company ASN origin					185.46.153.0/24
@@ -3431,6 +3522,7 @@ all-company-asn-origins	curated company ASN origin					185.50.136.0/22
 all-company-asn-origins	curated company ASN origin					185.50.200.0/22
 all-company-asn-origins	curated company ASN origin					185.50.216.0/22
 all-company-asn-origins	curated company ASN origin					185.52.132.0/22
+all-company-asn-origins	curated company ASN origin					185.53.20.0/22
 all-company-asn-origins	curated company ASN origin					185.54.220.0/23
 all-company-asn-origins	curated company ASN origin					185.54.223.0/24
 all-company-asn-origins	curated company ASN origin					185.55.0.0/22
@@ -3453,6 +3545,7 @@ all-company-asn-origins	curated company ASN origin					185.71.64.0/22
 all-company-asn-origins	curated company ASN origin					185.71.76.0/22
 all-company-asn-origins	curated company ASN origin					185.72.144.0/22
 all-company-asn-origins	curated company ASN origin					185.73.192.0/22
+all-company-asn-origins	curated company ASN origin					185.73.212.0/22
 all-company-asn-origins	curated company ASN origin					185.74.104.0/22
 all-company-asn-origins	curated company ASN origin					185.75.189.0/24
 all-company-asn-origins	curated company ASN origin					185.75.190.0/24
@@ -3469,6 +3562,7 @@ all-company-asn-origins	curated company ASN origin					185.86.144.0/22
 all-company-asn-origins	curated company ASN origin					185.88.156.0/22
 all-company-asn-origins	curated company ASN origin					185.89.12.0/24
 all-company-asn-origins	curated company ASN origin					185.89.14.0/23
+all-company-asn-origins	curated company ASN origin					185.90.144.0/22
 all-company-asn-origins	curated company ASN origin					185.91.52.0/22
 all-company-asn-origins	curated company ASN origin					185.94.108.0/22
 all-company-asn-origins	curated company ASN origin					185.98.80.0/22
@@ -3480,6 +3574,7 @@ all-company-asn-origins	curated company ASN origin					185.99.140.0/23
 all-company-asn-origins	curated company ASN origin					185.99.141.0/24
 all-company-asn-origins	curated company ASN origin					185.100.104.0/22
 all-company-asn-origins	curated company ASN origin					185.101.137.0/24
+all-company-asn-origins	curated company ASN origin					185.102.120.0/22
 all-company-asn-origins	curated company ASN origin					185.103.26.0/23
 all-company-asn-origins	curated company ASN origin					185.103.68.0/22
 all-company-asn-origins	curated company ASN origin					185.103.166.0/24
@@ -3493,6 +3588,7 @@ all-company-asn-origins	curated company ASN origin					185.109.28.0/23
 all-company-asn-origins	curated company ASN origin					185.109.30.0/24
 all-company-asn-origins	curated company ASN origin					185.110.56.0/22
 all-company-asn-origins	curated company ASN origin					185.110.168.0/22
+all-company-asn-origins	curated company ASN origin					185.112.250.0/24
 all-company-asn-origins	curated company ASN origin					185.114.244.0/22
 all-company-asn-origins	curated company ASN origin					185.119.56.0/22
 all-company-asn-origins	curated company ASN origin					185.120.184.0/22
@@ -3526,6 +3622,7 @@ all-company-asn-origins	curated company ASN origin					185.143.172.0/22
 all-company-asn-origins	curated company ASN origin					185.143.172.0/23
 all-company-asn-origins	curated company ASN origin					185.143.174.0/24
 all-company-asn-origins	curated company ASN origin					185.147.39.0/24
+all-company-asn-origins	curated company ASN origin					185.147.80.0/22
 all-company-asn-origins	curated company ASN origin					185.147.127.0/24
 all-company-asn-origins	curated company ASN origin					185.147.128.0/22
 all-company-asn-origins	curated company ASN origin					185.148.24.0/22
@@ -3542,10 +3639,13 @@ all-company-asn-origins	curated company ASN origin					185.154.124.0/24
 all-company-asn-origins	curated company ASN origin					185.154.192.0/22
 all-company-asn-origins	curated company ASN origin					185.155.118.0/24
 all-company-asn-origins	curated company ASN origin					185.157.96.0/23
+all-company-asn-origins	curated company ASN origin					185.157.98.0/24
 all-company-asn-origins	curated company ASN origin					185.157.99.0/24
 all-company-asn-origins	curated company ASN origin					185.159.64.0/22
+all-company-asn-origins	curated company ASN origin					185.159.111.0/24
 all-company-asn-origins	curated company ASN origin					185.161.64.0/22
 all-company-asn-origins	curated company ASN origin					185.161.180.0/22
+all-company-asn-origins	curated company ASN origin					185.162.92.0/22
 all-company-asn-origins	curated company ASN origin					185.166.196.0/23
 all-company-asn-origins	curated company ASN origin					185.168.236.0/22
 all-company-asn-origins	curated company ASN origin					185.169.100.0/22
@@ -3560,10 +3660,12 @@ all-company-asn-origins	curated company ASN origin					185.171.83.0/24
 all-company-asn-origins	curated company ASN origin					185.171.102.0/23
 all-company-asn-origins	curated company ASN origin					185.173.0.0/22
 all-company-asn-origins	curated company ASN origin					185.174.128.0/22
+all-company-asn-origins	curated company ASN origin					185.174.164.0/22
 all-company-asn-origins	curated company ASN origin					185.175.44.0/22
 all-company-asn-origins	curated company ASN origin					185.178.44.0/22
 all-company-asn-origins	curated company ASN origin					185.178.208.0/23
 all-company-asn-origins	curated company ASN origin					185.178.210.0/24
+all-company-asn-origins	curated company ASN origin					185.179.144.0/22
 all-company-asn-origins	curated company ASN origin					185.180.40.0/22
 all-company-asn-origins	curated company ASN origin					185.180.200.0/22
 all-company-asn-origins	curated company ASN origin					185.182.109.0/24
@@ -3592,8 +3694,10 @@ all-company-asn-origins	curated company ASN origin					185.192.110.0/24
 all-company-asn-origins	curated company ASN origin					185.192.111.0/24
 all-company-asn-origins	curated company ASN origin					185.192.246.0/24
 all-company-asn-origins	curated company ASN origin					185.192.247.0/24
+all-company-asn-origins	curated company ASN origin					185.193.90.0/23
 all-company-asn-origins	curated company ASN origin					185.193.136.0/24
 all-company-asn-origins	curated company ASN origin					185.193.139.0/24
+all-company-asn-origins	curated company ASN origin					185.193.142.0/24
 all-company-asn-origins	curated company ASN origin					185.194.105.0/24
 all-company-asn-origins	curated company ASN origin					185.194.106.0/24
 all-company-asn-origins	curated company ASN origin					185.194.107.0/24
@@ -3634,6 +3738,7 @@ all-company-asn-origins	curated company ASN origin					185.224.96.0/22
 all-company-asn-origins	curated company ASN origin					185.225.32.0/22
 all-company-asn-origins	curated company ASN origin					185.226.52.0/22
 all-company-asn-origins	curated company ASN origin					185.226.128.0/22
+all-company-asn-origins	curated company ASN origin					185.228.48.0/22
 all-company-asn-origins	curated company ASN origin					185.231.152.0/22
 all-company-asn-origins	curated company ASN origin					185.232.67.0/24
 all-company-asn-origins	curated company ASN origin					185.232.104.0/22
@@ -3645,10 +3750,12 @@ all-company-asn-origins	curated company ASN origin					185.241.68.0/23
 all-company-asn-origins	curated company ASN origin					185.241.192.0/22
 all-company-asn-origins	curated company ASN origin					185.242.16.0/22
 all-company-asn-origins	curated company ASN origin					185.242.120.0/22
+all-company-asn-origins	curated company ASN origin					185.243.84.0/22
 all-company-asn-origins	curated company ASN origin					185.247.16.0/23
 all-company-asn-origins	curated company ASN origin					185.247.18.0/24
 all-company-asn-origins	curated company ASN origin					185.247.185.0/24
 all-company-asn-origins	curated company ASN origin					185.247.186.0/24
+all-company-asn-origins	curated company ASN origin					185.247.192.0/22
 all-company-asn-origins	curated company ASN origin					185.251.88.0/22
 all-company-asn-origins	curated company ASN origin					186.246.0.0/21
 all-company-asn-origins	curated company ASN origin					186.246.8.0/22
@@ -3669,6 +3776,8 @@ all-company-asn-origins	curated company ASN origin					188.32.0.0/16
 all-company-asn-origins	curated company ASN origin					188.43.0.0/16
 all-company-asn-origins	curated company ASN origin					188.44.99.0/24
 all-company-asn-origins	curated company ASN origin					188.44.114.0/23
+all-company-asn-origins	curated company ASN origin					188.64.149.0/24
+all-company-asn-origins	curated company ASN origin					188.64.150.0/23
 all-company-asn-origins	curated company ASN origin					188.66.38.0/23
 all-company-asn-origins	curated company ASN origin					188.68.96.0/19
 all-company-asn-origins	curated company ASN origin					188.68.188.0/24
@@ -3813,12 +3922,18 @@ all-company-asn-origins	curated company ASN origin					192.109.100.0/24
 all-company-asn-origins	curated company ASN origin					192.144.7.0/24
 all-company-asn-origins	curated company ASN origin					192.144.12.0/22
 all-company-asn-origins	curated company ASN origin					192.144.56.0/22
+all-company-asn-origins	curated company ASN origin					192.145.16.0/23
+all-company-asn-origins	curated company ASN origin					192.145.18.0/24
 all-company-asn-origins	curated company ASN origin					192.162.0.0/22
+all-company-asn-origins	curated company ASN origin					193.0.185.0/24
+all-company-asn-origins	curated company ASN origin					193.0.214.0/23
 all-company-asn-origins	curated company ASN origin					193.7.196.0/22
 all-company-asn-origins	curated company ASN origin					193.8.211.0/24
 all-company-asn-origins	curated company ASN origin					193.17.93.0/24
 all-company-asn-origins	curated company ASN origin					193.19.66.0/23
 all-company-asn-origins	curated company ASN origin					193.19.70.0/23
+all-company-asn-origins	curated company ASN origin					193.19.100.0/23
+all-company-asn-origins	curated company ASN origin					193.19.168.0/22
 all-company-asn-origins	curated company ASN origin					193.22.148.0/22
 all-company-asn-origins	curated company ASN origin					193.23.55.0/24
 all-company-asn-origins	curated company ASN origin					193.23.144.0/22
@@ -3830,6 +3945,7 @@ all-company-asn-origins	curated company ASN origin					193.32.216.0/22
 all-company-asn-origins	curated company ASN origin					193.33.26.0/23
 all-company-asn-origins	curated company ASN origin					193.33.122.0/24
 all-company-asn-origins	curated company ASN origin					193.35.34.0/24
+all-company-asn-origins	curated company ASN origin					193.35.96.0/23
 all-company-asn-origins	curated company ASN origin					193.39.168.0/22
 all-company-asn-origins	curated company ASN origin					193.42.113.0/24
 all-company-asn-origins	curated company ASN origin					193.42.115.0/24
@@ -3863,12 +3979,16 @@ all-company-asn-origins	curated company ASN origin					193.124.121.0/24
 all-company-asn-origins	curated company ASN origin					193.124.125.0/24
 all-company-asn-origins	curated company ASN origin					193.124.128.0/22
 all-company-asn-origins	curated company ASN origin					193.138.149.0/24
+all-company-asn-origins	curated company ASN origin					193.141.230.0/23
+all-company-asn-origins	curated company ASN origin					193.142.20.0/23
 all-company-asn-origins	curated company ASN origin					193.143.64.0/22
+all-company-asn-origins	curated company ASN origin					193.143.119.0/24
 all-company-asn-origins	curated company ASN origin					193.148.62.0/24
 all-company-asn-origins	curated company ASN origin					193.160.208.0/23
 all-company-asn-origins	curated company ASN origin					193.164.146.0/24
 all-company-asn-origins	curated company ASN origin					193.164.149.0/24
 all-company-asn-origins	curated company ASN origin					193.164.150.0/24
+all-company-asn-origins	curated company ASN origin					193.164.152.0/24
 all-company-asn-origins	curated company ASN origin					193.168.3.0/24
 all-company-asn-origins	curated company ASN origin					193.168.46.0/23
 all-company-asn-origins	curated company ASN origin					193.168.48.0/23
@@ -3886,9 +4006,11 @@ all-company-asn-origins	curated company ASN origin					193.188.23.0/24
 all-company-asn-origins	curated company ASN origin					193.189.68.0/23
 all-company-asn-origins	curated company ASN origin					193.200.10.0/24
 all-company-asn-origins	curated company ASN origin					193.200.72.0/22
+all-company-asn-origins	curated company ASN origin					193.200.250.0/24
 all-company-asn-origins	curated company ASN origin					193.201.115.0/24
 all-company-asn-origins	curated company ASN origin					193.201.228.0/22
 all-company-asn-origins	curated company ASN origin					193.203.40.0/22
+all-company-asn-origins	curated company ASN origin					193.221.109.0/24
 all-company-asn-origins	curated company ASN origin					193.222.62.0/24
 all-company-asn-origins	curated company ASN origin					193.227.240.0/23
 all-company-asn-origins	curated company ASN origin					193.228.108.0/22
@@ -3905,12 +4027,14 @@ all-company-asn-origins	curated company ASN origin					193.232.82.0/24
 all-company-asn-origins	curated company ASN origin					193.232.84.0/24
 all-company-asn-origins	curated company ASN origin					193.232.88.0/22
 all-company-asn-origins	curated company ASN origin					193.232.106.0/24
+all-company-asn-origins	curated company ASN origin					193.232.108.0/24
 all-company-asn-origins	curated company ASN origin					193.232.126.0/23
 all-company-asn-origins	curated company ASN origin					193.232.130.0/24
 all-company-asn-origins	curated company ASN origin					193.232.142.0/23
 all-company-asn-origins	curated company ASN origin					193.232.146.0/24
 all-company-asn-origins	curated company ASN origin					193.232.148.0/22
 all-company-asn-origins	curated company ASN origin					193.232.156.0/23
+all-company-asn-origins	curated company ASN origin					193.232.169.0/24
 all-company-asn-origins	curated company ASN origin					193.232.183.0/24
 all-company-asn-origins	curated company ASN origin					193.232.206.0/24
 all-company-asn-origins	curated company ASN origin					193.232.226.0/23
@@ -3919,15 +4043,22 @@ all-company-asn-origins	curated company ASN origin					193.232.243.0/24
 all-company-asn-origins	curated company ASN origin					193.233.60.0/24
 all-company-asn-origins	curated company ASN origin					193.233.62.0/24
 all-company-asn-origins	curated company ASN origin					193.233.102.0/23
+all-company-asn-origins	curated company ASN origin					193.233.104.0/24
 all-company-asn-origins	curated company ASN origin					193.233.124.0/22
 all-company-asn-origins	curated company ASN origin					193.233.170.0/24
 all-company-asn-origins	curated company ASN origin					193.233.236.0/23
 all-company-asn-origins	curated company ASN origin					193.233.239.0/24
+all-company-asn-origins	curated company ASN origin					193.238.46.0/23
+all-company-asn-origins	curated company ASN origin					193.238.119.0/24
 all-company-asn-origins	curated company ASN origin					193.238.132.0/23
+all-company-asn-origins	curated company ASN origin					193.238.176.0/23
+all-company-asn-origins	curated company ASN origin					193.238.178.0/24
 all-company-asn-origins	curated company ASN origin					193.242.128.0/22
 all-company-asn-origins	curated company ASN origin					193.242.132.0/23
 all-company-asn-origins	curated company ASN origin					193.242.145.0/24
 all-company-asn-origins	curated company ASN origin					193.243.174.0/23
+all-company-asn-origins	curated company ASN origin					193.246.144.0/24
+all-company-asn-origins	curated company ASN origin					193.246.150.0/24
 all-company-asn-origins	curated company ASN origin					194.0.112.0/22
 all-company-asn-origins	curated company ASN origin					194.0.162.0/24
 all-company-asn-origins	curated company ASN origin					194.1.214.0/24
@@ -3952,10 +4083,14 @@ all-company-asn-origins	curated company ASN origin					194.32.223.0/24
 all-company-asn-origins	curated company ASN origin					194.32.236.0/24
 all-company-asn-origins	curated company ASN origin					194.33.81.0/24
 all-company-asn-origins	curated company ASN origin					194.35.112.0/24
+all-company-asn-origins	curated company ASN origin					194.35.116.0/24
+all-company-asn-origins	curated company ASN origin					194.35.119.0/24
 all-company-asn-origins	curated company ASN origin					194.38.9.0/24
 all-company-asn-origins	curated company ASN origin					194.49.120.0/23
 all-company-asn-origins	curated company ASN origin					194.50.72.0/24
 all-company-asn-origins	curated company ASN origin					194.50.152.0/24
+all-company-asn-origins	curated company ASN origin					194.54.12.0/24
+all-company-asn-origins	curated company ASN origin					194.54.13.0/24
 all-company-asn-origins	curated company ASN origin					194.54.14.0/23
 all-company-asn-origins	curated company ASN origin					194.58.57.0/24
 all-company-asn-origins	curated company ASN origin					194.58.70.0/23
@@ -3988,6 +4123,7 @@ all-company-asn-origins	curated company ASN origin					194.85.20.0/24
 all-company-asn-origins	curated company ASN origin					194.85.61.0/24
 all-company-asn-origins	curated company ASN origin					194.85.76.0/24
 all-company-asn-origins	curated company ASN origin					194.85.84.0/23
+all-company-asn-origins	curated company ASN origin					194.85.99.0/24
 all-company-asn-origins	curated company ASN origin					194.85.109.0/24
 all-company-asn-origins	curated company ASN origin					194.85.128.0/19
 all-company-asn-origins	curated company ASN origin					194.85.252.0/23
@@ -4039,6 +4175,7 @@ all-company-asn-origins	curated company ASN origin					194.87.254.0/24
 all-company-asn-origins	curated company ASN origin					194.88.14.0/24
 all-company-asn-origins	curated company ASN origin					194.99.116.0/24
 all-company-asn-origins	curated company ASN origin					194.104.225.0/24
+all-company-asn-origins	curated company ASN origin					194.104.230.0/24
 all-company-asn-origins	curated company ASN origin					194.113.34.0/23
 all-company-asn-origins	curated company ASN origin					194.113.245.0/24
 all-company-asn-origins	curated company ASN origin					194.124.48.0/22
@@ -4113,6 +4250,7 @@ all-company-asn-origins	curated company ASN origin					194.226.166.0/24
 all-company-asn-origins	curated company ASN origin					194.226.172.0/24
 all-company-asn-origins	curated company ASN origin					194.226.177.0/24
 all-company-asn-origins	curated company ASN origin					194.226.187.0/24
+all-company-asn-origins	curated company ASN origin					194.242.120.0/22
 all-company-asn-origins	curated company ASN origin					194.246.112.0/23
 all-company-asn-origins	curated company ASN origin					194.247.51.0/24
 all-company-asn-origins	curated company ASN origin					194.247.53.0/24
@@ -4124,6 +4262,7 @@ all-company-asn-origins	curated company ASN origin					195.2.76.0/24
 all-company-asn-origins	curated company ASN origin					195.2.78.0/23
 all-company-asn-origins	curated company ASN origin					195.2.80.0/23
 all-company-asn-origins	curated company ASN origin					195.2.84.0/23
+all-company-asn-origins	curated company ASN origin					195.2.227.0/24
 all-company-asn-origins	curated company ASN origin					195.5.128.0/19
 all-company-asn-origins	curated company ASN origin					195.7.160.0/19
 all-company-asn-origins	curated company ASN origin					195.9.0.0/16
@@ -4147,10 +4286,13 @@ all-company-asn-origins	curated company ASN origin					195.19.82.0/23
 all-company-asn-origins	curated company ASN origin					195.19.96.0/20
 all-company-asn-origins	curated company ASN origin					195.19.144.0/24
 all-company-asn-origins	curated company ASN origin					195.19.155.0/24
+all-company-asn-origins	curated company ASN origin					195.19.163.0/24
 all-company-asn-origins	curated company ASN origin					195.19.168.0/21
 all-company-asn-origins	curated company ASN origin					195.19.195.0/24
 all-company-asn-origins	curated company ASN origin					195.19.199.0/24
 all-company-asn-origins	curated company ASN origin					195.19.202.0/24
+all-company-asn-origins	curated company ASN origin					195.19.203.0/24
+all-company-asn-origins	curated company ASN origin					195.19.207.0/24
 all-company-asn-origins	curated company ASN origin					195.19.209.0/24
 all-company-asn-origins	curated company ASN origin					195.19.213.0/24
 all-company-asn-origins	curated company ASN origin					195.19.217.0/24
@@ -4160,11 +4302,14 @@ all-company-asn-origins	curated company ASN origin					195.24.68.0/23
 all-company-asn-origins	curated company ASN origin					195.24.70.0/23
 all-company-asn-origins	curated company ASN origin					195.34.0.0/18
 all-company-asn-origins	curated company ASN origin					195.34.20.0/23
+all-company-asn-origins	curated company ASN origin					195.38.23.0/24
 all-company-asn-origins	curated company ASN origin					195.38.32.0/19
 all-company-asn-origins	curated company ASN origin					195.42.64.0/19
+all-company-asn-origins	curated company ASN origin					195.42.96.0/23
 all-company-asn-origins	curated company ASN origin					195.43.90.0/23
 all-company-asn-origins	curated company ASN origin					195.43.92.0/23
 all-company-asn-origins	curated company ASN origin					195.43.94.0/23
+all-company-asn-origins	curated company ASN origin					195.43.144.0/24
 all-company-asn-origins	curated company ASN origin					195.46.96.0/19
 all-company-asn-origins	curated company ASN origin					195.46.160.0/19
 all-company-asn-origins	curated company ASN origin					195.47.220.0/24
@@ -4223,6 +4368,7 @@ all-company-asn-origins	curated company ASN origin					195.133.198.0/23
 all-company-asn-origins	curated company ASN origin					195.144.219.0/24
 all-company-asn-origins	curated company ASN origin					195.144.224.0/19
 all-company-asn-origins	curated company ASN origin					195.151.0.0/16
+all-company-asn-origins	curated company ASN origin					195.151.3.0/24
 all-company-asn-origins	curated company ASN origin					195.151.22.0/24
 all-company-asn-origins	curated company ASN origin					195.158.224.0/23
 all-company-asn-origins	curated company ASN origin					195.160.244.0/22
@@ -4235,11 +4381,13 @@ all-company-asn-origins	curated company ASN origin					195.170.215.0/24
 all-company-asn-origins	curated company ASN origin					195.177.120.0/22
 all-company-asn-origins	curated company ASN origin					195.182.28.0/24
 all-company-asn-origins	curated company ASN origin					195.189.134.0/23
+all-company-asn-origins	curated company ASN origin					195.189.222.0/24
 all-company-asn-origins	curated company ASN origin					195.190.12.0/24
 all-company-asn-origins	curated company ASN origin					195.190.96.0/19
 all-company-asn-origins	curated company ASN origin					195.191.10.0/23
 all-company-asn-origins	curated company ASN origin					195.191.18.0/23
 all-company-asn-origins	curated company ASN origin					195.191.76.0/23
+all-company-asn-origins	curated company ASN origin					195.200.209.0/24
 all-company-asn-origins	curated company ASN origin					195.206.244.0/23
 all-company-asn-origins	curated company ASN origin					195.208.0.0/23
 all-company-asn-origins	curated company ASN origin					195.208.2.0/23
@@ -4256,6 +4404,7 @@ all-company-asn-origins	curated company ASN origin					195.208.113.0/24
 all-company-asn-origins	curated company ASN origin					195.208.117.0/24
 all-company-asn-origins	curated company ASN origin					195.208.118.0/23
 all-company-asn-origins	curated company ASN origin					195.208.120.0/21
+all-company-asn-origins	curated company ASN origin					195.208.195.0/24
 all-company-asn-origins	curated company ASN origin					195.208.222.0/24
 all-company-asn-origins	curated company ASN origin					195.209.17.0/24
 all-company-asn-origins	curated company ASN origin					195.209.64.0/21
@@ -4266,6 +4415,7 @@ all-company-asn-origins	curated company ASN origin					195.209.80.0/21
 all-company-asn-origins	curated company ASN origin					195.209.88.0/23
 all-company-asn-origins	curated company ASN origin					195.209.90.0/24
 all-company-asn-origins	curated company ASN origin					195.209.92.0/22
+all-company-asn-origins	curated company ASN origin					195.209.99.0/24
 all-company-asn-origins	curated company ASN origin					195.209.134.0/24
 all-company-asn-origins	curated company ASN origin					195.209.140.0/24
 all-company-asn-origins	curated company ASN origin					195.209.147.0/24
@@ -4291,9 +4441,11 @@ all-company-asn-origins	curated company ASN origin					195.230.70.0/23
 all-company-asn-origins	curated company ASN origin					195.230.91.0/24
 all-company-asn-origins	curated company ASN origin					195.230.92.0/24
 all-company-asn-origins	curated company ASN origin					195.234.56.0/24
+all-company-asn-origins	curated company ASN origin					195.234.190.0/24
 all-company-asn-origins	curated company ASN origin					195.238.72.0/23
 all-company-asn-origins	curated company ASN origin					195.238.101.0/24
 all-company-asn-origins	curated company ASN origin					195.239.0.0/16
+all-company-asn-origins	curated company ASN origin					195.242.82.0/23
 all-company-asn-origins	curated company ASN origin					195.245.211.0/24
 all-company-asn-origins	curated company ASN origin					195.246.122.0/23
 all-company-asn-origins	curated company ASN origin					195.246.246.0/24
@@ -4321,6 +4473,7 @@ all-company-asn-origins	curated company ASN origin					201.51.24.0/22
 all-company-asn-origins	curated company ASN origin					202.49.176.0/24
 all-company-asn-origins	curated company ASN origin					202.181.148.0/24
 all-company-asn-origins	curated company ASN origin					203.31.40.0/24
+all-company-asn-origins	curated company ASN origin					203.81.208.0/20
 all-company-asn-origins	curated company ASN origin					212.1.224.0/19
 all-company-asn-origins	curated company ASN origin					212.3.140.0/24
 all-company-asn-origins	curated company ASN origin					212.3.157.0/24
@@ -4489,6 +4642,7 @@ all-company-asn-origins	curated company ASN origin					213.87.0.0/16
 all-company-asn-origins	curated company ASN origin					213.88.0.0/17
 all-company-asn-origins	curated company ASN origin					213.108.7.0/24
 all-company-asn-origins	curated company ASN origin					213.108.128.0/23
+all-company-asn-origins	curated company ASN origin					213.109.98.0/24
 all-company-asn-origins	curated company ASN origin					213.109.202.0/24
 all-company-asn-origins	curated company ASN origin					213.109.204.0/24
 all-company-asn-origins	curated company ASN origin					213.129.32.0/19
@@ -4601,6 +4755,7 @@ all-company-asn-origins	curated company ASN origin					217.12.110.0/24
 all-company-asn-origins	curated company ASN origin					217.14.19.0/24
 all-company-asn-origins	curated company ASN origin					217.14.23.0/24
 all-company-asn-origins	curated company ASN origin					217.14.25.0/24
+all-company-asn-origins	curated company ASN origin					217.14.48.0/20
 all-company-asn-origins	curated company ASN origin					217.15.128.0/19
 all-company-asn-origins	curated company ASN origin					217.15.128.0/23
 all-company-asn-origins	curated company ASN origin					217.15.148.0/24
@@ -4641,6 +4796,12 @@ all-company-asn-origins	curated company ASN origin					217.69.128.0/20
 all-company-asn-origins	curated company ASN origin					217.69.132.0/24
 all-company-asn-origins	curated company ASN origin					217.69.192.0/19
 all-company-asn-origins	curated company ASN origin					217.70.96.0/19
+all-company-asn-origins	curated company ASN origin					217.73.56.0/21
+all-company-asn-origins	curated company ASN origin					217.73.112.0/23
+all-company-asn-origins	curated company ASN origin					217.73.115.0/24
+all-company-asn-origins	curated company ASN origin					217.73.120.0/22
+all-company-asn-origins	curated company ASN origin					217.73.125.0/24
+all-company-asn-origins	curated company ASN origin					217.73.126.0/23
 all-company-asn-origins	curated company ASN origin					217.74.240.0/20
 all-company-asn-origins	curated company ASN origin					217.78.234.0/24
 all-company-asn-origins	curated company ASN origin					217.79.0.0/22
@@ -4714,6 +4875,7 @@ all-company-asn-origins	curated company ASN origin					2001:67c:1008::/48
 all-company-asn-origins	curated company ASN origin					2001:67c:1445::/48
 all-company-asn-origins	curated company ASN origin					2001:67c:1447::/48
 all-company-asn-origins	curated company ASN origin					2001:67c:25d0::/48
+all-company-asn-origins	curated company ASN origin					2001:67c:28bc::/48
 all-company-asn-origins	curated company ASN origin					2001:6d0:6d01::/48
 all-company-asn-origins	curated company ASN origin					2001:6d0:6d02::/47
 all-company-asn-origins	curated company ASN origin					2001:6d0:6d04::/47
@@ -4764,10 +4926,12 @@ all-company-asn-origins	curated company ASN origin					2a00:4c00:3::/48
 all-company-asn-origins	curated company ASN origin					2a00:56c0::/32
 all-company-asn-origins	curated company ASN origin					2a00:5da0:8010::/48
 all-company-asn-origins	curated company ASN origin					2a00:62c0::/32
+all-company-asn-origins	curated company ASN origin					2a00:65e0::/32
 all-company-asn-origins	curated company ASN origin					2a00:7700::/32
 all-company-asn-origins	curated company ASN origin					2a00:8580::/40
 all-company-asn-origins	curated company ASN origin					2a00:ab00::/32
 all-company-asn-origins	curated company ASN origin					2a00:ab00:1000::/38
+all-company-asn-origins	curated company ASN origin					2a00:ab00:6000::/36
 all-company-asn-origins	curated company ASN origin					2a00:b440::/32
 all-company-asn-origins	curated company ASN origin					2a00:b4c0::/32
 all-company-asn-origins	curated company ASN origin					2a00:bdc0::/33
@@ -4820,6 +4984,7 @@ all-company-asn-origins	curated company ASN origin					2a02:2101::/32
 all-company-asn-origins	curated company ASN origin					2a02:2102::/32
 all-company-asn-origins	curated company ASN origin					2a02:2168::/29
 all-company-asn-origins	curated company ASN origin					2a02:22a8::/32
+all-company-asn-origins	curated company ASN origin					2a02:24b0::/32
 all-company-asn-origins	curated company ASN origin					2a02:2620::/32
 all-company-asn-origins	curated company ASN origin					2a02:2698::/38
 all-company-asn-origins	curated company ASN origin					2a02:2698:3400::/38
@@ -4844,6 +5009,7 @@ all-company-asn-origins	curated company ASN origin					2a02:aec0:6::/48
 all-company-asn-origins	curated company ASN origin					2a02:aec0:8::/47
 all-company-asn-origins	curated company ASN origin					2a02:aec0:b::/48
 all-company-asn-origins	curated company ASN origin					2a02:aec0:c::/47
+all-company-asn-origins	curated company ASN origin					2a02:e5c0::/29
 all-company-asn-origins	curated company ASN origin					2a02:f800::/29
 all-company-asn-origins	curated company ASN origin					2a03:600::/32
 all-company-asn-origins	curated company ASN origin					2a03:720::/32
@@ -4855,6 +5021,7 @@ all-company-asn-origins	curated company ASN origin					2a03:720:1060::/48
 all-company-asn-origins	curated company ASN origin					2a03:720:1070::/48
 all-company-asn-origins	curated company ASN origin					2a03:1ac0::/32
 all-company-asn-origins	curated company ASN origin					2a03:1ac0:2e92::/48
+all-company-asn-origins	curated company ASN origin					2a03:21c0::/32
 all-company-asn-origins	curated company ASN origin					2a03:2480:68::/47
 all-company-asn-origins	curated company ASN origin					2a03:2480:70::/48
 all-company-asn-origins	curated company ASN origin					2a03:2480:80::/48
@@ -4969,6 +5136,7 @@ all-company-asn-origins	curated company ASN origin					2a06:c000::/31
 all-company-asn-origins	curated company ASN origin					2a06:c003::/32
 all-company-asn-origins	curated company ASN origin					2a07:7880::/29
 all-company-asn-origins	curated company ASN origin					2a07:95c0::/29
+all-company-asn-origins	curated company ASN origin					2a07:a500::/32
 all-company-asn-origins	curated company ASN origin					2a07:a600::/29
 all-company-asn-origins	curated company ASN origin					2a07:aa40:20::/44
 all-company-asn-origins	curated company ASN origin					2a09:17c0:1312::/48
@@ -4991,7 +5159,9 @@ all-company-asn-origins	curated company ASN origin					2a0b:1447:20::/44
 all-company-asn-origins	curated company ASN origin					2a0b:9fc0::/48
 all-company-asn-origins	curated company ASN origin					2a0c:2b80::/29
 all-company-asn-origins	curated company ASN origin					2a0c:d380::/29
+all-company-asn-origins	curated company ASN origin					2a0c:ee00::/32
 all-company-asn-origins	curated company ASN origin					2a0d:380::/29
+all-company-asn-origins	curated company ASN origin					2a0d:d81::/32
 all-company-asn-origins	curated company ASN origin					2a0d:1ac7::/32
 all-company-asn-origins	curated company ASN origin					2a0d:3840:100::/48
 all-company-asn-origins	curated company ASN origin					2a0d:3840:110::/47
@@ -5081,6 +5251,7 @@ all-company-asn-origins	curated company ASN origin					2a12:3dc0::/29
 all-company-asn-origins	curated company ASN origin					2a12:5e00::/29
 all-company-asn-origins	curated company ASN origin					2a12:7c07::/32
 all-company-asn-origins	curated company ASN origin					2a12:a507::/32
+all-company-asn-origins	curated company ASN origin					2a12:b4c0::/29
 all-company-asn-origins	curated company ASN origin					2a12:d100::/29
 all-company-asn-origins	curated company ASN origin					2a12:ecc5::/32
 all-company-asn-origins	curated company ASN origin					2a13:18c0:100::/48
@@ -5123,8 +5294,13 @@ core-company-asn-origins	CORE_CORPORATE exact origin					5.255.205.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					31.41.243.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					31.130.142.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					31.131.184.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					31.132.32.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					31.132.34.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					31.177.104.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					31.184.228.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					31.207.68.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					31.207.70.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					31.207.72.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					37.9.51.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					37.9.64.0/18
 core-company-asn-origins	CORE_CORPORATE exact origin					37.9.75.0/24
@@ -5148,8 +5324,10 @@ core-company-asn-origins	CORE_CORPORATE exact origin					46.28.20.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					46.28.22.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					46.161.43.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					46.173.21.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					46.173.22.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					46.226.122.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					46.229.79.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					62.76.11.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					62.76.79.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					62.217.160.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					77.74.176.0/21
@@ -5162,15 +5340,18 @@ core-company-asn-origins	CORE_CORPORATE exact origin					77.220.218.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					77.220.220.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					77.220.223.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					79.133.168.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					79.137.132.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					79.137.139.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					79.137.157.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					79.137.164.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					79.137.167.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					79.137.174.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					79.137.180.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					79.137.183.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					79.137.240.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					80.66.92.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					80.67.40.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					80.94.84.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					80.173.148.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					81.19.64.0/19
 core-company-asn-origins	CORE_CORPORATE exact origin					82.202.184.0/23
@@ -5187,6 +5368,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					84.252.150.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					84.252.152.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					84.252.160.0/19
 core-company-asn-origins	CORE_CORPORATE exact origin					84.252.160.0/20
+core-company-asn-origins	CORE_CORPORATE exact origin					85.112.98.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					85.118.176.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					85.142.115.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					85.158.185.0/24
@@ -5228,6 +5410,9 @@ core-company-asn-origins	CORE_CORPORATE exact origin					91.198.33.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.198.230.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.199.205.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.201.11.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					91.203.225.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					91.206.100.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					91.208.149.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.209.76.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.209.147.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.210.112.0/22
@@ -5237,6 +5422,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					91.217.102.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					91.217.180.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.217.194.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.217.227.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					91.217.233.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.218.132.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					91.219.224.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					91.220.133.0/24
@@ -5251,8 +5437,10 @@ core-company-asn-origins	CORE_CORPORATE exact origin					91.231.132.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					91.231.132.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					91.231.133.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					91.231.134.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					91.232.94.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					91.233.216.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					91.236.48.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					91.238.224.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					92.38.217.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					92.119.187.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					92.255.112.0/20
@@ -5273,6 +5461,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					94.131.184.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					94.139.244.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					94.140.204.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					95.108.128.0/17
+core-company-asn-origins	CORE_CORPORATE exact origin					95.140.82.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					95.142.192.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					95.142.201.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					95.142.202.0/23
@@ -5298,6 +5487,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					138.16.240.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					141.8.128.0/18
 core-company-asn-origins	CORE_CORPORATE exact origin					146.185.208.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					146.185.240.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					152.89.133.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					154.86.123.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					154.90.70.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					154.200.0.0/24
@@ -5311,18 +5501,27 @@ core-company-asn-origins	CORE_CORPORATE exact origin					176.101.88.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					176.101.90.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					176.112.168.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					176.114.120.0/21
+core-company-asn-origins	CORE_CORPORATE exact origin					178.18.217.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					178.18.218.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					178.18.220.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					178.22.88.0/21
+core-company-asn-origins	CORE_CORPORATE exact origin					178.57.95.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					178.130.128.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					178.154.128.0/18
+core-company-asn-origins	CORE_CORPORATE exact origin					178.213.78.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					178.236.138.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					178.237.16.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					178.237.16.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					178.237.21.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					178.237.22.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					178.237.24.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					178.237.28.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					178.237.202.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.5.136.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					185.6.244.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.16.148.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.16.244.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					185.29.130.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.32.84.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.32.184.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					185.32.186.0/24
@@ -5345,6 +5544,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					185.89.12.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.89.14.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					185.100.104.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.110.56.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					185.112.250.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.130.112.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.131.68.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.131.68.0/23
@@ -5352,32 +5552,43 @@ core-company-asn-origins	CORE_CORPORATE exact origin					185.135.172.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.138.252.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.154.124.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.157.96.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					185.157.98.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.157.99.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.161.180.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.170.0.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.170.1.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.170.2.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					185.174.128.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					185.179.144.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.180.200.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.185.148.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.187.63.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.190.120.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					185.193.142.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.201.0.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.211.156.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.216.103.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.226.52.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.241.192.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					185.243.84.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					188.68.188.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					188.68.191.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					188.93.56.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					188.130.244.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					192.145.16.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					192.145.18.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					193.0.185.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					193.0.214.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					193.19.168.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					193.28.44.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.30.236.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					193.33.122.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.104.70.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.143.64.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					193.143.119.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.164.146.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.200.10.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					193.200.250.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.203.40.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.25.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.39.0/24
@@ -5387,26 +5598,35 @@ core-company-asn-origins	CORE_CORPORATE exact origin					193.232.74.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.80.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.82.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.84.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					193.232.108.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.126.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.142.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.156.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					193.232.169.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.183.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.206.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.226.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.237.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.232.243.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					193.238.46.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					193.238.119.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					193.238.132.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					193.238.176.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					193.238.178.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.1.214.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.1.240.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					194.8.224.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					194.9.208.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					194.49.120.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					194.54.12.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					194.54.13.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.54.14.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					194.84.37.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.85.16.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.85.20.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.85.76.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.85.84.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					194.85.99.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.85.109.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.85.252.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					194.145.158.0/24
@@ -5422,21 +5642,30 @@ core-company-asn-origins	CORE_CORPORATE exact origin					194.226.38.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					194.226.41.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					194.226.56.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					195.19.8.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					195.19.203.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					195.19.207.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.34.20.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					195.38.23.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					195.42.96.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					195.43.90.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					195.43.144.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.64.114.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.64.209.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.88.252.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					195.114.104.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					195.128.246.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					195.133.4.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					195.151.3.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.182.28.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					195.189.222.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.191.76.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					195.200.209.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.206.244.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					195.208.24.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					195.208.109.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.208.222.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.209.17.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					195.209.99.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.209.134.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.209.140.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.209.147.0/24
@@ -5446,7 +5675,9 @@ core-company-asn-origins	CORE_CORPORATE exact origin					195.209.181.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.211.20.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					195.218.190.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					195.225.38.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					195.234.190.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					195.238.72.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					195.242.82.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					195.246.246.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					212.40.192.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					212.40.200.0/23
@@ -5462,6 +5693,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					212.233.84.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					212.233.88.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					212.233.96.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					212.233.120.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					213.109.98.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					213.180.192.0/19
 core-company-asn-origins	CORE_CORPORATE exact origin					213.184.154.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					213.184.155.0/24
@@ -5476,10 +5708,16 @@ core-company-asn-origins	CORE_CORPORATE exact origin					217.12.110.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					217.14.19.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					217.14.23.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					217.14.25.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					217.14.48.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					217.16.16.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					217.20.144.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					217.69.128.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					217.69.132.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					217.73.112.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					217.73.115.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					217.73.120.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					217.73.125.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					217.73.126.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					217.174.188.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					217.175.128.0/19
 core-company-asn-origins	CORE_CORPORATE exact origin					2001:678:14::/47
@@ -5491,6 +5729,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					2001:67c:62c::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2001:67c:1008::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2001:67c:1445::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2001:67c:1447::/48
+core-company-asn-origins	CORE_CORPORATE exact origin					2001:67c:28bc::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2001:6d0:6d01::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2001:6d0:6d02::/47
 core-company-asn-origins	CORE_CORPORATE exact origin					2001:6d0:6d04::/47
@@ -5550,6 +5789,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					2a09:bd00:1fe::/47
 core-company-asn-origins	CORE_CORPORATE exact origin					2a09:bd00:ffbc::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a09:bd00:ffca::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a0b:1440::/32
+core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:d81::/32
 core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3840:100::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3840:110::/47
 core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3840:1000::/48
@@ -5623,6 +5863,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.8.69.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.8.72.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.8.74.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.8.79.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.8.180.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.8.192.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.8.200.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.8.208.0/23
@@ -5639,6 +5880,8 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.19.64.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.19.128.0/17
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.23.48.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.35.0.0/19
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.35.64.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.35.72.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.35.82.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.35.84.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					5.35.88.0/21
@@ -5975,6 +6218,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.82.14.0/2
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.82.15.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.82.82.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.84.3.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.84.152.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.84.224.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.89.24.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.89.188.0/23
@@ -6040,6 +6284,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.144.220.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.144.222.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.145.4.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.145.64.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.145.188.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.146.164.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.147.162.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					45.147.176.0/22
@@ -6098,6 +6343,10 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.45.227.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.45.235.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.45.236.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.45.238.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.46.128.0/19
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.46.160.0/20
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.46.176.0/21
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.46.184.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.46.188.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.47.192.0/18
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					46.48.128.0/17
@@ -6628,6 +6877,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					79.139.128.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					79.140.96.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					79.141.48.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					79.141.48.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					79.141.64.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					79.141.208.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					79.142.80.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					79.142.88.0/22
@@ -6669,6 +6919,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					80.83.232.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					80.83.234.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					80.83.236.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					80.85.144.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					80.85.248.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					80.88.48.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					80.89.139.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					80.90.112.0/20
@@ -6765,6 +7016,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					81.18.155.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					81.19.135.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					81.19.136.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					81.20.160.0/20
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					81.23.10.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					81.23.144.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					81.23.160.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					81.24.128.0/20
@@ -7459,8 +7711,12 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.122.0.0/1
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.123.16.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.135.156.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.142.72.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.142.80.0/21
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.142.90.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.142.92.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.143.48.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.147.0.0/18
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.184.232.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.184.244.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.185.76.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					91.185.87.0/24
@@ -7546,6 +7802,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.38.156.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.38.188.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.39.64.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.39.208.0/20
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.42.6.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.42.14.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.42.15.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.42.88.0/21
@@ -7627,6 +7884,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.242.46.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.242.56.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.242.57.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.242.60.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.242.62.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.242.70.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.243.96.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.245.32.0/19
@@ -7650,6 +7908,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.255.44.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.255.50.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.255.51.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.255.58.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.255.62.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.255.66.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.255.76.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					92.255.104.0/21
@@ -7682,6 +7941,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.181.226.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.181.228.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.181.232.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.181.240.0/20
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.183.64.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.183.80.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.183.92.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.185.16.0/20
@@ -7689,6 +7949,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.188.184.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.188.200.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.188.207.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.189.8.0/21
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.189.226.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.189.228.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.190.244.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					93.191.72.0/21
@@ -7800,6 +8061,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					94.143.56.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					94.154.64.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					94.158.22.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					94.158.192.0/20
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					94.159.93.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					94.180.64.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					94.181.59.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					94.188.0.0/17
@@ -8094,6 +8356,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.71.244.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.71.245.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.71.246.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.71.247.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.73.14.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.73.192.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.73.201.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.73.202.0/23
@@ -8189,6 +8452,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.172.68.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.172.77.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.172.84.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.172.88.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.172.96.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.173.0.0/17
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.184.0.0/16
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.187.0.0/16
@@ -8245,6 +8509,8 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.248.196.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					109.252.0.0/16
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					111.88.96.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					111.88.144.0/20
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					111.88.164.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					111.88.172.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					111.88.216.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					111.88.224.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					111.88.240.0/20
@@ -8271,9 +8537,13 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					129.101.92.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					129.101.96.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					129.101.120.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.0.216.0/21
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.49.132.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.49.134.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.49.136.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.49.148.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.49.182.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.49.184.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.49.208.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.49.212.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.49.216.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					130.49.217.0/24
@@ -8299,6 +8569,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					136.169.216.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					136.169.224.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					136.234.0.0/18
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					136.234.64.0/19
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					136.234.124.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					136.234.126.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					136.234.173.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					136.234.175.0/24
@@ -8306,6 +8577,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					136.234.178.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					136.234.181.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					138.16.160.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					139.45.224.0/19
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					139.45.248.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					139.100.160.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					139.100.192.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					139.100.224.0/20
@@ -8449,6 +8721,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					155.212.214.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					155.212.216.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					155.212.234.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					155.212.236.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					157.22.168.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					158.46.0.0/17
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					158.46.224.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					158.46.240.0/21
@@ -8529,6 +8802,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					176.114.64.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					176.117.16.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					176.118.8.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					176.118.16.0/20
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					176.119.0.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					176.119.147.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					176.119.160.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					176.123.160.0/21
@@ -8602,6 +8876,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.130.44.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.130.48.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.130.130.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.130.131.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.130.140.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.132.200.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.132.206.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.140.0.0/16
@@ -8609,6 +8884,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.141.0.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.154.192.0/18
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.155.0.0/17
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.159.16.0/20
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.159.32.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.161.128.0/17
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.161.151.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.161.223.0/24
@@ -8664,6 +8940,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.211.1.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.212.208.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.213.16.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.214.224.0/19
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.216.96.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.216.216.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.217.0.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.217.40.0/21
@@ -8675,6 +8952,8 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.234.48.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.234.64.0/18
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.234.128.0/17
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.248.232.0/21
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.249.68.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.250.152.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.251.216.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.253.22.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					178.253.40.0/22
@@ -8703,6 +8982,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.11.72.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.11.72.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.11.74.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.11.134.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.12.28.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.12.208.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.12.208.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.12.228.0/22
@@ -8724,6 +9004,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.19.204.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.20.224.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.21.140.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.21.142.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.22.180.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.23.34.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.26.112.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.27.148.0/22
@@ -8738,6 +9019,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.39.148.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.39.206.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.42.14.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.42.80.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.42.164.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.43.84.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.46.8.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.46.153.0/24
@@ -8752,6 +9034,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.50.136.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.50.200.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.50.216.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.52.132.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.53.20.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.55.0.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.55.56.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.56.162.0/24
@@ -8766,6 +9049,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.68.22.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.71.52.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.71.64.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.72.144.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.73.212.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.74.104.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.75.189.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.75.190.0/24
@@ -8777,6 +9061,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.81.220.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.84.32.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.84.162.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.88.156.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.90.144.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.91.52.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.94.108.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.98.80.0/22
@@ -8787,6 +9072,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.99.14.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.99.140.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.99.141.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.101.137.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.102.120.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.103.26.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.103.68.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.103.166.0/24
@@ -8827,6 +9113,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.143.172.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.143.172.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.143.174.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.147.39.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.147.80.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.147.127.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.147.128.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.148.24.0/22
@@ -8842,7 +9129,9 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.151.240.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.154.192.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.155.118.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.159.64.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.159.111.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.161.64.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.162.92.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.166.196.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.168.236.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.169.100.0/22
@@ -8853,6 +9142,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.171.82.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.171.83.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.171.102.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.173.0.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.174.164.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.175.44.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.178.44.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.178.208.0/23
@@ -8881,6 +9171,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.192.110.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.192.111.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.192.246.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.192.247.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.193.90.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.193.136.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.193.139.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.194.105.0/24
@@ -8919,6 +9210,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.223.92.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.224.96.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.225.32.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.226.128.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.228.48.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.231.152.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.232.67.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.232.104.0/22
@@ -8933,6 +9225,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.247.16.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.247.18.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.247.185.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.247.186.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.247.192.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.251.88.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					186.246.0.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					186.246.8.0/22
@@ -8953,6 +9246,8 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					188.32.0.0/1
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					188.43.0.0/16
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					188.44.99.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					188.44.114.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					188.64.149.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					188.64.150.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					188.66.38.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					188.68.96.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					188.68.200.0/21
@@ -9099,6 +9394,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.8.211.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.17.93.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.19.66.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.19.70.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.19.100.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.22.148.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.23.55.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.23.144.0/22
@@ -9107,6 +9403,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.31.100.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.32.216.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.33.26.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.35.34.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.35.96.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.39.168.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.42.113.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.42.115.0/24
@@ -9139,10 +9436,13 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.124.121.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.124.125.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.124.128.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.138.149.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.141.230.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.142.20.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.148.62.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.160.208.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.164.149.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.164.150.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.164.152.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.168.3.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.168.46.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.168.48.0/23
@@ -9161,6 +9461,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.189.68.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.200.72.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.201.115.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.201.228.0/22
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.221.109.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.222.62.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.227.240.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.228.108.0/22
@@ -9175,6 +9476,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.232.148.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.233.60.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.233.62.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.233.102.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.233.104.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.233.124.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.233.170.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.233.236.0/23
@@ -9183,6 +9485,8 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.242.128.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.242.132.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.242.145.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.243.174.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.246.144.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					193.246.150.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.0.112.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.0.162.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.4.48.0/24
@@ -9203,6 +9507,8 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.32.223.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.32.236.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.33.81.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.35.112.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.35.116.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.35.119.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.38.9.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.50.72.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.50.152.0/24
@@ -9281,6 +9587,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.87.254.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.88.14.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.99.116.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.104.225.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.104.230.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.113.34.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.113.245.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.124.48.0/22
@@ -9343,6 +9650,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.226.166.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.226.172.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.226.177.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.226.187.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.242.120.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.246.112.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.247.51.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					194.247.53.0/24
@@ -9354,6 +9662,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.2.76.0/2
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.2.78.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.2.80.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.2.84.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.2.227.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.5.128.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.7.160.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.9.0.0/16
@@ -9376,6 +9685,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.19.82.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.19.96.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.19.144.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.19.155.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.19.163.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.19.168.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.19.195.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.19.199.0/24
@@ -9472,6 +9782,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.208.113.
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.208.117.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.208.118.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.208.120.0/21
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.208.195.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.209.64.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.209.73.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					195.209.74.0/23
@@ -9524,6 +9835,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					201.51.24.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					202.49.176.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					202.181.148.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					203.31.40.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					203.81.208.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					212.1.224.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					212.3.140.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					212.3.157.0/24
@@ -9812,6 +10124,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.66.148.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.66.152.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.69.192.0/19
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.70.96.0/19
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.73.56.0/21
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.74.240.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.78.234.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.79.0.0/22
@@ -9911,10 +10224,12 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:1fc1::/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:1fc2::/36
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:56c0::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:62c0::/32
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:65e0::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:7700::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:8580::/40
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:ab00::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:ab00:1000::/38
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:ab00:6000::/36
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:b440::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:f940:1::/48
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a00:f940:2::/47
@@ -9952,6 +10267,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:2101::/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:2102::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:2168::/29
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:22a8::/32
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:24b0::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:2620::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:2698::/38
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:2698:3400::/38
@@ -9973,11 +10289,13 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:aec0:6:
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:aec0:8::/47
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:aec0:b::/48
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:aec0:c::/47
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:e5c0::/29
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a02:f800::/29
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a03:600::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a03:720:40::/48
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a03:1ac0::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a03:1ac0:2e92::/48
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a03:21c0::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a03:3700::/34
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a03:3700:4000::/35
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a03:4900::/47
@@ -10077,6 +10395,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a06:c000::/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a06:c003::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a07:7880::/29
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a07:95c0::/29
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a07:a500::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a09:17c0:1312::/48
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a09:17c0:fbad::/48
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a09:3801::/32
@@ -10092,6 +10411,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a0b:1447:20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a0b:9fc0::/48
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a0c:2b80::/29
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a0c:d380::/29
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a0c:ee00::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a0d:380::/29
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a0d:1ac7::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a0d:8480::/48
@@ -10140,6 +10460,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a12:3dc0::/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a12:5e00::/29
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a12:7c07::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a12:a507::/32
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a12:b4c0::/29
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a12:d100::/29
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a12:ecc5::/32
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					2a13:18c0:100::/48
@@ -33874,9 +34195,15 @@ rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver excep
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a14:e900:9120::/48
 rir-rukzby-selected-origin-protected	RIR RU+BY+KZ selected-origin resolver exception					2a14:e900:9200::/44
 verified-service-resolver-protected	Verified service resolver protection					5.252.32.0/22
+verified-service-resolver-protected	Verified service resolver protection					31.57.152.0/24
+verified-service-resolver-protected	Verified service resolver protection					45.132.16.0/24
+verified-service-resolver-protected	Verified service resolver protection					45.135.239.0/24
 verified-service-resolver-protected	Verified service resolver protection					46.102.104.0/24
 verified-service-resolver-protected	Verified service resolver protection					46.174.140.0/22
 verified-service-resolver-protected	Verified service resolver protection					83.147.21.0/24
+verified-service-resolver-protected	Verified service resolver protection					89.125.171.0/24
+verified-service-resolver-protected	Verified service resolver protection					89.219.1.0/24
+verified-service-resolver-protected	Verified service resolver protection					93.171.200.0/24
 verified-service-resolver-protected	Verified service resolver protection					103.134.155.0/24
 verified-service-resolver-protected	Verified service resolver protection					109.248.238.0/24
 verified-service-resolver-protected	Verified service resolver protection					143.246.36.0/22
@@ -33884,8 +34211,23 @@ verified-service-resolver-protected	Verified service resolver protection					151
 verified-service-resolver-protected	Verified service resolver protection					160.25.253.0/24
 verified-service-resolver-protected	Verified service resolver protection					160.79.120.0/24
 verified-service-resolver-protected	Verified service resolver protection					163.5.133.0/24
+verified-service-resolver-protected	Verified service resolver protection					181.214.208.0/24
+verified-service-resolver-protected	Verified service resolver protection					185.9.185.0/24
 verified-service-resolver-protected	Verified service resolver protection					185.104.208.0/22
 verified-service-resolver-protected	Verified service resolver protection					185.121.240.0/22
+verified-service-resolver-protected	Verified service resolver protection					186.2.160.0/22
+verified-service-resolver-protected	Verified service resolver protection					186.2.165.0/24
+verified-service-resolver-protected	Verified service resolver protection					186.2.166.0/23
+verified-service-resolver-protected	Verified service resolver protection					186.2.168.0/24
+verified-service-resolver-protected	Verified service resolver protection					186.2.170.0/23
+verified-service-resolver-protected	Verified service resolver protection					186.2.172.0/24
+verified-service-resolver-protected	Verified service resolver protection					186.2.174.0/23
+verified-service-resolver-protected	Verified service resolver protection					190.115.16.0/22
+verified-service-resolver-protected	Verified service resolver protection					190.115.20.0/23
+verified-service-resolver-protected	Verified service resolver protection					190.115.22.0/24
+verified-service-resolver-protected	Verified service resolver protection					190.115.24.0/22
+verified-service-resolver-protected	Verified service resolver protection					190.115.28.0/24
+verified-service-resolver-protected	Verified service resolver protection					190.115.30.0/23
 verified-service-resolver-protected	Verified service resolver protection					192.34.200.0/21
 verified-service-resolver-protected	Verified service resolver protection					193.84.85.0/24
 verified-service-resolver-protected	Verified service resolver protection					193.84.88.0/24
@@ -36693,6 +37035,11 @@ shared-infrastructure-classification	SHARED_INFRA classification-only	Iskratelec
 shared-infrastructure-classification	SHARED_INFRA classification-only	Iskratelecom		AS29124		46.39.224.0/19
 shared-infrastructure-classification	SHARED_INFRA classification-only	Iskratelecom		AS29124		82.199.108.0/23
 shared-infrastructure-classification	SHARED_INFRA classification-only	Iskratelecom		AS29124		2a02:2620::/32
+shared-infrastructure-classification	SHARED_INFRA classification-only	RETN		AS29470		46.46.184.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	RETN		AS29470		46.46.176.0/21
+shared-infrastructure-classification	SHARED_INFRA classification-only	RETN		AS29470		46.46.160.0/20
+shared-infrastructure-classification	SHARED_INFRA classification-only	RETN		AS29470		46.46.128.0/19
+shared-infrastructure-classification	SHARED_INFRA classification-only	RETN		AS29470		2a02:24b0::/32
 shared-infrastructure-classification	SHARED_INFRA classification-only	MegaFon		AS31133		83.169.192.0/18
 shared-infrastructure-classification	SHARED_INFRA classification-only	MegaFon		AS31133		95.141.228.0/22
 shared-infrastructure-classification	SHARED_INFRA classification-only	MegaFon		AS31133		83.222.205.0/24
@@ -36994,6 +37341,18 @@ shared-infrastructure-classification	SHARED_INFRA classification-only	E-Light-Te
 shared-infrastructure-classification	SHARED_INFRA classification-only	E-Light-Telecom		AS39927		89.31.220.0/22
 shared-infrastructure-classification	SHARED_INFRA classification-only	E-Light-Telecom		AS39927		158.46.248.0/23
 shared-infrastructure-classification	SHARED_INFRA classification-only	E-Light-Telecom		AS39927		158.46.224.0/20
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		185.53.20.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		178.250.152.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		185.162.92.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		91.142.80.0/21
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		185.147.80.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		91.142.92.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		185.73.212.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		185.174.164.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		91.142.90.0/23
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		178.249.68.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		2a03:21c0::/32
+shared-infrastructure-classification	SHARED_INFRA classification-only	Miran		AS41722		2a07:a500::/32
 shared-infrastructure-classification	SHARED_INFRA classification-only	ER-Telecom		AS41733		88.204.96.0/23
 shared-infrastructure-classification	SHARED_INFRA classification-only	ER-Telecom		AS41733		109.167.128.0/17
 shared-infrastructure-classification	SHARED_INFRA classification-only	ER-Telecom		AS41733		5.18.0.0/16
@@ -37186,6 +37545,7 @@ shared-infrastructure-classification	SHARED_INFRA classification-only	RU-CENTER	
 shared-infrastructure-classification	SHARED_INFRA classification-only	RU-CENTER		AS48287		91.189.112.0/21
 shared-infrastructure-classification	SHARED_INFRA classification-only	RU-CENTER		AS48287		89.111.156.0/22
 shared-infrastructure-classification	SHARED_INFRA classification-only	RU-CENTER		AS48287		2a02:2090::/47
+shared-infrastructure-classification	SHARED_INFRA classification-only	IXcellerate		AS48807		185.90.144.0/22
 shared-infrastructure-classification	SHARED_INFRA classification-only	ER-Telecom		AS48858		62.78.80.0/20
 shared-infrastructure-classification	SHARED_INFRA classification-only	ER-Telecom		AS48858		91.235.92.0/22
 shared-infrastructure-classification	SHARED_INFRA classification-only	ER-Telecom		AS48858		185.214.184.0/22
@@ -37623,6 +37983,9 @@ shared-infrastructure-classification	SHARED_INFRA classification-only	Beget		AS1
 shared-infrastructure-classification	SHARED_INFRA classification-only	Beget		AS198610		45.146.164.0/22
 shared-infrastructure-classification	SHARED_INFRA classification-only	Beget		AS198610		193.168.48.0/23
 shared-infrastructure-classification	SHARED_INFRA classification-only	Beget		AS198610		2a04:bac0::/29
+shared-infrastructure-classification	SHARED_INFRA classification-only	RETN		AS198947		139.45.248.0/21
+shared-infrastructure-classification	SHARED_INFRA classification-only	RETN		AS198947		185.22.180.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	RETN		AS198947		2a00:65e0::/32
 shared-infrastructure-classification	SHARED_INFRA classification-only	Stack Group		AS200044		109.238.240.0/20
 shared-infrastructure-classification	SHARED_INFRA classification-only	Stack Group		AS200044		93.158.192.0/21
 shared-infrastructure-classification	SHARED_INFRA classification-only	Stack Group		AS200044		185.159.64.0/22
@@ -37647,6 +38010,8 @@ shared-infrastructure-classification	SHARED_INFRA classification-only	Servicepip
 shared-infrastructure-classification	SHARED_INFRA classification-only	Servicepipe		AS201706		109.238.88.0/24
 shared-infrastructure-classification	SHARED_INFRA classification-only	Servicepipe		AS201706		185.169.152.0/22
 shared-infrastructure-classification	SHARED_INFRA classification-only	Servicepipe		AS201706		2a0a:4d00::/29
+shared-infrastructure-classification	SHARED_INFRA classification-only	T-Bank		AS202498		157.22.168.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	T-Bank		AS202498		178.130.140.0/22
 shared-infrastructure-classification	SHARED_INFRA classification-only	Ufanet		AS207240		193.104.64.0/24
 shared-infrastructure-classification	SHARED_INFRA classification-only	Ufanet		AS207240		171.25.177.0/24
 shared-infrastructure-classification	SHARED_INFRA classification-only	EdgeCenter		AS210756		5.188.229.0/24
