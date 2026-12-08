@@ -40,12 +40,13 @@
 ### 4. Legacy retention (вместо временного production-retention)
 
 - В `V42_PIPELINE_MODE=v42` временный production-retention **не применяется** ([`v41-temporary-release-retention.tsv`](../.github/data/v41-temporary-release-retention.tsv) пуст).
-- Шесть исторических `/24` (`156.224.80.0/24`, `156.241.186.0/24`, `177.122.107.0/24`, `177.122.160.0/24`, `177.166.21.0/24`, `177.29.246.0/24`) сохранены в [`v41-legacy-retention.tsv`](../.github/data/v41-legacy-retention.tsv) с датой пересмотра **`2026-12-17`** (`review_on`) исключительно для режима `V42_PIPELINE_MODE=legacy` и исторической воспроизводимости.
-- Наступление `2026-12-17` помечается Quality Audit как `advisory_only: true`, не блокирует CI и **не возвращает** эти префиксы автоматически в production.
+- Шесть исторических `/24` (`156.224.80.0/24`, `156.241.186.0/24`, `177.122.107.0/24`, `177.122.160.0/24`, `177.166.21.0/24`, `177.29.246.0/24`, всего 1536 IPv4) сохранены в [`v41-legacy-retention.tsv`](../.github/data/v41-legacy-retention.tsv) с датой пересмотра **`2026-12-17`** (`review_on`) исключительно для режима `V42_PIPELINE_MODE=legacy` и исторической воспроизводимости.
+- По итогам автоматического пересмотра (`v42_review_schedule.py`) в постоянном состоянии `v42-review-state.json` фиксируется статус `HISTORICAL_REVIEW_COMPLETED` без изменения исторического TSV, без возврата префиксов в production и без бесконечных повторных предупреждений.
 
 ### 5. Yandex Turkey (`AS212066`)
 
 - Записи `45.148.65.0/24` и `2a14:48c6::/48` (`AS212066`) закреплены в [`v41-static-overrides.tsv`](../.github/data/v41-static-overrides.tsv) со сроком планового пересмотра **`2027-02-16`** (`review_after`).
+- Автоматический пересмотр запускается за 14 дней (`DUE_SOON` с `2027-02-02`) и оценивает необходимость override (`RETAIN_AND_RENEW`, `REDUNDANT_OVERRIDE`, `EVIDENCE_INSUFFICIENT`, `OWNERSHIP_CHANGED`) с сохранением правила при недостатке данных и без автоматического удаления по дате.
 
 ---
 

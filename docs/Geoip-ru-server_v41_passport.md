@@ -19,48 +19,43 @@
 
 ```mermaid
 flowchart TD
-    subgraph PROD["Production v42 (geoip-v41.yml)"]
-        P1["Проверенные источники и реестры<br/>RIR RU/BY/KZ, ipverse, RISwhois,<br/>корпоративные ASN, Service Overlay, блоки"]
-        P2["Go BGP extractor<br/>(V42_BGP_INDEX_ENGINE=go)"]
-        P3["Python v42 policy builder<br/>(build_v42_policy.py + build_v41_overlay.py)"]
-        P4["Сборка допуска и приоритеты<br/>Authoritative Core, CORE_CORPORATE, LOCAL_CLOUD,<br/>проверенный BYOIP, Verified Service Overlay"]
-        P5["Защитные слои и исключения<br/>Global Guard, IPv6 Guard,<br/>PRIVATE, Telegram, Hard Exclusions"]
-        P6["Production Gates и Format Parity<br/>Hard Policy Gate, Golden Fixtures, Bounds, DAT=SRS=MRS"]
-        P7["Клиентские артефакты<br/>DAT / RU SRS / PRIVATE SRS / RU MRS"]
-        P8["Публикация<br/>GitHub Release (release / snapshot) + jsDelivr (@cdn)"]
-
-        P1 --> P2 --> P3 --> P4 --> P5 --> P6 --> P7 --> P8
+    subgraph PROD["Production & Health"]
+        C1["1. Production Build & Publication<br/>(geoip-v41.yml, 03:45 UTC)"]
+        C2["2. Production Health<br/>(v42-production-health.yml, 04:30 UTC)"]
+        C12["12. Continuous Monitoring<br/>(DNS/BGP + CDN parity)"]
+        C1 --> C2
+        C2 -->|CDN_STALE bounded repair| C1
+        C1 --> C12
     end
 
-    subgraph AUDIT["Quality Audit — Read Only (v42-quality-audit.yml)"]
-        A1["Внешние исследовательские API<br/>RIPEstat, RIPE DB, DoH (dns.google)"]
-        A2["ASN Monitoring<br/>(234 корпоративных + 6 Overlay)"]
-        A3["ASN Discovery<br/>(ORG/MNT, ротация курсора)"]
-        A4["DNS/BGP Recall & Precision<br/>(47 контрольных доменов)"]
-        A5["Review Schedule<br/>(сроки пересмотра TSV)"]
-        A6["Отчёты и кэш<br/>JSON / Markdown / Baseline (30 дней)"]
-        A7["Ручное ревью оператором"]
-        A8["Валидированный PR + CI"]
+    subgraph MAINT["Autonomous Maintenance & Quality"]
+        C3["3. Quality Audit<br/>(v42-quality-audit.yml)"]
+        C4["4. ASN Discovery<br/>(ORG/MNT, safe cursor)"]
+        C5["5. Automated Research<br/>(v42-auto-research-v2)"]
+        C6["6. Persistent State<br/>(v42-maintenance-state)"]
+        C7["7. ASN Monitoring & Findings<br/>(v42_findings.py)"]
+        C8["8. Review Schedule<br/>(10 dated registries)"]
+        C9["9. Admission & Corrective PR<br/>(max_batch_asns=25)"]
+        C10["10. Mandatory CI<br/>(build, lint, evidence, publish-preflight)"]
+        C11["11. Auto Merge<br/>(requires AUTO_ADMISSION_TOKEN)"]
 
-        A1 --> A2
-        A1 --> A3
-        A1 --> A4
-        A2 --> A6
-        A3 --> A6
-        A4 --> A6
-        A5 --> A6
-        A6 --> A7 --> A8
+        C3 --> C4 --> C5 --> C6
+        C3 --> C7 --> C6
+        C3 --> C8 --> C6
+        C6 --> C9 --> C10
+        C10 -->|PASS| C11
+        C10 -->|FAIL| C6
     end
 
-    P8 -. "Published inputs (read-only, SHA-256)" .-> A4
-    P1 -. "Read-only реестры" .-> A2
-    P1 -. "Даты пересмотра" .-> A5
-    A8 -. "Подтверждённые изменения политики" .-> P1
+    C1 -. "Published DAT SHA-256" .-> C3
+    C12 --> C7
+    C11 --> C1
 ```
 
 **Ключевые границы изоляции:**
 - Production не обращается к исследовательским API (`RIPEstat`, `RIPE DB inverse search`, `dns.google`) и не зависит от них.
-- Quality Audit работает с правами `contents: read`, не изменяет production-реестры и ничего не публикует.
+- Quality Audit (`v42-quality-audit.yml`) синхронизирует постоянную очередь, lifecycle предупреждений (`v42_findings.py`) и результаты `v42_review_schedule.py` в изолированную служебную ветку `v42-maintenance-state` (без триггера production-сборки на `main`).
+- Production Health (`v42-production-health.yml`) ежедневно контролирует статус сборки/публикации, возраст релиза и SHA-256 всех 5 клиентских файлов на GitHub Release, ветках `release`/`cdn` и jsDelivr.
 - `DNS/BGP Recall & Precision` проверяет именно опубликованный `geoip_RU.dat` из ветки `release` (предварительно сверяя SHA-256 с `geoip_RU_v41_release_manifest.json`).
 - Новые кандидаты ASN исследуются автоматически ([`v42_asn_research.py`](../.github/scripts/v42_asn_research.py)) и при выполнении всех детерминированных критериев передаются в автоматический PR-контур ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml)) через валидированный PR и CI; недостаточно исследованные кандидаты автоматически перепроверяются по расписанию без ручного участия владельца.
 
