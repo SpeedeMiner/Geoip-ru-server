@@ -1,5 +1,5 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-08T04:21:47.505057+00:00
+Generated UTC: 2026-12-08T05:02:42.346847+00:00
 Virtual pre-overlay SHA-256: 46643e4743a0316e0bfb0ae1cbb5aacb7adfce2a792edbde383859d875fbfa68
 v41 GeoIP SHA-256: 654ee1d1f134c42d2c9f0ab5487fe0a23cdc0587ead5d149c17ca9336fc8c1c1
 
