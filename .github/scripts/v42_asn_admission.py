@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import hashlib
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
 from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns, validate_not_global_guard_asn
@@ -27,6 +29,35 @@ DEFAULT_MAX_ASN_IPV4_IPS = 1_000_000
 DEFAULT_MAX_BATCH_IPV4_IPS = 2_000_000
 DEFAULT_MAX_BATCH_IPV6_PREFIXES = 100
 DEFAULT_MAX_EVIDENCE_AGE_DAYS = 14
+
+ADMISSION_LIFECYCLE_STATUSES = frozenset({
+    "AUTO_APPROVED",
+    "ADMISSION_PLANNED",
+    "VALIDATION_PENDING",
+    "VALIDATION_FAILED",
+    "PR_CREATED",
+    "PR_PENDING",
+    "CI_PENDING",
+    "CI_FAILED",
+    "MERGE_PENDING",
+    "BLOCKED_AUTHORIZATION",
+    "ADMITTED",
+    "PUBLICATION_PENDING",
+    "PUBLISHED",
+    "RECHECK_PENDING",
+})
+
+REQUIRED_PR_CHECKS = ("build", "lint", "evidence", "publish-preflight")
+MANAGED_ADMISSION_BRANCH = "auto/v42-asn-admission"
+ACTIVE_PR_STATUSES = frozenset({
+    "ADMISSION_PLANNED",
+    "VALIDATION_PENDING",
+    "PR_CREATED",
+    "PR_PENDING",
+    "CI_PENDING",
+    "MERGE_PENDING",
+})
+_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 def _parse_iso_dt(raw: str | None) -> datetime | None:
@@ -127,6 +158,46 @@ def validate_candidate_for_admission(
     return True, "ok"
 
 
+def compute_evidence_fingerprint(selected_entries: list[dict[str, Any]]) -> str:
+    """Compute canonical SHA-256 fingerprint of selected candidates and their evidence."""
+    payload = []
+    for entry in sorted(selected_entries, key=lambda e: int(e.get("asn") or 0)):
+        dec = entry.get("decision_record") or {}
+        payload.append({
+            "asn": int(entry.get("asn") or 0),
+            "recommended_class": str(entry.get("recommended_class") or ""),
+            "proposed_group": str(entry.get("proposed_group") or ""),
+            "organization": str(entry.get("organization") or ""),
+            "rules_version": str(dec.get("rules_version") or ""),
+            "fetched_at": str(dec.get("fetched_at") or entry.get("last_researched_at") or ""),
+            "sources": sorted(str(s) for s in (dec.get("sources") or [])),
+            "independent_families": sorted(str(f) for f in (dec.get("independent_families") or [])),
+            "active_ipv4_prefixes": sorted(str(p) for p in (entry.get("active_ipv4_prefixes") or [])),
+            "active_ipv6_prefixes": sorted(str(p) for p in (entry.get("active_ipv6_prefixes") or [])),
+        })
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _is_entry_evidence_fresh(
+    entry: dict[str, Any],
+    *,
+    now: datetime,
+    max_evidence_age_days: int = DEFAULT_MAX_EVIDENCE_AGE_DAYS,
+) -> bool:
+    dec = entry.get("decision_record") or {}
+    if dec.get("rules_version") != RULES_VERSION:
+        return False
+    if dec.get("conflicts"):
+        return False
+    if len(dec.get("independent_families") or []) < 2:
+        return False
+    fetched_at = _parse_iso_dt(dec.get("fetched_at") or entry.get("last_researched_at"))
+    if fetched_at is None:
+        return False
+    return (now - fetched_at) <= timedelta(days=max_evidence_age_days)
+
+
 def plan_admission_batch(
     state: dict[str, Any],
     *,
@@ -137,6 +208,9 @@ def plan_admission_batch(
     max_batch_ipv4_ips: int = DEFAULT_MAX_BATCH_IPV4_IPS,
     max_batch_ipv6_prefixes: int = DEFAULT_MAX_BATCH_IPV6_PREFIXES,
     max_evidence_age_days: int = DEFAULT_MAX_EVIDENCE_AGE_DAYS,
+    base_sha: str = "",
+    allow_extended_batch: bool = False,
+    branch: str = MANAGED_ADMISSION_BRANCH,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Select a bounded, deterministic batch of validated ASNs and compute registry diffs."""
@@ -152,7 +226,7 @@ def plan_admission_batch(
     overlay_registry = read_overlay_registry(OVERLAY_DEFAULT_PATH, global_guard_path=guard_path)
     global_guard_asns = load_global_guard_asns(guard_path)
 
-    if max_batch_asns > DEFAULT_MAX_BATCH_ASNS:
+    if max_batch_asns > DEFAULT_MAX_BATCH_ASNS and not allow_extended_batch:
         raise ValueError(f"max_batch_asns ({max_batch_asns}) exceeds hard limit {DEFAULT_MAX_BATCH_ASNS}")
     selected: list[dict[str, Any]] = []
     deferred: list[dict[str, Any]] = []
@@ -239,9 +313,18 @@ def plan_admission_batch(
                 )
             )
 
+    fingerprint = compute_evidence_fingerprint(selected) if selected else ""
+    batch_id = f"adm-{current.strftime('%Y%m%dT%H%M%SZ')}-{fingerprint[:12]}" if selected else ""
+
     return {
         "has_changes": bool(selected),
+        "batch_id": batch_id,
+        "evidence_fingerprint": fingerprint,
+        "base_sha": base_sha,
+        "branch": branch,
+        "created_at": current.isoformat(),
         "selected_asns": [int(e["asn"]) for e in selected],
+        "admission_classes": {str(int(e["asn"])): str(e["recommended_class"]) for e in selected},
         "selected_entries": selected,
         "deferred": deferred,
         "batch_uncovered_v4_ips": batch_v4_ips,
@@ -262,10 +345,27 @@ def apply_admission_plan(
     data_dir: Path = DATA_DIR,
     company_txt_path: Path = DEFAULT_COMPANY_TXT_PATH,
     state_path: Path | None = None,
-) -> None:
-    """Atomically write validated registry changes and transition state to PR_PENDING."""
+    now: datetime | None = None,
+) -> str:
+    """Atomically write validated registry changes and transition state to VALIDATION_PENDING."""
+    current = now or datetime.now(timezone.utc)
+    now_iso = current.isoformat()
+    next_check_iso = (current + timedelta(hours=6)).isoformat()
+
     if not plan["has_changes"]:
-        return
+        changed_deferred = False
+        for item in plan.get("deferred") or []:
+            if item["reason"].startswith("exceeds_single_asn_ipv4_budget"):
+                key = str(item["asn"])
+                if key in (state.get("candidates") or {}):
+                    state["candidates"][key]["lifecycle_status"] = "VALIDATION_FAILED"
+                    state["candidates"][key]["deferred_reason"] = item["reason"]
+                    state["candidates"][key]["state_changed_at"] = now_iso
+                    state["candidates"][key]["next_recheck_at"] = (current + timedelta(days=1)).isoformat()
+                    changed_deferred = True
+        if changed_deferred and state_path is not None:
+            save_research_state(state_path, state)
+        return ""
 
     tsv_path = data_dir / "geoip_RU_company_asns.tsv"
     policy_path = data_dir / "geoip_RU_company_asn_policy.tsv"
@@ -284,10 +384,44 @@ def apply_admission_plan(
     if reg != txt_reg:
         raise ValueError("Synchronization mismatch between geoip_RU_company_asns.tsv and geoip_RU_company_asns.txt")
 
+    batch_id = str(plan.get("batch_id") or "")
+    if not batch_id:
+        fp = str(plan.get("evidence_fingerprint") or compute_evidence_fingerprint(plan.get("selected_entries") or []))
+        batch_id = f"adm-{current.strftime('%Y%m%dT%H%M%SZ')}-{fp[:12]}"
+
+    batches = state.setdefault("admission_batches", {})
+    batches[batch_id] = {
+        "batch_id": batch_id,
+        "asns": [int(a) for a in plan["selected_asns"]],
+        "admission_classes": dict(plan.get("admission_classes") or {}),
+        "branch": str(plan.get("branch") or MANAGED_ADMISSION_BRANCH),
+        "pr_number": None,
+        "pr_url": "",
+        "head_sha": "",
+        "base_sha": str(plan.get("base_sha") or ""),
+        "evidence_fingerprint": str(plan.get("evidence_fingerprint") or ""),
+        "created_at": str(plan.get("created_at") or now_iso),
+        "updated_at": now_iso,
+        "status": "VALIDATION_PENDING",
+        "ci_status": "NOT_STARTED",
+        "ci_checks": {},
+        "auto_merge_enabled": False,
+        "merge_sha": "",
+        "publication_status": "NOT_STARTED",
+        "published_snapshot_tag": "",
+        "published_at": "",
+        "error_reasons": [],
+        "next_check_at": next_check_iso,
+    }
+
     for asn in plan["selected_asns"]:
         key = str(asn)
         if key in (state.get("candidates") or {}):
-            state["candidates"][key]["lifecycle_status"] = "PR_PENDING"
+            cand = state["candidates"][key]
+            cand["lifecycle_status"] = "VALIDATION_PENDING"
+            cand["admission_batch_id"] = batch_id
+            cand["state_changed_at"] = now_iso
+            cand["next_recheck_at"] = next_check_iso
 
     for item in plan["deferred"]:
         if item["reason"].startswith("exceeds_single_asn_ipv4_budget"):
@@ -295,8 +429,216 @@ def apply_admission_plan(
             if key in (state.get("candidates") or {}):
                 state["candidates"][key]["lifecycle_status"] = "VALIDATION_FAILED"
                 state["candidates"][key]["deferred_reason"] = item["reason"]
+                state["candidates"][key]["state_changed_at"] = now_iso
+                state["candidates"][key]["next_recheck_at"] = (current + timedelta(days=1)).isoformat()
 
     save_research_state(state_path, state)
+    return batch_id
+
+
+def _append_unique_error(batch: dict[str, Any], reason: str) -> None:
+    if not reason:
+        return
+    reasons = batch.setdefault("error_reasons", [])
+    if reason not in reasons:
+        reasons.append(reason)
+
+
+def record_validation_outcome(
+    state: dict[str, Any],
+    batch_id: str,
+    *,
+    passed: bool,
+    error_reason: str = "",
+    state_path: Path | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Record local pre-PR validation gate outcome for an admission batch."""
+    current = now or datetime.now(timezone.utc)
+    now_iso = current.isoformat()
+    batches = state.setdefault("admission_batches", {})
+    batch = batches.get(batch_id)
+    if not isinstance(batch, dict):
+        return
+    new_status = "ADMISSION_PLANNED" if passed else "VALIDATION_FAILED"
+    next_at = (current + timedelta(hours=6 if passed else 24)).isoformat()
+    batch["status"] = new_status
+    batch["updated_at"] = now_iso
+    batch["next_check_at"] = next_at
+    if not passed and error_reason:
+        _append_unique_error(batch, error_reason)
+    cands = state.get("candidates") or {}
+    for asn in batch.get("asns") or []:
+        cand = cands.get(str(asn))
+        if isinstance(cand, dict):
+            cand["lifecycle_status"] = new_status
+            cand["state_changed_at"] = now_iso
+            cand["next_recheck_at"] = next_at
+            if not passed and error_reason:
+                cand["deferred_reason"] = error_reason
+    if state_path is not None:
+        save_research_state(state_path, state)
+
+
+def record_authorization_blocked(
+    state: dict[str, Any],
+    *,
+    batch_id: str | None = None,
+    plan: dict[str, Any] | None = None,
+    reason: str = "missing_auto_admission_token",
+    state_path: Path | None = None,
+    now: datetime | None = None,
+) -> str:
+    """Preserve candidates and plan as BLOCKED_AUTHORIZATION without creating a PR."""
+    current = now or datetime.now(timezone.utc)
+    now_iso = current.isoformat()
+    next_at = (current + timedelta(days=1)).isoformat()
+    batches = state.setdefault("admission_batches", {})
+    cands = state.get("candidates") or {}
+
+    target_batch_id = batch_id or ""
+    if target_batch_id and isinstance(batches.get(target_batch_id), dict):
+        batch = batches[target_batch_id]
+        batch["status"] = "BLOCKED_AUTHORIZATION"
+        batch["updated_at"] = now_iso
+        batch["next_check_at"] = next_at
+        _append_unique_error(batch, reason)
+        asns = batch.get("asns") or []
+    elif plan and plan.get("has_changes"):
+        target_batch_id = str(plan.get("batch_id") or "")
+        if not target_batch_id:
+            fp = str(plan.get("evidence_fingerprint") or compute_evidence_fingerprint(plan.get("selected_entries") or []))
+            target_batch_id = f"adm-{current.strftime('%Y%m%dT%H%M%SZ')}-{fp[:12]}"
+        asns = [int(a) for a in plan["selected_asns"]]
+        batches[target_batch_id] = {
+            "batch_id": target_batch_id,
+            "asns": asns,
+            "admission_classes": dict(plan.get("admission_classes") or {}),
+            "branch": str(plan.get("branch") or MANAGED_ADMISSION_BRANCH),
+            "pr_number": None,
+            "pr_url": "",
+            "head_sha": "",
+            "base_sha": str(plan.get("base_sha") or ""),
+            "evidence_fingerprint": str(plan.get("evidence_fingerprint") or ""),
+            "created_at": str(plan.get("created_at") or now_iso),
+            "updated_at": now_iso,
+            "status": "BLOCKED_AUTHORIZATION",
+            "ci_status": "NOT_STARTED",
+            "ci_checks": {},
+            "auto_merge_enabled": False,
+            "merge_sha": "",
+            "publication_status": "NOT_STARTED",
+            "published_snapshot_tag": "",
+            "published_at": "",
+            "error_reasons": [reason] if reason else [],
+            "next_check_at": next_at,
+        }
+    else:
+        asns = []
+
+    for asn in asns:
+        cand = cands.get(str(asn))
+        if isinstance(cand, dict):
+            cand["lifecycle_status"] = "BLOCKED_AUTHORIZATION"
+            cand["admission_batch_id"] = target_batch_id
+            cand["deferred_reason"] = reason
+            cand["state_changed_at"] = now_iso
+            cand["next_recheck_at"] = next_at
+
+    if state_path is not None:
+        save_research_state(state_path, state)
+    return target_batch_id
+
+
+def rollback_uncreated_pr(
+    state: dict[str, Any],
+    batch_id: str,
+    *,
+    reason: str,
+    is_auth_error: bool = False,
+    max_evidence_age_days: int = DEFAULT_MAX_EVIDENCE_AGE_DAYS,
+    state_path: Path | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Roll back candidates when git push or gh pr create fails; never leave in PR_PENDING."""
+    current = now or datetime.now(timezone.utc)
+    now_iso = current.isoformat()
+    if is_auth_error:
+        record_authorization_blocked(state, batch_id=batch_id, reason=reason, state_path=state_path, now=current)
+        return
+
+    batches = state.setdefault("admission_batches", {})
+    batch = batches.get(batch_id)
+    if not isinstance(batch, dict):
+        return
+    batch["status"] = "PUSH_OR_PR_FAILED"
+    batch["updated_at"] = now_iso
+    batch["next_check_at"] = (current + timedelta(hours=6)).isoformat()
+    _append_unique_error(batch, reason)
+
+    cands = state.get("candidates") or {}
+    for asn in batch.get("asns") or []:
+        cand = cands.get(str(asn))
+        if not isinstance(cand, dict):
+            continue
+        fresh = _is_entry_evidence_fresh(cand, now=current, max_evidence_age_days=max_evidence_age_days)
+        cand["lifecycle_status"] = "AUTO_APPROVED" if fresh else "RECHECK_PENDING"
+        cand["deferred_reason"] = reason
+        cand["state_changed_at"] = now_iso
+        cand["next_recheck_at"] = now_iso
+        cand.pop("admission_batch_id", None)
+    if state_path is not None:
+        save_research_state(state_path, state)
+
+
+def record_pr_created(
+    state: dict[str, Any],
+    batch_id: str,
+    *,
+    pr_number: int,
+    pr_url: str,
+    head_sha: str,
+    base_sha: str,
+    auto_merge_enabled: bool = False,
+    state_path: Path | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Record confirmed PR creation with exact head/base SHA binding."""
+    if pr_number <= 0:
+        raise ValueError(f"Invalid pr_number: {pr_number}")
+    if not _SHA40_RE.fullmatch(head_sha) or not _SHA40_RE.fullmatch(base_sha):
+        raise ValueError("head_sha and base_sha must be 40-char lowercase hex SHAs")
+
+    current = now or datetime.now(timezone.utc)
+    now_iso = current.isoformat()
+    next_at = (current + timedelta(days=1)).isoformat()
+    batches = state.setdefault("admission_batches", {})
+    batch = batches.get(batch_id)
+    if not isinstance(batch, dict):
+        raise ValueError(f"Unknown admission batch: {batch_id}")
+
+    batch["pr_number"] = int(pr_number)
+    batch["pr_url"] = str(pr_url)
+    batch["head_sha"] = head_sha
+    batch["base_sha"] = base_sha
+    batch["auto_merge_enabled"] = bool(auto_merge_enabled)
+    batch["ci_status"] = "PENDING"
+    batch["status"] = "PR_CREATED"
+    batch["updated_at"] = now_iso
+    batch["next_check_at"] = next_at
+
+    cands = state.get("candidates") or {}
+    for asn in batch.get("asns") or []:
+        cand = cands.get(str(asn))
+        if isinstance(cand, dict):
+            cand["lifecycle_status"] = "PR_CREATED"
+            cand["admission_batch_id"] = batch_id
+            cand["pr_number"] = int(pr_number)
+            cand["state_changed_at"] = now_iso
+            cand["next_recheck_at"] = next_at
+
+    if state_path is not None:
+        save_research_state(state_path, state)
 
 
 def mark_admitted_from_registries(
@@ -304,10 +646,13 @@ def mark_admitted_from_registries(
     *,
     data_dir: Path = DATA_DIR,
     state_path: Path | None = None,
+    publication_confirmed: bool | None = None,
+    published_snapshot_tag: str = "",
     now: datetime | None = None,
 ) -> list[int]:
-    """Transition candidates already present in production registries to ADMITTED."""
-    current = (now or datetime.now(timezone.utc)).isoformat()
+    """Transition candidates present in production registries to ADMITTED / PUBLICATION_PENDING / PUBLISHED."""
+    current_dt = now or datetime.now(timezone.utc)
+    current = current_dt.isoformat()
     guard_path = data_dir / "v41-global-infrastructure-asns.tsv"
     if not guard_path.is_file():
         guard_path = DEFAULT_GLOBAL_GUARD_PATH
@@ -320,13 +665,415 @@ def mark_admitted_from_registries(
             asn = int(key)
         except ValueError:
             continue
-        if asn in known and entry.get("lifecycle_status") != "ADMITTED":
-            entry["lifecycle_status"] = "ADMITTED"
-            entry["admitted_at"] = current
-            marked.append(asn)
+        if asn not in known:
+            continue
+        cur_status = entry.get("lifecycle_status")
+        if publication_confirmed is True:
+            if cur_status != "PUBLISHED":
+                entry["lifecycle_status"] = "PUBLISHED"
+                entry["publication_status"] = "PUBLISHED"
+                entry["admitted_at"] = entry.get("admitted_at") or current
+                entry["published_at"] = current
+                if published_snapshot_tag:
+                    entry["published_snapshot_tag"] = published_snapshot_tag
+                entry["state_changed_at"] = current
+                marked.append(asn)
+        elif publication_confirmed is False:
+            if cur_status not in {"PUBLICATION_PENDING", "PUBLISHED"}:
+                entry["lifecycle_status"] = "PUBLICATION_PENDING"
+                entry["publication_status"] = "PUBLICATION_PENDING"
+                entry["admitted_at"] = entry.get("admitted_at") or current
+                entry["state_changed_at"] = current
+                entry["next_recheck_at"] = (current_dt + timedelta(hours=6)).isoformat()
+                marked.append(asn)
+        else:
+            if cur_status not in {"ADMITTED", "PUBLICATION_PENDING", "PUBLISHED"}:
+                entry["lifecycle_status"] = "ADMITTED"
+                entry["publication_status"] = "PUBLICATION_PENDING"
+                entry["admitted_at"] = current
+                entry["state_changed_at"] = current
+                entry["next_recheck_at"] = (current_dt + timedelta(hours=6)).isoformat()
+                marked.append(asn)
     if marked and state_path is not None:
         save_research_state(state_path, state)
     return sorted(marked)
+
+
+def _evaluate_pr_checks(pr: dict[str, Any]) -> tuple[str, dict[str, str], list[str]]:
+    """Classify PR statusCheckRollup against REQUIRED_PR_CHECKS."""
+    raw_rollup = pr.get("statusCheckRollup") or pr.get("checks") or []
+    checks: dict[str, str] = {}
+    for item in raw_rollup:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or item.get("context") or "").strip()
+        if not name:
+            continue
+        status = str(item.get("status") or "").upper()
+        conclusion = str(item.get("conclusion") or item.get("state") or "").upper()
+        if conclusion in {"SUCCESS", "NEUTRAL", "SKIPPED"}:
+            checks[name] = "SUCCESS"
+        elif conclusion in {"FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "CANCELLED", "ERROR"}:
+            checks[name] = conclusion
+        elif status in {"QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED"} or conclusion == "PENDING":
+            checks[name] = "PENDING"
+        elif status == "COMPLETED" and conclusion:
+            checks[name] = conclusion
+        else:
+            checks[name] = "PENDING"
+
+    failed = [name for name, st in checks.items() if st in {"FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "CANCELLED", "ERROR"}]
+    if failed:
+        return "FAILED", checks, sorted(failed)
+
+    missing_or_pending = [req for req in REQUIRED_PR_CHECKS if checks.get(req) != "SUCCESS"]
+    if not checks or missing_or_pending or any(st == "PENDING" for st in checks.values()):
+        return "PENDING", checks, []
+
+    return "SUCCESS", checks, []
+
+
+def _is_merge_published(
+    merge_sha: str,
+    *,
+    published_manifest: dict[str, Any] | None,
+    published_release_confirmed: bool,
+    is_ancestor_fn: Callable[[str, str], bool] | None,
+) -> bool:
+    if not published_release_confirmed or not published_manifest or not merge_sha:
+        return False
+    src_commit = str(published_manifest.get("source_commit") or "")
+    if not _SHA40_RE.fullmatch(src_commit):
+        return False
+    if merge_sha == src_commit:
+        return True
+    if is_ancestor_fn is not None:
+        return bool(is_ancestor_fn(merge_sha, src_commit))
+    return False
+
+
+def reconcile_admission_state(
+    state: dict[str, Any],
+    *,
+    github_prs: list[dict[str, Any]],
+    current_main_sha: str,
+    data_dir: Path = DATA_DIR,
+    published_manifest: dict[str, Any] | None = None,
+    published_release_confirmed: bool = False,
+    published_snapshot_tag: str = "",
+    is_ancestor_fn: Callable[[str, str], bool] | None = None,
+    has_valid_token: bool = True,
+    token_error: str = "",
+    max_evidence_age_days: int = DEFAULT_MAX_EVIDENCE_AGE_DAYS,
+    state_path: Path | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Reconcile incomplete admission batches and candidates with actual GitHub PR & publication state."""
+    current = now or datetime.now(timezone.utc)
+    now_iso = current.isoformat()
+    guard_path = data_dir / "v41-global-infrastructure-asns.tsv"
+    if not guard_path.is_file():
+        guard_path = DEFAULT_GLOBAL_GUARD_PATH
+    company_reg = read_company_registry(data_dir / "geoip_RU_company_asns.tsv", global_guard_path=guard_path)
+    overlay_reg = read_overlay_registry(OVERLAY_DEFAULT_PATH, global_guard_path=guard_path)
+    known_main = set(company_reg) | set(overlay_reg)
+
+    pr_by_number: dict[int, dict[str, Any]] = {}
+    open_managed_pr: dict[str, Any] | None = None
+    for pr in github_prs:
+        if not isinstance(pr, dict) or not pr.get("number"):
+            continue
+        num = int(pr["number"])
+        pr_by_number[num] = pr
+        if str(pr.get("state") or "").upper() == "OPEN" and str(pr.get("headRefName") or MANAGED_ADMISSION_BRANCH) == MANAGED_ADMISSION_BRANCH:
+            if open_managed_pr is None or num > int(open_managed_pr.get("number") or 0):
+                open_managed_pr = pr
+
+    batches = state.setdefault("admission_batches", {})
+    cands = state.get("candidates") or {}
+
+    actions: list[dict[str, Any]] = []
+    requeued_asns: list[int] = []
+    recheck_asns: list[int] = []
+    published_asns: list[int] = []
+    publication_pending_asns: list[int] = []
+    active_pr_locked = False
+    lock_reason = ""
+    needs_replan_on_new_base = False
+    mutated = False
+
+    def _requeue_asn(asn: int, *, reason: str, force_recheck: bool = False) -> None:
+        nonlocal mutated
+        cand = cands.get(str(asn))
+        if not isinstance(cand, dict):
+            return
+        fresh = (not force_recheck) and _is_entry_evidence_fresh(cand, now=current, max_evidence_age_days=max_evidence_age_days)
+        new_st = "AUTO_APPROVED" if fresh else "RECHECK_PENDING"
+        cand["lifecycle_status"] = new_st
+        cand["deferred_reason"] = reason
+        cand["state_changed_at"] = now_iso
+        cand["next_recheck_at"] = now_iso
+        cand.pop("admission_batch_id", None)
+        cand.pop("pr_number", None)
+        if new_st == "AUTO_APPROVED":
+            requeued_asns.append(asn)
+        else:
+            recheck_asns.append(asn)
+        mutated = True
+
+    active_batch_asns: set[int] = set()
+    for batch_id in sorted(batches):
+        batch = batches[batch_id]
+        if not isinstance(batch, dict):
+            continue
+        b_status = str(batch.get("status") or "")
+        asns = [int(a) for a in (batch.get("asns") or [])]
+
+        if b_status in {"PUBLISHED", "REQUEUED_NO_PR", "REQUEUED_PR_MISSING", "CLOSED_WITHOUT_MERGE", "SUPERSEDED_REQUEUED", "PUSH_OR_PR_FAILED"}:
+            continue
+
+        if b_status == "BLOCKED_AUTHORIZATION":
+            if has_valid_token:
+                batch["status"] = "SUPERSEDED_REQUEUED"
+                batch["updated_at"] = now_iso
+                for asn in asns:
+                    _requeue_asn(asn, reason="authorization_restored")
+                actions.append({"batch_id": batch_id, "action": "requeue_after_auth_restored", "asns": asns})
+                mutated = True
+            else:
+                _append_unique_error(batch, token_error or "authorization_blocked")
+                batch["updated_at"] = now_iso
+                batch["next_check_at"] = (current + timedelta(days=1)).isoformat()
+                mutated = True
+            continue
+
+        if b_status in {"VALIDATION_PENDING", "ADMISSION_PLANNED"} and not batch.get("pr_number"):
+            batch["status"] = "REQUEUED_NO_PR"
+            batch["updated_at"] = now_iso
+            _append_unique_error(batch, "pr_not_created")
+            for asn in asns:
+                _requeue_asn(asn, reason="pr_not_created")
+            actions.append({"batch_id": batch_id, "action": "requeue_uncreated_pr", "asns": asns})
+            continue
+
+        if b_status in {"ADMITTED", "PUBLICATION_PENDING"}:
+            merge_sha = str(batch.get("merge_sha") or "")
+            pub_ok = _is_merge_published(
+                merge_sha,
+                published_manifest=published_manifest,
+                published_release_confirmed=published_release_confirmed,
+                is_ancestor_fn=is_ancestor_fn,
+            )
+            if pub_ok and all(asn in known_main for asn in asns):
+                batch["status"] = "PUBLISHED"
+                batch["publication_status"] = "PUBLISHED"
+                batch["published_at"] = now_iso
+                if published_snapshot_tag:
+                    batch["published_snapshot_tag"] = published_snapshot_tag
+                batch["updated_at"] = now_iso
+                for asn in asns:
+                    cand = cands.get(str(asn))
+                    if isinstance(cand, dict):
+                        cand["lifecycle_status"] = "PUBLISHED"
+                        cand["publication_status"] = "PUBLISHED"
+                        cand["published_at"] = now_iso
+                        if published_snapshot_tag:
+                            cand["published_snapshot_tag"] = published_snapshot_tag
+                        cand["state_changed_at"] = now_iso
+                    published_asns.append(asn)
+                actions.append({"batch_id": batch_id, "action": "confirmed_published", "asns": asns})
+                mutated = True
+            else:
+                batch["status"] = "PUBLICATION_PENDING"
+                batch["publication_status"] = "PUBLICATION_PENDING"
+                batch["next_check_at"] = (current + timedelta(hours=6)).isoformat()
+                batch["updated_at"] = now_iso
+                for asn in asns:
+                    cand = cands.get(str(asn))
+                    if isinstance(cand, dict) and cand.get("lifecycle_status") != "PUBLICATION_PENDING":
+                        cand["lifecycle_status"] = "PUBLICATION_PENDING"
+                        cand["publication_status"] = "PUBLICATION_PENDING"
+                        cand["state_changed_at"] = now_iso
+                        cand["next_recheck_at"] = (current + timedelta(hours=6)).isoformat()
+                        mutated = True
+                    publication_pending_asns.append(asn)
+            continue
+
+        pr_num = batch.get("pr_number")
+        pr = pr_by_number.get(int(pr_num)) if pr_num else None
+        if pr is None:
+            batch["status"] = "REQUEUED_PR_MISSING"
+            batch["updated_at"] = now_iso
+            _append_unique_error(batch, "pr_missing_on_github")
+            for asn in asns:
+                _requeue_asn(asn, reason="pr_missing_on_github")
+            actions.append({"batch_id": batch_id, "action": "requeue_missing_pr", "asns": asns})
+            continue
+
+        pr_state = str(pr.get("state") or "").upper()
+        if pr_state == "OPEN":
+            active_batch_asns.update(asns)
+            pr_head = str(pr.get("headRefOid") or "")
+            pr_base = str(pr.get("baseRefOid") or "")
+            if batch.get("head_sha") and pr_head and pr_head != batch["head_sha"]:
+                _append_unique_error(batch, "head_sha_mismatch")
+                active_pr_locked = True
+                lock_reason = lock_reason or "head_sha_mismatch"
+
+            ci_state, checks_map, failed_checks = _evaluate_pr_checks(pr)
+            batch["ci_checks"] = checks_map
+            batch["updated_at"] = now_iso
+
+            if ci_state == "FAILED":
+                batch["ci_status"] = "FAILED"
+                batch["status"] = "CI_FAILED"
+                batch["next_check_at"] = (current + timedelta(days=1)).isoformat()
+                _append_unique_error(batch, f"ci_failed:{','.join(failed_checks)}")
+                for asn in asns:
+                    cand = cands.get(str(asn))
+                    if isinstance(cand, dict):
+                        fresh = _is_entry_evidence_fresh(cand, now=current, max_evidence_age_days=max_evidence_age_days)
+                        cand["lifecycle_status"] = "CI_FAILED" if fresh else "RECHECK_PENDING"
+                        cand["deferred_reason"] = f"ci_failed:{','.join(failed_checks)}"
+                        cand["state_changed_at"] = now_iso
+                        cand["next_recheck_at"] = now_iso if not fresh else (current + timedelta(days=1)).isoformat()
+                actions.append({"batch_id": batch_id, "action": "ci_failed", "failed_checks": failed_checks})
+                mutated = True
+            elif ci_state == "PENDING":
+                batch["ci_status"] = "PENDING"
+                batch["status"] = "CI_PENDING"
+                batch["next_check_at"] = (current + timedelta(hours=1)).isoformat()
+                active_pr_locked = True
+                lock_reason = lock_reason or "ci_in_progress"
+                for asn in asns:
+                    cand = cands.get(str(asn))
+                    if isinstance(cand, dict):
+                        cand["lifecycle_status"] = "CI_PENDING"
+                        cand["state_changed_at"] = now_iso
+                        cand["next_recheck_at"] = (current + timedelta(hours=1)).isoformat()
+                actions.append({"batch_id": batch_id, "action": "wait_ci_pending", "pr_number": pr_num})
+                mutated = True
+            else:
+                batch["ci_status"] = "SUCCESS"
+                batch["status"] = "MERGE_PENDING"
+                batch["next_check_at"] = (current + timedelta(hours=1)).isoformat()
+                if pr.get("autoMergeRequest"):
+                    active_pr_locked = True
+                    lock_reason = lock_reason or "auto_merge_in_progress"
+                for asn in asns:
+                    cand = cands.get(str(asn))
+                    if isinstance(cand, dict):
+                        cand["lifecycle_status"] = "MERGE_PENDING"
+                        cand["state_changed_at"] = now_iso
+                        cand["next_recheck_at"] = (current + timedelta(hours=1)).isoformat()
+                actions.append({"batch_id": batch_id, "action": "merge_pending", "pr_number": pr_num})
+                mutated = True
+
+            if current_main_sha and pr_base and pr_base != current_main_sha and not active_pr_locked:
+                needs_replan_on_new_base = True
+                _append_unique_error(batch, "base_sha_changed")
+
+        elif pr_state == "CLOSED":
+            batch["status"] = "CLOSED_WITHOUT_MERGE"
+            batch["updated_at"] = now_iso
+            _append_unique_error(batch, "pr_closed_without_merge")
+            for asn in asns:
+                _requeue_asn(asn, reason="pr_closed_without_merge", force_recheck=True)
+            actions.append({"batch_id": batch_id, "action": "recheck_closed_pr", "asns": asns})
+
+        elif pr_state == "MERGED":
+            merge_commit = pr.get("mergeCommit") or {}
+            merge_sha = str(merge_commit.get("oid") or pr.get("merge_commit_sha") or "")
+            batch["merge_sha"] = merge_sha
+            batch["updated_at"] = now_iso
+            missing_in_main = [asn for asn in asns if asn not in known_main]
+            if missing_in_main:
+                batch["status"] = "RECHECK_PENDING"
+                _append_unique_error(batch, "merged_pr_missing_from_main")
+                for asn in missing_in_main:
+                    _requeue_asn(asn, reason="merged_pr_missing_from_main", force_recheck=True)
+            pub_ok = _is_merge_published(
+                merge_sha,
+                published_manifest=published_manifest,
+                published_release_confirmed=published_release_confirmed,
+                is_ancestor_fn=is_ancestor_fn,
+            )
+            present_asns = [asn for asn in asns if asn in known_main]
+            if present_asns and pub_ok:
+                batch["status"] = "PUBLISHED"
+                batch["publication_status"] = "PUBLISHED"
+                batch["published_at"] = now_iso
+                if published_snapshot_tag:
+                    batch["published_snapshot_tag"] = published_snapshot_tag
+                for asn in present_asns:
+                    cand = cands.get(str(asn))
+                    if isinstance(cand, dict):
+                        cand["lifecycle_status"] = "PUBLISHED"
+                        cand["publication_status"] = "PUBLISHED"
+                        cand["admitted_at"] = cand.get("admitted_at") or now_iso
+                        cand["published_at"] = now_iso
+                        if published_snapshot_tag:
+                            cand["published_snapshot_tag"] = published_snapshot_tag
+                        cand["state_changed_at"] = now_iso
+                    published_asns.append(asn)
+                actions.append({"batch_id": batch_id, "action": "merged_and_published", "asns": present_asns})
+                mutated = True
+            elif present_asns:
+                batch["status"] = "PUBLICATION_PENDING"
+                batch["publication_status"] = "PUBLICATION_PENDING"
+                batch["next_check_at"] = (current + timedelta(hours=6)).isoformat()
+                for asn in present_asns:
+                    cand = cands.get(str(asn))
+                    if isinstance(cand, dict):
+                        cand["lifecycle_status"] = "PUBLICATION_PENDING"
+                        cand["publication_status"] = "PUBLICATION_PENDING"
+                        cand["admitted_at"] = cand.get("admitted_at") or now_iso
+                        cand["state_changed_at"] = now_iso
+                        cand["next_recheck_at"] = (current + timedelta(hours=6)).isoformat()
+                    publication_pending_asns.append(asn)
+                actions.append({"batch_id": batch_id, "action": "merged_publication_pending", "asns": present_asns})
+                mutated = True
+
+    # Reconcile any orphaned/legacy candidates stuck in pre-merge statuses without a matching active batch
+    for key, cand in cands.items():
+        if not isinstance(cand, dict):
+            continue
+        try:
+            asn = int(key)
+        except ValueError:
+            continue
+        if asn in active_batch_asns:
+            continue
+        st = str(cand.get("lifecycle_status") or "")
+        if st in ACTIVE_PR_STATUSES:
+            if asn in known_main:
+                cand["lifecycle_status"] = "PUBLISHED" if published_release_confirmed else "PUBLICATION_PENDING"
+                cand["publication_status"] = cand["lifecycle_status"]
+                cand["admitted_at"] = cand.get("admitted_at") or now_iso
+                cand["state_changed_at"] = now_iso
+                if published_release_confirmed:
+                    published_asns.append(asn)
+                else:
+                    publication_pending_asns.append(asn)
+                mutated = True
+            elif open_managed_pr is None:
+                _requeue_asn(asn, reason=f"orphaned_{st.lower()}")
+                actions.append({"batch_id": "", "action": "requeue_orphaned_candidate", "asns": [asn]})
+
+    if mutated and state_path is not None:
+        save_research_state(state_path, state)
+
+    return {
+        "actions": actions,
+        "active_pr_locked": active_pr_locked,
+        "lock_reason": lock_reason,
+        "needs_replan_on_new_base": needs_replan_on_new_base,
+        "requeued_asns": sorted(set(requeued_asns)),
+        "recheck_asns": sorted(set(recheck_asns)),
+        "published_asns": sorted(set(published_asns)),
+        "publication_pending_asns": sorted(set(publication_pending_asns)),
+        "open_managed_pr": open_managed_pr,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -343,8 +1090,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="Compute plan and diff without mutating files")
     parser.add_argument("--mark-admitted", action="store_true", help="Sync ADMITTED status from current registries")
     parser.add_argument("--allow-extended-batch", action="store_true", help="Allow manual override above DEFAULT_MAX_BATCH_ASNS=25")
+    parser.add_argument("--base-sha", default="")
+    parser.add_argument("--validation-failed", action="store_true", help="Record local validation failure for --batch-id")
+    parser.add_argument("--batch-id", default="")
+    parser.add_argument("--error-reason", default="local_validation_gates_failed")
     parser.add_argument("--plan-out", type=Path, default=None)
     args = parser.parse_args(argv)
+
+    state = load_research_state(args.state)
+    if args.validation_failed:
+        if not args.batch_id:
+            raise SystemExit("--batch-id is required with --validation-failed")
+        record_validation_outcome(state, args.batch_id, passed=False, error_reason=args.error_reason, state_path=args.state)
+        return 0
 
     if args.max_batch_asns <= 0:
         raise SystemExit("--max-batch-asns must be positive")
@@ -354,7 +1112,6 @@ def main(argv: list[str] | None = None) -> int:
             "pass --allow-extended-batch only for explicit manual overrides"
         )
 
-    state = load_research_state(args.state)
     if args.mark_admitted:
         marked = mark_admitted_from_registries(state, data_dir=args.data_dir, state_path=args.state if args.apply else None)
         print(f"Synced ADMITTED status for {len(marked)} ASN(s)")
@@ -368,20 +1125,28 @@ def main(argv: list[str] | None = None) -> int:
         max_batch_ipv4_ips=args.max_batch_ipv4_ips,
         max_batch_ipv6_prefixes=args.max_batch_ipv6_prefixes,
         max_evidence_age_days=args.max_evidence_age_days,
+        base_sha=args.base_sha,
+        allow_extended_batch=args.allow_extended_batch,
     )
 
+    batch_id = plan.get("batch_id") or ""
     if args.apply and not args.dry_run:
-        apply_admission_plan(
+        applied_id = apply_admission_plan(
             plan,
             state,
             data_dir=args.data_dir,
             company_txt_path=args.company_txt,
             state_path=args.state,
         )
+        if applied_id:
+            batch_id = applied_id
 
     summary = {
         "mode": "dry-run" if (args.dry_run or not args.apply) else "apply",
         "has_changes": plan["has_changes"],
+        "batch_id": batch_id,
+        "evidence_fingerprint": plan.get("evidence_fingerprint", ""),
+        "base_sha": plan.get("base_sha", ""),
         "selected_asns": plan["selected_asns"],
         "deferred": plan["deferred"],
         "batch_uncovered_v4_ips": plan["batch_uncovered_v4_ips"],

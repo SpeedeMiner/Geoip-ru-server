@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: write
   issues: write
 
@@ -17,34 +17,77 @@ concurrency:
 jobs:
   health-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      - name: Inspect latest geoip-v41.yml run, releases, and CDN parity
+      - name: Pull persistent production health state
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-health" "$RUNNER_TEMP/v42-state"
+          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'" \
+            python3 .github/scripts/v42_state_sync.py pull \
+              --repo-dir . \
+              --state-dir "$RUNNER_TEMP/v42-state"
+
+      - name: Inspect latest geoip-v41.yml runs, releases, and CDN parity
         id: health
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/v42-health"
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           cdn_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/cdn | cut -f1)"
-          gh run list --workflow geoip-v41.yml --branch main --limit 1 --json databaseId,status,conclusion,createdAt --jq '.[0] // {}' > "$RUNNER_TEMP/v42-health/latest_run.json"
-          pub_at="$(gh release view latest-geoip-client-v41 --json publishedAt,assets --jq '(.assets | map(.updatedAt) | max) // .publishedAt // ""' || echo "")"
+
+          gh run list --workflow geoip-v41.yml --branch main --limit 10 \
+            --json databaseId,event,status,conclusion,createdAt,updatedAt,headSha,attempt \
+            > "$RUNNER_TEMP/v42-health/runs.json" || echo "[]" > "$RUNNER_TEMP/v42-health/runs.json"
+
+          latest_run_id="$(python3 -c "import json; d=json.load(open('$RUNNER_TEMP/v42-health/runs.json')); print(d[0]['databaseId'] if d else '')")"
+          latest_conclusion="$(python3 -c "import json; d=json.load(open('$RUNNER_TEMP/v42-health/runs.json')); print(d[0].get('conclusion') or '' if d else '')")"
+          if [[ -n "$latest_run_id" ]]; then
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${latest_run_id}/jobs" \
+              > "$RUNNER_TEMP/v42-health/jobs.json" || echo '{"jobs":[]}' > "$RUNNER_TEMP/v42-health/jobs.json"
+            if [[ "$latest_conclusion" == "failure" ]]; then
+              gh run view "$latest_run_id" --log-failed 2>/dev/null | tail -n 120 > "$RUNNER_TEMP/v42-health/failed_log.txt" || true
+            fi
+          else
+            echo '{"jobs":[]}' > "$RUNNER_TEMP/v42-health/jobs.json"
+          fi
+
+          gh release view latest-geoip-client-v41 --json tagName,publishedAt,createdAt,assets \
+            > "$RUNNER_TEMP/v42-health/rolling.json" || echo '{}' > "$RUNNER_TEMP/v42-health/rolling.json"
+
           snap_tag="$(gh release list --limit 10 --json tagName --jq '[.[] | select(.tagName | startswith("geoip-v41-snapshot-"))][0].tagName // ""' || echo "")"
+          if [[ -n "$snap_tag" ]]; then
+            gh release view "$snap_tag" --json tagName,publishedAt,createdAt,isDraft,isPrerelease,assets \
+              > "$RUNNER_TEMP/v42-health/snapshot.json" || echo '{}' > "$RUNNER_TEMP/v42-health/snapshot.json"
+          fi
+
+          gh issue list --state open --label "production-health" --json number,title,body \
+            > "$RUNNER_TEMP/v42-health/open_issues.json" || echo "[]" > "$RUNNER_TEMP/v42-health/open_issues.json"
 
           python3 .github/scripts/v42_production_health.py \
             --repo "$GITHUB_REPOSITORY" \
             --release-sha "$rel_sha" \
             --cdn-sha "$cdn_sha" \
             --snapshot-tag "$snap_tag" \
-            --published-at "$pub_at" \
-            --run-json "$RUNNER_TEMP/v42-health/latest_run.json" \
+            --runs-json "$RUNNER_TEMP/v42-health/runs.json" \
+            --jobs-json "$RUNNER_TEMP/v42-health/jobs.json" \
+            --failed-log "$RUNNER_TEMP/v42-health/failed_log.txt" \
+            --rolling-json "$RUNNER_TEMP/v42-health/rolling.json" \
+            --snapshot-json "$RUNNER_TEMP/v42-health/snapshot.json" \
+            --state-file "$RUNNER_TEMP/v42-state/v42-production-health-state.json" \
+            --open-issues-json "$RUNNER_TEMP/v42-health/open_issues.json" \
+            --issue-plan-out "$RUNNER_TEMP/v42-health/issue_plan.json" \
             --json-out "$RUNNER_TEMP/v42-health/health.json" \
             --md-out "$RUNNER_TEMP/v42-health/health.md"
 
@@ -55,18 +98,42 @@ jobs:
           echo "status=$status" >> "$GITHUB_OUTPUT"
           echo "recovery_action=$action" >> "$GITHUB_OUTPUT"
           echo "notify_owner=$notify" >> "$GITHUB_OUTPUT"
+          echo "snapshot_tag=$snap_tag" >> "$GITHUB_OUTPUT"
 
-      - name: Trigger bounded CDN repair on CDN_STALE
+      - name: Trigger bounded CDN repair and verify readback on CDN_STALE
         if: steps.health.outputs.recovery_action == 'REPAIR_CDN'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          SNAP_TAG: ${{ steps.health.outputs.snapshot_tag }}
         run: |
           set -euo pipefail
           gh workflow run geoip-v41-cdn-repair.yml --ref main
-          echo "::notice::Dispatched geoip-v41-cdn-repair.yml for bounded CDN recovery"
+          echo "::notice::Dispatched geoip-v41-cdn-repair.yml; waiting for completion and readback verification"
+          sleep 15
+          repair_id="$(gh run list --workflow geoip-v41-cdn-repair.yml --branch main --limit 1 --json databaseId --jq '.[0].databaseId // empty' || echo "")"
+          if [[ -n "$repair_id" ]]; then
+            gh run watch "$repair_id" --exit-status || echo "::warning::CDN repair run $repair_id did not succeed"
+          fi
+          rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
+          cdn_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/cdn | cut -f1)"
+          python3 .github/scripts/v42_production_health.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --release-sha "$rel_sha" \
+            --cdn-sha "$cdn_sha" \
+            --snapshot-tag "$SNAP_TAG" \
+            --runs-json "$RUNNER_TEMP/v42-health/runs.json" \
+            --jobs-json "$RUNNER_TEMP/v42-health/jobs.json" \
+            --rolling-json "$RUNNER_TEMP/v42-health/rolling.json" \
+            --snapshot-json "$RUNNER_TEMP/v42-health/snapshot.json" \
+            --state-file "$RUNNER_TEMP/v42-state/v42-production-health-state.json" \
+            --open-issues-json "$RUNNER_TEMP/v42-health/open_issues.json" \
+            --issue-plan-out "$RUNNER_TEMP/v42-health/issue_plan.json" \
+            --json-out "$RUNNER_TEMP/v42-health/health.json" \
+            --md-out "$RUNNER_TEMP/v42-health/health.md" \
+            --readback || echo "::warning::CDN parity readback not yet HEALTHY after repair"
 
-      - name: Trigger bounded build retry on transient BUILD_FAILED
+      - name: Trigger bounded build retry on confirmed transient failure
         if: steps.health.outputs.recovery_action == 'RETRY_BUILD'
         shell: bash
         env:
@@ -76,22 +143,47 @@ jobs:
           gh workflow run geoip-v41.yml --ref main
           echo "::notice::Dispatched bounded retry of geoip-v41.yml"
 
-      - name: Notify owner on unresolved substantial issue
-        if: steps.health.outputs.notify_owner == 'true'
+      - name: Reconcile production health alert issue
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          status="${{ steps.health.outputs.status }}"
-          existing="$(gh issue list --state open --label "production-health" --json number --jq '.[0].number // empty' || echo "")"
-          if [[ -z "$existing" ]]; then
+          action="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-health/issue_plan.json'))['action'])")"
+          issue_num="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-health/issue_plan.json')).get('issue_number') or '')")"
+          status="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-health/health.json'))['status'])")"
+          if [[ "$action" == "NOOP" ]]; then
+            echo "Issue action: NOOP"
+            exit 0
+          fi
+          gh label create "production-health" --color "B60205" --description "GeoIP v42 production health alerts" --force || true
+          if [[ "$action" == "CREATE" ]]; then
             gh issue create \
               --title "Production Health Alert: ${status}" \
+              --label "production-health" \
               --body-file "$RUNNER_TEMP/v42-health/health.md" || echo "::warning::Could not create alert issue"
-          else
-            gh issue comment "$existing" --body-file "$RUNNER_TEMP/v42-health/health.md" || echo "::warning::Could not comment on alert issue"
+          elif [[ "$action" == "COMMENT" && -n "$issue_num" ]]; then
+            gh issue comment "$issue_num" --body-file "$RUNNER_TEMP/v42-health/health.md" || echo "::warning::Could not comment on alert issue"
+          elif [[ "$action" == "CLOSE" && -n "$issue_num" ]]; then
+            gh issue close "$issue_num" --comment "Production health verified HEALTHY. Closing alert issue." || echo "::warning::Could not close alert issue"
           fi
+
+      - name: Persist production health state
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! -s "$RUNNER_TEMP/v42-state/v42-production-health-state.json" ]]; then
+            exit 0
+          fi
+          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'" \
+            python3 .github/scripts/v42_state_sync.py push \
+              --repo-dir . \
+              --state-dir "$RUNNER_TEMP/v42-state" \
+              --message "chore(v42): sync persistent production health state [skip ci]"
 
       - name: Upload production health report
         if: always()

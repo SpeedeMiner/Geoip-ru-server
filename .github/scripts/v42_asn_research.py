@@ -105,9 +105,18 @@ LIFECYCLE_STATUSES = frozenset({
     "SOURCE_UNAVAILABLE",
     "INACTIVE_MONITORING",
     "AUTO_APPROVED",
-    "PR_PENDING",
+    "ADMISSION_PLANNED",
+    "VALIDATION_PENDING",
     "VALIDATION_FAILED",
+    "PR_CREATED",
+    "PR_PENDING",
+    "CI_PENDING",
+    "CI_FAILED",
+    "MERGE_PENDING",
+    "BLOCKED_AUTHORIZATION",
     "ADMITTED",
+    "PUBLICATION_PENDING",
+    "PUBLISHED",
     "REJECTED_POLICY",
     "RECHECK_PENDING",
 })
@@ -988,6 +997,7 @@ def load_research_state(path: Path | None) -> dict[str, Any]:
         "skipped_handles": [],
         "retry_handles": [],
         "candidates": {},
+        "admission_batches": {},
     }
     if path is None or not path.is_file():
         return default
@@ -1001,6 +1011,8 @@ def load_research_state(path: Path | None) -> dict[str, Any]:
         data.setdefault("research_cursor", 0)
         data.setdefault("skipped_handles", [])
         data.setdefault("retry_handles", [])
+        if not isinstance(data.get("admission_batches"), dict):
+            data["admission_batches"] = {}
         return data
     except (OSError, ValueError):
         return default
@@ -1025,7 +1037,20 @@ def select_research_batch(
     now_iso = current.isoformat()
     candidates = state.get("candidates") or {}
 
-    terminal = {"ADMITTED", "REJECTED_POLICY", "PR_PENDING"}
+    terminal = {"ADMITTED", "PUBLICATION_PENDING", "PUBLISHED", "REJECTED_POLICY"}
+    admission_wait_statuses = {
+        "PR_PENDING",
+        "PR_CREATED",
+        "CI_PENDING",
+        "CI_FAILED",
+        "MERGE_PENDING",
+        "ADMISSION_PLANNED",
+        "VALIDATION_PENDING",
+        "VALIDATION_FAILED",
+        "BLOCKED_AUTHORIZATION",
+    }
+    batches = state.get("admission_batches") or {}
+    stale_cutoff = current - timedelta(days=14)
     eligible: list[tuple[int, str, int]] = []
     for key, entry in candidates.items():
         try:
@@ -1036,7 +1061,23 @@ def select_research_batch(
         if status in terminal:
             continue
         next_at = entry.get("next_recheck_at") or ""
-        if status in {"NEW", "RESEARCH_PENDING", "RECHECK_PENDING"}:
+        if status in admission_wait_statuses:
+            batch_id = str(entry.get("admission_batch_id") or "")
+            has_active_batch = bool(batch_id and isinstance(batches.get(batch_id), dict))
+            ev_raw = ((entry.get("decision_record") or {}).get("fetched_at") or entry.get("last_researched_at") or "")
+            ev_stale = True
+            if ev_raw:
+                try:
+                    ev_dt = datetime.fromisoformat(str(ev_raw).replace("Z", "+00:00"))
+                    if ev_dt.tzinfo is None:
+                        ev_dt = ev_dt.replace(tzinfo=timezone.utc)
+                    ev_stale = ev_dt < stale_cutoff
+                except ValueError:
+                    ev_stale = True
+            if has_active_batch and next_at and next_at > now_iso and not ev_stale:
+                continue
+            eligible.append((1, entry.get("last_researched_at") or "", asn))
+        elif status in {"NEW", "RESEARCH_PENDING", "RECHECK_PENDING"}:
             eligible.append((0, entry.get("first_seen_at") or "", asn))
         elif not next_at or next_at <= now_iso:
             eligible.append((1, entry.get("last_researched_at") or "", asn))

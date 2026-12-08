@@ -25,6 +25,7 @@ STATE_FILES = (
     "v42-asn-research-state.json",
     "v42-findings-state.json",
     "v42-review-state.json",
+    "v42-production-health-state.json",
     "asn_audit_prev.json",
     "dns_bgp_audit_prev.json",
 )
@@ -87,12 +88,17 @@ def merge_research_states(remote_state: dict[str, Any], local_state: dict[str, A
             skip_map[str(src["handle"])] = src
     merged["skipped_handles"] = [skip_map[k] for k in sorted(skip_map)]
 
-    # Merge candidates by ASN, preferring ADMITTED/PR_PENDING or newer last_researched_at
+    # Merge candidates by ASN, preferring terminal statuses or newer state_changed_at/last_researched_at
     r_cands = remote_state.get("candidates") or {}
     l_cands = local_state.get("candidates") or {}
     all_keys = sorted(set(r_cands) | set(l_cands), key=lambda k: (0, int(k)) if k.isdigit() else (1, k))
     out_cands: dict[str, Any] = {}
-    priority_statuses = {"ADMITTED": 3, "REJECTED_POLICY": 3, "PR_PENDING": 2}
+    priority_statuses = {
+        "PUBLISHED": 5,
+        "PUBLICATION_PENDING": 4,
+        "ADMITTED": 3,
+        "REJECTED_POLICY": 3,
+    }
     for key in all_keys:
         r_e = r_cands.get(key)
         l_e = l_cands.get(key)
@@ -103,8 +109,16 @@ def merge_research_states(remote_state: dict[str, Any], local_state: dict[str, A
         else:
             r_prio = priority_statuses.get(str(r_e.get("lifecycle_status") or ""), 0)
             l_prio = priority_statuses.get(str(l_e.get("lifecycle_status") or ""), 0)
-            r_ts = str(r_e.get("last_researched_at") or r_e.get("first_seen_at") or "")
-            l_ts = str(l_e.get("last_researched_at") or l_e.get("first_seen_at") or "")
+            r_ts = max(
+                str(r_e.get("state_changed_at") or ""),
+                str(r_e.get("last_researched_at") or ""),
+                str(r_e.get("first_seen_at") or ""),
+            )
+            l_ts = max(
+                str(l_e.get("state_changed_at") or ""),
+                str(l_e.get("last_researched_at") or ""),
+                str(l_e.get("first_seen_at") or ""),
+            )
             winner = dict(l_e if (l_prio, l_ts) >= (r_prio, r_ts) else r_e)
             winner["evidence_sources"] = sorted(
                 set(r_e.get("evidence_sources") or []) | set(l_e.get("evidence_sources") or [])
@@ -114,6 +128,66 @@ def merge_research_states(remote_state: dict[str, Any], local_state: dict[str, A
             )
             out_cands[key] = winner
     merged["candidates"] = out_cands
+
+    # Merge admission_batches deterministically
+    r_batches = remote_state.get("admission_batches") or {}
+    l_batches = local_state.get("admission_batches") or {}
+    batch_prio = {"PUBLISHED": 5, "PUBLICATION_PENDING": 4, "ADMITTED": 3}
+    out_batches: dict[str, Any] = {}
+    for bid in sorted(set(r_batches) | set(l_batches)):
+        r_b = r_batches.get(bid)
+        l_b = l_batches.get(bid)
+        if r_b is None:
+            out_batches[bid] = l_b
+        elif l_b is None:
+            out_batches[bid] = r_b
+        else:
+            r_bp = batch_prio.get(str(r_b.get("status") or ""), 0)
+            l_bp = batch_prio.get(str(l_b.get("status") or ""), 0)
+            r_bt = str(r_b.get("updated_at") or r_b.get("created_at") or "")
+            l_bt = str(l_b.get("updated_at") or l_b.get("created_at") or "")
+            out_batches[bid] = dict(l_b if (l_bp, l_bt) >= (r_bp, r_bt) else r_b)
+    merged["admission_batches"] = out_batches
+    return merged
+
+
+def merge_production_health_states(remote_state: dict[str, Any], local_state: dict[str, Any]) -> dict[str, Any]:
+    """Deterministically merge persistent production health state without resetting retry budgets."""
+    if not remote_state:
+        return dict(local_state)
+    if not local_state:
+        return dict(remote_state)
+    r_upd = str(remote_state.get("updated_at") or "")
+    l_upd = str(local_state.get("updated_at") or "")
+    merged = dict(local_state if l_upd >= r_upd else remote_state)
+
+    # Preserve latest verified healthy release
+    r_rel = remote_state.get("last_healthy_release") or {}
+    l_rel = local_state.get("last_healthy_release") or {}
+    if r_rel or l_rel:
+        merged["last_healthy_release"] = (
+            l_rel if str(l_rel.get("verified_at") or "") >= str(r_rel.get("verified_at") or "") else r_rel
+        )
+
+    # Preserve max retry_count / cdn_repair_count for the same active incident fingerprint
+    r_inc = remote_state.get("active_incident")
+    l_inc = local_state.get("active_incident")
+    if isinstance(r_inc, dict) and isinstance(l_inc, dict) and r_inc.get("fingerprint") == l_inc.get("fingerprint"):
+        inc = dict(l_inc if l_upd >= r_upd else r_inc)
+        inc["retry_count"] = max(int(r_inc.get("retry_count") or 0), int(l_inc.get("retry_count") or 0))
+        inc["cdn_repair_count"] = max(int(r_inc.get("cdn_repair_count") or 0), int(l_inc.get("cdn_repair_count") or 0))
+        merged["active_incident"] = inc
+
+    # Merge incident history deduplicated, capped at 20
+    hist_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    for item in [*(remote_state.get("history") or []), *(local_state.get("history") or [])]:
+        if isinstance(item, dict):
+            key = (str(item.get("fingerprint") or ""), str(item.get("resolved_at") or item.get("updated_at") or ""))
+            hist_by_key[key] = item
+    merged["history"] = sorted(
+        hist_by_key.values(),
+        key=lambda x: str(x.get("resolved_at") or x.get("updated_at") or ""),
+    )[-20:]
     return merged
 
 
@@ -235,6 +309,9 @@ def push_state(
                         atomic_write(dest, json.dumps(merged, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
                     elif name == "v42-findings-state.json" and dest.is_file():
                         merged = merge_findings_states(_load_json_if_valid(dest), _load_json_if_valid(src))
+                        atomic_write(dest, json.dumps(merged, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+                    elif name == "v42-production-health-state.json" and dest.is_file():
+                        merged = merge_production_health_states(_load_json_if_valid(dest), _load_json_if_valid(src))
                         atomic_write(dest, json.dumps(merged, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
                     else:
                         shutil.copy2(src, dest)
