@@ -11,6 +11,7 @@ on:
       - ".github/scripts/*v41*cdn*.sh"
       - ".github/scripts/verify_v41_publication_candidate.sh"
       - ".github/workflows/geoip-v41-lint.yml"
+      - ".github/scripts/geoip-v37-builder/**"
       - ".github/scripts/*v41*.py"
       - ".github/scripts/*v42*.py"
       - ".github/scripts/*.sh"
@@ -24,7 +25,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Setup Go
+        # v7.0.0; pin the action implementation to an immutable commit.
+        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35
+        with:
+          go-version: "1.26.10"
+          cache-dependency-path: .github/scripts/geoip-v37-builder/go.sum
       - name: Parse workflow YAML and compile v41/v42 Python sources
         run: |
           python3 - <<'PY'
@@ -61,3 +68,17 @@ jobs:
 
       - name: Execute publication candidate verifier regression tests
         run: python3 -m unittest discover -s .github/scripts -p test_v41_publication_candidate.py -v
+
+      - name: Run Go formatting, vet, and unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd .github/scripts/geoip-v37-builder
+          unformatted="$(gofmt -l .)"
+          if [[ -n "$unformatted" ]]; then
+            echo "Unformatted Go files:"
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+          GOTOOLCHAIN=local go vet ./...
+          GOTOOLCHAIN=local go test -mod=readonly ./...
