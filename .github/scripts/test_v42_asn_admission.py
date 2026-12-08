@@ -13,6 +13,7 @@ from v42_asn_admission import (
     apply_admission_plan,
     mark_admitted_from_registries,
     plan_admission_batch,
+    record_pr_created,
 )
 from v42_asn_research import RULES_VERSION, load_research_state, save_research_state
 
@@ -81,8 +82,8 @@ class AsnAdmissionTests(unittest.TestCase):
             self.assertEqual(plan_dry["selected_asns"], [65901, 65902])
             self.assertNotIn(65901, read_company_registry(data_dir / "geoip_RU_company_asns.tsv"))
 
-            # Apply writes synchronized TSV/TXT/Policy and transitions to PR_PENDING
-            apply_admission_plan(plan_dry, state, data_dir=data_dir, company_txt_path=txt_path, state_path=state_path)
+            # Apply writes synchronized TSV/TXT/Policy and transitions to VALIDATION_PENDING (never PR_PENDING before PR creation)
+            batch_id = apply_admission_plan(plan_dry, state, data_dir=data_dir, company_txt_path=txt_path, state_path=state_path)
             reg_tsv = read_company_registry(data_dir / "geoip_RU_company_asns.tsv")
             reg_txt = read_company_registry(txt_path)
             pol = read_policy(data_dir / "geoip_RU_company_asn_policy.tsv", reg_tsv)
@@ -91,7 +92,19 @@ class AsnAdmissionTests(unittest.TestCase):
             self.assertIn(65902, reg_tsv)
             self.assertEqual(pol[65901]["class"], "CORE_CORPORATE")
             self.assertEqual(pol[65902]["class"], "SHARED_INFRA")
-            self.assertEqual(state["candidates"]["65901"]["lifecycle_status"], "PR_PENDING")
+            self.assertEqual(state["candidates"]["65901"]["lifecycle_status"], "VALIDATION_PENDING")
+
+            # Confirm PR creation transitions to PR_CREATED
+            record_pr_created(
+                state,
+                batch_id,
+                pr_number=999,
+                pr_url="https://github.com/SpeedeMiner/Geoip-ru-server/pull/999",
+                head_sha="a" * 40,
+                base_sha="b" * 40,
+                state_path=state_path,
+            )
+            self.assertEqual(state["candidates"]["65901"]["lifecycle_status"], "PR_CREATED")
 
             # Re-running with same state is idempotent (0 changes, no duplicate PR)
             plan_repeat = plan_admission_batch(state, data_dir=data_dir, company_txt_path=txt_path)

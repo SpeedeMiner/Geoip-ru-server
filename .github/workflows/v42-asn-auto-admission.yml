@@ -65,6 +65,7 @@ jobs:
               --seed-research .github/data/v42-asn-research-state.json
 
       - name: Fetch latest published release DAT and verify manifest SHA-256
+        id: release_check
         shell: bash
         run: |
           set -euo pipefail
@@ -84,6 +85,59 @@ jobs:
           if actual_sha != expected_sha:
               raise SystemExit(f"geoip_RU.dat SHA-256 mismatch: {actual_sha} != {expected_sha}")
           PY
+          echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Preflight AUTO_ADMISSION_TOKEN
+        id: auth_preflight
+        shell: bash
+        env:
+          AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/v42_admission_pr.py preflight --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/v42-audit-out/auth_preflight.json"
+          token_ok="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-audit-out/auth_preflight.json'))['token_ok'] else 'false')")"
+          token_reason="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-audit-out/auth_preflight.json'))['reason'])")"
+          echo "token_ok=$token_ok" >> "$GITHUB_OUTPUT"
+          echo "token_reason=$token_reason" >> "$GITHUB_OUTPUT"
+          if [[ "$token_ok" != "true" ]]; then
+            echo "::warning::BLOCKED_AUTHORIZATION: $token_reason (continuing research and reconciliation without creating PR)"
+          fi
+
+      - name: Reconcile existing admission PRs and publication state
+        id: reconcile
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOKEN_OK: ${{ steps.auth_preflight.outputs.token_ok }}
+          TOKEN_REASON: ${{ steps.auth_preflight.outputs.token_reason }}
+          RELEASE_CONFIRMED: ${{ steps.release_check.outputs.release_confirmed }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          main_sha="$(git rev-parse origin/main)"
+          echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"
+          gh pr list --state all --head "auto/v42-asn-admission" --limit 10 \
+            --json number,state,headRefName,headRefOid,baseRefOid,mergeCommit,autoMergeRequest,statusCheckRollup,author,url \
+            > "$RUNNER_TEMP/v42-audit-out/admission_prs.json" || echo "[]" > "$RUNNER_TEMP/v42-audit-out/admission_prs.json"
+          snap_tag="$(gh release list --limit 10 --json tagName --jq '[.[] | select(.tagName | startswith("geoip-v41-snapshot-"))][0].tagName // ""' || echo "")"
+          extra_flags=()
+          if [[ "$RELEASE_CONFIRMED" == "true" ]]; then
+            extra_flags+=(--release-confirmed)
+          fi
+          if [[ "$TOKEN_OK" == "true" ]]; then
+            extra_flags+=(--has-valid-token)
+          fi
+          python3 .github/scripts/v42_admission_pr.py reconcile \
+            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+            --prs-json "$RUNNER_TEMP/v42-audit-out/admission_prs.json" \
+            --main-sha "$main_sha" \
+            --manifest-json "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json" \
+            --snapshot-tag "$snap_tag" \
+            --token-error "$TOKEN_REASON" \
+            --out "$RUNNER_TEMP/v42-audit-out/reconcile.json" \
+            "${extra_flags[@]}"
+          locked="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-audit-out/reconcile.json'))['active_pr_locked'] else 'false')")"
+          echo "active_pr_locked=$locked" >> "$GITHUB_OUTPUT"
 
       - name: Run automated ASN research and exact DAT coverage
         shell: bash
@@ -117,6 +171,10 @@ jobs:
         env:
           DRY_RUN: ${{ inputs.dry_run || false }}
           MAX_BATCH_ASNS: ${{ inputs.max_batch_asns || '25' }}
+          TOKEN_OK: ${{ steps.auth_preflight.outputs.token_ok }}
+          TOKEN_REASON: ${{ steps.auth_preflight.outputs.token_reason }}
+          ACTIVE_PR_LOCKED: ${{ steps.reconcile.outputs.active_pr_locked }}
+          MAIN_SHA: ${{ steps.reconcile.outputs.main_sha }}
         run: |
           set -euo pipefail
           if (( MAX_BATCH_ASNS > 25 )); then
@@ -124,20 +182,37 @@ jobs:
             MAX_BATCH_ASNS=25
           fi
           mode_flag="--apply"
-          if [[ "$DRY_RUN" == "true" ]]; then
+          if [[ "$DRY_RUN" == "true" || "$TOKEN_OK" != "true" || "$ACTIVE_PR_LOCKED" == "true" ]]; then
             mode_flag="--dry-run"
           fi
           python3 .github/scripts/v42_asn_admission.py \
             --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --max-batch-asns "$MAX_BATCH_ASNS" \
+            --base-sha "$MAIN_SHA" \
             --mark-admitted \
             "$mode_flag" \
             --plan-out "$RUNNER_TEMP/v42-audit-out/admission_plan.json"
           has_changes="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-audit-out/admission_plan.json'))['has_changes'] else 'false')")"
+          batch_id="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-audit-out/admission_plan.json')).get('batch_id') or '')")"
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
+          echo "batch_id=$batch_id" >> "$GITHUB_OUTPUT"
+
+          if [[ "$has_changes" == "true" && "$DRY_RUN" != "true" && "$TOKEN_OK" != "true" ]]; then
+            python3 - "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" "$RUNNER_TEMP/v42-audit-out/admission_plan.json" "$TOKEN_REASON" <<'PY'
+          import json, pathlib, sys
+          sys.path.insert(0, ".github/scripts")
+          from v42_asn_admission import record_authorization_blocked
+          from v42_asn_research import load_research_state
+          state_path = pathlib.Path(sys.argv[1])
+          plan = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+          reason = sys.argv[3]
+          state = load_research_state(state_path)
+          record_authorization_blocked(state, plan=plan, reason=reason, state_path=state_path)
+          PY
+          fi
 
       - name: Run local pre-PR validation gates
-        if: steps.admission.outputs.has_changes == 'true' && inputs.dry_run != true
+        if: steps.admission.outputs.has_changes == 'true' && inputs.dry_run != true && steps.auth_preflight.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -145,63 +220,38 @@ jobs:
           mapfile -t py_scripts < <(find .github/scripts -maxdepth 1 -name '*.py' ! -name 'test_*.py' ! -name '*v38*' ! -name '*v39*' | sort)
           ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 "${py_scripts[@]}"
 
-      - name: Create or update automated admission PR
-        if: steps.admission.outputs.has_changes == 'true' && inputs.dry_run != true
+      - name: Record local validation failure
+        if: failure() && steps.admission.outputs.has_changes == 'true' && steps.admission.outputs.batch_id != ''
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN || github.token }}
-          USING_CUSTOM_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN != '' }}
         run: |
           set -euo pipefail
-          branch="auto/v42-asn-admission"
-          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          export GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'"
+          python3 .github/scripts/v42_asn_admission.py \
+            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+            --validation-failed \
+            --batch-id "${{ steps.admission.outputs.batch_id }}" \
+            --error-reason "local_pre_pr_validation_failed"
 
-          git fetch origin main
-          base_sha="$(git rev-parse origin/main)"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$branch" "$base_sha"
-          git add .github/data/geoip_RU_company_asns.tsv .github/data/geoip_RU_company_asn_policy.tsv geoip_RU_company_asns.txt
-          if git diff --cached --quiet; then
-            echo "No staged registry changes; skipping PR creation."
-            exit 0
+      - name: Create or update automated admission PR
+        if: steps.admission.outputs.has_changes == 'true' && inputs.dry_run != true && steps.auth_preflight.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true'
+        shell: bash
+        env:
+          AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
+          MAX_BATCH_ASNS: ${{ inputs.max_batch_asns || '25' }}
+        run: |
+          set -euo pipefail
+          if (( MAX_BATCH_ASNS > 25 )); then
+            MAX_BATCH_ASNS=25
           fi
-          git commit -m "feat(v42): automated corporate ASN admission"
-          head_sha="$(git rev-parse HEAD)"
-
-          remote_branch_sha="$(git ls-remote --heads origin "$branch" | cut -f1)"
-          if [[ -n "$remote_branch_sha" ]]; then
-            git push --force-with-lease="refs/heads/${branch}:${remote_branch_sha}" origin "$branch"
-          else
-            git push origin "$branch"
-          fi
-
-          existing_pr="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
-          if [[ -z "$existing_pr" ]]; then
-            pr_url="$(gh pr create \
-              --base main \
-              --head "$branch" \
-              --title "feat(v42): automated ASN admission" \
-              --body-file "$RUNNER_TEMP/v42-audit-out/admission_plan.json")"
-            echo "Created PR: $pr_url"
-            existing_pr="${pr_url##*/}"
-          else
-            gh pr edit "$existing_pr" --body-file "$RUNNER_TEMP/v42-audit-out/admission_plan.json"
-            echo "Updated existing PR #$existing_pr"
-          fi
-
-          pr_base_sha="$(gh pr view "$existing_pr" --json baseRefOid --jq '.baseRefOid')"
-          if [[ "$pr_base_sha" != "$base_sha" ]]; then
-            echo "::warning::PR #$existing_pr baseRefOid ($pr_base_sha) differs from current origin/main ($base_sha); skipping auto-merge."
-            exit 0
-          fi
-
-          if [[ "$USING_CUSTOM_TOKEN" == "true" ]]; then
-            gh pr merge "$existing_pr" --auto --squash --match-head-commit "$head_sha" || echo "::warning::Auto-merge could not be enabled (check repository allow_auto_merge and branch protection)"
-          else
-            echo "::warning::BLOCKED_NO_AUTO_ADMISSION_TOKEN: PR #$existing_pr created with GITHUB_TOKEN; pull_request CI checks will not run and auto-merge is blocked until AUTO_ADMISSION_TOKEN secret is configured."
-          fi
+          # Safe push (--force-with-lease), baseRefOid / headRefOid verification, and --match-head-commit auto-merge
+          python3 .github/scripts/v42_admission_pr.py publish-pr \
+            --repo "$GITHUB_REPOSITORY" \
+            --repo-dir . \
+            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+            --plan-json "$RUNNER_TEMP/v42-audit-out/admission_plan.json" \
+            --branch "auto/v42-asn-admission" \
+            --max-batch-asns "$MAX_BATCH_ASNS" \
+            --force-with-lease \
+            --match-head-commit
 
       - name: Persist authoritative research state (even on has_changes=false or partial runs)
         if: always() && inputs.dry_run != true
