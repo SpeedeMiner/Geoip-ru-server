@@ -2,7 +2,7 @@
 # Exact selected-origin prefixes from the same pinned ipverse snapshot used by the base builder.
 # selected_origin_input_sha256=16979c91cb50fb59ac6b850482b3ac0759377684426f002d7bf6e869605f896b
 # company_registry_sha256=9e92d358c1f2351449243307ec2a1b777495f2c1a672ffbb8311b8f35095f17a
-# exception_policy_sha256=868fe7bd8d764d815e3dd8a1759609089df2d54d36ae49346b595c3d38bf55b2
+# exception_policy_sha256=e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39
 2.16.20.0/23 # AS12389
 2.16.53.0/24 # AS12389
 2.17.144.0/23 # AS12389

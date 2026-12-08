@@ -5614,7 +5614,6 @@ core-company-asn-origins	CORE_CORPORATE exact origin					185.5.136.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.6.244.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.15.156.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.15.158.0/24
-core-company-asn-origins	CORE_CORPORATE exact origin					185.15.159.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.16.148.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.16.244.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.29.130.0/24
@@ -5626,7 +5625,6 @@ core-company-asn-origins	CORE_CORPORATE exact origin					185.32.248.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.32.249.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.32.251.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.35.7.0/24
-core-company-asn-origins	CORE_CORPORATE exact origin					185.40.128.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.54.220.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					185.54.223.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.62.100.0/24
@@ -5824,15 +5822,8 @@ core-company-asn-origins	CORE_CORPORATE exact origin					217.14.48.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					217.16.16.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					217.20.144.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					217.23.112.0/24
-core-company-asn-origins	CORE_CORPORATE exact origin					217.23.113.0/24
-core-company-asn-origins	CORE_CORPORATE exact origin					217.23.114.0/23
-core-company-asn-origins	CORE_CORPORATE exact origin					217.23.116.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					217.23.118.0/24
-core-company-asn-origins	CORE_CORPORATE exact origin					217.23.119.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					217.23.120.0/24
-core-company-asn-origins	CORE_CORPORATE exact origin					217.23.121.0/24
-core-company-asn-origins	CORE_CORPORATE exact origin					217.23.122.0/23
-core-company-asn-origins	CORE_CORPORATE exact origin					217.23.124.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					217.69.128.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					217.69.132.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					217.73.112.0/23
@@ -9132,6 +9123,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.13.160.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.13.160.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.14.40.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.14.46.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.15.159.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.17.9.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.17.10.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.17.10.0/24
@@ -9158,6 +9150,7 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.35.192.0
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.37.128.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.39.148.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.39.206.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.40.128.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.42.14.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.42.80.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					185.42.164.0/22
@@ -10260,6 +10253,13 @@ shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.20.64.0/
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.20.80.0/20
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.22.172.0/23
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.16.0/20
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.113.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.114.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.116.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.119.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.121.0/24
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.122.0/23
+shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.124.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.128.0/24
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.132.0/22
 shared-infrastructure-asn-origins	SHARED_INFRA origin inventory					217.23.136.0/23
@@ -37160,6 +37160,14 @@ shared-infrastructure-classification	SHARED_INFRA classification-only	Tattelecom
 shared-infrastructure-classification	SHARED_INFRA classification-only	Tattelecom		AS28840		217.118.176.0/20
 shared-infrastructure-classification	SHARED_INFRA classification-only	Tattelecom		AS28840		217.23.176.0/20
 shared-infrastructure-classification	SHARED_INFRA classification-only	Tattelecom		AS28840		5.101.16.0/21
+shared-infrastructure-classification	SHARED_INFRA classification-only	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL		AS28849		217.23.124.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL		AS28849		217.23.122.0/23
+shared-infrastructure-classification	SHARED_INFRA classification-only	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL		AS28849		217.23.121.0/24
+shared-infrastructure-classification	SHARED_INFRA classification-only	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL		AS28849		217.23.114.0/23
+shared-infrastructure-classification	SHARED_INFRA classification-only	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL		AS28849		217.23.116.0/23
+shared-infrastructure-classification	SHARED_INFRA classification-only	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL		AS28849		185.15.159.0/24
+shared-infrastructure-classification	SHARED_INFRA classification-only	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL		AS28849		217.23.119.0/24
+shared-infrastructure-classification	SHARED_INFRA classification-only	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL		AS28849		217.23.113.0/24
 shared-infrastructure-classification	SHARED_INFRA classification-only	Iskratelecom		AS29124		81.200.0.0/19
 shared-infrastructure-classification	SHARED_INFRA classification-only	Iskratelecom		AS29124		109.225.192.0/18
 shared-infrastructure-classification	SHARED_INFRA classification-only	Iskratelecom		AS29124		82.199.104.0/22
@@ -38169,6 +38177,7 @@ shared-infrastructure-classification	SHARED_INFRA classification-only	CIREX Tele
 shared-infrastructure-classification	SHARED_INFRA classification-only	CIREX Telecom-Birzha		AS199599		217.77.104.0/21
 shared-infrastructure-classification	SHARED_INFRA classification-only	CIREX Telecom-Birzha		AS199599		86.110.216.0/24
 shared-infrastructure-classification	SHARED_INFRA classification-only	CIREX Telecom-Birzha		AS199599		2a03:5240::/32
+shared-infrastructure-classification	SHARED_INFRA classification-only	"PROGNOZ-AS JSC ""RetnNet"		AS199966		185.40.128.0/22
 shared-infrastructure-classification	SHARED_INFRA classification-only	Stack Group		AS200044		109.238.240.0/20
 shared-infrastructure-classification	SHARED_INFRA classification-only	Stack Group		AS200044		93.158.192.0/21
 shared-infrastructure-classification	SHARED_INFRA classification-only	Stack Group		AS200044		185.159.64.0/22
@@ -38195,6 +38204,7 @@ shared-infrastructure-classification	SHARED_INFRA classification-only	Servicepip
 shared-infrastructure-classification	SHARED_INFRA classification-only	Servicepipe		AS201706		2a0a:4d00::/29
 shared-infrastructure-classification	SHARED_INFRA classification-only	T-Bank		AS202498		157.22.168.0/22
 shared-infrastructure-classification	SHARED_INFRA classification-only	T-Bank		AS202498		178.130.140.0/22
+shared-infrastructure-classification	SHARED_INFRA classification-only	O2Cloud O2 Cloud		AS203749		194.53.52.0/24
 shared-infrastructure-classification	SHARED_INFRA classification-only	Ufanet		AS207240		193.104.64.0/24
 shared-infrastructure-classification	SHARED_INFRA classification-only	Ufanet		AS207240		171.25.177.0/24
 shared-infrastructure-classification	SHARED_INFRA classification-only	EdgeCenter		AS210756		5.188.229.0/24
