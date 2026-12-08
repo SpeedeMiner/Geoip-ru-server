@@ -1,11 +1,11 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-08T06:03:38.295435+00:00
+Generated UTC: 2026-12-08T06:31:40.505381+00:00
 Virtual pre-overlay SHA-256: 465477cba258890a45abb5d0b9e9df1ecf1e6e93aec688b26ba5584a3d5a0c5b
-v41 GeoIP SHA-256: b390ae77fcb99f6c056ed80861843c8ed624a14bd95e9ef34a2706c00ba2eb63
+v41 GeoIP SHA-256: a09d7c918bd9a1572fb6c05cfaa4a343d8f6f5fd526fe9bf124200fe6bc75640
 
 POLICY
 - Only reviewed exact foreign conflicts constrain geographic admission; explicit Hydra DIRECT/WHITELIST or a measured CDN IP can survive.
-- Geographic evidence records: IPv4=12 IPv6=4
+- Geographic evidence records: IPv4=16 IPv6=4
 - Reviewed IP-unreachable exclusions after core protection: IPv4=0 IPv6=0
 - PRIVATE has absolute precedence.
 - CORE_CORPORATE and reviewed BYOIP are protected from external and geographic masks; mandatory exclusions still apply.
@@ -26,10 +26,10 @@ RU IPv4 addresses: 49235968
 RU IPv6 addresses: 213463730073437274528514922512384
 
 V41 FINAL
-RU CIDRs: 14550
-RU IPv4 addresses: 51961532
+RU CIDRs: 14553
+RU IPv4 addresses: 51958460
 RU IPv6 addresses: 931672150319662927200394470752256
-New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 2726084
+New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 2723012
 New IPv6 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 718208425081928931130396247064576
 PRIVATE IPv4 addresses: 592708862
 PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
@@ -91,8 +91,8 @@ FILES
 - geoip_RU_v41_blocked_ip_exclusions.txt: effective non-corporate blocked set applied to v41.
 - geoip_RU_company_asn_bgp_prefixes.txt: exact prefixes originated by the curated corporate company-ASN allowlist.
 
-SHA-256 output: b390ae77fcb99f6c056ed80861843c8ed624a14bd95e9ef34a2706c00ba2eb63
-UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses": "931672150319662927200394470752256", "before_ipv6_addresses": "931672150319662927200394470752256", "ignored_overbroad_ris_routes": 2, "mask_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "protected_unobserved_retained": 0, "reason": null, "regional_unobserved_retained": 1199, "removed_addresses": "0", "removed_addresses_by_rir_group": {}, "removed_cidrs": 0, "removed_cidrs_by_rir_group": {}, "role": "ipv6-whole-cidr-only", "status": "applied"}
+SHA-256 output: a09d7c918bd9a1572fb6c05cfaa4a343d8f6f5fd526fe9bf124200fe6bc75640
+UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses": "931672150319662927200394470752256", "before_ipv6_addresses": "931672150319662927200394470752256", "ignored_overbroad_ris_routes": 2, "mask_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "protected_unobserved_retained": 0, "reason": null, "regional_unobserved_retained": 1198, "removed_addresses": "0", "removed_addresses_by_rir_group": {}, "removed_cidrs": 0, "removed_cidrs_by_rir_group": {}, "role": "ipv6-whole-cidr-only", "status": "applied"}
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS

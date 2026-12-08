@@ -34037,12 +34037,16 @@ regional-admission-exclusion	Exact foreign admission review	RU -> US		AS209372		
 regional-admission-exclusion	Exact foreign admission review	RU -> US		AS213541		31.204.16.0/21
 regional-admission-exclusion	Exact foreign admission review	RU -> AU		AS213541		31.204.32.0/20
 regional-admission-exclusion	Exact foreign admission review	RU -> AU		AS213541		31.204.56.0/21
+regional-admission-exclusion	Exact foreign admission review	KZ -> CA		AS16509		31.223.200.0/21
+regional-admission-exclusion	Exact foreign admission review	RU -> NL		AS16276		80.87.206.0/24
 regional-admission-exclusion	Exact foreign admission review	KZ -> US		AS26548		109.238.168.0/21
 regional-admission-exclusion	Exact foreign admission review	RU -> SY		AS29256		145.249.0.0/18
 regional-admission-exclusion	Exact foreign admission review	RU -> SY		AS29256		145.249.64.0/19
 regional-admission-exclusion	Exact foreign admission review	RU -> DE		AS211095		145.249.96.0/21
 regional-admission-exclusion	Exact foreign admission review	RU -> DE		AS28753		185.17.120.0/22
 regional-admission-exclusion	Exact foreign admission review	BY -> DE		AS28753		185.49.68.0/22
+regional-admission-exclusion	Exact foreign admission review	RU -> NL		AS16276		185.162.233.0/24
+regional-admission-exclusion	Exact foreign admission review	RU -> FR		AS16276		194.76.36.0/23
 regional-admission-exclusion	Exact foreign admission review	RU -> DE		AS28753		195.54.32.0/23
 regional-admission-exclusion	Exact foreign admission review	RU -> US		AS47328		212.124.106.0/24
 reviewed-ipv6-admission-exclusion	Exact IPv6 foreign admission review	NL	selected_origin_ASN	AS218750		2a0b:4e07:6300::/48
