@@ -35,7 +35,7 @@ jobs:
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           cdn_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/cdn | cut -f1)"
           gh run list --workflow geoip-v41.yml --branch main --limit 1 --json databaseId,status,conclusion,createdAt --jq '.[0] // {}' > "$RUNNER_TEMP/v42-health/latest_run.json"
-          pub_at="$(gh release view latest-geoip-client-v41 --json publishedAt --jq '.publishedAt // ""' || echo "")"
+          pub_at="$(gh release view latest-geoip-client-v41 --json publishedAt,assets --jq '(.assets | map(.updatedAt) | max) // .publishedAt // ""' || echo "")"
           snap_tag="$(gh release list --limit 10 --json tagName --jq '[.[] | select(.tagName | startswith("geoip-v41-snapshot-"))][0].tagName // ""' || echo "")"
 
           python3 .github/scripts/v42_production_health.py \
