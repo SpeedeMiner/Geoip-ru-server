@@ -62,7 +62,7 @@ flowchart TD
 - Production не обращается к исследовательским API (`RIPEstat`, `RIPE DB inverse search`, `dns.google`) и не зависит от них.
 - Quality Audit работает с правами `contents: read`, не изменяет production-реестры и ничего не публикует.
 - `DNS/BGP Recall & Precision` проверяет именно опубликованный `geoip_RU.dat` из ветки `release` (предварительно сверяя SHA-256 с `geoip_RU_v41_release_manifest.json`).
-- Новые кандидаты ASN и изменения политики попадают в production только после ручного ревью через валидированный PR и CI.
+- Новые кандидаты ASN исследуются автоматически ([`v42_asn_research.py`](../.github/scripts/v42_asn_research.py)) и при выполнении всех детерминированных критериев передаются в автоматический PR-контур ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml)) через валидированный PR и CI; недостаточно исследованные кандидаты автоматически перепроверяются по расписанию без ручного участия владельца.
 
 ## Источники данных, сборка и порядок политики
 

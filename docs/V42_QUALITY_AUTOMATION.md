@@ -1,97 +1,102 @@
-# GeoIP v42 — Автоматизация контроля качества и сопровождения
+# GeoIP v42 — Автоматизация контроля качества, исследования и допуска ASN
 
-Документ описывает неблокирующий read-only контур автоматического контроля качества (`PR #97–#100`), отделённый от ежедневной production-сборки (`geoip-v41.yml`).
+Документ описывает контур автоматического контроля качества ([`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml)) и автоматического исследования и включения новых ASN ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml)), полностью изолированные от ежедневной production-сборки (`geoip-v41.yml`).
 
-## 1. Архитектура, права и параметры выполнения
+В штатном режиме цикл обнаружения, сбора доказательств, классификации и подготовки PR на включение подтверждённых ASN больше **не требует ручного исследования каждого кандидата** владельцем репозитория.
 
-- **Workflow**: [`.github/workflows/v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml)
-- **Расписание**: еженедельно (`17 3 * * 0` UTC) и ручной запуск (`workflow_dispatch` с параметром `max_discovery_queries`, по умолчанию `20`).
-- **Права и изоляция**: `contents: read`; production-пайплайн (`geoip-v41.yml`) не зависит от исследовательских API; аудит не изменяет реестры и не публикует релизы/ветки.
-- **Сверка входов**: DNS/BGP-аудит скачивает опубликованные артефакты с ветки `release` и сверяет SHA-256 `geoip_RU.dat` с `geoip_RU_v41_release_manifest.json` до запуска проверок.
+## 1. Архитектура цикла обнаружения, исследования и допуска
 
-### Ограничения по времени и HTTP-клиент
+```mermaid
+flowchart TD
+    A[ASN Discovery] --> B[Persistent Candidate Queue]
+    B --> C[Automated Evidence Collection]
+    C --> D[Ownership and Regional Classification]
+    D --> E[Infrastructure Classification]
+    E --> F[Exact DAT Coverage and Policy Risk]
+    F --> G{Automatic Admission Criteria}
+
+    G -->|Sufficient evidence| H[Registry Change Generator]
+    G -->|Insufficient evidence| I[Automatic Recheck Queue]
+    G -->|Policy conflict| J[Rejected or Monitoring]
+
+    I --> C
+    H --> K[Automated PR]
+    K --> L[Production CI and Policy Gates]
+    L -->|PASS| M[Auto Merge]
+    L -->|FAIL| I
+    M --> N[Existing Production Workflow]
+    N --> O[Release and CDN]
+    O --> P[Continuous ASN Monitoring]
+    P --> C
+```
+
+### Изоляция контуров и права
+
+- **Контур A — Quality Audit ([`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml)):**
+  - Права: `contents: read` (без изменения production-реестров и без публикации).
+  - Расписание: еженедельно (`17 3 * * 0` UTC) и `workflow_dispatch`.
+  - Выполняет мониторинг существующих ASN, DNS/BGP Recall & Precision, аудит сроков пересмотра и read-only discovery/research.
+- **Контур B — Automated ASN Research & Admission ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml)):**
+  - Права: `contents: write`, `pull-requests: write` (без административного bypass; ветка PR — `auto/v42-asn-admission`).
+  - Расписание: еженедельно (`45 4 * * 0` UTC) и `workflow_dispatch` (поддерживает `dry_run`).
+  - Не выполняет прямой push изменений политики в `main`.
+  - *Ограничение GitHub Actions:* PR, созданный встроенным `GITHUB_TOKEN`, не запускает `pull_request`-workflow автоматически (защита от рекурсии), и репозиторий по умолчанию может иметь `allow_auto_merge=false`. Для полностью автоматического слияния через GitHub UI/CI необходимы секрет `AUTO_ADMISSION_TOKEN` (PAT/GitHub App с минимальными правами) и включённый `allow_auto_merge` на репозитории; до их настройки workflow выполняет локальные pre-PR gates и создаёт/обновляет единый PR без дубликатов.
+- **Production (`geoip-v41.yml`):** не зависит от исследовательских API (`RIPEstat`, `RIPE DB`, `RDAP`, `PeeringDB`, `dns.google`).
+
+## 2. Ограничения по времени и HTTP-клиент
 
 | Параметр | Значение | Область действия |
 | --- | ---: | --- |
-| Общий timeout workflow | 40 минут | Весь job `quality-audit` |
-| Бюджет ASN-аудита | 25 минут | Только `v42_asn_audit.py` (`timeout 25m` + `--budget-seconds 1500`) |
-| Параллельных обработчиков | 4 | Только `monitor_existing_asns` (`ThreadPoolExecutor(max_workers=4)`) |
-| HTTP timeout | 8 секунд | `BoundedHttpClient` (ASN-аудит и DNS/BGP-аудит) |
-| Повторных попыток HTTP | 1 | `BoundedHttpClient` (`max_retries=1` при 429/502/503/504 и сетевых сбоях) |
-| Минимальный интервал HTTP | 0,25 секунды | Общий потокобезопасный rate limiter (`_rate_lock`) |
-| Вывод прогресса | Каждые 10 ASN | `ASN monitoring: X/N processed` (`flush=True`) |
-| Промежуточное сохранение | Начало + каждые 20 ASN | Атомарный checkpoint в `asn_audit.json` / `asn_audit.md` |
-| Хранение артефактов | 30 дней | `v42-quality-audit-reports` (`*.json`, `*.md`) |
+| Общий timeout workflow | 40 минут | `v42-quality-audit.yml` и `v42-asn-auto-admission.yml` |
+| Бюджет ASN-аудита | 25 минут | `v42_asn_audit.py` (`timeout 25m` + `--budget-seconds 1500`) |
+| Параллельных обработчиков | 4 | `monitor_existing_asns` (`ThreadPoolExecutor(max_workers=4)`) |
+| HTTP timeout / retry / rate | 8 с / 1 retry / 0,25 с | `BoundedHttpClient` (429/502/503/504 и сетевые сбои) |
+| Прогресс и checkpoints | каждые 10 / 20 ASN | Атомарное сохранение в `asn_audit.json` / `asn_audit.md` |
+| Хранение состояния очереди | Git + Cache | [`.github/data/v42-asn-research-state.json`](../.github/data/v42-asn-research-state.json) |
 
-Этап `v42_dns_bgp_audit.py` не ограничен 25-минутным бюджетом ASN-аудита (`deadline=None`), но использует тот же `BoundedHttpClient` (`timeout=8.0`, `max_retries=1`, `min_interval=0.25`) и общий workflow-лимит 40 минут.
+## 3. Автоматическое исследование ASN ([`v42_asn_research.py`](../.github/scripts/v42_asn_research.py))
 
-## 2. Компоненты
+### Источники и независимость доказательств
 
-### 1. Мониторинг и поиск корпоративных ASN ([`v42_asn_audit.py`](../.github/scripts/v42_asn_audit.py))
+Для каждого кандидата собираются сведения из независимых семейств источников (два зеркала одного RIR, например RIPE RDAP и RIPEstat WHOIS, считаются **одним** семейством `RIPE_DB_REGISTRATION`):
 
-- **Мониторинг (240 целей: 234 корпоративных ASN + 6 Verified Service Overlay):** проверяет записи [`.github/data/geoip_RU_company_asns.tsv`](../.github/data/geoip_RU_company_asns.tsv) и [`.github/data/v42-verified-service-overlay.tsv`](../.github/data/v42-verified-service-overlay.tsv) через RIPEstat (`as-overview`, `announced-prefixes`, `prefix-overview`).
-- Фиксирует смену владельца (`OWNER_CHANGED`), смену страны RIR (`COUNTRY_CHANGED_SIGNAL` — сигнал к проверке, не авто-исключение), исчезновение анонсов (`BGP_ANNOUNCEMENTS_DISAPPEARED`), появление новых префиксов (`NEW_PREFIXES_DETECTED`, с учётом `excluded_prefixes` на `AS59692`), `MOAS_OR_ORIGIN_CHANGE`, аномальный рост префиксов (`ANOMALOUS_ROUTE_SPIKE`), признаки смешанного хостинга (`POSSIBLE_MIXED_HOSTING`), пересечения с Global Guard и жёсткими исключениями (`HARD_EXCLUSION_OVERLAP`).
-- При исчерпании 25-минутного бюджета (`AuditBudgetExpired` / код возврата `124` при наличии непустого `asn_audit.json`) сохраняется последний checkpoint со статусом `PARTIAL_BUDGET`, а workflow продолжает выполнение DNS/BGP-аудита.
-- **ASN Discovery (PR #98–#99):**
-  - При отсутствии встроенных ORG/MNT-хэндлов в тексте реестра динамически разрешает `org` (`ORG-*-RIPE`) и `mnt-by` через RIPEstat WHOIS для ротируемого среза корпоративных групп (`max_groups = max(1, max_discovery_queries // 2)`, т.е. 10 групп при `max_discovery_queries=20`; всего 118 групп).
-  - Детерминированно вращает курсор (`start_cursor` → `next_cursor` в baseline JSON) между запусками.
-  - Отфильтровывает общие RIR-maintainer (`RIPE-NCC-*`, `ARIN-*`, `APNIC-*`, `LACNIC-*`, `AFRINIC-*`) и пропускает общие `mnt-by` с **более чем 100** результатами в RIPE DB inverse lookup.
-  - Дедуплицирует найденные ASN, исключает уже известные и Global Guard, и ограничивает обогащение через RIPEstat первыми **50** отсортированными кандидатами (`sorted(candidates_by_asn)[:50]`). Этот лимит ограничивает время API-запросов и не гарантирует полного охвата всех возможных кандидатов свыше 50 за один прогон.
-  - Вычисляет 16-символьный SHA-256 fingerprint (`NEW` / `CHANGED` / `UNCHANGED`) и всегда выставляет `manual_review_required: true`.
+| Семейство | Источники | Назначение |
+| --- | --- | --- |
+| `RIR_DELEGATED_STATS` | `ripestat:rir-stats-country` | Страна распределения ASN в RIR |
+| `RIPE_DB_REGISTRATION` | `rdap:ripe-autnum`, `ripestat:whois`, `ripestat:whois-org` | Юридическое лицо, `ORG-*-RIPE`, адреса, домены |
+| `BGP_ROUTING` | `ripestat:as-overview`, `ripestat:announced-prefixes` | Держатель, активные IPv4/IPv6-префиксы |
+| `PREFIX_WHOIS` | `ripestat:prefix-whois` | Страна регистрации префиксов, `geofeed` |
+| `PEERINGDB` | `peeringdb:net` | Тип сети (`Enterprise`, `NSP`, `ISP` и др.), сайт |
+| `RPKI` | `ripestat:rpki-validation` | Авторизация origin (не доказывает географию) |
+| `DISCOVERY_SIGNAL` | `ripe-db:inverse-org`, `ripe-db:inverse-mnt-by` | Повод обнаружения (`org` сильнее `mnt-by`) |
 
-### 2. Регулярный DNS/BGP-аудит Recall и Precision ([`v42_dns_bgp_audit.py`](../.github/scripts/v42_dns_bgp_audit.py))
+### Разделение статусов и детерминированная классификация
 
-- Контрольная выборка: [`.github/data/v42-dns-audit-domains.tsv`](../.github/data/v42-dns-audit-domains.tsv) (**47 доменов** по категориям: банки, госсервисы, маркетплейсы, облака, CDN, анти-DDoS, видео, зарубежные контрольные сервисы, Telegram и др.).
-- Разрешает `A`, `AAAA`, `CNAME` через DoH (`dns.google`) и сопоставляет origin ASN (RIPEstat `network-info`) с опубликованным `geoip_RU.dat`.
-- Считает отдельно для IPv4 и IPv6: `TP`, `TN`, `FP`, `FN`, `UNKNOWN`, `Recall`, `Precision`, `Specificity`, `FPR` (при нулевом знаменателе возвращает `null`).
-- Домены `DOMAIN_POLICY` (включая Telegram) и `NO_AAAA` не считаются ошибкой GeoIP (`FN`). Показатели выборки из 47 доменов контролируют регрессии контрольной группы и не являются глобальной точностью GeoIP.
+- **`registration_country = UNKNOWN` не является отказом или поводом для `false_direct_risk = LOW`:** при неизвестной стране регистрации региональная принадлежность (`RU`/`BY`/`KZ`) может быть подтверждена совокупностью других независимых семейств (`PREFIX_WHOIS`, `PEERINGDB`, `RIPE_DB_REGISTRATION`).
+- **Самостоятельные организации:** обнаружение через общий `mnt-by` (например, `MNT-RETNRU`, `CIREX-MNT`, `BY-GLOBALONE`) создаёт самостоятельную корпоративную группу (`organization_relationship = INDEPENDENT`), не приписывая организацию к исходной группе discovery.
+- **Точное покрытие DAT (`compute_exact_dat_coverage`):** вычисляется целочисленными интервальными операциями (без потери точности для 128-битного IPv6) по опубликованному `geoip_RU.dat`, предварительно проверенному по `geoip_RU_v41_release_manifest.json` SHA-256. Учитываются пересечения с `PRIVATE`, жёсткими исключениями и admission-исключениями. Нулевая адресная дельта (`zero_gain_protected_shift: true`) не является причиной отказа при подтверждённой принадлежности.
+- **Неактивные ASN:** при отсутствии активных анонсов кандидат переводится в `INACTIVE_MONITORING` с экспоненциальной задержкой перепроверки (`1, 3, 7, 14, 30` дней).
 
-### 3. Контроль сроков пересмотра ([`v42_review_schedule.py`](../.github/scripts/v42_review_schedule.py))
+### Жизненный цикл кандидатов и критерии автоматического допуска
 
-- Проверяет `review_on`, `review_after`, `checked_on`, `reviewed_at` во всех реестрах `.github/data/`.
-- **Legacy retention** ([`v41-legacy-retention.tsv`](../.github/data/v41-legacy-retention.tsv), дата `2026-12-17`): в `V42_PIPELINE_MODE=v42` не используется, помечается `advisory_only: true`, не блокирует CI и не возвращает префиксы в production автоматически.
-- **Yandex Turkey** ([`v41-static-overrides.tsv`](../.github/data/v41-static-overrides.tsv), `AS212066`): плановый пересмотр `2027-02-16`.
+Статусы: `NEW`, `RESEARCH_PENDING`, `RESEARCH_IN_PROGRESS`, `EVIDENCE_INSUFFICIENT`, `EVIDENCE_CONFLICTING`, `SOURCE_UNAVAILABLE`, `INACTIVE_MONITORING`, `AUTO_APPROVED`, `PR_PENDING`, `VALIDATION_FAILED`, `ADMITTED`, `REJECTED_POLICY`, `RECHECK_PENDING`.
 
-## 3. Baseline, кэш и статусы
+Автоматический допуск (`AUTO_APPROVED`) разрешён **только** при одновременном выполнении всех условий:
+1. ASN не входит в Global Infrastructure Guard (`v41-global-infrastructure-asns.tsv` / `AS714`).
+2. `announcement_status == "ACTIVE"` (есть активные BGP-префиксы).
+3. `evidence_status == "SUFFICIENT"` (нет конфликтов, минимум 2 независимых семейства источников).
+4. `ownership_confidence == "HIGH"` и `regional_confidence == "HIGH"`.
+5. `regional_affiliation in {"RU", "BY", "KZ"}`.
+6. `recommended_class in {"CORE_CORPORATE", "SHARED_INFRA", "LOCAL_CLOUD"}` (для `CORE_CORPORATE` и `LOCAL_CLOUD` дополнительно требуется `false_direct_risk == "LOW"`; для `SHARED_INFRA` сохраняется `classification-only-v1`).
 
-- **Восстановление и сохранение baseline:** предыдущий отчёт восстанавливается из `actions/cache` (`v42-audit-prev`). При отсутствии или истечении кэша выставляется `MISSING_OR_EXPIRED` без сбоя запуска. Запись отчётов выполняется атомарно (`NamedTemporaryFile` + `replace`).
-- **Защита истории от частичных сбоев:**
-  - при `monitoring.status == "PARTIAL_BUDGET"` предыдущий полный baseline мониторинга сохраняется и не перезаписывается неполным отчётом;
-  - при `SOURCE_UNAVAILABLE` для отдельного ASN сохраняется его последний подтверждённый `snapshot`;
-  - `discovery` обновляет курсор и накопленный словарь fingerprint кандидатов только при `discovery.status == "PASS"`;
-  - HTTP-кэш (`$RUNNER_TEMP/v42-audit-cache`) действует только внутри одного запуска и не переносится между недельными прогонами.
+## 4. Детерминированный генератор реестров ([`v42_asn_admission.py`](../.github/scripts/v42_asn_admission.py))
 
-### Классификация статусов
+- Проверяет свежесть доказательств (`max_evidence_age_days = 14`), совпадение `rules_version` и отсутствие конфликтов.
+- Ограничивает размер одного пакета (`max_batch_asns = 25`, `max_batch_ipv4_ips = 2_000_000`, `max_batch_ipv6_prefixes = 100`) и бюджет отдельного ASN (`max_asn_ipv4_ips = 1_000_000`; превышение переводит ASN в `VALIDATION_FAILED` без дробления).
+- Синхронно обновляет [`.github/data/geoip_RU_company_asns.tsv`](../.github/data/geoip_RU_company_asns.tsv), [`.github/data/geoip_RU_company_asn_policy.tsv`](../.github/data/geoip_RU_company_asn_policy.tsv) и [`geoip_RU_company_asns.txt`](../geoip_RU_company_asns.txt).
+- Идемпотентен: повторный запуск на том же состоянии не создаёт изменений и дублирующего PR.
 
-- **Результат проверки:** `PASS`, `REVIEW_REQUIRED` (есть находки риска `HIGH`/`MEDIUM` или `FP`/`FN` > 0), `ADVISORY` (например, приближающийся срок `DUE_SOON` только по advisory-реестру), `REVIEW_DUE` (просроченный обязательный срок в `review_schedule.py`), `UNKNOWN`.
-- **Полнота и доступность источников:** `SOURCE_UNAVAILABLE` (все запросы/источники недоступны), `PARTIAL_SOURCE_UNAVAILABLE` (часть запросов завершилась ошибкой), `PARTIAL_BUDGET` (исчерпан 25-минутный бюджет ASN-аудита).
-- **Состояние baseline:** `FOUND`, `MISSING_OR_EXPIRED`.
+## 5. DNS/BGP-аудит и Review Schedule
 
-## 4. Эксплуатация и контрольный запуск после PR #100
-
-- **Команда ручного запуска:**
-  ```bash
-  gh workflow run v42-quality-audit.yml \
-    --repo SpeedeMiner/Geoip-ru-server \
-    --ref main
-  ```
-- **Чтение артефактов:** скачать `v42-quality-audit-reports` и последовательно проверить `review_schedule.md`, `asn_audit.md`/`asn_audit.json`, `dns_bgp_audit.md`/`dns_bgp_audit.json`.
-- **Диагностика длительного выполнения и HTTP 429:** в логах шага `Run corporate ASN monitoring & discovery audit` каждые 10 ASN печатается прогресс; при HTTP 429/502/503/504 клиент делает 1 повтор после паузы (`2s`), при повторной ошибке фиксирует `SOURCE_UNAVAILABLE` без зависания. Если срабатывает `timeout 25m` (`PARTIAL_BUDGET`), workflow сохраняет последний checkpoint (каждые 20 ASN) и переходит к DNS/BGP-аудиту.
-- **Подтверждение кандидатов:** кандидаты из `asn_audit.md` всегда имеют `manual_review_required: true` и добавляются в [`geoip_RU_company_asns.tsv`](../.github/data/geoip_RU_company_asns.tsv) и [`geoip_RU_company_asn_policy.tsv`](../.github/data/geoip_RU_company_asn_policy.tsv) только вручную через PR и CI.
-
-### Контрольный запуск после PR #100
-
-Контрольный прогон [`48045603787`](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48045603787) на `main` (`f8437b11613dbb92ae91a1209417fe432c78b2ec`, `2026-12-08T11:01:32Z`) подтвердил сокращение общего времени выполнения с **9m53s** ([`48039336460`](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48039336460)) до **5m12s** при сохранении 100% полноты:
-
-| Метрика | До PR #100 (`48039336460`) | После PR #100 (`48045603787`) |
-| --- | ---: | ---: |
-| Время выполнения workflow | 9m53s | 5m12s (ASN: 3m40s, DNS/BGP: 1m17s) |
-| Проверено ASN | 240/240 | 240/240 |
-| Недоступные источники | 0 | 0 |
-| Найдено кандидатов (срез) | 50 | 48 (`NEW: 48`, курсор `10 -> 20` из 118 групп) |
-| IPv4 Recall / Precision / Specificity (47 доменов) | 100% / 100% / 100% | 100% / 100% / 100% |
-| IPv6 Recall / Precision / Specificity (47 доменов) | 100% / 100% / 100% | 100% / 100% / 100% |
-| IPv4 FP / FN | 0 / 0 | 0 / 0 |
-| IPv6 FP / FN | 0 / 0 | 0 / 0 |
-| Baseline | `FOUND` | `FOUND` |
-| Review Schedule | — | `ADVISORY` (`DUE_SOON=6` по `v41-legacy-retention.tsv`, `OVERDUE=0`, `OK=64`) |
+- **DNS/BGP Recall & Precision ([`v42_dns_bgp_audit.py`](../.github/scripts/v42_dns_bgp_audit.py)):** 47 контрольных доменов в [`.github/data/v42-dns-audit-domains.tsv`](../.github/data/v42-dns-audit-domains.tsv).
+- **Контроль сроков пересмотра ([`v42_review_schedule.py`](../.github/scripts/v42_review_schedule.py)):** `v41-legacy-retention.tsv` (`2026-12-17`, `advisory_only: true`), `AS212066` (`2027-02-16`).

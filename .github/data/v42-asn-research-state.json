@@ -5,6 +5,7 @@
         "91.220.93.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 197489,
       "coverage": {
@@ -80,7 +81,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-SCBF2-RIPE",
       "organization": "VEB-AS State Corporation Bank of Development \"WEB.RF\"",
@@ -98,6 +99,7 @@
         "91.234.188.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 198437,
       "coverage": {
@@ -173,7 +175,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-LA402-RIPE",
       "organization": "DSTAR-AS LLC \"Direct Star\"",
@@ -191,6 +193,7 @@
         "78.31.210.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 199093,
       "coverage": {
@@ -266,7 +269,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-MPU1-RIPE",
       "organization": "Mospolytech-AS Moscow Polytechnic University",
@@ -284,6 +287,7 @@
         "195.2.226.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 199424,
       "coverage": {
@@ -359,7 +363,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-GC333-RIPE",
       "organization": "GRANDCAPITAL FC GRAND CAPITAL LLC",
@@ -381,6 +385,7 @@
         "212.192.146.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 199582,
       "coverage": {
@@ -456,7 +461,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-AA3427-RIPE",
       "organization": "A101 LLC Specialized Developer A101",
@@ -516,6 +521,7 @@
       "active_ipv6_prefixes": [
         "2a03:5240::/32"
       ],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 199599,
       "coverage": {
@@ -593,7 +599,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "ISP",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-TL254-RIPE",
       "organization": "CIREX Telecom-Birzha, LLC",
@@ -611,6 +617,7 @@
         "185.40.128.0/22"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 199966,
       "coverage": {
@@ -686,7 +693,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-CA1293-RIPE",
       "organization": "PROGNOZ-AS JSC \"RetnNet\"",
@@ -704,6 +711,7 @@
         "46.46.190.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 200453,
       "coverage": {
@@ -779,7 +787,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-AIS77-RIPE",
       "organization": "STPR-AS AO Institute Stroyproekt (JSC)",
@@ -797,6 +805,7 @@
         "185.79.236.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 200928,
       "coverage": {
@@ -872,7 +881,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-RTTV1-RIPE",
       "organization": "RTTV ANO \"TV-Novosti\"",
@@ -891,6 +900,7 @@
         "94.140.201.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 201008,
       "coverage": {
@@ -966,7 +976,7 @@
       "infrastructure_confidence": "MEDIUM",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-CJSC37-RIPE",
       "organization": "M3-AS CTC, Joint Stock Company",
@@ -984,6 +994,7 @@
         "45.8.210.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 201752,
       "coverage": {
@@ -1059,7 +1070,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-BA1589-RIPE",
       "organization": "NCA JSC Commercial Bank \"Sokolovsky\"",
@@ -1077,6 +1088,7 @@
         "217.23.112.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 201992,
       "coverage": {
@@ -1152,7 +1164,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-JBOT3-RIPE",
       "organization": "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus\"",
@@ -1170,6 +1182,7 @@
         "131.222.202.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 202345,
       "coverage": {
@@ -1245,7 +1258,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-JMPS2-RIPE",
       "organization": "MPS-AS JSC Modern Payment Solutions",
@@ -1263,6 +1276,7 @@
         "185.79.238.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 202824,
       "coverage": {
@@ -1338,7 +1352,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-OA775-RIPE",
       "organization": "ATS-AS AO \"ATS\"",
@@ -1356,6 +1370,7 @@
         "194.53.52.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 203749,
       "coverage": {
@@ -1431,7 +1446,7 @@
       "infrastructure_confidence": "MEDIUM",
       "infrastructure_type": "CLOUD",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-OCL37-RIPE",
       "organization": "O2Cloud O2 Cloud, LLC",
@@ -1536,6 +1551,7 @@
         "91.240.219.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 206850,
       "coverage": {
@@ -1612,7 +1628,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-NC66-RIPE",
       "organization": "neoflex NEOFLEX CONSULTING JSC",
@@ -1716,6 +1732,7 @@
         "185.123.76.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 208047,
       "coverage": {
@@ -1791,7 +1808,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-AL807-RIPE",
       "organization": "Inservicecenter ALET, LLC",
@@ -1811,6 +1828,7 @@
         "193.232.27.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 208577,
       "coverage": {
@@ -1886,7 +1904,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-AE163-RIPE",
       "organization": "ao-esp JSC Edinaya Servisnaya Platforma",
@@ -1904,6 +1922,7 @@
       "active_ipv6_prefixes": [
         "2001:678:f38::/48"
       ],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 211362,
       "coverage": {
@@ -1979,7 +1998,7 @@
       "infrastructure_confidence": "MEDIUM",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-TL708-RIPE",
       "organization": "KINOAFISHA-AS Traffic Ltd",
@@ -1997,6 +2016,7 @@
         "193.150.71.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 211446,
       "coverage": {
@@ -2072,7 +2092,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-GL451-RIPE",
       "organization": "A-GROUP \"A GROUP\" LLC",
@@ -2090,6 +2110,7 @@
         "185.15.156.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 211487,
       "coverage": {
@@ -2165,7 +2186,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-LH168-RIPE",
       "organization": "ATLANTM-BY LLC \"BROKERAGE HOUSE \"ATLANT-M\"",
@@ -2189,6 +2210,7 @@
         "91.206.126.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 211530,
       "coverage": {
@@ -2264,7 +2286,7 @@
       "infrastructure_confidence": "MEDIUM",
       "infrastructure_type": "ISP",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-TL254-RIPE",
       "organization": "Cloudstack Telecom-Birzha, LLC",
@@ -2282,6 +2304,7 @@
         "217.23.118.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 212172,
       "coverage": {
@@ -2357,7 +2380,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-CP134-RIPE",
       "organization": "PATIO-BY CJSC PATIO",
@@ -2461,6 +2484,7 @@
         "185.123.78.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 212277,
       "coverage": {
@@ -2536,7 +2560,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-NPFJ1-RIPE",
       "organization": "NPFF Non-state pension fund \"Future\" JSC",
@@ -2554,6 +2578,7 @@
         "176.96.242.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 212919,
       "coverage": {
@@ -2629,7 +2654,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-LB180-RIPE",
       "organization": "BIOVITRUMRU-ASN LLC BIOVITRUM",
@@ -2648,6 +2673,7 @@
         "195.151.14.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 213630,
       "coverage": {
@@ -2723,7 +2749,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-PMI6-RIPE",
       "organization": "pmi Philip Morris Izhora JSC",
@@ -2741,6 +2767,7 @@
         "109.248.227.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 213789,
       "coverage": {
@@ -2816,7 +2843,7 @@
       "infrastructure_confidence": "MEDIUM",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-NHUM1-RIPE",
       "organization": "winline National Horse-breeding Union Management Company ltd",
@@ -2920,6 +2947,7 @@
         "217.23.120.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 215119,
       "coverage": {
@@ -2995,7 +3023,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-JS238-RIPE",
       "organization": "ASN-STBANK-BY JSC StatusBank",
@@ -3013,6 +3041,7 @@
         "185.35.7.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 216317,
       "coverage": {
@@ -3088,7 +3117,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-TSL70-RIPE",
       "organization": "TRUBNAYASIV Trubnaya SIV LLC",
@@ -3205,6 +3234,7 @@
         "217.23.127.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 28849,
       "coverage": {
@@ -3280,7 +3310,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-GA1-RIPE",
       "organization": "ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL",
@@ -3300,6 +3330,7 @@
       "active_ipv6_prefixes": [
         "2001:678:9d0::/48"
       ],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 34944,
       "coverage": {
@@ -3377,7 +3408,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-LZ12-RIPE",
       "organization": "ZENIT-ARENA-AS LLC Zenit-Arena",
@@ -3395,6 +3426,7 @@
         "195.66.84.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 39119,
       "coverage": {
@@ -3470,7 +3502,7 @@
       "infrastructure_confidence": "MEDIUM",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-CM11-RIPE",
       "organization": "CM-RU-AS Cool Messages Ltd.",
@@ -3492,6 +3524,7 @@
         "91.246.16.0/22"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 43670,
       "coverage": {
@@ -3567,7 +3600,7 @@
       "infrastructure_confidence": "MEDIUM",
       "infrastructure_type": "ISP",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-NTCL2-RIPE",
       "organization": "NTC-AS New Telecommunication Company Ltd.",
@@ -3585,6 +3618,7 @@
         "193.186.34.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 43900,
       "coverage": {
@@ -3660,7 +3694,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-FF136-RIPE",
       "organization": "ANTCM-AS CIFRA BROKER LLC",
@@ -3766,6 +3800,7 @@
         "185.178.211.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 49612,
       "coverage": {
@@ -3843,7 +3878,7 @@
       "infrastructure_confidence": "MEDIUM",
       "infrastructure_type": "HOSTING",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-DL236-RIPE",
       "organization": "COGNITIVE-CLOUD-NET DDOS-GUARD LTD",
@@ -3862,6 +3897,7 @@
         "213.108.197.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 50040,
       "coverage": {
@@ -3937,7 +3973,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-ATN1-RIPE",
       "organization": "RUSSIA_TODAY ANO TV NOVOSTI",
@@ -3955,6 +3991,7 @@
         "46.46.191.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 50820,
       "coverage": {
@@ -4030,7 +4067,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-JSCO1-RIPE",
       "organization": "OPFM-AS Joint Stock Company Open Financial Marketplace",
@@ -4134,6 +4171,7 @@
         "37.16.85.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 58229,
       "coverage": {
@@ -4209,7 +4247,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-JBOC1-RIPE",
       "organization": "Scoring JSC Bureau of Credit Histories \"Skoring Bureau\"",
@@ -4227,6 +4265,7 @@
         "185.79.118.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 59673,
       "coverage": {
@@ -4302,7 +4341,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-EJ43-RIPE",
       "organization": "EETP EETP, JSC",
@@ -4320,6 +4359,7 @@
         "80.90.243.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 60944,
       "coverage": {
@@ -4395,7 +4435,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-OCAC1-RIPE",
       "organization": "ALPHA-CAPITAL-AS OOO CC Alpha Capital",
@@ -4413,6 +4453,7 @@
         "185.15.158.0/24"
       ],
       "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
       "announcement_status": "ACTIVE",
       "asn": 62197,
       "coverage": {
@@ -4488,7 +4529,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "CORPORATE",
       "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "PR_PENDING",
+      "lifecycle_status": "ADMITTED",
       "next_recheck_at": "",
       "org_handle": "ORG-CVB1-RIPE",
       "organization": "VTB-BY CJSC VTB Bank (Belarus)",
@@ -4507,5 +4548,5 @@
   "rules_version": "v42-auto-research-v1",
   "schema": "v42-asn-research-state-v1",
   "skipped_handles": [],
-  "updated_at": "2026-12-08T13:02:51.927017+00:00"
+  "updated_at": "2026-12-08T13:22:35.373086+00:00"
 }

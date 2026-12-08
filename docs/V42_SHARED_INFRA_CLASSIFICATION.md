@@ -11,7 +11,9 @@ client publication paths change. The legacy fallback is unchanged.
 
 The raw ASN inventory is retained in existing sidecars; the v42 manifest binds
 the selected origins, both regional ASN registries, company registry/policy
-and static overrides by SHA-256. DIRECT provenance includes a separate
+and static overrides by SHA-256. Automated ASN research (`v42_asn_research.py`)
+classifies regional ISPs, hostings, and transit providers as ordinary `SHARED_INFRA`
+(`classification-only-v1`), never granting standalone `DIRECT` authority. DIRECT provenance includes a separate
 shared-infrastructure-classification layer for surviving ordinary SHARED_INFRA
 addresses (not an admission layer). Independent overlay/release validation
 reconstructs the new admission union; historical manifests continue to use
