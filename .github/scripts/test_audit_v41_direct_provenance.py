@@ -137,6 +137,29 @@ def test_global_guard_rejects_invalid_mask(tmp_path, content, guard, error, mess
         audit.read_global_guard_mask(path, guard)
 
 
+@pytest.mark.parametrize('content', (
+    b'192.0.2.0/24\n192.0.2.0/24\n',
+    b'192.0.2.0/24 # extra\n',
+    b'192.0.2.0/24',
+))
+def test_global_guard_rejects_noncanonical_mask_bytes(tmp_path, content):
+    path = tmp_path / 'v41-global-geoip-exclusions.txt'
+    path.write_bytes(content)
+    guard = {'removed_cidrs': {'ipv4': 1, 'ipv6': 0},
+             'mask_sha256': audit.digest(b'192.0.2.0/24\n')}
+    with pytest.raises(ValueError, match='mask differs from manifest'):
+        audit.read_global_guard_mask(path, guard)
+
+
+def test_global_guard_accepts_canonical_nonempty_mask(tmp_path):
+    path = tmp_path / 'v41-global-geoip-exclusions.txt'
+    content = b'192.0.2.0/24\n2001:db8::/32\n'
+    path.write_bytes(content)
+    guard = {'removed_cidrs': {'ipv4': 1, 'ipv6': 1},
+             'mask_sha256': audit.digest(content)}
+    assert audit.read_global_guard_mask(path, guard) == nets('192.0.2.0/24', '2001:db8::/32')
+
+
 class DirectProvenanceAuditTests(unittest.TestCase):
     def test_new_provider_overlap_warning_distinguishes_feed_and_dat_changes(self):
         def family(added, feed):

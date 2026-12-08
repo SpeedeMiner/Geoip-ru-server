@@ -465,7 +465,11 @@ def read_global_guard_mask(path, guard):
         mask, stats = b.parse_cidr_file(path, allow_hosts=False)
         if stats['invalid_rows']:
             raise ValueError('invalid CIDR in global guard mask')
-    if mask_digest(mask) != guard['mask_sha256']:
+    # The writer emits canonical sorted CIDRs, one per line. Bind the actual
+    # bytes as well as the normalized set so duplicates or trailing junk
+    # cannot disappear during parsing and still pass the manifest check.
+    if (mask_digest(mask) != guard['mask_sha256']
+            or digest(path.read_bytes()) != guard['mask_sha256']):
         raise ValueError('global guard mask differs from manifest')
     return mask
 
