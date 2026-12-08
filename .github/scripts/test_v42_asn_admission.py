@@ -71,15 +71,15 @@ class AsnAdmissionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             data_dir, txt_path, state_path = self._setup_workspace(Path(tmp))
             state = load_research_state(state_path)
-            state["candidates"]["197489"] = _make_approved_entry(197489, rec_class="CORE_CORPORATE")
-            state["candidates"]["199599"] = _make_approved_entry(199599, rec_class="SHARED_INFRA")
+            state["candidates"]["65901"] = _make_approved_entry(65901, rec_class="CORE_CORPORATE")
+            state["candidates"]["65902"] = _make_approved_entry(65902, rec_class="SHARED_INFRA")
             save_research_state(state_path, state)
 
             # Dry-run must NOT mutate files or state
             plan_dry = plan_admission_batch(state, data_dir=data_dir, company_txt_path=txt_path)
             self.assertTrue(plan_dry["has_changes"])
-            self.assertEqual(plan_dry["selected_asns"], [197489, 199599])
-            self.assertNotIn(197489, read_company_registry(data_dir / "geoip_RU_company_asns.tsv"))
+            self.assertEqual(plan_dry["selected_asns"], [65901, 65902])
+            self.assertNotIn(65901, read_company_registry(data_dir / "geoip_RU_company_asns.tsv"))
 
             # Apply writes synchronized TSV/TXT/Policy and transitions to PR_PENDING
             apply_admission_plan(plan_dry, state, data_dir=data_dir, company_txt_path=txt_path, state_path=state_path)
@@ -87,11 +87,11 @@ class AsnAdmissionTests(unittest.TestCase):
             reg_txt = read_company_registry(txt_path)
             pol = read_policy(data_dir / "geoip_RU_company_asn_policy.tsv", reg_tsv)
             self.assertEqual(reg_tsv, reg_txt)
-            self.assertIn(197489, reg_tsv)
-            self.assertIn(199599, reg_tsv)
-            self.assertEqual(pol[197489]["class"], "CORE_CORPORATE")
-            self.assertEqual(pol[199599]["class"], "SHARED_INFRA")
-            self.assertEqual(state["candidates"]["197489"]["lifecycle_status"], "PR_PENDING")
+            self.assertIn(65901, reg_tsv)
+            self.assertIn(65902, reg_tsv)
+            self.assertEqual(pol[65901]["class"], "CORE_CORPORATE")
+            self.assertEqual(pol[65902]["class"], "SHARED_INFRA")
+            self.assertEqual(state["candidates"]["65901"]["lifecycle_status"], "PR_PENDING")
 
             # Re-running with same state is idempotent (0 changes, no duplicate PR)
             plan_repeat = plan_admission_batch(state, data_dir=data_dir, company_txt_path=txt_path)
@@ -99,8 +99,8 @@ class AsnAdmissionTests(unittest.TestCase):
 
             # Mark admitted after merge
             marked = mark_admitted_from_registries(state, data_dir=data_dir, state_path=state_path)
-            self.assertEqual(marked, [197489, 199599])
-            self.assertEqual(state["candidates"]["197489"]["lifecycle_status"], "ADMITTED")
+            self.assertEqual(marked, [65901, 65902])
+            self.assertEqual(state["candidates"]["65901"]["lifecycle_status"], "ADMITTED")
 
     def test_40_41_44_rejects_global_guard_stale_tampered_and_oversized_asn(self):
         with tempfile.TemporaryDirectory() as tmp:
