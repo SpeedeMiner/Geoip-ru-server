@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns, validate_not_global_guard_asn
+
 ASN_RE = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
 
 
@@ -20,7 +22,12 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def read_company_asns(path: Path) -> dict[int, dict[str, str]]:
+def read_company_asns(
+    path: Path,
+    *,
+    global_guard_path: Path = DEFAULT_GLOBAL_GUARD_PATH,
+) -> dict[int, dict[str, str]]:
+    guard_asns = load_global_guard_asns(global_guard_path)
     result: dict[int, dict[str, str]] = {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         for line_no, raw in enumerate(stream, 1):
@@ -38,6 +45,7 @@ def read_company_asns(path: Path) -> dict[int, dict[str, str]]:
             asn = int(token)
             if not 0 < asn <= 4294967295:
                 raise ValueError(f"ASN out of range on company registry line {line_no}: {asn}")
+            validate_not_global_guard_asn(asn, context="corporate ASN registry", guard_asns=guard_asns)
             item = {"group": fields[1].strip(), "entity": fields[2].strip(), "evidence": fields[3].strip()}
             if asn in result and result[asn] != item:
                 raise ValueError(f"Conflicting duplicate company ASN AS{asn}")
