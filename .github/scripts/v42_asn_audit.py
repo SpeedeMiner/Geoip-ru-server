@@ -18,38 +18,30 @@ from bisect import bisect_left
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from threading import Lock
 from typing import Any, Callable
 
 from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
 from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns
+from v42_asn_research import (
+    AuditBudgetExpired,
+    SourceUnavailableError,
+    atomic_write as _atomic_write,
+    collect_asn_evidence,
+    compute_exact_dat_coverage,
+    evaluate_candidate,
+    load_dat_coverage_sets,
+    load_research_state,
+    next_recheck_timestamp,
+    save_research_state,
+    select_research_batch,
+)
 from v42_service_overlay import DEFAULT_PATH as OVERLAY_DEFAULT_PATH, read_overlay_registry
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 RIPE_ORG_RE = re.compile(r"(ORG-[A-Z0-9-]+-RIPE)", re.IGNORECASE)
 RIPE_MNT_RE = re.compile(r"([A-Z0-9-]+-MNT)", re.IGNORECASE)
 HOSTING_HINTS = ("hosting", "vps", "cloud", "colocation", "datacenter", "dedicated", "isp", "telecom")
-
-
-class SourceUnavailableError(RuntimeError):
-    """Raised when an upstream research API cannot be reached or rate-limits."""
-
-
-class AuditBudgetExpired(RuntimeError):
-    """The ASN audit has exhausted its time budget."""
-
-
-def _atomic_write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=".audit-", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            stream.write(text)
-            stream.close()
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
 
 
 class BoundedHttpClient:
@@ -511,14 +503,25 @@ def discover_candidate_asns(
     client: BoundedHttpClient | None,
     previous_report: dict[str, Any] | None = None,
     ru_prefixes_path: Path | None = None,
+    dat_path: Path | None = None,
+    hard_exclusions_path: Path | None = None,
+    admission_exclusions_path: Path | None = None,
+    research_state_path: Path | None = None,
     max_queries: int = 20,
+    max_research: int = 50,
 ) -> dict[str, Any]:
-    """Discover new corporate ASN candidates via RIPE DB inverse lookups and RIPEstat."""
+    """Discover new corporate ASN candidates and run multi-source research + exact DAT coverage."""
     if client is None:
         return {"status": "SOURCE_UNAVAILABLE", "candidates": [], "errors": ["No HTTP client configured"]}
 
     known_asns = set(company_registry) | set(overlay_registry) | set(global_guard_asns)
-    ru_index = PrefixOverlapIndex(_load_prefix_set(ru_prefixes_path))
+    coverage_sets = load_dat_coverage_sets(
+        dat_path=dat_path,
+        ru_prefixes_path=ru_prefixes_path,
+        hard_exclusions_path=hard_exclusions_path,
+        admission_exclusions_path=admission_exclusions_path,
+    )
+    state = load_research_state(research_state_path)
     previous_discovery = (previous_report or {}).get("discovery") or {}
     prev_fingerprints: dict[int, str] = {}
     if previous_report:
@@ -531,11 +534,8 @@ def discover_candidate_asns(
     if handles:
         sorted_handles = sorted(handles.items())
         total_units = len(sorted_handles)
-        start_cursor = 0
-        if previous_report and total_units > 0:
-            raw_cursor = previous_discovery.get("next_cursor", 0)
-            if isinstance(raw_cursor, int) and raw_cursor >= 0:
-                start_cursor = raw_cursor % total_units
+        raw_cursor = state.get("discovery_cursor") or (previous_discovery.get("next_cursor", 0) if previous_report else 0)
+        start_cursor = int(raw_cursor) % total_units if (isinstance(raw_cursor, int) and raw_cursor >= 0 and total_units > 0) else 0
         rotated_handles = sorted_handles[start_cursor:] + sorted_handles[:start_cursor]
         queried_units = 0
         query_items: list[tuple[str, set[str]]] = []
@@ -546,7 +546,7 @@ def discover_candidate_asns(
             query_items.append((handle, groups))
         next_cursor = (start_cursor + queried_units) % total_units if total_units > 0 else 0
     else:
-        raw_cursor = previous_discovery.get("next_cursor", 0)
+        raw_cursor = state.get("discovery_cursor") or (previous_discovery.get("next_cursor", 0) if previous_report else 0)
         if not isinstance(raw_cursor, int) or raw_cursor < 0:
             raw_cursor = 0
         group_budget = max(1, max_queries // 2)
@@ -556,8 +556,11 @@ def discover_candidate_asns(
         errors.extend(whois_errors)
         query_items = sorted(resolved_handles.items())[:max_queries]
 
+    state["discovery_cursor"] = next_cursor
     candidates_by_asn: dict[int, dict[str, Any]] = {}
+    skipped_handles: list[dict[str, Any]] = []
     queried = 0
+    now = datetime.now(timezone.utc)
 
     for handle, groups in query_items:
         if queried >= max_queries:
@@ -576,7 +579,13 @@ def discover_candidate_asns(
 
         objects = ((data.get("objects") or {}).get("object")) or []
         if len(objects) > 100 and attr == "mnt-by":
-            # Generic/shared ISP maintainer; skip to avoid unbounded noise and API load.
+            skipped_handles.append({
+                "handle": handle,
+                "attr": attr,
+                "count": len(objects),
+                "reason": "exceeded_100_objects_generic_mnt",
+                "skipped_at": now.isoformat(),
+            })
             continue
         for obj in objects:
             pk = ((obj.get("primary-key") or {}).get("attribute") or [{}])[0].get("value", "")
@@ -600,58 +609,93 @@ def discover_candidate_asns(
             entry["evidence_sources"].add(f"ripe-db:inverse-{attr}:{handle}")
             entry["discovery_reasons"].add(f"Shared RIPE {attr} handle {handle}")
 
+    # Enqueue all discovered candidates into persistent state without [:50] truncation
+    for asn, item in candidates_by_asn.items():
+        key = str(asn)
+        existing = state["candidates"].get(key)
+        if existing is None:
+            state["candidates"][key] = {
+                "asn": asn,
+                "lifecycle_status": "NEW",
+                "first_seen_at": now.isoformat(),
+                "organization": item["organization"],
+                "presumed_group": item["presumed_group"],
+                "evidence_sources": sorted(item["evidence_sources"]),
+                "discovery_reasons": sorted(item["discovery_reasons"]),
+                "recheck_attempts": 0,
+            }
+        else:
+            merged_sources = sorted(set(existing.get("evidence_sources") or []) | item["evidence_sources"])
+            merged_reasons = sorted(set(existing.get("discovery_reasons") or []) | item["discovery_reasons"])
+            existing["evidence_sources"] = merged_sources
+            existing["discovery_reasons"] = merged_reasons
+
+    state["skipped_handles"] = skipped_handles
+    batch_asns = select_research_batch(state, max_items=max_research, now=now)
+
     final_candidates: list[dict[str, Any]] = []
     budget_expired = False
-    for asn in sorted(candidates_by_asn)[:50]:
-        item = candidates_by_asn[asn]
+    for asn in batch_asns:
+        st_entry = state["candidates"].get(str(asn), {})
         try:
-            snap = fetch_ripestat_asn_snapshot(client, asn)
+            evidence = collect_asn_evidence(
+                asn,
+                client=client,
+                discovery_reasons=st_entry.get("discovery_reasons") or [],
+                evidence_sources=st_entry.get("evidence_sources") or [],
+                presumed_group=st_entry.get("presumed_group") or "",
+            )
         except AuditBudgetExpired:
             budget_expired = True
             break
         except SourceUnavailableError as exc:
             errors.append(str(exc))
-            snap = {"holder": item["organization"], "country": "UNKNOWN", "ipv4_prefixes": [], "ipv6_prefixes": [], "sources": []}
+            continue
 
-        v4 = snap["ipv4_prefixes"]
-        v6 = snap["ipv6_prefixes"]
-        already_in_ru = len(ru_index.overlapping(v4 + v6))
-        potential_gain = len(v4) + len(v6) - already_in_ru
-        holder = snap["holder"] or item["organization"]
-        is_hosting = any(h in holder.lower() for h in HOSTING_HINTS)
-        rec_class = "SHARED_INFRA" if is_hosting else "CORE_CORPORATE"
-        false_risk = "HIGH" if (is_hosting or snap["country"] not in {"RU", "BY", "KZ", ""}) else "LOW"
-        sources = sorted(item["evidence_sources"] | set(snap["sources"]))
-        reasons = sorted(item["discovery_reasons"])
+        errors.extend(evidence.get("errors") or [])
+        coverage = compute_exact_dat_coverage(
+            evidence.get("ipv4_prefixes") or [],
+            evidence.get("ipv6_prefixes") or [],
+            coverage_sets,
+        )
+        evaluation = evaluate_candidate(
+            evidence,
+            coverage=coverage,
+            company_registry=company_registry,
+            overlay_registry=overlay_registry,
+            global_guard_asns=global_guard_asns,
+        )
 
-        fp_payload = json.dumps({
-            "asn": asn,
-            "holder": holder,
-            "country": snap["country"],
-            "v4": v4,
-            "v6": v6,
-            "reasons": reasons,
-        }, sort_keys=True)
-        fp = hashlib.sha256(fp_payload.encode("utf-8")).hexdigest()[:16]
+        lifecycle = evaluation["lifecycle_status"]
+        attempts = int(st_entry.get("recheck_attempts") or 0)
+        if lifecycle in {"EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "SOURCE_UNAVAILABLE", "INACTIVE_MONITORING", "VALIDATION_FAILED"}:
+            next_at = next_recheck_timestamp(attempts, now=now)
+            attempts += 1
+        else:
+            next_at = ""
+
+        st_entry.update(evaluation)
+        st_entry["last_researched_at"] = now.isoformat()
+        st_entry["next_recheck_at"] = next_at
+        st_entry["recheck_attempts"] = attempts
+        state["candidates"][str(asn)] = st_entry
+
+        fp = evaluation["fingerprint"]
         dedup_status = "UNCHANGED" if prev_fingerprints.get(asn) == fp else ("CHANGED" if asn in prev_fingerprints else "NEW")
-
-        final_candidates.append({
-            "asn": asn,
-            "organization": holder,
-            "presumed_group": item["presumed_group"],
-            "rir_country": snap["country"] or "UNKNOWN",
-            "active_ipv4_prefixes": v4,
-            "active_ipv6_prefixes": v6,
-            "evidence_sources": sources,
-            "discovery_reason": "; ".join(reasons),
-            "recommended_class": rec_class,
-            "current_ru_coverage": already_in_ru,
-            "potential_coverage_gain": max(potential_gain, 0),
-            "false_direct_risk": false_risk,
-            "manual_review_required": True,
+        candidate_row = {
+            **evaluation,
+            "rir_country": evaluation["registration_country"],
+            "presumed_group": evaluation["proposed_group"],
+            "evidence_sources": evaluation["decision_record"]["sources"],
+            "discovery_reason": "; ".join(st_entry.get("discovery_reasons") or evaluation["decision_record"]["reasons"]),
+            "current_ru_coverage": coverage["covered_v4_ips"],
+            "potential_coverage_gain": coverage["uncovered_v4_ips"],
+            "manual_review_required": lifecycle != "AUTO_APPROVED",
             "dedup_status": dedup_status,
-            "fingerprint": fp,
-        })
+        }
+        final_candidates.append(candidate_row)
+
+    save_research_state(research_state_path, state)
 
     status = "PASS"
     if budget_expired:
@@ -668,6 +712,8 @@ def discover_candidate_asns(
         "start_cursor": start_cursor,
         "next_cursor": next_cursor,
         "queried_handles": queried,
+        "skipped_handles": skipped_handles,
+        "queued_total": len(state["candidates"]),
         "candidates_total": len(final_candidates),
         "new_or_changed": sum(1 for c in final_candidates if c["dedup_status"] != "UNCHANGED"),
         "candidates": final_candidates,
@@ -682,8 +728,12 @@ def run_asn_audit(
     previous_report: dict[str, Any] | None = None,
     hard_exclusions_path: Path | None = None,
     ru_prefixes_path: Path | None = None,
+    dat_path: Path | None = None,
+    admission_exclusions_path: Path | None = None,
+    research_state_path: Path | None = None,
     max_monitor: int | None = None,
     max_discovery_queries: int = 20,
+    max_research: int = 50,
     checkpoint: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     company_registry = read_company_registry(data_dir / "geoip_RU_company_asns.tsv")
@@ -728,7 +778,12 @@ def run_asn_audit(
                 client=client,
                 previous_report=previous_report,
                 ru_prefixes_path=ru_prefixes_path,
+                dat_path=dat_path,
+                hard_exclusions_path=hard_exclusions_path,
+                admission_exclusions_path=admission_exclusions_path,
+                research_state_path=research_state_path,
                 max_queries=max_discovery_queries,
+                max_research=max_research,
             )
         except AuditBudgetExpired:
             pass
@@ -743,7 +798,7 @@ def format_markdown(report: dict[str, Any]) -> str:
         "",
         f"- **Baseline**: `{report.get('baseline_status', 'UNKNOWN')}`",
         f"- **Monitoring status**: `{mon['status']}` (monitored={mon['total_monitored']}, alerts={mon['alerts']}, source_unavailable={mon['source_unavailable']})",
-        f"- **Discovery status**: `{disc['status']}` (queried={disc.get('queried_handles', 0)}/{disc.get('total_handles', 0)} from cursor {disc.get('start_cursor', 0)} -> {disc.get('next_cursor', 0)}, candidates={disc.get('candidates_total', 0)}, new_or_changed={disc.get('new_or_changed', 0)})",
+        f"- **Discovery status**: `{disc['status']}` (queried={disc.get('queried_handles', 0)}/{disc.get('total_handles', 0)} from cursor {disc.get('start_cursor', 0)} -> {disc.get('next_cursor', 0)}, queued={disc.get('queued_total', disc.get('candidates_total', 0))}, researched={disc.get('candidates_total', 0)}, new_or_changed={disc.get('new_or_changed', 0)})",
         "",
     ]
     alert_rows = [item for item in mon["monitored_asns"] if item["findings"]]
@@ -756,11 +811,16 @@ def format_markdown(report: dict[str, Any]) -> str:
 
     cands = [c for c in (disc.get("candidates") or []) if c["dedup_status"] != "UNCHANGED"]
     if cands:
-        lines.extend(["### New/Changed Candidate ASNs (Manual Review Required)", "", "| ASN | Organization | Presumed Group | Country | IPv4/IPv6 | Rec. Class | False Risk | Reason |", "| --- | --- | --- | --- | --- | --- | --- | --- |"])
+        lines.extend(["### Automated Candidate Research", "", "| ASN | Organization | Group | Reg/Region | Infra | Class | Risk | Lifecycle |", "| --- | --- | --- | --- | --- | --- | --- | --- |"])
         for c in cands[:50]:
+            reg = c.get("registration_country") or c.get("rir_country", "UNKNOWN")
+            aff = c.get("regional_affiliation", "UNKNOWN")
+            infra = c.get("infrastructure_type", "UNKNOWN")
+            lifecycle = c.get("lifecycle_status", "RESEARCH_PENDING")
+            grp = c.get("proposed_group") or c.get("presumed_group", "")
             lines.append(
-                f"| `AS{c['asn']}` | {c['organization']} | {c['presumed_group']} | `{c['rir_country']}` | "
-                f"{len(c['active_ipv4_prefixes'])}/{len(c['active_ipv6_prefixes'])} | `{c['recommended_class']}` | `{c['false_direct_risk']}` | {c['discovery_reason']} |"
+                f"| `AS{c['asn']}` | {c['organization']} | {grp} | `{reg}/{aff}` | "
+                f"`{infra}` | `{c['recommended_class']}` | `{c['false_direct_risk']}` | `{lifecycle}` |"
             )
     return "\n".join(lines) + "\n"
 
@@ -771,9 +831,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--previous-report", type=Path, default=None)
     parser.add_argument("--cache-dir", type=Path, default=None)
     parser.add_argument("--hard-exclusions", type=Path, default=None)
+    parser.add_argument("--admission-exclusions", type=Path, default=None)
     parser.add_argument("--ru-prefixes", type=Path, default=None)
+    parser.add_argument("--dat", type=Path, default=None)
+    parser.add_argument("--research-state", type=Path, default=None)
     parser.add_argument("--max-monitor", type=int, default=None)
     parser.add_argument("--max-discovery-queries", type=int, default=20)
+    parser.add_argument("--max-research", type=int, default=50)
     parser.add_argument("--budget-seconds", type=float, default=25 * 60)
     parser.add_argument("--json-out", type=Path, default=None)
     parser.add_argument("--md-out", type=Path, default=None)
@@ -796,8 +860,12 @@ def main(argv: list[str] | None = None) -> int:
         previous_report=prev,
         hard_exclusions_path=args.hard_exclusions,
         ru_prefixes_path=args.ru_prefixes,
+        dat_path=args.dat,
+        admission_exclusions_path=args.admission_exclusions,
+        research_state_path=args.research_state,
         max_monitor=args.max_monitor,
         max_discovery_queries=args.max_discovery_queries,
+        max_research=args.max_research,
         checkpoint=save_report,
     )
     save_report(report)
