@@ -507,6 +507,40 @@ class MixedHostingAndBgpTests(unittest.TestCase):
         self.assertIn("65888", r_state["candidates"])
         self.assertEqual(r_state["candidates"]["65888"]["lifecycle_status"], "NEW")
 
+    def test_due_recheck_handles_hard_exclusion_overlap_with_layers(self):
+        f_state = {
+            "findings": {
+                "AS9123:HARD_EXCLUSION_OVERLAP": {
+                    "key": "AS9123:HARD_EXCLUSION_OVERLAP",
+                    "asn": 9123,
+                    "subject": "AS9123",
+                    "type": "HARD_EXCLUSION_OVERLAP",
+                    "status": "RECHECK_PENDING",
+                    "next_recheck": self.now.isoformat(),
+                    "attempts": 0,
+                }
+            }
+        }
+        client = _mock_client({
+            "announced-prefixes/data.json?resource=AS9123": {
+                "data": {"prefixes": [{"prefix": "45.144.220.0/24"}]}
+            }
+        })
+        hard_net = ipaddress.ip_network("45.144.220.204/32")
+        cov = {"ru": IntervalSet([]), "private": IntervalSet([])}
+        summary = run_due_findings_recheck(
+            findings_state=f_state,
+            client=client,
+            company_policy={9123: {"class": "SHARED_INFRA", "note": "Shared"}},
+            hard_nets=[hard_net],
+            exclusion_layers={"mandatory_hard": [hard_net]},
+            coverage_sets=cov,
+            now=self.now,
+        )
+        self.assertEqual(summary["due_total"], 1)
+        self.assertEqual(summary["rechecked"], 1)
+        self.assertEqual(f_state["findings"]["AS9123:HARD_EXCLUSION_OVERLAP"]["status"], "EXPECTED")
+
 
 if __name__ == "__main__":
     unittest.main()

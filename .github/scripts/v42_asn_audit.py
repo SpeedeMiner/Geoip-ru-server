@@ -1156,10 +1156,9 @@ def main(argv: list[str] | None = None) -> int:
             md_lines = [
                 "## Daily Due Findings Recheck",
                 "",
-                f"- **Selected**: `{due_summary.get('selected', 0)}`",
-                f"- **Processed**: `{due_summary.get('processed', 0)}`",
+                f"- **Due total**: `{due_summary.get('due_total', 0)}`",
+                f"- **Rechecked**: `{due_summary.get('rechecked', 0)}`",
                 f"- **Resolved**: `{due_summary.get('resolved', 0)}`",
-                f"- **Remaining due**: `{due_summary.get('remaining_due', 0)}`",
             ]
             _atomic_write(args.md_out, "\n".join(md_lines) + "\n")
         print(json.dumps(due_summary, ensure_ascii=False))

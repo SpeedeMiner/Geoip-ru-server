@@ -120,4 +120,11 @@ fallback. An outdated catalog is reported separately from outdated
 download bytes. Either still fails the command. This flag only adds
 read-only diagnostics and is not used by the publishing workflows.
 
+## Automated Production Health monitoring and bounded CDN repair
+
+The daily [Production Health Monitor](../.github/workflows/v42-production-health.yml) (`30 4 * * *` UTC, [`v42_production_health.py`](../.github/scripts/v42_production_health.py)) verifies SHA-256 parity of all five client files (`geoip_RU.dat`, `geoip_RU.srs`, `geoip_PRIVATE.srs`, `geoip_RU.mrs`, `geoip_RU.mrs.sha256sum`) across the promoted `release` manifest, `release` and `cdn` branches, GitHub Rolling and versioned Snapshot Releases, and `cdn.jsdelivr.net/@cdn`.
+
+- If origin (`release`, GitHub Release, and rolling assets) is healthy and within the 30-hour age window, but `cdn` or `cdn.jsdelivr.net/@cdn` is stale (`CDN_STALE`), the monitor triggers at most **one** bounded run of `geoip-v41-cdn-repair.yml` per incident (`cdn_repair_count < 1`, skipped if a build is already in progress) followed by `--readback` verification.
+- If the repair budget is exhausted, or if origin/manifest/hashes disagree (`DELIVERY_MISMATCH`, `SOURCE_UNAVAILABLE`, `POLICY_VIOLATION`), automated repair stops and opens or updates a single deduplicated issue labeled `production-health` (automatically closed once health returns to `HEALTHY`).
+
 [Cutover runbook](archive/v41/cdn/V41_CDN_CUTOVER_RUNBOOK.md) · [Publication journal](archive/v41/cdn/V41_CDN_PUBLICATION_JOURNAL_20261115.md).

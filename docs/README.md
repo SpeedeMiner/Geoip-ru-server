@@ -20,9 +20,9 @@
 - [Наблюдаемость и диагностика PR](V41_OBSERVABILITY_REVIEW.md) — диагностические отчёты на pull request.
 - [Точечная проверка доступности через RU VPN](../.github/reachability/EXACT_PROBE.md) — ручной изолированный probe-workflow для 1–6 IPv4.
 
-## 4. Quality Audit
+## 4. Quality Audit и автономное сопровождение
 
-- [Автоматизация сопровождения и контроля качества](V42_QUALITY_AUTOMATION.md) — расписание, постоянное состояние (`v42-maintenance-state`), бюджеты, исследование и допуск ASN (`v42-asn-auto-admission.yml`), lifecycle предупреждений (`v42_findings.py`), автоматический пересмотр (`v42_review_schedule.py`), DNS/BGP Recall & Precision, Production Health (`v42-production-health.yml`) и эксплуатация [`.github/workflows/v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml).
+- [Автоматизация сопровождения и контроля качества](V42_QUALITY_AUTOMATION.md) — расписание всех 5 контуров, постоянное состояние (`v42-maintenance-state`), бюджеты и retry, исследование и допуск ASN (`v42-asn-auto-admission.yml`, `v42_admission_pr.py`), lifecycle предупреждений (`v42_findings.py`), ежедневное сопровождение и corrective actions (`v42-daily-maintenance.yml`, `v42_maintenance_actions.py`), автоматический пересмотр 10 реестров (`v42_review_schedule.py`), DNS/BGP Recall & Precision, Production Health (`v42-production-health.yml`) и эксплуатация [`.github/workflows/v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml).
 
 ## 5. Клиентская настройка
 
