@@ -4546,19 +4546,11 @@
       "registration_country": "BY"
     }
   },
-  "discovery_cursor": 21,
+  "discovery_cursor": 22,
   "research_cursor": 0,
   "retry_handles": [],
   "rules_version": "v42-auto-research-v1",
   "schema": "v42-asn-research-state-v1",
-  "skipped_handles": [
-    {
-      "attr": "mnt-by",
-      "count": 186,
-      "handle": "IPADDRESS-RU",
-      "reason": "exceeded_100_objects_generic_mnt",
-      "skipped_at": "2026-12-08T14:36:00.571017+00:00"
-    }
-  ],
-  "updated_at": "2026-12-08T14:36:02.500931+00:00"
+  "skipped_handles": [],
+  "updated_at": "2026-12-08T14:37:42.561587+00:00"
 }
