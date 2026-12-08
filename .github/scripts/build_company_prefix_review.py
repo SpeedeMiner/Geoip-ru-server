@@ -21,6 +21,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Iterable
 
+from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns, validate_not_global_guard_asn
+
 ASN_RE = re.compile(r"AS(?P<asn>[0-9]+)(?P<brackets>(?:\[[^\[\]]*\])+)")
 LABEL_RE = re.compile(r"\[([^\[\]]*)\]")
 
@@ -79,7 +81,12 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def read_company_registry(path: Path) -> dict[int, dict[str, str]]:
+def read_company_registry(
+    path: Path,
+    *,
+    global_guard_path: Path = DEFAULT_GLOBAL_GUARD_PATH,
+) -> dict[int, dict[str, str]]:
+    guard_asns = load_global_guard_asns(global_guard_path)
     rows = _read_tsv(path)
     companies: dict[int, dict[str, str]] = {}
     for line_no, row in enumerate(rows, 1):
@@ -93,6 +100,7 @@ def read_company_registry(path: Path) -> dict[int, dict[str, str]]:
         if not match:
             raise ValueError(f"{path}:{line_no}: invalid ASN {row[0]!r}")
         asn = int(match.group(1))
+        validate_not_global_guard_asn(asn, context="corporate ASN registry", guard_asns=guard_asns)
         group, entity, evidence = (cell.strip() for cell in row[1:])
         if not group or not entity or not evidence:
             raise ValueError(f"{path}:{line_no}: company group, entity and evidence are required")
