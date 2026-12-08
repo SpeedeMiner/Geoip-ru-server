@@ -4547,7 +4547,7 @@
       "registration_country": "BY"
     }
   },
-  "discovery_cursor": 25,
+  "discovery_cursor": 26,
   "discovery_cursor_meta": {},
   "handle_states": {
     "AS2820-MNT": {
@@ -4557,6 +4557,15 @@
       "handle": "AS2820-MNT",
       "status": "completed",
       "updated_at": "2026-12-08T17:45:47.690688+00:00",
+      "version": 1
+    },
+    "MAINCTC": {
+      "groups": [
+        "CTC Media"
+      ],
+      "handle": "MAINCTC",
+      "status": "completed",
+      "updated_at": "2026-12-08T17:46:55.481181+00:00",
       "version": 1
     },
     "MNT-RETNRU": {
@@ -4577,6 +4586,15 @@
       "updated_at": "2026-12-08T17:45:47.690688+00:00",
       "version": 1
     },
+    "ORG-CJSC37-RIPE": {
+      "groups": [
+        "CTC Media"
+      ],
+      "handle": "ORG-CJSC37-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-08T17:46:55.481181+00:00",
+      "version": 1
+    },
     "ORG-CM11-RIPE": {
       "groups": [
         "CM-RU-AS Cool Messages"
@@ -4594,6 +4612,6 @@
   "rules_version": "v42-auto-research-v1",
   "schema": "v42-asn-research-state-v1",
   "skipped_handles": [],
-  "state_version": 3,
-  "updated_at": "2026-12-08T17:45:49.004673+00:00"
+  "state_version": 4,
+  "updated_at": "2026-12-08T17:46:56.572770+00:00"
 }
