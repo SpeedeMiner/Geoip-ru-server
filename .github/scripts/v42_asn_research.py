@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import os
 import re
 import urllib.parse
 from bisect import bisect_right
@@ -156,6 +157,8 @@ def atomic_write(path: Path, text: str) -> None:
         temporary = Path(stream.name)
         try:
             stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
             stream.close()
             temporary.replace(path)
         finally:
@@ -992,10 +995,15 @@ def load_research_state(path: Path | None) -> dict[str, Any]:
     default = {
         "schema": "v42-asn-research-state-v1",
         "rules_version": RULES_VERSION,
+        "state_version": 0,
         "discovery_cursor": 0,
         "research_cursor": 0,
+        "discovery_cursor_meta": {},
+        "research_cursor_meta": {},
+        "known_discovery_units": [],
         "skipped_handles": [],
         "retry_handles": [],
+        "handle_states": {},
         "candidates": {},
         "admission_batches": {},
     }
@@ -1007,10 +1015,15 @@ def load_research_state(path: Path | None) -> dict[str, Any]:
             return default
         data.setdefault("schema", "v42-asn-research-state-v1")
         data.setdefault("rules_version", RULES_VERSION)
+        data.setdefault("state_version", 0)
         data.setdefault("discovery_cursor", 0)
         data.setdefault("research_cursor", 0)
+        data.setdefault("discovery_cursor_meta", {})
+        data.setdefault("research_cursor_meta", {})
+        data.setdefault("known_discovery_units", [])
         data.setdefault("skipped_handles", [])
         data.setdefault("retry_handles", [])
+        data.setdefault("handle_states", {})
         if not isinstance(data.get("admission_batches"), dict):
             data["admission_batches"] = {}
         return data
@@ -1089,5 +1102,21 @@ def select_research_batch(
     cursor = int(state.get("research_cursor") or 0) % len(eligible)
     rotated = eligible[cursor:] + eligible[:cursor]
     chosen = [asn for _, _, asn in rotated[:max_items]]
-    state["research_cursor"] = (cursor + len(chosen)) % len(eligible)
+    next_idx = (cursor + len(chosen)) % len(eligible)
+    state["research_cursor"] = next_idx
+
+    prev_meta = state.get("research_cursor_meta") if isinstance(state.get("research_cursor_meta"), dict) else {}
+    cycle_gen = int(prev_meta.get("cycle_generation") or 0)
+    if chosen and cursor + len(chosen) >= len(eligible):
+        cycle_gen += 1
+    next_asn = eligible[next_idx][2] if eligible else None
+    state["research_cursor_meta"] = {
+        "cycle_generation": cycle_gen,
+        "index": next_idx,
+        "anchor_id": f"AS{next_asn}" if next_asn is not None else "",
+        "processed_count": int(prev_meta.get("processed_count") or 0) + len(chosen),
+        "total_units": len(eligible),
+        "updated_at": now_iso,
+        "state_version": int(state.get("state_version") or 0),
+    }
     return chosen

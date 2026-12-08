@@ -532,19 +532,68 @@ def discover_candidate_asns(
 
     handles = _extract_ripe_handles(company_registry)
     errors: list[str] = []
-    retry_queue: dict[str, dict[str, Any]] = {
-        str(item["handle"]): dict(item)
-        for item in (state.get("retry_handles") or [])
-        if isinstance(item, dict) and item.get("handle")
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+
+    handle_states: dict[str, dict[str, Any]] = {
+        str(k): dict(v)
+        for k, v in (state.get("handle_states") or {}).items()
+        if isinstance(v, dict)
     }
+    for item in (state.get("retry_handles") or []):
+        if isinstance(item, dict) and item.get("handle"):
+            h_key = str(item["handle"])
+            if h_key not in handle_states:
+                handle_states[h_key] = {**item, "status": "retry", "version": int(item.get("version") or 0)}
+    for item in (state.get("skipped_handles") or []):
+        if isinstance(item, dict) and item.get("handle"):
+            h_key = str(item["handle"])
+            if h_key not in handle_states:
+                handle_states[h_key] = {**item, "status": "permanently_skipped", "version": int(item.get("version") or 0)}
+
+    retry_queue: dict[str, dict[str, Any]] = {
+        h_key: dict(h_val)
+        for h_key, h_val in handle_states.items()
+        if h_val.get("status") in {"retry", "deferred"}
+    }
+
+    disc_meta = dict(state.get("discovery_cursor_meta") or {})
+    cycle_gen = int(disc_meta.get("cycle_generation") or 0)
+    processed_total = int(disc_meta.get("processed_count") or 0)
+    known_units = set(str(u) for u in (state.get("known_discovery_units") or []))
+    new_units_added: list[str] = []
 
     if handles:
         sorted_handles = sorted(handles.items())
+        handle_keys = [h for h, _ in sorted_handles]
         total_units = len(sorted_handles)
+        unit_hash = hashlib.sha256(json.dumps(handle_keys).encode("utf-8")).hexdigest()[:16]
+
+        if known_units:
+            new_units_added = [h for h in handle_keys if h not in known_units]
+            for nh in new_units_added:
+                if nh not in handle_states or handle_states[nh].get("status") == "completed":
+                    handle_states[nh] = {
+                        "handle": nh,
+                        "groups": sorted(handles[nh]),
+                        "status": "pending",
+                        "version": int((handle_states.get(nh) or {}).get("version") or 0) + 1,
+                        "updated_at": now_iso,
+                    }
+        state["known_discovery_units"] = handle_keys
+
         raw_cursor = state.get("discovery_cursor")
         if (research_state_path is None or raw_cursor is None) and previous_report and previous_discovery.get("next_cursor") is not None:
             raw_cursor = previous_discovery.get("next_cursor", 0)
-        start_cursor = int(raw_cursor) % total_units if (isinstance(raw_cursor, int) and raw_cursor >= 0 and total_units > 0) else 0
+
+        anchor_id = str(disc_meta.get("anchor_id") or "")
+        if anchor_id and disc_meta.get("unit_list_hash") and disc_meta.get("unit_list_hash") != unit_hash and total_units > 0:
+            start_cursor = bisect_left(handle_keys, anchor_id) % total_units
+        elif isinstance(raw_cursor, int) and raw_cursor >= 0 and total_units > 0:
+            start_cursor = int(raw_cursor) % total_units
+        else:
+            start_cursor = 0
+
         rotated_handles = sorted_handles[start_cursor:] + sorted_handles[:start_cursor]
         queried_units = 0
         query_items: list[tuple[str, set[str], bool]] = []
@@ -555,10 +604,19 @@ def discover_candidate_asns(
             groups = handles.get(r_handle) or set(retry_queue[r_handle].get("groups") or [])
             query_items.append((r_handle, groups, True))
             queried_units += 1
+        # Process newly added corporate handles before continuing rotation so they are never skipped
+        for nh in new_units_added:
+            if queried_units >= max_queries:
+                break
+            if nh in retry_queue:
+                continue
+            query_items.append((nh, handles[nh], True))
+            queried_units += 1
+        new_units_set = set(new_units_added)
         for handle, groups in rotated_handles:
             if queried_units >= max_queries:
                 break
-            if handle in retry_queue:
+            if handle in retry_queue or handle in new_units_set:
                 continue
             queried_units += 1
             query_items.append((handle, groups, False))
@@ -577,12 +635,14 @@ def discover_candidate_asns(
         query_items = [(h, g, False) for h, g in sorted(resolved_handles.items())[:max_queries]]
 
     candidates_by_asn: dict[int, dict[str, Any]] = {}
-    skipped_handles: list[dict[str, Any]] = list(state.get("skipped_handles") or [])
-    skipped_by_handle = {str(item.get("handle")): item for item in skipped_handles if isinstance(item, dict) and item.get("handle")}
+    skipped_by_handle = {
+        h_key: dict(h_val)
+        for h_key, h_val in handle_states.items()
+        if h_val.get("status") == "permanently_skipped"
+    }
     queried = 0
     advanced_non_retry = 0
     budget_expired = False
-    now = datetime.now(timezone.utc)
 
     for handle, groups, is_retry in query_items:
         if queried >= max_queries:
@@ -596,6 +656,14 @@ def discover_candidate_asns(
             data = client.get_json(url)
             queried += 1
             retry_queue.pop(handle, None)
+            prev_hs = handle_states.get(handle) or {}
+            handle_states[handle] = {
+                "handle": handle,
+                "groups": sorted(groups),
+                "status": "completed",
+                "version": int(prev_hs.get("version") or 0) + 1,
+                "updated_at": now_iso,
+            }
             if not is_retry and handles and total_units > 0:
                 advanced_non_retry += 1
                 next_cursor = (start_cursor + advanced_non_retry) % total_units
@@ -606,12 +674,19 @@ def discover_candidate_asns(
         except SourceUnavailableError as exc:
             queried += 1
             errors.append(str(exc))
-            retry_queue[handle] = {
+            prev_hs = handle_states.get(handle) or {}
+            retry_entry = {
                 "handle": handle,
                 "groups": sorted(groups),
                 "last_error": str(exc),
-                "failed_at": now.isoformat(),
+                "failed_at": now_iso,
+                "status": "retry",
+                "attempts": int(prev_hs.get("attempts") or 0) + 1,
+                "version": int(prev_hs.get("version") or 0) + 1,
+                "updated_at": now_iso,
             }
+            retry_queue[handle] = retry_entry
+            handle_states[handle] = retry_entry
             if not is_retry and handles and total_units > 0:
                 advanced_non_retry += 1
                 next_cursor = (start_cursor + advanced_non_retry) % total_units
@@ -620,13 +695,19 @@ def discover_candidate_asns(
 
         objects = ((data.get("objects") or {}).get("object")) or []
         if len(objects) > 100 and attr == "mnt-by":
-            skipped_by_handle[handle] = {
+            prev_hs = handle_states.get(handle) or {}
+            skip_entry = {
                 "handle": handle,
                 "attr": attr,
                 "count": len(objects),
                 "reason": "exceeded_100_objects_generic_mnt",
-                "skipped_at": now.isoformat(),
+                "skipped_at": now_iso,
+                "status": "permanently_skipped",
+                "version": int(prev_hs.get("version") or 0) + 1,
+                "updated_at": now_iso,
             }
+            skipped_by_handle[handle] = skip_entry
+            handle_states[handle] = skip_entry
             continue
         for obj in objects:
             pk = ((obj.get("primary-key") or {}).get("attribute") or [{}])[0].get("value", "")
@@ -652,6 +733,21 @@ def discover_candidate_asns(
 
     if not handles and not budget_expired:
         state["discovery_cursor"] = next_cursor
+    if handles and total_units > 0:
+        if advanced_non_retry > 0 and (start_cursor + advanced_non_retry) >= total_units:
+            cycle_gen += 1
+        handle_keys_cur = [h for h, _ in sorted(handles.items())]
+        state["discovery_cursor_meta"] = {
+            "cycle_generation": cycle_gen,
+            "index": next_cursor,
+            "anchor_id": handle_keys_cur[next_cursor] if handle_keys_cur else "",
+            "processed_count": processed_total + advanced_non_retry,
+            "total_units": total_units,
+            "unit_list_hash": hashlib.sha256(json.dumps(handle_keys_cur).encode("utf-8")).hexdigest()[:16],
+            "updated_at": now_iso,
+            "state_version": int(state.get("state_version") or 0),
+        }
+    state["handle_states"] = handle_states
     state["retry_handles"] = [retry_queue[k] for k in sorted(retry_queue)]
     skipped_handles = [skipped_by_handle[k] for k in sorted(skipped_by_handle)]
 
@@ -787,6 +883,7 @@ def run_asn_audit(
     client: BoundedHttpClient | None = None,
     previous_report: dict[str, Any] | None = None,
     hard_exclusions_path: Path | None = None,
+    hard_exclusions_exact_path: Path | None = None,
     ru_prefixes_path: Path | None = None,
     dat_path: Path | None = None,
     admission_exclusions_path: Path | None = None,
@@ -831,9 +928,16 @@ def run_asn_audit(
     save_monitoring(monitoring)
     findings_summary: dict[str, Any] | None = None
     if findings_state_path is not None:
-        from v42_findings import load_findings_state, reconcile_findings, save_findings_state
+        import build_v41_overlay as _builder
+        from v42_findings import (
+            load_categorized_exclusions,
+            load_findings_state,
+            reconcile_findings,
+            save_findings_state,
+        )
 
         f_state = load_findings_state(findings_state_path)
+        r_state = load_research_state(research_state_path) if research_state_path is not None else None
         prev_snaps: dict[int, dict[str, Any]] = {}
         prev_mon = (previous_report or {}).get("monitoring") or previous_report or {}
         for row in prev_mon.get("monitored_asns") or []:
@@ -845,23 +949,47 @@ def run_asn_audit(
             hard_exclusions_path=hard_exclusions_path,
             admission_exclusions_path=admission_exclusions_path,
         )
+        private_nets: list[ipaddress._BaseNetwork] = []
+        for _ver in (4, 6):
+            _ivs = list(zip(cov_sets["private"]._starts[_ver], cov_sets["private"]._ends[_ver]))
+            if _ivs:
+                private_nets.extend(_builder.networks_from_intervals(_ivs, _ver))
+        exclusion_layers = load_categorized_exclusions(
+            hard_exclusions_exact_path=hard_exclusions_exact_path,
+            hard_exclusions_path=hard_exclusions_path,
+            reviewed_rkn_path=data_dir / "v41-reviewed-rkn-ip-records.tsv",
+            admission_exclusions_path=admission_exclusions_path or (data_dir / "v41-regional-admission-exclusions.tsv"),
+            ipv6_admission_exclusions_path=data_dir / "v41-reviewed-ipv6-admission-exclusions.tsv",
+            reviewed_unreachable_path=data_dir / "v41-reviewed-unreachable.tsv",
+            private_nets=private_nets,
+        )
         hard_nets = _load_prefix_set(hard_exclusions_path)
+        hard_loaded = bool(
+            (hard_exclusions_path is not None and hard_exclusions_path.is_file())
+            or (hard_exclusions_exact_path is not None and hard_exclusions_exact_path.is_file())
+        )
         try:
             findings_summary = reconcile_findings(
                 monitoring_report=monitoring,
                 findings_state=f_state,
                 client=client,
                 company_registry=company_registry,
+                company_policy=company_policy,
                 overlay_registry=overlay_registry,
                 global_guard_asns=guard_asns,
                 hard_nets=hard_nets,
+                exclusion_layers=exclusion_layers,
                 coverage_sets=cov_sets,
                 previous_snapshots=prev_snaps,
+                research_state=r_state,
+                hard_exclusions_loaded=hard_loaded,
             )
         except AuditBudgetExpired:
             pass
         finally:
             save_findings_state(findings_state_path, f_state)
+            if research_state_path is not None and r_state is not None:
+                save_research_state(research_state_path, r_state)
 
     discovery = discovery_pending
     if monitoring["status"] != "PARTIAL_BUDGET":
@@ -942,6 +1070,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--previous-report", type=Path, default=None)
     parser.add_argument("--cache-dir", type=Path, default=None)
     parser.add_argument("--hard-exclusions", type=Path, default=None)
+    parser.add_argument("--hard-exclusions-exact", type=Path, default=None)
     parser.add_argument("--admission-exclusions", type=Path, default=None)
     parser.add_argument("--ru-prefixes", type=Path, default=None)
     parser.add_argument("--dat", type=Path, default=None)
@@ -971,6 +1100,7 @@ def main(argv: list[str] | None = None) -> int:
         client=client,
         previous_report=prev,
         hard_exclusions_path=args.hard_exclusions,
+        hard_exclusions_exact_path=args.hard_exclusions_exact,
         ru_prefixes_path=args.ru_prefixes,
         dat_path=args.dat,
         admission_exclusions_path=args.admission_exclusions,
