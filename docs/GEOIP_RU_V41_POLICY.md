@@ -1,6 +1,56 @@
-# Политика маршрутизации GeoIP v41 — DIRECT для RU, BY и KZ
+# Политика маршрутизации GeoIP DIRECT RU, BY и KZ (production v42 и история v41)
 
-> **Production v42:** этот документ сохраняет историческое описание v41 и legacy fallback. Актуальные основания допуска, роль advisory-источников и контрольные показатели приведены в [README](../README.md#2-архитектура-production-v42) и [паспорте сборки](Geoip-ru-server_v41_passport.md).
+> **Статус документа:** верхняя часть фиксирует **действующую production-политику v42** (`V42_PIPELINE_MODE=v42`, основной источник истины по коду и реестрам — [`build_v42_policy.py`](../.github/scripts/build_v42_policy.py), [`build_v41_overlay.py`](../.github/scripts/build_v41_overlay.py) и [паспорт сборки](Geoip-ru-server_v41_passport.md)). Разделы ниже отметки `Исторические материалы v41 и legacy fallback` сохранены для воспроизводимости и режима `legacy`.
+
+## Действующая production-политика v42
+
+### 1. Основания допуска (Authoritative Core и защищённые классы)
+
+1. **Authoritative Core:** делегированные ресурсы RIR (RU/BY/KZ) и IANA, выбранные региональные origin ASN (RU/BY/KZ) из закреплённого снимка ipverse, статические overrides ([`v41-static-overrides.tsv`](../.github/data/v41-static-overrides.tsv)) и проверенные операторские префиксы ([`v41-reviewed-operator-prefixes.tsv`](../.github/data/v41-reviewed-operator-prefixes.tsv), лимит — **121** запись).
+2. **Корпоративные классы ([`geoip_RU_company_asns.tsv`](../.github/data/geoip_RU_company_asns.tsv), [`geoip_RU_company_asn_policy.tsv`](../.github/data/geoip_RU_company_asn_policy.tsv)):**
+   - **`CORE_CORPORATE`:** защищённый корпоративный допуск (переопределяет внешние subnet-маски и DNS-производные блокировки; обязательные точные IP-исключения, Telegram и `PRIVATE` сохраняют приоритет).
+   - **`LOCAL_CLOUD`:** защищённый облачный допуск (атрибут `SHARED_INFRA`); переопределяет внешние subnet-маски, но остаётся подчинённым явным географическим admission-исключениям, обязательным точным блокировкам, Telegram и `PRIVATE`.
+   - **Обычный `SHARED_INFRA`:** работает в режиме **`classification-only-v1`** (см. [V42_SHARED_INFRA_CLASSIFICATION.md](V42_SHARED_INFRA_CLASSIFICATION.md)) — служит только классификацией и provenance и **не** даёт самостоятельного допуска в `RU`. Адрес обычного `SHARED_INFRA` попадает в `RU` только при наличии независимого основания (RIR RU/BY/KZ, региональный origin ASN, проверенный операторский маршрут или `VERIFIED_SERVICE_OVERLAY`).
+   - **Проверенный `BYOIP` ([`v41-reviewed-corporate-byoip.tsv`](../.github/data/v41-reviewed-corporate-byoip.tsv)):** защищённый префиксный класс (в текущем снимке реестр пуст).
+3. **Verified Service Overlay ([`v42-verified-service-overlay.tsv`](../.github/data/v42-verified-service-overlay.tsv)):** кураторский допуск для шести российских сервисных инфраструктур на зарубежных ASN (`AS200449`, `AS209671`, `AS211112` — Qrator Labs; `AS202614` — Kinescope; `AS59796` — StormWall; `AS59692` — DDoS-Guard / IQWeb с точечным исключением шести сторонних зарубежных `/24` через `excluded_prefixes`). Префиксы извлекаются из закреплённых BGP-инвентарей (ipverse и RISwhois с порогом видимости пиров `>= 5`).
+
+### 2. Advisory-источники (без самостоятельного допуска)
+
+- **Hydra (`DIRECT` / `WHITELIST`) и W1ZARDZ:** в v42 не дают самостоятельного допуска в `RU` (Hydra `DIRECT` дополнительно фильтруется Global Guard; в W1ZARDZ сохранена политика исключения 7 игровых записей при анализе входа).
+- **Antifilter `ipsum.lst`, `ip.lst`, `ipresolve.lst` и исторический v38:** `ipsum.lst` — только для ревью (автоматическое вычитание `/24` запрещено); `ip.lst`, `ipresolve.lst` и неподтверждённые исторические записи v38 относятся к слою resolver-only и не могут вырезать защищённое ядро, корпоративные защищённые классы, проверенные операторские префиксы и `Verified Service Overlay`.
+- **Выведенные из production-каталога v42:** `Digne`, `Golukon`, `Kirill`, `HXEHEX`, `Kyoresuas Standard`, `Escapingworm` и кворум `Grimbird/Davoyan` исключены из сокращённого профиля v42 (сохраняются только в `legacy`).
+
+### 3. Исключения, защитные механизмы и приоритеты конфликтов
+
+Порядок приоритетов (от высшего к низшему):
+1. **`PRIVATE`** — абсолютный приоритет над `RU` и всеми классами допуска; категории `RU` и `PRIVATE` в `geoip_RU.dat` строго не пересекаются.
+2. **Официальный Telegram ([`v41-telegram-official-cidrs.txt`](../.github/data/v41-telegram-official-cidrs.txt)) и подтверждённые точные IP/CIDR-блокировки РКН ([`v41-reviewed-rkn-ip-records.tsv`](../.github/data/v41-reviewed-rkn-ip-records.tsv))** — обязательные точные исключения; не могут быть переопределены ни одним классом защиты.
+3. **Внешний `subnet.lst` (Antifilter):** для автоматического вычитания запись должна быть не шире `/16` (IPv4) или `/112` (IPv6); `CORE_CORPORATE`, проверенный `BYOIP` и `LOCAL_CLOUD` сохраняют допустимое покрытие.
+4. **Географические admission-исключения и IP-недоступность:**
+   - [`v41-regional-admission-exclusions.tsv`](../.github/data/v41-regional-admission-exclusions.tsv) и [`v41-reviewed-ipv6-admission-exclusions.tsv`](../.github/data/v41-reviewed-ipv6-admission-exclusions.tsv) — точные иностранные назначения (применяются к региональному допуску и `LOCAL_CLOUD`).
+   - [`v41-reviewed-unreachable.tsv`](../.github/data/v41-reviewed-unreachable.tsv) — подтверждённая IP/гео-недоступность с обязательным доказательством и сроком пересмотра (защищённое ядро исключается).
+   - [`v41-reviewed-reachable-cdn.tsv`](../.github/data/v41-reviewed-reachable-cdn.tsv) — точечный допуск `/32` или `/128` для измеренных CDN-хостов из проверенной сети РФ.
+5. **Global Guard ([`v41_global_guard.py`](../.github/scripts/v41_global_guard.py) и [`v41_global_infrastructure_guard.py`](../.github/scripts/v41_global_infrastructure_guard.py)):**
+   - Единый модуль `v41_global_guard.py` (PR #96) безусловно запрещает `AS714` и все ASN с политикой `DENY_GEOIP_ONLY` из [`v41-global-infrastructure-asns.tsv`](../.github/data/v41-global-infrastructure-asns.tsv).
+   - Точки применения валидации: сборка корпоративных префиксов ([`build_company_asn_prefixes.py`](../.github/scripts/build_company_asn_prefixes.py)), классификация политики ([`build_company_asn_prefix_classes_v41.py`](../.github/scripts/build_company_asn_prefix_classes_v41.py)), ревью корпоративных префиксов ([`build_company_prefix_review.py`](../.github/scripts/build_company_prefix_review.py)), извлечение RU ASN ([`extract_ru_asn_prefixes_v41.py`](../.github/scripts/extract_ru_asn_prefixes_v41.py)), `Verified Service Overlay` ([`v42_service_overlay.py`](../.github/scripts/v42_service_overlay.py)) и автоматический аудит ([`v42_asn_audit.py`](../.github/scripts/v42_asn_audit.py)).
+6. **Unobserved non-regional IPv6 guard ([`v41_unobserved_ipv6_guard.py`](../.github/scripts/v41_unobserved_ipv6_guard.py)):** удаляет только полные канонические нерегиональные IPv6 CIDR без пересечений в закреплённых ipverse, RISwhois (игнорируя маршруты короче `/12`), RIR RU/BY/KZ и защищённых слоях.
+7. **Ограничения на широкие IP-допуски и доменные правила клиента:** целые глобальные CDN/облачные ASN и чужие страновые категории целиком не импортируются. На клиентах (Xray, sing-box, mihomo) порядок правил сверху вниз: **домены `PROXY` → домены `DIRECT` → `PRIVATE` и `RU` через `DIRECT` → остальное через `PROXY`** (см. [README](../README.md#4-порядок-правил-в-xray-sing-box-и-mihomo)).
+
+### 4. Legacy retention (вместо временного production-retention)
+
+- В `V42_PIPELINE_MODE=v42` временный production-retention **не применяется** ([`v41-temporary-release-retention.tsv`](../.github/data/v41-temporary-release-retention.tsv) пуст).
+- Шесть исторических `/24` (`156.224.80.0/24`, `156.241.186.0/24`, `177.122.107.0/24`, `177.122.160.0/24`, `177.166.21.0/24`, `177.29.246.0/24`) сохранены в [`v41-legacy-retention.tsv`](../.github/data/v41-legacy-retention.tsv) с датой пересмотра **`2026-12-17`** (`review_on`) исключительно для режима `V42_PIPELINE_MODE=legacy` и исторической воспроизводимости.
+- Наступление `2026-12-17` помечается Quality Audit как `advisory_only: true`, не блокирует CI и **не возвращает** эти префиксы автоматически в production.
+
+### 5. Yandex Turkey (`AS212066`)
+
+- Записи `45.148.65.0/24` и `2a14:48c6::/48` (`AS212066`) закреплены в [`v41-static-overrides.tsv`](../.github/data/v41-static-overrides.tsv) со сроком планового пересмотра **`2027-02-16`** (`review_after`).
+
+---
+
+## Исторические материалы v41 и legacy fallback
+
+> Разделы ниже относятся к исторической политике v41, сокращённому переходу к v42 и режиму `V42_PIPELINE_MODE=legacy`. При расхождении с разделом «Действующая production-политика v42» выше применяются правила v42. [Краткий changelog v41](V41_EXECUTION_JOURNAL.md).
 
 ## v42 reduced input profile
 
@@ -10,19 +60,19 @@ Source health requires 22 files instead of 28. Extraction reads eight instead of
 
 Individual zero contributions do not prove joint equivalence. The pruning PR checks the live candidate and #458 against full legacy builds and compares all four client binaries and their checksum files offline.
 
-## Актуальные правила Direct by Reachability
+## Исторические правила Direct by Reachability (v41)
 
 1. **Допуск в `RU`.** Категория задаёт маршрутизацию, а не географию. Используются страновые категории RU/BY/KZ, ресурсы RIR, выбранные региональные и кураторские origin ASN, отдельные подтверждённые операторские префиксы и явно настроенные сервисные источники. Посторонние страновые категории, произвольные upstream-списки и целые глобальные CDN ASN автоматически не импортируются. RIR, BGP, DNS и имя ASN сами по себе не доказывают доступность из РФ.
-2. **Явные маршруты Hydra.** `DIRECT` и `WHITELIST` — отдельный вклад намерения маршрутизации. Они не создают защиту от resolver-only или жёстких блокировок. Global CDN/Cloud Guard проверяет `DIRECT` наравне с географическими входами: глобальная сеть без независимого подтверждения удаляется. `WHITELIST` сохраняет прежнюю роль независимого намерения маршрутизации. Escapingworm — отдельный операторский источник, подчиняющийся правилам допуска и исключений.
+2. **Явные маршруты Hydra (историческая роль v41).** `DIRECT` и `WHITELIST` — отдельный вклад намерения маршрутизации. Они не создают защиту от resolver-only или жёстких блокировок. Global CDN/Cloud Guard проверяет `DIRECT` наравне с географическими входами: глобальная сеть без независимого подтверждения удаляется. `WHITELIST` сохраняет прежнюю роль независимого намерения маршрутизации. Escapingworm — отдельный операторский источник, подчиняющийся правилам допуска и исключений.
 3. **Жёсткие приоритеты.** `PRIVATE`, официальный Telegram и отдельно проверенные IP/CIDR РКН вычитаются из `RU` даже для защищённых маршрутов. Внешние подсети Antifilter не вычитают `CORE_CORPORATE`, проверенный BYOIP и адреса локальных облаков; все пересечения фиксируются. Для автоматического вычитания запись `subnet.lst` должна быть не шире `/16` для IPv4 или `/112` для IPv6. Конечные категории `RU` и `PRIVATE` не пересекаются.
 4. **Защита от вычитания по DNS.** `ip.lst`, `ipresolve.lst` и неподтверждённые исторические записи v38 входят в слой resolver-only. Из этого слоя исключается покрытие делегированных ресурсов RU/BY/KZ, их выбранных origin, обоих корпоративных классов, проверенных операторских и предусмотренных сервисных масок. `ipsum.lst`, community и Re-filter — только для ревью. Отдельной общей маски публичных DNS-резолверов нет.
 5. **Точный конфликт допуска не равен IP-блокировке.** Проверенное иностранное назначение исключается только в границах записи реестра. Независимый вклад Hydra, отдельно измеренного CDN-хоста, `CORE_CORPORATE` или проверенного BYOIP может сохранить точное перекрытие. [Реестр CDN](../.github/data/v41-reviewed-reachable-cdn.tsv) допускает одиночный `/32` или `/128` по источнику провайдера и опубликованному положительному замеру из проверенной российской сети для того же IP и семейства. Нужны ASN выхода, дата замера и дата пересмотра. Соседние IP и целый ASN не допускаются по одному измерению.
 6. **IP-недоступность проверяется отдельно.** [Реестр недоступности](../.github/data/v41-reviewed-unreachable.tsv) принимает только подтверждённый IP-блок или геоблок на уровне IP с доказательством и сроком пересмотра. Из этой маски исключается защищённое региональное и корпоративное ядро, включая проверенные операторские префиксы. DNS-ошибка, отказ на уровне отдельного SNI или тайм-аут до TLS не доказывают IP-блокировку.
-7. **Доменные правила клиента выше IP-категорий.** Сначала домены через PROXY, затем явно разрешённые домены через DIRECT, затем `PRIVATE` и `RU` через DIRECT, остальное через PROXY. IP-правило не различает сервисы на общем CDN-адресе. [Примеры для Xray и sing-box](../README.md#4-порядок-правил-в-xray-и-sing-box)
+7. **Доменные правила клиента выше IP-категорий.** Сначала домены через PROXY, затем явно разрешённые домены через DIRECT, затем `PRIVATE` и `RU` через DIRECT, остальное через PROXY. IP-правило не различает сервисы на общем CDN-адресе. [Примеры для Xray, sing-box и mihomo](../README.md#4-порядок-правил-в-xray-sing-box-и-mihomo)
 
-## Ручной пересмотр шести /24
+## Исторический ручной пересмотр шести /24 (legacy retention)
 
-**Дата автоматической перепроверки — 2026-12-17.** В [реестре временного сохранения](../.github/data/v41-temporary-release-retention.tsv) закреплены шесть точных IPv4 `/24` из предыдущего релиза:
+В [`v41-legacy-retention.tsv`](../.github/data/v41-legacy-retention.tsv) закреплены шесть точных IPv4 `/24` из предыдущего релиза с датой пересмотра `2026-12-17` (в production v42 не применяются):
 
 - `156.224.80.0/24`
 - `156.241.186.0/24`
@@ -31,13 +81,11 @@ Individual zero contributions do not prove joint equivalence. The pruning PR che
 - `177.166.21.0/24`
 - `177.29.246.0/24`
 
-Сохранение не является свежим BGP-наблюдением или подтверждением доступности. Оно не расширяется на соседние префиксы и не отменяет `PRIVATE`, эффективные блокировки или правила допуска. До даты пересмотра потеря покрытия блокирует кандидат. После наступления даты применяются действующие маски без остановки по сроку; конфликт указывается в предупреждении и отчёте. `review_on` — дата перепроверки, а не TTL. Префиксы не удаляются автоматически по дате и не переводятся в исключения на основании одних тайм-аутов.
+Сохранение в legacy не является свежим BGP-наблюдением или подтверждением доступности. `review_on` — дата перепроверки, а не TTL; префиксы не возвращаются в production и не переводятся в исключения автоматически.
 
 ## Контроль сборки и публикации
 
-PR-сборки не публикуют файлы. Контрольные проверки связывают манифест и входы по SHA-256, сверяют DAT и SRS и сравнивают кандидата с закреплённым release. Отчёты ASN, провайдеров и Hydra помогают ревью, но не меняют маршруты. В `@cdn` находятся четыре клиентских бинарника и контрольная сумма RU MRS. Для восстановления предназначены версионированные снимки GitHub, а не rolling-ссылки.
-
-Ниже сохранены исторические сведения и подробности реализации. При расхождении с прежними формулировками применяются актуальные правила выше. [Краткий changelog v41](V41_EXECUTION_JOURNAL.md)
+PR-сборки не публикуют файлы. Контрольные проверки связывают манифест и входы по SHA-256, сверяют DAT, SRS и RU MRS и сравнивают кандидата с закреплённым `release`. Отчёты ASN, провайдеров и Hydra помогают ревью, но не меняют маршруты. В `@cdn` находятся четыре клиентских бинарника и контрольная сумма RU MRS. Для восстановления предназначены версионированные снимки GitHub, а не rolling-ссылки.
 
 ## Preservation of v39 and v40
 

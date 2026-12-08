@@ -25,24 +25,26 @@ sha256sum -c geoip_RU.dat.sha256sum geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha
 
 ## 2. Архитектура production v42
 
+Подробная схема двух изолированных контуров (`Production v42` и `Quality Audit — Read Only`) закреплена в [паспорте сборки](docs/Geoip-ru-server_v41_passport.md#архитектура-production-v42-и-quality-audit), а полные правила и приоритеты — в [действующей политике v42](docs/GEOIP_RU_V41_POLICY.md).
+
 **Authoritative Core** формируется из RIR RU/BY/KZ, выбранных региональных ASN и наблюдений ipverse, статических overrides и проверенных операторских префиксов. Защищённые классы — `CORE_CORPORATE`, `LOCAL_CLOUD` и проверенный `BYOIP`.
 
-**Verified Service Overlay** содержит проверенные сервисные ASN: Qrator Labs — `AS200449`, `AS209671`, `AS211112`; Kinescope — `AS202614`; StormWall — `AS59796`; DDoS-Guard — `AS59692`. Реестр: [.github/data/v42-verified-service-overlay.tsv](.github/data/v42-verified-service-overlay.tsv).
+**Verified Service Overlay** содержит шесть проверенных сервисных ASN: Qrator Labs — `AS200449`, `AS209671`, `AS211112`; Kinescope — `AS202614`; StormWall — `AS59796`; DDoS-Guard — `AS59692` (с точечным исключением шести сторонних зарубежных `/24`). Реестр: [.github/data/v42-verified-service-overlay.tsv](.github/data/v42-verified-service-overlay.tsv).
 
 `SHARED_INFRA` работает в режиме `classification-only-v1`: классификация сама по себе не допускает адреса в DIRECT. Hydra, W1ZARDZ и исторические фиды используются как advisory/evidence, без самостоятельного допуска. Источники могут пересекаться; регистрация, origin и доступность сервиса — разные свидетельства.
 
-**Корпоративный реестр ASN.** Контрольный выпуск 8 декабря 2026 года: 234 ASN, из них 228 с BGP-данными ipverse; `CORE_CORPORATE` — 133/129, `LOCAL_CLOUD` — 14/14, обычный `SHARED_INFRA` — 87/85 (всего / с BGP). Реестры: [организации и ASN](.github/data/geoip_RU_company_asns.tsv) и [классы политики](.github/data/geoip_RU_company_asn_policy.tsv) (синхронизировано с [geoip_RU_company_asns.txt](geoip_RU_company_asns.txt)). Hard Policy Gate подтверждает 100% покрытия допустимых IPv4 и IPv6 для CORE_CORPORATE, LOCAL_CLOUD и VERIFIED_SERVICE_OVERLAY (потери 0 адресов / 0 CIDR); проверенный BYOIP в этом снимке пуст. PRIVATE, Telegram и обязательные IP-исключения имеют приоритет. Это не гарантия покрытия всех анонсов 234 ASN или доступности каждого сервиса. [Корпоративное покрытие, региональная статистика и ссылки на отчёты](docs/Geoip-ru-server_v41_passport.md#корпоративный-реестр-asn-и-гарантия-покрытия).
+**Корпоративный реестр ASN.** Контрольный выпуск (`geoip-v41-snapshot-48039325241.1`, 8 декабря 2026 года): 234 корпоративных ASN, из них 228 с BGP-данными ipverse (`CORE_CORPORATE` — 133, `SHARED_INFRA` — 101, включая 14 `LOCAL_CLOUD` и 87 обычных `SHARED_INFRA`). Реестры: [организации и ASN](.github/data/geoip_RU_company_asns.tsv) и [классы политики](.github/data/geoip_RU_company_asn_policy.tsv) (синхронизировано с [geoip_RU_company_asns.txt](geoip_RU_company_asns.txt)). Hard Policy Gate подтверждает 100% покрытия допустимых IPv4 и IPv6 для `CORE_CORPORATE`, `LOCAL_CLOUD` и `VERIFIED_SERVICE_OVERLAY` (потери 0/0); проверенный `BYOIP` в этом снимке пуст. [Паспорт сборки и статистика](docs/Geoip-ru-server_v41_passport.md#корпоративный-реестр-asn-и-гарантия-покрытия).
 
 ## 3. Исключения и контроль
 
 `PRIVATE` имеет приоритет над `RU`. Telegram и другие жёсткие исключения проверяются отдельно. Правила и пороги задаются кодом и реестрами сборки.
 
 - **Hard Policy Gate:** 0/0 потерь защищённых адресов.
-- **Global Infrastructure Guard:** контроль `v41-global-infrastructure-asns.tsv` и запрет `AS714` (включая валидацию корпоративного реестра и Verified Service Overlay).
+- **Global Infrastructure Guard:** контроль `v41-global-infrastructure-asns.tsv` и запрет `AS714` через единый [`v41_global_guard.py`](.github/scripts/v41_global_guard.py) (для корпоративного реестра и Verified Service Overlay).
 - **Golden Routing Fixtures:** 36 сценариев и 88 клиентских маршрутов.
 - **Telegram protection**, инвариант `PRIVATE` (228 байт) и publication bounds без override.
 
-Базовый снимок v42 (`geoip-v41-snapshot-48025107398.1`): **51 965 372 IPv4-адреса**, **14 566 RU CIDR** (12 001 IPv4 и 2 565 IPv6); DAT — **179 531 Б**, RU SRS — **64 674 Б**, RU MRS — **75 106 Б**; корпоративный реестр — **234 ASN**, Verified Service Overlay — **6 ASN** (с точечным исключением 6 сторонних зарубежных `/24` на `AS59692`). Это значения снимка, а не гарантия размера будущих выпусков. [Паспорт сборки](docs/Geoip-ru-server_v41_passport.md)
+Базовый снимок v42 (`geoip-v41-snapshot-48039325241.1`): **51 965 372 IPv4-адреса**, **14 566 RU CIDR** (12 001 IPv4 и 2 565 IPv6); DAT — **179 531 Б**, RU SRS — **64 674 Б**, RU MRS — **75 106 Б**; корпоративный реестр — **234 ASN**, Verified Service Overlay — **6 ASN** (`AS59692` с исключением шести `/24`). Это значения снимка, а не гарантия размера будущих выпусков. [Паспорт сборки](docs/Geoip-ru-server_v41_passport.md)
 
 ## 4. Порядок правил в Xray, sing-box и mihomo
 
@@ -111,7 +113,7 @@ rules:
 
 ## 5. Сборка, контроль качества и CLI
 
-[Production workflow](.github/workflows/geoip-v41.yml) по умолчанию использует v42: Go extractor нормализует входы, после чего Python применяет политику. Имена v41 сохранены для совместимости публикации и offline replay. Сборка выполняет проверки политики, клиентских маршрутов и предпубликационную проверку; публикация выполняется отдельной стадией. Еженедельный неблокирующий аудит качества (мониторинг/поиск корпоративных ASN, DNS/BGP Recall & Precision, контроль сроков пересмотра) вынесен в [Quality Audit workflow](.github/workflows/v42-quality-audit.yml) ([документация](docs/V42_QUALITY_AUTOMATION.md)).
+[Production workflow](.github/workflows/geoip-v41.yml) по умолчанию использует v42: Go extractor нормализует входы, после чего Python применяет политику. Имена v41 сохранены для совместимости публикации и offline replay. Сборка выполняет проверки политики, клиентских маршрутов и предпубликационную проверку; публикация выполняется отдельной стадией. Еженедельный (`17 3 * * 0` UTC) неблокирующий read-only аудит качества (параллельный мониторинг 240 ASN, поиск кандидатов по ORG/MNT, выборочный DNS/BGP Recall & Precision по 47 доменам, контроль сроков пересмотра) вынесен в [Quality Audit workflow](.github/workflows/v42-quality-audit.yml) ([документация](docs/V42_QUALITY_AUTOMATION.md)).
 
 [Сборщик MRS](.github/scripts/build_v41_mrs.py) использует официальный mihomo с закреплённым SHA-256. В сборке и перед публикацией он сверяет восстановленные IPv4- и IPv6-интервалы RU с DAT и декомпилированным RU SRS. Отчёт размеров включает MRS и его контрольную сумму.
 
