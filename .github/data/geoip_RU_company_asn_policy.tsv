@@ -183,3 +183,53 @@ AS47775	SHARED_INFRA	Ufanet	Shared infrastructure; no claim that all tenants are
 AS35000	SHARED_INFRA	Severen-Telecom	Shared infrastructure; no claim that all tenants are first-party
 AS29124	SHARED_INFRA	Iskratelecom	Shared infrastructure; no claim that all tenants are first-party
 AS214367	CORE_CORPORATE	Paygine	Dedicated corporate/first-party origin
+AS51219	SHARED_INFRA	K2 Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS33903	CORE_CORPORATE	CROC	Dedicated corporate/first-party origin
+AS44731	SHARED_INFRA	MTS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS48807	SHARED_INFRA	IXcellerate	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS41722	SHARED_INFRA	Miran	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS61976	SHARED_INFRA	Selectel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS51789	SHARED_INFRA	Timeweb	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS206805	SHARED_INFRA	T1Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS219109	SHARED_INFRA	Yandex	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS24823	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS41430	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS60702	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS212410	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS216202	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS43396	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS44408	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS45000	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS47457	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS60122	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS205161	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS205221	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS208117	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS208165	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS209701	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS211631	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS51536	CORE_CORPORATE	Gazprombank	Dedicated corporate/first-party origin
+AS20872	CORE_CORPORATE	Uralsib	Dedicated corporate/first-party origin
+AS202498	SHARED_INFRA	T-Bank	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS57319	CORE_CORPORATE	Magnit	Dedicated corporate/first-party origin
+AS60691	CORE_CORPORATE	Magnit	Dedicated corporate/first-party origin
+AS44704	CORE_CORPORATE	X5 Group	Dedicated corporate/first-party origin
+AS42524	CORE_CORPORATE	CDEK	Dedicated corporate/first-party origin
+AS202250	CORE_CORPORATE	CDEK	Dedicated corporate/first-party origin
+AS210787	CORE_CORPORATE	CDEK	Dedicated corporate/first-party origin
+AS42661	CORE_CORPORATE	Detsky Mir	Dedicated corporate/first-party origin
+AS57906	CORE_CORPORATE	Lamoda	Dedicated corporate/first-party origin
+AS213506	CORE_CORPORATE	VkusVill	Dedicated corporate/first-party origin
+AS39864	CORE_CORPORATE	Tensor	Dedicated corporate/first-party origin
+AS215055	CORE_CORPORATE	Tensor	Dedicated corporate/first-party origin
+AS58097	CORE_CORPORATE	Taxcom	Dedicated corporate/first-party origin
+AS211609	CORE_CORPORATE	Okko	Dedicated corporate/first-party origin
+AS212236	CORE_CORPORATE	Kinescope	Dedicated corporate/first-party origin
+AS60283	CORE_CORPORATE	START	Dedicated corporate/first-party origin
+AS209420	CORE_CORPORATE	START	Dedicated corporate/first-party origin
+AS213075	CORE_CORPORATE	START	Dedicated corporate/first-party origin
+AS60863	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
+AS62243	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
+AS207581	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
+AS29470	SHARED_INFRA	RETN	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS198947	SHARED_INFRA	RETN	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
