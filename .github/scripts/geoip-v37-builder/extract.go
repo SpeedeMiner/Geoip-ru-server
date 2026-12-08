@@ -18,19 +18,19 @@ import (
 )
 
 var normalizedFiles = map[string]string{
-	"hydra": "hydra-geoip.dat",
-	"grimbird": "grimbird-geoip.dat",
-	"digne": "digne-geoip.dat",
-	"davoyan": "davoyan-geoip.dat",
-	"kirill": "kirill-geoip.dat",
-	"golukon": "golukon-geoip.dat",
-	"v2fly": "v2fly-geoip.dat",
-	"loyalsoldier": "loyalsoldier-ru.dat",
-	"loyalsoldier-by": "loyalsoldier-by.dat",
-	"loyalsoldier-private": "loyalsoldier-private.dat",
-	"hxehex-whitelist": "hxehex-cidrwhitelist.txt",
-	"w1zardz-ru": "w1zardz-ru-ipv4.txt",
-	"iana-non-global": "geoip_RU_iana_non_global_prefixes.txt",
+	"hydra":                  "hydra-geoip.dat",
+	"grimbird":               "grimbird-geoip.dat",
+	"digne":                  "digne-geoip.dat",
+	"davoyan":                "davoyan-geoip.dat",
+	"kirill":                 "kirill-geoip.dat",
+	"golukon":                "golukon-geoip.dat",
+	"v2fly":                  "v2fly-geoip.dat",
+	"loyalsoldier":           "loyalsoldier-ru.dat",
+	"loyalsoldier-by":        "loyalsoldier-by.dat",
+	"loyalsoldier-private":   "loyalsoldier-private.dat",
+	"hxehex-whitelist":       "hxehex-cidrwhitelist.txt",
+	"w1zardz-ru":             "w1zardz-ru-ipv4.txt",
+	"iana-non-global":        "geoip_RU_iana_non_global_prefixes.txt",
 	"iana-global-exceptions": "geoip_RU_iana_global_exceptions.txt",
 }
 
@@ -45,7 +45,7 @@ func normStats(p []netip.Prefix) normRow {
 	}
 	return normRow{
 		"ipv4": normRow{"cidrs": v4, "addresses": countAddressSpace(p, 32).String()},
-		"ipv6": normRow{"cidrs": len(p)-v4, "addresses": countAddressSpace(p, 128).String()},
+		"ipv6": normRow{"cidrs": len(p) - v4, "addresses": countAddressSpace(p, 128).String()},
 	}
 }
 
@@ -76,7 +76,7 @@ func normSet(dir, id, cat string, raw, canonical []netip.Prefix) (normRow, error
 	}
 	return normRow{"source_id": id, "raw_category": cat, "path": name,
 		"normalized_sha256": fmt.Sprintf("%x", sha256.Sum256(buf.Bytes())),
-		"before": normStats(raw), "after": normStats(canonical)}, normWrite(dir, name, buf.Bytes())
+		"before":            normStats(raw), "after": normStats(canonical)}, normWrite(dir, name, buf.Bytes())
 }
 
 func normRead(path string) (map[string][]netip.Prefix, normRow, error) {
