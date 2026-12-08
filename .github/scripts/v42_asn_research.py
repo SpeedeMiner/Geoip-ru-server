@@ -762,16 +762,19 @@ def evaluate_candidate(
     is_cdn = any(re.search(rf"\b{re.escape(k)}\b", text_blob) for k in CDN_KEYWORDS)
     is_cloud = any(k in text_blob for k in CLOUD_KEYWORDS)
     is_hosting_isp = any(re.search(rf"\b{re.escape(k)}\b", text_blob) for k in HOSTING_ISP_KEYWORDS) or pdb_type in {"Cable/DSL/ISP", "NSP", "Content"}
+    # Exclude generic legal-form tokens (llc/jsc/ooo/etc.) when checking if an entity has an explicit non-hosting corporate identity
+    domain_corp_hints = tuple(k for k in CORPORATE_ENTITY_HINTS if k not in {"corp", "jsc", "pjsc", "cjsc", "llc", "ooo", "ao ", "pao ", "ano "})
+    is_domain_corp = any(k in text_blob for k in domain_corp_hints) or pdb_type in {"Enterprise", "Educational/Research", "Non-Profit"}
     is_corp_hint = any(k in text_blob for k in CORPORATE_ENTITY_HINTS) or pdb_type in {"Enterprise", "Educational/Research", "Non-Profit"}
 
-    if is_cdn and not is_corp_hint:
+    if is_cdn and not is_domain_corp:
         infra_type = "CDN"
         infra_conf = "HIGH" if pdb_type or org_name else "MEDIUM"
-    elif is_cloud and not is_corp_hint:
-        infra_type = "CLOUD"
-        infra_conf = "HIGH" if pdb_type or org_name else "MEDIUM"
-    elif is_hosting_isp:
+    elif is_hosting_isp and not is_domain_corp:
         infra_type = "ISP" if any(k in text_blob for k in ("isp", "telecom", "telecommunication", "broadband", "birzha")) else "HOSTING"
+        infra_conf = "HIGH" if pdb_type or org_name else "MEDIUM"
+    elif is_cloud and not is_domain_corp:
+        infra_type = "CLOUD"
         infra_conf = "HIGH" if pdb_type or org_name else "MEDIUM"
     elif is_corp_hint and ownership_conf == "HIGH":
         infra_type = "CORPORATE"

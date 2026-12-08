@@ -233,3 +233,44 @@ AS62243	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
 AS207581	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
 AS29470	SHARED_INFRA	RETN	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
 AS198947	SHARED_INFRA	RETN	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS28849	CORE_CORPORATE	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL	Dedicated corporate/first-party origin
+AS34944	CORE_CORPORATE	ZENIT-ARENA-AS LLC Zenit-Arena	Dedicated corporate/first-party origin
+AS39119	CORE_CORPORATE	CM-RU-AS Cool Messages	Dedicated corporate/first-party origin
+AS43670	SHARED_INFRA	NTC-AS New Telecommunication Company	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS43900	CORE_CORPORATE	ANTCM-AS CIFRA BROKER	Dedicated corporate/first-party origin
+AS49612	SHARED_INFRA	DDoS-Guard	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS50040	CORE_CORPORATE	RUSSIA_TODAY ANO TV NOVOSTI	Dedicated corporate/first-party origin
+AS50820	CORE_CORPORATE	OPFM-AS Joint Stock Company Open Financial Marketplace	Dedicated corporate/first-party origin
+AS58229	CORE_CORPORATE	Scoring JSC Bureau of Credit Histories "Skoring Bureau	Dedicated corporate/first-party origin
+AS59673	CORE_CORPORATE	EETP EETP	Dedicated corporate/first-party origin
+AS60944	CORE_CORPORATE	ALPHA-CAPITAL-AS OOO CC Alpha Capital	Dedicated corporate/first-party origin
+AS62197	CORE_CORPORATE	VTB-BY CJSC VTB Bank (Belarus)	Dedicated corporate/first-party origin
+AS197489	CORE_CORPORATE	VEB-AS State Corporation Bank of Development "WEB.RF	Dedicated corporate/first-party origin
+AS198437	CORE_CORPORATE	DSTAR-AS LLC "Direct Star	Dedicated corporate/first-party origin
+AS199093	CORE_CORPORATE	Mospolytech-AS Moscow Polytechnic University	Dedicated corporate/first-party origin
+AS199424	CORE_CORPORATE	GRANDCAPITAL FC GRAND CAPITAL	Dedicated corporate/first-party origin
+AS199582	CORE_CORPORATE	A101 LLC Specialized Developer A101	Dedicated corporate/first-party origin
+AS199599	SHARED_INFRA	CIREX Telecom-Birzha	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS199966	CORE_CORPORATE	PROGNOZ-AS JSC "RetnNet	Dedicated corporate/first-party origin
+AS200453	CORE_CORPORATE	STPR-AS AO Institute Stroyproekt (JSC)	Dedicated corporate/first-party origin
+AS200928	CORE_CORPORATE	RTTV ANO "TV-Novosti	Dedicated corporate/first-party origin
+AS201008	CORE_CORPORATE	CTC Media	Dedicated corporate/first-party origin
+AS201752	CORE_CORPORATE	NCA JSC Commercial Bank "Sokolovsky	Dedicated corporate/first-party origin
+AS201992	CORE_CORPORATE	DEVBANK-BY JSC "Development Bank of the Republic of Belarus	Dedicated corporate/first-party origin
+AS202345	CORE_CORPORATE	MPS-AS JSC Modern Payment Solutions	Dedicated corporate/first-party origin
+AS202824	CORE_CORPORATE	ATS-AS AO "ATS	Dedicated corporate/first-party origin
+AS203749	SHARED_INFRA	O2Cloud O2 Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS206850	CORE_CORPORATE	neoflex NEOFLEX CONSULTING	Dedicated corporate/first-party origin
+AS208047	CORE_CORPORATE	Inservicecenter ALET	Dedicated corporate/first-party origin
+AS208577	CORE_CORPORATE	ao-esp JSC Edinaya Servisnaya Platforma	Dedicated corporate/first-party origin
+AS211362	CORE_CORPORATE	KINOAFISHA-AS Traffic	Dedicated corporate/first-party origin
+AS211446	CORE_CORPORATE	A-GROUP "A GROUP	Dedicated corporate/first-party origin
+AS211487	CORE_CORPORATE	ATLANTM-BY LLC "BROKERAGE HOUSE "ATLANT-M	Dedicated corporate/first-party origin
+AS211530	SHARED_INFRA	Cloudstack Telecom-Birzha	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS212172	CORE_CORPORATE	PATIO-BY CJSC PATIO	Dedicated corporate/first-party origin
+AS212277	CORE_CORPORATE	NPFF Non-state pension fund "Future	Dedicated corporate/first-party origin
+AS212919	CORE_CORPORATE	BIOVITRUMRU-ASN LLC BIOVITRUM	Dedicated corporate/first-party origin
+AS213630	CORE_CORPORATE	pmi Philip Morris Izhora	Dedicated corporate/first-party origin
+AS213789	CORE_CORPORATE	winline National Horse-breeding Union Management Company	Dedicated corporate/first-party origin
+AS215119	CORE_CORPORATE	ASN-STBANK-BY JSC StatusBank	Dedicated corporate/first-party origin
+AS216317	CORE_CORPORATE	TRUBNAYASIV Trubnaya SIV	Dedicated corporate/first-party origin
