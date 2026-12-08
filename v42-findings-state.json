@@ -1,4 +1,5 @@
 {
+  "corrective_actions": {},
   "findings": {
     "AS197695:NEW_PREFIXES_DETECTED": {
       "asn": 197695,
@@ -282,6 +283,9 @@
       "type": "HARD_EXCLUSION_OVERLAP"
     }
   },
+  "incidents": [],
+  "rules_version": null,
   "schema": "v42-findings-state-v1",
+  "state_version": 1,
   "updated_at": "2026-12-08T14:43:16.842389+00:00"
 }

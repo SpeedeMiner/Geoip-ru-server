@@ -1,0 +1,17 @@
+{
+  "active_incident": null,
+  "history": [],
+  "last_healthy_release": {
+    "expected_hashes": {
+      "geoip_PRIVATE.srs": "b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4",
+      "geoip_RU.dat": "0db828bfef71a1217d2f65ec143b5290e6c88b0fb93085d680bd6987caf86186",
+      "geoip_RU.mrs": "06b62627b4ed44218c4000e2d54090366338c5173337cfb619183dcba893bad5",
+      "geoip_RU.mrs.sha256sum": "332ac6fb571afe70f593dbc6e8fdca4c2f250ca2b3f149b64d0c2312035a9184",
+      "geoip_RU.srs": "09c6dd962c802c461862f825558b3bd2d913751dfc24ba60ca88a08be75e9155"
+    },
+    "snapshot_tag": "geoip-v41-snapshot-48114674711.1",
+    "verified_at": "2026-12-08T17:28:49.929185+00:00"
+  },
+  "schema": "v42-production-health-state-v1",
+  "updated_at": "2026-12-08T17:28:49.929192+00:00"
+}

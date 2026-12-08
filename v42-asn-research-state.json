@@ -1,4 +1,5 @@
 {
+  "admission_batches": {},
   "candidates": {
     "197489": {
       "active_ipv4_prefixes": [
@@ -4547,10 +4548,13 @@
     }
   },
   "discovery_cursor": 23,
+  "handle_states": {},
+  "known_discovery_units": [],
   "research_cursor": 0,
   "retry_handles": [],
   "rules_version": "v42-auto-research-v1",
   "schema": "v42-asn-research-state-v1",
   "skipped_handles": [],
+  "state_version": 1,
   "updated_at": "2026-12-08T14:43:19.731915+00:00"
 }
