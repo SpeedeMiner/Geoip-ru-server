@@ -7,8 +7,8 @@ ROLLING v2fly-geoip.dat	v2fly-geoip.dat	https://github.com/v2fly/geoip/releases/
 ROLLING v2fly-geoip.dat.sha256sum	v2fly-geoip.dat.sha256sum	https://github.com/v2fly/geoip/releases/download/202612050636/geoip.dat.sha256sum	d2c1b12463e0cbf14927fc827e0ce2d1afdbd74804e5f8534f6c2242d25d6e8f	76	downloaded
 ROLLING w1zardz-ru-ipv4.txt	w1zardz-ru-ipv4.txt	https://raw.githubusercontent.com/w1zardz/amnezia-vpn-russia-split-tunneling/67fa13a245edc7e6295da6f0f0b15ed52d6a737d/dist/ru-direct-ipv4.txt	81782615b6872f123eeab5ded7ed3295a7a7d1801ab553377aba100dea563217	17153	downloaded
 TELEGRAM OFFICIAL CIDRS	telegram-official-cidrs.txt	https://core.telegram.org/resources/cidr.txt	3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651	227	downloaded
-AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.apnic.net/pub/stats/afrinic/delegated-afrinic-latest	cc43bd09abfda38506c9bfb0d43b7b6793921b6ba19516b4d3f391792db0116d	495714	downloaded
-APNIC DELEGATED STATS	delegated-apnic-latest	https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest	c4b41d1e47547377d24e6eb96c510c0e7af50b9266fa7af39726b2a8fdf4811a	4369030	downloaded
+AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest	d99687fa08ee668e892ae7f08b2842eb9e104d64e64e757c02e916151045b675	495859	downloaded
+APNIC DELEGATED STATS	delegated-apnic-latest	https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest	5811649d87b2e61f9c5ec7320d4b9f1cd7d70e5aefd745fc8ff14a3f080bade6	4370409	downloaded
 ARIN DELEGATED STATS	delegated-arin-extended-latest	https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest	99411a6deb05f4ea89a22e60e559f691af0401bffe9412703dc41ca4390a05fb	12950283	downloaded
 LACNIC DELEGATED STATS	delegated-lacnic-latest	https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest	f91f4d21ba808983dfdcde73d08601f01cfa055391a07fa5f78f97fdf0ae8882	4597104	downloaded
 RIPE NCC DELEGATED STATS	delegated-ripencc-latest	https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest	6846e25115072bda58f67aedf4afc3e9e60b178905babd7942c4327520b3ca7f	8330157	downloaded
