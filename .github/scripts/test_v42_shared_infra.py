@@ -51,6 +51,14 @@ class SharedClassificationTests(unittest.TestCase):
         for version in (4, 6):
             self.assertEqual(b.intervals(classified, version), b.intervals(expected, version))
 
+    def test_verified_service_overlay_registry_valid_and_includes_ddos_guard_iqweb(self):
+        from datetime import date
+        from v42_service_overlay import DEFAULT_PATH, read_overlay_registry
+
+        records = read_overlay_registry(DEFAULT_PATH, as_of=date(2026, 12, 8))
+        self.assertIn(59692, records)
+        self.assertEqual(records[59692]["country"], "AE")
+
 
 if __name__ == "__main__":
     unittest.main()

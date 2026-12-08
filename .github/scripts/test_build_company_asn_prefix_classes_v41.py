@@ -94,6 +94,38 @@ class CompanyASNPrefixClassTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_company_prefix_classes(selected, registry, policy, root/"all", root/"core", root/"shared")
 
+    def test_global_guard_and_as714_cannot_enter_corporate_policy(self):
+        from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
+
+        for bad_asn in ("AS714", "AS13335", "AS16509"):
+            with self.subTest(bad_asn=bad_asn), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                registry, policy, _ = self.make_inputs(root)
+                with registry.open("a", encoding="utf-8") as out:
+                    out.write(f"{bad_asn}\tBadCorp\tBad Corp\thttps://rdap.org/autnum/{bad_asn[2:]}\n")
+                with policy.open("a", encoding="utf-8") as out:
+                    out.write(f"{bad_asn}\tCORE_CORPORATE\tBadCorp\tShould fail\n")
+                reg = read_company_registry(registry)
+                with self.assertRaisesRegex(ValueError, "Global Guard ASN"):
+                    read_policy(policy, reg)
+
+    def test_production_corporate_registry_policy_and_legacy_txt_are_in_sync(self):
+        from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
+
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        data_dir = repo_root / ".github" / "data"
+        reg = read_company_registry(data_dir / "geoip_RU_company_asns.tsv")
+        pol = read_policy(data_dir / "geoip_RU_company_asn_policy.tsv", reg)
+        txt_asns = set()
+        for line in (repo_root / "geoip_RU_company_asns.txt").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            token = line.split("\t")[0].strip().upper()
+            txt_asns.add(int(token.removeprefix("AS")))
+        self.assertEqual(set(reg), set(pol))
+        self.assertEqual(set(reg), txt_asns)
+
 
 if __name__ == "__main__":
     unittest.main()
