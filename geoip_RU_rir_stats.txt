@@ -1,24 +1,24 @@
-Generated UTC: 2026-12-07T20:46:23.928235+00:00
-Freshness reference UTC date: 2026-12-07
-Unique RU-registered ASNs: 5785
+Generated UTC: 2026-12-08T04:19:33.388725+00:00
+Freshness reference UTC date: 2026-12-08
+Unique RU-registered ASNs: 5786
 Unique BY-registered ASNs: 117
-Unique KZ-registered ASNs: 270
-Unique BY/KZ-registered ASNs (deduplicated): 387
+Unique KZ-registered ASNs: 271
+Unique BY/KZ-registered ASNs (deduplicated): 388
 Unique RU-registered IPv4 CIDRs after cross-registry de-duplication: 11526
-Unique RU-registered IPv6 CIDRs after cross-registry de-duplication: 2182
-Unique RU-registered IPv4/IPv6 CIDRs after cross-registry de-duplication: 13708
+Unique RU-registered IPv6 CIDRs after cross-registry de-duplication: 2181
+Unique RU-registered IPv4/IPv6 CIDRs after cross-registry de-duplication: 13707
 Raw IPv4 resource records: 11493
 IPv4 CIDR components emitted before de-duplication: 11526
 IPv4 CIDR expansion delta (components minus raw records): 33
-Raw IPv6 resource records: 2182
+Raw IPv6 resource records: 2181
 Non-canonical RU IPv6 resource rows normalized: 0
-IPv6 CIDR components emitted before de-duplication: 2182
+IPv6 CIDR components emitted before de-duplication: 2181
 IPv6 CIDR expansion delta (components minus raw records): 0
-Raw ASN resource records: 5785
+Raw ASN resource records: 5786
 Interpretation: one raw IPv4 resource interval can expand to multiple CIDR components; this is conversion, not contribution from another RIR. Unique output CIDRs are de-duplicated across all registries.
 Caveat: RIR country describes registration, not physical hosting location.
 afrinic: snapshot=2026-12-07, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
 apnic: snapshot=2026-12-07, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
 arin: snapshot=2026-12-07, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
-lacnic: snapshot=2026-12-04, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
-ripencc: snapshot=2026-12-06, ASN records=5785, IPv4 resource records=11493, IPv4 CIDR components=11526, IPv6 resource records=2182, IPv6 CIDR components=2182, registry-local unique CIDRs=13708 (zero valid for an RIR with no RU records of this type)
+lacnic: snapshot=2026-12-07, ASN records=0, IPv4 resource records=0, IPv4 CIDR components=0, IPv6 resource records=0, IPv6 CIDR components=0, registry-local unique CIDRs=0 (zero valid for an RIR with no RU records of this type)
+ripencc: snapshot=2026-12-07, ASN records=5786, IPv4 resource records=11493, IPv4 CIDR components=11526, IPv6 resource records=2181, IPv6 CIDR components=2181, registry-local unique CIDRs=13707 (zero valid for an RIR with no RU records of this type)

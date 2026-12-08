@@ -1,6 +1,6 @@
 # v41 CORE_CORPORATE origin prefixes (protected from resolver-only blocks)
 # Exact selected-origin prefixes from the same pinned ipverse snapshot used by the base builder.
-# selected_origin_input_sha256=1033400ba516255255d063907250843341b9b969b3c45288765db2b38d1b5da3
+# selected_origin_input_sha256=bbc9254fe60108fca3e1871486cf04adbfbfb80490aee09f032a24a4ed734969
 # company_registry_sha256=1dc5d6d32228c69efe393f107334f2aeb78f31044dc2bfcddb0e23736ce5b2a2
 # exception_policy_sha256=eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd
 5.22.157.0/24 # AS57898
@@ -206,7 +206,6 @@
 168.113.251.0/24 # AS209030
 176.101.88.0/24 # AS57073
 176.101.90.0/24 # AS57073
-176.109.112.0/23 # AS201012
 176.112.168.0/21 # AS47764
 176.114.120.0/21 # AS201012
 178.22.88.0/21 # AS47764

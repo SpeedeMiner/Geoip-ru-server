@@ -1,11 +1,11 @@
 ASN	COMPANY_GROUP	LEGAL_ENTITY_OR_NOTE	EVIDENCE	ACTIVE_IN_IPVERSE	IPVERSE_COUNTRY_CODE	IPV4_PREFIXES	IPV6_PREFIXES	ALSO_RIR_RU	ALSO_RIR_BY_KZ
-AS2854	Orange RU	LLC Orange Business Services	https://rdap.db.ripe.net/autnum/2854	yes	RU	12	1	yes	no
+AS2854	Orange RU	LLC Orange Business Services	https://rdap.db.ripe.net/autnum/2854	yes	RU	11	1	yes	no
 AS3216	Beeline/VimpelCom	PJSC VimpelCom	https://bgp.he.net/country/RU	yes	RU	149	6	yes	no
 AS8342	RTComm	JSC RTComm.RU	https://rdap.db.ripe.net/autnum/8342	yes	RU	75	6	yes	no
 AS8359	MTS	MTS PJSC	https://asnbase.com/countries/ru	yes	RU	168	44	yes	no
 AS8369	Intersvyaz	Intersvyaz-2 JSC	https://rdap.db.ripe.net/autnum/8369	yes	RU	26	1	yes	no
 AS8402	Beeline/VimpelCom	PJSC VimpelCom / Corbina	https://ipcheckerpro.com/asn?cc=RU	yes	RU	16	1	yes	no
-AS8492	OBIT	OBIT Ltd	https://rdap.db.ripe.net/autnum/8492	yes	RU	95	2	yes	no
+AS8492	OBIT	OBIT Ltd	https://rdap.db.ripe.net/autnum/8492	yes	RU	96	2	yes	no
 AS8732	Akado	JSC Comcor	https://rdap.db.ripe.net/autnum/8732	yes	RU	16	1	yes	no
 AS8901	Moscow City	GKU Mosgortelecom (municipal infrastructure)	https://rdap.db.ripe.net/autnum/8901	yes	RU	16	0	yes	no
 AS8904	Bank of Russia	Bank of Russia	https://rdap.db.ripe.net/autnum/8904	yes	RU	4	0	yes	no
@@ -39,7 +39,7 @@ AS28812	Rostelecom	PJSC Bashinformsvyaz (Rostelecom subsidiary)	https://rdap.db.
 AS28840	Tattelecom	PJSC TATTELECOM	https://rdap.db.ripe.net/autnum/28840	yes	RU	15	0	yes	no
 AS29124	Iskratelecom	Iskratelecom JSC	https://rdap.db.ripe.net/autnum/29124	yes	RU	28	1	yes	no
 AS31133	MegaFon	PJSC MegaFon (MF-MGSM)	https://asnbase.com/countries/ru	yes	RU	54	27	yes	no
-AS31163	MegaFon	PJSC MegaFon (MF-KAVKAZ-AS)	https://rdap.db.ripe.net/autnum/31163	yes	RU	68	9	yes	no
+AS31163	MegaFon	PJSC MegaFon (MF-KAVKAZ-AS)	https://rdap.db.ripe.net/autnum/31163	yes	RU	67	9	yes	no
 AS31174	Raiffeisenbank RU	AO Raiffeisenbank	https://rdap.db.ripe.net/autnum/31174	yes	RU	2	0	yes	no
 AS31200	ER-Telecom	Novotelecom Ltd (Electronic City, subsidiary)	https://rdap.db.ripe.net/autnum/31200	yes	RU	9	1	yes	no
 AS31483	ER-Telecom	JSC ER-Telecom Holding (ERTELECOM-DC-AS)	https://rdap.db.ripe.net/autnum/31483	yes	RU	8	5	yes	no
@@ -99,13 +99,13 @@ AS49012	Lenta	Lenta Ltd	https://rdap.db.ripe.net/autnum/49012	yes	RU	1	0	yes	no
 AS49053	Wildberries	LLC Wildberries	https://wbdt.ru/AS49053	no	-	0	0	yes	no
 AS49063	Rostelecom-DC	Data Storage Center JSC	https://rdap.db.ripe.net/autnum/49063	yes	RU	51	1	yes	no
 AS49238	Dr.Web	Doctor Web LLC	https://rdap.db.ripe.net/autnum/49238	yes	RU	1	0	yes	no
-AS49505	Selectel	JSC Selectel	https://bgp.he.net/AS49505	yes	RU	190	1	yes	no
+AS49505	Selectel	JSC Selectel	https://bgp.he.net/AS49505	yes	RU	191	2	yes	no
 AS49675	SKB Kontur	SKB Kontur Production JSC	https://www.peeringdb.com/asn/49675	yes	RU	3	2	yes	no
 AS50166	Rostelecom-DC	RTCloud LLC	https://rdap.db.ripe.net/autnum/50166	yes	RU	4	1	yes	no
 AS50339	NSPK	JSC National System of Payment Cards	https://rdap.db.ripe.net/autnum/50339	yes	RU	2	0	yes	no
 AS50340	Selectel	JSC Selectel MSK	https://bgp.he.net/AS50340	yes	RU	294	11	yes	no
 AS50464	MKB	Credit Bank of Moscow PJSC	https://rdap.db.ripe.net/autnum/50464	yes	RU	1	0	yes	no
-AS51115	Qrator	HLL LLC (High Load Lab / Qrator)	https://bgp.tools/as/51115	yes	RU	12	1	yes	no
+AS51115	Qrator	HLL LLC (High Load Lab / Qrator)	https://bgp.tools/as/51115	yes	RU	7	1	yes	no
 AS51136	Sovcombank	PJSC Sovkombank (HCFBank legacy origin)	https://rdap.db.ripe.net/autnum/51136	yes	RU	1	0	yes	no
 AS51309	Interfax	JSC Interfax	https://rdap.db.ripe.net/autnum/51309	yes	RU	3	0	yes	no
 AS51365	Belinvestbank	OJSC Belinvestbank (BY bank-operated origin)	https://rdap.db.ripe.net/autnum/51365	yes	BY	1	0	no	yes
@@ -116,7 +116,7 @@ AS56981	ER-Telecom	JSC ER-Telecom Holding (TOMSK-AS)	https://rdap.db.ripe.net/au
 AS57073	Wildberries	LLC Wildberries	https://wbdt.ru/AS57073	yes	RU	11	1	yes	no
 AS57304	RETN	RETN Russia	https://rdap.db.ripe.net/autnum/57304	yes	RU	7	1	yes	no
 AS57306	Rambler	Rambler Internet Holding LLC (Webprimegroup)	https://rdap.db.ripe.net/autnum/57306	yes	RU	1	0	yes	no
-AS57363	CDNvideo	CDNvideo LLC	https://rdap.db.ripe.net/autnum/57363	yes	RU	39	7	yes	no
+AS57363	CDNvideo	CDNvideo LLC	https://rdap.db.ripe.net/autnum/57363	yes	RU	40	7	yes	no
 AS57512	Sportmaster	OOO Sportmaster	https://rdap.db.ripe.net/autnum/57512	yes	RU	5	0	yes	no
 AS57629	Ivi	LLC IVI.RU	https://rdap.db.ripe.net/autnum/57629	yes	RU	2	42	yes	no
 AS57724	DDoS-Guard	DDoS-Guard Ltd	https://bgp.he.net/AS57724	yes	RU	20	1	yes	no
@@ -138,7 +138,7 @@ AS198610	Beget	Beget LLC	https://rdap.db.ripe.net/autnum/198610	yes	RU	85	1	yes	
 AS200044	Stack Group	Stack Group LLC (M1Cloud)	https://rdap.db.ripe.net/autnum/200044	yes	RU	4	2	yes	no
 AS200107	Kaspersky	Kaspersky Lab Switzerland GmbH (global KSN/update origin ASN)	https://bgp.tools/as/200107	yes	CH	16	15	no	no
 AS200350	Yandex	Yandex.Cloud LLC	https://wbdt.ru/AS200350	yes	RU	34	2	yes	no
-AS201012	Avito	KEH eCommerce LLC (Avito)	https://bgp.tools/as/201012	yes	RU	4	0	yes	no
+AS201012	Avito	KEH eCommerce LLC (Avito)	https://bgp.tools/as/201012	yes	RU	3	0	yes	no
 AS201394	Lenta	Lenta Ltd	https://rdap.db.ripe.net/autnum/201394	yes	RU	2	0	yes	no
 AS201512	Wildberries	LLC Wildberries (CDN ASN)	https://iamroot.tech/asndatabase/?search=AS201512	yes	RU	4	1	yes	no
 AS201606	Aeroflot	LLC AFLT-SYSTEMS	https://rdap.db.ripe.net/autnum/201606	yes	RU	1	0	yes	no
