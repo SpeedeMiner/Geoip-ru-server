@@ -29,6 +29,11 @@ def required_sources(mode):
     return REQUIRED - RETIRED if mode == "v42" else REQUIRED
 
 
+def advisory_sources(mode):
+    from v42_sources import RETIRED
+    return ADVISORY - RETIRED if mode == "v42" else ADVISORY
+
+
 def read_provenance(path, required=REQUIRED):
     found = {}
     with path.open(encoding="utf-8", newline="") as stream:
@@ -85,10 +90,10 @@ def read_previous(path, required, previous_manifest=None):
     return current
 
 
-def compare(previous, current, required=REQUIRED):
+def compare(previous, current, required=REQUIRED, *, advisory=ADVISORY):
     rows = [{"file": name, "previous_bytes": previous[name], "current_bytes": current[name],
              "required": True, "needs_review": current[name] * 2 < previous[name]} for name in sorted(required)]
-    for name in sorted(ADVISORY):
+    for name in sorted(advisory):
         before, after = previous.get(name, 0), current.get(name, 0)
         rows.append({"file": name, "previous_bytes": before, "current_bytes": after,
                      "required": False, "needs_review": not after or after * 2 < before})
@@ -116,12 +121,14 @@ def main():
             or data.get("input_provenance_sha256") != hashlib.sha256(args.candidate.read_bytes()).hexdigest()):
         raise ValueError("candidate DAT and source provenance do not match manifest")
     import os
-    required = required_sources(os.environ.get("V42_PIPELINE_MODE"))
+    mode = os.environ.get("V42_PIPELINE_MODE")
+    required = required_sources(mode)
+    advisory = advisory_sources(mode)
     rows = compare(read_previous(args.previous, required, args.previous_manifest),
-                   read_provenance(args.candidate, required), required)
+                   read_provenance(args.candidate, required), required, advisory=advisory)
     needs_review = any(row["required"] and row["needs_review"] for row in rows)
     print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
-                      "advisory_sources": len(ADVISORY),
+                      "advisory_sources": len(advisory),
                       "minimum": "50% of previous bytes; structural validation remains mandatory",
                       "needs_review": needs_review, "sources": rows}), flush=True)
     enforce(rows, args.report_only)

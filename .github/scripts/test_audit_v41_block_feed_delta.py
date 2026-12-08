@@ -1,8 +1,11 @@
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+import audit_v41_block_feed_delta as audit
 from audit_v41_block_feed_delta import (
     ARCHIVE, LAYERS, LIVE_URL, MANIFEST, PINNED_APPROVED,
     PINNED_RESOLVER, PROVENANCE, RESOLVER, STATS,
@@ -28,6 +31,56 @@ def record(name, resolver=b"192.0.2.1\n", *, status="LIVE_DOWNLOAD", subnet=b"20
 
 
 class BlockFeedDeltaTests(unittest.TestCase):
+    def test_cli_writes_fallback_report_with_or_without_historical_resolver(self):
+        previous_ref = "a" * 40
+        previous = record(previous_ref, b"192.0.2.99\n")
+        layers = dict.fromkeys((*LAYERS, "DIRECT"), EMPTY)
+        for profile in ("v42", "legacy"):
+            with self.subTest(profile=profile), TemporaryDirectory() as temp:
+                root = Path(temp)
+                feeds = record("candidate", b"# placeholder\n")["feeds"]
+                if profile == "v42":
+                    del feeds[PINNED_RESOLVER]
+                (root / audit.DAT).write_bytes(b"synthetic DAT")
+                statuses = [
+                    "antifilter-ip.lst\tAVAILABLE\t1\t1\t1\t0\t0",
+                    f"{RESOLVER}\t{FALLBACK}\t0\t0\t0\t0\t0",
+                    "antifilter-subnet.lst\tAVAILABLE\t1\t1\t1\t0\t0",
+                ]
+                (root / STATS).write_text("\t".join(HEADER) + "\n" + "\n".join(statuses) + "\n")
+                (root / PROVENANCE).write_text(
+                    "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n"
+                    f"resolver\t{RESOLVER}\t{LIVE_URL}\t-\t0\tunavailable\n")
+                output = root / "v41-block-feed-delta.json"
+                argv = ["audit", "--repository", "example/repo", "--candidate", str(root),
+                        "--previous-release", previous_ref, "--output", str(output)]
+
+                def fake_git(command, *args, cwd):
+                    return (previous_ref + "\n").encode() if command == "rev-list" else b""
+
+                def fake_published(repo, history, ref, folder, *, archive_cache):
+                    folder.mkdir()
+                    return previous
+
+                with (patch("sys.argv", argv), patch.object(audit, "verify"),
+                      patch.object(audit, "checked_members", return_value=(None, feeds)),
+                      patch.object(audit, "verified_layers", return_value=layers),
+                      patch.object(audit, "git", side_effect=fake_git),
+                      patch.object(audit, "get_published", side_effect=fake_published)):
+                    audit.main()
+                result = json.loads(output.read_text())
+                self.assertFalse(result["newer_history_gaps"])
+                row = result["feeds"][RESOLVER]
+                self.assertEqual(row["verdict"], "DEGRADED_NO_LIVE_CANDIDATE")
+                self.assertIsNone(row["address_delta"])
+                if profile == "v42":
+                    self.assertIsNone(row["fallback_resolver_sha256"])
+                    self.assertNotIn("historical_resolver_vs_last_live", row)
+                else:
+                    self.assertEqual(row["fallback_resolver_sha256"], sha(feeds[PINNED_RESOLVER]))
+                    self.assertEqual(row["historical_resolver_vs_last_live"]["ipv4"]["added"]["cidrs"],
+                                     ["192.0.2.1/32"])
+
     def test_order_duplicates_and_equivalent_split_prefixes(self):
         old = record("previous", b"192.0.2.1\n2001:db8::1\n")
         target = record("candidate", b"2001:db8::1/128\n192.0.2.1/32\n192.0.2.1\n",
@@ -130,7 +183,6 @@ class BlockFeedDeltaTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             from v41_release_manifest import LEGACY_SNAPSHOT
-            import json
             (root / ARCHIVE).write_bytes(b"changed bytes")
             (root / PROVENANCE).write_bytes(b"unchanged")
             assets = dict.fromkeys(LEGACY_SNAPSHOT, {"bytes": 9, "sha256": sha(b"unchanged")})

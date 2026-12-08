@@ -19,10 +19,12 @@ import v41_cdn_ip_advisory as cdn
 from validate_v41_publication_bounds import read as read_dat
 from v41_direct_admission import CDN_KEY, cdn_networks, read_cdn
 from v41_reviewed_unreachable import read_reviewed as read_unreachable
+from v42_sources import RETIRED
 from validate_v41_telegram import read_telegram_feed
 from verify_v41_ipverse_archive import verify_archive
 
 CAP = 16 * 1024 * 1024
+V42_SOURCE_PROFILES = {"v42-pruned", "v42-authoritative-core"}
 
 
 def digest(data):
@@ -243,7 +245,7 @@ def split_evidence(scope, layers):
 
 def read_layers(root, base, data, manifest, *, ris_dir=None):
     """Reconstruct the actual candidate union; preserve every selected MOAS label."""
-    v42_profile = manifest.get("source_profile") in {"v42-pruned", "v42-authoritative-core"}
+    v42_profile = manifest.get("source_profile") in V42_SOURCE_PROFILES
     v42_core = manifest.get("source_profile") == "v42-authoritative-core"
     layers = {'normalized-base': base['RU']} if isinstance(base, dict) else {'v37-base': b.parse_geoip_dat(base)['RU']}
     rir, _ = b.parse_rir_tsv(root / 'geoip_RU_BY_KZ_rir_registered_prefixes.tsv')
@@ -269,7 +271,6 @@ def read_layers(root, base, data, manifest, *, ris_dir=None):
             origins[f"classification:SHARED_INFRA:AS{asn}"] = nets
     for filename in ('v2fly-geoip.dat', 'loyalsoldier-ru.dat', 'loyalsoldier-by.dat',
                      'davoyan-geoip.dat', 'digne-geoip.dat', 'golukon-geoip.dat', 'grimbird-geoip.dat'):
-        from v42_sources import RETIRED
         if v42_profile and filename in RETIRED:
             continue
         from v41_diagnostic_sources import advisory_placeholder
@@ -438,6 +439,8 @@ def verify_inputs(root, base, candidate, data):
         raise ValueError('input provenance differs from retained manifest')
     names = {'v2fly-geoip.dat','loyalsoldier-ru.dat','loyalsoldier-by.dat',
              'davoyan-geoip.dat','digne-geoip.dat','golukon-geoip.dat','grimbird-geoip.dat'}
+    if manifest.get('source_profile') in V42_SOURCE_PROFILES:
+        names -= RETIRED
     seen = set()
     with provenance.open() as stream:
         for row in csv.DictReader(stream, delimiter='\t'):
@@ -449,6 +452,26 @@ def verify_inputs(root, base, candidate, data):
     if seen != names:
         raise ValueError('missing upstream raw provenance: '+','.join(sorted(names-seen)))
     return manifest
+
+
+def read_global_guard_mask(path, guard):
+    from v41_global_infrastructure_guard import mask_digest
+
+    if path.stat().st_size == 0:
+        if guard['removed_cidrs'] not in (0, {'ipv4': 0, 'ipv6': 0}):
+            raise ValueError('empty global guard mask with nonzero removals')
+        mask = set()
+    else:
+        mask, stats = b.parse_cidr_file(path, allow_hosts=False)
+        if stats['invalid_rows']:
+            raise ValueError('invalid CIDR in global guard mask')
+    # The writer emits canonical sorted CIDRs, one per line. Bind the actual
+    # bytes as well as the normalized set so duplicates or trailing junk
+    # cannot disappear during parsing and still pass the manifest check.
+    if (mask_digest(mask) != guard['mask_sha256']
+            or digest(path.read_bytes()) != guard['mask_sha256']):
+        raise ValueError('global guard mask differs from manifest')
+    return mask
 
 
 def admission_masks(data, layers, manifest, root=None):
@@ -658,10 +681,8 @@ def main():
     admission, without_hydra = admission_masks(args.data, layers, manifest, root=args.inputs)
     global_mask = set()
     if 'global_infrastructure_guard' in manifest:
-        from v41_global_infrastructure_guard import mask_digest
-        global_mask = b.parse_cidr_file(args.inputs/'v41-global-geoip-exclusions.txt')[0]
-        if mask_digest(global_mask) != manifest['global_infrastructure_guard']['mask_sha256']:
-            raise ValueError('global guard mask differs from manifest')
+        global_mask = read_global_guard_mask(
+            args.inputs/'v41-global-geoip-exclusions.txt', manifest['global_infrastructure_guard'])
         if 'unobserved_non_regional_ipv6_guard' in manifest:
             from v41_corporate_priority import local_cloud_prefixes
             from v41_unobserved_ipv6_guard import compute
@@ -700,7 +721,6 @@ def main():
             'kyoresuas-ru-standard-ipv6.txt','kyoresuas-services.json','w1zardz-ru-ipv4.txt',
             'escapingworm-operator-cidr.txt']
     if args.normalized:
-        from v42_sources import RETIRED
         used = [name for name in used if name not in RETIRED]
     files.update({f'inputs/{name}':args.inputs/name for name in used})
     for name in ('v41-regional-admission-exclusions.tsv','v41-reviewed-ipv6-admission-exclusions.tsv',

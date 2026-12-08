@@ -72,7 +72,11 @@ def difference(old, new):
 def verify_raw(root):
     verify(root, root / MANIFEST, (PROVENANCE, ARCHIVE), allow_legacy=True)
     _, members = checked_members(root / PROVENANCE, root / ARCHIVE, members=BLOCK_MEMBERS)
-    return {n: bytes(members[n]) for n in (*REQUIRED, PINNED_RESOLVER, PINNED_APPROVED)}
+    feeds = {n: bytes(members[n]) for n in (*REQUIRED, PINNED_APPROVED)}
+    # The historical raw resolver feed is only needed for an optional comparison.
+    if PINNED_RESOLVER in members:
+        feeds[PINNED_RESOLVER] = bytes(members[PINNED_RESOLVER])
+    return feeds
 
 
 def resolver_identity(root, feeds, *, as_of):
@@ -90,8 +94,9 @@ def resolver_identity(root, feeds, *, as_of):
     if status == FALLBACK:
         if row["STATUS"] not in {"unavailable", "downloaded"} or lines or nets:
             raise ValueError("resolver fallback status does not match archived empty feed")
+        historical_resolver = feeds.get(PINNED_RESOLVER)
         return {"status": "DEGRADED_V38_FALLBACK", "empty_input_provenance": row["STATUS"],
-                "fallback_resolver_sha256": sha(feeds[PINNED_RESOLVER]),
+                "fallback_resolver_sha256": sha(historical_resolver) if historical_resolver is not None else None,
                 "fallback_approved_baseline_sha256": sha(feeds[PINNED_APPROVED]),
                 "fallback_origin": "PINNED_V38_APPROVED_BASELINE", "upstream_freshness": "UNKNOWN"}
     if row["STATUS"] != "downloaded" or not count:
@@ -161,9 +166,10 @@ def report(current, previous, last_live, inspected, current_layers, previous_lay
             row["fallback_approved_baseline_sha256"] = current["fallback_approved_baseline_sha256"]
             row["fallback_origin"] = current["fallback_origin"]
             row["empty_input_provenance"] = current.get("empty_input_provenance")
-            if base is not None:
+            historical_resolver = current["feeds"].get(PINNED_RESOLVER)
+            if base is not None and historical_resolver is not None:
                 row["historical_resolver_vs_last_live"] = difference(
-                    space(base, strict=False), space(current["feeds"][PINNED_RESOLVER], strict=False))
+                    space(base, strict=False), space(historical_resolver, strict=False))
         elif base is None:
             row["verdict"] = "NO_VERIFIED_BASELINE"
         else:

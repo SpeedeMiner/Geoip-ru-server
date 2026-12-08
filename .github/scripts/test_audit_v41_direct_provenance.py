@@ -9,12 +9,155 @@ import unittest
 from unittest.mock import patch
 import tarfile
 
+import pytest
+
 import audit_v41_direct_provenance as audit
 from build_v41_overlay import encode_geoip
 
 
+ADVISORY_FEEDS = ('v2fly-geoip.dat', 'loyalsoldier-ru.dat', 'loyalsoldier-by.dat')
+RETIRED_FEEDS = ('davoyan-geoip.dat', 'digne-geoip.dat', 'golukon-geoip.dat', 'grimbird-geoip.dat')
+V42_PROFILES = ('v42-pruned', 'v42-authoritative-core')
+
+
+def verify_provenance(profile, rows):
+    payload = b'synthetic input'
+    payload_hash = audit.digest(payload)
+    origin = f'# selected_origin_input_sha256={payload_hash}\n'.encode()
+    provenance = ('LOCAL_FILE\tSTATUS\tSHA256\n' + ''.join(
+        f'{name}\t{status}\t{checksum}\n' for name, status, checksum in rows)).encode()
+    bindings = dict.fromkeys((
+        'base_v37_geoip', 'hydra_geoip', 'regional_rir_inventory',
+        'corporate_company_asn_origin_prefixes', 'corporate_core_prefixes',
+        'shared_infrastructure_prefixes', 'blocked_exact_and_legacy', 'blocked_resolver_only',
+        'kyoresuas_standard_ipv4', 'kyoresuas_standard_ipv6', 'kyoresuas_services_json',
+        'w1zardz_direct', 'w1zardz_gaming_exclusions', 'escapingworm_operator_whitelist',
+        'regional_admission_exclusions', 'reviewed_ipv6_admission_exclusions',
+        'reviewed_operator_prefixes', 'reviewed_unreachable', audit.CDN_KEY,
+        'verified_service_overlay',
+    ), payload_hash)
+    bindings['regional_origin_prefixes'] = audit.digest(origin)
+    manifest = {
+        'source_profile': profile, 'output_sha256': payload_hash,
+        'input_sha256': bindings, 'input_provenance_sha256': audit.digest(provenance),
+        'service_sources': {'static-override': {'input_sha256': payload_hash}},
+    }
+    files = {
+        'geoip_RU_v41_manifest.json': json.dumps(manifest).encode(),
+        'geoip_RU_input_provenance.tsv': provenance,
+        'geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt': origin,
+    }
+
+    def read_bytes(path):
+        if path.name in (*ADVISORY_FEEDS, *RETIRED_FEEDS) and path.name not in {
+            name for name, _, _ in rows
+        }:
+            raise FileNotFoundError(path)
+        return files.get(path.name, payload)
+
+    root = Path('/synthetic-inputs')
+    base = root / 'base.dat' if profile == 'legacy' else {}
+    with patch.object(Path, 'read_bytes', read_bytes), patch.object(
+        Path, 'open', lambda path, *args, **kwargs: io.StringIO(read_bytes(path).decode()),
+    ):
+        return audit.verify_inputs(root, base, root / 'candidate.dat', root / 'policy')
+
+
+def downloaded_rows(feeds):
+    return [(name, 'downloaded', audit.digest(b'synthetic input')) for name in feeds]
+
+
+@pytest.mark.parametrize(('profile', 'feeds'), [
+    ('legacy', ADVISORY_FEEDS + RETIRED_FEEDS),
+    ('v42-pruned', ADVISORY_FEEDS),
+    ('v42-authoritative-core', ADVISORY_FEEDS),
+])
+def test_verify_inputs_accepts_each_profile(profile, feeds):
+    assert verify_provenance(profile, downloaded_rows(feeds))['source_profile'] == profile
+
+
+@pytest.mark.parametrize('missing', RETIRED_FEEDS)
+def test_verify_inputs_requires_retired_feeds_for_legacy(missing):
+    with pytest.raises(ValueError, match=f'missing upstream raw provenance: {missing}'):
+        verify_provenance('legacy', downloaded_rows(
+            name for name in ADVISORY_FEEDS + RETIRED_FEEDS if name != missing))
+
+
+@pytest.mark.parametrize('profile', V42_PROFILES)
+@pytest.mark.parametrize('missing', ADVISORY_FEEDS)
+def test_verify_inputs_requires_each_v42_advisory_feed(profile, missing):
+    with pytest.raises(ValueError, match=f'missing upstream raw provenance: {missing}'):
+        verify_provenance(profile, downloaded_rows(name for name in ADVISORY_FEEDS if name != missing))
+
+
+@pytest.mark.parametrize('problem', ('duplicate', 'status', 'checksum'))
+def test_verify_inputs_checks_remaining_v42_provenance(problem):
+    rows = downloaded_rows(ADVISORY_FEEDS)
+    name, status, checksum = rows[0]
+    if problem == 'duplicate':
+        rows.append(rows[0])
+    elif problem == 'status':
+        rows[0] = (name, 'diagnostic-unavailable', checksum)
+    else:
+        rows[0] = (name, status, '0' * 64)
+    with pytest.raises(ValueError, match=f'upstream raw evidence differs from provenance: {name}'):
+        verify_provenance('v42-authoritative-core', rows)
+
+
 def nets(*values):
     return set(map(ipaddress.ip_network, values))
+
+
+@pytest.mark.parametrize('removed_cidrs', (0, {'ipv4': 0, 'ipv6': 0}))
+def test_global_guard_accepts_verified_empty_mask(tmp_path, removed_cidrs):
+    path = tmp_path / 'v41-global-geoip-exclusions.txt'
+    path.touch()
+    guard = {'removed_cidrs': removed_cidrs, 'mask_sha256': audit.digest(b'')}
+    assert audit.read_global_guard_mask(path, guard) == set()
+
+
+@pytest.mark.parametrize(('content', 'guard', 'error', 'message'), [
+    (None, {'removed_cidrs': 0, 'mask_sha256': audit.digest(b'')},
+     FileNotFoundError, 'v41-global-geoip-exclusions'),
+    (b'', {'removed_cidrs': 0, 'mask_sha256': '0' * 64},
+     ValueError, 'mask differs from manifest'),
+    (b'', {'removed_cidrs': {'ipv4': 1, 'ipv6': 0}, 'mask_sha256': audit.digest(b'')},
+     ValueError, 'nonzero removals'),
+    (b'broken\n', {'removed_cidrs': 0, 'mask_sha256': audit.digest(b'')},
+     ValueError, 'no valid CIDRs'),
+    (b'192.0.2.0/24\nbroken\n',
+     {'removed_cidrs': 1, 'mask_sha256': audit.digest(b'192.0.2.0/24\n')},
+     ValueError, 'invalid CIDR'),
+])
+def test_global_guard_rejects_invalid_mask(tmp_path, content, guard, error, message):
+    path = tmp_path / 'v41-global-geoip-exclusions.txt'
+    if content is not None:
+        path.write_bytes(content)
+    with pytest.raises(error, match=message):
+        audit.read_global_guard_mask(path, guard)
+
+
+@pytest.mark.parametrize('content', (
+    b'192.0.2.0/24\n192.0.2.0/24\n',
+    b'192.0.2.0/24 # extra\n',
+    b'192.0.2.0/24',
+))
+def test_global_guard_rejects_noncanonical_mask_bytes(tmp_path, content):
+    path = tmp_path / 'v41-global-geoip-exclusions.txt'
+    path.write_bytes(content)
+    guard = {'removed_cidrs': {'ipv4': 1, 'ipv6': 0},
+             'mask_sha256': audit.digest(b'192.0.2.0/24\n')}
+    with pytest.raises(ValueError, match='mask differs from manifest'):
+        audit.read_global_guard_mask(path, guard)
+
+
+def test_global_guard_accepts_canonical_nonempty_mask(tmp_path):
+    path = tmp_path / 'v41-global-geoip-exclusions.txt'
+    content = b'192.0.2.0/24\n2001:db8::/32\n'
+    path.write_bytes(content)
+    guard = {'removed_cidrs': {'ipv4': 1, 'ipv6': 1},
+             'mask_sha256': audit.digest(content)}
+    assert audit.read_global_guard_mask(path, guard) == nets('192.0.2.0/24', '2001:db8::/32')
 
 
 class DirectProvenanceAuditTests(unittest.TestCase):

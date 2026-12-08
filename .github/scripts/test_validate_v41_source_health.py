@@ -104,3 +104,29 @@ class SourceHealthTests(unittest.TestCase):
         self.assertIn("kirill-geoip.dat", output.getvalue())
         self.assertNotIn("golukon-geoip.dat", output.getvalue())
         self.assertFalse(any(r["required"] and r["needs_review"] for r in rows))
+
+    def test_v42_reports_only_active_advisory_sources(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from v42_sources import RETIRED
+
+        old = dict.fromkeys(health.REQUIRED | health.ADVISORY, 1000)
+        required = health.required_sources("v42")
+        advisory = health.advisory_sources("v42")
+        current = dict.fromkeys(required, 1000)
+        rows = health.compare(old, current, required, advisory=advisory)
+        self.assertEqual({r["file"] for r in rows}, required | (health.ADVISORY - RETIRED))
+        self.assertFalse(any(r["file"] in RETIRED for r in rows))
+        output = StringIO()
+        with redirect_stdout(output):
+            health.enforce(rows)
+        for name in health.ADVISORY & RETIRED:
+            self.assertNotIn(name, output.getvalue())
+
+        name = sorted(required)[0]
+        current[name] = 499
+        with self.assertRaisesRegex(ValueError, "fell below 50%"):
+            health.enforce(health.compare(old, current, required, advisory=advisory))
+
+        self.assertEqual(health.advisory_sources("legacy"), health.ADVISORY)
+        self.assertEqual(health.advisory_sources(None), health.ADVISORY)
