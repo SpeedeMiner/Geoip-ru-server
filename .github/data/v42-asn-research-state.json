@@ -655,7 +655,8 @@
         "missing_evidence": [],
         "reasons": [
           "Confirmed RU corporate infrastructure (PROGNOZ-AS JSC \"RetnNet\")",
-          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection",
+          "Re-evaluated under v42-auto-research-v2: reclassified to SHARED_INFRA"
         ],
         "rules_version": "v42-auto-research-v1",
         "sources": [
@@ -701,7 +702,7 @@
       "ownership_confidence": "HIGH",
       "proposed_group": "PROGNOZ-AS JSC \"RetnNet",
       "recheck_attempts": 0,
-      "recommended_class": "CORE_CORPORATE",
+      "recommended_class": "SHARED_INFRA",
       "regional_affiliation": "RU",
       "regional_confidence": "HIGH",
       "registration_country": "RU"
@@ -1408,7 +1409,8 @@
         "missing_evidence": [],
         "reasons": [
           "Confirmed regional local cloud infrastructure",
-          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection",
+          "Re-evaluated under v42-auto-research-v2: reclassified to SHARED_INFRA"
         ],
         "rules_version": "v42-auto-research-v1",
         "sources": [
@@ -1454,7 +1456,7 @@
       "ownership_confidence": "HIGH",
       "proposed_group": "O2Cloud O2 Cloud",
       "recheck_attempts": 0,
-      "recommended_class": "LOCAL_CLOUD",
+      "recommended_class": "SHARED_INFRA",
       "regional_affiliation": "RU",
       "regional_confidence": "HIGH",
       "registration_country": "RU"
@@ -3272,7 +3274,8 @@
         "missing_evidence": [],
         "reasons": [
           "Confirmed BY corporate infrastructure (ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL)",
-          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection",
+          "Re-evaluated under v42-auto-research-v2: reclassified to SHARED_INFRA"
         ],
         "rules_version": "v42-auto-research-v1",
         "sources": [
@@ -3318,7 +3321,7 @@
       "ownership_confidence": "HIGH",
       "proposed_group": "ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL",
       "recheck_attempts": 0,
-      "recommended_class": "CORE_CORPORATE",
+      "recommended_class": "SHARED_INFRA",
       "regional_affiliation": "BY",
       "regional_confidence": "HIGH",
       "registration_country": "BY"

@@ -5,20 +5,6 @@ on:
       - feature/geoip-direct-rukzby-v41-integration
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/geoip-v41.yml"
-      - ".github/workflows/geoip-v41-cdn-repair.yml"
-      - ".github/scripts/*v41*cdn*.sh"
-      - ".github/scripts/verify_v41_publication_candidate.sh"
-      - ".github/workflows/geoip-v41-lint.yml"
-      - ".github/scripts/geoip-v37-builder/**"
-      - ".github/scripts/*v41*.py"
-      - ".github/scripts/*v42*.py"
-      - ".github/scripts/*.sh"
-      - ".gitattributes"
-      - "docs/V41_ROLLING_RELEASE_NOTES.md"
-      - ".github/data/geoip_RU_company_*.tsv"
-      - ".github/data/v41-reviewed-ipv6-admission-exclusions.tsv"
 jobs:
   lint:
     runs-on: ubuntu-latest

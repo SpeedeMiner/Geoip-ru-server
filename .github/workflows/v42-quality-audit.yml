@@ -11,7 +11,7 @@ on:
         default: "20"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: geoip-v42-quality-audit-${{ github.ref }}
@@ -25,9 +25,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Restore previous audit reports for deduplication and deltas
+      - name: Restore optional Actions cache fallback
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/v42-audit-prev
@@ -35,11 +36,30 @@ jobs:
           restore-keys: |
             v42-quality-audit-${{ github.ref_name }}-
 
+      - name: Pull authoritative persistent state
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-state" "$RUNNER_TEMP/v42-audit-prev" "$RUNNER_TEMP/v42-release" "$RUNNER_TEMP/v42-audit-out" "$RUNNER_TEMP/v42-audit-cache"
+          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'" \
+            python3 .github/scripts/v42_state_sync.py pull \
+              --repo-dir . \
+              --state-dir "$RUNNER_TEMP/v42-state" \
+              --seed-research .github/data/v42-asn-research-state.json
+          if [[ -s "$RUNNER_TEMP/v42-state/asn_audit_prev.json" ]]; then
+            cp "$RUNNER_TEMP/v42-state/asn_audit_prev.json" "$RUNNER_TEMP/v42-audit-prev/asn_audit.json"
+          fi
+          if [[ -s "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json" ]]; then
+            cp "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json" "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json"
+          fi
+
       - name: Fetch latest published release inputs and verify manifest SHA-256 (read-only)
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/v42-release" "$RUNNER_TEMP/v42-audit-out" "$RUNNER_TEMP/v42-audit-cache"
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${rel_sha}"
           for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
@@ -78,7 +98,7 @@ jobs:
           rc=0
           timeout 25m python3 .github/scripts/v42_asn_audit.py \
             --previous-report "$RUNNER_TEMP/v42-audit-prev/asn_audit.json" \
-            --research-state "$RUNNER_TEMP/v42-audit-prev/research_state.json" \
+            --research-state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --cache-dir "$RUNNER_TEMP/v42-audit-cache/asn" \
             --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" \
             --hard-exclusions "$RUNNER_TEMP/v42-release/geoip_RU_v41_blocked_ip_exclusions.txt" \
@@ -108,12 +128,14 @@ jobs:
             --md-out "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.md"
           cat "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Update cached baseline for next run
+      - name: Update persistent baseline and sync to v42-maintenance-state
         if: always()
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/v42-audit-prev"
+          mkdir -p "$RUNNER_TEMP/v42-audit-prev" "$RUNNER_TEMP/v42-state"
           if [[ -f "$RUNNER_TEMP/v42-audit-out/asn_audit.json" ]]; then
             python3 - "$RUNNER_TEMP" <<'PY'
           import json, pathlib, sys
@@ -148,6 +170,18 @@ jobs:
           if [[ -f "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.json" ]]; then
             cp "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.json" "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json"
           fi
+          if [[ -s "$RUNNER_TEMP/v42-audit-prev/asn_audit.json" ]]; then
+            cp "$RUNNER_TEMP/v42-audit-prev/asn_audit.json" "$RUNNER_TEMP/v42-state/asn_audit_prev.json"
+          fi
+          if [[ -s "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json" ]]; then
+            cp "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json" "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json"
+          fi
+          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'" \
+            python3 .github/scripts/v42_state_sync.py push \
+              --repo-dir . \
+              --state-dir "$RUNNER_TEMP/v42-state" \
+              --message "chore(v42): sync persistent state from weekly quality audit [skip ci]"
 
       - name: Upload quality audit reports
         if: always()

@@ -23,97 +23,6 @@ on:
         type: string
   pull_request:
     branches: [main, hardening/v41-release-integrity, policy/v41-1-service-and-regional, policy/v41-2-legacy-host-reclassification]
-    paths:
-      - ".github/workflows/geoip-v41.yml"
-      - ".github/workflows/geoip-v41-cdn-repair.yml"
-      - ".github/scripts/build_rir_rukzby_prefixes.py"
-      - ".github/scripts/build_v41_overlay.py"
-      - ".github/scripts/build_v42_policy.py"
-      - ".github/scripts/v42_*.py"
-      - ".github/scripts/audit_v42_core_and_loo.py"
-      - ".github/scripts/v41_unobserved_ipv6_guard.py"
-      - ".github/scripts/test_v41_unobserved_ipv6_guard.py"
-      - ".github/scripts/v41_direct_admission.py"
-      - ".github/data/v41-reviewed-reachable-cdn.tsv"
-      - ".github/scripts/build_v41_srs.py"
-      - ".github/scripts/build_v41_mrs.py"
-      - ".github/scripts/verify_v41_snapshot_replay.py"
-      - ".github/scripts/audit_v41_cdn_public.py"
-      - ".github/scripts/extract_ru_asn_prefixes_v41.py"
-      - ".github/scripts/v41_asn_observations.py"
-      - ".github/scripts/audit_v41_asn_regressions.py"
-      - ".github/scripts/audit_v41_direct_provenance.py"
-      - ".github/scripts/v41_cdn_ip_advisory.py"
-      - ".github/data/v41-audit-priority-asns.tsv"
-      - ".github/data/v41-audit-global-networks.json"
-      - ".github/scripts/v41_riswhois.py"
-      - ".github/scripts/test_v41_riswhois.py"
-      - ".github/scripts/v41_global_infrastructure_shadow.py"
-      - ".github/scripts/v41_global_infrastructure_guard.py"
-      - ".github/scripts/test_v41_global_infrastructure_shadow.py"
-      - ".github/data/v41-global-infrastructure-asns.tsv"
-      - ".github/data/v42-verified-service-overlay.tsv"
-      - ".github/scripts/check_v41_bgp_observations.py"
-      - ".github/scripts/v41_corporate_ris_audit.py"
-      - ".github/scripts/v41_corporate_review_report.py"
-      - ".github/scripts/test_v41_corporate_review_report.py"
-      - ".github/scripts/test_v41_corporate_ris_audit.py"
-      - ".github/scripts/audit_v41_prefix_candidates.py"
-      - ".github/data/v41-coverage-candidates.tsv"
-      - ".github/scripts/v41_static_overrides.py"
-      - ".github/scripts/v41_reviewed_unreachable.py"
-      - ".github/data/v41-reviewed-unreachable.tsv"
-      - ".github/data/v41-service-inventory.tsv"
-      - ".github/scripts/validate_v41_service_inventory.py"
-      - ".github/scripts/validate_v41_services_input.py"
-      - ".github/scripts/validate_v41_routing_matrix.py"
-      - ".github/data/v41-routing-fixtures.tsv"
-      - ".github/data/v41-static-overrides.tsv"
-      - ".github/scripts/geoip-v37-builder/**"
-      - ".github/scripts/download_v41_build_inputs.sh"
-      - ".github/scripts/validate_v41_download.py"
-      - ".github/scripts/download_v41_upstream_sources.py"
-      - ".github/scripts/v41_diagnostic_sources.py"
-      - ".github/scripts/*v41*.sh"
-      - ".github/scripts/build_v41_rir_legacy_inventory.py"
-      - ".github/scripts/build_v41_iana_special_prefixes.py"
-      - ".github/scripts/validate_v41_base_artifacts.py"
-      - ".github/scripts/v41_source_counts.py"
-      - ".github/scripts/validate_v41_block_feed_counts.py"
-      - ".github/scripts/validate_v41_publication_bounds.py"
-      - ".github/scripts/validate_v41_priority_loss.py"
-      - ".github/scripts/validate_v41_source_health.py"
-      - ".github/data/v41-priority-asns.txt"
-      - ".github/scripts/report_v41_pr_delta.py"
-      - ".github/scripts/verify_v41_ipverse_archive.py"
-      - ".github/scripts/bundle_v41_registry_inputs.py"
-      - ".github/scripts/v41_release_manifest.py"
-      - ".github/scripts/audit_v41_block_feed_delta.py"
-      - ".github/data/v41-upstream-sources.json"
-      - ".github/scripts/build_company_asn_prefixes.py"
-      - ".github/scripts/build_company_asn_prefix_classes_v41.py"
-      - ".github/scripts/prepare_blocked_sources_v41.py"
-      - ".github/data/v41-reviewed-rkn-ip-records.tsv"
-      - ".github/data/v41-reviewed-operator-prefixes.tsv"
-      - ".github/data/v41-temporary-release-retention.tsv"
-      - ".github/data/v41-regional-admission-exclusions.tsv"
-      - ".github/data/v41-w1zardz-gaming-exclusions.txt"
-      - ".github/data/v41-reviewed-ipv6-admission-exclusions.tsv"
-      - ".github/scripts/v41_reviewed_ipv6_admission.py"
-      - ".github/scripts/validate_v41_overlay.py"
-      - ".github/scripts/validate_v41_release_gate.py"
-      - ".github/scripts/validate_v41_telegram.py"
-      - ".github/data/v41-telegram-official-cidrs.txt"
-      - ".github/scripts/test_*.py"
-      - ".github/data/geoip_RU_company_asns.tsv"
-      - ".github/data/geoip_RU_company_asn_policy.tsv"
-      - "docs/GEOIP_RU_V41_POLICY.md"
-      - "docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv"
-      - "docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md"
-      - "docs/V41_EXECUTION_JOURNAL.md"
-      - "docs/V41_ROLLING_RELEASE_NOTES.md"
-      - "geoip_RU_company_asns.txt"
-      - ".github/scripts/build_v39_overlay.py"
   # v41 is the sole production publisher. v39 publishing is retired in this same PR.
   schedule:
     - cron: "45 3 * * *"
@@ -225,7 +134,52 @@ env:
   RELEASE_MANIFEST: geoip_RU_v41_release_manifest.json
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      relevant: ${{ steps.filter.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base_ref="${{ github.base_ref }}"
+          git fetch --depth=1 origin "$base_ref"
+          changed="$(git diff --name-only "origin/${base_ref}...HEAD")"
+          relevant="false"
+          while IFS= read -r f; do
+            [[ -z "$f" ]] && continue
+            case "$f" in
+              .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
+              .github/scripts/geoip-v37-builder/*|.github/scripts/*v41*|.github/scripts/*v42*|\
+              .github/scripts/build_*|.github/scripts/audit_*|.github/scripts/validate_*|\
+              .github/scripts/prepare_*|.github/scripts/download_*|.github/scripts/bundle_*|\
+              .github/scripts/report_*|.github/scripts/verify_*|.github/scripts/check_*|\
+              .github/scripts/extract_*|.github/scripts/test_*.py|\
+              .github/data/geoip_RU_company_*|.github/data/v41-*|.github/data/v42-verified-service-overlay.tsv|\
+              geoip_RU_company_asns.txt|docs/GEOIP_RU_V41_POLICY.md|docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv|\
+              docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md|docs/V41_EXECUTION_JOURNAL.md|docs/V41_ROLLING_RELEASE_NOTES.md)
+                relevant="true"
+                break
+                ;;
+            esac
+          done <<< "$changed"
+          echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

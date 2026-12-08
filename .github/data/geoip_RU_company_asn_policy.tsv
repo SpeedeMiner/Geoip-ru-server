@@ -233,7 +233,7 @@ AS62243	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
 AS207581	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
 AS29470	SHARED_INFRA	RETN	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
 AS198947	SHARED_INFRA	RETN	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
-AS28849	CORE_CORPORATE	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL	Dedicated corporate/first-party origin
+AS28849	SHARED_INFRA	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
 AS34944	CORE_CORPORATE	ZENIT-ARENA-AS LLC Zenit-Arena	Dedicated corporate/first-party origin
 AS39119	CORE_CORPORATE	CM-RU-AS Cool Messages	Dedicated corporate/first-party origin
 AS43670	SHARED_INFRA	NTC-AS New Telecommunication Company	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
@@ -251,7 +251,7 @@ AS199093	CORE_CORPORATE	Mospolytech-AS Moscow Polytechnic University	Dedicated c
 AS199424	CORE_CORPORATE	GRANDCAPITAL FC GRAND CAPITAL	Dedicated corporate/first-party origin
 AS199582	CORE_CORPORATE	A101 LLC Specialized Developer A101	Dedicated corporate/first-party origin
 AS199599	SHARED_INFRA	CIREX Telecom-Birzha	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
-AS199966	CORE_CORPORATE	PROGNOZ-AS JSC "RetnNet	Dedicated corporate/first-party origin
+AS199966	SHARED_INFRA	PROGNOZ-AS JSC "RetnNet	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
 AS200453	CORE_CORPORATE	STPR-AS AO Institute Stroyproekt (JSC)	Dedicated corporate/first-party origin
 AS200928	CORE_CORPORATE	RTTV ANO "TV-Novosti	Dedicated corporate/first-party origin
 AS201008	CORE_CORPORATE	CTC Media	Dedicated corporate/first-party origin
@@ -259,7 +259,7 @@ AS201752	CORE_CORPORATE	NCA JSC Commercial Bank "Sokolovsky	Dedicated corporate/
 AS201992	CORE_CORPORATE	DEVBANK-BY JSC "Development Bank of the Republic of Belarus	Dedicated corporate/first-party origin
 AS202345	CORE_CORPORATE	MPS-AS JSC Modern Payment Solutions	Dedicated corporate/first-party origin
 AS202824	CORE_CORPORATE	ATS-AS AO "ATS	Dedicated corporate/first-party origin
-AS203749	SHARED_INFRA	O2Cloud O2 Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS203749	SHARED_INFRA	O2Cloud O2 Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
 AS206850	CORE_CORPORATE	neoflex NEOFLEX CONSULTING	Dedicated corporate/first-party origin
 AS208047	CORE_CORPORATE	Inservicecenter ALET	Dedicated corporate/first-party origin
 AS208577	CORE_CORPORATE	ao-esp JSC Edinaya Servisnaya Platforma	Dedicated corporate/first-party origin

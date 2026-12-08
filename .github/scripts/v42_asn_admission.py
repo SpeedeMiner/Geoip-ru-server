@@ -152,6 +152,8 @@ def plan_admission_batch(
     overlay_registry = read_overlay_registry(OVERLAY_DEFAULT_PATH, global_guard_path=guard_path)
     global_guard_asns = load_global_guard_asns(guard_path)
 
+    if max_batch_asns > DEFAULT_MAX_BATCH_ASNS:
+        raise ValueError(f"max_batch_asns ({max_batch_asns}) exceeds hard limit {DEFAULT_MAX_BATCH_ASNS}")
     selected: list[dict[str, Any]] = []
     deferred: list[dict[str, Any]] = []
     batch_v4_ips = 0
@@ -340,8 +342,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="Write registry changes and update research state")
     parser.add_argument("--dry-run", action="store_true", help="Compute plan and diff without mutating files")
     parser.add_argument("--mark-admitted", action="store_true", help="Sync ADMITTED status from current registries")
+    parser.add_argument("--allow-extended-batch", action="store_true", help="Allow manual override above DEFAULT_MAX_BATCH_ASNS=25")
     parser.add_argument("--plan-out", type=Path, default=None)
     args = parser.parse_args(argv)
+
+    if args.max_batch_asns <= 0:
+        raise SystemExit("--max-batch-asns must be positive")
+    if args.max_batch_asns > DEFAULT_MAX_BATCH_ASNS and not args.allow_extended_batch:
+        raise SystemExit(
+            f"--max-batch-asns={args.max_batch_asns} exceeds DEFAULT_MAX_BATCH_ASNS={DEFAULT_MAX_BATCH_ASNS}; "
+            "pass --allow-extended-batch only for explicit manual overrides"
+        )
 
     state = load_research_state(args.state)
     if args.mark_admitted:
