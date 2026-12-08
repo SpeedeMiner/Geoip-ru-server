@@ -222,7 +222,7 @@ class AsnMonitoringAndDiscoveryTests(unittest.TestCase):
         self.assertEqual(cand["asn"], 65100)
         self.assertEqual(cand["dedup_status"], "NEW")
         self.assertTrue(cand["manual_review_required"])
-        self.assertEqual(cand["potential_coverage_gain"], 1)
+        self.assertEqual(cand["potential_coverage_gain"], 256)
 
         d2 = discover_candidate_asns(
             company_registry=self.company_reg,

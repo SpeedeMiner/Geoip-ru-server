@@ -1,0 +1,1003 @@
+#!/usr/bin/env python3
+"""Automated ASN evidence collection, exact DAT coverage, and deterministic classification for GeoIP v42."""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import json
+import re
+import urllib.parse
+from bisect import bisect_right
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import Any
+
+RULES_VERSION = "v42-auto-research-v1"
+REGIONAL_COUNTRIES = frozenset({"RU", "BY", "KZ"})
+COUNTRY_NAME_MAP = {
+    "RUSSIAN FEDERATION": "RU",
+    "RUSSIA": "RU",
+    "BELARUS": "BY",
+    "REPUBLIC OF BELARUS": "BY",
+    "KAZAKHSTAN": "KZ",
+    "REPUBLIC OF KAZAKHSTAN": "KZ",
+}
+RIPE_ORG_RE = re.compile(r"\b(ORG-[A-Z0-9-]+-RIPE)\b", re.IGNORECASE)
+RIPE_MNT_RE = re.compile(r"\b([A-Z0-9-]+-MNT)\b", re.IGNORECASE)
+
+HOSTING_ISP_KEYWORDS = (
+    "hosting",
+    "vps",
+    "vds",
+    "colocation",
+    "datacenter",
+    "data center",
+    "dedicated",
+    "isp",
+    "telecom",
+    "telecommunication",
+    "broadband",
+    "transit",
+    "carrier",
+    "ddos-guard",
+    "birzha",
+    "server",
+)
+CLOUD_KEYWORDS = (
+    "cloud",
+    "cloudstack",
+    "yandex.cloud",
+    "selectel",
+    "vk cloud",
+    "o2 cloud",
+    "cognitive cloud",
+)
+CDN_KEYWORDS = ("cdn", "content delivery", "edge network", "akamai", "cloudflare", "fastly")
+CORPORATE_ENTITY_HINTS = (
+    "bank",
+    "broker",
+    "capital",
+    "pension",
+    "university",
+    "polytech",
+    "institute",
+    "academy",
+    "arena",
+    "developer",
+    "consulting",
+    "technologies",
+    "media",
+    "novosti",
+    "tv",
+    "cdek",
+    "croc",
+    "aquaphor",
+    "biovitrum",
+    "philip morris",
+    "exchange",
+    "marketplace",
+    "bureau",
+    "corp",
+    "jsc",
+    "pjsc",
+    "cjsc",
+    "llc",
+    "ooo",
+    "ao ",
+    "pao ",
+    "ano ",
+    "state corporation",
+)
+
+LIFECYCLE_STATUSES = frozenset({
+    "NEW",
+    "RESEARCH_PENDING",
+    "RESEARCH_IN_PROGRESS",
+    "EVIDENCE_INSUFFICIENT",
+    "EVIDENCE_CONFLICTING",
+    "SOURCE_UNAVAILABLE",
+    "INACTIVE_MONITORING",
+    "AUTO_APPROVED",
+    "PR_PENDING",
+    "VALIDATION_FAILED",
+    "ADMITTED",
+    "REJECTED_POLICY",
+    "RECHECK_PENDING",
+})
+
+SOURCE_FAMILY_BY_PREFIX = {
+    "ripestat:rir-stats-country": "RIR_DELEGATED_STATS",
+    "ripestat:as-overview": "BGP_ROUTING",
+    "ripestat:announced-prefixes": "BGP_ROUTING",
+    "ripestat:routing-status": "BGP_ROUTING",
+    "ripestat:prefix-overview": "BGP_ROUTING",
+    "ripestat:whois": "RIPE_DB_REGISTRATION",
+    "rdap:ripe-autnum": "RIPE_DB_REGISTRATION",
+    "ripe-db:organisation": "RIPE_DB_REGISTRATION",
+    "ripe-db:inverse-org": "DISCOVERY_SIGNAL",
+    "ripe-db:inverse-mnt-by": "DISCOVERY_SIGNAL",
+    "ripestat:prefix-whois": "PREFIX_WHOIS",
+    "ripestat:rpki-validation": "RPKI",
+    "peeringdb:net": "PEERINGDB",
+    "ipverse:asn-info": "IPVERSE",
+}
+
+RECHECK_BACKOFF_DAYS = (1, 3, 7, 14, 30)
+
+
+class SourceUnavailableError(RuntimeError):
+    """Raised when an upstream research API cannot be reached or rate-limits."""
+
+
+class AuditBudgetExpired(RuntimeError):
+    """The ASN audit has exhausted its time budget."""
+
+
+def atomic_write(path: Path, text: str) -> None:
+    """Atomically write UTF-8 text to path."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=".tmp-", delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(text)
+            stream.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def source_family(source_name: str) -> str:
+    """Map a source identifier to its independent source family."""
+    for prefix, family in SOURCE_FAMILY_BY_PREFIX.items():
+        if source_name.startswith(prefix):
+            return family
+    return "OTHER"
+
+
+def _normalize_country(raw: str | None) -> str:
+    if not raw:
+        return ""
+    val = raw.strip().upper()
+    if len(val) == 2 and val.isalpha():
+        return val
+    return COUNTRY_NAME_MAP.get(val, "")
+
+
+def _domain_country(text: str | None) -> str:
+    if not text:
+        return ""
+    lowered = text.strip().lower()
+    if lowered.endswith(".ru") or ".ru/" in lowered or "@ru" in lowered:
+        return "RU"
+    if lowered.endswith(".by") or ".by/" in lowered:
+        return "BY"
+    if lowered.endswith(".kz") or ".kz/" in lowered:
+        return "KZ"
+    return ""
+
+
+def normalize_group_name(org_name: str, asn: int) -> str:
+    """Derive a clean, deterministic independent corporate group name."""
+    cleaned = re.sub(r"\s+", " ", (org_name or "").strip())
+    if not cleaned:
+        return f"AS{asn}"
+    # Strip common legal prefixes/suffixes for readability while keeping identity
+    for pattern in (
+        r"^(?:Limited Liability Company|Joint Stock Company|Closed Joint Stock Company|Public Joint Stock Company|"
+        r"State Corporation(?: Bank of Development)?|Non-state pension fund|Autonomous Non-Profit Organization|"
+        r"LLC|JSC|CJSC|PJSC|AO|PAO|OOO|ANO)\s+",
+        r",?\s+(?:LLC|JSC|CJSC|PJSC|LTD|INC|LLP|CO\.?)\.?$",
+    ):
+        stripped = re.sub(pattern, "", cleaned, flags=re.IGNORECASE).strip(" \"'.,")
+        if len(stripped) >= 3:
+            cleaned = stripped
+    return cleaned[:64]
+
+
+class IntervalSet:
+    """Exact merged IPv4/IPv6 integer interval set for fast coverage math."""
+
+    def __init__(self, networks: list[ipaddress._BaseNetwork] | None = None) -> None:
+        self._starts: dict[int, list[int]] = {4: [], 6: []}
+        self._ends: dict[int, list[int]] = {4: [], 6: []}
+        grouped: dict[int, list[tuple[int, int]]] = {4: [], 6: []}
+        for net in networks or []:
+            grouped[net.version].append((int(net.network_address), int(net.broadcast_address)))
+        for ver in (4, 6):
+            for start, end in sorted(grouped[ver]):
+                if self._ends[ver] and start <= self._ends[ver][-1] + 1:
+                    if end > self._ends[ver][-1]:
+                        self._ends[ver][-1] = end
+                else:
+                    self._starts[ver].append(start)
+                    self._ends[ver].append(end)
+
+    def total_ips(self, version: int) -> int:
+        return sum(end - start + 1 for start, end in zip(self._starts[version], self._ends[version]))
+
+    def overlap_ips(self, version: int, start: int, end: int) -> int:
+        starts = self._starts[version]
+        ends = self._ends[version]
+        if not starts or end < start:
+            return 0
+        idx = max(0, bisect_right(starts, start) - 1)
+        covered = 0
+        while idx < len(starts) and starts[idx] <= end:
+            if ends[idx] >= start:
+                ov_start = max(start, starts[idx])
+                ov_end = min(end, ends[idx])
+                if ov_end >= ov_start:
+                    covered += ov_end - ov_start + 1
+            idx += 1
+        return covered
+
+    def overlap_with_set(self, other: IntervalSet, version: int) -> int:
+        total = 0
+        for start, end in zip(other._starts[version], other._ends[version]):
+            total += self.overlap_ips(version, start, end)
+        return total
+
+
+def load_dat_coverage_sets(
+    *,
+    dat_path: Path | None = None,
+    ru_prefixes_path: Path | None = None,
+    hard_exclusions_path: Path | None = None,
+    admission_exclusions_path: Path | None = None,
+) -> dict[str, IntervalSet]:
+    """Load exact interval sets from geoip_RU.dat (or fallback CIDR list) and exclusions."""
+    ru_nets: list[ipaddress._BaseNetwork] = []
+    private_nets: list[ipaddress._BaseNetwork] = []
+    if dat_path is not None and dat_path.is_file():
+        import build_v41_overlay as b
+
+        decoded = b.parse_geoip_dat(dat_path)
+        ru_nets.extend(decoded.get("RU", set()))
+        private_nets.extend(decoded.get("PRIVATE", set()))
+    elif ru_prefixes_path is not None and ru_prefixes_path.is_file():
+        for raw in ru_prefixes_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            token = raw.partition("#")[0].strip()
+            if token:
+                try:
+                    ru_nets.append(ipaddress.ip_network(token, strict=False))
+                except ValueError:
+                    continue
+
+    def _read_nets(path: Path | None) -> list[ipaddress._BaseNetwork]:
+        if path is None or not path.is_file():
+            return []
+        out: list[ipaddress._BaseNetwork] = []
+        for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            token = raw.partition("#")[0].strip()
+            if not token:
+                continue
+            # TSV files have CIDR in first column
+            first = token.split("\t")[0].strip()
+            try:
+                out.append(ipaddress.ip_network(first, strict=False))
+            except ValueError:
+                continue
+        return out
+
+    return {
+        "ru": IntervalSet(ru_nets),
+        "private": IntervalSet(private_nets),
+        "hard": IntervalSet(_read_nets(hard_exclusions_path)),
+        "admission": IntervalSet(_read_nets(admission_exclusions_path)),
+    }
+
+
+def compute_exact_dat_coverage(
+    v4_prefixes: list[str],
+    v6_prefixes: list[str],
+    sets: dict[str, IntervalSet],
+) -> dict[str, Any]:
+    """Compute exact IPv4 and IPv6 DAT coverage using integer interval arithmetic."""
+    v4_nets: list[ipaddress._BaseNetwork] = []
+    v6_nets: list[ipaddress._BaseNetwork] = []
+    for raw in v4_prefixes:
+        try:
+            net = ipaddress.ip_network(raw, strict=False)
+            if net.version == 4:
+                v4_nets.append(net)
+        except ValueError:
+            continue
+    for raw in v6_prefixes:
+        try:
+            net = ipaddress.ip_network(raw, strict=False)
+            if net.version == 6:
+                v6_nets.append(net)
+        except ValueError:
+            continue
+
+    cand_v4 = IntervalSet(v4_nets)
+    cand_v6 = IntervalSet(v6_nets)
+    ru = sets["ru"]
+    priv = sets["private"]
+    hard = sets["hard"]
+    adm = sets["admission"]
+
+    fully_covered: list[str] = []
+    partially_covered: list[str] = []
+    uncovered: list[str] = []
+
+    for net in v4_nets + v6_nets:
+        start, end = int(net.network_address), int(net.broadcast_address)
+        size = end - start + 1
+        cov = ru.overlap_ips(net.version, start, end)
+        if cov == size:
+            fully_covered.append(str(net))
+        elif cov > 0:
+            partially_covered.append(str(net))
+        else:
+            uncovered.append(str(net))
+
+    ann_v4 = cand_v4.total_ips(4)
+    ann_v6 = cand_v6.total_ips(6)
+    cov_v4 = ru.overlap_with_set(cand_v4, 4)
+    cov_v6 = ru.overlap_with_set(cand_v6, 6)
+    uncov_v4 = max(0, ann_v4 - cov_v4)
+    uncov_v6 = max(0, ann_v6 - cov_v6)
+
+    priv_v4 = priv.overlap_with_set(cand_v4, 4)
+    priv_v6 = priv.overlap_with_set(cand_v6, 6)
+    hard_v4 = hard.overlap_with_set(cand_v4, 4)
+    hard_v6 = hard.overlap_with_set(cand_v6, 6)
+    adm_v4 = adm.overlap_with_set(cand_v4, 4)
+    adm_v6 = adm.overlap_with_set(cand_v6, 6)
+
+    # Combined excluded intervals to estimate potentially admissible uncovered space
+    excluded_union = IntervalSet(
+        [ipaddress.ip_network(f"{ipaddress.IPv4Address(s)}/{32}", strict=False) for s, _ in []]
+    )
+    _ = excluded_union  # keep simple upper bound on uncovered exclusions
+    max_excl_v4 = min(uncov_v4, priv_v4 + hard_v4 + adm_v4)
+    max_excl_v6 = min(uncov_v6, priv_v6 + hard_v6 + adm_v6)
+
+    return {
+        "announced_v4_cidrs": len(set(v4_nets)),
+        "announced_v6_cidrs": len(set(v6_nets)),
+        "announced_v4_ips": ann_v4,
+        "announced_v6_ips": str(ann_v6),
+        "fully_covered_prefixes": len(fully_covered),
+        "partially_covered_prefixes": len(partially_covered),
+        "uncovered_prefixes": len(uncovered),
+        "covered_v4_ips": cov_v4,
+        "covered_v6_ips": str(cov_v6),
+        "uncovered_v4_ips": uncov_v4,
+        "uncovered_v6_ips": str(uncov_v6),
+        "potentially_admissible_v4_ips": max(0, uncov_v4 - max_excl_v4),
+        "potentially_admissible_v6_ips": str(max(0, uncov_v6 - max_excl_v6)),
+        "private_overlap_v4_ips": priv_v4,
+        "private_overlap_v6_ips": str(priv_v6),
+        "hard_exclusion_overlap_v4_ips": hard_v4,
+        "hard_exclusion_overlap_v6_ips": str(hard_v6),
+        "admission_exclusion_overlap_v4_ips": adm_v4,
+        "admission_exclusion_overlap_v6_ips": str(adm_v6),
+        "zero_gain_protected_shift": (ann_v4 + ann_v6 > 0) and (uncov_v4 == 0 and uncov_v6 == 0),
+    }
+
+
+def _parse_rdap_autnum(payload: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "name": (payload.get("name") or "").strip(),
+        "country": _normalize_country(payload.get("country")),
+        "org_handle": "",
+        "org_name": "",
+        "org_country": "",
+        "email_domains": [],
+        "mnt_by": [],
+    }
+    for entity in payload.get("entities") or []:
+        handle = (entity.get("handle") or "").strip().upper()
+        roles = set(entity.get("roles") or [])
+        vcard = entity.get("vcardArray")
+        fn = ""
+        adr_country = ""
+        email_domains: list[str] = []
+        if isinstance(vcard, list) and len(vcard) == 2 and isinstance(vcard[1], list):
+            for prop in vcard[1]:
+                if not isinstance(prop, list) or len(prop) < 4:
+                    continue
+                pname = str(prop[0]).lower()
+                if pname == "fn" and isinstance(prop[3], str):
+                    fn = prop[3].strip()
+                elif pname == "adr":
+                    params = prop[1] if isinstance(prop[1], dict) else {}
+                    label = str(params.get("label") or "")
+                    for part in reversed([p.strip() for p in label.replace("\n", ",").split(",") if p.strip()]):
+                        c = _normalize_country(part)
+                        if c:
+                            adr_country = c
+                            break
+                elif pname == "email" and isinstance(prop[3], str) and "@" in prop[3]:
+                    email_domains.append(prop[3].split("@", 1)[1].strip().lower())
+        if handle.startswith("ORG-"):
+            out["org_handle"] = handle
+            if fn:
+                out["org_name"] = fn
+            if adr_country:
+                out["org_country"] = adr_country
+        elif handle.endswith("-MNT"):
+            out["mnt_by"].append(handle)
+        if "registrant" in roles and not out["org_name"] and fn and not handle.endswith("-MNT"):
+            out["org_name"] = fn
+        if email_domains:
+            out["email_domains"].extend(email_domains)
+    out["email_domains"] = sorted(set(out["email_domains"]))
+    return out
+
+
+def _parse_ripestat_whois(payload: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "as_name": "",
+        "org_handle": "",
+        "org_name": "",
+        "country": "",
+        "descr": [],
+        "geofeed": "",
+        "netname": "",
+    }
+    for rec in payload.get("records") or []:
+        for attr in rec:
+            key = (attr.get("key") or "").lower()
+            val = (attr.get("value") or "").strip()
+            if not val:
+                continue
+            if key == "as-name" and not out["as_name"]:
+                out["as_name"] = val
+            elif key == "org" and val.upper().startswith("ORG-") and not out["org_handle"]:
+                out["org_handle"] = val.upper()
+            elif key == "org-name" and not out["org_name"]:
+                out["org_name"] = val
+            elif key == "country" and not out["country"]:
+                out["country"] = _normalize_country(val)
+            elif key == "descr":
+                out["descr"].append(val)
+            elif key == "geofeed" and not out["geofeed"]:
+                out["geofeed"] = val
+            elif key == "netname" and not out["netname"]:
+                out["netname"] = val
+    return out
+
+
+def collect_asn_evidence(
+    asn: int,
+    *,
+    client: Any,
+    discovery_reasons: list[str] | None = None,
+    evidence_sources: list[str] | None = None,
+    presumed_group: str = "",
+) -> dict[str, Any]:
+    """Collect multi-source, source-family-tagged evidence for a candidate ASN."""
+    sources: set[str] = set(evidence_sources or [])
+    errors: list[str] = []
+    country_signals: list[dict[str, str]] = []
+
+    holder = ""
+    announced = False
+    v4_prefixes: list[str] = []
+    v6_prefixes: list[str] = []
+    reg_country = ""
+    org_handle = ""
+    org_name = ""
+    as_name = ""
+    descr_list: list[str] = []
+    email_domains: list[str] = []
+    peeringdb_type = ""
+    peeringdb_website = ""
+    peeringdb_name = ""
+    rpki_statuses: list[str] = []
+    prefix_countries: list[str] = []
+    geofeed_urls: list[str] = []
+
+    # 1. RIPEstat as-overview + announced-prefixes
+    try:
+        ov = (client.get_json(f"https://stat.ripe.net/data/as-overview/data.json?resource=AS{asn}").get("data") or {})
+        sources.add("ripestat:as-overview")
+        holder = (ov.get("holder") or "").strip()
+        announced = bool(ov.get("announced", False))
+        c = _normalize_country(ov.get("country") or (ov.get("block") or {}).get("country"))
+        if c:
+            country_signals.append({"source": "ripestat:as-overview", "family": "BGP_ROUTING", "country": c})
+    except AuditBudgetExpired:
+        raise
+    except SourceUnavailableError as exc:
+        errors.append(str(exc))
+
+    try:
+        ap = (client.get_json(f"https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS{asn}").get("data") or {})
+        sources.add("ripestat:announced-prefixes")
+        prefixes = [item.get("prefix") for item in (ap.get("prefixes") or []) if item.get("prefix")]
+        v4_prefixes = sorted({p for p in prefixes if ":" not in p})
+        v6_prefixes = sorted({p for p in prefixes if ":" in p})
+        if prefixes:
+            announced = True
+    except AuditBudgetExpired:
+        raise
+    except SourceUnavailableError as exc:
+        errors.append(str(exc))
+
+    # 2. RIPEstat rir-stats-country (RIR delegated statistics)
+    try:
+        rir_data = (client.get_json(f"https://stat.ripe.net/data/rir-stats-country/data.json?resource=AS{asn}").get("data") or {})
+        sources.add("ripestat:rir-stats-country")
+        for loc in rir_data.get("located_resources") or []:
+            c = _normalize_country(loc.get("location"))
+            if c:
+                reg_country = c
+                country_signals.append({"source": "ripestat:rir-stats-country", "family": "RIR_DELEGATED_STATS", "country": c})
+                break
+    except AuditBudgetExpired:
+        raise
+    except SourceUnavailableError as exc:
+        errors.append(str(exc))
+
+    # 3. RDAP autnum
+    try:
+        rdap_raw = client.get_json(f"https://rdap.db.ripe.net/autnum/{asn}")
+        sources.add("rdap:ripe-autnum")
+        rdap = _parse_rdap_autnum(rdap_raw)
+        as_name = rdap["name"] or as_name
+        org_handle = rdap["org_handle"] or org_handle
+        org_name = rdap["org_name"] or org_name
+        email_domains = rdap["email_domains"]
+        if rdap["country"]:
+            reg_country = reg_country or rdap["country"]
+            country_signals.append({"source": "rdap:ripe-autnum", "family": "RIPE_DB_REGISTRATION", "country": rdap["country"]})
+        if rdap["org_country"]:
+            country_signals.append({"source": "rdap:ripe-autnum-org", "family": "RIPE_DB_REGISTRATION", "country": rdap["org_country"]})
+        for dom in email_domains:
+            dc = _domain_country(dom)
+            if dc:
+                country_signals.append({"source": f"rdap:email-domain:{dom}", "family": "RIPE_DB_REGISTRATION", "country": dc})
+    except AuditBudgetExpired:
+        raise
+    except SourceUnavailableError as exc:
+        errors.append(str(exc))
+
+    # 4. RIPEstat WHOIS on AS and ORG object (same RIPE_DB_REGISTRATION family, enriches org country/name)
+    try:
+        w_as = _parse_ripestat_whois(
+            client.get_json(f"https://stat.ripe.net/data/whois/data.json?resource=AS{asn}").get("data") or {}
+        )
+        sources.add("ripestat:whois")
+        as_name = as_name or w_as["as_name"]
+        org_handle = org_handle or w_as["org_handle"]
+        descr_list.extend(w_as["descr"])
+        if w_as["country"]:
+            reg_country = reg_country or w_as["country"]
+            country_signals.append({"source": "ripestat:whois-as", "family": "RIPE_DB_REGISTRATION", "country": w_as["country"]})
+    except AuditBudgetExpired:
+        raise
+    except SourceUnavailableError as exc:
+        errors.append(str(exc))
+
+    if org_handle:
+        try:
+            w_org = _parse_ripestat_whois(
+                client.get_json(f"https://stat.ripe.net/data/whois/data.json?resource={urllib.parse.quote(org_handle)}").get("data") or {}
+            )
+            sources.add("ripestat:whois-org")
+            org_name = org_name or w_org["org_name"]
+            if w_org["country"]:
+                reg_country = reg_country or w_org["country"]
+                country_signals.append({"source": "ripestat:whois-org", "family": "RIPE_DB_REGISTRATION", "country": w_org["country"]})
+        except AuditBudgetExpired:
+            raise
+        except SourceUnavailableError as exc:
+            errors.append(str(exc))
+
+    # 5. PeeringDB (optional; 404 is normal if ASN is not in PeeringDB)
+    try:
+        pdb = client.get_json(f"https://www.peeringdb.com/api/net?asn={asn}")
+        rows = pdb.get("data") or []
+        if rows:
+            sources.add("peeringdb:net")
+            row = rows[0]
+            peeringdb_type = (row.get("info_type") or "").strip()
+            peeringdb_website = (row.get("website") or "").strip()
+            peeringdb_name = (row.get("name") or "").strip()
+            dc = _domain_country(peeringdb_website)
+            if dc:
+                country_signals.append({"source": "peeringdb:website", "family": "PEERINGDB", "country": dc})
+    except AuditBudgetExpired:
+        raise
+    except SourceUnavailableError:
+        pass
+
+    # 6. Prefix-level WHOIS & RPKI on up to 2 representative announced prefixes
+    sample_prefixes = (v4_prefixes[:2] or v6_prefixes[:2])
+    for pref in sample_prefixes:
+        q = urllib.parse.urlencode({"resource": pref})
+        try:
+            pw = _parse_ripestat_whois(client.get_json(f"https://stat.ripe.net/data/whois/data.json?{q}").get("data") or {})
+            sources.add("ripestat:prefix-whois")
+            if pw["country"]:
+                prefix_countries.append(pw["country"])
+                country_signals.append({"source": f"ripestat:prefix-whois:{pref}", "family": "PREFIX_WHOIS", "country": pw["country"]})
+            if pw["geofeed"]:
+                geofeed_urls.append(pw["geofeed"])
+        except AuditBudgetExpired:
+            raise
+        except SourceUnavailableError:
+            pass
+
+        try:
+            rpki_q = urllib.parse.urlencode({"resource": f"AS{asn}", "prefix": pref})
+            rpki = client.get_json(f"https://stat.ripe.net/data/rpki-validation/data.json?{rpki_q}").get("data") or {}
+            if rpki.get("status"):
+                sources.add("ripestat:rpki-validation")
+                rpki_statuses.append(str(rpki["status"]).lower())
+        except AuditBudgetExpired:
+            raise
+        except SourceUnavailableError:
+            pass
+
+    return {
+        "asn": asn,
+        "holder": holder,
+        "as_name": as_name,
+        "org_handle": org_handle,
+        "org_name": org_name,
+        "descr": descr_list[:5],
+        "registration_country": reg_country or "UNKNOWN",
+        "announced": announced,
+        "ipv4_prefixes": v4_prefixes,
+        "ipv6_prefixes": v6_prefixes,
+        "country_signals": country_signals,
+        "prefix_countries": prefix_countries,
+        "geofeed_urls": geofeed_urls,
+        "email_domains": email_domains,
+        "peeringdb_type": peeringdb_type,
+        "peeringdb_website": peeringdb_website,
+        "peeringdb_name": peeringdb_name,
+        "rpki_statuses": rpki_statuses,
+        "sources": sorted(sources),
+        "independent_families": sorted({source_family(s) for s in sources} - {"OTHER", "DISCOVERY_SIGNAL"}),
+        "discovery_reasons": list(discovery_reasons or []),
+        "presumed_group": presumed_group,
+        "errors": errors,
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def evaluate_candidate(
+    evidence: dict[str, Any],
+    *,
+    coverage: dict[str, Any],
+    company_registry: dict[int, dict[str, str]],
+    overlay_registry: dict[int, dict[str, str]],
+    global_guard_asns: frozenset[int],
+) -> dict[str, Any]:
+    """Deterministically evaluate a candidate ASN from collected evidence and exact coverage."""
+    asn = int(evidence["asn"])
+    reg_country = evidence.get("registration_country") or "UNKNOWN"
+    holder = (evidence.get("holder") or "").strip()
+    org_name = (evidence.get("org_name") or "").strip()
+    as_name = (evidence.get("as_name") or "").strip()
+    org_handle = (evidence.get("org_handle") or "").strip()
+    best_org = org_name or holder or as_name or f"AS{asn}"
+
+    v4 = evidence.get("ipv4_prefixes") or []
+    v6 = evidence.get("ipv6_prefixes") or []
+    announced = bool(evidence.get("announced") or v4 or v6)
+    announcement_status = "ACTIVE" if (v4 or v6) else ("INACTIVE" if "ripestat:announced-prefixes" in (evidence.get("sources") or []) else "UNKNOWN")
+
+    reasons: list[str] = []
+    conflicts: list[str] = []
+    missing: list[str] = []
+
+    # 1. Organization relationship & independent group
+    org_rel = "INDEPENDENT"
+    proposed_group = normalize_group_name(best_org, asn)
+    presumed_group = (evidence.get("presumed_group") or "").strip()
+    discovery_reasons = evidence.get("discovery_reasons") or []
+    via_org = any("inverse-org" in r or "org handle" in r.lower() for r in discovery_reasons)
+
+    if via_org and presumed_group:
+        org_rel = "SAME_ORG"
+        proposed_group = presumed_group.split(",")[0].strip()
+    elif not org_name and not holder:
+        org_rel = "UNKNOWN"
+
+    # 2. Ownership confidence
+    if org_name and holder:
+        ownership_conf = "HIGH"
+    elif org_name or (holder and org_handle):
+        ownership_conf = "HIGH"
+    elif holder or as_name:
+        ownership_conf = "MEDIUM"
+    else:
+        ownership_conf = "UNKNOWN"
+        missing.append("confirmed_organization_name")
+
+    # 3. Regional affiliation & confidence (deduplicated by independent family!)
+    family_countries: dict[str, set[str]] = {}
+    for sig in evidence.get("country_signals") or []:
+        fam = sig.get("family") or source_family(sig.get("source", ""))
+        c = _normalize_country(sig.get("country"))
+        if c and fam not in {"DISCOVERY_SIGNAL", "OTHER"}:
+            family_countries.setdefault(fam, set()).add(c)
+
+    regional_fams = {fam for fam, cs in family_countries.items() if cs & REGIONAL_COUNTRIES}
+    foreign_fams = {fam for fam, cs in family_countries.items() if cs - REGIONAL_COUNTRIES}
+    all_countries = {c for cs in family_countries.values() for c in cs}
+    reg_only = sorted(all_countries & REGIONAL_COUNTRIES)
+    foreign_only = sorted(all_countries - REGIONAL_COUNTRIES)
+
+    if reg_only and foreign_only:
+        if len(regional_fams) >= 2 and "RIR_DELEGATED_STATS" in regional_fams:
+            regional_aff = reg_only[0] if len(reg_only) == 1 else "MIXED"
+            regional_conf = "MEDIUM"
+            conflicts.append(f"Mixed country signals: regional={reg_only}, foreign={foreign_only}")
+        else:
+            regional_aff = "MIXED"
+            regional_conf = "LOW"
+            conflicts.append(f"Conflicting country signals: regional={reg_only}, foreign={foreign_only}")
+    elif len(reg_only) == 1:
+        regional_aff = reg_only[0]
+        if len(regional_fams) >= 2:
+            regional_conf = "HIGH"
+        elif "RIR_DELEGATED_STATS" in regional_fams or "RIPE_DB_REGISTRATION" in regional_fams:
+            regional_conf = "MEDIUM"
+        else:
+            regional_conf = "LOW"
+    elif len(reg_only) > 1:
+        regional_aff = "MIXED"
+        regional_conf = "MEDIUM" if len(regional_fams) >= 2 else "LOW"
+    elif foreign_only:
+        regional_aff = "FOREIGN"
+        regional_conf = "HIGH" if len(foreign_fams) >= 2 else "MEDIUM"
+    else:
+        regional_aff = "UNKNOWN"
+        regional_conf = "UNKNOWN"
+        missing.append("regional_country_signals")
+
+    # 4. Infrastructure type & confidence
+    text_blob = " ".join([holder, org_name, as_name, *evidence.get("descr", []), evidence.get("peeringdb_name", "")]).lower()
+    pdb_type = (evidence.get("peeringdb_type") or "").strip()
+
+    is_cdn = any(re.search(rf"\b{re.escape(k)}\b", text_blob) for k in CDN_KEYWORDS)
+    is_cloud = any(k in text_blob for k in CLOUD_KEYWORDS)
+    is_hosting_isp = any(re.search(rf"\b{re.escape(k)}\b", text_blob) for k in HOSTING_ISP_KEYWORDS) or pdb_type in {"Cable/DSL/ISP", "NSP", "Content"}
+    is_corp_hint = any(k in text_blob for k in CORPORATE_ENTITY_HINTS) or pdb_type in {"Enterprise", "Educational/Research", "Non-Profit"}
+
+    if is_cdn and not is_corp_hint:
+        infra_type = "CDN"
+        infra_conf = "HIGH" if pdb_type or org_name else "MEDIUM"
+    elif is_cloud and not is_corp_hint:
+        infra_type = "CLOUD"
+        infra_conf = "HIGH" if pdb_type or org_name else "MEDIUM"
+    elif is_hosting_isp:
+        infra_type = "ISP" if any(k in text_blob for k in ("isp", "telecom", "telecommunication", "broadband", "birzha")) else "HOSTING"
+        infra_conf = "HIGH" if pdb_type or org_name else "MEDIUM"
+    elif is_corp_hint and ownership_conf == "HIGH":
+        infra_type = "CORPORATE"
+        infra_conf = "HIGH"
+    elif ownership_conf == "HIGH":
+        infra_type = "CORPORATE"
+        infra_conf = "MEDIUM"
+    else:
+        infra_type = "UNKNOWN"
+        infra_conf = "UNKNOWN"
+        missing.append("infrastructure_classification")
+
+    # 5. Evidence status
+    indep_count = len(evidence.get("independent_families") or [])
+    if conflicts:
+        evidence_status = "CONFLICTING"
+    elif not evidence.get("sources"):
+        evidence_status = "SOURCE_UNAVAILABLE"
+    elif ownership_conf == "HIGH" and regional_conf == "HIGH" and indep_count >= 2:
+        evidence_status = "SUFFICIENT"
+    else:
+        evidence_status = "INSUFFICIENT"
+        if indep_count < 2:
+            missing.append("fewer_than_two_independent_source_families")
+        if regional_conf != "HIGH":
+            missing.append("high_confidence_regional_affiliation")
+
+    # 6. Policy class & false_direct_risk & lifecycle_status
+    if asn in global_guard_asns:
+        rec_class = "GLOBAL_GUARD_REJECT"
+        false_risk = "HIGH"
+        lifecycle = "REJECTED_POLICY"
+        reasons.append(f"AS{asn} is in Global Infrastructure Guard")
+    elif asn in company_registry or asn in overlay_registry:
+        rec_class = "ALREADY_ADMITTED"
+        false_risk = "LOW"
+        lifecycle = "ADMITTED"
+        reasons.append(f"AS{asn} is already present in production registries")
+    elif regional_aff == "FOREIGN":
+        rec_class = "FOREIGN_REJECT"
+        false_risk = "HIGH"
+        lifecycle = "REJECTED_POLICY"
+        reasons.append(f"Foreign regional affiliation ({foreign_only})")
+    elif infra_type in {"CDN", "HOSTING", "ISP", "MIXED"}:
+        rec_class = "SHARED_INFRA"
+        false_risk = "HIGH" if regional_aff not in REGIONAL_COUNTRIES else "MEDIUM"
+        if evidence_status == "SUFFICIENT" and regional_aff in REGIONAL_COUNTRIES and announcement_status == "ACTIVE":
+            lifecycle = "AUTO_APPROVED"
+            reasons.append("Confirmed regional shared/ISP/hosting infrastructure (classification-only-v1)")
+        elif announcement_status == "INACTIVE":
+            lifecycle = "INACTIVE_MONITORING"
+            reasons.append("No active BGP announcements; placed in monitoring")
+        elif evidence_status == "CONFLICTING":
+            lifecycle = "EVIDENCE_CONFLICTING"
+        else:
+            lifecycle = "EVIDENCE_INSUFFICIENT"
+    elif infra_type == "CLOUD":
+        if regional_aff in REGIONAL_COUNTRIES and evidence_status == "SUFFICIENT" and announcement_status == "ACTIVE" and not conflicts:
+            rec_class = "LOCAL_CLOUD"
+            false_risk = "LOW"
+            lifecycle = "AUTO_APPROVED"
+            reasons.append("Confirmed regional local cloud infrastructure")
+        else:
+            rec_class = "SHARED_INFRA"
+            false_risk = "MEDIUM" if regional_aff in REGIONAL_COUNTRIES else "UNKNOWN"
+            lifecycle = "INACTIVE_MONITORING" if announcement_status == "INACTIVE" else (
+                "EVIDENCE_CONFLICTING" if evidence_status == "CONFLICTING" else "EVIDENCE_INSUFFICIENT"
+            )
+    elif infra_type == "CORPORATE":
+        rec_class = "CORE_CORPORATE"
+        if announcement_status == "INACTIVE":
+            false_risk = "LOW" if (ownership_conf == "HIGH" and regional_conf == "HIGH") else "UNKNOWN"
+            lifecycle = "INACTIVE_MONITORING"
+            reasons.append("Corporate ASN has no active BGP announcements; scheduled for monitoring")
+        elif evidence_status == "SUFFICIENT" and regional_aff in REGIONAL_COUNTRIES and ownership_conf == "HIGH" and regional_conf == "HIGH":
+            false_risk = "LOW"
+            lifecycle = "AUTO_APPROVED"
+            reasons.append(f"Confirmed {regional_aff} corporate infrastructure ({best_org})")
+        elif evidence_status == "CONFLICTING":
+            false_risk = "MEDIUM"
+            lifecycle = "EVIDENCE_CONFLICTING"
+            reasons.append("Conflicting regional or ownership evidence")
+        elif evidence_status == "SOURCE_UNAVAILABLE":
+            false_risk = "UNKNOWN"
+            lifecycle = "SOURCE_UNAVAILABLE"
+            reasons.append("Required research sources unavailable")
+        else:
+            false_risk = "UNKNOWN"
+            lifecycle = "EVIDENCE_INSUFFICIENT"
+            reasons.append("Insufficient independent evidence for automatic CORE_CORPORATE admission")
+    else:
+        rec_class = "UNKNOWN"
+        false_risk = "UNKNOWN"
+        lifecycle = "SOURCE_UNAVAILABLE" if evidence_status == "SOURCE_UNAVAILABLE" else "EVIDENCE_INSUFFICIENT"
+        reasons.append("Unable to classify infrastructure with sufficient confidence")
+
+    if coverage.get("zero_gain_protected_shift"):
+        reasons.append("Zero uncovered IP delta in current DAT; admission preserves future routing protection")
+
+    fp_payload = json.dumps({
+        "asn": asn,
+        "org": best_org,
+        "reg_country": reg_country,
+        "regional_aff": regional_aff,
+        "v4": v4,
+        "v6": v6,
+        "rec_class": rec_class,
+        "lifecycle": lifecycle,
+    }, sort_keys=True)
+    fingerprint = hashlib.sha256(fp_payload.encode("utf-8")).hexdigest()[:16]
+
+    return {
+        "asn": asn,
+        "organization": best_org,
+        "org_handle": org_handle,
+        "proposed_group": proposed_group,
+        "organization_relationship": org_rel,
+        "registration_country": reg_country,
+        "regional_affiliation": regional_aff,
+        "ownership_confidence": ownership_conf,
+        "regional_confidence": regional_conf,
+        "infrastructure_confidence": infra_conf,
+        "infrastructure_type": infra_type,
+        "false_direct_risk": false_risk,
+        "evidence_status": evidence_status,
+        "announcement_status": announcement_status,
+        "recommended_class": rec_class,
+        "lifecycle_status": lifecycle,
+        "active_ipv4_prefixes": v4,
+        "active_ipv6_prefixes": v6,
+        "coverage": coverage,
+        "fingerprint": fingerprint,
+        "decision_record": {
+            "reasons": reasons,
+            "sources": evidence.get("sources") or [],
+            "independent_families": evidence.get("independent_families") or [],
+            "fetched_at": evidence.get("fetched_at") or "",
+            "verified_facts": {
+                "org_name": org_name,
+                "holder": holder,
+                "as_name": as_name,
+                "peeringdb_type": evidence.get("peeringdb_type") or "",
+                "rpki_statuses": sorted(set(evidence.get("rpki_statuses") or [])),
+                "email_domains": evidence.get("email_domains") or [],
+            },
+            "conflicts": conflicts,
+            "missing_evidence": missing,
+            "rules_version": RULES_VERSION,
+        },
+    }
+
+
+def next_recheck_timestamp(attempts: int, now: datetime | None = None) -> str:
+    """Compute next recheck ISO timestamp using bounded exponential backoff."""
+    base = now or datetime.now(timezone.utc)
+    idx = min(max(attempts, 0), len(RECHECK_BACKOFF_DAYS) - 1)
+    return (base + timedelta(days=RECHECK_BACKOFF_DAYS[idx])).isoformat()
+
+
+def load_research_state(path: Path | None) -> dict[str, Any]:
+    """Load persistent ASN research state or return an empty initialized state."""
+    default = {
+        "schema": "v42-asn-research-state-v1",
+        "rules_version": RULES_VERSION,
+        "discovery_cursor": 0,
+        "research_cursor": 0,
+        "skipped_handles": [],
+        "candidates": {},
+    }
+    if path is None or not path.is_file():
+        return default
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("candidates"), dict):
+            return default
+        data.setdefault("schema", "v42-asn-research-state-v1")
+        data.setdefault("rules_version", RULES_VERSION)
+        data.setdefault("discovery_cursor", 0)
+        data.setdefault("research_cursor", 0)
+        data.setdefault("skipped_handles", [])
+        return data
+    except (OSError, ValueError):
+        return default
+
+
+def save_research_state(path: Path | None, state: dict[str, Any]) -> None:
+    """Atomically persist compact, deterministic research state."""
+    if path is None:
+        return
+    state["updated_at"] = datetime.now(timezone.utc).isoformat()
+    atomic_write(path, json.dumps(state, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+
+
+def select_research_batch(
+    state: dict[str, Any],
+    *,
+    max_items: int,
+    now: datetime | None = None,
+) -> list[int]:
+    """Select next batch of candidate ASNs fairly without numeric ASN bias or truncation."""
+    current = now or datetime.now(timezone.utc)
+    now_iso = current.isoformat()
+    candidates = state.get("candidates") or {}
+
+    terminal = {"ADMITTED", "REJECTED_POLICY", "PR_PENDING"}
+    eligible: list[tuple[int, str, int]] = []
+    for key, entry in candidates.items():
+        try:
+            asn = int(key)
+        except ValueError:
+            continue
+        status = entry.get("lifecycle_status") or "NEW"
+        if status in terminal:
+            continue
+        next_at = entry.get("next_recheck_at") or ""
+        if status in {"NEW", "RESEARCH_PENDING", "RECHECK_PENDING"}:
+            eligible.append((0, entry.get("first_seen_at") or "", asn))
+        elif not next_at or next_at <= now_iso:
+            eligible.append((1, entry.get("last_researched_at") or "", asn))
+
+    eligible.sort()
+    if not eligible:
+        return []
+
+    cursor = int(state.get("research_cursor") or 0) % len(eligible)
+    rotated = eligible[cursor:] + eligible[:cursor]
+    chosen = [asn for _, _, asn in rotated[:max_items]]
+    state["research_cursor"] = (cursor + len(chosen)) % len(eligible)
+    return chosen

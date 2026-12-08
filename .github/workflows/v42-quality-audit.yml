@@ -78,8 +78,11 @@ jobs:
           rc=0
           timeout 25m python3 .github/scripts/v42_asn_audit.py \
             --previous-report "$RUNNER_TEMP/v42-audit-prev/asn_audit.json" \
+            --research-state "$RUNNER_TEMP/v42-audit-prev/research_state.json" \
             --cache-dir "$RUNNER_TEMP/v42-audit-cache/asn" \
+            --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" \
             --hard-exclusions "$RUNNER_TEMP/v42-release/geoip_RU_v41_blocked_ip_exclusions.txt" \
+            --admission-exclusions ".github/data/v41-regional-admission-exclusions.tsv" \
             --ru-prefixes "$RUNNER_TEMP/v42-release/geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt" \
             --max-discovery-queries "$MAX_QUERIES" \
             --json-out "$RUNNER_TEMP/v42-audit-out/asn_audit.json" \
