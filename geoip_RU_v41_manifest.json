@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-08T14:23:24.641865+00:00",
+  "generated_at": "2026-12-08T14:38:04.220731+00:00",
   "source_profile": "v42-authoritative-core",
   "shared_infra_admission": {
     "role": "classification-only-v1",
@@ -553,7 +553,7 @@
     "precedence": "PRIVATE > mandatory blocks > external subnet & geographic exclusions > Verified Service Overlay > Global/IPv6 Guards",
     "input_sha256": "ad7b4976e8029f6aa5d797616224d4bbacb4827734eb05dd9d802958b0924b86",
     "ipverse_sha256": "b0317b85befc131feb84f85fabeea323d43723b555a9624d3d61866c6216c9c8",
-    "ris_inputs_sha256": "e9ca87212db04ae3c0a7ff379f90475b4d6ab9847e849f6f320a7c49a12f5297",
+    "ris_inputs_sha256": "7060357900f11f3b51822e0597a6b9eb6d2259f84d3cc03f81d7266ac6c297a6",
     "ris_sources": {
       "4": {
         "bytes": 5651115,
@@ -563,23 +563,23 @@
           "low_visibility": 95256,
           "rows": 1260656
         },
-        "fetched_at": "2026-12-08T14:21:25.389313+00:00",
-        "last_modified": "Tue, 08 Dec 2026 14:13:22 GMT",
-        "sha256": "a744ff274a532b37d93596fd6fb569ae22352d0e8466433b842440ca9f7831fd",
+        "fetched_at": "2026-12-08T14:36:03.409572+00:00",
+        "last_modified": "Tue, 08 Dec 2026 14:25:22 GMT",
+        "sha256": "0d0a7535df0672c9c72f1ec72c3a77b52926c2db13039645b9fe46addf156d76",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
       },
       "6": {
-        "bytes": 1351945,
+        "bytes": 1352089,
         "counts": {
           "as_set": 43,
           "excluded": 67,
-          "low_visibility": 38925,
-          "rows": 319476
+          "low_visibility": 38921,
+          "rows": 319480
         },
-        "fetched_at": "2026-12-08T14:21:20.591934+00:00",
-        "last_modified": "Tue, 08 Dec 2026 14:19:22 GMT",
-        "sha256": "32a74f627975652b72983bcaabdd72ae0126812ce0fb36ab40419d1554e00998",
+        "fetched_at": "2026-12-08T14:35:57.972239+00:00",
+        "last_modified": "Tue, 08 Dec 2026 14:32:10 GMT",
+        "sha256": "23d13cd20ac5744bcc5865e84a541e2c3736d79ee7a52780b4a635dac4e0d46f",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
       }
@@ -1465,7 +1465,7 @@
     },
     "registry_sha256": "a3841a83e17020001e883f1f9da51b7bbfa73133b15b554e06078d2b67b2b3a6",
     "ipverse_sha256": "b0317b85befc131feb84f85fabeea323d43723b555a9624d3d61866c6216c9c8",
-    "ris_inputs_sha256": "e9ca87212db04ae3c0a7ff379f90475b4d6ab9847e849f6f320a7c49a12f5297",
+    "ris_inputs_sha256": "7060357900f11f3b51822e0597a6b9eb6d2259f84d3cc03f81d7266ac6c297a6",
     "ris_sources": {
       "4": {
         "bytes": 5651115,
@@ -1475,23 +1475,23 @@
           "low_visibility": 95256,
           "rows": 1260656
         },
-        "fetched_at": "2026-12-08T14:21:25.389313+00:00",
-        "last_modified": "Tue, 08 Dec 2026 14:13:22 GMT",
-        "sha256": "a744ff274a532b37d93596fd6fb569ae22352d0e8466433b842440ca9f7831fd",
+        "fetched_at": "2026-12-08T14:36:03.409572+00:00",
+        "last_modified": "Tue, 08 Dec 2026 14:25:22 GMT",
+        "sha256": "0d0a7535df0672c9c72f1ec72c3a77b52926c2db13039645b9fe46addf156d76",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
       },
       "6": {
-        "bytes": 1351945,
+        "bytes": 1352089,
         "counts": {
           "as_set": 43,
           "excluded": 67,
-          "low_visibility": 38925,
-          "rows": 319476
+          "low_visibility": 38921,
+          "rows": 319480
         },
-        "fetched_at": "2026-12-08T14:21:20.591934+00:00",
-        "last_modified": "Tue, 08 Dec 2026 14:19:22 GMT",
-        "sha256": "32a74f627975652b72983bcaabdd72ae0126812ce0fb36ab40419d1554e00998",
+        "fetched_at": "2026-12-08T14:35:57.972239+00:00",
+        "last_modified": "Tue, 08 Dec 2026 14:32:10 GMT",
+        "sha256": "23d13cd20ac5744bcc5865e84a541e2c3736d79ee7a52780b4a635dac4e0d46f",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
       }
