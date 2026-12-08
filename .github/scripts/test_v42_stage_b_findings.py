@@ -57,13 +57,26 @@ class FindingsLifecycleAndInvestigationTests(unittest.TestCase):
         self.assertEqual(res_bad["severity"], "HIGH")
         self.assertEqual(res_bad["leaked_hard_ips"], 1)
 
-        # Protected CORE_CORPORATE priority
+        # Mandatory reviewed-rkn-ip-record CANNOT be overridden by CORE_CORPORATE
+        res_mand_core = investigate_hard_exclusion_overlap(
+            asn=65001,
+            policy_class="CORE_CORPORATE",
+            announced_prefixes=["45.144.220.0/24"],
+            hard_nets=[],
+            dat_ru_set=IntervalSet([ipaddress.ip_network("45.144.220.0/24")]),
+            exclusion_layers={"mandatory_hard": hard},
+        )
+        self.assertEqual(res_mand_core["sub_status"], "POLICY_VIOLATION")
+        self.assertEqual(res_mand_core["lifecycle"], "POLICY_VIOLATION")
+
+        # Protected CORE_CORPORATE priority over external_subnet (antifilter-subnet.lst)
         res_prot = investigate_hard_exclusion_overlap(
             asn=65001,
             policy_class="CORE_CORPORATE",
             announced_prefixes=["45.144.220.0/24"],
-            hard_nets=hard,
+            hard_nets=[],
             dat_ru_set=IntervalSet([ipaddress.ip_network("45.144.220.0/24")]),
+            exclusion_layers={"external_subnet": hard},
         )
         self.assertEqual(res_prot["sub_status"], "EXPECTED_PROTECTED_OVERLAP")
         self.assertEqual(res_prot["lifecycle"], "EXPECTED")
