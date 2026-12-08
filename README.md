@@ -27,22 +27,22 @@ sha256sum -c geoip_RU.dat.sha256sum geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha
 
 **Authoritative Core** формируется из RIR RU/BY/KZ, выбранных региональных ASN и наблюдений ipverse, статических overrides и проверенных операторских префиксов. Защищённые классы — `CORE_CORPORATE`, `LOCAL_CLOUD` и проверенный `BYOIP`.
 
-**Verified Service Overlay** содержит проверенные сервисные ASN: Qrator Labs — `AS200449`, `AS209671`, `AS211112`; Kinescope — `AS202614`; StormWall — `AS59796`. Реестр: [.github/data/v42-verified-service-overlay.tsv](.github/data/v42-verified-service-overlay.tsv).
+**Verified Service Overlay** содержит проверенные сервисные ASN: Qrator Labs — `AS200449`, `AS209671`, `AS211112`; Kinescope — `AS202614`; StormWall — `AS59796`; DDoS-Guard — `AS59692`. Реестр: [.github/data/v42-verified-service-overlay.tsv](.github/data/v42-verified-service-overlay.tsv).
 
 `SHARED_INFRA` работает в режиме `classification-only-v1`: классификация сама по себе не допускает адреса в DIRECT. Hydra, W1ZARDZ и исторические фиды используются как advisory/evidence, без самостоятельного допуска. Источники могут пересекаться; регистрация, origin и доступность сервиса — разные свидетельства.
 
-**Корпоративный реестр ASN.** Контрольный выпуск 7 декабря 2026 года: 179 ASN, из них 173 с BGP-данными ipverse; `CORE_CORPORATE` — 89/84, `LOCAL_CLOUD` — 8/8, обычный `SHARED_INFRA` — 82/81 (всего / с BGP). Реестры: [организации и ASN](.github/data/geoip_RU_company_asns.tsv) и [классы политики](.github/data/geoip_RU_company_asn_policy.tsv). Hard Policy Gate подтверждает 100% покрытия допустимых IPv4 и IPv6 для CORE_CORPORATE, LOCAL_CLOUD и VERIFIED_SERVICE_OVERLAY (потери 0 адресов / 0 CIDR); проверенный BYOIP в этом снимке пуст. PRIVATE, Telegram и обязательные IP-исключения имеют приоритет. Это не гарантия покрытия всех анонсов 179 ASN или доступности каждого сервиса. [Корпоративное покрытие, региональная статистика и ссылки на отчёты](docs/Geoip-ru-server_v41_passport.md#корпоративный-реестр-asn-и-гарантия-покрытия).
+**Корпоративный реестр ASN.** Контрольный выпуск 8 декабря 2026 года: 234 ASN, из них 228 с BGP-данными ipverse; `CORE_CORPORATE` — 133/129, `LOCAL_CLOUD` — 14/14, обычный `SHARED_INFRA` — 87/85 (всего / с BGP). Реестры: [организации и ASN](.github/data/geoip_RU_company_asns.tsv) и [классы политики](.github/data/geoip_RU_company_asn_policy.tsv) (синхронизировано с [geoip_RU_company_asns.txt](geoip_RU_company_asns.txt)). Hard Policy Gate подтверждает 100% покрытия допустимых IPv4 и IPv6 для CORE_CORPORATE, LOCAL_CLOUD и VERIFIED_SERVICE_OVERLAY (потери 0 адресов / 0 CIDR); проверенный BYOIP в этом снимке пуст. PRIVATE, Telegram и обязательные IP-исключения имеют приоритет. Это не гарантия покрытия всех анонсов 234 ASN или доступности каждого сервиса. [Корпоративное покрытие, региональная статистика и ссылки на отчёты](docs/Geoip-ru-server_v41_passport.md#корпоративный-реестр-asn-и-гарантия-покрытия).
 
 ## 3. Исключения и контроль
 
 `PRIVATE` имеет приоритет над `RU`. Telegram и другие жёсткие исключения проверяются отдельно. Правила и пороги задаются кодом и реестрами сборки.
 
 - **Hard Policy Gate:** 0/0 потерь защищённых адресов.
-- **Global Infrastructure Guard:** контроль `AS36183` и запрет `AS714`.
+- **Global Infrastructure Guard:** контроль `v41-global-infrastructure-asns.tsv` и запрет `AS714` (включая валидацию корпоративного реестра и Verified Service Overlay).
 - **Golden Routing Fixtures:** 36 сценариев и 88 клиентских маршрутов.
 - **Telegram protection**, инвариант `PRIVATE` (228 байт) и publication bounds без override.
 
-Базовый снимок v42: **51 966 396 IPv4-адресов**, **14 562 RU CIDR** (11 997 IPv4 и 2 565 IPv6); DAT — **179 491 Б**, RU SRS — **64 694 Б**, RU MRS — **75 122 Б**; корпоративный реестр — **179 ASN**. Это значения снимка, а не гарантия размера будущих выпусков. [Паспорт сборки](docs/Geoip-ru-server_v41_passport.md)
+Базовый снимок v42 (`geoip-v41-snapshot-48011821412.1`): **51 966 908 IPv4-адресов**, **14 572 RU CIDR** (12 007 IPv4 и 2 565 IPv6); DAT — **179 591 Б**, RU SRS — **64 690 Б**, RU MRS — **75 117 Б**; корпоративный реестр — **234 ASN**, Verified Service Overlay — **6 ASN**. Это значения снимка, а не гарантия размера будущих выпусков. [Паспорт сборки](docs/Geoip-ru-server_v41_passport.md)
 
 ## 4. Порядок правил в Xray, sing-box и mihomo
 
