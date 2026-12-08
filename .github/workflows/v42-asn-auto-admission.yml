@@ -1,0 +1,167 @@
+name: GeoIP v42 Automated ASN Research & Admission
+
+on:
+  schedule:
+    - cron: "45 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Evaluate and print proposed diff without writing registries or creating PR"
+        required: false
+        type: boolean
+        default: false
+      max_discovery_queries:
+        description: "Max RIPE DB inverse queries per run"
+        required: false
+        type: string
+        default: "20"
+      max_research:
+        description: "Max candidates to research per run"
+        required: false
+        type: string
+        default: "50"
+      max_batch_asns:
+        description: "Max ASNs to admit in a single automated PR"
+        required: false
+        type: string
+        default: "25"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: geoip-v42-asn-auto-admission
+  cancel-in-progress: false
+
+jobs:
+  asn-auto-admission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python dependencies
+        run: |
+          python3 -m pip install --quiet -r .github/scripts/requirements-ci-tests.txt ruff==0.17.6
+
+      - name: Fetch latest published release DAT and verify manifest SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-release" "$RUNNER_TEMP/v42-audit-out" "$RUNNER_TEMP/v42-audit-cache"
+          rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
+          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${rel_sha}"
+          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
+            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+              --connect-timeout 10 --max-time 30 --retry 2 \
+              "$base/$name" -o "$RUNNER_TEMP/v42-release/$name"
+          done
+          python3 - "$RUNNER_TEMP/v42-release" <<'PY'
+          import hashlib, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          manifest = json.loads((root / "geoip_RU_v41_release_manifest.json").read_text(encoding="utf-8"))
+          expected_sha = manifest["assets"]["geoip_RU.dat"]["sha256"]
+          actual_sha = hashlib.sha256((root / "geoip_RU.dat").read_bytes()).hexdigest()
+          if actual_sha != expected_sha:
+              raise SystemExit(f"geoip_RU.dat SHA-256 mismatch: {actual_sha} != {expected_sha}")
+          PY
+
+      - name: Run automated ASN research and exact DAT coverage
+        shell: bash
+        env:
+          MAX_QUERIES: ${{ inputs.max_discovery_queries || '20' }}
+          MAX_RESEARCH: ${{ inputs.max_research || '50' }}
+        run: |
+          set -euo pipefail
+          timeout 25m python3 .github/scripts/v42_asn_audit.py \
+            --research-state ".github/data/v42-asn-research-state.json" \
+            --cache-dir "$RUNNER_TEMP/v42-audit-cache/asn" \
+            --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" \
+            --hard-exclusions "$RUNNER_TEMP/v42-release/geoip_RU_v41_blocked_ip_exclusions.txt" \
+            --admission-exclusions ".github/data/v41-regional-admission-exclusions.tsv" \
+            --ru-prefixes "$RUNNER_TEMP/v42-release/geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt" \
+            --max-monitor 1 \
+            --max-discovery-queries "$MAX_QUERIES" \
+            --max-research "$MAX_RESEARCH" \
+            --json-out "$RUNNER_TEMP/v42-audit-out/asn_audit.json" \
+            --md-out "$RUNNER_TEMP/v42-audit-out/asn_audit.md"
+
+      - name: Plan or apply deterministic ASN admission
+        id: admission
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          MAX_BATCH_ASNS: ${{ inputs.max_batch_asns || '25' }}
+        run: |
+          set -euo pipefail
+          mode_flag="--apply"
+          if [[ "$DRY_RUN" == "true" ]]; then
+            mode_flag="--dry-run"
+          fi
+          python3 .github/scripts/v42_asn_admission.py \
+            --state ".github/data/v42-asn-research-state.json" \
+            --max-batch-asns "$MAX_BATCH_ASNS" \
+            --mark-admitted \
+            "$mode_flag" \
+            --plan-out "$RUNNER_TEMP/v42-audit-out/admission_plan.json"
+          has_changes="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-audit-out/admission_plan.json'))['has_changes'] else 'false')")"
+          echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
+
+      - name: Run local pre-PR validation gates
+        if: steps.admission.outputs.has_changes == 'true' && inputs.dry_run != true
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pytest -q .github/scripts/test_v42_asn_research.py .github/scripts/test_v42_asn_admission.py .github/scripts/test_v42_quality_audit.py .github/scripts/test_v42_policy.py .github/scripts/test_v42_shared_infra.py
+          mapfile -t py_scripts < <(find .github/scripts -maxdepth 1 -name '*.py' ! -name 'test_*.py' ! -name '*v38*' ! -name '*v39*' | sort)
+          ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 "${py_scripts[@]}"
+
+      - name: Create or update automated admission PR
+        if: steps.admission.outputs.has_changes == 'true' && inputs.dry_run != true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN || github.token }}
+          USING_CUSTOM_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          branch="auto/v42-asn-admission"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add .github/data/geoip_RU_company_asns.tsv .github/data/geoip_RU_company_asn_policy.tsv geoip_RU_company_asns.txt .github/data/v42-asn-research-state.json
+          if git diff --cached --quiet; then
+            echo "No staged registry changes; skipping PR creation."
+            exit 0
+          fi
+          git commit -m "feat(v42): automated corporate ASN admission"
+          git push -f origin "$branch"
+          existing_pr="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [[ -z "$existing_pr" ]]; then
+            pr_url="$(gh pr create \
+              --base main \
+              --head "$branch" \
+              --title "feat(v42): automated ASN admission" \
+              --body-file "$RUNNER_TEMP/v42-audit-out/admission_plan.json")"
+            echo "Created PR: $pr_url"
+            existing_pr="${pr_url##*/}"
+          else
+            gh pr edit "$existing_pr" --body-file "$RUNNER_TEMP/v42-audit-out/admission_plan.json"
+            echo "Updated existing PR #$existing_pr"
+          fi
+          if [[ "$USING_CUSTOM_TOKEN" == "true" ]]; then
+            gh pr merge "$existing_pr" --auto --squash || echo "::warning::Auto-merge could not be enabled (check repository allow_auto_merge setting)"
+          else
+            echo "::notice::PR created with GITHUB_TOKEN; configure AUTO_ADMISSION_TOKEN secret and allow_auto_merge to trigger pull_request CI and auto-merge automatically."
+          fi
+
+      - name: Upload admission artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c7746abedbc21242d135b4605902
+        with:
+          name: v42-asn-admission-reports
+          path: ${{ runner.temp }}/v42-audit-out/
+          retention-days: 30
