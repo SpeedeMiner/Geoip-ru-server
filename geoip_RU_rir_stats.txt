@@ -1,4 +1,4 @@
-Generated UTC: 2026-12-08T12:39:16.737554+00:00
+Generated UTC: 2026-12-08T12:50:52.996707+00:00
 Freshness reference UTC date: 2026-12-08
 Unique RU-registered ASNs: 5786
 Unique BY-registered ASNs: 117
