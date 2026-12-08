@@ -85,6 +85,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/v42_review_schedule.py \
+            --review-state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
+            --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" \
+            --cache-dir "$RUNNER_TEMP/v42-audit-cache/review" \
             --json-out "$RUNNER_TEMP/v42-audit-out/review_schedule.json" \
             --md-out "$RUNNER_TEMP/v42-audit-out/review_schedule.md"
           cat "$RUNNER_TEMP/v42-audit-out/review_schedule.md" >> "$GITHUB_STEP_SUMMARY"
