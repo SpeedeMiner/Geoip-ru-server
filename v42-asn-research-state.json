@@ -1,0 +1,4564 @@
+{
+  "candidates": {
+    "197489": {
+      "active_ipv4_prefixes": [
+        "91.220.93.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 197489,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:43.113968+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (VEB-AS State Corporation Bank of Development \"WEB.RF\")",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "VEB-AS",
+          "email_domains": [],
+          "holder": "VEB-AS State Corporation Bank of Development \"WEB.RF\"",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "cfc000ae105d6c59",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-SCBF2-RIPE",
+      "organization": "VEB-AS State Corporation Bank of Development \"WEB.RF\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "VEB-AS State Corporation Bank of Development \"WEB.RF",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "198437": {
+      "active_ipv4_prefixes": [
+        "91.234.188.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 198437,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:47.254599+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (DSTAR-AS LLC \"Direct Star\")",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "DSTAR-AS",
+          "email_domains": [],
+          "holder": "DSTAR-AS LLC \"Direct Star\"",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "c9d207380fecf402",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-LA402-RIPE",
+      "organization": "DSTAR-AS LLC \"Direct Star\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "DSTAR-AS LLC \"Direct Star",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "199093": {
+      "active_ipv4_prefixes": [
+        "78.31.210.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 199093,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:51.286914+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (Mospolytech-AS Moscow Polytechnic University)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "Mospolytech-AS",
+          "email_domains": [],
+          "holder": "Mospolytech-AS Moscow Polytechnic University",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "b500cd48321c2310",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-MPU1-RIPE",
+      "organization": "Mospolytech-AS Moscow Polytechnic University",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "Mospolytech-AS Moscow Polytechnic University",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "199424": {
+      "active_ipv4_prefixes": [
+        "195.2.226.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 199424,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:55.308255+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (GRANDCAPITAL FC GRAND CAPITAL LLC)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "GRANDCAPITAL",
+          "email_domains": [],
+          "holder": "GRANDCAPITAL FC GRAND CAPITAL LLC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "6d4e71bf2e67f633",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-GC333-RIPE",
+      "organization": "GRANDCAPITAL FC GRAND CAPITAL LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "GRANDCAPITAL FC GRAND CAPITAL",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "199582": {
+      "active_ipv4_prefixes": [
+        "212.192.144.0/21",
+        "212.192.144.0/23",
+        "212.192.144.0/24",
+        "212.192.146.0/23",
+        "212.192.146.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 199582,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 5,
+        "announced_v4_ips": 2048,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 2048,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 5,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:59.230950+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (A101 LLC Specialized Developer A101)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "A101",
+          "email_domains": [],
+          "holder": "A101 LLC Specialized Developer A101",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "7b97c3d157f23da7",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-AA3427-RIPE",
+      "organization": "A101 LLC Specialized Developer A101",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "A101 LLC Specialized Developer A101",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "199599": {
+      "active_ipv4_prefixes": [
+        "176.122.30.0/24",
+        "185.123.76.0/22",
+        "185.123.77.0/24",
+        "185.123.79.0/24",
+        "185.79.116.0/24",
+        "185.79.117.0/24",
+        "185.79.119.0/24",
+        "185.79.236.0/22",
+        "185.79.237.0/24",
+        "185.79.239.0/24",
+        "185.9.229.0/24",
+        "185.9.230.0/24",
+        "185.9.231.0/24",
+        "193.32.190.0/24",
+        "194.190.52.0/24",
+        "194.190.72.0/23",
+        "194.226.240.0/24",
+        "195.114.119.0/24",
+        "195.19.164.0/22",
+        "195.208.194.0/24",
+        "212.46.47.0/24",
+        "212.67.18.0/24",
+        "212.67.19.0/24",
+        "217.77.104.0/21",
+        "217.77.104.0/24",
+        "217.77.108.0/24",
+        "77.238.102.0/24",
+        "77.238.96.0/21",
+        "77.238.96.0/24",
+        "77.238.97.0/24",
+        "77.238.99.0/24",
+        "86.110.202.0/24",
+        "86.110.203.0/24",
+        "86.110.216.0/24",
+        "86.110.218.0/24",
+        "86.110.219.0/24",
+        "89.20.60.0/24",
+        "89.20.61.0/24",
+        "89.20.62.0/24",
+        "91.194.212.0/23",
+        "91.194.212.0/24"
+      ],
+      "active_ipv6_prefixes": [
+        "2a03:5240::/32"
+      ],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 199599,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 41,
+        "announced_v4_ips": 14080,
+        "announced_v6_cidrs": 1,
+        "announced_v6_ips": "79228162514264337593543950336",
+        "covered_v4_ips": 14080,
+        "covered_v6_ips": "79228162514264337593543950336",
+        "fully_covered_prefixes": 42,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:02.531501+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PEERINGDB",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed regional shared/ISP/hosting infrastructure (classification-only-v1)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "peeringdb:net",
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "CIREX",
+          "email_domains": [],
+          "holder": "CIREX Telecom-Birzha, LLC",
+          "org_name": "",
+          "peeringdb_type": "NSP",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "MEDIUM",
+      "fingerprint": "fd7d812e6c833d89",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "ISP",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-TL254-RIPE",
+      "organization": "CIREX Telecom-Birzha, LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "CIREX Telecom-Birzha",
+      "recheck_attempts": 0,
+      "recommended_class": "SHARED_INFRA",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "199966": {
+      "active_ipv4_prefixes": [
+        "185.40.128.0/22"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 199966,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 1024,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 1024,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:06.648353+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (PROGNOZ-AS JSC \"RetnNet\")",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection",
+          "Re-evaluated under v42-auto-research-v2: reclassified to SHARED_INFRA"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "PROGNOZ-AS",
+          "email_domains": [],
+          "holder": "PROGNOZ-AS JSC \"RetnNet\"",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "5ed0dbe17380ed4b",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-CA1293-RIPE",
+      "organization": "PROGNOZ-AS JSC \"RetnNet\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "PROGNOZ-AS JSC \"RetnNet",
+      "recheck_attempts": 0,
+      "recommended_class": "SHARED_INFRA",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "200453": {
+      "active_ipv4_prefixes": [
+        "46.46.190.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 200453,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:10.892713+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (STPR-AS AO Institute Stroyproekt (JSC))",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "STPR-AS",
+          "email_domains": [],
+          "holder": "STPR-AS AO Institute Stroyproekt (JSC)",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "112242f1373fb5e8",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-AIS77-RIPE",
+      "organization": "STPR-AS AO Institute Stroyproekt (JSC)",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "STPR-AS AO Institute Stroyproekt (JSC)",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "200928": {
+      "active_ipv4_prefixes": [
+        "185.79.236.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 200928,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:15.060051+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (RTTV ANO \"TV-Novosti\")",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "RTTV",
+          "email_domains": [],
+          "holder": "RTTV ANO \"TV-Novosti\"",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "a1552d75f5154c78",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-RTTV1-RIPE",
+      "organization": "RTTV ANO \"TV-Novosti\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "RTTV ANO \"TV-Novosti",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "201008": {
+      "active_ipv4_prefixes": [
+        "94.140.200.0/24",
+        "94.140.201.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 201008,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 2,
+        "announced_v4_ips": 512,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 512,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 2,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:19.554393+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (M3-AS CTC, Joint Stock Company)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-org:ORG-CJSC37-RIPE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "M3-AS",
+          "email_domains": [],
+          "holder": "M3-AS CTC, Joint Stock Company",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE org handle ORG-CJSC37-RIPE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-org:ORG-CJSC37-RIPE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "7490968420778ba8",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-CJSC37-RIPE",
+      "organization": "M3-AS CTC, Joint Stock Company",
+      "organization_relationship": "SAME_ORG",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "CTC Media",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "201752": {
+      "active_ipv4_prefixes": [
+        "45.8.210.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 201752,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:32.927147+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (NCA JSC Commercial Bank \"Sokolovsky\")",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "NCA",
+          "email_domains": [],
+          "holder": "NCA JSC Commercial Bank \"Sokolovsky\"",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "4bf39b302bf22555",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-BA1589-RIPE",
+      "organization": "NCA JSC Commercial Bank \"Sokolovsky\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "NCA JSC Commercial Bank \"Sokolovsky",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "201992": {
+      "active_ipv4_prefixes": [
+        "217.23.112.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 201992,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:36.799734+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed BY corporate infrastructure (DEVBANK-BY JSC \"Development Bank of the Republic of Belarus\")",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "DEVBANK-BY",
+          "email_domains": [],
+          "holder": "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus\"",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle BY-GLOBALONE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "7b4313eb7131d3ba",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-JBOT3-RIPE",
+      "organization": "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "BY",
+      "regional_confidence": "HIGH",
+      "registration_country": "BY"
+    },
+    "202345": {
+      "active_ipv4_prefixes": [
+        "131.222.202.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 202345,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:40.743862+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (MPS-AS JSC Modern Payment Solutions)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "MPS-AS",
+          "email_domains": [],
+          "holder": "MPS-AS JSC Modern Payment Solutions",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "03812672f37364de",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-JMPS2-RIPE",
+      "organization": "MPS-AS JSC Modern Payment Solutions",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "MPS-AS JSC Modern Payment Solutions",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "202824": {
+      "active_ipv4_prefixes": [
+        "185.79.238.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 202824,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:44.988404+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (ATS-AS AO \"ATS\")",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "ATS-AS",
+          "email_domains": [],
+          "holder": "ATS-AS AO \"ATS\"",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "4b52b3de96e24cd3",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-OA775-RIPE",
+      "organization": "ATS-AS AO \"ATS\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "ATS-AS AO \"ATS",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "203749": {
+      "active_ipv4_prefixes": [
+        "194.53.52.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 203749,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:49.671908+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed regional local cloud infrastructure",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection",
+          "Re-evaluated under v42-auto-research-v2: reclassified to SHARED_INFRA"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "O2Cloud",
+          "email_domains": [],
+          "holder": "O2Cloud O2 Cloud, LLC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "f1b9a4912e25a530",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "CLOUD",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-OCL37-RIPE",
+      "organization": "O2Cloud O2 Cloud, LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "O2Cloud O2 Cloud",
+      "recheck_attempts": 0,
+      "recommended_class": "SHARED_INFRA",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "203870": {
+      "active_ipv4_prefixes": [],
+      "active_ipv6_prefixes": [],
+      "announcement_status": "INACTIVE",
+      "asn": 203870,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 0,
+        "announced_v4_ips": 0,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 0,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 0,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": false
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:53.497468+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS"
+        ],
+        "missing_evidence": [
+          "high_confidence_regional_affiliation"
+        ],
+        "reasons": [
+          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "AngloAmericanSchool",
+          "email_domains": [],
+          "holder": "AngloAmericanSchool Limited Liability Company \"AASM\"",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": []
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "INSUFFICIENT",
+      "false_direct_risk": "UNKNOWN",
+      "fingerprint": "26949d7b137daddb",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "INACTIVE_MONITORING",
+      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "org_handle": "ORG-LLC65-RIPE",
+      "organization": "AngloAmericanSchool Limited Liability Company \"AASM\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "AngloAmericanSchool Limited Liability Company \"AASM",
+      "recheck_attempts": 1,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "MEDIUM",
+      "registration_country": "RU"
+    },
+    "206850": {
+      "active_ipv4_prefixes": [
+        "77.74.76.0/24",
+        "91.240.219.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 206850,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 2,
+        "announced_v4_ips": 512,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 512,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 2,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:00:57.389522+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (neoflex NEOFLEX CONSULTING JSC)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "neoflex",
+          "email_domains": [],
+          "holder": "neoflex NEOFLEX CONSULTING JSC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown",
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "cdd1f946e825100f",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-NC66-RIPE",
+      "organization": "neoflex NEOFLEX CONSULTING JSC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "neoflex NEOFLEX CONSULTING",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "207867": {
+      "active_ipv4_prefixes": [],
+      "active_ipv6_prefixes": [],
+      "announcement_status": "INACTIVE",
+      "asn": 207867,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 0,
+        "announced_v4_ips": 0,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 0,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 0,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": false
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:01:01.826533+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS"
+        ],
+        "missing_evidence": [
+          "high_confidence_regional_affiliation"
+        ],
+        "reasons": [
+          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:BIA-NOC-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "Bia-tech-ASN",
+          "email_domains": [],
+          "holder": "Bia-tech-ASN BIA-Technologies LLC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": []
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle BIA-NOC-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:BIA-NOC-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "INSUFFICIENT",
+      "false_direct_risk": "UNKNOWN",
+      "fingerprint": "b9810e7a50e1eb59",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "INACTIVE_MONITORING",
+      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "org_handle": "ORG-BL416-RIPE",
+      "organization": "Bia-tech-ASN BIA-Technologies LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "Bia-tech-ASN BIA-Technologies",
+      "recheck_attempts": 1,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "MEDIUM",
+      "registration_country": "RU"
+    },
+    "208047": {
+      "active_ipv4_prefixes": [
+        "185.123.76.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 208047,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:01:11.484083+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (Inservicecenter ALET, LLC)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "Inservicecenter",
+          "email_domains": [],
+          "holder": "Inservicecenter ALET, LLC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "67225f004c50bf8e",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-AL807-RIPE",
+      "organization": "Inservicecenter ALET, LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "Inservicecenter ALET",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "208577": {
+      "active_ipv4_prefixes": [
+        "193.232.26.0/23",
+        "193.232.26.0/24",
+        "193.232.27.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 208577,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 3,
+        "announced_v4_ips": 512,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 512,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 3,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:01:24.757113+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (ao-esp JSC Edinaya Servisnaya Platforma)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "ao-esp",
+          "email_domains": [],
+          "holder": "ao-esp JSC Edinaya Servisnaya Platforma",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "85725e392fa2774c",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-AE163-RIPE",
+      "organization": "ao-esp JSC Edinaya Servisnaya Platforma",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "ao-esp JSC Edinaya Servisnaya Platforma",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "211362": {
+      "active_ipv4_prefixes": [],
+      "active_ipv6_prefixes": [
+        "2001:678:f38::/48"
+      ],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 211362,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 0,
+        "announced_v4_ips": 0,
+        "announced_v6_cidrs": 1,
+        "announced_v6_ips": "1208925819614629174706176",
+        "covered_v4_ips": 0,
+        "covered_v6_ips": "1208925819614629174706176",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:01:29.047293+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (KINOAFISHA-AS Traffic Ltd)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "KINOAFISHA-AS",
+          "email_domains": [],
+          "holder": "KINOAFISHA-AS Traffic Ltd",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "3f082bf0b026d923",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-TL708-RIPE",
+      "organization": "KINOAFISHA-AS Traffic Ltd",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "KINOAFISHA-AS Traffic",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "211446": {
+      "active_ipv4_prefixes": [
+        "193.150.71.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 211446,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:01:33.124701+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (A-GROUP \"A GROUP\" LLC)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "A-GROUP",
+          "email_domains": [],
+          "holder": "A-GROUP \"A GROUP\" LLC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "28851daa266948aa",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-GL451-RIPE",
+      "organization": "A-GROUP \"A GROUP\" LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "A-GROUP \"A GROUP",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "211487": {
+      "active_ipv4_prefixes": [
+        "185.15.156.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 211487,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:01:36.979969+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed BY corporate infrastructure (ATLANTM-BY LLC \"BROKERAGE HOUSE \"ATLANT-M\")",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "ATLANTM-BY",
+          "email_domains": [],
+          "holder": "ATLANTM-BY LLC \"BROKERAGE HOUSE \"ATLANT-M\"",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle BY-GLOBALONE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "bb3480ddc956792d",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-LH168-RIPE",
+      "organization": "ATLANTM-BY LLC \"BROKERAGE HOUSE \"ATLANT-M\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "ATLANTM-BY LLC \"BROKERAGE HOUSE \"ATLANT-M",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "BY",
+      "regional_confidence": "HIGH",
+      "registration_country": "BY"
+    },
+    "211530": {
+      "active_ipv4_prefixes": [
+        "109.238.89.0/24",
+        "185.9.228.0/24",
+        "194.35.114.0/24",
+        "194.35.115.0/24",
+        "86.110.217.0/24",
+        "89.20.63.0/24",
+        "91.206.126.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 211530,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 7,
+        "announced_v4_ips": 1792,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 1792,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 7,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:01:41.546593+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed regional shared/ISP/hosting infrastructure (classification-only-v1)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "Cloudstack",
+          "email_domains": [],
+          "holder": "Cloudstack Telecom-Birzha, LLC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "MEDIUM",
+      "fingerprint": "a4394edb46870d87",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "ISP",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-TL254-RIPE",
+      "organization": "Cloudstack Telecom-Birzha, LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "Cloudstack Telecom-Birzha",
+      "recheck_attempts": 0,
+      "recommended_class": "SHARED_INFRA",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "212172": {
+      "active_ipv4_prefixes": [
+        "217.23.118.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 212172,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:01:53.601841+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed BY corporate infrastructure (PATIO-BY CJSC PATIO)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "PATIO-BY",
+          "email_domains": [],
+          "holder": "PATIO-BY CJSC PATIO",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle BY-GLOBALONE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "61df3bb31db5fcfd",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-CP134-RIPE",
+      "organization": "PATIO-BY CJSC PATIO",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "PATIO-BY CJSC PATIO",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "BY",
+      "regional_confidence": "HIGH",
+      "registration_country": "BY"
+    },
+    "212214": {
+      "active_ipv4_prefixes": [],
+      "active_ipv6_prefixes": [],
+      "announcement_status": "INACTIVE",
+      "asn": 212214,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 0,
+        "announced_v4_ips": 0,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 0,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 0,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": false
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:01:59.552474+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS"
+        ],
+        "missing_evidence": [
+          "high_confidence_regional_affiliation"
+        ],
+        "reasons": [
+          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-org:ORG-CL562-RIPE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "CDEK2-AS",
+          "email_domains": [],
+          "holder": "CDEK2-AS CDEK-Global LLC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": []
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE org handle ORG-CL562-RIPE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-org:ORG-CL562-RIPE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "INSUFFICIENT",
+      "false_direct_risk": "UNKNOWN",
+      "fingerprint": "f155b89c33a07759",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "INACTIVE_MONITORING",
+      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "org_handle": "ORG-CL562-RIPE",
+      "organization": "CDEK2-AS CDEK-Global LLC",
+      "organization_relationship": "SAME_ORG",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "CDEK",
+      "recheck_attempts": 1,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "MEDIUM",
+      "registration_country": "RU"
+    },
+    "212277": {
+      "active_ipv4_prefixes": [
+        "185.123.78.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 212277,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:02:04.649919+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (NPFF Non-state pension fund \"Future\" JSC)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "NPFF",
+          "email_domains": [],
+          "holder": "NPFF Non-state pension fund \"Future\" JSC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "2bde8d7b17958578",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-NPFJ1-RIPE",
+      "organization": "NPFF Non-state pension fund \"Future\" JSC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "NPFF Non-state pension fund \"Future",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "212919": {
+      "active_ipv4_prefixes": [
+        "176.96.242.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 212919,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:02:08.897253+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (BIOVITRUMRU-ASN LLC BIOVITRUM)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "BIOVITRUMRU-ASN",
+          "email_domains": [],
+          "holder": "BIOVITRUMRU-ASN LLC BIOVITRUM",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "0ded8ec43a4e69ce",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-LB180-RIPE",
+      "organization": "BIOVITRUMRU-ASN LLC BIOVITRUM",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "BIOVITRUMRU-ASN LLC BIOVITRUM",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "213630": {
+      "active_ipv4_prefixes": [
+        "193.106.96.0/24",
+        "195.151.14.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 213630,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 2,
+        "announced_v4_ips": 512,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 512,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 2,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:02:13.309653+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (pmi Philip Morris Izhora JSC)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "pmi",
+          "email_domains": [],
+          "holder": "pmi Philip Morris Izhora JSC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "bfee62410dc4f319",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-PMI6-RIPE",
+      "organization": "pmi Philip Morris Izhora JSC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "pmi Philip Morris Izhora",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "213789": {
+      "active_ipv4_prefixes": [
+        "109.248.227.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 213789,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:02:17.099347+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (winline National Horse-breeding Union Management Company ltd)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "winline",
+          "email_domains": [],
+          "holder": "winline National Horse-breeding Union Management Company ltd",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "e180e2b04ad84370",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-NHUM1-RIPE",
+      "organization": "winline National Horse-breeding Union Management Company ltd",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "winline National Horse-breeding Union Management Company",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "214524": {
+      "active_ipv4_prefixes": [],
+      "active_ipv6_prefixes": [],
+      "announcement_status": "INACTIVE",
+      "asn": 214524,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 0,
+        "announced_v4_ips": 0,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 0,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 0,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": false
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:02:30.459035+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS"
+        ],
+        "missing_evidence": [
+          "high_confidence_regional_affiliation"
+        ],
+        "reasons": [
+          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-org:ORG-CJSC29-RIPE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "CROC_INC_1",
+          "email_domains": [],
+          "holder": "CROC_INC_1 Closed Joint Stock Company CROC incorporated",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": []
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE org handle ORG-CJSC29-RIPE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-org:ORG-CJSC29-RIPE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "INSUFFICIENT",
+      "false_direct_risk": "UNKNOWN",
+      "fingerprint": "aec3d322609a1c9c",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "INACTIVE_MONITORING",
+      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "org_handle": "ORG-CJSC29-RIPE",
+      "organization": "CROC_INC_1 Closed Joint Stock Company CROC incorporated",
+      "organization_relationship": "SAME_ORG",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "CROC",
+      "recheck_attempts": 1,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "MEDIUM",
+      "registration_country": "RU"
+    },
+    "215119": {
+      "active_ipv4_prefixes": [
+        "217.23.120.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 215119,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:02:34.520488+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed BY corporate infrastructure (ASN-STBANK-BY JSC StatusBank)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "ASN-STBANK-BY",
+          "email_domains": [],
+          "holder": "ASN-STBANK-BY JSC StatusBank",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle BY-GLOBALONE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "b42208e3f63d73b0",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-JS238-RIPE",
+      "organization": "ASN-STBANK-BY JSC StatusBank",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "ASN-STBANK-BY JSC StatusBank",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "BY",
+      "regional_confidence": "HIGH",
+      "registration_country": "BY"
+    },
+    "216317": {
+      "active_ipv4_prefixes": [
+        "185.35.7.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 216317,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:02:39.654268+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (TRUBNAYASIV Trubnaya SIV LLC)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "TRUBNAYASIV",
+          "email_domains": [],
+          "holder": "TRUBNAYASIV Trubnaya SIV LLC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "111c3ff83f41c02c",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-TSL70-RIPE",
+      "organization": "TRUBNAYASIV Trubnaya SIV LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "TRUBNAYASIV Trubnaya SIV",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "219044": {
+      "active_ipv4_prefixes": [],
+      "active_ipv6_prefixes": [],
+      "announcement_status": "INACTIVE",
+      "asn": 219044,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 0,
+        "announced_v4_ips": 0,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 0,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 0,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": false
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T13:02:43.476034+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS"
+        ],
+        "missing_evidence": [
+          "high_confidence_regional_affiliation"
+        ],
+        "reasons": [
+          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "spikatel",
+          "email_domains": [],
+          "holder": "spikatel Spikatel Ltd",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": []
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "INSUFFICIENT",
+      "false_direct_risk": "UNKNOWN",
+      "fingerprint": "1854a4820bbe61a5",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "INACTIVE_MONITORING",
+      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "org_handle": "ORG-SA5551-RIPE",
+      "organization": "spikatel Spikatel Ltd",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "spikatel Spikatel",
+      "recheck_attempts": 1,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "MEDIUM",
+      "registration_country": "RU"
+    },
+    "28849": {
+      "active_ipv4_prefixes": [
+        "185.15.159.0/24",
+        "217.23.113.0/24",
+        "217.23.114.0/24",
+        "217.23.115.0/24",
+        "217.23.116.0/24",
+        "217.23.117.0/24",
+        "217.23.119.0/24",
+        "217.23.121.0/24",
+        "217.23.122.0/24",
+        "217.23.123.0/24",
+        "217.23.124.0/24",
+        "217.23.125.0/24",
+        "217.23.126.0/24",
+        "217.23.127.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 28849,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 14,
+        "announced_v4_ips": 3584,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 3584,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 14,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:58:45.842090+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed BY corporate infrastructure (ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection",
+          "Re-evaluated under v42-auto-research-v2: reclassified to SHARED_INFRA"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "ASN-GLOBALONEBEL-CORE",
+          "email_domains": [],
+          "holder": "ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle BY-GLOBALONE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "a8689cee4c963347",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-GA1-RIPE",
+      "organization": "ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL",
+      "recheck_attempts": 0,
+      "recommended_class": "SHARED_INFRA",
+      "regional_affiliation": "BY",
+      "regional_confidence": "HIGH",
+      "registration_country": "BY"
+    },
+    "34944": {
+      "active_ipv4_prefixes": [
+        "91.201.84.0/23"
+      ],
+      "active_ipv6_prefixes": [
+        "2001:678:9d0::/48"
+      ],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 34944,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 512,
+        "announced_v6_cidrs": 1,
+        "announced_v6_ips": "1208925819614629174706176",
+        "covered_v4_ips": 512,
+        "covered_v6_ips": "1208925819614629174706176",
+        "fully_covered_prefixes": 2,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:58:49.019090+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PEERINGDB",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (ZENIT-ARENA-AS LLC Zenit-Arena)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "peeringdb:net",
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "ZENIT-ARENA-AS",
+          "email_domains": [],
+          "holder": "ZENIT-ARENA-AS LLC Zenit-Arena",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "b7b4e2acec6712be",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-LZ12-RIPE",
+      "organization": "ZENIT-ARENA-AS LLC Zenit-Arena",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "ZENIT-ARENA-AS LLC Zenit-Arena",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "39119": {
+      "active_ipv4_prefixes": [
+        "195.66.84.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 39119,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:58:53.189572+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (CM-RU-AS Cool Messages Ltd.)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "CM-RU-AS",
+          "email_domains": [],
+          "holder": "CM-RU-AS Cool Messages Ltd.",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "384f5dfa2f87af6b",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-CM11-RIPE",
+      "organization": "CM-RU-AS Cool Messages Ltd.",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "CM-RU-AS Cool Messages",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "43670": {
+      "active_ipv4_prefixes": [
+        "193.34.208.0/22",
+        "193.34.208.0/24",
+        "193.34.210.0/23",
+        "78.31.16.0/21",
+        "91.246.16.0/22"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 43670,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 5,
+        "announced_v4_ips": 4096,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 4096,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 5,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:58:57.223002+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed regional shared/ISP/hosting infrastructure (classification-only-v1)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "NTC-AS",
+          "email_domains": [],
+          "holder": "NTC-AS New Telecommunication Company Ltd.",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "MEDIUM",
+      "fingerprint": "57219a4efad7b973",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "ISP",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-NTCL2-RIPE",
+      "organization": "NTC-AS New Telecommunication Company Ltd.",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "NTC-AS New Telecommunication Company",
+      "recheck_attempts": 0,
+      "recommended_class": "SHARED_INFRA",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "43900": {
+      "active_ipv4_prefixes": [
+        "193.186.34.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 43900,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:01.317231+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (ANTCM-AS CIFRA BROKER LLC)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "ANTCM-AS",
+          "email_domains": [],
+          "holder": "ANTCM-AS CIFRA BROKER LLC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "d102f568a1e4b088",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-FF136-RIPE",
+      "organization": "ANTCM-AS CIFRA BROKER LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "ANTCM-AS CIFRA BROKER",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "44556": {
+      "active_ipv4_prefixes": [],
+      "active_ipv6_prefixes": [],
+      "announcement_status": "INACTIVE",
+      "asn": 44556,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 0,
+        "announced_v4_ips": 0,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 0,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 0,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": false
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:05.884074+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS"
+        ],
+        "missing_evidence": [
+          "high_confidence_regional_affiliation"
+        ],
+        "reasons": [
+          "No active BGP announcements; placed in monitoring"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:DDOS-GUARD-5-MNT",
+          "ripe-db:inverse-org:ORG-DL236-RIPE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "IQ-NET",
+          "email_domains": [],
+          "holder": "IQ-NET DDOS-GUARD LTD",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": []
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle DDOS-GUARD-5-MNT; Shared RIPE org handle ORG-DL236-RIPE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:DDOS-GUARD-5-MNT",
+        "ripe-db:inverse-org:ORG-DL236-RIPE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "INSUFFICIENT",
+      "false_direct_risk": "MEDIUM",
+      "fingerprint": "0c4296400e3a2cf2",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "HOSTING",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "INACTIVE_MONITORING",
+      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "org_handle": "ORG-DL236-RIPE",
+      "organization": "IQ-NET DDOS-GUARD LTD",
+      "organization_relationship": "SAME_ORG",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "DDoS-Guard",
+      "recheck_attempts": 1,
+      "recommended_class": "SHARED_INFRA",
+      "regional_affiliation": "RU",
+      "regional_confidence": "MEDIUM",
+      "registration_country": "RU"
+    },
+    "49612": {
+      "active_ipv4_prefixes": [
+        "185.178.211.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 49612,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:09.778997+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed regional shared/ISP/hosting infrastructure (classification-only-v1)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:DDOS-GUARD-5-MNT",
+          "ripe-db:inverse-org:ORG-DL236-RIPE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "COGNITIVE-CLOUD-NET",
+          "email_domains": [],
+          "holder": "COGNITIVE-CLOUD-NET DDOS-GUARD LTD",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle DDOS-GUARD-5-MNT; Shared RIPE org handle ORG-DL236-RIPE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:DDOS-GUARD-5-MNT",
+        "ripe-db:inverse-org:ORG-DL236-RIPE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "MEDIUM",
+      "fingerprint": "3129619a3be85f80",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_type": "HOSTING",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-DL236-RIPE",
+      "organization": "COGNITIVE-CLOUD-NET DDOS-GUARD LTD",
+      "organization_relationship": "SAME_ORG",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "DDoS-Guard",
+      "recheck_attempts": 0,
+      "recommended_class": "SHARED_INFRA",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "50040": {
+      "active_ipv4_prefixes": [
+        "109.73.15.0/24",
+        "213.108.197.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 50040,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 2,
+        "announced_v4_ips": 512,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 512,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 2,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:13.725202+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (RUSSIA_TODAY ANO TV NOVOSTI)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "RUSSIA_TODAY",
+          "email_domains": [],
+          "holder": "RUSSIA_TODAY ANO TV NOVOSTI",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "9cc15e95426a18d2",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-ATN1-RIPE",
+      "organization": "RUSSIA_TODAY ANO TV NOVOSTI",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "RUSSIA_TODAY ANO TV NOVOSTI",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "50820": {
+      "active_ipv4_prefixes": [
+        "46.46.191.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 50820,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:17.678985+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (OPFM-AS Joint Stock Company Open Financial Marketplace)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "OPFM-AS",
+          "email_domains": [],
+          "holder": "OPFM-AS Joint Stock Company Open Financial Marketplace",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "4a41f5228d3dfa5c",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-JSCO1-RIPE",
+      "organization": "OPFM-AS Joint Stock Company Open Financial Marketplace",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "OPFM-AS Joint Stock Company Open Financial Marketplace",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "56852": {
+      "active_ipv4_prefixes": [],
+      "active_ipv6_prefixes": [],
+      "announcement_status": "INACTIVE",
+      "asn": 56852,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 0,
+        "announced_v4_ips": 0,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 0,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 0,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": false
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:21.468040+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS"
+        ],
+        "missing_evidence": [
+          "high_confidence_regional_affiliation"
+        ],
+        "reasons": [
+          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:rir-stats-country",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "Aquaphor-AS",
+          "email_domains": [],
+          "holder": "Aquaphor-AS AQUAPHOR LLC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": []
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle MNT-RETNRU"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:MNT-RETNRU",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "INSUFFICIENT",
+      "false_direct_risk": "UNKNOWN",
+      "fingerprint": "738b2e52284c7138",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "INACTIVE_MONITORING",
+      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "org_handle": "ORG-AC230-RIPE",
+      "organization": "Aquaphor-AS AQUAPHOR LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "Aquaphor-AS AQUAPHOR",
+      "recheck_attempts": 1,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "MEDIUM",
+      "registration_country": "RU"
+    },
+    "58229": {
+      "active_ipv4_prefixes": [
+        "37.16.85.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 58229,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:25.534869+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (Scoring JSC Bureau of Credit Histories \"Skoring Bureau\")",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "Scoring",
+          "email_domains": [],
+          "holder": "Scoring JSC Bureau of Credit Histories \"Skoring Bureau\"",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "927f139a737828eb",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-JBOC1-RIPE",
+      "organization": "Scoring JSC Bureau of Credit Histories \"Skoring Bureau\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "Scoring JSC Bureau of Credit Histories \"Skoring Bureau",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "59673": {
+      "active_ipv4_prefixes": [
+        "185.79.118.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 59673,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:29.407654+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (EETP EETP, JSC)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "EETP",
+          "email_domains": [],
+          "holder": "EETP EETP, JSC",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "725215ee6967fe79",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-EJ43-RIPE",
+      "organization": "EETP EETP, JSC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "EETP EETP",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "60944": {
+      "active_ipv4_prefixes": [
+        "80.90.243.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 60944,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:35.274666+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed RU corporate infrastructure (ALPHA-CAPITAL-AS OOO CC Alpha Capital)",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "ALPHA-CAPITAL-AS",
+          "email_domains": [],
+          "holder": "ALPHA-CAPITAL-AS OOO CC Alpha Capital",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle CIREX-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:CIREX-MNT",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "a5553adff6386285",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-OCAC1-RIPE",
+      "organization": "ALPHA-CAPITAL-AS OOO CC Alpha Capital",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "ALPHA-CAPITAL-AS OOO CC Alpha Capital",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
+    "62197": {
+      "active_ipv4_prefixes": [
+        "185.15.158.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "admitted_at": "2026-12-08T13:22:35.367659+00:00",
+      "announcement_status": "ACTIVE",
+      "asn": 62197,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "fetched_at": "2026-12-08T12:59:39.346905+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PREFIX_WHOIS",
+          "RIPE_DB_REGISTRATION",
+          "RIR_DELEGATED_STATS",
+          "RPKI"
+        ],
+        "missing_evidence": [],
+        "reasons": [
+          "Confirmed BY corporate infrastructure (VTB-BY CJSC VTB Bank (Belarus))",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v1",
+        "sources": [
+          "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "VTB-BY",
+          "email_domains": [],
+          "holder": "VTB-BY CJSC VTB Bank (Belarus)",
+          "org_name": "",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle BY-GLOBALONE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+        "ripestat:announced-prefixes",
+        "ripestat:as-overview"
+      ],
+      "evidence_status": "SUFFICIENT",
+      "false_direct_risk": "LOW",
+      "fingerprint": "8c1c6c47ef5fd384",
+      "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
+      "infrastructure_confidence": "HIGH",
+      "infrastructure_type": "CORPORATE",
+      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "lifecycle_status": "ADMITTED",
+      "next_recheck_at": "",
+      "org_handle": "ORG-CVB1-RIPE",
+      "organization": "VTB-BY CJSC VTB Bank (Belarus)",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "HIGH",
+      "proposed_group": "VTB-BY CJSC VTB Bank (Belarus)",
+      "recheck_attempts": 0,
+      "recommended_class": "CORE_CORPORATE",
+      "regional_affiliation": "BY",
+      "regional_confidence": "HIGH",
+      "registration_country": "BY"
+    }
+  },
+  "discovery_cursor": 21,
+  "research_cursor": 0,
+  "retry_handles": [],
+  "rules_version": "v42-auto-research-v1",
+  "schema": "v42-asn-research-state-v1",
+  "skipped_handles": [
+    {
+      "attr": "mnt-by",
+      "count": 186,
+      "handle": "IPADDRESS-RU",
+      "reason": "exceeded_100_objects_generic_mnt",
+      "skipped_at": "2026-12-08T14:36:00.571017+00:00"
+    }
+  ],
+  "updated_at": "2026-12-08T14:36:02.500931+00:00"
+}
