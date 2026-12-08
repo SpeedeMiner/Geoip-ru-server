@@ -42,7 +42,7 @@ sha256sum -c geoip_RU.dat.sha256sum geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha
 - **Golden Routing Fixtures:** 36 сценариев и 88 клиентских маршрутов.
 - **Telegram protection**, инвариант `PRIVATE` (228 байт) и publication bounds без override.
 
-Базовый снимок v42 (`geoip-v41-snapshot-48011821412.1`): **51 966 908 IPv4-адресов**, **14 572 RU CIDR** (12 007 IPv4 и 2 565 IPv6); DAT — **179 591 Б**, RU SRS — **64 690 Б**, RU MRS — **75 117 Б**; корпоративный реестр — **234 ASN**, Verified Service Overlay — **6 ASN**. Это значения снимка, а не гарантия размера будущих выпусков. [Паспорт сборки](docs/Geoip-ru-server_v41_passport.md)
+Базовый снимок v42 (`geoip-v41-snapshot-48025107398.1`): **51 965 372 IPv4-адреса**, **14 566 RU CIDR** (12 001 IPv4 и 2 565 IPv6); DAT — **179 531 Б**, RU SRS — **64 674 Б**, RU MRS — **75 106 Б**; корпоративный реестр — **234 ASN**, Verified Service Overlay — **6 ASN** (с точечным исключением 6 сторонних зарубежных `/24` на `AS59692`). Это значения снимка, а не гарантия размера будущих выпусков. [Паспорт сборки](docs/Geoip-ru-server_v41_passport.md)
 
 ## 4. Порядок правил в Xray, sing-box и mihomo
 
@@ -111,7 +111,7 @@ rules:
 
 ## 5. Сборка, контроль качества и CLI
 
-[Production workflow](.github/workflows/geoip-v41.yml) по умолчанию использует v42: Go extractor нормализует входы, после чего Python применяет политику. Имена v41 сохранены для совместимости публикации и offline replay. Сборка выполняет проверки политики, клиентских маршрутов и предпубликационную проверку; публикация выполняется отдельной стадией.
+[Production workflow](.github/workflows/geoip-v41.yml) по умолчанию использует v42: Go extractor нормализует входы, после чего Python применяет политику. Имена v41 сохранены для совместимости публикации и offline replay. Сборка выполняет проверки политики, клиентских маршрутов и предпубликационную проверку; публикация выполняется отдельной стадией. Еженедельный неблокирующий аудит качества (мониторинг/поиск корпоративных ASN, DNS/BGP Recall & Precision, контроль сроков пересмотра) вынесен в [Quality Audit workflow](.github/workflows/v42-quality-audit.yml) ([документация](docs/V42_QUALITY_AUTOMATION.md)).
 
 [Сборщик MRS](.github/scripts/build_v41_mrs.py) использует официальный mihomo с закреплённым SHA-256. В сборке и перед публикацией он сверяет восстановленные IPv4- и IPv6-интервалы RU с DAT и декомпилированным RU SRS. Отчёт размеров включает MRS и его контрольную сумму.
 

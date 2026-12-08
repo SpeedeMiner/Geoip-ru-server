@@ -168,6 +168,31 @@ class AsnMonitoringAndDiscoveryTests(unittest.TestCase):
         self.assertEqual((d2["start_cursor"], d2["next_cursor"], d2["baseline_status"]), (2, 1, "FOUND"))
         self.assertTrue(any("ORG-C3-RIPE" in u for u in seen_queries[2:]))
 
+    def test_discovery_resolves_group_handles_via_whois_when_no_inline_handles(self):
+        reg = {
+            65001: {"group": "GroupAlpha", "entity": "Alpha LLC", "evidence": "https://rdap.db.ripe.net/autnum/65001"},
+            65002: {"group": "GroupBeta", "entity": "Beta LLC", "evidence": "https://rdap.db.ripe.net/autnum/65002"},
+        }
+        client = BoundedHttpClient(
+            min_interval=0.0,
+            max_retries=0,
+            fetcher=_mock_fetcher({
+                "whois/data.json?resource=AS65001": {
+                    "data": {"records": [[{"key": "org", "value": "ORG-ALPHA-RIPE"}, {"key": "mnt-by", "value": "ALPHA-MNT"}]]}
+                },
+                "query-string=ORG-ALPHA-RIPE": {
+                    "objects": {"object": [{"primary-key": {"attribute": [{"value": "AS65200"}]}, "attributes": {"attribute": []}}]}
+                },
+                "query-string=ALPHA-MNT": {"objects": {"object": []}},
+                "as-overview/data.json?resource=AS65200": {"data": {"holder": "Alpha Sub LLC", "country": "RU", "announced": True}},
+                "announced-prefixes/data.json?resource=AS65200": {"data": {"prefixes": [{"prefix": "203.0.113.0/24"}]}},
+            }),
+        )
+        d1 = discover_candidate_asns(company_registry=reg, overlay_registry={}, global_guard_asns=frozenset({714}), client=client, max_queries=2)
+        self.assertEqual((d1["total_handles"], d1["start_cursor"], d1["next_cursor"]), (2, 0, 1))
+        self.assertEqual(d1["candidates_total"], 1)
+        self.assertEqual(d1["candidates"][0]["asn"], 65200)
+
     def test_discovery_finds_candidate_deduplicates_and_skips_guard(self):
         client = BoundedHttpClient(
             min_interval=0.0,
