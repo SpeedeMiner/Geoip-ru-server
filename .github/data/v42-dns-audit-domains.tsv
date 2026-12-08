@@ -1,0 +1,48 @@
+domain	category	expected_policy	notes
+sberbank.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+tbank.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+vtb.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+alfabank.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+gosuslugi.ru	gov	DIRECT_REQUIRED	Russian government portal
+nalog.gov.ru	gov	DIRECT_REQUIRED	Russian tax service
+cbr.ru	gov	DIRECT_REQUIRED	Central Bank of Russia
+mos.ru	gov	DIRECT_REQUIRED	Moscow government portal
+ozon.ru	marketplace	DIRECT_REQUIRED	Russian marketplace
+wildberries.ru	marketplace	DIRECT_REQUIRED	Russian marketplace
+market.yandex.ru	marketplace	DIRECT_REQUIRED	Russian marketplace
+avito.ru	marketplace	DIRECT_REQUIRED	Russian classifieds
+magnit.ru	retail	DIRECT_REQUIRED	Russian retail chain
+x5.ru	retail	DIRECT_REQUIRED	Russian retail group
+dns-shop.ru	retail	DIRECT_REQUIRED	Russian electronics retail
+cloud.yandex.ru	cloud	DIRECT_REQUIRED	Russian cloud platform
+cloud.vk.com	cloud	DIRECT_REQUIRED	Russian cloud platform
+selectel.ru	cloud	DIRECT_REQUIRED	Russian cloud provider
+cdnvideo.ru	ru_cdn	DIRECT_REQUIRED	Russian CDN provider
+ngenix.net	ru_cdn	DIRECT_REQUIRED	Russian CDN provider
+edgecenter.ru	ru_cdn	DIRECT_REQUIRED	Russian CDN provider
+ddos-guard.net	anti_ddos	DIRECT_REQUIRED	DDoS-Guard Verified Service Overlay
+qrator.net	anti_ddos	DIRECT_REQUIRED	Qrator Verified Service Overlay
+stormwall.pro	anti_ddos	DIRECT_REQUIRED	StormWall Verified Service Overlay
+servicepipe.ru	anti_ddos	DIRECT_REQUIRED	Servicepipe corporate ASN
+vkvideo.ru	video	DIRECT_REQUIRED	Russian video platform
+rutube.ru	video	DIRECT_REQUIRED	Russian video platform
+kinopoisk.ru	video	DIRECT_REQUIRED	Russian streaming service
+kinescope.io	video	DIRECT_REQUIRED	Kinescope Verified Service Overlay
+cdek.ru	logistics	DIRECT_REQUIRED	Russian logistics
+pochta.ru	logistics	DIRECT_REQUIRED	Russian Post
+id.vk.com	auth	DIRECT_REQUIRED	VK auth endpoint
+passport.yandex.ru	auth	DIRECT_REQUIRED	Yandex auth endpoint
+esia.gosuslugi.ru	auth	DIRECT_REQUIRED	Gosuslugi ESIA auth
+api.vk.com	api	DIRECT_REQUIRED	VK API endpoint
+api.ozon.ru	api	DIRECT_REQUIRED	Ozon API endpoint
+yastatic.net	static	DIRECT_REQUIRED	Yandex static assets
+vk.com	static	DIRECT_REQUIRED	VK web/static
+github.com	foreign_control	PROXY_REQUIRED	Foreign developer platform
+openai.com	foreign_control	PROXY_REQUIRED	Foreign AI platform
+youtube.com	foreign_control	PROXY_REQUIRED	Foreign video platform
+instagram.com	foreign_control	PROXY_REQUIRED	Foreign social platform
+cloudflare.com	global_cdn_cloud	PROXY_REQUIRED	Global CDN (Global Guard AS13335)
+aws.amazon.com	global_cdn_cloud	PROXY_REQUIRED	Global Cloud (Global Guard AS16509)
+fastly.com	global_cdn_cloud	PROXY_REQUIRED	Global CDN (Global Guard AS54113)
+telegram.org	telegram_policy	DOMAIN_POLICY	Excluded by Telegram project policy (not GeoIP FN)
+web.telegram.org	telegram_policy	DOMAIN_POLICY	Excluded by Telegram project policy (not GeoIP FN)
