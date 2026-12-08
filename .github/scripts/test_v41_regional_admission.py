@@ -30,9 +30,12 @@ class RegionalAdmissionTests(unittest.TestCase):
         rows = parse_regional_admission_exclusions(path)
         self.assertEqual({str(n) for n in rows}, {
             "31.204.8.0/21", "31.204.16.0/21", "31.204.32.0/20", "31.204.56.0/21",
+            "31.223.200.0/21", "80.87.206.0/24",
             "109.238.168.0/21", "212.124.106.0/24",
             "145.249.0.0/18", "145.249.64.0/19", "145.249.96.0/21",
-            "185.17.120.0/22", "185.49.68.0/22", "195.54.32.0/23",
+            "185.17.120.0/22", "185.49.68.0/22",
+            "185.162.233.0/24", "194.76.36.0/23",
+            "195.54.32.0/23",
         })
         for prefix, delegated, assignment, origin in (
             ("31.204.8.0/21", "RU", "US", "AS209372"),
@@ -45,6 +48,16 @@ class RegionalAdmissionTests(unittest.TestCase):
             self.assertEqual(rows[ipaddress.ip_network(prefix)], {
                 "prefix": prefix, "delegated_country": delegated, "assignment_country": assignment,
                 "origin_asn": origin, "checked_on": "2026-11-13",
+            })
+        for prefix, delegated, assignment, origin in (
+            ("31.223.200.0/21", "KZ", "CA", "AS16509"),
+            ("80.87.206.0/24", "RU", "NL", "AS16276"),
+            ("185.162.233.0/24", "RU", "NL", "AS16276"),
+            ("194.76.36.0/23", "RU", "FR", "AS16276"),
+        ):
+            self.assertEqual(rows[ipaddress.ip_network(prefix)], {
+                "prefix": prefix, "delegated_country": delegated, "assignment_country": assignment,
+                "origin_asn": origin, "checked_on": "2026-12-08",
             })
 
     def test_us_assignments_do_not_remove_other_routes_from_same_parent(self):
