@@ -108,6 +108,35 @@ def nets(*values):
     return set(map(ipaddress.ip_network, values))
 
 
+@pytest.mark.parametrize('removed_cidrs', (0, {'ipv4': 0, 'ipv6': 0}))
+def test_global_guard_accepts_verified_empty_mask(tmp_path, removed_cidrs):
+    path = tmp_path / 'v41-global-geoip-exclusions.txt'
+    path.touch()
+    guard = {'removed_cidrs': removed_cidrs, 'mask_sha256': audit.digest(b'')}
+    assert audit.read_global_guard_mask(path, guard) == set()
+
+
+@pytest.mark.parametrize(('content', 'guard', 'error', 'message'), [
+    (None, {'removed_cidrs': 0, 'mask_sha256': audit.digest(b'')},
+     FileNotFoundError, 'v41-global-geoip-exclusions'),
+    (b'', {'removed_cidrs': 0, 'mask_sha256': '0' * 64},
+     ValueError, 'mask differs from manifest'),
+    (b'', {'removed_cidrs': {'ipv4': 1, 'ipv6': 0}, 'mask_sha256': audit.digest(b'')},
+     ValueError, 'nonzero removals'),
+    (b'broken\n', {'removed_cidrs': 0, 'mask_sha256': audit.digest(b'')},
+     ValueError, 'no valid CIDRs'),
+    (b'192.0.2.0/24\nbroken\n',
+     {'removed_cidrs': 1, 'mask_sha256': audit.digest(b'192.0.2.0/24\n')},
+     ValueError, 'invalid CIDR'),
+])
+def test_global_guard_rejects_invalid_mask(tmp_path, content, guard, error, message):
+    path = tmp_path / 'v41-global-geoip-exclusions.txt'
+    if content is not None:
+        path.write_bytes(content)
+    with pytest.raises(error, match=message):
+        audit.read_global_guard_mask(path, guard)
+
+
 class DirectProvenanceAuditTests(unittest.TestCase):
     def test_new_provider_overlap_warning_distinguishes_feed_and_dat_changes(self):
         def family(added, feed):

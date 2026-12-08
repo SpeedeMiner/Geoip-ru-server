@@ -454,6 +454,22 @@ def verify_inputs(root, base, candidate, data):
     return manifest
 
 
+def read_global_guard_mask(path, guard):
+    from v41_global_infrastructure_guard import mask_digest
+
+    if path.stat().st_size == 0:
+        if guard['removed_cidrs'] not in (0, {'ipv4': 0, 'ipv6': 0}):
+            raise ValueError('empty global guard mask with nonzero removals')
+        mask = set()
+    else:
+        mask, stats = b.parse_cidr_file(path, allow_hosts=False)
+        if stats['invalid_rows']:
+            raise ValueError('invalid CIDR in global guard mask')
+    if mask_digest(mask) != guard['mask_sha256']:
+        raise ValueError('global guard mask differs from manifest')
+    return mask
+
+
 def admission_masks(data, layers, manifest, root=None):
     geographic = set(b.parse_regional_admission_exclusions(data/'v41-regional-admission-exclusions.tsv'))
     geographic.update(b.read_reviewed_ipv6_admission(data/'v41-reviewed-ipv6-admission-exclusions.tsv'))
@@ -661,10 +677,8 @@ def main():
     admission, without_hydra = admission_masks(args.data, layers, manifest, root=args.inputs)
     global_mask = set()
     if 'global_infrastructure_guard' in manifest:
-        from v41_global_infrastructure_guard import mask_digest
-        global_mask = b.parse_cidr_file(args.inputs/'v41-global-geoip-exclusions.txt')[0]
-        if mask_digest(global_mask) != manifest['global_infrastructure_guard']['mask_sha256']:
-            raise ValueError('global guard mask differs from manifest')
+        global_mask = read_global_guard_mask(
+            args.inputs/'v41-global-geoip-exclusions.txt', manifest['global_infrastructure_guard'])
         if 'unobserved_non_regional_ipv6_guard' in manifest:
             from v41_corporate_priority import local_cloud_prefixes
             from v41_unobserved_ipv6_guard import compute
