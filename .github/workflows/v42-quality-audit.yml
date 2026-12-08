@@ -99,6 +99,7 @@ jobs:
           timeout 25m python3 .github/scripts/v42_asn_audit.py \
             --previous-report "$RUNNER_TEMP/v42-audit-prev/asn_audit.json" \
             --research-state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+            --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
             --cache-dir "$RUNNER_TEMP/v42-audit-cache/asn" \
             --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" \
             --hard-exclusions "$RUNNER_TEMP/v42-release/geoip_RU_v41_blocked_ip_exclusions.txt" \

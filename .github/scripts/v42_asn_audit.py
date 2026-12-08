@@ -791,6 +791,7 @@ def run_asn_audit(
     dat_path: Path | None = None,
     admission_exclusions_path: Path | None = None,
     research_state_path: Path | None = None,
+    findings_state_path: Path | None = None,
     max_monitor: int | None = None,
     max_discovery_queries: int = 20,
     max_research: int = 50,
@@ -828,6 +829,40 @@ def run_asn_audit(
         checkpoint=save_monitoring if checkpoint is not None else None,
     )
     save_monitoring(monitoring)
+    findings_summary: dict[str, Any] | None = None
+    if findings_state_path is not None:
+        from v42_findings import load_findings_state, reconcile_findings, save_findings_state
+
+        f_state = load_findings_state(findings_state_path)
+        prev_snaps: dict[int, dict[str, Any]] = {}
+        prev_mon = (previous_report or {}).get("monitoring") or previous_report or {}
+        for row in prev_mon.get("monitored_asns") or []:
+            if isinstance(row, dict) and "asn" in row and row.get("snapshot"):
+                prev_snaps[int(row["asn"])] = row["snapshot"]
+        cov_sets = load_dat_coverage_sets(
+            dat_path=dat_path,
+            ru_prefixes_path=ru_prefixes_path,
+            hard_exclusions_path=hard_exclusions_path,
+            admission_exclusions_path=admission_exclusions_path,
+        )
+        hard_nets = _load_prefix_set(hard_exclusions_path)
+        try:
+            findings_summary = reconcile_findings(
+                monitoring_report=monitoring,
+                findings_state=f_state,
+                client=client,
+                company_registry=company_registry,
+                overlay_registry=overlay_registry,
+                global_guard_asns=guard_asns,
+                hard_nets=hard_nets,
+                coverage_sets=cov_sets,
+                previous_snapshots=prev_snaps,
+            )
+        except AuditBudgetExpired:
+            pass
+        finally:
+            save_findings_state(findings_state_path, f_state)
+
     discovery = discovery_pending
     if monitoring["status"] != "PARTIAL_BUDGET":
         try:
@@ -847,7 +882,10 @@ def run_asn_audit(
             )
         except AuditBudgetExpired:
             pass
-    return make_report(monitoring, discovery)
+    rep = make_report(monitoring, discovery)
+    if findings_summary is not None:
+        rep["findings_lifecycle"] = findings_summary
+    return rep
 
 
 def format_markdown(report: dict[str, Any]) -> str:
@@ -858,6 +896,19 @@ def format_markdown(report: dict[str, Any]) -> str:
         "",
         f"- **Baseline**: `{report.get('baseline_status', 'UNKNOWN')}`",
         f"- **Monitoring status**: `{mon['status']}` (monitored={mon['total_monitored']}, alerts={mon['alerts']}, source_unavailable={mon['source_unavailable']})",
+        *(
+            [
+                f"- **Findings lifecycle**: unique_asns={report['findings_lifecycle']['unique_affected_asns']}, "
+                f"total={report['findings_lifecycle']['findings_total']}, "
+                f"new={report['findings_lifecycle']['new_findings']}, "
+                f"changed={report['findings_lifecycle']['changed_findings']}, "
+                f"expected={report['findings_lifecycle']['expected_findings']}, "
+                f"resolved={report['findings_lifecycle']['resolved_findings']}, "
+                f"policy_violations={report['findings_lifecycle']['policy_violations']}"
+            ]
+            if report.get("findings_lifecycle")
+            else []
+        ),
         f"- **Discovery status**: `{disc['status']}` (queried={disc.get('queried_handles', 0)}/{disc.get('total_handles', 0)} from cursor {disc.get('start_cursor', 0)} -> {disc.get('next_cursor', 0)}, queued={disc.get('queued_total', disc.get('candidates_total', 0))}, researched={disc.get('candidates_total', 0)}, new_or_changed={disc.get('new_or_changed', 0)})",
         "",
     ]
@@ -895,6 +946,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ru-prefixes", type=Path, default=None)
     parser.add_argument("--dat", type=Path, default=None)
     parser.add_argument("--research-state", type=Path, default=None)
+    parser.add_argument("--findings-state", type=Path, default=None)
     parser.add_argument("--max-monitor", type=int, default=None)
     parser.add_argument("--max-discovery-queries", type=int, default=20)
     parser.add_argument("--max-research", type=int, default=50)
@@ -923,6 +975,7 @@ def main(argv: list[str] | None = None) -> int:
         dat_path=args.dat,
         admission_exclusions_path=args.admission_exclusions,
         research_state_path=args.research_state,
+        findings_state_path=args.findings_state,
         max_monitor=args.max_monitor,
         max_discovery_queries=args.max_discovery_queries,
         max_research=args.max_research,
