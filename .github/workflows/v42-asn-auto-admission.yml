@@ -46,7 +46,8 @@ jobs:
 
       - name: Setup Python dependencies
         run: |
-          python3 -m pip install --quiet -r .github/scripts/requirements-ci-tests.txt ruff==0.17.6
+          python3 -m pip install --quiet -r .github/scripts/requirements-ci-tests.txt
+          python3 -m pip install --quiet ruff==0.17.6
 
       - name: Fetch latest published release DAT and verify manifest SHA-256
         shell: bash
