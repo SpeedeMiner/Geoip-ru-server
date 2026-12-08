@@ -1,7 +1,7 @@
 {
   "inputs": [
     {
-      "input_sha256": "b21d23f29181c7f67d0e225162a2828e9738e15e5c3da16ba61bef554a7582db",
+      "input_sha256": "b7478a54ad5536d4ed923a9df1117aae711c911fe02c23464abcf4fa7258feb5",
       "invalid": 0,
       "skipped": 0,
       "source_id": "hydra",
@@ -62,8 +62,8 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "49228297",
-          "cidrs": 36609
+          "addresses": "49242430",
+          "cidrs": 36653
         },
         "ipv6": {
           "addresses": "2847605430048405157970666586112",
@@ -72,8 +72,8 @@
       },
       "before": {
         "ipv4": {
-          "addresses": "49228297",
-          "cidrs": 36609
+          "addresses": "49242430",
+          "cidrs": 36653
         },
         "ipv6": {
           "addresses": "2847605430048405157970666586112",
@@ -82,7 +82,7 @@
       },
       "min_bits_128": 29,
       "min_bits_32": 13,
-      "normalized_sha256": "895bff6a892a0fcd90a8cd1ffa3fc07c5379644e016e979b40df90ba9c443aee",
+      "normalized_sha256": "c8564f7def01dd0a6e36b2713aeee4d8face6879cf7fb06db3b2ab6a51590a0f",
       "path": "hydra/c-5b196d41da99d8a63f73aa39ecf3b65ff89a57c19589e29b21e49d661ae68d87.cidr.gz",
       "raw_category": "DIRECT",
       "source_id": "hydra"
