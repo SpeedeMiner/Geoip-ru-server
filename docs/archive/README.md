@@ -20,7 +20,7 @@ docs/archive/
 ├── v39/                   # Историческая политика и журналы v39 (3 файла)
 └── v41/
     ├── asn/               # Аудиты корпоративных, операторских, банковских ASN и geo-only очереди (19 файлов)
-    ├── bgp/               # RIPE RIS, RDAP, RPKI, RIR replay, block-feed и Global Guard rollout (12 файлов)
+    ├── bgp/               # RIPE RIS, RDAP, RPKI, RIR replay, block-feed, Antifilter ip.lst (v41.3) и Global Guard rollout (14 файлов)
     ├── cdn/               # Переход CDN на jsDelivr, drift, origin gate и readback (9 файлов)
     ├── ipv6/              # Точечные IPv6-исключения и shadow-аудиты (4 файла)
     ├── reachability/      # Замеры доступности /24, VPNObratno, Яндекс DNS и 6 retention-префиксов (22 файла)
@@ -43,6 +43,7 @@ docs/archive/
 | Замеры /24, DNS и VPNObratno | `v41/reachability/V41_LIVE_CIDR24_*.md`, [V41_CLIENT_DNS_VALIDATION_20261117.md](v41/reachability/V41_CLIENT_DNS_VALIDATION_20261117.md), [V41_YANDEX_VPN_DNS_MEASUREMENTS_20261117.md](v41/reachability/V41_YANDEX_VPN_DNS_MEASUREMENTS_20261117.md), [V41_VPNOBRATNO_CONTROL_MEASUREMENT_20261117.md](v41/reachability/V41_VPNOBRATNO_CONTROL_MEASUREMENT_20261117.md) | `v41/reachability/v41-*.json` |
 | Сертификат и trace 6 префиксов | [V41_CERTIFICATE_LEAD_156_224_80_166_20261117.md](v41/reachability/V41_CERTIFICATE_LEAD_156_224_80_166_20261117.md), [V41_SERVICE_LEADS_SOURCE_TRACE_20261117.md](v41/reachability/V41_SERVICE_LEADS_SOURCE_TRACE_20261117.md) | [v41-certificate-lead-156-224-80-166-20261117.json](v41/reachability/v41-certificate-lead-156-224-80-166-20261117.json), [v41-service-leads-source-trace-20261117.json](v41/reachability/v41-service-leads-source-trace-20261117.json) |
 | Интеграция PR #35–43, #56–57 | [V41_PR41_LIVE_DELTA_20261115.md](v41/integration/V41_PR41_LIVE_DELTA_20261115.md), [V41_PR57_INDEPENDENT_REVIEW_20261117.md](v41/integration/V41_PR57_INDEPENDENT_REVIEW_20261117.md), [V41_PROVENANCE_READBACK_20261117.md](v41/integration/V41_PROVENANCE_READBACK_20261117.md) | `v41/integration/V41_PR*.json`, `v41/integration/v41-pr*.json`, [v41-provenance-readback-20261117.json](v41/integration/v41-provenance-readback-20261117.json) |
+| Исторический обзор Antifilter `ip.lst` (v41.3, 63 IPv4) | [V41_REVIEWED_IP_LIST_HOSTS.md](v41/bgp/V41_REVIEWED_IP_LIST_HOSTS.md) | [v41-reviewed-ip-list-hosts.txt](v41/bgp/v41-reviewed-ip-list-hosts.txt) (`HISTORICAL_ONLY`, SHA-256 `785969affbac3d2a55744fc37db8a193b9db93439acfaf186af2b46c93554029`) |
 
 ## Исторические и совместимые файлы, оставленные на исходных путях
 
@@ -53,10 +54,12 @@ docs/archive/
 | [docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv](../GEOIP_RU_V39_SOURCE_REGISTRY.tsv) | Включён в `pull_request.paths` workflow `.github/workflows/geoip-v41.yml` |
 | [docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md](../V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md) | Включён в `pull_request.paths` workflow `.github/workflows/geoip-v41.yml` |
 | [docs/V41_EXECUTION_JOURNAL.md](../V41_EXECUTION_JOURNAL.md) | Включён в `pull_request.paths` workflow `.github/workflows/geoip-v41.yml`; упоминается в архивных JSON |
-| [docs/V41_REVIEWED_IP_LIST_HOSTS.md](../V41_REVIEWED_IP_LIST_HOSTS.md) | Прямая ссылка из действующего файла данных `.github/data/v41-reviewed-ip-list-hosts.txt` |
 | [docs/V41_OFFLINE_SNAPSHOT_REPLAY.md](../V41_OFFLINE_SNAPSHOT_REPLAY.md) | Действующая эксплуатационная инструкция для offline replay и fallback (ссылка из `README.md`) |
 
-## Таблица соответствия путей перемещённых документов (91 файл)
+> [!NOTE]
+> Исторический реестр 63 IPv4 `/32` (`.github/data/v41-reviewed-ip-list-hosts.txt`) и документ `docs/V41_REVIEWED_IP_LIST_HOSTS.md` перенесены в `docs/archive/v41/bgp/` после подтверждения статуса `HISTORICAL_ONLY` (в актуальной политике v42 допустимые host-записи `antifilter-ip.lst` и `antifilter-ipresolve.lst` уже классифицируются как resolver-only в `prepare_blocked_sources_v41.py`, а программные, legacy и replay-зависимости от TXT отсутствуют). Внутри `v41-reviewed-ip-list-hosts.txt` байтово сохранён исходный комментарий `# See docs/V41_REVIEWED_IP_LIST_HOSTS.md for evidence and scope.`; актуальное расположение документа — [`docs/archive/v41/bgp/V41_REVIEWED_IP_LIST_HOSTS.md`](v41/bgp/V41_REVIEWED_IP_LIST_HOSTS.md).
+
+## Таблица соответствия путей перемещённых документов (93 файла)
 
 | Старый путь | Новый путь | Категория |
 |---|---|---|
@@ -98,6 +101,8 @@ docs/archive/
 | `docs/V41_RIS_AND_REGISTRY_REVIEW_20261117.md` | [docs/archive/v41/bgp/V41_RIS_AND_REGISTRY_REVIEW_20261117.md](v41/bgp/V41_RIS_AND_REGISTRY_REVIEW_20261117.md) | HISTORICAL |
 | `docs/V41_RIS_FULL_WINDOW_20261117.json` | [docs/archive/v41/bgp/V41_RIS_FULL_WINDOW_20261117.json](v41/bgp/V41_RIS_FULL_WINDOW_20261117.json) | HISTORICAL, EVIDENCE |
 | `docs/V41_RIS_PRIORITY_ASNS_20261117.json` | [docs/archive/v41/bgp/V41_RIS_PRIORITY_ASNS_20261117.json](v41/bgp/V41_RIS_PRIORITY_ASNS_20261117.json) | HISTORICAL, EVIDENCE |
+| `docs/V41_REVIEWED_IP_LIST_HOSTS.md` | [docs/archive/v41/bgp/V41_REVIEWED_IP_LIST_HOSTS.md](v41/bgp/V41_REVIEWED_IP_LIST_HOSTS.md) | HISTORICAL, SUPERSEDED |
+| `.github/data/v41-reviewed-ip-list-hosts.txt` | [docs/archive/v41/bgp/v41-reviewed-ip-list-hosts.txt](v41/bgp/v41-reviewed-ip-list-hosts.txt) | HISTORICAL_ONLY, EVIDENCE |
 | `docs/v41-additions-ris-rdap-20261117.tsv` | [docs/archive/v41/bgp/v41-additions-ris-rdap-20261117.tsv](v41/bgp/v41-additions-ris-rdap-20261117.tsv) | HISTORICAL, EVIDENCE |
 | `docs/V41_CDN_CANDIDATE_DRIFT_20261115.json` | [docs/archive/v41/cdn/V41_CDN_CANDIDATE_DRIFT_20261115.json](v41/cdn/V41_CDN_CANDIDATE_DRIFT_20261115.json) | HISTORICAL, EVIDENCE |
 | `docs/V41_CDN_CUTOVER_EVIDENCE_20261115.json` | [docs/archive/v41/cdn/V41_CDN_CUTOVER_EVIDENCE_20261115.json](v41/cdn/V41_CDN_CUTOVER_EVIDENCE_20261115.json) | HISTORICAL, EVIDENCE |

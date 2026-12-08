@@ -136,3 +136,11 @@ Use one concise record per completed stage:
 - Result: Reorganized `docs/` by moving 91 historical research reports, journals, and JSON/TSV evidence files into `docs/archive/` (`v38/`, `v39/`, `v41/{asn,bgp,cdn,ipv6,reachability,integration,journals}/`) via `git mv`, creating `docs/archive/README.md`, updating `docs/README.md`, and keeping 15 active/operational/workflow-dependent files at top-level `docs/`.
 - Integrity: Zero files deleted; 48/48 JSON/TSV evidence files verified byte-for-byte identical (SHA-256); 0 broken relative links; production policy, code, workflows, `release` (`dfcee8e4bf69ac16d012e41401ab7c38d24db0fe`), and `cdn` (`752ef90414281ec36f983ad603b766a7531919c9`) unchanged; no production build or release triggered (`[skip ci]`).
 - Resume from: operational monitoring and weekly Quality Audit (`v42-quality-audit.yml`).
+
+
+### 2026-12-08 — Antifilter ip.lst policy verification & 63-host review archival — DONE
+
+- Result: Verified that `prepare_blocked_sources_v41.py` already classifies valid host entries from `antifilter-ip.lst` and `antifilter-ipresolve.lst` as `resolver-only` (`resolved_accepted`), while `antifilter-subnet.lst` (bounded), `reviewed-rkn-ip-record`, and `runetfreedom-static-telegram` enter `exact_accepted` (`hard`). Confirmed zero programmatic, legacy, test, or offline-replay dependencies on `.github/data/v41-reviewed-ip-list-hosts.txt` (`HISTORICAL_ONLY`, 63 unique IPv4 `/32`, SHA-256 `785969affbac3d2a55744fc37db8a193b9db93439acfaf186af2b46c93554029`).
+- Archived via `git mv`: `docs/V41_REVIEWED_IP_LIST_HOSTS.md` -> `docs/archive/v41/bgp/V41_REVIEWED_IP_LIST_HOSTS.md` and `.github/data/v41-reviewed-ip-list-hosts.txt` -> `docs/archive/v41/bgp/v41-reviewed-ip-list-hosts.txt` (byte-for-byte identical); updated historical warning, `docs/README.md`, and `docs/archive/README.md`.
+- Policy & integrity: Zero changes to production policy, classification code, active IP categories, or workflows; no production build or release triggered (`[skip ci]`).
+- Resume from: operational monitoring and weekly Quality Audit (`v42-quality-audit.yml`).

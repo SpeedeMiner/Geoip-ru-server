@@ -12,7 +12,6 @@
 
 - [Действующая политика v42](GEOIP_RU_V41_POLICY.md) — правила допуска, приоритеты, Global Guard, legacy retention и историческая совместимость v41.
 - [SHARED_INFRA classification-only](V42_SHARED_INFRA_CLASSIFICATION.md) — классификация `SHARED_INFRA` и её границы.
-- [Reviewed Antifilter ip.lst hosts](V41_REVIEWED_IP_LIST_HOSTS.md) — область действия и доказательства для `.github/data/v41-reviewed-ip-list-hosts.txt`.
 
 ## 3. Эксплуатация
 
