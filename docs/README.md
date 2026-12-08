@@ -22,7 +22,7 @@
 
 ## 4. Quality Audit
 
-- [Автоматизация контроля качества и допуска ASN](V42_QUALITY_AUTOMATION.md) — расписание, бюджеты, параллелизация, многоисточниковое исследование ASN, автоматический допуск (`v42-asn-auto-admission.yml`), DNS/BGP Recall & Precision и эксплуатация [`.github/workflows/v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml).
+- [Автоматизация сопровождения и контроля качества](V42_QUALITY_AUTOMATION.md) — расписание, постоянное состояние (`v42-maintenance-state`), бюджеты, исследование и допуск ASN (`v42-asn-auto-admission.yml`), lifecycle предупреждений (`v42_findings.py`), автоматический пересмотр (`v42_review_schedule.py`), DNS/BGP Recall & Precision, Production Health (`v42-production-health.yml`) и эксплуатация [`.github/workflows/v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml).
 
 ## 5. Клиентская настройка
 

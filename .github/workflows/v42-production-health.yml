@@ -1,0 +1,102 @@
+name: GeoIP v42 Production Health Monitor
+
+on:
+  schedule:
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+  issues: write
+
+concurrency:
+  group: geoip-v42-production-health
+  cancel-in-progress: true
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Inspect latest geoip-v41.yml run, releases, and CDN parity
+        id: health
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-health"
+          rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
+          cdn_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/cdn | cut -f1)"
+          gh run list --workflow geoip-v41.yml --branch main --limit 1 --json databaseId,status,conclusion,createdAt --jq '.[0] // {}' > "$RUNNER_TEMP/v42-health/latest_run.json"
+          pub_at="$(gh release view latest-geoip-client-v41 --json publishedAt --jq '.publishedAt // ""' || echo "")"
+          snap_tag="$(gh release list --limit 10 --json tagName --jq '[.[] | select(.tagName | startswith("geoip-v41-snapshot-"))][0].tagName // ""' || echo "")"
+
+          python3 .github/scripts/v42_production_health.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --release-sha "$rel_sha" \
+            --cdn-sha "$cdn_sha" \
+            --snapshot-tag "$snap_tag" \
+            --published-at "$pub_at" \
+            --run-json "$RUNNER_TEMP/v42-health/latest_run.json" \
+            --json-out "$RUNNER_TEMP/v42-health/health.json" \
+            --md-out "$RUNNER_TEMP/v42-health/health.md"
+
+          cat "$RUNNER_TEMP/v42-health/health.md" >> "$GITHUB_STEP_SUMMARY"
+          status="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-health/health.json'))['status'])")"
+          action="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-health/health.json'))['recovery_action'])")"
+          notify="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-health/health.json'))['notify_owner'] else 'false')")"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "recovery_action=$action" >> "$GITHUB_OUTPUT"
+          echo "notify_owner=$notify" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger bounded CDN repair on CDN_STALE
+        if: steps.health.outputs.recovery_action == 'REPAIR_CDN'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run geoip-v41-cdn-repair.yml --ref main
+          echo "::notice::Dispatched geoip-v41-cdn-repair.yml for bounded CDN recovery"
+
+      - name: Trigger bounded build retry on transient BUILD_FAILED
+        if: steps.health.outputs.recovery_action == 'RETRY_BUILD'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run geoip-v41.yml --ref main
+          echo "::notice::Dispatched bounded retry of geoip-v41.yml"
+
+      - name: Notify owner on unresolved substantial issue
+        if: steps.health.outputs.notify_owner == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status="${{ steps.health.outputs.status }}"
+          existing="$(gh issue list --state open --label "production-health" --json number --jq '.[0].number // empty' || echo "")"
+          if [[ -z "$existing" ]]; then
+            gh issue create \
+              --title "Production Health Alert: ${status}" \
+              --body-file "$RUNNER_TEMP/v42-health/health.md" || echo "::warning::Could not create alert issue"
+          else
+            gh issue comment "$existing" --body-file "$RUNNER_TEMP/v42-health/health.md" || echo "::warning::Could not comment on alert issue"
+          fi
+
+      - name: Upload production health report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v42-production-health-report
+          path: ${{ runner.temp }}/v42-health/
+          retention-days: 30

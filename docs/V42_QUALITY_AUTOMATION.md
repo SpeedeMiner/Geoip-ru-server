@@ -1,102 +1,80 @@
-# GeoIP v42 — Автоматизация контроля качества, исследования и допуска ASN
+# GeoIP v42 — Автоматизация сопровождения, контроля качества, исследования и допуска ASN
 
-Документ описывает контур автоматического контроля качества ([`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml)) и автоматического исследования и включения новых ASN ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml)), полностью изолированные от ежедневной production-сборки (`geoip-v41.yml`).
+Документ описывает контур автономного сопровождения GeoIP v42:
+- **Quality Audit** ([`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml));
+- **Automated ASN Research & Admission** ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml));
+- **Production Health Monitor** ([`v42-production-health.yml`](../.github/workflows/v42-production-health.yml));
+- **Единое постоянное состояние** на служебной ветке `v42-maintenance-state` ([`v42_state_sync.py`](../.github/scripts/v42_state_sync.py)).
 
-В штатном режиме цикл обнаружения, сбора доказательств, классификации и подготовки PR на включение подтверждённых ASN больше **не требует ручного исследования каждого кандидата** владельцем репозитория.
+Контуры сопровождения изолированы от ежедневной production-сборки (`geoip-v41.yml`), но защищены обязательным PR CI и правилами ветки `main`.
 
-## 1. Архитектура цикла обнаружения, исследования и допуска
+## 1. Архитектура GeoIP v42 Autonomous Maintenance (12 компонентов)
 
 ```mermaid
 flowchart TD
-    A[ASN Discovery] --> B[Persistent Candidate Queue]
-    B --> C[Automated Evidence Collection]
-    C --> D[Ownership and Regional Classification]
-    D --> E[Infrastructure Classification]
-    E --> F[Exact DAT Coverage and Policy Risk]
-    F --> G{Automatic Admission Criteria}
-
-    G -->|Sufficient evidence| H[Registry Change Generator]
-    G -->|Insufficient evidence| I[Automatic Recheck Queue]
-    G -->|Policy conflict| J[Rejected or Monitoring]
-
-    I --> C
-    H --> K[Automated PR]
-    K --> L[Production CI and Policy Gates]
-    L -->|PASS| M[Auto Merge]
-    L -->|FAIL| I
-    M --> N[Existing Production Workflow]
-    N --> O[Release and CDN]
-    O --> P[Continuous ASN Monitoring]
-    P --> C
+    C1["1. Production Build & Publication (geoip-v41.yml)"] --> C2["2. Production Health (v42-production-health.yml)"]
+    C2 -->|CDN_STALE bounded repair| C1
+    C1 -->|Published release & DAT SHA-256| C3["3. Quality Audit (v42-quality-audit.yml)"]
+    C3 --> C4["4. ASN Discovery (v42_asn_audit.py)"]
+    C4 --> C5["5. Automated Research (v42_asn_research.py)"]
+    C5 --> C6["6. Persistent State (v42-maintenance-state)"]
+    C3 --> C7["7. ASN Monitoring & Findings (v42_findings.py)"]
+    C7 --> C6
+    C3 --> C8["8. Review Schedule (v42_review_schedule.py)"]
+    C8 --> C6
+    C6 --> C9["9. Admission & Corrective PR (v42_asn_admission.py)"]
+    C9 --> C10["10. Mandatory CI (build, lint, evidence, publish-preflight)"]
+    C10 -->|PASS| C11["11. Auto Merge (when AUTO_ADMISSION_TOKEN set)"]
+    C10 -->|FAIL| C6
+    C11 --> C1
+    C1 --> C12["12. Continuous Monitoring (DNS/BGP + CDN parity)"]
+    C12 --> C7
 ```
 
 ### Изоляция контуров и права
 
-- **Контур A — Quality Audit ([`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml)):**
-  - Права: `contents: read` (без изменения production-реестров и без публикации).
-  - Расписание: еженедельно (`17 3 * * 0` UTC) и `workflow_dispatch`.
-  - Выполняет мониторинг существующих ASN, DNS/BGP Recall & Precision, аудит сроков пересмотра и read-only discovery/research.
-- **Контур B — Automated ASN Research & Admission ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml)):**
-  - Права: `contents: write`, `pull-requests: write` (без административного bypass; ветка PR — `auto/v42-asn-admission`).
-  - Расписание: еженедельно (`45 4 * * 0` UTC) и `workflow_dispatch` (поддерживает `dry_run`).
-  - Не выполняет прямой push изменений политики в `main`.
-  - *Ограничение GitHub Actions:* PR, созданный встроенным `GITHUB_TOKEN`, не запускает `pull_request`-workflow автоматически (защита от рекурсии), и репозиторий по умолчанию может иметь `allow_auto_merge=false`. Для полностью автоматического слияния через GitHub UI/CI необходимы секрет `AUTO_ADMISSION_TOKEN` (PAT/GitHub App с минимальными правами) и включённый `allow_auto_merge` на репозитории; до их настройки workflow выполняет локальные pre-PR gates и создаёт/обновляет единый PR без дубликатов.
-- **Production (`geoip-v41.yml`):** не зависит от исследовательских API (`RIPEstat`, `RIPE DB`, `RDAP`, `PeeringDB`, `dns.google`).
+- **Production Build & Publication (`geoip-v41.yml`):** ежедневно `45 3 * * *` UTC (08:45 UTC+5). Не зависит от исследовательских API (`RIPEstat`, `RIPE DB`, `RDAP`, `PeeringDB`, `dns.google`).
+- **Production Health (`v42-production-health.yml` + `v42_production_health.py`):** ежедневно `30 4 * * *` UTC. Проверяет своевременность сборки, статусы `build`/`publish`, возраст rolling-релиза, snapshot tag, SHA-256 всех 5 клиентских файлов (`geoip_RU.dat`, `geoip_RU.srs`, `geoip_PRIVATE.srs`, `geoip_RU.mrs`, `geoip_RU.mrs.sha256sum`) на GitHub Release, ветках `release`/`cdn` и jsDelivr. Статусы: `HEALTHY`, `BUILD_FAILED`, `PUBLISH_FAILED`, `RELEASE_STALE`, `DELIVERY_MISMATCH`, `CDN_STALE`, `SOURCE_UNAVAILABLE`, `RETRY_PENDING`, `POLICY_VIOLATION`. Допускает только ограниченное автовосстановление (например, запуск `geoip-v41-cdn-repair.yml` при `CDN_STALE` или 1 повтор при временном сбое сборки); при `POLICY_VIOLATION` не обходит gates и уведомляет владельца.
+- **Quality Audit (`v42-quality-audit.yml`):** еженедельно `17 3 * * 0` UTC. Права `contents: write` используются **только** для синхронизации служебного состояния в ветку `v42-maintenance-state` (обновление состояния не запускает `geoip-v41.yml` на `main`).
+- **ASN Discovery & Auto-Admission (`v42-asn-auto-admission.yml`):** еженедельно `45 4 * * 0` UTC. Права: `contents: write`, `pull-requests: write`.
+  - Использует `persist-credentials: false` при checkout и явную авторизацию для `git push` и `gh` через `AUTO_ADMISSION_TOKEN` (если секрет задан).
+  - Обновляет управляемую ветку `auto/v42-asn-admission` безопасно через `--force-with-lease`, проверяет совпадение `baseRefOid` с `origin/main` и вызывает `gh pr merge --auto --squash --match-head-commit`.
+  - Жёсткое ограничение пакета: `max_batch_asns = 25` (без `--allow-extended-batch` не превышается).
+  - **Внешний блокер для автономного auto-merge:** на репозитории включены `allow_auto_merge: true` и branch protection на `main` (обязательные проверки `build`, `lint`, `evidence`, `publish-preflight` с `strict: true`, `enforce_admins: true`). Однако PR, созданный встроенным `GITHUB_TOKEN`, не запускает `pull_request`-проверки GitHub Actions. До настройки секрета `AUTO_ADMISSION_TOKEN` (Fine-Grained PAT с правами `Contents: Read and write` и `Pull requests: Read and write` только на `SpeedeMiner/Geoip-ru-server`) автоматический merge заблокирован (`BLOCKED_NO_AUTO_ADMISSION_TOKEN`).
 
-## 2. Ограничения по времени и HTTP-клиент
+## 2. Постоянное состояние и ограничения по времени
 
 | Параметр | Значение | Область действия |
 | --- | ---: | --- |
+| Хранение состояния | Ветка `v42-maintenance-state` | `v42-asn-research-state.json`, `v42-findings-state.json`, `v42-review-state.json`, baselines |
+| Checkpoints | После discovery + каждые 5 ASN + `finally` | `v42_asn_audit.py` + `v42_state_sync.py` (даже при `has_changes=false` или timeout) |
+| Очередь повторов | `retry_handles` в research state | Курсор не продвигается мимо необработанных запросов |
 | Общий timeout workflow | 40 минут | `v42-quality-audit.yml` и `v42-asn-auto-admission.yml` |
 | Бюджет ASN-аудита | 25 минут | `v42_asn_audit.py` (`timeout 25m` + `--budget-seconds 1500`) |
-| Параллельных обработчиков | 4 | `monitor_existing_asns` (`ThreadPoolExecutor(max_workers=4)`) |
-| HTTP timeout / retry / rate | 8 с / 1 retry / 0,25 с | `BoundedHttpClient` (429/502/503/504 и сетевые сбои) |
-| Прогресс и checkpoints | каждые 10 / 20 ASN | Атомарное сохранение в `asn_audit.json` / `asn_audit.md` |
-| Хранение состояния очереди | Git + Cache | [`.github/data/v42-asn-research-state.json`](../.github/data/v42-asn-research-state.json) |
+| HTTP timeout / retry / rate | 8 с / 1 retry / 0,25 с | `BoundedHttpClient` |
 
-## 3. Автоматическое исследование ASN ([`v42_asn_research.py`](../.github/scripts/v42_asn_research.py))
+## 3. Усиленная классификация ASN (`v42-auto-research-v2`)
 
-### Источники и независимость доказательств
+В [`v42_asn_research.py`](../.github/scripts/v42_asn_research.py) раздельно проверяются:
+1. **Владелец ASN (`ownership_confidence`):** для `HIGH` требуется согласованное подтверждение из независимых источников (`org_name` + `holder`); одиночный `org_name` или RPKI/BGP сами по себе недостаточны.
+2. **Региональная принадлежность (`regional_confidence`):** дедупликация по независимым семействам (`RIR_DELEGATED_STATS`, `RIPE_DB_REGISTRATION`, `PREFIX_WHOIS`, `PEERINGDB`). `registration_country = UNKNOWN` не является отказом при подтверждении `>= 2` другими независимыми семействами.
+3. **Назначение инфраструктуры:**
+   - Общие юридические формы (`LLC`, `JSC`, `OOO`, `AO` и т.п.) и отсутствие негативных keywords **не** доказывают `CORE_CORPORATE`.
+   - Слово `cloud` само по себе **не** доказывает `LOCAL_CLOUD` — без независимого подтверждения назначается `SHARED_INFRA` / `EVIDENCE_INSUFFICIENT`.
+   - Подтверждённая региональная принадлежность при неопределённом назначении переводится в безопасное наблюдение (`EVIDENCE_INSUFFICIENT`), а не в защищённый класс.
+   - Независимая группа (`INDEPENDENT`) и нулевая дельта IP (`zero_gain_protected_shift`) не являются причинами отказа.
 
-Для каждого кандидата собираются сведения из независимых семейств источников (два зеркала одного RIR, например RIPE RDAP и RIPEstat WHOIS, считаются **одним** семейством `RIPE_DB_REGISTRATION`):
+## 4. Жизненный цикл предупреждений ([`v42_findings.py`](../.github/scripts/v42_findings.py))
 
-| Семейство | Источники | Назначение |
-| --- | --- | --- |
-| `RIR_DELEGATED_STATS` | `ripestat:rir-stats-country` | Страна распределения ASN в RIR |
-| `RIPE_DB_REGISTRATION` | `rdap:ripe-autnum`, `ripestat:whois`, `ripestat:whois-org` | Юридическое лицо, `ORG-*-RIPE`, адреса, домены |
-| `BGP_ROUTING` | `ripestat:as-overview`, `ripestat:announced-prefixes` | Держатель, активные IPv4/IPv6-префиксы |
-| `PREFIX_WHOIS` | `ripestat:prefix-whois` | Страна регистрации префиксов, `geofeed` |
-| `PEERINGDB` | `peeringdb:net` | Тип сети (`Enterprise`, `NSP`, `ISP` и др.), сайт |
-| `RPKI` | `ripestat:rpki-validation` | Авторизация origin (не доказывает географию) |
-| `DISCOVERY_SIGNAL` | `ripe-db:inverse-org`, `ripe-db:inverse-mnt-by` | Повод обнаружения (`org` сильнее `mnt-by`) |
+- Статусы: `NEW`, `RESEARCH_PENDING`, `INVESTIGATING`, `CONFIRMED`, `EXPECTED`, `RESOLVED`, `RECHECK_PENDING`, `SOURCE_UNAVAILABLE`, `POLICY_VIOLATION`.
+- Дедупликация по `(subject, type, fingerprint)`; при изменении доказательств/префиксов/владельца автоматически переоткрывается в `RECHECK_PENDING`.
+- Автоматическое расследование:
+  - `BGP_ANNOUNCEMENTS_DISAPPEARED`: `ACTIVE_CONFIRMED`, `TEMPORARILY_UNOBSERVED`, `INACTIVE_MONITORING`, `MIGRATION_DETECTED`, `OWNERSHIP_CHANGED`, `SOURCE_UNAVAILABLE`, `RECHECK_PENDING` (1d -> 7d -> 30d -> 90d).
+  - `HARD_EXCLUSION_OVERLAP`: проверка по финальному `geoip_RU.dat` различает `EXPECTED_POLICY_OVERLAP`, `EXPECTED_PROTECTED_OVERLAP` и `POLICY_VIOLATION` (`HIGH`).
+  - `POSSIBLE_MIXED_HOSTING`: наличие слов `Telecom`/`Cloud` не считается доказательством смешанного хостинга; подтверждённая корпоративная сеть закрывается как `EXPECTED`.
 
-### Разделение статусов и детерминированная классификация
+## 5. Автоматический Review Schedule ([`v42_review_schedule.py`](../.github/scripts/v42_review_schedule.py))
 
-- **`registration_country = UNKNOWN` не является отказом или поводом для `false_direct_risk = LOW`:** при неизвестной стране регистрации региональная принадлежность (`RU`/`BY`/`KZ`) может быть подтверждена совокупностью других независимых семейств (`PREFIX_WHOIS`, `PEERINGDB`, `RIPE_DB_REGISTRATION`).
-- **Самостоятельные организации:** обнаружение через общий `mnt-by` (например, `MNT-RETNRU`, `CIREX-MNT`, `BY-GLOBALONE`) создаёт самостоятельную корпоративную группу (`organization_relationship = INDEPENDENT`), не приписывая организацию к исходной группе discovery.
-- **Точное покрытие DAT (`compute_exact_dat_coverage`):** вычисляется целочисленными интервальными операциями (без потери точности для 128-битного IPv6) по опубликованному `geoip_RU.dat`, предварительно проверенному по `geoip_RU_v41_release_manifest.json` SHA-256. Учитываются пересечения с `PRIVATE`, жёсткими исключениями и admission-исключениями. Нулевая адресная дельта (`zero_gain_protected_shift: true`) не является причиной отказа при подтверждённой принадлежности.
-- **Неактивные ASN:** при отсутствии активных анонсов кандидат переводится в `INACTIVE_MONITORING` с экспоненциальной задержкой перепроверки (`1, 3, 7, 14, 30` дней).
-
-### Жизненный цикл кандидатов и критерии автоматического допуска
-
-Статусы: `NEW`, `RESEARCH_PENDING`, `RESEARCH_IN_PROGRESS`, `EVIDENCE_INSUFFICIENT`, `EVIDENCE_CONFLICTING`, `SOURCE_UNAVAILABLE`, `INACTIVE_MONITORING`, `AUTO_APPROVED`, `PR_PENDING`, `VALIDATION_FAILED`, `ADMITTED`, `REJECTED_POLICY`, `RECHECK_PENDING`.
-
-Автоматический допуск (`AUTO_APPROVED`) разрешён **только** при одновременном выполнении всех условий:
-1. ASN не входит в Global Infrastructure Guard (`v41-global-infrastructure-asns.tsv` / `AS714`).
-2. `announcement_status == "ACTIVE"` (есть активные BGP-префиксы).
-3. `evidence_status == "SUFFICIENT"` (нет конфликтов, минимум 2 независимых семейства источников).
-4. `ownership_confidence == "HIGH"` и `regional_confidence == "HIGH"`.
-5. `regional_affiliation in {"RU", "BY", "KZ"}`.
-6. `recommended_class in {"CORE_CORPORATE", "SHARED_INFRA", "LOCAL_CLOUD"}` (для `CORE_CORPORATE` и `LOCAL_CLOUD` дополнительно требуется `false_direct_risk == "LOW"`; для `SHARED_INFRA` сохраняется `classification-only-v1`).
-
-## 4. Детерминированный генератор реестров ([`v42_asn_admission.py`](../.github/scripts/v42_asn_admission.py))
-
-- Проверяет свежесть доказательств (`max_evidence_age_days = 14`), совпадение `rules_version` и отсутствие конфликтов.
-- Ограничивает размер одного пакета (`max_batch_asns = 25`, `max_batch_ipv4_ips = 2_000_000`, `max_batch_ipv6_prefixes = 100`) и бюджет отдельного ASN (`max_asn_ipv4_ips = 1_000_000`; превышение переводит ASN в `VALIDATION_FAILED` без дробления).
-- Синхронно обновляет [`.github/data/geoip_RU_company_asns.tsv`](../.github/data/geoip_RU_company_asns.tsv), [`.github/data/geoip_RU_company_asn_policy.tsv`](../.github/data/geoip_RU_company_asn_policy.tsv) и [`geoip_RU_company_asns.txt`](../geoip_RU_company_asns.txt).
-- Идемпотентен: повторный запуск на том же состоянии не создаёт изменений и дублирующего PR.
-
-## 5. DNS/BGP-аудит и Review Schedule
-
-- **DNS/BGP Recall & Precision ([`v42_dns_bgp_audit.py`](../.github/scripts/v42_dns_bgp_audit.py)):** 47 контрольных доменов в [`.github/data/v42-dns-audit-domains.tsv`](../.github/data/v42-dns-audit-domains.tsv).
-- **Контроль сроков пересмотра ([`v42_review_schedule.py`](../.github/scripts/v42_review_schedule.py)):** `v41-legacy-retention.tsv` (`2026-12-17`, `advisory_only: true`), `AS212066` (`2027-02-16`).
+- Определены индивидуальные политики (`REGISTRY_POLICIES`) для всех 10 датированных реестров.
+- **Legacy retention (`v41-legacy-retention.tsv`, `2026-12-17`):** 6 префиксов (1536 IPv4) расследуются автоматически и фиксируются со статусом `HISTORICAL_REVIEW_COMPLETED` в `v42-review-state.json` без изменения исторического TSV и без бесконечных повторных предупреждений.
+- **Yandex Turkey (`AS212066`, `v41-static-overrides.tsv`, `2027-02-16`):** автоматический пересмотр за 14 дней (`DUE_SOON` с `2027-02-02`) со статусами `RETAIN_AND_RENEW`, `REDUNDANT_OVERRIDE`, `EVIDENCE_INSUFFICIENT`, `OWNERSHIP_CHANGED`; без автоматического удаления при наступлении даты или сбое источника.
