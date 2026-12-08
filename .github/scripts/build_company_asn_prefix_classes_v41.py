@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import ipaddress
 import re
@@ -11,6 +12,18 @@ from typing import Any
 
 ASN_RE = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
 ALLOWED_CLASSES = {"CORE_CORPORATE", "SHARED_INFRA"}
+DEFAULT_GLOBAL_GUARD_PATH = Path(__file__).resolve().parent.parent / "data" / "v41-global-infrastructure-asns.tsv"
+
+
+def _global_guard_asns(path: Path) -> set[int]:
+    if not path.is_file():
+        return {714}
+    with path.open(encoding="utf-8", newline="") as stream:
+        return {714} | {
+            int(row["ASN"].removeprefix("AS"))
+            for row in csv.DictReader(stream, delimiter="\t")
+            if row["POLICY"] == "DENY_GEOIP_ONLY"
+        }
 
 
 def sha256(path: Path) -> str:
@@ -47,7 +60,13 @@ def read_company_registry(path: Path) -> dict[int, dict[str, str]]:
     return result
 
 
-def read_policy(path: Path, registry: dict[int, dict[str, str]]) -> dict[int, dict[str, str]]:
+def read_policy(
+    path: Path,
+    registry: dict[int, dict[str, str]],
+    *,
+    global_guard_path: Path = DEFAULT_GLOBAL_GUARD_PATH,
+) -> dict[int, dict[str, str]]:
+    guard_asns = _global_guard_asns(global_guard_path)
     policy: dict[int, dict[str, str]] = {}
     with path.open(encoding="utf-8-sig") as stream:
         header = None
@@ -69,6 +88,8 @@ def read_policy(path: Path, registry: dict[int, dict[str, str]]) -> dict[int, di
             if not token.isdigit():
                 raise ValueError(f"Invalid policy ASN on row {line_no}: {fields[0]!r}")
             asn = int(token)
+            if asn in guard_asns:
+                raise ValueError(f"Global Guard ASN AS{asn} cannot enter corporate ASN policy")
             role = fields[1].strip()
             if role not in ALLOWED_CLASSES:
                 raise ValueError(f"Invalid exception class for AS{asn}: {role}")
