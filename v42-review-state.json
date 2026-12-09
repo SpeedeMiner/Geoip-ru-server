@@ -98,6 +98,6 @@
     }
   },
   "schema": "v42-review-state-v1",
-  "state_version": 5,
+  "state_version": 6,
   "updated_at": "2026-12-08T18:09:50.470417+00:00"
 }
