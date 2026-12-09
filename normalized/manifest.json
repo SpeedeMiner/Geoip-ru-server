@@ -1,7 +1,7 @@
 {
   "inputs": [
     {
-      "input_sha256": "b7478a54ad5536d4ed923a9df1117aae711c911fe02c23464abcf4fa7258feb5",
+      "input_sha256": "b30d28237d5e35de422292f44b5eb1955062f6797028b2cfd71c450fd87bc537",
       "invalid": 0,
       "skipped": 0,
       "source_id": "hydra",
@@ -50,7 +50,7 @@
       "status": "ok"
     },
     {
-      "input_sha256": "81782615b6872f123eeab5ded7ed3295a7a7d1801ab553377aba100dea563217",
+      "input_sha256": "f980ccd6d762e5196b4189ef30552aa14a6c26b8146cd915e27b4c1de399b4d8",
       "invalid": 0,
       "skipped": 0,
       "source_id": "w1zardz-ru",
@@ -62,7 +62,7 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "49242430",
+          "addresses": "49241405",
           "cidrs": 36653
         },
         "ipv6": {
@@ -72,7 +72,7 @@
       },
       "before": {
         "ipv4": {
-          "addresses": "49242430",
+          "addresses": "49241405",
           "cidrs": 36653
         },
         "ipv6": {
@@ -82,7 +82,7 @@
       },
       "min_bits_128": 29,
       "min_bits_32": 13,
-      "normalized_sha256": "c8564f7def01dd0a6e36b2713aeee4d8face6879cf7fb06db3b2ab6a51590a0f",
+      "normalized_sha256": "6d430a5ec8ce8093bfd899fc49c5b1bf857b7445609b919bf891f40927d95629",
       "path": "hydra/c-5b196d41da99d8a63f73aa39ecf3b65ff89a57c19589e29b21e49d661ae68d87.cidr.gz",
       "raw_category": "DIRECT",
       "source_id": "hydra"
@@ -7370,7 +7370,7 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "891028",
+          "addresses": "891018",
           "cidrs": 1040
         },
         "ipv6": {
@@ -7380,7 +7380,7 @@
       },
       "before": {
         "ipv4": {
-          "addresses": "891028",
+          "addresses": "891018",
           "cidrs": 1040
         },
         "ipv6": {
@@ -7390,7 +7390,7 @@
       },
       "min_bits_128": 129,
       "min_bits_32": 16,
-      "normalized_sha256": "9ba6cdfb0b25442b7df675e270b1274e69d33e2511d33cad51b5128614ea68a8",
+      "normalized_sha256": "11420bed9dfa22cf78934c0e259ec67a6a018d177a88a1cf38211418f8cb79a3",
       "path": "w1zardz-ru/c-982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1.cidr.gz",
       "raw_category": "text",
       "source_id": "w1zardz-ru"

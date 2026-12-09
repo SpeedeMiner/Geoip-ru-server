@@ -1,5 +1,5 @@
 # Unique BY/KZ ASNs from allocated, assigned and legacy records in five RIR delegated stats files
-# BY ASNs: 117; KZ ASNs: 271
+# BY ASNs: 117; KZ ASNs: 270
 AS5498
 AS6697
 AS8200
@@ -282,7 +282,6 @@ AS210006
 AS210153
 AS210195
 AS210273
-AS210399
 AS210435
 AS210459
 AS210512

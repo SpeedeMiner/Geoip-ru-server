@@ -1,6 +1,6 @@
 ASN	COMPANY_GROUP	LEGAL_ENTITY_OR_NOTE	EVIDENCE	ACTIVE_IN_IPVERSE	IPVERSE_COUNTRY_CODE	IPV4_PREFIXES	IPV6_PREFIXES	ALSO_RIR_RU	ALSO_RIR_BY_KZ
-AS2854	Orange RU	LLC Orange Business Services	https://rdap.db.ripe.net/autnum/2854	yes	RU	11	1	yes	no
-AS3216	Beeline/VimpelCom	PJSC VimpelCom	https://bgp.he.net/country/RU	yes	RU	149	6	yes	no
+AS2854	Orange RU	LLC Orange Business Services	https://rdap.db.ripe.net/autnum/2854	yes	RU	12	1	yes	no
+AS3216	Beeline/VimpelCom	PJSC VimpelCom	https://bgp.he.net/country/RU	yes	RU	154	6	yes	no
 AS8342	RTComm	JSC RTComm.RU	https://rdap.db.ripe.net/autnum/8342	yes	RU	75	6	yes	no
 AS8359	MTS	MTS PJSC	https://asnbase.com/countries/ru	yes	RU	168	44	yes	no
 AS8369	Intersvyaz	Intersvyaz-2 JSC	https://rdap.db.ripe.net/autnum/8369	yes	RU	26	1	yes	no
@@ -14,7 +14,7 @@ AS9049	ER-Telecom	JSC ER-Telecom Holding	https://iptrust.co/tools/asn/country/RU
 AS9123	Timeweb	JSC TIMEWEB	https://iptrust.co/tools/asn/country/RU	yes	RU	355	3	yes	no
 AS12332	Rostelecom	PJSC Rostelecom	https://rdap.db.ripe.net/autnum/12332	yes	RU	7	0	yes	no
 AS12380	Rostelecom	PJSC Rostelecom (LENSVYAZ)	https://rdap.db.ripe.net/autnum/12380	yes	RU	3	0	yes	no
-AS12389	Rostelecom	PJSC Rostelecom	https://bgp.he.net/country/RU	yes	RU	878	33	yes	no
+AS12389	Rostelecom	PJSC Rostelecom	https://bgp.he.net/country/RU	yes	RU	876	33	yes	no
 AS12686	T-Bank	TBANK JSC (Rosbank legacy ASN)	https://bgp.tools/as/12686	yes	RU	4	0	yes	no
 AS12714	MegaFon	PJSC MegaFon	https://asnbase.com/countries/ru	yes	RU	98	2	yes	no
 AS12768	ER-Telecom	JSC ER-Telecom Holding	https://rdap.db.ripe.net/autnum/12768	yes	RU	12	2	yes	no
@@ -129,7 +129,7 @@ AS50339	NSPK	JSC National System of Payment Cards	https://rdap.db.ripe.net/autnu
 AS50340	Selectel	JSC Selectel MSK	https://bgp.he.net/AS50340	yes	RU	294	11	yes	no
 AS50464	MKB	Credit Bank of Moscow PJSC	https://rdap.db.ripe.net/autnum/50464	yes	RU	1	0	yes	no
 AS50820	OPFM-AS Joint Stock Company Open Financial Marketplace	OPFM-AS Joint Stock Company Open Financial Marketplace	https://stat.ripe.net/AS50820	yes	RU	1	0	yes	no
-AS51115	Qrator	HLL LLC (High Load Lab / Qrator)	https://bgp.tools/as/51115	yes	RU	7	1	yes	no
+AS51115	Qrator	HLL LLC (High Load Lab / Qrator)	https://bgp.tools/as/51115	yes	RU	9	1	yes	no
 AS51136	Sovcombank	PJSC Sovkombank (HCFBank legacy origin)	https://rdap.db.ripe.net/autnum/51136	yes	RU	1	0	yes	no
 AS51219	K2 Cloud	K2 Integration JSC (K2 Cloud)	https://rdap.db.ripe.net/autnum/51219	yes	RU	21	1	yes	no
 AS51309	Interfax	JSC Interfax	https://rdap.db.ripe.net/autnum/51309	yes	RU	3	0	yes	no
@@ -174,7 +174,7 @@ AS197258	Sovcombank	PJSC Sovkombank	https://rdap.db.ripe.net/autnum/197258	yes	R
 AS197379	Invitro	INVITRO-Information technology LLC	https://rdap.db.ripe.net/autnum/197379	yes	RU	1	0	yes	no
 AS197482	2GIS	DoubleGIS LLC	https://bgp.tools/as/197482	yes	RU	2	0	yes	no
 AS197489	VEB-AS State Corporation Bank of Development "WEB.RF	VEB-AS State Corporation Bank of Development "WEB.RF"	https://stat.ripe.net/AS197489	yes	RU	1	0	yes	no
-AS197695	REG.RU	Domain names registrar REG.RU Ltd	https://rdap.db.ripe.net/autnum/197695	yes	RU	150	14	yes	no
+AS197695	REG.RU	Domain names registrar REG.RU Ltd	https://rdap.db.ripe.net/autnum/197695	yes	RU	158	14	yes	no
 AS198027	X5 Group	PJSC X5 Corporate Center	https://rdap.db.ripe.net/autnum/198027	yes	RU	0	1	yes	no
 AS198437	DSTAR-AS LLC "Direct Star	DSTAR-AS LLC "Direct Star"	https://stat.ripe.net/AS198437	yes	RU	1	0	yes	no
 AS198610	Beget	Beget LLC	https://rdap.db.ripe.net/autnum/198610	yes	RU	85	1	yes	no
