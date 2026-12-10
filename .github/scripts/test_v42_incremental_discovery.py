@@ -1,4 +1,6 @@
 """Synthetic shadow discovery and exact interval value regression tests."""
+from contextlib import redirect_stdout
+import io
 import ipaddress
 import json
 from pathlib import Path
@@ -7,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import v42_asn_audit as audit
+from build_v41_overlay import encode_geoip
 from v42_asn_research import IntervalSet, measure_shadow_value, read_shadow_hard_exclusions
 
 
@@ -156,6 +159,41 @@ class IncrementalDiscoveryTests(unittest.TestCase):
             self.assertIsNone(read_shadow_hard_exclusions(mask))
             mask.write_text("# complete test mask\n192.0.2.0/24\n", encoding="utf-8")
             self.assertEqual(read_shadow_hard_exclusions(mask).total_ips(4), 256)
+
+    def test_successful_shadow_cli_never_calls_state_or_registry_writers(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            dat, hard, seeds = (root / name for name in ("base.dat", "hard.txt", "seeds.json"))
+            dat.write_bytes(encode_geoip({
+                "RU": {ipaddress.ip_network("198.51.100.0/25"), ipaddress.ip_network("2001:db8::/48")},
+                "PRIVATE": {ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("fc00::/7")},
+            }))
+            hard.write_text("192.0.2.0/24\n", encoding="utf-8")
+            seeds.write_text(json.dumps([observation(64501, "198.51.100.128/25")]), encoding="utf-8")
+            before = {path.name: path.read_bytes() for path in root.iterdir()}
+            out = io.StringIO()
+            with (
+                patch("v42_asn_audit.read_company_registry", return_value={64501: {}}),
+                patch("v42_asn_audit.read_overlay_registry", return_value={}),
+                patch("v42_asn_audit.load_global_guard_asns", return_value=frozenset()),
+                patch("v42_asn_audit.run_asn_audit") as legacy,
+                patch("v42_asn_audit.save_research_state") as save,
+                patch("v42_asn_audit._atomic_write") as write,
+                redirect_stdout(out),
+            ):
+                self.assertEqual(audit.main([
+                    "--incremental-seeds", str(seeds), "--dat", str(dat),
+                    "--hard-exclusions-exact", str(hard),
+                ]), 0)
+                legacy.assert_not_called()
+                save.assert_not_called()
+                write.assert_not_called()
+            self.assertEqual(before, {path.name: path.read_bytes() for path in root.iterdir()})
+            report = json.loads(out.getvalue())
+            self.assertEqual(len(report["expansion_review_queue"]), 1)
+            self.assertEqual(report["expansion_review_queue"][0]["candidate_kind"], "KNOWN_ASN_PREFIX")
+            self.assertEqual(report["expansion_review_queue"][0]["useful_net_new_v4_ips"], 128)
+            self.assertFalse(report["automatic_admission"])
 
     def test_unavailable_route_source_is_not_none_coverage(self):
         def fetch(url, timeout):
