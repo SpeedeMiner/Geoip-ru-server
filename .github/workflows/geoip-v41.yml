@@ -1930,9 +1930,16 @@ jobs:
         env:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
           GH_TOKEN: ${{ github.token }}
-          V41_VERIFY_ALL_ROLLING_ASSETS: "1"
         run: |
-          if bash ../.github/scripts/verify_v41_rolling_release.sh > "$RUNNER_TEMP/v41-rolling-probe.log" 2>&1; then
+          # Decide whether to write using the authenticated asset inventory,
+          # not the possibly cached public download redirects. The public
+          # readback below remains mandatory before CDN and completion.
+          if [[ "$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/release | cut -f1)" != "$SNAPSHOT_SHA" ]]; then
+            echo "::error::Release branch changed before rolling reconciliation"
+            exit 1
+          fi
+          if python3 ../.github/scripts/v41_publication_generation.py verify-rolling-inventory \
+              "$GITHUB_REPOSITORY" . "$V42_PIPELINE_MODE" > "$RUNNER_TEMP/v41-rolling-probe.log" 2>&1; then
             echo "verified=true" >> "$GITHUB_OUTPUT"
           else
             echo "verified=false" >> "$GITHUB_OUTPUT"

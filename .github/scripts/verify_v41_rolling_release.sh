@@ -11,12 +11,18 @@ trap 'rm -rf -- "$dest"' EXIT
 readback() {
   local url="$1" dir="$2" name
   mkdir -p "$dir" || return
-  for name in "$file" "${V41_CLIENT_ASSETS[@]}"; do
+  # Check the generation manifest first: a stale redirect is not evidence
+  # that any of the client files need to be uploaded again.
+  download() {
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
       --retry 2 --retry-all-errors --connect-timeout 15 --max-time 45 --max-filesize 8388608 \
-      --output "$dir/$name" "$url/$name" || return
-  done
+      --output "$dir/$1" "$url/$1"
+  }
+  download "$file" || return
   cmp "$file" "$dir/$file" || return
+  for name in "${V41_CLIENT_ASSETS[@]}"; do
+    download "$name" || return
+  done
   python3 "$scripts/v41_release_manifest.py" verify "$dir" --manifest "$file" --core-only
 }
 
@@ -30,9 +36,10 @@ if ! readback "$branch_uri" "$dest/raw"; then
   echo "::error::v41 release commit files differ from the staged candidate: $SNAPSHOT_SHA"
   exit 1
 fi
-# Rolling assets are mutable and may briefly serve older data. Retry a mismatch
-# on a bounded schedule, then surface a partial publish instead of reporting success.
-for delay in 0 5 15; do
+# Rolling asset redirects may outlive a successful API update. Keep checking
+# the exact public URL (no cache-busting query) for a bounded visibility window.
+# Sleep budget: 350 seconds, plus bounded HTTP requests. Fail closed afterwards.
+for delay in 0 5 15 30 60 120 120; do
   if (( delay )); then sleep "$delay"; fi
   if readback "$rolling_uri" "$dest/rolling" &&
      { [[ "${V41_VERIFY_ALL_ROLLING_ASSETS:-0}" != 1 ]] ||

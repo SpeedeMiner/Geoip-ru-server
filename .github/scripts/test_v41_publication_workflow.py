@@ -440,6 +440,18 @@ else:
             self.assertNotRegex(steps[i], r"(?m)^\s+(if|continue-on-error):")
         self.assertIn("if: steps.rolling_state.outputs.verified != 'true'", steps[matches[-1]])
 
+    def test_rolling_write_probe_uses_inventory_not_public_redirect(self):
+        workflow = (SCRIPTS.parent / "workflows/geoip-v41.yml").read_text()
+        probe = workflow.split("      - name: Check whether rolling assets already match the generation", 1)[1]
+        probe = probe.split("      - name: Publish GitHub Release", 1)[0]
+        self.assertIn("verify-rolling-inventory", probe)
+        self.assertNotIn("verify_v41_rolling_release.sh", probe)
+        self.assertIn("refs/heads/release", probe)
+        final = workflow.split("      - name: Verify public rolling files against the release commit", 1)[1]
+        final = final.split("      - name: Purge jsDelivr compatibility URLs", 1)[0]
+        self.assertIn("verify_v41_rolling_release.sh", final)
+        self.assertIn('V41_VERIFY_ALL_ROLLING_ASSETS: "1"', final)
+
     def test_release_creation_requires_existing_tag_and_never_edits_on_failure(self):
         capture = self.root / "gh-log"
         gh = self.root / "gh"
@@ -503,19 +515,44 @@ else:
         raw.mkdir()
         for n in (*CORE, MANIFEST):
             (raw / n).write_bytes((published / n).read_bytes())
-        (self.root / "sleep").write_text("#!/bin/sh\nexit 0\n")
+        (self.root / "sleep").write_text("#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$TEST_SLEEPS\"\n")
         (self.root / "sleep").chmod(0o700)
+        self.env["TEST_SLEEPS"] = str(self.root / "sleeps")
+        self.env["TEST_READS"] = str(self.root / "reads")
         curl = self.root / "curl"
         curl.write_text(
             "#!/usr/bin/env python3\n"
             "import os, pathlib, shutil, sys\n"
             "url = sys.argv[-1]\n"
-            "root = os.environ['TEST_RAW' if 'raw.githubusercontent.com' in url else 'TEST_PUBLIC']\n"
-            "shutil.copyfile(pathlib.Path(root) / url.rsplit('/',1)[1], sys.argv[sys.argv.index('--output')+1])\n"
+            "raw = 'raw.githubusercontent.com' in url\n"
+            "root = os.environ['TEST_RAW' if raw else 'TEST_PUBLIC']\n"
+            "name = url.rsplit('/',1)[1]\n"
+            "dest = pathlib.Path(sys.argv[sys.argv.index('--output')+1])\n"
+            "if not raw:\n"
+            "    with open(os.environ['TEST_READS'], 'a') as log: log.write(name + '\\n')\n"
+            "    if name == 'geoip_RU_v41_release_manifest.json' and os.environ.get('TEST_LAG'):\n"
+            "        count = pathlib.Path(os.environ['TEST_READS']).read_text().splitlines().count(name)\n"
+            "        if count <= int(os.environ['TEST_LAG']):\n"
+            "            dest.write_text('stale manifest'); sys.exit(0)\n"
+            "shutil.copyfile(pathlib.Path(root) / name, dest)\n"
         )
         curl.chmod(0o700)
         ok = self.invoke("verify_v41_rolling_release.sh", TEST_RAW=str(raw))
         self.assertEqual(ok.returncode, 0, ok.stderr + ok.stdout)
+        (self.root / "reads").unlink()
+        delayed = self.invoke("verify_v41_rolling_release.sh", TEST_RAW=str(raw), TEST_LAG="4")
+        self.assertEqual(delayed.returncode, 0, delayed.stderr + delayed.stdout)
+        reads = (self.root / "reads").read_text().splitlines()
+        self.assertEqual(reads[:5], [MANIFEST] * 5)
+        self.assertEqual((self.root / "sleeps").read_text().splitlines(), ["5", "15", "30", "60"])
+        (self.root / "reads").unlink()
+        (self.root / "sleeps").unlink()
+        stale = self.invoke("verify_v41_rolling_release.sh", TEST_RAW=str(raw), TEST_LAG="99")
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertIn("partial publication", stale.stdout)
+        self.assertEqual((self.root / "reads").read_text().splitlines(), [MANIFEST] * 7)
+        self.assertEqual((self.root / "sleeps").read_text().splitlines(),
+                         ["5", "15", "30", "60", "120", "120"])
         (published / "geoip_RU.dat").write_bytes(b"old")
         bad = self.invoke("verify_v41_rolling_release.sh", TEST_RAW=str(raw))
         self.assertNotEqual(bad.returncode, 0)
