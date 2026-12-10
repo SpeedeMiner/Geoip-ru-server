@@ -1,4 +1,5 @@
 """Exercise the candidate builder and independent validator on synthetic inputs."""
+import csv
 import ipaddress
 import hashlib
 import json
@@ -13,12 +14,28 @@ from unittest.mock import patch
 
 import build_v41_overlay as builder
 import validate_v41_overlay as validator
+from test_v41_reviewed_unreachable import prefix_proof
 from v41_reviewed_ipv6_admission import HEADER as IPV6_HEADER
-from v41_reviewed_unreachable import read_reviewed
+from v41_reviewed_unreachable import HEADER as UNREACHABLE_HEADER, read_reviewed
 import v41_direct_admission as admission
 import v42_hold as hold
 from v42_legacy_compat import contract
 from validate_v41_telegram import PINNED_FEED
+
+
+def write_unreachable_fixtures(path, rows, *, append=False):
+    """Synthetic network-wide policy and independent reviews, not host probes."""
+    reviewed_at = datetime(2026, 11, 16, tzinfo=timezone.utc)
+    with path.open("a" if append else "w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=UNREACHABLE_HEADER, delimiter="\t")
+        if not append:
+            writer.writeheader()
+        for cidr, kind in rows:
+            proof = prefix_proof(cidr, now=reviewed_at)
+            proof.update(kind=kind, reviewed_at=reviewed_at.isoformat())
+            proof["policy"]["kind"] = kind
+            writer.writerow({"cidr": cidr, "kind": kind, "evidence": json.dumps(proof),
+                             "verified_on": "2026-11-16", "review_after": "2026-11-30"})
 
 
 class ReachabilityIntegrationTests(unittest.TestCase):
@@ -58,11 +75,13 @@ class ReachabilityIntegrationTests(unittest.TestCase):
                              "https://example.test/measurement\t2020-01-01\t2026-11-30\n"
                              "13.0.0.129\tCDN example\thttps://example.test/provider\tAS321\t"
                              "https://example.test/hard-block-check\t2020-01-01\t2026-11-30\n")
-            unreachable = write("unreachable.tsv", "cidr\tkind\tevidence\tverified_on\treview_after\n"
-                                "12.0.0.0/25\tIP_LAYER_BLOCK\thttps://example.test/a\t2020-01-01\t2026-11-30\n"
-                                "13.0.0.0/25\tINBOUND_GEO_IP_BLOCK\thttps://example.test/b\t2020-01-01\t2026-11-30\n"
-                                "2001:4860:5678::/48\tIP_LAYER_BLOCK\thttps://example.test/c\t2020-01-01\t2026-11-30\n"
-                                "2001:4860:aa::/48\tIP_LAYER_BLOCK\thttps://example.test/d\t2020-01-01\t2026-11-30\n")
+            unreachable = root / "unreachable.tsv"
+            write_unreachable_fixtures(unreachable, (
+                ("12.0.0.0/25", "IP_LAYER_BLOCK"),
+                ("13.0.0.0/25", "INBOUND_GEO_IP_BLOCK"),
+                ("2001:4860:5678::/48", "IP_LAYER_BLOCK"),
+                ("2001:4860:aa::/48", "IP_LAYER_BLOCK"),
+            ))
             byoip = write("byoip.tsv", "prefix\tcompany\tevidence_url\tchecked_on\treview_after\n"
                           "27.0.0.0/24\tExample\thttps://example.test/evidence\t2026-01-01\t2027-01-01\n")
             for name in ("geoip_RU_company_asn_policy.tsv", "v41-routing-fixtures.tsv"):
@@ -218,8 +237,7 @@ class ReachabilityIntegrationTests(unittest.TestCase):
             files["blocked-exact"].write_text(files["blocked-exact"].read_text()
                                              + "28.0.0.5/32 # sources=reviewed-rkn-ip-record\n")
             geo.write_text(geo.read_text() + "28.0.0.128/25\tRU\tUS\tAS123\t2026-11-13\n")
-            unreachable.write_text(unreachable.read_text()
-                                   + "28.0.0.64/26\tIP_LAYER_BLOCK\thttps://example.test/hold-carve\t2020-01-01\t2026-11-30\n")
+            write_unreachable_fixtures(unreachable, (("28.0.0.64/26", "IP_LAYER_BLOCK"),), append=True)
             normalized = root / "normalized"
             normalized.mkdir()
             (normalized / "manifest.json").write_text("{}")

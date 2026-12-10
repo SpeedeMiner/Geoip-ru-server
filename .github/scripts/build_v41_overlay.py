@@ -22,7 +22,7 @@ from typing import Iterable
 from validate_v41_telegram import PINNED_FEED, read_telegram_feed
 from v41_reviewed_ipv6_admission import RECORD_KEY, read_reviewed_ipv6_admission
 from v41_static_overrides import DEFAULT_PATH as STATIC_OVERRIDES_PATH, read_overrides
-from v41_reviewed_unreachable import DEFAULT_PATH as UNREACHABLE_PATH, read_reviewed as read_unreachable
+from v41_reviewed_unreachable import DEFAULT_PATH as UNREACHABLE_PATH, read_reviewed as read_unreachable, record_network
 from v41_direct_admission import CDN_KEY, CDN_PATH, ROLE, cdn_networks, effective_as_of, read_cdn
 
 W1ZARDZ_EXCLUSIONS = Path(__file__).resolve().parent.parent / "data/v41-w1zardz-gaming-exclusions.txt"
@@ -515,7 +515,7 @@ def subtract_networks(source, *masks):
 
 def reviewed_unreachable_mask(records, protected):
     """Remove only reviewed IP-layer unreachable space outside confirmed core."""
-    candidates = {ipaddress.ip_network(prefix, strict=True) for prefix in records}
+    candidates = {record_network(prefix, row) for prefix, row in records.items()}
     return subtract_networks(candidates, protected)
 
 def read_w1zardz_exclusions(path: Path):

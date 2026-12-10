@@ -15,6 +15,8 @@ from unittest import mock
 
 import yaml
 
+from test_v42_stage_c_review_schedule import SNAPSHOT, cdn_probe
+
 from v42_admission_pr import publish_maintenance_pr
 from v42_asn_admission import (
     DEFAULT_MAX_BATCH_ASNS,
@@ -263,20 +265,20 @@ class ReviewScheduleAllTenRegistriesTests(unittest.TestCase):
 
         # Reachable CDN without RF probe -> EVIDENCE_INSUFFICIENT (REGIONAL_PROBE_REQUIRED)
         r5_no_probe = investigate_reachable_cdn_entry(
-            address="cdn.example.ru", provider="RU-CDN", client=client, regional_probe=None, now=now,
+            address="8.8.8.8", provider="RU-CDN", client=client, regional_probe=None, now=now,
         )
         self.assertEqual(r5_no_probe["decision"], "EVIDENCE_INSUFFICIENT")
         self.assertEqual(r5_no_probe["status"], "REGIONAL_PROBE_REQUIRED")
 
         r5_with_probe = investigate_reachable_cdn_entry(
-            address="cdn.example.ru", provider="RU-CDN", client=client,
-            regional_probe={"reachable": True, "provider": "RU-CDN", "checked_at": now.isoformat()}, now=now,
+            address="8.8.8.8", provider="RU-CDN", client=client,
+            regional_probe=cdn_probe(now), snapshot=SNAPSHOT, now=now,
         )
         self.assertEqual(r5_with_probe["decision"], "RETAIN_AND_RENEW")
 
         # Reviewed unreachable: announced in BGP without RF probe -> REGIONAL_PROBE_REQUIRED
         r6_no_probe = investigate_reviewed_unreachable_entry(
-            cidr="198.51.100.0/24", kind="unrouted", client=client, regional_probe=None, now=now,
+            cidr="198.51.100.0/24", kind="IP_LAYER_BLOCK", client=client, regional_probe=None, now=now,
         )
         self.assertEqual(r6_no_probe["status"], "REGIONAL_PROBE_REQUIRED")
 
