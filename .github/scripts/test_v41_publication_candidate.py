@@ -20,6 +20,7 @@ SCRIPT = Path(__file__).resolve().parent / "verify_v41_publication_candidate.sh"
 HARD = "PRE_PUBLICATION_V41_HARD_POLICY_GATE"
 GUARD = "GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS"
 REF = "a" * 40
+TAG = "geoip-v41-snapshot-123.1"
 VALIDATORS = [
     "build_v41_srs.py",
     "bundle_v41_registry_inputs.py",
@@ -63,11 +64,14 @@ class PublicationCandidateTests(unittest.TestCase):
         previous = root / "previous"
         previous.mkdir()
         self.previous = previous
+        self.assets = root / "snapshot-assets"
+        self.assets.mkdir()
         self.env = {
             "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
             "REAL_PYTHON": sys.executable,
             "TEST_CALLS": str(self.log), "TEST_REF": REF,
             "TEST_PREVIOUS": str(previous), "TEST_FAIL_VALIDATOR": "",
+            "TEST_ASSETS": str(self.assets), "TEST_TAG": TAG, "TEST_TAG_SHA": REF,
             "GITHUB_REPOSITORY": "example/geoip",
             "GITHUB_ENV": str(self.github_env),
             "GITHUB_STEP_SUMMARY": str(self.summary),
@@ -122,7 +126,8 @@ class PublicationCandidateTests(unittest.TestCase):
             sha256(b"previous DAT").hexdigest() + "  geoip_RU.dat\n"
         )
         (previous / "geoip_RU_v41_manifest.json").write_text("{}")
-        prior_upstream = previous / "v41-upstream-inputs.tar.gz"
+        (previous / "geoip_RU_ipverse_snapshot_tag.txt").write_text(TAG + "\n")
+        prior_upstream = self.assets / "v41-upstream-inputs.tar.gz"
         prior_upstream.write_bytes(b"previous upstream fixture")
         (previous / "geoip_RU_v41_release_manifest.json").write_text(json.dumps({"assets": {
             prior_upstream.name: {"bytes": prior_upstream.stat().st_size,
@@ -151,18 +156,32 @@ if name == os.environ["TEST_FAIL_VALIDATOR"]:
 ''')
         self.mock(bin_dir / "git", '''
 import os, sys
-assert sys.argv[1:] == ["ls-remote", "--exit-code", "origin", "refs/heads/release"]
-print(os.environ["TEST_REF"] + "\\trefs/heads/release")
+if sys.argv[1:] == ["ls-remote", "--exit-code", "origin", "refs/heads/release"]:
+    print(os.environ["TEST_REF"] + "\\trefs/heads/release")
+else:
+    tag_ref = "refs/tags/" + os.environ["TEST_TAG"]
+    assert sys.argv[1:] == ["ls-remote", "--exit-code", "--refs", "origin", tag_ref]
+    if not os.environ["TEST_TAG_SHA"]:
+        sys.exit(2)
+    print(os.environ["TEST_TAG_SHA"] + "\\t" + tag_ref)
 ''')
         self.mock(bin_dir / "curl", '''
 import os, pathlib, shutil, sys
 args = sys.argv[1:]
 url = args[args.index("-o") - 1]
 base = "https://raw.githubusercontent.com/example/geoip/" + os.environ["TEST_REF"] + "/"
-assert url.startswith(base)
-name = url[len(base):]
-assert "/" not in name
-shutil.copyfile(pathlib.Path(os.environ["TEST_PREVIOUS"]) / name, args[args.index("-o") + 1])
+asset_url = ("https://github.com/example/geoip/releases/download/"
+             + os.environ["TEST_TAG"] + "/v41-upstream-inputs.tar.gz")
+if url == asset_url:
+    source = pathlib.Path(os.environ["TEST_ASSETS"]) / "v41-upstream-inputs.tar.gz"
+else:
+    assert url.startswith(base), url
+    name = url[len(base):]
+    assert "/" not in name and name != "v41-upstream-inputs.tar.gz", url
+    source = pathlib.Path(os.environ["TEST_PREVIOUS"]) / name
+if not source.is_file():
+    sys.exit(22)
+shutil.copyfile(source, args[args.index("-o") + 1])
 ''')
 
     def mock(self, path, body):
@@ -211,7 +230,55 @@ shutil.copyfile(pathlib.Path(os.environ["TEST_PREVIOUS"]) / name, args[args.inde
                 self.assertFalse(self.github_env.exists())
 
     def test_tampered_previous_upstream_blocks_before_semantic_gate(self):
-        (self.previous / "v41-upstream-inputs.tar.gz").write_bytes(b"tampered archive")
+        (self.assets / "v41-upstream-inputs.tar.gz").write_bytes(b"tampered archive")
+        result = self.invoke()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("previous upstream archive does not match release manifest", result.stderr)
+        self.assertEqual(self.calls(), VALIDATORS[:11])
+        self.assertFalse(self.github_env.exists())
+
+    def test_manual_snapshot_tag_uses_its_bound_asset(self):
+        self.env["TEST_TAG"] = "v41.3"
+        (self.previous / "geoip_RU_ipverse_snapshot_tag.txt").write_text("v41.3\n")
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls(), VALIDATORS)
+
+    def test_missing_or_invalid_snapshot_marker_fails_closed(self):
+        marker = self.previous / "geoip_RU_ipverse_snapshot_tag.txt"
+        for value in (None, "", "latest-geoip-client-v41", "../v41.3", "v41.03",
+                      "geoip-v41-snapshot-0.1", TAG + "\nv41.3"):
+            with self.subTest(marker=value):
+                if value is None:
+                    marker.unlink(missing_ok=True)
+                else:
+                    marker.write_text(value + "\n")
+                result = self.invoke()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.calls(), VALIDATORS[:11])
+                self.assertFalse(self.github_env.exists())
+
+    def test_missing_or_moved_snapshot_ref_fails_closed(self):
+        for sha in ("", "b" * 40):
+            with self.subTest(sha=sha):
+                self.env["TEST_TAG_SHA"] = sha
+                result = self.invoke()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Previous snapshot tag does not point to the exact release commit", result.stderr)
+                self.assertEqual(self.calls(), VALIDATORS[:11])
+                self.assertFalse(self.github_env.exists())
+
+    def test_missing_snapshot_asset_fails_closed(self):
+        (self.assets / "v41-upstream-inputs.tar.gz").unlink()
+        result = self.invoke()
+        self.assertEqual(result.returncode, 22)
+        self.assertEqual(self.calls(), VALIDATORS[:11])
+        self.assertFalse(self.github_env.exists())
+
+    def test_same_size_corrupt_snapshot_asset_fails_closed(self):
+        archive = self.assets / "v41-upstream-inputs.tar.gz"
+        original = archive.read_bytes()
+        archive.write_bytes(bytes([original[0] ^ 1]) + original[1:])
         result = self.invoke()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("previous upstream archive does not match release manifest", result.stderr)

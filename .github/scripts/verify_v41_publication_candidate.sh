@@ -84,9 +84,24 @@ curl --fail --location --silent --show-error --proto '=https' --proto-redir '=ht
 curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
   --connect-timeout 15 --max-time 90 --max-filesize 1048576 \
   "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU_v41_release_manifest.json" -o "$previous_release_manifest"
+# Archives are immutable snapshot release assets, not files in the release Git tree.
+previous_snapshot_marker="$RUNNER_TEMP/previous-snapshot-tag.txt"
+curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+  --connect-timeout 15 --max-time 30 --max-filesize 256 \
+  "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU_ipverse_snapshot_tag.txt" -o "$previous_snapshot_marker"
+previous_tag="$(cat "$previous_snapshot_marker")"
+if [[ ! "$previous_tag" =~ ^(geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}|v41\.(0|[1-9][0-9]{0,5}))$ ]]; then
+  echo "::error::Invalid previous release snapshot tag" >&2
+  exit 1
+fi
+if ! previous_tag_sha="$(git ls-remote --exit-code --refs origin "refs/tags/${previous_tag}" | cut -f1)" ||
+   [[ "$previous_tag_sha" != "$ref" ]]; then
+  echo "::error::Previous snapshot tag does not point to the exact release commit" >&2
+  exit 1
+fi
 curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
   --connect-timeout 15 --max-time 90 --max-filesize 134217728 \
-  "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/v41-upstream-inputs.tar.gz" -o "$previous_upstream"
+  "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}/v41-upstream-inputs.tar.gz" -o "$previous_upstream"
 python3 - "$previous_release_manifest" "$previous_upstream" <<'PY'
 import hashlib
 import json
