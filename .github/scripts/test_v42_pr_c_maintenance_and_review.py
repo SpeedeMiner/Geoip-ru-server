@@ -57,6 +57,7 @@ from v42_review_schedule import (
     investigate_temporary_retention_entry,
     investigate_verified_service_overlay_entry,
     load_review_state,
+    retention_review_window,
 )
 from v42_state_sync import merge_maintenance_actions_states, merge_review_states
 
@@ -144,6 +145,58 @@ def _make_approved_candidate(
 
 
 class ReviewScheduleAllTenRegistriesTests(unittest.TestCase):
+    def test_temporary_retention_absolute_48h_boundary(self):
+        due = date(2026, 12, 10)
+        start = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        cases = ((-1, "ACTIVE", False), (0, "DUE", True), (172799, "DUE", True),
+                 (172800, "EXPIRED", False), (172801, "EXPIRED", False))
+        for seconds, expected_state, open_window in cases:
+            with self.subTest(seconds=seconds):
+                result = retention_review_window(due, now=start + timedelta(seconds=seconds))
+                self.assertEqual(result["retention_state"], expected_state)
+                self.assertEqual(result["hold_window_open"], open_window)
+                self.assertFalse(result["hold_authorized"], "date-only registry does not prove prior scope or evidence validity")
+                self.assertEqual(result["hold_deadline"], "2026-12-12T00:00:00+00:00")
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            retention_review_window(due, now=datetime(2026, 12, 10))
+
+    def test_temporary_retention_repeated_outage_does_not_move_deadline(self):
+        prefix = "156.224.80.0/24"
+        filename = "v41-temporary-release-retention.tsv"
+        client = _mock_client({"prefix-overview/data.json": SourceUnavailableError("test outage")})
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir, _ = _setup_full_data_dir(Path(tmp))
+            (data_dir / filename).write_text("prefix\tprevious_release\treview_on\n" + f"{prefix}\t{'a' * 40}\t2026-12-10\n", encoding="utf-8")
+            state_path = Path(tmp) / "state.json"
+            only_retention = tuple(spec for spec in DATE_SPECS if spec[0] == filename)
+            with mock.patch("v42_review_schedule.DATE_SPECS", only_retention):
+                for day, expected in ((10, "DUE"), (11, "DUE"), (12, "EXPIRED"), (13, "EXPIRED")):
+                    report = audit_review_dates(data_dir, as_of=date(2026, 12, day), review_state_path=state_path, client=client, force_recheck=True)
+                    entry = load_review_state(state_path)["entries"][f"{filename}:{prefix}"]
+                    self.assertEqual(entry["retention_state"], expected)
+                    self.assertEqual(entry["hold_started_at"], "2026-12-10T00:00:00+00:00")
+                    self.assertEqual(entry["hold_deadline"], "2026-12-12T00:00:00+00:00")
+                    self.assertFalse(entry["hold_authorized"])
+                    self.assertEqual(report["proposed_maintenance_actions"], [])
+                    self.assertNotEqual(report["status"], "PASS")
+            self.assertEqual(entry["attempts"], 4)
+
+    def test_temporary_retention_metadata_cannot_renew_or_override_guard(self):
+        now = datetime(2026, 12, 12, tzinfo=timezone.utc)
+        client = _mock_client({
+            "prefix-overview/data.json": {"data": {"asns": [{"asn": 65001}], "announced": True}},
+            "rir-stats-country/data.json": {"data": {"located_resources": [{"location": "RU"}]}},
+        })
+        args = {"prefix": "156.224.80.0/24", "client": client, "dat_ru_set": None, "now": now}
+        result = investigate_temporary_retention_entry(**args, global_guard_asns=frozenset())
+        self.assertEqual(result["decision"], "EVIDENCE_INSUFFICIENT")
+        self.assertNotIn("recommended_next_review", result)
+        result = investigate_temporary_retention_entry(**args, global_guard_asns=frozenset(), fixed_input_without_retention_covered=True)
+        self.assertEqual(result["decision"], "REDUNDANT_RETENTION")
+        result = investigate_temporary_retention_entry(**args, global_guard_asns=frozenset({65001}), fixed_input_without_retention_covered=True)
+        self.assertEqual(result["status"], "GLOBAL_GUARD_CONFLICT")
+        self.assertTrue(result["requires_fixed_input_comparison"])
+
     def test_all_10_registries_have_real_investigators_and_execute(self):
         self.assertEqual(set(REGISTRY_INVESTIGATORS), {s[0] for s in DATE_SPECS})
         now = datetime(2027, 2, 10, 12, 0, tzinfo=timezone.utc)
