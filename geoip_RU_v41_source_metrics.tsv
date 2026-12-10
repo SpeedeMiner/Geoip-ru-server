@@ -11,6 +11,6 @@ admission_exclusions_sha256	admitted_input_cidrs	admitted_rows	advisory_filtered
 					a3b23016214e4a255a91439ec0a7cc00654155607dc28cfbe981fc813cd1b296		33536	0		33535	18446744073709551616	0		18446744073709551616	resolver_only_no_hard_override			reviewed-operator-prefixes		121	121
 					ad7b4976e8029f6aa5d797616224d4bbacb4827734eb05dd9d802958b0924b86		17920	768		17152	158480503544920967770582024192	0		158480503544920967770582024192				verified-service-overlay		55	6
 55814154a37db3c194bf23cd7347840079bd7838cd77fd9c8b47a2d0ff702e50	0		1033	262		0	0	0		0	0	0		0		1040	advisory-only	w1zardz-service-direct		0	1040
-		0					0	0		0	0	0		0			advisory-only	hydra-direct		0	36747
+		0					0	0		0	0	0		0			advisory-only	hydra-direct		0	36739
 		0					0	0		0	0	0		0			advisory-only	hydra-whitelist		0	6710
 							0	0	0	0	0	0	0	0			diagnostic-only	hxehex-mobile-hosts	RETIRED	0	
