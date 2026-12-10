@@ -1261,7 +1261,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             print(json.dumps(run_incremental_shadow(args), ensure_ascii=False, indent=2))
         except (OSError, ValueError, TypeError, KeyError) as exc:
-            parser.exit(1, f"ERROR: {exc}\\n")
+            parser.exit(1, f"ERROR: {exc}\n")
         return 0
 
     prev = None
