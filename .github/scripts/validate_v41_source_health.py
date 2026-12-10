@@ -151,8 +151,9 @@ def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram"}))
         raise ValueError("semantic source inventory mismatch")
     rows = []
     for name in sorted(previous):
-        if not previous[name] or not candidate[name]:
-            raise ValueError(f"empty semantic source: {name}")
+        if not previous[name] or not candidate[name] or any(
+                net.prefixlen == 0 for net in previous[name] | candidate[name]):
+            raise ValueError(f"empty or overbroad semantic source: {name}")
         for family in (4, 6):
             before = intervals(previous[name], family)
             after = intervals(candidate[name], family)
@@ -216,7 +217,7 @@ def main():
     semantic_paths = [args.previous_origins, args.previous_rir, args.previous_telegram,
                       args.candidate_origins, args.candidate_rir, args.candidate_telegram]
     semantic = []
-    if any(semantic_paths) or args.previous_release_manifest:
+    if not args.report_only or any(semantic_paths) or args.previous_release_manifest:
         if not all(semantic_paths) or not args.previous_manifest or not args.previous_release_manifest:
             parser.error("semantic comparison requires both complete inventories and previous manifests")
         old_policy = verify_previous_policy(args.previous_manifest, args.previous_release_manifest, args.previous)
