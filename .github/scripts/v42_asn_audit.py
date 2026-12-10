@@ -930,8 +930,9 @@ def fetch_incremental_observations(
         except (SourceUnavailableError, ValueError, KeyError, TypeError) as exc:
             errors.append(f"AS{asn}: {exc}")
             source = "ripestat:announced-prefixes-unavailable"
-        for lead in sorted(seeds[asn] | {source}):
-            observations.append({"asn": asn, "source": lead, "prefixes": prefixes})
+        for lead in sorted(seeds[asn]):
+            observations.append({"asn": asn, "source": lead, "prefixes": []})
+        observations.append({"asn": asn, "source": source, "prefixes": prefixes})
         next_offset += 1
     return observations, next_offset if next_offset < len(ordered) else None, errors
 
