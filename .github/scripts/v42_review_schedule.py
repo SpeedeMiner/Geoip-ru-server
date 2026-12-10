@@ -28,6 +28,8 @@ from v42_asn_research import (
     save_research_state,
 )
 
+from v42_state_sync import retention_failure_anchor
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DEFAULT_SOON_DAYS = 14
 AGED_EVIDENCE_DAYS = 90
@@ -1722,6 +1724,13 @@ def audit_review_dates(
                     recorded = _record_entry_history(prev_state, inv, now=now_dt)
                     if retention_window:
                         recorded.update(retention_window)
+                        observed, anchor = retention_failure_anchor(prev_state)
+                        if observed:
+                            recorded["first_failed_at"] = (
+                                anchor if anchor is not None and datetime.fromisoformat(anchor) <= now_dt else None
+                            )
+                        elif recorded.get("decision") in RETRYABLE_DECISIONS:
+                            recorded["first_failed_at"] = now_dt.astimezone(timezone.utc).isoformat()
                         if recorded.get("status") == "GLOBAL_GUARD_CONFLICT":
                             recorded.update(retention_state="REVOKED", hold_window_open=False)
                         elif recorded.get("decision") == "REDUNDANT_RETENTION":

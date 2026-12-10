@@ -175,11 +175,35 @@ class ReviewScheduleAllTenRegistriesTests(unittest.TestCase):
                     entry = load_review_state(state_path)["entries"][f"{filename}:{prefix}"]
                     self.assertEqual(entry["retention_state"], expected)
                     self.assertEqual(entry["hold_started_at"], "2026-12-10T00:00:00+00:00")
+                    self.assertEqual(entry["first_failed_at"], "2026-12-10T00:00:00+00:00")
                     self.assertEqual(entry["hold_deadline"], "2026-12-12T00:00:00+00:00")
                     self.assertFalse(entry["hold_authorized"])
                     self.assertEqual(report["proposed_maintenance_actions"], [])
                     self.assertNotEqual(report["status"], "PASS")
             self.assertEqual(entry["attempts"], 4)
+
+    def test_retention_first_failure_merge_keeps_earliest_and_unknown(self):
+        key = "v41-temporary-release-retention.tsv:156.224.80.0/24"
+
+        def state(first, checked):
+            entry = {"checked_at": checked, "decision": "EVIDENCE_INSUFFICIENT"}
+            if first != "legacy":
+                entry["first_failed_at"] = first
+            return {"entries": {key: entry}}
+
+        early = "2026-12-10T01:00:00+00:00"
+        late = "2026-12-11T01:00:00+00:00"
+        for other, expected in (
+            (late, early), ("legacy", None), (None, None),
+            ("2026-12-10T01:00:00", None), ("2026-12-10T01:00:00+01:00", None),
+            ("2026-12-12T01:00:00+00:00", None),
+        ):
+            with self.subTest(other=other):
+                for left, right in ((state(early, early), state(other, late)),
+                                    (state(other, late), state(early, early))):
+                    entry = merge_review_states(left, right)["entries"][key]
+                    self.assertEqual(entry["first_failed_at"], expected)
+                    self.assertEqual(entry["checked_at"], late)
 
     def test_temporary_retention_metadata_cannot_renew_or_override_guard(self):
         now = datetime(2026, 12, 12, tzinfo=timezone.utc)
