@@ -153,7 +153,7 @@ class SourceHealthTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             origins, rir, telegram = (root / name for name in ("origins", "rir", "telegram"))
-            good = "192.0.2.0/24 # AS123[RIR-RU]\n2001:db8::/48 # AS123[RIR-RU]\n"
+            good = "192.0.2.0/24 # AS123\n2001:db8::/48 # AS123\n"
             origins.write_text(good)
             rir.write_text("country\tprefix\tregistry\tstatus\nRU\t192.0.2.0/24\tripencc\tallocated\n"
                            "BY\t198.51.100.0/24\tripencc\tallocated\nKZ\t203.0.113.0/24\tapnic\tallocated\n")
