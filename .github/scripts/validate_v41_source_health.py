@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate conspicuous size collapse of every required downloaded input."""
+"""Gate required source availability, size and interval-level semantic drift."""
 import argparse
 import csv
 import hashlib
@@ -44,7 +44,7 @@ def read_provenance(path, required=REQUIRED):
             name = row.get("LOCAL_FILE")
             if name not in required | ADVISORY:
                 continue
-            if name in ADVISORY:
+            if name in ADVISORY and name not in required:
                 if (None not in row and row["STATUS"] == "downloaded"
                         and re.fullmatch(r"[0-9a-f]{64}", row["SHA256"] or "")
                         and (row["BYTES"] or "").isdigit() and int(row["BYTES"]) > 0):
@@ -93,7 +93,8 @@ def read_previous(path, required, previous_manifest=None):
 def compare(previous, current, required=REQUIRED, *, advisory=ADVISORY):
     rows = [{"file": name, "previous_bytes": previous[name], "current_bytes": current[name],
              "required": True, "needs_review": current[name] * 2 < previous[name]} for name in sorted(required)]
-    for name in sorted(advisory):
+    # Availability policy takes precedence over diagnostic/routing role.
+    for name in sorted(advisory - required):
         before, after = previous.get(name, 0), current.get(name, 0)
         rows.append({"file": name, "previous_bytes": before, "current_bytes": after,
                      "required": False, "needs_review": not after or after * 2 < before})
@@ -108,11 +109,97 @@ def enforce(rows, report_only=False):
         raise ValueError("required source size fell below 50% of previous release; repair or explicitly revise the source guard")
 
 
+
+def source_inventory(origins, rir, telegram, manifest):
+    """Parse materialized decision inputs and the mandatory Telegram exclusion."""
+    import ipaddress
+    from validate_v41_priority_loss import read_regions
+    from validate_v41_telegram import read_telegram_feed
+
+    bindings = (
+        (origins, manifest["regional_origin_prefixes"]["selected_origin_input_sha256"]),
+        (rir, manifest["input_sha256"]["regional_rir_inventory"]),
+        (telegram, manifest["telegram_official"]["input_sha256"]),
+    )
+    for path, expected in bindings:
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"semantic source not bound to manifest: {path.name}")
+    result = {"RIR:" + country: nets for country, nets in read_regions(rir).items()}
+    selected = set()
+    with origins.open(encoding="utf-8") as stream:
+        for raw in stream:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            prefix, sep, labels = line.partition("#")
+            if not sep or not re.fullmatch(r"AS[1-9][0-9]*\[[^\[\]]*\](?:\[STATIC-DIRECT\])?(?:,AS[1-9][0-9]*\[[^\[\]]*\](?:\[STATIC-DIRECT\])?)*", labels.strip()):
+                raise ValueError("invalid selected-origin record")
+            selected.add(ipaddress.ip_network(prefix.strip(), strict=True))
+    result["selected-origins"] = selected
+    result["Telegram"] = read_telegram_feed(telegram)
+    for name, nets in result.items():
+        if not nets or any(n.prefixlen == 0 for n in nets):
+            raise ValueError(f"empty or overbroad semantic source: {name}")
+    return result
+
+
+def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram"})):
+    """Compare exact union intervals, not serialized bytes or summed CIDRs."""
+    from build_v41_overlay import intervals, interval_size, subtract
+
+    if not previous or previous.keys() != candidate.keys():
+        raise ValueError("semantic source inventory mismatch")
+    rows = []
+    for name in sorted(previous):
+        if not previous[name] or not candidate[name]:
+            raise ValueError(f"empty semantic source: {name}")
+        for family in (4, 6):
+            before = intervals(previous[name], family)
+            after = intervals(candidate[name], family)
+            old_count, new_count = interval_size(before), interval_size(after)
+            added = interval_size(subtract(after, before))
+            removed = interval_size(subtract(before, after))
+            reasons = []
+            if bool(old_count) != bool(new_count):
+                reasons.append("ADDRESS_FAMILY_CHANGED")
+            if added * 2 > old_count:
+                reasons.append("EXCESSIVE_EXPANSION")
+            if removed * 10 > old_count:
+                reasons.append("EXCESSIVE_LOSS")
+            if name in protected and removed:
+                reasons.append("PROTECTED_SEGMENT_LOST")
+            rows.append({"source": name, "family": family, "previous_addresses": str(old_count),
+                         "current_addresses": str(new_count), "added": str(added),
+                         "removed": str(removed), "reasons": reasons, "needs_review": bool(reasons)})
+    return rows
+
+
+def enforce_semantics(rows, report_only=False):
+    if any(row["needs_review"] for row in rows) and not report_only:
+        raise ValueError("mandatory source semantic drift requires review; publication blocked")
+
+
+def verify_previous_policy(policy_path, release_manifest_path, provenance):
+    raw = policy_path.read_bytes()
+    release = json.loads(release_manifest_path.read_bytes())
+    spec = release["assets"]["geoip_RU_v41_manifest.json"]
+    if len(raw) != spec["bytes"] or hashlib.sha256(raw).hexdigest() != spec["sha256"]:
+        raise ValueError("previous policy manifest does not match pinned release manifest")
+    policy = json.loads(raw)
+    if policy["input_provenance_sha256"] != hashlib.sha256(provenance.read_bytes()).hexdigest():
+        raise ValueError("previous provenance does not match previous manifest")
+    return policy
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("previous", "candidate", "manifest", "dat"):
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--previous-manifest", type=Path)
+    parser.add_argument("--previous-release-manifest", type=Path)
+    for name in ("origins", "rir", "telegram"):
+        parser.add_argument("--previous-" + name, type=Path)
+        parser.add_argument("--candidate-" + name, type=Path)
     parser.add_argument("--report-only", action="store_true")
     args = parser.parse_args()
     data = json.loads(args.manifest.read_text(encoding="utf-8"))
@@ -126,12 +213,25 @@ def main():
     advisory = advisory_sources(mode)
     rows = compare(read_previous(args.previous, required, args.previous_manifest),
                    read_provenance(args.candidate, required), required, advisory=advisory)
-    needs_review = any(row["required"] and row["needs_review"] for row in rows)
+    semantic_paths = [args.previous_origins, args.previous_rir, args.previous_telegram,
+                      args.candidate_origins, args.candidate_rir, args.candidate_telegram]
+    semantic = []
+    if any(semantic_paths) or args.previous_release_manifest:
+        if not all(semantic_paths) or not args.previous_manifest or not args.previous_release_manifest:
+            parser.error("semantic comparison requires both complete inventories and previous manifests")
+        old_policy = verify_previous_policy(args.previous_manifest, args.previous_release_manifest, args.previous)
+        semantic = compare_semantics(source_inventory(*semantic_paths[:3], old_policy),
+                                     source_inventory(*semantic_paths[3:], data))
+    needs_review = (any(row["required"] and row["needs_review"] for row in rows)
+                    or any(row["needs_review"] for row in semantic))
     print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
                       "advisory_sources": len(advisory),
                       "minimum": "50% of previous bytes; structural validation remains mandatory",
-                      "needs_review": needs_review, "sources": rows}), flush=True)
+                      "needs_review": needs_review, "sources": rows,
+                      "semantic_status": "CHECKED" if semantic else "NOT_CHECKED",
+                      "semantic_sources": semantic}), flush=True)
     enforce(rows, args.report_only)
+    enforce_semantics(semantic, args.report_only)
 
 
 if __name__ == "__main__":
