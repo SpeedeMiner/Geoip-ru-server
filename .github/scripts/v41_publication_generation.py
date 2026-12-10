@@ -7,9 +7,12 @@ import hashlib
 import json
 import re
 import subprocess
+import tempfile
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+
+from v41_release_manifest import describe
 
 MANIFEST = "geoip_RU_v41_release_manifest.json"
 MARKER = "geoip_RU_ipverse_snapshot_tag.txt"
@@ -227,6 +230,126 @@ def discover_pending(repo: str, sha: str, *, fetch=fetch_small, api=api_json) ->
             "pending_digest": generation.digest}
 
 
+
+def release_view(repo: str, tag: str) -> dict | None:
+    result = subprocess.run(
+        ["gh", "release", "view", tag, "--repo", repo, "--json", "tagName,isDraft,isPrerelease,assets"],
+        capture_output=True, timeout=45,
+    )
+    if result.returncode:
+        return None
+    payload = json.loads(result.stdout)
+    if not isinstance(payload, dict):
+        raise ValueError("invalid release metadata")
+    return payload
+
+
+def release_command(repo: str, *args: str) -> None:
+    """The response is advisory: the next observation determines the result."""
+    try:
+        result = subprocess.run(["gh", "release", *args, "--repo", repo], timeout=300)
+        if result.returncode:
+            print("Release write response not confirmed; verifying remote state")
+    except subprocess.TimeoutExpired:
+        print("Release write response timed out; verifying remote state")
+
+
+def asset_map(metadata: dict, tag: str) -> dict:
+    if metadata.get("tagName") != tag or metadata.get("isPrerelease") is not False:
+        raise ValueError("release metadata tag or prerelease state differs")
+    assets = metadata.get("assets")
+    if not isinstance(assets, list):
+        raise ValueError("release inventory unavailable")
+    result = {}
+    for asset in assets:
+        name = asset.get("name")
+        if not isinstance(name, str) or name in result:
+            raise ValueError("invalid or duplicate release asset")
+        result[name] = asset
+    return result
+
+
+def verify_release_asset(repo: str, tag: str, path: Path, asset: dict) -> None:
+    expected = describe(path)
+    if asset.get("size") != expected["bytes"] or asset.get("state") not in {None, "uploaded"}:
+        raise ValueError(f"release asset size or upload state mismatch: {path.name}")
+    digest = asset.get("digest")
+    if digest:
+        if digest != "sha256:" + expected["sha256"]:
+            raise ValueError(f"release asset digest mismatch: {path.name}")
+        return
+    # Older assets or gh versions may omit the server digest. Verify actual bytes.
+    with tempfile.TemporaryDirectory() as temp:
+        subprocess.run(["gh", "release", "download", tag, "--repo", repo,
+                        "--pattern", path.name, "--dir", temp], check=True, timeout=300)
+        if describe(Path(temp) / path.name, cap=expected["bytes"]) != expected:
+            raise ValueError(f"release asset bytes mismatch: {path.name}")
+
+
+def reconcile_snapshot(tag: str, paths: list[Path], *, read, create, upload, publish, verify) -> None:
+    """Create only missing assets, verify existing assets, and never replace a snapshot."""
+    if not valid_tag(tag):
+        raise ValueError("invalid snapshot tag")
+    expected = {path.name: path for path in paths}
+    if not expected or len(expected) != len(paths):
+        raise ValueError("invalid snapshot inventory")
+    metadata = read()
+    if metadata is None:
+        create()
+        metadata = read()
+    if metadata is None:
+        raise ValueError("snapshot creation not observed")
+    existing = asset_map(metadata, tag)
+    if set(existing) - set(expected):
+        raise ValueError("unexpected existing snapshot asset")
+    for name, asset in existing.items():
+        verify(expected[name], asset)
+    for name, path in expected.items():
+        if name in existing:
+            continue
+        upload(path)
+        metadata = read()
+        if metadata is None:
+            raise ValueError("snapshot metadata unavailable after asset write")
+        existing = asset_map(metadata, tag)
+        if set(existing) - set(expected) or name not in existing:
+            raise ValueError(f"snapshot asset write not observed: {name}")
+        verify(path, existing[name])
+    # Final readback must be complete before exposing a draft.
+    metadata = read()
+    if metadata is None:
+        raise ValueError("snapshot inventory unavailable before finalization")
+    existing = asset_map(metadata, tag)
+    if set(existing) != set(expected):
+        raise ValueError("snapshot asset inventory incomplete")
+    for name, path in expected.items():
+        verify(path, existing[name])
+    if metadata.get("isDraft") is True:
+        publish()
+        metadata = read()
+    if metadata is None or metadata.get("isDraft") is not False:
+        raise ValueError("snapshot publication not observed")
+    existing = asset_map(metadata, tag)
+    if set(existing) != set(expected):
+        raise ValueError("final snapshot asset inventory differs")
+    for name, path in expected.items():
+        verify(path, existing[name])
+
+
+def reconcile_snapshot_live(repo: str, tag: str, paths: list[Path]) -> None:
+    if not REPO.fullmatch(repo):
+        raise ValueError("invalid repository")
+    reconcile_snapshot(
+        tag, paths, read=lambda: release_view(repo, tag),
+        create=lambda: release_command(repo, "create", tag, "--verify-tag", "--latest=false", "--draft",
+                                       "--title", f"GeoIP v41 snapshot {tag}",
+                                       "--notes", "Validated snapshot. Existing assets are never replaced."),
+        upload=lambda path: release_command(repo, "upload", tag, str(path)),
+        publish=lambda: release_command(repo, "edit", tag, "--draft=false", "--latest=false"),
+        verify=lambda path, asset: verify_release_asset(repo, tag, path, asset),
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="action", required=True)
@@ -245,6 +368,10 @@ def main() -> int:
     pending = subs.add_parser("discover-pending")
     pending.add_argument("repo")
     pending.add_argument("sha")
+    snapshot = subs.add_parser("reconcile-snapshot")
+    snapshot.add_argument("repo")
+    snapshot.add_argument("tag")
+    snapshot.add_argument("paths", type=Path, nargs="+")
     args = parser.parse_args()
     try:
         if args.action == "select-repair-run":
@@ -257,6 +384,8 @@ def main() -> int:
         elif args.action == "discover-pending":
             for key, value in discover_pending(args.repo, args.sha).items():
                 print(f"{key}={value}")
+        elif args.action == "reconcile-snapshot":
+            reconcile_snapshot_live(args.repo, args.tag, args.paths)
         else:
             if not REPAIR_NONCE.fullmatch(args.nonce):
                 raise ValueError("invalid repair nonce")

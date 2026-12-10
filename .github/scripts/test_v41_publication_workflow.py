@@ -393,8 +393,9 @@ class PublicationWorkflowTests(unittest.TestCase):
                  "promote_v41_release.sh", "tag_name: latest-geoip-client-v41")
         matches = [next(i for i, step in enumerate(steps) if name in step) for name in names]
         self.assertEqual(matches, sorted(set(matches)))
-        for i in matches:
+        for i in matches[:-1]:
             self.assertNotRegex(steps[i], r"(?m)^\s+(if|continue-on-error):")
+        self.assertIn("if: steps.rolling_state.outputs.verified != 'true'", steps[matches[-1]])
 
     def test_release_creation_requires_existing_tag_and_never_edits_on_failure(self):
         capture = self.root / "gh-log"
@@ -432,22 +433,14 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.refresh_manifest()
         result = self.invoke("publish_v41_snapshot_release.sh", **env)
         self.assertNotEqual(result.returncode, 0)
-        command, = [json.loads(row) for row in capture.read_text().splitlines()]
-        self.assertEqual(command[:3], ["release", "create", "v41.3"])
-        self.assertIn("as-ip-blocks.tar.gz", command)
-        self.assertIn("v41-registry-inputs.tar.gz", command)
-        self.assertIn("v41-upstream-inputs.tar.gz", command)
-        self.assertIn("v41-block-inputs.tar.gz", command)
-        self.assertIn(MANIFEST, command)
-        self.assertIn("geoip_RU.dat", command)
-        self.assertIn("geoip_RU.srs", command)
-        self.assertIn("geoip_PRIVATE.srs", command)
-        self.assertIn("geoip_RU.mrs", command)
-        self.assertIn("geoip_RU.mrs.sha256sum", command)
-        self.assertNotIn("geoip_PRIVATE.mrs", command)
-        self.assertNotIn("geoip_PRIVATE.mrs.sha256sum", command)
+        commands = [json.loads(row) for row in capture.read_text().splitlines()]
+        self.assertEqual([c[:3] for c in commands],
+                         [["release", "view", "v41.3"], ["release", "create", "v41.3"], ["release", "view", "v41.3"]])
+        command = commands[1]
         self.assertIn("--verify-tag", command)
         self.assertIn("--latest=false", command)
+        self.assertIn("--draft", command)
+        self.assertNotIn("--clobber", command)
 
     def test_rolling_readback_fails_for_stale_assets(self):
         self.setup_git()
