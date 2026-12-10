@@ -7,6 +7,7 @@ import csv
 import hashlib
 import ipaddress
 import json
+import re
 import time
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
@@ -15,6 +16,16 @@ from typing import Any
 
 from build_company_asn_prefix_classes_v41 import read_company_registry
 from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns
+from v41_reviewed_unreachable import (
+    canonical_ip,
+    digest_field,
+    public_ip,
+    require,
+    text_field,
+    url_field,
+    validate_rf_observation,
+    validate_scope_evidence,
+)
 from v42_asn_audit import BoundedHttpClient
 from v42_asn_research import (
     RULES_VERSION,
@@ -121,7 +132,7 @@ REGISTRY_POLICIES: dict[str, dict[str, Any]] = {
     },
     "v41-reviewed-reachable-cdn.tsv": {
         "kind": "reachable_cdn",
-        "evidence_required": ["dns_resolution", "bgp_origin", "reachability_evidence"],
+        "evidence_required": ["dns_resolution", "bgp_origin", "typed_endpoint_evidence", "release_binding"],
         "confirmation_criteria": "CDN host remains reachable from RF vantage point and correctly routed",
         "renewal_condition": "Confirmed reachable CDN routing from RF vantage point",
         "modification_condition": "Provider/IP change -> PR update",
@@ -131,8 +142,8 @@ REGISTRY_POLICIES: dict[str, dict[str, Any]] = {
     },
     "v41-reviewed-unreachable.tsv": {
         "kind": "reviewed_unreachable",
-        "evidence_required": ["prefix-overview", "reachability_probe"],
-        "confirmation_criteria": "Prefix remains unreachable/unrouted",
+        "evidence_required": ["prefix-overview", "typed_scope_evidence"],
+        "confirmation_criteria": "Explicit IP-layer denial with exact scope and independent evidence",
         "renewal_condition": "Confirmed unreachable",
         "modification_condition": "Prefix becomes reachable -> PR review",
         "termination_condition": "Reclassified via PR",
@@ -788,88 +799,109 @@ def investigate_corporate_byoip_entry(
     }
 
 
+def _review_bgp_state(resource, client):
+    """Classify explicit RIPEstat observations, not absence or source failure."""
+    if client is None:
+        return "BGP_UNKNOWN", []
+    try:
+        q = urllib.parse.urlencode({"resource": resource})
+        payload = client.get_json(f"https://stat.ripe.net/data/prefix-overview/data.json?{q}")
+    except AuditBudgetExpired:
+        raise
+    except SourceUnavailableError:
+        return "BGP_UNKNOWN", []
+    if not isinstance(payload, dict) or payload.get("status", "ok") != "ok":
+        return "BGP_UNKNOWN", []
+    po = payload.get("data")
+    if not isinstance(po, dict) or not isinstance(po.get("asns"), list):
+        return "BGP_UNKNOWN", []
+    if any(not isinstance(item, dict) or type(item.get("asn")) is not int
+           or not 1 <= item["asn"] <= 4294967295 for item in po["asns"]):
+        return "BGP_UNKNOWN", []
+    origins = sorted({item["asn"] for item in po["asns"]})
+    if po.get("announced") is True and origins:
+        return "ANNOUNCED", origins
+    if po.get("announced") is False and not origins:
+        # Explicit unrouted observation from this source, NOT censorship or
+        # evidence that every collector has observed a withdrawal.
+        return "WITHDRAWN", []
+    return "BGP_UNKNOWN", origins
+
+
+def _regional_recheck(base, note, *, status="REGIONAL_PROBE_REQUIRED"):
+    return {
+        **base,
+        "decision": "EVIDENCE_INSUFFICIENT",
+        "status": status,
+        "requires_regional_probe": True,
+        "recommended_action": "SCHEDULE_REGIONAL_RECHECK",
+        "note": note,
+    }
+
+
+def _validate_cdn_probe(address, provider, probe, snapshot, now):
+    target = canonical_ip(address)
+    require(public_ip(target), "CDN target must be public")
+    validate_rf_observation(probe, target, now)
+    require(text_field(provider) and text_field(probe.get("provider"))
+            and probe["provider"].casefold() == provider.casefold(), "missing or changed provider")
+    require(url_field(probe.get("provider_evidence")) and probe["provider_evidence"] != probe["evidence_url"],
+            "independent provider evidence required")
+    require(isinstance(snapshot, dict) and digest_field(snapshot.get("release_sha"), 40)
+            and digest_field(snapshot.get("manifest_sha256"))
+            and probe.get("release_sha") == snapshot["release_sha"]
+            and probe.get("manifest_sha256") == snapshot["manifest_sha256"],
+            "missing or stale trusted release binding")
+    domain = probe.get("domain")
+    require(text_field(domain) and len(domain) <= 253 and "." in domain
+            and all(re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label)
+                    for label in domain.split(".")), "invalid service domain")
+    answers = probe.get("dns_answers")
+    require(isinstance(answers, list) and bool(answers), "missing DNS answers")
+    require(target in {canonical_ip(answer) for answer in answers}
+            and probe.get("dns_matches_target") is True, "DNS is not bound to the exact endpoint")
+    require("retired_confirmed" not in probe or type(probe["retired_confirmed"]) is bool,
+            "invalid retirement flag")
+    status = probe.get("http_status")
+    require(probe["reachable"] is True and probe.get("retired_confirmed", False) is False
+            and probe.get("tcp") == "TCP_OK" and probe.get("tls") == "TLS_OK"
+            and probe.get("http") == "HTTP_OK" and type(status) is int and 200 <= status < 300,
+            "no confirmed service reachability")
+
+
 def investigate_reachable_cdn_entry(
     *,
     address: str,
     provider: str,
     client: BoundedHttpClient | None,
     regional_probe: dict[str, Any] | None = None,
+    snapshot: dict[str, Any] | None = None,
     now: datetime,
 ) -> dict[str, Any]:
-    """Investigate reviewed reachable CDN host; never simulate RF probe or delete on CI probe alone."""
-    origins: list[int] = []
-    if client is not None:
-        try:
-            q = urllib.parse.urlencode({"resource": address})
-            po = client.get_json(f"https://stat.ripe.net/data/prefix-overview/data.json?{q}").get("data") or {}
-            origins = sorted({int(a["asn"]) for a in (po.get("asns") or []) if "asn" in a})
-        except AuditBudgetExpired:
-            raise
-        except SourceUnavailableError:
-            pass
-
-    if not regional_probe or not _is_timestamp_fresh(regional_probe.get("checked_at"), now=now):
-        return {
-            "decision": "EVIDENCE_INSUFFICIENT",
-            "status": "REGIONAL_PROBE_REQUIRED",
-            "address": address,
-            "provider": provider,
-            "origins": origins,
-            "requires_regional_probe": True,
-            "recommended_action": "SCHEDULE_REGIONAL_RECHECK",
-            "checked_at": now.isoformat(),
-            "rules_version": REVIEW_RULES_VERSION,
-            "note": "RF vantage-point measurement unavailable; GitHub Actions cannot verify RU reachability",
-        }
-
-    reachable_from_rf = bool(regional_probe.get("reachable"))
-    observed_provider = str(regional_probe.get("provider") or provider).strip()
-    if reachable_from_rf and observed_provider.lower() == provider.strip().lower():
-        return {
-            "decision": "RETAIN_AND_RENEW",
-            "status": "CONFIRMED",
-            "address": address,
-            "provider": provider,
-            "origins": origins,
-            "checked_at": now.isoformat(),
-            "recommended_next_review": (now.date() + timedelta(days=60)).isoformat(),
-            "rules_version": REVIEW_RULES_VERSION,
-            "note": "RF vantage-point probe confirms CDN reachability and provider",
-        }
-    if reachable_from_rf:
-        return {
-            "decision": "UPDATE_REQUIRED",
-            "status": "PROVIDER_CHANGED",
-            "address": address,
-            "provider": observed_provider,
-            "origins": origins,
-            "checked_at": now.isoformat(),
-            "rules_version": REVIEW_RULES_VERSION,
-            "note": f"Provider changed from {provider} to {observed_provider}",
-        }
-    # Require explicit non-transient retirement confirmation from RF probe + BGP unrouted.
-    if regional_probe.get("retired_confirmed") and not origins:
-        return {
-            "decision": "REMOVE_STALE",
-            "status": "RETIRED",
-            "address": address,
-            "provider": provider,
-            "origins": origins,
-            "checked_at": now.isoformat(),
-            "rules_version": REVIEW_RULES_VERSION,
-            "note": "Confirmed retired in RF probe and BGP",
-        }
-    return {
-        "decision": "EVIDENCE_INSUFFICIENT",
-        "status": "REGIONAL_PROBE_REQUIRED",
+    """Renew only qualified exact RF service evidence; never infer retirement."""
+    bgp_state, origins = _review_bgp_state(address, client)
+    base = {
         "address": address,
         "provider": provider,
         "origins": origins,
-        "requires_regional_probe": True,
-        "recommended_action": "SCHEDULE_REGIONAL_RECHECK",
+        "bgp_state": bgp_state,
         "checked_at": now.isoformat(),
         "rules_version": REVIEW_RULES_VERSION,
-        "note": "Single timeout/TLS/HTTP 403 insufficient for route removal; scheduled recheck",
+    }
+    if bgp_state != "ANNOUNCED":
+        return _regional_recheck(base, "BGP observation is not confirmed announced; recheck, not retirement",
+                                 status=bgp_state)
+    try:
+        _validate_cdn_probe(address, provider, regional_probe, snapshot, now)
+    except (ValueError, TypeError, OverflowError) as exc:
+        return _regional_recheck(base, f"CDN evidence insufficient: {exc}")
+    return {
+        **base,
+        "decision": "RETAIN_AND_RENEW",
+        "status": "CONFIRMED",
+        "recommended_next_review": (now.date() + timedelta(days=60)).isoformat(),
+        "typed_cdn_evidence": regional_probe,
+        "note": "Exact RF endpoint and provider evidence confirmed against trusted release",
     }
 
 
@@ -881,81 +913,30 @@ def investigate_reviewed_unreachable_entry(
     regional_probe: dict[str, Any] | None = None,
     now: datetime,
 ) -> dict[str, Any]:
-    """Investigate reviewed unreachable prefix without faking RF measurement."""
-    if client is None:
-        return {
-            "decision": "EVIDENCE_INSUFFICIENT",
-            "status": "SOURCE_UNAVAILABLE",
-            "cidr": cidr,
-            "kind": kind,
-            "checked_at": now.isoformat(),
-            "rules_version": REVIEW_RULES_VERSION,
-            "note": "No HTTP client configured; preserving unreachable record",
-        }
-    try:
-        q = urllib.parse.urlencode({"resource": cidr})
-        po = client.get_json(f"https://stat.ripe.net/data/prefix-overview/data.json?{q}").get("data") or {}
-    except AuditBudgetExpired:
-        raise
-    except SourceUnavailableError as exc:
-        return {
-            "decision": "EVIDENCE_INSUFFICIENT",
-            "status": "SOURCE_UNAVAILABLE",
-            "cidr": cidr,
-            "kind": kind,
-            "checked_at": now.isoformat(),
-            "rules_version": REVIEW_RULES_VERSION,
-            "note": f"Upstream unavailable ({exc}); preserving unreachable record",
-        }
-
-    origins = sorted({int(a["asn"]) for a in (po.get("asns") or []) if "asn" in a})
-    announced = bool(po.get("announced", bool(origins)))
-    if not announced and not origins:
-        return {
-            "decision": "RETAIN_AND_RENEW",
-            "status": "CONFIRMED",
-            "cidr": cidr,
-            "kind": kind,
-            "announced": False,
-            "checked_at": now.isoformat(),
-            "recommended_next_review": (now.date() + timedelta(days=90)).isoformat(),
-            "rules_version": REVIEW_RULES_VERSION,
-            "note": "Prefix remains unannounced in BGP",
-        }
-    if not regional_probe or not _is_timestamp_fresh(regional_probe.get("checked_at"), now=now):
-        return {
-            "decision": "EVIDENCE_INSUFFICIENT",
-            "status": "REGIONAL_PROBE_REQUIRED",
-            "cidr": cidr,
-            "kind": kind,
-            "origins": origins,
-            "requires_regional_probe": True,
-            "recommended_action": "SCHEDULE_REGIONAL_RECHECK",
-            "checked_at": now.isoformat(),
-            "rules_version": REVIEW_RULES_VERSION,
-            "note": "Prefix announced in BGP; RF reachability probe required before changing status",
-        }
-    if regional_probe.get("reachable") is True:
-        return {
-            "decision": "UPDATE_REQUIRED",
-            "status": "REACHABLE_FROM_RF",
-            "cidr": cidr,
-            "kind": kind,
-            "origins": origins,
-            "checked_at": now.isoformat(),
-            "rules_version": REVIEW_RULES_VERSION,
-            "note": "RF vantage point confirms prefix is now reachable",
-        }
-    return {
-        "decision": "RETAIN_AND_RENEW",
-        "status": "CONFIRMED",
+    """BGP withdrawal is independent of IP-layer denial; incomplete proof never renews."""
+    bgp_state, origins = _review_bgp_state(cidr, client)
+    base = {
         "cidr": cidr,
         "kind": kind,
         "origins": origins,
+        "bgp_state": bgp_state,
         "checked_at": now.isoformat(),
-        "recommended_next_review": (now.date() + timedelta(days=90)).isoformat(),
         "rules_version": REVIEW_RULES_VERSION,
-        "note": "RF probe confirms prefix remains unreachable",
+    }
+    if bgp_state != "ANNOUNCED":
+        return _regional_recheck(base, "BGP observation is not confirmed announced; no IP-layer conclusion",
+                                 status=bgp_state)
+    try:
+        validate_scope_evidence(cidr, kind, regional_probe, now=now)
+    except (ValueError, TypeError, OverflowError) as exc:
+        return _regional_recheck(base, f"IP-layer evidence insufficient: {exc}")
+    return {
+        **base,
+        "decision": "RETAIN_AND_RENEW",
+        "status": "IP_BLOCK_CONFIRMED",
+        "recommended_next_review": (now.date() + timedelta(days=90)).isoformat(),
+        "typed_scope_evidence": regional_probe,
+        "note": "Exact scope and independent IP-layer evidence confirmed",
     }
 
 
@@ -1361,6 +1342,7 @@ def _dispatch_investigator(
             provider=(row.get("provider") or "").strip(),
             client=client,
             regional_probe=(regional_probe_evidence or {}).get(addr),
+            snapshot=(fixed_input_evidence or {}).get(addr),
             now=now,
         )
     if filename == "v41-reviewed-unreachable.tsv":
@@ -1445,6 +1427,18 @@ def _build_proposed_action_item(
             return None
         action_type = "RENEW_REVIEW_DATE"
         proposed_record[date_col] = next_date
+        if filename == "v41-reviewed-unreachable.tsv":
+            if inv.get("status") != "IP_BLOCK_CONFIRMED" or not inv.get("typed_scope_evidence"):
+                return None
+            proposed_record["evidence"] = json.dumps(inv["typed_scope_evidence"], sort_keys=True, separators=(",", ":"))
+            proposed_record["verified_on"] = datetime.fromisoformat(inv["checked_at"]).date().isoformat()
+        elif filename == "v41-reviewed-reachable-cdn.tsv":
+            proof = inv.get("typed_cdn_evidence")
+            if inv.get("status") != "CONFIRMED" or not proof:
+                return None
+            proposed_record.update(provider_evidence=proof["provider_evidence"],
+                                   ru_measurement=proof["evidence_url"], ru_asn=f"AS{proof['ru_asn']}",
+                                   verified_on=datetime.fromisoformat(inv["checked_at"]).date().isoformat())
     elif decision in {"REDUNDANT_OVERRIDE", "REDUNDANT_RETENTION", "REMOVE_STALE"}:
         action_type = "REMOVE_STALE_RULE"
         proposed_record = {}
