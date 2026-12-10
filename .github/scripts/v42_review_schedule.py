@@ -1731,6 +1731,8 @@ def audit_review_dates(
                             expiry = datetime.fromisoformat(retention_window["hold_deadline"])
                             if retry is not None:
                                 recorded["next_recheck_at"] = min(retry, expiry).isoformat()
+                    if retention_window:
+                        retention_window = {key: recorded[key] for key in retention_window}
                     state_entries[entry_key] = recorded
                     investigations.append({"file": filename, "entry": label, **recorded})
                     if filename == "v41-legacy-retention.tsv" and recorded.get("status") == "HISTORICAL_REVIEW_COMPLETED":
