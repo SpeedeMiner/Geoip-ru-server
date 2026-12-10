@@ -5,13 +5,16 @@ from __future__ import annotations
 import copy
 import ipaddress
 import json
+import os
 import shutil
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from test_v41_reviewed_unreachable import KIND, NOW, host_proof, observation, prefix_proof
+from test_v42_rf_evidence_inbox import fixtures as rf_fixtures, SNAPSHOT as RF_SNAPSHOT
 from v42_asn_audit import BoundedHttpClient
 from v42_asn_research import IntervalSet, SourceUnavailableError
 from v42_review_schedule import (
@@ -23,6 +26,7 @@ from v42_review_schedule import (
     investigate_reviewed_unreachable_entry,
     _build_proposed_action_item,
     load_review_state,
+    main as review_main,
 )
 
 REPO_DATA = Path(__file__).resolve().parent.parent / "data"
@@ -271,6 +275,38 @@ class ReviewScheduleStageCTests(unittest.TestCase):
             now=now,
         )
         self.assertEqual(res_fail["decision"], "EVIDENCE_INSUFFICIENT")
+
+
+
+class SignedInboxCLITests(unittest.TestCase):
+    def test_cli_reports_signed_quorum_without_maintenance_or_registry_changes(self):
+        keys, rows, inventory = rf_fixtures(now=datetime.now(timezone.utc))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = root / "data"
+            data.mkdir()
+            # No active reviewed rows and no production writes are needed for inbox review.
+            registry = data / "v41-reviewed-unreachable.tsv"
+            registry.write_text("cidr\tkind\tevidence\tverified_on\treview_after\n")
+            original = registry.read_bytes()
+            report = root / "review.json"
+            actions = root / "actions.json"
+            argv = ["--data-dir", str(data), "--no-investigate", "--json-out", str(report),
+                    "--actions-out", str(actions), "--rf-release-sha", RF_SNAPSHOT["release_sha"],
+                    "--rf-manifest-sha256", RF_SNAPSHOT["manifest_sha256"]]
+            env = {"V42_RF_EVIDENCE_KEYS": json.dumps(keys),
+                   "V42_RF_EVIDENCE_INBOX": "", "V42_APPROVED_PROBE_TARGETS": json.dumps(inventory)}
+            with patch.dict(os.environ, env):
+                self.assertEqual(review_main(argv), 0)
+                baseline = json.loads(actions.read_text())
+                self.assertEqual(json.loads(report.read_text())["rf_evidence_inbox"]["status"], "SKIPPED")
+            env["V42_RF_EVIDENCE_INBOX"] = json.dumps(rows)
+            with patch.dict(os.environ, env):
+                self.assertEqual(review_main(argv), 0)
+            result = json.loads(report.read_text())
+            self.assertEqual(result["rf_evidence_inbox"]["status"], "REVIEW_RECOMMENDED")
+            self.assertEqual(json.loads(actions.read_text()), baseline)
+            self.assertEqual(registry.read_bytes(), original)
 
 
 if __name__ == "__main__":

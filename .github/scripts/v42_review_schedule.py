@@ -7,6 +7,7 @@ import csv
 import hashlib
 import ipaddress
 import json
+import os
 import re
 import time
 import urllib.parse
@@ -40,6 +41,7 @@ from v42_asn_research import (
 )
 
 from v42_state_sync import retention_failure_anchor
+from v42_rf_evidence_inbox import review_inbox
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DEFAULT_SOON_DAYS = 14
@@ -1843,6 +1845,13 @@ def format_markdown(report: dict[str, Any]) -> str:
         f"- **Reviewed operator prefixes**: `{report['reviewed_operator_prefixes']['count']}/{report['reviewed_operator_prefixes']['cap']}`",
         "",
     ]
+    inbox = report.get("rf_evidence_inbox")
+    if inbox is not None:
+        lines.extend([f"- **RF evidence inbox (review only)**: `{inbox['status']}`", ""])
+        for item in inbox["recommendations"]:
+            lines.append(f"- RF endpoint `{item['ip']}:{item['port']}`: `{item['status']}`"
+                         f" ({item.get('outcome', 'insufficient quorum')})")
+        lines.append("")
     invs = report.get("investigations") or []
     if invs:
         lines.extend(["### Automated Review Investigations", "", "| File | Entry | Decision | Note |", "| --- | --- | --- | --- |"])
@@ -1882,6 +1891,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json-out", type=Path, default=None)
     parser.add_argument("--md-out", type=Path, default=None)
     parser.add_argument("--actions-out", type=Path, default=None)
+    parser.add_argument("--rf-release-sha", default=None)
+    parser.add_argument("--rf-manifest-sha256", default=None)
     args = parser.parse_args(argv)
 
     client = None if args.no_investigate else BoundedHttpClient(
@@ -1902,6 +1913,15 @@ def main(argv: list[str] | None = None) -> int:
         max_investigations=args.max_investigations,
         budget_seconds=args.budget_seconds,
         due_only=args.due_only,
+    )
+    # Deliberately separate from proposed_maintenance_actions and persistent review state:
+    # the maintenance planner must never convert imported RF observations into registry edits.
+    report["rf_evidence_inbox"] = review_inbox(
+        os.environ.get("V42_RF_EVIDENCE_INBOX"),
+        os.environ.get("V42_RF_EVIDENCE_KEYS"),
+        os.environ.get("V42_APPROVED_PROBE_TARGETS"),
+        {"release_sha": args.rf_release_sha, "manifest_sha256": args.rf_manifest_sha256},
+        validate_cdn=_validate_cdn_probe,
     )
     md = format_markdown(report)
     if args.json_out:

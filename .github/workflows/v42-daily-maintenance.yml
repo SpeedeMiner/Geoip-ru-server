@@ -86,6 +86,9 @@ jobs:
               raise SystemExit(f"geoip_RU.dat SHA-256 mismatch: {actual_sha} != {expected_sha}")
           PY
           echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
+          echo "release_sha=$rel_sha" >> "$GITHUB_OUTPUT"
+          manifest_sha="$(sha256sum "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json" | cut -d' ' -f1)"
+          echo "manifest_sha256=$manifest_sha" >> "$GITHUB_OUTPUT"
 
       - name: Preflight AUTO_ADMISSION_TOKEN
         id: auth_preflight
@@ -178,6 +181,11 @@ jobs:
         env:
           AS_OF: ${{ inputs.as_of || '' }}
           MAX_REVIEW_ITEMS: ${{ inputs.max_review_items || '25' }}
+          V42_RF_EVIDENCE_KEYS: ${{ github.ref == 'refs/heads/main' && secrets.V42_RF_EVIDENCE_KEYS || '' }}
+          V42_RF_EVIDENCE_INBOX: ${{ vars.V42_RF_EVIDENCE_INBOX }}
+          V42_APPROVED_PROBE_TARGETS: ${{ vars.V42_APPROVED_PROBE_TARGETS }}
+          RF_RELEASE_SHA: ${{ steps.release_check.outputs.release_sha }}
+          RF_MANIFEST_SHA: ${{ steps.release_check.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
           extra_args=()
@@ -186,6 +194,8 @@ jobs:
           fi
           timeout 10m python3 .github/scripts/v42_review_schedule.py \
             --due-only \
+            --rf-release-sha "$RF_RELEASE_SHA" \
+            --rf-manifest-sha256 "$RF_MANIFEST_SHA" \
             --max-investigations "$MAX_REVIEW_ITEMS" \
             --budget-seconds 540 \
             --review-state "$RUNNER_TEMP/v42-state/v42-review-state.json" \

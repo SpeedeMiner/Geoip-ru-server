@@ -39,6 +39,10 @@ def public_ipv4(value: object) -> ipaddress.IPv4Address:
 def load_exact_targets(path: Path) -> list[dict]:
     with path.open("rb") as stream:
         raw = stream.read(8193)
+    return parse_exact_targets(raw)
+
+
+def parse_exact_targets(raw: bytes) -> list[dict]:
     if not 0 < len(raw) <= 8192:
         raise ValueError("exact target JSON size must be 1–8192 bytes")
     data = json.loads(raw, object_pairs_hook=unique_object)
@@ -61,8 +65,8 @@ def load_exact_targets(path: Path) -> list[dict]:
         domain, port = item.get("domain", ""), item.get("port", 443)
         if not isinstance(domain, str) or (domain and not HOST.fullmatch(domain)):
             raise ValueError("invalid lowercase DNS hostname")
-        if type(port) is not int or not 1 <= port <= 65535:
-            raise ValueError("invalid TCP port")
+        if type(port) is not int or port != 443:
+            raise ValueError("only approved TCP/443 endpoints are supported")
         key = (str(address), port, domain)
         if key in endpoints:
             raise ValueError("duplicate endpoint")
@@ -70,6 +74,21 @@ def load_exact_targets(path: Path) -> list[dict]:
         endpoints.add(key)
         result.append({"id": ident, "ip": str(address), "prefix": prefix, "domain": domain, "port": port})
     return result
+
+
+def authorize_targets(targets, approved):
+    """Require the exact normalized tuple, not merely membership in a CIDR."""
+    if not isinstance(targets, list) or not 1 <= len(targets) <= 6:
+        raise ValueError("expected 1–6 exact targets")
+    if not isinstance(approved, list) or not 1 <= len(approved) <= 6:
+        raise ValueError("approved service inventory missing")
+    fields = ("id", "ip", "prefix", "domain", "port")
+    for target in targets:
+        normalized = {k: target[k] for k in fields}
+        if normalized not in approved:
+            raise ValueError("target not authorized by service inventory")
+        # Revalidate even an already parsed target before network I/O.
+        parse_exact_targets(json.dumps([normalized]).encode())
 
 
 def range_at(intervals, address):
@@ -123,9 +142,12 @@ def observation(target: dict) -> dict:
             "http_status": None, "errors": {}, "ipv6_transport": "NOT_TESTED"}
 
 
-def measure_exact(target, timeout, *, resolver=safe_dns, connect=socket.create_connection,
+def measure_exact(target, timeout, *, approved=None, resolver=safe_dns, connect=socket.create_connection,
                   context=ssl.create_default_context, response=http.client.HTTPResponse):
     """No redirects; a received HTTP status is transport evidence only."""
+    authorize_targets([target], approved)
+    if type(timeout) not in (int, float) or not 0 < timeout <= 5:
+        raise ValueError("probe timeout must be within 5 seconds")
     row = observation(target)
     host = target["domain"]
     if host:
@@ -163,7 +185,9 @@ def measure_exact(target, timeout, *, resolver=safe_dns, connect=socket.create_c
                           "User-Agent: GeoIP-v41-exact-probe\r\nConnection: close\r\n\r\n").encode("ascii"))
             with response(sock, method="HEAD") as resp:
                 resp.begin()
-                row.update(http="HTTP_OK", http_status=resp.status)
+                # Never follow any redirect, including same-origin redirects.
+                row.update(http="REDIRECT_REJECTED" if 300 <= resp.status < 400 else "HTTP_OK",
+                           http_status=resp.status)
         except (OSError, http.client.HTTPException) as exc:
             row["http"] = "PROBE_ERROR"
             row["errors"]["http"] = type(exc).__name__

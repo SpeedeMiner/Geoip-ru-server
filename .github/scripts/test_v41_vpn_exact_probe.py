@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 
 import build_v41_overlay as overlay
 from v41_release_manifest import CORE, SCHEMA, SNAPSHOT
-from v41_vpn_exact_probe import bind_snapshot, load_exact_targets, measure_exact, public_ipv4
+from v41_vpn_exact_probe import authorize_targets, bind_snapshot, load_exact_targets, measure_exact, public_ipv4
 
 TARGET = {"id": "sample", "ip": "8.8.4.4", "prefix": "8.8.4.0/24", "domain": "test.example", "port": 443}
 
@@ -36,7 +36,7 @@ class Inputs(unittest.TestCase):
                 self.load(raw)
 
     def test_bad_fields_and_special_addresses(self):
-        for changes in ({"port": True}, {"port": 65536}, {"port": "443"}, {"prefix": "8.8.4.1/24"},
+        for changes in ({"port": 80}, {"port": 22}, {"port": True}, {"port": 65536}, {"port": "443"}, {"prefix": "8.8.4.1/24"},
                         {"prefix": "0.0.0.0/0"}, {"prefix": "9.9.9.0/24"}, {"domain": "test.example\r\nFoo:x"},
                         {"extra": True}, {"ip": "2001:4860::1"}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
@@ -75,16 +75,16 @@ class Inputs(unittest.TestCase):
 class Observations(unittest.TestCase):
     def test_tcp_timeout_is_not_tls_or_http_result(self):
         fail = MagicMock(side_effect=TimeoutError)
-        row = measure_exact(TARGET, 1, resolver=lambda *_: ([], []), connect=fail)
+        row = measure_exact(TARGET, 1, approved=[TARGET], resolver=lambda *_: ([], []), connect=fail)
         self.assertEqual((row["tcp"], row["tls"], row["http"]), ("TCP_TIMEOUT", "NOT_TESTED", "NOT_TESTED"))
 
     def test_failed_dial_and_bad_tls_are_different(self):
-        row = measure_exact(TARGET, 1, resolver=lambda *_: ([], []),
+        row = measure_exact(TARGET, 1, approved=[TARGET], resolver=lambda *_: ([], []),
                             connect=MagicMock(side_effect=ConnectionRefusedError))
         self.assertEqual((row["tcp"], row["tls"]), ("PROBE_ERROR", "NOT_TESTED"))
         sock, ctx = MagicMock(), MagicMock()
         ctx.wrap_socket.side_effect = ssl.SSLCertVerificationError
-        row = measure_exact(TARGET, 1, resolver=lambda *_: ([], []), connect=lambda *a, **k: sock, context=lambda: ctx)
+        row = measure_exact(TARGET, 1, approved=[TARGET], resolver=lambda *_: ([], []), connect=lambda *a, **k: sock, context=lambda: ctx)
         self.assertEqual((row["tcp"], row["tls"], row["http"]), ("TCP_OK", "PROBE_ERROR", "NOT_TESTED"))
         sock.close.assert_called_once()
 
@@ -93,7 +93,7 @@ class Observations(unittest.TestCase):
         ctx.wrap_socket.return_value = tls
         reply = MagicMock()
         reply.status = 403
-        row = measure_exact(TARGET, 1, resolver=lambda *_: (["9.9.9.9"], ["2606:4700:4700::1111"]),
+        row = measure_exact(TARGET, 1, approved=[TARGET], resolver=lambda *_: (["9.9.9.9"], ["2606:4700:4700::1111"]),
                             connect=lambda *a, **k: sock, context=lambda: ctx,
                             response=lambda *a, **k: closing(reply))
         self.assertEqual((row["tcp"], row["tls"], row["http"], row["http_status"]), ("TCP_OK", "TLS_OK", "HTTP_OK", 403))
@@ -104,7 +104,36 @@ class Observations(unittest.TestCase):
 
     def test_tcp_only_does_not_resolve_or_open_tls(self):
         dns = MagicMock()
-        row = measure_exact({**TARGET, "domain": ""}, 1, resolver=dns, connect=lambda *a, **k: MagicMock())
+        row = measure_exact({**TARGET, "domain": ""}, 1, approved=[{**TARGET, "domain": ""}], resolver=dns, connect=lambda *a, **k: MagicMock())
         self.assertEqual((row["dns"], row["tcp"], row["tls"], row["http"]),
                          ("NOT_TESTED", "TCP_OK", "NOT_TESTED", "NOT_TESTED"))
         dns.assert_not_called()
+
+
+    def test_unapproved_target_never_resolves_or_connects(self):
+        resolver, connect = MagicMock(), MagicMock()
+        for target, inventory in ((TARGET, None), (TARGET, [{**TARGET, "domain": "other.example"}]),
+                                  ({**TARGET, "ip": "127.0.0.1"}, [{**TARGET, "ip": "127.0.0.1"}]),
+                                  ({**TARGET, "port": 22}, [{**TARGET, "port": 22}])):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                measure_exact(target, 1, approved=inventory, resolver=resolver, connect=connect)
+        with self.assertRaises(ValueError):
+            authorize_targets([TARGET] * 7, [TARGET])
+        with self.assertRaises(ValueError):
+            measure_exact(TARGET, 6, approved=[TARGET], resolver=resolver, connect=connect)
+        resolver.assert_not_called()
+        connect.assert_not_called()
+
+    def test_redirect_is_rejected_without_following_location(self):
+        for location in ("http://127.0.0.1/", "https://169.254.169.254/", "https://other.example/"):
+            with self.subTest(location=location):
+                sock, ctx, reply = MagicMock(), MagicMock(), MagicMock()
+                reply.status = 302
+                reply.getheader.return_value = location
+                connect = MagicMock(return_value=sock)
+                row = measure_exact(TARGET, 5, approved=[TARGET], resolver=lambda *_: ([TARGET["ip"]], []),
+                                    connect=connect, context=lambda: ctx,
+                                    response=lambda *a, **k: closing(reply))
+                self.assertEqual(row["http"], "REDIRECT_REJECTED")
+                connect.assert_called_once_with((TARGET["ip"], 443), timeout=5)
+                self.assertEqual(row["ipv6_transport"], "NOT_TESTED")

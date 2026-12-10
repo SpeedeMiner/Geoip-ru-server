@@ -67,7 +67,12 @@ class Controls(unittest.TestCase):
     def test_https_200_and_independent_ru_ip_asn_votes(self):
         response = json.dumps({"ip": IDENTITY["ipv4"], "country": "RU", "org": "AS12714 Example"}).encode()
         transfer = MagicMock(side_effect=[response, response, b""])
-        self.assertEqual(gate.verify_exit(transfer=transfer), IDENTITY)
+        identity = gate.verify_exit(transfer=transfer)
+        self.assertEqual({k: identity[k] for k in IDENTITY}, IDENTITY)
+        self.assertEqual(identity["access_class"], "VPN_RELAY")
+        self.assertIsNone(identity["access_asn"])
+        self.assertEqual(identity["independent_metadata_lineages"], 0)
+        self.assertEqual(len(identity["metadata_sources"]), 2)
         self.assertEqual(transfer.call_args.kwargs, {"cap": 0, "method": "HEAD"})
 
     def test_divergent_asn_and_failed_control_are_fail_closed(self):
@@ -84,7 +89,12 @@ class Controls(unittest.TestCase):
         second = {**first, "asn": 8359}
         data = lambda p: json.dumps(p).encode()
         transfer = MagicMock(side_effect=[data(first), data(second), data(first), b""])
-        self.assertEqual(gate.verify_exit(transfer=transfer), IDENTITY)
+        identity = gate.verify_exit(transfer=transfer)
+        self.assertEqual({k: identity[k] for k in IDENTITY}, IDENTITY)
+        self.assertEqual(identity["access_class"], "VPN_RELAY")
+        self.assertIsNone(identity["access_asn"])
+        self.assertEqual(identity["independent_metadata_lineages"], 0)
+        self.assertEqual(len(identity["metadata_sources"]), 2)
         self.assertEqual(transfer.call_count, 4)
 
     def series(self, after):
@@ -92,7 +102,7 @@ class Controls(unittest.TestCase):
         history = []
         kwargs = dict(control=MagicMock(side_effect=[IDENTITY, after]), measure=MagicMock(return_value={**TARGET, "tcp": "TCP_OK"}),
                       via_tun=lambda *_: True, save=lambda row: history.append(copy.deepcopy(row)))
-        verified = gate.run_series([TARGET], report, **kwargs)
+        verified = gate.run_series([TARGET], report, approved=[TARGET], **kwargs)
         return verified, report, history
 
     def test_postflight_must_match_the_same_ip_and_asn(self):
@@ -109,7 +119,7 @@ class Controls(unittest.TestCase):
         report = {"status": "NOT_TESTED", "targets": [observation(TARGET)]}
         probe = MagicMock()
         with self.assertRaises(gate.ProbeError):
-            gate.run_series([TARGET], report, control=MagicMock(side_effect=gate.ProbeError("no exit")),
+            gate.run_series([TARGET], report, approved=[TARGET], control=MagicMock(side_effect=gate.ProbeError("no exit")),
                             measure=probe, save=MagicMock())
         probe.assert_not_called()
         self.assertEqual(report["targets"][0]["tcp"], "NOT_TESTED")
@@ -117,8 +127,8 @@ class Controls(unittest.TestCase):
     def test_route_to_relay_outside_tunnel_never_gets_measured(self):
         report = {"targets": [observation(TARGET)]}
         probe = MagicMock()
-        gate.run_series([TARGET], report, control=MagicMock(return_value=IDENTITY), measure=probe,
-                        save=MagicMock(), via_tun=lambda *_: False)
+        self.assertFalse(gate.run_series([TARGET], report, approved=[TARGET], control=MagicMock(return_value=IDENTITY),
+                                         measure=probe, save=MagicMock(), via_tun=lambda *_: False))
         probe.assert_not_called()
         self.assertEqual(report["targets"][0]["errors"]["tcp"], "ROUTE_NOT_TUNNEL")
 
