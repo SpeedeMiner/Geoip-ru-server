@@ -14,7 +14,7 @@ TARGET = {"id": "service", "ip": "8.8.4.4", "prefix": "8.8.4.0/24",
           "domain": "test.example", "port": 443}
 
 
-def fixtures(*, negative=False, same_asn=False, same_provider=False, gap=6):
+def fixtures(*, negative=False, same_asn=False, same_provider=False, gap=6, now=NOW):
     target = {**TARGET, "domain": ""} if negative else TARGET.copy()
     keys, envelopes = {}, []
     for i, (asn, country, ip) in enumerate(((12345, "RU", "8.8.8.8"),
@@ -29,7 +29,7 @@ def fixtures(*, negative=False, same_asn=False, same_provider=False, gap=6):
                "access_class": "DIRECT_ACCESS"}
         keys[signer] = key
         for window in (0, 1):
-            stamp = NOW - timedelta(hours=1 + gap * window)
+            stamp = now - timedelta(hours=1 + gap * window)
             digest = hashlib.sha256(f"{signer}-{window}".encode()).hexdigest()
             payload = {k: v for k, v in key.items() if k != "key"}
             payload.update(SNAPSHOT, target_id=target["id"], ip=target["ip"], af=4,
