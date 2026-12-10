@@ -2,6 +2,8 @@
 import ipaddress
 import hashlib
 import json
+import os
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -18,6 +20,7 @@ from validate_v41_telegram import PINNED_FEED
 
 
 class ReachabilityIntegrationTests(unittest.TestCase):
+    @patch.dict(os.environ, {"V41_REVIEW_AS_OF": "2026-11-16"})
     def test_builder_and_validator_require_exact_review_for_foreign_and_cdn(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -50,15 +53,14 @@ class ReachabilityIntegrationTests(unittest.TestCase):
             operator = write("operator.tsv", "country\tprefix\torigin_asn\nRU\t23.0.0.0/24\tAS123\n")
             cdn_path = write("cdn.tsv", "\t".join(admission.HEADER) + "\n"
                              "11.0.0.99\tCDN example\thttps://example.test/provider\tAS321\t"
-                             "https://example.test/measurement\t2020-01-01\t2099-01-01\n"
+                             "https://example.test/measurement\t2020-01-01\t2026-11-30\n"
                              "13.0.0.129\tCDN example\thttps://example.test/provider\tAS321\t"
-                             "https://example.test/hard-block-check\t2020-01-01\t2099-01-01\n")
-            cdn = admission.read_cdn(cdn_path)
+                             "https://example.test/hard-block-check\t2020-01-01\t2026-11-30\n")
             unreachable = write("unreachable.tsv", "cidr\tkind\tevidence\tverified_on\treview_after\n"
-                                "12.0.0.0/25\tIP_LAYER_BLOCK\thttps://example.test/a\t2020-01-01\t2099-01-01\n"
-                                "13.0.0.0/25\tINBOUND_GEO_IP_BLOCK\thttps://example.test/b\t2020-01-01\t2099-01-01\n"
-                                "2001:4860:5678::/48\tIP_LAYER_BLOCK\thttps://example.test/c\t2020-01-01\t2099-01-01\n"
-                                "2001:4860:aa::/48\tIP_LAYER_BLOCK\thttps://example.test/d\t2020-01-01\t2099-01-01\n")
+                                "12.0.0.0/25\tIP_LAYER_BLOCK\thttps://example.test/a\t2020-01-01\t2026-11-30\n"
+                                "13.0.0.0/25\tINBOUND_GEO_IP_BLOCK\thttps://example.test/b\t2020-01-01\t2026-11-30\n"
+                                "2001:4860:5678::/48\tIP_LAYER_BLOCK\thttps://example.test/c\t2020-01-01\t2026-11-30\n"
+                                "2001:4860:aa::/48\tIP_LAYER_BLOCK\thttps://example.test/d\t2020-01-01\t2026-11-30\n")
             byoip = write("byoip.tsv", "prefix\tcompany\tevidence_url\tchecked_on\treview_after\n"
                           "27.0.0.0/24\tExample\thttps://example.test/evidence\t2026-01-01\t2027-01-01\n")
             for name in ("geoip_RU_company_asn_policy.tsv", "v41-routing-fixtures.tsv"):
@@ -88,9 +90,20 @@ class ReachabilityIntegrationTests(unittest.TestCase):
             argv = ["build_v41_overlay.py"]
             for key, value in (files | outputs).items():
                 argv.extend(("--" + key, str(value)))
-            records = read_reviewed(unreachable)
-            with patch.object(builder, "UNREACHABLE_PATH", unreachable), patch.object(builder, "read_unreachable", return_value=records), patch.object(builder, "CDN_PATH", cdn_path), patch.object(builder, "read_cdn", return_value=cdn), patch.object(sys, "argv", argv):
+            with (patch.object(builder, "UNREACHABLE_PATH", unreachable),
+                  patch.object(builder, "read_unreachable", side_effect=lambda *, as_of: read_reviewed(unreachable, as_of=as_of)),
+                  patch.object(builder, "CDN_PATH", cdn_path),
+                  patch.object(builder, "read_cdn", side_effect=lambda *, as_of: admission.read_cdn(cdn_path, as_of=as_of)),
+                  patch.object(sys, "argv", argv), patch.object(admission, "datetime") as clock):
+                clock.now.return_value = datetime(2026, 11, 16, tzinfo=timezone.utc)
                 self.assertEqual(builder.main(), 0)
+                before = outputs["output"].read_bytes()
+                categories_before = builder.parse_geoip_dat(outputs["output"])
+                clock.now.return_value = datetime(2027, 1, 1, tzinfo=timezone.utc)
+                self.assertEqual(builder.main(), 0)
+                self.assertEqual(outputs["output"].read_bytes(), before)
+                self.assertEqual(builder.parse_geoip_dat(outputs["output"]), categories_before)
+                self.assertEqual(json.loads(outputs["manifest"].read_text())["review_as_of"], "2026-11-16")
             conflict = json.loads(outputs["manifest"].read_text())["corporate_priority_conflicts"]["ipv4"]["external"]["cidrs"]
             self.assertIn("13.0.0.40/32", conflict, "DNS-derived conflict must remain visible in manifest")
             result = builder.parse_geoip_dat(outputs["output"])["RU"]
@@ -128,7 +141,7 @@ class ReachabilityIntegrationTests(unittest.TestCase):
                 quality=outputs["quality"], rir=rir, regional_admission_exclusions=geo,
                 reviewed_operator_prefixes=operator, reviewed_ipv6_admission_exclusions=geo6, telegram_feed=PINNED_FEED,
             )
-            with patch.object(validator, "BYOIP_PATH", byoip), patch.object(validator, "UNREACHABLE_PATH", unreachable), patch.object(validator, "read_reviewed", return_value=records), patch.object(validator, "verify_cdn_manifest", side_effect=lambda m: admission.verify_cdn_manifest(m, cdn_path)):
+            with patch.object(validator, "BYOIP_PATH", byoip), patch.object(validator, "UNREACHABLE_PATH", unreachable), patch.object(validator, "read_reviewed", side_effect=lambda: read_reviewed(unreachable)), patch.object(validator, "verify_cdn_manifest", side_effect=lambda m: admission.verify_cdn_manifest(m, cdn_path)):
                 self.assertEqual(validator.validate(args)["status"], "VALID")
                 original = outputs["output"].read_bytes()
                 original_manifest = outputs["manifest"].read_text(encoding="utf-8")
