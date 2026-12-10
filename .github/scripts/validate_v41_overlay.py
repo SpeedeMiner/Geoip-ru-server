@@ -282,7 +282,8 @@ def validate(args: argparse.Namespace) -> dict:
         raise ValueError("Missing exact foreign admission policy")
     geography_counts = {}
     for version in (4, 6):
-        available = builder.subtract(builder.intervals(independently_admitted, version), builder.intervals(decoded["PRIVATE"], version))
+        # Account for carved HOLD space too, without granting independent protection.
+        available = builder.subtract(builder.intervals(eligible, version), builder.intervals(decoded["PRIVATE"], version))
         available = builder.subtract(available, builder.intervals(output_blocked, version))
         clean = builder.subtract(available, builder.intervals(unreachable, version))
         geography_counts[f"ipv{version}"] = builder.interval_size(

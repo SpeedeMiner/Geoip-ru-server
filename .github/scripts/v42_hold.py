@@ -229,7 +229,7 @@ def build_hold(retentions, *, reduced, review_date):
     if not reduced:
         return set(), None
     raw = os.environ.get("V42_HOLD_INPUTS")
-    return evaluate(retentions, context_dir=Path(raw) if raw else None, review_date=review_date)
+    return evaluate(retentions, policy_path=POLICY, context_dir=Path(raw) if raw else None, review_date=review_date)
 
 
 def verify_hold(registry, manifest, *, reduced):
