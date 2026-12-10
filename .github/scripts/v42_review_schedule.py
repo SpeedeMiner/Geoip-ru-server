@@ -136,7 +136,7 @@ REGISTRY_POLICIES: dict[str, dict[str, Any]] = {
         "confirmation_criteria": "CDN host remains reachable from RF vantage point and correctly routed",
         "renewal_condition": "Confirmed reachable CDN routing from RF vantage point",
         "modification_condition": "Provider/IP change -> PR update",
-        "termination_condition": "Host retired -> PR removal",
+        "termination_condition": "Retirement requires independent manual review; BGP absence is not proof",
         "mandatory_checks": ["build", "lint"],
         "recheck_interval_days": 60,
     },
@@ -845,8 +845,13 @@ def _validate_cdn_probe(address, provider, probe, snapshot, now):
     validate_rf_observation(probe, target, now)
     require(text_field(provider) and text_field(probe.get("provider"))
             and probe["provider"].casefold() == provider.casefold(), "missing or changed provider")
-    require(url_field(probe.get("provider_evidence")) and probe["provider_evidence"] != probe["evidence_url"],
-            "independent provider evidence required")
+    require(probe.get("schema") == "v42-cdn-review-v1" and probe.get("outcome") == "SERVICE_REACHABLE",
+            "missing or contradictory CDN evidence type")
+    require(url_field(probe.get("provider_evidence")) and probe["provider_evidence"] != probe["evidence_url"]
+            and text_field(probe.get("provider_issuer"))
+            and probe["provider_issuer"].casefold() != probe["issuer"].casefold()
+            and digest_field(probe.get("provider_sha256")) and probe["provider_sha256"] != probe["sha256"]
+            and canonical_ip(probe.get("provider_ip")) == target, "independent endpoint-bound provider evidence required")
     require(isinstance(snapshot, dict) and digest_field(snapshot.get("release_sha"), 40)
             and digest_field(snapshot.get("manifest_sha256"))
             and probe.get("release_sha") == snapshot["release_sha"]
@@ -935,7 +940,7 @@ def investigate_reviewed_unreachable_entry(
         "decision": "RETAIN_AND_RENEW",
         "status": "IP_BLOCK_CONFIRMED",
         "recommended_next_review": (now.date() + timedelta(days=90)).isoformat(),
-        "typed_scope_evidence": regional_probe,
+        "typed_scope_evidence": {**regional_probe, "reviewed_at": now.astimezone(timezone.utc).isoformat()},
         "note": "Exact scope and independent IP-layer evidence confirmed",
     }
 
@@ -1431,14 +1436,14 @@ def _build_proposed_action_item(
             if inv.get("status") != "IP_BLOCK_CONFIRMED" or not inv.get("typed_scope_evidence"):
                 return None
             proposed_record["evidence"] = json.dumps(inv["typed_scope_evidence"], sort_keys=True, separators=(",", ":"))
-            proposed_record["verified_on"] = datetime.fromisoformat(inv["checked_at"]).date().isoformat()
+            proposed_record["verified_on"] = datetime.fromisoformat(inv["checked_at"]).astimezone(timezone.utc).date().isoformat()
         elif filename == "v41-reviewed-reachable-cdn.tsv":
             proof = inv.get("typed_cdn_evidence")
             if inv.get("status") != "CONFIRMED" or not proof:
                 return None
             proposed_record.update(provider_evidence=proof["provider_evidence"],
                                    ru_measurement=proof["evidence_url"], ru_asn=f"AS{proof['ru_asn']}",
-                                   verified_on=datetime.fromisoformat(inv["checked_at"]).date().isoformat())
+                                   verified_on=datetime.fromisoformat(inv["checked_at"]).astimezone(timezone.utc).date().isoformat())
     elif decision in {"REDUNDANT_OVERRIDE", "REDUNDANT_RETENTION", "REMOVE_STALE"}:
         action_type = "REMOVE_STALE_RULE"
         proposed_record = {}

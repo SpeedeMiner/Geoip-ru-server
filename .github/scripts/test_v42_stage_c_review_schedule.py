@@ -45,7 +45,9 @@ SNAPSHOT = {"release_sha": "a" * 40, "manifest_sha256": "b" * 64}
 
 def cdn_probe(now=NOW, ip="8.8.8.8"):
     return {**observation(ip, now=now), **SNAPSHOT, "provider": "RU-CDN",
-            "provider_evidence": "https://example.test/provider", "domain": "cdn.example.test",
+            "schema": "v42-cdn-review-v1", "outcome": "SERVICE_REACHABLE",
+            "provider_evidence": "https://example.test/provider", "provider_issuer": "provider-authority",
+            "provider_sha256": "a" * 64, "provider_ip": ip, "domain": "cdn.example.test",
             "reachable": True, "dns_answers": [ip], "dns_matches_target": True,
             "tcp": "TCP_OK", "tls": "TLS_OK", "http": "HTTP_OK", "http_status": 204,
             "retired_confirmed": False}
@@ -89,11 +91,13 @@ class TypedReviewEvidenceTests(unittest.TestCase):
 
     def test_cdn_missing_or_invalid_fields_and_snapshot(self):
         good = cdn_probe()
-        for field in good.keys() - {"outcome", "retired_confirmed"}:
+        for field in good.keys() - {"retired_confirmed"}:
             broken = {k: v for k, v in good.items() if k != field}
             with self.subTest(field=field):
                 self.assert_recheck(self.cdn(broken))
         for field, value in (("provider", "other"), ("provider", ""), ("ip", "8.8.4.4"), ("af", "4"),
+                             ("provider_ip", "8.8.4.4"), ("provider_issuer", good["issuer"]),
+                             ("provider_sha256", good["sha256"]), ("outcome", "IP_LAYER_DENIED"),
                              ("af", 6), ("checked_at", "bad"), ("checked_at", "2026-11-16T12:00:00"),
                              ("checked_at", (NOW + timedelta(seconds=1)).isoformat()),
                              ("checked_at", (NOW - timedelta(days=14, seconds=1)).isoformat()),
@@ -150,6 +154,26 @@ class TypedReviewEvidenceTests(unittest.TestCase):
             missing = copy.deepcopy(proof)
             del missing["observations"][0]["reachable"]
             self.assert_recheck(self.unreachable(host, missing))
+
+    def test_qualified_renewal_carries_fresh_scope_and_verification_date(self):
+        from v41_reviewed_unreachable import record_network
+
+        cidr = "192.0.2.1/32"
+        # The exact 14-day boundary accepted at review must also validate in the builder.
+        proof = host_proof(cidr, NOW - timedelta(days=14))
+        result = self.unreachable(cidr, proof)
+        action = _build_proposed_action_item(filename="v41-reviewed-unreachable.tsv", date_col="review_after",
+                                            row={"cidr": cidr, "kind": KIND}, entry_label=cidr, inv=result)
+        self.assertIsNotNone(action)
+        proposed = action["proposed_record"]
+        self.assertEqual(proposed["verified_on"], NOW.date().isoformat())
+        self.assertEqual(str(record_network(cidr, proposed)), cidr)
+        cdn = self.cdn(cdn_probe())
+        action = _build_proposed_action_item(filename="v41-reviewed-reachable-cdn.tsv", date_col="review_after",
+                                            row={"address": "8.8.8.8", "provider": "RU-CDN"},
+                                            entry_label="8.8.8.8", inv=cdn)
+        self.assertEqual(action["proposed_record"]["verified_on"], NOW.date().isoformat())
+        self.assertEqual(action["proposed_record"]["ru_asn"], "AS65001")
 
     def test_unqualified_decisions_never_emit_maintenance_action(self):
         for filename, result in (

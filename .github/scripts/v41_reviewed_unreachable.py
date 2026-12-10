@@ -10,6 +10,7 @@ import ipaddress
 import json
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 from v41_direct_admission import effective_as_of, evidence_url
 
@@ -39,7 +40,9 @@ def url_field(value):
     if not text_field(value):
         return False
     try:
-        return bool(evidence_url(value))
+        url = urlsplit(value)
+        return bool(evidence_url(value) and (url.port is None or 1 <= url.port <= 65535)
+                    and not any(ch in url.netloc for ch in ("\\\\", "%")))
     except ValueError:
         return False
 
@@ -62,7 +65,7 @@ def canonical_ip(value):
 
 
 def canonical_network(value):
-    require(text_field(value), "invalid CIDR")
+    require(text_field(value) and "%" not in value, "invalid CIDR")
     net = ipaddress.ip_network(value, strict=True)
     require(str(net) == value and net.prefixlen != 0, "noncanonical or default CIDR")
     return net
@@ -87,7 +90,8 @@ def validate_rf_observation(item, target, now):
     asn = item.get("ru_asn")
     require(type(asn) is int and 1 <= asn <= 4294967295 and text_field(item.get("collector")),
             "invalid collector or RF operator ASN")
-    require(public_ip(canonical_ip(item.get("egress_ip"))) and item.get("egress_country") == "RU"
+    egress = canonical_ip(item.get("egress_ip"))
+    require(public_ip(egress) and egress.version == target.version and item.get("egress_country") == "RU"
             and item.get("egress_verified") is True and item.get("control_ok") is True,
             "RF egress or control not verified")
     port = item.get("port")
@@ -154,8 +158,13 @@ def record_network(prefix, row):
     verified = date.fromisoformat(row["verified_on"])
     require(verified.isoformat() == row["verified_on"], "noncanonical verification date")
     proof = json.loads(row["evidence"], object_pairs_hook=_unique_object)
-    return validate_scope_evidence(prefix, row.get("kind"), proof,
-                                   now=datetime.combine(verified, time.max, tzinfo=timezone.utc))
+    require(isinstance(proof, dict), "expected typed evidence object")
+    day_end = datetime.combine(verified, time.max, tzinfo=timezone.utc)
+    reviewed_at = proof.get("reviewed_at")
+    require(fresh_timestamp(reviewed_at, day_end), "missing or invalid reviewed_at")
+    reference = datetime.fromisoformat(reviewed_at.replace("Z", "+00:00"))
+    require(reference.astimezone(timezone.utc).date() == verified, "review timestamp and verification date disagree")
+    return validate_scope_evidence(prefix, row.get("kind"), proof, now=reference)
 
 
 def read_reviewed(path=DEFAULT_PATH, *, as_of=None):

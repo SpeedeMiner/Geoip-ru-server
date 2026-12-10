@@ -54,7 +54,7 @@ def record(cidr, proof=None):
     if proof is None:
         net = ipaddress.ip_network(cidr)
         proof = host_proof(cidr) if net.prefixlen == net.max_prefixlen else prefix_proof(cidr)
-    return {"cidr": cidr, "kind": KIND, "evidence": json.dumps(proof),
+    return {"cidr": cidr, "kind": KIND, "evidence": json.dumps({"reviewed_at": NOW.isoformat(), **proof}),
             "verified_on": "2026-11-16", "review_after": "2026-12-01"}
 
 
@@ -107,7 +107,7 @@ class ReviewedUnreachableTests(unittest.TestCase):
         good = prefix_proof(cidr)
         for field, value in (("dedicated_network", "false"), ("network_wide_ip_policy", "true"),
                              ("cidr", "2001:db8::1/128"), ("evidence_url", "https://example.test"),
-                             ("sha256", "bad")):
+                             ("sha256", "bad"), ("evidence_url", "https://example.test:bad/evidence")):
             proof = copy.deepcopy(good)
             proof["policy"][field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
