@@ -10,6 +10,7 @@ import unittest
 import audit_v41_prefix_candidates as audit
 from build_v41_overlay import encode_geoip
 from validate_v41_publication_bounds import read
+from v42_asn_research import IntervalSet
 
 
 class PrefixCandidateTests(unittest.TestCase):
@@ -54,6 +55,28 @@ class PrefixCandidateTests(unittest.TestCase):
             self.assertEqual(result["direct_addresses"], "128")
             self.assertEqual(result["non_direct_addresses"], "128")
             self.assertIn("not reachability", audit.format_report([result], "a" * 64))
+
+    def test_exact_hard_private_and_unknown_gate(self):
+        categories = {
+            "RU": {4: [(0, 63)], 6: []},
+            "PRIVATE": {4: [(64, 127)], 6: []},
+        }
+        row = {"prefix": "0.0.0.0/24", "origin_asn": "AS123", "review_due": False}
+        hard = IntervalSet([ipaddress.ip_network("0.0.0.64/25", strict=False)])
+        result = audit.coverage(categories, [row], hard=hard)[0]
+        self.assertEqual(result["coverage"], "PARTIAL")
+        self.assertEqual(result["private_addresses"], "64")
+        self.assertEqual(result["hard_exclusion_overlap_v4_ips"], 128)
+        self.assertEqual(result["useful_net_new_v4_ips"], 128)
+        self.assertTrue(result["expansion_pr_eligible"])
+        unknown = audit.coverage(None, [row], hard=hard)[0]
+        self.assertEqual(unknown["coverage"], "UNKNOWN")
+        self.assertIsNone(unknown["non_direct_addresses"])
+        self.assertFalse(unknown["expansion_pr_eligible"])
+        missing_hard = audit.coverage(categories, [row])[0]
+        self.assertEqual(missing_hard["coverage"], "PARTIAL")
+        self.assertIsNone(missing_hard["useful_net_new_v4_ips"])
+        self.assertFalse(missing_hard["expansion_pr_eligible"])
 
     def test_rejects_duplicate_and_future_evidence(self):
         row = ("198.51.100.0/24\tAS123\texample\t2026-11-16\t2027-01-01\t"
