@@ -58,16 +58,17 @@ def coverage(categories, rows, advisory_index=None, *, hard=None):
         value = measure_shadow_value([str(net)], sets)
         version = net.version
 
-        def addresses(key):
-            count = value[f"{key}_v{version}_ips"]
-            return str(count) if count is not None else None
+        counts = {
+            key: str(value[f"{key}_v{version}_ips"]) if value[f"{key}_v{version}_ips"] is not None else None
+            for key in ("covered", "private_overlap", "net_new")
+        }
 
         output.append({
             **row, **value,
             "total_addresses": str(net.num_addresses),
-            "direct_addresses": addresses("covered"),
-            "private_addresses": addresses("private_overlap"),
-            "non_direct_addresses": addresses("net_new"),
+            "direct_addresses": counts["covered"],
+            "private_addresses": counts["private_overlap"],
+            "non_direct_addresses": counts["net_new"],
             "coverage": value["coverage_status"],
             "cdn_ip_database_overlaps": (
                 prefix_overlaps(target, version, advisory_index) if advisory_index is not None else None
