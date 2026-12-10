@@ -93,6 +93,7 @@ class PublicationCandidateTests(unittest.TestCase):
             "BLOCKED_IPRESOLVE_INPUT": "ipresolve.lst",
             "BLOCKED_SUBNET_INPUT": "subnet.lst",
             "RU_PREFIX_INPUT": "origins.txt",
+            "REGIONAL_ORIGIN_PREFIXES": "regional-origins.txt",
             "RIR_RUKZBY_PREFIX_INPUT": "rir.tsv",
             "COMPANY_ASN_PREFIXES": "company.txt",
         }
@@ -110,11 +111,11 @@ class PublicationCandidateTests(unittest.TestCase):
             (self.candidate / checksum).write_text(f"{sha256(data).hexdigest()}  {name}\n")
         for key in ("INPUT_PROVENANCE", "V41_MANIFEST", "TELEGRAM_OFFICIAL_INPUT",
                     "BLOCKED_STATS_INPUT", "BLOCKED_IP_RAW_INPUT", "BLOCKED_IPRESOLVE_INPUT",
-                    "BLOCKED_SUBNET_INPUT", "RU_PREFIX_INPUT", "RIR_RUKZBY_PREFIX_INPUT",
+                    "BLOCKED_SUBNET_INPUT", "RU_PREFIX_INPUT", "REGIONAL_ORIGIN_PREFIXES", "RIR_RUKZBY_PREFIX_INPUT",
                     "COMPANY_ASN_PREFIXES", "IPVERSE_BGP_ARCHIVE"):
             (self.candidate / self.env[key]).write_text("fixture\n")
         for name in ("geoip_RU_blocked_source_stats.txt", "geoip_RU_input_provenance.tsv",
-                     "origins.txt", "rir.tsv"):
+                     "origins.txt", "regional-origins.txt", "rir.tsv"):
             (previous / name).write_text("prior fixture\n")
         (previous / "geoip_RU.dat").write_bytes(b"previous DAT")
         (previous / "geoip_RU.dat.sha256sum").write_text(
