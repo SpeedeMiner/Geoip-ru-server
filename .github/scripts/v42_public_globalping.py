@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Bounded public Globalping observations; never a routing or attestation verdict."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import gzip
+import io
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import time
+from urllib import request
+from urllib.error import HTTPError
+
+from v41_vpn_exact_probe import load_exact_targets
+
+API = "https://api.globalping.io/v1"
+MAX_BODY = 8 * 1024 * 1024
+OPTIONS = {"protocol": "TCP", "port": 443, "packets": 1}
+ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
+
+
+class NoRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
+def api(path, payload=None, *, etag=None):
+    if path not in ("/probes", "/measurements") and not re.fullmatch(
+        r"/measurements/[A-Za-z0-9_-]{1,128}", path
+    ):
+        raise ValueError("unexpected API path")
+    headers = {"User-Agent": "Geoip-ru-server/42 (public diagnostics)",
+               "Accept": "application/json", "Accept-Encoding": "gzip"}
+    if etag:
+        headers["If-None-Match"] = etag
+    data = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(payload).encode()
+    req = request.Request(API + path, data=data, headers=headers)
+    opener = request.build_opener(request.ProxyHandler({}), NoRedirect())
+    try:
+        with opener.open(req, timeout=8) as response:
+            expected = 202 if payload is not None else 200
+            if response.status != expected:
+                raise ValueError("unexpected API status")
+            raw = response.read(MAX_BODY + 1)
+            if len(raw) > MAX_BODY:
+                raise ValueError("API response too large")
+            if response.headers.get("Content-Encoding") == "gzip":
+                with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                    raw = stream.read(MAX_BODY + 1)
+            if len(raw) > MAX_BODY:
+                raise ValueError("decompressed response too large")
+            return json.loads(raw, object_pairs_hook=unique), response.headers.get("ETag")
+    except HTTPError as exc:
+        if exc.code == 304 and etag and payload is None:
+            return None, etag
+        raise
+
+
+def approved_target(raw, target_id):
+    if not isinstance(raw, str) or not 0 < len(raw.encode()) <= 8192:
+        raise ValueError("missing or oversized approved inventory")
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "targets.json"
+        path.write_text(raw, encoding="utf-8")
+        targets = load_exact_targets(path)
+    if any(row["port"] != 443 for row in targets):
+        raise ValueError("only TCP/443 is permitted")
+    matches = [row for row in targets if row["id"] == target_id]
+    if len(matches) != 1:
+        raise ValueError("target is not approved")
+    return matches[0]
+
+
+def location_identity(location):
+    if not isinstance(location, dict):
+        return None
+    country, asn, network = (location.get(key) for key in ("country", "asn", "network"))
+    if (country not in ("RU", "DE") or type(asn) is not int or not 1 <= asn <= 4294967295
+            or not isinstance(network, str) or not 0 < len(network.strip()) <= 160
+            or not network.isprintable()):
+        return None
+    return country, asn, " ".join(network.split()).casefold()
+
+
+def eyeball(tags):
+    return (isinstance(tags, list) and "eyeball-network" in tags
+            and "datacenter-network" not in tags)
+
+
+def select_locations(probes):
+    if not isinstance(probes, list):
+        raise ValueError("invalid probe inventory")
+    candidates = set()
+    for probe in probes:
+        if not isinstance(probe, dict):
+            continue
+        ident = location_identity(probe.get("location"))
+        if ident and (ident[0] == "DE" or eyeball(probe.get("tags"))):
+            candidates.add(ident)
+    selected, asns, names = [], set(), set()
+    for country in ("RU", "DE"):
+        count = 0
+        for ident in sorted(candidates):
+            cc, asn, network = ident
+            if cc != country or asn in asns or network in names:
+                continue
+            loc = {"country": cc, "asn": asn, "limit": 1}
+            if cc == "RU":
+                loc["tags"] = ["eyeball-network"]
+            selected.append(loc)
+            asns.add(asn)
+            names.add(network)
+            count += 1
+            if count == (3 if cc == "RU" else 1):
+                break
+    if sum(loc["country"] == "RU" for loc in selected) < 2 or not any(
+        loc["country"] == "DE" for loc in selected
+    ):
+        return []
+    return selected
+
+
+def normalize(data, measurement_id, target, locations):
+    if (not isinstance(data, dict) or data.get("id") != measurement_id
+            or data.get("type") != "ping" or data.get("target") != target["ip"]
+            or data.get("status") != "finished"):
+        raise ValueError("measurement identity mismatch")
+    options = data.get("measurementOptions")
+    if not isinstance(options, dict) or any(
+        type(options.get(k)) is not type(v) or options.get(k) != v for k, v in OPTIONS.items()
+    ):
+        raise ValueError("measurement options mismatch")
+    rows = data.get("results")
+    count = data.get("probesCount")
+    if (not isinstance(rows, list) or type(count) is not int
+            or count != len(rows) or not 0 <= count <= len(locations)):
+        raise ValueError("unexpected result count")
+    allowed = {(loc["country"], loc["asn"]) for loc in locations}
+    seen, names, observations = set(), set(), []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("invalid observation")
+        probe, result = row.get("probe"), row.get("result")
+        ident = location_identity(probe)
+        if (ident is None or ident[:2] not in allowed or ident[:2] in seen
+                or ident[2] in names or (ident[0] == "RU" and not eyeball(probe.get("tags")))
+                or not isinstance(result, dict)):
+            raise ValueError("unrequested or duplicate vantage")
+        seen.add(ident[:2])
+        names.add(ident[2])
+        outcome = "UNKNOWN"
+        if result.get("status") == "finished":
+            if result.get("resolvedAddress") != target["ip"]:
+                raise ValueError("resolved endpoint mismatch")
+            stats = result.get("stats")
+            if not isinstance(stats, dict):
+                raise ValueError("missing packet statistics")
+            total, received, dropped = (stats.get(k) for k in ("total", "rcv", "drop"))
+            if (any(type(v) is not int for v in (total, received, dropped))
+                    or total != 1 or received not in (0, 1) or dropped != total - received):
+                raise ValueError("invalid packet statistics")
+            outcome = "TCP_REPLY_OBSERVED" if received else "NO_TCP_REPLY_OBSERVED"
+        observations.append({"country": ident[0], "reported_asn": ident[1],
+                             "network": ident[2], "outcome": outcome})
+    return observations
+
+
+def collect(raw, target_id, *, transport=api, sleep=time.sleep):
+    report = {"schema": "v42-public-globalping-v1", "source": "globalping",
+              "classification": "PUBLIC_DIAGNOSTIC_ONLY", "attested": False,
+              "eligible_for_signed_quorum": False, "routing_verdict": "UNKNOWN",
+              "status": "SKIPPED", "observations": [],
+              "collected_at_utc": datetime.now(timezone.utc).isoformat()}
+    if not raw:
+        report["reason"] = "NO_APPROVED_TARGETS"
+        return report
+    try:
+        target = approved_target(raw, target_id)
+        report["target"] = target
+        inventory, _ = transport("/probes")
+        locations = select_locations(inventory)
+        if not locations:
+            report["reason"] = "INSUFFICIENT_PUBLIC_VANTAGES"
+            return report
+        payload = {"type": "ping", "target": target["ip"], "locations": locations,
+                   "measurementOptions": OPTIONS.copy(), "timeout": 5}
+        created, _ = transport("/measurements", payload)
+        mid = created.get("id") if isinstance(created, dict) else None
+        if not isinstance(mid, str) or not ID.fullmatch(mid):
+            raise ValueError("invalid measurement ID")
+        report["measurement_id"] = mid
+        etag = None
+        for _ in range(15):
+            sleep(2)
+            data, etag = transport("/measurements/" + mid, etag=etag)
+            if data is None:
+                continue
+            if not isinstance(data, dict):
+                raise ValueError("invalid API result")
+            if data.get("status") == "finished":
+                rows = normalize(data, mid, target, locations)
+                report["observations"] = rows
+                report["status"] = "OBSERVED" if len(rows) == len(locations) and all(
+                    row["outcome"] != "UNKNOWN" for row in rows
+                ) else "UNKNOWN"
+                return report
+            if data.get("status") != "in-progress":
+                raise ValueError("unknown measurement status")
+        report.update(status="UNKNOWN", reason="POLL_LIMIT")
+    except HTTPError as exc:
+        report.update(status="UNKNOWN", reason="RATE_LIMIT" if exc.code == 429 else "HTTP_ERROR",
+                      http_status=exc.code)
+    except (ValueError, OSError, EOFError, TypeError) as exc:
+        report.update(status="UNKNOWN", reason=type(exc).__name__)
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target-id", required=True)
+    parser.add_argument("--report", required=True, type=Path)
+    args = parser.parse_args()
+    result = collect(os.environ.get("V42_APPROVED_PROBE_TARGETS", ""), args.target_id)
+    args.report.write_text(json.dumps(result, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
