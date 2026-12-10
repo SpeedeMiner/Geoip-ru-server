@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       targets_json:
-        description: 1–6 explicit public IPv4 endpoints as JSON (see EXACT_PROBE.md)
+        description: 1–6 preapproved public IPv4 TCP/443 endpoints as JSON (see EXACT_PROBE.md)
         type: string
         required: true
       release_commit:
@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   measure:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.V42_APPROVED_PROBE_TARGETS != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -48,6 +48,7 @@ jobs:
         timeout-minutes: 3
         env:
           V41_TARGETS_JSON: ${{ inputs.targets_json }}
+          V42_APPROVED_PROBE_TARGETS: ${{ vars.V42_APPROVED_PROBE_TARGETS }}
           V41_RELEASE_COMMIT: ${{ inputs.release_commit }}
           V41_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
           V41_PROFILE_SOURCE: ${{ inputs.source }}
