@@ -162,6 +162,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          filter: blob:none
       - id: filter
         shell: bash
         run: |
@@ -170,8 +171,12 @@ jobs:
             echo "relevant=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          base_ref="${{ github.base_ref }}"
-          git fetch --depth=1 origin "$base_ref"
+          base_ref="$GITHUB_BASE_REF"
+          git fetch --no-tags --filter=blob:none origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+          if ! git merge-base "origin/${base_ref}" HEAD >/dev/null; then
+            echo "::error::No merge base between origin/${base_ref} and HEAD"
+            exit 1
+          fi
           changed="$(git diff --name-only "origin/${base_ref}...HEAD")"
           relevant="false"
           while IFS= read -r f; do

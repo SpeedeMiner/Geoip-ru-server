@@ -428,6 +428,74 @@ else:
         self.assertEqual(good.returncode, 0, good.stderr)
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), target)
 
+    def test_changes_preserves_full_history_and_filters_diverged_pr(self):
+        workflow = (SCRIPTS.parent / "workflows/geoip-v41.yml").read_text()
+        job = workflow.split("\n  changes:\n", 1)[1].split("\n  build:\n", 1)[0]
+        checkout, step = job.split("      - id: filter\n", 1)
+        self.assertIn("if: github.event_name == 'pull_request'", checkout)
+        self.assertIn("fetch-depth: 0", checkout)
+        self.assertIn("filter: blob:none", checkout)
+        step = step.split("\n      - name:", 1)[0]
+        script = "\n".join(line[10:] for line in step.split("        run: |\n", 1)[1].splitlines())
+        self.assertNotIn("--depth", script)
+        self.assertIn("--filter=blob:none", script)
+        self.assertIn("refs/remotes/origin/", script)
+
+        def run_filter(event, base="main", cwd=self.candidate):
+            self.output.unlink(missing_ok=True)
+            body = script.replace("${{ github.event_name }}", event)
+            subprocess.run(["bash", "-n"], input=body, text=True, check=True)
+            return subprocess.run(["bash", "-c", body], cwd=cwd, text=True,
+                                  env={**os.environ, "GITHUB_OUTPUT": str(self.output),
+                                       "GITHUB_BASE_REF": base}, capture_output=True)
+
+        for event in ("push", "schedule", "workflow_dispatch"):
+            result = run_filter(event, cwd=self.root)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.output.read_text(), "relevant=true\n")
+
+        def git(*args):
+            return self.git(*args, cwd=self.candidate)
+
+        self.git("init", "--bare", str(self.remote), cwd=self.root)
+        self.git("config", "uploadpack.allowFilter", "true", cwd=self.remote)
+        git("init", "-b", "main")
+        git("config", "user.name", "Test")
+        git("config", "user.email", "test@example.test")
+        git("commit", "--allow-empty", "-m", "common ancestor")
+        git("checkout", "-b", "feature")
+        (self.candidate / "notes.txt").write_text("irrelevant")
+        git("add", "notes.txt")
+        git("commit", "-m", "PR notes")
+        for i in range(3):
+            git("commit", "--allow-empty", "-m", f"PR commit {i}")
+        git("checkout", "main")
+        scripts = self.candidate / ".github/scripts"
+        scripts.mkdir(parents=True)
+        (scripts / "test_base_only.py").write_text("# base only")
+        git("add", ".github")
+        git("commit", "-m", "main advances")
+        git("remote", "add", "origin", self.remote.as_uri())
+        git("push", "origin", "main")
+        git("checkout", "feature")
+        result = run_filter("pull_request")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.output.read_text(), "relevant=false\n")
+        scripts.mkdir(parents=True, exist_ok=True)
+        (scripts / "test_pr.py").write_text("# relevant")
+        git("add", ".github")
+        git("commit", "-m", "PR relevant change")
+        result = run_filter("pull_request")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.output.read_text(), "relevant=true\n")
+
+        unrelated = git("commit-tree", "HEAD^{tree}", "-m", "unrelated root")
+        git("push", "origin", f"{unrelated}:refs/heads/unrelated")
+        result = run_filter("pull_request", base="unrelated")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No merge base", result.stdout)
+        self.assertFalse(self.output.exists())
+
     def test_workflow_promotes_only_after_snapshot_upload_and_before_rolling_assets(self):
         workflow = (SCRIPTS.parent / "workflows" / "geoip-v41.yml").read_text()
         job = workflow.split("\n  publish:\n", 1)[1]
