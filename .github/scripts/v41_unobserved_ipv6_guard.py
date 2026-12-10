@@ -244,7 +244,8 @@ def select(ru, protected, regional, foreign, ipverse, ris):
 def compute(ru, protected, root, ris_dir, *, engine=None, bgp_index_dir=None):
     root, ris_dir = Path(root), Path(ris_dir)
     before = sum(n.num_addresses for n in ru if n.version == 6)
-    record = {"role": "ipv6-whole-cidr-only", "status": "skipped", "reason": None,
+    record = {"role": "ipv6-whole-cidr-only", "status": "skipped", "status_code": "SKIPPED",
+              "reason": None, "reason_code": None,
               "removed_cidrs": 0, "removed_addresses": "0",
               "before_ipv6_addresses": str(before), "after_ipv6_addresses": str(before)}
     stage = "provenance"
@@ -267,11 +268,17 @@ def compute(ru, protected, root, ris_dir, *, engine=None, bgp_index_dir=None):
             raise ValueError("empty golden fixtures")
     except INPUT_ERRORS as exc:
         record["reason"] = stage + ": " + type(exc).__name__
+        record["reason_code"] = {
+            "provenance": "PROVENANCE_INVALID", "RIR": "RIR_UNAVAILABLE_OR_INVALID",
+            "ipverse": "IPVERSE_UNAVAILABLE_OR_INVALID", "RIS IPv6": "RIS_IPV6_UNAVAILABLE_OR_INVALID",
+            "golden": "GOLDEN_FIXTURES_INVALID",
+        }[stage]
         return set(), record
     mask, groups, addresses, kept, protected_kept = select(
         ru, set(protected) | golden, regional, foreign, ipverse, ris)
     removed = sum(n.num_addresses for n in mask)
-    record.update(status="applied", reason=None, removed_cidrs=len(mask),
+    record.update(status="applied", status_code="APPLIED", reason=None, reason_code=None,
+                  removed_cidrs=len(mask),
                   removed_addresses=str(removed), after_ipv6_addresses=str(before - removed),
                   regional_unobserved_retained=kept, protected_unobserved_retained=protected_kept,
                   removed_cidrs_by_rir_group=groups, removed_addresses_by_rir_group=addresses,
