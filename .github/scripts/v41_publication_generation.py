@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import tempfile
+import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -320,50 +321,78 @@ def verify_release_asset(repo: str, tag: str, path: Path, asset: dict) -> None:
             raise ValueError(f"release asset bytes mismatch: {path.name}")
 
 
-def reconcile_snapshot(tag: str, paths: list[Path], *, read, create, upload, publish, verify) -> None:
+def observe_snapshot(read, ready, *, sleep, delays=(0, 2, 4, 8, 8, 8)):
+    """Wait only for read visibility; never repeat a mutation on an absent read."""
+    for delay in delays:
+        if delay:
+            sleep(delay)
+        metadata = read()
+        if metadata is not None and ready(metadata):
+            return metadata
+    return None
+
+
+def reconcile_snapshot(tag: str, paths: list[Path], *, read, create, upload, publish, verify,
+                       sleep=time.sleep) -> None:
     """Create only missing assets, verify existing assets, and never replace a snapshot."""
     if not valid_tag(tag):
         raise ValueError("invalid snapshot tag")
     expected = {path.name: path for path in paths}
     if not expected or len(expected) != len(paths):
         raise ValueError("invalid snapshot inventory")
-    metadata = read()
+    def checked_assets(metadata):
+        assets = asset_map(metadata, tag)
+        if type(metadata.get("isDraft")) is not bool:
+            raise ValueError("invalid snapshot draft state")
+        if set(assets) - set(expected):
+            raise ValueError("unexpected existing snapshot asset")
+        return assets
+
+    def ready(metadata):
+        checked_assets(metadata)
+        return True
+
+    # A previously interrupted create may still be propagating. Check absence
+    # more than once before the single create attempt for this invocation.
+    metadata = observe_snapshot(read, ready, sleep=sleep, delays=(0, 2, 4))
     if metadata is None:
         create()
-        metadata = read()
+        metadata = observe_snapshot(read, ready, sleep=sleep)
     if metadata is None:
         raise ValueError("snapshot creation not observed")
-    existing = asset_map(metadata, tag)
-    if set(existing) - set(expected):
-        raise ValueError("unexpected existing snapshot asset")
+    existing = checked_assets(metadata)
     for name, asset in existing.items():
         verify(expected[name], asset)
     for name, path in expected.items():
         if name in existing:
             continue
         upload(path)
-        metadata = read()
+
+        def asset_ready(metadata, name=name):
+            assets = checked_assets(metadata)
+            return name in assets and assets[name].get("state") in {None, "uploaded"}
+
+        metadata = observe_snapshot(read, asset_ready, sleep=sleep)
         if metadata is None:
-            raise ValueError("snapshot metadata unavailable after asset write")
-        existing = asset_map(metadata, tag)
-        if set(existing) - set(expected) or name not in existing:
             raise ValueError(f"snapshot asset write not observed: {name}")
+        existing = checked_assets(metadata)
         verify(path, existing[name])
     # Final readback must be complete before exposing a draft.
-    metadata = read()
+    metadata = observe_snapshot(read, lambda view: set(checked_assets(view)) == set(expected), sleep=sleep)
     if metadata is None:
-        raise ValueError("snapshot inventory unavailable before finalization")
-    existing = asset_map(metadata, tag)
-    if set(existing) != set(expected):
         raise ValueError("snapshot asset inventory incomplete")
+    existing = checked_assets(metadata)
     for name, path in expected.items():
         verify(path, existing[name])
     if metadata.get("isDraft") is True:
         publish()
-        metadata = read()
+        metadata = observe_snapshot(
+            read, lambda view: ready(view) and view["isDraft"] is False
+            and set(checked_assets(view)) == set(expected), sleep=sleep,
+        )
     if metadata is None or metadata.get("isDraft") is not False:
         raise ValueError("snapshot publication not observed")
-    existing = asset_map(metadata, tag)
+    existing = checked_assets(metadata)
     if set(existing) != set(expected):
         raise ValueError("final snapshot asset inventory differs")
     for name, path in expected.items():

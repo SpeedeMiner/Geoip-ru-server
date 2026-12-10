@@ -54,7 +54,8 @@ class SnapshotRecoveryTests(unittest.TestCase):
                         if asset["digest"] != hashlib.sha256(path.read_bytes()).hexdigest():
                             raise ValueError("wrong bytes")
 
-                    args = dict(read=read, create=create, upload=upload, publish=publish, verify=verify)
+                    args = dict(read=read, create=create, upload=upload, publish=publish, verify=verify,
+                                sleep=lambda _: None)
                     with self.assertRaises(RuntimeError):
                         reconcile_snapshot("v41.3", paths, **args)
                     reconcile_snapshot("v41.3", paths, **args)
@@ -76,6 +77,90 @@ class SnapshotRecoveryTests(unittest.TestCase):
                     verify=lambda p, a: (_ for _ in ()).throw(ValueError("wrong digest")),
                 )
             self.assertEqual(writes, [])
+
+    def test_delayed_create_upload_and_publish_readback_never_repeats_writes(self):
+        tag = "v41.3"
+        actual = None
+        visible = None
+        lag = 0
+        writes = []
+        delays = []
+
+        def mutate(operation):
+            nonlocal visible, lag
+            visible = copy.deepcopy(actual)
+            lag = 2
+            writes.append(operation)
+
+        def read():
+            nonlocal lag
+            if lag:
+                lag -= 1
+                return copy.deepcopy(visible)
+            return copy.deepcopy(actual)
+
+        def create():
+            nonlocal actual
+            self.assertIsNone(actual)
+            mutate("create")
+            actual = {"tagName": tag, "isDraft": True, "isPrerelease": False, "assets": []}
+
+        def upload(path):
+            self.assertFalse(actual["assets"])
+            mutate("upload")
+            actual["assets"].append({"name": path.name, "state": "uploaded"})
+
+        def publish():
+            self.assertTrue(actual["isDraft"])
+            mutate("publish")
+            actual["isDraft"] = False
+
+        reconcile_snapshot(tag, [Path("a")], read=read, create=create, upload=upload,
+                           publish=publish, verify=lambda p, a: None, sleep=delays.append)
+        self.assertEqual(writes, ["create", "upload", "publish"])
+        self.assertFalse(actual["isDraft"])
+        self.assertGreaterEqual(len(delays), 6)
+
+    def test_absent_readback_is_bounded_and_does_not_repeat_create(self):
+        writes = []
+        delays = []
+        with self.assertRaisesRegex(ValueError, "snapshot creation not observed"):
+            reconcile_snapshot("v41.3", [Path("a")], read=lambda: None,
+                               create=lambda: writes.append("create"),
+                               upload=lambda p: writes.append("upload"),
+                               publish=lambda: writes.append("publish"),
+                               verify=lambda p, a: None, sleep=delays.append)
+        self.assertEqual(writes, ["create"])
+        self.assertEqual(delays, [2, 4, 2, 4, 8, 8, 8])
+
+    def test_delayed_existing_draft_is_not_created_again(self):
+        tag = "v41.3"
+        metadata = {"tagName": tag, "isDraft": False, "isPrerelease": False,
+                    "assets": [{"name": "a"}]}
+        observations = iter([None, None, metadata, metadata])
+        writes = []
+        reconcile_snapshot(tag, [Path("a")], read=lambda: next(observations),
+                           create=lambda: writes.append("create"),
+                           upload=lambda p: writes.append("upload"),
+                           publish=lambda: writes.append("publish"),
+                           verify=lambda p, a: None, sleep=lambda _: None)
+        self.assertEqual(writes, [])
+
+    def test_wrong_asset_during_readback_fails_closed_without_publish(self):
+        tag = "v41.3"
+        metadata = {"tagName": tag, "isDraft": True, "isPrerelease": False, "assets": []}
+        writes = []
+
+        def upload(path):
+            writes.append("upload")
+            metadata["assets"].append({"name": "foreign", "state": "uploaded"})
+
+        with self.assertRaisesRegex(ValueError, "unexpected existing snapshot asset"):
+            reconcile_snapshot(tag, [Path("a")], read=lambda: copy.deepcopy(metadata),
+                               create=lambda: writes.append("create"), upload=upload,
+                               publish=lambda: writes.append("publish"),
+                               verify=lambda p, a: None, sleep=lambda _: None)
+        self.assertEqual(writes, ["upload"])
 
     def test_pending_generation_binds_original_artifact_and_parent(self):
         repo = "example/geoip"
