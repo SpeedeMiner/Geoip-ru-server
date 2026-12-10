@@ -32,6 +32,8 @@ VALIDATORS = [
     "validate_v41_block_feed_counts.py",
     "validate_v41_publication_bounds.py",
     "validate_v41_priority_loss.py",
+    "bundle_v41_registry_inputs.py:restore:previous-upstream",
+    "bundle_v41_registry_inputs.py:restore:candidate-upstream",
     "validate_v41_source_health.py",
 ]
 
@@ -60,6 +62,7 @@ class PublicationCandidateTests(unittest.TestCase):
         bin_dir.mkdir()
         previous = root / "previous"
         previous.mkdir()
+        self.previous = previous
         self.env = {
             "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
             "REAL_PYTHON": sys.executable,
@@ -90,6 +93,7 @@ class PublicationCandidateTests(unittest.TestCase):
             "BLOCKED_IPRESOLVE_INPUT": "ipresolve.lst",
             "BLOCKED_SUBNET_INPUT": "subnet.lst",
             "RU_PREFIX_INPUT": "origins.txt",
+            "REGIONAL_ORIGIN_PREFIXES": "regional-origins.txt",
             "RIR_RUKZBY_PREFIX_INPUT": "rir.tsv",
             "COMPANY_ASN_PREFIXES": "company.txt",
         }
@@ -107,16 +111,22 @@ class PublicationCandidateTests(unittest.TestCase):
             (self.candidate / checksum).write_text(f"{sha256(data).hexdigest()}  {name}\n")
         for key in ("INPUT_PROVENANCE", "V41_MANIFEST", "TELEGRAM_OFFICIAL_INPUT",
                     "BLOCKED_STATS_INPUT", "BLOCKED_IP_RAW_INPUT", "BLOCKED_IPRESOLVE_INPUT",
-                    "BLOCKED_SUBNET_INPUT", "RU_PREFIX_INPUT", "RIR_RUKZBY_PREFIX_INPUT",
+                    "BLOCKED_SUBNET_INPUT", "RU_PREFIX_INPUT", "REGIONAL_ORIGIN_PREFIXES", "RIR_RUKZBY_PREFIX_INPUT",
                     "COMPANY_ASN_PREFIXES", "IPVERSE_BGP_ARCHIVE"):
             (self.candidate / self.env[key]).write_text("fixture\n")
         for name in ("geoip_RU_blocked_source_stats.txt", "geoip_RU_input_provenance.tsv",
-                     "origins.txt", "rir.tsv"):
+                     "origins.txt", "regional-origins.txt", "rir.tsv"):
             (previous / name).write_text("prior fixture\n")
         (previous / "geoip_RU.dat").write_bytes(b"previous DAT")
         (previous / "geoip_RU.dat.sha256sum").write_text(
             sha256(b"previous DAT").hexdigest() + "  geoip_RU.dat\n"
         )
+        (previous / "geoip_RU_v41_manifest.json").write_text("{}")
+        prior_upstream = previous / "v41-upstream-inputs.tar.gz"
+        prior_upstream.write_bytes(b"previous upstream fixture")
+        (previous / "geoip_RU_v41_release_manifest.json").write_text(json.dumps({"assets": {
+            prior_upstream.name: {"bytes": prior_upstream.stat().st_size,
+                                  "sha256": sha256(prior_upstream.read_bytes()).hexdigest()}}}))
         self.quality(HARD, GUARD)
         self.schema(3)
         # All mocks live in the temporary test directory, never in production.
@@ -127,6 +137,13 @@ args = sys.argv[1:]
 if args[0] == "-":
     os.execv(os.environ["REAL_PYTHON"], [os.environ["REAL_PYTHON"], *args])
 name = Path(args[0]).name
+if name == "bundle_v41_registry_inputs.py" and "restore" in args:
+    name += ":restore:" + Path(args[-1]).name
+if name == "validate_v41_source_health.py":
+    for flag in ("--previous-manifest", "--previous-release-manifest", "--previous-origins", "--candidate-origins",
+                 "--previous-rir", "--candidate-rir", "--previous-telegram", "--candidate-telegram",
+                 "--previous-upstream-root", "--candidate-upstream-root"):
+        assert flag in args, flag
 with open(os.environ["TEST_CALLS"], "a") as log:
     print(name, file=log)
 if name == os.environ["TEST_FAIL_VALIDATOR"]:
@@ -192,6 +209,14 @@ shutil.copyfile(pathlib.Path(os.environ["TEST_PREVIOUS"]) / name, args[args.inde
                 self.assertIn("production publication requires the RIS-bound schema 3", result.stderr)
                 self.assertEqual(self.calls(), VALIDATORS[:8])
                 self.assertFalse(self.github_env.exists())
+
+    def test_tampered_previous_upstream_blocks_before_semantic_gate(self):
+        (self.previous / "v41-upstream-inputs.tar.gz").write_bytes(b"tampered archive")
+        result = self.invoke()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("previous upstream archive does not match release manifest", result.stderr)
+        self.assertEqual(self.calls(), VALIDATORS[:11])
+        self.assertFalse(self.github_env.exists())
 
     def test_failed_publication_validator_stops_before_promotion(self):
         for name in VALIDATORS[8:]:

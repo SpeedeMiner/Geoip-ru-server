@@ -379,6 +379,10 @@ def main() -> int:
                    extra_protected=hydra["hydra-direct"] | hydra["hydra-whitelist"] | service_exact | service_resolver,
                    authoritative_core=reduced, engine=a.engine, bgp_index_dir=a.bgp_index_dir)
             print("GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS")
+            guard = manifest["unobserved_non_regional_ipv6_guard"]
+            print(f"UNOBSERVED_IPV6_GUARD: {guard['status_code']} reason={guard['reason_code'] or 'NONE'}")
+            if guard["status_code"] == "SKIPPED":
+                print(f"::warning::IPv6 guard skipped: {guard['reason_code']}")
         elif "global_infrastructure_guard" in manifest:
             raise ValueError("global guard inputs missing at release gate")
         result = inspect_policy(categories["RU"], categories["PRIVATE"], effective,
