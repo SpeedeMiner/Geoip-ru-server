@@ -261,6 +261,7 @@ def evaluate_production_health(
     require_manifest_identity: bool = False,
     generation: Generation | None = None,
     generation_error: str = "",
+    pending_sha: str = "",
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Evaluate end-to-end production build, publication, and CDN delivery health."""
@@ -287,6 +288,9 @@ def evaluate_production_health(
         effective_build_retries = max(effective_build_retries, int(active_inc.get("retry_count") or 0))
         if generation is None or active_inc.get("generation") == generation.token:
             effective_cdn_retries = max(effective_cdn_retries, int(active_inc.get("cdn_repair_count") or 0))
+
+    if generation is not None and (health_state or {}).get("cdn_repair_generation") == generation.token:
+        effective_cdn_retries = max(effective_cdn_retries, int((health_state or {}).get("cdn_repair_generation_count") or 0))
 
     # 0. Check in-progress production runs & daily schedule cadence
     active_run_in_progress = False
@@ -513,6 +517,14 @@ def evaluate_production_health(
         if status == "HEALTHY":
             status = "SOURCE_UNAVAILABLE"
 
+    if pending_sha:
+        recovery_action = "NONE"
+        issues.append(f"Publication generation pending: {pending_sha}")
+        if not active_run_in_progress and status != "POLICY_VIOLATION":
+            status = "PUBLISH_FAILED"
+        elif status == "HEALTHY":
+            status = "RUN_IN_PROGRESS"
+
     if status == "HEALTHY" and issues:
         status = "DELIVERY_MISMATCH"
 
@@ -562,7 +574,12 @@ def evaluate_production_health(
         "incident_fingerprint": fingerprint,
         "state_hash": state_hash,
         "expected_hashes": expected_hashes,
-        "generation": generation.token if generation and not generation_error else "",
+        "generation": generation.token if generation and not generation_error and not pending_sha else "",
+        "publication_generation": generation.token if generation else "",
+        "pending_sha": pending_sha,
+        "publication_state": ("IN_PROGRESS" if pending_sha and active_run_in_progress else
+                              "DEGRADED" if pending_sha or origin_mismatches or cdn_stale_files else
+                              "VERIFIED" if generation and origin_healthy and not cdn_unavailable else "FAILED"),
         "issues": issues,
     }
 
@@ -580,6 +597,14 @@ def update_health_state(
     f_info = report.get("failure_classification") or {}
     fp = str(report.get("incident_fingerprint") or "")
     action = str(report.get("recovery_action") or "NONE")
+    generation_token = report.get("generation") or ""
+    if action == "REPAIR_CDN" and generation_token:
+        if state.get("cdn_repair_generation") != generation_token:
+            state["cdn_repair_generation_count"] = 0
+        state["cdn_repair_generation"] = generation_token
+        state["cdn_repair_generation_count"] = int(state.get("cdn_repair_generation_count") or 0) + 1
+    if recovery_run_id is not None:
+        state["last_cdn_repair_run_id"] = recovery_run_id
 
     if status == "HEALTHY":
         active = state.get("active_incident")
@@ -788,6 +813,8 @@ def format_markdown(report: dict[str, Any]) -> str:
         f"- **Recovery action**: `{report['recovery_action']}`",
         f"- **Notify owner**: `{report['notify_owner']}`",
         f"- **Snapshot tag**: `{report.get('snapshot_tag') or 'unknown'}`",
+        f"- **Publication state**: `{report.get('publication_state') or 'unknown'}`",
+        f"- **Pending generation SHA**: `{report.get('pending_sha') or 'none'}`",
     ]
     f_class = (report.get("failure_classification") or {}).get("failure_class")
     if f_class:
@@ -841,6 +868,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prior-retries", type=int, default=0)
     parser.add_argument("--readback", action="store_true", help="Verify parity readback after repair; fail non-zero if not HEALTHY")
     parser.add_argument("--expected-generation", default="")
+    parser.add_argument("--pending-sha", default="")
     parser.add_argument("--recovery-run-id", type=int, default=None)
     parser.add_argument("--repair-failed", action="store_true")
     parser.add_argument("--json-out", type=Path, default=None)
@@ -895,6 +923,7 @@ def main(argv: list[str] | None = None) -> int:
         require_manifest_identity=True,
         generation=live["generation"],
         generation_error=live["generation_error"],
+        pending_sha=args.pending_sha,
     )
 
     if args.state_file is not None:

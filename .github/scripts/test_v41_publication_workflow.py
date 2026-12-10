@@ -5,6 +5,7 @@ import random
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -521,6 +522,49 @@ else:
         self.assertIn("partial publication", bad.stdout)
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), target)
 
+
+    def test_lost_ref_write_responses_and_completion_resume_same_generation(self):
+        self.setup_git()
+        archive = self.prepare_retained_archive()
+        real_git = shutil.which("git")
+        wrapper = self.root / "git"
+        wrapper.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, subprocess, sys\n"
+            f"result = subprocess.run([{real_git!r}, *sys.argv[1:]])\n"
+            "if result.returncode == 0 and 'push' in sys.argv and any(a.endswith(':' + os.environ.get('LOSS_REF', 'not-a-ref')) for a in sys.argv):\n"
+            "    sys.exit(1)\n"
+            "sys.exit(result.returncode)\n"
+        )
+        wrapper.chmod(0o700)
+        self.env["LOSS_REF"] = "refs/heads/v41-publication-pending"
+        target = self.stage()
+        self.asset.write_bytes(archive)
+        self.provide_registry_asset()
+        self.env["LOSS_REF"] = "refs/heads/release"
+        promoted = self.invoke("promote_v41_release.sh")
+        self.assertEqual(promoted.returncode, 0, promoted.stderr)
+        self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), target)
+        self.env.update(GITHUB_REF="refs/heads/main", LOSS_REF="refs/heads/cdn")
+        cdn = self.invoke("publish_v41_cdn_branch.sh")
+        self.assertEqual(cdn.returncode, 0, cdn.stderr)
+        cdn_sha = self.git("rev-parse", "cdn", cwd=self.remote)
+        retry = self.invoke("publish_v41_cdn_branch.sh")
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(self.git("rev-parse", "cdn", cwd=self.remote), cdn_sha)
+
+        def complete(status):
+            return subprocess.run(["bash", str(SCRIPTS / "publish_v41_git_refs.sh"), "--complete"],
+                                  cwd=self.candidate, env={**self.env, "V41_CDN_STATUS": status,
+                                  "LOSS_REF": "refs/heads/v41-publication-pending"}, capture_output=True, text=True)
+
+        self.assertNotEqual(complete("public_unconfirmed").returncode, 0)
+        self.assertEqual(self.git("rev-parse", "refs/heads/v41-publication-pending", cwd=self.remote), target)
+        done = complete("verified")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(complete("verified").returncode, 0)
+        self.assertEqual(self.git("tag", "--list", cwd=self.remote), "v41.3")
+        self.assertEqual(self.git("for-each-ref", "--format=%(refname)", "refs/heads/v41-publication-pending", cwd=self.remote), "")
 
 
 if __name__ == "__main__":

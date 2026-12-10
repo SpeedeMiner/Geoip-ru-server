@@ -1749,6 +1749,7 @@ jobs:
     needs: [changes, build]
     if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce && needs.changes.result == 'success' && (needs.build.result == 'success' || (needs.changes.outputs.pending_sha != '' && needs.build.result == 'skipped')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: write
       actions: read
@@ -1834,13 +1835,27 @@ jobs:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
         run: bash ../.github/scripts/promote_v41_release.sh
 
+      - name: Define the unchanged v41 rolling asset inventory
+        id: rolling_inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ../.github/scripts/v41_publication_generation.py rolling-paths "$V42_PIPELINE_MODE" > "$RUNNER_TEMP/v41-rolling-paths"
+          {
+            echo "files<<V41_ROLLING_PATHS"
+            cat "$RUNNER_TEMP/v41-rolling-paths"
+            echo "V41_ROLLING_PATHS"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Check whether rolling assets already match the generation
         id: rolling_state
         shell: bash
         env:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
+          GH_TOKEN: ${{ github.token }}
+          V41_VERIFY_ALL_ROLLING_ASSETS: "1"
         run: |
-          if bash ../.github/scripts/verify_v41_rolling_release.sh; then
+          if bash ../.github/scripts/verify_v41_rolling_release.sh > "$RUNNER_TEMP/v41-rolling-probe.log" 2>&1; then
             echo "verified=true" >> "$GITHUB_OUTPUT"
           else
             echo "verified=false" >> "$GITHUB_OUTPUT"
@@ -1855,81 +1870,15 @@ jobs:
           name: "GeoIP DIRECT RU+BY+KZ CLIENT v41"
           make_latest: false
           fail_on_unmatched_files: true
-          files: |
-            candidate/geoip_RU.dat
-            candidate/geoip_RU.dat.sha256sum
-            candidate/geoip_RU.srs
-            candidate/geoip_RU.srs.sha256sum
-            candidate/geoip_PRIVATE.srs
-            candidate/geoip_PRIVATE.srs.sha256sum
-            candidate/geoip_RU.mrs
-            candidate/geoip_RU.mrs.sha256sum
-            candidate/geoip_RU_categories.txt
-            candidate/geoip_RU_sources.txt
-            candidate/geoip_RU_source_counts.txt
-            candidate/geoip_RU_category_audit.tsv
-            candidate/geoip_RU_quality_report.txt
-            candidate/geoip_RU_v41_manifest.json
-            candidate/geoip_RU_v41_release_manifest.json
-            candidate/geoip_RU_v41_block_inputs.sha256sum
-            candidate/hydra-geoip.dat
-            candidate/geoip_RU_v41_source_metrics.tsv
-            candidate/geoip_RU_v41_prefix_provenance.tsv
-            candidate/geoip_RU_v41_blocked_provenance.tsv
-            candidate/geoip_RU_v41_blocked_ip_exclusions.txt
-            candidate/geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum
-            candidate/geoip_RU_company_asn_bgp_prefixes.txt
-            candidate/geoip_RU_company_asn_core_bgp_prefixes.txt
-            candidate/geoip_RU_shared_infrastructure_bgp_prefixes.txt
-            candidate/geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt
-            candidate/geoip_RU_company_asn_policy.tsv
-            candidate/geoip_RU_company_asn_registry.sha256sum
-            candidate/geoip_RU_blocked_ip_exact_and_legacy_hard.txt
-            candidate/geoip_RU_blocked_ipresolve_resolver_only.txt
-            candidate/geoip_RU_v38_pinned_antifilter-ip.lst
-            candidate/geoip_RU_v38_pinned_antifilter-ipresolve.lst
-            candidate/geoip_RU_v38_pinned_antifilter-subnet.lst
-            candidate/geoip_RU_v37_base_quality_report.txt
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/geoip_RU_v37_additional_provenance.tsv' || 'candidate/normalized/manifest.json' }}
-            candidate/geoip_RU_BY_KZ_rir_registered_prefixes.tsv
-            candidate/geoip_RU_BY_KZ_rir_stats.txt
-            candidate/geoip_RU_BY_KZ_asn_manifest.txt
-            candidate/geoip_RU_company_asn_manifest.tsv
-            candidate/geoip_RU_company_asns.txt
-            candidate/geoip_RU_BY_KZ_asn_stats.txt
-            candidate/geoip_RU_BY_KZ_asn_bgp_prefixes.txt
-            candidate/geoip_RU_registered_asns.txt
-            candidate/geoip_BY_KZ_registered_asns.txt
-            candidate/geoip_RU_blocked_ip_exclusions.txt
-            candidate/geoip_RU_blocked_ip_exclusions.txt.sha256sum
-            candidate/geoip_RU_blocked_review_candidates.tsv
-            candidate/geoip_RU_blocked_source_stats.txt
-            candidate/geoip_RU_blocked_sources.sha256
-            candidate/geoip_RU_input_provenance.tsv
-            candidate/geoip_RU_input_provenance.tsv.sha256sum
-            candidate/geoip_RU_v41_upstream_inputs.sha256sum
-            candidate/antifilter-ip.lst
-            candidate/antifilter-ipresolve.lst
-            candidate/geoip_RU_v38_approved_blocked_baseline.txt
-            candidate/antifilter-subnet.lst
-            candidate/antifilter-ipsum.lst
-            candidate/antifilter-community.lst
-            candidate/refilter-ipsum.lst
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-ru-standard-ipv4.txt' || '' }}
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-ru-standard-ipv6.txt' || '' }}
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-services.json' || '' }}
-            candidate/w1zardz-ru-ipv4.txt
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/hxehex-ipwhitelist.txt' || '' }}
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/escapingworm-operator-cidr.txt' || '' }}
-            candidate/geoip_RU_rir_registered_prefixes.txt
-            candidate/geoip_RU_rir_stats.txt
-            candidate/geoip_RU_global_bgp_prefixes.txt
+          files: ${{ steps.rolling_inventory.outputs.files }}
           body_path: docs/V41_ROLLING_RELEASE_NOTES.md
 
       - name: Verify public rolling files against the release commit
         shell: bash
         env:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
+          GH_TOKEN: ${{ github.token }}
+          V41_VERIFY_ALL_ROLLING_ASSETS: "1"
         run: bash ../.github/scripts/verify_v41_rolling_release.sh
 
       - name: Purge jsDelivr compatibility URLs
@@ -2023,6 +1972,8 @@ jobs:
           REPAIR_NONCE: ${{ inputs.repair_nonce }}
         run: |
           set -euo pipefail
+          pending="$(git ls-remote --refs origin refs/heads/v41-publication-pending | cut -f1)"
+          [[ -z "$pending" ]] || { echo "::error::Publication generation pending; CDN-only repair is unsafe"; exit 1; }
           work="$RUNNER_TEMP/v41-generation-repair"
           verified="$(python3 .github/scripts/v41_publication_generation.py verify-repair "$GITHUB_REPOSITORY" "$REPAIR_IDENTITY" "$REPAIR_NONCE" "$work")"
           [[ "$verified" == "$REPAIR_IDENTITY" ]]

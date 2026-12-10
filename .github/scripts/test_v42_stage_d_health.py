@@ -215,5 +215,20 @@ class ProductionHealthTests(unittest.TestCase):
             verify_current_repair(repo, generation.token, fetch=fetch, api=api)
 
 
+    def test_pending_generation_blocks_new_recovery_and_marks_degraded(self):
+        report = evaluate_production_health(
+            latest_run={"id": 123, "status": "completed", "conclusion": "success"},
+            rolling_release={"published_at": self.now.isoformat()},
+            snapshot_tag="geoip-v41-snapshot-1.1", release_manifest=self.manifest,
+            branch_hashes={"release": self.hashes, "cdn": self.hashes},
+            github_release_hashes=self.hashes, jsdelivr_hashes=self.hashes,
+            pending_sha="b" * 40, now=self.now,
+        )
+        self.assertEqual(report["publication_state"], "DEGRADED")
+        self.assertEqual(report["status"], "PUBLISH_FAILED")
+        self.assertEqual(report["recovery_action"], "NONE")
+        self.assertTrue(report["notify_owner"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -384,6 +384,103 @@ def reconcile_snapshot_live(repo: str, tag: str, paths: list[Path]) -> None:
     )
 
 
+ROLLING_COMMON = (
+    "geoip_RU.dat",
+    "geoip_RU.dat.sha256sum",
+    "geoip_RU.srs",
+    "geoip_RU.srs.sha256sum",
+    "geoip_PRIVATE.srs",
+    "geoip_PRIVATE.srs.sha256sum",
+    "geoip_RU.mrs",
+    "geoip_RU.mrs.sha256sum",
+    "geoip_RU_categories.txt",
+    "geoip_RU_sources.txt",
+    "geoip_RU_source_counts.txt",
+    "geoip_RU_category_audit.tsv",
+    "geoip_RU_quality_report.txt",
+    "geoip_RU_v41_manifest.json",
+    "geoip_RU_v41_release_manifest.json",
+    "geoip_RU_v41_block_inputs.sha256sum",
+    "hydra-geoip.dat",
+    "geoip_RU_v41_source_metrics.tsv",
+    "geoip_RU_v41_prefix_provenance.tsv",
+    "geoip_RU_v41_blocked_provenance.tsv",
+    "geoip_RU_v41_blocked_ip_exclusions.txt",
+    "geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum",
+    "geoip_RU_company_asn_bgp_prefixes.txt",
+    "geoip_RU_company_asn_core_bgp_prefixes.txt",
+    "geoip_RU_shared_infrastructure_bgp_prefixes.txt",
+    "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt",
+    "geoip_RU_company_asn_policy.tsv",
+    "geoip_RU_company_asn_registry.sha256sum",
+    "geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
+    "geoip_RU_blocked_ipresolve_resolver_only.txt",
+    "geoip_RU_v38_pinned_antifilter-ip.lst",
+    "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
+    "geoip_RU_v38_pinned_antifilter-subnet.lst",
+    "geoip_RU_v37_base_quality_report.txt",
+    "geoip_RU_BY_KZ_rir_registered_prefixes.tsv",
+    "geoip_RU_BY_KZ_rir_stats.txt",
+    "geoip_RU_BY_KZ_asn_manifest.txt",
+    "geoip_RU_company_asn_manifest.tsv",
+    "geoip_RU_company_asns.txt",
+    "geoip_RU_BY_KZ_asn_stats.txt",
+    "geoip_RU_BY_KZ_asn_bgp_prefixes.txt",
+    "geoip_RU_registered_asns.txt",
+    "geoip_BY_KZ_registered_asns.txt",
+    "geoip_RU_blocked_ip_exclusions.txt",
+    "geoip_RU_blocked_ip_exclusions.txt.sha256sum",
+    "geoip_RU_blocked_review_candidates.tsv",
+    "geoip_RU_blocked_source_stats.txt",
+    "geoip_RU_blocked_sources.sha256",
+    "geoip_RU_input_provenance.tsv",
+    "geoip_RU_input_provenance.tsv.sha256sum",
+    "geoip_RU_v41_upstream_inputs.sha256sum",
+    "antifilter-ip.lst",
+    "antifilter-ipresolve.lst",
+    "geoip_RU_v38_approved_blocked_baseline.txt",
+    "antifilter-subnet.lst",
+    "antifilter-ipsum.lst",
+    "antifilter-community.lst",
+    "refilter-ipsum.lst",
+    "w1zardz-ru-ipv4.txt",
+    "geoip_RU_rir_registered_prefixes.txt",
+    "geoip_RU_rir_stats.txt",
+    "geoip_RU_global_bgp_prefixes.txt",
+)
+ROLLING_LEGACY = (
+    "geoip_RU_v37_additional_provenance.tsv",
+    "kyoresuas-ru-standard-ipv4.txt",
+    "kyoresuas-ru-standard-ipv6.txt",
+    "kyoresuas-services.json",
+    "hxehex-ipwhitelist.txt",
+    "escapingworm-operator-cidr.txt",
+)
+
+
+def rolling_paths(mode: str) -> tuple[str, ...]:
+    if mode == "legacy":
+        return ROLLING_COMMON + ROLLING_LEGACY
+    if mode == "v42":
+        return ROLLING_COMMON + ("normalized/manifest.json",)
+    raise ValueError("invalid rolling inventory mode")
+
+
+def verify_rolling_inventory(repo: str, root: Path, mode: str) -> None:
+    if not REPO.fullmatch(repo):
+        raise ValueError("invalid repository")
+    tag = "latest-geoip-client-v41"
+    metadata = release_view(repo, tag)
+    if metadata is None or metadata.get("isDraft") is not False:
+        raise ValueError("rolling release unavailable")
+    assets = asset_map(metadata, tag)
+    for name in rolling_paths(mode):
+        path = root / name
+        if path.name not in assets:
+            raise ValueError(f"rolling asset missing: {path.name}")
+        verify_release_asset(repo, tag, path, assets[path.name])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="action", required=True)
@@ -406,6 +503,12 @@ def main() -> int:
     snapshot.add_argument("repo")
     snapshot.add_argument("tag")
     snapshot.add_argument("paths", type=Path, nargs="+")
+    rolling = subs.add_parser("verify-rolling-inventory")
+    rolling.add_argument("repo")
+    rolling.add_argument("root", type=Path)
+    rolling.add_argument("mode")
+    paths = subs.add_parser("rolling-paths")
+    paths.add_argument("mode")
     args = parser.parse_args()
     try:
         if args.action == "select-repair-run":
@@ -420,6 +523,11 @@ def main() -> int:
                 print(f"{key}={value}")
         elif args.action == "reconcile-snapshot":
             reconcile_snapshot_live(args.repo, args.tag, args.paths)
+        elif args.action == "verify-rolling-inventory":
+            verify_rolling_inventory(args.repo, args.root, args.mode)
+        elif args.action == "rolling-paths":
+            for name in rolling_paths(args.mode):
+                print(f"candidate/{name}")
         else:
             if not REPAIR_NONCE.fullmatch(args.nonce):
                 raise ValueError("invalid repair nonce")

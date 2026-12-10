@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: geoip-v42-production-health
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   health-check:
@@ -46,6 +46,7 @@ jobs:
           set -euo pipefail
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           cdn_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/cdn | cut -f1)"
+          pending_sha="$(git ls-remote --refs "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/v41-publication-pending | cut -f1)"
 
           gh run list --workflow geoip-v41.yml --branch main --limit 50 \
             --json databaseId,event,status,conclusion,createdAt,updatedAt,headSha,attempt,displayTitle \
@@ -86,6 +87,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --release-sha "$rel_sha" \
             --cdn-sha "$cdn_sha" \
+            --pending-sha "$pending_sha" \
             --snapshot-tag "$snap_tag" \
             --runs-json "$RUNNER_TEMP/v42-health/runs.json" \
             --jobs-json "$RUNNER_TEMP/v42-health/jobs.json" \
@@ -148,10 +150,12 @@ jobs:
           fi
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           cdn_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/cdn | cut -f1)"
+          pending_sha="$(git ls-remote --refs "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/v41-publication-pending | cut -f1)"
           python3 .github/scripts/v42_production_health.py \
             --repo "$GITHUB_REPOSITORY" \
             --release-sha "$rel_sha" \
             --cdn-sha "$cdn_sha" \
+            --pending-sha "$pending_sha" \
             --snapshot-tag "$SNAP_TAG" \
             --runs-json "$RUNNER_TEMP/v42-health/runs.json" \
             --jobs-json "$RUNNER_TEMP/v42-health/jobs.json" \
