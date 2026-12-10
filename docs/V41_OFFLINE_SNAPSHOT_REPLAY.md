@@ -6,6 +6,19 @@ publish anything. It verifies **local** snapshot inputs and the six local
 client files. It does not approve the routes contained in those files or
 validate a fresh report against the text of a historical audit.
 
+## Policy reference date
+
+The replay environment must contain the pinned snapshot `review_as_of` as
+`V41_REVIEW_AS_OF` in canonical `YYYY-MM-DD` UTC form. The replay runner
+validates and exports this value before extraction or policy building. The
+builder resolves one date and explicitly passes it to dated CDN,
+reviewed-unreachable, overlay and retention policy checks. Validators run
+inside the same explicit replay environment use the same date. Without an
+explicit replay reference, live admission validation uses the current UTC
+date; an old candidate manifest alone must never exempt stale evidence.
+Report generation timestamps can differ; the deterministic contract concerns
+RU and PRIVATE routing intervals and client binaries.
+
 ## Verify and restore the build inputs
 
 1. Resolve the versioned snapshot tag to the independently trusted release
@@ -83,3 +96,15 @@ fresh directory, copies the pinned tool binaries and invokes
 replay_v41_offline.sh without network access. The source date is pinned to
 the original policy review date. The DAT, RU and PRIVATE SRS and RU MRS
 plus four checksum sidecars must match byte-for-byte.
+
+### Optional verified HOLD inputs (v42)
+
+A nonempty reviewed HOLD policy uses `temporary_hold.context` in the policy manifest to pin the exact UTC `effective_as_of`, prior release and initial release manifest hashes, and review-state commit/hash. Before entering the network namespace, restore the matching source revision and run:
+
+```bash
+python3 .github/scripts/v42_hold.py --repository SpeedeMiner/Geoip-ru-server \\
+  --replay-policy-manifest /verified/geoip_RU_v41_manifest.json \\
+  --output /absolute/new/hold-inputs
+```
+
+This pre-isolation retrieval reads only the pinned immutable commits, never the moving release/state refs. Supply the absolute restored directory as `V42_HOLD_INPUTS` in the NUL-delimited replay environment if the manifest has a non-null context. Keep `V41_REVIEW_AS_OF` from the verified policy manifest. Missing context in the original manifest reproduces denied HOLD, and an empty ledger needs no additional inputs. Never use an old context for a live build. The existing release manifest and client asset inventory are unchanged.

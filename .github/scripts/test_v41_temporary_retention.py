@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from build_v41_overlay import (
-    intervals, read_temporary_retention, require_temporary_retention, subtract_networks,
+    intervals, read_temporary_retention, require_temporary_retention, retention_admission, subtract_networks,
     temporary_retention_manifest, verify_temporary_retention_manifest,
 )
 
@@ -72,6 +72,27 @@ class TemporaryRetentionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "no matching registry"):
                 verify_temporary_retention_manifest(None, manifest)
             p.write_text(self.header + self.row("156.224.80.0/24", review="2026-12-18"), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "provenance mismatch"):
+                verify_temporary_retention_manifest(p, manifest)
+
+    def test_v42_retention_is_not_an_independent_admission(self):
+        records = self.load_rows(self.row("156.224.80.0/24"))
+        target = next(iter(records))
+        hard = ipaddress.ip_network("156.224.80.5/32")
+        self.assertEqual(retention_admission(records, reduced=True), set())
+        self.assertEqual(retention_admission(records, reduced=False), {target})
+        # An independently admitted route survives, minus mandatory hard mask.
+        self.assertEqual(sum(n.num_addresses for n in subtract_networks({target} | retention_admission(records, reduced=True), {hard})), 255)
+        self.assertEqual(subtract_networks(retention_admission(records, reduced=True), {hard}), set())
+
+    def test_v42_manifest_binds_review_rows_without_enforcing_legacy_coverage(self):
+        with TemporaryDirectory() as folder:
+            p = Path(folder) / "retention.tsv"
+            p.write_text(self.header + self.row("156.224.80.0/24"), encoding="utf-8")
+            records = read_temporary_retention(p)
+            manifest = {"source_profile": "v42-authoritative-core", "temporary_release_retention": temporary_retention_manifest(p, records)}
+            self.assertEqual(verify_temporary_retention_manifest(p, manifest), {})
+            p.write_text(self.header, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "provenance mismatch"):
                 verify_temporary_retention_manifest(p, manifest)
 

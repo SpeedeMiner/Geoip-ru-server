@@ -1,9 +1,11 @@
 """Evidence registry for reviewed IP-layer unreachability, not domain/SNI blocks."""
 import csv
-from datetime import date, datetime, timezone
+from datetime import date
 import ipaddress
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from v41_direct_admission import effective_as_of
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "data" / "v41-reviewed-unreachable.tsv"
 HEADER = ["cidr", "kind", "evidence", "verified_on", "review_after"]
@@ -12,7 +14,7 @@ KINDS = {"IP_LAYER_BLOCK", "INBOUND_GEO_IP_BLOCK"}
 
 def read_reviewed(path=DEFAULT_PATH, *, as_of=None):
     """Return canonical rows; an empty, correctly headed registry has no routing effect."""
-    today = as_of or datetime.now(timezone.utc).date()
+    today = effective_as_of(as_of)
     rows = {}
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
