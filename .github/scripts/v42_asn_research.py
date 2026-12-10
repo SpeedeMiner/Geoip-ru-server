@@ -446,10 +446,13 @@ def shadow_coverage_sets(
     categories: dict | None, hard: IntervalSet | None,
 ) -> dict[str, IntervalSet | None]:
     """Use only exact, independently decoded DAT categories, not an RU-only fallback."""
+    ru = IntervalSet.from_intervals(categories["RU"]) if categories is not None and "RU" in categories else None
+    private = IntervalSet.from_intervals(categories["PRIVATE"]) if categories is not None and "PRIVATE" in categories else None
     return {
-        "ru": IntervalSet.from_intervals(categories["RU"]) if categories is not None and "RU" in categories else None,
-        "private": IntervalSet.from_intervals(categories["PRIVATE"]) if categories is not None and "PRIVATE" in categories else None,
+        "ru": ru,
+        "private": private,
         "hard": hard,
+        "blocked": IntervalSet.union(ru, private, hard) if ru is not None and private is not None and hard is not None else None,
     }
 
 
@@ -464,7 +467,9 @@ def measure_shadow_value(
     """
     candidate = IntervalSet([ipaddress.ip_network(raw, strict=True) for raw in prefixes])
     ru, private, hard = (sets.get(key) for key in ("ru", "private", "hard"))
-    blocked = IntervalSet.union(ru, private, hard) if ru is not None and private is not None and hard is not None else None
+    blocked = sets.get("blocked")
+    if blocked is None and ru is not None and private is not None and hard is not None:
+        blocked = IntervalSet.union(ru, private, hard)
     total = sum(candidate.total_ips(version) for version in (4, 6))
     covered = sum(ru.overlap_with_set(candidate, version) for version in (4, 6)) if ru is not None else None
     status = (
@@ -483,7 +488,10 @@ def measure_shadow_value(
     for version in (4, 6):
         size = candidate.total_ips(version)
         direct = ru.overlap_with_set(candidate, version) if ru is not None and total else None
-        useful = size - blocked.overlap_with_set(candidate, version) if blocked is not None and total else None
+        useful = (
+            0 if direct == size else
+            size - blocked.overlap_with_set(candidate, version) if blocked is not None and total else None
+        )
         values = {
             "candidate": size,
             "covered": direct,
