@@ -4,18 +4,21 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack, contextmanager, redirect_stdout
-from datetime import date
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack, contextmanager
+from datetime import date, datetime, timezone
 import hashlib
 import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
 import time
-import tracemalloc
 from unittest.mock import patch
 
 import build_v41_overlay as b
@@ -352,8 +355,8 @@ def scenario_hooks(disabled, state):
         yield
 
 
-def builder_args():
-    """Same inputs as replay_v41_offline.sh, Python BGP reference engine."""
+def builder_args(bgp_index_dir=None):
+    """Same policy inputs as replay; optionally use the verified Go index."""
     paths = {
         "hydra": "hydra-geoip.dat", "rir": RIR,
         "telegram-feed": TELEGRAM, "kyoresuas-v4": "kyoresuas-ru-standard-ipv4.txt",
@@ -368,13 +371,15 @@ def builder_args():
         "regional-admission-exclusions": str(DATA / "v41-regional-admission-exclusions.tsv"),
         "reviewed-ipv6-admission-exclusions": str(DATA / "v41-reviewed-ipv6-admission-exclusions.tsv"),
         "ipsum": "antifilter-ipsum.lst", "input-provenance": "geoip_RU_input_provenance.tsv",
-        "global-guard-root": ".", "ris-dir": "ris", "engine": "python",
+        "global-guard-root": ".", "ris-dir": "ris", "engine": "go" if bgp_index_dir else "python",
         "output": "audit-output.dat", "categories": "audit-categories.txt",
         "quality": "audit-quality.txt", "metrics": "audit-metrics.tsv",
         "prefix-provenance": "audit-prefix-provenance.tsv",
         "blocked-provenance": "audit-blocked-provenance.tsv",
         "blocked-output": "audit-blocked.txt", "manifest": "audit-manifest.json",
     }
+    if bgp_index_dir:
+        paths["bgp-index-dir"] = str(bgp_index_dir)
     return ["audit_v42_source_loo.py", *(part for key, value in paths.items()
                                        for part in ("--" + key, value))]
 
@@ -383,7 +388,49 @@ class Observed(Exception):
     """Stop counterfactual at actual final-policy observer, before publication reports."""
 
 
-def run_policy(root, disabled, as_of):
+# Never link names the production builder writes, even when the replay has them.
+MUTABLE = {"v41-global-pre-guard.dat", "v41-global-geoip-exclusions.txt",
+           "v41-hydra-direct-global-audit.tsv", "v41-hydra-direct-global-audit.json",
+           "audit-exact-without-source.txt", "audit-no-legacy-base.dat"}
+INPUT_DIRS = {"normalized", "ris", ".github"}
+
+
+def readonly(path):
+    return bool(os.statvfs(path).f_flag & os.ST_RDONLY) if hasattr(os, "statvfs") else False
+
+
+def workspace(root, scratch):
+    """Link only from a kernel read-only mount; writable local inputs use private copies."""
+    scratch.mkdir()
+    for source in sorted(root.iterdir()):
+        if (source.name in MUTABLE or source.name.startswith("audit-")
+                or source.name == "loo-bgp-index" or source.name == ".git"):
+            continue
+        if source.is_symlink():
+            raise ValueError("unexpected symlink in replay root")
+        if source.is_dir() and source.name not in INPUT_DIRS:
+            continue
+        if not source.is_file() and not source.is_dir():
+            raise ValueError("unexpected replay input type")
+        target = scratch / source.name
+        if readonly(source):
+            target.symlink_to(source, target_is_directory=source.is_dir())
+        elif source.is_file():
+            shutil.copy2(source, target)
+        else:
+            # Local compatibility: copy only input directories, never the full replay.
+            for directory, dirs, files in os.walk(source):
+                dirs[:] = sorted(d for d in dirs if d not in {".git", "__pycache__"})
+                dst = target / Path(directory).relative_to(source)
+                dst.mkdir(parents=True, exist_ok=True)
+                for name in dirs + files:
+                    if (Path(directory) / name).is_symlink():
+                        raise ValueError("unexpected symlink in replay inputs")
+                for name in files:
+                    shutil.copy2(Path(directory) / name, dst / name)
+
+
+def run_policy(root, disabled, as_of, *, bgp_index_dir=None, scratch_parent=None):
     state = {}
     stages = {}
 
@@ -393,19 +440,18 @@ def run_policy(root, disabled, as_of):
         if disabled is not None and "P12" in values:
             raise Observed()
 
-    env = {"V42_PIPELINE_MODE": "v42", "V42_BGP_INDEX_ENGINE": "python",
+    env = {"V42_PIPELINE_MODE": "v42", "V42_BGP_INDEX_ENGINE": "go" if bgp_index_dir else "python",
            "V41_ADVISORY_DUPES": "1", "V41_REVIEW_AS_OF": as_of,
            "NORMALIZED_DIR": "normalized", "OUTPUT_FILE": "audit-no-legacy-base.dat",
            "RU_PREFIX_INPUT": SELECTED, "RIR_PREFIX_INPUT": "geoip_RU_rir_registered_prefixes.txt",
            "BLOCKED_IP_INPUT": BLOCKED}
-    with tempfile.TemporaryDirectory(prefix="v42-source-loo-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="v42-source-loo-", dir=scratch_parent) as tmp:
         scratch = Path(tmp) / "work"
         if scratch.is_relative_to(root):
             raise ValueError("scratch workspace would be inside input root")
-        shutil.copytree(root, scratch, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        workspace(root, scratch)
         with working_directory(scratch), patch.dict(os.environ, env, clear=True), \
-                patch.object(sys, "argv", builder_args()), open(os.devnull, "w") as sink, \
-                redirect_stdout(sink), scenario_hooks(disabled, state):
+                patch.object(sys, "argv", builder_args(bgp_index_dir)), scenario_hooks(disabled, state):
             try:
                 if policy.main(observe=observe) != 0:
                     raise ValueError("policy builder failed")
@@ -419,17 +465,127 @@ def run_policy(root, disabled, as_of):
     return {**stages, **state}
 
 
-def measured(run, source):
-    if tracemalloc.is_tracing():
-        raise RuntimeError("existing tracemalloc session")
-    tracemalloc.start()
-    start = time.perf_counter()
+STAGE_KEYS = {"P01", "P08", "P09", "P10", "P11", "P12", "mandatory"}
+
+
+def write_state(path, state):
+    # Private interprocess transport only; never uploaded or printed.
+    path.write_text(json.dumps({k: sorted(map(str, v)) if k in STAGE_KEYS else v
+                                for k, v in state.items()}), encoding="utf-8")
+
+
+def read_state(path):
+    state = json.loads(path.read_text(encoding="utf-8"))
+    return {k: {ipaddress.ip_network(n) for n in v} if k in STAGE_KEYS else v
+            for k, v in state.items()}
+
+
+def child_main(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--review-as-of", required=True)
+    parser.add_argument("--source", choices=sorted(SOURCES))
+    parser.add_argument("--bgp-index-dir", type=Path)
+    parser.add_argument("--result", type=Path, required=True)
+    args = parser.parse_args(argv)
+    write_state(args.result, run_policy(args.root, args.source, args.review_as_of,
+                                      bgp_index_dir=args.bgp_index_dir,
+                                      scratch_parent=args.result.parent))
+    return 0
+
+
+class ScenarioFailure(Exception):
+    def __init__(self, status, error_type, metrics, tail):
+        super().__init__(error_type)
+        self.row = {"status": status, "error_type": error_type, **metrics, "stderr_tail": tail}
+
+
+def safe_tail(path):
+    # Read a bounded tail only; redact IPv4/IPv6/CIDR and long numeric payloads.
+    # Raw builder stdout is never included in the aggregate report.
+    with path.open("rb") as stream:
+        stream.seek(max(0, path.stat().st_size - 16384))
+        lines = stream.read().decode("utf-8", errors="replace").splitlines()[-25:]
+    return [re.sub(r"(?i)(?:[0-9a-f]*:[0-9a-f:.]+|(?:\d{1,3}\.){3}\d{1,3})(?:/\d+)?",
+                   "[IP redacted]", line)[:400] for line in lines]
+
+
+def run_child(command, result, timeout):
+    """A fresh process group per task, deadline and OS peak RSS from wait4 on Linux."""
+    start = time.monotonic()
+    log = result.parent / "stderr.log"
+    out = result.parent / "stdout.log"
+    rss = None
+    timed_out = False
+    with log.open("wb") as stderr, out.open("wb") as stdout:
+        process = subprocess.Popen(command, stdout=stdout, stderr=stderr,
+                                   start_new_session=True)
+        if hasattr(os, "wait4"):
+            while True:
+                pid, status, usage = os.wait4(process.pid, os.WNOHANG)
+                if pid:
+                    break
+                if time.monotonic() - start >= timeout:
+                    timed_out = True
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    _, status, usage = os.wait4(process.pid, 0)
+                    break
+                time.sleep(0.05)
+            process.returncode = os.waitstatus_to_exitcode(status)
+            if sys.platform.startswith("linux"):
+                rss = usage.ru_maxrss
+        else:
+            try:
+                process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                process.kill()
+                process.wait()
+    metrics = {"wall_seconds": round(time.monotonic() - start, 6),
+               "max_rss_kb": rss, "memory_metric": "max_rss_kb" if rss is not None else "unavailable"}
+    if timed_out or process.returncode:
+        raise ScenarioFailure("timeout" if timed_out else "error",
+                              "TimeoutExpired" if timed_out else f"exit_{process.returncode}",
+                              metrics, safe_tail(log))
     try:
-        value = run(source)
-        return value, {"wall_seconds": round(time.perf_counter() - start, 6),
-                       "python_peak_bytes": tracemalloc.get_traced_memory()[1]}
-    finally:
-        tracemalloc.stop()
+        return read_state(result), metrics
+    except (OSError, ValueError, TypeError) as exc:
+        raise ScenarioFailure("error", type(exc).__name__, metrics, safe_tail(log)) from None
+
+
+def isolated_run(root, source, as_of, bgp_index_dir, timeout):
+    with tempfile.TemporaryDirectory(prefix="v42-loo-child-") as tmp:
+        result = Path(tmp) / "state.json"
+        command = [sys.executable, str(Path(__file__).resolve()), "--internal-scenario",
+                   "--root", str(root), "--review-as-of", as_of, "--result", str(result)]
+        if source:
+            command += ["--source", source]
+        if bgp_index_dir:
+            command += ["--bgp-index-dir", str(bgp_index_dir)]
+        return run_child(command, result, timeout)
+
+
+def measured(run, source):
+    """Synthetic/in-process test adapter; production always uses isolated_run."""
+    start = time.monotonic()
+    value = run(source)
+    return value, {"wall_seconds": round(time.monotonic() - start, 6),
+                   "max_rss_kb": None, "memory_metric": "unavailable"}
+
+
+def progress(done, total, event, source, row=None):
+    timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    suffix = ""
+    if row is not None:
+        rss = row.get("max_rss_kb")
+        rss_mb = f"{rss / 1024:.1f}" if rss is not None else "unavailable"
+        suffix = f" status={row.get('status', 'measured')} elapsed={row.get('wall_seconds', 0):.3f}s rss_mb={rss_mb}"
+        if row.get("error_type"):
+            suffix += f" reason={row['error_type']}"
+    print(f"{timestamp} [{done}/{total}] {event} {source}{suffix}", file=sys.stderr, flush=True)
 
 
 def inventory(root, files):
@@ -458,32 +614,70 @@ def candidate_metrics(root, full):
     return result
 
 
-def evaluate(run, sources, *, expected_sha):
-    full, performance = measured(run, None)
-    if full["output_sha256"] != expected_sha:
-        raise ValueError("full policy output differs from pinned DAT")
-    baseline = compare(full, full)
-    if (not baseline["active_invariants_pass"] or
-            any(nonzero(x) for x in baseline["baseline_mask_overlaps"].values())):
-        raise ValueError("full policy violates mandatory or guard invariants")
-    rows = {}
-    for source in sorted(sources):
-        if not SOURCES[source][2]:
-            rows[source] = {"status": "retired" if SOURCES[source][0] == "retired" else "not_isolated"}
-            continue
+def evaluate(run, sources, *, expected_sha, workers=1, run_measured=None):
+    runner = run_measured or (lambda source: measured(run, source))
+    selected = sorted(set(sources))
+    supported = [source for source in selected if SOURCES[source][2]]
+    total = len(supported) + 1
+    progress(0, total, "START", "baseline")
+    try:
+        full, performance = runner(None)
+        if full["output_sha256"] != expected_sha:
+            raise ValueError("full policy output differs from pinned DAT")
+        baseline = compare(full, full)
+        if (not baseline["active_invariants_pass"] or
+                any(nonzero(x) for x in baseline["baseline_mask_overlaps"].values())):
+            raise ValueError("full policy violates mandatory or guard invariants")
+    except ScenarioFailure as exc:
+        progress(1, total, "DONE", "baseline", exc.row)
+        raise
+    except ValueError:
+        progress(1, total, "DONE", "baseline", {"status": "error", "error_type": "baseline_validation"})
+        raise
+    progress(1, total, "DONE", "baseline", performance)
+    rows = {source: {"status": "retired" if SOURCES[source][0] == "retired" else "not_isolated"}
+            for source in selected if not SOURCES[source][2]}
+
+    def scenario(source):
         try:
-            other, timing = measured(run, source)
-            rows[source] = {"status": "measured", **timing, **compare(full, other),
-                            "guard_status": {key: other[key] for key in
-                                             ("global-guard", "unobserved-ipv6-guard")}}
+            other, timing = runner(source)
+            return {"status": "measured", **timing, **compare(full, other),
+                    "guard_status": {key: other[key] for key in
+                                     ("global-guard", "unobserved-ipv6-guard")}}
+        except ScenarioFailure as exc:
+            return exc.row
         except (Exception, SystemExit) as exc:
-            # Error strings can include raw CIDRs. Never include them in JSON.
-            rows[source] = {"status": "error", "error_type": type(exc).__name__}
+            return {"status": "error", "error_type": type(exc).__name__}
+
+    # Threads supervise independent child processes, never call run_policy in parallel.
+    if workers == 1:
+        for done, source in enumerate(supported, 2):
+            progress(done - 1, total, "START", source)
+            rows[source] = scenario(source)
+            progress(done, total, "DONE", source, rows[source])
+    else:
+        from threading import Lock
+        lock = Lock()
+        done = 1
+
+        def task(source):
+            with lock:
+                progress(done, total, "START", source)
+            return scenario(source)
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            pending = {pool.submit(task, source): source for source in supported}
+            for future in as_completed(pending):
+                source = pending[future]
+                with lock:
+                    rows[source] = future.result()
+                    done += 1
+                    progress(done, total, "DONE", source, rows[source])
     return full, {"baseline": {**performance, **baseline,
                                "dat_sha256": expected_sha,
                                "guard_status": {key: full[key] for key in
                                                 ("global-guard", "unobserved-ipv6-guard")}},
-                  "sources": rows}
+                  "sources": dict(sorted(rows.items()))}
 
 
 def main(argv=None):
@@ -493,8 +687,17 @@ def main(argv=None):
     parser.add_argument("--expected-dat-sha256", required=True, help="trusted snapshot DAT digest")
     parser.add_argument("--review-as-of", required=True)
     parser.add_argument("--source", action="append", choices=sorted(SOURCES))
+    parser.add_argument("--bgp-index-dir", type=Path, help="verified Go BGP index; omit for reference Python")
+    parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 2))
+    parser.add_argument("--scenario-timeout", type=float, default=300)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
+    if not 1 <= args.workers <= 32 or not 0 < args.scenario_timeout < float("inf"):
+        parser.error("workers must be 1–32 and scenario timeout positive and finite")
     root = args.root.resolve()
+    index = args.bgp_index_dir.resolve() if args.bgp_index_dir else None
+    if index and not (index / "index-manifest.json").is_file():
+        parser.error("missing Go BGP index manifest")
     as_of = date.fromisoformat(args.review_as_of).isoformat()
     expected = args.expected_dat_sha256.lower()
     if digest(root / "geoip_RU.dat") != expected:
@@ -507,8 +710,18 @@ def main(argv=None):
     with working_directory(root):
         reports(root / "normalized")
     selected = sorted(set(args.source or SOURCES))
-    full, report = evaluate(lambda source: run_policy(root, source, as_of),
-                            selected, expected_sha=expected)
+    start = time.monotonic()
+    try:
+        full, report = evaluate(None, selected, expected_sha=expected, workers=args.workers,
+                                run_measured=lambda source: isolated_run(root, source, as_of, index,
+                                                                        args.scenario_timeout))
+    except (ScenarioFailure, ValueError) as exc:
+        report = {"schema": "v42-source-loo-v1", "status": "error",
+                  "baseline": exc.row if isinstance(exc, ScenarioFailure) else
+                  {"status": "error", "error_type": str(exc)},
+                  "sources": {}, "engine": "go" if index else "python"}
+        emit(report, args.output)
+        return 1
     candidates = candidate_metrics(root, full)
     for name, row in report["sources"].items():
         plane, files, _ = SOURCES[name]
@@ -521,12 +734,26 @@ def main(argv=None):
     report.update(schema="v42-source-loo-v1", review_as_of=as_of,
                   raw_source_isolation_complete=False,
                   scope="materialized-input-boundaries; not raw re-extraction",
-                  engine="python", memory="tracemalloc Python allocations only; includes scratch copy")
-    print(json.dumps(report, sort_keys=True, indent=2))
-    return int(any(row["status"] == "error" or
+                  engine="go" if index else "python", workers=args.workers,
+                  scenario_timeout_seconds=args.scenario_timeout,
+                  wall_seconds=round(time.monotonic() - start, 6),
+                  workspace="read-only links" if readonly(root) else "private local copies",
+                  memory="Linux wait4 ru_maxrss (KiB), per worker process; not aggregate concurrent RSS")
+    emit(report, args.output)
+    return int(any(row["status"] in {"error", "timeout"} or
                    (row["status"] == "measured" and not row["active_invariants_pass"])
                    for row in report["sources"].values()))
 
 
+def emit(report, output):
+    payload = json.dumps(report, sort_keys=True, indent=2) + "\n"
+    if output is None:
+        sys.stdout.write(payload)
+    else:
+        output.write_text(payload, encoding="utf-8")
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--internal-scenario"]:
+        raise SystemExit(child_main(sys.argv[2:]))
     raise SystemExit(main())

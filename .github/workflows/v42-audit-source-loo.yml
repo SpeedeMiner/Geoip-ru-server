@@ -117,7 +117,7 @@ env:
 jobs:
   source-loo:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 90
     steps:
       - name: Checkout diagnostic source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -264,23 +264,62 @@ jobs:
           python3 .github/scripts/verify_v41_snapshot_replay.py --manifest "$LOO_MANIFEST" --manifest-sha256 "$LOO_MANIFEST_SHA" compare-client --replay "$LOO_WORK"
           printf '%s  %s\n' "$LOO_DAT_SHA" "$LOO_WORK/geoip_RU.dat" | sha256sum -c -
 
-      - name: Run all source LOO scenarios offline
+      - name: Test LOO diagnostic adapter
+        shell: bash
+        run: |
+          python3 -m py_compile .github/scripts/audit_v42_source_loo.py .github/scripts/test_audit_v42_source_loo.py
+          python3 -m unittest discover -s .github/scripts -p 'test_audit_v42_source_loo.py' -v
+
+      - name: Build shared Go BGP index offline
         shell: bash
         run: |
           set -euo pipefail
           uid="$(id -u)"
           gid="$(id -g)"
           parent_netns="$(readlink /proc/self/ns/net)"
-          set +e
+          cd "$LOO_WORK"
+          ris_args=()
+          if [[ -f ris/riswhoisdump.IPv4.gz ]]; then ris_args+=(--ris-ipv4 ris/riswhoisdump.IPv4.gz); fi
+          if [[ -f ris/riswhoisdump.IPv6.gz ]]; then ris_args+=(--ris-ipv6 ris/riswhoisdump.IPv6.gz); fi
           sudo unshare --net -- setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
             /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c '
               set -euo pipefail
               [[ "$(id -u)" != 0 && "$(id -u)" == "$1" && "$(readlink /proc/self/ns/net)" != "$2" ]]
               shift 2
-              exec python3 "$@"
-            ' loo "$uid" "$parent_netns" .github/scripts/audit_v42_source_loo.py \
+              exec "$@"
+            ' index "$uid" "$parent_netns" "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" bgp-index \
+            --ipverse-archive "$IPVERSE_BGP_ARCHIVE" "${ris_args[@]}" \
+            --rir-ru-asns "$RU_ASN_REGISTRY" --rir-by-kz-asns "$BY_KZ_ASN_REGISTRY" \
+            --company-asns "$COMPANY_ASN_REGISTRY" --global-asns .github/data/v41-global-infrastructure-asns.tsv \
+            --out-dir "$LOO_WORK/loo-bgp-index" --min-peers 5 --min-ris-ipv6-prefixlen 12
+
+      - name: Run all source LOO scenarios offline
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -euo pipefail
+          uid="$(id -u)"
+          gid="$(id -g)"
+          parent_netns="$(readlink /proc/self/ns/net)"
+          set +e
+          sudo unshare --mount --net --propagation private -- /bin/bash -c '
+            set -euo pipefail
+            root="$1"; uid="$2"; gid="$3"; parent_netns="$4"; shift 4
+            mount --bind "$root" "$root"
+            mount -o remount,bind,ro "$root"
+            exec setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+              /usr/bin/env -i PATH=/usr/bin:/bin PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+              /bin/bash -c '"'"'
+                set -euo pipefail
+                [[ "$(id -u)" != 0 && "$(id -u)" == "$1" && "$(readlink /proc/self/ns/net)" != "$2" ]]
+                shift 2
+                exec python3 "$@"
+              '"'"' loo "$uid" "$parent_netns" "$@"
+          ' mount-loo "$LOO_WORK" "$uid" "$gid" "$parent_netns" .github/scripts/audit_v42_source_loo.py \
             --root "$LOO_WORK" --expected-dat-sha256 "$LOO_DAT_SHA" --review-as-of "$V41_REVIEW_AS_OF" \
-            > "$RUNNER_TEMP/loo-stdout.json" 2> "$RUNNER_TEMP/loo-stderr.log"
+            --bgp-index-dir "$LOO_WORK/loo-bgp-index" --workers 4 --scenario-timeout 300 \
+            --output "$RUNNER_TEMP/loo-stdout.json"
           rc=$?
           set -e
           echo "LOO exit code: $rc"
@@ -291,7 +330,7 @@ jobs:
           try:
               report = json.loads(raw.read_text())
               assert report["schema"] == "v42-source-loo-v1"
-          except (ValueError, KeyError, AssertionError, TypeError):
+          except (OSError, ValueError, KeyError, AssertionError, TypeError):
               report = {"status": "error", "reason": "LOO did not emit valid diagnostic JSON"}
           report["execution"] = {
               "exit_code": rc, "snapshot_tag": os.environ["LOO_SNAPSHOT"],
@@ -318,7 +357,7 @@ jobs:
           print("Exit code:", data.get("execution", {}).get("exit_code", "not run"))
           print("Raw-source isolation complete:", data.get("raw_source_isolation_complete", "not measured"))
           print()
-          print("| Source | Plane | Status | Loss v4 | Loss v6 | Gain v4 | Gain v6 | PRIVATE parity | Guards active/fixed | Seconds | Python peak bytes |")
+          print("| Source | Plane | Status | Loss v4 | Loss v6 | Gain v4 | Gain v6 | PRIVATE parity | Guards active/fixed | Seconds | Peak RSS KiB |")
           print("|---|---|---|---:|---:|---:|---:|---|---|---:|---:|")
           for source, row in sorted(data.get("sources", {}).items()):
               def count(family, change):
@@ -328,7 +367,7 @@ jobs:
               active = row.get("active_invariants_pass", "—")
               fixed = row.get("baseline_mask_overlaps")
               fixed_ok = all(int(v["addresses"]) == 0 for mask in fixed.values() for v in mask.values()) if fixed else "—"
-              print(f"| {source} | {row['plane']} | {row['status']} | {count('ipv4','loss')} | {count('ipv6','loss')} | {count('ipv4','gain')} | {count('ipv6','gain')} | {parity} | {active}/{fixed_ok} | {row.get('wall_seconds','—')} | {row.get('python_peak_bytes','—')} |")
+              print(f"| {source} | {row['plane']} | {row['status']} | {count('ipv4','loss')} | {count('ipv6','loss')} | {count('ipv4','gain')} | {count('ipv6','gain')} | {parity} | {active}/{fixed_ok} | {row.get('wall_seconds','—')} | {row.get('max_rss_kb','—')} |")
           if not data.get("sources"):
               print("\nNo scenario evidence produced; do not interpret as zero.")
           PY
