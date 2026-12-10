@@ -22,14 +22,14 @@
       "status": "ok"
     },
     {
-      "input_sha256": "61b0f9974a26a4cafef2682e4ccaf1c6d74b305e85a3090f8eb0c14c747f1e79",
+      "input_sha256": "df7acb8fbcfde60d47dd028a5ef8b9990974de2cbc6eb7631bc8eb761e9114ee",
       "invalid": 0,
       "skipped": 0,
       "source_id": "loyalsoldier",
       "status": "ok"
     },
     {
-      "input_sha256": "c1e4ab56f25a4c1e80a6e1b3a12a20987dbed7f7e61ae05f7e8757ad6181e4d4",
+      "input_sha256": "7521753ad8194a588edcd9b23ecd8cd7f9e64ba2757295c5437c7b61d051e924",
       "invalid": 0,
       "skipped": 0,
       "source_id": "loyalsoldier-by",
@@ -202,27 +202,27 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "45891885",
-          "cidrs": 13244
+          "addresses": "45890861",
+          "cidrs": 13272
         },
         "ipv6": {
-          "addresses": "872594993338153229268408871157760",
-          "cidrs": 12207
+          "addresses": "872518390962537614649456498573312",
+          "cidrs": 12201
         }
       },
       "before": {
         "ipv4": {
-          "addresses": "45891885",
-          "cidrs": 13244
+          "addresses": "45890861",
+          "cidrs": 13272
         },
         "ipv6": {
-          "addresses": "872594993338153229268408871157760",
-          "cidrs": 12207
+          "addresses": "872518390962537614649456498573312",
+          "cidrs": 12201
         }
       },
       "min_bits_128": 29,
       "min_bits_32": 13,
-      "normalized_sha256": "07e77a012aa76d5f26429ce6a3251004bea0637c259ca9319ecb080dc0515c28",
+      "normalized_sha256": "2027d5368fc382615491d7c662802f1885520ac8e92aa6da244d48afd846d1ad",
       "path": "loyalsoldier/c-f37e3358243de943a440832306e7fc074f1b2762c2fee812e8953cbd6b129a36.cidr.gz",
       "raw_category": "RU",
       "source_id": "loyalsoldier"
@@ -230,27 +230,27 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "1887357",
-          "cidrs": 463
+          "addresses": "1888148",
+          "cidrs": 408
         },
         "ipv6": {
-          "addresses": "12841427002532725281505272659968",
-          "cidrs": 339
+          "addresses": "12762216973905755163349349302272",
+          "cidrs": 330
         }
       },
       "before": {
         "ipv4": {
-          "addresses": "1887357",
-          "cidrs": 463
+          "addresses": "1888148",
+          "cidrs": 408
         },
         "ipv6": {
-          "addresses": "12841427002532725281505272659968",
-          "cidrs": 339
+          "addresses": "12762216973905755163349349302272",
+          "cidrs": 330
         }
       },
       "min_bits_128": 29,
       "min_bits_32": 13,
-      "normalized_sha256": "9765c3f2cfbc861135523ee5411a74e06246080f06c406c6184afb66d992ab4e",
+      "normalized_sha256": "ecce27850517855d5a6b043c09369bfc8a018e092e32945bfb9a3b2599983aa2",
       "path": "loyalsoldier-by/c-60547bd9ab11c5459a6fffa441ed70d662c73f05c37822da5f3a653f95a9d2a4.cidr.gz",
       "raw_category": "BY",
       "source_id": "loyalsoldier-by"

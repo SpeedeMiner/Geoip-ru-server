@@ -1,9 +1,9 @@
 ASN	COMPANY_GROUP	LEGAL_ENTITY_OR_NOTE	EVIDENCE	ACTIVE_IN_IPVERSE	IPVERSE_COUNTRY_CODE	IPV4_PREFIXES	IPV6_PREFIXES	ALSO_RIR_RU	ALSO_RIR_BY_KZ
 AS2854	Orange RU	LLC Orange Business Services	https://rdap.db.ripe.net/autnum/2854	yes	RU	12	1	yes	no
-AS3216	Beeline/VimpelCom	PJSC VimpelCom	https://bgp.he.net/country/RU	yes	RU	154	6	yes	no
+AS3216	Beeline/VimpelCom	PJSC VimpelCom	https://bgp.he.net/country/RU	yes	RU	149	6	yes	no
 AS8342	RTComm	JSC RTComm.RU	https://rdap.db.ripe.net/autnum/8342	yes	RU	75	6	yes	no
 AS8359	MTS	MTS PJSC	https://asnbase.com/countries/ru	yes	RU	168	44	yes	no
-AS8369	Intersvyaz	Intersvyaz-2 JSC	https://rdap.db.ripe.net/autnum/8369	yes	RU	26	1	yes	no
+AS8369	Intersvyaz	Intersvyaz-2 JSC	https://rdap.db.ripe.net/autnum/8369	yes	RU	27	1	yes	no
 AS8402	Beeline/VimpelCom	PJSC VimpelCom / Corbina	https://ipcheckerpro.com/asn?cc=RU	yes	RU	16	1	yes	no
 AS8492	OBIT	OBIT Ltd	https://rdap.db.ripe.net/autnum/8492	yes	RU	96	2	yes	no
 AS8732	Akado	JSC Comcor	https://rdap.db.ripe.net/autnum/8732	yes	RU	16	1	yes	no
@@ -174,7 +174,7 @@ AS197258	Sovcombank	PJSC Sovkombank	https://rdap.db.ripe.net/autnum/197258	yes	R
 AS197379	Invitro	INVITRO-Information technology LLC	https://rdap.db.ripe.net/autnum/197379	yes	RU	1	0	yes	no
 AS197482	2GIS	DoubleGIS LLC	https://bgp.tools/as/197482	yes	RU	2	0	yes	no
 AS197489	VEB-AS State Corporation Bank of Development "WEB.RF	VEB-AS State Corporation Bank of Development "WEB.RF"	https://stat.ripe.net/AS197489	yes	RU	1	0	yes	no
-AS197695	REG.RU	Domain names registrar REG.RU Ltd	https://rdap.db.ripe.net/autnum/197695	yes	RU	158	14	yes	no
+AS197695	REG.RU	Domain names registrar REG.RU Ltd	https://rdap.db.ripe.net/autnum/197695	yes	RU	152	14	yes	no
 AS198027	X5 Group	PJSC X5 Corporate Center	https://rdap.db.ripe.net/autnum/198027	yes	RU	0	1	yes	no
 AS198437	DSTAR-AS LLC "Direct Star	DSTAR-AS LLC "Direct Star"	https://stat.ripe.net/AS198437	yes	RU	1	0	yes	no
 AS198610	Beget	Beget LLC	https://rdap.db.ripe.net/autnum/198610	yes	RU	85	1	yes	no
