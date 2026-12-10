@@ -66,14 +66,18 @@ def verify_generation(
     repo: str, sha: str, tag: str, raw: bytes, marker: bytes,
     snapshot_manifest: bytes, tag_ref: dict, run: dict,
 ) -> Generation:
+    if raw != snapshot_manifest:
+        raise ValueError("snapshot manifest digest differs from release manifest")
+    return verify_staged_generation(repo, sha, tag, raw, marker, tag_ref, run)
+
+
+def verify_staged_generation(repo: str, sha: str, tag: str, raw: bytes, marker: bytes, tag_ref: dict, run: dict) -> Generation:
     generation = manifest_generation(repo, sha, tag, raw)
     if marker != (tag + "\n").encode("ascii"):
         raise ValueError("snapshot marker differs from selected tag")
     obj = tag_ref.get("object") or {}
     if tag_ref.get("ref") != f"refs/tags/{tag}" or obj.get("type") != "commit" or obj.get("sha") != sha:
         raise ValueError("snapshot tag does not point to the exact release commit")
-    if raw != snapshot_manifest:
-        raise ValueError("snapshot manifest digest differs from release manifest")
     if (
         run.get("id") != generation.run_id
         or run.get("run_attempt") != generation.attempt
@@ -166,6 +170,63 @@ def verify_current_repair(repo: str, identity: str, *, fetch=fetch_small, api=ap
     return generation, raw
 
 
+
+PENDING_REF = "refs/heads/v41-publication-pending"
+ARTIFACT_NAME = "geoip-direct-rukzby-v41-candidate"
+
+
+def candidate_tag(repo: str, raw: bytes, requested: str) -> Generation:
+    document = json.loads(raw)
+    url = document.get("workflow_run", "")
+    run_id = url.rsplit("/", 1)[-1]
+    tag = requested or f"geoip-v41-snapshot-{run_id}.{document.get('run_attempt')}"
+    return manifest_generation(repo, "0" * 40, tag, raw)
+
+
+def discover_pending(repo: str, sha: str, *, fetch=fetch_small, api=api_json) -> dict:
+    """The pending ref is the durable transaction record. Its immutable commit binds the artifact."""
+    if not REPO.fullmatch(repo) or not SHA.fullmatch(sha):
+        raise ValueError("invalid pending commit")
+    base = f"https://raw.githubusercontent.com/{repo}/{sha}"
+    marker = fetch(f"{base}/{MARKER}", 15.0)
+    tag = marker.decode("ascii").rstrip("\n")
+    raw = fetch(f"{base}/{MANIFEST}", 15.0)
+    generation = manifest_generation(repo, sha, tag, raw)
+    run = api(f"repos/{repo}/actions/runs/{generation.run_id}/attempts/{generation.attempt}")
+    tag_ref = api(f"repos/{repo}/git/ref/tags/{tag}")
+    verify_staged_generation(repo, sha, tag, raw, marker, tag_ref, run)
+    commit = api(f"repos/{repo}/git/commits/{sha}")
+    parents = commit.get("parents") or []
+    if len(parents) != 1 or not SHA.fullmatch(parents[0].get("sha", "")):
+        raise ValueError("pending generation does not have exactly one parent")
+    parent = parents[0]["sha"]
+    if commit.get("sha") != sha:
+        raise ValueError("pending commit identity differs")
+    message = commit.get("message", "")
+    artifact = re.findall(r"^V41-Candidate-Artifact: ([1-9][0-9]{0,19})$", message, re.M)
+    digests = re.findall(r"^V41-Manifest-SHA256: ([0-9a-f]{64})$", message, re.M)
+    if len(artifact) != 1 or digests != [generation.digest]:
+        raise ValueError("pending commit lacks the original artifact or manifest binding")
+    metadata = api(f"repos/{repo}/actions/artifacts/{artifact[0]}")
+    if (metadata.get("id") != int(artifact[0]) or metadata.get("name") != ARTIFACT_NAME
+            or metadata.get("expired") is not False
+            or (metadata.get("workflow_run") or {}).get("id") != generation.run_id):
+        raise ValueError("original candidate artifact unavailable or belongs to another run")
+    release = api(f"repos/{repo}/git/ref/heads/release")
+    if (release.get("object") or {}).get("sha") not in {sha, parent}:
+        raise ValueError("pending generation has a stale release CAS parent")
+    tree_sha = (commit.get("tree") or {}).get("sha", "")
+    if not SHA.fullmatch(tree_sha):
+        raise ValueError("pending generation tree missing")
+    tree = api(f"repos/{repo}/git/trees/{tree_sha}")
+    if tree.get("truncated"):
+        raise ValueError("pending generation tree is truncated")
+    mode = "v42" if any(e.get("path") == "normalized" and e.get("type") == "tree" for e in tree.get("tree", [])) else "legacy"
+    return {"pending_sha": sha, "pending_tag": tag, "pending_run_id": str(generation.run_id),
+            "pending_parent": parent, "pending_artifact_id": artifact[0], "pending_mode": mode,
+            "pending_digest": generation.digest}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="action", required=True)
@@ -177,12 +238,25 @@ def main() -> int:
     verify.add_argument("identity")
     verify.add_argument("nonce")
     verify.add_argument("directory", type=Path)
+    candidate = subs.add_parser("candidate-tag")
+    candidate.add_argument("repo")
+    candidate.add_argument("manifest", type=Path)
+    candidate.add_argument("requested")
+    pending = subs.add_parser("discover-pending")
+    pending.add_argument("repo")
+    pending.add_argument("sha")
     args = parser.parse_args()
     try:
         if args.action == "select-repair-run":
             run_id = select_repair_run(json.loads(args.listing.read_bytes()), args.nonce)
             if run_id is not None:
                 print(run_id)
+        elif args.action == "candidate-tag":
+            gen = candidate_tag(args.repo, args.manifest.read_bytes(), args.requested)
+            print(f"{gen.tag}:{gen.run_id}:{gen.attempt}:{gen.source_sha}:{gen.digest}")
+        elif args.action == "discover-pending":
+            for key, value in discover_pending(args.repo, args.sha).items():
+                print(f"{key}={value}")
         else:
             if not REPAIR_NONCE.fullmatch(args.nonce):
                 raise ValueError("invalid repair nonce")

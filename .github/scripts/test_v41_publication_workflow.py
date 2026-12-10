@@ -34,6 +34,7 @@ class PublicationWorkflowTests(unittest.TestCase):
             "GITHUB_REPOSITORY": self.repo, "GITHUB_TOKEN": "test-only",
             "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUN_ID": "123",
             "GITHUB_RUN_ATTEMPT": "1", "GITHUB_OUTPUT": str(self.output),
+            "GITHUB_SHA": "a" * 40, "V41_CANDIDATE_ARTIFACT_ID": "55",
             "V42_PIPELINE_MODE": "legacy",
         }
 
@@ -68,6 +69,10 @@ class PublicationWorkflowTests(unittest.TestCase):
             (self.candidate / self.env[name]).write_text(name, encoding="utf-8")
         (self.candidate / "geoip_RU_company_asn_registry.sha256sum").write_text("test", encoding="utf-8")
         self.prepare_rule_set_assets()
+        (self.candidate / self.env["RELEASE_MANIFEST"]).write_text(json.dumps({
+            "source_commit": "a" * 40, "workflow_run": f"https://github.com/{self.repo}/actions/runs/123",
+            "run_attempt": 1,
+        }))
 
     def invoke(self, script, **env):
         return subprocess.run(["bash", str(SCRIPTS / script)], cwd=self.candidate,
@@ -194,6 +199,8 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.assertEqual(self.git("show", "v41.3:v41_output_file", cwd=self.remote), "v41_output_file")
         self.assertEqual(self.git("show", "v41.3:geoip_RU_ipverse_snapshot_tag.txt",
                                   cwd=self.remote), "v41.3")
+        self.assertEqual(self.stage(), target)
+        self.assertEqual(self.git("rev-parse", "refs/heads/v41-publication-pending", cwd=self.remote), target)
         (self.candidate / "v41_output_file").write_text("other candidate", encoding="utf-8")
         duplicate = self.invoke("publish_v41_git_refs.sh", SNAPSHOT_VERSION="v41.3")
         self.assertNotEqual(duplicate.returncode, 0)
@@ -202,6 +209,15 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.assertNotEqual(stale.returncode, 0)
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), start)
         self.assertEqual(self.git("rev-parse", "v41.3", cwd=self.remote), target)
+        self.assertEqual(self.git("tag", "--list", cwd=self.remote), "v41.3")
+
+    def test_pending_rejects_foreign_artifact_and_reuses_original_attempt(self):
+        self.setup_git()
+        target = self.stage()
+        wrong = self.invoke("publish_v41_git_refs.sh", SNAPSHOT_VERSION="v41.3", V41_CANDIDATE_ARTIFACT_ID="56")
+        self.assertNotEqual(wrong.returncode, 0)
+        self.env["GITHUB_RUN_ATTEMPT"] = "2"
+        self.assertEqual(self.stage(), target)
         self.assertEqual(self.git("tag", "--list", cwd=self.remote), "v41.3")
 
     def test_v42_stages_without_retired_files_and_preflight_never_writes(self):
@@ -285,17 +301,26 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), target)
         self.assertEqual(self.git("rev-parse", "release^", cwd=self.remote), start)
+        resumed = self.invoke("promote_v41_release.sh")
+        self.assertEqual(resumed.returncode, 0, resumed.stderr)
+        self.assertEqual(self.stage(), target)
+        self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), target)
+
+    def competing_commit(self):
+        parent = self.env["PREVIOUS_RELEASE_SHA"]
+        tree = self.git("rev-parse", f"{parent}^{{tree}}", cwd=self.remote)
+        return self.git("-c", "user.name=Test", "-c", "user.email=test@example.test",
+                        "commit-tree", tree, "-p", parent, "-m", "competing writer", cwd=self.remote)
 
     def test_stale_snapshot_cannot_replace_a_competing_release(self):
         self.setup_git()
         archive = self.prepare_retained_archive()
         self.stage()
         saved = dict(self.env)
-        other = self.stage("v41.4")
+        other = self.competing_commit()
+        self.git("update-ref", "refs/heads/release", other, cwd=self.remote)
         self.asset.write_bytes(archive)
         self.provide_registry_asset()
-        ok = self.invoke("promote_v41_release.sh")
-        self.assertEqual(ok.returncode, 0, ok.stderr)
         self.env = saved
         stale = self.invoke("promote_v41_release.sh")
         self.assertNotEqual(stale.returncode, 0)
@@ -306,7 +331,7 @@ class PublicationWorkflowTests(unittest.TestCase):
         archive = self.prepare_retained_archive()
         self.stage()
         saved = dict(self.env)
-        other = self.stage("v41.4")
+        other = self.competing_commit()
         self.env = saved
         self.asset.write_bytes(archive)
         self.provide_registry_asset()

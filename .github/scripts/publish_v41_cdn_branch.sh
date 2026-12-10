@@ -82,8 +82,12 @@ else
     -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
     commit-tree "$tree" "${parents[@]}" -m "Publish v41 client binaries from release $SNAPSHOT_SHA")"
   [[ "$(current_release)" == "$SNAPSHOT_SHA" ]]
-  remote_git push --force-with-lease="$cdn_ref:$previous" origin "$commit:$cdn_ref"
+  if ! remote_git push --force-with-lease="$cdn_ref:$previous" origin "$commit:$cdn_ref"; then
+    echo "::warning::CDN CAS response not confirmed; checking remote"
+  fi
+  [[ "$(remote_git ls-remote --exit-code --refs origin "$cdn_ref" | cut -f1)" == "$commit" ]]
   echo "Published the checked client files to cdn at $commit"
 fi
 [[ "$(remote_git ls-remote --exit-code --refs origin "$cdn_ref" | cut -f1)" == "$commit" ]]
+[[ "$(current_release)" == "$SNAPSHOT_SHA" ]]
 printf 'cdn_sha=%s\n' "$commit" >> "$GITHUB_OUTPUT"

@@ -147,8 +147,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     outputs:
       relevant: ${{ steps.filter.outputs.relevant }}
+      pending_sha: ${{ steps.generation.outputs.pending_sha }}
+      pending_tag: ${{ steps.generation.outputs.pending_tag }}
+      pending_run_id: ${{ steps.generation.outputs.pending_run_id }}
+      pending_parent: ${{ steps.generation.outputs.pending_parent }}
+      pending_artifact_id: ${{ steps.generation.outputs.pending_artifact_id }}
+      pending_mode: ${{ steps.generation.outputs.pending_mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: github.event_name == 'pull_request'
@@ -186,13 +193,40 @@ jobs:
           done <<< "$changed"
           echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
 
+      - name: Checkout publication generation metadata helper
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Discover unfinished publication generation
+        id: generation
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SNAPSHOT: ${{ inputs.snapshot_version }}
+        run: |
+          set -euo pipefail
+          pending="$(git ls-remote --refs origin refs/heads/v41-publication-pending | cut -f1)"
+          if [[ -n "$pending" ]]; then
+            python3 .github/scripts/v41_publication_generation.py discover-pending "$GITHUB_REPOSITORY" "$pending" > "$RUNNER_TEMP/v41-pending"
+            if [[ -n "$REQUESTED_SNAPSHOT" ]] && ! grep -Fxq "pending_tag=$REQUESTED_SNAPSHOT" "$RUNNER_TEMP/v41-pending"; then
+              echo "::error::Different snapshot pending; resume the original generation"
+              exit 1
+            fi
+            cat "$RUNNER_TEMP/v41-pending" >> "$GITHUB_OUTPUT"
+            echo "PUBLICATION_GENERATION: DEGRADED; resuming $pending" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   build:
     needs: changes
-    if: ${{ !inputs.repair_identity && !inputs.repair_nonce && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
+    if: ${{ !inputs.repair_identity && !inputs.repair_nonce && !needs.changes.outputs.pending_sha && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
+    outputs:
+      candidate_artifact_id: ${{ steps.candidate_upload.outputs.artifact-id }}
     env:
       V42_BGP_INDEX_ENGINE: ${{ inputs.V42_BGP_INDEX_ENGINE || vars.V42_BGP_INDEX_ENGINE || 'go' }}
       V41_COMPILER_CACHE_DIR: /home/runner/.cache/v41-rule-compilers
@@ -1507,6 +1541,7 @@ jobs:
           retention-days: 30
 
       - name: Upload v41 validated build artifact
+        id: candidate_upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: geoip-direct-rukzby-v41-candidate
@@ -1711,13 +1746,17 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/.github/scripts/publish_v41_git_refs.sh" --check-only
 
   publish:
-    needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce
+    needs: [changes, build]
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce && needs.changes.result == 'success' && (needs.build.result == 'success' || (needs.changes.outputs.pending_sha != '' && needs.build.result == 'skipped')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     env:
       V41_COMPILER_CACHE_DIR: /home/runner/.cache/v41-rule-compilers
+      V42_PIPELINE_MODE: ${{ needs.changes.outputs.pending_mode || vars.V42_PIPELINE_MODE || 'v42' }}
+      V41_CANDIDATE_ARTIFACT_ID: ${{ needs.changes.outputs.pending_artifact_id || needs.build.outputs.candidate_artifact_id }}
+      V41_CANDIDATE_RUN_ID: ${{ needs.changes.outputs.pending_run_id || github.run_id }}
     defaults:
       run:
         working-directory: candidate
@@ -1734,13 +1773,28 @@ jobs:
           path: /home/runner/.cache/v41-rule-compilers
           key: v41-rule-compilers-${{ runner.os }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh') }}
 
-      - name: Download validated build artifact
+      - name: Download exact validated build artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: geoip-direct-rukzby-v41-candidate
+          artifact-ids: ${{ env.V41_CANDIDATE_ARTIFACT_ID }}
+          github-token: ${{ github.token }}
+          run-id: ${{ env.V41_CANDIDATE_RUN_ID }}
+          digest-mismatch: error
           path: candidate
 
+      - name: Restore the originally checked publication parent
+        if: needs.changes.outputs.pending_sha != ''
+        shell: bash
+        env:
+          PENDING_PARENT: ${{ needs.changes.outputs.pending_parent }}
+        run: |
+          set -euo pipefail
+          [[ "$PENDING_PARENT" =~ ^[0-9a-f]{40}$ ]]
+          python3 ../.github/scripts/v41_release_manifest.py verify . --manifest "$RELEASE_MANIFEST"
+          echo "PREVIOUS_RELEASE_SHA=$PENDING_PARENT" >> "$GITHUB_ENV"
+
       - name: Verify independent publication bounds against prior release
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         env:
           REVIEWED_SHA: ${{ inputs.reviewed_geoip_sha256 }}
@@ -1748,6 +1802,7 @@ jobs:
         run: bash ../.github/scripts/verify_v41_publication_candidate.sh
 
       - name: Verify reviewed IPv6 admission in the downloaded candidate
+        if: needs.changes.outputs.pending_sha == ''
         run: |
           python3 ../.github/scripts/v41_reviewed_ipv6_admission.py \
             --table ../.github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
@@ -1761,7 +1816,7 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SNAPSHOT_VERSION: ${{ inputs.snapshot_version }}
+          SNAPSHOT_VERSION: ${{ needs.changes.outputs.pending_tag || inputs.snapshot_version }}
         run: bash ../.github/scripts/publish_v41_git_refs.sh
 
       - name: Publish versioned GeoIP snapshot
@@ -1779,7 +1834,20 @@ jobs:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
         run: bash ../.github/scripts/promote_v41_release.sh
 
+      - name: Check whether rolling assets already match the generation
+        id: rolling_state
+        shell: bash
+        env:
+          SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
+        run: |
+          if bash ../.github/scripts/verify_v41_rolling_release.sh; then
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish GitHub Release
+        if: steps.rolling_state.outputs.verified != 'true'
         # v3.0.3; pin the action implementation to an immutable commit.
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64
         with:
@@ -1864,12 +1932,6 @@ jobs:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
         run: bash ../.github/scripts/verify_v41_rolling_release.sh
 
-      - name: Report an incomplete rolling update
-        if: failure() && steps.snapshot_ref.outcome == 'success'
-        shell: bash
-        run: |
-          echo "::warning::Check the versioned snapshot, release ref, and rolling assets separately before retrying publication."
-
       - name: Purge jsDelivr compatibility URLs
         shell: bash
         id: cdn_ref
@@ -1877,7 +1939,24 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
           V41_CDN_FALLBACK_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
+          V41_REQUIRE_CDN_READBACK: "1"
         run: bash ../.github/scripts/deliver_v41_cdn.sh
+
+      - name: Mark publication generation VERIFIED and clear pending ref
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
+          SNAPSHOT_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
+          V41_CDN_STATUS: ${{ steps.cdn_ref.outputs.cdn_status }}
+        run: bash ../.github/scripts/publish_v41_git_refs.sh --complete
+
+      - name: Report incomplete publication generation
+        if: failure()
+        shell: bash
+        run: |
+          echo "::error::PUBLICATION_GENERATION DEGRADED/FAILED; pending generation is retained, no automatic rollback"
+          echo "PUBLICATION_GENERATION: DEGRADED/FAILED; retry the original generation, not a new snapshot." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Print download and audit URLs
         if: github.ref == 'refs/heads/main'

@@ -2,17 +2,6 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/v41_cdn_files.sh"
 
-snapshot="${SNAPSHOT_VERSION:-}"
-if [[ -n "$snapshot" ]]; then
-  if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || ! "$snapshot" =~ ^v41\.(0|[1-9][0-9]{0,5})$ ]]; then
-    echo "::error::snapshot_version must be a manual dispatch value such as v41.3"
-    exit 1
-  fi
-else
-  [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
-  snapshot="geoip-v41-snapshot-${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
-fi
-
 source_dir="$(pwd -P)"
 dest="$(mktemp -d)"
 trap 'rm -rf -- "$dest"' EXIT
@@ -48,35 +37,130 @@ if [[ "${1:-}" == --check-only ]]; then
   echo "PUBLICATION_STAGING_PREFLIGHT: PASS (${V42_PIPELINE_MODE:-v42})"
   exit 0
 fi
-[[ $# == 0 ]]
-git -C "$dest" init
-git -C "$dest" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+[[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+git -C "$dest" init -q
+git -C "$dest" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
 AUTH_B64="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
 echo "::add-mask::$AUTH_B64"
-auth=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}")
-git -C "$dest" "${auth[@]}" fetch --depth=1 origin refs/heads/release
-[[ "$(git -C "$dest" rev-parse FETCH_HEAD)" == "$PREVIOUS_RELEASE_SHA" ]]
-git -C "$dest" checkout -b release FETCH_HEAD
-git -C "$dest" rm -r --ignore-unmatch -- .
+auth=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_B64")
+remote_git() { git -C "$dest" "${auth[@]}" "$@"; }
+remote_sha() { remote_git ls-remote --refs origin "$1" | cut -f1; }
+pending_ref=refs/heads/v41-publication-pending
+release_ref=refs/heads/release
+summary() {
+  printf '%s\n' "$*"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf '%s\n' "$*" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+
+if [[ "${1:-}" == --complete ]]; then
+  [[ $# == 1 && "${V41_CDN_STATUS:-}" == verified && "$SNAPSHOT_SHA" =~ ^[0-9a-f]{40}$ ]]
+  [[ "$(remote_sha "$release_ref")" == "$SNAPSHOT_SHA" ]]
+  [[ "$(remote_sha "refs/tags/$SNAPSHOT_TAG")" == "$SNAPSHOT_SHA" ]]
+  pending="$(remote_sha "$pending_ref")"
+  if [[ -n "$pending" ]]; then
+    [[ "$pending" == "$SNAPSHOT_SHA" ]]
+    if ! remote_git push --force-with-lease="$pending_ref:$SNAPSHOT_SHA" origin ":$pending_ref"; then
+      echo "::warning::Pending ref removal response not confirmed; checking remote"
+    fi
+    [[ -z "$(remote_sha "$pending_ref")" ]]
+  fi
+  [[ "$(remote_sha "$release_ref")" == "$SNAPSHOT_SHA" ]]
+  summary "PUBLICATION_GENERATION: VERIFIED $SNAPSHOT_TAG $SNAPSHOT_SHA"
+  exit 0
+fi
+
+[[ $# == 0 && "$V41_CANDIDATE_ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ ]]
+scripts="$(dirname "${BASH_SOURCE[0]}")"
+pending="$(remote_sha "$pending_ref")"
+current="$(remote_sha "$release_ref")"
+[[ "$current" =~ ^[0-9a-f]{40}$ ]]
+requested="${SNAPSHOT_VERSION:-}"
+if [[ -n "$pending" ]]; then
+  [[ "$pending" =~ ^[0-9a-f]{40}$ ]]
+  remote_git fetch --depth=2 --no-tags origin "$pending_ref:refs/published/pending"
+  [[ "$(git -C "$dest" rev-parse refs/published/pending)" == "$pending" ]]
+  pending_tag="$(git -C "$dest" show "$pending:geoip_RU_ipverse_snapshot_tag.txt")"
+  if [[ -n "$requested" && "$requested" != "$pending_tag" ]]; then
+    echo "::error::A different snapshot is already pending; resume it first"
+    exit 1
+  fi
+  requested="$pending_tag"
+elif [[ -n "$requested" ]]; then
+  [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$requested" =~ ^v41\.(0|[1-9][0-9]{0,5})$ ]]
+fi
+identity="$(python3 "$scripts/v41_publication_generation.py" candidate-tag "$GITHUB_REPOSITORY" "$RELEASE_MANIFEST" "$requested")"
+IFS=: read -r snapshot run_id attempt source_sha manifest_digest <<< "$identity"
+[[ "$run_id" == "${V41_CANDIDATE_RUN_ID:-$GITHUB_RUN_ID}" ]]
+tag_ref="refs/tags/$snapshot"
+existing="$(remote_sha "$tag_ref")"
+if [[ -n "$pending" && "$existing" != "$pending" ]]; then
+  echo "::error::Pending generation snapshot tag is absent or moved"
+  exit 1
+fi
+parent="$PREVIOUS_RELEASE_SHA"
+if [[ -n "$existing" ]]; then
+  [[ "$existing" =~ ^[0-9a-f]{40}$ ]]
+  remote_git fetch --depth=2 --no-tags origin "$tag_ref:$tag_ref"
+  [[ "$(git -C "$dest" rev-parse "$tag_ref")" == "$existing" ]]
+  parent="$(git -C "$dest" rev-parse "$existing^")"
+  [[ "$(git -C "$dest" rev-list --parents -n 1 "$existing")" == "$existing $parent" ]]
+  if [[ "$current" != "$parent" && "$current" != "$existing" ]]; then
+    echo "::error::Existing snapshot has a stale CAS parent"
+    exit 1
+  fi
+  message="$(git -C "$dest" show -s --format=%B "$existing")"
+  if ! grep -Fxq "V41-Candidate-Artifact: $V41_CANDIDATE_ARTIFACT_ID" <<< "$message" ||
+     ! grep -Fxq "V41-Manifest-SHA256: $manifest_digest" <<< "$message"; then
+    echo "::error::Snapshot tag already exists with a different artifact or manifest"
+    exit 1
+  fi
+else
+  [[ -z "$pending" && "$current" == "$PREVIOUS_RELEASE_SHA" ]]
+  [[ "$source_sha" == "$GITHUB_SHA" && "$run_id" == "$GITHUB_RUN_ID" ]]
+  [[ "$attempt" -le "$GITHUB_RUN_ATTEMPT" ]]
+  remote_git fetch --depth=1 --no-tags origin "$release_ref"
+  [[ "$(git -C "$dest" rev-parse FETCH_HEAD)" == "$parent" ]]
+fi
+git -C "$dest" checkout -q -b release "$parent"
+git -C "$dest" rm -r --ignore-unmatch -- . >/dev/null
 stage_files
-# The small marker links this exact release tree to its create-only snapshot
-# asset. Do not commit the archive into rolling Git history.
 printf '%s\n' "$snapshot" > "$dest/geoip_RU_ipverse_snapshot_tag.txt"
 git -C "$dest" config user.name "github-actions[bot]"
 git -C "$dest" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 git -C "$dest" add --all
-if ! git -C "$dest" diff --cached --quiet; then
-  git -C "$dest" commit -m "Publish GeoIP DIRECT RU+BY+KZ CLIENT v41"
-fi
-if git -C "$dest" "${auth[@]}" ls-remote --exit-code origin "refs/tags/$snapshot"; then
-  echo "::error::Snapshot tag already exists: $snapshot"
-  exit 1
+tree="$(git -C "$dest" write-tree)"
+if [[ -n "$existing" ]]; then
+  if [[ "$tree" != "$(git -C "$dest" rev-parse "$existing^{tree}")" ]]; then
+    echo "::error::Snapshot tag already exists with a different candidate tree"
+    exit 1
+  fi
+  target="$existing"
 else
-  status=$?
-  [[ "$status" == 2 ]] || exit "$status"
+  git -C "$dest" commit -qm "Publish GeoIP DIRECT RU+BY+KZ CLIENT v41" \
+    -m "V41-Candidate-Artifact: $V41_CANDIDATE_ARTIFACT_ID" \
+    -m "V41-Manifest-SHA256: $manifest_digest"
+  target="$(git -C "$dest" rev-parse HEAD)"
 fi
-git -C "$dest" tag "$snapshot"
-# Publish the snapshot tag only. Moving release must wait for asset readback.
-GIT_TERMINAL_PROMPT=0 git -C "$dest" "${auth[@]}" push --atomic origin \
-  "refs/tags/$snapshot"
-printf 'snapshot=%s\nsnapshot_sha=%s\n' "$snapshot" "$(git -C "$dest" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+# One atomic create of the immutable snapshot and durable pending ref.
+# Never force a tag or overwrite a pending transaction.
+if [[ -z "$pending" ]]; then
+  refspecs=("$target:$pending_ref")
+  leases=(--force-with-lease="$pending_ref:")
+  if [[ -z "$existing" ]]; then
+    refspecs+=("$target:$tag_ref")
+    leases+=(--force-with-lease="$tag_ref:")
+  fi
+  if ! remote_git push --atomic "${leases[@]}" origin "${refspecs[@]}"; then
+    echo "::warning::Snapshot staging response not confirmed; checking exact remote refs"
+  fi
+fi
+[[ "$(remote_sha "$pending_ref")" == "$target" ]]
+[[ "$(remote_sha "$tag_ref")" == "$target" ]]
+printf 'snapshot=%s\nsnapshot_sha=%s\n' "$snapshot" "$target" >> "$GITHUB_OUTPUT"
+if [[ -n "${GITHUB_ENV:-}" ]]; then
+  printf 'PREVIOUS_RELEASE_SHA=%s\n' "$parent" >> "$GITHUB_ENV"
+fi
+summary "PUBLICATION_GENERATION: CANDIDATE_VERIFIED $snapshot $target $manifest_digest"
