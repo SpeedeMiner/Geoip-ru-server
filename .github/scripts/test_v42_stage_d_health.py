@@ -2,10 +2,12 @@
 """Stage D regression tests: Production Health Monitor statuses and bounded recovery."""
 from __future__ import annotations
 
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
 from v42_production_health import CLIENT_FILES, evaluate_production_health
+from v41_publication_generation import verify_generation
 
 
 def _matching_hashes() -> dict[str, str]:
@@ -110,6 +112,61 @@ class ProductionHealthTests(unittest.TestCase):
         )
         self.assertEqual(rep_mis["status"], "DELIVERY_MISMATCH")
         self.assertTrue(rep_mis["notify_owner"])
+
+
+    def test_snapshot_identity_auto_and_manual(self):
+        repo = "SpeedeMiner/Geoip-ru-server"
+        sha, source = "b" * 40, "c" * 40
+        manifest = {
+            **self.manifest, "source_commit": source,
+            "workflow_run": f"https://github.com/{repo}/actions/runs/123",
+            "run_attempt": 2,
+        }
+        raw = json.dumps(manifest).encode()
+        for tag, event in (("geoip-v41-snapshot-123.2", "schedule"), ("v41.0", "workflow_dispatch"), ("v41.999999", "workflow_dispatch")):
+            with self.subTest(tag=tag):
+                marker = (tag + "\n").encode()
+                ref = {"ref": f"refs/tags/{tag}", "object": {"type": "commit", "sha": sha}}
+                run = {"id": 123, "run_attempt": 2, "head_sha": source, "head_branch": "main",
+                       "path": ".github/workflows/geoip-v41.yml", "event": event}
+                generation = verify_generation(repo, sha, tag, raw, marker, raw, ref, run)
+                report = evaluate_production_health(
+                    repo=repo, generation=generation, release_manifest=manifest, snapshot_tag=tag,
+                    latest_run={"id": 123, "status": "completed", "conclusion": "success"},
+                    rolling_release={"published_at": self.now.isoformat()},
+                    branch_hashes={"release": self.hashes, "cdn": self.hashes},
+                    github_release_hashes=self.hashes, snapshot_hashes=self.hashes,
+                    jsdelivr_hashes=self.hashes, require_manifest_identity=True, now=self.now,
+                )
+                self.assertEqual(report["status"], "HEALTHY")
+                self.assertEqual(report["generation"], generation.token)
+                for broken in (
+                    {"marker": b"wrong\n"},
+                    {"snapshot_manifest": raw + b"\n"},
+                    {"tag_ref": {**ref, "object": {"type": "commit", "sha": "d" * 40}}},
+                    {"run": {**run, "id": 124}},
+                    {"run": {**run, "run_attempt": 1}},
+                    {"run": {**run, "head_sha": "d" * 40}},
+                    {"run": {**run, "event": "pull_request"}},
+                    {"run": {**run, "path": ".github/workflows/other.yml"}},
+                ):
+                    args = dict(repo=repo, sha=sha, tag=tag, raw=raw, marker=marker,
+                                snapshot_manifest=raw, tag_ref=ref, run=run)
+                    with self.subTest(broken=broken), self.assertRaises(ValueError):
+                        verify_generation(**(args | broken))
+                if tag.startswith("v41."):
+                    with self.assertRaises(ValueError):
+                        verify_generation(repo, sha, tag, raw, marker, raw, ref, run | {"event": "schedule"})
+
+    def test_snapshot_tag_rejects_invalid_syntax_or_wrong_attempt(self):
+        from v41_publication_generation import manifest_generation
+        repo = "SpeedeMiner/Geoip-ru-server"
+        raw = json.dumps({"source_commit": "c" * 40, "workflow_run": f"https://github.com/{repo}/actions/runs/123",
+                          "run_attempt": 2}).encode()
+        for tag in ("v41.00", "v41.1000000", "geoip-v41-snapshot-123.1",
+                    "geoip-v41-snapshot-124.2", "latest-geoip-client-v41", "v41.1/extra"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                manifest_generation(repo, "b" * 40, tag, raw)
 
 
 if __name__ == "__main__":

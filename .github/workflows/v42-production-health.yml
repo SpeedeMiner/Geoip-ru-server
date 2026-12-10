@@ -66,7 +66,13 @@ jobs:
           gh release view latest-geoip-client-v41 --json tagName,publishedAt,createdAt,assets \
             > "$RUNNER_TEMP/v42-health/rolling.json" || echo '{}' > "$RUNNER_TEMP/v42-health/rolling.json"
 
-          snap_tag="$(gh release list --limit 10 --json tagName --jq '[.[] | select(.tagName | startswith("geoip-v41-snapshot-"))][0].tagName // ""' || echo "")"
+          # The immutable release commit, not release listing order, selects its snapshot.
+          snap_tag="$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 10 --max-time 20 --max-filesize 128 \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$rel_sha/geoip_RU_ipverse_snapshot_tag.txt" || true)"
+          if [[ ! "$snap_tag" =~ ^(v41\.(0|[1-9][0-9]{0,5})|geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9})$ ]]; then
+            snap_tag=""
+          fi
           if [[ -n "$snap_tag" ]]; then
             gh release view "$snap_tag" --json tagName,publishedAt,createdAt,isDraft,isPrerelease,assets \
               > "$RUNNER_TEMP/v42-health/snapshot.json" || echo '{}' > "$RUNNER_TEMP/v42-health/snapshot.json"

@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from v42_asn_research import atomic_write
+from v41_publication_generation import Generation, MANUAL_TAG, MANIFEST, api_json, read_generation
 
 CLIENT_FILES = (
     "geoip_RU.dat",
@@ -257,6 +259,8 @@ def evaluate_production_health(
     max_schedule_age_hours: int = DEFAULT_MAX_SCHEDULE_AGE_HOURS,
     prior_retries: int = 0,
     require_manifest_identity: bool = False,
+    generation: Generation | None = None,
+    generation_error: str = "",
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Evaluate end-to-end production build, publication, and CDN delivery health."""
@@ -409,10 +413,17 @@ def evaluate_production_health(
             issues.append("Release manifest missing valid source_commit, workflow_run, or run_attempt")
         elif snapshot_tag:
             expected_tag = f"geoip-v41-snapshot-{m_run.group(1)}.{run_attempt}"
-            if snapshot_tag != expected_tag:
+            manual_bound = bool(MANUAL_TAG.fullmatch(snapshot_tag) and generation and generation.tag == snapshot_tag)
+            if snapshot_tag != expected_tag and not manual_bound:
                 if status == "HEALTHY":
                     status = "DELIVERY_MISMATCH"
                 issues.append(f"Snapshot tag {snapshot_tag} does not match manifest identity {expected_tag}")
+
+    if generation_error:
+        if status == "HEALTHY":
+            status = "DELIVERY_MISMATCH"
+        issues.append(f"Publication generation identity: {generation_error}")
+        recovery_action = "NONE"
 
     expected_hashes: dict[str, str] = {}
     for fname in CLIENT_FILES:
@@ -476,7 +487,7 @@ def evaluate_production_health(
         _check_source("cdn_branch", cdn_hashes, is_cdn=True, required=True)
         _check_source("jsdelivr", jsd_hashes, is_cdn=True, required=True)
 
-    origin_healthy = bool(expected_hashes) and len(expected_hashes) == len(CLIENT_FILES) and not origin_mismatches and not origin_unavailable
+    origin_healthy = bool(expected_hashes) and len(expected_hashes) == len(CLIENT_FILES) and not origin_mismatches and not origin_unavailable and not generation_error
 
     if not expected_hashes or len(expected_hashes) < len(CLIENT_FILES):
         if status == "HEALTHY":
@@ -550,6 +561,7 @@ def evaluate_production_health(
         "incident_fingerprint": fingerprint,
         "state_hash": state_hash,
         "expected_hashes": expected_hashes,
+        "generation": generation.token if generation and not generation_error else "",
         "issues": issues,
     }
 
@@ -700,15 +712,34 @@ def collect_live_hashes(
     rolling_tag: str = DEFAULT_ROLLING_TAG,
     snapshot_tag: str = "",
     fetcher: Callable[[str, float], bytes] = _default_fetch,
+    api_fetcher: Callable[[str], dict] | None = None,
 ) -> dict[str, Any]:
     """Fetch manifest and compute SHA-256 across release, snapshot, GitHub Release, cdn, and jsDelivr @cdn."""
     source_errors: dict[str, Any] = {}
     manifest: dict[str, Any] = {}
     manifest_url = f"https://raw.githubusercontent.com/{repo}/{release_sha}/geoip_RU_v41_release_manifest.json"
+    raw_manifest = b""
     try:
-        manifest = json.loads(fetcher(manifest_url, 15.0).decode("utf-8"))
+        raw_manifest = fetcher(manifest_url, 15.0)
+        manifest = json.loads(raw_manifest.decode("utf-8"))
     except (OSError, urllib.error.URLError, ValueError) as exc:
         source_errors["manifest"] = str(exc)
+
+    generation = None
+    generation_error = ""
+    if api_fetcher is not None:
+        try:
+            generation = read_generation(
+                repo, release_sha, snapshot_tag, raw_manifest,
+                fetch=fetcher, api=api_fetcher,
+            )
+            rolling_manifest = fetcher(
+                f"https://github.com/{repo}/releases/download/{rolling_tag}/{MANIFEST}", 15.0,
+            )
+            if rolling_manifest != raw_manifest:
+                raise ValueError("rolling manifest differs from release manifest")
+        except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+            generation_error = str(exc) or type(exc).__name__
 
     branch_hashes: dict[str, dict[str, str]] = {"release": {}, "cdn": {}}
     gh_hashes: dict[str, str] = {}
@@ -733,6 +764,8 @@ def collect_live_hashes(
 
     return {
         "manifest": manifest,
+        "generation": generation,
+        "generation_error": generation_error,
         "branch_hashes": branch_hashes,
         "github_release_hashes": gh_hashes,
         "jsdelivr_hashes": jsd_hashes,
@@ -811,6 +844,7 @@ def main(argv: list[str] | None = None) -> int:
         cdn_sha=args.cdn_sha,
         rolling_tag=args.rolling_tag,
         snapshot_tag=args.snapshot_tag,
+        api_fetcher=api_json,
     )
     latest_run = _load_json_arg(args.run_json)
     recent_runs = _load_json_arg(args.runs_json)
@@ -844,6 +878,8 @@ def main(argv: list[str] | None = None) -> int:
         health_state=health_state,
         prior_retries=args.prior_retries,
         require_manifest_identity=True,
+        generation=live["generation"],
+        generation_error=live["generation_error"],
     )
 
     if args.state_file is not None:
