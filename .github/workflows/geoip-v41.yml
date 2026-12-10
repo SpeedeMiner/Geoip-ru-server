@@ -1774,28 +1774,59 @@ jobs:
           path: /home/runner/.cache/v41-rule-compilers
           key: v41-rule-compilers-${{ runner.os }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh') }}
 
+      - name: Recheck pending generation before downloading candidate
+        id: publication_generation
+        shell: bash
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SNAPSHOT: ${{ inputs.snapshot_version }}
+          PREVIOUS_PENDING: ${{ needs.changes.outputs.pending_sha }}
+        run: |
+          set -euo pipefail
+          pending="$(git ls-remote --refs origin refs/heads/v41-publication-pending | cut -f1)"
+          if [[ -n "$pending" ]]; then
+            python3 .github/scripts/v41_publication_generation.py discover-pending "$GITHUB_REPOSITORY" "$pending" > "$RUNNER_TEMP/v41-pending-publish"
+            if [[ -n "$REQUESTED_SNAPSHOT" ]] && ! grep -Fxq "pending_tag=$REQUESTED_SNAPSHOT" "$RUNNER_TEMP/v41-pending-publish"; then
+              echo "::error::Different snapshot pending"
+              exit 1
+            fi
+            cat "$RUNNER_TEMP/v41-pending-publish" >> "$GITHUB_OUTPUT"
+            echo "PUBLICATION_GENERATION: DEGRADED; resuming $pending" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ -n "$PREVIOUS_PENDING" ]]; then
+            echo "::error::Previously observed pending generation disappeared; refusing stale retry"
+            exit 1
+          fi
+
       - name: Download exact validated build artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-ids: ${{ env.V41_CANDIDATE_ARTIFACT_ID }}
+          artifact-ids: ${{ steps.publication_generation.outputs.pending_artifact_id || env.V41_CANDIDATE_ARTIFACT_ID }}
           github-token: ${{ github.token }}
-          run-id: ${{ env.V41_CANDIDATE_RUN_ID }}
+          run-id: ${{ steps.publication_generation.outputs.pending_run_id || env.V41_CANDIDATE_RUN_ID }}
           digest-mismatch: error
+          merge-multiple: true
           path: candidate
 
       - name: Restore the originally checked publication parent
-        if: needs.changes.outputs.pending_sha != ''
+        if: steps.publication_generation.outputs.pending_sha != ''
         shell: bash
         env:
-          PENDING_PARENT: ${{ needs.changes.outputs.pending_parent }}
+          PENDING_PARENT: ${{ steps.publication_generation.outputs.pending_parent }}
+          PENDING_MODE: ${{ steps.publication_generation.outputs.pending_mode }}
+          PENDING_ARTIFACT: ${{ steps.publication_generation.outputs.pending_artifact_id }}
+          PENDING_RUN: ${{ steps.publication_generation.outputs.pending_run_id }}
         run: |
           set -euo pipefail
           [[ "$PENDING_PARENT" =~ ^[0-9a-f]{40}$ ]]
           python3 ../.github/scripts/v41_release_manifest.py verify . --manifest "$RELEASE_MANIFEST"
           echo "PREVIOUS_RELEASE_SHA=$PENDING_PARENT" >> "$GITHUB_ENV"
+          echo "V42_PIPELINE_MODE=$PENDING_MODE" >> "$GITHUB_ENV"
+          echo "V41_CANDIDATE_ARTIFACT_ID=$PENDING_ARTIFACT" >> "$GITHUB_ENV"
+          echo "V41_CANDIDATE_RUN_ID=$PENDING_RUN" >> "$GITHUB_ENV"
 
       - name: Verify independent publication bounds against prior release
-        if: needs.changes.outputs.pending_sha == ''
+        if: steps.publication_generation.outputs.pending_sha == ''
         shell: bash
         env:
           REVIEWED_SHA: ${{ inputs.reviewed_geoip_sha256 }}
@@ -1803,7 +1834,7 @@ jobs:
         run: bash ../.github/scripts/verify_v41_publication_candidate.sh
 
       - name: Verify reviewed IPv6 admission in the downloaded candidate
-        if: needs.changes.outputs.pending_sha == ''
+        if: steps.publication_generation.outputs.pending_sha == ''
         run: |
           python3 ../.github/scripts/v41_reviewed_ipv6_admission.py \
             --table ../.github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
@@ -1817,7 +1848,7 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SNAPSHOT_VERSION: ${{ needs.changes.outputs.pending_tag || inputs.snapshot_version }}
+          SNAPSHOT_VERSION: ${{ steps.publication_generation.outputs.pending_tag || inputs.snapshot_version }}
         run: bash ../.github/scripts/publish_v41_git_refs.sh
 
       - name: Publish versioned GeoIP snapshot

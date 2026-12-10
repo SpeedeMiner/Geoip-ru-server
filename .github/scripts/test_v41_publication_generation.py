@@ -85,7 +85,7 @@ class SnapshotRecoveryTests(unittest.TestCase):
                           "run_attempt": 2}).encode()
         digest = hashlib.sha256(raw).hexdigest()
         payloads = {
-            f"actions/runs/123/attempts/2": {"id": 123, "run_attempt": 2, "head_sha": source,
+            "actions/runs/123/attempts/2": {"id": 123, "run_attempt": 2, "head_sha": source,
                                           "head_branch": "main", "path": ".github/workflows/geoip-v41.yml", "event": "push"},
             f"git/ref/tags/{tag}": {"ref": f"refs/tags/{tag}", "object": {"type": "commit", "sha": sha}},
             f"git/commits/{sha}": {"sha": sha, "parents": [{"sha": parent}], "tree": {"sha": tree},
