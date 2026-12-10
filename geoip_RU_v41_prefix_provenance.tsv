@@ -60,6 +60,7 @@ verified-service-overlay	CZ	Qrator Labs	verified-bgp-origin	AS209671		185.104.20
 verified-service-overlay	CZ	Qrator Labs	verified-bgp-origin	AS209671		2a06:3340::/32
 verified-service-overlay	AE	Qrator Labs	verified-bgp-origin	AS211112		46.174.142.0/23
 verified-service-overlay	AE	Qrator Labs	verified-bgp-origin	AS211112		109.248.238.0/24
+verified-service-overlay	AE	Qrator Labs	verified-bgp-origin	AS211112		199.104.34.0/23
 verified-service-overlay	AE	Qrator Labs	verified-bgp-origin	AS211112		2a14:d580::/32
 static-override	reviewed static DIRECT override	Existing approved Yandex Turkey DIRECT override; migration date		AS212066		45.148.65.0/24
 static-override	reviewed static DIRECT override	Existing approved Yandex Turkey DIRECT override; migration date		AS212066		2a14:48c6::/48
@@ -34434,6 +34435,7 @@ verified-service-resolver-protected	Verified service resolver protection					192
 verified-service-resolver-protected	Verified service resolver protection					193.84.85.0/24
 verified-service-resolver-protected	Verified service resolver protection					193.84.88.0/24
 verified-service-resolver-protected	Verified service resolver protection					193.104.120.0/24
+verified-service-resolver-protected	Verified service resolver protection					199.104.34.0/23
 verified-service-resolver-protected	Verified service resolver protection					2a06:3340::/32
 verified-service-resolver-protected	Verified service resolver protection					2a06:3341:239f::/48
 verified-service-resolver-protected	Verified service resolver protection					2a06:3341:3e21::/48
