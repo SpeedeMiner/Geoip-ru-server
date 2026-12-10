@@ -47,11 +47,16 @@ class UnobservedIPv6GuardTest(unittest.TestCase):
         mask, report = compute({target}, set(), Path("/nonexistent"), Path("/nonexistent"))
         self.assertFalse(mask)
         self.assertEqual(report["status"], "skipped")
+        self.assertEqual(report["status_code"], "SKIPPED")
+        self.assertEqual(report["reason_code"], "PROVENANCE_INVALID")
         self.assertEqual(report["removed_cidrs"], 0)
 
     def test_fail_open_sources(self):
         from tempfile import TemporaryDirectory
-        for source in ("load_rir", "load_ipverse", "load_ris"):
+        reasons = {"load_rir": "RIR_UNAVAILABLE_OR_INVALID",
+                   "load_ipverse": "IPVERSE_UNAVAILABLE_OR_INVALID",
+                   "load_ris": "RIS_IPV6_UNAVAILABLE_OR_INVALID"}
+        for source in reasons:
             with self.subTest(source=source), TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 (root / "geoip_RU_input_provenance.tsv").write_text("LOCAL_FILE\n")
@@ -62,7 +67,10 @@ class UnobservedIPv6GuardTest(unittest.TestCase):
                     mask, report = compute({net("2001:db8::/32")}, set(), root, root)
                     self.assertFalse(mask)
                     self.assertEqual(report["status"], "skipped")
+                    self.assertEqual(report["status_code"], "SKIPPED")
+                    self.assertEqual(report["reason_code"], reasons[source])
                     self.assertEqual(report["removed_addresses"], "0")
+                    self.assertEqual(report["before_ipv6_addresses"], report["after_ipv6_addresses"])
 
     def test_golden_is_protected_in_compute(self):
         from tempfile import TemporaryDirectory
@@ -78,6 +86,8 @@ class UnobservedIPv6GuardTest(unittest.TestCase):
             self.assertEqual(mask, {other})
             self.assertEqual(report["protected_unobserved_retained"], 1)
             self.assertEqual(report["status"], "applied")
+            self.assertEqual(report["status_code"], "APPLIED")
+            self.assertIsNone(report["reason_code"])
 
     def test_truncated_delegated_file_cannot_prove_absence(self):
         from tempfile import TemporaryDirectory
@@ -107,6 +117,8 @@ class UnobservedIPv6GuardTest(unittest.TestCase):
                 mask, report = compute({target}, set(), root, root)
             self.assertEqual(mask, {target})
             self.assertEqual(report["status"], "applied")
+            self.assertEqual(report["status_code"], "APPLIED")
+            self.assertIsNone(report["reason_code"])
 
     def test_load_ipverse_skips_ipv4_network_construction(self):
         import io
