@@ -208,3 +208,54 @@ class SourceHealthTests(unittest.TestCase):
         new["decision"].add(ip_network("192.0.3.128/32"))
         with self.assertRaisesRegex(ValueError, "semantic drift"):
             health.enforce_semantics(health.compare_semantics(old, new))
+
+
+    def test_raw_mandatory_private_and_service_semantics(self):
+        from ipaddress import ip_network
+        from build_v41_overlay import encode_geoip
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            private = root / "loyalsoldier-private.dat"
+            service = root / "w1zardz-ru-ipv4.txt"
+            provenance = root / "inputs.tsv"
+            private.write_bytes(encode_geoip({"PRIVATE": {
+                ip_network("10.0.0.0/8"), ip_network("fc00::/7")}}))
+            service.write_text("192.0.2.0/24\n")
+
+            def parse():
+                header = "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n"
+                rows = [f"test\t{path.name}\thttps://example.test\t{sha256(path.read_bytes()).hexdigest()}\t"
+                        f"{path.stat().st_size}\tdownloaded\n" for path in (private, service)]
+                provenance.write_text(header + "".join(rows))
+                return health.upstream_inventory(root, provenance)
+
+            previous = parse()
+            health.enforce_semantics(health.compare_semantics(previous, parse()))
+            private.write_bytes(encode_geoip({"PRIVATE": {
+                ip_network("10.0.0.0/9"), ip_network("fc00::/7")}}))
+            rows = health.compare_semantics(previous, parse())
+            self.assertTrue(any("PROTECTED_SEGMENT_LOST" in row["reasons"] for row in rows))
+            service.write_text("2001:db8::/48\n")
+            with self.assertRaisesRegex(ValueError, "non-IPv4"):
+                parse()
+            service.write_text("garbage\n")
+            with self.assertRaises(ValueError):
+                parse()
+
+    def test_previous_policy_binding_rejects_wrong_generation(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            provenance, policy, release = (root / name for name in ("provenance", "policy", "release"))
+            provenance.write_text("previous source provenance")
+            policy.write_text(json.dumps({"input_provenance_sha256": sha256(provenance.read_bytes()).hexdigest()}))
+            release.write_text(json.dumps({"assets": {"geoip_RU_v41_manifest.json": {
+                "bytes": policy.stat().st_size, "sha256": sha256(policy.read_bytes()).hexdigest()}}}))
+            self.assertEqual(health.verify_previous_policy(policy, release, provenance),
+                             json.loads(policy.read_text()))
+            provenance.write_text("different provenance")
+            with self.assertRaisesRegex(ValueError, "previous provenance"):
+                health.verify_previous_policy(policy, release, provenance)
+            policy.write_text("{}")
+            with self.assertRaisesRegex(ValueError, "previous policy manifest"):
+                health.verify_previous_policy(policy, release, provenance)
