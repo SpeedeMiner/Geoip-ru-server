@@ -1,6 +1,6 @@
 # Этапы 3–4 — источники и покрытие v42
 
-Дата: 2026-12-10. Основа: main `6340b66b305b9af2607fba1fde25c4e5cb9aef9f`, release `ead523e196c5536362625d7cb1bc2e3698117bd3`. Предыдущие этапы: [ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md), [EVIDENCE.md](EVIDENCE.md), [FINDINGS.tsv](FINDINGS.tsv). Матрица всех исследованных источников: [SOURCE_EVALUATION.tsv](SOURCE_EVALUATION.tsv) (14 полей, 36 записей). Статусы prospective, advisory, retired, maintenance и production различаются. Ни одна рекомендация не является разрешением менять production.
+Дата: 2026-12-10. Основа: main `6340b66b305b9af2607fba1fde25c4e5cb9aef9f`, release `ead523e196c5536362625d7cb1bc2e3698117bd3`. Предыдущие этапы: [ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md), [EVIDENCE.md](EVIDENCE.md), [FINDINGS.tsv](FINDINGS.tsv). Матрица всех исследованных источников: [SOURCE_EVALUATION.tsv](SOURCE_EVALUATION.tsv) (14 полей, 50 записей после Этапа 11). Статусы prospective, advisory, retired, maintenance и production различаются. Ни одна рекомендация не является разрешением менять production.
 
 ## 1. Итог источников
 
