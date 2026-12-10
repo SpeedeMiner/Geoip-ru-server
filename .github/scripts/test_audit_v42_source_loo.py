@@ -1,4 +1,6 @@
 """Synthetic, offline tests for the audit-only v42 LOO adapter."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import ipaddress
 import json
 import os
@@ -93,7 +95,7 @@ class ExactDeltaTests(unittest.TestCase):
         self.assertNotIn("ipverse-raw", calls)
         self.assertEqual(rows["ipsum"], {"status": "error", "error_type": "ValueError"})
         self.assertNotIn("192.0.2.0/24", json.dumps(result))
-        self.assertGreater(rows["hydra"]["python_peak_bytes"], 0)
+        self.assertEqual(rows["hydra"]["memory_metric"], "unavailable")
         with self.assertRaisesRegex(ValueError, "pinned"):
             loo.evaluate(run, [], expected_sha="different")
         leaking = stages(nets("10.0.0.1/32"), private=nets("10.0.0.0/8"))
@@ -167,6 +169,76 @@ class IsolationTests(unittest.TestCase):
                 self.assertIs(loo.global_guard.compute, compute)
                 compute.assert_not_called()
                 self.assertEqual(state["global-guard"], {"status": "omitted"})
+
+
+class ProcessTests(unittest.TestCase):
+    def test_workspace_writes_are_private(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "snapshot"
+            root.mkdir()
+            (root / "input.txt").write_text("original")
+            (root / "normalized").mkdir()
+            (root / "normalized" / "manifest.json").write_text("original")
+            (root / "v41-global-pre-guard.dat").write_text("original")
+            left, right = Path(temp) / "left", Path(temp) / "right"
+            loo.workspace(root, left)
+            loo.workspace(root, right)
+            (left / "input.txt").write_text("changed")
+            (left / "normalized" / "manifest.json").write_text("changed")
+            (left / "v41-global-pre-guard.dat").write_text("changed")
+            self.assertEqual((root / "input.txt").read_text(), "original")
+            self.assertEqual((right / "normalized" / "manifest.json").read_text(), "original")
+            self.assertEqual((root / "v41-global-pre-guard.dat").read_text(), "original")
+            self.assertFalse((right / "v41-global-pre-guard.dat").exists())
+
+    def test_timeout_and_redacted_stderr(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = Path(temp) / "state.json"
+            command = [sys.executable, "-u", "-c",
+                       "import sys,time; print('failure 192.0.2.1/32', file=sys.stderr); time.sleep(30)"]
+            with self.assertRaises(loo.ScenarioFailure) as caught:
+                loo.run_child(command, result, 0.5)
+            row = caught.exception.row
+            self.assertEqual(row["status"], "timeout")
+            self.assertNotIn("192.0.2.1", json.dumps(row))
+            self.assertIn("failure", json.dumps(row))
+            self.assertLess(row["wall_seconds"], 5)
+
+    def test_parallel_process_results_order_progress_and_output(self):
+        full = stages(nets("192.0.2.0/24"))
+        with tempfile.TemporaryDirectory() as temp:
+            def runner(source):
+                with tempfile.TemporaryDirectory(dir=temp) as child:
+                    result = Path(child) / "state.json"
+                    loo.write_state(result, full)
+                    command = [sys.executable, "-c", "import time; time.sleep(" +
+                               ("0.15" if source == "hydra" else "0.01") + ")"]
+                    return loo.run_child(command, result, 5)
+
+            err, out = io.StringIO(), io.StringIO()
+            with redirect_stderr(err), redirect_stdout(out):
+                _, report = loo.evaluate(None, ["w1zardz-ru", "hydra"], expected_sha="pinned",
+                                         workers=2, run_measured=runner)
+                loo.emit(report, None)
+            self.assertEqual(list(json.loads(out.getvalue())["sources"]), ["hydra", "w1zardz-ru"])
+            self.assertIn("START baseline", err.getvalue())
+            self.assertIn("DONE hydra status=measured", err.getvalue())
+            self.assertIn("DONE w1zardz-ru status=measured", err.getvalue())
+            output = Path(temp) / "report.json"
+            loo.emit(report, output)
+            self.assertEqual(json.loads(output.read_text()), json.loads(out.getvalue()))
+
+    def test_baseline_fail_fast(self):
+        calls = []
+
+        def runner(source):
+            calls.append(source)
+            return stages(nets("192.0.2.0/24")), {}
+
+        with self.assertRaisesRegex(ValueError, "pinned"):
+            loo.evaluate(None, ["hydra", "w1zardz-ru"], expected_sha="wrong",
+                         workers=2, run_measured=runner)
+        self.assertEqual(calls, [None])
 
 
 if __name__ == "__main__":
