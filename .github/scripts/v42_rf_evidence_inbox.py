@@ -120,7 +120,8 @@ def verify_row(envelope, keys, approved, snapshot, now, validate_cdn):
 def independent(left, right):
     a, b = left["payload"], right["payload"]
     return all(a[field] != b[field] for field in
-               ("access_asn", "provider_id", "egress_id", "egress_ip", "issuer", "collector"))
+               ("access_asn", "provider_id", "egress_id", "egress_ip", "issuer", "collector",
+                "sha256", "evidence_url"))
 
 
 def matched_windows(ru, foreign):
@@ -187,11 +188,13 @@ def review_inbox(raw, key_config, inventory, snapshot, *, now=None, validate_cdn
         approved = parse_exact_targets(inventory.encode("utf-8"))
         envelopes = bounded_json(raw)
         require(isinstance(envelopes, list) and 1 <= len(envelopes) <= MAX_ROWS, "invalid inbox size")
-        groups, digests = {}, set()
+        groups, digests, artifact_digests = {}, set(), set()
         for envelope in envelopes:
             row = verify_row(envelope, keys, approved, snapshot, now, validate_cdn)
-            require(row["digest"] not in digests, "replayed observation")
+            require(row["digest"] not in digests and row["payload"]["sha256"] not in artifact_digests,
+                    "replayed observation or artifact")
             digests.add(row["digest"])
+            artifact_digests.add(row["payload"]["sha256"])
             groups.setdefault(row["target"]["id"], []).append(row)
         recommendations = [recommend(rows, now) for _, rows in sorted(groups.items())]
         return {**result, "status": "REVIEW_RECOMMENDED" if any(
