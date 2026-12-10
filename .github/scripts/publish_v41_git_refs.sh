@@ -106,6 +106,7 @@ if [[ -n "$existing" ]]; then
   [[ "$(git -C "$dest" rev-parse "$tag_ref")" == "$existing" ]]
   parent="$(git -C "$dest" rev-parse "$existing^")"
   [[ "$(git -C "$dest" rev-list --parents -n 1 "$existing")" == "$existing $parent" ]]
+  [[ "$PREVIOUS_RELEASE_SHA" == "$parent" || ( "$PREVIOUS_RELEASE_SHA" == "$existing" && "$current" == "$existing" ) ]]
   if [[ "$current" != "$parent" && "$current" != "$existing" ]]; then
     echo "::error::Existing snapshot has a stale CAS parent"
     exit 1

@@ -231,17 +231,51 @@ def discover_pending(repo: str, sha: str, *, fetch=fetch_small, api=api_json) ->
 
 
 
-def release_view(repo: str, tag: str) -> dict | None:
-    result = subprocess.run(
-        ["gh", "release", "view", tag, "--repo", repo, "--json", "tagName,isDraft,isPrerelease,assets"],
-        capture_output=True, timeout=45,
-    )
+def release_api(path: str, *, allow_missing: bool = False):
+    result = subprocess.run(["gh", "api", path], capture_output=True, timeout=45)
     if result.returncode:
-        return None
-    payload = json.loads(result.stdout)
-    if not isinstance(payload, dict):
+        # A network/auth/rate-limit failure is not proof of absence.
+        if allow_missing and b"(HTTP 404)" in result.stderr:
+            return None
+        raise ValueError(f"release API request failed: {path}")
+    return json.loads(result.stdout)
+
+
+def release_view(repo: str, tag: str) -> dict | None:
+    prefix = f"repos/{repo}/releases"
+    metadata = release_api(f"{prefix}/tags/{tag}", allow_missing=True)
+    if metadata is None:
+        # GET by tag may not return drafts. Search bounded pages by exact tag
+        # before attempting any create; fail closed if the listing is incomplete.
+        matches = []
+        for page in range(1, 21):
+            rows = release_api(f"{prefix}?per_page=100&page={page}")
+            if not isinstance(rows, list):
+                raise ValueError("invalid release listing")
+            matches.extend(row for row in rows if row.get("tag_name") == tag)
+            if len(rows) < 100:
+                break
+        else:
+            raise ValueError("release listing exceeded recovery bound")
+        if not matches:
+            return None
+        if len(matches) != 1:
+            raise ValueError("ambiguous snapshot release tag")
+        metadata = matches[0]
+    if not isinstance(metadata, dict) or type(metadata.get("id")) is not int:
         raise ValueError("invalid release metadata")
-    return payload
+    assets = []
+    for page in range(1, 11):
+        rows = release_api(f"{prefix}/{metadata['id']}/assets?per_page=100&page={page}")
+        if not isinstance(rows, list):
+            raise ValueError("invalid release asset listing")
+        assets.extend(rows)
+        if len(rows) < 100:
+            break
+    else:
+        raise ValueError("release asset listing exceeded recovery bound")
+    return {"tagName": metadata.get("tag_name"), "isDraft": metadata.get("draft"),
+            "isPrerelease": metadata.get("prerelease"), "assets": assets}
 
 
 def release_command(repo: str, *args: str) -> None:

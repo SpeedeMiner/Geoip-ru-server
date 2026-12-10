@@ -286,12 +286,54 @@ class PublicationWorkflowTests(unittest.TestCase):
         start = self.env["PREVIOUS_RELEASE_SHA"]
         target = self.stage()
         gh = self.root / "gh"
-        gh.write_text('#!/bin/sh\ncp as-ip-blocks.tar.gz "$TEST_ASSET"\n'
-                      'cp v41-registry-inputs.tar.gz "$TEST_REGISTRY_ASSET"\n')
+        gh.write_text("""#!/usr/bin/env python3
+import hashlib, json, os, pathlib, shutil, sys
+args = sys.argv[1:]
+state = pathlib.Path(os.environ["TEST_PUBLIC"]).parent / "snapshot-state"
+public = pathlib.Path(os.environ["TEST_PUBLIC"])
+tag = os.environ["SNAPSHOT_TAG"]
+def metadata():
+    return {"id": 1, "tag_name": tag, "draft": state.read_text() == "draft", "prerelease": False}
+def output(value):
+    print(json.dumps(value))
+if args[0] == "api":
+    endpoint = args[1]
+    if "/releases/tags/" in endpoint:
+        if not state.exists() or state.read_text() == "draft":
+            print("gh: Not Found (HTTP 404)", file=sys.stderr)
+            sys.exit(1)
+        output(metadata())
+    elif "/releases?" in endpoint:
+        output([metadata()] if state.exists() else [])
+    elif "/releases/1/assets?" in endpoint:
+        output([{"name": p.name, "size": p.stat().st_size, "state": "uploaded",
+                 "digest": "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()} for p in public.iterdir()])
+    else:
+        sys.exit(1)
+elif args[:2] == ["release", "create"]:
+    assert not state.exists()
+    public.mkdir(exist_ok=True)
+    state.write_text("draft")
+elif args[:2] == ["release", "upload"]:
+    path = pathlib.Path(args[3])
+    assert not (public / path.name).exists()
+    shutil.copyfile(path, public / path.name)
+    if path.name == "as-ip-blocks.tar.gz":
+        shutil.copyfile(path, os.environ["TEST_ASSET"])
+    elif path.name == "v41-registry-inputs.tar.gz":
+        shutil.copyfile(path, os.environ["TEST_REGISTRY_ASSET"])
+elif args[:2] == ["release", "edit"]:
+    assert state.read_text() == "draft"
+    state.write_text("published")
+else:
+    sys.exit(1)
+""")
         gh.chmod(0o700)
         upload = self.invoke("publish_v41_snapshot_release.sh")
         self.assertEqual(upload.returncode, 0, upload.stderr)
         self.assertEqual(self.asset.read_bytes(), archive)
+        resumed_upload = self.invoke("publish_v41_snapshot_release.sh")
+        self.assertEqual(resumed_upload.returncode, 0, resumed_upload.stderr)
         self.provide_upstream_asset()
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), start)
         wrong = self.invoke("promote_v41_release.sh", SNAPSHOT_SHA=start)
@@ -402,6 +444,10 @@ class PublicationWorkflowTests(unittest.TestCase):
         gh = self.root / "gh"
         gh.write_text("#!/usr/bin/env python3\nimport json,os,sys\n"
                       "with open(os.environ['CAPTURE'], 'a') as log: log.write(json.dumps(sys.argv[1:])+'\\n')\n"
+                      "if sys.argv[1] == 'api':\n"
+                      "    if '/releases/tags/' in sys.argv[2]:\n"
+                      "        print('gh: Not Found (HTTP 404)', file=sys.stderr); sys.exit(1)\n"
+                      "    print('[]'); sys.exit(0)\n"
                       "sys.exit(1)\n", encoding="utf-8")
         gh.chmod(0o755)
         env = dict( SNAPSHOT_TAG="v41.3", CAPTURE=str(capture),
@@ -434,9 +480,10 @@ class PublicationWorkflowTests(unittest.TestCase):
         result = self.invoke("publish_v41_snapshot_release.sh", **env)
         self.assertNotEqual(result.returncode, 0)
         commands = [json.loads(row) for row in capture.read_text().splitlines()]
-        self.assertEqual([c[:3] for c in commands],
-                         [["release", "view", "v41.3"], ["release", "create", "v41.3"], ["release", "view", "v41.3"]])
-        command = commands[1]
+        writes = [c for c in commands if c[0] == "release"]
+        self.assertEqual(len(writes), 1)
+        command = writes[0]
+        self.assertEqual(command[:3], ["release", "create", "v41.3"])
         self.assertIn("--verify-tag", command)
         self.assertIn("--latest=false", command)
         self.assertIn("--draft", command)
