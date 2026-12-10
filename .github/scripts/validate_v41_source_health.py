@@ -143,7 +143,35 @@ def source_inventory(origins, rir, telegram, manifest):
     return result
 
 
-def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram"})):
+def upstream_inventory(root, provenance):
+    """Decode the mandatory PRIVATE and IPv4 service source, not just their byte lengths."""
+    from build_v41_overlay import parse_cidr_file, parse_geoip_dat
+
+    names = {"loyalsoldier-private.dat", "w1zardz-ru-ipv4.txt"}
+    rows = {}
+    with provenance.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            name = row["LOCAL_FILE"]
+            if name not in names:
+                continue
+            raw = (root / name).read_bytes()
+            if (name in rows or row["STATUS"] != "downloaded"
+                    or int(row["BYTES"]) != len(raw)
+                    or hashlib.sha256(raw).hexdigest() != row["SHA256"]):
+                raise ValueError(f"unbound mandatory semantic input: {name}")
+            rows[name] = raw
+    if rows.keys() != names:
+        raise ValueError("missing mandatory raw semantic inputs")
+    private = parse_geoip_dat(root / "loyalsoldier-private.dat")["PRIVATE"]
+    service, stats = parse_cidr_file(root / "w1zardz-ru-ipv4.txt", allow_hosts=True)
+    if stats["invalid_rows"] or any(net.version != 4 for net in service):
+        raise ValueError("invalid or non-IPv4 W1ZARDZ source")
+    if {net.version for net in private} != {4, 6}:
+        raise ValueError("PRIVATE source must contain both address families")
+    return {"Loyalsoldier:PRIVATE": private, "W1ZARDZ:IPv4": service}
+
+
+def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "Loyalsoldier:PRIVATE"})):
     """Compare exact union intervals, not serialized bytes or summed CIDRs."""
     from build_v41_overlay import intervals, interval_size, subtract
 
@@ -198,6 +226,8 @@ def main():
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--previous-manifest", type=Path)
     parser.add_argument("--previous-release-manifest", type=Path)
+    parser.add_argument("--previous-upstream-root", type=Path)
+    parser.add_argument("--candidate-upstream-root", type=Path)
     for name in ("origins", "rir", "telegram"):
         parser.add_argument("--previous-" + name, type=Path)
         parser.add_argument("--candidate-" + name, type=Path)
@@ -217,12 +247,17 @@ def main():
     semantic_paths = [args.previous_origins, args.previous_rir, args.previous_telegram,
                       args.candidate_origins, args.candidate_rir, args.candidate_telegram]
     semantic = []
-    if not args.report_only or any(semantic_paths) or args.previous_release_manifest:
-        if not all(semantic_paths) or not args.previous_manifest or not args.previous_release_manifest:
+    if (not args.report_only or any(semantic_paths) or args.previous_release_manifest
+            or args.previous_upstream_root or args.candidate_upstream_root):
+        if not all((*semantic_paths, args.previous_manifest, args.previous_release_manifest,
+                    args.previous_upstream_root, args.candidate_upstream_root)):
             parser.error("semantic comparison requires both complete inventories and previous manifests")
         old_policy = verify_previous_policy(args.previous_manifest, args.previous_release_manifest, args.previous)
-        semantic = compare_semantics(source_inventory(*semantic_paths[:3], old_policy),
-                                     source_inventory(*semantic_paths[3:], data))
+        old = source_inventory(*semantic_paths[:3], old_policy)
+        new = source_inventory(*semantic_paths[3:], data)
+        old.update(upstream_inventory(args.previous_upstream_root, args.previous))
+        new.update(upstream_inventory(args.candidate_upstream_root, args.candidate))
+        semantic = compare_semantics(old, new)
     needs_review = (any(row["required"] and row["needs_review"] for row in rows)
                     or any(row["needs_review"] for row in semantic))
     print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
