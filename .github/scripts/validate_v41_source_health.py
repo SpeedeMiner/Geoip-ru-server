@@ -132,7 +132,7 @@ def source_inventory(origins, rir, telegram, manifest):
             if not line or line.startswith("#"):
                 continue
             prefix, sep, labels = line.partition("#")
-            if not sep or not re.fullmatch(r"AS[1-9][0-9]*\[[^\[\]]*\](?:\[STATIC-DIRECT\])?(?:,AS[1-9][0-9]*\[[^\[\]]*\](?:\[STATIC-DIRECT\])?)*", labels.strip()):
+            if not sep or not re.fullmatch(r"AS[1-9][0-9]*(?:,AS[1-9][0-9]*)*", labels.strip()):
                 raise ValueError("invalid selected-origin record")
             selected.add(ipaddress.ip_network(prefix.strip(), strict=True))
     result["selected-origins"] = selected
