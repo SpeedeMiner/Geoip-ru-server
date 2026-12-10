@@ -239,6 +239,29 @@ class IntervalSet:
                     self._starts[ver].append(start)
                     self._ends[ver].append(end)
 
+    @classmethod
+    def from_intervals(cls, intervals: dict[int, list[tuple[int, int]]]) -> IntervalSet:
+        result = cls()
+        for version in (4, 6):
+            for start, end in sorted(intervals.get(version, [])):
+                if result._ends[version] and start <= result._ends[version][-1] + 1:
+                    result._ends[version][-1] = max(result._ends[version][-1], end)
+                else:
+                    result._starts[version].append(start)
+                    result._ends[version].append(end)
+        return result
+
+    @classmethod
+    def union(cls, *sets: IntervalSet) -> IntervalSet:
+        return cls.from_intervals({
+            version: [
+                (start, end)
+                for item in sets
+                for start, end in zip(item._starts[version], item._ends[version])
+            ]
+            for version in (4, 6)
+        })
+
     def total_ips(self, version: int) -> int:
         return sum(end - start + 1 for start, end in zip(self._starts[version], self._ends[version]))
 
@@ -373,13 +396,11 @@ def compute_exact_dat_coverage(
     adm_v4 = adm.overlap_with_set(cand_v4, 4)
     adm_v6 = adm.overlap_with_set(cand_v6, 6)
 
-    # Combined excluded intervals to estimate potentially admissible uncovered space
-    excluded_union = IntervalSet(
-        [ipaddress.ip_network(f"{ipaddress.IPv4Address(s)}/{32}", strict=False) for s, _ in []]
-    )
-    _ = excluded_union  # keep simple upper bound on uncovered exclusions
-    max_excl_v4 = min(uncov_v4, priv_v4 + hard_v4 + adm_v4)
-    max_excl_v6 = min(uncov_v6, priv_v6 + hard_v6 + adm_v6)
+    # Subtract the union, not the sum of overlaps: exclusions may overlap one
+    # another or already-covered RU. Counts remain exact for both families.
+    blocked = IntervalSet.union(ru, priv, hard, adm)
+    useful_v4 = ann_v4 - blocked.overlap_with_set(cand_v4, 4)
+    useful_v6 = ann_v6 - blocked.overlap_with_set(cand_v6, 6)
 
     return {
         "announced_v4_cidrs": len(set(v4_nets)),
@@ -393,8 +414,8 @@ def compute_exact_dat_coverage(
         "covered_v6_ips": str(cov_v6),
         "uncovered_v4_ips": uncov_v4,
         "uncovered_v6_ips": str(uncov_v6),
-        "potentially_admissible_v4_ips": max(0, uncov_v4 - max_excl_v4),
-        "potentially_admissible_v6_ips": str(max(0, uncov_v6 - max_excl_v6)),
+        "potentially_admissible_v4_ips": useful_v4,
+        "potentially_admissible_v6_ips": str(useful_v6),
         "private_overlap_v4_ips": priv_v4,
         "private_overlap_v6_ips": str(priv_v6),
         "hard_exclusion_overlap_v4_ips": hard_v4,
@@ -403,6 +424,93 @@ def compute_exact_dat_coverage(
         "admission_exclusion_overlap_v6_ips": str(adm_v6),
         "zero_gain_protected_shift": (ann_v4 + ann_v6 > 0) and (uncov_v4 == 0 and uncov_v6 == 0),
     }
+
+
+def read_shadow_hard_exclusions(path: Path | None) -> IntervalSet | None:
+    """Read an explicit complete hard-mask CIDR file; never assume missing is empty."""
+    if path is None:
+        return None
+    try:
+        nets = []
+        with path.open(encoding="utf-8") as stream:
+            for raw in stream:
+                token = raw.partition("#")[0].strip()
+                if token:
+                    nets.append(ipaddress.ip_network(token, strict=True))
+        return IntervalSet(nets) if nets else None
+    except (OSError, ValueError):
+        return None
+
+
+def shadow_coverage_sets(
+    categories: dict | None, hard: IntervalSet | None,
+) -> dict[str, IntervalSet | None]:
+    """Use only exact, independently decoded DAT categories, not an RU-only fallback."""
+    ru = IntervalSet.from_intervals(categories["RU"]) if categories is not None and "RU" in categories else None
+    private = IntervalSet.from_intervals(categories["PRIVATE"]) if categories is not None and "PRIVATE" in categories else None
+    return {
+        "ru": ru,
+        "private": private,
+        "hard": hard,
+        "blocked": IntervalSet.union(ru, private, hard) if ru is not None and private is not None and hard is not None else None,
+    }
+
+
+def measure_shadow_value(
+    prefixes: list[str], sets: dict[str, IntervalSet | None],
+) -> dict[str, Any]:
+    """Exact address-set value, not evidence of reachability or DIRECT admission.
+
+    Missing inputs remain null. Even positive value only qualifies for manual
+    expansion research; the shadow report cannot create an admission PR.
+    IPv6 counts are decimal strings to avoid JSON consumer precision loss.
+    """
+    candidate = IntervalSet([ipaddress.ip_network(raw, strict=True) for raw in prefixes])
+    ru, private, hard = (sets.get(key) for key in ("ru", "private", "hard"))
+    blocked = sets.get("blocked")
+    if blocked is None and ru is not None and private is not None and hard is not None:
+        blocked = IntervalSet.union(ru, private, hard)
+    total = sum(candidate.total_ips(version) for version in (4, 6))
+    covered = sum(ru.overlap_with_set(candidate, version) for version in (4, 6)) if ru is not None else None
+    status = (
+        "UNKNOWN" if not total or covered is None else
+        "FULL" if covered == total else "NONE" if covered == 0 else "PARTIAL"
+    )
+    result: dict[str, Any] = {
+        "coverage_status": status,
+        "hard_exclusions_available": hard is not None,
+        "private_available": private is not None,
+        "mode": "advisory/shadow",
+        "automatic_admission": False,
+        "manual_review_required": True,
+    }
+    positive = False
+    for version in (4, 6):
+        size = candidate.total_ips(version)
+        direct = ru.overlap_with_set(candidate, version) if ru is not None and total else None
+        useful = (
+            0 if direct == size else
+            size - blocked.overlap_with_set(candidate, version) if blocked is not None and total else None
+        )
+        values = {
+            "candidate": size,
+            "covered": direct,
+            "net_new": size - direct if direct is not None else None,
+            "useful_net_new": useful,
+            "private_overlap": private.overlap_with_set(candidate, version) if private is not None and total else None,
+            "hard_exclusion_overlap": hard.overlap_with_set(candidate, version) if hard is not None and total else None,
+        }
+        for name, value in values.items():
+            result[f"{name}_v{version}_ips"] = str(value) if version == 6 and value is not None else value
+        positive |= useful is not None and useful > 0
+    result["expansion_pr_eligible"] = status in {"PARTIAL", "NONE"} and positive
+    result["expansion_gate_reason"] = (
+        "positive_value_manual_review_only" if result["expansion_pr_eligible"] else
+        "unknown_coverage" if status == "UNKNOWN" else
+        "fully_covered" if status == "FULL" else
+        "missing_exclusion_data" if blocked is None else "zero_useful_net_new"
+    )
+    return result
 
 
 def _parse_rdap_autnum(payload: dict[str, Any]) -> dict[str, Any]:
