@@ -130,3 +130,81 @@ class SourceHealthTests(unittest.TestCase):
 
         self.assertEqual(health.advisory_sources("legacy"), health.ADVISORY)
         self.assertEqual(health.advisory_sources(None), health.ADVISORY)
+
+
+    def test_mandatory_role_precedes_advisory_role(self):
+        from unittest.mock import patch
+
+        name = "loyalsoldier-private.dat"
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "inputs.tsv"
+            self.write(path, bad=name)
+            with patch.object(health, "ADVISORY", frozenset({name})):
+                with self.assertRaisesRegex(ValueError, "invalid or duplicate"):
+                    health.read_provenance(path)
+        rows = health.compare({name: 1000}, {name: 499}, frozenset({name}),
+                              advisory=frozenset({name}))
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["required"])
+        with self.assertRaisesRegex(ValueError, "fell below 50%"):
+            health.enforce(rows)
+
+    def test_semantic_source_inventory_rejects_empty_garbage_and_same_size_damage(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            origins, rir, telegram = (root / name for name in ("origins", "rir", "telegram"))
+            good = "192.0.2.0/24 # AS123[RIR-RU]\n2001:db8::/48 # AS123[RIR-RU]\n"
+            origins.write_text(good)
+            rir.write_text("country\tprefix\tregistry\tstatus\nRU\t192.0.2.0/24\tripencc\tallocated\n"
+                           "BY\t198.51.100.0/24\tripencc\tallocated\nKZ\t203.0.113.0/24\tapnic\tallocated\n")
+            telegram.write_text("149.154.160.0/20\n2001:67c:4e8::/48\n")
+
+            def parse():
+                return health.source_inventory(origins, rir, telegram, {
+                    "regional_origin_prefixes": {"selected_origin_input_sha256": sha256(origins.read_bytes()).hexdigest()},
+                    "input_sha256": {"regional_rir_inventory": sha256(rir.read_bytes()).hexdigest()},
+                    "telegram_official": {"input_sha256": sha256(telegram.read_bytes()).hexdigest()},
+                })
+
+            baseline = parse()
+            health.enforce_semantics(health.compare_semantics(baseline, parse()))
+            origins.write_text(good.replace("192.0.2.0", "193.0.2.0"))
+            self.assertEqual(len(origins.read_bytes()), len(good.encode()))
+            rows = health.compare_semantics(baseline, parse())
+            self.assertTrue(any("EXCESSIVE_LOSS" in row["reasons"] for row in rows))
+            with self.assertRaisesRegex(ValueError, "semantic drift"):
+                health.enforce_semantics(rows)
+            for bad in ("", "# comment only\n", "x" * len(good)):
+                origins.write_text(bad)
+                with self.assertRaises(ValueError):
+                    parse()
+
+    def test_semantic_intervals_detect_family_growth_and_protected_loss(self):
+        from ipaddress import ip_network
+
+        def nets(*values):
+            return {ip_network(value) for value in values}
+
+        baseline = {"decision": nets("192.0.2.0/24", "2001:db8::/48"),
+                    "Telegram": nets("149.154.160.0/20")}
+        candidate = {"decision": nets("192.0.0.0/16"),
+                     "Telegram": nets("149.154.160.0/21")}
+        rows = health.compare_semantics(baseline, candidate)
+        by_key = {(row["source"], row["family"]): row for row in rows}
+        self.assertIn("ADDRESS_FAMILY_CHANGED", by_key["decision", 6]["reasons"])
+        self.assertIn("EXCESSIVE_EXPANSION", by_key["decision", 4]["reasons"])
+        self.assertIn("PROTECTED_SEGMENT_LOST", by_key["Telegram", 4]["reasons"])
+        with self.assertRaisesRegex(ValueError, "semantic drift"):
+            health.enforce_semantics(rows)
+        health.enforce_semantics(rows, report_only=True)
+
+    def test_exact_expansion_boundary_and_split_merge_parity(self):
+        from ipaddress import ip_network
+
+        old = {"decision": {ip_network("192.0.2.0/24")}}
+        new = {"decision": {ip_network("192.0.2.0/25"), ip_network("192.0.2.128/25"),
+                            ip_network("192.0.3.0/25")}}
+        health.enforce_semantics(health.compare_semantics(old, new))
+        new["decision"].add(ip_network("192.0.3.128/32"))
+        with self.assertRaisesRegex(ValueError, "semantic drift"):
+            health.enforce_semantics(health.compare_semantics(old, new))
