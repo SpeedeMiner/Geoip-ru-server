@@ -255,10 +255,16 @@ def compute(ru, protected, root, ris_dir, *, engine=None, bgp_index_dir=None):
             provenance = list(csv.DictReader(stream, delimiter="\t"))
         stage = "RIR"
         regional, foreign = load_rir(root, provenance)
+        if not regional or not any(foreign.values()):
+            raise ValueError("empty regional or foreign RIR evidence")
         stage = "ipverse"
         ipverse = load_ipverse(root, provenance, engine=resolved_engine, bgp_index_dir=index_dir)
+        if not ipverse:
+            raise ValueError("empty ipverse IPv6 evidence")
         stage = "RIS IPv6"
         ris, ignored = load_ris(ris_dir, engine=resolved_engine, bgp_index_dir=index_dir)
+        if not any(ris):
+            raise ValueError("empty RIS IPv6 evidence")
         stage = "golden"
         with (DATA / "v41-routing-fixtures.tsv").open() as stream:
             golden = {ipaddress.ip_network(row["address"]) for row in
