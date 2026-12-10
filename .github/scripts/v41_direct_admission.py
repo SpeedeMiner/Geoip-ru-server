@@ -3,6 +3,7 @@ import csv
 from datetime import date, datetime, timezone
 import hashlib
 import ipaddress
+import os
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
@@ -19,9 +20,22 @@ def evidence_url(value):
             and not (url.username or url.password or url.fragment or any(c.isspace() for c in value)))
 
 
+def effective_as_of(as_of=None):
+    """Resolve the policy date once; an explicit offline reference overrides UTC today."""
+    if as_of is not None:
+        return as_of
+    reference = os.environ.get("V41_REVIEW_AS_OF")
+    if reference is None:
+        return datetime.now(timezone.utc).date()
+    parsed = date.fromisoformat(reference)
+    if parsed.isoformat() != reference:
+        raise ValueError("V41_REVIEW_AS_OF must be YYYY-MM-DD")
+    return parsed
+
+
 def read_cdn(path=CDN_PATH, *, as_of=None):
     """An explicitly reviewed measurement grants one exact public IP, never a CIDR."""
-    today = as_of or datetime.now(timezone.utc).date()
+    today = effective_as_of(as_of)
     rows = {}
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
@@ -57,7 +71,9 @@ def cdn_networks(rows):
 
 
 def verify_cdn_manifest(manifest, path=CDN_PATH):
-    rows = read_cdn(path)
+    # An old manifest alone must not bypass live expiry checks. Replay supplies
+    # its explicit reference in the environment, just as the builder does.
+    rows = read_cdn(path, as_of=effective_as_of())
     if (manifest.get("input_sha256", {}).get(CDN_KEY) != hashlib.sha256(path.read_bytes()).hexdigest()
             or manifest.get(CDN_KEY, {}).get("records") != list(rows.values())):
         raise ValueError("Reviewed CDN evidence provenance mismatch")
