@@ -249,6 +249,7 @@ def evaluate_production_health(
     snapshot_release: dict[str, Any] | None = None,
     snapshot_tag: str | None = None,
     release_manifest: dict[str, Any] | None = None,
+    ipv6_guard: dict[str, Any] | None = None,
     branch_hashes: dict[str, dict[str, str]] | None = None,
     jsdelivr_hashes: dict[str, str] | None = None,
     github_release_hashes: dict[str, str] | None = None,
@@ -528,6 +529,12 @@ def evaluate_production_health(
     if status == "HEALTHY" and issues:
         status = "DELIVERY_MISMATCH"
 
+    if ipv6_guard is not None and ipv6_guard.get("status") != "APPLIED":
+        issues.append(f"IPv6 guard: {ipv6_guard.get('status')} ({ipv6_guard.get('reason_code')})")
+        if status == "HEALTHY":
+            status = "SOURCE_UNAVAILABLE"
+            recovery_action = "NONE"
+
     notify_owner = status in {
         "BUILD_FAILED",
         "PUBLISH_FAILED",
@@ -538,7 +545,8 @@ def evaluate_production_health(
         "SCHEDULE_MISSING",
         "AUTHORIZATION_ERROR",
         "SOURCE_UNAVAILABLE",
-    } or (status == "CDN_STALE" and effective_cdn_retries >= 1)
+    } or (status == "CDN_STALE" and effective_cdn_retries >= 1) or (
+        ipv6_guard is not None and ipv6_guard.get("status") != "APPLIED")
 
     failed_job = failure_info["failed_jobs"][0] if failure_info["failed_jobs"] else ""
     failed_step = failure_info["failed_steps"][0] if failure_info["failed_steps"] else ""
@@ -581,6 +589,7 @@ def evaluate_production_health(
                               "DEGRADED" if pending_sha or origin_mismatches or cdn_stale_files else
                               "VERIFIED" if generation and origin_healthy and not cdn_unavailable else "FAILED"),
         "issues": issues,
+        "ipv6_guard": ipv6_guard,
     }
 
 
@@ -756,6 +765,7 @@ def collect_live_hashes(
     except (OSError, urllib.error.URLError, ValueError) as exc:
         source_errors["manifest"] = str(exc)
 
+    ipv6_guard = read_ipv6_guard(repo, release_sha, manifest, fetcher)
     generation = None
     generation_error = ""
     if api_fetcher is not None:
@@ -795,6 +805,7 @@ def collect_live_hashes(
 
     return {
         "manifest": manifest,
+        "ipv6_guard": ipv6_guard,
         "generation": generation,
         "generation_error": generation_error,
         "branch_hashes": branch_hashes,
@@ -816,6 +827,8 @@ def format_markdown(report: dict[str, Any]) -> str:
         f"- **Publication state**: `{report.get('publication_state') or 'unknown'}`",
         f"- **Pending generation SHA**: `{report.get('pending_sha') or 'none'}`",
     ]
+    if guard := report.get("ipv6_guard"):
+        lines.append(f"- **IPv6 guard**: `{guard['status']}` (`{guard.get('reason_code') or 'none'}`)")
     f_class = (report.get("failure_classification") or {}).get("failure_class")
     if f_class:
         lines.append(f"- **Failure class**: `{f_class}`")
@@ -913,6 +926,7 @@ def main(argv: list[str] | None = None) -> int:
         snapshot_release=snapshot_release,
         snapshot_tag=args.snapshot_tag,
         release_manifest=live["manifest"],
+        ipv6_guard=live["ipv6_guard"],
         branch_hashes=live["branch_hashes"],
         jsdelivr_hashes=live["jsdelivr_hashes"],
         github_release_hashes=live["github_release_hashes"],
