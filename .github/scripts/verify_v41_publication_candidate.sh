@@ -100,10 +100,15 @@ PY
 python3 ../.github/scripts/bundle_v41_registry_inputs.py \
   --upstream-catalog ../.github/data/v41-upstream-sources.json restore \
   "$previous_provenance" "$previous_upstream" "$compiler_dir/previous-upstream"
+python3 ../.github/scripts/bundle_v41_registry_inputs.py \
+  --upstream-catalog ../.github/data/v41-upstream-sources.json restore \
+  "$INPUT_PROVENANCE" "$UPSTREAM_INPUTS_ARCHIVE" "$compiler_dir/candidate-upstream"
 python3 ../.github/scripts/validate_v41_source_health.py \
   --previous "$previous_provenance" --candidate "$INPUT_PROVENANCE" --manifest "$V41_MANIFEST" \
   --dat "$V41_OUTPUT_FILE" --previous-manifest "$previous_manifest" \
   --previous-release-manifest "$previous_release_manifest" \
+  --previous-upstream-root "$compiler_dir/previous-upstream" \
+  --candidate-upstream-root "$compiler_dir/candidate-upstream" \
   --previous-origins "$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" --candidate-origins "$RU_PREFIX_INPUT" \
   --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
   --previous-telegram "$compiler_dir/previous-upstream/telegram-official-cidrs.txt" \
