@@ -551,7 +551,7 @@ jobs:
           done
 
       - name: Report PR 78 BGP coverage and exact Antifilter overlap
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request' && github.head_ref == 'feat/v42-authoritative-core-policy')
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/v42-authoritative-core-policy'
         run: |
           PYTHONPATH=.github/scripts python3 - <<'PY'
           import tarfile, json, ipaddress, hashlib
@@ -750,7 +750,7 @@ jobs:
             --candidate "$V41_OUTPUT_FILE" --reference "$V41_OUTPUT_FILE"
 
       - name: Capture scoped provider feeds (advisory)
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         timeout-minutes: 7
         shell: bash
@@ -760,7 +760,7 @@ jobs:
             --collect-snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz"
 
       - name: Audit reviewed prefix coverage (advisory)
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         shell: bash
         run: |
@@ -770,7 +770,7 @@ jobs:
             --output "$RUNNER_TEMP/v41-prefix-candidates.json" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Retain reviewed prefix coverage report
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -781,7 +781,7 @@ jobs:
 
       - name: Compare pull request candidate with published release
         id: pr_reference
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -842,7 +842,7 @@ jobs:
           printf 'release_sha=%s\n' "$ref" >> "$GITHUB_OUTPUT"
 
       - name: Trace removed IPv4 against selected source snapshots
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -894,7 +894,7 @@ jobs:
           PY
 
       - name: Check changed prefixes in trusted source categories
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -942,7 +942,7 @@ jobs:
           PY
 
       - name: Trace added DIRECT prefixes to candidate inputs
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -1009,7 +1009,7 @@ jobs:
           PY
 
       - name: Retain exact pull request DIRECT delta
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: v41-pr-direct-delta
@@ -1059,7 +1059,7 @@ jobs:
           retention-days: 30
 
       - name: Audit global origin overlap against current candidate (shadow)
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         timeout-minutes: 10
         shell: bash
         run: |
@@ -1070,7 +1070,7 @@ jobs:
             --output "$RUNNER_TEMP/v41-global-shadow/current" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Audit pinned post-PR68 snapshot (Hydra DIRECT)
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         timeout-minutes: 12
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1141,7 +1141,7 @@ jobs:
           cp v41-hydra-direct-global-audit.tsv v41-hydra-direct-global-audit.json "$RUNNER_TEMP/v41-global-shadow/current/"
 
       - name: Retain global origin shadow audits
-        if: needs.changes.outputs.pending_sha == '' && (always() && github.event_name == 'pull_request')
+        if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: v41-global-infrastructure-shadow
@@ -1150,7 +1150,7 @@ jobs:
           retention-days: 30
 
       - name: Cross-check priority BGP origins (advisory)
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         shell: bash
         run: |
           if ! python3 .github/scripts/check_v41_bgp_observations.py \
@@ -1162,7 +1162,7 @@ jobs:
           fi
 
       - name: Retain BGP advisory report
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: v41-pr-bgp-crosscheck
@@ -1237,7 +1237,7 @@ jobs:
           fi
 
       - name: Retain pinned binaries for offline replay
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: v41-offline-replay-tools
@@ -1246,7 +1246,7 @@ jobs:
           retention-days: 3
 
       - name: Exercise candidate rule sets in isolated clients
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -1272,7 +1272,7 @@ jobs:
               "$assets" "$RUNNER_TEMP/v41-candidate-client-results.json"
 
       - name: Retain candidate client route evidence
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: v41-candidate-client-routing
@@ -1304,7 +1304,7 @@ jobs:
           python3 .github/scripts/v41_ipv6_evidence.py . "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" "$RUNNER_TEMP/evidence/current"
 
       - name: Download production snapshot after PR 70 for this change
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-advisory-dupes-ipv6-ris-diag' || (github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit')))
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v41-advisory-dupes-ipv6-ris-diag' || (github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'))
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
@@ -1314,7 +1314,7 @@ jobs:
           path: ${{ runner.temp }}/post70
 
       - name: Download immutable production 458 for hardening zero-diff replay
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request' && (github.head_ref == 'feat/v42-prune-zero-loo-sources' || github.head_ref == 'feat/v41-hardening-gates-cdn-ci' || github.head_ref == 'feat/v42-stage1-go-extractor' || (github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit')))
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/v42-prune-zero-loo-sources' || github.head_ref == 'feat/v41-hardening-gates-cdn-ci' || github.head_ref == 'feat/v42-stage1-go-extractor' || (github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'))
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
@@ -1324,7 +1324,7 @@ jobs:
           path: ${{ runner.temp }}/post72
 
       - name: Fetch retired feeds for PR-only legacy comparison
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request' && github.head_ref == 'feat/v42-prune-zero-loo-sources')
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/v42-prune-zero-loo-sources'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1334,7 +1334,7 @@ jobs:
             --provenance "$RUNNER_TEMP/legacy-only/reference.tsv"
 
       - name: Full offline snapshot replay (all four client files)
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         timeout-minutes: 55
         shell: bash
         run: |
@@ -1508,7 +1508,7 @@ jobs:
           echo 'FULL_OFFLINE_SNAPSHOT_REPLAY: PASS' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Frozen #458 authoritative core and leave-one-out audit (diagnostic only)
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request' && github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit')
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'
         continue-on-error: true
         timeout-minutes: 45
         shell: bash
@@ -1526,7 +1526,7 @@ jobs:
           cat "$output/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Retain frozen core and LOO diagnostic
-        if: needs.changes.outputs.pending_sha == '' && (always() && github.event_name == 'pull_request' && github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit')
+        if: always() && github.event_name == 'pull_request' && github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -1545,7 +1545,7 @@ jobs:
           retention-days: 30
 
       - name: Retain offline v42 shadow evidence
-        if: needs.changes.outputs.pending_sha == '' && (always() && github.event_name == 'pull_request' && (github.head_ref == 'feat/v42-prune-zero-loo-sources' || github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit'))
+        if: always() && github.event_name == 'pull_request' && (github.head_ref == 'feat/v42-prune-zero-loo-sources' || github.head_ref == 'feat/v42-stage2-3-shadow-parity' || github.head_ref == 'feat/v42-stage4-switch-and-core-loo-audit')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: v42-shadow-parity
@@ -1556,7 +1556,7 @@ jobs:
           if-no-files-found: error
 
       - name: Retain full offline replay result
-        if: needs.changes.outputs.pending_sha == '' && (always() && github.event_name == 'pull_request')
+        if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: v41-full-offline-replay
@@ -1655,7 +1655,7 @@ jobs:
           retention-days: 30
 
       - name: Report exact Antifilter delta and last verified live resolver input
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != '')
+        if: github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != ''
         continue-on-error: true
         timeout-minutes: 7
         env:
@@ -1667,7 +1667,7 @@ jobs:
             --output "$RUNNER_TEMP/v41-block-feed-delta.json" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload advisory Antifilter report
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -1677,7 +1677,7 @@ jobs:
           retention-days: 30
 
       - name: Report watched ASN observations and DIRECT coverage (advisory)
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != '')
+        if: github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != ''
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -1716,7 +1716,7 @@ jobs:
             "${options[@]}" --output "$RUNNER_TEMP/v41-priority-asn.json" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Report scoped provider overlaps and Hydra contributions (advisory)
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != '')
+        if: github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != ''
         continue-on-error: true
         timeout-minutes: 7
         env:
@@ -1736,7 +1736,7 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ASN and scoped provider advisories
-        if: needs.changes.outputs.pending_sha == '' && (github.event_name == 'pull_request')
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         timeout-minutes: 3
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
