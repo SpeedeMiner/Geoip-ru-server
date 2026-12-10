@@ -285,7 +285,8 @@ def evaluate_production_health(
     effective_cdn_retries = int(prior_retries)
     if isinstance(active_inc, dict):
         effective_build_retries = max(effective_build_retries, int(active_inc.get("retry_count") or 0))
-        effective_cdn_retries = max(effective_cdn_retries, int(active_inc.get("cdn_repair_count") or 0))
+        if generation is None or active_inc.get("generation") == generation.token:
+            effective_cdn_retries = max(effective_cdn_retries, int(active_inc.get("cdn_repair_count") or 0))
 
     # 0. Check in-progress production runs & daily schedule cadence
     active_run_in_progress = False
@@ -587,11 +588,14 @@ def update_health_state(
             resolved["final_state"] = "RESOLVED"
             resolved["resolved_at"] = current
             resolved["updated_at"] = current
+            if recovery_run_id is not None:
+                resolved["recovery_run_id"] = recovery_run_id
             state.setdefault("history", []).append(resolved)
             state["history"] = state["history"][-20:]
         state["active_incident"] = None
         state["last_healthy_release"] = {
             "snapshot_tag": report.get("snapshot_tag") or "",
+            "generation": report.get("generation") or "",
             "verified_at": current,
             "expected_hashes": dict(report.get("expected_hashes") or {}),
         }
@@ -621,6 +625,7 @@ def update_health_state(
         inc["updated_at"] = current
         inc["latest_run_id"] = f_info.get("run_id")
         inc["last_state_hash"] = report.get("state_hash") or ""
+        inc["generation"] = report.get("generation") or inc.get("generation") or ""
         if action == "RETRY_BUILD":
             inc["retry_count"] = int(inc.get("retry_count") or 0) + 1
             inc["last_recovery_action"] = "RETRY_BUILD"
@@ -642,6 +647,7 @@ def update_health_state(
             "failed_steps": list(f_info.get("failed_steps") or []),
             "retry_count": 1 if action == "RETRY_BUILD" else 0,
             "cdn_repair_count": 1 if action == "REPAIR_CDN" else 0,
+            "generation": report.get("generation") or "",
             "last_recovery_action": action,
             "recovery_run_id": recovery_run_id,
             "last_state_hash": report.get("state_hash") or "",
@@ -834,6 +840,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--issue-plan-out", type=Path, default=None)
     parser.add_argument("--prior-retries", type=int, default=0)
     parser.add_argument("--readback", action="store_true", help="Verify parity readback after repair; fail non-zero if not HEALTHY")
+    parser.add_argument("--expected-generation", default="")
+    parser.add_argument("--recovery-run-id", type=int, default=None)
+    parser.add_argument("--repair-failed", action="store_true")
     parser.add_argument("--json-out", type=Path, default=None)
     parser.add_argument("--md-out", type=Path, default=None)
     args = parser.parse_args(argv)
@@ -846,6 +855,12 @@ def main(argv: list[str] | None = None) -> int:
         snapshot_tag=args.snapshot_tag,
         api_fetcher=api_json,
     )
+    if args.expected_generation:
+        actual = live["generation"]
+        if actual is None or actual.token != args.expected_generation:
+            live["generation_error"] = "readback does not identify the requested repair generation"
+    if args.repair_failed:
+        live["generation_error"] = "correlated repair did not complete successfully"
     latest_run = _load_json_arg(args.run_json)
     recent_runs = _load_json_arg(args.runs_json)
     if latest_run is None and isinstance(recent_runs, list) and recent_runs:
@@ -883,7 +898,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.state_file is not None:
-        update_health_state(health_state, report)
+        update_health_state(health_state, report, recovery_run_id=args.recovery_run_id)
         save_health_state(args.state_file, health_state)
 
     issue_plan = plan_issue_action(report, open_issues if isinstance(open_issues, list) else [])

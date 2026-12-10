@@ -1,4 +1,5 @@
 name: Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41
+run-name: ${{ inputs.repair_nonce && format('v41-generation-repair {0}', inputs.repair_nonce) || github.workflow }}
 
 on:
   workflow_dispatch:
@@ -19,6 +20,14 @@ on:
         type: string
       snapshot_version:
         description: Optional one-time release tag such as v41.3. Empty uses the run ID.
+        required: false
+        type: string
+      repair_identity:
+        description: Internal exact publication identity for CDN-only repair
+        required: false
+        type: string
+      repair_nonce:
+        description: Unique production-health request identity
         required: false
         type: string
   pull_request:
@@ -179,7 +188,7 @@ jobs:
 
   build:
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true'
+    if: ${{ !inputs.repair_identity && !inputs.repair_nonce && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1703,7 +1712,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -1913,3 +1922,33 @@ jobs:
           echo "v41 expanded RKN exclusions: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_blocked_ip_exclusions.txt"
           echo "Blocked feed stats: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_source_stats.txt"
           echo "Blocked source review candidates: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_review_candidates.tsv"
+
+  repair-generation:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.repair_identity || inputs.repair_nonce)
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout bound repair scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify exact generation and repair CDN only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPAIR_IDENTITY: ${{ inputs.repair_identity }}
+          REPAIR_NONCE: ${{ inputs.repair_nonce }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/v41-generation-repair"
+          verified="$(python3 .github/scripts/v41_publication_generation.py verify-repair "$GITHUB_REPOSITORY" "$REPAIR_IDENTITY" "$REPAIR_NONCE" "$work")"
+          [[ "$verified" == "$REPAIR_IDENTITY" ]]
+          IFS=: read -r SNAPSHOT_SHA _digest _run _attempt V41_CDN_FALLBACK_TAG <<< "$verified"
+          export SNAPSHOT_SHA V41_CDN_FALLBACK_TAG V41_REQUIRE_CDN_READBACK=1
+          cd "$work"
+          bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_rolling_release.sh"
+          bash "$GITHUB_WORKSPACE/.github/scripts/deliver_v41_cdn.sh"

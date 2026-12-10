@@ -169,5 +169,51 @@ class ProductionHealthTests(unittest.TestCase):
                 manifest_generation(repo, "b" * 40, tag, raw)
 
 
+    def test_repair_run_correlation_never_uses_latest_or_foreign_run(self):
+        from v41_publication_generation import select_repair_run
+        nonce = "123.2"
+        foreign = {"databaseId": 900, "displayTitle": "v41-generation-repair 124.1",
+                   "event": "workflow_dispatch", "headBranch": "main"}
+        ours = {**foreign, "databaseId": 42, "displayTitle": "v41-generation-repair " + nonce}
+        self.assertIsNone(select_repair_run([], nonce))
+        self.assertIsNone(select_repair_run([foreign, {**ours, "event": "push"},
+                                            {**ours, "headBranch": "other"}], nonce))
+        self.assertEqual(select_repair_run([foreign, ours], nonce), 42)
+        self.assertEqual(select_repair_run([ours, foreign], nonce), 42)
+        with self.assertRaises(ValueError):
+            select_repair_run([ours, {**ours, "databaseId": 43}], nonce)
+
+    def test_repair_identity_requires_current_release_and_exact_manifest(self):
+        from v41_publication_generation import manifest_generation, verify_current_repair
+        repo, sha, tag = "SpeedeMiner/Geoip-ru-server", "b" * 40, "geoip-v41-snapshot-123.2"
+        source = "c" * 40
+        raw = json.dumps({"source_commit": source, "workflow_run": f"https://github.com/{repo}/actions/runs/123",
+                          "run_attempt": 2}).encode()
+        generation = manifest_generation(repo, sha, tag, raw)
+        head = {"ref": "refs/heads/release", "object": {"type": "commit", "sha": sha}}
+        tag_ref = {**head, "ref": f"refs/tags/{tag}"}
+        run = {"id": 123, "run_attempt": 2, "head_sha": source, "head_branch": "main",
+               "path": ".github/workflows/geoip-v41.yml", "event": "schedule"}
+
+        def api(path):
+            if path.endswith("heads/release"):
+                return head
+            if "/git/ref/tags/" in path:
+                return tag_ref
+            return run
+
+        def fetch(url, timeout):
+            if url.endswith("geoip_RU_ipverse_snapshot_tag.txt"):
+                return (tag + "\n").encode()
+            return raw
+
+        self.assertEqual(verify_current_repair(repo, generation.token, fetch=fetch, api=api), (generation, raw))
+        with self.assertRaises(ValueError):
+            verify_current_repair(repo, generation.token.replace(generation.digest, "d" * 64), fetch=fetch, api=api)
+        head["object"] = {"type": "commit", "sha": "e" * 40}
+        with self.assertRaises(ValueError):
+            verify_current_repair(repo, generation.token, fetch=fetch, api=api)
+
+
 if __name__ == "__main__":
     unittest.main()

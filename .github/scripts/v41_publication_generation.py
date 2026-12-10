@@ -2,12 +2,14 @@
 """Validate one immutable v41 publication generation."""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
 import subprocess
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 
 MANIFEST = "geoip_RU_v41_release_manifest.json"
 MARKER = "geoip_RU_ipverse_snapshot_tag.txt"
@@ -113,3 +115,85 @@ def read_generation(repo: str, sha: str, tag: str, raw: bytes, *, fetch=fetch_sm
     tag_ref = api(f"repos/{repo}/git/ref/tags/{tag}")
     run = api(f"repos/{repo}/actions/runs/{generation.run_id}/attempts/{generation.attempt}")
     return verify_generation(repo, sha, tag, raw, marker, snapshot_manifest, tag_ref, run)
+
+
+REPAIR_NONCE = re.compile(r"[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}")
+REPAIR_PREFIX = "v41-generation-repair "
+
+
+def select_repair_run(runs: list, nonce: str) -> int | None:
+    """A delayed or reordered list is safe; never infer identity from ordering."""
+    if not REPAIR_NONCE.fullmatch(nonce):
+        raise ValueError("invalid repair nonce")
+    if not isinstance(runs, list):
+        raise ValueError("invalid run listing")
+    matches = []
+    for run in runs:
+        if (run.get("displayTitle") == REPAIR_PREFIX + nonce
+                and run.get("event") == "workflow_dispatch"
+                and run.get("headBranch") == "main"):
+            run_id = run.get("databaseId")
+            if type(run_id) is not int or run_id <= 0:
+                raise ValueError("invalid repair run ID")
+            matches.append(run_id)
+    if len(matches) > 1:
+        raise ValueError("ambiguous repair dispatch nonce")
+    return matches[0] if matches else None
+
+
+def verify_current_repair(repo: str, identity: str, *, fetch=fetch_small, api=api_json) -> tuple[Generation, bytes]:
+    """Bind the repair worker to the requested generation while holding publisher concurrency."""
+    fields = identity.split(":")
+    if len(fields) != 5 or not REPO.fullmatch(repo):
+        raise ValueError("invalid repair identity")
+    sha, digest, run_id, attempt, tag = fields
+    if (not SHA.fullmatch(sha) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or not re.fullmatch(r"[1-9][0-9]{0,19}", run_id)
+            or not re.fullmatch(r"[1-9][0-9]{0,9}", attempt) or not valid_tag(tag)):
+        raise ValueError("invalid repair identity fields")
+    ref = api(f"repos/{repo}/git/ref/heads/release")
+    if (ref.get("ref") != "refs/heads/release"
+            or (ref.get("object") or {}).get("type") != "commit"
+            or (ref.get("object") or {}).get("sha") != sha):
+        raise ValueError("repair expected release SHA is no longer current")
+    raw = fetch(f"https://raw.githubusercontent.com/{repo}/{sha}/{MANIFEST}", 15.0)
+    generation = read_generation(repo, sha, tag, raw, fetch=fetch, api=api)
+    if generation.token != identity:
+        raise ValueError("repair manifest digest or generation differs from dispatch")
+    rolling = fetch(f"https://github.com/{repo}/releases/download/latest-geoip-client-v41/{MANIFEST}", 15.0)
+    if rolling != raw:
+        raise ValueError("repair requires the same verified rolling manifest")
+    return generation, raw
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subs = parser.add_subparsers(dest="action", required=True)
+    select = subs.add_parser("select-repair-run")
+    select.add_argument("listing", type=Path)
+    select.add_argument("nonce")
+    verify = subs.add_parser("verify-repair")
+    verify.add_argument("repo")
+    verify.add_argument("identity")
+    verify.add_argument("nonce")
+    verify.add_argument("directory", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.action == "select-repair-run":
+            run_id = select_repair_run(json.loads(args.listing.read_bytes()), args.nonce)
+            if run_id is not None:
+                print(run_id)
+        else:
+            if not REPAIR_NONCE.fullmatch(args.nonce):
+                raise ValueError("invalid repair nonce")
+            generation, raw = verify_current_repair(args.repo, args.identity)
+            args.directory.mkdir(parents=True, exist_ok=True)
+            (args.directory / MANIFEST).write_bytes(raw)
+            print(generation.token)
+    except (ValueError, OSError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"ERROR: {exc}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
