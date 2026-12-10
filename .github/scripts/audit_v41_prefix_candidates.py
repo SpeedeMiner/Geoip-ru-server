@@ -10,8 +10,9 @@ import re
 from urllib.parse import urlsplit
 
 from audit_v41_direct_provenance import read_cdn_advisory
-from validate_v41_publication_bounds import difference_size, read, total
+from validate_v41_publication_bounds import read
 from v41_cdn_ip_advisory import prefix_overlaps, status_line
+from v42_asn_research import measure_shadow_value, read_shadow_hard_exclusions, shadow_coverage_sets
 
 HEADER = ["prefix", "origin_asn", "service", "observed_on", "review_after", "bgp_evidence", "registration_evidence"]
 
@@ -48,32 +49,43 @@ def read_candidates(path, *, as_of=None):
     return result
 
 
-def coverage(categories, rows, advisory_index=None):
+def coverage(categories, rows, advisory_index=None, *, hard=None):
     output = []
+    sets = shadow_coverage_sets(categories, hard)
     for row in rows:
         net = ipaddress.ip_network(row["prefix"])
         target = [(int(net.network_address), int(net.broadcast_address))]
-        size = total(target)
-        direct = size - difference_size(target, categories["RU"][net.version])
-        private = size - difference_size(target, categories["PRIVATE"][net.version])
-        output.append({**row, "total_addresses": str(size), "direct_addresses": str(direct),
-                       "private_addresses": str(private), "non_direct_addresses": str(size - direct),
-                       "coverage": "FULL" if direct == size else "NONE" if direct == 0 else "PARTIAL",
-                       "cdn_ip_database_overlaps": (prefix_overlaps(target, net.version, advisory_index)
-                                                    if advisory_index is not None else None)})
+        value = measure_shadow_value([str(net)], sets)
+        version = net.version
+
+        def addresses(key):
+            count = value[f"{key}_v{version}_ips"]
+            return str(count) if count is not None else None
+
+        output.append({
+            **row, **value,
+            "total_addresses": str(net.num_addresses),
+            "direct_addresses": addresses("covered"),
+            "private_addresses": addresses("private_overlap"),
+            "non_direct_addresses": addresses("net_new"),
+            "coverage": value["coverage_status"],
+            "cdn_ip_database_overlaps": (
+                prefix_overlaps(target, version, advisory_index) if advisory_index is not None else None
+            ),
+        })
     return output
 
 
 def format_report(rows, digest, advisory=None):
-    lines = ["## Reviewed prefix coverage (advisory)", "", f"Candidate DAT SHA-256: `{digest}`.", "",
+    lines = ["## Reviewed prefix coverage (advisory)", "", f"Candidate DAT SHA-256: `{digest or 'UNKNOWN'}`.", "",
              "This reports address-set membership, not reachability or permission to add routes.", "",
-             "| Prefix | Origin | DIRECT / total | PRIVATE | Coverage | Review due | CDN scopes (advisory, addresses) |",
-             "|---|---|---:|---:|---|---|---|"]
+             "| Prefix | Origin | DIRECT / total | PRIVATE | Coverage | Useful net-new v4 / v6 | Expansion review | Review due | CDN scopes (advisory, addresses) |",
+             "|---|---|---:|---:|---|---:|---|---|---|"]
     for row in rows:
         hits = row['cdn_ip_database_overlaps']
         labels = (', '.join(f"{hit['provider']}: {hit['addresses']}" for hit in hits)
                   if hits else 'No overlap in reported scopes' if hits == [] else 'Unknown')
-        lines.append(f"| `{row['prefix']}` | {row['origin_asn']} | {row['direct_addresses']} / {row['total_addresses']} | {row['private_addresses']} | {row['coverage']} | {'yes' if row['review_due'] else 'no'} | {labels} |")
+        lines.append(f"| `{row['prefix']}` | {row['origin_asn']} | {row['direct_addresses']} / {row['total_addresses']} | {row['private_addresses']} | {row['coverage']} | {row['useful_net_new_v4_ips']} / {row['useful_net_new_v6_ips']} | {'manual only' if row['expansion_pr_eligible'] else row['expansion_gate_reason']} | {'yes' if row['review_due'] else 'no'} | {labels} |")
     if advisory is not None:
         lines += ['', status_line(advisory), '',
                   'CDN overlap is measured over the entire reviewed prefix, not just its DIRECT part.']
@@ -87,13 +99,23 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--summary", type=Path)
     parser.add_argument("--provider-snapshot", type=Path)
+    parser.add_argument("--hard-exclusions-exact", type=Path, help="Complete hard-exclusion CIDR mask for the DAT snapshot")
     args = parser.parse_args()
     try:
-        categories, digest = read(args.dat)
+        errors = []
+        try:
+            categories, digest = read(args.dat)
+        except (OSError, ValueError, TypeError) as exc:
+            categories, digest = None, None
+            errors.append(f"DAT unavailable: {exc}")
+        hard = read_shadow_hard_exclusions(args.hard_exclusions_exact)
+        if hard is None:
+            errors.append("Complete hard-exclusion CIDR file unavailable")
         advisory, index = read_cdn_advisory(args.provider_snapshot)
-        rows = coverage(categories, read_candidates(args.candidates), index if advisory['status'] == 'AVAILABLE' else None)
+        rows = coverage(categories, read_candidates(args.candidates), index if advisory['status'] == 'AVAILABLE' else None, hard=hard)
         report = {"candidate_sha256": digest, "role": "advisory-no-routing-change",
-                  "cdn_ip_database": advisory, "candidates": rows}
+                  "cdn_ip_database": advisory, "candidates": rows, "errors": errors,
+                  "expansion_review_queue": [row for row in rows if row["expansion_pr_eligible"]]}
         args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         summary = format_report(rows, digest, advisory)
         if args.summary:
