@@ -215,6 +215,35 @@ class ProductionHealthTests(unittest.TestCase):
             verify_current_repair(repo, generation.token, fetch=fetch, api=api)
 
 
+    def test_verified_ipv6_guard_degradation_alerts_without_retry(self):
+        import hashlib
+        from v42_production_health import read_ipv6_guard
+
+        for status, reason in (("applied", None), ("skipped", "RIS_IPV6_UNAVAILABLE_OR_INVALID")):
+            record = {"status": status, "status_code": status.upper(), "reason_code": reason,
+                      "reason": "RIS IPv6: OSError" if reason else None, "removed_cidrs": 0,
+                      "removed_addresses": "0", "before_ipv6_addresses": "42",
+                      "after_ipv6_addresses": "42"}
+            raw = json.dumps({"unobserved_non_regional_ipv6_guard": record}).encode()
+            manifest = {"assets": {"geoip_RU_v41_manifest.json": {
+                "sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}}}
+            guard = read_ipv6_guard("repo", "sha", manifest, lambda *_: raw)
+            self.assertEqual(guard["status"], status.upper())
+            self.assertEqual(guard["reason_code"], reason)
+            self.assertEqual(read_ipv6_guard("repo", "sha", manifest, lambda *_: raw + b" ")["status"],
+                             "UNKNOWN")
+            report = evaluate_production_health(
+                latest_run={"id": 1, "status": "completed", "conclusion": "success"},
+                rolling_release={"published_at": self.now.isoformat()},
+                snapshot_tag="geoip-v41-snapshot-1.1", release_manifest=self.manifest,
+                branch_hashes={"release": self.hashes, "cdn": self.hashes},
+                jsdelivr_hashes=self.hashes, github_release_hashes=self.hashes,
+                ipv6_guard=guard, now=self.now,
+            )
+            self.assertEqual(report["status"], "SOURCE_UNAVAILABLE" if reason else "HEALTHY")
+            self.assertEqual(report["recovery_action"], "NONE")
+            self.assertEqual(report["notify_owner"], bool(reason))
+
     def test_pending_generation_blocks_new_recovery_and_marks_degraded(self):
         report = evaluate_production_health(
             latest_run={"id": 123, "status": "completed", "conclusion": "success"},
