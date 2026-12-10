@@ -32,9 +32,12 @@ from v42_asn_research import (
     evaluate_candidate,
     load_dat_coverage_sets,
     load_research_state,
+    measure_shadow_value,
+    read_shadow_hard_exclusions,
     next_recheck_timestamp,
     save_research_state,
     select_research_batch,
+    shadow_coverage_sets,
 )
 from v42_service_overlay import DEFAULT_PATH as OVERLAY_DEFAULT_PATH, read_overlay_registry
 
@@ -877,6 +880,166 @@ def discover_candidate_asns(
     }
 
 
+def read_incremental_rir_seeds(paths: list[Path]) -> dict[int, set[str]]:
+    """Independent RIR delegated ASN leads (registration is not routing proof)."""
+    seeds: dict[int, set[str]] = {}
+    for path in paths:
+        with path.open(encoding="utf-8") as stream:
+            for raw in stream:
+                if not raw.strip() or raw.startswith("#"):
+                    continue
+                fields = raw.strip().split("|")
+                if len(fields) < 7 or fields[2] != "asn" or fields[1] not in {"RU", "BY", "KZ"}:
+                    continue
+                registry, country, _, first, count, _, status = fields[:7]
+                if status not in {"allocated", "assigned"}:
+                    continue
+                start, size = int(first), int(count)
+                if not 0 < start <= start + size - 1 <= 4294967295 or size > 100_000:
+                    raise ValueError("invalid delegated ASN range")
+                for asn in range(start, start + size):
+                    seeds.setdefault(asn, set()).add(f"rir-delegated:{registry}:{country}")
+                if len(seeds) > 100_000:
+                    raise ValueError("incremental RIR ASN seed limit exceeded")
+    return seeds
+
+
+def fetch_incremental_observations(
+    seeds: dict[int, set[str]], client: BoundedHttpClient, *, offset: int, limit: int,
+) -> tuple[list[dict[str, Any]], int | None, list[str]]:
+    """Bounded deterministic page of independent ASN seeds; query route observations."""
+    if offset < 0 or limit <= 0:
+        raise ValueError("invalid incremental offset or limit")
+    observations: list[dict[str, Any]] = []
+    errors: list[str] = []
+    ordered = sorted(seeds)
+    next_offset = offset
+    for asn in ordered[offset:offset + limit]:
+        prefixes: list[str] = []
+        source = "ripestat:announced-prefixes"
+        try:
+            url = f"https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS{asn}"
+            payload = client.get_json(url)
+            routes = payload["data"]["prefixes"]
+            if not isinstance(routes, list):
+                raise ValueError("invalid announced-prefixes response")
+            prefixes = sorted({str(ipaddress.ip_network(row["prefix"], strict=True)) for row in routes})
+        except AuditBudgetExpired:
+            errors.append(f"AS{asn}: audit budget expired")
+            break
+        except (SourceUnavailableError, ValueError, KeyError, TypeError) as exc:
+            errors.append(f"AS{asn}: {exc}")
+            source = "ripestat:announced-prefixes-unavailable"
+        for lead in sorted(seeds[asn]):
+            observations.append({"asn": asn, "source": lead, "prefixes": []})
+        observations.append({"asn": asn, "source": source, "prefixes": prefixes})
+        next_offset += 1
+    return observations, next_offset if next_offset < len(ordered) else None, errors
+
+
+def discover_incremental_prefixes(
+    observations: list[dict[str, Any]],
+    *,
+    known_asns: set[int],
+    global_guard_asns: frozenset[int],
+    coverage_sets: dict[str, Any],
+) -> dict[str, Any]:
+    """Isolated shadow discovery keyed by ASN and exact prefix, never by RIPE handle.
+
+    Inputs are leads, not validated ownership/region/route admission evidence.
+    Known ASNs are deliberately not filtered. No research/admission state is read
+    or written, and no AUTO_APPROVED lifecycle is emitted.
+    """
+    grouped: dict[int, dict[str, set[str]]] = {}
+    asn_sources: dict[int, set[str]] = {}
+    if not isinstance(observations, list):
+        raise ValueError("incremental observations must be a list")
+    for row in observations:
+        if not isinstance(row, dict):
+            raise ValueError("invalid incremental observation")
+        asn, source, prefixes = row.get("asn"), row.get("source"), row.get("prefixes")
+        if (type(asn) is not int or not 0 < asn <= 4294967295
+                or not isinstance(source, str) or not source.strip()
+                or not isinstance(prefixes, list)):
+            raise ValueError("invalid incremental ASN/source/prefixes")
+        entries = grouped.setdefault(asn, {})
+        asn_sources.setdefault(asn, set()).add(source)
+        for raw in prefixes:
+            if not isinstance(raw, str):
+                raise ValueError("invalid incremental prefix")
+            net = ipaddress.ip_network(raw, strict=True)
+            if net.prefixlen == 0:
+                raise ValueError("default route is not an incremental candidate")
+            entries.setdefault(str(net), set()).add(source)
+
+    candidates: list[dict[str, Any]] = []
+    asn_summaries: list[dict[str, Any]] = []
+    for asn, entries in sorted(grouped.items()):
+        known = asn in known_asns
+        guarded = asn in global_guard_asns
+        summary = measure_shadow_value(sorted(entries), coverage_sets)
+        if guarded:
+            summary.update(expansion_pr_eligible=False, expansion_gate_reason="global_guard")
+        asn_summaries.append({
+            "asn": asn, "known_asn": known, "sources": sorted(asn_sources[asn]),
+            "prefix_count": len(entries), **summary,
+        })
+        for prefix, sources in sorted(entries.items()):
+            value = measure_shadow_value([prefix], coverage_sets)
+            if guarded:
+                value.update(expansion_pr_eligible=False, expansion_gate_reason="global_guard")
+            candidates.append({
+                "asn": asn, "prefix": prefix, "known_asn": known,
+                "candidate_kind": "KNOWN_ASN_PREFIX" if known else "INDEPENDENT_ASN_PREFIX",
+                "sources": sorted(sources), **value,
+            })
+    return {
+        "schema": "v42-incremental-prefix-discovery-v1",
+        "mode": "advisory/shadow",
+        "automatic_admission": False,
+        "production_registry_mutation": False,
+        "asn_summaries": asn_summaries,
+        "candidates": candidates,
+        "expansion_review_queue": [row for row in candidates if row["expansion_pr_eligible"]],
+        "note": "Manual research only; overlapping candidate gains are not additive.",
+    }
+
+
+def run_incremental_shadow(args: argparse.Namespace) -> dict[str, Any]:
+    from validate_v41_publication_bounds import read
+
+    errors: list[str] = []
+    categories, digest = None, None
+    if args.dat is not None:
+        try:
+            categories, digest = read(args.dat)
+        except (OSError, ValueError, TypeError) as exc:
+            errors.append(f"DAT unavailable: {exc}")
+    hard = read_shadow_hard_exclusions(args.hard_exclusions_exact)
+    if hard is None:
+        errors.append("Complete hard-exclusion CIDR file unavailable")
+    companies = read_company_registry(args.data_dir / "geoip_RU_company_asns.tsv")
+    overlays = read_overlay_registry(OVERLAY_DEFAULT_PATH)
+    guards = load_global_guard_asns(DEFAULT_GLOBAL_GUARD_PATH)
+    next_offset = None
+    if args.incremental_seeds is not None:
+        if args.incremental_seeds.stat().st_size > 8 * 1024 * 1024:
+            raise ValueError("incremental observation file exceeds 8 MiB")
+        observations = json.loads(args.incremental_seeds.read_text(encoding="utf-8"))
+    else:
+        seeds = read_incremental_rir_seeds(args.incremental_rir)
+        client = BoundedHttpClient(deadline=time.monotonic() + args.budget_seconds)
+        observations, next_offset, source_errors = fetch_incremental_observations(
+            seeds, client, offset=args.incremental_offset, limit=args.max_research,
+        )
+        errors.extend(source_errors)
+    report = discover_incremental_prefixes(
+        observations, known_asns=set(companies) | set(overlays) | set(guards),
+        global_guard_asns=guards, coverage_sets=shadow_coverage_sets(categories, hard),
+    )
+    return {**report, "dat_sha256": digest, "next_offset": next_offset, "errors": errors}
+
+
 def run_asn_audit(
     *,
     data_dir: Path = DATA_DIR,
@@ -1067,6 +1230,10 @@ def format_markdown(report: dict[str, Any]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
+    incremental = parser.add_mutually_exclusive_group()
+    incremental.add_argument("--incremental-seeds", type=Path, help="Shadow JSON observations: [{asn, source, prefixes}]")
+    incremental.add_argument("--incremental-rir", type=Path, action="append", help="Shadow discovery from delegated RIR ASN statistics")
+    parser.add_argument("--incremental-offset", type=int, default=0, help="Start offset in sorted RIR ASN seeds")
     parser.add_argument("--previous-report", type=Path, default=None)
     parser.add_argument("--cache-dir", type=Path, default=None)
     parser.add_argument("--hard-exclusions", type=Path, default=None)
@@ -1085,6 +1252,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json-out", type=Path, default=None)
     parser.add_argument("--md-out", type=Path, default=None)
     args = parser.parse_args(argv)
+
+    if args.incremental_seeds is not None or args.incremental_rir:
+        if any((args.research_state, args.findings_state, args.due_recheck,
+                args.json_out, args.md_out, args.cache_dir, args.previous_report,
+                args.ru_prefixes, args.hard_exclusions, args.admission_exclusions)):
+            parser.error("shadow discovery is stdout-only, has no state/cache, and requires exact DAT/hard inputs")
+        try:
+            print(json.dumps(run_incremental_shadow(args), ensure_ascii=False, indent=2))
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            parser.exit(1, f"ERROR: {exc}\n")
+        return 0
 
     prev = None
     if args.previous_report and args.previous_report.is_file():

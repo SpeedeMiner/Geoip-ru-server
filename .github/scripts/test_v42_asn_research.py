@@ -309,6 +309,18 @@ class ExactDatCoverageTests(unittest.TestCase):
         self.assertEqual(int(cov_zero["uncovered_v6_ips"]), 0)
         self.assertTrue(cov_zero["zero_gain_protected_shift"])
 
+    def test_exact_exclusions_union_does_not_double_count_or_subtract_covered_ru(self):
+        sets = {
+            "ru": IntervalSet([ipaddress.ip_network("198.51.100.0/25")]),
+            "private": IntervalSet([ipaddress.ip_network("198.51.100.128/26")]),
+            "hard": IntervalSet([ipaddress.ip_network("198.51.100.0/26"),
+                                 ipaddress.ip_network("198.51.100.160/27")]),
+            "admission": IntervalSet([ipaddress.ip_network("198.51.100.160/27")]),
+        }
+        value = compute_exact_dat_coverage(["198.51.100.0/24"], [], sets)
+        self.assertEqual(value["uncovered_v4_ips"], 128)
+        self.assertEqual(value["potentially_admissible_v4_ips"], 64)
+
 
 class QueueRotationAndResilienceTests(unittest.TestCase):
     def test_30_31_32_33_43_fair_queue_over_50_and_state_recovery(self):
