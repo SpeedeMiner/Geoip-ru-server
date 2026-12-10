@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-from collections import Counter
 from contextlib import contextmanager
 import csv
 from datetime import datetime, timezone
@@ -22,7 +21,7 @@ import tempfile
 import time
 from urllib import parse, request
 
-from v41_vpn_exact_probe import bind_snapshot, load_exact_targets, measure_exact, observation, public_ipv4
+from v41_vpn_exact_probe import authorize_targets, bind_snapshot, load_exact_targets, measure_exact, observation, public_ipv4
 
 REPO = "SpeedeMiner/Geoip-ru-server"
 VPNOBRATNO = "https://vpnobratno.info/russia_server_list.html"
@@ -292,6 +291,11 @@ def prepare(args):
         raise ValueError("unsupported provider or maximum connections outside 1–6")
     (path / "targets.json").write_bytes(raw)
     targets = load_exact_targets(path / "targets.json")
+    inventory = os.environ.get("V42_APPROVED_PROBE_TARGETS", "").encode("utf-8")
+    if not 0 < len(inventory) <= 8192:
+        raise ValueError("approved service inventory missing or oversized")
+    (path / "approved.json").write_bytes(inventory)
+    authorize_targets(targets, load_exact_targets(path / "approved.json"))
     if current_release() != sha:
         raise ProbeError("provided pin is not the current release")
     for name, cap in FILES.items():
@@ -378,18 +382,23 @@ def metadata_identity(payload):
 
 
 def verify_exit(*, transfer=fetch):
-    votes = Counter()
+    votes = {}
     for endpoint in METADATA:
         try:
             identity = metadata_identity(json.loads(transfer(endpoint)))
         except (OSError, ValueError, ProbeError):
             continue
-        votes[identity] += 1
+        sources = votes.setdefault(identity, set())
+        sources.add(endpoint)
         address, asn, country = identity
-        if votes[identity] == 2 and country == "RU":
+        if len(sources) == 2 and country == "RU":
             transfer(CONTROL, cap=0, method="HEAD")
-            return {"ipv4": address, "asn": asn, "country": country, "https_status": 200, "agreeing_sources": 2}
-    raise ProbeError("no independent agreement on RU IPv4 and ASN")
+            return {"ipv4": address, "asn": asn, "country": country, "https_status": 200,
+                    "agreeing_sources": 2, "metadata_sources": sorted(sources),
+                    "metadata_lineage": "UNVERIFIED", "independent_metadata_lineages": 0,
+                    "access_class": "VPN_RELAY", "access_asn": None,
+                    "checked_at": datetime.now(timezone.utc).isoformat()}
+    raise ProbeError("no metadata agreement on RU IPv4 and ASN")
 
 
 def same_exit(before, after):
@@ -430,17 +439,20 @@ def stop(process):
             process.wait(timeout=3)
 
 
-def run_series(targets, report, *, save, control=verify_exit, measure=measure_exact, via_tun=route_uses_tun):
+def run_series(targets, report, *, save, approved=None, control=verify_exit, measure=measure_exact, via_tun=route_uses_tun):
+    authorize_targets(targets, approved)
     before = control()
     report.update(preflight=before, postflight=None, status="POSTFLIGHT_INCONCLUSIVE")
     save(report)
     series_complete = False
+    all_routes_verified = True
     verified = False
     try:
         for i, target in enumerate(targets):
             if via_tun(target["ip"]):
-                row = measure(target, 5)
+                row = measure(target, 5, approved=approved)
             else:
+                all_routes_verified = False
                 row = observation(target)
                 row["tcp"] = "PROBE_ERROR"
                 row["errors"]["tcp"] = "ROUTE_NOT_TUNNEL"
@@ -453,7 +465,7 @@ def run_series(targets, report, *, save, control=verify_exit, measure=measure_ex
         try:
             after = control()
             report["postflight"] = after
-            verified = series_complete and same_exit(before, after)
+            verified = series_complete and all_routes_verified and same_exit(before, after)
             if not verified:
                 report["postflight_error"] = "EXIT_CHANGED_OR_SERIES_INCOMPLETE"
         except (OSError, ValueError, ProbeError):
@@ -468,6 +480,8 @@ def measure(args):
     path = Path(args.work)
     prepared = json.loads((path / "measure.json").read_text())
     targets = load_exact_targets(path / "targets.json")
+    approved = load_exact_targets(path / "approved.json")
+    authorize_targets(targets, approved)
     pin, memberships = bind_snapshot(path, prepared["release_commit"], prepared["manifest_sha256"], targets)
     targets = [{**t, **m} for t, m in zip(targets, memberships)]
     profiles = prepared["profiles"]
@@ -502,7 +516,7 @@ def measure(args):
                             if process.poll() is not None or time.monotonic() >= deadline:
                                 raise ProbeError("tunnel not ready")
                             time.sleep(0.25)
-                        verified = run_series(targets, report, save=save)
+                        verified = run_series(targets, report, save=save, approved=approved)
                     finally:
                         if process:
                             stop(process)
