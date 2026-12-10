@@ -98,6 +98,7 @@ class TypedReviewEvidenceTests(unittest.TestCase):
         for field, value in (("provider", "other"), ("provider", ""), ("ip", "8.8.4.4"), ("af", "4"),
                              ("provider_ip", "8.8.4.4"), ("provider_issuer", good["issuer"]),
                              ("provider_sha256", good["sha256"]), ("outcome", "IP_LAYER_DENIED"),
+                             ("egress_ip", "2001:4860:4860::1"), ("egress_country", "DE"),
                              ("af", 6), ("checked_at", "bad"), ("checked_at", "2026-11-16T12:00:00"),
                              ("checked_at", (NOW + timedelta(seconds=1)).isoformat()),
                              ("checked_at", (NOW - timedelta(days=14, seconds=1)).isoformat()),

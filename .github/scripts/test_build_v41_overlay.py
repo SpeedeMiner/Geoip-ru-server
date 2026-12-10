@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 import build_v41_overlay as builder
 from build_v41_overlay import class_aware_effective_block_set, collapse, subtract_networks
+from test_v41_reviewed_unreachable import record
+from v41_corporate_priority import compute_masks
 
 
 def nets(*values):
@@ -99,6 +101,23 @@ class IntervalSubtractionProperties(unittest.TestCase):
             self.assertFalse(any(ipaddress.ip_network(first).network_address in net for net in result))
             self.assertFalse(any(ipaddress.ip_network(last).network_address in net for net in result))
             self.assertEqual(subtract_networks(source, source), set())
+
+
+class ReviewedScopePriorityTests(unittest.TestCase):
+    def test_typed_scope_does_not_override_private_mandatory_or_core_protection(self):
+        ru = nets("192.0.2.0/24", "2001:db8::/120")
+        protected = nets("192.0.2.0/25", "2001:db8::/121")
+        private = nets("192.0.2.0/32", "2001:db8::/128")
+        mandatory = nets("192.0.2.1/32", "2001:db8::1/128")
+        records = {cidr: record(cidr) for cidr in ("192.0.2.0/24", "2001:db8::/120")}
+        scope = builder.reviewed_unreachable_mask(records, protected)
+        priority = compute_masks(protected, set(), private, mandatory, set(), set())
+        final = set(collapse(subtract_networks(ru, priority["private"], priority["mandatory"] | scope)))
+        self.assertEqual(final, subtract_networks(protected, private, mandatory))
+        for family in (4, 6):
+            self.assertFalse(builder.intersect(builder.intervals(final, family), builder.intervals(private, family)))
+            self.assertFalse(builder.intersect(builder.intervals(final, family), builder.intervals(mandatory, family)))
+            self.assertEqual(builder.interval_size(builder.intervals(final, family)), 126)
 
 
 class ClassAwareBlockPrecedenceTests(unittest.TestCase):

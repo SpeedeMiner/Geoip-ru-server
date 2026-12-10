@@ -107,7 +107,9 @@ class ReviewedUnreachableTests(unittest.TestCase):
         good = prefix_proof(cidr)
         for field, value in (("dedicated_network", "false"), ("network_wide_ip_policy", "true"),
                              ("cidr", "2001:db8::1/128"), ("evidence_url", "https://example.test"),
-                             ("sha256", "bad"), ("evidence_url", "https://example.test:bad/evidence")):
+                             ("sha256", "bad"), ("evidence_url", "https://example.test:bad/evidence"),
+                             ("evidence_url", "https://bad|host.test/evidence"),
+                             ("evidence_url", "https://user@example.test/evidence")):
             proof = copy.deepcopy(good)
             proof["policy"][field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):

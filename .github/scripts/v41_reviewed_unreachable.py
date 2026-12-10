@@ -41,8 +41,16 @@ def url_field(value):
         return False
     try:
         url = urlsplit(value)
+        host = url.hostname or ""
+        if ":" in host:
+            ipaddress.IPv6Address(host)
+        elif not ("." in host and len(host) <= 253 and all(
+            re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label)
+            for label in host.split(".")
+        )):
+            return False
         return bool(evidence_url(value) and (url.port is None or 1 <= url.port <= 65535)
-                    and not any(ch in url.netloc for ch in ("\\\\", "%")))
+                    and chr(92) not in url.netloc and "%" not in url.netloc)
     except ValueError:
         return False
 
