@@ -6,6 +6,19 @@ publish anything. It verifies **local** snapshot inputs and the six local
 client files. It does not approve the routes contained in those files or
 validate a fresh report against the text of a historical audit.
 
+## Policy reference date
+
+The replay environment must contain the pinned snapshot `review_as_of` as
+`V41_REVIEW_AS_OF` in canonical `YYYY-MM-DD` UTC form. The replay runner
+validates and exports this value before extraction or policy building. The
+builder resolves one date and explicitly passes it to dated CDN,
+reviewed-unreachable, overlay and retention policy checks. Validators run
+inside the same explicit replay environment use the same date. Without an
+explicit replay reference, live admission validation uses the current UTC
+date; an old candidate manifest alone must never exempt stale evidence.
+Report generation timestamps can differ; the deterministic contract concerns
+RU and PRIVATE routing intervals and client binaries.
+
 ## Verify and restore the build inputs
 
 1. Resolve the versioned snapshot tag to the independently trusted release
