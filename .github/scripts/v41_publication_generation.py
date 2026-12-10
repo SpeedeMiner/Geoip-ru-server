@@ -232,7 +232,7 @@ def discover_pending(repo: str, sha: str, *, fetch=fetch_small, api=api_json) ->
 
 
 def release_api(path: str, *, allow_missing: bool = False):
-    result = subprocess.run(["gh", "api", path], capture_output=True, timeout=45)
+    result = subprocess.run(["gh", "api", path], check=False, capture_output=True, timeout=45)
     if result.returncode:
         # A network/auth/rate-limit failure is not proof of absence.
         if allow_missing and b"(HTTP 404)" in result.stderr:
@@ -281,7 +281,7 @@ def release_view(repo: str, tag: str) -> dict | None:
 def release_command(repo: str, *args: str) -> None:
     """The response is advisory: the next observation determines the result."""
     try:
-        result = subprocess.run(["gh", "release", *args, "--repo", repo], timeout=300)
+        result = subprocess.run(["gh", "release", *args, "--repo", repo], check=False, timeout=300)
         if result.returncode:
             print("Release write response not confirmed; verifying remote state")
     except subprocess.TimeoutExpired:
