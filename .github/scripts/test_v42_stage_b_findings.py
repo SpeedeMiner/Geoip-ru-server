@@ -176,5 +176,99 @@ class FindingsLifecycleAndInvestigationTests(unittest.TestCase):
             self.assertEqual(s3["changed_findings"], 1)
 
 
+class DueJobCliRegressionTests(unittest.TestCase):
+    """Exercise the same v42_asn_audit CLI invoked by daily maintenance."""
+
+    def test_nonempty_due_cli_with_real_dat_and_hard_inputs(self):
+        from contextlib import ExitStack, redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        import build_v41_overlay as builder
+        import v42_asn_audit as audit
+        import v42_findings as findings
+
+        now = datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)
+
+        class FixedDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now if tz else now.replace(tzinfo=None)
+
+        def entry(asn, due):
+            key = f"AS{asn}:HARD_EXCLUSION_OVERLAP"
+            return key, {
+                "key": key, "asn": asn, "subject": f"AS{asn}",
+                "type": "HARD_EXCLUSION_OVERLAP", "status": "RECHECK_PENDING",
+                "next_recheck": due.isoformat(), "attempts": 0,
+            }
+
+        client = _mock_client({
+            "resource=AS9123": {"data": {"prefixes": [{"prefix": "192.0.2.0/24"}]}},
+            "resource=AS9124": {"data": {"prefixes": [{"prefix": "2001:db8::/64"}]}},
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state_path = root / "findings.json"
+            dat = root / "geoip_RU.dat"
+            hard = root / "hard.txt"
+            exact = root / "exact.txt"
+            summary_path = root / "due.json"
+            state = load_findings_state(None)
+            state["findings"] = dict([
+                entry(9123, now - timedelta(seconds=1)),
+                entry(9124, now),  # inclusive boundary
+                entry(9125, now + timedelta(seconds=1)),  # not due
+                entry(9126, now),  # due, but after the max-items boundary
+            ])
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+            exact.write_text(
+                "192.0.2.1/32 # sources=reviewed-rkn-ip-record\n"
+                "2001:db8::1/128 # sources=reviewed-rkn-ip-record\n",
+                encoding="utf-8",
+            )
+            hard.write_text("192.0.2.1/32\n2001:db8::1/128\n", encoding="utf-8")
+            dat.write_bytes(builder.encode_geoip({
+                "RU": {ipaddress.ip_network("192.0.2.2/32"),
+                       ipaddress.ip_network("2001:db8::1/128")},
+                "PRIVATE": {ipaddress.ip_network("10.0.0.0/8")},
+            }))
+            registry = {asn: {"group": "Synthetic"} for asn in (9123, 9124, 9125, 9126)}
+            policies = {asn: {"class": "SHARED_INFRA", "note": ""} for asn in registry}
+            with ExitStack() as stack:
+                stack.enter_context(patch.object(audit, "BoundedHttpClient", return_value=client))
+                stack.enter_context(patch.object(audit, "read_company_registry", return_value=registry))
+                stack.enter_context(patch.object(audit, "read_policy", return_value=policies))
+                stack.enter_context(patch.object(audit, "read_overlay_registry", return_value={}))
+                stack.enter_context(patch.object(audit, "load_global_guard_asns", return_value=frozenset()))
+                stack.enter_context(patch.object(findings, "datetime", FixedDatetime))
+                stack.enter_context(redirect_stdout(StringIO()))
+                rc = audit.main([
+                    "--due-recheck", "--data-dir", str(root),
+                    "--findings-state", str(state_path), "--dat", str(dat),
+                    "--hard-exclusions", str(hard), "--hard-exclusions-exact", str(exact),
+                    "--max-due-items", "2", "--json-out", str(summary_path),
+                ])
+            self.assertEqual(rc, 0)
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            self.assertEqual(summary, {"due_total": 2, "rechecked": 2, "resolved": 0})
+            persisted = load_findings_state(state_path)
+            self.assertEqual(persisted["state_version"], 1)
+            actual = persisted["findings"]
+            positive = actual["AS9123:HARD_EXCLUSION_OVERLAP"]
+            negative = actual["AS9124:HARD_EXCLUSION_OVERLAP"]
+            self.assertEqual(positive["status"], "EXPECTED")
+            self.assertEqual(negative["status"], "POLICY_VIOLATION")
+            self.assertEqual(negative["evidence_snapshot"]["leaked_violation_ips_v6"], 1)
+            for item in (positive, negative):
+                self.assertEqual(item["attempts"], 1)
+                self.assertNotIn("last_error", item)
+            self.assertEqual(persisted["corrective_actions"]["AS9124:HARD_EXCLUSION_OVERLAP"]["status"],
+                             "PENDING_PR")
+            for asn in (9125, 9126):
+                key = f"AS{asn}:HARD_EXCLUSION_OVERLAP"
+                self.assertEqual(actual[key], state["findings"][key])
+
+
 if __name__ == "__main__":
     unittest.main()
