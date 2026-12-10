@@ -14,6 +14,6 @@
     "verified_at": "2026-12-10T19:59:11.331612+00:00"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 7,
+  "state_version": 8,
   "updated_at": "2026-12-10T19:59:11.331619+00:00"
 }
