@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: geoip-v42-production-health
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   health-check:
@@ -46,9 +46,11 @@ jobs:
           set -euo pipefail
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           cdn_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/cdn | cut -f1)"
+          pending_sha="$(git ls-remote --refs "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/v41-publication-pending | cut -f1)"
 
-          gh run list --workflow geoip-v41.yml --branch main --limit 10 \
-            --json databaseId,event,status,conclusion,createdAt,updatedAt,headSha,attempt \
+          gh run list --workflow geoip-v41.yml --branch main --limit 50 \
+            --json databaseId,event,status,conclusion,createdAt,updatedAt,headSha,attempt,displayTitle \
+            --jq '[.[] | select(.displayTitle | startswith("v41-generation-repair ") | not)]' \
             > "$RUNNER_TEMP/v42-health/runs.json" || echo "[]" > "$RUNNER_TEMP/v42-health/runs.json"
 
           latest_run_id="$(python3 -c "import json; d=json.load(open('$RUNNER_TEMP/v42-health/runs.json')); print(d[0]['databaseId'] if d else '')")"
@@ -66,7 +68,13 @@ jobs:
           gh release view latest-geoip-client-v41 --json tagName,publishedAt,createdAt,assets \
             > "$RUNNER_TEMP/v42-health/rolling.json" || echo '{}' > "$RUNNER_TEMP/v42-health/rolling.json"
 
-          snap_tag="$(gh release list --limit 10 --json tagName --jq '[.[] | select(.tagName | startswith("geoip-v41-snapshot-"))][0].tagName // ""' || echo "")"
+          # The immutable release commit, not release listing order, selects its snapshot.
+          snap_tag="$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 10 --max-time 20 --max-filesize 128 \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$rel_sha/geoip_RU_ipverse_snapshot_tag.txt" || true)"
+          if [[ ! "$snap_tag" =~ ^(v41\.(0|[1-9][0-9]{0,5})|geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9})$ ]]; then
+            snap_tag=""
+          fi
           if [[ -n "$snap_tag" ]]; then
             gh release view "$snap_tag" --json tagName,publishedAt,createdAt,isDraft,isPrerelease,assets \
               > "$RUNNER_TEMP/v42-health/snapshot.json" || echo '{}' > "$RUNNER_TEMP/v42-health/snapshot.json"
@@ -79,6 +87,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --release-sha "$rel_sha" \
             --cdn-sha "$cdn_sha" \
+            --pending-sha "$pending_sha" \
             --snapshot-tag "$snap_tag" \
             --runs-json "$RUNNER_TEMP/v42-health/runs.json" \
             --jobs-json "$RUNNER_TEMP/v42-health/jobs.json" \
@@ -99,6 +108,8 @@ jobs:
           echo "recovery_action=$action" >> "$GITHUB_OUTPUT"
           echo "notify_owner=$notify" >> "$GITHUB_OUTPUT"
           echo "snapshot_tag=$snap_tag" >> "$GITHUB_OUTPUT"
+          generation="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-health/health.json'))['generation'])")"
+          echo "generation=$generation" >> "$GITHUB_OUTPUT"
 
       - name: Trigger bounded CDN repair and verify readback on CDN_STALE
         if: steps.health.outputs.recovery_action == 'REPAIR_CDN'
@@ -106,21 +117,45 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SNAP_TAG: ${{ steps.health.outputs.snapshot_tag }}
+          GENERATION: ${{ steps.health.outputs.generation }}
         run: |
           set -euo pipefail
-          gh workflow run geoip-v41-cdn-repair.yml --ref main
-          echo "::notice::Dispatched geoip-v41-cdn-repair.yml; waiting for completion and readback verification"
-          sleep 15
-          repair_id="$(gh run list --workflow geoip-v41-cdn-repair.yml --branch main --limit 1 --json databaseId --jq '.[0].databaseId // empty' || echo "")"
+          [[ -n "$GENERATION" ]]
+          nonce="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          # A lost dispatch response may still have created the unique nonce.
+          gh workflow run geoip-v41.yml --ref main -f "repair_identity=$GENERATION" -f "repair_nonce=$nonce" ||
+            echo "::warning::Repair dispatch response not confirmed"
+          repair_id=""
+          for delay in 0 5 10 10 10 10 10 10 10 10 10 10; do
+            sleep "$delay"
+            if ! gh run list --workflow geoip-v41.yml --branch main --event workflow_dispatch --limit 100 \
+                --json databaseId,displayTitle,event,headBranch > "$RUNNER_TEMP/v42-health/repairs.json"; then
+              continue
+            fi
+            if ! repair_id="$(python3 .github/scripts/v41_publication_generation.py select-repair-run "$RUNNER_TEMP/v42-health/repairs.json" "$nonce")"; then
+              repair_id=""
+              break
+            fi
+            [[ -z "$repair_id" ]] || break
+          done
+          repair_args=(--expected-generation "$GENERATION" --prior-retries 1)
           if [[ -n "$repair_id" ]]; then
-            gh run watch "$repair_id" --exit-status || echo "::warning::CDN repair run $repair_id did not succeed"
+            repair_args+=(--recovery-run-id "$repair_id")
+            if ! timeout 600 gh run watch "$repair_id" --exit-status; then
+              repair_args+=(--repair-failed)
+            fi
+          else
+            echo "::warning::No unique correlated repair run was observed"
+            repair_args+=(--repair-failed)
           fi
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           cdn_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/cdn | cut -f1)"
+          pending_sha="$(git ls-remote --refs "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/v41-publication-pending | cut -f1)"
           python3 .github/scripts/v42_production_health.py \
             --repo "$GITHUB_REPOSITORY" \
             --release-sha "$rel_sha" \
             --cdn-sha "$cdn_sha" \
+            --pending-sha "$pending_sha" \
             --snapshot-tag "$SNAP_TAG" \
             --runs-json "$RUNNER_TEMP/v42-health/runs.json" \
             --jobs-json "$RUNNER_TEMP/v42-health/jobs.json" \
@@ -131,7 +166,7 @@ jobs:
             --issue-plan-out "$RUNNER_TEMP/v42-health/issue_plan.json" \
             --json-out "$RUNNER_TEMP/v42-health/health.json" \
             --md-out "$RUNNER_TEMP/v42-health/health.md" \
-            --readback || echo "::warning::CDN parity readback not yet HEALTHY after repair"
+            --readback "${repair_args[@]}" || echo "::warning::CDN parity readback not yet HEALTHY after repair"
 
       - name: Trigger bounded build retry on confirmed transient failure
         if: steps.health.outputs.recovery_action == 'RETRY_BUILD'

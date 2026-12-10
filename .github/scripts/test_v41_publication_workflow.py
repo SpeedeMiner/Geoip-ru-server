@@ -5,6 +5,7 @@ import random
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -34,6 +35,7 @@ class PublicationWorkflowTests(unittest.TestCase):
             "GITHUB_REPOSITORY": self.repo, "GITHUB_TOKEN": "test-only",
             "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUN_ID": "123",
             "GITHUB_RUN_ATTEMPT": "1", "GITHUB_OUTPUT": str(self.output),
+            "GITHUB_SHA": "a" * 40, "V41_CANDIDATE_ARTIFACT_ID": "55",
             "V42_PIPELINE_MODE": "legacy",
         }
 
@@ -68,6 +70,10 @@ class PublicationWorkflowTests(unittest.TestCase):
             (self.candidate / self.env[name]).write_text(name, encoding="utf-8")
         (self.candidate / "geoip_RU_company_asn_registry.sha256sum").write_text("test", encoding="utf-8")
         self.prepare_rule_set_assets()
+        (self.candidate / self.env["RELEASE_MANIFEST"]).write_text(json.dumps({
+            "source_commit": "a" * 40, "workflow_run": f"https://github.com/{self.repo}/actions/runs/123",
+            "run_attempt": 1,
+        }))
 
     def invoke(self, script, **env):
         return subprocess.run(["bash", str(SCRIPTS / script)], cwd=self.candidate,
@@ -194,6 +200,8 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.assertEqual(self.git("show", "v41.3:v41_output_file", cwd=self.remote), "v41_output_file")
         self.assertEqual(self.git("show", "v41.3:geoip_RU_ipverse_snapshot_tag.txt",
                                   cwd=self.remote), "v41.3")
+        self.assertEqual(self.stage(), target)
+        self.assertEqual(self.git("rev-parse", "refs/heads/v41-publication-pending", cwd=self.remote), target)
         (self.candidate / "v41_output_file").write_text("other candidate", encoding="utf-8")
         duplicate = self.invoke("publish_v41_git_refs.sh", SNAPSHOT_VERSION="v41.3")
         self.assertNotEqual(duplicate.returncode, 0)
@@ -202,6 +210,15 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.assertNotEqual(stale.returncode, 0)
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), start)
         self.assertEqual(self.git("rev-parse", "v41.3", cwd=self.remote), target)
+        self.assertEqual(self.git("tag", "--list", cwd=self.remote), "v41.3")
+
+    def test_pending_rejects_foreign_artifact_and_reuses_original_attempt(self):
+        self.setup_git()
+        target = self.stage()
+        wrong = self.invoke("publish_v41_git_refs.sh", SNAPSHOT_VERSION="v41.3", V41_CANDIDATE_ARTIFACT_ID="56")
+        self.assertNotEqual(wrong.returncode, 0)
+        self.env["GITHUB_RUN_ATTEMPT"] = "2"
+        self.assertEqual(self.stage(), target)
         self.assertEqual(self.git("tag", "--list", cwd=self.remote), "v41.3")
 
     def test_v42_stages_without_retired_files_and_preflight_never_writes(self):
@@ -270,12 +287,54 @@ class PublicationWorkflowTests(unittest.TestCase):
         start = self.env["PREVIOUS_RELEASE_SHA"]
         target = self.stage()
         gh = self.root / "gh"
-        gh.write_text('#!/bin/sh\ncp as-ip-blocks.tar.gz "$TEST_ASSET"\n'
-                      'cp v41-registry-inputs.tar.gz "$TEST_REGISTRY_ASSET"\n')
+        gh.write_text("""#!/usr/bin/env python3
+import hashlib, json, os, pathlib, shutil, sys
+args = sys.argv[1:]
+state = pathlib.Path(os.environ["TEST_PUBLIC"]).parent / "snapshot-state"
+public = pathlib.Path(os.environ["TEST_PUBLIC"])
+tag = os.environ["SNAPSHOT_TAG"]
+def metadata():
+    return {"id": 1, "tag_name": tag, "draft": state.read_text() == "draft", "prerelease": False}
+def output(value):
+    print(json.dumps(value))
+if args[0] == "api":
+    endpoint = args[1]
+    if "/releases/tags/" in endpoint:
+        if not state.exists() or state.read_text() == "draft":
+            print("gh: Not Found (HTTP 404)", file=sys.stderr)
+            sys.exit(1)
+        output(metadata())
+    elif "/releases?" in endpoint:
+        output([metadata()] if state.exists() else [])
+    elif "/releases/1/assets?" in endpoint:
+        output([{"name": p.name, "size": p.stat().st_size, "state": "uploaded",
+                 "digest": "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()} for p in public.iterdir()])
+    else:
+        sys.exit(1)
+elif args[:2] == ["release", "create"]:
+    assert not state.exists()
+    public.mkdir(exist_ok=True)
+    state.write_text("draft")
+elif args[:2] == ["release", "upload"]:
+    path = pathlib.Path(args[3])
+    assert not (public / path.name).exists()
+    shutil.copyfile(path, public / path.name)
+    if path.name == "as-ip-blocks.tar.gz":
+        shutil.copyfile(path, os.environ["TEST_ASSET"])
+    elif path.name == "v41-registry-inputs.tar.gz":
+        shutil.copyfile(path, os.environ["TEST_REGISTRY_ASSET"])
+elif args[:2] == ["release", "edit"]:
+    assert state.read_text() == "draft"
+    state.write_text("published")
+else:
+    sys.exit(1)
+""")
         gh.chmod(0o700)
         upload = self.invoke("publish_v41_snapshot_release.sh")
         self.assertEqual(upload.returncode, 0, upload.stderr)
         self.assertEqual(self.asset.read_bytes(), archive)
+        resumed_upload = self.invoke("publish_v41_snapshot_release.sh")
+        self.assertEqual(resumed_upload.returncode, 0, resumed_upload.stderr)
         self.provide_upstream_asset()
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), start)
         wrong = self.invoke("promote_v41_release.sh", SNAPSHOT_SHA=start)
@@ -285,17 +344,26 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), target)
         self.assertEqual(self.git("rev-parse", "release^", cwd=self.remote), start)
+        resumed = self.invoke("promote_v41_release.sh")
+        self.assertEqual(resumed.returncode, 0, resumed.stderr)
+        self.assertEqual(self.stage(), target)
+        self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), target)
+
+    def competing_commit(self):
+        parent = self.env["PREVIOUS_RELEASE_SHA"]
+        tree = self.git("rev-parse", f"{parent}^{{tree}}", cwd=self.remote)
+        return self.git("-c", "user.name=Test", "-c", "user.email=test@example.test",
+                        "commit-tree", tree, "-p", parent, "-m", "competing writer", cwd=self.remote)
 
     def test_stale_snapshot_cannot_replace_a_competing_release(self):
         self.setup_git()
         archive = self.prepare_retained_archive()
         self.stage()
         saved = dict(self.env)
-        other = self.stage("v41.4")
+        other = self.competing_commit()
+        self.git("update-ref", "refs/heads/release", other, cwd=self.remote)
         self.asset.write_bytes(archive)
         self.provide_registry_asset()
-        ok = self.invoke("promote_v41_release.sh")
-        self.assertEqual(ok.returncode, 0, ok.stderr)
         self.env = saved
         stale = self.invoke("promote_v41_release.sh")
         self.assertNotEqual(stale.returncode, 0)
@@ -306,7 +374,7 @@ class PublicationWorkflowTests(unittest.TestCase):
         archive = self.prepare_retained_archive()
         self.stage()
         saved = dict(self.env)
-        other = self.stage("v41.4")
+        other = self.competing_commit()
         self.env = saved
         self.asset.write_bytes(archive)
         self.provide_registry_asset()
@@ -368,14 +436,19 @@ class PublicationWorkflowTests(unittest.TestCase):
                  "promote_v41_release.sh", "tag_name: latest-geoip-client-v41")
         matches = [next(i for i, step in enumerate(steps) if name in step) for name in names]
         self.assertEqual(matches, sorted(set(matches)))
-        for i in matches:
+        for i in matches[:-1]:
             self.assertNotRegex(steps[i], r"(?m)^\s+(if|continue-on-error):")
+        self.assertIn("if: steps.rolling_state.outputs.verified != 'true'", steps[matches[-1]])
 
     def test_release_creation_requires_existing_tag_and_never_edits_on_failure(self):
         capture = self.root / "gh-log"
         gh = self.root / "gh"
         gh.write_text("#!/usr/bin/env python3\nimport json,os,sys\n"
                       "with open(os.environ['CAPTURE'], 'a') as log: log.write(json.dumps(sys.argv[1:])+'\\n')\n"
+                      "if sys.argv[1] == 'api':\n"
+                      "    if '/releases/tags/' in sys.argv[2]:\n"
+                      "        print('gh: Not Found (HTTP 404)', file=sys.stderr); sys.exit(1)\n"
+                      "    print('[]'); sys.exit(0)\n"
                       "sys.exit(1)\n", encoding="utf-8")
         gh.chmod(0o755)
         env = dict( SNAPSHOT_TAG="v41.3", CAPTURE=str(capture),
@@ -407,22 +480,15 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.refresh_manifest()
         result = self.invoke("publish_v41_snapshot_release.sh", **env)
         self.assertNotEqual(result.returncode, 0)
-        command, = [json.loads(row) for row in capture.read_text().splitlines()]
+        commands = [json.loads(row) for row in capture.read_text().splitlines()]
+        writes = [c for c in commands if c[0] == "release"]
+        self.assertEqual(len(writes), 1)
+        command = writes[0]
         self.assertEqual(command[:3], ["release", "create", "v41.3"])
-        self.assertIn("as-ip-blocks.tar.gz", command)
-        self.assertIn("v41-registry-inputs.tar.gz", command)
-        self.assertIn("v41-upstream-inputs.tar.gz", command)
-        self.assertIn("v41-block-inputs.tar.gz", command)
-        self.assertIn(MANIFEST, command)
-        self.assertIn("geoip_RU.dat", command)
-        self.assertIn("geoip_RU.srs", command)
-        self.assertIn("geoip_PRIVATE.srs", command)
-        self.assertIn("geoip_RU.mrs", command)
-        self.assertIn("geoip_RU.mrs.sha256sum", command)
-        self.assertNotIn("geoip_PRIVATE.mrs", command)
-        self.assertNotIn("geoip_PRIVATE.mrs.sha256sum", command)
         self.assertIn("--verify-tag", command)
         self.assertIn("--latest=false", command)
+        self.assertIn("--draft", command)
+        self.assertNotIn("--clobber", command)
 
     def test_rolling_readback_fails_for_stale_assets(self):
         self.setup_git()
@@ -456,6 +522,49 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.assertIn("partial publication", bad.stdout)
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), target)
 
+
+    def test_lost_ref_write_responses_and_completion_resume_same_generation(self):
+        self.setup_git()
+        archive = self.prepare_retained_archive()
+        real_git = shutil.which("git")
+        wrapper = self.root / "git"
+        wrapper.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, subprocess, sys\n"
+            f"result = subprocess.run([{real_git!r}, *sys.argv[1:]])\n"
+            "if result.returncode == 0 and 'push' in sys.argv and any(a.endswith(':' + os.environ.get('LOSS_REF', 'not-a-ref')) for a in sys.argv):\n"
+            "    sys.exit(1)\n"
+            "sys.exit(result.returncode)\n"
+        )
+        wrapper.chmod(0o700)
+        self.env["LOSS_REF"] = "refs/heads/v41-publication-pending"
+        target = self.stage()
+        self.asset.write_bytes(archive)
+        self.provide_registry_asset()
+        self.env["LOSS_REF"] = "refs/heads/release"
+        promoted = self.invoke("promote_v41_release.sh")
+        self.assertEqual(promoted.returncode, 0, promoted.stderr)
+        self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), target)
+        self.env.update(GITHUB_REF="refs/heads/main", LOSS_REF="refs/heads/cdn")
+        cdn = self.invoke("publish_v41_cdn_branch.sh")
+        self.assertEqual(cdn.returncode, 0, cdn.stderr)
+        cdn_sha = self.git("rev-parse", "cdn", cwd=self.remote)
+        retry = self.invoke("publish_v41_cdn_branch.sh")
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(self.git("rev-parse", "cdn", cwd=self.remote), cdn_sha)
+
+        def complete(status):
+            return subprocess.run(["bash", str(SCRIPTS / "publish_v41_git_refs.sh"), "--complete"],
+                                  cwd=self.candidate, env={**self.env, "V41_CDN_STATUS": status,
+                                  "LOSS_REF": "refs/heads/v41-publication-pending"}, capture_output=True, text=True)
+
+        self.assertNotEqual(complete("public_unconfirmed").returncode, 0)
+        self.assertEqual(self.git("rev-parse", "refs/heads/v41-publication-pending", cwd=self.remote), target)
+        done = complete("verified")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(complete("verified").returncode, 0)
+        self.assertEqual(self.git("tag", "--list", cwd=self.remote), "v41.3")
+        self.assertEqual(self.git("for-each-ref", "--format=%(refname)", "refs/heads/v41-publication-pending", cwd=self.remote), "")
 
 
 if __name__ == "__main__":

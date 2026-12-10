@@ -18,7 +18,8 @@ git -C "$dest" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
 tag_ref="refs/tags/$SNAPSHOT_TAG"
 git -C "$dest" "${auth[@]}" fetch --depth=2 --no-tags origin \
   "refs/heads/release:refs/remotes/origin/release" "$tag_ref:$tag_ref"
-[[ "$(git -C "$dest" rev-parse refs/remotes/origin/release)" == "$PREVIOUS_RELEASE_SHA" ]]
+current="$(git -C "$dest" rev-parse refs/remotes/origin/release)"
+[[ "$current" == "$PREVIOUS_RELEASE_SHA" || "$current" == "$SNAPSHOT_SHA" ]]
 [[ "$(git -C "$dest" rev-parse "$tag_ref")" == "$SNAPSHOT_SHA" ]]
 # The candidate must be a single direct child of the independently checked tip.
 [[ "$(git -C "$dest" rev-list --parents -n 1 "$SNAPSHOT_SHA")" == "$SNAPSHOT_SHA $PREVIOUS_RELEASE_SHA" ]]
@@ -93,6 +94,22 @@ python3 "$scripts/v41_release_manifest.py" verify "$dest" --manifest "$dest/stag
 
 # Require the exact checked parent to still be current when the server updates
 # the ref. The direct-parent check above guarantees this is a fast-forward.
-GIT_TERMINAL_PROMPT=0 git -C "$dest" "${auth[@]}" push \
-  --force-with-lease="refs/heads/release:$PREVIOUS_RELEASE_SHA" \
-  origin "$SNAPSHOT_SHA:refs/heads/release"
+current_release() {
+  git -C "$dest" "${auth[@]}" ls-remote --refs origin refs/heads/release | cut -f1
+}
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  printf 'PUBLICATION_GENERATION: SNAPSHOT_VERIFIED %s %s\n' "$SNAPSHOT_TAG" "$SNAPSHOT_SHA" >> "$GITHUB_STEP_SUMMARY"
+fi
+current="$(current_release)"
+if [[ "$current" != "$SNAPSHOT_SHA" ]]; then
+  [[ "$current" == "$PREVIOUS_RELEASE_SHA" ]] || { echo "::error::stale info: release CAS parent changed" >&2; exit 1; }
+  if ! GIT_TERMINAL_PROMPT=0 git -C "$dest" "${auth[@]}" push \
+    --force-with-lease="refs/heads/release:$PREVIOUS_RELEASE_SHA" \
+    origin "$SNAPSHOT_SHA:refs/heads/release"; then
+    echo "::warning::CAS response not confirmed; checking remote"
+  fi
+fi
+[[ "$(current_release)" == "$SNAPSHOT_SHA" ]]
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  printf 'PUBLICATION_GENERATION: RELEASE_PROMOTED %s %s\n' "$SNAPSHOT_TAG" "$SNAPSHOT_SHA" >> "$GITHUB_STEP_SUMMARY"
+fi

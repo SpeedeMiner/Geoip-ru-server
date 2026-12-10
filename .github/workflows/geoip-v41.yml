@@ -1,4 +1,5 @@
 name: Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41
+run-name: ${{ inputs.repair_nonce && format('v41-generation-repair {0}', inputs.repair_nonce) || github.workflow }}
 
 on:
   workflow_dispatch:
@@ -19,6 +20,14 @@ on:
         type: string
       snapshot_version:
         description: Optional one-time release tag such as v41.3. Empty uses the run ID.
+        required: false
+        type: string
+      repair_identity:
+        description: Internal exact publication identity for CDN-only repair
+        required: false
+        type: string
+      repair_nonce:
+        description: Unique production-health request identity
         required: false
         type: string
   pull_request:
@@ -138,8 +147,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     outputs:
       relevant: ${{ steps.filter.outputs.relevant }}
+      pending_sha: ${{ steps.generation.outputs.pending_sha }}
+      pending_tag: ${{ steps.generation.outputs.pending_tag }}
+      pending_run_id: ${{ steps.generation.outputs.pending_run_id }}
+      pending_parent: ${{ steps.generation.outputs.pending_parent }}
+      pending_artifact_id: ${{ steps.generation.outputs.pending_artifact_id }}
+      pending_mode: ${{ steps.generation.outputs.pending_mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: github.event_name == 'pull_request'
@@ -177,20 +193,53 @@ jobs:
           done <<< "$changed"
           echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
 
+      - name: Checkout publication generation metadata helper
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Discover unfinished publication generation
+        id: generation
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SNAPSHOT: ${{ inputs.snapshot_version }}
+        run: |
+          set -euo pipefail
+          pending="$(git ls-remote --refs origin refs/heads/v41-publication-pending | cut -f1)"
+          if [[ -n "$pending" ]]; then
+            python3 .github/scripts/v41_publication_generation.py discover-pending "$GITHUB_REPOSITORY" "$pending" > "$RUNNER_TEMP/v41-pending"
+            if [[ -n "$REQUESTED_SNAPSHOT" ]] && ! grep -Fxq "pending_tag=$REQUESTED_SNAPSHOT" "$RUNNER_TEMP/v41-pending"; then
+              echo "::error::Different snapshot pending; resume the original generation"
+              exit 1
+            fi
+            cat "$RUNNER_TEMP/v41-pending" >> "$GITHUB_OUTPUT"
+            echo "PUBLICATION_GENERATION: DEGRADED; resuming $pending" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   build:
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true'
+    if: ${{ !inputs.repair_identity && !inputs.repair_nonce && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
+    outputs:
+      candidate_artifact_id: ${{ steps.candidate_upload.outputs.artifact-id }}
     env:
       V42_BGP_INDEX_ENGINE: ${{ inputs.V42_BGP_INDEX_ENGINE || vars.V42_BGP_INDEX_ENGINE || 'go' }}
       V41_COMPILER_CACHE_DIR: /home/runner/.cache/v41-rule-compilers
 
 
     steps:
+      - name: Preserve verified candidate for pending publication
+        if: needs.changes.outputs.pending_sha != ''
+        shell: bash
+        run: echo 'Pending publication will reuse the original artifact; no rebuild'
+
       - name: Validate BGP index engine
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           case "$V42_BGP_INDEX_ENGINE" in
@@ -199,6 +248,7 @@ jobs:
           esac
 
       - name: Checkout repository
+        if: needs.changes.outputs.pending_sha == ''
         # v7.0.1; pin the action implementation to an immutable commit.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -207,6 +257,7 @@ jobs:
 
       # Archives only: every use re-verifies the pinned SHA-256 (see install_v41_rule_compilers.sh).
       - name: Restore pinned sing-box and mihomo archives
+        if: needs.changes.outputs.pending_sha == ''
         # v6.1.0; pin the action implementation to an immutable commit.
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -214,6 +265,7 @@ jobs:
           key: v41-rule-compilers-${{ runner.os }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh') }}
 
       - name: Setup Go
+        if: needs.changes.outputs.pending_sha == ''
         # v7.0.0; pin the action implementation to an immutable commit.
         uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35
         with:
@@ -221,12 +273,14 @@ jobs:
           cache-dependency-path: .github/scripts/geoip-v37-builder/go.sum
 
       - name: Validate critical-service evidence inventory
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           python3 .github/scripts/validate_v41_service_inventory.py \
             --inventory .github/data/v41-service-inventory.tsv --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Download RU/BY/KZ GeoIP sources, blocked-IP snapshot, RIR, IANA and BGP data
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -235,6 +289,7 @@ jobs:
       # Python keeps the existing independent parallel pair. Go must capture RIS first
       # to build one immutable index shared by extraction, policy and both validators.
       - name: Extract RU/BY/KZ registered ASN prefixes and capture RISwhois snapshot
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -304,6 +359,7 @@ jobs:
           fi
 
       - name: Prepare current and legacy block layers after ASN selection
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -326,7 +382,7 @@ jobs:
             --checksums "$BLOCKED_CHECKSUMS_INPUT"
 
       - name: Retain RISwhois shadow inputs and report
-        if: always()
+        if: needs.changes.outputs.pending_sha == '' && (always())
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -339,6 +395,7 @@ jobs:
           retention-days: 30
 
       - name: Build DIRECT GeoIP with selected pipeline
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -542,6 +599,7 @@ jobs:
           PY
 
       - name: Validate pipeline inputs and DIRECT protobuf
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -600,6 +658,7 @@ jobs:
       # of the report; the copy (original + gate section, exactly what the in-place run used to
       # produce) replaces the report only after both validators have passed.
       - name: Validate overlay and enforce current-build v41 hard/DIRECT policy before release publication (parallel)
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -691,6 +750,7 @@ jobs:
           tail -n 17 "$V41_QUALITY_REPORT"
 
       - name: Verify final DIRECT against the full official Telegram feed
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -698,6 +758,7 @@ jobs:
             --geoip "$V41_OUTPUT_FILE" --official-feed "$TELEGRAM_OFFICIAL_INPUT"
 
       - name: Verify absolute publication bounds independently
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           python3 .github/scripts/validate_v41_publication_bounds.py \
@@ -972,6 +1033,7 @@ jobs:
           retention-days: 30
 
       - name: Review dated rules and route fragmentation (advisory)
+        if: needs.changes.outputs.pending_sha == ''
         continue-on-error: true
         shell: bash
         run: |
@@ -1002,7 +1064,7 @@ jobs:
             || echo '::warning::Dated corporate review is unknown; see job log.'
 
       - name: Retain dated review evidence
-        if: always()
+        if: needs.changes.outputs.pending_sha == '' && (always())
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -1124,12 +1186,14 @@ jobs:
           retention-days: 30
 
       - name: Verify and retain the exact ipverse build input
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           python3 .github/scripts/verify_v41_ipverse_archive.py \
             --provenance "$INPUT_PROVENANCE" --archive "$IPVERSE_BGP_ARCHIVE"
 
       - name: Retain the exact RIR and IANA build inputs
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -1138,6 +1202,7 @@ jobs:
           sha256sum "$REGISTRY_INPUTS_ARCHIVE" > "$REGISTRY_INPUTS_SHA"
 
       - name: Archive the exact rolling routing feeds
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -1147,6 +1212,7 @@ jobs:
           sha256sum "$UPSTREAM_INPUTS_ARCHIVE" > "$UPSTREAM_INPUTS_SHA"
 
       - name: Archive the exact current and historical block inputs
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -1155,6 +1221,7 @@ jobs:
           sha256sum "$BLOCK_INPUTS_ARCHIVE" > "$BLOCK_INPUTS_SHA"
 
       - name: Compile and verify sing-box and RU-only mihomo rule-sets from the Full DAT
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -1229,6 +1296,7 @@ jobs:
           retention-days: 30
 
       - name: Retain output size and family metrics
+        if: needs.changes.outputs.pending_sha == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: v41-output-size-metrics
@@ -1237,6 +1305,7 @@ jobs:
           retention-days: 30
 
       - name: Bind validated files to this build
+        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           python3 .github/scripts/v41_release_manifest.py create . \
@@ -1244,6 +1313,7 @@ jobs:
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
 
       - name: IPv6 evidence (diagnostic only)
+        if: needs.changes.outputs.pending_sha == ''
         continue-on-error: true
         run: |
           python3 .github/scripts/v41_ipv6_evidence.py . "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" "$RUNNER_TEMP/evidence/current"
@@ -1484,7 +1554,7 @@ jobs:
           retention-days: 30
 
       - name: Retain IPv6 evidence
-        if: always()
+        if: needs.changes.outputs.pending_sha == '' && (always())
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -1516,6 +1586,8 @@ jobs:
           retention-days: 30
 
       - name: Upload v41 validated build artifact
+        if: needs.changes.outputs.pending_sha == ''
+        id: candidate_upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: geoip-direct-rukzby-v41-candidate
@@ -1720,13 +1792,18 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/.github/scripts/publish_v41_git_refs.sh" --check-only
 
   publish:
-    needs: build
+    needs: [changes, build]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: write
+      actions: read
     env:
       V41_COMPILER_CACHE_DIR: /home/runner/.cache/v41-rule-compilers
+      V42_PIPELINE_MODE: ${{ needs.changes.outputs.pending_mode || vars.V42_PIPELINE_MODE || 'v42' }}
+      V41_CANDIDATE_ARTIFACT_ID: ${{ needs.changes.outputs.pending_artifact_id || needs.build.outputs.candidate_artifact_id }}
+      V41_CANDIDATE_RUN_ID: ${{ needs.changes.outputs.pending_run_id || github.run_id }}
     defaults:
       run:
         working-directory: candidate
@@ -1743,13 +1820,59 @@ jobs:
           path: /home/runner/.cache/v41-rule-compilers
           key: v41-rule-compilers-${{ runner.os }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh') }}
 
-      - name: Download validated build artifact
+      - name: Recheck pending generation before downloading candidate
+        id: publication_generation
+        shell: bash
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SNAPSHOT: ${{ inputs.snapshot_version }}
+          PREVIOUS_PENDING: ${{ needs.changes.outputs.pending_sha }}
+        run: |
+          set -euo pipefail
+          pending="$(git ls-remote --refs origin refs/heads/v41-publication-pending | cut -f1)"
+          if [[ -n "$pending" ]]; then
+            python3 .github/scripts/v41_publication_generation.py discover-pending "$GITHUB_REPOSITORY" "$pending" > "$RUNNER_TEMP/v41-pending-publish"
+            if [[ -n "$REQUESTED_SNAPSHOT" ]] && ! grep -Fxq "pending_tag=$REQUESTED_SNAPSHOT" "$RUNNER_TEMP/v41-pending-publish"; then
+              echo "::error::Different snapshot pending"
+              exit 1
+            fi
+            cat "$RUNNER_TEMP/v41-pending-publish" >> "$GITHUB_OUTPUT"
+            echo "PUBLICATION_GENERATION: DEGRADED; resuming $pending" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ -n "$PREVIOUS_PENDING" ]]; then
+            echo "::error::Previously observed pending generation disappeared; refusing stale retry"
+            exit 1
+          fi
+
+      - name: Download exact validated build artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: geoip-direct-rukzby-v41-candidate
+          artifact-ids: ${{ steps.publication_generation.outputs.pending_artifact_id || env.V41_CANDIDATE_ARTIFACT_ID }}
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.publication_generation.outputs.pending_run_id || env.V41_CANDIDATE_RUN_ID }}
+          digest-mismatch: error
+          merge-multiple: true
           path: candidate
 
+      - name: Restore the originally checked publication parent
+        if: steps.publication_generation.outputs.pending_sha != ''
+        shell: bash
+        env:
+          PENDING_PARENT: ${{ steps.publication_generation.outputs.pending_parent }}
+          PENDING_MODE: ${{ steps.publication_generation.outputs.pending_mode }}
+          PENDING_ARTIFACT: ${{ steps.publication_generation.outputs.pending_artifact_id }}
+          PENDING_RUN: ${{ steps.publication_generation.outputs.pending_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$PENDING_PARENT" =~ ^[0-9a-f]{40}$ ]]
+          python3 ../.github/scripts/v41_release_manifest.py verify . --manifest "$RELEASE_MANIFEST"
+          echo "PREVIOUS_RELEASE_SHA=$PENDING_PARENT" >> "$GITHUB_ENV"
+          echo "V42_PIPELINE_MODE=$PENDING_MODE" >> "$GITHUB_ENV"
+          echo "V41_CANDIDATE_ARTIFACT_ID=$PENDING_ARTIFACT" >> "$GITHUB_ENV"
+          echo "V41_CANDIDATE_RUN_ID=$PENDING_RUN" >> "$GITHUB_ENV"
+
       - name: Verify independent publication bounds against prior release
+        if: steps.publication_generation.outputs.pending_sha == ''
         shell: bash
         env:
           REVIEWED_SHA: ${{ inputs.reviewed_geoip_sha256 }}
@@ -1757,6 +1880,7 @@ jobs:
         run: bash ../.github/scripts/verify_v41_publication_candidate.sh
 
       - name: Verify reviewed IPv6 admission in the downloaded candidate
+        if: steps.publication_generation.outputs.pending_sha == ''
         run: |
           python3 ../.github/scripts/v41_reviewed_ipv6_admission.py \
             --table ../.github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
@@ -1770,7 +1894,7 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SNAPSHOT_VERSION: ${{ inputs.snapshot_version }}
+          SNAPSHOT_VERSION: ${{ steps.publication_generation.outputs.pending_tag || inputs.snapshot_version }}
         run: bash ../.github/scripts/publish_v41_git_refs.sh
 
       - name: Publish versioned GeoIP snapshot
@@ -1788,7 +1912,34 @@ jobs:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
         run: bash ../.github/scripts/promote_v41_release.sh
 
+      - name: Define the unchanged v41 rolling asset inventory
+        id: rolling_inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ../.github/scripts/v41_publication_generation.py rolling-paths "$V42_PIPELINE_MODE" > "$RUNNER_TEMP/v41-rolling-paths"
+          {
+            echo "files<<V41_ROLLING_PATHS"
+            cat "$RUNNER_TEMP/v41-rolling-paths"
+            echo "V41_ROLLING_PATHS"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check whether rolling assets already match the generation
+        id: rolling_state
+        shell: bash
+        env:
+          SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
+          GH_TOKEN: ${{ github.token }}
+          V41_VERIFY_ALL_ROLLING_ASSETS: "1"
+        run: |
+          if bash ../.github/scripts/verify_v41_rolling_release.sh > "$RUNNER_TEMP/v41-rolling-probe.log" 2>&1; then
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish GitHub Release
+        if: steps.rolling_state.outputs.verified != 'true'
         # v3.0.3; pin the action implementation to an immutable commit.
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64
         with:
@@ -1796,88 +1947,16 @@ jobs:
           name: "GeoIP DIRECT RU+BY+KZ CLIENT v41"
           make_latest: false
           fail_on_unmatched_files: true
-          files: |
-            candidate/geoip_RU.dat
-            candidate/geoip_RU.dat.sha256sum
-            candidate/geoip_RU.srs
-            candidate/geoip_RU.srs.sha256sum
-            candidate/geoip_PRIVATE.srs
-            candidate/geoip_PRIVATE.srs.sha256sum
-            candidate/geoip_RU.mrs
-            candidate/geoip_RU.mrs.sha256sum
-            candidate/geoip_RU_categories.txt
-            candidate/geoip_RU_sources.txt
-            candidate/geoip_RU_source_counts.txt
-            candidate/geoip_RU_category_audit.tsv
-            candidate/geoip_RU_quality_report.txt
-            candidate/geoip_RU_v41_manifest.json
-            candidate/geoip_RU_v41_release_manifest.json
-            candidate/geoip_RU_v41_block_inputs.sha256sum
-            candidate/hydra-geoip.dat
-            candidate/geoip_RU_v41_source_metrics.tsv
-            candidate/geoip_RU_v41_prefix_provenance.tsv
-            candidate/geoip_RU_v41_blocked_provenance.tsv
-            candidate/geoip_RU_v41_blocked_ip_exclusions.txt
-            candidate/geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum
-            candidate/geoip_RU_company_asn_bgp_prefixes.txt
-            candidate/geoip_RU_company_asn_core_bgp_prefixes.txt
-            candidate/geoip_RU_shared_infrastructure_bgp_prefixes.txt
-            candidate/geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt
-            candidate/geoip_RU_company_asn_policy.tsv
-            candidate/geoip_RU_company_asn_registry.sha256sum
-            candidate/geoip_RU_blocked_ip_exact_and_legacy_hard.txt
-            candidate/geoip_RU_blocked_ipresolve_resolver_only.txt
-            candidate/geoip_RU_v38_pinned_antifilter-ip.lst
-            candidate/geoip_RU_v38_pinned_antifilter-ipresolve.lst
-            candidate/geoip_RU_v38_pinned_antifilter-subnet.lst
-            candidate/geoip_RU_v37_base_quality_report.txt
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/geoip_RU_v37_additional_provenance.tsv' || 'candidate/normalized/manifest.json' }}
-            candidate/geoip_RU_BY_KZ_rir_registered_prefixes.tsv
-            candidate/geoip_RU_BY_KZ_rir_stats.txt
-            candidate/geoip_RU_BY_KZ_asn_manifest.txt
-            candidate/geoip_RU_company_asn_manifest.tsv
-            candidate/geoip_RU_company_asns.txt
-            candidate/geoip_RU_BY_KZ_asn_stats.txt
-            candidate/geoip_RU_BY_KZ_asn_bgp_prefixes.txt
-            candidate/geoip_RU_registered_asns.txt
-            candidate/geoip_BY_KZ_registered_asns.txt
-            candidate/geoip_RU_blocked_ip_exclusions.txt
-            candidate/geoip_RU_blocked_ip_exclusions.txt.sha256sum
-            candidate/geoip_RU_blocked_review_candidates.tsv
-            candidate/geoip_RU_blocked_source_stats.txt
-            candidate/geoip_RU_blocked_sources.sha256
-            candidate/geoip_RU_input_provenance.tsv
-            candidate/geoip_RU_input_provenance.tsv.sha256sum
-            candidate/geoip_RU_v41_upstream_inputs.sha256sum
-            candidate/antifilter-ip.lst
-            candidate/antifilter-ipresolve.lst
-            candidate/geoip_RU_v38_approved_blocked_baseline.txt
-            candidate/antifilter-subnet.lst
-            candidate/antifilter-ipsum.lst
-            candidate/antifilter-community.lst
-            candidate/refilter-ipsum.lst
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-ru-standard-ipv4.txt' || '' }}
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-ru-standard-ipv6.txt' || '' }}
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/kyoresuas-services.json' || '' }}
-            candidate/w1zardz-ru-ipv4.txt
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/hxehex-ipwhitelist.txt' || '' }}
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'candidate/escapingworm-operator-cidr.txt' || '' }}
-            candidate/geoip_RU_rir_registered_prefixes.txt
-            candidate/geoip_RU_rir_stats.txt
-            candidate/geoip_RU_global_bgp_prefixes.txt
+          files: ${{ steps.rolling_inventory.outputs.files }}
           body_path: docs/V41_ROLLING_RELEASE_NOTES.md
 
       - name: Verify public rolling files against the release commit
         shell: bash
         env:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
+          GH_TOKEN: ${{ github.token }}
+          V41_VERIFY_ALL_ROLLING_ASSETS: "1"
         run: bash ../.github/scripts/verify_v41_rolling_release.sh
-
-      - name: Report an incomplete rolling update
-        if: failure() && steps.snapshot_ref.outcome == 'success'
-        shell: bash
-        run: |
-          echo "::warning::Check the versioned snapshot, release ref, and rolling assets separately before retrying publication."
 
       - name: Purge jsDelivr compatibility URLs
         shell: bash
@@ -1886,7 +1965,24 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
           V41_CDN_FALLBACK_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
+          V41_REQUIRE_CDN_READBACK: "1"
         run: bash ../.github/scripts/deliver_v41_cdn.sh
+
+      - name: Mark publication generation VERIFIED and clear pending ref
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
+          SNAPSHOT_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
+          V41_CDN_STATUS: ${{ steps.cdn_ref.outputs.cdn_status }}
+        run: bash ../.github/scripts/publish_v41_git_refs.sh --complete
+
+      - name: Report incomplete publication generation
+        if: failure()
+        shell: bash
+        run: |
+          echo "::error::PUBLICATION_GENERATION DEGRADED/FAILED; pending generation is retained, no automatic rollback"
+          echo "PUBLICATION_GENERATION: DEGRADED/FAILED; retry the original generation, not a new snapshot." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Print download and audit URLs
         if: github.ref == 'refs/heads/main'
@@ -1931,3 +2027,35 @@ jobs:
           echo "v41 expanded RKN exclusions: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_blocked_ip_exclusions.txt"
           echo "Blocked feed stats: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_source_stats.txt"
           echo "Blocked source review candidates: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_review_candidates.tsv"
+
+  repair-generation:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.repair_identity || inputs.repair_nonce)
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout bound repair scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify exact generation and repair CDN only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPAIR_IDENTITY: ${{ inputs.repair_identity }}
+          REPAIR_NONCE: ${{ inputs.repair_nonce }}
+        run: |
+          set -euo pipefail
+          pending="$(git ls-remote --refs origin refs/heads/v41-publication-pending | cut -f1)"
+          [[ -z "$pending" ]] || { echo "::error::Publication generation pending; CDN-only repair is unsafe"; exit 1; }
+          work="$RUNNER_TEMP/v41-generation-repair"
+          verified="$(python3 .github/scripts/v41_publication_generation.py verify-repair "$GITHUB_REPOSITORY" "$REPAIR_IDENTITY" "$REPAIR_NONCE" "$work")"
+          [[ "$verified" == "$REPAIR_IDENTITY" ]]
+          IFS=: read -r SNAPSHOT_SHA _digest _run _attempt V41_CDN_FALLBACK_TAG <<< "$verified"
+          export SNAPSHOT_SHA V41_CDN_FALLBACK_TAG V41_REQUIRE_CDN_READBACK=1
+          cd "$work"
+          bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_rolling_release.sh"
+          bash "$GITHUB_WORKSPACE/.github/scripts/deliver_v41_cdn.sh"

@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from v42_asn_research import atomic_write
+from v41_publication_generation import Generation, MANUAL_TAG, MANIFEST, api_json, read_generation
 
 CLIENT_FILES = (
     "geoip_RU.dat",
@@ -257,6 +259,9 @@ def evaluate_production_health(
     max_schedule_age_hours: int = DEFAULT_MAX_SCHEDULE_AGE_HOURS,
     prior_retries: int = 0,
     require_manifest_identity: bool = False,
+    generation: Generation | None = None,
+    generation_error: str = "",
+    pending_sha: str = "",
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Evaluate end-to-end production build, publication, and CDN delivery health."""
@@ -281,7 +286,11 @@ def evaluate_production_health(
     effective_cdn_retries = int(prior_retries)
     if isinstance(active_inc, dict):
         effective_build_retries = max(effective_build_retries, int(active_inc.get("retry_count") or 0))
-        effective_cdn_retries = max(effective_cdn_retries, int(active_inc.get("cdn_repair_count") or 0))
+        if generation is None or active_inc.get("generation") == generation.token:
+            effective_cdn_retries = max(effective_cdn_retries, int(active_inc.get("cdn_repair_count") or 0))
+
+    if generation is not None and (health_state or {}).get("cdn_repair_generation") == generation.token:
+        effective_cdn_retries = max(effective_cdn_retries, int((health_state or {}).get("cdn_repair_generation_count") or 0))
 
     # 0. Check in-progress production runs & daily schedule cadence
     active_run_in_progress = False
@@ -409,10 +418,17 @@ def evaluate_production_health(
             issues.append("Release manifest missing valid source_commit, workflow_run, or run_attempt")
         elif snapshot_tag:
             expected_tag = f"geoip-v41-snapshot-{m_run.group(1)}.{run_attempt}"
-            if snapshot_tag != expected_tag:
+            manual_bound = bool(MANUAL_TAG.fullmatch(snapshot_tag) and generation and generation.tag == snapshot_tag)
+            if snapshot_tag != expected_tag and not manual_bound:
                 if status == "HEALTHY":
                     status = "DELIVERY_MISMATCH"
                 issues.append(f"Snapshot tag {snapshot_tag} does not match manifest identity {expected_tag}")
+
+    if generation_error:
+        if status == "HEALTHY":
+            status = "DELIVERY_MISMATCH"
+        issues.append(f"Publication generation identity: {generation_error}")
+        recovery_action = "NONE"
 
     expected_hashes: dict[str, str] = {}
     for fname in CLIENT_FILES:
@@ -476,7 +492,7 @@ def evaluate_production_health(
         _check_source("cdn_branch", cdn_hashes, is_cdn=True, required=True)
         _check_source("jsdelivr", jsd_hashes, is_cdn=True, required=True)
 
-    origin_healthy = bool(expected_hashes) and len(expected_hashes) == len(CLIENT_FILES) and not origin_mismatches and not origin_unavailable
+    origin_healthy = bool(expected_hashes) and len(expected_hashes) == len(CLIENT_FILES) and not origin_mismatches and not origin_unavailable and not generation_error
 
     if not expected_hashes or len(expected_hashes) < len(CLIENT_FILES):
         if status == "HEALTHY":
@@ -500,6 +516,14 @@ def evaluate_production_health(
         issues.extend(cdn_unavailable)
         if status == "HEALTHY":
             status = "SOURCE_UNAVAILABLE"
+
+    if pending_sha:
+        recovery_action = "NONE"
+        issues.append(f"Publication generation pending: {pending_sha}")
+        if not active_run_in_progress and status != "POLICY_VIOLATION":
+            status = "PUBLISH_FAILED"
+        elif status == "HEALTHY":
+            status = "RUN_IN_PROGRESS"
 
     if status == "HEALTHY" and issues:
         status = "DELIVERY_MISMATCH"
@@ -550,6 +574,12 @@ def evaluate_production_health(
         "incident_fingerprint": fingerprint,
         "state_hash": state_hash,
         "expected_hashes": expected_hashes,
+        "generation": generation.token if generation and not generation_error and not pending_sha else "",
+        "publication_generation": generation.token if generation else "",
+        "pending_sha": pending_sha,
+        "publication_state": ("IN_PROGRESS" if pending_sha and active_run_in_progress else
+                              "DEGRADED" if pending_sha or origin_mismatches or cdn_stale_files else
+                              "VERIFIED" if generation and origin_healthy and not cdn_unavailable else "FAILED"),
         "issues": issues,
     }
 
@@ -567,6 +597,14 @@ def update_health_state(
     f_info = report.get("failure_classification") or {}
     fp = str(report.get("incident_fingerprint") or "")
     action = str(report.get("recovery_action") or "NONE")
+    generation_token = report.get("generation") or ""
+    if action == "REPAIR_CDN" and generation_token:
+        if state.get("cdn_repair_generation") != generation_token:
+            state["cdn_repair_generation_count"] = 0
+        state["cdn_repair_generation"] = generation_token
+        state["cdn_repair_generation_count"] = int(state.get("cdn_repair_generation_count") or 0) + 1
+    if recovery_run_id is not None:
+        state["last_cdn_repair_run_id"] = recovery_run_id
 
     if status == "HEALTHY":
         active = state.get("active_incident")
@@ -575,11 +613,14 @@ def update_health_state(
             resolved["final_state"] = "RESOLVED"
             resolved["resolved_at"] = current
             resolved["updated_at"] = current
+            if recovery_run_id is not None:
+                resolved["recovery_run_id"] = recovery_run_id
             state.setdefault("history", []).append(resolved)
             state["history"] = state["history"][-20:]
         state["active_incident"] = None
         state["last_healthy_release"] = {
             "snapshot_tag": report.get("snapshot_tag") or "",
+            "generation": report.get("generation") or "",
             "verified_at": current,
             "expected_hashes": dict(report.get("expected_hashes") or {}),
         }
@@ -609,6 +650,7 @@ def update_health_state(
         inc["updated_at"] = current
         inc["latest_run_id"] = f_info.get("run_id")
         inc["last_state_hash"] = report.get("state_hash") or ""
+        inc["generation"] = report.get("generation") or inc.get("generation") or ""
         if action == "RETRY_BUILD":
             inc["retry_count"] = int(inc.get("retry_count") or 0) + 1
             inc["last_recovery_action"] = "RETRY_BUILD"
@@ -630,6 +672,7 @@ def update_health_state(
             "failed_steps": list(f_info.get("failed_steps") or []),
             "retry_count": 1 if action == "RETRY_BUILD" else 0,
             "cdn_repair_count": 1 if action == "REPAIR_CDN" else 0,
+            "generation": report.get("generation") or "",
             "last_recovery_action": action,
             "recovery_run_id": recovery_run_id,
             "last_state_hash": report.get("state_hash") or "",
@@ -700,15 +743,34 @@ def collect_live_hashes(
     rolling_tag: str = DEFAULT_ROLLING_TAG,
     snapshot_tag: str = "",
     fetcher: Callable[[str, float], bytes] = _default_fetch,
+    api_fetcher: Callable[[str], dict] | None = None,
 ) -> dict[str, Any]:
     """Fetch manifest and compute SHA-256 across release, snapshot, GitHub Release, cdn, and jsDelivr @cdn."""
     source_errors: dict[str, Any] = {}
     manifest: dict[str, Any] = {}
     manifest_url = f"https://raw.githubusercontent.com/{repo}/{release_sha}/geoip_RU_v41_release_manifest.json"
+    raw_manifest = b""
     try:
-        manifest = json.loads(fetcher(manifest_url, 15.0).decode("utf-8"))
+        raw_manifest = fetcher(manifest_url, 15.0)
+        manifest = json.loads(raw_manifest.decode("utf-8"))
     except (OSError, urllib.error.URLError, ValueError) as exc:
         source_errors["manifest"] = str(exc)
+
+    generation = None
+    generation_error = ""
+    if api_fetcher is not None:
+        try:
+            generation = read_generation(
+                repo, release_sha, snapshot_tag, raw_manifest,
+                fetch=fetcher, api=api_fetcher,
+            )
+            rolling_manifest = fetcher(
+                f"https://github.com/{repo}/releases/download/{rolling_tag}/{MANIFEST}", 15.0,
+            )
+            if rolling_manifest != raw_manifest:
+                raise ValueError("rolling manifest differs from release manifest")
+        except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+            generation_error = str(exc) or type(exc).__name__
 
     branch_hashes: dict[str, dict[str, str]] = {"release": {}, "cdn": {}}
     gh_hashes: dict[str, str] = {}
@@ -733,6 +795,8 @@ def collect_live_hashes(
 
     return {
         "manifest": manifest,
+        "generation": generation,
+        "generation_error": generation_error,
         "branch_hashes": branch_hashes,
         "github_release_hashes": gh_hashes,
         "jsdelivr_hashes": jsd_hashes,
@@ -749,6 +813,8 @@ def format_markdown(report: dict[str, Any]) -> str:
         f"- **Recovery action**: `{report['recovery_action']}`",
         f"- **Notify owner**: `{report['notify_owner']}`",
         f"- **Snapshot tag**: `{report.get('snapshot_tag') or 'unknown'}`",
+        f"- **Publication state**: `{report.get('publication_state') or 'unknown'}`",
+        f"- **Pending generation SHA**: `{report.get('pending_sha') or 'none'}`",
     ]
     f_class = (report.get("failure_classification") or {}).get("failure_class")
     if f_class:
@@ -801,6 +867,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--issue-plan-out", type=Path, default=None)
     parser.add_argument("--prior-retries", type=int, default=0)
     parser.add_argument("--readback", action="store_true", help="Verify parity readback after repair; fail non-zero if not HEALTHY")
+    parser.add_argument("--expected-generation", default="")
+    parser.add_argument("--pending-sha", default="")
+    parser.add_argument("--recovery-run-id", type=int, default=None)
+    parser.add_argument("--repair-failed", action="store_true")
     parser.add_argument("--json-out", type=Path, default=None)
     parser.add_argument("--md-out", type=Path, default=None)
     args = parser.parse_args(argv)
@@ -811,7 +881,14 @@ def main(argv: list[str] | None = None) -> int:
         cdn_sha=args.cdn_sha,
         rolling_tag=args.rolling_tag,
         snapshot_tag=args.snapshot_tag,
+        api_fetcher=api_json,
     )
+    if args.expected_generation:
+        actual = live["generation"]
+        if actual is None or actual.token != args.expected_generation:
+            live["generation_error"] = "readback does not identify the requested repair generation"
+    if args.repair_failed:
+        live["generation_error"] = "correlated repair did not complete successfully"
     latest_run = _load_json_arg(args.run_json)
     recent_runs = _load_json_arg(args.runs_json)
     if latest_run is None and isinstance(recent_runs, list) and recent_runs:
@@ -844,10 +921,13 @@ def main(argv: list[str] | None = None) -> int:
         health_state=health_state,
         prior_retries=args.prior_retries,
         require_manifest_identity=True,
+        generation=live["generation"],
+        generation_error=live["generation_error"],
+        pending_sha=args.pending_sha,
     )
 
     if args.state_file is not None:
-        update_health_state(health_state, report)
+        update_health_state(health_state, report, recovery_run_id=args.recovery_run_id)
         save_health_state(args.state_file, health_state)
 
     issue_plan = plan_issue_action(report, open_issues if isinstance(open_issues, list) else [])
