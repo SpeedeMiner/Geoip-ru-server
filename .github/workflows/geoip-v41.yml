@@ -1338,6 +1338,17 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/post72
 
+      - name: Download immutable production 607 for publication zero-diff replay
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/v41-rolling-readback'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48560730619
+          artifact-ids: 16413206909
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/publication607
+
       - name: Fetch retired feeds for PR-only legacy comparison
         if: github.event_name == 'pull_request' && github.head_ref == 'feat/v42-prune-zero-loo-sources'
         env:
@@ -1356,6 +1367,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/v42-reports"
           snapshots=(current)
+          if [[ "$GITHUB_HEAD_REF" == fix/v41-rolling-readback ]]; then snapshots+=(publication607); fi
           if [[ ( "$GITHUB_HEAD_REF" == feat/v42-prune-zero-loo-sources || "$GITHUB_HEAD_REF" == feat/v42-stage2-3-shadow-parity || "$GITHUB_HEAD_REF" == feat/v42-stage4-switch-and-core-loo-audit ) ]]; then
             (cd .github/scripts && python3 -m unittest discover -v -p 'test_v42_*.py')
             (cd .github/scripts/geoip-v37-builder && go test -c -mod=readonly -o "$RUNNER_TEMP/v42-reference" .)
@@ -1377,6 +1389,12 @@ jobs:
             inputs="$RUNNER_TEMP/post72"
             restore="$RUNNER_TEMP/post72-replay"
             printf '%s  %s\n' 03870f3bf57da1387d8ae838e73cd83f6429944338fc4029bb53c81f92a2c6e3 "$inputs/$RELEASE_MANIFEST" | sha256sum -c -
+          fi
+          if [[ "$snapshot" == publication607 ]]; then
+            git fetch --no-tags origin a7b5fd06868b6b9b391d9cf7318e743240df7211
+            inputs="$RUNNER_TEMP/publication607"
+            restore="$RUNNER_TEMP/publication607-replay"
+            printf '%s  %s\n' 0d26d47d9f0ae23378bb34c71b3ec54d740fd63db8acc82e5849be05bb097a17 "$inputs/$RELEASE_MANIFEST" | sha256sum -c -
           fi
           manifest="$inputs/$RELEASE_MANIFEST"
           manifest_sha="$(sha256sum "$manifest" | cut -d' ' -f1)"
@@ -1486,6 +1504,13 @@ jobs:
             fi
             cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/post72-replay.json"
             echo "PINNED_PRODUCTION_458_ZERO_DIFF: PASS (4/4 client binaries, 8/8 hashes)" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [[ "$snapshot" == publication607 ]]; then
+            for file in geoip_RU.dat geoip_RU.srs geoip_PRIVATE.srs geoip_RU.mrs; do
+              cmp "$inputs/$file" "$restore/$file"
+              cmp "$inputs/$file.sha256sum" "$restore/$file.sha256sum"
+            done
+            cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/publication607-replay.json"
+            echo "PINNED_PRODUCTION_607_ZERO_DIFF: PASS (4/4 client binaries, 8/8 files)" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/current-replay.json"
             if [[ "$GITHUB_HEAD_REF" == feat/v42-shared-infra-classification-only ]]; then
