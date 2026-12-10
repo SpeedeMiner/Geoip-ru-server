@@ -1027,13 +1027,18 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     additions.update(reviewed_prefixes)
     temporary_retention = {}
     retention_manifest = None
+    hold_manifest = None
+    held = set()
     if args.temporary_retention is not None:
         temporary_retention = read_temporary_retention(args.temporary_retention)
         retention_manifest = temporary_retention_manifest(args.temporary_retention, temporary_retention)
         admitted_retention = retention_admission(temporary_retention, reduced=reduced)
         additions.update(admitted_retention)
-        if reduced and temporary_retention:
-            print("::warning::v42 temporary retention is review-only; no independent DIRECT admission")
+        if reduced:
+            from v42_hold import build_hold
+            held, hold_manifest = build_hold(temporary_retention, reduced=True, review_date=review_as_of)
+            if temporary_retention:
+                print("::notice::v42 temporary retention: verified HOLD routes=" + str(len(held)))
         for net in sorted(admitted_retention):
             prefix_rows.append({"source_id": "temporary-release-retention", "category": "exact-retention",
                                 "service": "", "tier": "", "asn_list": "", "domains": "", "prefix": str(net)})
@@ -1077,6 +1082,12 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
                             "service": row["evidence"], "tier": row["review_after"],
                             "asn_list": "", "domains": "", "prefix": prefix})
     guard_independent = additions | hydra_sources["hydra-whitelist"] | static_override_networks | local_cloud
+    # HOLD is not an independent basis and may not protect routes from the
+    # Global Guard or any of the ordinary PRIVATE/hard/admission masks.
+    additions.update(held)
+    for net in sorted(held):
+        prefix_rows.append({"source_id": "temporary-release-retention", "category": "hold-last-good",
+                            "service": "", "tier": "", "asn_list": "", "domains": "", "prefix": str(net)})
     additions.update(hydra_routes)
     preblock = base_ru | additions
     preblock_iv = {v: intervals(preblock, v) for v in (4, 6)}
@@ -1613,6 +1624,8 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         manifest["unobserved_non_regional_ipv6_guard"] = unobserved_record
     if retention_manifest is not None:
         manifest["temporary_release_retention"] = retention_manifest
+    if hold_manifest is not None:
+        manifest["temporary_hold"] = hold_manifest
     args.manifest.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(f"v41 protobuf bytes: {len(payload)} sha256={sha256(payload)}")
     print(f"v41 final RU CIDRs: {len(final)} IPv4={final_counts['ipv4']} IPv6={final_counts['ipv6']}")

@@ -448,6 +448,21 @@ jobs:
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
             bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
           fi
+          # HOLD inputs are captured once before policy execution, only if a
+          # reviewed authorization exists. Missing inputs deny HOLD, not current
+          # hard-mask processing. Both gates use the same immutable context.
+          if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
+            hold_inputs="$RUNNER_TEMP/v42-hold-inputs"
+            if python3 .github/scripts/v42_hold.py --repository "$GITHUB_REPOSITORY" --output "$hold_inputs"; then
+              if [[ -f "$hold_inputs/context.json" ]]; then
+                export V42_HOLD_INPUTS="$hold_inputs"
+                export V41_REVIEW_AS_OF="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["effective_as_of"][:10])' "$hold_inputs/context.json")"
+                printf '%s\n' "V42_HOLD_INPUTS=$V42_HOLD_INPUTS" "V41_REVIEW_AS_OF=$V41_REVIEW_AS_OF" >> "$GITHUB_ENV"
+              fi
+            else
+              echo '::warning::Verified HOLD inputs unavailable; HOLD denied'
+            fi
+          fi
           /usr/bin/time -f "policy wall=%e s peak=%M KiB" python3 .github/scripts/build_v42_policy.py \
             --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
             --base "$OUTPUT_FILE" \
@@ -1338,6 +1353,9 @@ jobs:
             V41_REVIEW_AS_OF W1ZARDZ_INPUT
             PATH
           )
+          if [[ "$snapshot" == current && -n "${V42_HOLD_INPUTS:-}" ]]; then
+            replay_vars+=(V42_HOLD_INPUTS)
+          fi
           for name in "${replay_vars[@]}"; do
             printf '%s=%s\0' "$name" "${!name:?missing offline replay variable}" >> "$replay_env"
           done

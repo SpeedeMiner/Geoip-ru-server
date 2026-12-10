@@ -96,3 +96,15 @@ fresh directory, copies the pinned tool binaries and invokes
 replay_v41_offline.sh without network access. The source date is pinned to
 the original policy review date. The DAT, RU and PRIVATE SRS and RU MRS
 plus four checksum sidecars must match byte-for-byte.
+
+### Optional verified HOLD inputs (v42)
+
+A nonempty reviewed HOLD policy uses `temporary_hold.context` in the policy manifest to pin the exact UTC `effective_as_of`, prior release and initial release manifest hashes, and review-state commit/hash. Before entering the network namespace, restore the matching source revision and run:
+
+```bash
+python3 .github/scripts/v42_hold.py --repository SpeedeMiner/Geoip-ru-server \\
+  --replay-policy-manifest /verified/geoip_RU_v41_manifest.json \\
+  --output /absolute/new/hold-inputs
+```
+
+This pre-isolation retrieval reads only the pinned immutable commits, never the moving release/state refs. Supply the absolute restored directory as `V42_HOLD_INPUTS` in the NUL-delimited replay environment if the manifest has a non-null context. Keep `V41_REVIEW_AS_OF` from the verified policy manifest. Missing context in the original manifest reproduces denied HOLD, and an empty ledger needs no additional inputs. Never use an old context for a live build. The existing release manifest and client asset inventory are unchanged.

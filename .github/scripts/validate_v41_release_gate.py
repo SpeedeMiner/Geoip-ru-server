@@ -280,6 +280,8 @@ def main() -> int:
                 or manifest.get("reviewed_ipv6_admission_exclusions", {}).get("role") != ROLE):
             raise ValueError("Missing exact foreign admission policy")
         reduced = bool(a.normalized)
+        from v42_hold import verify_hold
+        held = verify_hold(a.temporary_retention, manifest, reduced=reduced)
         hydra_raw = builder.parse_hydra_direct_whitelist(a.hydra)
         hydra = ({"hydra-direct": set(), "hydra-whitelist": set()} if reduced else hydra_raw)
         cdn = cdn_networks(verify_cdn_manifest(manifest))
@@ -356,7 +358,7 @@ def main() -> int:
                                                    hydra['hydra-whitelist'], set(reviewed), set(temporary), cdn)
             independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
             from v42_legacy_compat import check_contract, contract, load_inputs
-            additions = independent | hydra["hydra-direct"]
+            additions = independent | hydra["hydra-direct"] | held
             if a.normalized:
                 base, _, legacy, _ = load_inputs(a.normalized, additions=additions, exclusions=effective | admission)
                 check_contract(manifest, contract(a.normalized, base))
