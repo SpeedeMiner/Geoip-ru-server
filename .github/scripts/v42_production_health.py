@@ -744,6 +744,34 @@ def plan_issue_action(
     }
 
 
+def read_ipv6_guard(repo, release_sha, manifest, fetcher):
+    """Read only policy data authenticated by the release manifest."""
+    name = "geoip_RU_v41_manifest.json"
+    unknown = {"status": "UNKNOWN", "reason_code": "POLICY_MANIFEST_UNVERIFIED"}
+    try:
+        spec = manifest["assets"][name]
+        raw = fetcher(f"https://raw.githubusercontent.com/{repo}/{release_sha}/{name}", 15.0)
+        if len(raw) != spec["bytes"] or sha256_hex(raw) != spec["sha256"]:
+            return unknown
+        policy = json.loads(raw)
+        record = policy["unobserved_non_regional_ipv6_guard"]
+        state = record["status"].upper()
+        if state == "APPLIED" and record.get("reason") is None and record.get("reason_code") is None:
+            reason = None
+        elif state == "SKIPPED" and record.get("reason"):
+            reason = record.get("reason_code") or "LEGACY_SKIPPED"
+            if (record["removed_cidrs"] != 0 or int(record["removed_addresses"]) != 0
+                    or record["before_ipv6_addresses"] != record["after_ipv6_addresses"]):
+                return unknown
+        else:
+            return unknown
+        if record.get("status_code", state) != state:
+            return unknown
+        return {"status": state, "reason_code": reason, "generated_at": policy.get("generated_at")}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return unknown
+
+
 def collect_live_hashes(
     *,
     repo: str,
