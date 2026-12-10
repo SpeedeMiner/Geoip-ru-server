@@ -227,17 +227,20 @@ def validate(args: argparse.Namespace) -> dict:
 
     temporary = builder.verify_temporary_retention_manifest(getattr(args, "temporary_retention", None), manifest)
     builder.require_temporary_retention(temporary, builder.intervals(decoded["RU"], 4), date.fromisoformat(manifest["review_as_of"]))
+    from v42_hold import verify_hold
+    held = verify_hold(getattr(args, "temporary_retention", None), manifest, reduced=reduced)
     hxehex, hxehex_stats, _ = builder.load_hxehex_diagnostics(None if directory else args.hxehex_ip)
     excluded = builder.read_w1zardz_exclusions(builder.W1ZARDZ_EXCLUSIONS)
     independently_admitted = builder.union_networks(
         base["RU"], regional_resources, regional_all, company_admission, reviewed, set(temporary), byoip,
         *service_sources.values(), verified_overlay, hydra_routes, cdn,
     )
-    assert_hxehex_diagnostic_only(decoded["RU"], independently_admitted, hxehex)
+    eligible = independently_admitted | held
+    assert_hxehex_diagnostic_only(decoded["RU"], eligible, hxehex)
     if builder.intersect(builder.intervals(excluded, 4),
                          builder.intervals(service_sources["w1zardz-service-direct"], 4)):
         raise ValueError("Excluded gaming address still present in W1ZARDZ admission")
-    assert_no_w1zardz_only_gaming_routes(decoded["RU"], independently_admitted, excluded)
+    assert_no_w1zardz_only_gaming_routes(decoded["RU"], eligible, excluded)
 
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     if (manifest.get("input_sha256", {}).get("w1zardz_direct") != sha256(args.w1zardz)
@@ -251,7 +254,7 @@ def validate(args: argparse.Namespace) -> dict:
                                                set(temporary), byoip, local_cloud, *service_sources.values(),
                                                verified_overlay, hydra_sources['hydra-whitelist'], cdn)
         independent.update(ipaddress.ip_network(prefix) for prefix in builder.read_overrides())
-        legacy = builder.subtract_networks(independently_admitted, decoded["PRIVATE"], output_blocked | admission)
+        legacy = builder.subtract_networks(eligible, decoded["PRIVATE"], output_blocked | admission)
         global_mask = verify(legacy, independent, decoded["RU"], args.global_guard_root, args.ris_dir,
                              manifest["global_infrastructure_guard"],
                              unobserved_record=manifest["unobserved_non_regional_ipv6_guard"],
@@ -270,7 +273,7 @@ def validate(args: argparse.Namespace) -> dict:
     if getattr(args, "global_guard_root", None) is not None and manifest["hydra_routing_intent"].get("direct_role") != expected_direct_role:
         raise ValueError("Hydra DIRECT guard role missing")
     for version in (4, 6):
-        expected = builder.subtract(builder.intervals(independently_admitted, version), builder.intervals(decoded["PRIVATE"], version))
+        expected = builder.subtract(builder.intervals(eligible, version), builder.intervals(decoded["PRIVATE"], version))
         expected = builder.subtract(expected, builder.intervals(output_blocked | admission | global_mask, version))
         if expected != builder.intervals(decoded["RU"], version):
             raise ValueError(f"DIRECT IPv{version} differs from exact reachability policy")
@@ -279,7 +282,8 @@ def validate(args: argparse.Namespace) -> dict:
         raise ValueError("Missing exact foreign admission policy")
     geography_counts = {}
     for version in (4, 6):
-        available = builder.subtract(builder.intervals(independently_admitted, version), builder.intervals(decoded["PRIVATE"], version))
+        # Account for carved HOLD space too, without granting independent protection.
+        available = builder.subtract(builder.intervals(eligible, version), builder.intervals(decoded["PRIVATE"], version))
         available = builder.subtract(available, builder.intervals(output_blocked, version))
         clean = builder.subtract(available, builder.intervals(unreachable, version))
         geography_counts[f"ipv{version}"] = builder.interval_size(

@@ -13,7 +13,6 @@ import csv
 import hashlib
 import ipaddress
 import json
-import os
 import re
 from collections import defaultdict
 from datetime import date, datetime, timezone
@@ -24,7 +23,7 @@ from validate_v41_telegram import PINNED_FEED, read_telegram_feed
 from v41_reviewed_ipv6_admission import RECORD_KEY, read_reviewed_ipv6_admission
 from v41_static_overrides import DEFAULT_PATH as STATIC_OVERRIDES_PATH, read_overrides
 from v41_reviewed_unreachable import DEFAULT_PATH as UNREACHABLE_PATH, read_reviewed as read_unreachable
-from v41_direct_admission import CDN_KEY, CDN_PATH, ROLE, cdn_networks, read_cdn
+from v41_direct_admission import CDN_KEY, CDN_PATH, ROLE, cdn_networks, effective_as_of, read_cdn
 
 W1ZARDZ_EXCLUSIONS = Path(__file__).resolve().parent.parent / "data/v41-w1zardz-gaming-exclusions.txt"
 
@@ -804,14 +803,21 @@ def verify_temporary_retention_manifest(path, manifest):
     retentions = read_temporary_retention(path)
     if recorded != temporary_retention_manifest(path, retentions):
         raise ValueError("Temporary retention registry or manifest provenance mismatch")
-    return retentions
+    # In v42 these records are review metadata, not independently admitted
+    # routes. Legacy replay retains the historical coverage assertion.
+    return {} if manifest.get("source_profile") == "v42-authoritative-core" else retentions
+
+
+def retention_admission(retentions, *, reduced):
+    """Legacy exact retention only; v42 rows lack proof of prior membership and freshness."""
+    return set() if reduced else set(retentions)
 
 
 def require_temporary_retention(retentions, direct_ipv4, as_of=None):
     """Hold an incomplete candidate for review without bypassing effective masks."""
     missing = [str(net) for net in sorted(retentions)
                if subtract(intervals((net,), 4), direct_ipv4)]
-    today = as_of or date.fromisoformat(os.environ.get("V41_REVIEW_AS_OF", datetime.now(timezone.utc).date().isoformat()))
+    today = effective_as_of(as_of)
     pending = [net for net in missing if date.fromisoformat(retentions[ipaddress.ip_network(net)]["review_on"]) > today]
     due = [net for net in missing if net not in pending]
     if due:
@@ -866,7 +872,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     from v41_corporate_byoip import read_registry as read_byoip
     from v41_corporate_priority import compute_masks, read_mandatory, local_cloud_prefixes
     byoip = set(read_byoip(args.corporate_byoip))
-    review_as_of = date.fromisoformat(os.environ.get("V41_REVIEW_AS_OF", datetime.now(timezone.utc).date().isoformat()))
+    review_as_of = effective_as_of()
     if virtual_base is None:
         base_bytes = args.base.read_bytes()
         base = parse_geoip_dat(args.base)
@@ -1021,11 +1027,19 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     additions.update(reviewed_prefixes)
     temporary_retention = {}
     retention_manifest = None
+    hold_manifest = None
+    held = set()
     if args.temporary_retention is not None:
         temporary_retention = read_temporary_retention(args.temporary_retention)
         retention_manifest = temporary_retention_manifest(args.temporary_retention, temporary_retention)
-        additions.update(temporary_retention)
-        for net in sorted(temporary_retention):
+        admitted_retention = retention_admission(temporary_retention, reduced=reduced)
+        additions.update(admitted_retention)
+        if reduced:
+            from v42_hold import build_hold
+            held, hold_manifest = build_hold(temporary_retention, reduced=True, review_date=review_as_of)
+            if temporary_retention:
+                print("::notice::v42 temporary retention: verified HOLD routes=" + str(len(held)))
+        for net in sorted(admitted_retention):
             prefix_rows.append({"source_id": "temporary-release-retention", "category": "exact-retention",
                                 "service": "", "tier": "", "asn_list": "", "domains": "", "prefix": str(net)})
     admission_exclusions = parse_regional_admission_exclusions(args.regional_admission_exclusions)
@@ -1045,10 +1059,10 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             "tier": row["basis"], "asn_list": row["origin_asn"],
             "domains": "", "prefix": row["prefix"],
         })
-    unreachable_records = read_unreachable()
+    unreachable_records = read_unreachable(as_of=review_as_of)
     protected_core = regional_union | company_admission | regional_only | reviewed_prefixes | byoip | verified_overlay
     unreachable_mask = reviewed_unreachable_mask(unreachable_records, protected_core)
-    cdn = read_cdn()
+    cdn = read_cdn(as_of=review_as_of)
     cdn_hosts = cdn_networks(cdn)
     additions.update(cdn_hosts)
     for addr, row in cdn.items():
@@ -1068,6 +1082,12 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
                             "service": row["evidence"], "tier": row["review_after"],
                             "asn_list": "", "domains": "", "prefix": prefix})
     guard_independent = additions | hydra_sources["hydra-whitelist"] | static_override_networks | local_cloud
+    # HOLD is not an independent basis and may not protect routes from the
+    # Global Guard or any of the ordinary PRIVATE/hard/admission masks.
+    additions.update(held)
+    for net in sorted(held):
+        prefix_rows.append({"source_id": "temporary-release-retention", "category": "hold-last-good",
+                            "service": "", "tier": "", "asn_list": "", "domains": "", "prefix": str(net)})
     additions.update(hydra_routes)
     preblock = base_ru | additions
     preblock_iv = {v: intervals(preblock, v) for v in (4, 6)}
@@ -1125,7 +1145,8 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     if any(subtract(intervals(hydra_expected, v), intervals(final, v)) for v in (4, 6)):
         raise ValueError("Hydra DIRECT/WHITELIST coverage missing after PRIVATE/block policy")
     final_iv = {v: intervals(final, v) for v in (4, 6)}
-    require_temporary_retention(temporary_retention, final_iv[4], review_as_of)
+    if not reduced:
+        require_temporary_retention(temporary_retention, final_iv[4], review_as_of)
     final_private = set(collapse(private))
     if reduced:
         from v42_shared_infra import classification_rows
@@ -1603,6 +1624,8 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         manifest["unobserved_non_regional_ipv6_guard"] = unobserved_record
     if retention_manifest is not None:
         manifest["temporary_release_retention"] = retention_manifest
+    if hold_manifest is not None:
+        manifest["temporary_hold"] = hold_manifest
     args.manifest.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(f"v41 protobuf bytes: {len(payload)} sha256={sha256(payload)}")
     print(f"v41 final RU CIDRs: {len(final)} IPv4={final_counts['ipv4']} IPv6={final_counts['ipv6']}")

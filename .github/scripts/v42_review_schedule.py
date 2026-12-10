@@ -28,6 +28,8 @@ from v42_asn_research import (
     save_research_state,
 )
 
+from v42_state_sync import retention_failure_anchor
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DEFAULT_SOON_DAYS = 14
 AGED_EVIDENCE_DAYS = 90
@@ -90,10 +92,10 @@ REGISTRY_POLICIES: dict[str, dict[str, Any]] = {
     "v41-temporary-release-retention.tsv": {
         "kind": "temporary_retention",
         "evidence_required": ["prefix-overview", "rir-stats-country", "dat_coverage"],
-        "confirmation_criteria": "Prefix still required for temporary continuity and not in global guard",
-        "renewal_condition": "Active regional continuity need with valid evidence",
-        "modification_condition": "Covered by corporate ASN or RIR source -> migrate via PR",
-        "termination_condition": "Confirmed redundant across fixed-input replay + CI",
+        "confirmation_criteria": "Review-only; no independent v42 DIRECT admission from retention rows",
+        "renewal_condition": "Never renew on failed checks or BGP/RIR metadata alone",
+        "modification_condition": "Independent fresh DIRECT evidence -> normal admission or redundant-retention PR",
+        "termination_condition": "48h maximum review grace; escalate unresolved cases, never auto-delete on expiry",
         "mandatory_checks": ["build", "publish-preflight", "routing_fixtures"],
         "recheck_interval_days": 30,
     },
@@ -395,6 +397,26 @@ def investigate_legacy_retention_entry(
     }
 
 
+def retention_review_window(review_on: date, *, now: datetime) -> dict[str, Any]:
+    """Absolute UTC deadline, not a rolling timer or authorization to admit DIRECT.
+
+    The date-only registry cannot prove a first failure or prior approved
+    coverage. Use its immutable due date as the conservative grace anchor.
+    """
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("retention review requires a timezone-aware clock")
+    start = datetime.combine(review_on, datetime.min.time(), tzinfo=timezone.utc)
+    deadline = start + timedelta(hours=48)
+    state = "ACTIVE" if now < start else "DUE" if now < deadline else "EXPIRED"
+    return {
+        "retention_state": state,
+        "hold_started_at": start.isoformat(),
+        "hold_deadline": deadline.isoformat(),
+        "hold_window_open": state == "DUE",
+        "hold_authorized": False,
+    }
+
+
 def investigate_temporary_retention_entry(
     *,
     prefix: str,
@@ -415,7 +437,7 @@ def investigate_temporary_retention_entry(
             "total_ips": total_ips,
             "checked_at": now.isoformat(),
             "rules_version": REVIEW_RULES_VERSION,
-            "note": "No HTTP client configured; preserving temporary retention",
+            "note": "No HTTP client configured; escalate review, no DIRECT authorization",
         }
     try:
         q = urllib.parse.urlencode({"resource": prefix})
@@ -432,7 +454,7 @@ def investigate_temporary_retention_entry(
             "total_ips": total_ips,
             "checked_at": now.isoformat(),
             "rules_version": REVIEW_RULES_VERSION,
-            "note": f"Upstream unavailable ({exc}); preserving temporary retention",
+            "note": f"Upstream unavailable ({exc}); escalate review, no DIRECT authorization",
         }
 
     origins = sorted({int(a["asn"]) for a in (po.get("asns") or []) if "asn" in a})
@@ -482,8 +504,8 @@ def investigate_temporary_retention_entry(
             "note": "Prefix unannounced and non-regional; candidate for safe removal",
         }
     return {
-        "decision": "RETAIN_AND_RENEW",
-        "status": "CONFIRMED",
+        "decision": "EVIDENCE_INSUFFICIENT",
+        "status": "INDEPENDENT_DIRECT_REQUIRED",
         "prefix": prefix,
         "origins": origins,
         "rir_countries": locs,
@@ -491,9 +513,8 @@ def investigate_temporary_retention_entry(
         "dat_covered_ips": cov_ips,
         "total_ips": total_ips,
         "checked_at": now.isoformat(),
-        "recommended_next_review": (now.date() + timedelta(days=30)).isoformat(),
         "rules_version": REVIEW_RULES_VERSION,
-        "note": "Temporary retention continuity still required",
+        "note": "Metadata alone cannot renew retention; require independent DIRECT evidence and normal gates",
     }
 
 
@@ -1481,8 +1502,8 @@ def audit_review_dates(
     new_legacy_evidence: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Inspect all 10 review-dated TSV registries and investigate due/overdue/aged entries."""
-    today = as_of or date.today()
-    now_dt = datetime(today.year, today.month, today.day, tzinfo=timezone.utc)
+    now_dt = datetime.now(timezone.utc) if as_of is None else datetime.combine(as_of, datetime.min.time(), tzinfo=timezone.utc)
+    today = now_dt.date()
     deadline = (time.monotonic() + budget_seconds) if budget_seconds is not None else None
 
     review_state = load_review_state(review_state_path)
@@ -1658,6 +1679,8 @@ def audit_review_dates(
         prev_state = state_entries.get(entry_key) or {}
         fs = file_summary_by_name[filename]
         file_counts = fs["counts"]
+        retention_window = (retention_review_window(parsed, now=now_dt)
+                            if filename == "v41-temporary-release-retention.tsv" else {})
 
         next_recheck_dt = _parse_iso_dt(prev_state.get("next_recheck_at"))
         skip_backoff = (not force_recheck) and state != "OVERDUE" and next_recheck_dt is not None and next_recheck_dt > now_dt
@@ -1699,6 +1722,26 @@ def audit_review_dates(
 
                 if inv is not None:
                     recorded = _record_entry_history(prev_state, inv, now=now_dt)
+                    if retention_window:
+                        recorded.update(retention_window)
+                        observed, anchor = retention_failure_anchor(prev_state)
+                        if observed:
+                            recorded["first_failed_at"] = (
+                                anchor if anchor is not None and datetime.fromisoformat(anchor) <= now_dt else None
+                            )
+                        elif recorded.get("decision") in RETRYABLE_DECISIONS:
+                            recorded["first_failed_at"] = now_dt.astimezone(timezone.utc).isoformat()
+                        if recorded.get("status") == "GLOBAL_GUARD_CONFLICT":
+                            recorded.update(retention_state="REVOKED", hold_window_open=False)
+                        elif recorded.get("decision") == "REDUNDANT_RETENTION":
+                            recorded.update(retention_state="INDEPENDENT_DIRECT", hold_window_open=False)
+                        if recorded.get("decision") in RETRYABLE_DECISIONS:
+                            retry = _parse_iso_dt(recorded.get("next_recheck_at"))
+                            expiry = datetime.fromisoformat(retention_window["hold_deadline"])
+                            if retry is not None:
+                                recorded["next_recheck_at"] = min(retry, expiry).isoformat()
+                    if retention_window:
+                        retention_window = {key: recorded[key] for key in retention_window}
                     state_entries[entry_key] = recorded
                     investigations.append({"file": filename, "entry": label, **recorded})
                     if filename == "v41-legacy-retention.tsv" and recorded.get("status") == "HISTORICAL_REVIEW_COMPLETED":
@@ -1734,6 +1777,7 @@ def audit_review_dates(
             "days_delta": q_item["days_delta"],
             "note": note,
             "last_investigation": state_entries.get(entry_key),
+            **retention_window,
         })
 
     for fs in file_summaries:

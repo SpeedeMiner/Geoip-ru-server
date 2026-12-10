@@ -2,6 +2,8 @@
 import ipaddress
 import hashlib
 import json
+import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -14,10 +16,13 @@ import validate_v41_overlay as validator
 from v41_reviewed_ipv6_admission import HEADER as IPV6_HEADER
 from v41_reviewed_unreachable import read_reviewed
 import v41_direct_admission as admission
+import v42_hold as hold
+from v42_legacy_compat import contract
 from validate_v41_telegram import PINNED_FEED
 
 
 class ReachabilityIntegrationTests(unittest.TestCase):
+    @patch.dict(os.environ, {"V41_REVIEW_AS_OF": "2026-11-16"})
     def test_builder_and_validator_require_exact_review_for_foreign_and_cdn(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -50,15 +55,14 @@ class ReachabilityIntegrationTests(unittest.TestCase):
             operator = write("operator.tsv", "country\tprefix\torigin_asn\nRU\t23.0.0.0/24\tAS123\n")
             cdn_path = write("cdn.tsv", "\t".join(admission.HEADER) + "\n"
                              "11.0.0.99\tCDN example\thttps://example.test/provider\tAS321\t"
-                             "https://example.test/measurement\t2020-01-01\t2099-01-01\n"
+                             "https://example.test/measurement\t2020-01-01\t2026-11-30\n"
                              "13.0.0.129\tCDN example\thttps://example.test/provider\tAS321\t"
-                             "https://example.test/hard-block-check\t2020-01-01\t2099-01-01\n")
-            cdn = admission.read_cdn(cdn_path)
+                             "https://example.test/hard-block-check\t2020-01-01\t2026-11-30\n")
             unreachable = write("unreachable.tsv", "cidr\tkind\tevidence\tverified_on\treview_after\n"
-                                "12.0.0.0/25\tIP_LAYER_BLOCK\thttps://example.test/a\t2020-01-01\t2099-01-01\n"
-                                "13.0.0.0/25\tINBOUND_GEO_IP_BLOCK\thttps://example.test/b\t2020-01-01\t2099-01-01\n"
-                                "2001:4860:5678::/48\tIP_LAYER_BLOCK\thttps://example.test/c\t2020-01-01\t2099-01-01\n"
-                                "2001:4860:aa::/48\tIP_LAYER_BLOCK\thttps://example.test/d\t2020-01-01\t2099-01-01\n")
+                                "12.0.0.0/25\tIP_LAYER_BLOCK\thttps://example.test/a\t2020-01-01\t2026-11-30\n"
+                                "13.0.0.0/25\tINBOUND_GEO_IP_BLOCK\thttps://example.test/b\t2020-01-01\t2026-11-30\n"
+                                "2001:4860:5678::/48\tIP_LAYER_BLOCK\thttps://example.test/c\t2020-01-01\t2026-11-30\n"
+                                "2001:4860:aa::/48\tIP_LAYER_BLOCK\thttps://example.test/d\t2020-01-01\t2026-11-30\n")
             byoip = write("byoip.tsv", "prefix\tcompany\tevidence_url\tchecked_on\treview_after\n"
                           "27.0.0.0/24\tExample\thttps://example.test/evidence\t2026-01-01\t2027-01-01\n")
             for name in ("geoip_RU_company_asn_policy.tsv", "v41-routing-fixtures.tsv"):
@@ -88,9 +92,20 @@ class ReachabilityIntegrationTests(unittest.TestCase):
             argv = ["build_v41_overlay.py"]
             for key, value in (files | outputs).items():
                 argv.extend(("--" + key, str(value)))
-            records = read_reviewed(unreachable)
-            with patch.object(builder, "UNREACHABLE_PATH", unreachable), patch.object(builder, "read_unreachable", return_value=records), patch.object(builder, "CDN_PATH", cdn_path), patch.object(builder, "read_cdn", return_value=cdn), patch.object(sys, "argv", argv):
+            with (patch.object(builder, "UNREACHABLE_PATH", unreachable),
+                  patch.object(builder, "read_unreachable", side_effect=lambda *, as_of: read_reviewed(unreachable, as_of=as_of)),
+                  patch.object(builder, "CDN_PATH", cdn_path),
+                  patch.object(builder, "read_cdn", side_effect=lambda *, as_of: admission.read_cdn(cdn_path, as_of=as_of)),
+                  patch.object(sys, "argv", argv), patch.object(admission, "datetime") as clock):
+                clock.now.return_value = datetime(2026, 11, 16, tzinfo=timezone.utc)
                 self.assertEqual(builder.main(), 0)
+                before = outputs["output"].read_bytes()
+                categories_before = builder.parse_geoip_dat(outputs["output"])
+                clock.now.return_value = datetime(2027, 1, 1, tzinfo=timezone.utc)
+                self.assertEqual(builder.main(), 0)
+                self.assertEqual(outputs["output"].read_bytes(), before)
+                self.assertEqual(builder.parse_geoip_dat(outputs["output"]), categories_before)
+                self.assertEqual(json.loads(outputs["manifest"].read_text())["review_as_of"], "2026-11-16")
             conflict = json.loads(outputs["manifest"].read_text())["corporate_priority_conflicts"]["ipv4"]["external"]["cidrs"]
             self.assertIn("13.0.0.40/32", conflict, "DNS-derived conflict must remain visible in manifest")
             result = builder.parse_geoip_dat(outputs["output"])["RU"]
@@ -128,7 +143,7 @@ class ReachabilityIntegrationTests(unittest.TestCase):
                 quality=outputs["quality"], rir=rir, regional_admission_exclusions=geo,
                 reviewed_operator_prefixes=operator, reviewed_ipv6_admission_exclusions=geo6, telegram_feed=PINNED_FEED,
             )
-            with patch.object(validator, "BYOIP_PATH", byoip), patch.object(validator, "UNREACHABLE_PATH", unreachable), patch.object(validator, "read_reviewed", return_value=records), patch.object(validator, "verify_cdn_manifest", side_effect=lambda m: admission.verify_cdn_manifest(m, cdn_path)):
+            with patch.object(validator, "BYOIP_PATH", byoip), patch.object(validator, "UNREACHABLE_PATH", unreachable), patch.object(validator, "read_reviewed", side_effect=lambda: read_reviewed(unreachable)), patch.object(validator, "verify_cdn_manifest", side_effect=lambda m: admission.verify_cdn_manifest(m, cdn_path)):
                 self.assertEqual(validator.validate(args)["status"], "VALID")
                 original = outputs["output"].read_bytes()
                 original_manifest = outputs["manifest"].read_text(encoding="utf-8")
@@ -153,3 +168,89 @@ class ReachabilityIntegrationTests(unittest.TestCase):
                 outputs["manifest"].write_text(json.dumps(manifest), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "Hydra DIRECT/WHITELIST.*coverage missing"):
                     validator.validate(args)
+
+            # Exercise the actual reduced builder and independent overlay
+            # validator on a positive HOLD with three different current carves.
+            # Only unrelated normalized/origin/overlay extraction is stubbed;
+            # the HOLD evaluator, prior DAT parsing and interval policy are real.
+            scope = "28.0.0.0/24"
+            net = ipaddress.ip_network(scope)
+            release = "a" * 40
+            first = datetime(2026, 11, 16, tzinfo=timezone.utc)
+            instant = first + timedelta(seconds=1)
+            context = root / "hold-inputs"
+            release_root = context / release
+            release_root.mkdir(parents=True)
+            previous_payload = builder.encode_geoip({
+                "RU": {net}, "PRIVATE": {ipaddress.ip_network("10.0.0.0/8")},
+            })
+            (release_root / hold.DAT).write_bytes(previous_payload)
+            previous_manifest = json.dumps({"assets": {
+                hold.DAT: {"bytes": len(previous_payload), "sha256": hold.sha256(previous_payload)},
+            }}).encode()
+            (release_root / hold.RELEASE_MANIFEST).write_bytes(previous_manifest)
+            state = json.dumps({"schema": "v42-review-state-v1", "entries": {
+                "v41-temporary-release-retention.tsv:" + scope: {
+                    "prefix": scope, "status": "SOURCE_UNAVAILABLE", "decision": "EVIDENCE_INSUFFICIENT",
+                    "first_failed_at": first.isoformat(), "checked_at": first.isoformat(),
+                },
+            }}).encode()
+            (context / hold.STATE_FILE).write_bytes(state)
+            (context / "context.json").write_text(json.dumps({
+                "effective_as_of": instant.isoformat(), "previous_release": release,
+                "state_commit": "b" * 40, "state_sha256": hold.sha256(state),
+                "release_manifests": {release: hold.sha256(previous_manifest)},
+                "published_at": {release: (first - timedelta(hours=1)).isoformat()},
+            }), encoding="utf-8")
+            hold_policy = write("hold-policy.json", json.dumps({"schema": 1, "entries": {
+                scope: {"previous_release": release, "snapshot_tag": "geoip-v41-snapshot-123.1",
+                        "previous_manifest_sha256": hold.sha256(previous_manifest),
+                        "first_failed_at": first.isoformat(), "mandatory_evidence": {
+                            kind: {"scope": scope, "verified_at": first.isoformat(),
+                                   "valid_until": (first + ttl).isoformat(),
+                                   "reference": "https://example.test/evidence/" + kind}
+                            for kind, ttl in hold.EVIDENCE_TTL.items()
+                        }},
+            }}))
+            retention = write("retention.tsv", "prefix\tprevious_release\treview_on\n"
+                              + f"{scope}\t{release}\t2026-11-16\n")
+            files["blocked-base"].write_text(files["blocked-base"].read_text() + "28.0.0.5/32\n")
+            files["blocked-exact"].write_text(files["blocked-exact"].read_text()
+                                             + "28.0.0.5/32 # sources=reviewed-rkn-ip-record\n")
+            geo.write_text(geo.read_text() + "28.0.0.128/25\tRU\tUS\tAS123\t2026-11-13\n")
+            unreachable.write_text(unreachable.read_text()
+                                   + "28.0.0.64/26\tIP_LAYER_BLOCK\thttps://example.test/hold-carve\t2020-01-01\t2026-11-30\n")
+            normalized = root / "normalized"
+            normalized.mkdir()
+            (normalized / "manifest.json").write_text("{}")
+            virtual_base = builder.parse_geoip_dat(base)
+            normalized_contract = contract(normalized, virtual_base)
+            origin_evidence = {"regional": {ipaddress.ip_network("15.0.0.0/24")},
+                               "cloud": set(), "binding": {"test": True},
+                               "ordinary_shared": {}, "policy": {}}
+            args.normalized = normalized
+            args.temporary_retention = retention
+            with (
+                patch.object(hold, "POLICY", hold_policy),
+                patch.dict(os.environ, {"V42_HOLD_INPUTS": str(context)}),
+                patch("v42_shared_infra.read_inputs", return_value=origin_evidence),
+                patch("v42_legacy_compat.load_inputs", return_value=(virtual_base, None, None, {})),
+                patch("v42_service_overlay.read_overlay_registry", return_value={}),
+                patch.object(builder, "UNREACHABLE_PATH", unreachable),
+                patch.object(builder, "read_unreachable", side_effect=lambda *, as_of: read_reviewed(unreachable, as_of=as_of)),
+                patch.object(builder, "CDN_PATH", cdn_path),
+                patch.object(builder, "read_cdn", side_effect=lambda *, as_of: admission.read_cdn(cdn_path, as_of=as_of)),
+                patch.object(validator, "BYOIP_PATH", byoip),
+                patch.object(validator, "UNREACHABLE_PATH", unreachable),
+                patch.object(validator, "read_reviewed", side_effect=lambda: read_reviewed(unreachable)),
+                patch.object(validator, "verify_cdn_manifest", side_effect=lambda m: admission.verify_cdn_manifest(m, cdn_path)),
+                patch.object(sys, "argv", argv + ["--temporary-retention", str(retention)]),
+            ):
+                self.assertEqual(builder.main(virtual_base=virtual_base, normalized_contract=normalized_contract), 0)
+                actual = builder.parse_geoip_dat(outputs["output"])["RU"]
+                held = builder.intersect(builder.intervals(actual, 4), builder.intervals({net}, 4))
+                self.assertEqual(builder.interval_size(held), 63)
+                self.assertFalse(any(ipaddress.ip_address("28.0.0.5") in n for n in actual if n.version == 4))
+                manifest = json.loads(outputs["manifest"].read_text())
+                self.assertEqual(manifest["temporary_hold"]["authorized"], [scope])
+                self.assertEqual(validator.validate(args)["status"], "VALID")

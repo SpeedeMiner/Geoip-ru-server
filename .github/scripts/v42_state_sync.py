@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -489,6 +490,50 @@ def merge_findings_states(remote_state: dict[str, Any], local_state: dict[str, A
     return merged
 
 
+# A missing/invalid anchor on an already failed legacy entry is sticky unknown.
+# It must never be converted into a new 48-hour routing authorization.
+_RETENTION_RETRYABLE = frozenset({"EVIDENCE_INSUFFICIENT", "SOURCE_UNAVAILABLE"})
+
+
+def retention_failure_anchor(entry: dict[str, Any]) -> tuple[bool, str | None]:
+    """Return (failure observed, canonical UTC anchor or unknown)."""
+    if "first_failed_at" in entry:
+        raw = entry["first_failed_at"]
+        if not isinstance(raw, str):
+            return True, None
+        try:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return True, None
+        try:
+            checked = datetime.fromisoformat(str(entry.get("checked_at") or "").replace("Z", "+00:00"))
+        except ValueError:
+            return True, None
+        if parsed.utcoffset() != timedelta(0) or checked.utcoffset() != timedelta(0) or parsed > checked:
+            return True, None
+        return True, parsed.astimezone(timezone.utc).isoformat()
+    if entry.get("decision") in _RETENTION_RETRYABLE or entry.get("status") == "SOURCE_UNAVAILABLE" or any(
+        isinstance(item, dict) and (
+            item.get("decision") in _RETENTION_RETRYABLE or item.get("status") == "SOURCE_UNAVAILABLE"
+        )
+        for item in (entry.get("history") or [])
+    ):
+        return True, None
+    return False, None
+
+
+def merge_retention_failure_anchor(remote: dict[str, Any], local: dict[str, Any]) -> dict[str, Any]:
+    """Keep the earliest observed failure across workers; unknown fails closed."""
+    anchors = [anchor for observed, anchor in (
+        retention_failure_anchor(remote), retention_failure_anchor(local)
+    ) if observed]
+    if not anchors:
+        return {}
+    if any(anchor is None for anchor in anchors):
+        return {"first_failed_at": None}
+    return {"first_failed_at": min(anchors, key=datetime.fromisoformat)}
+
+
 def merge_review_states(remote_state: dict[str, Any], local_state: dict[str, Any]) -> dict[str, Any]:
     """Deterministically merge v42-review-state.json entries by checked_at, preserving sticky legacy completion."""
     if not remote_state:
@@ -523,6 +568,9 @@ def merge_review_states(remote_state: dict[str, Any], local_state: dict[str, Any
             r_ts = str(r_v.get("checked_at") or "")
             l_ts = str(l_v.get("checked_at") or "")
             chosen = dict(l_v if l_ts >= r_ts else r_v)
+
+        if key.startswith("v41-temporary-release-retention.tsv:"):
+            chosen.update(merge_retention_failure_anchor(r_v, l_v))
 
         hist_map: dict[tuple[str, str], dict[str, Any]] = {}
         for item in (r_v.get("history") or []) + (l_v.get("history") or []):
