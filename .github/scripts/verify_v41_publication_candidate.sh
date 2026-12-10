@@ -64,7 +64,7 @@ printf '%s  %s\n' "$expected" "$RUNNER_TEMP/previous-geoip.dat" | sha256sum -c -
 python3 ../.github/scripts/validate_v41_publication_bounds.py \
   --candidate "$V41_OUTPUT_FILE" --reference "$RUNNER_TEMP/previous-geoip.dat" \
   --reviewed-sha256 "$REVIEWED_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
-for name in "$RU_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT"; do
+for name in "$RU_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$REGIONAL_ORIGIN_PREFIXES"; do
   curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
     --connect-timeout 15 --max-time 90 --max-filesize 67108864 \
     "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/${name}" -o "$RUNNER_TEMP/previous-${name}"
@@ -109,7 +109,7 @@ python3 ../.github/scripts/validate_v41_source_health.py \
   --previous-release-manifest "$previous_release_manifest" \
   --previous-upstream-root "$compiler_dir/previous-upstream" \
   --candidate-upstream-root "$compiler_dir/candidate-upstream" \
-  --previous-origins "$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" --candidate-origins "$RU_PREFIX_INPUT" \
+  --previous-origins "$RUNNER_TEMP/previous-${REGIONAL_ORIGIN_PREFIXES}" --candidate-origins "$REGIONAL_ORIGIN_PREFIXES" \
   --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
   --previous-telegram "$compiler_dir/previous-upstream/telegram-official-cidrs.txt" \
   --candidate-telegram "$TELEGRAM_OFFICIAL_INPUT" | tee -a "$GITHUB_STEP_SUMMARY"
