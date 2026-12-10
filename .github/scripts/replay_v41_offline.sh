@@ -26,7 +26,7 @@ done < "$env_file"
 unset entry env_file
 : "${OFFLINE_TOOLS:?}" "${OFFLINE_RIS:?}" "${V41_REVIEW_AS_OF:?}"
 echo "OFFLINE_REPLAY_ISOLATION: PASS uid=$actual_uid netns=$actual_netns"
-V41_REVIEW_AS_OF="$(python3 -c 'from datetime import date; import sys; d = date.fromisoformat(sys.argv[1]); assert d.isoformat() == sys.argv[1], "expected YYYY-MM-DD"; print(d.isoformat())' "$V41_REVIEW_AS_OF")"
+V41_REVIEW_AS_OF="$(python3 -c 'from datetime import date; import sys; d = date.fromisoformat(sys.argv[1]); sys.exit("expected YYYY-MM-DD") if d.isoformat() != sys.argv[1] else print(d.isoformat())' "$V41_REVIEW_AS_OF")"
 export V41_REVIEW_AS_OF
 rir_reference_utc="$V41_REVIEW_AS_OF"
 cp .github/data/geoip_RU_company_asns.tsv "$COMPANY_ASN_REGISTRY"
