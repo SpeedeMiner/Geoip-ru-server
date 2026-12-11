@@ -172,7 +172,6 @@ def compare_selected_origins(previous, candidate):
 
 def source_inventory(origins, rir, telegram, manifest):
     """Parse materialized decision inputs and the mandatory Telegram exclusion."""
-    import ipaddress
     from validate_v41_priority_loss import read_regions
     from validate_v41_telegram import read_telegram_feed
 
