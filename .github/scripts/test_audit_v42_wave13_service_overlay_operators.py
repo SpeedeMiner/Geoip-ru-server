@@ -148,6 +148,11 @@ class OperatorTests(unittest.TestCase):
         self.assertEqual(a.operator_status(PREFIX, ASN, duplicate,
                                            [observation(9), observation(11)], NOW),
                          "VALID_BUT_SINGLE_SOURCE")
+        duplicate_url = operator_metadata()
+        duplicate_url["sources"][1]["source_url"] = duplicate_url["sources"][0]["source_url"]
+        self.assertEqual(a.operator_status(PREFIX, ASN, duplicate_url,
+                                           [observation(9), observation(11)], NOW),
+                         "VALID_BUT_SINGLE_SOURCE")
 
 
     def test_mixed_history_and_missing_metadata_fail_closed(self):
