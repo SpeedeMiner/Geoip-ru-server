@@ -261,8 +261,14 @@ def collect(raw, target_id, *, approval, now, fetch=fetch_ooni):
         if reason == "OBSERVED":
             query["status"] = "OBSERVED"
     if all(query["status"] == "OBSERVED" for query in report["queries"]):
-        report.update(status="OBSERVED", reason="REPORTED_METADATA_ONLY")
-        report["sources"]["OONI"] = "OBSERVED"
+        outcomes = {obs["outcome"] for obs in report["observations"]}
+        if len(outcomes) > 1:
+            # Different networks can legitimately observe different outcomes.
+            # Preserve their evidence without reporting aggregate agreement.
+            report["reason"] = "MIXED_NETWORK_OUTCOMES"
+        elif len(outcomes) == 1:
+            report.update(status="OBSERVED", reason="REPORTED_METADATA_ONLY")
+            report["sources"]["OONI"] = "OBSERVED"
     return report
 
 
