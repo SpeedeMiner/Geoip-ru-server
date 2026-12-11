@@ -558,10 +558,15 @@ class RISBroadHotfixTests(unittest.TestCase):
         path, policy = self.bundle(name, ipv6, ipv4)
         return health.ris_inventory(path, policy, minimum_rows=1)
 
+    REGISTRY_HEADER = "ASN\tPROVIDER\tPOLICY\tEVIDENCE_URL\tIPVERSE_OWNER\tIPVERSE_EVIDENCE\n"
+    REGISTRY_ROW = "AS13335\tFixture\tDENY_GEOIP_ONLY\thttps://example.test\tFixture\thttps://example.test\n"
+
     @staticmethod
-    def compare(old, new, previous_assignments=frozenset(), candidate_assignments=frozenset()):
+    def compare(old, new, previous_assignments=frozenset(), candidate_assignments=frozenset(),
+                global_guard_asns=frozenset({13335})):
         return health.compare_ris_inventory(old, new, previous_assignments=previous_assignments,
-                                            candidate_assignments=candidate_assignments)
+                                            candidate_assignments=candidate_assignments,
+                                            global_guard_asns=global_guard_asns)
 
     @staticmethod
     def broad(rows, family=6):
@@ -569,7 +574,7 @@ class RISBroadHotfixTests(unittest.TestCase):
 
     def run_cli(self, previous, candidate, *, prior_telegram="2001:db8:ffff::/48",
                 current_telegram="2001:db8:ffff::/48", previous_assignments=None,
-                candidate_assignments=None):
+                candidate_assignments=None, registry_path=None):
         """Real CLI, RIS/policy bindings, comparator and enforcement; small other corpora."""
         from contextlib import ExitStack, redirect_stdout
         from io import StringIO
@@ -608,11 +613,17 @@ class RISBroadHotfixTests(unittest.TestCase):
             pairs = common if assignments is None else common | assignments
             return ({"as-ip-blocks.tar.gz": {net for _, net in pairs}}, {"as-ip-blocks.tar.gz": pairs})
 
+        import v41_global_infrastructure_guard as guard
+
+        if registry_path is None:
+            registry_path = self.root / "global-asns.tsv"
+            registry_path.write_text(self.REGISTRY_HEADER + self.REGISTRY_ROW, encoding="utf-8")
         actual_ris_inventory = health.ris_inventory
         output = StringIO()
         with ExitStack() as stack:
             stack.enter_context(patch.dict(os.environ, {"V42_PIPELINE_MODE": "v42"}))
             stack.enter_context(patch.object(sys, "argv", args))
+            stack.enter_context(patch.object(guard, "REGISTRY", registry_path))
             for key, value in (("required_sources", frozenset()), ("advisory_sources", frozenset()),
                                ("upstream_inventory", {}), ("selected_origin_records", {}),
                                ("compare_selected_origins", []), ("read_source_sentinels", {})):
@@ -642,6 +653,72 @@ class RISBroadHotfixTests(unittest.TestCase):
         self.assertEqual(row["warnings"], [{"reason_code": "NEW_OVERBROAD_RIS_PREFIX", "records": 1}])
         self.assertEqual((row["previous_records"], row["current_records"]), (0, 1))
         self.assertEqual((row["added"], row["removed"]), (str(2**125), "0"))
+
+    def test_active_global_origin_blocks_comparator_and_cli(self):
+        old = self.bundle("old", self.BASE6)
+        new = self.bundle("new", self.BASE6 + "13335\t2000::/3\t4\n")
+        rows = self.compare(health.ris_inventory(*old, minimum_rows=1),
+                            health.ris_inventory(*new, minimum_rows=1))
+        self.assertTrue(self.broad(rows)["needs_review"])
+        self.assertEqual(self.broad(rows)["semantic_status"], "FAIL")
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics(rows)
+        code, reports = self.run_cli(old, new)
+        self.assertEqual(code, 1)
+        self.assertTrue(reports[0]["needs_review"])
+        row = self.broad(reports[0]["semantic_sources"])
+        self.assertEqual(row["blocking_reasons"], ["NEW_OVERBROAD_RIS_PREFIX"])
+        self.assertEqual(row["warnings"], [])
+        self.assertEqual(reports[-1]["source_health"]["reason_code"], "MANDATORY_SEMANTIC_DRIFT")
+
+    def test_missing_or_empty_global_guard_set_blocks(self):
+        old = self.inventory("old", self.BASE6)
+        new = self.inventory("new", self.BASE6 + self.ANOMALY)
+        variants = (health.compare_ris_inventory(old, new, previous_assignments=set(),
+                                                candidate_assignments=set()),
+                    self.compare(old, new, global_guard_asns=None),
+                    self.compare(old, new, global_guard_asns=set()))
+        for rows in variants:
+            self.assertTrue(self.broad(rows)["needs_review"])
+            with self.assertRaises(health.SourceHealthError):
+                health.enforce_semantics(rows)
+
+    def test_invalid_global_guard_registry_blocks_cli(self):
+        old = self.bundle("old", self.BASE6)
+        new = self.bundle("new", self.BASE6 + self.ANOMALY)
+        path = self.root / "invalid-global-asns.tsv"
+        header, row = self.REGISTRY_HEADER, self.REGISTRY_ROW
+        cases = (None, b"", header.encode(), b"bad header\n",
+                 (header + row.replace("AS13335", "broken")).encode(),
+                 (header + row.replace("AS13335", "AS0")).encode(),
+                 (header + row.replace("DENY_GEOIP_ONLY", "SHADOW_ONLY")).encode(),
+                 (header + row + row).encode(),
+                 (header + row + row.replace("AS13335", "AS24785").replace(
+                     "DENY_GEOIP_ONLY", "INVALID")).encode(),
+                 (header + row + "AS24785\tFixture\tDENY_GEOIP_ONLY\n").encode(),
+                 (header + row).encode() + b"\xff")
+        for content in cases:
+            with self.subTest(content=content):
+                if content is not None:
+                    path.write_bytes(content)
+                self.assertIsNone(health.load_global_guard_asns(path))
+                code, reports = self.run_cli(old, new, registry_path=path)
+                self.assertEqual(code, 1)
+                self.assertTrue(self.broad(reports[0]["semantic_sources"])["needs_review"])
+                self.assertEqual(reports[-1]["source_health"]["reason_code"], "MANDATORY_SEMANTIC_DRIFT")
+        self.assertIsNone(health.load_global_guard_asns(None))
+
+    def test_global_guard_loader_excludes_shadow_only(self):
+        path = self.root / "registry.tsv"
+        path.write_text(self.REGISTRY_HEADER + self.REGISTRY_ROW + self.REGISTRY_ROW.replace(
+            "AS13335", "AS24785").replace("DENY_GEOIP_ONLY", "SHADOW_ONLY"), encoding="utf-8")
+        self.assertEqual(health.load_global_guard_asns(path), frozenset({13335}))
+        old = self.bundle("old", self.BASE6)
+        new = self.bundle("new", self.BASE6 + self.ANOMALY)
+        code, reports = self.run_cli(old, new, registry_path=path)
+        self.assertEqual(code, 0)
+        self.assertEqual(reports[0]["semantic_status"], "CHECKED_WITH_WARNINGS")
+        self.assertEqual(self.broad(reports[0]["semantic_sources"])["semantic_status"], "WARNING")
 
     def test_exact_prefixlen_12_is_not_broad(self):
         from ipaddress import ip_network

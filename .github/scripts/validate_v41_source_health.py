@@ -659,13 +659,45 @@ def ris_inventory(bundle, policy, *, minimum_rows=None):
         raise SourceHealthError("RIS_SEMANTIC_INVALID", "RIS", "invalid available RIS evidence") from exc
 
 
-def ipv6_broad_diagnostics(old, new, previous_assignments, candidate_assignments):
+def load_global_guard_asns(path):
+    """Read the canonical Global Guard TSV, failing closed on invalid evidence."""
+    if path is None:
+        return None
+    try:
+        with path.open(encoding="utf-8", newline="") as stream:
+            reader = csv.DictReader(stream, delimiter="\t", strict=True)
+            required = {"ASN", "PROVIDER", "POLICY", "EVIDENCE_URL", "IPVERSE_OWNER", "IPVERSE_EVIDENCE"}
+            if (not reader.fieldnames or set(reader.fieldnames) != required
+                    or len(reader.fieldnames) != len(required)):
+                return None
+            seen, active = set(), set()
+            for row in reader:
+                if None in row or any(not value or not value.strip() for value in row.values()):
+                    return None
+                asn_text = row["ASN"].removeprefix("AS")
+                if not re.fullmatch(r"[0-9]+", asn_text):
+                    return None
+                asn = int(asn_text)
+                policy = row["POLICY"]
+                if (not 0 < asn <= 4294967295 or asn in seen
+                        or policy not in {"SHADOW_ONLY", "DENY_GEOIP_ONLY"}):
+                    return None
+                seen.add(asn)
+                if policy == "DENY_GEOIP_ONLY":
+                    active.add(asn)
+            return frozenset(active) if active else None
+    except (OSError, ValueError, csv.Error):
+        return None
+
+
+def ipv6_broad_diagnostics(old, new, previous_assignments, candidate_assignments, global_guard_asns):
     """Prove policy-inert broad observations, not merely broad prefix lengths.
 
     IPv6 coverage and service evidence exclude these prefixes. The global
     guard still consumes raw RIS: weak rows cannot add providers/conflicts,
     but an exact weak ipverse match can suppress an otherwise valid conflict.
-    Only bound ipverse assignments from BOTH generations can prove absence.
+    Only bound ipverse assignments from BOTH generations and a valid, nonempty
+    active Global Guard registry can prove the required absence.
     """
     from v41_riswhois import MIN_PEERS
 
@@ -680,10 +712,11 @@ def ipv6_broad_diagnostics(old, new, previous_assignments, candidate_assignments
 
     def safe(net, origins):
         if (not complete or previous_assignments is None or candidate_assignments is None
-                or len(origins[net]) != 1):
+                or not global_guard_asns or len(origins[net]) != 1):
             return False
         asn, peers = next(iter(origins[net].items()))
         return (0 < asn <= 4294967295 and 0 < peers < MIN_PEERS
+                and asn not in global_guard_asns
                 and (asn, net) not in previous_assignments
                 and (asn, net) not in candidate_assignments)
 
@@ -710,7 +743,8 @@ def broad_ipverse_assignments(raw_inventory):
             if pair[1].version == 6 and pair[1].prefixlen < MIN_RIS_PREFIXLEN}
 
 
-def compare_ris_inventory(previous, candidate, *, previous_assignments=None, candidate_assignments=None):
+def compare_ris_inventory(previous, candidate, *, previous_assignments=None, candidate_assignments=None,
+                          global_guard_asns=None):
     """Compare available guard evidence; UNKNOWN never proves route absence."""
     from build_v41_overlay import intervals, interval_size, subtract
 
@@ -733,7 +767,7 @@ def compare_ris_inventory(previous, candidate, *, previous_assignments=None, can
             if label == "broad":
                 if family == 6:
                     reasons, blocking, warnings = ipv6_broad_diagnostics(
-                        old, new, previous_assignments, candidate_assignments)
+                        old, new, previous_assignments, candidate_assignments, global_guard_asns)
                 elif new[label] - old[label]:
                     reasons.append("NEW_OVERBROAD_RIS_PREFIX")
             else:
@@ -827,11 +861,14 @@ def main():
             del old_raw, new_raw
             if not args.previous_ris_bundle or not args.candidate_ris_bundle:
                 raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "RIS", "missing RIS bundle")
+            from v41_global_infrastructure_guard import REGISTRY
+
             semantic.extend(compare_ris_inventory(
                 ris_inventory(args.previous_ris_bundle, old_policy),
                 ris_inventory(args.candidate_ris_bundle, data),
                 previous_assignments=previous_assignments,
-                candidate_assignments=candidate_assignments))
+                candidate_assignments=candidate_assignments,
+                global_guard_asns=load_global_guard_asns(REGISTRY)))
     needs_review = (any(row["required"] and row["needs_review"] for row in rows)
                     or any(row["needs_review"] for row in semantic))
     semantic_status = "NOT_CHECKED"
