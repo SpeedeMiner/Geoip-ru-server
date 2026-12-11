@@ -1,0 +1,64 @@
+name: v42 external public evidence (review only)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/v42_public_reachability_sources.py'
+      - '.github/scripts/test_v42_public_reachability_sources.py'
+      - '.github/workflows/v42-external-public-reachability.yml'
+      - '.github/reachability/PUBLIC_EVIDENCE_SOURCES.md'
+  workflow_dispatch:
+    inputs:
+      target_id:
+        description: ID from V42_APPROVED_EXTERNAL_PUBLIC_TARGETS
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v42-external-public-reachability
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Python syntax
+        run: python3 -m py_compile .github/scripts/v42_public_reachability_sources.py .github/scripts/test_v42_public_reachability_sources.py
+      - name: Offline adapter tests (no API requests)
+        run: python3 -m unittest discover -s .github/scripts -p 'test_v42_public_reachability_sources.py' -v
+
+  diagnose:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read bounded existing public metadata
+        env:
+          V42_APPROVED_EXTERNAL_PUBLIC_TARGETS: ${{ vars.V42_APPROVED_EXTERNAL_PUBLIC_TARGETS }}
+          V42_OONI_NONCOMMERCIAL: ${{ vars.V42_OONI_NONCOMMERCIAL }}
+          TARGET_ID: ${{ inputs.target_id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/v42-external-public"
+          timeout --signal=TERM --kill-after=5s 60s python3 -B .github/scripts/v42_public_reachability_sources.py \
+            --target-id="$TARGET_ID" --report "$RUNNER_TEMP/v42-external-public/result.json"
+      - name: Upload sanitized licensed diagnostic only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v42-external-public-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-external-public/result.json
+          if-no-files-found: error
+          retention-days: 14
