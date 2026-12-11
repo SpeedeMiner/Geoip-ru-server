@@ -36,6 +36,9 @@ DIGESTS = {"SHA1", "SHA256", "SHA384", "SHA512"}
 TUN = "tun0"
 TAP = "tap0"
 OPENVPN_MARK = 65
+TARGET_EXIT_ASNS = 3
+COLLECTION_BUDGET_SECONDS = 300
+CATALOGS = ("vpnobratno", "vpngate")
 
 
 class ProbeError(RuntimeError):
@@ -253,10 +256,63 @@ def discover(source, maximum):
             except (ValueError, OSError):
                 continue
             seen.add(address)
-            yield {"profile": config, "listing_ip": address}
+            candidate = {"profile": config, "listing_ip": address}
+            host = (row.get("HostName") or "").lower()
+            if re.fullmatch(r"vpn[0-9]+(?:\.opengw\.net)?", host):
+                candidate["server_name"] = host if "." in host else host + ".opengw.net"
+            yield candidate
             maximum -= 1
             if not maximum:
                 return
+
+
+def profile_endpoint(profile):
+    return parse_profile(**{
+        "config": profile["profile"],
+        **{k: profile[k] for k in ("listing_ip", "hostname", "mode", "transport", "resolved_ddns") if k in profile},
+    })
+
+
+def discover_combined(preferred, maximum, *, catalog=discover):
+    """Alternate catalogs, deduplicate servers; catalogs share volunteer lineage."""
+    if preferred not in CATALOGS or type(maximum) is not int or not 1 <= maximum <= 6:
+        raise ValueError("invalid catalog or attempt budget")
+    order = (preferred, next(name for name in CATALOGS if name != preferred))
+    streams = {name: iter(catalog(name, maximum)) for name in order}
+    ips, hosts = set(), set()
+    profiles = []
+    while streams and len(profiles) < maximum:
+        for name in order:
+            if name not in streams:
+                continue
+            try:
+                profile = next(streams[name])
+            except (StopIteration, OSError, ValueError, ProbeError):
+                del streams[name]
+                continue
+            try:
+                address, _, _, _ = profile_endpoint(profile)
+            except (OSError, ValueError, ProbeError):
+                continue
+            host = profile.get("hostname") or profile.get("server_name")
+            duplicate = address in ips or (host is not None and host in hosts)
+            ips.add(address)
+            if host:
+                hosts.add(host)
+            if duplicate:
+                continue
+            profiles.append({**profile, "catalog": name})
+            if len(profiles) == maximum:
+                break
+    return profiles
+
+
+def diagnostic_report(**fields):
+    return {"schema": 2, "classification": "PUBLIC_DIAGNOSTIC_ONLY",
+            "attested": False, "eligible_for_signed_quorum": False,
+            "routing_verdict": "UNKNOWN", "status": "SKIPPED",
+            "target_exit_asns": TARGET_EXIT_ASNS, "distinct_reported_exit_asns": [],
+            "attempts": [], "targets": [], **fields}
 
 
 def atomic_json(path, payload):
@@ -278,38 +334,54 @@ def current_release():
 
 def prepare(args):
     args.report.parent.mkdir(parents=True, exist_ok=True)
-    atomic_json(args.report, {"schema": 1, "status": "NOT_TESTED", "targets": [], "attempts": []})
+    report = diagnostic_report(reason="NO_APPROVED_TARGETS")
+    atomic_json(args.report, report)
     path = Path(args.work)
-    sha = hex_pin(os.environ["V41_RELEASE_COMMIT"], 40)
-    checksum = hex_pin(os.environ["V41_MANIFEST_SHA256"], 64)
+    inventory = os.environ.get("V42_APPROVED_PROBE_TARGETS", "").encode("utf-8")
+    if not inventory.strip() or inventory.strip() == b"[]":
+        return
+    if len(inventory) > 8192:
+        raise ValueError("approved service inventory oversized")
     raw = os.environ["V41_TARGETS_JSON"].encode("utf-8")
+    if raw.strip() == b"[]":
+        return
     if not 0 < len(raw) <= 8192:
         raise ValueError("exact target JSON size must be 1–8192 bytes")
+    (path / "targets.json").write_bytes(raw)
+    (path / "approved.json").write_bytes(inventory)
+    targets = load_exact_targets(path / "targets.json")
+    approved = load_exact_targets(path / "approved.json")
+    try:
+        authorize_targets(targets, approved)
+    except ValueError:
+        report["reason"] = "TARGETS_NOT_AUTHORIZED"
+        atomic_json(args.report, report)
+        return
+    sha = hex_pin(os.environ["V41_RELEASE_COMMIT"], 40)
+    checksum = hex_pin(os.environ["V41_MANIFEST_SHA256"], 64)
     source = os.environ["V41_PROFILE_SOURCE"]
     count = os.environ["V41_MAX_ATTEMPTS"]
-    if source not in {"vpnobratno", "vpngate"} or not re.fullmatch(r"[1-6]", count):
+    if source not in CATALOGS or not re.fullmatch(r"[1-6]", count):
         raise ValueError("unsupported provider or maximum connections outside 1–6")
-    (path / "targets.json").write_bytes(raw)
-    targets = load_exact_targets(path / "targets.json")
-    inventory = os.environ.get("V42_APPROVED_PROBE_TARGETS", "").encode("utf-8")
-    if not 0 < len(inventory) <= 8192:
-        raise ValueError("approved service inventory missing or oversized")
-    (path / "approved.json").write_bytes(inventory)
-    authorize_targets(targets, load_exact_targets(path / "approved.json"))
     if current_release() != sha:
         raise ProbeError("provided pin is not the current release")
     for name, cap in FILES.items():
         url = f"https://raw.githubusercontent.com/{REPO}/{sha}/{name}"
         (path / name).write_bytes(fetch(url, cap, timeout=15))
     pin, memberships = bind_snapshot(path, sha, checksum, targets)
-    atomic_json(args.report, {"schema": 1, "snapshot": pin, "provider": source, "status": "NOT_TESTED",
-                              "attempts": [], "targets": [observation({**t, **m}) for t, m in zip(targets, memberships)]})
+    report = diagnostic_report(snapshot=pin, preferred_catalog=source, status="UNKNOWN",
+                               reason="NO_SUPPORTED_PROFILES", max_attempts=int(count),
+                               targets=[{**t, **m} for t, m in zip(targets, memberships)])
+    atomic_json(args.report, report)
     # Keep plain profiles only in the private runner work directory, never in artifacts.
-    profiles = list(discover(source, int(count)))
-    atomic_json(path / "measure.json", {"release_commit": sha, "manifest_sha256": checksum,
-                                      "provider": source, "profiles": profiles})
+    profiles = discover_combined(source, int(count))
     if not profiles:
-        raise ProbeError("no supported public VPN profiles")
+        return
+    atomic_json(path / "measure.json", {"release_commit": sha, "manifest_sha256": checksum,
+                                      "preferred_catalog": source, "max_attempts": int(count),
+                                      "profiles": profiles})
+    report["reason"] = "PREPARED"
+    atomic_json(args.report, report)
 
 
 def command(*args, data=None):
@@ -439,10 +511,17 @@ def stop(process):
             process.wait(timeout=3)
 
 
-def run_series(targets, report, *, save, approved=None, control=verify_exit, measure=measure_exact, via_tun=route_uses_tun):
+def run_series(targets, report, *, save, approved=None, control=verify_exit, measure=measure_exact,
+               via_tun=route_uses_tun, seen_ips=(), seen_asns=()):
     authorize_targets(targets, approved)
     before = control()
-    report.update(preflight=before, postflight=None, status="POSTFLIGHT_INCONCLUSIVE")
+    report.update(preflight=before, postflight=None, status="POSTFLIGHT_INCONCLUSIVE",
+                  exit_ip=before["ipv4"], reported_asn=before["asn"])
+    if before["ipv4"] in seen_ips or before["asn"] in seen_asns:
+        report["status"] = ("DUPLICATE_EXIT_IP" if before["ipv4"] in seen_ips
+                            else "DUPLICATE_REPORTED_ASN")
+        save(report)
+        return False
     save(report)
     series_complete = False
     all_routes_verified = True
@@ -451,6 +530,9 @@ def run_series(targets, report, *, save, approved=None, control=verify_exit, mea
         for i, target in enumerate(targets):
             if via_tun(target["ip"]):
                 row = measure(target, 5, approved=approved)
+                if not via_tun(target["ip"]):
+                    all_routes_verified = False
+                    row["errors"]["route"] = "ROUTE_NOT_TUNNEL"
             else:
                 all_routes_verified = False
                 row = observation(target)
@@ -458,7 +540,13 @@ def run_series(targets, report, *, save, approved=None, control=verify_exit, mea
                 row["errors"]["tcp"] = "ROUTE_NOT_TUNNEL"
             report["targets"][i] = row
             save(report)
-        series_complete = True
+            if not all_routes_verified:
+                break
+        series_complete = all(
+            row.get("tcp") in {"TCP_OK", "TCP_TIMEOUT"}
+            and all(row.get(stage) != "PROBE_ERROR" for stage in ("dns", "tls", "http"))
+            for row in report["targets"]
+        )
     finally:
         # The last persisted state is inconclusive even on cancellation or a forced stop.
         report["status"] = "POSTFLIGHT_INCONCLUSIVE"
@@ -475,6 +563,57 @@ def run_series(targets, report, *, save, approved=None, control=verify_exit, mea
     return verified
 
 
+def collect_series(profiles, targets, report, *, save, run_attempt, clock=time.monotonic):
+    """Count only complete, stable, distinct exit identities; never merge target rows."""
+    maximum = report["max_attempts"]
+    if type(maximum) is not int or not 1 <= maximum <= 6 or not 1 <= len(profiles) <= maximum:
+        raise ValueError("invalid bounded profile list")
+    deadline = clock() + COLLECTION_BUDGET_SECONDS
+    seen_ips, seen_asns = set(), set()
+    reason = "CATALOG_EXHAUSTED"
+    for number, profile in enumerate(profiles, 1):
+        if clock() >= deadline:
+            reason = "TIME_BUDGET_EXHAUSTED"
+            break
+        attempt = {"attempt": number, "status": "PROBE_ERROR", "openvpn": [],
+                   "started_at": datetime.now(timezone.utc).isoformat(),
+                   "exit_ip": None, "reported_asn": None,
+                   "provenance": {"catalog": profile["catalog"], "lineage": "VPN_GATE_VOLUNTEER",
+                                  "access_class": "VPN_RELAY", "access_asn": None,
+                                  "attested": False, "classification": "PUBLIC_DIAGNOSTIC_ONLY"},
+                   "targets": [observation(t) for t in targets]}
+        report["attempts"].append(attempt)
+        save(report)
+        try:
+            verified = run_attempt(profile, attempt, seen_ips, seen_asns)
+            if verified:
+                before, after = attempt["preflight"], attempt["postflight"]
+                if (same_exit(before, after) and before["ipv4"] not in seen_ips
+                        and before["asn"] not in seen_asns):
+                    seen_ips.add(before["ipv4"])
+                    seen_asns.add(before["asn"])
+                    attempt["status"] = "VERIFIED"
+                else:
+                    attempt["status"] = "POSTFLIGHT_INCONCLUSIVE"
+        except (OSError, ValueError, ProbeError, subprocess.SubprocessError) as exc:
+            attempt["error"] = type(exc).__name__
+            if attempt.get("preflight"):
+                attempt["status"] = "POSTFLIGHT_INCONCLUSIVE"
+        finally:
+            attempt["finished_at"] = datetime.now(timezone.utc).isoformat()
+            report["distinct_reported_exit_asns"] = sorted(seen_asns)
+            save(report)
+        if len(seen_asns) >= TARGET_EXIT_ASNS:
+            reason = "TARGET_REACHED"
+            break
+    else:
+        if len(profiles) == maximum:
+            reason = "ATTEMPT_BUDGET_EXHAUSTED"
+    report.update(status="COMPLETED" if len(seen_asns) >= TARGET_EXIT_ASNS else "UNKNOWN",
+                  reason=reason, finished_at=datetime.now(timezone.utc).isoformat())
+    save(report)
+
+
 def measure(args):
     assert_isolated()
     path = Path(args.work)
@@ -485,24 +624,21 @@ def measure(args):
     pin, memberships = bind_snapshot(path, prepared["release_commit"], prepared["manifest_sha256"], targets)
     targets = [{**t, **m} for t, m in zip(targets, memberships)]
     profiles = prepared["profiles"]
-    if not isinstance(profiles, list) or not 1 <= len(profiles) <= 6:
+    if (not isinstance(profiles, list) or any(not isinstance(p, dict) or p.get("catalog") not in CATALOGS
+                                             for p in profiles)):
         raise ValueError("invalid bounded profile list")
-    report = {"schema": 1, "snapshot": pin, "provider": prepared["provider"], "status": "NOT_TESTED",
-              "started_at": datetime.now(timezone.utc).isoformat(), "attempts": [],
-              "targets": [observation(t) for t in targets]}
+    report = diagnostic_report(snapshot=pin, preferred_catalog=prepared["preferred_catalog"],
+                               max_attempts=prepared["max_attempts"], status="UNKNOWN",
+                               reason="COLLECTION_IN_PROGRESS", targets=targets,
+                               started_at=datetime.now(timezone.utc).isoformat())
     save = lambda payload: atomic_json(args.report, payload)
     save(report)
-    for number, profile in enumerate(profiles, 1):
-        attempt = {"attempt": number, "status": "PROBE_ERROR", "openvpn": []}
-        report["attempts"].append(attempt)
-        save(report)
+
+    def run_attempt(profile, attempt, seen_ips, seen_asns):
         process = None
         with tempfile.TemporaryDirectory(prefix="v41-openvpn-", dir=path) as temp, tempfile.TemporaryFile() as raw:
             try:
-                address, port, proto, conf = parse_profile(**{
-                    "config": profile["profile"],
-                    **{k: profile[k] for k in ("listing_ip", "hostname", "mode", "transport", "resolved_ddns") if k in profile},
-                })
+                address, port, proto, conf = profile_endpoint(profile)
                 root = Path(temp)
                 (root / "client.ovpn").write_text(conf, encoding="utf-8")
                 (root / "auth.txt").write_text("vpn\nvpn\n", encoding="utf-8")
@@ -516,27 +652,21 @@ def measure(args):
                             if process.poll() is not None or time.monotonic() >= deadline:
                                 raise ProbeError("tunnel not ready")
                             time.sleep(0.25)
-                        verified = run_series(targets, report, save=save, approved=approved)
+                        return run_series(targets, attempt, save=lambda _: save(report), approved=approved,
+                                          seen_ips=seen_ips, seen_asns=seen_asns)
                     finally:
                         if process:
-                            stop(process)
-                if verified:
-                    report["status"] = "VERIFIED"
-                attempt["status"] = report["status"]
-                # Never mix a partial series with observations from another exit.
-                return 0 if verified else 2
-            except (OSError, ValueError, ProbeError, subprocess.SubprocessError) as exc:
-                attempt["error"] = type(exc).__name__
-                if report.get("preflight"):
-                    report["status"] = "POSTFLIGHT_INCONCLUSIVE"
-                    return 2
+                            try:
+                                stop(process)
+                            except (OSError, subprocess.SubprocessError) as exc:
+                                raise AbortRun("OpenVPN cleanup failed") from exc
             finally:
                 raw.seek(max(0, raw.seek(0, os.SEEK_END) - 65536))
                 attempt["openvpn"] = sanitize_openvpn(raw.read(65536))
                 save(report)
-    report["status"] = "PROBE_ERROR"
-    save(report)
-    return 2
+
+    collect_series(profiles, targets, report, save=save, run_attempt=run_attempt)
+    return 0
 
 
 def main():
@@ -556,7 +686,7 @@ def main():
         # Do not show exception text derived from profile contents or network responses.
         if args.stage == "prepare" and args.report.is_file():
             data = json.loads(args.report.read_text())
-            data.update(status="PROBE_ERROR", prepare_error=type(exc).__name__)
+            data.update(status="UNKNOWN", reason="PREPARE_ERROR", prepare_error=type(exc).__name__)
             atomic_json(args.report, data)
         print(f"v41 exact VPN {args.stage}: {type(exc).__name__}", file=sys.stderr)
         return 2

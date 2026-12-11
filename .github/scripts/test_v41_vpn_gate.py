@@ -133,6 +133,109 @@ class Controls(unittest.TestCase):
         self.assertEqual(report["targets"][0]["errors"]["tcp"], "ROUTE_NOT_TUNNEL")
 
 
+class MultiASN(unittest.TestCase):
+    def test_catalogs_are_interleaved_and_server_variants_deduplicated(self):
+        first = {"profile": PROFILE, "mode": "ip", "hostname": "vpn12.opengw.net"}
+        duplicate = {"profile": PROFILE, "listing_ip": IDENTITY["ipv4"]}
+        same_host = {**first, "profile": PROFILE.replace(IDENTITY["ipv4"], "88.210.36.192")}
+        other = {"profile": PROFILE.replace(IDENTITY["ipv4"], "84.17.50.25"), "mode": "ip"}
+        catalog = MagicMock(side_effect=[iter([first, same_host, other]), iter([duplicate])])
+        rows = gate.discover_combined("vpnobratno", 3, catalog=catalog)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([row["catalog"] for row in rows], ["vpnobratno", "vpnobratno"])
+        self.assertEqual(catalog.call_count, 2)
+
+    def test_catalog_failure_does_not_discard_other_catalog(self):
+        def catalog(name, maximum):
+            if name == "vpnobratno":
+                raise gate.ProbeError("unavailable")
+            yield {"profile": PROFILE, "listing_ip": IDENTITY["ipv4"]}
+        rows = gate.discover_combined("vpnobratno", 1, catalog=catalog)
+        self.assertEqual([row["catalog"] for row in rows], ["vpngate"])
+
+    def collect(self, exits, *, budget=None, clock=lambda: 0):
+        report = gate.diagnostic_report(status="UNKNOWN", max_attempts=budget or len(exits))
+        probes = []
+        def run_attempt(profile, attempt, ips, asns):
+            before, after = exits[attempt["attempt"] - 1]
+            if isinstance(before, Exception):
+                raise before
+            probe = MagicMock(return_value={**observation(TARGET), "tcp": "TCP_OK"})
+            probes.append(probe)
+            return gate.run_series([TARGET], attempt, approved=[TARGET],
+                                   control=MagicMock(side_effect=[before, after]), measure=probe,
+                                   via_tun=lambda _: True, seen_ips=ips, seen_asns=asns, save=lambda _: None)
+        gate.collect_series([{"catalog": "vpngate"} for _ in exits], [TARGET], report,
+                            save=lambda _: None, run_attempt=run_attempt, clock=clock)
+        return report, probes
+
+    def test_three_distinct_asns_stop_at_target_and_keep_separate_rows(self):
+        a = IDENTITY
+        b = {**a, "ipv4": "84.17.50.25", "asn": 8359}
+        c = {**a, "ipv4": "84.17.50.26", "asn": 12389}
+        report, probes = self.collect([(a, a), (b, b), (c, c), (a, a)])
+        self.assertEqual(report["distinct_reported_exit_asns"], [8359, 12389, 12714])
+        self.assertEqual(report["reason"], "TARGET_REACHED")
+        self.assertEqual(report["status"], "COMPLETED")
+        self.assertEqual(report["routing_verdict"], "UNKNOWN")
+        self.assertFalse(report["eligible_for_signed_quorum"])
+        self.assertEqual(len(probes), 3)
+        self.assertEqual([row["exit_ip"] for row in report["attempts"]], [x["ipv4"] for x in (a, b, c)])
+        self.assertTrue(all(row["status"] == "VERIFIED" for row in report["attempts"]))
+        self.assertIsNot(report["attempts"][0]["targets"], report["attempts"][1]["targets"])
+
+    def test_duplicate_asn_and_ip_do_not_repeat_target_measurements(self):
+        a = IDENTITY
+        b = {**a, "ipv4": "84.17.50.25"}
+        c = {**a, "asn": 8359}
+        report, probes = self.collect([(a, a), (b, b), (c, c)])
+        self.assertEqual(report["distinct_reported_exit_asns"], [12714])
+        self.assertEqual(report["status"], "UNKNOWN")
+        self.assertEqual(report["reason"], "ATTEMPT_BUDGET_EXHAUSTED")
+        self.assertEqual([x["status"] for x in report["attempts"]],
+                         ["VERIFIED", "DUPLICATE_REPORTED_ASN", "DUPLICATE_EXIT_IP"])
+        probes[1].assert_not_called()
+        probes[2].assert_not_called()
+
+    def test_changed_exit_and_vpn_failure_do_not_contaminate_later_series(self):
+        a = IDENTITY
+        b = {**a, "ipv4": "84.17.50.25", "asn": 8359}
+        report, _ = self.collect([(a, b), (gate.ProbeError("vpn"), None), (b, b)])
+        self.assertEqual(report["distinct_reported_exit_asns"], [8359])
+        self.assertEqual([x["status"] for x in report["attempts"]],
+                         ["POSTFLIGHT_INCONCLUSIVE", "PROBE_ERROR", "VERIFIED"])
+
+    def test_time_budget_boundary_and_catalog_exhaustion(self):
+        a = IDENTITY
+        report, _ = self.collect([(a, a), (a, a)], clock=MagicMock(side_effect=[0, 0, 300]))
+        self.assertEqual(report["reason"], "TIME_BUDGET_EXHAUSTED")
+        self.assertEqual(len(report["attempts"]), 1)
+        report, _ = self.collect([(a, a)], budget=6)
+        self.assertEqual(report["reason"], "CATALOG_EXHAUSTED")
+
+    def test_incomplete_series_and_post_measure_route_leak(self):
+        for result, routes in ((observation(TARGET), [True, True]),
+                               ({**observation(TARGET), "tcp": "TCP_OK"}, [True, False])):
+            with self.subTest(routes=routes):
+                report = {"targets": [observation(TARGET)]}
+                self.assertFalse(gate.run_series(
+                    [TARGET], report, approved=[TARGET], control=MagicMock(return_value=IDENTITY),
+                    measure=MagicMock(return_value=result), via_tun=MagicMock(side_effect=routes),
+                    save=MagicMock()))
+                self.assertEqual(report["status"], "POSTFLIGHT_INCONCLUSIVE")
+
+    def test_no_inventory_skips_before_snapshot_or_network(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            args = MagicMock(work=Path(tmp), report=Path(tmp) / "report.json")
+            with patch.object(gate, "fetch") as fetch, patch.object(gate, "current_release") as release:
+                gate.prepare(args)
+                fetch.assert_not_called()
+                release.assert_not_called()
+            report = json.loads(args.report.read_text())
+            self.assertEqual(report["status"], "SKIPPED")
+            self.assertFalse((Path(tmp) / "measure.json").exists())
+
+
 class Isolation(unittest.TestCase):
     def test_firewall_rolls_back_partial_setup_and_measurement_failure(self):
         for fail_setup in (False, True):
