@@ -494,6 +494,44 @@ def union_networks(*groups):
 def addr_counts(networks):
     return {f"ipv{v}": interval_size(intervals(networks, v)) for v in (4, 6)}
 
+def hydra_reporting(raw, active, eligible, final, *, reduced):
+    """Report policy admission, not the unique marginal contribution of Hydra."""
+    return {
+        "profile": "v42-authoritative-core" if reduced else "legacy",
+        "direct_cidrs": len(raw["hydra-direct"]),
+        "whitelist_cidrs": len(raw["hydra-whitelist"]),
+        "effective_direct_cidrs": len(active["hydra-direct"]),
+        "effective_whitelist_cidrs": len(active["hydra-whitelist"]),
+        "combined_raw_address_space": addr_counts(union_networks(*raw.values())),
+        "combined_eligible_address_space": addr_counts(eligible),
+        "combined_admitted_address_space": {
+            f"ipv{v}": interval_size(intersect(intervals(eligible, v), intervals(final, v)))
+            for v in (4, 6)
+        },
+        "added_without_block_exemption": not reduced,
+    }
+
+
+def hydra_quality_lines(report, *, guarded):
+    return [
+        "HYDRA ROUTING-INTENT COVERAGE",
+        f"Hydra profile: {report['profile']}",
+        f"Hydra DIRECT CIDRs: {report['effective_direct_cidrs']}",
+        f"Hydra WHITELIST CIDRs: {report['effective_whitelist_cidrs']}",
+        f"Hydra DIRECT raw CIDRs: {report['direct_cidrs']}",
+        f"Hydra WHITELIST raw CIDRs: {report['whitelist_cidrs']}",
+        f"Hydra combined raw address space: {report['combined_raw_address_space']}",
+        f"Hydra DIRECT/WHITELIST eligible after PRIVATE and v41 blocks: {report['combined_eligible_address_space']}",
+        f"Hydra DIRECT/WHITELIST admitted coverage: {report['combined_admitted_address_space']}",
+        "Admitted coverage is not unique or incremental contribution.",
+        "Hydra is routing-intent, not a geolocation or corporate attribution; it does not override blocked/PRIVATE.",
+        ("Both categories are advisory-only; no DIRECT admission or exemptions."
+         if report["profile"] == "v42-authoritative-core" else
+         "Global Guard filters Hydra DIRECT without independent evidence; WHITELIST keeps its prior role."
+         if guarded else "Both categories are legacy routing-intent inputs, subject to policy."),
+    ]
+
+
 def networks_from_intervals(values, version: int):
     """Convert disjoint integer address intervals back to minimal CIDRs."""
     output = set()
@@ -1142,6 +1180,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         for v in (4, 6)
     }
     hydra_expected = hydra_expected_after_policy(hydra_sources, private, routing_exclusions)
+    hydra_report = hydra_reporting(hydra_raw, hydra_sources, hydra_expected, final, reduced=reduced)
     if any(subtract(intervals(hydra_expected, v), intervals(final, v)) for v in (4, 6)):
         raise ValueError("Hydra DIRECT/WHITELIST coverage missing after PRIVATE/block policy")
     final_iv = {v: intervals(final, v) for v in (4, 6)}
@@ -1410,12 +1449,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         f"RIR rows with registry/status provenance: {rir_rows}",
         "RIR registration is resource-holder evidence, not physical geolocation or proof of current BGP reachability.",
         "",
-        "HYDRA ROUTING-INTENT COVERAGE",
-        f"Hydra DIRECT CIDRs: {len(hydra_sources['hydra-direct'])}",
-        f"Hydra WHITELIST CIDRs: {len(hydra_sources['hydra-whitelist'])}",
-        f"Hydra DIRECT/WHITELIST eligible after PRIVATE and v41 blocks: {addr_counts(hydra_expected)}",
-        "Hydra is routing-intent, not a geolocation or corporate attribution; it does not override blocked/PRIVATE.",
-        "Global Guard filters Hydra DIRECT without independent evidence; WHITELIST keeps its prior role.",
+        *hydra_quality_lines(hydra_report, guarded=global_guard_record is not None),
         "",
         "SERVICE DIRECT INPUTS",
         f"Kyoresuas Standard services represented in service catalog: {service_stats_count(source_stats)}",
@@ -1502,9 +1536,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             },
         },
         "hydra_routing_intent": {
-            "direct_cidrs": len(hydra_raw["hydra-direct"]),
-            "whitelist_cidrs": len(hydra_raw["hydra-whitelist"]),
-            "combined_eligible_address_space": addr_counts(hydra_expected),
+            **hydra_report,
             "precedence": ("advisory-only in v42 Authoritative Core; contributes zero DIRECT routes or exemptions"
                            if reduced else "PRIVATE > effective v41 blocked set > Global Guard > eligible Hydra DIRECT/WHITELIST"),
             "direct_role": ("advisory-only" if reduced else (
@@ -1579,7 +1611,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             "all_direct_protection_masks_are_resolver_only":False,
             "private_precedence_over_all_exceptions":True,
             "ipsum_24_auto_carved":False,
-            "hydra_direct_whitelist_added_without_block_exemption":True,
+            "hydra_direct_whitelist_added_without_block_exemption": hydra_report["added_without_block_exemption"],
             "candidate_status":"REVIEW",
         },
         "review_as_of": review_as_of.isoformat(),
