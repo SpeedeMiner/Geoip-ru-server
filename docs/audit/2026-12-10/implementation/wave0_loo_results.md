@@ -100,3 +100,5 @@ All seven measured advisory omissions have zero RU loss/gain, identical PRIVATE,
 Do not remove decision sources, mandatory hard, PRIVATE (including Loyalsoldier PRIVATE/IANA), raw shared ipverse/RIS/RIR, exclusion or guard inputs. Raw source isolation, combined omissions, feed-unavailable fault injection, independent replay and diagnostics parity across multiple snapshots remain gates for production isolation. Never translate zero marginal DIRECT into source deletion. F-022 measured-boundary gate satisfied; broader raw-source isolation remains open. This diagnostic PR can be accepted after final documentation-only passive checks; no production pruning is authorized.
 
 Rollback: close unmerged PR or, after maintainer squash/merge, revert the commit via a new PR (git revert -m 1 for merge commits); no manual release/cdn edits. No manual production workflow dispatch or merge.
+
+Wave 7C follow-up: [raw-source isolation and F-017 no-op disposition](wave7c_loo_raw_isolation.md); eight additional measured scenarios, five explicit builder gates, no production pruning.

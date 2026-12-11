@@ -91,7 +91,8 @@ class ExactDeltaTests(unittest.TestCase):
         self.assertEqual(rows["hydra"]["ru"]["ipv4"]["loss"]["addresses"], "0")
         self.assertEqual(rows["global-guard"]["ru"]["ipv4"]["gain"]["addresses"], "1")
         self.assertFalse(rows["global-guard"]["baseline_mandatory_invariants_pass"])
-        self.assertEqual(rows["ipverse-raw"], {"status": "not_isolated"})
+        self.assertEqual(rows["ipverse-raw"]["status"], "requires_builder_hook")
+        self.assertIn("nonempty archive", rows["ipverse-raw"]["reason"])
         self.assertNotIn("ipverse-raw", calls)
         self.assertEqual(rows["ipsum"], {"status": "error", "error_type": "ValueError"})
         self.assertNotIn("192.0.2.0/24", json.dumps(result))
@@ -169,6 +170,180 @@ class IsolationTests(unittest.TestCase):
                 self.assertIs(loo.global_guard.compute, compute)
                 compute.assert_not_called()
                 self.assertEqual(state["global-guard"], {"status": "omitted"})
+
+
+class RawIsolationTests(unittest.TestCase):
+    def test_ipresolve_real_reprepare_preserves_history_and_shared_workspace(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, scratch = Path(temp) / "root", Path(temp) / "scratch"
+            root.mkdir()
+
+            def hosts(offset):
+                base = int(ipaddress.ip_address("198.18.0.0")) + offset
+                return "".join(f"{ipaddress.ip_address(base + i)}/32\n" for i in range(1000))
+
+            inputs = loo.BLOCKED_INPUTS
+            contents = {
+                "ip-list": hosts(0),
+                "ipresolve": hosts(2048) + "2001:db8:1::1/128\n",
+                "baseline": hosts(4096) + "198.18.8.0/32\n",
+                "historical-ip-list": hosts(4096),
+                "historical-ipresolve": hosts(4096) + "198.18.8.0/32\n",
+                "historical-subnet": "203.0.113.0/24\n",
+                "subnet": "203.0.113.0/24\n",
+                "community": "# no candidate\n", "refilter": "# no candidate\n",
+                "confirmed-ip-records": "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n",
+            }
+            for key, value in contents.items():
+                path = root / inputs[key]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(value, encoding="utf-8")
+            with loo.working_directory(root), patch.object(sys, "argv", loo.blocked_argv()), \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(loo.blocked_prepare.main(), 0)
+            original = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            with patch.object(loo, "readonly", return_value=True):
+                loo.workspace(root, scratch)
+            with loo.working_directory(scratch), redirect_stdout(io.StringIO()):
+                result = loo.prepare_ipresolve()
+                self.assertEqual(result["fallback"], "EMPTY_FALLBACK_V38_PINNED_BASELINE")
+                self.assertEqual(Path(inputs["ipresolve"]).read_bytes(), b"")
+                self.assertFalse(Path(inputs["ipresolve"]).is_symlink())
+                self.assertEqual(Path(loo.EXACT).read_bytes(), original[Path(loo.EXACT)])
+                before = loo.b.parse_blocked_base(root / loo.RESOLVED)
+                after = loo.b.parse_blocked_base(Path(loo.RESOLVED))
+                delta = loo.difference(before, after)
+                self.assertEqual(delta["ipv4"]["loss"]["addresses"], "999")
+                self.assertEqual(delta["ipv6"]["loss"]["addresses"], "1")
+                self.assertIn(ipaddress.ip_network("198.18.8.0/32"), after)
+            self.assertEqual(original, {p.relative_to(root): p.read_bytes()
+                                        for p in root.rglob("*") if p.is_file()})
+
+    def test_iana_retained_family_reextract_and_no_mutation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, scratch = Path(temp) / "root", Path(temp) / "scratch"
+            root.mkdir()
+            for name in (*loo.IANA_FILES.values(), loo.IANA_PRIVATE, loo.IANA_REACHABLE):
+                (root / name).write_text("original", encoding="utf-8")
+            (root / "normalized").mkdir()
+            (root / "normalized" / "manifest.json").write_text("original", encoding="utf-8")
+            with patch.object(loo, "readonly", return_value=True):
+                loo.workspace(root, scratch)
+
+            def extract(command, **kwargs):
+                self.assertEqual(command[1:], ["extract", ".", "normalized"])
+                self.assertTrue(kwargs["check"])
+                self.assertFalse(Path(loo.IANA_FILES[4]).exists())
+                self.assertFalse(Path("normalized").exists())
+                self.assertIn("2001:db8::/32", Path(loo.IANA_PRIVATE).read_text())
+                self.assertIn("2001:db8:1::/48", Path(loo.IANA_REACHABLE).read_text())
+                Path("normalized").mkdir()
+
+            with loo.working_directory(scratch), \
+                    patch.object(loo.iana, "read_required_registry",
+                                 return_value=(nets("2001:db8::/32"), nets("2001:db8:1::/48"))) as read, \
+                    patch.object(loo.subprocess, "run", side_effect=extract), \
+                    patch.object(loo, "reports") as validate:
+                result = loo.prepare_iana(4, Path("/pinned/go"))
+                read.assert_called_once_with(Path(loo.IANA_FILES[6]), 6)
+                validate.assert_called_once_with(Path("normalized"))
+                self.assertEqual(result["omitted_family"], 4)
+            self.assertEqual((root / loo.IANA_FILES[4]).read_text(), "original")
+            self.assertEqual((root / loo.IANA_PRIVATE).read_text(), "original")
+            self.assertEqual((root / "normalized" / "manifest.json").read_text(), "original")
+
+    def test_empty_rir_header_and_provenance_do_not_claim_downloaded(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, scratch = Path(temp) / "root", Path(temp) / "scratch"
+            root.mkdir()
+            name = loo.RIR_FILES[0]
+            original = "2|afrinic|20261210|1|20261210|20261210|+0000\nafrinic|ZZ|ipv6|2001:db8::|32|20261210|allocated\n"
+            (root / name).write_text(original)
+            (root / loo.PROVENANCE).write_text(
+                "LOCAL_FILE\tSTATUS\tBYTES\tSHA256\n" + name + "\tdownloaded\t1\told\n")
+            with patch.object(loo, "readonly", return_value=True):
+                loo.workspace(root, scratch)
+            with loo.working_directory(scratch):
+                loo.omit_rir_records(Path(name), "afrinic")
+                loo.mark_rir_omitted(name)
+                self.assertNotIn("2001:db8", Path(name).read_text())
+                self.assertIn("2|afrinic|20261210|0|", Path(name).read_text())
+                self.assertIn("afrinic|*|ipv6|*|0|summary", Path(name).read_text())
+                self.assertIn("\taudit_omitted\t", Path(loo.PROVENANCE).read_text())
+                self.assertIn(loo.digest(Path(name)), Path(loo.PROVENANCE).read_text())
+            self.assertEqual((root / name).read_text(), original)
+            self.assertIn("\tdownloaded\t", (root / loo.PROVENANCE).read_text())
+
+    def test_ris_unknown_bundle_replaces_both_paths_without_mutation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, scratch = Path(temp) / "root", Path(temp) / "scratch"
+            root.mkdir()
+            directory = root / "ris"
+            directory.mkdir()
+            manifest = directory / "riswhois-manifest.json"
+            dump = directory / "riswhoisdump.IPv6.gz"
+            dump.write_bytes(b"synthetic fixture")
+            meta = {"schema": 1, "min_peers_seeing": 5, "ipverse_sha256": "a" * 64,
+                    "policy_sha256": "b" * 64, "sources": {
+                        "4": {"url": loo.riswhois.URLS[4], "status": "unknown"},
+                        "6": {"url": loo.riswhois.URLS[6], "status": "available",
+                              "bytes": dump.stat().st_size, "sha256": loo.digest(dump)}}}
+            manifest.write_text(json.dumps(meta))
+            with loo.tarfile.open(directory / loo.RIS, "w:gz") as archive:
+                for path in (manifest, dump):
+                    archive.add(path, arcname=path.name)
+            (root / loo.RIS).write_bytes((directory / loo.RIS).read_bytes())
+            original = (root / loo.RIS).read_bytes()
+            with patch.object(loo, "readonly", return_value=True):
+                loo.workspace(root, scratch)
+            with loo.working_directory(scratch), patch.object(loo.subprocess, "run") as run:
+                result, index = loo.prepare_ris(Path("/pinned/go"), Path("/shared/index"))
+                self.assertEqual(result["method"], "unknown-ris-bundle-no-dump-bytes")
+                self.assertEqual(index, scratch / "audit-bgp-index")
+                self.assertFalse(Path("ris/riswhoisdump.IPv6.gz").exists())
+                counterfactual = loo.riswhois.verify_bundle(Path(loo.RIS))
+                self.assertEqual([row["status"] for row in counterfactual["sources"].values()],
+                                 ["unknown", "unknown"])
+                command = run.call_args.args[0]
+                self.assertNotIn("--ris-ipv6", command)
+                self.assertNotIn("--ris-ipv4", command)
+            self.assertEqual((root / loo.RIS).read_bytes(), original)
+            self.assertEqual(dump.read_bytes(), b"synthetic fixture")
+
+    def test_raw_scenario_delta_and_builder_gate_parallel_order(self):
+        full = stages(nets("192.0.2.0/24", "2001:db8::/64"))
+
+        def run(source):
+            if source == "raw:delegated-ripencc-latest":
+                return {"requires_builder_hook": "RIR registry gate"}
+            if source:
+                return {**stages(nets("192.0.2.0/25", "198.51.100.1/32",
+                                      "2001:db8::/65", "2001:db9::1/128")),
+                        "raw_isolation": {"method": "synthetic raw omission"}}
+            return full
+
+        _, report = loo.evaluate(run, ["raw:delegated-ripencc-latest", "iana-v4",
+                                       "antifilter-ip-raw"], expected_sha="pinned", workers=2)
+        rows = report["sources"]
+        self.assertEqual(list(rows), sorted(rows))
+        self.assertEqual(rows["iana-v4"]["ru"]["ipv4"]["loss"]["addresses"], "128")
+        self.assertEqual(rows["iana-v4"]["ru"]["ipv4"]["gain"]["addresses"], "1")
+        self.assertEqual(rows["iana-v4"]["ru"]["ipv6"]["loss"]["addresses"], str(2**63))
+        self.assertEqual(rows["iana-v4"]["ru"]["ipv6"]["gain"]["addresses"], "1")
+        for source in ("raw:delegated-ripencc-latest", "antifilter-ip-raw"):
+            self.assertEqual(rows[source]["status"], "requires_builder_hook")
+            self.assertNotIn("ru", rows[source])
+        self.assertEqual(len(loo.RAW_SOURCES), 13)
+
+    def test_unexpected_preparer_failure_is_not_a_builder_hook(self):
+        result = loo.subprocess.CompletedProcess([], 1, "", "unexpected failure")
+        with patch.object(loo.subprocess, "run", return_value=result), redirect_stderr(io.StringIO()):
+            with self.assertRaises(loo.subprocess.CalledProcessError):
+                loo.script_command("preparer.py", gate_prefixes=("known gate:",))
+        result = loo.subprocess.CompletedProcess([], 1, "", "known gate: details")
+        with patch.object(loo.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(loo.BuilderHookRequired, "known gate:"):
+                loo.script_command("preparer.py", gate_prefixes=("known gate:",))
 
 
 class ProcessTests(unittest.TestCase):
