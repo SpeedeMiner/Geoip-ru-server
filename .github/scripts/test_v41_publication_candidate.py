@@ -151,7 +151,7 @@ if name == "validate_v41_source_health.py":
         assert flag in args, flag
     if os.environ.get("V42_PIPELINE_MODE") == "v42":
         for side in ("previous", "candidate"):
-            for kind in ("registry-root", "block-root", "ipverse"):
+            for kind in ("registry-root", "block-root", "ipverse", "ris-bundle"):
                 assert "--" + side + "-" + kind in args
 with open(os.environ["TEST_CALLS"], "a") as log:
     print(name, file=log)
@@ -179,7 +179,7 @@ asset_url = ("https://github.com/example/geoip/releases/download/"
 if url.startswith(asset_url):
     name = url[len(asset_url):]
     assert name in ("v41-upstream-inputs.tar.gz", "v41-registry-inputs.tar.gz",
-                    "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz")
+                    "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz")
     source = pathlib.Path(os.environ["TEST_ASSETS"]) / name
 else:
     assert url.startswith(base), url
@@ -221,7 +221,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
         self.env["V42_PIPELINE_MODE"] = "v42"
         manifest = self.previous / "geoip_RU_v41_release_manifest.json"
         data = json.loads(manifest.read_text())
-        for name in ("v41-registry-inputs.tar.gz", "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz"):
+        for name in ("v41-registry-inputs.tar.gz", "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz"):
             asset = self.assets / name
             asset.write_bytes(name.encode())
             data["assets"][name] = {"bytes": asset.stat().st_size, "sha256": sha256(asset.read_bytes()).hexdigest()}
@@ -242,7 +242,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
 
     def test_v42_same_size_corrupt_raw_archive_blocks_publication(self):
         self.prepare_v42()
-        for name in ("v41-registry-inputs.tar.gz", "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz"):
+        for name in ("v41-registry-inputs.tar.gz", "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz"):
             with self.subTest(name=name):
                 asset = self.assets / name
                 original = asset.read_bytes()
