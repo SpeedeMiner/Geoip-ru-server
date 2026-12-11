@@ -468,3 +468,41 @@ class SelectedOriginLabelTests(unittest.TestCase):
                 path.write_text(invalid)
                 with self.assertRaises(health.SourceHealthError):
                     health.selected_origin_records(path)
+
+
+
+class RISSourceHealthTests(unittest.TestCase):
+    def test_available_comparison_and_unknown_are_distinct(self):
+        from ipaddress import ip_network
+
+        def groups(*nets):
+            return {"strong": {ip_network(n) for n in nets}, "weak": set(), "broad": set()}
+
+        previous = {4: groups("192.0.2.0/24"), 6: groups("2001:db8::/48")}
+        identical = health.compare_ris_inventory(previous, previous)
+        health.enforce_semantics(identical)
+        unknown = health.compare_ris_inventory(previous, {4: None, 6: previous[6]})
+        self.assertEqual(unknown[0]["semantic_status"], "UNKNOWN")
+        self.assertFalse(unknown[0]["needs_review"])
+        changed = health.compare_ris_inventory(previous, {
+            4: groups("193.0.2.0/24"), 6: previous[6]})
+        self.assertIn("EXCESSIVE_LOSS", changed[0]["reasons"])
+        self.assertIn("EXCESSIVE_EXPANSION", changed[0]["reasons"])
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics(changed)
+
+    def test_new_broad_ris_route_and_corrupt_bundle(self):
+        from ipaddress import ip_network
+
+        old = {"strong": {ip_network("192.0.2.0/24")}, "weak": set(), "broad": set()}
+        new = dict(old, broad={ip_network("2.0.0.0/7")})
+        rows = health.compare_ris_inventory({4: old, 6: None}, {4: new, 6: None})
+        self.assertIn("NEW_OVERBROAD_RIS_PREFIX", rows[2]["reasons"])
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "ris.tar.gz"
+            path.write_bytes(b"corrupt archive")
+            policy = {"global_infrastructure_guard": {
+                "ris_inputs_sha256": "0" * 64, "ris_sources": {}}}
+            with self.assertRaises(health.SourceHealthError) as exc:
+                health.ris_inventory(path, policy)
+            self.assertEqual(exc.exception.code, "RIS_SEMANTIC_INVALID")
