@@ -443,3 +443,28 @@ class RawMandatoryCorpusTests(unittest.TestCase):
         new = {"bgp": {ip_network("2.0.0.0/7")}}
         self.assertTrue(any("NEW_OVERBROAD_PREFIX" in row["reasons"]
                             for row in health.compare_raw_inventories((old, {}), (new, {}))))
+
+
+
+class SelectedOriginLabelTests(unittest.TestCase):
+    def test_same_size_origin_substitution_and_moas_boundary(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "origins.txt"
+            good = "192.0.2.0/24 # AS123\n2001:db8::/48 # AS123\n"
+            path.write_text(good)
+            old = health.selected_origin_records(path)
+            path.write_text(good.replace("AS123", "AS456", 1))
+            self.assertEqual(path.stat().st_size, len(good))
+            rows = health.compare_selected_origins(old, health.selected_origin_records(path))
+            self.assertEqual(rows[0]["reasons"], ["ORIGIN_LABEL_REPLACED"])
+            with self.assertRaises(health.SourceHealthError):
+                health.enforce_semantics(rows)
+            path.write_text(good.replace("AS123", "AS123,AS456", 1))
+            rows = health.compare_selected_origins(old, health.selected_origin_records(path))
+            self.assertEqual(rows[0]["changed_records"], 1)
+            health.enforce_semantics(rows)
+            for invalid in ("", "# comment\n", good.replace("AS123", "AS4294967296", 1),
+                            good.replace("AS123", "AS123,AS123", 1)):
+                path.write_text(invalid)
+                with self.assertRaises(health.SourceHealthError):
+                    health.selected_origin_records(path)
