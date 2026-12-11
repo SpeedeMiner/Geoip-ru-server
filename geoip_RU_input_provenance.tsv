@@ -7,7 +7,7 @@ ROLLING v2fly-geoip.dat	v2fly-geoip.dat	https://github.com/v2fly/geoip/releases/
 ROLLING v2fly-geoip.dat.sha256sum	v2fly-geoip.dat.sha256sum	https://github.com/v2fly/geoip/releases/download/202612050636/geoip.dat.sha256sum	d2c1b12463e0cbf14927fc827e0ce2d1afdbd74804e5f8534f6c2242d25d6e8f	76	downloaded
 ROLLING w1zardz-ru-ipv4.txt	w1zardz-ru-ipv4.txt	https://raw.githubusercontent.com/w1zardz/amnezia-vpn-russia-split-tunneling/f449b125da4d5beb9091038695d6802e9ccf1311/dist/ru-direct-ipv4.txt	60c5454121f5458354695bcf1badd2e10ad0dada67cb33c6917ffdc1a217a6f6	17208	downloaded
 TELEGRAM OFFICIAL CIDRS	telegram-official-cidrs.txt	https://core.telegram.org/resources/cidr.txt	3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651	227	downloaded
-AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.apnic.net/pub/stats/afrinic/delegated-afrinic-latest	553fd5e6108a8f093697d2b00e77eea98b07fd2ef94384bb865413e5c79e0fa8	496101	downloaded
+AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest	0340febafbe7c585a225d606ea446135f4f8fa212070846aa1ec841f6f12f4e6	496101	downloaded
 APNIC DELEGATED STATS	delegated-apnic-latest	https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest	b316647f03ff19a72030044685d8b8c626cafda593c5bd048cfed62553128af6	4371338	downloaded
 ARIN DELEGATED STATS	delegated-arin-extended-latest	https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest	a55e5c4870285578026b9b6ca54317ae2531ee22d0cb64eeb3f6db457ee16fa3	12955698	downloaded
 LACNIC DELEGATED STATS	delegated-lacnic-latest	https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest	6433a494ec2532ca40cc1f11c991d5227eeed018020b4d99e1cd7dd5cb12e64e	4597968	downloaded
