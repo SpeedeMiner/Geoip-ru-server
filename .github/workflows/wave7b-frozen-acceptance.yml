@@ -234,8 +234,9 @@ jobs:
             restore="$RUNNER_TEMP/wave7b-$side-replay"
             export OFFLINE_RIS="$restore/ris"
             replay_env="$RUNNER_TEMP/wave7b-$side.env"
-            for name in "${!replay_vars[@]}"; do
-              printf '%s=%s\0' "$name" "${!name:?missing replay variable}" >> "$replay_env"
+            for name in "${replay_vars[@]}"; do
+              test -n "${!name:-}" || { echo "missing replay variable: $name" >&2; exit 1; }
+              printf '%s=%s\0' "$name" "${!name}" >> "$replay_env"
             done
             (
               cd "$restore"
