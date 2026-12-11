@@ -259,3 +259,73 @@ class SourceHealthTests(unittest.TestCase):
             policy.write_text("{}")
             with self.assertRaisesRegex(ValueError, "previous policy manifest"):
                 health.verify_previous_policy(policy, release, provenance)
+
+
+class SourceHealthFailureTests(unittest.TestCase):
+    def test_failure_report_is_typed_and_does_not_echo_input(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        output = StringIO()
+        with patch.object(health, "main", side_effect=health.SourceHealthError(
+                "DUPLICATE_RECORD", "W1ZARDZ:IPv4", "raw input must not be logged")):
+            with redirect_stdout(output):
+                self.assertEqual(health.cli(), 1)
+        row = json.loads(output.getvalue())["source_health"]
+        self.assertEqual(row["reason_code"], "DUPLICATE_RECORD")
+        self.assertEqual(row["semantic_status"], "FAIL")
+        self.assertTrue(row["required"])
+        self.assertNotIn("raw input", output.getvalue())
+
+    def test_unexpected_parser_error_is_redacted(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        output = StringIO()
+        with patch.object(health, "main", side_effect=ValueError("raw input")):
+            with redirect_stdout(output):
+                self.assertEqual(health.cli(), 1)
+        self.assertEqual(json.loads(output.getvalue())["source_health"]["reason_code"],
+                         "MANDATORY_SOURCE_INVALID")
+        self.assertNotIn("raw input", output.getvalue())
+
+    def test_count_collapse_with_small_interval_loss_and_exact_boundary(self):
+        from ipaddress import ip_network
+
+        old = {"decision": {ip_network("192.0.2.0/24")} |
+               {ip_network(f"198.51.100.{i}/32") for i in range(10)}}
+        boundary = {"decision": {ip_network("192.0.2.0/24")} |
+                    {ip_network(f"198.51.100.{i}/32") for i in range(5)}}
+        row = health.compare_semantics(old, boundary)[0]
+        self.assertNotIn("RECORD_COUNT_COLLAPSE", row["reasons"])
+        boundary["decision"].remove(ip_network("198.51.100.4/32"))
+        row = health.compare_semantics(old, boundary)[0]
+        self.assertIn("RECORD_COUNT_COLLAPSE", row["reasons"])
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics([row])
+        old = {"decision": {ip_network(f"192.0.2.{i}/32") for i in range(256)}}
+        new = {"decision": {ip_network("192.0.2.0/24")}}
+        health.enforce_semantics(health.compare_semantics(old, new))
+
+    def test_w1zardz_duplicate_and_broad_rejected(self):
+        from ipaddress import ip_network
+        from build_v41_overlay import encode_geoip
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            private = root / "loyalsoldier-private.dat"
+            service = root / "w1zardz-ru-ipv4.txt"
+            provenance = root / "inputs.tsv"
+            private.write_bytes(encode_geoip({"PRIVATE": {
+                ip_network("10.0.0.0/8"), ip_network("fc00::/7")}}))
+            for content, reason in (("192.0.2.0/24\n192.0.2.0/24\n", "DUPLICATE_RECORD"),
+                                    ("2.0.0.0/7\n", "OVERBROAD_PREFIX")):
+                service.write_text(content)
+                provenance.write_text("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n" +
+                    "".join(f"test\t{p.name}\thttps://example.test\t{sha256(p.read_bytes()).hexdigest()}\t"
+                            f"{p.stat().st_size}\tdownloaded\n" for p in (private, service)))
+                with self.assertRaises(health.SourceHealthError) as ctx:
+                    health.upstream_inventory(root, provenance)
+                self.assertEqual(ctx.exception.code, reason)
