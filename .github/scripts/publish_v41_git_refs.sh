@@ -152,7 +152,8 @@ if [[ -z "$pending" ]]; then
   leases=(--force-with-lease="$pending_ref:")
   if [[ -z "$existing" ]]; then
     refspecs+=("$target:$tag_ref")
-    leases+=(--force-with-lease="$tag_ref:")
+    # Ordinary tag creation rejects an existing different target, even if
+    # another writer creates the tag after the initial remote read.
   fi
   if ! remote_git push --atomic "${leases[@]}" origin "${refspecs[@]}"; then
     echo "::warning::Snapshot staging response not confirmed; checking exact remote refs"
@@ -162,6 +163,6 @@ fi
 [[ "$(remote_sha "$tag_ref")" == "$target" ]]
 printf 'snapshot=%s\nsnapshot_sha=%s\n' "$snapshot" "$target" >> "$GITHUB_OUTPUT"
 if [[ -n "${GITHUB_ENV:-}" ]]; then
-  printf 'PREVIOUS_RELEASE_SHA=%s\n' "$parent" >> "$GITHUB_ENV"
+  printf 'PREVIOUS_RELEASE_SHA=%s\nSNAPSHOT_SHA=%s\n' "$parent" "$target" >> "$GITHUB_ENV"
 fi
 summary "PUBLICATION_GENERATION: CANDIDATE_VERIFIED $snapshot $target $manifest_digest"
