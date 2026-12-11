@@ -88,6 +88,32 @@ class SourceFailureTests(unittest.TestCase):
         export["history_complete"] = False
         self.assertEqual(audit.analyze(export, as_of)["recommendation"], "INSUFFICIENT_OBSERVATION_WINDOW")
 
+    def test_leading_censored_gap_cannot_close(self):
+        export, as_of = fixture()
+        for run in export["runs"][:4]:
+            run.pop("publication_completed_at")
+        result = audit.analyze(export, as_of)
+        self.assertGreater(result["leading_observation_gap_seconds"], 48 * 3600)
+        self.assertEqual(result["recommendation"], "INSUFFICIENT_OBSERVATION_WINDOW")
+
+    def test_pending_generation_semantic_failure_in_denominator(self):
+        export, as_of = fixture()
+        row = export["runs"][5]
+        row.pop("publication_completed_at")
+        row.update(conclusion="failure", download_result="skipped",
+                   observations=[{"source": SOURCE, "kind": "semantic_failed"}])
+        result = audit.analyze(export, as_of)
+        self.assertEqual(result["live_download_runs"], 19)
+        self.assertEqual(result["sources"][SOURCE]["analyzed_runs"], 20)
+        self.assertEqual(result["sources"][SOURCE]["failure_rate"], 1 / 20)
+
+    def test_contradictory_download_state_rejected(self):
+        for invalid in ("failure", "not_applicable"):
+            export, as_of = fixture()
+            export["runs"][0]["download_result"] = invalid
+            with self.assertRaises(ValueError):
+                audit.analyze(export, as_of)
+
     def test_semantic_failure_not_cache_eligible(self):
         export, as_of = fixture({3: SOURCE, 4: SOURCE, 11: SOURCE, 12: SOURCE})
         for run in export["runs"]:

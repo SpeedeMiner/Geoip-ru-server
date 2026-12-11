@@ -119,6 +119,12 @@ def validate_runs(export, as_of):
             raise ValueError("invalid download result")
         if run["workflow"] == HEALTH and run["download_result"] != "not_applicable":
             raise ValueError("health monitor is not a source download")
+        if run["workflow"] == BUILD and run["download_result"] == "not_applicable":
+            raise ValueError("builder must record download state")
+        if run["conclusion"] == "success" and run["download_result"] == "failure":
+            raise ValueError("successful run cannot have a terminal download failure")
+        if run["workflow"] == HEALTH and run.get("observations"):
+            raise ValueError("source incidents belong to the original build, not the monitor")
         if run.get("other_failure") not in {None, "infra", "unknown"}:
             raise ValueError("invalid non-source failure evidence")
         if run.get("health_status") not in {None, "HEALTHY", "RELEASE_STALE"}:
@@ -152,8 +158,8 @@ def analyze(export, as_of):
     runs = validate_runs(export, as_of)
     incidents = []
     for run in runs:
-        def record(category, source=None, blocking=False, recovered=False):
-            incidents.append({"run_id": run["id"], "source": source, "category": category,
+        def record(category, source=None, blocking=False, recovered=False, run_id=run["id"]):
+            incidents.append({"run_id": run_id, "source": source, "category": category,
                               "blocking": blocking, "recovered": recovered})
 
         if not run["logs_available"]:
@@ -220,7 +226,10 @@ def analyze(export, as_of):
         rows = [row for row in incidents if row["source"] == source]
         blocking = {row["run_id"] for row in rows if row["blocking"]}
         recovered = {row["run_id"] for row in rows if row["recovered"]}
-        denominator = len(live) if source_role == "mandatory" else len(known_builds)
+        # A semantic gate can reject a pending generation without a new download.
+        # Include explicitly observed source incidents in the mandatory denominator.
+        denominator = (len({run["id"] for run in live} | {row["run_id"] for row in rows})
+                       if source_role == "mandatory" else len(known_builds))
         source_counts = {category: 0 for category in CATEGORIES}
         source_counts.update(Counter(row["category"] for row in rows))
         statistics[source] = {
@@ -229,10 +238,13 @@ def analyze(export, as_of):
             "failure_rate": len(blocking) / denominator if denominator else None,
             "retry_recovery_rate": len(recovered) / denominator if denominator else None,
             "max_consecutive_failed_scheduled_runs": longest(run["id"] in blocking for run in scheduled),
+            "max_attributed_publication_gap_seconds": max(
+                (row["gap_seconds"] for row in episodes if row["source"] == source), default=0),
             "categories": source_counts,
         }
 
     duration = (runs[-1]["created"] - runs[0]["created"]).total_seconds() if runs else 0
+    leading = int((publications[0][0] - runs[0]["created"]).total_seconds()) if publications else None
     trailing = int((as_of - publications[-1][0]).total_seconds()) if publications else None
     adequate = (export["history_complete"] and duration >= MIN_DAYS * 86400
                 and len(scheduled) >= MIN_SCHEDULED and len(publications) >= 2
@@ -241,7 +253,8 @@ def analyze(export, as_of):
     repeated = Counter(row["source"] for row in episodes)
     if adequate and any(count >= 2 for count in repeated.values()):
         verdict = "RECOMMEND_BOUNDED_CACHE"
-    elif adequate and max_gap[0] <= MAX_GAP_SECONDS and trailing <= MAX_GAP_SECONDS:
+    elif (adequate and max_gap[0] <= MAX_GAP_SECONDS and trailing <= MAX_GAP_SECONDS
+          and leading <= MAX_GAP_SECONDS):
         verdict = "CLOSE_AS_ACCEPTED_RISK"
     else:
         verdict = "INSUFFICIENT_OBSERVATION_WINDOW"
@@ -257,6 +270,7 @@ def analyze(export, as_of):
         "max_publication_gap_seconds": max_gap[0] if max_gap else None,
         "max_publication_gap_hours": max_gap[0] / 3600 if max_gap else None,
         "max_gap_run_ids": [max_gap[1][1], max_gap[2][1]] if max_gap else [],
+        "leading_observation_gap_seconds": leading,
         "trailing_publication_age_seconds": trailing, "prolonged_episodes": episodes,
         "sources": statistics, "incidents": incidents, "recommendation": verdict,
     }
@@ -274,12 +288,15 @@ def render_markdown(report):
              f"{report['max_publication_gap_seconds']}",
              f"Recommendation: **{report['recommendation']}**", "", "| Category | Incidents |", "|---|---:|"]
     lines.extend(f"| {name} | {report['category_counts'][name]} |" for name in CATEGORIES)
-    lines.extend(["", "Rates use live download runs for mandatory inputs and logged build runs for other roles;",
-                  "not individual HTTP attempts.", "", "| Source | Role | Runs | Blocking | Recovered | Max streak |",
+    lines.extend(["", "Rates use live download runs plus explicit source incidents for mandatory inputs,",
+                  "and logged build runs for other roles; not individual HTTP attempts.", "",
+                  "| Source | Role | Runs | Blocking rate | Recovered rate | Max streak |",
                   "|---|---|---:|---:|---:|---:|"])
     for source, stats in sorted(report["sources"].items()):
+        failure_rate = "N/A" if stats["failure_rate"] is None else f"{stats['failure_rate']:.2%}"
+        retry_rate = "N/A" if stats["retry_recovery_rate"] is None else f"{stats['retry_recovery_rate']:.2%}"
         lines.append(f"| {source} | {stats['role']} | {stats['analyzed_runs']} | "
-                     f"{stats['blocking_failures']} | {stats['recovered_runs']} | "
+                     f"{stats['blocking_failures']} ({failure_rate}) | {stats['recovered_runs']} ({retry_rate}) | "
                      f"{stats['max_consecutive_failed_scheduled_runs']} |")
     return "\n".join(lines) + "\n"
 
