@@ -160,6 +160,7 @@ def renewal(service, prefixes, evidence, now, active):
 
 
 def operator_status(prefix, asn, metadata, history, now):
+    metadata = metadata if isinstance(metadata, dict) else {}
     current = [x for x in history if fresh(x, now)]
     complete = [x for x in current if x.get("complete") is True]
     if any(set(x.get("overlapping_origins", [])) - {asn} for x in current):
@@ -177,13 +178,27 @@ def operator_status(prefix, asn, metadata, history, now):
             pass
     stable = len({utc(x["observed_at"]).date() for x in current
                   if asn in x.get("covering_origins", [])}) >= 2
-    sources = {x["lineage_id"] for x in metadata.get("sources", [])
+    evidence_sources = metadata.get("sources")
+    if not isinstance(evidence_sources, list):
+        evidence_sources = []
+    sources = {x["lineage_id"] for x in evidence_sources
                if isinstance(x, dict) and isinstance(x.get("lineage_id"), str)
                and x["lineage_id"].strip() and https(x.get("source_url"))
                and x.get("claim_type") == "OPERATOR_PREFIX" and x.get("subject") == prefix}
-    if not stable or not fresh(metadata, now, "verified_at") or not sources:
+    if (not stable or not fresh(metadata, now, "verified_at") or not sources
+            or any(x.get("overlap") is False for x in complete)):
         return "INSUFFICIENT_METADATA_OR_HISTORY"
     return "CORROBORATED_STABLE" if len(sources) >= 2 else "VALID_BUT_SINGLE_SOURCE"
+
+
+def metadata_age(metadata, now):
+    if not isinstance(metadata, dict):
+        return None
+    try:
+        stamp = utc(metadata["verified_at"])
+        return (now - stamp) // timedelta(seconds=1) if stamp <= now else None
+    except (KeyError, ValueError, TypeError):
+        return None
 
 
 def rov(snapshot, prefix, asn, exact_observed):
@@ -225,7 +240,8 @@ def read_history(paths, selected, now):
         for row in doc["snapshots"]:
             stamp = utc(row["observed_at"])
             expires = utc(row["expires_at"])
-            if stamp > now or expires <= stamp or type(row["complete"]) is not bool:
+            if (stamp > now or expires <= stamp or type(row["complete"]) is not bool
+                    or not isinstance(row.get("source"), str) or not row["source"].strip()):
                 raise ValueError(f"{path}: invalid observation window")
             routes = [(network(x["prefix"]), sorted({valid_asn(a) for a in x["origins"]}))
                       for x in row["routes"]]
@@ -347,6 +363,10 @@ def build_report(args):
     reg_pairs = {(str(network(x["prefix"])), valid_asn(x["origin_asn"])) for x in operators}
     if len(reg_pairs) != len(operators) or reg_pairs != {(str(x["net"]), x["asn_list"]) for x in op}:
         raise ValueError("operator registry and provenance mismatch")
+    operator_ranges = ranges(x["net"] for x in op)
+    if any(sum(x["net"].num_addresses for x in op if x["net"].version == version)
+           != size(operator_ranges[af]) for af, version in AF.items()):
+        raise ValueError("overlapping operator prefixes")
     gap = subtraction(direct, ranges(x["net"] for x in positive))
     complete_basis = all(not gap[af] for af in AF)
 
@@ -397,7 +417,8 @@ def build_report(args):
         exact = any(asn in x["exact_origins"] and fresh(x, now) for x in hist)
         own = ranges([prefix])
         operator_report.append({"prefix": prefix, "origin_asn": asn, "country": row["country"],
-                                "metadata": meta, "origin_history": hist,
+                                "metadata": meta, "verified_age_seconds": metadata_age(meta, now),
+                                "origin_history": hist,
                                 "status": operator_status(prefix, asn, meta, hist, now),
                                 "rf_status": RF_PENDING, "rov": rov(snapshot, prefix, asn, exact),
                                 "coverage": diagnostic_ranges(own, direct, other_ranges, private,
@@ -470,9 +491,11 @@ def main(argv=None):
              args.operator_registry, args.panel, args.hard_exclusions, args.mandatory_exclusions,
              args.evidence, args.vrp, *args.origin_history, *args.renewal_exclusions,
              *(Path(x.split("=", 1)[1]) for x in args.selected_bgp)]
-    for path in (args.production_direct, args.private, args.hard_exclusions, args.mandatory_exclusions):
-        if path and path.suffix.lower() not in (".dat", ".txt", ".cidr", ".list", ".json"):
-            parser.error("use local DAT, text or decompiled JSON; no external tools")
+    if args.production_direct.suffix.lower() not in (".dat", ".txt", ".cidr", ".list", ".json"):
+        parser.error("use local DAT, text or decompiled JSON; no external tools")
+    for path in (args.private, args.hard_exclusions, args.mandatory_exclusions):
+        if path and path.suffix.lower() not in (".txt", ".cidr", ".list", ".json"):
+            parser.error("use local CIDR text or decompiled JSON for masks")
     outputs = [args.json_out.resolve(), args.md_out.resolve()]
     if (outputs[0] == outputs[1] or any(x.exists() for x in outputs)
             or any(x in {p.resolve() for p in paths if p} for x in outputs)
