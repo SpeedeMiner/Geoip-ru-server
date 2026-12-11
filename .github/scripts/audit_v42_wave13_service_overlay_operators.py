@@ -181,14 +181,15 @@ def operator_status(prefix, asn, metadata, history, now):
     evidence_sources = metadata.get("sources")
     if not isinstance(evidence_sources, list):
         evidence_sources = []
-    sources = {x["lineage_id"] for x in evidence_sources
+    sources = {(x["lineage_id"], x["source_url"]) for x in evidence_sources
                if isinstance(x, dict) and isinstance(x.get("lineage_id"), str)
                and x["lineage_id"].strip() and https(x.get("source_url"))
                and x.get("claim_type") == "OPERATOR_PREFIX" and x.get("subject") == prefix}
     if (not stable or not fresh(metadata, now, "verified_at") or not sources
             or any(x.get("overlap") is False for x in complete)):
         return "INSUFFICIENT_METADATA_OR_HISTORY"
-    return "CORROBORATED_STABLE" if len(sources) >= 2 else "VALID_BUT_SINGLE_SOURCE"
+    independent = len({x[0] for x in sources}) >= 2 and len({x[1] for x in sources}) >= 2
+    return "CORROBORATED_STABLE" if independent else "VALID_BUT_SINGLE_SOURCE"
 
 
 def metadata_age(metadata, now):
@@ -298,6 +299,7 @@ def diagnostic_ranges(own, direct, others, private, hard, mandatory, protected, 
         private_overlap=stats(intersection(published, private)),
         effective_hard_input_overlap=stats(intersection(own, hard)),
         effective_hard_published_overlap=stats(intersection(published, hard)),
+        mandatory_hard_input_overlap=(stats(intersection(own, mandatory)) if mandatory is not None else None),
         mandatory_hard_overlap=(stats(intersection(published, mandatory)) if mandatory is not None else None),
     )
     return result
@@ -393,7 +395,8 @@ def build_report(args):
             exact = any(asn in x["exact_origins"] and fresh(x, now) for x in hist)
             targets.append({"prefix": prefix, "af": f"ipv{net.version}", "service": service,
                             "scope": scope(prefix), "shared_inventory_overlap": overlap,
-                            "status": service_status(prefix, service, proofs, now, overlap, len(prefixes) > 1),
+                            "status": service_status(prefix, service, proofs, now, overlap,
+                                                     len(prefixes) > 1 or net.prefixlen < (24 if net.version == 4 else 48)),
                             "rf_status": RF_PENDING, "origin_history": hist,
                             "rov": rov(snapshot, prefix, asn, exact)})
         overlay_report.append({"asn": asn, "service": service, "country": row["country"],
