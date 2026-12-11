@@ -103,7 +103,10 @@ CONFIRMED_ANOMALY_REPORTED does not prove IP blocking. Failed tests,
 conflicting outcomes, stale/future timestamps, incomplete or capped pages,
 missing results and API errors yield UNKNOWN. OBSERVED denotes only complete
 consistent metadata for the approved query set; it is not a reachability
-verdict or a contemporaneous foreign control. Identical upstream IDs are
+verdict or a contemporaneous foreign control. When individually complete
+network queries have different outcomes, the aggregate remains UNKNOWN
+(MIXED_NETWORK_OUTCOMES). Keep the validated observations and individual
+query statuses: geographic differences are not identity conflicts. Identical upstream IDs are
 deduplicated; conflicting rows for the same upstream ID invalidate evidence.
 Future adapters must use the original upstream identity, not the publisher
 name; if an upstream identity is missing they must not add independent votes.
