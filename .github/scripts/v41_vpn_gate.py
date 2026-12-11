@@ -337,16 +337,18 @@ def prepare(args):
     report = diagnostic_report(reason="NO_APPROVED_TARGETS")
     atomic_json(args.report, report)
     path = Path(args.work)
+    # A skipped or failed preparation must never reuse a previously prepared plan.
+    (path / "measure.json").unlink(missing_ok=True)
     inventory = os.environ.get("V42_APPROVED_PROBE_TARGETS", "").encode("utf-8")
-    if not inventory.strip() or inventory.strip() == b"[]":
-        return
     if len(inventory) > 8192:
         raise ValueError("approved service inventory oversized")
-    raw = os.environ["V41_TARGETS_JSON"].encode("utf-8")
-    if raw.strip() == b"[]":
+    if not inventory.strip() or re.fullmatch(rb"[ \t\r\n]*\[[ \t\r\n]*\][ \t\r\n]*", inventory):
         return
-    if not 0 < len(raw) <= 8192:
+    raw = os.environ.get("V41_TARGETS_JSON", "").encode("utf-8")
+    if len(raw) > 8192:
         raise ValueError("exact target JSON size must be 1–8192 bytes")
+    if not raw.strip() or re.fullmatch(rb"[ \t\r\n]*\[[ \t\r\n]*\][ \t\r\n]*", raw):
+        return
     (path / "targets.json").write_bytes(raw)
     (path / "approved.json").write_bytes(inventory)
     targets = load_exact_targets(path / "targets.json")
@@ -460,6 +462,8 @@ def verify_exit(*, transfer=fetch):
             identity = metadata_identity(json.loads(transfer(endpoint)))
         except (OSError, ValueError, ProbeError):
             continue
+        if votes and identity not in votes:
+            raise ProbeError("conflicting exit metadata")
         sources = votes.setdefault(identity, set())
         sources.add(endpoint)
         address, asn, country = identity
@@ -511,10 +515,32 @@ def stop(process):
             process.wait(timeout=3)
 
 
+def complete_observation(row, target):
+    """A stable exit is not sufficient: the requested protocol stages must finish."""
+    if (any(row.get(key) != target[key] for key in ("id", "ip", "prefix", "domain", "port"))
+            or row.get("errors") != {} or row.get("ipv6_transport") != "NOT_TESTED"):
+        return False
+    tcp, dns, tls, http = (row.get(key) for key in ("tcp", "dns", "tls", "http"))
+    status = row.get("http_status")
+    if tcp not in {"TCP_OK", "TCP_TIMEOUT"}:
+        return False
+    if not target["domain"]:
+        return dns == tls == http == "NOT_TESTED" and status is None
+    if dns not in {"DNS_ANSWER", "DNS_NO_ANSWER"}:
+        return False
+    if tcp == "TCP_TIMEOUT":
+        return tls == http == "NOT_TESTED" and status is None
+    if tls != "TLS_OK" or type(status) is not int or not 100 <= status <= 599:
+        return False
+    return http == ("REDIRECT_REJECTED" if 300 <= status < 400 else "HTTP_OK")
+
+
 def run_series(targets, report, *, save, approved=None, control=verify_exit, measure=measure_exact,
                via_tun=route_uses_tun, seen_ips=(), seen_asns=()):
     authorize_targets(targets, approved)
     before = control()
+    if not same_exit(before, before):
+        raise ProbeError("invalid exit preflight")
     report.update(preflight=before, postflight=None, status="POSTFLIGHT_INCONCLUSIVE",
                   exit_ip=before["ipv4"], reported_asn=before["asn"])
     if before["ipv4"] in seen_ips or before["asn"] in seen_asns:
@@ -542,10 +568,8 @@ def run_series(targets, report, *, save, approved=None, control=verify_exit, mea
             save(report)
             if not all_routes_verified:
                 break
-        series_complete = all(
-            row.get("tcp") in {"TCP_OK", "TCP_TIMEOUT"}
-            and all(row.get(stage) != "PROBE_ERROR" for stage in ("dns", "tls", "http"))
-            for row in report["targets"]
+        series_complete = len(report["targets"]) == len(targets) and all(
+            complete_observation(row, target) for row, target in zip(report["targets"], targets)
         )
     finally:
         # The last persisted state is inconclusive even on cancellation or a forced stop.
