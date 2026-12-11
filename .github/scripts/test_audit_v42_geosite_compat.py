@@ -53,6 +53,9 @@ class CompatTests(unittest.TestCase):
         self.geosite = self.root / "geosite.md"
         for path, key in ((self.geoip, "geoip_urls"), (self.geosite, "geosite_urls")):
             path.write_text("\n".join(f"[asset]({url})" for url in self.contract[key]))
+        self.geosite.write_text(self.geosite.read_text() + "\n"
+                                "ext:geosite_RU.dat:ru ext:geosite_RU.dat:block\n"
+                                "behavior: domain\nformat: mrs\n")
         self.manifest = self.root / "manifest.json"
         self.json_out = self.root / "result.json"
         self.md_out = self.root / "result.md"
@@ -149,6 +152,10 @@ class CompatTests(unittest.TestCase):
     def test_url_drift(self):
         self.geoip.write_text(self.geoip.read_text().replace("@cdn/", "@main/"))
         self.assert_breaking("TRANSPORT_DRIFT")
+
+    def test_geosite_category_drift(self):
+        self.geosite.write_text(self.geosite.read_text().replace(":block", ":renamed"))
+        self.assert_breaking("GEOSITE_CATEGORY_OR_FORMAT_DRIFT")
 
     def test_manifest_removal(self):
         doc = json.loads(self.manifest.read_text())
