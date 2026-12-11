@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from v42_rpki_rov import (
+    discovery_routes,
     format_json,
     format_markdown,
     load_snapshot,
@@ -234,6 +235,43 @@ class RovTests(unittest.TestCase):
         for row in rows:
             self.assertEqual(snap.validate(row["prefix"], row["asn"]).status, "VALID")
             self.assertEqual(snap.validate(row["prefix"], 64511).status, "INVALID_ASN")
+
+    def test_discovery_sidecar_all_pairs_and_no_selection_change(self):
+        snap = self.snapshot([vrp("192.0.2.0/24"), vrp("2001:db8::/32", 64497, 48)])
+        research = {"discovery": {"candidates": [
+            {
+                "asn": 64496,
+                "active_ipv4_prefixes": ["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"],
+                "active_ipv6_prefixes": ["2001:db8:1::/48"],
+                "lifecycle_status": "AUTO_APPROVED",
+                "decision_record": {"evidence_checks": {"prefix_usage_verified": True}},
+            },
+            {
+                "asn": 64497,
+                "active_ipv4_prefixes": ["192.0.2.0/24"],
+                "active_ipv6_prefixes": ["2001:db8:1::/48"],
+                "lifecycle_status": "EVIDENCE_INSUFFICIENT",
+            },
+        ]}}
+        original = json.dumps(research, sort_keys=True)
+        routes = discovery_routes(research)
+        self.assertEqual(len(routes), 6)
+        result = report_routes(snap, routes)
+        groups = {row["prefix"]: row for row in result["routes"]}
+        self.assertEqual(groups["192.0.2.0/24"]["status"], "MIXED_VALID_INVALID")
+        self.assertEqual(groups["2001:db8:1::/48"]["status"], "MIXED_VALID_INVALID")
+        self.assertEqual(groups["203.0.113.0/24"]["status"], "NO_ROA")
+        self.assertEqual(json.dumps(research, sort_keys=True), original)
+        path = Path(self.tmp.name) / "research.json"
+        path.write_text(original, encoding="utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(main(["--as-of", NOW, "--research-report", str(path)]), 0)
+        self.assertTrue(all(row["status"] == "UNKNOWN" for row in json.loads(out.getvalue())["routes"]))
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+        research["discovery"]["candidates"][0]["active_ipv6_prefixes"] = ["192.0.2.0/24"]
+        with self.assertRaises(ValueError):
+            discovery_routes(research)
 
     def test_cli_offline_and_unknown(self):
         routes = Path(self.tmp.name) / "routes.json"
