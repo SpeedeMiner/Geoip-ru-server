@@ -280,6 +280,15 @@ def main() -> int:
                 or manifest.get("reviewed_ipv6_admission_exclusions", {}).get("role") != ROLE):
             raise ValueError("Missing exact foreign admission policy")
         reduced = bool(a.normalized)
+        if reduced and a.global_guard_root is not None:
+            from validate_v41_source_health import full_raw_inventory
+            root = a.global_guard_root
+            provenance = root / "geoip_RU_input_provenance.tsv"
+            if manifest.get("input_provenance_sha256") != digest(provenance):
+                raise ValueError("mandatory source provenance not bound to release gate")
+            full_raw_inventory(root, root, root, root / "as-ip-blocks.tar.gz", provenance)
+            print(json.dumps({"source_health": {"semantic_status": "STRUCTURE_CHECKED",
+                                               "required": True}}, sort_keys=True))
         from v42_hold import verify_hold
         held = verify_hold(a.temporary_retention, manifest, reduced=reduced)
         hydra_raw = builder.parse_hydra_direct_whitelist(a.hydra)
@@ -398,6 +407,9 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         print(f"Updated release quality report: {a.quality}")
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        from validate_v41_source_health import SourceHealthError
+        if isinstance(exc, SourceHealthError):
+            print(json.dumps({"source_health": exc.report()}, sort_keys=True), flush=True)
         p.exit(1, f"ERROR: v41 pre-publication policy gate: {exc}\n")
     return 0
 
