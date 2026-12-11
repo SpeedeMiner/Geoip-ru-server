@@ -1,5 +1,5 @@
 source_id	raw_category_json	before	after
-hydra	"DIRECT"	36739	36739
+hydra	"DIRECT"	36740	36740
 hydra	"PRIVATE"	27	27
 hydra	"WHITELIST"	6710	6710
 iana-global-exceptions	"text"	14	12
@@ -260,4 +260,4 @@ v2fly	"ZA"	9521	9521
 v2fly	"ZM"	252	252
 v2fly	"ZW"	371	371
 v2fly	"ZZ"	5	5
-w1zardz-ru	"text"	1043	1043
+w1zardz-ru	"text"	1048	1048

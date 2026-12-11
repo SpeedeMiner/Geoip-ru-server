@@ -38,35 +38,35 @@
     },
     "geoip_RU_input_provenance.tsv": {
       "bytes": 5717,
-      "sha256": "8a85058a1541950d12afefdab53b562f0bc76af359960a1b6473b645930dae67"
+      "sha256": "a56d34e942fa92cc5cfa681e4b0142dc115fb2ff8102532b283591a40307554a"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 9515,
-      "sha256": "9133a02c71ab8463ef1deb7db6ae13a66a43733746ea0db6e8a3a520d01c58b2"
+      "sha256": "8bb11e3ba379fbebfc2c69b4fa26c2b391ee6f4a4c71249611d562a5512ddeba"
     },
     "geoip_RU_v41_manifest.json": {
       "bytes": 43792,
-      "sha256": "d13b208805418e062d85a3ea8cd73e6018c650353a7127c9ae0dc3f254dd7d03"
+      "sha256": "b8845c84f4dec861c7f8e4f095d0a922f532198e529d4298b954a32b868aa070"
     },
     "v41-block-inputs.tar.gz": {
-      "bytes": 1446481,
-      "sha256": "3e058465e02108e5e524279ecb13376165ebe74e30652de464adb3337f89ecd3"
+      "bytes": 1446478,
+      "sha256": "ac31a773e8c2638fba8e61d4bc7fab01820b2451cd4a56bd349185cf17116cf1"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 5186386,
-      "sha256": "dfaf18c02051656ad7fc6651b003359800f3e78abfed915f6727c953bbfa9ab7"
+      "bytes": 5186381,
+      "sha256": "d38f2145b43be3762ddb68593bae5a6814ca504fc21689fc71acaf2c8414c368"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 6931243,
-      "sha256": "70aa91a2be91b943583d86dd7b91860857a89b87195d87f0da2049e45f67705e"
+      "bytes": 6941964,
+      "sha256": "929b3effdb21d9a9cf769d8b1798939771d68ac77e34513ccafb767c1dce4ccf"
     },
     "v41-upstream-inputs.tar.gz": {
-      "bytes": 4987829,
-      "sha256": "2b12d521544801a3347de4512e358c5b30d29db899ab5ce4e4955438e6b012b7"
+      "bytes": 4987891,
+      "sha256": "63a8a17627e4f71ba1d38bdbf48291c00cf7a3d7cf27616e351e402b780edb2e"
     }
   },
   "run_attempt": 1,
   "schema": 3,
   "source_commit": "877fede6a15457cb30c3b96abe90171d0ac01eac",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48843185586"
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48865414543"
 }
