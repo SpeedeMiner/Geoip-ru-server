@@ -509,6 +509,353 @@ class RISSourceHealthTests(unittest.TestCase):
 
 
 
+
+class RISBroadHotfixTests(unittest.TestCase):
+    BASE4 = "64500\t192.0.2.0/24\t5\n"
+    BASE6 = "64500\t2001:db8::/48\t5\n"
+    PRIOR = "64501\t2400::/6\t1\n"
+    ANOMALY = "24785\t2000::/3\t1\n"
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def bundle(self, name, ipv6, ipv4=BASE4):
+        import gzip
+        import io
+        import tarfile
+        from v41_riswhois import MIN_PEERS, URLS, parse_dump
+
+        directory = self.root / name
+        directory.mkdir()
+        files = {}
+        sources = {}
+        for family, content in ((4, ipv4), (6, ipv6)):
+            sources[str(family)] = {"url": URLS[family], "status": "unknown"}
+            if content is None:
+                continue
+            filename = f"riswhoisdump.IPv{family}.gz"
+            raw = gzip.compress(content.encode("ascii"))
+            path = directory / filename
+            path.write_bytes(raw)
+            _, counts = parse_dump(path, family, minimum_rows=1)
+            files[filename] = raw
+            sources[str(family)].update(status="available", bytes=len(raw),
+                                        sha256=sha256(raw).hexdigest(), counts=counts)
+        files["riswhois-manifest.json"] = json.dumps({
+            "schema": 1, "min_peers_seeing": MIN_PEERS, "sources": sources}).encode()
+        archive_path = directory / "ris.tar.gz"
+        with tarfile.open(archive_path, "w:gz") as archive:
+            for filename, raw in files.items():
+                member = tarfile.TarInfo(filename)
+                member.size = len(raw)
+                archive.addfile(member, io.BytesIO(raw))
+        return archive_path, {"global_infrastructure_guard": {
+            "ris_inputs_sha256": sha256(archive_path.read_bytes()).hexdigest(), "ris_sources": sources}}
+
+    def inventory(self, name, ipv6, ipv4=BASE4):
+        path, policy = self.bundle(name, ipv6, ipv4)
+        return health.ris_inventory(path, policy, minimum_rows=1)
+
+    @staticmethod
+    def compare(old, new, previous_assignments=frozenset(), candidate_assignments=frozenset()):
+        return health.compare_ris_inventory(old, new, previous_assignments=previous_assignments,
+                                            candidate_assignments=candidate_assignments)
+
+    @staticmethod
+    def broad(rows, family=6):
+        return next(row for row in rows if row["source"] == "RIS:broad" and row["family"] == family)
+
+    def run_cli(self, previous, candidate, *, prior_telegram="2001:db8:ffff::/48",
+                current_telegram="2001:db8:ffff::/48", previous_assignments=None,
+                candidate_assignments=None):
+        """Real CLI, RIS/policy bindings, comparator and enforcement; small other corpora."""
+        from contextlib import ExitStack, redirect_stdout
+        from io import StringIO
+        from ipaddress import ip_network
+        import os
+        import sys
+        from unittest.mock import patch
+
+        args = ["source-health"]
+        dat = self.root / "candidate.dat"
+        dat.write_bytes(b"fixture DAT")
+        args.extend(("--dat", str(dat)))
+        policies = []
+        for side, (bundle, policy) in (("previous", previous), ("candidate", candidate)):
+            provenance = self.root / f"{side}.tsv"
+            provenance.write_text("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n")
+            policy = dict(policy, input_provenance_sha256=sha256(provenance.read_bytes()).hexdigest())
+            if side == "candidate":
+                policy["output_sha256"] = sha256(dat.read_bytes()).hexdigest()
+            manifest = self.root / f"{side}.json"
+            manifest.write_text(json.dumps(policy))
+            policies.append(manifest)
+            args.extend((f"--{side}", str(provenance),
+                         "--previous-manifest" if side == "previous" else "--manifest", str(manifest),
+                         f"--{side}-ris-bundle", str(bundle)))
+            for kind in ("upstream-root", "registry-root", "block-root", "ipverse", "origins", "rir", "telegram"):
+                args.extend((f"--{side}-{kind}", str(self.root)))
+        release = self.root / "release.json"
+        raw = policies[0].read_bytes()
+        release.write_text(json.dumps({"assets": {"geoip_RU_v41_manifest.json": {
+            "bytes": len(raw), "sha256": sha256(raw).hexdigest()}}}))
+        args.extend(("--previous-release-manifest", str(release)))
+        common = {(64500, ip_network("192.0.2.0/24")), (64500, ip_network("2001:db8::/48"))}
+
+        def raw_inventory(assignments):
+            pairs = common if assignments is None else common | assignments
+            return ({"as-ip-blocks.tar.gz": {net for _, net in pairs}}, {"as-ip-blocks.tar.gz": pairs})
+
+        actual_ris_inventory = health.ris_inventory
+        output = StringIO()
+        with ExitStack() as stack:
+            stack.enter_context(patch.dict(os.environ, {"V42_PIPELINE_MODE": "v42"}))
+            stack.enter_context(patch.object(sys, "argv", args))
+            for key, value in (("required_sources", frozenset()), ("advisory_sources", frozenset()),
+                               ("upstream_inventory", {}), ("selected_origin_records", {}),
+                               ("compare_selected_origins", []), ("read_source_sentinels", {})):
+                stack.enter_context(patch.object(health, key, return_value=value))
+            stack.enter_context(patch.object(health, "source_inventory", side_effect=[
+                {"Telegram": {ip_network(prior_telegram)}}, {"Telegram": {ip_network(current_telegram)}}]))
+            stack.enter_context(patch.object(health, "full_raw_inventory", side_effect=[
+                raw_inventory(previous_assignments), raw_inventory(candidate_assignments)]))
+            stack.enter_context(patch.object(health, "ris_inventory",
+                                             side_effect=lambda *a: actual_ris_inventory(*a, minimum_rows=1)))
+            stack.enter_context(redirect_stdout(output))
+            code = health.cli()
+        return code, [json.loads(line) for line in output.getvalue().splitlines()]
+
+    def test_safe_new_ipv6_cli_warning(self):
+        old = self.bundle("old", self.BASE6)
+        new = self.bundle("new", self.BASE6 + self.ANOMALY)
+        code, reports = self.run_cli(old, new)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(reports), 1)
+        report = reports[0]
+        self.assertFalse(report["needs_review"])
+        self.assertEqual(report["semantic_status"], "CHECKED_WITH_WARNINGS")
+        row = self.broad(report["semantic_sources"])
+        self.assertEqual(row["semantic_status"], "WARNING")
+        self.assertEqual(row["reasons"], ["NEW_OVERBROAD_RIS_PREFIX"])
+        self.assertEqual(row["warnings"], [{"reason_code": "NEW_OVERBROAD_RIS_PREFIX", "records": 1}])
+        self.assertEqual((row["previous_records"], row["current_records"]), (0, 1))
+        self.assertEqual((row["added"], row["removed"]), (str(2**125), "0"))
+
+    def test_exact_prefixlen_12_is_not_broad(self):
+        from ipaddress import ip_network
+
+        inventory = self.inventory("boundary", self.BASE6 + "64501\t2000::/12\t5\n")
+        self.assertIn(ip_network("2000::/12"), inventory[6]["strong"])
+        self.assertNotIn(ip_network("2000::/12"), inventory[6]["broad"])
+
+    def test_prefixlen_11_is_broad(self):
+        from ipaddress import ip_network
+
+        old = self.inventory("old", self.BASE6)
+        new = self.inventory("new", self.BASE6 + "64501\t2000::/11\t4\n")
+        self.assertIn(ip_network("2000::/11"), new[6]["broad"])
+        self.assertEqual(self.broad(self.compare(old, new))["semantic_status"], "WARNING")
+
+    def test_disappearance_and_replacement(self):
+        old = self.inventory("old", self.BASE6 + self.PRIOR)
+        empty = self.inventory("empty", self.BASE6)
+        replaced = self.inventory("replace", self.BASE6 + self.ANOMALY)
+        for new, expected in ((empty, {"REMOVED_OVERBROAD_RIS_PREFIX"}),
+                              (replaced, {"NEW_OVERBROAD_RIS_PREFIX", "REMOVED_OVERBROAD_RIS_PREFIX"})):
+            rows = self.compare(old, new)
+            row = self.broad(rows)
+            self.assertEqual(set(row["reasons"]), expected)
+            self.assertEqual(row["semantic_status"], "WARNING")
+            health.enforce_semantics(rows)
+        self.assertEqual(self.broad(self.compare(old, empty))["removed"], str(2**122))
+        self.assertEqual(self.broad(self.compare(old, replaced))["added"], str(2**125 - 2**122))
+
+    def test_repeat_and_existing_origin_or_visibility_change(self):
+        old = self.inventory("old", self.BASE6 + self.ANOMALY)
+        repeated = self.inventory("repeat", self.BASE6 + self.ANOMALY)
+        row = self.broad(self.compare(old, repeated))
+        self.assertEqual(row["semantic_status"], "CHECKED")
+        self.assertEqual(row["warnings"], [])
+        for i, extra in enumerate(("24786\t2000::/3\t1\n", "24785\t2000::/3\t2\n")):
+            with self.subTest(extra=extra):
+                new = self.inventory(f"changed-{i}", self.BASE6 + extra)
+                rows = self.compare(old, new)
+                self.assertIn("RIS_BROAD_ORIGIN_EVIDENCE_CHANGED", self.broad(rows)["blocking_reasons"])
+                with self.assertRaises(health.SourceHealthError):
+                    health.enforce_semantics(rows)
+
+    def test_multiple_broad_prefixes_and_exact_union_delta(self):
+        old = self.inventory("old", self.BASE6)
+        new = self.inventory("new", self.BASE6 + self.PRIOR + self.ANOMALY)
+        row = self.broad(self.compare(old, new))
+        self.assertEqual(row["current_records"], 2)
+        self.assertEqual(row["added"], str(2**125))
+        self.assertEqual(row["warnings"][0]["records"], 2)
+        mixed = self.inventory("mixed", self.BASE6 + self.ANOMALY + "64501\t2400::/6\t5\n")
+        row = self.broad(self.compare(old, mixed))
+        self.assertTrue(row["needs_review"])
+        self.assertEqual(row["warnings"][0]["records"], 1)
+        self.assertIn("NEW_OVERBROAD_RIS_PREFIX", row["blocking_reasons"])
+
+    def test_visibility_ambiguous_origins_and_exact_ipverse_collision(self):
+        from ipaddress import ip_network
+
+        old = self.inventory("old", self.BASE6)
+        for i, extra in enumerate(("24785\t2000::/3\t5\n", "24785\t2000::/3\t0\n",
+                                   "{24785,24786}\t2000::/3\t1\n",
+                                   self.ANOMALY + "24786\t2000::/3\t1\n",
+                                   self.ANOMALY + "24785\t2000::/3\t5\n")):
+            with self.subTest(extra=extra):
+                new = self.inventory(f"unsafe-{i}", self.BASE6 + extra)
+                rows = self.compare(old, new)
+                self.assertTrue(self.broad(rows)["needs_review"])
+                with self.assertRaises(health.SourceHealthError):
+                    health.enforce_semantics(rows)
+        new = self.inventory("weak", self.BASE6 + self.ANOMALY + "24785\t2000::/3\t4\n")
+        self.assertFalse(self.broad(self.compare(old, new))["needs_review"])
+        collision = {(24785, ip_network("2000::/3"))}
+        for before, after in ((collision, set()), (set(), collision), (None, set()), (set(), None)):
+            self.assertTrue(self.broad(self.compare(old, new, before, after))["needs_review"])
+        self.assertTrue(self.broad(health.compare_ris_inventory(old, new))["needs_review"])
+        missing = dict(new[6])
+        missing.pop("broad_origins")
+        self.assertTrue(self.broad(self.compare(old, new | {6: missing}))["needs_review"])
+        self.assertTrue(self.broad(self.compare(new, old, collision, set()))["needs_review"])
+
+    def test_admissible_expansion_still_blocks(self):
+        old = self.inventory("old", self.BASE6)
+        new = self.inventory("new", self.BASE6 + "64500\t2001:db8:1::/48\t5\n")
+        rows = self.compare(old, new)
+        self.assertIn("EXCESSIVE_EXPANSION", next(r for r in rows
+                      if r["source"] == "RIS:strong" and r["family"] == 6)["reasons"])
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics(rows)
+
+    def test_admissible_loss_still_blocks(self):
+        old = self.inventory("old", self.BASE6 + "64500\t2001:db8:1::/48\t5\n")
+        new = self.inventory("new", self.BASE6)
+        rows = self.compare(old, new)
+        self.assertIn("EXCESSIVE_LOSS", next(r for r in rows
+                      if r["source"] == "RIS:strong" and r["family"] == 6)["reasons"])
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics(rows)
+
+    def test_protected_segment_still_blocks_cli(self):
+        old = self.bundle("old", self.BASE6)
+        new = self.bundle("new", self.BASE6)
+        code, reports = self.run_cli(old, new, current_telegram="2001:db8:fffe::/48")
+        self.assertEqual(code, 1)
+        self.assertTrue(any("PROTECTED_SEGMENT_LOST" in row["reasons"]
+                            for row in reports[0]["semantic_sources"]))
+        self.assertEqual(reports[-1]["source_health"]["reason_code"], "MANDATORY_SEMANTIC_DRIFT")
+
+    def test_corrupt_bundle_and_binding_fail_closed(self):
+        old = self.bundle("old", self.BASE6)
+        path, policy = self.bundle("new", self.BASE6 + self.ANOMALY)
+        path.write_bytes(b"corrupt archive")
+        code, reports = self.run_cli(old, (path, policy))
+        self.assertEqual(code, 1)
+        self.assertEqual(reports[-1]["source_health"]["reason_code"], "RIS_SEMANTIC_INVALID")
+        policy["global_infrastructure_guard"]["ris_inputs_sha256"] = sha256(path.read_bytes()).hexdigest()
+        with self.assertRaises(health.SourceHealthError):
+            health.ris_inventory(path, policy, minimum_rows=1)
+
+    def test_unknown_is_not_route_absence(self):
+        old = self.bundle("old", self.BASE6)
+        new = self.bundle("unknown", None)
+        code, reports = self.run_cli(old, new)
+        self.assertEqual(code, 0)
+        self.assertEqual(reports[0]["semantic_status"], "CHECKED_WITH_UNKNOWN")
+        row = next(r for r in reports[0]["semantic_sources"] if r["source"] == "RIS")
+        self.assertEqual(row["reasons"], ["RIS_EVIDENCE_UNAVAILABLE"])
+        self.assertFalse(row["needs_review"])
+        mixed = self.bundle("mixed", self.BASE6 + self.ANOMALY, None)
+        code, reports = self.run_cli(old, mixed)
+        self.assertEqual(code, 0)
+        self.assertEqual(reports[0]["semantic_status"], "CHECKED_WITH_WARNINGS_AND_UNKNOWN")
+
+    def test_warning_plus_blocking_error_cli(self):
+        old = self.bundle("old", self.BASE6)
+        new = self.bundle("new", self.BASE6 + self.ANOMALY + "64500\t2001:db8:1::/48\t5\n")
+        code, reports = self.run_cli(old, new)
+        self.assertEqual(code, 1)
+        self.assertTrue(reports[0]["needs_review"])
+        self.assertEqual(reports[0]["semantic_status"], "FAIL")
+        self.assertEqual(self.broad(reports[0]["semantic_sources"])["semantic_status"], "WARNING")
+        self.assertEqual(reports[-1]["source_health"]["reason_code"], "MANDATORY_SEMANTIC_DRIFT")
+
+    def test_ipv4_broad_behavior_unchanged(self):
+        old = self.inventory("old", self.BASE6)
+        new = self.inventory("new", self.BASE6, self.BASE4 + "64501\t2.0.0.0/7\t1\n")
+        row = self.broad(self.compare(old, new), 4)
+        self.assertTrue(row["needs_review"])
+        self.assertEqual(row["semantic_status"], "FAIL")
+        self.assertFalse(self.broad(self.compare(new, old), 4)["needs_review"])
+
+    def test_policy_replay_fixture_exact_intervals(self):
+        from ipaddress import ip_network
+        from unittest.mock import patch
+        import build_v41_overlay as b
+        import v41_ipv6_evidence as evidence
+        from v41_global_infrastructure_guard import mask_from_evidence
+        from v41_global_infrastructure_shadow import _finalize_origin_evidence
+        from v41_riswhois import parse_dump
+
+        self.bundle("old", self.BASE6 + self.PRIOR)
+        self.bundle("new", self.BASE6 + self.PRIOR + self.ANOMALY)
+        final = {ip_network("2001:db8::/48"), ip_network("2001:db8:1::/48")}
+        independent = {ip_network("2001:db8:1::/48")}
+        providers = {"provider": {ip_network("2001:db8::/32")}}
+        final_intervals = {v: b.intervals(final, v) for v in (4, 6)}
+        results = []
+        for name in ("old", "new"):
+            path = self.root / name / "riswhoisdump.IPv6.gz"
+            routes, _ = parse_dump(path, 6, minimum_rows=1)
+            with patch.object(evidence, "parse_dump", side_effect=lambda p, f: parse_dump(p, f, minimum_rows=1)):
+                indexes, ignored = evidence.ris_indexes(path)
+            _, _, ambiguity, _, _ = _finalize_origin_evidence(
+                {64500: "provider"}, final_intervals, providers, {}, {4: [], 6: []}, {6: routes}, {})
+            mask = mask_from_evidence(final, {}, independent, b.union_networks(*providers.values()),
+                                      ambiguity, authoritative_core=True)
+            results.append((indexes, ignored, tuple(b.subtract(final_intervals[v], b.intervals(mask, v))
+                                                     for v in (4, 6))))
+        self.assertEqual(results[0][0], results[1][0])
+        self.assertEqual((results[0][1], results[1][1]), (1, 2))
+        self.assertEqual(results[0][2], results[1][2])
+        self.assertEqual(results[1][2][1], b.intervals(independent, 6))
+
+    def test_production_regression_shape_48782430079(self):
+        old = self.bundle("old", self.BASE6 + self.PRIOR)
+        new = self.bundle("new", self.BASE6 + self.PRIOR + self.ANOMALY)
+        code, reports = self.run_cli(old, new)
+        self.assertEqual(code, 0)
+        report = reports[0]
+        self.assertFalse(report["needs_review"])
+        row = self.broad(report["semantic_sources"])
+        self.assertEqual((row["previous_records"], row["current_records"]), (1, 2))
+        self.assertEqual(row["added"], "37218383881977644441306597687849648128")
+        self.assertEqual(row["removed"], "0")
+        self.assertEqual(row["semantic_status"], "WARNING")
+        self.assertTrue(all(r["semantic_status"] == "CHECKED" for r in report["semantic_sources"]
+                            if r["source"] in ("RIS:strong", "RIS:weak")))
+
+    def test_exact_ipverse_collision_reaches_cli(self):
+        from ipaddress import ip_network
+
+        old = self.bundle("old", self.BASE6)
+        new = self.bundle("new", self.BASE6 + self.ANOMALY)
+        collision = {(24785, ip_network("2000::/3"))}
+        code, reports = self.run_cli(old, new, previous_assignments=collision,
+                                     candidate_assignments=collision)
+        self.assertEqual(code, 1)
+        row = self.broad(reports[0]["semantic_sources"])
+        self.assertTrue(row["needs_review"])
+        self.assertIn("NEW_OVERBROAD_RIS_PREFIX", row["blocking_reasons"])
+        self.assertEqual(row["warnings"], [])
+
+
 class SourceSentinelTests(unittest.TestCase):
     def test_subthreshold_loss_of_role_matched_control_blocks(self):
         from ipaddress import ip_address, ip_network

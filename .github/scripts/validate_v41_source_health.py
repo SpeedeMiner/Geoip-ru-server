@@ -640,10 +640,11 @@ def ris_inventory(bundle, policy, *, minimum_rows=None):
                 if counts != row["counts"]:
                     raise ValueError("RIS parsed counts differ from manifest")
                 minimum = 8 if family == 4 else MIN_RIS_PREFIXLEN
-                groups = {"strong": set(), "weak": set(), "broad": set()}
+                groups = {"strong": set(), "weak": set(), "broad": set(), "broad_origins": {}}
                 for net, origins in routes.items():
                     if net.prefixlen < minimum:
                         groups["broad"].add(net)
+                        groups["broad_origins"][net] = origins
                         continue
                     if any(peers >= MIN_PEERS for peers in origins.values()):
                         groups["strong"].add(net)
@@ -658,7 +659,58 @@ def ris_inventory(bundle, policy, *, minimum_rows=None):
         raise SourceHealthError("RIS_SEMANTIC_INVALID", "RIS", "invalid available RIS evidence") from exc
 
 
-def compare_ris_inventory(previous, candidate):
+def ipv6_broad_diagnostics(old, new, previous_assignments, candidate_assignments):
+    """Prove policy-inert broad observations, not merely broad prefix lengths.
+
+    IPv6 coverage and service evidence exclude these prefixes. The global
+    guard still consumes raw RIS: weak rows cannot add providers/conflicts,
+    but an exact weak ipverse match can suppress an otherwise valid conflict.
+    Only bound ipverse assignments from BOTH generations can prove absence.
+    """
+    from v41_riswhois import MIN_PEERS
+
+    before, after = old["broad"], new["broad"]
+    old_origins, new_origins = old.get("broad_origins", {}), new.get("broad_origins", {})
+    complete = old_origins.keys() == before and new_origins.keys() == after
+    reasons, blocking, warnings = [], [], []
+    if not complete:
+        blocking.append("RIS_BROAD_EVIDENCE_INCOMPLETE")
+    if any(old_origins.get(net) != new_origins.get(net) for net in before & after):
+        blocking.append("RIS_BROAD_ORIGIN_EVIDENCE_CHANGED")
+
+    def safe(net, origins):
+        if (not complete or previous_assignments is None or candidate_assignments is None
+                or len(origins[net]) != 1):
+            return False
+        asn, peers = next(iter(origins[net].items()))
+        return (0 < asn <= 4294967295 and 0 < peers < MIN_PEERS
+                and (asn, net) not in previous_assignments
+                and (asn, net) not in candidate_assignments)
+
+    for changed, origins, reason in (
+            (after - before, new_origins, "NEW_OVERBROAD_RIS_PREFIX"),
+            (before - after, old_origins, "REMOVED_OVERBROAD_RIS_PREFIX")):
+        if not changed:
+            continue
+        reasons.append(reason)
+        safe_count = sum(safe(net, origins) for net in changed)
+        if safe_count:
+            warnings.append({"reason_code": reason, "records": safe_count})
+        if safe_count != len(changed):
+            blocking.append(reason)
+    reasons.extend(reason for reason in blocking if reason not in reasons)
+    return reasons, blocking, warnings
+
+
+def broad_ipverse_assignments(raw_inventory):
+    """Keep only possible exact IPv6 broad matches from the validated corpus."""
+    from v41_ipv6_evidence import MIN_RIS_PREFIXLEN
+
+    return {pair for pair in raw_inventory[1]["as-ip-blocks.tar.gz"]
+            if pair[1].version == 6 and pair[1].prefixlen < MIN_RIS_PREFIXLEN}
+
+
+def compare_ris_inventory(previous, candidate, *, previous_assignments=None, candidate_assignments=None):
     """Compare available guard evidence; UNKNOWN never proves route absence."""
     from build_v41_overlay import intervals, interval_size, subtract
 
@@ -676,9 +728,13 @@ def compare_ris_inventory(previous, candidate):
             baseline = interval_size(before)
             added = interval_size(subtract(after, before))
             removed = interval_size(subtract(before, after))
-            reasons = []
+            reasons, warnings = [], []
+            blocking = None
             if label == "broad":
-                if new[label] - old[label]:
+                if family == 6:
+                    reasons, blocking, warnings = ipv6_broad_diagnostics(
+                        old, new, previous_assignments, candidate_assignments)
+                elif new[label] - old[label]:
                     reasons.append("NEW_OVERBROAD_RIS_PREFIX")
             else:
                 if added * 2 > baseline:
@@ -687,11 +743,15 @@ def compare_ris_inventory(previous, candidate):
                     reasons.append("EXCESSIVE_LOSS")
                 if len(new[label]) * 2 < len(old[label]):
                     reasons.append("RECORD_COUNT_COLLAPSE")
-            rows.append({"source": f"RIS:{label}", "family": family,
-                         "semantic_status": "CHECKED" if not reasons else "FAIL",
-                         "previous_records": len(old[label]), "current_records": len(new[label]),
-                         "added": str(added), "removed": str(removed),
-                         "reasons": reasons, "needs_review": bool(reasons)})
+            blocking = reasons if blocking is None else blocking
+            row = {"source": f"RIS:{label}", "family": family,
+                   "semantic_status": "FAIL" if blocking else "WARNING" if warnings else "CHECKED",
+                   "previous_records": len(old[label]), "current_records": len(new[label]),
+                   "added": str(added), "removed": str(removed),
+                   "reasons": reasons, "needs_review": bool(blocking)}
+            if label == "broad" and family == 6:
+                row.update(blocking_reasons=blocking, warnings=warnings)
+            rows.append(row)
     return rows
 
 
@@ -759,20 +819,31 @@ def main():
             sentinels = read_source_sentinels(Path(__file__).resolve().parent.parent /
                                               "data/v41-routing-fixtures.tsv", data)
             semantic.extend(compare_sentinels(old, new, sentinels))
-            semantic.extend(compare_raw_inventories(
-                full_raw_inventory(args.previous_upstream_root, *old_paths, args.previous),
-                full_raw_inventory(args.candidate_upstream_root, *new_paths, args.candidate),
-                sentinels=sentinels))
+            old_raw = full_raw_inventory(args.previous_upstream_root, *old_paths, args.previous)
+            new_raw = full_raw_inventory(args.candidate_upstream_root, *new_paths, args.candidate)
+            semantic.extend(compare_raw_inventories(old_raw, new_raw, sentinels=sentinels))
+            previous_assignments = broad_ipverse_assignments(old_raw)
+            candidate_assignments = broad_ipverse_assignments(new_raw)
+            del old_raw, new_raw
             if not args.previous_ris_bundle or not args.candidate_ris_bundle:
                 raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "RIS", "missing RIS bundle")
-            semantic.extend(compare_ris_inventory(ris_inventory(args.previous_ris_bundle, old_policy),
-                                                  ris_inventory(args.candidate_ris_bundle, data)))
+            semantic.extend(compare_ris_inventory(
+                ris_inventory(args.previous_ris_bundle, old_policy),
+                ris_inventory(args.candidate_ris_bundle, data),
+                previous_assignments=previous_assignments,
+                candidate_assignments=candidate_assignments))
     needs_review = (any(row["required"] and row["needs_review"] for row in rows)
                     or any(row["needs_review"] for row in semantic))
     semantic_status = "NOT_CHECKED"
     if semantic:
-        semantic_status = ("FAIL" if needs_review else "CHECKED_WITH_UNKNOWN"
-                           if any(row.get("semantic_status") == "UNKNOWN" for row in semantic) else "CHECKED")
+        has_unknown = any(row.get("semantic_status") == "UNKNOWN" for row in semantic)
+        has_warnings = any(row.get("warnings") for row in semantic)
+        if needs_review:
+            semantic_status = "FAIL"
+        elif has_warnings:
+            semantic_status = "CHECKED_WITH_WARNINGS_AND_UNKNOWN" if has_unknown else "CHECKED_WITH_WARNINGS"
+        else:
+            semantic_status = "CHECKED_WITH_UNKNOWN" if has_unknown else "CHECKED"
     print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
                       "advisory_sources": len(advisory),
                       "minimum": "50% of previous bytes; structural validation remains mandatory",
