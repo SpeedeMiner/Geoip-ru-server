@@ -237,10 +237,10 @@ def compare(panel, baseline, candidate):
         new = intersect(ranges, candidate["RU"][af])
         added, removed = difference(new, old), difference(old, new)
 
-        def record(kind, changed):
+        def record(kind, changed, entry_id=row["entry_id"], stratum=row["stratum"], family=af):
             if changed:
-                changes[kind].append({"entry_id": row["entry_id"], "stratum": row["stratum"],
-                                      "af": af, "changed_addresses": str(size(changed))})
+                changes[kind].append({"entry_id": entry_id, "stratum": stratum,
+                                      "af": family, "changed_addresses": str(size(changed))})
 
         if expected == "DIRECT":
             record("new_false_proxy", removed)
@@ -326,9 +326,15 @@ def main(argv=None):
         if args.candidate:
             candidate = load_candidate(args.candidate, args.candidate_private)
             report["candidate"] = evaluate(panel, candidate)
+            report["candidate"]["input_sha256"] = {"RU_or_DAT": sha256(args.candidate.read_bytes()).hexdigest(),
+                                                     "PRIVATE": sha256(args.candidate_private.read_bytes()).hexdigest()
+                                                     if args.candidate_private else None}
             if args.baseline:
                 baseline = load_candidate(args.baseline, args.baseline_private)
                 report["baseline"] = evaluate(panel, baseline)
+                report["baseline"]["input_sha256"] = {"RU_or_DAT": sha256(args.baseline.read_bytes()).hexdigest(),
+                                                        "PRIVATE": sha256(args.baseline_private.read_bytes()).hexdigest()
+                                                        if args.baseline_private else None}
                 changes = compare(panel, baseline, candidate)
                 report["comparison"] = changes
                 overall = report["candidate"]["overall"]
