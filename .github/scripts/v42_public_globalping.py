@@ -280,7 +280,6 @@ def collect(raw, target_id, *, transport=api, sleep=time.sleep):
     return report
 
 
-
 MAX_TESTS = 16
 
 
@@ -404,11 +403,45 @@ def service_result(result, kind, target):
             "ipv6_transport": "NOT_TESTED"}
 
 
+def service_options_match(actual, expected, kind):
+    # The API removes default-valued fields from its stored response.
+    # Fill only documented defaults; a missing non-default Host or AAAA
+    # query is still a mismatch, as is any unrecognized option.
+    defaults = (
+        {"protocol": "HTTPS", "ipVersion": 4,
+         "request": {"method": "HEAD", "path": "/", "query": "", "headers": {}}}
+        if kind == "HTTPS" else
+        {"protocol": "UDP", "port": 53, "trace": False, "ipVersion": 4,
+         "query": {"type": "A"}}
+    )
+
+    def merge(values, fallback):
+        if not isinstance(values, dict):
+            raise ValueError("invalid measurement options")
+        merged = dict(fallback)
+        for key, value in values.items():
+            if isinstance(fallback.get(key), dict):
+                merged[key] = merge(value, fallback[key])
+            else:
+                merged[key] = value
+        return merged
+
+    def strict_equal(left, right):
+        if type(left) is not type(right):
+            return False
+        if isinstance(left, dict):
+            return left.keys() == right.keys() and all(strict_equal(left[k], right[k]) for k in left)
+        return left == right
+
+    return strict_equal(merge(actual, defaults), merge(expected, defaults))
+
+
 def normalize_service(data, mid, target, plan, locations, started_at):
     kind, scope, measurement_type, endpoint, options = plan
     if (not isinstance(data, dict) or data.get("id") != mid
             or data.get("type") != measurement_type or data.get("target") != endpoint
-            or data.get("status") != "finished" or data.get("measurementOptions") != options):
+            or data.get("status") != "finished"
+            or not service_options_match(data.get("measurementOptions", {}), options, kind)):
         raise ValueError("service measurement identity/options mismatch")
     created, updated = (timestamp(data.get(k)) for k in ("createdAt", "updatedAt"))
     skew = timedelta(seconds=60)
@@ -513,6 +546,9 @@ def collect_extended(raw, extended_raw, target_id, *, transport=api, sleep=time.
             item["status"] == "OBSERVED" for item in report["service_measurements"]
         ):
             report["status"] = "OBSERVED"
+            if any(row.get("approved_ipv4_present") is False
+                   for item in report["service_measurements"] for row in item["observations"]):
+                report.update(status="UNKNOWN", reason="DNS_IP_DIVERGENCE")
     except HTTPError as exc:
         report.update(reason="RATE_LIMIT" if exc.code == 429 else "HTTP_ERROR", http_status=exc.code)
     except TimeoutError:

@@ -218,8 +218,6 @@ class TestPublicGlobalping(unittest.TestCase):
                       started_at=datetime.now(timezone.utc))
 
 
-
-
 class TestExtendedGlobalping(unittest.TestCase):
     def setUp(self):
         self.target = {**TARGET, "domain": "service.example.com"}
@@ -356,6 +354,41 @@ class TestExtendedGlobalping(unittest.TestCase):
         self.assertEqual(len(posts), 2)
         self.assertEqual(result["tests_requested"], 6)
         self.assertEqual(result["reason"], "RATE_LIMIT")
+        self.assertEqual(result["status"], "UNKNOWN")
+
+
+
+    def test_api_omits_defaults(self):
+        def mutate(payload, data):
+            if payload["type"] == "http":
+                data["measurementOptions"] = {"port": 443, "request": {"host": self.target["domain"]}}
+            elif payload["measurementOptions"].get("query") == {"type": "A"}:
+                data.pop("measurementOptions")
+
+        result, _ = self.run_extended(mutate)
+        self.assertEqual(result["status"], "OBSERVED")
+
+    def test_dns_divergence_is_unknown(self):
+        def mutate(payload, data):
+            if payload["measurementOptions"].get("query") == {"type": "A"}:
+                data["results"][0]["result"]["answers"][0]["value"] = "8.8.8.8"
+
+        result, _ = self.run_extended(mutate)
+        self.assertEqual(result["reason"], "DNS_IP_DIVERGENCE")
+        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertFalse(result["service_measurements"][1]["observations"][0]["approved_ipv4_present"])
+
+    def test_timeout_and_internal_probe_failure(self):
+        def mutate(payload, data):
+            if payload["type"] == "http":
+                data["results"][0]["result"] = {"status": "failed", "failureSource": "target",
+                                                "timings": {"total": 5000}}
+                data["results"][1]["result"] = {"status": "failed", "failureSource": "internal"}
+
+        result, _ = self.run_extended(mutate)
+        rows = result["service_measurements"][0]["observations"]
+        self.assertEqual(rows[0]["outcome"], "TIMEOUT_SUSPECTED")
+        self.assertEqual(rows[1]["outcome"], "API_PROBE_ERROR")
         self.assertEqual(result["status"], "UNKNOWN")
 
 
