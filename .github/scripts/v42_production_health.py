@@ -48,6 +48,7 @@ CONFIRMED_TRANSIENT_FAILURES = frozenset({
 
 FAILURE_CLASSES = CONFIRMED_TRANSIENT_FAILURES | frozenset({
     "CORRUPTED_UPSTREAM_DATA",
+    "MANDATORY_SOURCE_HEALTH_FAILED",
     "INVALID_INPUT_SIZE",
     "POLICY_GATE_VIOLATION",
     "GLOBAL_GUARD_VIOLATION",
@@ -161,7 +162,9 @@ def classify_failure_reason(
     ]).lower()
 
     failure_class = "UNKNOWN_FAILURE"
-    if any(tok in combined for tok in ("401", "403", "bad credentials", "resource not accessible", "permission denied", "authorization")):
+    if re.search(r'"source_health"\s*:\s*\{[^}]*"semantic_status"\s*:\s*"fail"', combined):
+        failure_class = "MANDATORY_SOURCE_HEALTH_FAILED"
+    elif any(tok in combined for tok in ("401", "403", "bad credentials", "resource not accessible", "permission denied", "authorization")):
         failure_class = "AUTHORIZATION_ERROR"
     elif any(tok in combined for tok in ("telegram", "private violation", "geoip_private", "private.mrs")):
         failure_class = "TELEGRAM_PRIVATE_VIOLATION"
@@ -337,6 +340,7 @@ def evaluate_production_health(
                 "TELEGRAM_PRIVATE_VIOLATION",
                 "ARTIFACT_PARITY_MISMATCH",
                 "PUBLICATION_BOUNDS_VIOLATION",
+                "MANDATORY_SOURCE_HEALTH_FAILED",
             }:
                 status = "POLICY_VIOLATION"
                 issues.append(f"Production gate/policy violation in run {run_id}: {f_class}")
