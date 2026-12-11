@@ -13,7 +13,8 @@
 | Prior release snapshot ID/tag | `478108366` / [geoip-v41-snapshot-48776567458.1](https://github.com/SpeedeMiner/Geoip-ru-server/releases/tag/geoip-v41-snapshot-48776567458.1) |
 | Prior candidate artifact | `16518188330` |
 | Stage A | DONE |
-| Stage B+C | PENDING |
+| Stage B+C | PARTIAL — implementation committed; focused pytest PASS; full checkout pytest/Ruff pending |
+| Stage B+C code/test commit | `092064ab1ffb16acdd027ea27fe215c7f3a88efa` |
 | Stage D | PENDING |
 | Report Frozen | NO |
 
@@ -124,3 +125,93 @@ Positive test: frozen anomaly shape, one weak new IPv6 /3 with no exact ipverse 
 | Passive PR CI | N/A (no PR authorized) |
 
 For future checks use repository's PR test commands and offline replay with the exact immutable inputs; at minimum `python3 -m py_compile .github/scripts/validate_v41_source_health.py .github/scripts/test_validate_v41_source_health.py`, `python3 -m unittest discover -s .github/scripts -p 'test_validate_v41_source_health.py'`; full regression and interval parity remain pending. Do not run production workflows. Stage A has not modified .py files or release/cdn, has not created a PR, and has not run/retried production jobs.
+
+
+## 2. Stage B — Semantic Gate Fix
+
+Implementation committed as `092064ab1ffb16acdd027ea27fe215c7f3a88efa` (parent Stage A report commit `b9ba8da50d77208150d905d9b1962b5d8b710c5f`). Diff limited to the two permitted Python scripts. No production builder, admission policy, thresholds, guards, registries, client names, artifacts, workflow or publication generation changed. No PR or workflow dispatch. Production coverage is unchanged by this branch-only validator change; full frozen-input parity remains a Stage D prerequisite, not a measured new production release.
+
+* `ris_inventory` retains per-prefix origin/peer evidence in `broad_origins` from the existing digest-, metadata- and count-verified RIS parser. Existing default/mapped exclusions, strong/weak buckets, thresholds and invalid archive handling remain intact.
+* `main` first completes the existing mandatory raw corpus/provenance validation and comparisons. From both validated ipverse assignment sets it retains only IPv6 exact pairs shorter than the existing `MIN_RIS_PREFIXLEN`; the full raw inventory objects are released before RIS parsing. No additional input, archive download or registry is introduced.
+* IPv6 addition/removal warning is permitted only for a single concrete positive origin ASN, with 1–4 peers (strictly below the existing MIN_PEERS), complete old/new broad origin maps and no exact canonical (ASN, CIDR) pair in either bound ipverse inventory. No hard-coded route or ASN in production logic. Missing proof, AS_SET sentinel, MOAS, zero/strong peers, exact match in either archive or changed origin/visibility of a retained broad route stays fail-closed. As a conservative scope decision, removals of broad IPv6 routes also require the same proof, rather than silently allowing potential protection changes. IPv4 addition/removal behavior is unchanged.
+* Rows retain `previous_records`, `current_records`, exact union interval `added` / `removed` as decimal strings, `family` and `reasons`. Safe additions preserve `NEW_OVERBROAD_RIS_PREFIX`; safe removals use `REMOVED_OVERBROAD_RIS_PREFIX`. IPv6 broad rows add `warnings` (reason_code plus number of safely proved changed distinct records) and `blocking_reasons`. A row with warnings only has `semantic_status=WARNING`, `needs_review=false`; mixed safe/unsafe rows retain warning counts but have FAIL and needs_review=true. No new changes yields CHECKED. Incomplete origin evidence and existing origin/visibility changes are explicitly blocking.
+* Aggregate status is CHECKED_WITH_WARNINGS, or CHECKED_WITH_WARNINGS_AND_UNKNOWN if optional unavailable evidence is also present. Without warnings, the existing CHECKED / CHECKED_WITH_UNKNOWN status is preserved. FAIL wins over all warnings and UNKNOWN. RIS_EVIDENCE_UNAVAILABLE remains UNKNOWN, never inferred route absence. Existing enforcement and CLI exit behavior is untouched: actual mandatory drift raises SourceHealthError and CLI returns 1; warning-only returns 0, with the warning in the JSON.
+* All existing mandatory source, raw corpus, manifest binding, record assignment, pinned baseline, protected segment/sentinel, address-family, expansion/loss/collapse, PRIVATE, Telegram and hard exclusion checks remain in place. No report-only bypass was added.
+
+Expected fixture result for run 48782430079 shape (prior /6 contained by new /3; 1 peer, no exact ipverse pair):
+
+```json
+{
+  "source": "RIS:broad",
+  "family": 6,
+  "semantic_status": "WARNING",
+  "previous_records": 1,
+  "current_records": 2,
+  "added": "37218383881977644441306597687849648128",
+  "removed": "0",
+  "reasons": ["NEW_OVERBROAD_RIS_PREFIX"],
+  "blocking_reasons": [],
+  "warnings": [{"reason_code": "NEW_OVERBROAD_RIS_PREFIX", "records": 1}],
+  "needs_review": false
+}
+```
+
+This is the RIS raw inventory union delta, **not** a DIRECT delta. Stage A independently established byte-identical prior/candidate client files and the narrow code-path proof. Full Stage D frozen-input policy replay is still pending.
+
+## 3. Stage C — Regression Tests & Ruff
+
+17 new unit/integration test methods (16 requested scenarios plus an explicit ipverse collision through CLI). Existing tests were not removed or edited. The new tests build small real RIS gzip/tar bundles, run the actual comparator, validator enforcement and CLI with bound policy/RIS manifests; unrelated large source corpora are mocked. The replay fixture exercises existing IPv6 evidence index, Global Guard conflict and mask functions on bounded synthetic intervals, not a full production snapshot.
+
+| # | Scenario | Test method(s), RISBroadHotfixTests | Focused result |
+| --- | --- | --- | --- |
+| 1 | Safe new broad IPv6 warning JSON / CLI 0 | test_safe_new_ipv6_cli_warning | PASS |
+| 2 | /12 boundary remains admissible | test_exact_prefixlen_12_is_not_broad | PASS |
+| 3 | /11 broad, peers=4 | test_prefixlen_11_is_broad | PASS |
+| 4 | Disappearance / replacement and union deltas | test_disappearance_and_replacement; unsafe removal in visibility test | PASS |
+| 5 | Repeat unchanged; retained origin/visibility drift blocks | test_repeat_and_existing_origin_or_visibility_change | PASS |
+| 6 | Multiple broad routes, overlap and mixed warning/block | test_multiple_broad_prefixes_and_exact_union_delta | PASS |
+| 7 | Strong, weak, zero, AS_SET, MOAS, duplicates/max peers, collision in either ipverse archive and missing proof | test_visibility_ambiguous_origins_and_exact_ipverse_collision; test_exact_ipverse_collision_reaches_cli | PASS |
+| 8 | Admissible RIS excessive expansion blocks | test_admissible_expansion_still_blocks | PASS |
+| 9 | Admissible RIS excessive loss blocks | test_admissible_loss_still_blocks | PASS |
+| 10 | Protected Telegram segment loss reaches CLI | test_protected_segment_still_blocks_cli | PASS |
+| 11 | Corrupt RIS archive / digest binding fail closed | test_corrupt_bundle_and_binding_fail_closed | PASS |
+| 12 | UNKNOWN is not absence; warning + UNKNOWN visible | test_unknown_is_not_route_absence | PASS |
+| 13 | Safe warning plus real blocker, overall FAIL/CLI 1 | test_warning_plus_blocking_error_cli | PASS |
+| 14 | IPv4 broad addition blocks, removal unchanged | test_ipv4_broad_behavior_unchanged | PASS |
+| 15 | Exact interval equality in bounded policy consumer fixture, protected independent interval preserved | test_policy_replay_fixture_exact_intervals | PASS (fixture only; full frozen replay Stage D pending) |
+| 16 | Run 48782430079 regression shape, 1→2, exact raw interval delta, CLI 0 | test_production_regression_shape_48782430079 | PASS (synthetic shape; frozen run replay pending) |
+
+### Actual local checks (2026-12-11 UTC)
+
+GitHub API via the connector was available; direct container DNS resolution of api.github.com failed (gaierror -3). No clone or workflow run was attempted. To make concrete progress, source excerpts were transcribed into a temporary local harness under `/tmp/f043-hotfix-check`: all 16 exercised validator functions (including every modified function and main/cli), the entire new 344-line RISBroadHotfixTests class, and 19 dependency functions matched their pinned GitHub API source excerpts by FNV-1a-64 over the exact trimmed text. The unrelated large corpus reader calls were mocked by the committed integration test class. The harness includes no production archives and is not a full checkout.
+
+```sh
+cd /tmp/f043-hotfix-check
+python -m py_compile *.py
+python -m pytest -q test_validate_v41_source_health.py
+```
+
+Actual final focused result (Python 3.13.5, pytest 9.0.2): `17 passed, 7 subtests passed in 0.16s`. Syntax PASS for the extracted functions/new test class and harness. This does **not** claim the whole original test file, full repository import graph, or full original files were executed/compiled. The changed code and complete new class were source-matched against the committed blobs (`1429b9d5792b73b52906ff6fccac5ed25e2366f3`, `acc18b271e3ae1235592cc70692ba580a5c7f9c7`).
+
+`python -m ruff check validate_v41_source_health.py test_validate_v41_source_health.py` in the harness failed to start: `No module named ruff`. An offline install attempt (`python -m pip install --no-index ruff`) returned `No matching distribution found for ruff`. No Ruff PASS is claimed.
+
+### Remaining acceptance before Stage B+C DONE
+
+Run the following commands on the exact branch files with their real dependency graph and installed pytest/Ruff, then update this report with actual output and status. Do not create a PR or dispatch production jobs simply to obtain results.
+
+```sh
+python3 -m py_compile .github/scripts/validate_v41_source_health.py .github/scripts/test_validate_v41_source_health.py
+python3 -m pytest -q .github/scripts/test_validate_v41_source_health.py
+python3 -m ruff check .github/scripts/validate_v41_source_health.py .github/scripts/test_validate_v41_source_health.py
+```
+
+| Acceptance item | Status |
+| --- | --- |
+| F-043 verified on main and Stage A proof; main SHA 0bcf9c08c508c218c97b2d9fce875f84afe911cb | PASS |
+| Existing hotfix branch, code/test commit changes only two allowed scripts; this report is third allowed file | PASS |
+| 17 new tests / all 16 scenarios; exact extracted code syntax and focused execution | PASS (focused only); full-file syntax, full pytest and Ruff require execution |
+| Existing regression suite, production RU/PRIVATE/hard exclusion invariants, DAT/SRS/MRS parity and full frozen snapshot replay | Requires local full checkout / Stage D |
+| F-ID, coverage assessment, results, revert plan | Code/test commit revert via git revert 092064ab1ffb16acdd027ea27fe215c7f3a88efa; report commit separately; no release/cdn intervention; no PR authorized |
+| Passive PR CI | N/A (no PR authorized or created) |
+
+Stage B+C remains PARTIAL until full changed-file pytest/Ruff and syntax checks are verified; Stage D remains PENDING. No merge, no production dispatch/retry and no release/cdn writes.
