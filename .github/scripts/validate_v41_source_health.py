@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import tarfile
 from v41_diagnostic_sources import ADVISORY_DAT
 
 ADVISORY = frozenset(ADVISORY_DAT)
@@ -406,12 +407,11 @@ def strict_rir_inventory(path, registry):
     return groups, asns
 
 
-def strict_ipverse_inventory(path):
+def strict_ipverse_inventory(path, **validation_options):
     import ipaddress
-    import tarfile
     from verify_v41_ipverse_archive import validate_ipverse
 
-    validate_ipverse(path)
+    validate_ipverse(path, **validation_options)
     nets, assignments = set(), set()
     with tarfile.open(path, "r:gz") as archive:
         for member in archive:
@@ -457,12 +457,22 @@ def full_raw_inventory(upstream, registry, block, ipverse, provenance):
                 nets.update(strict_iana_inventory(path, 4 if "ipv4" in name else 6))
             elif name == "as-ip-blocks.tar.gz":
                 nets[name], records[name] = strict_ipverse_inventory(path)
+            elif name == "telegram-official-cidrs.txt":
+                from validate_v41_telegram import read_telegram_feed
+                nets[name] = read_telegram_feed(path)
+            elif name == "w1zardz-ru-ipv4.txt":
+                from build_v41_overlay import parse_cidr_file
+                values, stats = parse_cidr_file(path)
+                if (stats["invalid_rows"] or stats["valid_rows"] != len(values) or
+                        any(n.version != 4 or n.prefixlen < 8 for n in values)):
+                    raise ValueError("invalid W1ZARDZ records")
+                nets[name] = values
             elif name == "v2fly-geoip.dat.sha256sum":
                 raw = path.read_text(encoding="ascii").strip()
                 match = re.fullmatch(r"([0-9a-fA-F]{64})\s+\*?geoip\.dat", raw)
                 if not match or match[1].lower() != hashlib.sha256(paths["v2fly-geoip.dat"].read_bytes()).hexdigest():
                     raise ValueError("V2Fly checksum mismatch")
-        except (OSError, ValueError, KeyError, TypeError, EOFError, OverflowError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, EOFError, OverflowError, tarfile.TarError) as exc:
             raise SourceHealthError("MANDATORY_RAW_SEMANTIC_INVALID", name, "invalid raw source semantics") from exc
     return nets, records
 
@@ -471,7 +481,8 @@ def compare_raw_inventories(previous, candidate):
     old, old_records = previous
     new, new_records = candidate
     protected = {name for name in old if name.startswith("iana-") or
-                 name.startswith("geoip_RU_v38_") or name == "loyalsoldier-private.dat:PRIVATE"}
+                 name.startswith("geoip_RU_v38_") or name in {
+                     "loyalsoldier-private.dat:PRIVATE", "telegram-official-cidrs.txt"}}
     rows = compare_semantics(old, new, protected=protected)
     for row in rows:
         name, family = row["source"], row["family"]
@@ -516,6 +527,9 @@ def main():
     parser.add_argument("--previous-release-manifest", type=Path)
     parser.add_argument("--previous-upstream-root", type=Path)
     parser.add_argument("--candidate-upstream-root", type=Path)
+    for side in ("previous", "candidate"):
+        for kind in ("registry-root", "block-root", "ipverse"):
+            parser.add_argument(f"--{side}-{kind}", type=Path)
     for name in ("origins", "rir", "telegram"):
         parser.add_argument("--previous-" + name, type=Path)
         parser.add_argument("--candidate-" + name, type=Path)
@@ -546,6 +560,15 @@ def main():
         old.update(upstream_inventory(args.previous_upstream_root, args.previous))
         new.update(upstream_inventory(args.candidate_upstream_root, args.candidate))
         semantic = compare_semantics(old, new)
+        if mode == "v42":
+            old_paths = (args.previous_registry_root, args.previous_block_root, args.previous_ipverse)
+            new_paths = (args.candidate_registry_root, args.candidate_block_root, args.candidate_ipverse)
+            if not all((*old_paths, *new_paths)):
+                raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "raw corpus",
+                                        "full raw semantic comparison requires all archives")
+            semantic.extend(compare_raw_inventories(
+                full_raw_inventory(args.previous_upstream_root, *old_paths, args.previous),
+                full_raw_inventory(args.candidate_upstream_root, *new_paths, args.candidate)))
     needs_review = (any(row["required"] and row["needs_review"] for row in rows)
                     or any(row["needs_review"] for row in semantic))
     print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
@@ -564,7 +587,7 @@ def cli():
     except SourceHealthError as exc:
         print(json.dumps({"source_health": exc.report()}, sort_keys=True), flush=True)
         return 1
-    except (OSError, ValueError, KeyError, TypeError, EOFError, OverflowError):
+    except (OSError, ValueError, KeyError, TypeError, EOFError, OverflowError, tarfile.TarError):
         # Parser exceptions can include raw CIDRs. Log only the bounded code.
         failure = SourceHealthError("MANDATORY_SOURCE_INVALID", "input", "invalid source input")
         print(json.dumps({"source_health": failure.report()}, sort_keys=True), flush=True)
