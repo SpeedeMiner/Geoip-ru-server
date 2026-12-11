@@ -154,6 +154,37 @@ class Wave12Tests(unittest.TestCase):
             self.assertEqual(full["moas"][0]["rpki"]["status"], "UNKNOWN")
         self.assertEqual(audit.union([(0, 3), (1, 4), (5, 8)]), [(0, 8)])
 
+    def test_report_rov_integration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "vrp.json"
+            for net in NETS:
+                payload = {"metadata": {"generated": NOW}, "roas": [
+                    {"prefix": str(net), "asn": 1, "maxLength": net.prefixlen}
+                ]}
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                for origins, expected in [({1, 2}, "MIXED_VALID_INVALID"),
+                                          ({1}, "UNKNOWN")]:
+                    if len(origins) < 2:
+                        continue
+                    snap = load_snapshot(path, as_of=NOW)
+                    result = audit.build_report({net: origins}, {}, {net: origins}, True,
+                                                META, {}, [], snap, {}, [])
+                    self.assertEqual(result["moas"][0]["rpki"]["status"], expected)
+                    self.assertEqual(result["moas_summary"][str(net.version)]["rpki"][expected], 1)
+                    self.assertFalse(result["moas"][0]["rpki"]["allows_auto_admission"])
+                payload["roas"].append({"prefix": str(net), "asn": 2, "maxLength": net.prefixlen})
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                origins = {1, 2}
+                for snap, expected in [(load_snapshot(path, as_of=NOW), "ALL_VALID"),
+                                       (load_snapshot(None, as_of=NOW), "UNKNOWN"),
+                                       (load_snapshot(path, as_of="2026-12-13T12:00:00Z"), "UNKNOWN")]:
+                    result = audit.build_report({net: origins}, {}, {net: origins}, True,
+                                                META, {}, [], snap, {}, [])
+                    self.assertEqual(result["moas"][0]["rpki"]["status"], expected)
+                for value in (1, "192.0.2.1", "fe80::1%eth0/128"):
+                    with self.assertRaises(ValueError):
+                        audit.network(value)
+
     def test_invalid_inputs(self):
         for value in ("AS0", True, -1, 4294967296):
             with self.assertRaises(ValueError):

@@ -52,6 +52,8 @@ def asn(value):
 
 
 def network(value):
+    if not isinstance(value, str) or "/" not in value or "%" in value:
+        raise ValueError("explicit CIDR required")
     result = ipaddress.ip_network(value, strict=True)
     if result.prefixlen == 0:
         raise ValueError("default route is not exact origin evidence")

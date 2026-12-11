@@ -76,10 +76,10 @@ do not establish actual prefix geography or anycast use. Fail-closed table:
 | UNKNOWN | 94 | 9 |
 
 Zero in other classes means not established, not absence. No individual
-ROV status has been measured on this baseline. Effective blocks are not a
-substitute for independently reconstructing the mandatory-hard set.
-Published quality report reports hard_direct=0 for both AF; independent
-mandatory reconstruction and DAT/SRS/MRS parity require replay/CI.
+ROV status has been measured on this baseline. Effective blocks are not a substitute for the mandatory-hard set.
+The published quality report reports hard_direct=0 for both AF. A separate
+API-side reconstruction below verifies the mandatory set; DAT/SRS/MRS
+parity and candidate A/B replay remain pending.
 
 ## F-037 inventory and historical evidence
 
@@ -243,3 +243,135 @@ python3 -m unittest discover -s .github/scripts -p 'test_*.py'
 ```
 The frozen snapshot replay and DAT/SRS/MRS parity must use the existing
 repository replay/validators; no production workflow should be triggered.
+
+## Independent mandatory-hard reconstruction
+
+The live v41_corporate_priority.read_mandatory selects reviewed-rkn-ip-record
+and runetfreedom-static-telegram tags from the pinned release hard input,
+plus the official Telegram feed. The main-pinned Telegram list is 227 bytes;
+its independently computed SHA-256 3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651
+matches the production manifest's downloaded feed. 758 tagged records and 14
+Telegram CIDRs were unioned (deduplicated addresses).
+
+| Metric | IPv4 | IPv6 |
+|---|---:|---:|
+| Mandatory hard union addresses | 15850 | 79232998217542796110242775040 |
+| Published RU ∩ mandatory hard | 0 | 0 |
+| Selected MOAS ∩ mandatory hard | 2 | 0 |
+
+The exact observed selected count is 103 even after omitting both
+STATIC-DIRECT annotations. All 23,838 selected rows passed label syntax
+validation. No full-origin or VRP claims follow from this reconstruction.
+
+## Appendix: complete selected-MOAS inventory (not full-origin inventory)
+
+All 103 observed selected MOAS rows; two static-only pins excluded. The
+label signal is exploratory only; final category is UNCLASSIFIED_OR_UNKNOWN
+and RPKI aggregate UNKNOWN for every row. No F-048 overlap. Address counts
+per row may overlap each other; summary above uses interval union.
+
+| Prefix | Selected origins | Exploratory label signal | DIRECT addresses | Mandatory hard addresses | Effective block addresses |
+|---|---|---|---:|---:|---:|
+| 31.131.80.0/21 | AS42498, AS56889 | all selected RIR-RU | 2048 | 0 | 0 |
+| 31.132.240.0/20 | AS15774, AS20485 | all selected RIR-RU | 4096 | 0 | 0 |
+| 31.172.192.0/19 | AS12389, AS15468 | all selected RIR-RU | 8192 | 0 | 0 |
+| 37.19.32.0/20 | AS12389, AS34267 | all selected RIR-RU | 4096 | 0 | 0 |
+| 45.139.41.0/24 | AS50241, AS208401 | all selected RIR-RU | 256 | 0 | 0 |
+| 62.64.0.0/19 | AS25159, AS31133 | all selected RIR-RU | 8192 | 0 | 0 |
+| 62.76.74.0/23 | AS49199, AS51408 | all selected RIR-RU | 510 | 2 | 2 |
+| 62.233.47.0/24 | AS20698, AS29226 | all selected RIR-RU | 256 | 0 | 0 |
+| 77.43.128.0/17 | AS8359, AS15640 | all selected RIR-RU | 32768 | 0 | 0 |
+| 77.45.128.0/17 | AS12389, AS21017 | all selected RIR-RU | 32768 | 0 | 0 |
+| 77.234.0.0/19 | AS12389, AS13118 | all selected RIR-RU | 8192 | 0 | 0 |
+| 77.243.0.0/20 | AS42516, AS44266, AS47465 | all selected RIR-RU | 4096 | 0 | 0 |
+| 80.242.48.0/22 | AS35564, AS44627 | all selected RIR-RU | 1024 | 0 | 0 |
+| 81.4.192.0/18 | AS15774, AS24626 | all selected RIR-RU | 16384 | 0 | 0 |
+| 85.117.96.0/19 | AS29555, AS48503 | unresolved | 8192 | 0 | 0 |
+| 89.22.164.0/23 | AS60490, AS209024 | all selected RIR-RU | 512 | 0 | 0 |
+| 89.37.220.0/22 | AS197556, AS206026 | unresolved | 1024 | 0 | 0 |
+| 89.40.192.0/22 | AS197556, AS206026 | unresolved | 1024 | 0 | 0 |
+| 89.223.96.0/24 | AS209667, AS218516 | all selected RIR-RU | 256 | 0 | 0 |
+| 90.156.247.0/24 | AS57073, AS201512 | all selected RIR-RU | 256 | 0 | 0 |
+| 91.199.26.0/24 | AS2854, AS12668 | all selected RIR-RU | 256 | 0 | 0 |
+| 91.202.216.0/22 | AS44773, AS196936 | all selected RIR-RU | 1024 | 0 | 0 |
+| 91.204.144.0/22 | AS42516, AS44266, AS47465 | all selected RIR-RU | 1024 | 0 | 0 |
+| 91.205.144.0/22 | AS47923, AS197147 | all selected RIR-RU | 1024 | 0 | 0 |
+| 91.217.194.0/24 | AS35237, AS47457 | all selected RIR-RU | 256 | 0 | 0 |
+| 91.223.108.0/24 | AS2854, AS12389 | all selected RIR-RU | 256 | 0 | 0 |
+| 91.229.48.0/24 | AS52163, AS56954 | all selected RIR-RU | 256 | 0 | 0 |
+| 91.229.117.0/24 | AS29226, AS48347 | all selected RIR-RU | 256 | 0 | 0 |
+| 91.231.134.0/24 | AS28709, AS47541 | all selected RIR-RU | 256 | 0 | 0 |
+| 91.232.188.0/24 | AS57531, AS208720 | all selected RIR-RU | 256 | 0 | 0 |
+| 91.237.144.0/24 | AS41616, AS58006 | all selected RIR-RU | 256 | 0 | 0 |
+| 91.240.219.0/24 | AS30936, AS206850 | all selected RIR-RU | 256 | 0 | 0 |
+| 92.37.128.0/17 | AS12389, AS34584 | all selected RIR-RU | 32768 | 0 | 0 |
+| 92.39.208.0/20 | AS8359, AS39001 | all selected RIR-RU | 4096 | 0 | 0 |
+| 93.88.176.0/20 | AS5468, AS44868 | all selected RIR-RU | 4096 | 0 | 0 |
+| 93.181.240.0/20 | AS12389, AS13118 | all selected RIR-RU | 4096 | 0 | 0 |
+| 94.75.128.0/18 | AS12389, AS34267 | all selected RIR-RU | 16384 | 0 | 0 |
+| 94.131.190.0/23 | AS215013, AS219109 | unresolved | 512 | 0 | 0 |
+| 94.247.240.0/21 | AS41733, AS48532 | all selected RIR-RU | 2048 | 0 | 0 |
+| 95.32.0.0/16 | AS12389, AS21017 | all selected RIR-RU | 65536 | 0 | 0 |
+| 95.158.192.0/18 | AS12389, AS35125 | all selected RIR-RU | 16384 | 0 | 0 |
+| 95.179.0.0/17 | AS8570, AS12389 | all selected RIR-RU | 32768 | 0 | 0 |
+| 95.215.0.0/22 | AS34665, AS44050 | all selected RIR-RU | 1024 | 0 | 0 |
+| 109.61.128.0/17 | AS12389, AS41134 | all selected RIR-RU | 32768 | 0 | 0 |
+| 109.196.96.0/24 | AS29226, AS196695 | all selected RIR-RU | 256 | 0 | 0 |
+| 128.65.136.0/21 | AS42516, AS44266, AS47465 | all selected RIR-RU | 2048 | 0 | 0 |
+| 128.71.0.0/16 | AS3216, AS16345 | all selected RIR-RU | 65536 | 0 | 0 |
+| 176.52.52.0/22 | AS8359, AS29194 | all selected RIR-RU | 1024 | 0 | 0 |
+| 176.101.90.0/24 | AS57073, AS201513 | all selected RIR-RU | 256 | 0 | 0 |
+| 176.104.160.0/21 | AS15774, AS20485 | all selected RIR-RU | 2048 | 0 | 0 |
+| 176.122.206.0/23 | AS41616, AS58006 | all selected RIR-RU | 512 | 0 | 0 |
+| 178.34.77.0/24 | AS51668, AS201851 | all selected RIR-RU | 256 | 0 | 0 |
+| 178.75.64.0/18 | AS12389, AS13056 | all selected RIR-RU | 16384 | 0 | 0 |
+| 178.130.130.0/24 | AS49505, AS50340 | all selected RIR-RU | 256 | 0 | 0 |
+| 179.254.81.0/24 | AS219123, AS219297 | all selected RIR-RU | 256 | 0 | 0 |
+| 185.3.32.0/22 | AS31133, AS31163 | all selected RIR-RU | 1024 | 0 | 0 |
+| 185.5.16.0/22 | AS42516, AS44266, AS47465 | all selected RIR-RU | 1024 | 0 | 0 |
+| 185.46.153.0/24 | AS49505, AS50340 | all selected RIR-RU | 256 | 0 | 0 |
+| 185.57.72.0/22 | AS29555, AS48503 | unresolved | 1024 | 0 | 0 |
+| 185.160.36.0/22 | AS57531, AS208720 | all selected RIR-RU | 1024 | 0 | 0 |
+| 185.169.100.0/22 | AS12389, AS28812 | all selected RIR-RU | 1024 | 0 | 0 |
+| 185.231.56.0/24 | AS29226, AS35598 | all selected RIR-RU | 256 | 0 | 0 |
+| 185.243.84.0/22 | AS60283, AS213075 | all selected RIR-RU | 1024 | 0 | 0 |
+| 192.162.194.0/24 | AS41616, AS58006 | all selected RIR-RU | 256 | 0 | 0 |
+| 193.105.40.0/24 | AS2854, AS196695 | all selected RIR-RU | 256 | 0 | 0 |
+| 193.160.142.0/24 | AS216334, AS218261 | all selected RIR-RU | 256 | 0 | 0 |
+| 193.200.250.0/24 | AS60283, AS213075 | all selected RIR-RU | 256 | 0 | 0 |
+| 193.232.39.0/24 | AS35021, AS48009 | all selected RIR-RU | 256 | 0 | 0 |
+| 193.232.74.0/24 | AS42139, AS42385 | all selected RIR-RU | 256 | 0 | 0 |
+| 194.1.168.0/24 | AS42498, AS56889 | all selected RIR-RU | 256 | 0 | 0 |
+| 194.1.170.0/23 | AS42498, AS56889 | all selected RIR-RU | 512 | 0 | 0 |
+| 194.28.206.0/24 | AS49505, AS50340 | all selected RIR-RU | 256 | 0 | 0 |
+| 194.87.174.0/23 | AS28890, AS41082 | all selected RIR-RU | 512 | 0 | 0 |
+| 194.99.116.0/24 | AS2854, AS12389 | all selected RIR-RU | 256 | 0 | 0 |
+| 194.149.64.0/24 | AS3267, AS8732 | all selected RIR-RU | 256 | 0 | 0 |
+| 194.149.70.0/23 | AS3267, AS12389 | all selected RIR-RU | 512 | 0 | 0 |
+| 194.190.32.0/22 | AS50003, AS57452 | all selected RIR-RU | 1024 | 0 | 0 |
+| 194.190.143.0/24 | AS3267, AS41465 | all selected RIR-RU | 256 | 0 | 0 |
+| 194.226.136.0/24 | AS3267, AS41465 | all selected RIR-RU | 256 | 0 | 0 |
+| 195.2.240.0/23 | AS34665, AS44050 | all selected RIR-RU | 512 | 0 | 0 |
+| 195.8.36.0/23 | AS48257, AS215031 | all selected RIR-RU | 512 | 0 | 0 |
+| 195.19.21.0/24 | AS50003, AS57452 | all selected RIR-RU | 256 | 0 | 0 |
+| 195.49.184.0/22 | AS42516, AS44266, AS47465 | all selected RIR-RU | 1024 | 0 | 0 |
+| 195.64.192.0/19 | AS5563, AS51604 | all selected RIR-RU | 8192 | 0 | 0 |
+| 195.80.136.0/24 | AS49505, AS50340 | all selected RIR-RU | 256 | 0 | 0 |
+| 195.93.164.0/23 | AS42516, AS44266, AS47465 | all selected RIR-RU | 512 | 0 | 0 |
+| 195.191.192.0/23 | AS41460, AS212395 | all selected RIR-RU | 512 | 0 | 0 |
+| 195.208.80.0/20 | AS8595, AS29226 | all selected RIR-RU | 4096 | 0 | 0 |
+| 195.209.208.0/20 | AS29226, AS35598 | all selected RIR-RU | 4096 | 0 | 0 |
+| 195.225.160.0/22 | AS12714, AS31195 | all selected RIR-RU | 1024 | 0 | 0 |
+| 212.96.86.0/23 | AS29555, AS48503 | unresolved | 512 | 0 | 0 |
+| 212.106.32.0/19 | AS12389, AS15468 | all selected RIR-RU | 8192 | 0 | 0 |
+| 213.154.160.0/19 | AS20632, AS31133 | all selected RIR-RU | 8192 | 0 | 0 |
+| 217.198.14.0/23 | AS201757, AS216322 | all selected RIR-RU | 512 | 0 | 0 |
+| 2001:678:143c::/48 | AS34411, AS218215 | all selected RIR-RU | 1208925819614629174706176 | 0 | 0 |
+| 2a02:2090::/47 | AS39494, AS48287 | all selected RIR-RU | 2417851639229258349412352 | 0 | 0 |
+| 2a03:32c0::/45 | AS29555, AS48503 | unresolved | 9671406556917033397649408 | 0 | 0 |
+| 2a03:32c0:c::/47 | AS29555, AS48503 | unresolved | 2417851639229258349412352 | 0 | 0 |
+| 2a03:32c0:16::/47 | AS29555, AS48503 | unresolved | 2417851639229258349412352 | 0 | 0 |
+| 2a03:32c0:28::/45 | AS29555, AS48503 | unresolved | 9671406556917033397649408 | 0 | 0 |
+| 2a03:32c0:30::/46 | AS29555, AS48503 | unresolved | 4835703278458516698824704 | 0 | 0 |
+| 2a03:32c0:34::/47 | AS29555, AS48503 | unresolved | 2417851639229258349412352 | 0 | 0 |
+| 2a03:32c0:3010::/47 | AS29555, AS48503 | unresolved | 2417851639229258349412352 | 0 | 0 |
