@@ -1,3 +1,4 @@
+from fnmatch import fnmatchcase
 import gzip
 from hashlib import sha256
 import json
@@ -13,6 +14,7 @@ import unittest
 
 from bundle_v41_registry_inputs import BLOCK_MEMBERS, MEMBERS, create
 from v41_release_manifest import CORE, MANIFEST, SNAPSHOT, make
+from v41_publication_generation import valid_tag
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -293,6 +295,9 @@ args = sys.argv[1:]
 state = pathlib.Path(os.environ["TEST_PUBLIC"]).parent / "snapshot-state"
 public = pathlib.Path(os.environ["TEST_PUBLIC"])
 tag = os.environ["SNAPSHOT_TAG"]
+if args[0] == "release":
+    with (state.parent / "snapshot-writes").open("a") as log:
+        log.write(json.dumps(args) + "\\n")
 def metadata():
     return {"id": 1, "tag_name": tag, "draft": state.read_text() == "draft", "prerelease": False}
 def output(value):
@@ -312,10 +317,12 @@ if args[0] == "api":
     else:
         sys.exit(1)
 elif args[:2] == ["release", "create"]:
+    assert {"--verify-tag", "--latest=false", "--draft"} <= set(args)
     assert not state.exists()
     public.mkdir(exist_ok=True)
     state.write_text("draft")
 elif args[:2] == ["release", "upload"]:
+    assert state.read_text() == "draft" and "--clobber" not in args
     path = pathlib.Path(args[3])
     assert not (public / path.name).exists()
     shutil.copyfile(path, public / path.name)
@@ -330,11 +337,34 @@ else:
     sys.exit(1)
 """)
         gh.chmod(0o700)
+        writes = self.root / "snapshot-writes"
+        wrong_tag = self.invoke("publish_v41_snapshot_release.sh", SNAPSHOT_SHA=start)
+        self.assertNotEqual(wrong_tag.returncode, 0)
+        self.assertIn("snapshot tag differs", wrong_tag.stderr)
+        self.assertFalse(writes.exists())
         upload = self.invoke("publish_v41_snapshot_release.sh")
         self.assertEqual(upload.returncode, 0, upload.stderr)
         self.assertEqual(self.asset.read_bytes(), archive)
         resumed_upload = self.invoke("publish_v41_snapshot_release.sh")
         self.assertEqual(resumed_upload.returncode, 0, resumed_upload.stderr)
+        original_writes = writes.read_bytes()
+        resumed_again = self.invoke("publish_v41_snapshot_release.sh")
+        self.assertEqual(resumed_again.returncode, 0, resumed_again.stderr)
+        self.assertEqual(writes.read_bytes(), original_writes)
+        published = self.root / "public-snapshot" / "geoip_RU.dat"
+        original = published.read_bytes()
+        published.unlink()
+        incomplete = self.invoke("publish_v41_snapshot_release.sh")
+        self.assertNotEqual(incomplete.returncode, 0)
+        self.assertIn("published snapshot inventory differs", incomplete.stderr)
+        self.assertFalse(published.exists())
+        self.assertEqual(writes.read_bytes(), original_writes)
+        published.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+        corrupt = self.invoke("publish_v41_snapshot_release.sh")
+        self.assertNotEqual(corrupt.returncode, 0)
+        self.assertIn("asset digest mismatch", corrupt.stderr)
+        self.assertEqual(writes.read_bytes(), original_writes)
+        published.write_bytes(original)
         self.provide_upstream_asset()
         self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), start)
         wrong = self.invoke("promote_v41_release.sh", SNAPSHOT_SHA=start)
@@ -560,15 +590,41 @@ else:
         self.refresh_manifest()
         result = self.invoke("publish_v41_snapshot_release.sh", **env)
         self.assertNotEqual(result.returncode, 0)
-        commands = [json.loads(row) for row in capture.read_text().splitlines()]
-        writes = [c for c in commands if c[0] == "release"]
-        self.assertEqual(len(writes), 1)
-        command = writes[0]
-        self.assertEqual(command[:3], ["release", "create", "v41.3"])
-        self.assertIn("--verify-tag", command)
-        self.assertIn("--latest=false", command)
-        self.assertIn("--draft", command)
-        self.assertNotIn("--clobber", command)
+        self.assertIn("Missing staged snapshot SHA", result.stderr)
+        self.assertFalse(capture.exists())
+
+    def test_snapshot_ruleset_namespace_and_nonforce_tag_push(self):
+        doc = SCRIPTS.parents[1] / "docs/audit/2026-12-10/implementation/wave10a_immutable_snapshot_tags.md"
+        spec = json.loads(doc.read_text().split("```json\n", 1)[1].split("```", 1)[0])
+        self.assertEqual(spec["target"], "tag")
+        self.assertEqual(spec["bypass_actors"], [])
+        self.assertEqual({rule["type"] for rule in spec["rules"]}, {"update", "deletion"})
+        condition = spec["conditions"]["ref_name"]
+        def matches(ref):
+            # Flat tag names: fnmatchcase agrees with GitHub FNM_PATHNAME here.
+            return (ref.startswith("refs/tags/") and "/" not in ref[10:]
+                    and any(fnmatchcase(ref, p) for p in condition["include"])
+                    and not any(fnmatchcase(ref, p) for p in condition["exclude"]))
+        for tag in ("v41.0", "v41.3", "v41.999999", "geoip-v41-snapshot-48360861968.1",
+                    "geoip-v41-snapshot-1.1", "geoip-v41-snapshot-99999999999999999999.9999999999"):
+            with self.subTest(tag=tag):
+                self.assertTrue(valid_tag(tag))
+                self.assertTrue(matches("refs/tags/" + tag))
+        for tag in ("v41.00", "v41.1000000", "v41.-1", "geoip-v41-snapshot-0.1",
+                    "geoip-v41-snapshot-1.0", "geoip-v41-snapshot-01.1"):
+            self.assertFalse(valid_tag(tag))
+            self.assertTrue(matches("refs/tags/" + tag))  # reserved namespace
+        for ref in ("refs/tags/v41", "refs/tags/latest-geoip-client-v41", "refs/tags/v410.3",
+                    "refs/heads/main", "refs/heads/release", "refs/heads/cdn",
+                    "refs/heads/v41-publication-pending"):
+            self.assertFalse(matches(ref), ref)
+        script = (SCRIPTS / "publish_v41_git_refs.sh").read_text()
+        self.assertNotIn('--force-with-lease="$tag_ref', script)
+        self.assertNotIn("push --force ", script)
+        self.assertIn('refspecs+=("$target:$tag_ref")', script)
+        self.assertIn('leases=(--force-with-lease="$pending_ref:")', script)
+        promote = (SCRIPTS / "promote_v41_release.sh").read_text()
+        self.assertIn('--force-with-lease="refs/heads/release:$PREVIOUS_RELEASE_SHA"', promote)
 
     def test_rolling_readback_fails_for_stale_assets(self):
         self.setup_git()
