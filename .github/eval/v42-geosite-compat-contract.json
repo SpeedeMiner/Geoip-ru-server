@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "rolling_tag": "latest-geoip-client-v41",
+  "geosite_tag": "latest-optimized",
+  "artifacts": {
+    "geoip_RU.dat": [
+      "RU",
+      "PRIVATE"
+    ],
+    "geoip_RU.srs": [
+      "RU"
+    ],
+    "geoip_PRIVATE.srs": [
+      "PRIVATE"
+    ],
+    "geoip_RU.mrs": [
+      "RU"
+    ]
+  },
+  "geoip_urls": [
+    "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_PRIVATE.srs",
+    "https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_PRIVATE.srs",
+    "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU.dat",
+    "https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.dat",
+    "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU.mrs",
+    "https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.mrs",
+    "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU.srs",
+    "https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.srs"
+  ],
+  "geosite_urls": [
+    "https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_BLOCK.mrs",
+    "https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.dat",
+    "https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.mrs",
+    "https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.srs",
+    "https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_RU.dat",
+    "https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_BLOCK.mrs",
+    "https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_BLOCK.srs",
+    "https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_RU.mrs",
+    "https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_RU.srs"
+  ],
+  "geosite_categories": [
+    "RU",
+    "BLOCK"
+  ],
+  "srs_version": 1,
+  "mrs_behavior": "ipcidr",
+  "geosite_mrs_behavior": "domain",
+  "manifest_schemas": [
+    2,
+    3
+  ],
+  "manifest_assets": [
+    "as-ip-blocks.tar.gz",
+    "geoip_PRIVATE.srs",
+    "geoip_PRIVATE.srs.sha256sum",
+    "geoip_RU.dat",
+    "geoip_RU.dat.sha256sum",
+    "geoip_RU.mrs",
+    "geoip_RU.mrs.sha256sum",
+    "geoip_RU.srs",
+    "geoip_RU.srs.sha256sum",
+    "geoip_RU_input_provenance.tsv",
+    "geoip_RU_quality_report.txt",
+    "geoip_RU_v41_manifest.json",
+    "v41-block-inputs.tar.gz",
+    "v41-registry-inputs.tar.gz",
+    "v41-riswhois-inputs.tar.gz",
+    "v41-upstream-inputs.tar.gz"
+  ],
+  "priority": [
+    "PRIVATE",
+    "DOMAIN_PROXY",
+    "DOMAIN_DIRECT",
+    "IP_RU",
+    "FALLBACK_PROXY"
+  ]
+}
