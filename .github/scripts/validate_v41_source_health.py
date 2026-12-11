@@ -10,6 +10,19 @@ from v41_diagnostic_sources import ADVISORY_DAT
 
 ADVISORY = frozenset(ADVISORY_DAT)
 
+
+class SourceHealthError(ValueError):
+    """Typed, bounded failure; never serialize raw input records."""
+
+    def __init__(self, code, source, message):
+        super().__init__(message)
+        self.code = code
+        self.source = source
+
+    def report(self):
+        return {"semantic_status": "FAIL", "needs_review": True,
+                "reason_code": self.code, "source": self.source, "required": True}
+
 REQUIRED = frozenset({
     "davoyan-geoip.dat", "grimbird-geoip.dat",
     "hydra-geoip.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum",
@@ -53,10 +66,12 @@ def read_provenance(path, required=REQUIRED):
             if (None in row or name in found or row["STATUS"] != "downloaded"
                     or not re.fullmatch(r"[0-9a-f]{64}", row["SHA256"])
                     or not row["BYTES"].isdigit() or int(row["BYTES"]) <= 0):
-                raise ValueError(f"invalid or duplicate required provenance: {name}")
+                raise SourceHealthError("MANDATORY_PROVENANCE_INVALID", name,
+                                        f"invalid or duplicate required provenance: {name}")
             found[name] = int(row["BYTES"])
     if not required <= set(found):
-        raise ValueError(f"missing required provenance: {sorted(required - set(found))}")
+        raise SourceHealthError("MANDATORY_SOURCE_MISSING", ",".join(sorted(required - set(found))),
+                                f"missing required provenance: {sorted(required - set(found))}")
     return found
 
 
@@ -106,7 +121,8 @@ def enforce(rows, report_only=False):
         if not row.get("required", True) and row["needs_review"]:
             print(f"::warning::Advisory source missing or below 50%: {row['file']}", flush=True)
     if any(row.get("required", True) and row["needs_review"] for row in rows) and not report_only:
-        raise ValueError("required source size fell below 50% of previous release; repair or explicitly revise the source guard")
+        raise SourceHealthError("MANDATORY_SIZE_LOSS", "provenance",
+                                "required source size fell below 50% of previous release; repair or explicitly revise the source guard")
 
 
 
@@ -134,12 +150,17 @@ def source_inventory(origins, rir, telegram, manifest):
             prefix, sep, labels = line.partition("#")
             if not sep or not re.fullmatch(r"AS[1-9][0-9]*(?:,AS[1-9][0-9]*)*", labels.strip()):
                 raise ValueError("invalid selected-origin record")
-            selected.add(ipaddress.ip_network(prefix.strip(), strict=True))
+            net = ipaddress.ip_network(prefix.strip(), strict=True)
+            if net in selected:
+                raise SourceHealthError("DUPLICATE_RECORD", "selected-origins", "duplicate selected-origin record")
+            selected.add(net)
     result["selected-origins"] = selected
     result["Telegram"] = read_telegram_feed(telegram)
     for name, nets in result.items():
-        if not nets or any(n.prefixlen == 0 for n in nets):
-            raise ValueError(f"empty or overbroad semantic source: {name}")
+        if not nets:
+            raise SourceHealthError("EMPTY_SOURCE", name, f"empty semantic source: {name}")
+        if any(n.prefixlen < (8 if n.version == 4 else 16) for n in nets):
+            raise SourceHealthError("OVERBROAD_PREFIX", name, f"overbroad semantic source: {name}")
     return result
 
 
@@ -165,7 +186,11 @@ def upstream_inventory(root, provenance):
     private = parse_geoip_dat(root / "loyalsoldier-private.dat")["PRIVATE"]
     service, stats = parse_cidr_file(root / "w1zardz-ru-ipv4.txt", allow_hosts=True)
     if stats["invalid_rows"] or any(net.version != 4 for net in service):
-        raise ValueError("invalid or non-IPv4 W1ZARDZ source")
+        raise SourceHealthError("INVALID_RECORD_OR_AF", "W1ZARDZ:IPv4", "invalid or non-IPv4 W1ZARDZ source")
+    if stats["valid_rows"] != len(service):
+        raise SourceHealthError("DUPLICATE_RECORD", "W1ZARDZ:IPv4", "duplicate W1ZARDZ source record")
+    if any(net.prefixlen < 8 for net in service):
+        raise SourceHealthError("OVERBROAD_PREFIX", "W1ZARDZ:IPv4", "overbroad W1ZARDZ source")
     if {net.version for net in private} != {4, 6}:
         raise ValueError("PRIVATE source must contain both address families")
     return {"Loyalsoldier:PRIVATE": private, "W1ZARDZ:IPv4": service}
@@ -188,7 +213,11 @@ def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "
             old_count, new_count = interval_size(before), interval_size(after)
             added = interval_size(subtract(after, before))
             removed = interval_size(subtract(before, after))
+            old_records = sum(net.version == family for net in previous[name])
+            new_records = sum(net.version == family for net in candidate[name])
             reasons = []
+            if (added or removed) and new_records * 2 < old_records:
+                reasons.append("RECORD_COUNT_COLLAPSE")
             if bool(old_count) != bool(new_count):
                 reasons.append("ADDRESS_FAMILY_CHANGED")
             if added * 2 > old_count:
@@ -199,13 +228,15 @@ def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "
                 reasons.append("PROTECTED_SEGMENT_LOST")
             rows.append({"source": name, "family": family, "previous_addresses": str(old_count),
                          "current_addresses": str(new_count), "added": str(added),
-                         "removed": str(removed), "reasons": reasons, "needs_review": bool(reasons)})
+                         "removed": str(removed), "previous_records": old_records,
+                         "current_records": new_records, "reasons": reasons, "needs_review": bool(reasons)})
     return rows
 
 
 def enforce_semantics(rows, report_only=False):
     if any(row["needs_review"] for row in rows) and not report_only:
-        raise ValueError("mandatory source semantic drift requires review; publication blocked")
+        raise SourceHealthError("MANDATORY_SEMANTIC_DRIFT", "comparison",
+                                "mandatory source semantic drift requires review; publication blocked")
 
 
 def verify_previous_policy(policy_path, release_manifest_path, provenance):
@@ -264,11 +295,25 @@ def main():
                       "advisory_sources": len(advisory),
                       "minimum": "50% of previous bytes; structural validation remains mandatory",
                       "needs_review": needs_review, "sources": rows,
-                      "semantic_status": "CHECKED" if semantic else "NOT_CHECKED",
+                      "semantic_status": ("FAIL" if needs_review else "CHECKED") if semantic else "NOT_CHECKED",
                       "semantic_sources": semantic}), flush=True)
     enforce(rows, args.report_only)
     enforce_semantics(semantic, args.report_only)
 
 
+def cli():
+    try:
+        main()
+    except SourceHealthError as exc:
+        print(json.dumps({"source_health": exc.report()}, sort_keys=True), flush=True)
+        return 1
+    except (OSError, ValueError, KeyError, TypeError, EOFError, OverflowError):
+        # Parser exceptions can include raw CIDRs. Log only the bounded code.
+        failure = SourceHealthError("MANDATORY_SOURCE_INVALID", "input", "invalid source input")
+        print(json.dumps({"source_health": failure.report()}, sort_keys=True), flush=True)
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    raise SystemExit(cli())
