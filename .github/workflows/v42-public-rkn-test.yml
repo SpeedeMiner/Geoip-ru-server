@@ -1,0 +1,70 @@
+name: v42 RKN Test public advisory (review only)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/v42_public_rkn_test.py'
+      - '.github/scripts/test_v42_public_rkn_test.py'
+      - '.github/workflows/v42-public-rkn-test.yml'
+      - '.github/reachability/PUBLIC_RKN_TEST.md'
+  workflow_dispatch:
+    inputs:
+      target_id:
+        description: Approved domain target ID (empty skips request)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v42-rkn-test
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Python syntax
+        run: python3 -m py_compile .github/scripts/v42_public_rkn_test.py .github/scripts/test_v42_public_rkn_test.py
+      - name: Offline adapter tests (no API requests)
+        run: python3 -m unittest discover -s .github/scripts -p 'test_v42_public_rkn_test.py' -v
+      - name: CLI fail-closed smoke with no target
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B .github/scripts/v42_public_rkn_test.py --report "$RUNNER_TEMP/rkn-test-skipped.json"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"]=="SKIPPED" and r["observation"] is None and r["routing_verdict"]=="UNKNOWN"' "$RUNNER_TEMP/rkn-test-skipped.json"
+
+  diagnose:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: One approved public domain diagnostic
+        env:
+          V42_APPROVED_RKN_TEST_TARGETS: ${{ vars.V42_APPROVED_RKN_TEST_TARGETS }}
+          V42_RKN_TEST_OPT_IN: ${{ vars.V42_RKN_TEST_OPT_IN }}
+          TARGET_ID: ${{ inputs.target_id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/rkn-test"
+          timeout --signal=TERM --kill-after=5s 55s python3 -B .github/scripts/v42_public_rkn_test.py \
+            --target-id="$TARGET_ID" --report "$RUNNER_TEMP/rkn-test/result.json"
+      - name: Retain sanitized advisory only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v42-rkn-test-${{ github.run_id }}
+          path: ${{ runner.temp }}/rkn-test/result.json
+          if-no-files-found: error
+          retention-days: 14
