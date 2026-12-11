@@ -1,0 +1,43 @@
+name: v42 public Globalping diagnostics (review only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_id:
+        description: ID from V42_APPROVED_PROBE_TARGETS
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v42-public-globalping
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Collect bounded public diagnostics
+        env:
+          V42_APPROVED_PROBE_TARGETS: ${{ vars.V42_APPROVED_PROBE_TARGETS }}
+          TARGET_ID: ${{ inputs.target_id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/v42-globalping"
+          timeout --signal=TERM --kill-after=5s 160s python3 -B .github/scripts/v42_public_globalping.py \
+            --target-id="$TARGET_ID" --report "$RUNNER_TEMP/v42-globalping/result.json"
+      - name: Upload sanitized diagnostic only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v42-globalping-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-globalping/result.json
+          if-no-files-found: error
+          retention-days: 14

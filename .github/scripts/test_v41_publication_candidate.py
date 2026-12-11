@@ -149,6 +149,10 @@ if name == "validate_v41_source_health.py":
                  "--previous-rir", "--candidate-rir", "--previous-telegram", "--candidate-telegram",
                  "--previous-upstream-root", "--candidate-upstream-root"):
         assert flag in args, flag
+    if os.environ.get("V42_PIPELINE_MODE") == "v42":
+        for side in ("previous", "candidate"):
+            for kind in ("registry-root", "block-root", "ipverse", "ris-bundle"):
+                assert "--" + side + "-" + kind in args
 with open(os.environ["TEST_CALLS"], "a") as log:
     print(name, file=log)
 if name == os.environ["TEST_FAIL_VALIDATOR"]:
@@ -171,9 +175,12 @@ args = sys.argv[1:]
 url = args[args.index("-o") - 1]
 base = "https://raw.githubusercontent.com/example/geoip/" + os.environ["TEST_REF"] + "/"
 asset_url = ("https://github.com/example/geoip/releases/download/"
-             + os.environ["TEST_TAG"] + "/v41-upstream-inputs.tar.gz")
-if url == asset_url:
-    source = pathlib.Path(os.environ["TEST_ASSETS"]) / "v41-upstream-inputs.tar.gz"
+             + os.environ["TEST_TAG"] + "/")
+if url.startswith(asset_url):
+    name = url[len(asset_url):]
+    assert name in ("v41-upstream-inputs.tar.gz", "v41-registry-inputs.tar.gz",
+                    "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz")
+    source = pathlib.Path(os.environ["TEST_ASSETS"]) / name
 else:
     assert url.startswith(base), url
     name = url[len(base):]
@@ -209,6 +216,43 @@ shutil.copyfile(source, args[args.index("-o") + 1])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.calls(), VALIDATORS)
         self.assertEqual(self.github_env.read_text(), f"PREVIOUS_RELEASE_SHA={REF}\n")
+
+    def prepare_v42(self):
+        self.env["V42_PIPELINE_MODE"] = "v42"
+        manifest = self.previous / "geoip_RU_v41_release_manifest.json"
+        data = json.loads(manifest.read_text())
+        for name in ("v41-registry-inputs.tar.gz", "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz"):
+            asset = self.assets / name
+            asset.write_bytes(name.encode())
+            data["assets"][name] = {"bytes": asset.stat().st_size, "sha256": sha256(asset.read_bytes()).hexdigest()}
+        manifest.write_text(json.dumps(data))
+
+    def test_v42_passes_all_raw_inventories(self):
+        self.prepare_v42()
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls(), VALIDATORS[:-1] + [
+            "bundle_v41_registry_inputs.py:restore:previous-registry",
+            "bundle_v41_registry_inputs.py:restore:candidate-registry",
+            "bundle_v41_registry_inputs.py:restore:previous-block",
+            "bundle_v41_registry_inputs.py:restore:candidate-block",
+            VALIDATORS[-1],
+        ])
+        self.assertEqual(self.github_env.read_text(), f"PREVIOUS_RELEASE_SHA={REF}\n")
+
+    def test_v42_same_size_corrupt_raw_archive_blocks_publication(self):
+        self.prepare_v42()
+        for name in ("v41-registry-inputs.tar.gz", "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz"):
+            with self.subTest(name=name):
+                asset = self.assets / name
+                original = asset.read_bytes()
+                asset.write_bytes(b"X" * len(original))
+                result = self.invoke()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("previous mandatory source archive does not match release manifest", result.stderr)
+                self.assertEqual(self.calls(), VALIDATORS[:-1])
+                self.assertFalse(self.github_env.exists())
+                asset.write_bytes(original)
 
     def test_missing_or_partial_gate_rejects_candidate(self):
         for lines in [(HARD,), (GUARD,), (HARD, GUARD + " extra"), (HARD + " extra", GUARD)]:

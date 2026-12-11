@@ -6,9 +6,23 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import tarfile
 from v41_diagnostic_sources import ADVISORY_DAT
 
 ADVISORY = frozenset(ADVISORY_DAT)
+
+
+class SourceHealthError(ValueError):
+    """Typed, bounded failure; never serialize raw input records."""
+
+    def __init__(self, code, source, message):
+        super().__init__(message)
+        self.code = code
+        self.source = source
+
+    def report(self):
+        return {"semantic_status": "FAIL", "needs_review": True,
+                "reason_code": self.code, "source": self.source, "required": True}
 
 REQUIRED = frozenset({
     "davoyan-geoip.dat", "grimbird-geoip.dat",
@@ -53,10 +67,12 @@ def read_provenance(path, required=REQUIRED):
             if (None in row or name in found or row["STATUS"] != "downloaded"
                     or not re.fullmatch(r"[0-9a-f]{64}", row["SHA256"])
                     or not row["BYTES"].isdigit() or int(row["BYTES"]) <= 0):
-                raise ValueError(f"invalid or duplicate required provenance: {name}")
+                raise SourceHealthError("MANDATORY_PROVENANCE_INVALID", name,
+                                        f"invalid or duplicate required provenance: {name}")
             found[name] = int(row["BYTES"])
     if not required <= set(found):
-        raise ValueError(f"missing required provenance: {sorted(required - set(found))}")
+        raise SourceHealthError("MANDATORY_SOURCE_MISSING", ",".join(sorted(required - set(found))),
+                                f"missing required provenance: {sorted(required - set(found))}")
     return found
 
 
@@ -106,13 +122,56 @@ def enforce(rows, report_only=False):
         if not row.get("required", True) and row["needs_review"]:
             print(f"::warning::Advisory source missing or below 50%: {row['file']}", flush=True)
     if any(row.get("required", True) and row["needs_review"] for row in rows) and not report_only:
-        raise ValueError("required source size fell below 50% of previous release; repair or explicitly revise the source guard")
+        raise SourceHealthError("MANDATORY_SIZE_LOSS", "provenance",
+                                "required source size fell below 50% of previous release; repair or explicitly revise the source guard")
 
+
+
+def selected_origin_records(path):
+    """Retain ASN labels rather than silently reducing origin evidence to CIDRs."""
+    import ipaddress
+
+    result = {}
+    with path.open(encoding="utf-8") as stream:
+        for raw in stream:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            prefix, sep, labels = line.partition("#")
+            if not sep or not re.fullmatch(r"AS[1-9][0-9]*(?:,AS[1-9][0-9]*)*", labels.strip()):
+                raise SourceHealthError("INVALID_ORIGIN_LABEL", "selected-origins", "invalid origin record")
+            net = ipaddress.ip_network(prefix.strip(), strict=True)
+            values = [int(label[2:]) for label in labels.strip().split(",")]
+            if net in result or len(set(values)) != len(values):
+                raise SourceHealthError("DUPLICATE_RECORD", "selected-origins", "duplicate origin record")
+            if any(asn > 4294967295 for asn in values):
+                raise SourceHealthError("INVALID_ORIGIN_LABEL", "selected-origins", "invalid ASN range")
+            result[net] = frozenset(values)
+    if not result:
+        raise SourceHealthError("EMPTY_SOURCE", "selected-origins", "empty selected origin inventory")
+    return result
+
+
+def compare_selected_origins(previous, candidate):
+    """Detect wholesale label substitution even when prefix coverage is identical.
+
+    MOAS additions or removals retaining a common origin are reported, not blocked
+    by this check; their routing effects remain subject to the independent gates.
+    """
+    rows = []
+    for family in (4, 6):
+        common = {net for net in previous.keys() & candidate.keys() if net.version == family}
+        changed = sum(previous[net] != candidate[net] for net in common)
+        replaced = sum(not previous[net] & candidate[net] for net in common)
+        reasons = ["ORIGIN_LABEL_REPLACED"] if replaced else []
+        rows.append({"source": "selected-origin-labels", "family": family,
+                     "common_records": len(common), "changed_records": changed,
+                     "replaced_records": replaced, "reasons": reasons, "needs_review": bool(reasons)})
+    return rows
 
 
 def source_inventory(origins, rir, telegram, manifest):
     """Parse materialized decision inputs and the mandatory Telegram exclusion."""
-    import ipaddress
     from validate_v41_priority_loss import read_regions
     from validate_v41_telegram import read_telegram_feed
 
@@ -125,21 +184,14 @@ def source_inventory(origins, rir, telegram, manifest):
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError(f"semantic source not bound to manifest: {path.name}")
     result = {"RIR:" + country: nets for country, nets in read_regions(rir).items()}
-    selected = set()
-    with origins.open(encoding="utf-8") as stream:
-        for raw in stream:
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            prefix, sep, labels = line.partition("#")
-            if not sep or not re.fullmatch(r"AS[1-9][0-9]*(?:,AS[1-9][0-9]*)*", labels.strip()):
-                raise ValueError("invalid selected-origin record")
-            selected.add(ipaddress.ip_network(prefix.strip(), strict=True))
+    selected = set(selected_origin_records(origins))
     result["selected-origins"] = selected
     result["Telegram"] = read_telegram_feed(telegram)
     for name, nets in result.items():
-        if not nets or any(n.prefixlen == 0 for n in nets):
-            raise ValueError(f"empty or overbroad semantic source: {name}")
+        if not nets:
+            raise SourceHealthError("EMPTY_SOURCE", name, f"empty semantic source: {name}")
+        if any(n.prefixlen < (8 if n.version == 4 else 16) for n in nets):
+            raise SourceHealthError("OVERBROAD_PREFIX", name, f"overbroad semantic source: {name}")
     return result
 
 
@@ -165,7 +217,11 @@ def upstream_inventory(root, provenance):
     private = parse_geoip_dat(root / "loyalsoldier-private.dat")["PRIVATE"]
     service, stats = parse_cidr_file(root / "w1zardz-ru-ipv4.txt", allow_hosts=True)
     if stats["invalid_rows"] or any(net.version != 4 for net in service):
-        raise ValueError("invalid or non-IPv4 W1ZARDZ source")
+        raise SourceHealthError("INVALID_RECORD_OR_AF", "W1ZARDZ:IPv4", "invalid or non-IPv4 W1ZARDZ source")
+    if stats["valid_rows"] != len(service):
+        raise SourceHealthError("DUPLICATE_RECORD", "W1ZARDZ:IPv4", "duplicate W1ZARDZ source record")
+    if any(net.prefixlen < 8 for net in service):
+        raise SourceHealthError("OVERBROAD_PREFIX", "W1ZARDZ:IPv4", "overbroad W1ZARDZ source")
     if {net.version for net in private} != {4, 6}:
         raise ValueError("PRIVATE source must contain both address families")
     return {"Loyalsoldier:PRIVATE": private, "W1ZARDZ:IPv4": service}
@@ -188,7 +244,11 @@ def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "
             old_count, new_count = interval_size(before), interval_size(after)
             added = interval_size(subtract(after, before))
             removed = interval_size(subtract(before, after))
+            old_records = sum(net.version == family for net in previous[name])
+            new_records = sum(net.version == family for net in candidate[name])
             reasons = []
+            if (added or removed) and new_records * 2 < old_records:
+                reasons.append("RECORD_COUNT_COLLAPSE")
             if bool(old_count) != bool(new_count):
                 reasons.append("ADDRESS_FAMILY_CHANGED")
             if added * 2 > old_count:
@@ -199,13 +259,440 @@ def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "
                 reasons.append("PROTECTED_SEGMENT_LOST")
             rows.append({"source": name, "family": family, "previous_addresses": str(old_count),
                          "current_addresses": str(new_count), "added": str(added),
-                         "removed": str(removed), "reasons": reasons, "needs_review": bool(reasons)})
+                         "removed": str(removed), "previous_records": old_records,
+                         "current_records": new_records, "reasons": reasons, "needs_review": bool(reasons)})
     return rows
 
 
 def enforce_semantics(rows, report_only=False):
     if any(row["needs_review"] for row in rows) and not report_only:
-        raise ValueError("mandatory source semantic drift requires review; publication blocked")
+        raise SourceHealthError("MANDATORY_SEMANTIC_DRIFT", "comparison",
+                                "mandatory source semantic drift requires review; publication blocked")
+
+
+
+# v42 mandatory raw source classes; routing advisory roles do not relax availability.
+RAW_DAT = {
+    "hydra-geoip.dat": {"DIRECT", "WHITELIST", "PRIVATE"},
+    "loyalsoldier-ru.dat": {"RU"},
+    "loyalsoldier-by.dat": {"BY"},
+    "loyalsoldier-private.dat": {"PRIVATE"},
+    "v2fly-geoip.dat": {"RU", "BY", "KZ"},
+}
+RAW_RIR = {
+    "delegated-afrinic-latest": "afrinic",
+    "delegated-apnic-latest": "apnic",
+    "delegated-arin-extended-latest": "arin",
+    "delegated-lacnic-latest": "lacnic",
+    "delegated-ripencc-latest": "ripencc",
+}
+RAW_BLOCK = frozenset({
+    "antifilter-ip.lst", "antifilter-subnet.lst",
+    "geoip_RU_v38_approved_blocked_baseline.txt", "geoip_RU_v38_pinned_antifilter-ip.lst",
+    "geoip_RU_v38_pinned_antifilter-ipresolve.lst", "geoip_RU_v38_pinned_antifilter-subnet.lst",
+})
+
+
+def bound_inputs(provenance, paths):
+    read_provenance(provenance, frozenset(paths))
+    found = set()
+    with provenance.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            name = row["LOCAL_FILE"]
+            if name not in paths:
+                continue
+            path = paths[name]
+            with path.open("rb") as data:
+                digest = hashlib.file_digest(data, "sha256").hexdigest()
+            if path.stat().st_size != int(row["BYTES"]) or digest != row["SHA256"]:
+                raise SourceHealthError("INPUT_BINDING_MISMATCH", name, "input does not match provenance")
+            found.add(name)
+    if found != paths.keys():
+        raise SourceHealthError("MANDATORY_SOURCE_MISSING", "raw corpus", "missing mandatory raw source")
+
+
+def strict_dat_inventory(path, expected):
+    from build_v41_overlay import parse_geoip_dat, protobuf_fields
+
+    categories = parse_geoip_dat(path)
+    if not expected <= categories.keys() or any(not nets for nets in categories.values()):
+        raise ValueError("missing or empty DAT category")
+    for number, wire, entry in protobuf_fields(path.read_bytes()):
+        if (number, wire) != (1, 2):
+            raise ValueError("unexpected DAT root field")
+        fields = list(protobuf_fields(entry))
+        category = next(value.decode("ascii").upper() for n, w, value in fields if (n, w) == (1, 2))
+        if sum((n, w) == (2, 2) for n, w, _ in fields) != len(categories[category]):
+            raise ValueError("duplicate DAT network record")
+    for category in expected - {"PRIVATE"}:
+        if any(n.prefixlen < (8 if n.version == 4 else 24) for n in categories[category]):
+            raise ValueError("overbroad decision DAT prefix")
+    if any(n.prefixlen == 0 for nets in categories.values() for n in nets):
+        raise ValueError("default DAT route")
+    if path.name == "loyalsoldier-private.dat" and {n.version for n in categories["PRIVATE"]} != {4, 6}:
+        raise ValueError("PRIVATE address family mismatch")
+    return {f"{path.name}:{category}": nets for category, nets in categories.items()}
+
+
+def strict_block_inventory(path):
+    from prepare_blocked_sources_v41 import parse_line
+
+    nets = set()
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        net = parse_line(line)
+        if net is None or net.prefixlen < (8 if net.version == 4 else 16) or net in nets:
+            raise ValueError("invalid, broad or duplicate block record")
+        nets.add(net)
+    if not nets:
+        raise ValueError("empty block source")
+    if path.name != "geoip_RU_v38_approved_blocked_baseline.txt" and any(n.version != 4 for n in nets):
+        raise ValueError("block source address family mismatch")
+    return nets
+
+
+def strict_iana_inventory(path, family):
+    import ipaddress
+
+    header = ["Address Block", "Name", "RFC", "Allocation Date", "Termination Date", "Source",
+              "Destination", "Forwardable", "Globally Reachable", "Reserved-by-Protocol"]
+    groups, seen = {}, set()
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames != header:
+            raise ValueError("invalid IANA CSV schema")
+        for row in reader:
+            if None in row or any(v is None for v in row.values()) or not row["Name"] or not row["RFC"]:
+                raise ValueError("invalid IANA record")
+            flag = re.sub(r"\s*\[\d+\]", "", row["Globally Reachable"]).strip()
+            if flag not in {"True", "False", "N/A", ""} or (not flag and not row["Termination Date"]):
+                raise ValueError("invalid IANA reachability flag")
+            for token in row["Address Block"].split(","):
+                net = ipaddress.ip_network(re.sub(r"\s*\[\d+\]", "", token).strip(), strict=True)
+                if net.version != family or net.prefixlen == 0 or net in seen:
+                    raise ValueError("invalid IANA family, default or duplicate record")
+                seen.add(net)
+                groups.setdefault(f"{path.name}:{flag or 'terminated'}", set()).add(net)
+    if not seen or not {f"{path.name}:True", f"{path.name}:False"} <= groups.keys():
+        raise ValueError("empty or incomplete IANA guard")
+    return groups
+
+
+def strict_rir_inventory(path, registry):
+    import ipaddress
+    from collections import Counter
+    from build_rir_rukzby_prefixes import snapshot_header
+
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    header = snapshot_header(lines, registry)
+    totals, summaries = Counter(), {}
+    seen, asns, groups = set(), set(), {}
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        fields = [v.strip() for v in line.split("|")]
+        if fields == header:
+            continue
+        if fields[0] != registry:
+            raise ValueError("wrong RIR registry")
+        if len(fields) == 6 and fields[5].lower() == "summary":
+            if fields[2] in summaries:
+                raise ValueError("duplicate RIR summary")
+            summaries[fields[2]] = int(fields[4])
+            continue
+        if len(fields) < 7:
+            raise ValueError("malformed RIR row")
+        _, country, kind, start, value, _, status = fields[:7]
+        if kind not in {"asn", "ipv4", "ipv6"} or status not in {
+                "allocated", "assigned", "legacy", "reserved", "available"}:
+            raise ValueError("unknown RIR record class")
+        key = (country, kind, start, value, status)
+        if key in seen:
+            raise ValueError("duplicate RIR record")
+        seen.add(key)
+        totals[kind] += 1
+        if kind == "asn":
+            first, count = int(start), int(value)
+            if first < 0 or count <= 0 or first + count > 2**32:
+                raise ValueError("invalid RIR ASN range")
+            asns.add((country, first, count, status))
+            continue
+        if kind == "ipv4":
+            first, count = ipaddress.IPv4Address(start), int(value)
+            if count <= 0 or int(first) + count > 2**32:
+                raise ValueError("invalid RIR IPv4 range")
+            nets = list(ipaddress.summarize_address_range(first, ipaddress.IPv4Address(int(first) + count - 1)))
+        else:
+            nets = [ipaddress.IPv6Network(f"{start}/{value}", strict=True)]
+        if any(n.prefixlen == 0 or (status in {"allocated", "assigned", "legacy"}
+                                  and n.prefixlen < (8 if n.version == 4 else 16)) for n in nets):
+            raise ValueError("overbroad RIR allocation")
+        groups.setdefault(f"{path.name}:{status}", set()).update(nets)
+        groups.setdefault(f"{path.name}:all", set()).update(nets)
+    if (set(summaries) != {"asn", "ipv4", "ipv6"} or totals != summaries
+            or sum(totals.values()) != int(header[3]) or not all(totals.values()) or not asns):
+        raise ValueError("incomplete RIR inventory")
+    return groups, asns
+
+
+def strict_ipverse_inventory(path, **validation_options):
+    import ipaddress
+    from verify_v41_ipverse_archive import validate_ipverse
+
+    validate_ipverse(path, **validation_options)
+    nets, assignments = set(), set()
+    with tarfile.open(path, "r:gz") as archive:
+        for member in archive:
+            if not member.isfile() or not member.name.endswith("/aggregated.json"):
+                continue
+            obj = json.load(archive.extractfile(member))
+            for family in (4, 6):
+                seen = set()
+                for value in obj["prefixes"][f"ipv{family}"]:
+                    net = ipaddress.ip_network(value, strict=True)
+                    if net.version != family or net.prefixlen == 0 or net in seen:
+                        raise ValueError("invalid IPverse family, default or duplicate record")
+                    seen.add(net)
+                    assignments.add((obj["asn"], net))
+                nets.update(seen)
+    if {n.version for n in nets} != {4, 6}:
+        raise ValueError("incomplete IPverse address families")
+    return nets, assignments
+
+
+def full_raw_inventory(upstream, registry, block, ipverse, provenance):
+    """Parse all active availability-mandatory sources; report aggregates only."""
+    paths = {name: upstream / name for name in (*RAW_DAT, "v2fly-geoip.dat.sha256sum",
+                                                 "w1zardz-ru-ipv4.txt", "telegram-official-cidrs.txt")}
+    paths.update({name: registry / name for name in (*RAW_RIR, "iana-ipv4-special-registry.csv",
+                                                    "iana-ipv6-special-registry.csv")})
+    paths.update({name: block / name for name in RAW_BLOCK})
+    paths["as-ip-blocks.tar.gz"] = ipverse
+    if set(paths) != required_sources("v42"):
+        raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "raw corpus", "raw source coverage mismatch")
+    bound_inputs(provenance, paths)
+    nets, records = {}, {}
+    for name, path in sorted(paths.items()):
+        try:
+            if name in RAW_DAT:
+                nets.update(strict_dat_inventory(path, RAW_DAT[name]))
+            elif name in RAW_RIR:
+                groups, records[name] = strict_rir_inventory(path, RAW_RIR[name])
+                nets.update(groups)
+            elif name in RAW_BLOCK:
+                nets[name] = strict_block_inventory(path)
+            elif name.startswith("iana-"):
+                nets.update(strict_iana_inventory(path, 4 if "ipv4" in name else 6))
+            elif name == "as-ip-blocks.tar.gz":
+                nets[name], records[name] = strict_ipverse_inventory(path)
+            elif name == "telegram-official-cidrs.txt":
+                from validate_v41_telegram import read_telegram_feed
+                nets[name] = read_telegram_feed(path)
+            elif name == "w1zardz-ru-ipv4.txt":
+                from build_v41_overlay import parse_cidr_file
+                values, stats = parse_cidr_file(path)
+                if (stats["invalid_rows"] or stats["valid_rows"] != len(values) or
+                        any(n.version != 4 or n.prefixlen < 8 for n in values)):
+                    raise ValueError("invalid W1ZARDZ records")
+                nets[name] = values
+            elif name == "v2fly-geoip.dat.sha256sum":
+                raw = path.read_text(encoding="ascii").strip()
+                match = re.fullmatch(r"([0-9a-fA-F]{64})\s+\*?geoip\.dat", raw)
+                if not match or match[1].lower() != hashlib.sha256(paths["v2fly-geoip.dat"].read_bytes()).hexdigest():
+                    raise ValueError("V2Fly checksum mismatch")
+        except (OSError, ValueError, KeyError, TypeError, EOFError, OverflowError, tarfile.TarError) as exc:
+            raise SourceHealthError("MANDATORY_RAW_SEMANTIC_INVALID", name, "invalid raw source semantics") from exc
+    return nets, records
+
+
+def read_source_sentinels(path, policy):
+    """Use existing reviewed fixtures, bound to the current policy manifest."""
+    import ipaddress
+
+    if hashlib.sha256(path.read_bytes()).hexdigest() != policy["input_sha256"]["routing_fixtures"]:
+        raise SourceHealthError("INPUT_BINDING_MISMATCH", "routing-fixtures", "unbound routing fixtures")
+    result = {}
+    with path.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if not {"address", "expected"} <= set(reader.fieldnames or []):
+            raise ValueError("invalid source sentinel schema")
+        for row in reader:
+            address = ipaddress.ip_address(row["address"])
+            role = row["expected"]
+            if role not in {"DIRECT", "PROXY", "PRIVATE"} or (address in result and result[address] != role):
+                raise ValueError("invalid source sentinel role")
+            result[address] = role
+    if set(result.values()) != {"DIRECT", "PROXY", "PRIVATE"}:
+        raise ValueError("incomplete source sentinel roles")
+    return result
+
+
+def sentinel_roles(name):
+    """Only compare controls relevant to a source's existing semantic role."""
+    if name in {"Telegram", "telegram-official-cidrs.txt"}:
+        return {"PROXY"}
+    if name in {"Loyalsoldier:PRIVATE", "loyalsoldier-private.dat:PRIVATE", "hydra-geoip.dat:PRIVATE"}:
+        return {"PRIVATE"}
+    if name.startswith("iana-"):
+        return {"PRIVATE", "PROXY"} if name.endswith(":False") else {"DIRECT", "PROXY"}
+    if name in RAW_BLOCK:
+        return {"PROXY"}
+    if name == "as-ip-blocks.tar.gz":
+        return {"DIRECT", "PROXY"}
+    if (name == "selected-origins" or name.startswith("RIR:") or name.startswith("delegated-")
+            or name in {"W1ZARDZ:IPv4", "w1zardz-ru-ipv4.txt", "hydra-geoip.dat:DIRECT",
+                        "hydra-geoip.dat:WHITELIST", "loyalsoldier-ru.dat:RU", "loyalsoldier-by.dat:BY",
+                        "v2fly-geoip.dat:RU", "v2fly-geoip.dat:BY", "v2fly-geoip.dat:KZ"}):
+        return {"DIRECT"}
+    return set()
+
+
+def compare_sentinels(previous, candidate, sentinels):
+    """Review loss of a role-matched control previously covered by this source.
+
+    A source is not required to contain controls it never covered. No fixture
+    adds any route or confers trust on an advisory source.
+    """
+    from bisect import bisect_right
+    from build_v41_overlay import intervals
+
+    def covered(index, address):
+        value = int(address)
+        pos = bisect_right(index, (value, 1 << address.max_prefixlen)) - 1
+        return pos >= 0 and index[pos][0] <= value <= index[pos][1]
+
+    rows = []
+    for name in sorted(previous):
+        roles = sentinel_roles(name)
+        if not roles:
+            continue
+        for family in (4, 6):
+            controls = [addr for addr, role in sentinels.items() if role in roles and addr.version == family]
+            if not controls:
+                continue
+            old, new = intervals(previous[name], family), intervals(candidate[name], family)
+            baseline = [addr for addr in controls if covered(old, addr)]
+            lost = sum(not covered(new, addr) for addr in baseline)
+            reasons = ["PROTECTED_SENTINEL_LOST"] if lost else []
+            rows.append({"source": name, "family": family, "check": "sentinels",
+                         "previous_controls": len(baseline), "lost_controls": lost,
+                         "reasons": reasons, "needs_review": bool(reasons)})
+    return rows
+
+
+def compare_raw_inventories(previous, candidate, *, sentinels=None):
+    old, old_records = previous
+    new, new_records = candidate
+    protected = {name for name in old if name.startswith("iana-") or
+                 name.startswith("geoip_RU_v38_") or name in {
+                     "loyalsoldier-private.dat:PRIVATE", "telegram-official-cidrs.txt"}}
+    rows = compare_semantics(old, new, protected=protected)
+    for row in rows:
+        name, family = row["source"], row["family"]
+        if any(n.version == family and n.prefixlen < (8 if family == 4 else 16)
+               for n in new[name] - old[name]):
+            row["reasons"].append("NEW_OVERBROAD_PREFIX")
+            row["needs_review"] = True
+        if name.startswith("geoip_RU_v38_") and int(row["added"]):
+            row["reasons"].append("PINNED_SEGMENT_CHANGED")
+            row["needs_review"] = True
+    if sentinels is not None:
+        rows.extend(compare_sentinels(old, new, sentinels))
+    if old_records.keys() != new_records.keys():
+        raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "record corpus", "record inventory mismatch")
+    for name in sorted(old_records):
+        before, after = old_records[name], new_records[name]
+        added, removed = len(after - before), len(before - after)
+        reasons = []
+        if not after or added * 2 > len(before) or removed * 10 > len(before):
+            reasons.append("RECORD_ASSIGNMENT_DRIFT")
+        rows.append({"source": name, "family": "record", "previous_records": len(before),
+                     "current_records": len(after), "added_records": added, "removed_records": removed,
+                     "reasons": reasons, "needs_review": bool(reasons)})
+    return rows
+
+
+def ris_inventory(bundle, policy, *, minimum_rows=None):
+    """Verify and parse available RIS evidence without changing optional RIS policy."""
+    import tempfile
+    from v41_ipv6_evidence import MIN_RIS_PREFIXLEN
+    from v41_riswhois import MIN_PEERS, parse_dump, verify_bundle
+
+    try:
+        guard = policy["global_infrastructure_guard"]
+        with bundle.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != guard["ris_inputs_sha256"]:
+                raise ValueError("RIS archive is not bound to policy")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "ris"
+            meta = verify_bundle(bundle, root)
+            if meta["sources"] != guard["ris_sources"]:
+                raise ValueError("RIS source metadata differs from policy")
+            result = {}
+            for family in (4, 6):
+                row = meta["sources"][str(family)]
+                if row["status"] == "unknown":
+                    result[family] = None
+                    continue
+                routes, counts = parse_dump(root / f"riswhoisdump.IPv{family}.gz", family, minimum_rows)
+                if counts != row["counts"]:
+                    raise ValueError("RIS parsed counts differ from manifest")
+                minimum = 8 if family == 4 else MIN_RIS_PREFIXLEN
+                groups = {"strong": set(), "weak": set(), "broad": set()}
+                for net, origins in routes.items():
+                    if net.prefixlen < minimum:
+                        groups["broad"].add(net)
+                        continue
+                    if any(peers >= MIN_PEERS for peers in origins.values()):
+                        groups["strong"].add(net)
+                    if any(0 < peers < MIN_PEERS for peers in origins.values()):
+                        groups["weak"].add(net)
+                if not groups["strong"]:
+                    raise ValueError("available RIS has no strong observations")
+                result[family] = groups
+                del routes
+            return result
+    except (OSError, ValueError, KeyError, TypeError, EOFError, tarfile.TarError) as exc:
+        raise SourceHealthError("RIS_SEMANTIC_INVALID", "RIS", "invalid available RIS evidence") from exc
+
+
+def compare_ris_inventory(previous, candidate):
+    """Compare available guard evidence; UNKNOWN never proves route absence."""
+    from build_v41_overlay import intervals, interval_size, subtract
+
+    rows = []
+    for family in (4, 6):
+        old, new = previous[family], candidate[family]
+        if old is None or new is None:
+            rows.append({"source": "RIS", "family": family,
+                         "semantic_status": "UNKNOWN", "previous_available": old is not None,
+                         "current_available": new is not None,
+                         "reasons": ["RIS_EVIDENCE_UNAVAILABLE"], "needs_review": False})
+            continue
+        for label in ("strong", "weak", "broad"):
+            before, after = intervals(old[label], family), intervals(new[label], family)
+            baseline = interval_size(before)
+            added = interval_size(subtract(after, before))
+            removed = interval_size(subtract(before, after))
+            reasons = []
+            if label == "broad":
+                if new[label] - old[label]:
+                    reasons.append("NEW_OVERBROAD_RIS_PREFIX")
+            else:
+                if added * 2 > baseline:
+                    reasons.append("EXCESSIVE_EXPANSION")
+                if removed * 10 > baseline:
+                    reasons.append("EXCESSIVE_LOSS")
+                if len(new[label]) * 2 < len(old[label]):
+                    reasons.append("RECORD_COUNT_COLLAPSE")
+            rows.append({"source": f"RIS:{label}", "family": family,
+                         "semantic_status": "CHECKED" if not reasons else "FAIL",
+                         "previous_records": len(old[label]), "current_records": len(new[label]),
+                         "added": str(added), "removed": str(removed),
+                         "reasons": reasons, "needs_review": bool(reasons)})
+    return rows
 
 
 def verify_previous_policy(policy_path, release_manifest_path, provenance):
@@ -228,6 +715,9 @@ def main():
     parser.add_argument("--previous-release-manifest", type=Path)
     parser.add_argument("--previous-upstream-root", type=Path)
     parser.add_argument("--candidate-upstream-root", type=Path)
+    for side in ("previous", "candidate"):
+        for kind in ("registry-root", "block-root", "ipverse", "ris-bundle"):
+            parser.add_argument(f"--{side}-{kind}", type=Path)
     for name in ("origins", "rir", "telegram"):
         parser.add_argument("--previous-" + name, type=Path)
         parser.add_argument("--candidate-" + name, type=Path)
@@ -258,17 +748,54 @@ def main():
         old.update(upstream_inventory(args.previous_upstream_root, args.previous))
         new.update(upstream_inventory(args.candidate_upstream_root, args.candidate))
         semantic = compare_semantics(old, new)
+        semantic.extend(compare_selected_origins(selected_origin_records(args.previous_origins),
+                                                 selected_origin_records(args.candidate_origins)))
+        if mode == "v42":
+            old_paths = (args.previous_registry_root, args.previous_block_root, args.previous_ipverse)
+            new_paths = (args.candidate_registry_root, args.candidate_block_root, args.candidate_ipverse)
+            if not all((*old_paths, *new_paths)):
+                raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "raw corpus",
+                                        "full raw semantic comparison requires all archives")
+            sentinels = read_source_sentinels(Path(__file__).resolve().parent.parent /
+                                              "data/v41-routing-fixtures.tsv", data)
+            semantic.extend(compare_sentinels(old, new, sentinels))
+            semantic.extend(compare_raw_inventories(
+                full_raw_inventory(args.previous_upstream_root, *old_paths, args.previous),
+                full_raw_inventory(args.candidate_upstream_root, *new_paths, args.candidate),
+                sentinels=sentinels))
+            if not args.previous_ris_bundle or not args.candidate_ris_bundle:
+                raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "RIS", "missing RIS bundle")
+            semantic.extend(compare_ris_inventory(ris_inventory(args.previous_ris_bundle, old_policy),
+                                                  ris_inventory(args.candidate_ris_bundle, data)))
     needs_review = (any(row["required"] and row["needs_review"] for row in rows)
                     or any(row["needs_review"] for row in semantic))
+    semantic_status = "NOT_CHECKED"
+    if semantic:
+        semantic_status = ("FAIL" if needs_review else "CHECKED_WITH_UNKNOWN"
+                           if any(row.get("semantic_status") == "UNKNOWN" for row in semantic) else "CHECKED")
     print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
                       "advisory_sources": len(advisory),
                       "minimum": "50% of previous bytes; structural validation remains mandatory",
                       "needs_review": needs_review, "sources": rows,
-                      "semantic_status": "CHECKED" if semantic else "NOT_CHECKED",
+                      "semantic_status": semantic_status,
                       "semantic_sources": semantic}), flush=True)
     enforce(rows, args.report_only)
     enforce_semantics(semantic, args.report_only)
 
 
+def cli():
+    try:
+        main()
+    except SourceHealthError as exc:
+        print(json.dumps({"source_health": exc.report()}, sort_keys=True), flush=True)
+        return 1
+    except (OSError, ValueError, KeyError, TypeError, EOFError, OverflowError, tarfile.TarError):
+        # Parser exceptions can include raw CIDRs. Log only the bounded code.
+        failure = SourceHealthError("MANDATORY_SOURCE_INVALID", "input", "invalid source input")
+        print(json.dumps({"source_health": failure.report()}, sort_keys=True), flush=True)
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    raise SystemExit(cli())

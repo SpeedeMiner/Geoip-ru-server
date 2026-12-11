@@ -118,6 +118,44 @@ python3 ../.github/scripts/bundle_v41_registry_inputs.py \
 python3 ../.github/scripts/bundle_v41_registry_inputs.py \
   --upstream-catalog ../.github/data/v41-upstream-sources.json restore \
   "$INPUT_PROVENANCE" "$UPSTREAM_INPUTS_ARCHIVE" "$compiler_dir/candidate-upstream"
+raw_args=()
+if [[ "${V42_PIPELINE_MODE:-}" == v42 ]]; then
+  for archive in v41-registry-inputs.tar.gz v41-block-inputs.tar.gz as-ip-blocks.tar.gz v41-riswhois-inputs.tar.gz; do
+    curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+      --connect-timeout 15 --max-time 90 --max-filesize 134217728 \
+      "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}/${archive}" \
+      -o "$compiler_dir/$archive"
+  done
+  python3 - "$previous_release_manifest" "$compiler_dir" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+assets = json.loads(Path(sys.argv[1]).read_bytes())["assets"]
+for name in ("v41-registry-inputs.tar.gz", "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz"):
+    path = Path(sys.argv[2]) / name
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if path.stat().st_size != assets[name]["bytes"] or digest != assets[name]["sha256"]:
+        raise SystemExit("previous mandatory source archive does not match release manifest")
+PY
+  python3 ../.github/scripts/bundle_v41_registry_inputs.py restore \
+    "$previous_provenance" "$compiler_dir/v41-registry-inputs.tar.gz" "$compiler_dir/previous-registry"
+  python3 ../.github/scripts/bundle_v41_registry_inputs.py restore \
+    "$INPUT_PROVENANCE" "$REGISTRY_INPUTS_ARCHIVE" "$compiler_dir/candidate-registry"
+  python3 ../.github/scripts/bundle_v41_registry_inputs.py --block-inputs restore \
+    "$previous_provenance" "$compiler_dir/v41-block-inputs.tar.gz" "$compiler_dir/previous-block"
+  python3 ../.github/scripts/bundle_v41_registry_inputs.py --block-inputs restore \
+    "$INPUT_PROVENANCE" "$BLOCK_INPUTS_ARCHIVE" "$compiler_dir/candidate-block"
+  raw_args=(--previous-registry-root "$compiler_dir/previous-registry"
+            --candidate-registry-root "$compiler_dir/candidate-registry"
+            --previous-block-root "$compiler_dir/previous-block"
+            --candidate-block-root "$compiler_dir/candidate-block"
+            --previous-ipverse "$compiler_dir/as-ip-blocks.tar.gz"
+            --candidate-ipverse "$IPVERSE_BGP_ARCHIVE"
+            --previous-ris-bundle "$compiler_dir/v41-riswhois-inputs.tar.gz"
+            --candidate-ris-bundle v41-riswhois-inputs.tar.gz)
+fi
 python3 ../.github/scripts/validate_v41_source_health.py \
   --previous "$previous_provenance" --candidate "$INPUT_PROVENANCE" --manifest "$V41_MANIFEST" \
   --dat "$V41_OUTPUT_FILE" --previous-manifest "$previous_manifest" \
@@ -127,5 +165,5 @@ python3 ../.github/scripts/validate_v41_source_health.py \
   --previous-origins "$RUNNER_TEMP/previous-${REGIONAL_ORIGIN_PREFIXES}" --candidate-origins "$REGIONAL_ORIGIN_PREFIXES" \
   --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
   --previous-telegram "$compiler_dir/previous-upstream/telegram-official-cidrs.txt" \
-  --candidate-telegram "$TELEGRAM_OFFICIAL_INPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+  --candidate-telegram "$TELEGRAM_OFFICIAL_INPUT" "${raw_args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
 printf 'PREVIOUS_RELEASE_SHA=%s\n' "$ref" >> "$GITHUB_ENV"

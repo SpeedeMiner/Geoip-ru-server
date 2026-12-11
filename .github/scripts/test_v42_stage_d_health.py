@@ -261,3 +261,14 @@ class ProductionHealthTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MandatorySourceHealthClassificationTests(unittest.TestCase):
+    def test_typed_failure_is_non_transient_even_for_timeout_text(self):
+        from v42_production_health import classify_failure_reason
+
+        failure = classify_failure_reason(
+            {"id": 1}, failed_log_excerpt='network timeout {"source_health": '
+            '{"reason_code": "MANDATORY_SOURCE_MISSING", "semantic_status": "FAIL"}}')
+        self.assertEqual(failure["failure_class"], "MANDATORY_SOURCE_HEALTH_FAILED")
+        self.assertFalse(failure["is_confirmed_transient"])

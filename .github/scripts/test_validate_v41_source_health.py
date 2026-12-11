@@ -259,3 +259,280 @@ class SourceHealthTests(unittest.TestCase):
             policy.write_text("{}")
             with self.assertRaisesRegex(ValueError, "previous policy manifest"):
                 health.verify_previous_policy(policy, release, provenance)
+
+
+class SourceHealthFailureTests(unittest.TestCase):
+    def test_failure_report_is_typed_and_does_not_echo_input(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        output = StringIO()
+        with patch.object(health, "main", side_effect=health.SourceHealthError(
+                "DUPLICATE_RECORD", "W1ZARDZ:IPv4", "raw input must not be logged")):
+            with redirect_stdout(output):
+                self.assertEqual(health.cli(), 1)
+        row = json.loads(output.getvalue())["source_health"]
+        self.assertEqual(row["reason_code"], "DUPLICATE_RECORD")
+        self.assertEqual(row["semantic_status"], "FAIL")
+        self.assertTrue(row["required"])
+        self.assertNotIn("raw input", output.getvalue())
+
+    def test_unexpected_parser_error_is_redacted(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        output = StringIO()
+        with patch.object(health, "main", side_effect=ValueError("raw input")):
+            with redirect_stdout(output):
+                self.assertEqual(health.cli(), 1)
+        self.assertEqual(json.loads(output.getvalue())["source_health"]["reason_code"],
+                         "MANDATORY_SOURCE_INVALID")
+        self.assertNotIn("raw input", output.getvalue())
+
+    def test_count_collapse_with_small_interval_loss_and_exact_boundary(self):
+        from ipaddress import ip_network
+
+        old = {"decision": {ip_network("192.0.2.0/24")} |
+               {ip_network(f"198.51.100.{i}/32") for i in range(10)}}
+        boundary = {"decision": {ip_network("192.0.2.0/24")} |
+                    {ip_network(f"198.51.100.{i}/32") for i in range(5)}}
+        row = health.compare_semantics(old, boundary)[0]
+        self.assertNotIn("RECORD_COUNT_COLLAPSE", row["reasons"])
+        boundary["decision"].remove(ip_network("198.51.100.4/32"))
+        row = health.compare_semantics(old, boundary)[0]
+        self.assertIn("RECORD_COUNT_COLLAPSE", row["reasons"])
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics([row])
+        old = {"decision": {ip_network(f"192.0.2.{i}/32") for i in range(256)}}
+        new = {"decision": {ip_network("192.0.2.0/24")}}
+        health.enforce_semantics(health.compare_semantics(old, new))
+
+    def test_w1zardz_duplicate_and_broad_rejected(self):
+        from ipaddress import ip_network
+        from build_v41_overlay import encode_geoip
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            private = root / "loyalsoldier-private.dat"
+            service = root / "w1zardz-ru-ipv4.txt"
+            provenance = root / "inputs.tsv"
+            private.write_bytes(encode_geoip({"PRIVATE": {
+                ip_network("10.0.0.0/8"), ip_network("fc00::/7")}}))
+            for content, reason in (("192.0.2.0/24\n192.0.2.0/24\n", "DUPLICATE_RECORD"),
+                                    ("2.0.0.0/7\n", "OVERBROAD_PREFIX")):
+                service.write_text(content)
+                provenance.write_text("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n" +
+                    "".join(f"test\t{p.name}\thttps://example.test\t{sha256(p.read_bytes()).hexdigest()}\t"
+                            f"{p.stat().st_size}\tdownloaded\n" for p in (private, service)))
+                with self.assertRaises(health.SourceHealthError) as ctx:
+                    health.upstream_inventory(root, provenance)
+                self.assertEqual(ctx.exception.code, reason)
+
+
+
+class RawMandatoryCorpusTests(unittest.TestCase):
+    def test_block_same_size_corruption_af_duplicate_empty_and_broad(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "antifilter-ip.lst"
+            good = "192.0.2.1/32\n192.0.2.2/32\n"
+            path.write_text(good)
+            self.assertEqual(len(health.strict_block_inventory(path)), 2)
+            for bad in ("x" * len(good), "# comment\n", "", "2001:db8::/48\n",
+                        "2.0.0.0/7\n", "192.0.2.1/32\n192.0.2.1/32\n"):
+                path.write_text(bad)
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    health.strict_block_inventory(path)
+
+    def test_dat_categories_empty_broad_and_af(self):
+        from ipaddress import ip_network
+        from build_v41_overlay import encode_geoip
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "loyalsoldier-private.dat"
+            good = encode_geoip({"PRIVATE": {ip_network("10.0.0.0/8"), ip_network("fc00::/7")}})
+            path.write_bytes(good)
+            self.assertEqual(len(health.strict_dat_inventory(path, {"PRIVATE"})), 1)
+            for data in (b"x" * len(good), b"", encode_geoip({"PRIVATE": {ip_network("10.0.0.0/8")}})):
+                path.write_bytes(data)
+                with self.assertRaises(ValueError):
+                    health.strict_dat_inventory(path, {"PRIVATE"})
+            path = Path(folder) / "loyalsoldier-ru.dat"
+            path.write_bytes(encode_geoip({"RU": {ip_network("2.0.0.0/7")}}))
+            with self.assertRaises(ValueError):
+                health.strict_dat_inventory(path, {"RU"})
+
+    def test_iana_same_size_bad_flag_and_family_and_protected_loss(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "iana-ipv4-special-registry.csv"
+            header = ("Address Block,Name,RFC,Allocation Date,Termination Date,Source,"
+                      "Destination,Forwardable,Globally Reachable,Reserved-by-Protocol\n")
+            rows = ("192.0.2.0/24,A,RFC,2020-01,,False,False,False,False,False\n"
+                    "198.51.100.0/24,B,RFC,2020-01,,True,True,True,True,False\n")
+            path.write_text(header + rows)
+            previous = health.strict_iana_inventory(path, 4)
+            path.write_text(header + rows.replace("192.0.2.0", "193.0.2.0"))
+            candidate = health.strict_iana_inventory(path, 4)
+            result = health.compare_raw_inventories((previous, {}), (candidate, {}))
+            self.assertTrue(any("PROTECTED_SEGMENT_LOST" in row["reasons"] for row in result))
+            for bad in ("", "#" * len(rows), rows.replace("192.0.2.0/24", "2001:db8::/48"),
+                        rows.replace("False,False\n", "XXXXX,False\n"), rows + rows):
+                path.write_text(header + bad)
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    health.strict_iana_inventory(path, 4)
+
+    def test_rir_structure_count_af_and_duplicate(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "delegated-arin-extended-latest"
+            header = ("2|arin|1|3|20260101|20260101|+0000\n"
+                      "arin|*|asn|*|1|summary\narin|*|ipv4|*|1|summary\narin|*|ipv6|*|1|summary\n")
+            records = ("arin|US|asn|100|1|20260101|assigned\n"
+                       "arin|US|ipv4|192.0.2.0|256|20260101|assigned\n"
+                       "arin|US|ipv6|2001:db8::|48|20260101|assigned\n")
+            path.write_text(header + records)
+            nets, asns = health.strict_rir_inventory(path, "arin")
+            self.assertEqual(len(asns), 1)
+            self.assertEqual(len(nets[path.name + ":all"]), 2)
+            for bad in ("", "x" * len(records), records + records,
+                        records.replace("192.0.2.0", "2001:db8::"),
+                        records.replace("192.0.2.0|256", "2.0.0.0|33554432")):
+                path.write_text(header + bad)
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    health.strict_rir_inventory(path, "arin")
+
+    def test_ipverse_af_duplicate_and_invalid_prefix(self):
+        import io
+        import tarfile
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "as-ip-blocks.tar.gz"
+            def write(v4, v6):
+                data = json.dumps({"asn": 123, "metadata": {}, "prefixes": {
+                    "ipv4": v4, "ipv6": v6}}).encode()
+                with tarfile.open(path, "w:gz") as archive:
+                    member = tarfile.TarInfo("as/123/aggregated.json")
+                    member.size = len(data)
+                    archive.addfile(member, io.BytesIO(data))
+
+            write(["192.0.2.0/24"], ["2001:db8::/48"])
+            with patch("verify_v41_ipverse_archive.validate_ipverse"):
+                nets, assignments = health.strict_ipverse_inventory(path)
+                self.assertEqual(len(nets), 2)
+                self.assertEqual(len(assignments), 2)
+                for v4, v6 in (([], []), (["2001:db8::/48"], ["2001:db8::/48"]),
+                               (["192.0.2.0/24"] * 2, ["2001:db8::/48"]),
+                               (["garbage"], ["2001:db8::/48"]),
+                               (["0.0.0.0/0"], ["2001:db8::/48"])):
+                    write(v4, v6)
+                    with self.assertRaises(ValueError):
+                        health.strict_ipverse_inventory(path)
+
+    def test_pinned_and_broad_change_with_same_source_size(self):
+        from ipaddress import ip_network
+
+        name = "geoip_RU_v38_pinned_antifilter-subnet.lst"
+        old = {name: {ip_network("192.0.2.0/24")}}
+        new = {name: {ip_network("193.0.2.0/24")}}
+        rows = health.compare_raw_inventories((old, {}), (new, {}))
+        self.assertTrue(any("PINNED_SEGMENT_CHANGED" in row["reasons"] for row in rows))
+        self.assertTrue(any("PROTECTED_SEGMENT_LOST" in row["reasons"] for row in rows))
+        health.enforce_semantics(health.compare_raw_inventories((old, {}), (old, {})))
+        old = {"bgp": {ip_network("2.0.0.0/8")}}
+        new = {"bgp": {ip_network("2.0.0.0/7")}}
+        self.assertTrue(any("NEW_OVERBROAD_PREFIX" in row["reasons"]
+                            for row in health.compare_raw_inventories((old, {}), (new, {}))))
+
+
+
+class SelectedOriginLabelTests(unittest.TestCase):
+    def test_same_size_origin_substitution_and_moas_boundary(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "origins.txt"
+            good = "192.0.2.0/24 # AS123\n2001:db8::/48 # AS123\n"
+            path.write_text(good)
+            old = health.selected_origin_records(path)
+            path.write_text(good.replace("AS123", "AS456", 1))
+            self.assertEqual(path.stat().st_size, len(good))
+            rows = health.compare_selected_origins(old, health.selected_origin_records(path))
+            self.assertEqual(rows[0]["reasons"], ["ORIGIN_LABEL_REPLACED"])
+            with self.assertRaises(health.SourceHealthError):
+                health.enforce_semantics(rows)
+            path.write_text(good.replace("AS123", "AS123,AS456", 1))
+            rows = health.compare_selected_origins(old, health.selected_origin_records(path))
+            self.assertEqual(rows[0]["changed_records"], 1)
+            health.enforce_semantics(rows)
+            for invalid in ("", "# comment\n", good.replace("AS123", "AS4294967296", 1),
+                            good.replace("AS123", "AS123,AS123", 1)):
+                path.write_text(invalid)
+                with self.assertRaises(health.SourceHealthError):
+                    health.selected_origin_records(path)
+
+
+
+class RISSourceHealthTests(unittest.TestCase):
+    def test_available_comparison_and_unknown_are_distinct(self):
+        from ipaddress import ip_network
+
+        def groups(*nets):
+            return {"strong": {ip_network(n) for n in nets}, "weak": set(), "broad": set()}
+
+        previous = {4: groups("192.0.2.0/24"), 6: groups("2001:db8::/48")}
+        identical = health.compare_ris_inventory(previous, previous)
+        health.enforce_semantics(identical)
+        unknown = health.compare_ris_inventory(previous, {4: None, 6: previous[6]})
+        self.assertEqual(unknown[0]["semantic_status"], "UNKNOWN")
+        self.assertFalse(unknown[0]["needs_review"])
+        changed = health.compare_ris_inventory(previous, {
+            4: groups("193.0.2.0/24"), 6: previous[6]})
+        self.assertIn("EXCESSIVE_LOSS", changed[0]["reasons"])
+        self.assertIn("EXCESSIVE_EXPANSION", changed[0]["reasons"])
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics(changed)
+
+    def test_new_broad_ris_route_and_corrupt_bundle(self):
+        from ipaddress import ip_network
+
+        old = {"strong": {ip_network("192.0.2.0/24")}, "weak": set(), "broad": set()}
+        new = dict(old, broad={ip_network("2.0.0.0/7")})
+        rows = health.compare_ris_inventory({4: old, 6: None}, {4: new, 6: None})
+        self.assertIn("NEW_OVERBROAD_RIS_PREFIX", rows[2]["reasons"])
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "ris.tar.gz"
+            path.write_bytes(b"corrupt archive")
+            policy = {"global_infrastructure_guard": {
+                "ris_inputs_sha256": "0" * 64, "ris_sources": {}}}
+            with self.assertRaises(health.SourceHealthError) as exc:
+                health.ris_inventory(path, policy)
+            self.assertEqual(exc.exception.code, "RIS_SEMANTIC_INVALID")
+
+
+
+class SourceSentinelTests(unittest.TestCase):
+    def test_subthreshold_loss_of_role_matched_control_blocks(self):
+        from ipaddress import ip_address, ip_network
+
+        name = "w1zardz-ru-ipv4.txt"
+        old = {name: {ip_network("192.0.2.0/24"), ip_network("198.51.100.7/32")}}
+        new = {name: {ip_network("192.0.2.0/24"), ip_network("198.51.100.8/32")}}
+        health.enforce_semantics(health.compare_semantics(old, new))
+        controls = {ip_address("198.51.100.7"): "DIRECT", ip_address("192.0.2.3"): "PROXY",
+                    ip_address("203.0.113.1"): "DIRECT"}
+        rows = health.compare_sentinels(old, new, controls)
+        self.assertEqual(rows[0]["previous_controls"], 1)
+        self.assertEqual(rows[0]["lost_controls"], 1)
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics(rows)
+        health.enforce_semantics(health.compare_sentinels(old, old, controls))
+
+    def test_controls_are_policy_bound_and_do_not_imply_unobserved_coverage(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "fixtures.tsv"
+            text = "address\texpected\n192.0.2.1\tDIRECT\n198.51.100.1\tPROXY\n10.0.0.1\tPRIVATE\n"
+            path.write_text(text)
+            policy = {"input_sha256": {"routing_fixtures": sha256(path.read_bytes()).hexdigest()}}
+            self.assertEqual(len(health.read_source_sentinels(path, policy)), 3)
+            path.write_text(text.replace("192.0.2.1", "193.0.2.1"))
+            with self.assertRaises(health.SourceHealthError):
+                health.read_source_sentinels(path, policy)
