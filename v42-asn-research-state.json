@@ -4612,6 +4612,6 @@
   "rules_version": "v42-auto-research-v1",
   "schema": "v42-asn-research-state-v1",
   "skipped_handles": [],
-  "state_version": 10,
-  "updated_at": "2026-12-10T20:49:12.969152+00:00"
+  "state_version": 11,
+  "updated_at": "2026-12-11T21:55:28.043626+00:00"
 }
