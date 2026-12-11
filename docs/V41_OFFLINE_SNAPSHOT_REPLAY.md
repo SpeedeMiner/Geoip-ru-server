@@ -19,6 +19,26 @@ date; an old candidate manifest alone must never exempt stale evidence.
 Report generation timestamps can differ; the deterministic contract concerns
 RU and PRIVATE routing intervals and client binaries.
 
+## Publication pointers are not interchangeable
+
+- GitHub Release downloads at `releases/download/latest-geoip-client-v41/<asset>`
+  are rolling client assets. The Git tag of the same name can still point to
+  an older commit; its Git tree is not the current release manifest.
+- The `release` branch points to the promoted generation. Pin its full commit
+  SHA before reading the manifest; do not use a moving branch as replay identity.
+- A versioned snapshot (`geoip-v41-snapshot-<run_id>.<attempt>` or explicitly
+  requested `v41.N`) identifies a specific release commit and its assets.
+  Verify the tag target, independent manifest SHA-256 and asset hashes.
+- The `cdn` branch and jsDelivr `@cdn` deliver the stable client filenames;
+  verify delivered bytes against the same promoted manifest, not the rolling
+  Git tag. CDN/rolling readback can lag promotion. They are not replay inputs.
+
+Historical Hydra policy manifests remain historical records: the old safety
+flag could be true in v42 even when both sources were advisory-only. New
+manifests retain the flag name but set it false for v42 and true for legacy;
+raw counters remain raw, and the added eligible/admitted counters describe
+policy coverage, not independent marginal contribution.
+
 ## Verify and restore the build inputs
 
 1. Resolve the versioned snapshot tag to the independently trusted release
