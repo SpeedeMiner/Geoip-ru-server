@@ -1,5 +1,5 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-11T11:53:46.034083+00:00
+Generated UTC: 2026-12-11T16:17:05.473601+00:00
 Virtual pre-overlay SHA-256: d062e989b613f4f1d77630694c60cb85bf99e5fa196aaec9f53e282ef46743a0
 v41 GeoIP SHA-256: 56c51c6839e792e07a71f27ff13f29f377b6a76d479b458f533e038485c5bc62
 
@@ -98,7 +98,7 @@ FILES
 - geoip_RU_company_asn_bgp_prefixes.txt: exact prefixes originated by the curated corporate company-ASN allowlist.
 
 SHA-256 output: 56c51c6839e792e07a71f27ff13f29f377b6a76d479b458f533e038485c5bc62
-UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses": "931592924575000302092059276214272", "before_ipv6_addresses": "931592924575000302092059276214272", "ignored_overbroad_ris_routes": 1, "mask_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "protected_unobserved_retained": 0, "reason": null, "reason_code": null, "regional_unobserved_retained": 1194, "removed_addresses": "0", "removed_addresses_by_rir_group": {}, "removed_cidrs": 0, "removed_cidrs_by_rir_group": {}, "role": "ipv6-whole-cidr-only", "status": "applied", "status_code": "APPLIED"}
+UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses": "931592924575000302092059276214272", "before_ipv6_addresses": "931592924575000302092059276214272", "ignored_overbroad_ris_routes": 2, "mask_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "protected_unobserved_retained": 0, "reason": null, "reason_code": null, "regional_unobserved_retained": 1194, "removed_addresses": "0", "removed_addresses_by_rir_group": {}, "removed_cidrs": 0, "removed_cidrs_by_rir_group": {}, "role": "ipv6-whole-cidr-only", "status": "applied", "status_code": "APPLIED"}
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS
