@@ -127,6 +127,49 @@ def enforce(rows, report_only=False):
 
 
 
+def selected_origin_records(path):
+    """Retain ASN labels rather than silently reducing origin evidence to CIDRs."""
+    import ipaddress
+
+    result = {}
+    with path.open(encoding="utf-8") as stream:
+        for raw in stream:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            prefix, sep, labels = line.partition("#")
+            if not sep or not re.fullmatch(r"AS[1-9][0-9]*(?:,AS[1-9][0-9]*)*", labels.strip()):
+                raise SourceHealthError("INVALID_ORIGIN_LABEL", "selected-origins", "invalid origin record")
+            net = ipaddress.ip_network(prefix.strip(), strict=True)
+            values = [int(label[2:]) for label in labels.strip().split(",")]
+            if net in result or len(set(values)) != len(values):
+                raise SourceHealthError("DUPLICATE_RECORD", "selected-origins", "duplicate origin record")
+            if any(asn > 4294967295 for asn in values):
+                raise SourceHealthError("INVALID_ORIGIN_LABEL", "selected-origins", "invalid ASN range")
+            result[net] = frozenset(values)
+    if not result:
+        raise SourceHealthError("EMPTY_SOURCE", "selected-origins", "empty selected origin inventory")
+    return result
+
+
+def compare_selected_origins(previous, candidate):
+    """Detect wholesale label substitution even when prefix coverage is identical.
+
+    MOAS additions or removals retaining a common origin are reported, not blocked
+    by this check; their routing effects remain subject to the independent gates.
+    """
+    rows = []
+    for family in (4, 6):
+        common = {net for net in previous.keys() & candidate.keys() if net.version == family}
+        changed = sum(previous[net] != candidate[net] for net in common)
+        replaced = sum(not previous[net] & candidate[net] for net in common)
+        reasons = ["ORIGIN_LABEL_REPLACED"] if replaced else []
+        rows.append({"source": "selected-origin-labels", "family": family,
+                     "common_records": len(common), "changed_records": changed,
+                     "replaced_records": replaced, "reasons": reasons, "needs_review": bool(reasons)})
+    return rows
+
+
 def source_inventory(origins, rir, telegram, manifest):
     """Parse materialized decision inputs and the mandatory Telegram exclusion."""
     import ipaddress
@@ -142,19 +185,7 @@ def source_inventory(origins, rir, telegram, manifest):
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError(f"semantic source not bound to manifest: {path.name}")
     result = {"RIR:" + country: nets for country, nets in read_regions(rir).items()}
-    selected = set()
-    with origins.open(encoding="utf-8") as stream:
-        for raw in stream:
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            prefix, sep, labels = line.partition("#")
-            if not sep or not re.fullmatch(r"AS[1-9][0-9]*(?:,AS[1-9][0-9]*)*", labels.strip()):
-                raise ValueError("invalid selected-origin record")
-            net = ipaddress.ip_network(prefix.strip(), strict=True)
-            if net in selected:
-                raise SourceHealthError("DUPLICATE_RECORD", "selected-origins", "duplicate selected-origin record")
-            selected.add(net)
+    selected = set(selected_origin_records(origins))
     result["selected-origins"] = selected
     result["Telegram"] = read_telegram_feed(telegram)
     for name, nets in result.items():
@@ -560,6 +591,8 @@ def main():
         old.update(upstream_inventory(args.previous_upstream_root, args.previous))
         new.update(upstream_inventory(args.candidate_upstream_root, args.candidate))
         semantic = compare_semantics(old, new)
+        semantic.extend(compare_selected_origins(selected_origin_records(args.previous_origins),
+                                                 selected_origin_records(args.candidate_origins)))
         if mode == "v42":
             old_paths = (args.previous_registry_root, args.previous_block_root, args.previous_ipverse)
             new_paths = (args.candidate_registry_root, args.candidate_block_root, args.candidate_ipverse)
