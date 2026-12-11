@@ -10,37 +10,29 @@ HEADER = ["cidr", "asn", "reason", "added_date", "review_after"]
 
 
 def read_overrides(path=DEFAULT_PATH):
-    with path.open(encoding="utf-8", newline="") as stream:
-        return parse_overrides(stream, path)
-
-
-def parse_overrides(lines, path):
-    """Empty/comment-only registries have no pins; nonempty data requires the exact schema."""
     overrides = {}
-    reader = csv.DictReader(
-        (line for line in lines if line.strip() and not line.lstrip().startswith("#")),
-        delimiter="\t", strict=True,
-    )
-    if reader.fieldnames is None:
-        return overrides
-    if reader.fieldnames != HEADER:
-        raise ValueError(f"{path}: unexpected override schema")
-    for row in reader:
-        if None in row or any(not row.get(k) for k in HEADER):
-            raise ValueError(f"{path}:{reader.line_num}: missing or extra field")
-        net = ipaddress.ip_network(row["cidr"], strict=True)
-        if str(net) != row["cidr"] or net.prefixlen == 0:
-            raise ValueError(f"{path}:{reader.line_num}: noncanonical or default route")
-        match = re.fullmatch(r"AS([1-9][0-9]*)", row["asn"])
-        if not match or int(match[1]) > 4294967295:
-            raise ValueError(f"{path}:{reader.line_num}: invalid ASN")
-        added, review = date.fromisoformat(row["added_date"]), date.fromisoformat(row["review_after"])
-        if review < added or row["reason"] != row["reason"].strip():
-            raise ValueError(f"{path}:{reader.line_num}: invalid review metadata")
-        key = str(net)
-        if key in overrides:
-            raise ValueError(f"{path}:{reader.line_num}: duplicate prefix")
-        overrides[key] = {**row, "asn_number": int(match[1])}
+    with path.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if reader.fieldnames != HEADER:
+            raise ValueError(f"{path}: unexpected override schema")
+        for row in reader:
+            if None in row or any(not row.get(k) for k in HEADER):
+                raise ValueError(f"{path}:{reader.line_num}: missing or extra field")
+            net = ipaddress.ip_network(row["cidr"], strict=True)
+            if str(net) != row["cidr"] or net.prefixlen == 0:
+                raise ValueError(f"{path}:{reader.line_num}: noncanonical or default route")
+            match = re.fullmatch(r"AS([1-9][0-9]*)", row["asn"])
+            if not match or int(match[1]) > 4294967295:
+                raise ValueError(f"{path}:{reader.line_num}: invalid ASN")
+            added, review = date.fromisoformat(row["added_date"]), date.fromisoformat(row["review_after"])
+            if review < added or row["reason"] != row["reason"].strip():
+                raise ValueError(f"{path}:{reader.line_num}: invalid review metadata")
+            key = str(net)
+            if key in overrides:
+                raise ValueError(f"{path}:{reader.line_num}: duplicate prefix")
+            overrides[key] = {**row, "asn_number": int(match[1])}
+    if not overrides:
+        raise ValueError(f"{path}: empty override registry")
     return overrides
 
 

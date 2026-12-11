@@ -13,7 +13,7 @@ from typing import Any, Callable
 
 from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
 from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns
-from v41_static_overrides import parse_overrides, read_overrides
+from v41_static_overrides import read_overrides
 from v42_asn_admission import (
     DEFAULT_MAX_BATCH_ASNS,
     DEFAULT_MAX_EVIDENCE_AGE_DAYS,
@@ -679,10 +679,11 @@ def _verify_registry_invariants(
         if updated_contents["geoip_RU_company_asns.tsv"] != updated_contents["geoip_RU_company_asns.txt"]:
             raise ValueError("geoip_RU_company_asns.tsv and geoip_RU_company_asns.txt out of sync")
 
-    # Validate the edited static registry, including removal of its last pin.
+    # Check static overrides non-empty invariant if touched
     if "v41-static-overrides.tsv" in updated_contents:
-        parse_overrides(updated_contents["v41-static-overrides.tsv"].splitlines(keepends=True),
-                        data_dir / "v41-static-overrides.tsv")
+        body_lines = [ln for ln in updated_contents["v41-static-overrides.tsv"].splitlines()[1:] if ln.strip()]
+        if not body_lines:
+            raise ValueError("v41-static-overrides.tsv cannot be left empty")
 
 
 def plan_maintenance_batch(
@@ -736,8 +737,6 @@ def plan_maintenance_batch(
     for target_file, file_acts in sorted(by_file.items()):
         path = data_dir / target_file
         orig_text = path.read_text(encoding="utf-8")
-        if target_file == "v41-static-overrides.tsv":
-            parse_overrides(orig_text.splitlines(keepends=True), path)
         original_contents[target_file] = orig_text
         updated_contents[target_file] = _apply_tsv_actions(target_file, orig_text, file_acts)
 

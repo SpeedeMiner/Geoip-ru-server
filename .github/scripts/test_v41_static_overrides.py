@@ -20,28 +20,6 @@ class StaticOverrideTests(unittest.TestCase):
         observed = {"192.0.2.0/25": {123}, "192.0.2.128/25": {123}, "2001:db8::/48": {123}}
         self.assertEqual(list(unobserved(rows, observed)), [])
 
-    def test_empty_forms_and_malformed_rows(self):
-        with TemporaryDirectory() as directory:
-            path = Path(directory) / "overrides.tsv"
-            header = "cidr\tasn\treason\tadded_date\treview_after\n"
-            for content in ("", "\n \n\t\n # comment\n", header, "# comment\n" + header + "\n# note\n"):
-                with self.subTest(content=content):
-                    path.write_text(content, encoding="utf-8")
-                    self.assertEqual(read_overrides(path), {})
-                    self.assertEqual(list(unobserved(read_overrides(path), {})), [])
-                    self.assertIn("Static DIRECT selected overrides: 0 of 0",
-                                  expected_quality_markers(read_overrides(path)))
-            for content in ("wrong\theader\n", header + "192.0.2.0/24\tAS123\n",
-                            header + "192.0.2.1/24\tAS123\ttest\t2026-11-16\t2027-01-01\n",
-                            "# comment\n192.0.2.0/24\tAS123\n"):
-                with self.subTest(content=content):
-                    path.write_text(content, encoding="utf-8")
-                    with self.assertRaises(ValueError):
-                        read_overrides(path)
-            path.unlink()
-            with self.assertRaises(FileNotFoundError):
-                read_overrides(path)
-
     def test_registry_rejects_default_duplicate_and_bad_metadata(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "overrides.tsv"

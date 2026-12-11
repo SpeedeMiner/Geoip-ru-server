@@ -7,12 +7,12 @@ Base: `c2137c663090cc2eb16bc8524b28c7f585410c19` (main, 2026-12-11). Control rel
 | F-001 | FIXED (pending CI) | overlay 1413–1418 counted effective rather than raw and always described legacy. Explicit profile, raw/effective counts and eligible/admitted interval coverage; no routing changes. |
 | F-002 | FIXED (pending CI) | overlay 1504–1513/1582 and validator 324 required true despite advisory-only. Preserve names and schema; correct flag per profile and validate report counters. Consumers of historical manifests must use role/profile; old v42 true was not evidence of admission. |
 | F-007 | FIXED (docs) | rolling Git ref differs from release; publisher verifies rolling assets against promoted commit; README/replay now distinguish rolling asset URL, Git ref, release, snapshot and CDN. No publisher edits. |
-| F-013 | FIXED (pending CI) | parser 12–36 and maintenance 682–686 rejected empty registry. Allow empty/blank/comment-only/header-only; missing file, wrong header and malformed rows still fail. Shared partition 43–47 already permits empty static set provided selected origin evidence remains nonempty. Narrow maintenance parser validation only. |
+| F-013 | DEFERRED (file locked by parallel PR) | Parser 12–36 and maintenance 682–686 reject empty registry. Further mandatory conflict: v42_review_schedule.py 58–65 lists static overrides in NON_EMPTY_MANDATORY_REGISTRIES, and 1560–1604 marks 0-byte/comment-only as CORRUPTED_FILE and header-only as INCOMPLETE_REGISTRY. This locked file must change together with the parser and maintenance to avoid false mandatory failures. Shared partition 43–47 already permits empty static set if selected origins remain nonempty. All F-013 changes reverted within this PR; no partial activation. |
 | F-018 | DEFERRED (file locked by parallel PR) | workflow migration/cleanup requires .github/workflows/geoip-v41.yml (denylist). Inventory delivered; no gate disabled, no workflow or historical script removed. |
 
 ## Required checks and trigger matrix
 
-GitHub API branches/main returned required contexts `build`, `lint`, `evidence`, `publish-preflight` (GitHub Actions app 15368). All ACTIVE_REQUIRED. Source workflow lines below are at base; names are exact branch guards. The publisher has PR, push main, schedule 03:45 UTC, workflow_dispatch triggers (lines 4–38). PR build and full offline replay use current candidate; publish-preflight is PR-only/read-only; publish requires main and non-PR (1824–1834). Normal PR must not invoke production publication. Legacy/Python rollback remains supported; default v42/Go (51–53). No trigger modifications.
+GitHub API branches/main returned required contexts `build`, `lint`, `evidence`, `publish-preflight` (GitHub Actions app 15368). All ACTIVE_REQUIRED. Source workflow lines below are at base; names are exact branch guards. The publisher has PR, push main, schedule 03:45 UTC, workflow_dispatch triggers (lines 4–38). PR build and full offline replay use current candidate; publish-preflight is PR-only/read-only; publish requires main and non-PR (1824–1834). Normal PR must not invoke production publication. PR base branches: main, hardening/v41-release-integrity, policy/v41-1-service-and-regional, policy/v41-2-legacy-host-reclassification. Manual inputs: V42_BGP_INDEX_ENGINE (go/python), reviewed_geoip_sha256, reviewed_block_feeds_sha256, snapshot_version, repair_identity and repair_nonce; latter two reserved for production health repair. Legacy/Python rollback remains supported; default v42/Go (51–53). No trigger modifications.
 
 | Check or guard (base lines) | Status | Inputs / disposition |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ GitHub API branches/main returned required contexts `build`, `lint`, `evidence`,
 | Full offline snapshot replay current + retained result (1367–1556, 1607+) | ACTIVE_REQUIRED | Current retained archives, pinned manifest/SHA, replay environment, non-root isolated network namespace, all four binaries and checksums. |
 | Production hard/priority/PRIVATE, parity, bounds, source health, publication staging | ACTIVE_REQUIRED | Current candidate, hard evidence, manifest, compiled client files. No changes. |
 | PR78 BGP/exact Antifilter report (574) | LEGACY_CANDIDATE | feat/v42-authoritative-core-policy only; historical report. |
+| Pinned post-PR68 Hydra audit (1092–1163) | ACTIVE_REQUIRED | Every PR, blocking step in build; release a5cba14ce896872c00c4399727e34b910a2dc1d0, source db70c62c7d3057a4979ae4d8b6d36242d54ea7eb, snapshot geoip-v41-snapshot-47549538380.1, provider scope 810914d3ea8e90d3a051d548e82d2622406c288e. Retained archives, manifest/DAT, provenance, RIS bundle and origin sidecars; checks no non-Hydra carve. Historical fixture, but currently active gate; do not disable. |
 | post70 download (1327) | LEGACY_CANDIDATE | feat/v41-advisory-dupes-ipv6-ris-diag, feat/v42-stage2-3-shadow-parity, feat/v42-stage4-switch-and-core-loo-audit; run 47553974455 artifact 15947246757. |
 | post72 / #458 download (1337, 1376, 1382, 1501–1511) | LEGACY_CANDIDATE | feat/v42-prune-zero-loo-sources, feat/v41-hardening-gates-cdn-ci, feat/v42-stage1-go-extractor, feat/v42-stage2-3-shadow-parity, feat/v42-stage4-switch-and-core-loo-audit; run 47634844021 artifact 15981622868; stage1 additionally normalized tests and TestFrozenNormalized. |
 | publication607 download and replay (1347, 1375, 1512–1518) | LEGACY_CANDIDATE | fix/v41-rolling-readback; run 48560730619 artifact 16413206909; digest mismatch error, four binaries/eight files. |
@@ -36,11 +37,11 @@ LEGACY_CANDIDATE means branch-scoped historical check, not permission to remove 
 
 ## Acceptance
 
-No production registry, client filename, publishing script, workflow, HOLD/effective_as_of, HOST/PREFIX or hard exclusion logic edited. Existing nonempty static registry yields the same pins. Expected production coverage delta is zero; actual independent frozen-input before/after DAT/SRS/MRS, PRIVATE and mandatory hard intersections remain to be verified. API-only work; tests added but syntax/lint/full suite pending passive CI or local offline run. Commands from .github/scripts:
+No production registry, client filename, publishing script, workflow, HOLD/effective_as_of, HOST/PREFIX or hard exclusion logic edited. Static registry, parser and maintenance/review code all remain byte-identical to base. F-013 must be addressed atomically in a later unlocked PR, including empty/comment-only/header-only and malformed/missing regression tests across builder, review and maintenance. Expected production coverage delta is zero; actual independent frozen-input before/after DAT/SRS/MRS, PRIVATE and mandatory hard intersections remain to be verified. API-only work; tests added but syntax/lint/full suite pending passive CI or local offline run. Commands from .github/scripts:
 
 ```sh
-python3 -m py_compile build_v41_overlay.py validate_v41_overlay.py v41_static_overrides.py v42_maintenance_actions.py test_v41_hydra_coverage.py test_v41_static_overrides.py test_v41_static_override_maintenance.py test_v42_shared_infra.py
-python3 -m unittest -v test_v41_hydra_coverage test_v41_static_overrides test_v41_static_override_maintenance test_v42_shared_infra test_v42_pr_c_maintenance_and_review test_build_v41_overlay
+python3 -m py_compile build_v41_overlay.py validate_v41_overlay.py test_v41_hydra_coverage.py
+python3 -m unittest -v test_v41_hydra_coverage test_build_v41_overlay test_v41_static_overrides test_v42_shared_infra test_v42_pr_c_maintenance_and_review
 ruff check .
 ```
 

@@ -51,21 +51,6 @@ class SharedClassificationTests(unittest.TestCase):
         for version in (4, 6):
             self.assertEqual(b.intervals(classified, version), b.intervals(expected, version))
 
-    def test_empty_static_partition_keeps_origin_and_safety_requirements(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "selected.txt"
-            path.write_text("192.0.2.0/24 # AS65004[RIR-RU]\n", encoding="utf-8")
-            evidence = partition(path, {}, {65004}, set())
-            self.assertEqual(evidence["static"], set())
-            private = nets("192.0.2.128/25")
-            hard = nets("192.0.2.1/32")
-            direct = b.subtract_networks(evidence["admitted"], private, hard)
-            self.assertEqual(b.addr_counts(direct), {"ipv4": 127, "ipv6": 0})
-            self.assertFalse(b.intersect(b.intervals(direct, 4), b.intervals(private | hard, 4)))
-            path.write_text("", encoding="utf-8")
-            with self.assertRaises(ValueError):
-                partition(path, {}, {65004}, set())
-
     def test_verified_service_overlay_registry_valid_and_includes_ddos_guard_iqweb(self):
         from datetime import date
         from v42_service_overlay import DEFAULT_PATH, read_overlay_registry
