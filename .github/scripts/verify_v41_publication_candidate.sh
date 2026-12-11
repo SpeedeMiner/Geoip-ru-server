@@ -120,7 +120,7 @@ python3 ../.github/scripts/bundle_v41_registry_inputs.py \
   "$INPUT_PROVENANCE" "$UPSTREAM_INPUTS_ARCHIVE" "$compiler_dir/candidate-upstream"
 raw_args=()
 if [[ "${V42_PIPELINE_MODE:-}" == v42 ]]; then
-  for archive in v41-registry-inputs.tar.gz v41-block-inputs.tar.gz as-ip-blocks.tar.gz; do
+  for archive in v41-registry-inputs.tar.gz v41-block-inputs.tar.gz as-ip-blocks.tar.gz v41-riswhois-inputs.tar.gz; do
     curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
       --connect-timeout 15 --max-time 90 --max-filesize 134217728 \
       "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}/${archive}" \
@@ -132,7 +132,7 @@ import json
 import sys
 from pathlib import Path
 assets = json.loads(Path(sys.argv[1]).read_bytes())["assets"]
-for name in ("v41-registry-inputs.tar.gz", "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz"):
+for name in ("v41-registry-inputs.tar.gz", "v41-block-inputs.tar.gz", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz"):
     path = Path(sys.argv[2]) / name
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -152,7 +152,9 @@ PY
             --previous-block-root "$compiler_dir/previous-block"
             --candidate-block-root "$compiler_dir/candidate-block"
             --previous-ipverse "$compiler_dir/as-ip-blocks.tar.gz"
-            --candidate-ipverse "$IPVERSE_BGP_ARCHIVE")
+            --candidate-ipverse "$IPVERSE_BGP_ARCHIVE"
+            --previous-ris-bundle "$compiler_dir/v41-riswhois-inputs.tar.gz"
+            --candidate-ris-bundle v41-riswhois-inputs.tar.gz)
 fi
 python3 ../.github/scripts/validate_v41_source_health.py \
   --previous "$previous_provenance" --candidate "$INPUT_PROVENANCE" --manifest "$V41_MANIFEST" \
