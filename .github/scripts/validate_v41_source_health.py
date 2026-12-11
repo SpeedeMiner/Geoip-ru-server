@@ -507,7 +507,82 @@ def full_raw_inventory(upstream, registry, block, ipverse, provenance):
     return nets, records
 
 
-def compare_raw_inventories(previous, candidate):
+def read_source_sentinels(path, policy):
+    """Use existing reviewed fixtures, bound to the current policy manifest."""
+    import ipaddress
+
+    if hashlib.sha256(path.read_bytes()).hexdigest() != policy["input_sha256"]["routing_fixtures"]:
+        raise SourceHealthError("INPUT_BINDING_MISMATCH", "routing-fixtures", "unbound routing fixtures")
+    result = {}
+    with path.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if not {"address", "expected"} <= set(reader.fieldnames or []):
+            raise ValueError("invalid source sentinel schema")
+        for row in reader:
+            address = ipaddress.ip_address(row["address"])
+            role = row["expected"]
+            if role not in {"DIRECT", "PROXY", "PRIVATE"} or (address in result and result[address] != role):
+                raise ValueError("invalid source sentinel role")
+            result[address] = role
+    if set(result.values()) != {"DIRECT", "PROXY", "PRIVATE"}:
+        raise ValueError("incomplete source sentinel roles")
+    return result
+
+
+def sentinel_roles(name):
+    """Only compare controls relevant to a source's existing semantic role."""
+    if name in {"Telegram", "telegram-official-cidrs.txt"}:
+        return {"PROXY"}
+    if name in {"Loyalsoldier:PRIVATE", "loyalsoldier-private.dat:PRIVATE", "hydra-geoip.dat:PRIVATE"}:
+        return {"PRIVATE"}
+    if name.startswith("iana-"):
+        return {"PRIVATE", "PROXY"} if name.endswith(":False") else {"DIRECT", "PROXY"}
+    if name in RAW_BLOCK:
+        return {"PROXY"}
+    if name == "as-ip-blocks.tar.gz":
+        return {"DIRECT", "PROXY"}
+    if (name == "selected-origins" or name.startswith("RIR:") or name.startswith("delegated-")
+            or name in {"W1ZARDZ:IPv4", "w1zardz-ru-ipv4.txt", "hydra-geoip.dat:DIRECT",
+                        "hydra-geoip.dat:WHITELIST", "loyalsoldier-ru.dat:RU", "loyalsoldier-by.dat:BY",
+                        "v2fly-geoip.dat:RU", "v2fly-geoip.dat:BY", "v2fly-geoip.dat:KZ"}):
+        return {"DIRECT"}
+    return set()
+
+
+def compare_sentinels(previous, candidate, sentinels):
+    """Review loss of a role-matched control previously covered by this source.
+
+    A source is not required to contain controls it never covered. No fixture
+    adds any route or confers trust on an advisory source.
+    """
+    from bisect import bisect_right
+    from build_v41_overlay import intervals
+
+    def covered(index, address):
+        value = int(address)
+        pos = bisect_right(index, (value, 1 << address.max_prefixlen)) - 1
+        return pos >= 0 and index[pos][0] <= value <= index[pos][1]
+
+    rows = []
+    for name in sorted(previous):
+        roles = sentinel_roles(name)
+        if not roles:
+            continue
+        for family in (4, 6):
+            controls = [addr for addr, role in sentinels.items() if role in roles and addr.version == family]
+            if not controls:
+                continue
+            old, new = intervals(previous[name], family), intervals(candidate[name], family)
+            baseline = [addr for addr in controls if covered(old, addr)]
+            lost = sum(not covered(new, addr) for addr in baseline)
+            reasons = ["PROTECTED_SENTINEL_LOST"] if lost else []
+            rows.append({"source": name, "family": family, "check": "sentinels",
+                         "previous_controls": len(baseline), "lost_controls": lost,
+                         "reasons": reasons, "needs_review": bool(reasons)})
+    return rows
+
+
+def compare_raw_inventories(previous, candidate, *, sentinels=None):
     old, old_records = previous
     new, new_records = candidate
     protected = {name for name in old if name.startswith("iana-") or
@@ -523,6 +598,8 @@ def compare_raw_inventories(previous, candidate):
         if name.startswith("geoip_RU_v38_") and int(row["added"]):
             row["reasons"].append("PINNED_SEGMENT_CHANGED")
             row["needs_review"] = True
+    if sentinels is not None:
+        rows.extend(compare_sentinels(old, new, sentinels))
     if old_records.keys() != new_records.keys():
         raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "record corpus", "record inventory mismatch")
     for name in sorted(old_records):
@@ -679,20 +756,28 @@ def main():
             if not all((*old_paths, *new_paths)):
                 raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "raw corpus",
                                         "full raw semantic comparison requires all archives")
+            sentinels = read_source_sentinels(Path(__file__).resolve().parent.parent /
+                                              "data/v41-routing-fixtures.tsv", data)
+            semantic.extend(compare_sentinels(old, new, sentinels))
             semantic.extend(compare_raw_inventories(
                 full_raw_inventory(args.previous_upstream_root, *old_paths, args.previous),
-                full_raw_inventory(args.candidate_upstream_root, *new_paths, args.candidate)))
+                full_raw_inventory(args.candidate_upstream_root, *new_paths, args.candidate),
+                sentinels=sentinels))
             if not args.previous_ris_bundle or not args.candidate_ris_bundle:
                 raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "RIS", "missing RIS bundle")
             semantic.extend(compare_ris_inventory(ris_inventory(args.previous_ris_bundle, old_policy),
                                                   ris_inventory(args.candidate_ris_bundle, data)))
     needs_review = (any(row["required"] and row["needs_review"] for row in rows)
                     or any(row["needs_review"] for row in semantic))
+    semantic_status = "NOT_CHECKED"
+    if semantic:
+        semantic_status = ("FAIL" if needs_review else "CHECKED_WITH_UNKNOWN"
+                           if any(row.get("semantic_status") == "UNKNOWN" for row in semantic) else "CHECKED")
     print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
                       "advisory_sources": len(advisory),
                       "minimum": "50% of previous bytes; structural validation remains mandatory",
                       "needs_review": needs_review, "sources": rows,
-                      "semantic_status": ("FAIL" if needs_review else "CHECKED") if semantic else "NOT_CHECKED",
+                      "semantic_status": semantic_status,
                       "semantic_sources": semantic}), flush=True)
     enforce(rows, args.report_only)
     enforce_semantics(semantic, args.report_only)
