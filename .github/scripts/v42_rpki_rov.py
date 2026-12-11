@@ -126,10 +126,13 @@ class Snapshot:
     def validate(self, prefix: str, origin_asn: int | str) -> OriginResult:
         try:
             net = _network(prefix)
-            asn = _asn(origin_asn)
         except (ValueError, TypeError):
             return OriginResult(str(prefix), str(origin_asn), "UNKNOWN", "INVALID_QUERY")
         canonical = str(net)
+        try:
+            asn = _asn(origin_asn)
+        except (ValueError, TypeError):
+            return OriginResult(canonical, str(origin_asn), "UNKNOWN", "INVALID_QUERY")
         family = self.family_status(net.version)
         if family != "READY":
             return OriginResult(canonical, asn, "UNKNOWN", family)
@@ -246,6 +249,8 @@ def load_snapshot(
                 counts[net.version] += 1
             origins = index[net.version].setdefault(net.prefixlen, {}).setdefault(address, {})
             origins[asn] = max(maximum, origins.get(asn, maximum))
+        if not unique:
+            return Snapshot(*common, "UNKNOWN", "SNAPSHOT_EMPTY", generated, digest)
         return Snapshot(*common, "READY", "READY", generated, digest, counts[4], counts[6], index)
     except (ValueError, TypeError, KeyError, OverflowError, OSError, RecursionError):
         return Snapshot(*common, "UNKNOWN", "SNAPSHOT_MALFORMED", generated, digest)
@@ -272,6 +277,34 @@ def report_routes(snapshot: Snapshot, routes: list[dict[str, Any]]) -> dict[str,
         "snapshot": snapshot.metadata(),
         "routes": [snapshot.validate_moas(prefix, groups[prefix]) for prefix in sorted(groups)],
     }
+
+
+def discovery_routes(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """Read candidate pairs from a saved audit report, never modify that report.
+
+    A candidate ASN is the observed origin supplied by discovery, not a claim
+    that it is the only origin. Combine observations across all candidates.
+    """
+    if not isinstance(report, dict) or not isinstance(report.get("discovery"), dict):
+        raise ValueError("expected ASN audit report with discovery object")
+    candidates = report["discovery"].get("candidates")
+    if not isinstance(candidates, list):
+        raise ValueError("expected discovery candidates array")
+    routes: list[dict[str, Any]] = []
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            raise ValueError("invalid discovery candidate")
+        asn = _asn(candidate["asn"])
+        for key, version in (("active_ipv4_prefixes", 4), ("active_ipv6_prefixes", 6)):
+            prefixes = candidate.get(key)
+            if not isinstance(prefixes, list):
+                raise ValueError(f"expected {key} array")
+            for prefix in prefixes:
+                net = _network(prefix)
+                if net.version != version:
+                    raise ValueError(f"wrong address family in {key}")
+                routes.append({"prefix": str(net), "origins": [asn]})
+    return routes
 
 
 def format_json(report: dict[str, Any]) -> str:
@@ -316,7 +349,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ttl-seconds", type=int, default=DEFAULT_TTL_SECONDS)
     parser.add_argument("--min-ipv4", type=int, default=1)
     parser.add_argument("--min-ipv6", type=int, default=1)
-    parser.add_argument("--routes", required=True, type=Path, help="JSON array of {prefix, origins}")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--routes", type=Path, help="JSON array of {prefix, origins}")
+    inputs.add_argument("--research-report", type=Path, help="Saved v42 ASN audit JSON; read-only advisory sidecar")
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
     args = parser.parse_args(argv)
     try:
@@ -324,11 +359,13 @@ def main(argv: list[str] | None = None) -> int:
             args.vrp, as_of=args.as_of, ttl_seconds=args.ttl_seconds,
             min_ipv4=args.min_ipv4, min_ipv6=args.min_ipv6,
         )
-        routes = json.loads(args.routes.read_bytes(), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        path = args.routes or args.research_report
+        payload = json.loads(path.read_bytes(), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        routes = discovery_routes(payload) if args.research_report else payload
         if not isinstance(routes, list):
             raise ValueError("routes must be a JSON array")
         report = report_routes(snapshot, routes)
-    except (OSError, ValueError, TypeError, OverflowError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError) as exc:
         parser.error(str(exc))
     print(format_json(report) if args.format == "json" else format_markdown(report), end="")
     return 0
