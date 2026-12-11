@@ -1,12 +1,12 @@
-Generated UTC: 2026-12-10T20:09:55.129080+00:00
-Freshness reference UTC date: 2026-12-10
+Generated UTC: 2026-12-11T07:38:58.470222+00:00
+Freshness reference UTC date: 2026-12-11
 Rows are resource registration evidence; they do not imply physical geolocation or current BGP reachability.
 afrinic: snapshot=2026-12-10; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
 apnic: snapshot=2026-12-10; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
 arin: snapshot=2026-12-10; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
-lacnic: snapshot=2026-12-09; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
-ripencc: snapshot=2026-12-09; resource_records=14609; CIDR_components=14645; unique_country_registry_rows=14645
+lacnic: snapshot=2026-12-10; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
+ripencc: snapshot=2026-12-10; resource_records=14610; CIDR_components=14646; unique_country_registry_rows=14646
 RU: unique_ipv4_prefixes=11529; unique_ipv6_prefixes=2179
 BY: unique_ipv4_prefixes=111; unique_ipv6_prefixes=32
-KZ: unique_ipv4_prefixes=698; unique_ipv6_prefixes=96
-Total RU+BY+KZ resource rows: 14645
+KZ: unique_ipv4_prefixes=699; unique_ipv6_prefixes=96
+Total RU+BY+KZ resource rows: 14646
