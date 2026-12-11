@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import gzip
 from http.client import HTTPException
 import io
+import ipaddress
 import json
 import math
 import os
@@ -279,6 +280,286 @@ def collect(raw, target_id, *, transport=api, sleep=time.sleep):
     return report
 
 
+MAX_TESTS = 16
+
+
+def service_plan(target):
+    """Only a separately approved exact tuple can reach this function."""
+    domain = target["domain"]
+    if not domain:
+        return []
+    return [
+        ("HTTPS", "EXACT_IP", "http", target["ip"],
+         {"protocol": "HTTPS", "port": 443, "request": {"host": domain, "method": "HEAD", "path": "/"}}),
+        ("DNS_A", "DOMAIN_LEVEL", "dns", domain, {"query": {"type": "A"}}),
+        ("DNS_AAAA", "DOMAIN_LEVEL", "dns", domain, {"query": {"type": "AAAA"}}),
+    ]
+
+
+def certificate_matches(tls, domain):
+    # Conservative SAN-only matching, no CN fallback or partial-label wildcard.
+    subject = tls.get("subject")
+    alt = subject.get("alt") if isinstance(subject, dict) else None
+    if not isinstance(alt, str) or len(alt) > 16384:
+        return False
+    for entry in alt.split(", "):
+        if not entry.startswith("DNS:"):
+            continue
+        name = entry[4:].lower()
+        if name == domain:
+            return True
+        if name.startswith("*.") and name.count(".") == domain.count(".") and (
+            domain.partition(".")[2] == name[2:]
+        ):
+            return True
+    return False
+
+
+def nonnegative(value):
+    return type(value) in (int, float) and math.isfinite(value) and value >= 0
+
+
+def failure_outcome(result, kind):
+    source = result.get("failureSource")
+    if source == "internal" or result.get("status") == "offline":
+        return "API_PROBE_ERROR"
+    timings = result.get("timings")
+    if isinstance(timings, dict) and nonnegative(timings.get("total")) and timings["total"] >= 5000:
+        return "TIMEOUT_SUSPECTED"
+    if source == "resolver":
+        return "DNS_FAILURE"
+    if kind == "HTTPS" and source == "target" and isinstance(timings, dict) and (
+        nonnegative(timings.get("tcp")) and timings.get("tls") is None
+    ):
+        return "TLS_FAILURE_OR_TIMEOUT"
+    return "UNKNOWN"
+
+
+def service_result(result, kind, target):
+    if result.get("status") != "finished":
+        return {"outcome": failure_outcome(result, kind), "complete": False}
+    if kind == "HTTPS":
+        if result.get("resolvedAddress") != target["ip"]:
+            raise ValueError("HTTPS destination mismatch")
+        code, tls, timings = (result.get(k) for k in ("statusCode", "tls", "timings"))
+        if (type(code) is not int or not 200 <= code <= 599
+                or not isinstance(timings, dict)
+                or any(not nonnegative(timings.get(k)) for k in ("tcp", "tls", "total", "firstByte"))
+                or not isinstance(tls, dict) or type(tls.get("authorized")) is not bool
+                or not isinstance(tls.get("protocol"), str)
+                or not isinstance(result.get("headers"), dict)
+                or result.get("truncated") is not False):
+            raise ValueError("incomplete HTTPS response")
+        cert_ok = tls["authorized"] and not tls.get("error") and certificate_matches(tls, target["domain"])
+        redirect = 300 <= code < 400
+        return {"outcome": "CERTIFICATE_ERROR" if not cert_ok else (
+                    "HTTP_REDIRECT_OBSERVED" if redirect else "HTTP_RESPONSE_OBSERVED"),
+                "complete": bool(cert_ok), "http_status": code,
+                "tcp_connected": True, "tls_handshake_observed": True,
+                "certificate_hostname_and_trust_reported": bool(cert_ok),
+                "redirect_response": redirect,
+                "destination_ip": target["ip"],
+                "requested_hostname": target["domain"]}
+    qtype = kind.removeprefix("DNS_")
+    code, answers, timings = (result.get(k) for k in ("statusCode", "answers", "timings"))
+    if (type(code) is not int or not 0 <= code <= 4095
+            or not isinstance(answers, list) or len(answers) > 256
+            or not isinstance(result.get("resolver"), str) or not result["resolver"]
+            or not isinstance(timings, dict) or not nonnegative(timings.get("total"))):
+        raise ValueError("incomplete DNS response")
+    aliases, records = {}, []
+    for answer in answers:
+        if not isinstance(answer, dict) or not isinstance(answer.get("name"), str) or (
+            not isinstance(answer.get("value"), str) or answer.get("class") != "IN"
+            or type(answer.get("ttl")) is not int or not 0 <= answer["ttl"] <= 4294967295
+        ):
+            raise ValueError("invalid DNS answer")
+        name = answer["name"].rstrip(".").lower()
+        if answer.get("type") == "CNAME":
+            alias = answer["value"].rstrip(".").lower()
+            if name in aliases and aliases[name] != alias:
+                raise ValueError("contradictory CNAME")
+            aliases[name] = alias
+        elif answer.get("type") == qtype:
+            address = ipaddress.ip_address(answer["value"])
+            if address.version != (4 if qtype == "A" else 6):
+                raise ValueError("wrong DNS address family")
+            records.append((name, address))
+    name, seen = target["domain"], set()
+    while name in aliases:
+        if name in seen or len(seen) >= 16:
+            raise ValueError("invalid CNAME chain")
+        seen.add(name)
+        name = aliases[name]
+    if any(owner != name for owner, _ in records):
+        raise ValueError("unrelated DNS answer")
+    addresses = {address for _, address in records}
+    if code != 0 and addresses:
+        raise ValueError("contradictory DNS status")
+    return {"outcome": "DNS_FAILURE" if code else ("DNS_ANSWER" if addresses else "DNS_NO_DATA"),
+            "complete": code == 0, "dns_status": code, "record_type": qtype,
+            "answer_count": len(addresses),
+            "approved_ipv4_present": ipaddress.ip_address(target["ip"]) in addresses if qtype == "A" else None,
+            "ipv6_transport": "NOT_TESTED"}
+
+
+def service_options_match(actual, expected, kind):
+    # The API removes default-valued fields from its stored response.
+    # Fill only documented defaults; a missing non-default Host or AAAA
+    # query is still a mismatch, as is any unrecognized option.
+    defaults = (
+        {"protocol": "HTTPS", "ipVersion": 4,
+         "request": {"method": "HEAD", "path": "/", "query": "", "headers": {}}}
+        if kind == "HTTPS" else
+        {"protocol": "UDP", "port": 53, "trace": False, "ipVersion": 4,
+         "query": {"type": "A"}}
+    )
+
+    def merge(values, fallback):
+        if not isinstance(values, dict):
+            raise ValueError("invalid measurement options")
+        merged = dict(fallback)
+        for key, value in values.items():
+            if isinstance(fallback.get(key), dict):
+                merged[key] = merge(value, fallback[key])
+            else:
+                merged[key] = value
+        return merged
+
+    def strict_equal(left, right):
+        if type(left) is not type(right):
+            return False
+        if isinstance(left, dict):
+            return left.keys() == right.keys() and all(strict_equal(left[k], right[k]) for k in left)
+        return left == right
+
+    return strict_equal(merge(actual, defaults), merge(expected, defaults))
+
+
+def normalize_service(data, mid, target, plan, locations, started_at):
+    kind, scope, measurement_type, endpoint, options = plan
+    if (not isinstance(data, dict) or data.get("id") != mid
+            or data.get("type") != measurement_type or data.get("target") != endpoint
+            or data.get("status") != "finished"
+            or not service_options_match(data.get("measurementOptions", {}), options, kind)):
+        raise ValueError("service measurement identity/options mismatch")
+    created, updated = (timestamp(data.get(k)) for k in ("createdAt", "updatedAt"))
+    skew = timedelta(seconds=60)
+    if not started_at - skew <= created <= updated <= datetime.now(timezone.utc) + skew:
+        raise ValueError("stale service measurement")
+    rows, count = data.get("results"), data.get("probesCount")
+    if not isinstance(rows, list) or type(count) is not int or not 0 <= count == len(rows) <= len(locations):
+        raise ValueError("service result count mismatch")
+    allowed = {(loc["country"], loc["asn"]) for loc in locations}
+    seen, names, observations = set(), set(), []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("invalid service observation")
+        probe, result = row.get("probe"), row.get("result")
+        ident = location_identity(probe)
+        if (ident is None or ident[:2] not in allowed or ident[:2] in seen or ident[2] in names
+                or (ident[0] == "RU" and not eyeball(probe.get("tags"))) or not isinstance(result, dict)):
+            raise ValueError("unrequested service vantage")
+        seen.add(ident[:2])
+        names.add(ident[2])
+        observations.append({"country": ident[0], "reported_asn": ident[1], "network": ident[2],
+                             **service_result(result, kind, target)})
+    return {"kind": kind, "scope": scope, "measurement_id": mid,
+            "created_at": data["createdAt"], "updated_at": data["updatedAt"],
+            "status": "OBSERVED" if len(rows) == len(locations) and all(
+                row["complete"] for row in observations
+            ) else "UNKNOWN", "observations": observations}
+
+
+def collect_extended(raw, extended_raw, target_id, *, transport=api, sleep=time.sleep):
+    # The P1 inventory alone authorizes TCP only. Extended use needs an exact
+    # second tuple approved for HEAD / and DNS A/AAAA, not merely a public IP.
+    if not extended_raw:
+        return collect(raw, target_id, transport=transport, sleep=sleep)
+    try:
+        target = approved_target(raw, target_id) if raw else None
+        extended = approved_target(extended_raw, target_id)
+    except (ValueError, OSError, TypeError, RecursionError):
+        target, extended = None, None
+    if not target or target != extended or not target["domain"]:
+        report = collect("", target_id, transport=transport, sleep=sleep)
+        report["reason"] = "NO_MATCHING_EXTENDED_APPROVAL"
+        return report
+
+    locations = []
+    budget = 0
+
+    def bounded_transport(path, payload=None, **kwargs):
+        nonlocal budget
+        if path == "/measurements":
+            selected = payload["locations"]
+            cost = sum(loc["limit"] for loc in selected)
+            if not 1 <= cost <= 4 or budget + cost > MAX_TESTS:
+                raise ValueError("shared measurement budget exhausted")
+            budget += cost  # debit before POST, including rejected/ambiguous POST
+            if not locations:
+                locations.extend(selected)
+        return transport(path, payload, **kwargs)
+
+    report = collect(raw, target_id, transport=bounded_transport, sleep=sleep)
+    tcp_status = report["status"]
+    report.update(schema="v42-public-globalping-v2", tcp_scope="EXACT_IP",
+                  tcp_status=tcp_status, service_measurements=[], max_tests=MAX_TESTS,
+                  tests_requested=budget, ipv6_transport="NOT_TESTED")
+    if tcp_status != "OBSERVED":
+        return report
+    # Do not infer cross-protocol agreement or claim the same physical probe.
+    # Even identical reported ASNs may select different probe instances.
+    report["status"] = "UNKNOWN"
+    try:
+        for plan in service_plan(target):
+            kind, scope, measurement_type, endpoint, options = plan
+            started = datetime.now(timezone.utc)
+            payload = {"type": measurement_type, "target": endpoint, "locations": locations,
+                       "limit": len(locations), "measurementOptions": options, "timeout": 5}
+            created, _ = bounded_transport("/measurements", payload)
+            mid = created.get("id") if isinstance(created, dict) else None
+            if (not isinstance(mid, str) or not ID.fullmatch(mid)
+                    or type(created.get("probesCount")) is not int
+                    or created["probesCount"] != len(locations)):
+                raise ValueError("service creation identity/count mismatch")
+            etag = None
+            for _ in range(10):
+                sleep(2)
+                data, etag = bounded_transport("/measurements/" + mid, etag=etag)
+                if data is None:
+                    continue
+                if not isinstance(data, dict):
+                    raise ValueError("invalid service result")
+                if data.get("status") == "finished":
+                    entry = normalize_service(data, mid, target, plan, locations, started)
+                    report["service_measurements"].append(entry)
+                    break
+                if data.get("status") != "in-progress":
+                    raise ValueError("unknown service measurement status")
+            else:
+                report["service_measurements"].append(
+                    {"kind": kind, "scope": scope, "status": "UNKNOWN", "reason": "POLL_LIMIT"})
+                report["reason"] = "POLL_LIMIT"
+                break
+        if len(report["service_measurements"]) == 3 and all(
+            item["status"] == "OBSERVED" for item in report["service_measurements"]
+        ):
+            report["status"] = "OBSERVED"
+            if any(row.get("approved_ipv4_present") is False
+                   for item in report["service_measurements"] for row in item["observations"]):
+                report.update(status="UNKNOWN", reason="DNS_IP_DIVERGENCE")
+    except HTTPError as exc:
+        report.update(reason="RATE_LIMIT" if exc.code == 429 else "HTTP_ERROR", http_status=exc.code)
+    except TimeoutError:
+        report["reason"] = "TIME_BUDGET"
+    except (ValueError, OSError, EOFError, TypeError, OverflowError, HTTPException, RecursionError) as exc:
+        report["reason"] = type(exc).__name__
+    finally:
+        report["tests_requested"] = budget
+    return report
+
+
 def deadline_expired(*_):
     raise TimeoutError("Globalping collection deadline")
 
@@ -291,9 +572,11 @@ def main():
     # Ubuntu workflow: leave time to write UNKNOWN before its outer watchdog.
     if hasattr(signal, "SIGALRM"):
         signal.signal(signal.SIGALRM, deadline_expired)
-        signal.alarm(130)
+        signal.alarm(210)
     try:
-        result = collect(os.environ.get("V42_APPROVED_PROBE_TARGETS", ""), args.target_id)
+        result = collect_extended(os.environ.get("V42_APPROVED_PROBE_TARGETS", ""),
+                                  os.environ.get("V42_APPROVED_GLOBALPING_SERVICE_TARGETS", ""),
+                                  args.target_id)
     finally:
         if hasattr(signal, "SIGALRM"):
             signal.alarm(0)
