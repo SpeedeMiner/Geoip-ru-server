@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Offline v42 leave-one-out at materialized input boundaries (never publish)."""
+"""Offline v42 leave-one-out at materialized and raw input boundaries (never publish)."""
 
 from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack, contextmanager
+import csv
 from datetime import date, datetime, timezone
 import hashlib
 import ipaddress
@@ -17,11 +18,16 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from unittest.mock import patch
 
+import build_v41_iana_special_prefixes as iana
 import build_v41_overlay as b
+from build_rir_rukzby_prefixes import snapshot_header
+import prepare_blocked_sources_v41 as blocked_prepare
+import v41_riswhois as riswhois
 import build_v42_policy as policy
 import v41_corporate_byoip as byoip
 import v41_corporate_priority as priority
@@ -56,7 +62,7 @@ RIR_FILES = ("delegated-afrinic-latest", "delegated-apnic-latest",
 
 # A source can participate in multiple planes. The primary plane is used for
 # grouping; the "guard" scenarios deliberately omit a mask, not its raw feeds.
-# Raw inputs shared by several preprocessing steps must not be called isolated.
+# Raw inputs are isolated only after replacing every policy-relevant derived input.
 SOURCES = {
     "rir-decision": ("decision", (RIR, *RIR_FILES), True),
     "regional-origin": ("decision", (SELECTED, REGIONAL), True),
@@ -85,21 +91,61 @@ SOURCES = {
     "global-guard": ("guard", ("data:v41-global-infrastructure-asns.tsv", IPVERSE, RIS), True),
     "unobserved-ipv6-guard": ("guard", (IPVERSE, RIS, *RIR_FILES), True),
     "ipverse-raw": ("decision+guard", (IPVERSE,), False),
-    "ris-raw": ("decision+guard", (RIS,), False),
+    "ris-raw": ("decision+guard", (RIS,), True),
     "loyalsoldier-private": ("guard", ("loyalsoldier-private.dat",), False),
-    "iana-v4": ("guard", ("iana-ipv4-special-registry.csv",), False),
-    "iana-v6": ("guard", ("iana-ipv6-special-registry.csv",), False),
+    "iana-v4": ("guard", ("iana-ipv4-special-registry.csv",), True),
+    "iana-v6": ("guard", ("iana-ipv6-special-registry.csv",), True),
     "antifilter-ip-raw": ("advisory", ("antifilter-ip.lst",), False),
-    "antifilter-ipresolve-raw": ("advisory", ("antifilter-ipresolve.lst",), False),
+    "antifilter-ipresolve-raw": ("advisory", ("antifilter-ipresolve.lst",), True),
     "v38-legacy-advisory": ("advisory", ("geoip_RU_v38_approved_blocked_baseline.txt",
                                         "geoip_RU_v38_pinned_antifilter-ip.lst",
                                         "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
                                         "geoip_RU_v38_pinned_antifilter-subnet.lst"), False),
 }
 for _rir in RIR_FILES:
-    SOURCES["raw:" + _rir] = ("decision+guard", (_rir,), False)
+    SOURCES["raw:" + _rir] = ("decision+guard", (_rir,), True)
 for _retired in sorted(RETIRED):
     SOURCES["retired:" + _retired] = ("retired", (_retired,), False)
+
+# No valid empty input exists at these production interfaces. Do not relax
+# minimum-data checks or fabricate positive evidence to get a numeric result.
+REQUIRES_BUILDER_HOOK = {
+    "ipverse-raw": "Required nonempty archive; provenance, RIS bundle, service overlay and Go index bind ipverse.",
+    "loyalsoldier-private": "Go extraction requires nonempty PRIVATE and reports require its category.",
+    "antifilter-ip-raw": "Blocked preparer requires >=1000 current ip.lst hosts; no empty-feed fallback.",
+    "v38-legacy-advisory": "Blocked preparer requires >=1000 baseline records and pinned historical host feeds.",
+}
+RAW_SOURCES = frozenset(REQUIRES_BUILDER_HOOK) | {
+    "iana-v4", "iana-v6", "antifilter-ipresolve-raw", "ris-raw",
+    *("raw:" + name for name in RIR_FILES),
+}
+IANA_FILES = {4: "iana-ipv4-special-registry.csv", 6: "iana-ipv6-special-registry.csv"}
+IANA_PRIVATE = "geoip_RU_iana_non_global_prefixes.txt"
+IANA_REACHABLE = "geoip_RU_iana_global_exceptions.txt"
+RU_ASNS = "geoip_RU_registered_asns.txt"
+BY_KZ_ASNS = "geoip_BY_KZ_registered_asns.txt"
+COMPANY_ASNS = "geoip_RU_company_asns.txt"
+COMPANY_POLICY = "geoip_RU_company_asn_policy.tsv"
+RIR_LEGACY = "geoip_RU_rir_registered_prefixes.txt"
+PROVENANCE = "geoip_RU_input_provenance.tsv"
+BLOCKED_INPUTS = {
+    "ip-list": "antifilter-ip.lst",
+    "confirmed-ip-records": ".github/data/v41-reviewed-rkn-ip-records.tsv",
+    "ipresolve": "antifilter-ipresolve.lst",
+    "baseline": "geoip_RU_v38_approved_blocked_baseline.txt",
+    "historical-ip-list": "geoip_RU_v38_pinned_antifilter-ip.lst",
+    "historical-ipresolve": "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
+    "historical-subnet": "geoip_RU_v38_pinned_antifilter-subnet.lst",
+    "subnet": "antifilter-subnet.lst",
+    "community": "antifilter-community.lst",
+    "refilter": "refilter-ipsum.lst",
+}
+BLOCKED_OUTPUTS = {
+    "approved": BLOCKED, "exact-approved": EXACT, "resolved-approved": RESOLVED,
+    "review": "geoip_RU_blocked_review_candidates.tsv",
+    "stats": "geoip_RU_blocked_source_stats.txt",
+    "checksums": "geoip_RU_blocked_sources.sha256",
+}
 
 HARD_TAGS = {"telegram": "runetfreedom-static-telegram",
              "reviewed-rkn": "reviewed-rkn-ip-record",
@@ -430,7 +476,209 @@ def workspace(root, scratch):
                     shutil.copy2(Path(directory) / name, dst / name)
 
 
-def run_policy(root, disabled, as_of, *, bgp_index_dir=None, scratch_parent=None):
+class BuilderHookRequired(Exception):
+    """An explicit production input gate rejects an otherwise valid omission."""
+
+
+def detach(path, *, missing_ok=False):
+    """Remove a scratch link itself, never write through a read-only input link."""
+    path = Path(path)
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+    elif not missing_ok:
+        raise FileNotFoundError(path.name)
+
+
+def reset_outputs(*names):
+    for name in names:
+        detach(Path(name), missing_ok=True)
+
+
+def prepare_iana(family, go_tool):
+    """Re-extract PRIVATE with only the retained IANA family, not minus its union."""
+    if go_tool is None:
+        raise ValueError("raw IANA isolation requires --go-tool")
+    retained = 6 if family == 4 else 4
+    private, public = iana.read_required_registry(Path(IANA_FILES[retained]), retained)
+    detach(Path(IANA_FILES[family]))
+    reset_outputs(IANA_PRIVATE, IANA_REACHABLE, "normalized")
+    iana.write_prefixes(Path(IANA_PRIVATE), "# Retained IANA non-global family", private)
+    iana.write_prefixes(Path(IANA_REACHABLE), "# Retained IANA reachable family", public)
+    subprocess.run([str(go_tool), "extract", ".", "normalized"], check=True)
+    reports(Path("normalized"))
+    return {"method": "retained-iana-family-and-go-extract", "omitted_family": family}
+
+
+def blocked_argv():
+    return ["prepare_blocked_sources_v41.py",
+            *(item for key, value in {**BLOCKED_INPUTS, **BLOCKED_OUTPUTS}.items()
+              for item in ("--" + key, value))]
+
+
+def prepare_ipresolve():
+    """Exercise the real empty-ipresolve fallback; retain historical evidence."""
+    path = Path(BLOCKED_INPUTS["ipresolve"])
+    detach(path)
+    path.write_text("", encoding="utf-8")
+    reset_outputs(*BLOCKED_OUTPUTS.values())
+    with patch.object(sys, "argv", blocked_argv()):
+        if blocked_prepare.main() != 0:
+            raise ValueError("blocked source re-preparation failed")
+    with Path(BLOCKED_OUTPUTS["stats"]).open(encoding="utf-8") as stream:
+        rows = [row for row in csv.DictReader(stream, delimiter="\t")
+                if row["SOURCE"] == "antifilter-ipresolve.lst"]
+    if len(rows) != 1 or rows[0]["STATUS"] != "EMPTY_FALLBACK_V38_PINNED_BASELINE":
+        raise ValueError("ipresolve omission did not exercise the expected fallback")
+    return {"method": "raw-empty-feed-and-blocked-reprepare",
+            "fallback": "EMPTY_FALLBACK_V38_PINNED_BASELINE"}
+
+
+def script_command(script, *args, gate_prefixes=()):
+    command = [sys.executable, str(Path(__file__).resolve().parent / script), *map(str, args)]
+    # Only recognize explicit, documented input-gate refusals. Unexpected
+    # failures still propagate as errors and are never called zero deltas.
+    result = subprocess.run(command, check=False, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode:
+        for line in result.stderr.splitlines():
+            for prefix in gate_prefixes:
+                if line.startswith(prefix):
+                    raise BuilderHookRequired(script + ": " + prefix) from None
+        print(result.stderr, file=sys.stderr)
+        raise subprocess.CalledProcessError(result.returncode, command)
+
+
+def omit_rir_records(path, registry):
+    """Preserve the verified date/header format, but no resource or ASN rows."""
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            try:
+                header = snapshot_header([line], registry)
+                break
+            except ValueError:
+                continue
+        else:
+            raise ValueError("missing original RIR snapshot header")
+    header[3] = "0"
+    detach(path)
+    path.write_text("|".join(header) + "\n" +
+                    "".join(f"{registry}|*|{kind}|*|0|summary\n"
+                            for kind in ("asn", "ipv4", "ipv6")), encoding="utf-8")
+
+
+def mark_rir_omitted(name):
+    """Never call an empty counterfactual registry a downloaded snapshot."""
+    path = Path(PROVENANCE)
+    with path.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        fields, rows = reader.fieldnames, list(reader)
+    selected = [row for row in rows if row["LOCAL_FILE"] == name]
+    if len(selected) != 1:
+        raise ValueError("missing or duplicate RIR provenance")
+    selected[0].update(STATUS="audit_omitted", BYTES=str(Path(name).stat().st_size),
+                       SHA256=digest(Path(name)))
+    detach(path)
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def prepare_rir(name, as_of, bgp_index_dir):
+    registry = name.split("-")[1]
+    old_asns = [digest(Path(path)) for path in (RU_ASNS, BY_KZ_ASNS)]
+    omit_rir_records(Path(name), registry)
+    mark_rir_omitted(name)
+    legacy_stats = "geoip_RU_rir_stats.txt"
+    reset_outputs(RU_ASNS, BY_KZ_ASNS, RIR_LEGACY, legacy_stats)
+    script_command("build_v41_rir_legacy_inventory.py", *RIR_FILES,
+                   RU_ASNS, RIR_LEGACY, legacy_stats, BY_KZ_ASNS, "--as-of", as_of,
+                   gate_prefixes=("RIR ASN registry sanity check failed:",
+                                  "RIR regional ASN inventory is unexpectedly sparse:",
+                                  "RIR BY/KZ ASN registry sanity check failed:",
+                                  "RIR RU IPv4/IPv6 resource inventory is empty;"))
+    rir_stats = "geoip_RU_BY_KZ_rir_stats.txt"
+    reset_outputs(RIR, rir_stats)
+    script_command("build_rir_rukzby_prefixes.py",
+                   *(value for path in RIR_FILES for value in ("--" + path.split("-")[1], path)),
+                   "--output", RIR, "--stats", rir_stats, "--as-of", as_of)
+    changed = old_asns != [digest(Path(path)) for path in (RU_ASNS, BY_KZ_ASNS)]
+    if changed:
+        global_bgp = "geoip_RU_global_bgp_prefixes.txt"
+        asn_manifest = "geoip_RU_BY_KZ_asn_manifest.txt"
+        company_manifest = "geoip_RU_company_asn_manifest.tsv"
+        asn_stats = "geoip_RU_BY_KZ_asn_stats.txt"
+        reset_outputs(SELECTED, global_bgp, asn_manifest, company_manifest, asn_stats,
+                      COMPANY, CORE, SHARED, REGIONAL)
+        engine_args = ("--engine", "go", "--bgp-index-dir", bgp_index_dir) if bgp_index_dir else ()
+        # The Go extractor verifies wanted ASNs are a subset of indexed targets
+        # and explicitly filters the index by the regenerated ASN registries.
+        script_command("extract_ru_asn_prefixes_v41.py", IPVERSE, RU_ASNS, BY_KZ_ASNS,
+                       COMPANY_ASNS, SELECTED, global_bgp, asn_manifest, company_manifest,
+                       asn_stats, *engine_args,
+                       gate_prefixes=("RIR ASN sanity check failed:",
+                                      "Too few selected ASNs with BGP data:",
+                                      "Too few active BY/KZ RIR ASNs with BGP announcements:"))
+        script_command("build_company_asn_prefix_classes_v41.py",
+                       "--selected-prefixes", SELECTED, "--company-asns", COMPANY_ASNS,
+                       "--policy", COMPANY_POLICY, "--output", COMPANY,
+                       "--core-output", CORE, "--shared-output", SHARED)
+        script_command("build_company_asn_prefixes.py", "--selected-prefixes", SELECTED,
+                       "--company-asns", COMPANY_ASNS, "--rir-ru-asns", RU_ASNS,
+                       "--rir-by-kz-asns", BY_KZ_ASNS, "--output", REGIONAL)
+    return {"method": "empty-delegated-registry-and-reprepare",
+            "asn_registries_changed": changed,
+            "guard_input": "explicitly unavailable; never a downloaded registry"}
+
+
+def prepare_ris(go_tool, bgp_index_dir):
+    """A valid production UNKNOWN bundle has no retained IPv4/IPv6 dump bytes."""
+    directory = Path("ris")
+    original = riswhois.verify_bundle(directory / RIS)
+    if original != json.loads((directory / "riswhois-manifest.json").read_text(encoding="utf-8")):
+        raise ValueError("original RIS bundle/manifest mismatch")
+    original["sources"] = {str(family): {"url": riswhois.URLS[family], "status": "unknown",
+                                        "reason": "diagnostic raw LOO omission"}
+                           for family in (4, 6)}
+    detach(directory)
+    directory.mkdir()
+    manifest = directory / "riswhois-manifest.json"
+    manifest.write_text(json.dumps(original, sort_keys=True) + "\n", encoding="utf-8")
+    with tarfile.open(directory / RIS, "w:gz") as bundle:
+        bundle.add(manifest, arcname=manifest.name)
+    if riswhois.verify_bundle(directory / RIS) != original:
+        raise ValueError("counterfactual RIS bundle mismatch")
+    detach(Path(RIS))
+    Path(RIS).symlink_to(directory / RIS)
+    if bgp_index_dir is not None:
+        if go_tool is None:
+            raise ValueError("raw RIS isolation with Go requires --go-tool")
+        # Do not retain a shared index containing the omitted RIS routes.
+        bgp_index_dir = Path.cwd() / "audit-bgp-index"
+        subprocess.run([str(go_tool), "bgp-index", "--ipverse-archive", IPVERSE,
+                        "--rir-ru-asns", RU_ASNS, "--rir-by-kz-asns", BY_KZ_ASNS,
+                        "--company-asns", COMPANY_ASNS, "--global-asns",
+                        str(DATA / "v41-global-infrastructure-asns.tsv"),
+                        "--out-dir", str(bgp_index_dir), "--min-peers", "5",
+                        "--min-ris-ipv6-prefixlen", "12"], check=True)
+    return {"method": "unknown-ris-bundle-no-dump-bytes",
+            "guard_input": "explicitly unavailable"}, bgp_index_dir
+
+
+def prepare_raw(disabled, as_of, go_tool, bgp_index_dir, state):
+    if disabled in ("iana-v4", "iana-v6"):
+        state["raw_isolation"] = prepare_iana(int(disabled[-1]), go_tool)
+    elif disabled == "antifilter-ipresolve-raw":
+        state["raw_isolation"] = prepare_ipresolve()
+    elif disabled == "ris-raw":
+        state["raw_isolation"], bgp_index_dir = prepare_ris(go_tool, bgp_index_dir)
+    elif disabled and disabled.startswith("raw:"):
+        state["raw_isolation"] = prepare_rir(disabled.removeprefix("raw:"), as_of, bgp_index_dir)
+    return bgp_index_dir
+
+
+def run_policy(root, disabled, as_of, *, bgp_index_dir=None, scratch_parent=None, go_tool=None):
     state = {}
     stages = {}
 
@@ -450,16 +698,22 @@ def run_policy(root, disabled, as_of, *, bgp_index_dir=None, scratch_parent=None
         if scratch.is_relative_to(root):
             raise ValueError("scratch workspace would be inside input root")
         workspace(root, scratch)
-        with working_directory(scratch), patch.dict(os.environ, env, clear=True), \
-                patch.object(sys, "argv", builder_args(bgp_index_dir)), scenario_hooks(disabled, state):
-            try:
-                if policy.main(observe=observe) != 0:
-                    raise ValueError("policy builder failed")
-            except Observed:
-                if disabled is None:
+        with working_directory(scratch), patch.dict(os.environ, env, clear=True):
+            bgp_index_dir = prepare_raw(disabled, as_of, go_tool, bgp_index_dir, state)
+            with patch.object(sys, "argv", builder_args(bgp_index_dir)), scenario_hooks(disabled, state):
+                try:
+                    if policy.main(observe=observe) != 0:
+                        raise ValueError("policy builder failed")
+                except Observed:
+                    if disabled is None:
+                        raise
+                except ValueError as exc:
+                    if (disabled == "ris-raw" and str(exc).startswith("verified service overlay ASN AS")
+                            and str(exc).endswith("has no observed BGP prefixes")):
+                        raise BuilderHookRequired("service overlay requires observed BGP for every reviewed ASN") from None
                     raise
-            if disabled is None:
-                stages["output_sha256"] = digest(Path("audit-output.dat"))
+                if disabled is None:
+                    stages["output_sha256"] = digest(Path("audit-output.dat"))
     if not {"P01", "P08", "P09", "P10", "P11", "P12"} <= stages.keys():
         raise ValueError("policy observer incomplete")
     return {**stages, **state}
@@ -487,10 +741,17 @@ def child_main(argv):
     parser.add_argument("--source", choices=sorted(SOURCES))
     parser.add_argument("--bgp-index-dir", type=Path)
     parser.add_argument("--result", type=Path, required=True)
+    parser.add_argument("--go-tool", type=Path)
     args = parser.parse_args(argv)
-    write_state(args.result, run_policy(args.root, args.source, args.review_as_of,
-                                      bgp_index_dir=args.bgp_index_dir,
-                                      scratch_parent=args.result.parent))
+    try:
+        state = run_policy(args.root, args.source, args.review_as_of,
+                           bgp_index_dir=args.bgp_index_dir, scratch_parent=args.result.parent,
+                           go_tool=args.go_tool)
+    except BuilderHookRequired as exc:
+        if args.source not in RAW_SOURCES:
+            raise
+        state = {"requires_builder_hook": str(exc)}
+    write_state(args.result, state)
     return 0
 
 
@@ -556,7 +817,7 @@ def run_child(command, result, timeout):
         raise ScenarioFailure("error", type(exc).__name__, metrics, safe_tail(log)) from None
 
 
-def isolated_run(root, source, as_of, bgp_index_dir, timeout):
+def isolated_run(root, source, as_of, bgp_index_dir, timeout, *, go_tool=None):
     with tempfile.TemporaryDirectory(prefix="v42-loo-child-") as tmp:
         result = Path(tmp) / "state.json"
         command = [sys.executable, str(Path(__file__).resolve()), "--internal-scenario",
@@ -565,6 +826,8 @@ def isolated_run(root, source, as_of, bgp_index_dir, timeout):
             command += ["--source", source]
         if bgp_index_dir:
             command += ["--bgp-index-dir", str(bgp_index_dir)]
+        if go_tool:
+            command += ["--go-tool", str(go_tool)]
         return run_child(command, result, timeout)
 
 
@@ -635,15 +898,25 @@ def evaluate(run, sources, *, expected_sha, workers=1, run_measured=None):
         progress(1, total, "DONE", "baseline", {"status": "error", "error_type": "baseline_validation"})
         raise
     progress(1, total, "DONE", "baseline", performance)
-    rows = {source: {"status": "retired" if SOURCES[source][0] == "retired" else "not_isolated"}
+    rows = {source: ({"status": "retired"} if SOURCES[source][0] == "retired" else
+                     {"status": "requires_builder_hook", "reason": REQUIRES_BUILDER_HOOK[source]})
             for source in selected if not SOURCES[source][2]}
 
     def scenario(source):
         try:
             other, timing = runner(source)
-            return {"status": "measured", **timing, **compare(full, other),
-                    "guard_status": {key: other[key] for key in
-                                     ("global-guard", "unobserved-ipv6-guard")}}
+            if "requires_builder_hook" in other:
+                if source not in RAW_SOURCES:
+                    raise ValueError("unexpected builder-hook result")
+                return {"status": "requires_builder_hook", "reason": other["requires_builder_hook"],
+                        "preparation_performance": timing}
+            result = {"status": "measured", **timing, **compare(full, other),
+                      "guard_status": {key: other[key] for key in
+                                       ("global-guard", "unobserved-ipv6-guard")}}
+            if source in RAW_SOURCES:
+                result["raw_isolation"] = other["raw_isolation"]
+                result["performance_scope"] = "includes counterfactual input preparation; not download savings"
+            return result
         except ScenarioFailure as exc:
             return exc.row
         except (Exception, SystemExit) as exc:
@@ -688,6 +961,7 @@ def main(argv=None):
     parser.add_argument("--review-as-of", required=True)
     parser.add_argument("--source", action="append", choices=sorted(SOURCES))
     parser.add_argument("--bgp-index-dir", type=Path, help="verified Go BGP index; omit for reference Python")
+    parser.add_argument("--go-tool", type=Path, help="pinned offline Go builder for raw extraction/index")
     parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 2))
     parser.add_argument("--scenario-timeout", type=float, default=300)
     parser.add_argument("--output", type=Path)
@@ -710,11 +984,16 @@ def main(argv=None):
     with working_directory(root):
         reports(root / "normalized")
     selected = sorted(set(args.source or SOURCES))
+    go_tool = args.go_tool.resolve() if args.go_tool else None
+    needs_go = bool({"iana-v4", "iana-v6"} & set(selected)) or (index and "ris-raw" in selected)
+    if needs_go and (go_tool is None or not go_tool.is_file() or not os.access(go_tool, os.X_OK)):
+        parser.error("selected raw scenarios require the pinned executable --go-tool")
     start = time.monotonic()
     try:
         full, report = evaluate(None, selected, expected_sha=expected, workers=args.workers,
                                 run_measured=lambda source: isolated_run(root, source, as_of, index,
-                                                                        args.scenario_timeout))
+                                                                        args.scenario_timeout,
+                                                                        go_tool=go_tool))
     except (ScenarioFailure, ValueError) as exc:
         report = {"schema": "v42-source-loo-v1", "status": "error",
                   "baseline": exc.row if isinstance(exc, ScenarioFailure) else
@@ -732,8 +1011,12 @@ def main(argv=None):
         if name in candidates:
             row["candidate_yield"] = candidates[name]
     report.update(schema="v42-source-loo-v1", review_as_of=as_of,
-                  raw_source_isolation_complete=False,
-                  scope="materialized-input-boundaries; not raw re-extraction",
+                  raw_source_isolation_complete=all(
+                      report["sources"].get(source, {}).get("status") == "measured"
+                      for source in RAW_SOURCES),
+                  requires_builder_hook=sorted(name for name, row in report["sources"].items()
+                                               if row["status"] == "requires_builder_hook"),
+                  scope="materialized-input-boundaries and explicit raw counterfactual preparation",
                   engine="go" if index else "python", workers=args.workers,
                   scenario_timeout_seconds=args.scenario_timeout,
                   wall_seconds=round(time.monotonic() - start, 6),

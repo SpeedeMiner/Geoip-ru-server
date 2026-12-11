@@ -13,11 +13,20 @@ daily maintenance, signed RF evidence and VPN profile handling.
 - The fixed Globalping HTTPS API lists online probes, selects up to three
   reported RU eyeball-network ASNs with distinct reported network names,
   plus one DE control, and submits one TCP ping packet per selected probe.
-  No fallback to RU datacenter probes; fewer than two RU selections or
+  RU inventory and returned results reject datacenter-network tags;
+  the API supports positive tag filters, not cryptographic identity or a
+  pinned probe ID. No fallback to RU datacenter probes; fewer than two RU selections or
   missing DE means no measurement submission. Maximum four tests/run.
 - No token or paid credits; no POST retry, no redirect or environment
   proxy. Result polling is bounded; HTTP/API failures, missing probes
-  and incomplete results cannot produce a routing decision.
+  and incomplete results cannot produce a routing decision. A creation
+  response must confirm the exact selected count; no further polling if
+  the count differs. At most ten polls, two seconds apart. Measurement
+  timestamps must be consistent with the current submission (60 seconds
+  clock-skew allowance); inconsistent packet loss or timing statistics
+  invalidate the diagnostic. The API allows 250 unauthenticated tests/hour,
+  50 probes/measurement, and at most two result requests/second. No retry
+  or quota escalation. Each invocation requests at most four tests.
 - Only sanitized result.json is retained (14 days). No rawOutput, probe
   coordinates, DNS resolvers or provider inventory dumps. The target
   and measurement ID are visible in the public measurement system.

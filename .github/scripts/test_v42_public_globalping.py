@@ -1,4 +1,5 @@
 """Offline regression tests: no public API calls."""
+from datetime import datetime, timedelta, timezone
 import json
 import unittest
 from urllib.error import HTTPError
@@ -10,8 +11,10 @@ RAW = json.dumps([TARGET])
 
 
 def probe(country, asn, network, tags=None):
-    return {"location": {"country": country, "asn": asn, "network": network},
-            "tags": ["eyeball-network"] if tags is None else tags}
+    return {"version": "0.20.0", "location": {
+        "continent": "EU", "region": "Europe", "country": country, "state": None,
+        "city": "Test city", "asn": asn, "network": network, "latitude": 0.0, "longitude": 0.0},
+        "tags": ["eyeball-network"] if tags is None else tags, "resolvers": ["private"]}
 
 
 PROBES = [probe("RU", 1, "First"), probe("RU", 1, "First"),
@@ -23,11 +26,19 @@ def fixture():
     rows = []
     for p in (PROBES[0], PROBES[2], PROBES[-1]):
         received = int(p["location"]["country"] == "DE")
-        rows.append({"probe": {**p["location"], "tags": list(p["tags"])},
+        rtt = 12.5 if received else None
+        rows.append({"probe": {**p["location"], "tags": list(p["tags"]),
+                               "resolvers": list(p["resolvers"])},
                      "result": {"status": "finished", "resolvedAddress": TARGET["ip"],
-                                "stats": {"total": 1, "rcv": received, "drop": 1 - received},
+                                "resolvedHostname": TARGET["ip"],
+                                "stats": {"total": 1, "rcv": received, "drop": 1 - received,
+                                          "loss": 100 * (1 - received),
+                                          "min": rtt, "avg": rtt, "max": rtt},
+                                "timings": [{"rtt": rtt}] if received else [],
                                 "rawOutput": "never publish this"}})
+    now = datetime.now(timezone.utc).isoformat()
     return {"id": "test-id", "target": TARGET["ip"], "type": "ping", "status": "finished",
+            "createdAt": now, "updatedAt": now,
             "measurementOptions": {"protocol": "TCP", "port": 443, "packets": 1},
             "probesCount": 3, "results": rows}
 
@@ -43,7 +54,7 @@ class TestPublicGlobalping(unittest.TestCase):
         self.assertEqual(len(select_locations(PROBES + [probe("RU", n, str(n))
                                                        for n in range(10, 20)])), 4)
 
-    def run_fixture(self, response, inventory=PROBES):
+    def run_fixture(self, response, inventory=PROBES, *, created_count=3):
         calls = []
 
         def transport(path, payload=None, **kwargs):
@@ -51,7 +62,7 @@ class TestPublicGlobalping(unittest.TestCase):
             if path == "/probes":
                 return inventory, None
             if path == "/measurements":
-                return {"id": "test-id"}, None
+                return {"id": "test-id", "probesCount": created_count}, None
             return response, "etag"
 
         result = collect(RAW, "service", transport=transport, sleep=lambda _: None)
@@ -142,11 +153,45 @@ class TestPublicGlobalping(unittest.TestCase):
     def test_poll_limit(self):
         result, calls = self.run_fixture({"status": "in-progress"})
         self.assertEqual(result["reason"], "POLL_LIMIT")
-        self.assertEqual(len(calls), 17)
+        self.assertEqual(len(calls), 12)
+
+    def test_create_count_budget(self):
+        for count in (None, True, 0, 2, 4, 5):
+            with self.subTest(count=count):
+                result, calls = self.run_fixture(fixture(), created_count=count)
+                self.assertEqual(result["status"], "UNKNOWN")
+                self.assertEqual(result["reason"], "CREATE_PROBE_COUNT_MISMATCH")
+                self.assertEqual(len(calls), 2)
+
+    def test_freshness_and_incomplete_statistics(self):
+        for change in ("stale", "future", "reversed", "naive", "missing", "loss", "timings", "rtt"):
+            with self.subTest(change=change):
+                data = fixture()
+                now = datetime.now(timezone.utc)
+                if change == "stale":
+                    data["createdAt"] = (now - timedelta(minutes=5)).isoformat()
+                elif change == "future":
+                    data["updatedAt"] = (now + timedelta(minutes=5)).isoformat()
+                elif change == "reversed":
+                    data["updatedAt"] = (now - timedelta(seconds=30)).isoformat()
+                elif change == "naive":
+                    data["createdAt"] = now.replace(tzinfo=None).isoformat()
+                elif change == "missing":
+                    data.pop("updatedAt")
+                elif change == "loss":
+                    data["results"][0]["result"]["stats"]["loss"] = 0
+                elif change == "timings":
+                    data["results"][2]["result"]["timings"] = []
+                elif change == "rtt":
+                    data["results"][2]["result"]["stats"]["avg"] = -1
+                result, _ = self.run_fixture(data)
+                self.assertEqual(result["status"], "UNKNOWN")
+                self.assertEqual(result["observations"], [])
 
     def test_normalize_wrong_id(self):
         with self.assertRaises(ValueError):
-            normalize(fixture(), "wrong", TARGET, select_locations(PROBES))
+            normalize(fixture(), "wrong", TARGET, select_locations(PROBES),
+                      started_at=datetime.now(timezone.utc))
 
 
 if __name__ == "__main__":

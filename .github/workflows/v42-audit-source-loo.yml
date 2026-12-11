@@ -318,7 +318,8 @@ jobs:
               '"'"' loo "$uid" "$parent_netns" "$@"
           ' mount-loo "$LOO_WORK" "$uid" "$gid" "$parent_netns" .github/scripts/audit_v42_source_loo.py \
             --root "$LOO_WORK" --expected-dat-sha256 "$LOO_DAT_SHA" --review-as-of "$V41_REVIEW_AS_OF" \
-            --bgp-index-dir "$LOO_WORK/loo-bgp-index" --workers 4 --scenario-timeout 300 \
+            --bgp-index-dir "$LOO_WORK/loo-bgp-index" --go-tool "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" \
+            --workers 4 --scenario-timeout 300 \
             --output "$RUNNER_TEMP/loo-stdout.json"
           rc=$?
           set -e

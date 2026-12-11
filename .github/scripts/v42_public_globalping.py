@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import gzip
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -136,11 +137,25 @@ def select_locations(probes):
     return selected
 
 
-def normalize(data, measurement_id, target, locations):
+def timestamp(value):
+    if not isinstance(value, str):
+        raise ValueError("missing measurement timestamp")
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        raise ValueError("timestamp must include timezone")
+    return parsed.astimezone(timezone.utc)
+
+
+def normalize(data, measurement_id, target, locations, *, started_at):
     if (not isinstance(data, dict) or data.get("id") != measurement_id
             or data.get("type") != "ping" or data.get("target") != target["ip"]
             or data.get("status") != "finished"):
         raise ValueError("measurement identity mismatch")
+    created_at, updated_at = (timestamp(data.get(key)) for key in ("createdAt", "updatedAt"))
+    now = datetime.now(timezone.utc)
+    skew = timedelta(seconds=60)
+    if not started_at - skew <= created_at <= updated_at <= now + skew:
+        raise ValueError("stale or inconsistent measurement timestamps")
     options = data.get("measurementOptions")
     if not isinstance(options, dict) or any(
         type(options.get(k)) is not type(v) or options.get(k) != v for k, v in OPTIONS.items()
@@ -175,6 +190,25 @@ def normalize(data, measurement_id, target, locations):
             if (any(type(v) is not int for v in (total, received, dropped))
                     or total != 1 or received not in (0, 1) or dropped != total - received):
                 raise ValueError("invalid packet statistics")
+            loss = stats.get("loss")
+            timings = result.get("timings")
+            if (type(loss) not in (int, float) or loss != 100 * dropped
+                    or not isinstance(timings, list) or len(timings) != received
+                    or any(not isinstance(timing, dict)
+                           or type(timing.get("rtt")) not in (int, float)
+                           or not math.isfinite(timing["rtt"]) or timing["rtt"] < 0
+                           for timing in timings)
+                    or not isinstance(result.get("resolvedHostname"), str)
+                    or not isinstance(result.get("rawOutput"), str)):
+                raise ValueError("incomplete or contradictory packet statistics")
+            rtts = [stats.get(key) for key in ("min", "avg", "max")]
+            if received:
+                if any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in rtts):
+                    raise ValueError("invalid RTT statistics")
+                if not rtts[0] <= rtts[1] <= rtts[2]:
+                    raise ValueError("contradictory RTT statistics")
+            elif any(key not in stats or stats[key] is not None for key in ("min", "avg", "max")):
+                raise ValueError("invalid zero-reply RTT statistics")
             outcome = "TCP_REPLY_OBSERVED" if received else "NO_TCP_REPLY_OBSERVED"
         observations.append({"country": ident[0], "reported_asn": ident[1],
                              "network": ident[2], "outcome": outcome})
@@ -200,13 +234,18 @@ def collect(raw, target_id, *, transport=api, sleep=time.sleep):
             return report
         payload = {"type": "ping", "target": target["ip"], "locations": locations,
                    "measurementOptions": OPTIONS.copy(), "timeout": 5}
+        started_at = datetime.now(timezone.utc)
         created, _ = transport("/measurements", payload)
         mid = created.get("id") if isinstance(created, dict) else None
         if not isinstance(mid, str) or not ID.fullmatch(mid):
             raise ValueError("invalid measurement ID")
         report["measurement_id"] = mid
+        count = created.get("probesCount")
+        if type(count) is not int or count != len(locations):
+            report.update(status="UNKNOWN", reason="CREATE_PROBE_COUNT_MISMATCH")
+            return report
         etag = None
-        for _ in range(15):
+        for _ in range(10):
             sleep(2)
             data, etag = transport("/measurements/" + mid, etag=etag)
             if data is None:
@@ -214,7 +253,9 @@ def collect(raw, target_id, *, transport=api, sleep=time.sleep):
             if not isinstance(data, dict):
                 raise ValueError("invalid API result")
             if data.get("status") == "finished":
-                rows = normalize(data, mid, target, locations)
+                rows = normalize(data, mid, target, locations, started_at=started_at)
+                report["measurement_created_at_utc"] = data["createdAt"]
+                report["measurement_updated_at_utc"] = data["updatedAt"]
                 report["observations"] = rows
                 report["status"] = "OBSERVED" if len(rows) == len(locations) and all(
                     row["outcome"] != "UNKNOWN" for row in rows
@@ -226,7 +267,7 @@ def collect(raw, target_id, *, transport=api, sleep=time.sleep):
     except HTTPError as exc:
         report.update(status="UNKNOWN", reason="RATE_LIMIT" if exc.code == 429 else "HTTP_ERROR",
                       http_status=exc.code)
-    except (ValueError, OSError, EOFError, TypeError) as exc:
+    except (ValueError, OSError, EOFError, TypeError, OverflowError) as exc:
         report.update(status="UNKNOWN", reason=type(exc).__name__)
     return report
 
