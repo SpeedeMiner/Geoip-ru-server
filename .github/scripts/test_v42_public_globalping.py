@@ -1,5 +1,6 @@
 """Offline regression tests: no public API calls."""
 from datetime import datetime, timedelta, timezone
+from http.client import IncompleteRead
 import json
 import unittest
 from urllib.error import HTTPError
@@ -95,6 +96,29 @@ class TestPublicGlobalping(unittest.TestCase):
                 result = collect(raw, ident, transport=forbidden)
                 self.assertIn(result["status"], ("UNKNOWN", "SKIPPED"))
                 self.assertEqual(result["routing_verdict"], "UNKNOWN")
+
+    def test_empty_or_unapproved_inventory_is_skipped(self):
+        def forbidden(*args, **kwargs):
+            self.fail("network call without approved target")
+
+        for raw, target_id in (("", "service"), ("[ ]", "service"), (RAW, "other")):
+            with self.subTest(raw=raw, target_id=target_id):
+                result = collect(raw, target_id, transport=forbidden)
+                self.assertEqual(result["status"], "SKIPPED")
+                self.assertEqual(result["routing_verdict"], "UNKNOWN")
+
+    def test_transport_errors_and_time_budget(self):
+        for error in (IncompleteRead(b""), TimeoutError(), HTTPError(
+                "https://api.globalping.io", 422, "invalid", {}, None)):
+            with self.subTest(error=error):
+                def transport(*args, **kwargs):
+                    raise error
+
+                result = collect(RAW, "service", transport=transport)
+                self.assertEqual(result["status"], "UNKNOWN")
+                self.assertEqual(result["observations"], [])
+                if isinstance(error, TimeoutError):
+                    self.assertEqual(result["reason"], "TIME_BUDGET")
 
     def test_missing_probe_does_not_submit(self):
         result, calls = self.run_fixture(fixture(), PROBES[:1])

@@ -27,6 +27,9 @@ daily maintenance, signed RF evidence and VPN profile handling.
   invalidate the diagnostic. The API allows 250 unauthenticated tests/hour,
   50 probes/measurement, and at most two result requests/second. No retry
   or quota escalation. Each invocation requests at most four tests.
+  On the Linux workflow the collection deadline is 130 seconds, leaving
+  time to write UNKNOWN before the outer watchdog. An empty inventory
+  or unapproved target ID is SKIPPED without any API call.
 - Only sanitized result.json is retained (14 days). No rawOutput, probe
   coordinates, DNS resolvers or provider inventory dumps. The target
   and measurement ID are visible in the public measurement system.

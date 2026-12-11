@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timedelta, timezone
 import gzip
+from http.client import HTTPException
 import io
 import json
 import math
 import os
 from pathlib import Path
 import re
+import signal
 import tempfile
 import time
 from urllib import request
@@ -76,6 +78,8 @@ def api(path, payload=None, *, etag=None):
 def approved_target(raw, target_id):
     if not isinstance(raw, str) or not 0 < len(raw.encode()) <= 8192:
         raise ValueError("missing or oversized approved inventory")
+    if json.loads(raw, object_pairs_hook=unique) == []:
+        return None
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "targets.json"
         path.write_text(raw, encoding="utf-8")
@@ -83,9 +87,7 @@ def approved_target(raw, target_id):
     if any(row["port"] != 443 for row in targets):
         raise ValueError("only TCP/443 is permitted")
     matches = [row for row in targets if row["id"] == target_id]
-    if len(matches) != 1:
-        raise ValueError("target is not approved")
-    return matches[0]
+    return matches[0] if len(matches) == 1 else None
 
 
 def location_identity(location):
@@ -226,6 +228,9 @@ def collect(raw, target_id, *, transport=api, sleep=time.sleep):
         return report
     try:
         target = approved_target(raw, target_id)
+        if target is None:
+            report["reason"] = "NO_APPROVED_TARGET"
+            return report
         report["target"] = target
         inventory, _ = transport("/probes")
         locations = select_locations(inventory)
@@ -267,9 +272,15 @@ def collect(raw, target_id, *, transport=api, sleep=time.sleep):
     except HTTPError as exc:
         report.update(status="UNKNOWN", reason="RATE_LIMIT" if exc.code == 429 else "HTTP_ERROR",
                       http_status=exc.code)
-    except (ValueError, OSError, EOFError, TypeError, OverflowError) as exc:
+    except TimeoutError:
+        report.update(status="UNKNOWN", reason="TIME_BUDGET")
+    except (ValueError, OSError, EOFError, TypeError, OverflowError, HTTPException, RecursionError) as exc:
         report.update(status="UNKNOWN", reason=type(exc).__name__)
     return report
+
+
+def deadline_expired(*_):
+    raise TimeoutError("Globalping collection deadline")
 
 
 def main():
@@ -277,7 +288,15 @@ def main():
     parser.add_argument("--target-id", required=True)
     parser.add_argument("--report", required=True, type=Path)
     args = parser.parse_args()
-    result = collect(os.environ.get("V42_APPROVED_PROBE_TARGETS", ""), args.target_id)
+    # Ubuntu workflow: leave time to write UNKNOWN before its outer watchdog.
+    if hasattr(signal, "SIGALRM"):
+        signal.signal(signal.SIGALRM, deadline_expired)
+        signal.alarm(130)
+    try:
+        result = collect(os.environ.get("V42_APPROVED_PROBE_TARGETS", ""), args.target_id)
+    finally:
+        if hasattr(signal, "SIGALRM"):
+            signal.alarm(0)
     args.report.write_text(json.dumps(result, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
 
 
