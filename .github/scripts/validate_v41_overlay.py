@@ -321,7 +321,12 @@ def validate(args: argparse.Namespace) -> dict:
     if manifest.get("hydra_routing_intent", {}).get("input_sha256") != sha256(args.hydra):
         raise ValueError("Hydra provenance SHA-256 mismatch")
     expected_whitelist_role = "advisory-only" if reduced else "routing-intent"
-    if (manifest.get("safety", {}).get("hydra_direct_whitelist_added_without_block_exemption") is not True
+    hydra_report = builder.hydra_reporting(
+        hydra_raw, hydra_sources, expected_hydra, decoded["RU"], reduced=reduced,
+    )
+    if (manifest.get("safety", {}).get("hydra_direct_whitelist_added_without_block_exemption")
+            is not hydra_report["added_without_block_exemption"]
+            or any(manifest["hydra_routing_intent"].get(key) != value for key, value in hydra_report.items())
             or manifest["hydra_routing_intent"].get("whitelist_role") != expected_whitelist_role
             or manifest.get("service_sources", {}).get("operator-whitelist", {}).get("role")
             != (None if directory else "operator-routing-intent")
