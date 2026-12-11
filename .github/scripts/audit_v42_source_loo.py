@@ -539,7 +539,7 @@ def script_command(script, *args, gate_prefixes=()):
     command = [sys.executable, str(Path(__file__).resolve().parent / script), *map(str, args)]
     # Only recognize explicit, documented input-gate refusals. Unexpected
     # failures still propagate as errors and are never called zero deltas.
-    result = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    result = subprocess.run(command, check=False, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode:
         for line in result.stderr.splitlines():
             for prefix in gate_prefixes:
