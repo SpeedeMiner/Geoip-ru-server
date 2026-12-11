@@ -506,3 +506,33 @@ class RISSourceHealthTests(unittest.TestCase):
             with self.assertRaises(health.SourceHealthError) as exc:
                 health.ris_inventory(path, policy)
             self.assertEqual(exc.exception.code, "RIS_SEMANTIC_INVALID")
+
+
+
+class SourceSentinelTests(unittest.TestCase):
+    def test_subthreshold_loss_of_role_matched_control_blocks(self):
+        from ipaddress import ip_address, ip_network
+
+        name = "w1zardz-ru-ipv4.txt"
+        old = {name: {ip_network("192.0.2.0/24"), ip_network("198.51.100.7/32")}}
+        new = {name: {ip_network("192.0.2.0/24"), ip_network("198.51.100.8/32")}}
+        health.enforce_semantics(health.compare_semantics(old, new))
+        controls = {ip_address("198.51.100.7"): "DIRECT", ip_address("192.0.2.3"): "PROXY",
+                    ip_address("203.0.113.1"): "DIRECT"}
+        rows = health.compare_sentinels(old, new, controls)
+        self.assertEqual(rows[0]["previous_controls"], 1)
+        self.assertEqual(rows[0]["lost_controls"], 1)
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics(rows)
+        health.enforce_semantics(health.compare_sentinels(old, old, controls))
+
+    def test_controls_are_policy_bound_and_do_not_imply_unobserved_coverage(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "fixtures.tsv"
+            text = "address\texpected\n192.0.2.1\tDIRECT\n198.51.100.1\tPROXY\n10.0.0.1\tPRIVATE\n"
+            path.write_text(text)
+            policy = {"input_sha256": {"routing_fixtures": sha256(path.read_bytes()).hexdigest()}}
+            self.assertEqual(len(health.read_source_sentinels(path, policy)), 3)
+            path.write_text(text.replace("192.0.2.1", "193.0.2.1"))
+            with self.assertRaises(health.SourceHealthError):
+                health.read_source_sentinels(path, policy)
