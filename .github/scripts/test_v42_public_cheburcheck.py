@@ -108,7 +108,7 @@ class TestCheburcheck(unittest.TestCase):
     def test_exact_ip_is_only_list_match(self):
         raw = json.dumps([{"id": "service", "target": "1.1.1.1"}])
         report, _ = self.run_fixture(raw=raw, check={
-            "target": "1.1.1.1", "target_type": "IPv4", "blocked": True})
+            "target": "1.1.1.1", "target_type": "IPv4-адрес", "blocked": True})
         self.assertEqual(report["status"], "OBSERVED")
         self.assertEqual(report["observation"]["destination_ip"], "1.1.1.1")
         self.assertEqual(report["reachability"], "UNKNOWN")
