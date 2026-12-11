@@ -185,6 +185,74 @@ class Wave12Tests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         audit.network(value)
 
+    def test_ris_positive_only_and_conflicting_thinned_observations(self):
+        for net in NETS:
+            windows = [window(net, day, [2], scope="RISWHOIS_SNAPSHOT") for day in (4, 2, 0)]
+            self.assertEqual(audit.classify_drift(net, windows, META), audit.DRIFT[0])
+            self.assertEqual(audit.registry_consistency(net, windows, 1), "CONFIRMED_MISMATCH")
+            self.assertEqual(audit.registry_consistency(net, windows, 2), "MATCH")
+            missing = [window(net, day, [], scope="RISWHOIS_SNAPSHOT") for day in (40, 20, 0)]
+            self.assertEqual(audit.classify_drift(net, missing, META), audit.INSUFFICIENT)
+            self.assertEqual(audit.observation(net, missing[0]), ("UNKNOWN", ()))
+            self.assertEqual(audit.registry_consistency(net, missing, 1), "UNKNOWN")
+            conflict = window(net, 3.5, [1], scope="RISWHOIS_SNAPSHOT", token=99)
+            self.assertEqual(len(audit.independent_windows(windows + [conflict], net.version)), 3)
+            self.assertEqual(audit.classify_drift(net, windows + [conflict], META), audit.DRIFT[3])
+            selected = {net: {2}}
+            record = {net: {"registry_origin": 1, "assignment_country": "DE", "checked_on": "2026-11-13"}}
+            report = audit.build_report(selected, {}, selected, True, META, record, windows,
+                                        load_snapshot(None, as_of=NOW), {}, [])
+            self.assertTrue(report["drift"][0]["manual_review"])
+            self.assertEqual(report["drift"][0]["recommendation"], "KEEP_EXCLUSION")
+            self.assertFalse(report["drift"][0]["allows_auto_removal"])
+
+    def test_cli_ground_truth_interval_boundaries_and_determinism(self):
+        from audit_v42_ground_truth import HEADER
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            direct, private, selected, hard, panel, excluded = (
+                root / name for name in ("ru.txt", "private.txt", "selected.txt", "hard.txt", "panel.tsv", "excluded.tsv")
+            )
+            direct.write_text("192.0.2.0/32\n2001:db8::/128\n", encoding="utf-8")
+            private.write_text("192.0.2.1/32\n2001:db8::1/128\n", encoding="utf-8")
+            hard.write_text("192.0.2.2/32\n2001:db8::2/128\n", encoding="utf-8")
+            prefixes = ("192.0.2.0/32", "192.0.2.1/32", "2001:db8::/128", "2001:db8::1/128")
+            selected.write_text("\n".join(f"{p} # AS1[RIR-RU],AS2[RIR-RU]" for p in prefixes) + "\n",
+                                encoding="utf-8")
+            excluded.write_text("prefix\torigin_asn\tassignment_country\tchecked_on\n"
+                                "192.0.2.1/32\tAS1\tDE\t2026-11-13\n", encoding="utf-8")
+            lines = ["\t".join(HEADER)]
+            for eid, prefix, af in (("v4", prefixes[0], "ipv4"), ("v6", prefixes[2], "ipv6")):
+                lines.append("\t".join((eid, prefix, af, "RU_CORE_SERVICES", "DIRECT", "HOST",
+                                        "fixture", "offline", NOW, "exact boundary")))
+            panel.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            args = ["--as-of", NOW, "--selected", str(selected), "--exclusions", str(excluded),
+                    "--direct", str(direct), "--private", str(private), "--hard", str(hard), "--panel", str(panel)]
+            results = []
+            for suffix in ("a", "b"):
+                j, m = root / f"{suffix}.json", root / f"{suffix}.md"
+                self.assertEqual(audit.main(args + ["--json-out", str(j), "--md-out", str(m)]), 0)
+                results.append((j.read_bytes(), m.read_bytes()))
+            self.assertEqual(results[0], results[1])
+            report = json.loads(results[0][0])
+            self.assertEqual(report["ru_private_overlap"], {"4": "0", "6": "0"})
+            self.assertEqual(report["ru_hard_overlap"], {"4": "0", "6": "0"})
+            rows = {r["prefix"]: r for r in report["moas"]}
+            for idx, eid in ((0, "v4"), (2, "v6")):
+                self.assertEqual(rows[prefixes[idx]]["direct_addresses"], "1")
+                self.assertEqual(rows[prefixes[idx]]["private_addresses"], "0")
+                self.assertEqual(rows[prefixes[idx]]["panel_ids"], [eid])
+                self.assertEqual(rows[prefixes[idx+1]]["direct_addresses"], "0")
+                self.assertEqual(rows[prefixes[idx+1]]["private_addresses"], "1")
+                self.assertEqual(rows[prefixes[idx+1]]["panel_ids"], [])
+                self.assertEqual(rows[prefixes[idx+1]]["hard_addresses"], "0")
+            for bits in (32, 128):
+                end = 1 << bits
+                self.assertEqual(audit.closed_ranges([(end - 1, end)]), [(end - 1, end - 1)])
+            with self.assertRaises(ValueError):
+                audit.closed_ranges([(1, 1)])
+
     def test_invalid_inputs(self):
         for value in ("AS0", True, -1, 4294967296):
             with self.assertRaises(ValueError):

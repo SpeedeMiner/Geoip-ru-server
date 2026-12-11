@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import hashlib
 import ipaddress
 import json
@@ -135,7 +136,9 @@ def read_ipverse(path, expected_sha256, targets):
 
     result = defaultdict(set)
     seen = set()
-    with tarfile.open(path, mode="r|gz") as archive:
+    with gzip.open(path, "rb") as compressed, tarfile.open(
+        fileobj=compressed, mode="r|", bufsize=1024 * 1024
+    ) as archive:
         for member in archive:
             if not member.isfile() or not member.name.endswith("/aggregated.json"):
                 continue
@@ -221,7 +224,7 @@ def read_window(path, as_of):
     start, end = utc(doc["start"]), utc(doc["end"])
     if not as_of - timedelta(days=90) <= start <= end <= as_of:
         raise ValueError("history window outside the last 90 days")
-    if (doc["scope"] not in {"COMPLETE_RIB", "SELECTED_ONLY", "ROLLING_AGGREGATE"}
+    if (doc["scope"] not in {"COMPLETE_RIB", "RISWHOIS_SNAPSHOT", "SELECTED_ONLY", "ROLLING_AGGREGATE"}
             or not re.fullmatch(r"[0-9a-f]{64}", doc["source_sha256"])
             or not doc["source"].strip()):
         raise ValueError("invalid history provenance")
@@ -236,14 +239,18 @@ def read_window(path, as_of):
 
 
 def independent_windows(windows, version):
-    """Nonoverlapping complete RIB windows, not repeated rolling exports."""
+    """Distinct dated observations, at least 24h apart; RIS is positive-only."""
     candidates = sorted(
-        (w for w in windows if w["scope"] == "COMPLETE_RIB" and version in w["complete_af"]),
+        (w for w in windows if w["scope"] in {"COMPLETE_RIB", "RISWHOIS_SNAPSHOT"}
+         and version in w["complete_af"]),
         key=lambda w: (w["end"], w["start"], w["source_sha256"], w["source"]),
     )
     chosen, hashes = [], set()
     for w in candidates:
-        if w["source_sha256"] in hashes or (chosen and w["start"] <= chosen[-1]["end"]):
+        if w["source_sha256"] in hashes or (chosen and (
+            w["start"] <= chosen[-1]["end"]
+            or w["end"] - chosen[-1]["end"] < timedelta(hours=24)
+        )):
             continue
         chosen.append(w)
         hashes.add(w["source_sha256"])
@@ -266,6 +273,8 @@ def classify_drift(net, windows, metadata):
     if len(chosen) < 2:
         return INSUFFICIENT
     states = [observation(net, w) for w in chosen]
+    if any(s == "UNKNOWN" for s, _ in states):
+        return INSUFFICIENT
     if all(s == "ABSENT" for s, _ in states):
         span = chosen[-1]["end"] - chosen[0]["end"]
         return DRIFT[4] if len(chosen) >= 3 and span >= timedelta(days=30) else DRIFT[3]
@@ -274,6 +283,13 @@ def classify_drift(net, windows, metadata):
     origins = [o for _, o in states]
     changes = sum(a != b for a, b in zip(origins, origins[1:]))
     if not changes:
+        # Non-independent observations cannot establish stability, but an
+        # observed conflicting origin must not be discarded by window thinning.
+        other = [observation(net, w) for w in windows
+                 if w["scope"] in {"COMPLETE_RIB", "RISWHOIS_SNAPSHOT"}
+                 and net.version in w["complete_af"] and w not in chosen]
+        if any(state == "PRESENT" and values != origins[0] for state, values in other):
+            return DRIFT[3]
         return DRIFT[0]
     if changes > 1:
         return DRIFT[3]
@@ -282,16 +298,29 @@ def classify_drift(net, windows, metadata):
         return INSUFFICIENT
     rows = [metadata.get(a, {}) for a in sorted(set().union(*origins))]
     groups = {r.get("group") for r in rows}
-    if len(groups) == 1 and None not in groups and "" not in groups:
-        return DRIFT[1]
     if any(r.get("kind") == "GLOBAL_CDN" for r in rows):
         return DRIFT[2]
+    if len(groups) == 1 and None not in groups and "" not in groups:
+        return DRIFT[1]
     if all(r.get("country") not in {None, "UNKNOWN"} for r in rows):
         if len({r["country"] for r in rows}) > 1 or (
             None not in groups and "" not in groups and len(groups) > 1
         ):
             return DRIFT[2]
     return INSUFFICIENT
+
+
+def registry_consistency(net, windows, registry_origin):
+    """Temporal positive-only comparison with stored origin, not a removal rule."""
+    chosen = independent_windows(windows, net.version)
+    states = [observation(net, w) for w in chosen]
+    if len(states) < 2 or any(state != "PRESENT" for state, _ in states):
+        return "UNKNOWN"
+    if all(registry_origin in origins for _, origins in states):
+        return "MATCH"
+    if all(registry_origin not in origins for _, origins in states):
+        return "CONFIRMED_MISMATCH"
+    return "MIXED_OBSERVATIONS"
 
 
 def interval(net):
@@ -325,6 +354,27 @@ def intersect(left, right):
 
 def size(ranges):
     return sum(hi - lo + 1 for lo, hi in ranges)
+
+
+def closed_ranges(ranges):
+    """Convert F-048 half-open intervals to Wave 12 inclusive intervals."""
+    result = []
+    for lo, hi in ranges:
+        if hi <= lo:
+            raise ValueError("invalid half-open interval")
+        result.append((lo, hi - 1))
+    return result
+
+
+def load_coverage(direct, private, panel_path):
+    from audit_v42_ground_truth import load_candidate, read_panel
+
+    candidate = load_candidate(direct, private)
+    masks = {name: {4: closed_ranges(candidate[category]["ipv4"]),
+                    6: closed_ranges(candidate[category]["ipv6"])}
+             for name, category in (("direct", "RU"), ("private", "PRIVATE"))}
+    panel = [dict(row, ranges=closed_ranges(row["ranges"])) for row in read_panel(panel_path)]
+    return masks, panel
 
 
 def coverage(net, masks, panel):
@@ -368,6 +418,7 @@ def build_report(selected, pins, current, complete, metadata, exclusions, window
         moas.append({
             "prefix": str(net), "origins": sorted(origins), "origin_set_complete": complete,
             "selected_origins": sorted(selected[net]), "static_pins": sorted(pins.get(net, ())),
+            "origin_metadata": {str(a): metadata.get(a) for a in sorted(origins)},
             "category": classify_moas(origins, metadata, complete=complete, shared_prefix=net in shared),
             "observed_subset_category": classify_moas(origins, metadata, complete=True,
                                                       shared_prefix=net in shared),
@@ -376,6 +427,7 @@ def build_report(selected, pins, current, complete, metadata, exclusions, window
     for net, registry in sorted(exclusions.items(), key=lambda pair: key(pair[0])):
         status = classify_drift(net, windows, metadata)
         chosen = independent_windows(windows, net.version)
+        consistency = registry_consistency(net, windows, registry["registry_origin"])
         observations, observed = [], set(current.get(net, ()))
         if not complete:
             observed.update(selected.get(net, ()))
@@ -390,25 +442,36 @@ def build_report(selected, pins, current, complete, metadata, exclusions, window
             })
         drift.append({
             "prefix": str(net), **registry, "status": status, "independent_windows": len(chosen),
+            "registry_origin_consistency": consistency,
             "independent_span_days": ((chosen[-1]["end"] - chosen[0]["end"]).total_seconds() / 86400
                                       if len(chosen) > 1 else 0),
             "observations": observations, "current_origins": sorted(current.get(net, ()) if complete
                                                                      else selected.get(net, ())),
             "rpki": snapshot.validate_moas(str(net), sorted(observed)),
             "recommendation": "KEEP_EXCLUSION",
-            "manual_review": status in {DRIFT[1], DRIFT[2], DRIFT[4]},
+            "manual_review": (status in {DRIFT[1], DRIFT[2], DRIFT[4]}
+                              or consistency == "CONFIRMED_MISMATCH"),
             **CONTRACT, **coverage(net, masks, panel),
         })
     msummary = summarize(moas, MOAS, "category", masks)
     for version in (4, 6):
         family = [r for r in moas if network(r["prefix"]).version == version]
         msummary[str(version)]["rpki"] = {s: sum(r["rpki"]["status"] == s for r in family) for s in ROV}
+        msummary[str(version)]["category_rpki"] = {
+            c: {s: sum(r["category"] == c and r["rpki"]["status"] == s for r in family)
+                for s in ROV} for c in MOAS
+        }
+        msummary[str(version)]["category_coverage"] = {
+            c: summarize([r for r in family if r["category"] == c], (c,), "category", masks)[str(version)]
+            for c in MOAS
+        }
     return {
         "schema": "v42-wave12-advisory-v1", **CONTRACT,
         "origin_scope": "FULL_ORIGIN_ROLLING_OR_EXPLICIT" if complete else "SELECTED_ONLY_INCOMPLETE",
         "snapshot": snapshot.metadata(), "moas": moas, "drift": drift,
         "moas_summary": msummary, "drift_summary": summarize(drift, DRIFT, "status", masks),
         "history_windows": len(windows),
+        "history_independent_windows": {str(v): len(independent_windows(windows, v)) for v in (4, 6)},
         "ru_private_overlap": {str(v): str(size(intersect(masks["direct"][v], masks["private"][v])))
                                for v in (4, 6)} if {"direct", "private"} <= masks.keys() else None,
         "ru_hard_overlap": {str(v): str(size(intersect(masks["direct"][v], masks["hard"][v])))
@@ -442,10 +505,11 @@ def render_markdown(report):
     for row in report["moas"]:
         lines.append(f"| {row['prefix']} | {row['category']} | {row['rpki']['status']} | "
                      f"{row.get('direct_addresses', 'UNKNOWN')} | {row.get('hard_addresses', 'UNKNOWN')} |")
-    lines += ["", "| Exclusion | Drift | Independent windows | Decision |",
-              "|---|---|---:|---|"]
+    lines += ["", "| Exclusion | Drift | Independent windows | Registry origin | Decision |",
+              "|---|---|---:|---|---|"]
     for row in report["drift"]:
-        lines.append(f"| {row['prefix']} | {row['status']} | {row['independent_windows']} | KEEP_EXCLUSION |")
+        lines.append(f"| {row['prefix']} | {row['status']} | {row['independent_windows']} | "
+                     f"{row['registry_origin_consistency']} | KEEP_EXCLUSION |")
     lines += ["", "No automatic admission, exclusion or removal. ROV is origin authorization only.",
               "UNKNOWN is not NOT_FOUND. Missing exact route in selected/rolling data is not absence.",
               "Full provenance and interval counts are in the JSON sidecar."]
@@ -478,7 +542,7 @@ def main(argv=None):
     parser.add_argument("--md-out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        from audit_v42_ground_truth import load_candidate, read_list, read_panel
+        from audit_v42_ground_truth import read_list
 
         as_of = utc(args.as_of)
         selected, pins, fallback = read_selected(args.selected)
@@ -507,9 +571,7 @@ def main(argv=None):
                 if not row["evidence"].strip():
                     raise ValueError("shared prefix requires evidence")
                 shared.add(network(row["prefix"]))
-        candidate = load_candidate(args.direct, args.private)
-        masks = {name: {4: candidate[category]["ipv4"], 6: candidate[category]["ipv6"]}
-                 for name, category in (("direct", "RU"), ("private", "PRIVATE"))}
+        masks, panel = load_coverage(args.direct, args.private, args.panel)
         hard = [n for path in args.hard for n in read_list(path)]
         if not hard:
             raise ValueError("empty mandatory hard input")
@@ -517,7 +579,6 @@ def main(argv=None):
         if args.effective_blocks:
             effective = read_list(args.effective_blocks)
             masks["effective_blocks"] = {v: union(interval(n) for n in effective if n.version == v) for v in (4, 6)}
-        panel = read_panel(args.panel)
         windows = [read_window(path, as_of) for path in args.history]
         snapshot = load_snapshot(args.vrp, as_of=as_of, ttl_seconds=args.vrp_ttl_seconds,
                                  min_ipv4=args.vrp_min_ipv4, min_ipv6=args.vrp_min_ipv6)
