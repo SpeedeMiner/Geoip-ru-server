@@ -150,6 +150,65 @@ class OperatorTests(unittest.TestCase):
                          "VALID_BUT_SINGLE_SOURCE")
 
 
+    def test_mixed_history_and_missing_metadata_fail_closed(self):
+        mixed = [observation(9), observation(10), observation(11, (), overlap=False)]
+        self.assertEqual(a.operator_status(PREFIX, ASN, operator_metadata(), mixed, NOW),
+                         "INSUFFICIENT_METADATA_OR_HISTORY")
+        self.assertEqual(a.operator_status(PREFIX, ASN, None, [], NOW),
+                         "INSUFFICIENT_METADATA_OR_HISTORY")
+        self.assertIsNone(a.metadata_age({}, NOW))
+        self.assertEqual(a.metadata_age(operator_metadata(), NOW), 151200)
+
+
+class CliTests(unittest.TestCase):
+    def test_offline_cli_and_input_immutability(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def write(name, text):
+                path = root / name
+                path.write_text(text, encoding="utf-8")
+                return path
+
+            direct = write("direct.txt", "192.0.2.0/24\n198.51.100.0/24\n")
+            private = write("private.txt", "10.0.0.0/8\n")
+            hard = write("hard.txt", "")
+            provenance = write("provenance.tsv",
+                               "source_id\tcategory\tservice\tasn_list\tprefix\n"
+                               "verified-service-overlay\tNL\tExample\tAS64496\t192.0.2.0/24\n"
+                               "verified-service-resolver-protected\t\t\t\t192.0.2.0/24\n"
+                               "rir-resource-RU\tRU\t\t\t192.0.2.128/25\n"
+                               "reviewed-operator-prefixes\tRU\t\tAS64497\t198.51.100.0/24\n")
+            overlay = write("overlay.tsv", "asn\tservice\tcountry\treviewed_at\texcluded_prefixes\n"
+                            "AS64496\tExample\tNL\t2026-12-10\t-\n")
+            operators = write("operators.tsv", "country\tprefix\torigin_asn\n"
+                              "RU\t198.51.100.0/24\tAS64497\n")
+            panel = write("panel.tsv",
+                          "entry_id\ttarget_cidr\taf\tstratum\texpected_route\tscope\tentity_name\t"
+                          "provenance_source\tverified_at\trationale\n"
+                          "test1\t198.51.100.1/32\tipv4\tRU_CORE_SERVICES\tDIRECT\tHOST\tExample\t"
+                          "https://example.com/network\t2026-12-10T00:00:00Z\tSynthetic\n")
+            inputs = [direct, private, hard, provenance, overlay, operators, panel]
+            original = [p.read_bytes() for p in inputs]
+            common = ["--as-of", NOW.isoformat(), "--production-direct", str(direct),
+                      "--private", str(private), "--provenance", str(provenance),
+                      "--overlay-registry", str(overlay), "--operator-registry", str(operators),
+                      "--panel", str(panel), "--hard-exclusions", str(hard)]
+            for n in (1, 2):
+                self.assertEqual(a.main(common + ["--json-out", str(root / f"report{n}.json"),
+                                                  "--md-out", str(root / f"report{n}.md")]), 0)
+            self.assertEqual((root / "report1.json").read_bytes(), (root / "report2.json").read_bytes())
+            self.assertEqual((root / "report1.md").read_bytes(), (root / "report2.md").read_bytes())
+            self.assertEqual([p.read_bytes() for p in inputs], original)
+            report = json.loads((root / "report1.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["exclusive_basis_complete"])
+            self.assertEqual(report["overlay"][0]["coverage"]["exclusive"]["ipv4"], 128)
+            self.assertEqual(report["operators"][0]["coverage"]["panel_ids"], ["test1"])
+            self.assertEqual(report["operators"][0]["status"], "INSUFFICIENT_METADATA_OR_HISTORY")
+            self.assertEqual(report["overlay"][0]["targets"][0]["rov"]["status"], "UNKNOWN")
+            self.assertFalse(report["allows_auto_admission"])
+
+
 class ROVAndOutputTests(unittest.TestCase):
     def test_actual_rov_module_and_stale_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
