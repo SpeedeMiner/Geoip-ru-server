@@ -13,8 +13,8 @@
 | Prior release snapshot ID/tag | `478108366` / [geoip-v41-snapshot-48776567458.1](https://github.com/SpeedeMiner/Geoip-ru-server/releases/tag/geoip-v41-snapshot-48776567458.1) |
 | Prior candidate artifact | `16518188330` |
 | Stage A | DONE |
-| Stage B+C | PARTIAL — implementation committed; focused pytest PASS; full checkout pytest/Ruff pending |
-| Stage B+C code/test commit | `092064ab1ffb16acdd027ea27fe215c7f3a88efa` |
+| Stage B+C | PARTIAL — all three Stage A safety conditions implemented; focused pytest PASS (23 tests, 18 subtests); full checkout pytest/Ruff pending |
+| Stage B+C code/test commit | `b835c42fc9ff4f4e9b34c4e507ad8807e2510dd8` (NO-GO regression fix; initial implementation `092064ab1ffb16acdd027ea27fe215c7f3a88efa`) |
 | Stage D | PENDING |
 | Report Frozen | NO |
 
@@ -129,16 +129,16 @@ For future checks use repository's PR test commands and offline replay with the 
 
 ## 2. Stage B — Semantic Gate Fix
 
-Implementation committed as `092064ab1ffb16acdd027ea27fe215c7f3a88efa` (parent Stage A report commit `b9ba8da50d77208150d905d9b1962b5d8b710c5f`). Diff limited to the two permitted Python scripts. No production builder, admission policy, thresholds, guards, registries, client names, artifacts, workflow or publication generation changed. No PR or workflow dispatch. Production coverage is unchanged by this branch-only validator change; full frozen-input parity remains a Stage D prerequisite, not a measured new production release.
+Initial implementation (historical; corrected by the NO-GO regression fix below) committed as `092064ab1ffb16acdd027ea27fe215c7f3a88efa` (parent Stage A report commit `b9ba8da50d77208150d905d9b1962b5d8b710c5f`). Diff limited to the two permitted Python scripts. No production builder, admission policy, thresholds, guards, registries, client names, artifacts, workflow or publication generation changed. No PR or workflow dispatch. Production coverage is unchanged by this branch-only validator change; full frozen-input parity remains a Stage D prerequisite, not a measured new production release.
 
 * `ris_inventory` retains per-prefix origin/peer evidence in `broad_origins` from the existing digest-, metadata- and count-verified RIS parser. Existing default/mapped exclusions, strong/weak buckets, thresholds and invalid archive handling remain intact.
-* `main` first completes the existing mandatory raw corpus/provenance validation and comparisons. From both validated ipverse assignment sets it retains only IPv6 exact pairs shorter than the existing `MIN_RIS_PREFIXLEN`; the full raw inventory objects are released before RIS parsing. No additional input, archive download or registry is introduced.
-* IPv6 addition/removal warning is permitted only for a single concrete positive origin ASN, with 1–4 peers (strictly below the existing MIN_PEERS), complete old/new broad origin maps and no exact canonical (ASN, CIDR) pair in either bound ipverse inventory. No hard-coded route or ASN in production logic. Missing proof, AS_SET sentinel, MOAS, zero/strong peers, exact match in either archive or changed origin/visibility of a retained broad route stays fail-closed. As a conservative scope decision, removals of broad IPv6 routes also require the same proof, rather than silently allowing potential protection changes. IPv4 addition/removal behavior is unchanged.
+* `main` first completes the existing mandatory raw corpus/provenance validation and comparisons. From both validated ipverse assignment sets it retains only IPv6 exact pairs shorter than the existing `MIN_RIS_PREFIXLEN`; the full raw inventory objects are released before RIS parsing. No additional archive download or production registry is introduced; the follow-up below now reads the existing canonical active Global Guard registry.
+* IPv6 addition/removal warning is permitted only for a single concrete positive origin ASN, with 1–4 peers (strictly below the existing MIN_PEERS), complete old/new broad origin maps, no exact canonical (ASN, CIDR) pair in either bound ipverse inventory, and absence of the origin ASN from a valid nonempty active Global Guard registry (third condition restored in the follow-up below). No hard-coded route or ASN in production logic. Missing proof, AS_SET sentinel, MOAS, zero/strong peers, exact match in either archive or changed origin/visibility of a retained broad route stays fail-closed. As a conservative scope decision, removals of broad IPv6 routes also require the same proof, rather than silently allowing potential protection changes. IPv4 addition/removal behavior is unchanged.
 * Rows retain `previous_records`, `current_records`, exact union interval `added` / `removed` as decimal strings, `family` and `reasons`. Safe additions preserve `NEW_OVERBROAD_RIS_PREFIX`; safe removals use `REMOVED_OVERBROAD_RIS_PREFIX`. IPv6 broad rows add `warnings` (reason_code plus number of safely proved changed distinct records) and `blocking_reasons`. A row with warnings only has `semantic_status=WARNING`, `needs_review=false`; mixed safe/unsafe rows retain warning counts but have FAIL and needs_review=true. No new changes yields CHECKED. Incomplete origin evidence and existing origin/visibility changes are explicitly blocking.
 * Aggregate status is CHECKED_WITH_WARNINGS, or CHECKED_WITH_WARNINGS_AND_UNKNOWN if optional unavailable evidence is also present. Without warnings, the existing CHECKED / CHECKED_WITH_UNKNOWN status is preserved. FAIL wins over all warnings and UNKNOWN. RIS_EVIDENCE_UNAVAILABLE remains UNKNOWN, never inferred route absence. Existing enforcement and CLI exit behavior is untouched: actual mandatory drift raises SourceHealthError and CLI returns 1; warning-only returns 0, with the warning in the JSON.
 * All existing mandatory source, raw corpus, manifest binding, record assignment, pinned baseline, protected segment/sentinel, address-family, expansion/loss/collapse, PRIVATE, Telegram and hard exclusion checks remain in place. No report-only bypass was added.
 
-Expected fixture result for run 48782430079 shape (prior /6 contained by new /3; 1 peer, no exact ipverse pair):
+Expected fixture result for run 48782430079 shape (prior /6 contained by new /3; 1 peer, no exact ipverse pair, AS24785 absent from the valid active Global Guard registry):
 
 ```json
 {
@@ -215,3 +215,78 @@ python3 -m ruff check .github/scripts/validate_v41_source_health.py .github/scri
 | Passive PR CI | N/A (no PR authorized or created) |
 
 Stage B+C remains PARTIAL until full changed-file pytest/Ruff and syntax checks are verified; Stage D remains PENDING. No merge, no production dispatch/retry and no release/cdn writes.
+
+The preceding Stage C results document the initial implementation, not the corrected code. The current results and remaining acceptance are recorded below.
+
+
+## 4. Stage B+C — NO-GO regression correction (2026-12-11 UTC)
+
+### 4.1 Pinned scope and implementation
+
+* Base main SHA independently rechecked: `0bcf9c08c508c218c97b2d9fce875f84afe911cb`. Initial hotfix branch HEAD independently verified: `2e654e98b6f40e1b41b000993113abde454b8e4a` (ahead 3, behind 0 versus base). The live branch code confirmed the omitted third Stage A condition.
+* Corrected code/test commit: [b835c42fc9ff4f4e9b34c4e507ad8807e2510dd8](https://github.com/SpeedeMiner/Geoip-ru-server/commit/b835c42fc9ff4f4e9b34c4e507ad8807e2510dd8). API compare against initial HEAD: exactly two files, `validate_v41_source_health.py` +43/-6, `test_validate_v41_source_health.py` +80/-3. Existing branch updated using expected-parent lease, no force. This report is the third permitted file, in a separate documentation commit.
+* Canonical source: `v41_global_infrastructure_guard.REGISTRY` resolves to `.github/data/v41-global-infrastructure-asns.tsv`. Production `compute()` passes the registry to `v41_global_infrastructure_shadow.origin_evidence(..., active=True)`, which selects `POLICY == "DENY_GEOIP_ONLY"`. The pinned TSV blob is `4de3603426a5eb0b627c19dd29e3924ebdefadde` (17 rows, all active; AS24785 absent). No copied list or registry edit.
+* `load_global_guard_asns(path)` reads UTF-8 TSV with strict CSV parsing, validates the six-column canonical schema, nonempty row fields, positive uint32 ASN, no duplicate ASN, and recognized policies; retains only DENY_GEOIP_ONLY in a frozenset. SHADOW_ONLY is not active. Missing/unreadable file, None path, bad encoding, invalid header/row, duplicate, bad ASN/policy, and no active entries return None; no partial set is returned after a bad row. Structural validation is not a separate registry-content attestation; a syntactically valid intentional registry edit is governed by the existing production registry policy and independent guard verification.
+* The v42 semantic CLI imports the canonical REGISTRY and passes its loaded set to `compare_ris_inventory(..., global_guard_asns=...)` and `ipv6_broad_diagnostics()`. The default comparator input is None. For changed broad IPv6 observations, `safe()` returns False if the set is unavailable or empty, or if the origin ASN belongs to the active set. Both exact bound ipverse checks, single-origin/visibility checks, and retained-evidence checks remain mandatory. Thus all three Stage A conditions are now implemented. Both additions and removals preserve existing blocking codes; WARNING-only produces CLI 0; blocking rows have needs_review=true, FAIL and MANDATORY_SEMANTIC_DRIFT/CLI 1. Unchanged broad evidence, IPv4 behavior, UNKNOWN semantics, thresholds, DIRECT/admission and artifact contracts are untouched.
+
+### 4.2 Exhaustive semantic_status consumer audit
+
+GitHub API recursive tree `f437342edd766bb4c675c7eaea5e72940898c483` at initial branch HEAD (not truncated): 239 blobs under .github/scripts/ and 16 under .github/workflows/. All 255 files fetched at the pinned SHA, each returned blob SHA matched the tree. Searched each complete text programmatically for semantic_status, CHECKED_WITH_WARNINGS and source.health (case-insensitive); no fetch failures. Two modified scripts reviewed again at corrected code commit.
+
+| Consumer / producer | Compatibility |
+| --- | --- |
+| validate_v41_source_health.py | Produces row WARNING and aggregate CHECKED_WITH_WARNINGS / CHECKED_WITH_WARNINGS_AND_UNKNOWN; enforcement still follows needs_review; FAIL wins. |
+| test_validate_v41_source_health.py | Tests all aggregate variants and block codes; updated registry fixtures, four new tests. |
+| verify_v41_publication_candidate.sh:2,159–168 | set -euo pipefail; executes validator and tees JSON to summary. Uses exit status, not a whitelist of status strings. |
+| .github/workflows/geoip-v41.yml:859–862 | Report-only invocation tees JSON to summary; no status-string comparison. Other 15 workflow files have no direct matches. |
+| v42_production_health.py:165–166 | Failure classifier looks specifically for nested source_health.semantic_status equal to FAIL in failed log excerpts. Warning-only aggregate does not match. |
+| test_v42_stage_d_health.py:271–273 | Fixture for explicit FAIL classification, not a restrictive success-status consumer. |
+| validate_v41_release_gate.py:284–290,410–412 | Imports raw inventory / SourceHealthError, emits independent STRUCTURE_CHECKED and typed FAIL; does not parse aggregate status. |
+| test_v41_publication_candidate.py:38,147 | CLI argument/exit test stub; no aggregate-status whitelist. |
+| test_v42_pruning.py:9 | Imports required_sources only. |
+
+Result: no incompatible consumer of CHECKED_WITH_WARNINGS (including CHECKED_WITH_WARNINGS_AND_UNKNOWN) found in either directory. No out-of-scope changes necessary. This is a full text/consumer audit, not a claim that all workflow executions were run.
+
+### 4.3 Current focused regression and limits
+
+Existing RISSourceHealthTests (2) and RISBroadHotfixTests (17 previous + 4 new methods) were exercised. Existing CLI tests now write a valid small TSV and patch the canonical REGISTRY path, not the loader; comparator-only cases explicitly supply a nonempty active set. New tests:
+
+| Test | Focused result |
+| --- | --- |
+| test_active_global_origin_blocks_comparator_and_cli | PASS: AS13335 at 4 peers, no exact ipverse pair, needs_review, SourceHealthError, CLI 1, unchanged reason code |
+| test_missing_or_empty_global_guard_set_blocks | PASS: omitted/None/empty active set, with both ipverse sets available |
+| test_invalid_global_guard_registry_blocks_cli | PASS: 11 subcases including missing, empty, header-only, bad header/ASN/zero, shadow-only, duplicate, invalid policy, truncated row, invalid UTF-8; all CLI 1 |
+| test_global_guard_loader_excludes_shadow_only | PASS: SHADOW_ONLY not active, valid active registry, CLI 0, CHECKED_WITH_WARNINGS / row WARNING |
+| All prior 19 RIS methods | PASS, including 1–4 vs 5 peers, MOAS/AS_SET, exact collisions, IPv4, protected loss, corruption, UNKNOWN, mixed warning/block and synthetic production-shape interval parity |
+
+Actual local command (Python 3.13.5, pytest 9.0.2):
+
+```sh
+cd /tmp/f043-regression-check
+python -m py_compile *.py
+python -m pytest -q test_validate_v41_source_health.py
+```
+
+`23 passed, 18 subtests passed in 0.32s`. Extracted syntax PASS. All 40 transcribed source blocks (18 validator definitions, both complete RIS test classes, 20 dependency functions) matched the pinned API source by FNV-1a-64 over trimmed text. The harness contains the actual modified loader/comparator/main/cli, bound small real RIS gzip/tar fixtures and interval/mask functions. Unrelated raw corpus/provenance readers were mocked as in the committed tests, module shells/constants were reduced for the harness; this is not the complete original test file, full import graph or a full checkout. Direct container DNS for api.github.com failed (gaierror -3), direct API file transfer was unavailable; Ruff is not installed (No module named ruff). Full-file syntax, full test file and repository suite and actual Ruff must still run in a complete environment. No production runs/retries were dispatched.
+
+### 4.4 Current acceptance / rollback
+
+| Acceptance item | Status |
+| --- | --- |
+| F-043 regression verified, original branch HEAD and current base main SHA confirmed | PASS |
+| Existing hotfix branch from pinned main; two code/test files only, report separately; no unrelated edits | PASS |
+| Positive, negative and boundary tests; extracted syntax and focused pytest | PASS (23 tests, 18 subtests); full-file syntax, full pytest, Ruff require local/CI |
+| Full RU/PRIVATE/hard exclusions, DAT/SRS/MRS parity, protected coverage and HOLD invariants | Requires Stage D frozen-input replay / local full regression; no new production artifact generated. No admission/coverage change intended or measured by this branch-only validation fix. |
+| F-ID, coverage assessment, tests, rollback | PASS (report; PR not authorized). Revert the regression code/test commit with `git revert b835c42fc9ff4f4e9b34c4e507ad8807e2510dd8` on this branch only if needed; this reopens the NO-GO defect and is not authorization to publish. Revert the report separately. |
+| Passive PR CI | N/A (no PR requested or created; no merge) |
+
+Full local acceptance commands remain:
+
+```sh
+python3 -m py_compile .github/scripts/validate_v41_source_health.py .github/scripts/test_validate_v41_source_health.py
+python3 -m pytest -q .github/scripts/test_validate_v41_source_health.py
+python3 -m pytest -q .github/scripts
+python3 -m ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 .github/scripts/validate_v41_source_health.py .github/scripts/test_validate_v41_source_health.py
+```
+
+Stage A: DONE. **Stage B+C: PARTIAL — all three Stage A safety conditions implemented; focused pytest PASS, full checkout acceptance pending. Stage D: PENDING. Report Frozen: NO.** No PR, merge, main/release/cdn writes, production dispatch or retry. PR #138 not reverted.
