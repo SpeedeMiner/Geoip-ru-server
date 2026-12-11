@@ -1,5 +1,5 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-11T09:50:44.115243+00:00
+Generated UTC: 2026-12-11T11:53:46.034083+00:00
 Virtual pre-overlay SHA-256: d062e989b613f4f1d77630694c60cb85bf99e5fa196aaec9f53e282ef46743a0
 v41 GeoIP SHA-256: 56c51c6839e792e07a71f27ff13f29f377b6a76d479b458f533e038485c5bc62
 
@@ -42,11 +42,17 @@ RIR rows with registry/status provenance: 14646
 RIR registration is resource-holder evidence, not physical geolocation or proof of current BGP reachability.
 
 HYDRA ROUTING-INTENT COVERAGE
+Hydra profile: v42-authoritative-core
 Hydra DIRECT CIDRs: 0
 Hydra WHITELIST CIDRs: 0
+Hydra DIRECT raw CIDRs: 36739
+Hydra WHITELIST raw CIDRs: 6710
+Hydra combined raw address space: {'ipv4': 49254070, 'ipv6': 2847605430048405157970666586112}
 Hydra DIRECT/WHITELIST eligible after PRIVATE and v41 blocks: {'ipv4': 0, 'ipv6': 0}
+Hydra DIRECT/WHITELIST admitted coverage: {'ipv4': 0, 'ipv6': 0}
+Admitted coverage is not unique or incremental contribution.
 Hydra is routing-intent, not a geolocation or corporate attribution; it does not override blocked/PRIVATE.
-Global Guard filters Hydra DIRECT without independent evidence; WHITELIST keeps its prior role.
+Both categories are advisory-only; no DIRECT admission or exemptions.
 
 SERVICE DIRECT INPUTS
 Kyoresuas Standard services represented in service catalog: 0
@@ -63,16 +69,16 @@ HXEHEX host diagnostic input status: RETIRED
 HXEHEX is retained for comparison only. It contributes no DIRECT routes or resolver exemptions.
 
 RKN BLOCKS AND CORPORATE COMPANY-ASN EXCEPTION
-Original v37 approved blocked CIDRs: 200460
+Original v37 approved blocked CIDRs: 200350
 Effective v41 blocked CIDRs after class-aware exceptions: 420
-Total block addresses exempted: IPv4=199458 IPv6=0
-Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=11825 IPv6=0
+Total block addresses exempted: IPv4=199348 IPv6=0
+Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=11798 IPv6=0
 CORE_CORPORATE exempted DIRECT addresses after PRIVATE: IPv4=67 IPv6=0
-SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=475 IPv6=0
+SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=473 IPv6=0
 All company origin prefixes: 5302; IPv4 addresses=25020928; IPv6 addresses=31770356559602382921914382286848
 CORE_CORPORATE origin prefixes: 603; SHARED_INFRA origin prefixes: 4699
-Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 14235
-Antifilter ipsum raw/valid/invalid rows: 14235/14235/0
+Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 14057
+Antifilter ipsum raw/valid/invalid rows: 14057/14057/0
 Antifilter ipsum diagnostic input status: AVAILABLE
 Potential additional IPv4 DIRECT address space affected by /24 review candidates: 0
 Potential additional IPv6 DIRECT address space affected by /24 review candidates: 0
