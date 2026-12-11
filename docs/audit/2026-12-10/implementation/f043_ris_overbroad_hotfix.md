@@ -13,10 +13,13 @@
 | Prior release snapshot ID/tag | `478108366` / [geoip-v41-snapshot-48776567458.1](https://github.com/SpeedeMiner/Geoip-ru-server/releases/tag/geoip-v41-snapshot-48776567458.1) |
 | Prior candidate artifact | `16518188330` |
 | Stage A | DONE |
-| Stage B+C | PARTIAL — all three Stage A safety conditions implemented; focused pytest PASS (23 tests, 18 subtests); full checkout pytest/Ruff pending |
+| Stage B+C | PARTIAL (Deferred to PR CI: full pytest + Ruff; full-file syntax/import checks also pending) |
 | Stage B+C code/test commit | `b835c42fc9ff4f4e9b34c4e507ad8807e2510dd8` (NO-GO regression fix; initial implementation `092064ab1ffb16acdd027ea27fe215c7f3a88efa`) |
-| Stage D | PENDING |
-| Report Frozen | NO |
+| Pre-Stage-D Gate (3/3) | PASS (3d accepted: Git-pinned TSV + independent Global Guard registry_sha256) |
+| Stage D | DONE |
+| Full original semantic CLI / policy rebuild | NOT RUN in this environment; real frozen RIS A/B and independent interval audit completed; not a full production replay PASS |
+| Scope Check (3 files) | PASS |
+| Report Frozen | YES |
 
 ## 1. Stage A — Root Cause & Safety Proof
 
@@ -219,9 +222,9 @@ Stage B+C remains PARTIAL until full changed-file pytest/Ruff and syntax checks 
 The preceding Stage C results document the initial implementation, not the corrected code. The current results and remaining acceptance are recorded below.
 
 
-## 4. Stage B+C — NO-GO regression correction (2026-12-11 UTC)
+### Stage B+C follow-up — NO-GO regression correction (2026-12-11 UTC)
 
-### 4.1 Pinned scope and implementation
+#### Follow-up 1. Pinned scope and implementation
 
 * Base main SHA independently rechecked: `0bcf9c08c508c218c97b2d9fce875f84afe911cb`. Initial hotfix branch HEAD independently verified: `2e654e98b6f40e1b41b000993113abde454b8e4a` (ahead 3, behind 0 versus base). The live branch code confirmed the omitted third Stage A condition.
 * Corrected code/test commit: [b835c42fc9ff4f4e9b34c4e507ad8807e2510dd8](https://github.com/SpeedeMiner/Geoip-ru-server/commit/b835c42fc9ff4f4e9b34c4e507ad8807e2510dd8). API compare against initial HEAD: exactly two files, `validate_v41_source_health.py` +43/-6, `test_validate_v41_source_health.py` +80/-3. Existing branch updated using expected-parent lease, no force. This report is the third permitted file, in a separate documentation commit.
@@ -229,7 +232,7 @@ The preceding Stage C results document the initial implementation, not the corre
 * `load_global_guard_asns(path)` reads UTF-8 TSV with strict CSV parsing, validates the six-column canonical schema, nonempty row fields, positive uint32 ASN, no duplicate ASN, and recognized policies; retains only DENY_GEOIP_ONLY in a frozenset. SHADOW_ONLY is not active. Missing/unreadable file, None path, bad encoding, invalid header/row, duplicate, bad ASN/policy, and no active entries return None; no partial set is returned after a bad row. Structural validation is not a separate registry-content attestation; a syntactically valid intentional registry edit is governed by the existing production registry policy and independent guard verification.
 * The v42 semantic CLI imports the canonical REGISTRY and passes its loaded set to `compare_ris_inventory(..., global_guard_asns=...)` and `ipv6_broad_diagnostics()`. The default comparator input is None. For changed broad IPv6 observations, `safe()` returns False if the set is unavailable or empty, or if the origin ASN belongs to the active set. Both exact bound ipverse checks, single-origin/visibility checks, and retained-evidence checks remain mandatory. Thus all three Stage A conditions are now implemented. Both additions and removals preserve existing blocking codes; WARNING-only produces CLI 0; blocking rows have needs_review=true, FAIL and MANDATORY_SEMANTIC_DRIFT/CLI 1. Unchanged broad evidence, IPv4 behavior, UNKNOWN semantics, thresholds, DIRECT/admission and artifact contracts are untouched.
 
-### 4.2 Exhaustive semantic_status consumer audit
+#### Follow-up 2. Exhaustive semantic_status consumer audit
 
 GitHub API recursive tree `f437342edd766bb4c675c7eaea5e72940898c483` at initial branch HEAD (not truncated): 239 blobs under .github/scripts/ and 16 under .github/workflows/. All 255 files fetched at the pinned SHA, each returned blob SHA matched the tree. Searched each complete text programmatically for semantic_status, CHECKED_WITH_WARNINGS and source.health (case-insensitive); no fetch failures. Two modified scripts reviewed again at corrected code commit.
 
@@ -247,7 +250,7 @@ GitHub API recursive tree `f437342edd766bb4c675c7eaea5e72940898c483` at initial 
 
 Result: no incompatible consumer of CHECKED_WITH_WARNINGS (including CHECKED_WITH_WARNINGS_AND_UNKNOWN) found in either directory. No out-of-scope changes necessary. This is a full text/consumer audit, not a claim that all workflow executions were run.
 
-### 4.3 Current focused regression and limits
+#### Follow-up 3. Current focused regression and limits
 
 Existing RISSourceHealthTests (2) and RISBroadHotfixTests (17 previous + 4 new methods) were exercised. Existing CLI tests now write a valid small TSV and patch the canonical REGISTRY path, not the loader; comparator-only cases explicitly supply a nonempty active set. New tests:
 
@@ -269,7 +272,7 @@ python -m pytest -q test_validate_v41_source_health.py
 
 `23 passed, 18 subtests passed in 0.32s`. Extracted syntax PASS. All 40 transcribed source blocks (18 validator definitions, both complete RIS test classes, 20 dependency functions) matched the pinned API source by FNV-1a-64 over trimmed text. The harness contains the actual modified loader/comparator/main/cli, bound small real RIS gzip/tar fixtures and interval/mask functions. Unrelated raw corpus/provenance readers were mocked as in the committed tests, module shells/constants were reduced for the harness; this is not the complete original test file, full import graph or a full checkout. Direct container DNS for api.github.com failed (gaierror -3), direct API file transfer was unavailable; Ruff is not installed (No module named ruff). Full-file syntax, full test file and repository suite and actual Ruff must still run in a complete environment. No production runs/retries were dispatched.
 
-### 4.4 Current acceptance / rollback
+#### Follow-up 4. Current acceptance / rollback
 
 | Acceptance item | Status |
 | --- | --- |
@@ -290,3 +293,100 @@ python3 -m ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 .git
 ```
 
 Stage A: DONE. **Stage B+C: PARTIAL — all three Stage A safety conditions implemented; focused pytest PASS, full checkout acceptance pending. Stage D: PENDING. Report Frozen: NO.** No PR, merge, main/release/cdn writes, production dispatch or retry. PR #138 not reverted.
+
+
+## 4. Stage D — Frozen-Input A/B Replay
+
+2026-12-11 UTC. Final report for F-043, audited pre-freeze HEAD `0c7f2e1a8c629163eb8892aa899f8c7184198649`, base `0bcf9c08c508c218c97b2d9fce875f84afe911cb`. GitHub API only for repository access; local temporary computation on downloaded frozen bytes. No clone, no rolling input, no Python repository edits, no PR, no workflow dispatch/retry, no main/release/cdn writes.
+
+### 4.1 Pre-Stage-D gate and owner risk acceptance
+
+PASS (3/3) on the exact audited HEAD. Condition 1: exact ipverse lookup `ris_family.get(n, {}).get(asn)` remains unchanged (shadow lines 198–204). Condition 2: prior exhaustive 255-file consumer audit plus Compare verification of subsequent changed files; no incompatible status whitelist. Condition 3: 1–4 peers, single concrete ASN (no MOAS/AS_SET), canonical active Global Guard exclusion, no exact pair in either ipverse input; missing, empty or structurally invalid registry blocks. The owner explicitly accepts the residual risk of structurally valid content corruption in 3d: the TSV is Git-pinned in the same commit as the validator, the independent Global Guard verifies registry_sha256 and compares its recomputed manifest with the pinned manifest, and no CLI/workflow scope expansion or hard-coded digest is authorized. This is an explicit engineering acceptance, not a new loader integrity guarantee. No new code-quality NO-GO is opened. Registry blob 4de3603426a5eb0b627c19dd29e3924ebdefadde; reconstructed exact bytes verified against blob SHA and both frozen manifests' SHA-256 a3841a83e17020001e883f1f9da51b7bbfa73133b15b554e06078d2b67b2b3a6; 17 active ASNs, AS24785 absent.
+
+### 4.2 Chain of custody and execution limits
+
+| Input | API size (bytes) | SHA-256 verified locally |
+| --- | ---: | --- |
+| Candidate artifact 16522173149, run 48782430079 | 44059070 | 7d91157d8c188a377cb33c7a6e033ff8fbca4374765437ca0fe84e1a31c448c4 |
+| Prior candidate artifact 16518188330, run 48776567458 | 44048917 | ed757adade33f71340adfb7d45048c5bf60e587b75a404884a70b38566a0d01d |
+
+Both Actions artifacts non-expired; 16/16 manifest-listed assets' size and digest verified in each ZIP, including provenance binding and DAT digest. Prior release ID 478108366, tag geoip-v41-snapshot-48776567458.1, published 12:01:49 UTC; prior release manifest SHA-256 865dee0091dcda069dad52e9eb2c8112885605d6c154ffcba661232dd4447961 matches release asset metadata. GitHub API returns immutable=false for that release: frozen identity here relies on the pinned artifact IDs and verified digests, not an asserted GitHub immutable-release flag. Prior quality report SHA-256 94c7c6463a3256c072ee3ac92935f24595dfaa27426fa80a8bec4069b89173cc also matches release metadata. Both ipverse archives hash-bound to provenance and guard manifest, 97693 aggregated.json members each, zero IPv6 broad exact pairs (< /12), one IPv6 prefix for AS24785 each, no collision. Both full RIS families parsed for both A/B versions, with production minimum row thresholds, bundle/gzip digest, source metadata and parsed count verification. No bulk rows emitted.
+
+Direct container DNS for api.github.com returned gaierror(-3, Temporary failure in name resolution); connector supplied exact code excerpts and both ZIPs but no complete checkout/import graph. Executed real frozen RIS subsystem, not synthetic input: transcribed API-pinned source excerpts, checked trimmed-text FNV-1a-64 (old ris_inventory 84484a770979a29f; old compare 32b31e55705b00e7; new ris_inventory 1de07e119c0a8a78; new loader/diagnostics/broad filter/compare 598f75b193f8a31e; parse_dump ed65f93d9aa5f5ed; verify_bundle/digest d6da603a3c6e6f3; interval functions 9b3e8d34c63da265). Local module shells and orchestration are not the original full CLI; ipverse broad pair sets extracted from both bound archives independently, not a fresh full strict_ipverse_inventory validation. Full raw corpus, source/provenance comparisons, full policy rebuild and full original CLI not rerun. No production candidate regenerated. CLI harness uses actual replay rows and the semantic aggregation/enforcement/CLI logic, not the full source pipeline. Stage D DONE means this audit execution is closed with the disclosed environment limitation, not a full end-to-end replay PASS. Full frozen original CLI A/B and full regression must still be verified in a complete environment before merge; passive PR CI for pytest/Ruff is also required. Do not substitute fresh rolling inputs.
+
+Historical failed source SHA 2bb0321f8438a7745305304b7e41caaf4765a09a has the same validator blob as base (2094855434dc22dff8a62ee47510384f4c72d244); Compare to base adds only three Wave 12 diagnostic/test/report files, no changed dependency. Historical publish job 149977440352 logged 22 mandatory source rows (0 required review), 714 semantic rows (708 non-RIS, none requiring review; six RIS, one FAIL; zero UNKNOWN). Fresh old RIS rows exactly reproduce historical rows. New comparator's other five RIS rows exactly equal old. All non-RIS comparison code unchanged by hotfix; those 708 rows are historical corroboration, not a newly executed full comparison.
+
+### 4.3 Actual A/B result
+
+| Item | A: base | B: hotfix | Evidence |
+| --- | --- | --- | --- |
+| NEW_OVERBROAD_RIS_PREFIX | FAIL, needs_review=true; MANDATORY_SEMANTIC_DRIFT | WARNING, needs_review=false; same reason, warnings records=1, blocking_reasons=[] | actual full frozen RIS subsystem |
+| Aggregate / exit code | FAIL / 1 | CHECKED_WITH_WARNINGS / 0 | executed limited RIS CLI harness; A historical original CLI also exit 1, B full original CLI not run |
+| Other semantic checks | 5/5 other RIS CHECKED; 708 other rows historically nonblocking | 5/5 other RIS exactly equal; 708 not rerun, unchanged code | actual RIS + historical log/diff |
+| DIRECT IPv4 | 51982268 addresses | added=0, removed=0 | exact decoded frozen DAT snapshot comparison |
+| DIRECT IPv6 | 931592924575000302092059276214272 addresses | added=0, removed=0 | exact decoded frozen DAT snapshot comparison |
+| PRIVATE | IPv4 592708862; IPv6 4325545831231176725068219651071148031 | exact equality, both deltas zero | exact decoded DAT |
+| DAT / SRS / MRS | exact RU parity and DAT/SRS PRIVATE parity | same, four client files byte-identical | independent decoding of both snapshots (SRS zlib; MRS libzstd; canonical merged intervals) |
+| Protected layers | 8/8 layer/family checks zero missing | same 8/8 zero missing | frozen SHA-bound quality reports and successful original independent policy build steps; no fresh policy rebuild |
+
+The only changed broad origin in the raw RIS inventory is 2000::/3, AS24785, 1 peer. No other origin for this prefix. Raw RIS broad address union delta is not DIRECT coverage. Exact row JSON, A:
+```json
+{"source":"RIS:broad","family":6,"semantic_status":"FAIL","previous_records":1,"current_records":2,"added":"37218383881977644441306597687849648128","removed":"0","reasons":["NEW_OVERBROAD_RIS_PREFIX"],"needs_review":true}
+```
+Exact row JSON, B:
+```json
+{"source":"RIS:broad","family":6,"semantic_status":"WARNING","previous_records":1,"current_records":2,"added":"37218383881977644441306597687849648128","removed":"0","reasons":["NEW_OVERBROAD_RIS_PREFIX"],"needs_review":false,"blocking_reasons":[],"warnings":[{"reason_code":"NEW_OVERBROAD_RIS_PREFIX","records":1}]}
+```
+Actual limited CLI harness JSON summary and exit:
+```text
+A: {"scope":"RIS subset only","semantic_status":"FAIL","needs_review":true}
+{"source_health":{"needs_review":true,"reason_code":"MANDATORY_SEMANTIC_DRIFT","required":true,"semantic_status":"FAIL","source":"comparison"}}
+exit 1
+B: {"scope":"RIS subset only","semantic_status":"CHECKED_WITH_WARNINGS","needs_review":false}
+exit 0 (no source_health error)
+```
+For the original failed production CLI, identical A row/error, process exit 1, see [job log](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48782430079/job/149977440352). B original full CLI outcome is not measured; expected CHECKED_WITH_WARNINGS / 0 given unchanged other checks, not an actual full CLI transcript.
+
+Other RIS rows, exact A=B:
+
+| Family / class | Previous records | Candidate records | Added | Removed | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 4 strong | 1161051 | 1161271 | 46336 | 0 | CHECKED |
+| 4 weak | 103549 | 103462 | 149722 | 60775 | CHECKED |
+| 4 broad | 0 | 0 | 0 | 0 | CHECKED |
+| 6 strong | 279879 | 280059 | 158650962085486630484215595008 | 3626777458843887524118528 | CHECKED |
+| 6 weak | 37525 | 37397 | 475395572339061262941165715457 | 336936088720929102647896571904 | CHECKED |
+
+## 5. Mandatory Invariants Verification
+
+All conclusions refer to these frozen output bytes and/or pinned code scope; none asserts a newly rebuilt production release. Independently merged binary intervals: RU 9759 IPv4 and 2527 IPv6 in DAT, SRS, MRS; PRIVATE 15 IPv4 and 15 IPv6 in DAT/SRS, exact lists equal in each family. Original build jobs 149974115305 and 149953921601 independently verified hard policy and exact cross-format parity; both successful. Frozen artifact quality reports have PRE_PUBLICATION_V41_HARD_POLICY_GATE Status: PASS and all eight protected layer/family rows report missing_addresses=0, missing_cidrs=0. Evidence for invariants 8–9 is original verified policy report / frozen manifest and unchanged code, not a fresh policy-engine run.
+
+| # | Invariant | Status / evidence |
+| --- | --- | --- |
+| 1 | RU intersect PRIVATE = 0 | PASS, independently decoded DAT: IPv4=0, IPv6=0, both snapshots |
+| 2 | RU intersect mandatory hard exclusions = 0 | PASS, exact hard sidecar and official Telegram intervals: IPv4=0, IPv6=0, both; even intersection with all sidecar hard rows zero |
+| 3 | DAT RU = SRS RU = MRS RU | PASS, fresh binary interval decoding, exact equality in both families and snapshots |
+| 4 | DAT PRIVATE = SRS PRIVATE | PASS, fresh binary interval decoding, exact equality in both families and snapshots |
+| 5 | IPv4 DIRECT added=0 removed=0 | PASS, exact interval subtraction both ways on frozen DATs |
+| 6 | IPv6 DIRECT added=0 removed=0 | PASS, exact interval subtraction both ways on frozen DATs |
+| 7 | PRIVATE unchanged | PASS, exact interval subtraction zero both ways and both families |
+| 8 | Zero protected loss after policy exclusions | PASS on frozen output evidence: independent original policy check reports 0 missing addresses/CIDRs for all 8 rows below; no fresh rebuild |
+| 9 | HOLD maximum <=48h | PASS by unchanged v42_hold.py first_failed_at <=48h check and both manifests empty temporary retention records; no active HOLD in these inputs; runtime boundary tests not rerun |
+| 10 | v41 client names/contract unchanged | PASS by Compare, manifest and identical four client bytes |
+| 11 | Admission/P1–P7/Wave 11 unchanged | PASS by Compare: no builder, admission or registry files modified |
+| 12 | No new automatic admission exclusions/manual publication bypass | PASS by scope and code: only narrow diagnostic downgrade when all conditions hold; independent guard and fail-on-other-drift retained; owner accepts 3d as above; not a full workflow rerun |
+
+| Protected layer | Eligible IPv4 | Eligible IPv6 | Missing addresses IPv4 / IPv6 |
+| --- | ---: | ---: | --- |
+| CORE_CORPORATE | 594432 | 3322790643650149788880310632448 | 0 / 0 |
+| LOCAL_CLOUD | 1088768 | 2630647970923644991373307805696 | 0 / 0 |
+| BYOIP | 0 | 0 | 0 / 0 |
+| VERIFIED_SERVICE_OVERLAY | 17920 | 158480503544920967770582024192 | 0 / 0 |
+
+Compare API base...pre-freeze HEAD: ahead 5, behind 0, merge base exact base, only .github/scripts/validate_v41_source_health.py (+125/-17), .github/scripts/test_validate_v41_source_health.py (+424/-0), and this report (+292/-0 before freeze). Scope PASS. No changes to production registries, source policy, artifacts or workflow. Zero measured frozen output delta; no claim of new production build.
+
+## 6. Rollback Procedure
+
+No manual changes to release/cdn, no production retry. If the hotfix is merged and a regression requires rollback, branch from then-current main and revert the merged hotfix commit (for a merge commit use `git revert -m 1 <merge_sha>`; for squash use `git revert <squash_sha>`; for separate commits revert correction b835c42fc9ff4f4e9b34c4e507ad8807e2510dd8 then original code/test commit 092064ab1ffb16acdd027ea27fe215c7f3a88efa, with documentation commits reverted as appropriate). Submit a separate rollback PR, run passive checks and obtain owner approval. Reverting only the correction reopens the original NO-GO defect; not authorization to publish. No PR or merge in this stage.
+
+Acceptance before merge: full-file syntax `python3 -m py_compile .github/scripts/validate_v41_source_health.py .github/scripts/test_validate_v41_source_health.py`; focused and full `python3 -m pytest -q .github/scripts`; Ruff per Stage C; full original semantic CLI A/B on these exact frozen input IDs with all source archives restored as in verify_v41_publication_candidate.sh, and independent policy gate if required. Record actual full CLI stdout/exit codes and passive CI results in the PR evidence, not as a fabricated result here. This is the final documentation-only freeze commit; the prior Stage A/B/C state entries below their historical sections remain historical. Report Frozen YES; Stage D DONE within stated environment limits; full original CLI replay NOT RUN.
