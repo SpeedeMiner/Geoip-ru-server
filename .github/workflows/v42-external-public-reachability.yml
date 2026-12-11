@@ -1,6 +1,13 @@
 name: v42 external public evidence (review only)
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/v42_public_reachability_sources.py'
+      - '.github/scripts/test_v42_public_reachability_sources.py'
+      - '.github/workflows/v42-external-public-reachability.yml'
+      - '.github/reachability/PUBLIC_EVIDENCE_SOURCES.md'
   workflow_dispatch:
     inputs:
       target_id:
@@ -16,6 +23,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Python syntax
+        run: python3 -m py_compile .github/scripts/v42_public_reachability_sources.py .github/scripts/test_v42_public_reachability_sources.py
+      - name: Offline adapter tests (no API requests)
+        run: python3 -m unittest discover -s .github/scripts -p 'test_v42_public_reachability_sources.py' -v
+
   diagnose:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
