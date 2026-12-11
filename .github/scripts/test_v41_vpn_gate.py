@@ -146,6 +146,48 @@ class Controls(unittest.TestCase):
 
 
 class MultiASN(unittest.TestCase):
+    def test_only_reviewed_catalogs_and_budget_boundaries_are_admitted(self):
+        self.assertEqual(set(gate.CATALOGS), {"vpnobratno", "vpngate"})
+        for preferred, other in (("vpnobratno", "vpngate"), ("vpngate", "vpnobratno")):
+            for budget in (1, 6):
+                with self.subTest(preferred=preferred, budget=budget):
+                    catalog = MagicMock(return_value=())
+                    self.assertEqual(gate.discover_combined(preferred, budget, catalog=catalog), [])
+                    self.assertEqual([call.args for call in catalog.call_args_list],
+                                     [(preferred, budget), (other, budget)])
+
+    def test_unreviewed_catalogs_and_invalid_budgets_never_fetch(self):
+        invalid = [(name, 1) for name in ("muddog", "mudfish", "urbanvpn", "vpnjantit",
+                                         "https://example.invalid/catalog", "", "VPNGATE")]
+        invalid += [("vpngate", budget) for budget in (0, 7, -1, True, "1", 1.0)]
+        for source, budget in invalid:
+            with self.subTest(source=source, budget=budget):
+                catalog = MagicMock()
+                with self.assertRaises(ValueError):
+                    gate.discover_combined(source, budget, catalog=catalog)
+                catalog.assert_not_called()
+
+    def test_prepare_rejects_unreviewed_source_before_network_even_with_approved_target(self):
+        allowed = json.dumps([TARGET])
+        for source, budget in (("muddog", "1"), ("https://example.invalid/catalog", "1"),
+                               ("vpngate", "0"), ("vpnobratno", "7")):
+            with self.subTest(source=source, budget=budget), tempfile.TemporaryDirectory() as tmp:
+                args = MagicMock(work=Path(tmp), report=Path(tmp) / "report.json")
+                plan = Path(tmp) / "measure.json"
+                plan.write_text("stale")
+                env = {"V42_APPROVED_PROBE_TARGETS": allowed, "V41_TARGETS_JSON": allowed,
+                       "V41_RELEASE_COMMIT": "a" * 40, "V41_MANIFEST_SHA256": "b" * 64,
+                       "V41_PROFILE_SOURCE": source, "V41_MAX_ATTEMPTS": budget}
+                with patch.dict(os.environ, env, clear=True), patch.object(gate, "fetch") as fetch, \
+                        patch.object(gate, "current_release") as release, \
+                        patch.object(gate, "discover_combined") as discover:
+                    with self.assertRaisesRegex(ValueError, "unsupported provider"):
+                        gate.prepare(args)
+                    fetch.assert_not_called()
+                    release.assert_not_called()
+                    discover.assert_not_called()
+                self.assertFalse(plan.exists())
+
     def test_catalogs_are_interleaved_and_server_variants_deduplicated(self):
         first = {"profile": PROFILE, "mode": "ip", "hostname": "vpn12.opengw.net"}
         duplicate = {"profile": PROFILE, "listing_ip": IDENTITY["ipv4"]}
