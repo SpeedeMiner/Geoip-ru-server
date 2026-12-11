@@ -54,3 +54,47 @@ independent sources merely because their catalog URLs differ.
 API: https://globalping.io/docs/api.globalping.io
 Specification: https://github.com/jsdelivr/globalping/tree/master/public/v1
 Terms: https://globalping.io/terms/terms-of-use
+
+## P4 extended service measurements (explicit opt-in)
+
+P1 remains TCP/443-only if V42_APPROVED_GLOBALPING_SERVICE_TARGETS is unset.
+Set that separate repository variable to the same exact inventory tuple(s) only
+when the operator has explicit authorization for HTTPS HEAD / on the pinned
+IPv4:443 with that hostname and DNS A/AAAA queries for the approved hostname.
+No new credentials. No approval/matching hostname means SKIPPED, no API calls.
+Do not put credentials, private hostnames or arbitrary domains in the inventory.
+
+The extended report uses v42-public-globalping-v2. Its TCP observations are
+EXACT_IP; HTTPS uses an IP target, request.host and HEAD / on port 443; DNS
+A and AAAA use DOMAIN_LEVEL and the probe default system resolver. The public
+OpenAPI schema describes request.host as HTTP Host, not an independent SNI
+parameter. The upstream probe implementation uses it for TLS servername as
+well as Host and opens the connection to the IP target. Its Undici Client
+uses a single dispatch, without redirect handling. See upstream
+[HTTP handler](https://github.com/jsdelivr/globalping-probe/blob/master/src/command/handlers/http/undici.ts)
+(blob d8737c74b015662394526154531f7aa96eddfcdf) and
+[API schema](https://github.com/jsdelivr/globalping/blob/master/public/v1/components/schemas.yaml)
+(blob 880bb6e381ea0b025d3fc9736fffea1f7d730442).
+This is implementation evidence, not per-probe version or SNI attestation.
+HTTPS response evidence requires matching reported resolvedAddress, request
+options, completed TCP/TLS timings and reported certificate authorization
+plus conservative DNS SAN matching. The upstream probe uses
+rejectUnauthorized=false; certificate errors remain distinct, never valid
+service reachability. A 3xx response is recorded, never followed by our
+adapter; no Location, body, certificate or resolver address is retained.
+No standalone TLS, HTTP/80, arbitrary path/header/resolver, domain-targeted
+HTTPS (which could contact unapproved IPs), or IPv6 transport is attempted.
+DNS answer counts and approved IPv4 presence are kept separately; AAAA
+presence never proves IPv6 connectivity. Probe errors and ambiguous target
+failures remain UNKNOWN; structured timing only permits suspected timeout
+or TLS failure/timeout, not reliable classification of all errors. Raw
+output is not parsed. HTTP 403/451 is an HTTP response, not IP blocking.
+
+Reuse the same requested RU/DE ASN selectors, not the same physical probe.
+Shared maximum: 16 requested tests (4 protocols x at most 4 probes),
+charged before each POST, no retries or additional quota. Stop submissions
+on rate limit or invalid measurement identity. Each test has a five-second
+probe timeout and at most ten two-second polls; global 210-second watchdog
+and 240-second outer timeout. Partial or inconsistent layers remain UNKNOWN.
+All routing_verdict values remain UNKNOWN; no signed quorum or production
+consumers. No measurement is executed by CI.
