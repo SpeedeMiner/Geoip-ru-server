@@ -181,6 +181,29 @@ class TestExternalPublicReachability(unittest.TestCase):
         self.assertFalse(report["attested"])
 
 
+    def test_mixed_network_outcomes_preserve_observations_without_consensus(self):
+        raw = json.dumps([{**TARGET, "networks": [
+            *TARGET["networks"], {"country": "DE", "asn": 3320}]}])
+        for anomalous_country in ("RU", "DE"):
+            with self.subTest(anomalous_country=anomalous_country):
+                def fetch(params):
+                    cc = params["probe_cc"]
+                    return page(row("mixed-" + cc, probe_cc=cc,
+                                    probe_asn=params["probe_asn"],
+                                    anomaly=cc == anomalous_country))
+
+                report = collect(raw, "service", approval=APPROVAL, now=NOW, fetch=fetch)
+                self.assertEqual(report["status"], "UNKNOWN")
+                self.assertEqual(report["reason"], "MIXED_NETWORK_OUTCOMES")
+                self.assertEqual(report["sources"]["OONI"], "UNKNOWN")
+                self.assertEqual(len(report["observations"]), 2)
+                self.assertEqual({obs["outcome"] for obs in report["observations"]},
+                                 {"ANOMALY_REPORTED", "NO_ANOMALY_REPORTED"})
+                self.assertTrue(all(q["status"] == "OBSERVED" for q in report["queries"]))
+                self.assertEqual(report["routing_verdict"], "UNKNOWN")
+                self.assertFalse(report["eligible_for_signed_quorum"])
+                self.assertFalse(report["attested"])
+
     def test_cross_query_identity_conflict(self):
         raw = json.dumps([{**TARGET, "networks": [
             *TARGET["networks"], {"country": "DE", "asn": 3320}]}])
