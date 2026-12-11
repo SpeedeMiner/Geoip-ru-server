@@ -538,6 +538,87 @@ def compare_raw_inventories(previous, candidate):
     return rows
 
 
+def ris_inventory(bundle, policy, *, minimum_rows=None):
+    """Verify and parse available RIS evidence without changing optional RIS policy."""
+    import tempfile
+    from v41_ipv6_evidence import MIN_RIS_PREFIXLEN
+    from v41_riswhois import MIN_PEERS, parse_dump, verify_bundle
+
+    try:
+        guard = policy["global_infrastructure_guard"]
+        with bundle.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != guard["ris_inputs_sha256"]:
+                raise ValueError("RIS archive is not bound to policy")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "ris"
+            meta = verify_bundle(bundle, root)
+            if meta["sources"] != guard["ris_sources"]:
+                raise ValueError("RIS source metadata differs from policy")
+            result = {}
+            for family in (4, 6):
+                row = meta["sources"][str(family)]
+                if row["status"] == "unknown":
+                    result[family] = None
+                    continue
+                routes, counts = parse_dump(root / f"riswhoisdump.IPv{family}.gz", family, minimum_rows)
+                if counts != row["counts"]:
+                    raise ValueError("RIS parsed counts differ from manifest")
+                minimum = 8 if family == 4 else MIN_RIS_PREFIXLEN
+                groups = {"strong": set(), "weak": set(), "broad": set()}
+                for net, origins in routes.items():
+                    if net.prefixlen < minimum:
+                        groups["broad"].add(net)
+                        continue
+                    if any(peers >= MIN_PEERS for peers in origins.values()):
+                        groups["strong"].add(net)
+                    if any(0 < peers < MIN_PEERS for peers in origins.values()):
+                        groups["weak"].add(net)
+                if not groups["strong"]:
+                    raise ValueError("available RIS has no strong observations")
+                result[family] = groups
+                del routes
+            return result
+    except (OSError, ValueError, KeyError, TypeError, EOFError, tarfile.TarError) as exc:
+        raise SourceHealthError("RIS_SEMANTIC_INVALID", "RIS", "invalid available RIS evidence") from exc
+
+
+def compare_ris_inventory(previous, candidate):
+    """Compare available guard evidence; UNKNOWN never proves route absence."""
+    from build_v41_overlay import intervals, interval_size, subtract
+
+    rows = []
+    for family in (4, 6):
+        old, new = previous[family], candidate[family]
+        if old is None or new is None:
+            rows.append({"source": "RIS", "family": family,
+                         "semantic_status": "UNKNOWN", "previous_available": old is not None,
+                         "current_available": new is not None,
+                         "reasons": ["RIS_EVIDENCE_UNAVAILABLE"], "needs_review": False})
+            continue
+        for label in ("strong", "weak", "broad"):
+            before, after = intervals(old[label], family), intervals(new[label], family)
+            baseline = interval_size(before)
+            added = interval_size(subtract(after, before))
+            removed = interval_size(subtract(before, after))
+            reasons = []
+            if label == "broad":
+                if new[label] - old[label]:
+                    reasons.append("NEW_OVERBROAD_RIS_PREFIX")
+            else:
+                if added * 2 > baseline:
+                    reasons.append("EXCESSIVE_EXPANSION")
+                if removed * 10 > baseline:
+                    reasons.append("EXCESSIVE_LOSS")
+                if len(new[label]) * 2 < len(old[label]):
+                    reasons.append("RECORD_COUNT_COLLAPSE")
+            rows.append({"source": f"RIS:{label}", "family": family,
+                         "semantic_status": "CHECKED" if not reasons else "FAIL",
+                         "previous_records": len(old[label]), "current_records": len(new[label]),
+                         "added": str(added), "removed": str(removed),
+                         "reasons": reasons, "needs_review": bool(reasons)})
+    return rows
+
+
 def verify_previous_policy(policy_path, release_manifest_path, provenance):
     raw = policy_path.read_bytes()
     release = json.loads(release_manifest_path.read_bytes())
@@ -559,7 +640,7 @@ def main():
     parser.add_argument("--previous-upstream-root", type=Path)
     parser.add_argument("--candidate-upstream-root", type=Path)
     for side in ("previous", "candidate"):
-        for kind in ("registry-root", "block-root", "ipverse"):
+        for kind in ("registry-root", "block-root", "ipverse", "ris-bundle"):
             parser.add_argument(f"--{side}-{kind}", type=Path)
     for name in ("origins", "rir", "telegram"):
         parser.add_argument("--previous-" + name, type=Path)
@@ -602,6 +683,10 @@ def main():
             semantic.extend(compare_raw_inventories(
                 full_raw_inventory(args.previous_upstream_root, *old_paths, args.previous),
                 full_raw_inventory(args.candidate_upstream_root, *new_paths, args.candidate)))
+            if not args.previous_ris_bundle or not args.candidate_ris_bundle:
+                raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "RIS", "missing RIS bundle")
+            semantic.extend(compare_ris_inventory(ris_inventory(args.previous_ris_bundle, old_policy),
+                                                  ris_inventory(args.candidate_ris_bundle, data)))
     needs_review = (any(row["required"] and row["needs_review"] for row in rows)
                     or any(row["needs_review"] for row in semantic))
     print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
