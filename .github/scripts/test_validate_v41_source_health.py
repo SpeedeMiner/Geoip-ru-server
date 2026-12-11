@@ -329,3 +329,117 @@ class SourceHealthFailureTests(unittest.TestCase):
                 with self.assertRaises(health.SourceHealthError) as ctx:
                     health.upstream_inventory(root, provenance)
                 self.assertEqual(ctx.exception.code, reason)
+
+
+
+class RawMandatoryCorpusTests(unittest.TestCase):
+    def test_block_same_size_corruption_af_duplicate_empty_and_broad(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "antifilter-ip.lst"
+            good = "192.0.2.1/32\n192.0.2.2/32\n"
+            path.write_text(good)
+            self.assertEqual(len(health.strict_block_inventory(path)), 2)
+            for bad in ("x" * len(good), "# comment\n", "", "2001:db8::/48\n",
+                        "2.0.0.0/7\n", "192.0.2.1/32\n192.0.2.1/32\n"):
+                path.write_text(bad)
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    health.strict_block_inventory(path)
+
+    def test_dat_categories_empty_broad_and_af(self):
+        from ipaddress import ip_network
+        from build_v41_overlay import encode_geoip
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "loyalsoldier-private.dat"
+            good = encode_geoip({"PRIVATE": {ip_network("10.0.0.0/8"), ip_network("fc00::/7")}})
+            path.write_bytes(good)
+            self.assertEqual(len(health.strict_dat_inventory(path, {"PRIVATE"})), 1)
+            for data in (b"x" * len(good), b"", encode_geoip({"PRIVATE": {ip_network("10.0.0.0/8")}})):
+                path.write_bytes(data)
+                with self.assertRaises(ValueError):
+                    health.strict_dat_inventory(path, {"PRIVATE"})
+            path = Path(folder) / "loyalsoldier-ru.dat"
+            path.write_bytes(encode_geoip({"RU": {ip_network("2.0.0.0/7")}}))
+            with self.assertRaises(ValueError):
+                health.strict_dat_inventory(path, {"RU"})
+
+    def test_iana_same_size_bad_flag_and_family_and_protected_loss(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "iana-ipv4-special-registry.csv"
+            header = ("Address Block,Name,RFC,Allocation Date,Termination Date,Source,"
+                      "Destination,Forwardable,Globally Reachable,Reserved-by-Protocol\n")
+            rows = ("192.0.2.0/24,A,RFC,2020-01,,False,False,False,False,False\n"
+                    "198.51.100.0/24,B,RFC,2020-01,,True,True,True,True,False\n")
+            path.write_text(header + rows)
+            previous = health.strict_iana_inventory(path, 4)
+            path.write_text(header + rows.replace("192.0.2.0", "193.0.2.0"))
+            candidate = health.strict_iana_inventory(path, 4)
+            result = health.compare_raw_inventories((previous, {}), (candidate, {}))
+            self.assertTrue(any("PROTECTED_SEGMENT_LOST" in row["reasons"] for row in result))
+            for bad in ("", "#" * len(rows), rows.replace("192.0.2.0/24", "2001:db8::/48"),
+                        rows.replace("False,False\n", "XXXXX,False\n"), rows + rows):
+                path.write_text(header + bad)
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    health.strict_iana_inventory(path, 4)
+
+    def test_rir_structure_count_af_and_duplicate(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "delegated-arin-extended-latest"
+            header = ("2|arin|1|3|20260101|20260101|+0000\n"
+                      "arin|*|asn|*|1|summary\narin|*|ipv4|*|1|summary\narin|*|ipv6|*|1|summary\n")
+            records = ("arin|US|asn|100|1|20260101|assigned\n"
+                       "arin|US|ipv4|192.0.2.0|256|20260101|assigned\n"
+                       "arin|US|ipv6|2001:db8::|48|20260101|assigned\n")
+            path.write_text(header + records)
+            nets, asns = health.strict_rir_inventory(path, "arin")
+            self.assertEqual(len(asns), 1)
+            self.assertEqual(len(nets[path.name + ":all"]), 2)
+            for bad in ("", "x" * len(records), records + records,
+                        records.replace("192.0.2.0", "2001:db8::"),
+                        records.replace("192.0.2.0|256", "2.0.0.0|33554432")):
+                path.write_text(header + bad)
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    health.strict_rir_inventory(path, "arin")
+
+    def test_ipverse_af_duplicate_and_invalid_prefix(self):
+        import io
+        import tarfile
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "as-ip-blocks.tar.gz"
+            def write(v4, v6):
+                data = json.dumps({"asn": 123, "metadata": {}, "prefixes": {
+                    "ipv4": v4, "ipv6": v6}}).encode()
+                with tarfile.open(path, "w:gz") as archive:
+                    member = tarfile.TarInfo("as/123/aggregated.json")
+                    member.size = len(data)
+                    archive.addfile(member, io.BytesIO(data))
+
+            write(["192.0.2.0/24"], ["2001:db8::/48"])
+            with patch("verify_v41_ipverse_archive.validate_ipverse"):
+                nets, assignments = health.strict_ipverse_inventory(path)
+                self.assertEqual(len(nets), 2)
+                self.assertEqual(len(assignments), 2)
+                for v4, v6 in (([], []), (["2001:db8::/48"], ["2001:db8::/48"]),
+                               (["192.0.2.0/24"] * 2, ["2001:db8::/48"]),
+                               (["garbage"], ["2001:db8::/48"]),
+                               (["0.0.0.0/0"], ["2001:db8::/48"])):
+                    write(v4, v6)
+                    with self.assertRaises(ValueError):
+                        health.strict_ipverse_inventory(path)
+
+    def test_pinned_and_broad_change_with_same_source_size(self):
+        from ipaddress import ip_network
+
+        name = "geoip_RU_v38_pinned_antifilter-subnet.lst"
+        old = {name: {ip_network("192.0.2.0/24")}}
+        new = {name: {ip_network("193.0.2.0/24")}}
+        rows = health.compare_raw_inventories((old, {}), (new, {}))
+        self.assertTrue(any("PINNED_SEGMENT_CHANGED" in row["reasons"] for row in rows))
+        self.assertTrue(any("PROTECTED_SEGMENT_LOST" in row["reasons"] for row in rows))
+        health.enforce_semantics(health.compare_raw_inventories((old, {}), (old, {})))
+        old = {"bgp": {ip_network("2.0.0.0/8")}}
+        new = {"bgp": {ip_network("2.0.0.0/7")}}
+        self.assertTrue(any("NEW_OVERBROAD_PREFIX" in row["reasons"]
+                            for row in health.compare_raw_inventories((old, {}), (new, {}))))
