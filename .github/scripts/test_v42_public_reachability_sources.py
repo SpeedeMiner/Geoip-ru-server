@@ -1,11 +1,14 @@
 """Synthetic offline fixtures; no external API or production data."""
 from datetime import datetime, timedelta, timezone
+from email.message import Message
 from http.client import IncompleteRead
 import json
 import unittest
+from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 
-from v42_public_reachability_sources import collect, LIMIT
+from v42_public_reachability_sources import LIMIT, MAX_BODY, NoRedirect, collect, fetch_ooni
 
 NOW = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
 URL = "https://example.org/"
@@ -176,6 +179,81 @@ class TestExternalPublicReachability(unittest.TestCase):
         self.assertEqual(report["routing_verdict"], "UNKNOWN")
         self.assertFalse(report["eligible_for_signed_quorum"])
         self.assertFalse(report["attested"])
+
+
+    def test_cross_query_identity_conflict(self):
+        raw = json.dumps([{**TARGET, "networks": [
+            *TARGET["networks"], {"country": "DE", "asn": 3320}]}])
+
+        def fetch(params):
+            return page(row(probe_cc=params["probe_cc"], probe_asn=params["probe_asn"]))
+
+        report = collect(raw, "service", approval=APPROVAL, now=NOW, fetch=fetch)
+        self.assertEqual(report["status"], "UNKNOWN")
+        self.assertEqual(report["observations"], [])
+
+    def test_maximum_query_and_row_budgets(self):
+        raw = json.dumps([{**TARGET, "networks": [
+            {"country": "RU", "asn": asn} for asn in (12389, 8359, 8402, 3216)]}])
+        calls = []
+
+        def fetch(params):
+            calls.append(params)
+            return page(*[row(params["probe_asn"] + "-" + str(i),
+                              probe_asn=params["probe_asn"]) for i in range(LIMIT)])
+
+        report = collect(raw, "service", approval=APPROVAL, now=NOW, fetch=fetch)
+        self.assertEqual(report["status"], "UNKNOWN")
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(report["observations"]), 4 * LIMIT)
+        self.assertTrue(all(query["reason"] == "PAGE_LIMIT" for query in report["queries"]))
+
+    @staticmethod
+    def response(raw, *, status=200, content_type="application/json", encoding="identity"):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.status = status
+        response.headers = Message()
+        response.headers["Content-Type"] = content_type
+        response.headers["Content-Encoding"] = encoding
+        response.read.return_value = raw
+        return response
+
+    @patch("v42_public_reachability_sources.request.build_opener")
+    def test_http_transport_is_fixed_read_only(self, build):
+        opener = build.return_value
+        response = self.response(b'{"results":[]}')
+        opener.open.return_value = response
+        self.assertEqual(fetch_ooni({"input": URL}), {"results": []})
+        req = opener.open.call_args.args[0]
+        self.assertEqual(req.get_method(), "GET")
+        self.assertIsNone(req.data)
+        parts = urlsplit(req.full_url)
+        self.assertEqual((parts.scheme, parts.netloc, parts.path),
+                         ("https", "api.ooni.org", "/api/v1/measurements"))
+        self.assertEqual(parse_qs(parts.query), {"input": [URL]})
+        self.assertEqual(opener.open.call_args.kwargs["timeout"], 8)
+        self.assertEqual(build.call_args.args[0].proxies, {})
+        self.assertIsInstance(build.call_args.args[1], NoRedirect)
+        self.assertIsNone(build.call_args.args[1].redirect_request(
+            None, None, 302, "", {}, "https://untrusted.invalid"))
+        response.read.assert_called_once_with(MAX_BODY + 1)
+
+    @patch("v42_public_reachability_sources.request.build_opener")
+    def test_http_transport_rejects_unbounded_or_changed_response(self, build):
+        opener = build.return_value
+        for response in [
+            self.response(b"x" * (MAX_BODY + 1)),
+            self.response(b"{}", content_type="text/html"),
+            self.response(b"{}", encoding="gzip"),
+            self.response(b"{}", status=206),
+            self.response(b'{"results":[],"results":[]}'),
+            self.response(b'{"x":NaN}'),
+        ]:
+            with self.subTest(response=response):
+                opener.open.return_value = response
+                with self.assertRaises(ValueError):
+                    fetch_ooni({"input": URL})
 
 
 if __name__ == "__main__":
