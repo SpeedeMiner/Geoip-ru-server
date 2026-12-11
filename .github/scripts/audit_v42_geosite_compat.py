@@ -141,6 +141,14 @@ def verify_transport(args, contract):
     return True
 
 
+def geosite_markers(path):
+    text = path.read_text(encoding="utf-8")
+    return all(marker in text for marker in (
+        "ext:geosite_RU.dat:ru", "ext:geosite_RU.dat:block",
+        "behavior: domain", "format: mrs",
+    ))
+
+
 def as_ranges(networks):
     if not networks:
         raise ValueError("empty CIDR coverage")
@@ -260,6 +268,8 @@ def audit(args):
     try:
         if not verify_transport(args, contract):
             add(transport, "TRANSPORT_DRIFT")
+        if not geosite_markers(args.geosite_readme):
+            add(transport, "GEOSITE_CATEGORY_OR_FORMAT_DRIFT")
         geoip_text = args.geoip_readme.read_text(encoding="utf-8")
         if "домены, которым нужен PROXY → проверенные домены DIRECT →" in geoip_text:
             add(routing, "DOCUMENTED_DOMAIN_FIRST_PRIVATE_ORDER", RISK)
@@ -296,8 +306,7 @@ def audit(args):
     except INPUT_ERRORS:
         add(formats, "DAT_STRUCTURE")
         return result()
-    evidence["binary_decode"] = {"dat": True, "srs": bool(args.sing_box),
-                                 "mrs": bool(args.mihomo)}
+    evidence["binary_decode"] = {"dat": True, "srs": False, "mrs": False}
     if not args.sing_box or not args.mihomo:
         add(formats, "UNBOUND_EQUIVALENT_EXPORTS", DRIFT)
     try:
@@ -309,6 +318,7 @@ def audit(args):
                                      args.private_srs_json, work)
             ru_mrs = decode_mrs(args.artifacts / "geoip_RU.mrs", args.mihomo,
                                 args.ru_mrs_cidrs, work)
+        evidence["binary_decode"].update(srs=bool(args.sing_box), mrs=bool(args.mihomo))
         comparisons = {"ru_srs": parity(dat["RU"], ru_srs),
                        "ru_mrs": parity(dat["RU"], ru_mrs),
                        "private_srs": parity(dat["PRIVATE"], private_srs)}
@@ -328,6 +338,8 @@ def audit(args):
     try:
         hard = []
         for path in args.hard_cidrs:
+            if path.suffix.lower() not in (".txt", ".cidr", ".list", ".json"):
+                raise ValueError("hard exclusions must be explicit local CIDRs or JSON")
             hard.extend(read_list(path))
         hard_overlap = overlap(dat["RU"], as_ranges(hard))
         evidence["ru_hard_overlap"] = hard_overlap
