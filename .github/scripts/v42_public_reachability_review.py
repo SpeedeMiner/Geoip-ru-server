@@ -284,7 +284,8 @@ def redact_observation(row):
 def summarize_group(group):
     keys = ("target_id", "target_scope", "measurement_type", "level", "status",
             "unique_reported_asns", "independent_mechanisms", "mechanisms",
-            "foreign_control", "ru_result", "reasons")
+            "foreign_control", "ru_result", "reasons", "raw_observation_count",
+            "effective_independent_count", "subscriber_quorum_status", "collapsed_observations")
     result = {key: group[key] for key in keys}
     result.update(
         repeated=group["level"] in ("L3", "L4"),
@@ -454,6 +455,9 @@ def markdown(report):
         lines.append("| " + " | ".join(str(group[key]) for key in fields) + " |")
     for group in report["groups"]:
         lines.append(f"\n{group['target_scope']} / {group['measurement_type']}: " + ", ".join(group["reasons"]))
+        lines.append(f"Subscriber quorum: {group['subscriber_quorum_status']}; "
+                     f"raw={group['raw_observation_count']}; "
+                     f"effective={group['effective_independent_count']}")
     lines.extend(["", "OONI metadata: Open Observatory of Network Interference, CC-BY-NC-SA-4.0.",
                   ooni.LICENSE_URL, "", report["recommendation"], ""])
     return "\n".join(lines)

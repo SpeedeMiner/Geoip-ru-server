@@ -15,6 +15,7 @@ from typing import Any, Callable
 from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
 from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns, validate_not_global_guard_asn
 from v42_asn_research import RULES_VERSION, IntervalSet, atomic_write, load_research_state, save_research_state
+from v42_source_independence import asn_independence
 from v42_service_overlay import DEFAULT_PATH as OVERLAY_DEFAULT_PATH, read_overlay_registry
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -139,6 +140,33 @@ def _compute_prefix_volumes(v4_prefixes: list[str], v6_prefixes: list[str]) -> d
     }
 
 
+def admission_independence(entry: dict[str, Any]) -> dict[str, Any]:
+    decision = entry.get("decision_record") or {}
+    return asn_independence(
+        decision.get("sources"), entry.get("asn"), decision.get("fetched_at"),
+        decision.get("country_signals"), decision.get("ownership_signals"),
+        prefixes=(*(entry.get("active_ipv4_prefixes") or []),
+                  *(entry.get("active_ipv6_prefixes") or [])),
+    )
+
+
+def independence_failure(entry: dict[str, Any]) -> str | None:
+    summary = admission_independence(entry)
+    regional, owner = summary["regional"], summary["ownership"]
+    if "CONFLICT" in (regional["status"], owner["status"]):
+        return "conflicting_evidence_lineages"
+    if summary["effective_independent_count"] < 2:
+        return "insufficient_independent_families"
+    if (regional["status"] != "CORROBORATED"
+            or regional["values"] != [entry.get("regional_affiliation")]):
+        return "insufficient_independent_regional_evidence"
+    org = entry.get("organization")
+    if (not isinstance(org, str) or owner["status"] != "CORROBORATED"
+            or owner["values"] != [" ".join(org.casefold().split())]):
+        return "insufficient_independent_ownership_evidence"
+    return None
+
+
 def validate_candidate_for_admission(
     entry: dict[str, Any],
     *,
@@ -190,8 +218,8 @@ def validate_candidate_for_admission(
         return False, "unresolved_conflicts"
     if decision.get("mandatory_source_errors"):
         return False, "mandatory_source_errors_present"
-    if len(decision.get("independent_families") or []) < 2:
-        return False, "insufficient_independent_families"
+    if failure := independence_failure(entry):
+        return False, failure
 
     fetched_at = _parse_iso_dt(decision.get("fetched_at") or entry.get("last_researched_at"))
     if fetched_at is None:
@@ -243,7 +271,10 @@ def compute_evidence_fingerprint(selected_entries: list[dict[str, Any]]) -> str:
             "rules_version": str(dec.get("rules_version") or ""),
             "fetched_at": str(dec.get("fetched_at") or entry.get("last_researched_at") or ""),
             "sources": sorted(str(s) for s in (dec.get("sources") or [])),
-            "independent_families": sorted(str(f) for f in (dec.get("independent_families") or [])),
+            "country_signals": sorted((dec.get("country_signals") or []),
+                                      key=lambda row: json.dumps(row, sort_keys=True)),
+            "ownership_signals": sorted((dec.get("ownership_signals") or []),
+                                        key=lambda row: json.dumps(row, sort_keys=True)),
             "active_ipv4_prefixes": sorted(str(p) for p in (entry.get("active_ipv4_prefixes") or [])),
             "active_ipv6_prefixes": sorted(str(p) for p in (entry.get("active_ipv6_prefixes") or [])),
         })
@@ -264,7 +295,7 @@ def _is_entry_evidence_fresh(
         return False
     if dec.get("mandatory_source_errors"):
         return False
-    if len(dec.get("independent_families") or []) < 2:
+    if independence_failure(entry):
         return False
     fetched_at = _parse_iso_dt(dec.get("fetched_at") or entry.get("last_researched_at"))
     if fetched_at is None:
@@ -311,6 +342,7 @@ def plan_admission_batch(
         raise ValueError(f"max_batch_asns ({max_batch_asns}) exceeds hard limit {DEFAULT_MAX_BATCH_ASNS}")
     selected: list[dict[str, Any]] = []
     deferred: list[dict[str, Any]] = []
+    evidence_diagnostics = {}
     batch_v4_ips = 0
     batch_protected_v4_ips = 0
     batch_v6_prefixes = 0
@@ -321,6 +353,7 @@ def plan_admission_batch(
         if entry.get("lifecycle_status") != "AUTO_APPROVED":
             continue
         asn = int(entry["asn"])
+        evidence_diagnostics[str(asn)] = admission_independence(entry)
         ok, reason = validate_candidate_for_admission(
             entry,
             company_registry=company_registry,
@@ -426,6 +459,7 @@ def plan_admission_batch(
         "selected_asns": [int(e["asn"]) for e in selected],
         "admission_classes": {str(int(e["asn"])): str(e["recommended_class"]) for e in selected},
         "selected_entries": selected,
+        "source_independence": evidence_diagnostics,
         "deferred": deferred,
         "batch_uncovered_v4_ips": batch_v4_ips,
         "batch_protected_v4_ips": batch_protected_v4_ips,
@@ -474,6 +508,18 @@ def apply_admission_plan(
     guard_path = data_dir / "v41-global-infrastructure-asns.tsv"
     if not guard_path.is_file():
         guard_path = DEFAULT_GLOBAL_GUARD_PATH
+
+    # Recheck lineage immediately before any registry mutation, including
+    # callers reusing a saved plan. This is not a new admission/merge pathway.
+    selected = plan.get("selected_entries") or []
+    if not selected or [int(e["asn"]) for e in selected] != plan["selected_asns"]:
+        raise ValueError("missing admission evidence")
+    for entry in selected:
+        decision = entry.get("decision_record") or {}
+        if decision.get("rules_version") != RULES_VERSION or independence_failure(entry):
+            raise ValueError("invalid admission evidence lineage")
+    if plan.get("evidence_fingerprint") != compute_evidence_fingerprint(selected):
+        raise ValueError("admission evidence fingerprint mismatch")
 
     atomic_write(tsv_path, plan["updated_files"]["tsv"])
     atomic_write(company_txt_path, plan["updated_files"]["txt"])
@@ -1250,6 +1296,7 @@ def main(argv: list[str] | None = None) -> int:
         "evidence_fingerprint": plan.get("evidence_fingerprint", ""),
         "base_sha": plan.get("base_sha", ""),
         "selected_asns": plan["selected_asns"],
+        "source_independence": plan["source_independence"],
         "deferred": plan["deferred"],
         "batch_uncovered_v4_ips": plan["batch_uncovered_v4_ips"],
         "batch_protected_v4_ips": plan.get("batch_protected_v4_ips", 0),

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from v42_asn_admission import plan_admission_batch
 from v42_asn_audit import BoundedHttpClient, discover_candidate_asns
+from test_v42_asn_research import bind_fixture_claims
 from v42_asn_research import (
     AuditBudgetExpired,
     IntervalSet,
@@ -143,8 +144,14 @@ class ClassificationHardeningTests(unittest.TestCase):
         }
         cov = compute_exact_dat_coverage(ev["ipv4_prefixes"], [], _coverage_sets(covered_net="193.0.13.0/24"))
         self.assertTrue(cov["zero_gain_protected_shift"])
+        correlated = evaluate_candidate(
+            bind_fixture_claims(ev), coverage=cov, company_registry=self.company_reg,
+            overlay_registry=self.overlay, global_guard_asns=self.guard
+        )
+        self.assertNotEqual(correlated["lifecycle_status"], "AUTO_APPROVED")
         res = evaluate_candidate(
-            ev, coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard
+            bind_fixture_claims(ev, independent_operator=True), coverage=cov,
+            company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard
         )
         self.assertEqual(res["organization_relationship"], "INDEPENDENT")
         self.assertEqual(res["regional_affiliation"], "RU")

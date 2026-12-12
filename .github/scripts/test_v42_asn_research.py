@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from v42_asn_audit import BoundedHttpClient, discover_candidate_asns
+from v42_source_independence import GEO, OWNER, make_asn_claim
 from v42_asn_research import (
     IntervalSet,
     collect_asn_evidence,
@@ -21,6 +22,60 @@ from v42_asn_research import (
     save_research_state,
     select_research_batch,
 )
+
+
+FIXTURE_TIME = "2026-12-10T12:00:00+00:00"
+
+
+def bind_fixture_claims(evidence, *, independent_operator=False):
+    """Bind synthetic test claims to a fixed same-AS collection."""
+    evidence = dict(evidence)
+    evidence["fetched_at"] = evidence.get("fetched_at", FIXTURE_TIME)
+    evidence["sources"] = list(evidence.get("sources") or [])
+    claims = list(evidence.get("country_signals") or [])
+    for sig in claims:
+        source = sig["source"]
+        parent = ("ripestat:whois" if source == "ripestat:whois-as" else
+                  "ripestat:prefix-whois" if source.startswith("ripestat:prefix-whois:") else
+                  "peeringdb:net" if source == "peeringdb:website" else source)
+        if parent not in evidence["sources"]:
+            evidence["sources"].append(parent)
+    if independent_operator:
+        if "peeringdb:net" not in evidence["sources"]:
+            evidence["sources"].append("peeringdb:net")
+        if not any(sig["source"] == "peeringdb:website" for sig in claims):
+            country = next(sig["country"] for sig in claims)
+            claims.append({"source": "peeringdb:website", "country": country})
+    number, stamp = evidence["asn"], evidence["fetched_at"]
+    evidence["country_signals"] = [
+        make_asn_claim(sig["source"], number, stamp, sig["country"], GEO)
+        for sig in claims
+    ]
+    name = evidence.get("org_name")
+    evidence["ownership_signals"] = []
+    if name:
+        if "rdap:ripe-autnum" not in evidence["sources"]:
+            evidence["sources"].append("rdap:ripe-autnum")
+        evidence["ownership_signals"].append(make_asn_claim("rdap:ripe-autnum", number, stamp, name, OWNER))
+        if independent_operator:
+            evidence["ownership_signals"].append(make_asn_claim("peeringdb:net", number, stamp, name, OWNER))
+    return evidence
+
+
+def approved_decision_claims(asn, stamp, name):
+    """Synthetic separate RIR and operator dataset records for gate tests."""
+    sources = ["rdap:ripe-autnum", "peeringdb:net"]
+    return {
+        "sources": sources,
+        "independent_families": ["RIR_REGISTRATION", "PEERINGDB"],
+        "country_signals": [
+            make_asn_claim("rdap:ripe-autnum", asn, stamp, "RU", GEO),
+            make_asn_claim("peeringdb:website", asn, stamp, "RU", GEO),
+        ],
+        "ownership_signals": [
+            make_asn_claim(source, asn, stamp, name, OWNER) for source in sources
+        ],
+    }
 
 
 def _mock_fetcher(responses: dict[str, dict | Exception | bytes]):
@@ -80,6 +135,7 @@ class AsnAffiliationAndClassificationTests(unittest.TestCase):
                 "whois/data.json?resource=AS197489": {"data": {"records": [[{"key": "org", "value": "ORG-SCBf2-RIPE"}]]}},
                 "whois/data.json?resource=ORG-SCBf2-RIPE": {"data": {"records": [[{"key": "country", "value": "RU"}]]}},
                 "whois/data.json?resource=195.218.183.0": {"data": {"records": [[{"key": "country", "value": "RU"}]]}},
+                "peeringdb.com/api/net?asn=197489": {"data": [{"asn": 197489, "name": 'State Corporation Bank of Development "WEB.RF"', "website": "https://veb.ru", "info_type": "Enterprise"}]},
             }),
         )
         ev = collect_asn_evidence(
@@ -121,7 +177,7 @@ class AsnAffiliationAndClassificationTests(unittest.TestCase):
                 "presumed_group": "Citilink",
             }
             cov = compute_exact_dat_coverage(ev["ipv4_prefixes"], [], _empty_coverage_sets())
-            res = evaluate_candidate(ev, coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard)
+            res = evaluate_candidate(bind_fixture_claims(ev, independent_operator=True), coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard)
             self.assertEqual(res["regional_affiliation"], country)
             self.assertEqual(res["recommended_class"], "CORE_CORPORATE")
             self.assertEqual(res["lifecycle_status"], "AUTO_APPROVED")
@@ -172,7 +228,7 @@ class AsnAffiliationAndClassificationTests(unittest.TestCase):
             "presumed_group": "",
         }
         cov = compute_exact_dat_coverage(ev["ipv4_prefixes"], [], _empty_coverage_sets())
-        res = evaluate_candidate(ev, coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard)
+        res = evaluate_candidate(bind_fixture_claims(ev, independent_operator=True), coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard)
         self.assertEqual(res["registration_country"], "UNKNOWN")
         self.assertEqual(res["regional_affiliation"], "RU")
         self.assertEqual(res["regional_confidence"], "HIGH")
@@ -223,7 +279,7 @@ class AsnAffiliationAndClassificationTests(unittest.TestCase):
             "presumed_group": "",
         }
         cov = compute_exact_dat_coverage(ev_single_fam["ipv4_prefixes"], [], _empty_coverage_sets())
-        res_sf = evaluate_candidate(ev_single_fam, coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard)
+        res_sf = evaluate_candidate(bind_fixture_claims(ev_single_fam), coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard)
         self.assertEqual(res_sf["regional_confidence"], "MEDIUM")
         self.assertEqual(res_sf["evidence_status"], "INSUFFICIENT")
         self.assertEqual(res_sf["lifecycle_status"], "EVIDENCE_INSUFFICIENT")
@@ -232,12 +288,69 @@ class AsnAffiliationAndClassificationTests(unittest.TestCase):
         ev_conflict = dict(ev_single_fam)
         ev_conflict["country_signals"] = [
             {"source": "rdap:ripe-autnum", "family": "RIPE_DB_REGISTRATION", "country": "RU"},
-            {"source": "ripestat:prefix-whois", "family": "PREFIX_WHOIS", "country": "NL"},
+            {"source": "ripestat:prefix-whois:193.0.4.0/24", "family": "PREFIX_WHOIS", "country": "NL"},
         ]
         ev_conflict["independent_families"] = ["RIPE_DB_REGISTRATION", "PREFIX_WHOIS"]
-        res_cf = evaluate_candidate(ev_conflict, coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard)
+        res_cf = evaluate_candidate(bind_fixture_claims(ev_conflict), coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard)
         self.assertEqual(res_cf["evidence_status"], "CONFLICTING")
         self.assertEqual(res_cf["lifecycle_status"], "EVIDENCE_CONFLICTING")
+
+    def test_f023_collector_conflict_and_stale_sources(self):
+        client = BoundedHttpClient(
+            min_interval=0.0, max_retries=0,
+            fetcher=_mock_fetcher({
+                "as-overview/data.json": {"data": {"holder": "Example Bank", "country": "RU"}},
+                "announced-prefixes/data.json": {"data": {"prefixes": [{"prefix": "193.0.4.0/24"}]}},
+                "rir-stats-country/data.json": {"data": {"located_resources": [
+                    {"location": "RU"}, {"location": "NL"}]}},
+                "rdap.db.ripe.net/autnum/": {"country": "RU", "name": "EXBANK"},
+                "whois/data.json?resource=AS65303": {"data": {"records": [[
+                    {"key": "country", "value": "RU"}, {"key": "country", "value": "BY"}]]}},
+                "peeringdb.com/api/net": {"data": [{"asn": 65304, "name": "Example Bank", "website": "https://example.ru"}]},
+            }),
+        )
+        evidence = collect_asn_evidence(65303, client=client,
+                                       evidence_sources=["peeringdb:net", "ripe-db:inverse-org:ORG-TEST-RIPE"])
+        diag = evidence["source_independence"]
+        self.assertEqual(diag["regional"]["status"], "CONFLICT")
+        self.assertEqual(diag["regional"]["effective_independent_count"], 0)
+        self.assertNotIn("peeringdb:net", evidence["sources"])
+        self.assertIn("ripe-db:inverse-org:ORG-TEST-RIPE", evidence["discovery_sources"])
+
+    def test_f023_registration_lineage_and_claim_binding(self):
+        ev = {
+            "asn": 65303, "holder": "Example Bank", "org_name": "Example Bank",
+            "registration_country": "RU", "ipv4_prefixes": ["193.0.4.0/24"],
+            "sources": ["rdap:ripe-autnum", "ripestat:prefix-whois"],
+            "country_signals": [
+                {"source": "rdap:ripe-autnum", "country": "RU"},
+                {"source": "ripestat:prefix-whois:193.0.4.0/24", "country": "RU"},
+            ],
+        }
+        cov = compute_exact_dat_coverage(ev["ipv4_prefixes"], [], _empty_coverage_sets())
+
+        def evaluate(item):
+            return evaluate_candidate(item, coverage=cov, company_registry={},
+                                      overlay_registry={}, global_guard_asns=self.guard)
+
+        correlated = evaluate(bind_fixture_claims(ev))
+        diag = correlated["decision_record"]["source_independence"]
+        self.assertEqual(diag["raw_source_count"], 2)
+        self.assertEqual(diag["effective_independent_count"], 1)
+        self.assertEqual(diag["regional"]["effective_independent_count"], 1)
+        self.assertNotEqual(correlated["lifecycle_status"], "AUTO_APPROVED")
+        unbound = evaluate(ev)
+        self.assertEqual(unbound["regional_confidence"], "UNKNOWN")
+        self.assertIn("MISSING_PROVENANCE", {
+            d["collapsed_reason"] for d in unbound["decision_record"]["source_independence"]["regional"]["collapsed_sources"]
+        })
+        positive = evaluate(bind_fixture_claims(ev, independent_operator=True))
+        self.assertEqual(positive["lifecycle_status"], "AUTO_APPROVED")
+        self.assertEqual(positive["decision_record"]["source_independence"]["regional"]["effective_independent_count"], 2)
+        conflict = dict(ev)
+        conflict["country_signals"] = [ev["country_signals"][0],
+                                       {**ev["country_signals"][1], "country": "NL"}]
+        self.assertEqual(evaluate(bind_fixture_claims(conflict))["evidence_status"], "CONFLICTING")
 
     def test_16_17_global_guard_and_as714_rejected_and_18_inactive_asn(self):
         cov = compute_exact_dat_coverage([], [], _empty_coverage_sets())
@@ -267,7 +380,7 @@ class AsnAffiliationAndClassificationTests(unittest.TestCase):
             "sources": ["ripestat:rir-stats-country", "ripestat:whois-org", "ripestat:announced-prefixes"],
             "independent_families": ["RIR_DELEGATED_STATS", "RIPE_DB_REGISTRATION", "BGP_ROUTING"],
         }
-        res_inact = evaluate_candidate(ev_inactive, coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard)
+        res_inact = evaluate_candidate(bind_fixture_claims(ev_inactive, independent_operator=True), coverage=cov, company_registry=self.company_reg, overlay_registry=self.overlay, global_guard_asns=self.guard)
         self.assertEqual(res_inact["announcement_status"], "INACTIVE")
         self.assertEqual(res_inact["lifecycle_status"], "INACTIVE_MONITORING")
 

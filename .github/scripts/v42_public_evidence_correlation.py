@@ -11,6 +11,8 @@ from datetime import datetime, timedelta, timezone
 from itertools import combinations
 from pathlib import Path
 
+from v42_source_independence import egress_subnet, network_components, summarize
+
 SCHEMA = "v42-public-observation-v1"
 REPORT_SCHEMA = "v42-public-evidence-correlation-v1"
 TTL = timedelta(hours=48)
@@ -120,6 +122,7 @@ def observation(source, lineage, artifact, target, kind, scope, result, *,
         "schema_version": SCHEMA, "source": source, "upstream_source": lineage,
         "measurement_id": ident(mid), "observed_at": stamp(start),
         "target_id": target_id, "target_ip": ip, "target_domain": host,
+        "af": ipaddress.ip_address(ip).version if ip else None,
         "target_port": port, "target_scope": scope, "country": country(cc),
         "reported_asn": asn(reported_asn), "access_asn": None,
         "network_identity": network(name), "network_classification": network_class,
@@ -461,13 +464,15 @@ def windows(ru, foreign):
     """Two distinct RU networks in <=30 minutes; a positive matched control for both."""
     candidates = []
     # Bounded input; reject ambiguous time intervals rather than estimating a midpoint.
-    for a, b in combinations(ru, 2):
-        if not independent_networks(a, b) or a["result"] != b["result"] or span(a, b) > CONTROL:
+    combined = [*ru, *foreign]
+    classes, _ = network_components(combined, "reported_asn")
+    for (i, a), (j, b) in combinations(enumerate(ru), 2):
+        if classes[i] == classes[j] or a["result"] != b["result"] or span(a, b) > CONTROL:
             continue
         start = min(bounds(a)[0], bounds(b)[0])
         end = max(bounds(a)[1], bounds(b)[1])
-        control = next((f for f in foreign if positive_control(f) and
-                        independent_networks(a, f) and independent_networks(b, f)
+        control = next((f for k, f in enumerate(foreign, len(ru)) if positive_control(f)
+                        and classes[k] not in (classes[i], classes[j])
                         and span(a, f) <= CONTROL and span(b, f) <= CONTROL), None)
         candidates.append((start, end, tuple(sorted((a["reported_asn"], b["reported_asn"]))), control))
     return candidates
@@ -502,7 +507,9 @@ def disjoint_mechanisms(left, right):
         b = {r[field] for r in right if r[field]}
         if a & b:
             return False
-    return True
+    left_subnets = {egress_subnet(r["exit_ip"]) for r in left} - {None}
+    right_subnets = {egress_subnet(r["exit_ip"]) for r in right} - {None}
+    return not (left_subnets & right_subnets)
 
 
 def inconsistent_measurement_ids(rows):
@@ -654,6 +661,9 @@ def group_result(key, rows, now, invalid_ids):
         reasons.add("L3_REPEAT_SAME_RU_ASNS_AT_LEAST_6H")
     if level == "L4":
         reasons.add("L4_DISJOINT_INDEPENDENT_L3_MECHANISMS")
+    diagnostics = summarize(active, bounds=bounds, gap=REPEAT, match=CONTROL,
+                            positive_control=positive_control, conflict=conflict)
+    output.update(diagnostics, raw_observation_count=len(rows))
     output.update(SAFETY, level=level, status=status,
                   unique_reported_asns=len(ru_asns), reported_ru_asns=sorted(ru_asns),
                   independent_mechanisms=len(independent), mechanisms=independent,
@@ -716,6 +726,10 @@ def markdown(report):
                       f"Endpoint: {group['target_ip']} / {group['target_domain']} / {group['target_port']}",
                       f"RU result: {group['ru_result']}", "",
                       "Reasons: " + ", ".join(group["reasons"]), "",
+                      "Subscriber quorum: " + group["subscriber_quorum_status"],
+                      "Raw observations: " + str(group["raw_observation_count"]),
+                      "Effective counts: " + canonical(group["effective_independent_count"]),
+                      "Collapsed observations: " + canonical(group["collapsed_observations"]), "",
                       "Windows: " + canonical(group["windows"]), "",
                       "Rejected: " + canonical(group["rejected"]), "",
                       "Deduplicated: " + canonical(group["deduplicated"])])

@@ -10,12 +10,16 @@ from pathlib import Path
 
 from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
 from v42_asn_admission import (
+    admission_independence,
+    validate_candidate_for_admission,
     apply_admission_plan,
     mark_admitted_from_registries,
     plan_admission_batch,
     record_pr_created,
 )
+from test_v42_asn_research import approved_decision_claims
 from v42_asn_research import RULES_VERSION, load_research_state, save_research_state
+from v42_source_independence import GEO, make_asn_claim
 
 REPO_DATA = Path(__file__).resolve().parent.parent / "data"
 REPO_TXT = Path(__file__).resolve().parent.parent.parent / "geoip_RU_company_asns.txt"
@@ -43,8 +47,7 @@ def _make_approved_entry(asn: int, *, rec_class: str = "CORE_CORPORATE", uncov_v
         "active_ipv6_prefixes": [],
         "coverage": {"uncovered_v4_ips": uncov_v4, "uncovered_v6_ips": "0"},
         "decision_record": {
-            "sources": ["rdap:ripe-autnum", "ripestat:rir-stats-country"],
-            "independent_families": ["RIPE_DB_REGISTRATION", "RIR_DELEGATED_STATS"],
+            **approved_decision_claims(asn, ts, f"Test Corp {asn} LLC"),
             "fetched_at": ts,
             "conflicts": [],
             "rules_version": rules_version,
@@ -133,6 +136,36 @@ class AsnAdmissionTests(unittest.TestCase):
             self.assertEqual(reasons[65401], "stale_or_missing_evidence_timestamp")
             self.assertIn("rules_version_mismatch", reasons[65402])
             self.assertIn("exceeds_single_asn_ipv4_budget", reasons[65403])
+
+    def test_f023_recompute_lineage_and_ignore_forged_counts(self):
+        now = datetime(2026, 12, 10, 12, tzinfo=timezone.utc)
+        ts = now.isoformat()
+        entry = _make_approved_entry(65304, fetched_at=ts)
+
+        def validate():
+            return validate_candidate_for_admission(entry, company_registry={},
+                overlay_registry={}, global_guard_asns=frozenset(), now=now)
+
+        self.assertEqual(validate(), (True, "ok"))
+        diag = admission_independence(entry)
+        self.assertEqual((diag["raw_source_count"], diag["effective_independent_count"]), (2, 2))
+        decision = entry["decision_record"]
+        decision["sources"] = ["rdap:ripe-autnum", "ripestat:prefix-whois"]
+        decision["independent_families"] = ["invented-1", "invented-2"]
+        decision["country_signals"] = [
+            make_asn_claim("rdap:ripe-autnum", 65304, ts, "RU", GEO),
+            make_asn_claim("ripestat:prefix-whois:193.0.0.0/24", 65304, ts, "RU", GEO),
+        ]
+        diag = admission_independence(entry)
+        self.assertEqual((diag["raw_source_count"], diag["effective_independent_count"]), (2, 1))
+        self.assertEqual(validate(), (False, "insufficient_independent_families"))
+        decision["country_signals"][1]["value"] = "NL"
+        self.assertEqual(validate(), (False, "conflicting_evidence_lineages"))
+        decision["sources"].append("peeringdb:net")
+        decision["country_signals"] = [{"source": "peeringdb:website", "country": "RU"}]
+        self.assertEqual(validate(), (False, "insufficient_independent_regional_evidence"))
+        self.assertEqual(admission_independence(entry)["regional"]["collapsed_sources"][0]["collapsed_reason"],
+                         "MISSING_PROVENANCE")
 
     def test_batch_cap_splits_large_batches_deterministically(self):
         with tempfile.TemporaryDirectory() as tmp:
