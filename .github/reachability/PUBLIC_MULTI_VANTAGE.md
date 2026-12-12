@@ -160,7 +160,14 @@ L0 insufficient; L1 one verified public VPN exit; L2 at least two distinct
 reported RU ASNs agree; L3 same pair repeats after >=6h with positive
 foreign controls within <=30 minutes; L4 at least two disjoint mechanisms
 each independently satisfy L3 at the same protocol/scope. Observations
-must be <=48h old and timezone aware. Do not mix TCP_PING/TCP_CONNECT,
+must be <=48h old and timezone aware. Wave 7A reports the explicit
+evaluation instant, fresh/stale/invalid normalized observation counts and
+rejection reasons. Globalping (TCP/DNS/HTTPS), VPN Gate/VPN Obratno and
+OONI retain the inclusive 48h TTL with zero future-clock skew. Both ends
+of an interval must satisfy the time bounds. Cheburcheck and RKN Test have
+no verified measurement clock; Red Atlas is not an admitted adapter.
+They have no eligible TTL or vote. Freshness alone never authorizes a
+route or a HOLD transition. Do not mix TCP_PING/TCP_CONNECT,
 DNS_SYSTEM/DNS_A/DNS_AAAA or exact IP/domain evidence. CERTIFICATE_ERROR
 has priority over HTTP status. Naive RKN timestamps remain unverified.
 CORROBORATED_PUBLIC_EVIDENCE is a public diagnostic label, never an

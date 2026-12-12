@@ -303,6 +303,7 @@ def base_report(now, reason):
     return {
         "schema": SCHEMA, "evidence_schema": p6.SCHEMA, "correlation_schema": p6.REPORT_SCHEMA,
         **p6.SAFETY, "mode": "PUBLIC_DIAGNOSTIC_ONLY", "as_of": now.isoformat(),
+        **p6.freshness_summary([], now),
         "status": "SKIPPED", "reason": reason, "snapshot": None, "target": None,
         "extended_globalping": "NOT_APPROVED",
         "sources": {name: {"status": "SKIPPED", "reason": reason, "observations": 0}
@@ -313,7 +314,8 @@ def base_report(now, reason):
         "groups": [], "observations": [], "auxiliary": [], "input_artifact_digests": [],
         "rejected_artifacts": 0, "unique_reported_asns": 0, "confirmed_access_networks": 0,
         "budgets": BUDGET, "registry": REGISTRY, "limitations": LIMITATIONS,
-        "parameters": {"max_age_hours": 48, "repeat_hours": 6, "control_minutes": 30},
+        "parameters": {"max_age_hours": 48, "repeat_hours": 6, "control_minutes": 30,
+                       "freshness_ttl_hours": p6.FRESHNESS_TTL_HOURS.copy(), "max_clock_skew_seconds": 0},
         "recommendation": "Manual review only; no change to DIRECT/PROXY, HOLD or registries.",
         "ooni_attribution": {"name": "Open Observatory of Network Interference",
                              "license": "CC-BY-NC-SA-4.0", "url": ooni.LICENSE_URL},
@@ -392,6 +394,7 @@ def review(env, work, *, clock=utcnow, pin_loader=history.load_release_pin,
             report["history"] = {"status": "UNKNOWN", "artifacts": 0}
     now = clock()
     report["as_of"] = now.isoformat()
+    report.update(p6.freshness_summary([], now))
     try:
         correlation = p6.correlate(artifacts, now)
     except Exception:
@@ -399,11 +402,15 @@ def review(env, work, *, clock=utcnow, pin_loader=history.load_release_pin,
         return report, None
     report["input_artifact_digests"] = sorted(p6.digest(item) for item in artifacts)
     report["rejected_artifacts"] = len(correlation["rejected_artifacts"])
+    for key in ("effective_as_of", "fresh_observation_count", "stale_observation_count",
+                "invalid_timestamp_count", "freshness_rejection_reasons"):
+        report[key] = correlation[key]
     asns = set()
     for row in correlation["observations"]:
         scope = "Auxiliary only" if row["auxiliary"] else row["target_scope"]
         report["counts"][scope]["observations"] += 1
         summary = redact_observation(row)
+        summary["freshness_status"] = p6.freshness_reason(row, now) or "FRESH"
         if row["auxiliary"]:
             report["auxiliary"].append(summary)
         else:
@@ -428,6 +435,8 @@ def markdown(report):
     lines = ["# P7 public reachability review (advisory only)", "",
              f"Status: **{report['status']}** ({report['reason']})",
              f"Reference UTC: {report['as_of']}",
+             f"Freshness: fresh={report['fresh_observation_count']}, "
+             f"stale={report['stale_observation_count']}, invalid={report['invalid_timestamp_count']}",
              "Routing verdict: UNKNOWN; attested: false; signed quorum: false.", ""]
     if report["snapshot"]:
         lines.extend([f"Release commit: {report['snapshot']['release_commit']}",

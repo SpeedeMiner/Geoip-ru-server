@@ -430,6 +430,57 @@ def retention_review_window(review_on: date, *, now: datetime) -> dict[str, Any]
     }
 
 
+def _hold_utc_instant(raw: Any) -> datetime | None:
+    if not isinstance(raw, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)", raw
+    ):
+        return None
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except (ValueError, OverflowError):
+        return None
+
+
+def retention_failure_diagnostics(previous: dict[str, Any], *, now: datetime,
+                                  confirmed_failure: bool = False) -> dict[str, Any]:
+    """Report the failure clock separately from date-only review grace.
+
+    This is not authorization to retain any route. The production evaluator
+    independently verifies policy, exact scope, previous DAT and mandatory
+    evidence. Preserve an anomalous anchor rather than silently restarting it.
+    """
+    if now.tzinfo is None or now.utcoffset() != timedelta(0):
+        raise ValueError("HOLD failure clock requires explicit UTC")
+    result: dict[str, Any] = {
+        "effective_as_of": now.isoformat(),
+        "hold_failure_state": "NO_FAILURE",
+        "hold_age_hours": None,
+        "hold_remaining_hours": None,
+    }
+    observed, anchor = retention_failure_anchor(previous)
+    if not observed and (previous.get("retention_state") == "HOLD" or
+                         previous.get("hold_failure_state") not in (None, "NO_FAILURE")):
+        observed = True
+    if not observed and not confirmed_failure:
+        return result
+    raw = previous.get("first_failed_at") if observed else now.isoformat()
+    result["first_failed_at"] = raw
+    first = _hold_utc_instant(raw)
+    if first is not None and first > now:
+        result["hold_failure_state"] = "CLOCK_SKEW_FUTURE_TIMESTAMP"
+        return result
+    if first is None or (observed and anchor is None):
+        result["hold_failure_state"] = "INVALID_HOLD_STATE"
+        return result
+    age = now - first
+    result.update(
+        hold_failure_state="FAILURE_WINDOW_OPEN" if age <= timedelta(hours=48) else "FAILURE_WINDOW_EXPIRED",
+        hold_age_hours=age.total_seconds() / 3600,
+        hold_remaining_hours=max(0.0, (timedelta(hours=48) - age).total_seconds() / 3600),
+    )
+    return result
+
+
 def investigate_temporary_retention_entry(
     *,
     prefix: str,
@@ -1501,9 +1552,17 @@ def audit_review_dates(
     regional_probe_evidence: dict[str, dict[str, Any]] | None = None,
     fixed_input_evidence: dict[str, dict[str, Any]] | None = None,
     new_legacy_evidence: dict[str, dict[str, Any]] | None = None,
+    effective_as_of: datetime | None = None,
 ) -> dict[str, Any]:
     """Inspect all 10 review-dated TSV registries and investigate due/overdue/aged entries."""
-    now_dt = datetime.now(timezone.utc) if as_of is None else datetime.combine(as_of, datetime.min.time(), tzinfo=timezone.utc)
+    if effective_as_of is not None:
+        if as_of is not None or effective_as_of.tzinfo is None or effective_as_of.utcoffset() != timedelta(0):
+            raise ValueError("effective_as_of must be an explicit UTC instant, without as_of")
+        now_dt = effective_as_of
+    else:
+        # Resolve live time once at the entry boundary; legacy date-only callers
+        # retain their deterministic midnight UTC reference.
+        now_dt = datetime.now(timezone.utc) if as_of is None else datetime.combine(as_of, datetime.min.time(), tzinfo=timezone.utc)
     today = now_dt.date()
     deadline = (time.monotonic() + budget_seconds) if budget_seconds is not None else None
 
@@ -1682,6 +1741,8 @@ def audit_review_dates(
         file_counts = fs["counts"]
         retention_window = (retention_review_window(parsed, now=now_dt)
                             if filename == "v41-temporary-release-retention.tsv" else {})
+        if retention_window:
+            retention_window.update(retention_failure_diagnostics(prev_state, now=now_dt))
 
         next_recheck_dt = _parse_iso_dt(prev_state.get("next_recheck_at"))
         skip_backoff = (not force_recheck) and state != "OVERDUE" and next_recheck_dt is not None and next_recheck_dt > now_dt
@@ -1722,16 +1783,20 @@ def audit_review_dates(
                     inv = None
 
                 if inv is not None:
+                    if retention_window:
+                        retention_window.update(retention_failure_diagnostics(
+                            prev_state, now=now_dt,
+                            confirmed_failure=(inv.get("decision") in RETRYABLE_DECISIONS and
+                                               inv.get("status") in {"SOURCE_UNAVAILABLE", "INDEPENDENT_DIRECT_REQUIRED"}),
+                        ))
+                        failure_state = retention_window["hold_failure_state"]
+                        if (failure_state in {"INVALID_HOLD_STATE", "CLOCK_SKEW_FUTURE_TIMESTAMP"}
+                                and inv.get("status") != "GLOBAL_GUARD_CONFLICT"):
+                            inv = {**inv, "decision": "EVIDENCE_INSUFFICIENT", "status": failure_state,
+                                   "note": "Invalid HOLD failure clock; manual review required, no automatic action"}
                     recorded = _record_entry_history(prev_state, inv, now=now_dt)
                     if retention_window:
                         recorded.update(retention_window)
-                        observed, anchor = retention_failure_anchor(prev_state)
-                        if observed:
-                            recorded["first_failed_at"] = (
-                                anchor if anchor is not None and datetime.fromisoformat(anchor) <= now_dt else None
-                            )
-                        elif recorded.get("decision") in RETRYABLE_DECISIONS:
-                            recorded["first_failed_at"] = now_dt.astimezone(timezone.utc).isoformat()
                         if recorded.get("status") == "GLOBAL_GUARD_CONFLICT":
                             recorded.update(retention_state="REVOKED", hold_window_open=False)
                         elif recorded.get("decision") == "REDUNDANT_RETENTION":
@@ -1817,6 +1882,7 @@ def audit_review_dates(
     return {
         "schema": "v42-review-schedule-v3",
         "as_of": today.isoformat(),
+        "effective_as_of": now_dt.isoformat(),
         "soon_days": soon_days,
         "due_only": due_only,
         "status": overall_status,
@@ -1878,7 +1944,9 @@ def format_markdown(report: dict[str, Any]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
-    parser.add_argument("--as-of", type=date.fromisoformat, default=None)
+    reference = parser.add_mutually_exclusive_group()
+    reference.add_argument("--as-of", type=date.fromisoformat, default=None)
+    reference.add_argument("--effective-as-of", type=datetime.fromisoformat, default=None)
     parser.add_argument("--soon-days", type=int, default=DEFAULT_SOON_DAYS)
     parser.add_argument("--review-state", type=Path, default=None)
     parser.add_argument("--research-state", type=Path, default=None)
@@ -1904,6 +1972,7 @@ def main(argv: list[str] | None = None) -> int:
     report = audit_review_dates(
         args.data_dir,
         as_of=args.as_of,
+        effective_as_of=args.effective_as_of,
         soon_days=args.soon_days,
         review_state_path=args.review_state,
         research_state_path=args.research_state,
