@@ -1,11 +1,15 @@
 """Offline P7 integration: real P6 fixtures; no public network or VPN connections."""
 import copy
+import io
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
+import zipfile
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock, patch
 from urllib.error import HTTPError
 
 from test_v42_public_evidence_correlation import NOW, TARGET, auxiliary, extended, gp, ooni, vpn
@@ -231,3 +235,151 @@ class HistoryTests(unittest.TestCase):
                                        (2, "schedule", "other/repo"),
                                        (3, "schedule", history.REPO)]]
         self.assertEqual([r["id"] for r in history.eligible_runs(rows, NOW, "999")], [3])
+
+
+class HistoryTransportTests(unittest.TestCase):
+    ENV = {"GH_TOKEN": "offline-token", "GITHUB_RUN_ID": "999"}
+    RUN = {"id": 123, "head_sha": "c" * 40,
+           "created_at": (NOW - timedelta(hours=8)).isoformat(),
+           "head_branch": "main", "event": "schedule", "status": "completed",
+           "conclusion": "success", "head_repository": {"full_name": history.REPO}}
+
+    def load(self):
+        return history.load_history(self.ENV, TARGET, PIN, False, NOW)
+
+    def test_history_first_run_empty(self):
+        with patch.object(history, "api_json", return_value={"workflow_runs": []}) as api, \
+                patch.object(history, "transfer", side_effect=AssertionError("unexpected download")) as download:
+            self.assertEqual(self.load(), ([], "NO_COMPATIBLE_HISTORY"))
+        api.assert_called_once_with(
+            f"/actions/workflows/{history.WORKFLOW}/runs?branch=main&status=success&per_page={history.MAX_RUNS}",
+            self.ENV["GH_TOKEN"])
+        download.assert_not_called()
+
+    def test_history_expired_artifacts(self):
+        expired = {"id": 456, "name": "v42-public-review-history-123",
+                   "expired": True, "size_in_bytes": 100}
+        with patch.object(history, "api_json", side_effect=[
+                {"workflow_runs": [self.RUN]}, {"artifacts": [expired]}]) as api, \
+                patch.object(history, "transfer", side_effect=AssertionError("unexpected download")) as download:
+            self.assertEqual(self.load(), ([], "NO_COMPATIBLE_HISTORY"))
+        self.assertEqual(api.call_count, 2)
+        api.assert_called_with("/actions/runs/123/artifacts?per_page=10", self.ENV["GH_TOKEN"])
+        download.assert_not_called()
+
+    def test_history_api_failure(self):
+        for failure in (HTTPError(history.API, 503, "offline", {}, None),
+                        HTTPError(history.API, 429, "rate limit", {}, None),
+                        OSError("offline"), TimeoutError("offline")):
+            with self.subTest(failure=type(failure).__name__), \
+                    patch.object(history, "api_json", side_effect=failure) as api, \
+                    patch.object(history, "transfer", side_effect=AssertionError("unexpected download")) as download:
+                self.assertEqual(self.load(), ([], "PARTIAL"))
+                api.assert_called_once()
+                download.assert_not_called()
+        # An artifact-list failure also degrades without retrying or downloading.
+        with patch.object(history, "api_json", side_effect=[
+                {"workflow_runs": [self.RUN]}, HTTPError(history.API, 410, "expired", {}, None)]) as api, \
+                patch.object(history, "transfer", side_effect=AssertionError("unexpected download")) as download:
+            self.assertEqual(self.load(), ([], "PARTIAL"))
+        self.assertEqual(api.call_count, 2)
+        download.assert_not_called()
+
+    @staticmethod
+    def make_zip(name, payload):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(name, payload)
+        return buffer.getvalue()
+
+    def test_zip_path_traversal_rejected(self):
+        self.assertEqual(history.read_zip(self.make_zip("history.json", b"{}")), {})
+        for name in ("../history.json", "../../history.json", "/history.json",
+                     "subdir/history.json", r"..\history.json"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "HISTORY_ZIP_CONTENTS"):
+                history.read_zip(self.make_zip(name, b"{}"))
+
+    def test_zip_decompressed_size_limit(self):
+        exact = b"{}" + b" " * (history.MAX_JSON - 2)
+        self.assertEqual(history.read_zip(self.make_zip("history.json", exact)), {})
+        oversized = exact + b" "
+        raw = self.make_zip("history.json", oversized)
+        self.assertLessEqual(len(raw), history.MAX_ZIP)
+        with self.assertRaisesRegex(ValueError, "HISTORY_ZIP_CONTENTS"):
+            history.read_zip(raw)
+        # Simulate a dishonest size header and a stream yielding MAX_JSON+1
+        # bytes: the independent read-time guard must still reject the data.
+        entry = Mock(filename="history.json", file_size=history.MAX_JSON)
+        entry.is_dir.return_value = False
+        archive = MagicMock()
+        archive.__enter__.return_value = archive
+        archive.infolist.return_value = [entry]
+        stream = archive.open.return_value.__enter__.return_value
+        stream.read.return_value = oversized
+        with patch.object(history.zipfile, "ZipFile", return_value=archive), \
+                self.assertRaisesRegex(ValueError, "HISTORY_JSON_SIZE"):
+            history.read_zip(b"mock-zip")
+        archive.open.assert_called_once_with(entry)
+        stream.read.assert_called_once_with(history.MAX_JSON + 1)
+
+    def test_archive_redirect_does_not_forward_token(self):
+        origin = history.API + "/actions/artifacts/456/zip"
+        storage = "https://test.blob.core.windows.net/artifacts/archive.zip?sig=offline"
+        payload = b"offline-archive"
+        redirect = HTTPError(origin, 302, "redirect", {"Location": storage}, io.BytesIO())
+        first, second = Mock(), MagicMock()
+        first.open.side_effect = redirect
+        response = second.open.return_value.__enter__.return_value
+        response.status = 200
+        response.headers = {}
+        response.read.return_value = payload
+        with patch.object(history.request, "build_opener", side_effect=[first, second]) as build:
+            self.assertEqual(history.transfer(origin, "offline-token", history.MAX_ZIP, archive=True), payload)
+        self.assertEqual(build.call_count, 2)
+        first.open.assert_called_once()
+        second.open.assert_called_once()
+        initial = first.open.call_args.args[0]
+        followup = second.open.call_args.args[0]
+        self.assertEqual(initial.full_url, origin)
+        self.assertEqual(initial.get_header("Authorization"), "Bearer offline-token")
+        self.assertEqual(followup.full_url, storage)
+        self.assertIsNone(followup.get_header("Authorization"))
+        self.assertIsNone(followup.get_header("Cookie"))
+        self.assertNotIn("offline-token", repr(followup.header_items()))
+        response.read.assert_called_once_with(history.MAX_ZIP + 1)
+
+
+class ReviewCLITests(unittest.TestCase):
+    def test_empty_inventory_cli_exit_zero(self):
+        # Execute the real __main__ entry point in a fresh interpreter. Block
+        # networking and child processes so a regression cannot probe or sudo.
+        driver = """import runpy, sys
+from pathlib import Path
+from unittest.mock import patch
+sys.argv = sys.argv[1:]
+sys.path.insert(0, str(Path(sys.argv[0]).parent))
+with patch("socket.socket.connect", side_effect=AssertionError("unexpected network")) as net:
+    with patch("subprocess.Popen", side_effect=AssertionError("unexpected child process")) as proc:
+        runpy.run_path(sys.argv[0], run_name="__main__")
+        net.assert_not_called()
+        proc.assert_not_called()
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "report"
+            script = Path(review.__file__).resolve()
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", driver, str(script), "--output-dir", str(output)],
+                env={"V42_APPROVED_PROBE_TARGETS": "", "RUNNER_TEMP": directory,
+                     "GH_TOKEN": "offline-token", "GITHUB_RUN_ID": "999"},
+                capture_output=True, text=True, timeout=20, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual({p.name for p in output.iterdir()}, {"review.json", "review.md"})
+            report = json.loads((output / "review.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "SKIPPED")
+            self.assertEqual(report["reason"], "NO_APPROVED_TARGETS")
+            self.assertIsNone(report["snapshot"])
+            self.assertIsNone(report["target"])
+            self.assertEqual(report["history"], {"status": "SKIPPED", "artifacts": 0})
+            self.assertTrue(all(item["status"] == "SKIPPED" for item in report["sources"].values()))
+            self.assertFalse(report["production_mutation"])
+            self.assertIn("SKIPPED", (output / "review.md").read_text(encoding="utf-8"))
