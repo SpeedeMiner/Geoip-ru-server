@@ -5,10 +5,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import build_v41_overlay as b
 import v42_hold as h
+import v42_review_schedule as schedule
 from v42_review_schedule import retention_failure_diagnostics
 
 
@@ -138,6 +139,47 @@ class HoldTests(unittest.TestCase):
         marker = h.recovery_claim(self.scope, {**base, "verified_at": (now - timedelta(hours=2)).isoformat()}, now)
         result = retention_failure_diagnostics(current, now=now, recovery=marker, scope=self.scope)
         self.assertEqual(result["first_failed_at"], current["first_failed_at"])
+
+    def test_scheduler_persists_recovery_and_reopens_only_on_new_failure(self):
+        filename = "v41-temporary-release-retention.tsv"
+        state_path = self.root / "review-state.json"
+        (self.root / filename).write_text(
+            "prefix\tprevious_release\treview_on\n"
+            f"{self.scope}\t{self.initial}\t2026-12-10\n", encoding="utf-8")
+        client = Mock()
+        client.get_json.side_effect = lambda url: {"data": (
+            {"asns": [{"asn": 65001}], "announced": True} if "prefix-overview" in url
+            else {"located_resources": [{"location": "RU"}]})}
+        specs = tuple(item for item in schedule.DATE_SPECS if item[0] == filename)
+
+        def run(now, verified=None):
+            evidence = {} if verified is None else {self.scope: {
+                "scope_kind": "PREFIX", "scope": self.scope, "verified_at": verified.isoformat(),
+                "fixed_input_without_retention_covered": True}}
+            schedule.audit_review_dates(self.root, effective_as_of=now, client=client,
+                                        review_state_path=state_path, force_recheck=True,
+                                        fixed_input_evidence=evidence)
+            return schedule.load_review_state(state_path)["entries"][filename + ":" + self.scope]
+
+        with patch.object(schedule, "DATE_SPECS", specs), patch.object(
+            schedule, "load_global_guard_asns", return_value=frozenset()
+        ):
+            failed = run(self.first)
+            self.assertEqual(failed["first_failed_at"], self.first.isoformat())
+            t1 = self.first + timedelta(hours=1)
+            stale = run(t1, t1 - timedelta(hours=49))
+            self.assertEqual(stale["status"], "STALE_EVIDENCE")
+            self.assertEqual(stale["first_failed_at"], self.first.isoformat())
+            t2 = self.first + timedelta(hours=2)
+            recovered = run(t2, t2)
+            self.assertEqual(recovered["retention_state"], "INDEPENDENT_DIRECT")
+            self.assertEqual(recovered["hold_failure_state"], "NO_FAILURE")
+            self.assertNotIn("first_failed_at", recovered)
+            self.assertEqual(recovered["hold_recovery"]["verified_at"], t2.isoformat())
+            t3 = self.first + timedelta(hours=3)
+            next_failure = run(t3)
+            self.assertEqual(next_failure["first_failed_at"], t3.isoformat())
+            self.assertEqual(next_failure["hold_recovery"], recovered["hold_recovery"])
 
     def test_missing_prior_scope_and_no_revived_scope(self):
         self.write_release(self.previous, {next(self.net.subnets())})

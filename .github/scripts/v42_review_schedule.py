@@ -461,6 +461,9 @@ def retention_failure_diagnostics(previous: dict[str, Any], *, now: datetime,
         "hold_remaining_hours": None,
     }
     observed, anchor = retention_failure_anchor(previous)
+    if scope is not None and "prefix" in previous and previous["prefix"] != scope:
+        result.update(first_failed_at=None, hold_failure_state="INVALID_HOLD_STATE")
+        return result
     if "checked_at" in previous:
         checked = _hold_utc_instant(previous["checked_at"])
         if checked is None or checked > now:
