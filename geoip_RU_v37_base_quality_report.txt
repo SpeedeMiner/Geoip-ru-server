@@ -6,7 +6,7 @@ Inclusion policy: CORE_CORPORATE and LOCAL_CLOUD retain admission; ordinary SHAR
 Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.
 Per-ASN evidence and prefix counts: geoip_RU_company_asn_manifest.tsv
 
-Generated UTC: 2026-12-12T07:29:48.509472+00:00
+Generated UTC: 2026-12-12T08:32:41.730446+00:00
 ipverse aggregated.json files: 97724
 RIR delegated-stats registered RU ASNs: 5783
 RIR delegated-stats registered BY/KZ ASNs: 387
@@ -46,7 +46,7 @@ Approved exclusions: geoip_RU_blocked_ip_exclusions.txt
 Review-only candidates (never carved): geoip_RU_blocked_review_candidates.tsv
 Source counters: geoip_RU_blocked_source_stats.txt
 SOURCE	STATUS	DATA_LINES	VALID_UNIQUE_PREFIXES	APPROVED_PREFIXES	REVIEW_PREFIXES	INVALID_LINES
-antifilter-ip.lst	AVAILABLE	37125	37125	37125	0	0
+antifilter-ip.lst	AVAILABLE	36373	36373	36373	0	0
 antifilter-ipresolve.lst	AVAILABLE	154198	154198	154157	41	0
 antifilter-subnet.lst	AVAILABLE	69	69	68	1	0
 community-antifilter-community.lst	AVAILABLE	904	904	0	904	0
@@ -57,11 +57,11 @@ v38-historical-ipresolve.lst	AVAILABLE	154198	154198	154198	0	0
 v38-historical-subnet.lst	AVAILABLE	71	71	71	0	0
 reviewed-rkn-ip-record	AVAILABLE	746	746	746	0	0
 runetfreedom-static-telegram	CURATED	12	12	12	0	0
-TOTAL_APPROVED_UNIQUE	-	-	200487	200487	-	-
+TOTAL_APPROVED_UNIQUE	-	-	200319	200319	-	-
 TOTAL_REVIEW_ROWS	-	-	-	0	28472	-
 
 Source snapshots and normalized checksum manifest: geoip_RU_blocked_sources.sha256
-f66c2aea99ea13bf40ceeef762458bff6226e301213fe3977cc4541563413595  antifilter-ip.lst  source=antifilter-ip.lst
+ae995f74a32908019c80632fcb9ade5da88b29574ef2c190ac32c44dbf9753af  antifilter-ip.lst  source=antifilter-ip.lst
 8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44  antifilter-ipresolve.lst  source=antifilter-ipresolve.lst
 9e8267298be21d6c85011fe3ec4e62f687214e76912b59fb16ca660c19d1d25e  antifilter-subnet.lst  source=antifilter-subnet.lst
 bea689e3ad4a27b359e07ec60c6e360e5e3e93cc70fcaa59f9a7109149db8121  antifilter-community.lst  source=community-antifilter-community.lst
@@ -71,9 +71,9 @@ c9c0656d0188f4afa740d71332b618d42b5606ab27e7561790f47b588781d1cb  geoip_RU_v38_p
 8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44  geoip_RU_v38_pinned_antifilter-ipresolve.lst  source=v38-historical-ipresolve.lst
 2554552742bc0da516a321db66b36fa6cece28c4b3c64b66ff6d12320b33bdb6  geoip_RU_v38_pinned_antifilter-subnet.lst  source=v38-historical-subnet.lst
 82f7c328989d62cf2383fbe5d983a2efaf610272c292ab6930d0c7c3165240a3  v41-reviewed-rkn-ip-records.tsv  source=reviewed-rkn-ip-record
-6b0ef28294f0d1fa27014cee70905a6516d7b150972df287360b0ac32f16d35f  geoip_RU_blocked_ip_exclusions.txt  normalized=approved-union
+ee620bdf0bea87a4b3e12141a4b61629f754af5836cf45ae0d469d2178feb1c4  geoip_RU_blocked_ip_exclusions.txt  normalized=approved-union
 588e1b1764484c4a061ca729b7a64ee92e663cead7db11fc32132d023450a2f1  geoip_RU_blocked_ip_exact_and_legacy_hard.txt  normalized=exact-hard
-4a37c4adb99598e3af1d5c6c9b3ec11e2eebe2687da29f538bef8360d5f49016  geoip_RU_blocked_ipresolve_resolver_only.txt  normalized=resolver-only
+8f5f5c16128ff4a1e471b1c726378b0f0404b4bc68aadad6c9bd4afe9c24755b  geoip_RU_blocked_ipresolve_resolver_only.txt  normalized=resolver-only
 1f9c6093c4bdeddbe2392bdcad8e2e50cdb954716d85e7191f66bfeebdc2df94  geoip_RU_blocked_review_candidates.tsv  normalized=review-only
 
-Approved blocked-prefix SHA256: 6b0ef28294f0d1fa27014cee70905a6516d7b150972df287360b0ac32f16d35f
+Approved blocked-prefix SHA256: ee620bdf0bea87a4b3e12141a4b61629f754af5836cf45ae0d469d2178feb1c4

@@ -1,5 +1,5 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-12T07:31:35.682938+00:00
+Generated UTC: 2026-12-12T08:34:19.261993+00:00
 Virtual pre-overlay SHA-256: c427036feb8999c9fe46e95381976e2e482992d1305e307e5cb8dad94542dfbf
 v41 GeoIP SHA-256: 0e1c7de3567dac8f1b485888656b81f8ca12938ff8dd2649b7c3b1c19dec75e5
 
@@ -69,16 +69,16 @@ HXEHEX host diagnostic input status: RETIRED
 HXEHEX is retained for comparison only. It contributes no DIRECT routes or resolver exemptions.
 
 RKN BLOCKS AND CORPORATE COMPANY-ASN EXCEPTION
-Original v37 approved blocked CIDRs: 200487
+Original v37 approved blocked CIDRs: 200319
 Effective v41 blocked CIDRs after class-aware exceptions: 420
-Total block addresses exempted: IPv4=199485 IPv6=0
-Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=11813 IPv6=0
+Total block addresses exempted: IPv4=199317 IPv6=0
+Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=11774 IPv6=0
 CORE_CORPORATE exempted DIRECT addresses after PRIVATE: IPv4=66 IPv6=0
-SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=479 IPv6=0
+SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=480 IPv6=0
 All company origin prefixes: 5305; IPv4 addresses=25021952; IPv6 addresses=31770356559602382921914382286848
 CORE_CORPORATE origin prefixes: 604; SHARED_INFRA origin prefixes: 4701
-Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 14121
-Antifilter ipsum raw/valid/invalid rows: 14121/14121/0
+Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 13941
+Antifilter ipsum raw/valid/invalid rows: 13941/13941/0
 Antifilter ipsum diagnostic input status: AVAILABLE
 Potential additional IPv4 DIRECT address space affected by /24 review candidates: 0
 Potential additional IPv6 DIRECT address space affected by /24 review candidates: 0
