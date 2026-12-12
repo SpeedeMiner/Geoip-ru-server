@@ -21,7 +21,7 @@ class SourceHealthError(ValueError):
         self.source = source
 
     def report(self):
-        return {"semantic_status": "FAIL", "needs_review": True,
+        return {"contract": "F-043-v2", "publication_allowed": False, "semantic_status": "FAIL", "needs_review": True,
                 "reason_code": self.code, "source": self.source, "required": True}
 
 REQUIRED = frozenset({
@@ -482,7 +482,7 @@ def full_raw_inventory(upstream, registry, block, ipverse, provenance):
                 groups, records[name] = strict_rir_inventory(path, RAW_RIR[name])
                 nets.update(groups)
             elif name in RAW_BLOCK:
-                nets[name] = strict_block_inventory(path)
+                nets[name] = host_inventory(path) if name == IP else strict_block_inventory(path)
             elif name.startswith("iana-"):
                 nets.update(strict_iana_inventory(path, 4 if "ipv4" in name else 6))
             elif name == "as-ip-blocks.tar.gz":
@@ -801,6 +801,171 @@ def verify_previous_policy(policy_path, release_manifest_path, provenance):
     return policy
 
 
+IP = "antifilter-ip.lst"
+RESOLVER = "antifilter-ipresolve.lst"
+PINNED = frozenset(n for n in RAW_BLOCK if n.startswith("geoip_RU_v38_"))
+STATIC_TELEGRAM_SHA = "f13514771c014ed7d00703b8738e44947eb86247b60311f620f888d4db40564a"
+
+
+def source_policy(name, mode):
+    extra = {"Telegram", "runetfreedom-static-telegram", "selected-origins", "selected-origin-labels",
+             "RIS", "RIR", "W1ZARDZ", "Loyalsoldier", RESOLVER}
+    if mode not in ("legacy", "v42") or name.split(":")[0] not in REQUIRED | extra:
+        raise SourceHealthError("UNKNOWN_SOURCE_CLASS", name, "unclassified source")
+    role = "ROUTING_CRITICAL"
+    if mode == "v42":
+        if name == IP:
+            role = "ADVISORY"
+        elif name in PINNED:
+            role = "HISTORICAL_EVIDENCE"
+    return {"routing_role": role, "integrity_policy": "FAIL_CLOSED"}
+
+
+def require_profile(policy, mode):
+    from v42_legacy_compat import check_contract
+
+    if mode == "v42":
+        expected = {"pipeline_contract": "v42-normalized-v1",
+                    "normalized_manifest_sha256": policy.get("normalized_manifest_sha256"),
+                    "pre_overlay_sha256": policy.get("pre_overlay_sha256")}
+        if policy.get("source_profile") != "v42-authoritative-core":
+            raise ValueError("missing authoritative profile")
+    elif mode == "legacy" and "source_profile" not in policy:
+        expected = {"base_v37_sha256": policy.get("base_v37_sha256")}
+    else:
+        raise ValueError("unsupported pipeline")
+    if (policy.get("reduced", mode == "v42") is not (mode == "v42")
+            or any(not re.fullmatch("[0-9a-f]{64}", val or "")
+                   for key, val in expected.items() if key.endswith("_sha256"))):
+        raise ValueError("invalid profile binding")
+    check_contract(policy, expected)
+
+
+def verify_profile_files(policy, mode, root):
+    import os
+    from v42_legacy_compat import check_contract, contract, load_inputs
+    if mode == "legacy":
+        expected = {"base_v37_sha256": hashlib.sha256((root / os.environ["OUTPUT_FILE"]).read_bytes()).hexdigest()}
+    else:
+        directory = root / os.environ["NORMALIZED_DIR"]
+        base, _, _, _ = load_inputs(directory, single_pass=True)
+        expected = contract(directory, base)
+    check_contract(policy, expected)
+
+
+def host_inventory(path):
+    from prepare_blocked_sources_v41 import MIN_HOST_FEED_APPROVED
+    nets = strict_block_inventory(path)
+    if len(nets) < MIN_HOST_FEED_APPROVED or any(net.prefixlen != 32 for net in nets):
+        raise SourceHealthError("INVALID_HOST_FEED", path.name, "not a complete host list")
+    return nets
+
+
+def check_pins(old, new):
+    from prepare_blocked_sources_v41 import TELEGRAM_PREFIXES
+    static = hashlib.sha256("\n".join(sorted(TELEGRAM_PREFIXES)).encode()).hexdigest()
+    if static != STATIC_TELEGRAM_SHA:
+        raise SourceHealthError("PROTECTED_SEGMENT_CHANGED", "runetfreedom-static-telegram", "static Telegram changed")
+    for name in PINNED:
+        if old.get(name) != new.get(name) or not old.get(name):
+            raise SourceHealthError("PINNED_SEGMENT_CHANGED", name, "pinned digest changed")
+
+
+def block_digests(root):
+    return {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in RAW_BLOCK}
+
+
+def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_tag, *, integrity=True):
+    from v41_publication_generation import valid_tag
+    if (not re.fullmatch("[0-9a-f]{40}", ref or "") or not valid_tag(healthy_tag) or not valid_tag(current_tag)
+            or not all(re.fullmatch("[0-9a-f]{64}", digest) for digest in (healthy, observed))):
+        raise ValueError("missing snapshot identity")
+    policies = {n: source_policy(n, mode) for n in RAW_BLOCK | {"runetfreedom-static-telegram",
+                                                                "telegram-official-cidrs.txt", RESOLVER}}
+    losses = []
+    critical = True
+    for row in semantic:
+        role = source_policy(row["source"], mode)["routing_role"]
+        if not row["needs_review"]:
+            continue
+        if (role == "ADVISORY" and row["family"] == 4 and row["reasons"] == ["EXCESSIVE_LOSS"]
+                and int(row["removed"]) * 10 > int(row["previous_addresses"]) > 0):
+            losses.append(row)
+        else:
+            if role == "ROUTING_CRITICAL":
+                critical = False
+            if role != "ROUTING_CRITICAL" or set(row["reasons"]) & {
+                    "RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "NEW_OVERBROAD_PREFIX"}:
+                integrity = False
+    allowed = integrity and critical
+    degraded = []
+    if losses and allowed:
+        worst = max(100 * int(r["removed"]) / int(r["previous_addresses"]) for r in losses)
+        degraded.append({"source": IP, "class": "ADVISORY", "family": 4,
+                         "reason": "EXCESSIVE_LOSS", "removed_percent": round(worst, 6),
+                         "status": "ADVISORY_SEMANTIC_DRIFT", "negative_evidence_allowed": False,
+                         "blocking": False})
+    advance = allowed and not losses
+    return {"contract": "F-043-v2", "pipeline_profile": mode, "predecessor_release_sha": ref,
+            "publication_allowed": allowed, "integrity_status": "PASS" if integrity else "FAIL",
+            "routing_critical_status": "PASS" if critical else "FAIL", "source_policies": policies,
+            "advisory_status": "DEGRADED" if degraded else "PASS", "degraded_sources": degraded,
+            "advisory_baselines": {IP: {"last_observed_sha256": observed,
+                                        "last_healthy_sha256": observed if advance else healthy,
+                                        "last_healthy_snapshot": current_tag if advance else healthy_tag}}}
+
+
+def check_binding(policy, expected):
+    if (not expected["publication_allowed"] or policy.get("predecessor_release_sha") != expected["predecessor_release_sha"]
+            or json.dumps(policy.get("source_health"), sort_keys=True) != json.dumps(expected, sort_keys=True)):
+        raise SourceHealthError("SOURCE_HEALTH_MISMATCH", "policy", "strict source health binding mismatch")
+
+
+def baseline(policy, observed, previous_tag, archive, semantic, current):
+    """Compare against both the immediate predecessor and the last healthy observation."""
+    from v41_publication_generation import valid_tag
+    if "source_health" not in policy and "predecessor_release_sha" not in policy:
+        return observed, previous_tag  # migration from a pre-v2 release
+    prior = policy["source_health"]
+    item = prior["advisory_baselines"][IP]
+    digest, tag = item["last_healthy_sha256"], item["last_healthy_snapshot"]
+    if (prior["contract"] != "F-043-v2" or prior["publication_allowed"] is not True
+            or prior["predecessor_release_sha"] != policy["predecessor_release_sha"]
+            or prior["integrity_status"] != "PASS" or prior["routing_critical_status"] != "PASS"
+            or item["last_observed_sha256"] != observed or not valid_tag(tag)):
+        raise ValueError("invalid previous health evidence")
+    if prior["advisory_status"] == "PASS":
+        if digest != observed or tag != previous_tag or prior["degraded_sources"]:
+            raise ValueError("invalid healthy baseline")
+        return observed, previous_tag
+    if (prior["advisory_status"] != "DEGRADED" or prior["pipeline_profile"] != "v42"
+            or len(prior["degraded_sources"]) != 1 or prior["degraded_sources"][0]["source"] != IP
+            or prior["degraded_sources"][0]["negative_evidence_allowed"] is not False or not archive):
+        raise ValueError("missing last healthy snapshot")
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder, tarfile.open(archive, "r:gz") as bundle:
+        member = bundle.getmember(IP)
+        if not member.isfile() or not (0 < member.size <= 32 * 1024 * 1024):
+            raise ValueError("bad healthy snapshot member")
+        raw = bundle.extractfile(member).read()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError("healthy snapshot digest mismatch")
+        path = Path(folder) / IP
+        path.write_bytes(raw)
+        rows = compare_semantics({IP: host_inventory(path)}, {IP: current})
+        for row in rows:
+            row["baseline"] = "last_healthy"
+        semantic.extend(rows)
+    return digest, tag
+
+
+def legacy_block_inventory(root, provenance):
+    names = RAW_BLOCK | {RESOLVER}
+    bound_inputs(provenance, {name: root / name for name in names})
+    return {name: (host_inventory if name in (IP, RESOLVER) else strict_block_inventory)(root / name)
+            for name in names}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("previous", "candidate", "manifest", "dat"):
@@ -816,7 +981,16 @@ def main():
         parser.add_argument("--previous-" + name, type=Path)
         parser.add_argument("--candidate-" + name, type=Path)
     parser.add_argument("--report-only", action="store_true")
+    parser.add_argument("--predecessor-release-sha")
+    parser.add_argument("--previous-tag")
+    parser.add_argument("--candidate-tag")
+    parser.add_argument("--healthy-archive", type=Path)
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--bind-health", action="store_true")
+    action.add_argument("--check-health", action="store_true")
     args = parser.parse_args()
+    if args.report_only and (args.bind_health or args.check_health):
+        parser.error("strict health required")
     data = json.loads(args.manifest.read_text(encoding="utf-8"))
     candidate_sha = hashlib.sha256(args.dat.read_bytes()).hexdigest()
     if (data.get("output_sha256") != candidate_sha
@@ -824,12 +998,28 @@ def main():
         raise ValueError("candidate DAT and source provenance do not match manifest")
     import os
     mode = os.environ.get("V42_PIPELINE_MODE")
+    if not args.report_only:
+        # Evaluate the mandatory host gate even for a rollback request against
+        # reduced inputs. Never synthesize retired sources or a legacy policy.
+        if mode == "legacy" and args.previous_block_root and args.candidate_block_root:
+            hosts = []
+            for root, provenance in ((args.previous_block_root, args.previous),
+                                     (args.candidate_block_root, args.candidate)):
+                bound_inputs(provenance, {IP: root / IP})
+                hosts.append({IP: host_inventory(root / IP)})
+            loss = compare_semantics(*hosts)
+            if any(row["needs_review"] for row in loss):
+                print(json.dumps({"semantic_sources": loss, "semantic_status": "FAIL"}), flush=True)
+                enforce_semantics(loss)
+        require_profile(data, mode)
+        verify_profile_files(data, mode, args.manifest.parent)
     required = required_sources(mode)
     advisory = advisory_sources(mode)
     rows = compare(read_previous(args.previous, required, args.previous_manifest),
                    read_provenance(args.candidate, required), required, advisory=advisory)
     semantic_paths = [args.previous_origins, args.previous_rir, args.previous_telegram,
                       args.candidate_origins, args.candidate_rir, args.candidate_telegram]
+    report = None
     semantic = []
     if (not args.report_only or any(semantic_paths) or args.previous_release_manifest
             or args.previous_upstream_root or args.candidate_upstream_root):
@@ -844,7 +1034,17 @@ def main():
         semantic = compare_semantics(old, new)
         semantic.extend(compare_selected_origins(selected_origin_records(args.previous_origins),
                                                  selected_origin_records(args.candidate_origins)))
-        if mode == "v42":
+        if not args.previous_block_root or not args.candidate_block_root:
+            raise ValueError("missing block archives")
+        before = block_digests(args.previous_block_root)
+        after = block_digests(args.candidate_block_root)
+        check_pins(before, after)
+        if mode == "legacy":
+            previous_blocks = legacy_block_inventory(args.previous_block_root, args.previous)
+            current_blocks = legacy_block_inventory(args.candidate_block_root, args.candidate)
+            semantic.extend(compare_raw_inventories((previous_blocks, {}), (current_blocks, {})))
+            current_hosts = current_blocks[IP]
+        elif mode == "v42":
             old_paths = (args.previous_registry_root, args.previous_block_root, args.previous_ipverse)
             new_paths = (args.candidate_registry_root, args.candidate_block_root, args.candidate_ipverse)
             if not all((*old_paths, *new_paths)):
@@ -858,6 +1058,7 @@ def main():
             semantic.extend(compare_raw_inventories(old_raw, new_raw, sentinels=sentinels))
             previous_assignments = broad_ipverse_assignments(old_raw)
             candidate_assignments = broad_ipverse_assignments(new_raw)
+            current_hosts = new_raw[0][IP]
             del old_raw, new_raw
             if not args.previous_ris_bundle or not args.candidate_ris_bundle:
                 raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "RIS", "missing RIS bundle")
@@ -869,8 +1070,14 @@ def main():
                 previous_assignments=previous_assignments,
                 candidate_assignments=candidate_assignments,
                 global_guard_asns=load_global_guard_asns(REGISTRY)))
-    needs_review = (any(row["required"] and row["needs_review"] for row in rows)
-                    or any(row["needs_review"] for row in semantic))
+        else:
+            raise ValueError("unknown pipeline")
+        healthy, tag = baseline(old_policy, before[IP], args.previous_tag, args.healthy_archive,
+                                semantic, current_hosts)
+        report = health_report(mode, semantic, args.predecessor_release_sha, healthy, after[IP], tag,
+                               args.candidate_tag, integrity=not any(r["required"] and r["needs_review"] for r in rows))
+    needs_review = (not report["publication_allowed"] if report else
+                    any(row["required"] and row["needs_review"] for row in rows))
     semantic_status = "NOT_CHECKED"
     if semantic:
         has_unknown = any(row.get("semantic_status") == "UNKNOWN" for row in semantic)
@@ -881,14 +1088,26 @@ def main():
             semantic_status = "CHECKED_WITH_WARNINGS_AND_UNKNOWN" if has_unknown else "CHECKED_WITH_WARNINGS"
         else:
             semantic_status = "CHECKED_WITH_UNKNOWN" if has_unknown else "CHECKED"
+    if report and report["degraded_sources"]:
+        semantic_status = "ADVISORY_SEMANTIC_DRIFT"
     print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
                       "advisory_sources": len(advisory),
                       "minimum": "50% of previous bytes; structural validation remains mandatory",
                       "needs_review": needs_review, "sources": rows,
                       "semantic_status": semantic_status,
-                      "semantic_sources": semantic}), flush=True)
+                      "semantic_sources": semantic, "source_health": report}), flush=True)
     enforce(rows, args.report_only)
-    enforce_semantics(semantic, args.report_only)
+    if not args.report_only:
+        if not report["publication_allowed"]:
+            enforce_semantics(semantic)
+            raise ValueError("failed source health")
+        if args.bind_health:
+            if "source_health" in data or "predecessor_release_sha" in data:
+                raise ValueError("already finalized")
+            data.update(source_health=report, predecessor_release_sha=args.predecessor_release_sha)
+            args.manifest.write_bytes((json.dumps(data, indent=2, sort_keys=True) + "\n").encode())
+        elif args.check_health:
+            check_binding(data, report)
 
 
 def cli():

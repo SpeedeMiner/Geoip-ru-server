@@ -81,7 +81,7 @@ class PublicationWorkflowTests(unittest.TestCase):
 
     def invoke(self, script, **env):
         return subprocess.run(["bash", str(SCRIPTS / script)], cwd=self.candidate,
-                              env={**self.env, **env}, text=True, capture_output=True)
+                              env={**self.env, **env}, text=True, capture_output=True, check=False)
 
     def prepare_retained_archive(self):
         archive = gzip.compress(random.Random(42).randbytes(5_000_000), compresslevel=1, mtime=0)
@@ -244,7 +244,7 @@ class PublicationWorkflowTests(unittest.TestCase):
         result = subprocess.run([
             "git", "push", "--atomic", "--force-with-lease=refs/heads/v41-publication-pending:",
             str(self.remote), f"{target}:refs/heads/v41-publication-pending", f"{target}:refs/tags/v41.3",
-        ], cwd=seed, text=True, capture_output=True)
+        ], cwd=seed, text=True, capture_output=True, check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.git("rev-parse", "refs/tags/v41.3", cwd=self.remote), start)
         self.assertEqual(self.git("for-each-ref", "--format=%(refname)",
@@ -271,7 +271,7 @@ class PublicationWorkflowTests(unittest.TestCase):
         (normalized / "manifest.json").write_text("{}")
         start = self.env["PREVIOUS_RELEASE_SHA"]
         preflight = subprocess.run(["bash", str(SCRIPTS / "publish_v41_git_refs.sh"), "--check-only"],
-                                   cwd=self.candidate, env=self.env, text=True, capture_output=True)
+                                   cwd=self.candidate, env=self.env, text=True, capture_output=True, check=False)
         self.assertEqual(preflight.returncode, 0, preflight.stderr)
         self.assertEqual(self.git("tag", "--list", cwd=self.remote), "")
         target = self.stage()
@@ -532,7 +532,7 @@ else:
             subprocess.run(["bash", "-n"], input=body, text=True, check=True)
             return subprocess.run(["bash", "-c", body], cwd=cwd, text=True,
                                   env={**os.environ, "GITHUB_OUTPUT": str(self.output),
-                                       "GITHUB_BASE_REF": base}, capture_output=True)
+                                       "GITHUB_BASE_REF": base}, capture_output=True, check=False)
 
         for event in ("push", "schedule", "workflow_dispatch"):
             result = run_filter(event, cwd=self.root)
@@ -772,7 +772,7 @@ else:
         def complete(status):
             return subprocess.run(["bash", str(SCRIPTS / "publish_v41_git_refs.sh"), "--complete"],
                                   cwd=self.candidate, env={**self.env, "V41_CDN_STATUS": status,
-                                  "LOSS_REF": "refs/heads/v41-publication-pending"}, capture_output=True, text=True)
+                                  "LOSS_REF": "refs/heads/v41-publication-pending"}, capture_output=True, text=True, check=False)
 
         self.assertNotEqual(complete("public_unconfirmed").returncode, 0)
         self.assertEqual(self.git("rev-parse", "refs/heads/v41-publication-pending", cwd=self.remote), target)
@@ -781,6 +781,16 @@ else:
         self.assertEqual(complete("verified").returncode, 0)
         self.assertEqual(self.git("tag", "--list", cwd=self.remote), "v41.3")
         self.assertEqual(self.git("for-each-ref", "--format=%(refname)", "refs/heads/v41-publication-pending", cwd=self.remote), "")
+
+
+class OrderContract(unittest.TestCase):
+    def test_t30_binding_before_finalization_and_staging(self):
+        workflow = (SCRIPTS.parent / "workflows/geoip-v41.yml").read_text()
+        self.assertLess(workflow.index("--bind-health"), workflow.index("v41_release_manifest.py create"))
+        self.assertLess(workflow.index("--bind-health"), workflow.index("v41_corporate_review_report.py"))
+        staging = workflow.split("  publish-preflight:", 1)[1].split("  publish:", 1)[0]
+        self.assertLess(staging.index("--check-health"), staging.index("--check-only"))
+        self.assertNotIn("--report-only", (SCRIPTS / "verify_v41_publication_candidate.sh").read_text())
 
 
 if __name__ == "__main__":

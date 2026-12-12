@@ -35,6 +35,8 @@ VALIDATORS = [
     "validate_v41_priority_loss.py",
     "bundle_v41_registry_inputs.py:restore:previous-upstream",
     "bundle_v41_registry_inputs.py:restore:candidate-upstream",
+    "bundle_v41_registry_inputs.py:restore:previous-block",
+    "bundle_v41_registry_inputs.py:restore:candidate-block",
     "validate_v41_source_health.py",
 ]
 
@@ -76,7 +78,7 @@ class PublicationCandidateTests(unittest.TestCase):
             "GITHUB_ENV": str(self.github_env),
             "GITHUB_STEP_SUMMARY": str(self.summary),
             "RUNNER_TEMP": str(runner),
-            "REVIEWED_SHA": "", "REVIEWED_BLOCK_FEEDS_SHA": "",
+            "V42_PIPELINE_MODE": "legacy", "REVIEWED_SHA": "", "REVIEWED_BLOCK_FEEDS_SHA": "",
             "V41_OUTPUT_FILE": "geoip_RU.dat",
             "OUTPUT_SHA_FILE": "geoip_RU.dat.sha256sum",
             "V41_BLOCKED_SHA": "blocked.sha256sum",
@@ -132,6 +134,8 @@ class PublicationCandidateTests(unittest.TestCase):
         (previous / "geoip_RU_v41_release_manifest.json").write_text(json.dumps({"assets": {
             prior_upstream.name: {"bytes": prior_upstream.stat().st_size,
                                   "sha256": sha256(prior_upstream.read_bytes()).hexdigest()}}}))
+        self.prepare_v42()
+        self.env["V42_PIPELINE_MODE"] = "legacy"
         self.quality(HARD, GUARD)
         self.schema(3)
         # All mocks live in the temporary test directory, never in production.
@@ -145,6 +149,8 @@ name = Path(args[0]).name
 if name == "bundle_v41_registry_inputs.py" and "restore" in args:
     name += ":restore:" + Path(args[-1]).name
 if name == "validate_v41_source_health.py":
+    assert "--check-health" in args and "--report-only" not in args
+    assert args[args.index("--predecessor-release-sha") + 1] == os.environ["TEST_REF"]
     for flag in ("--previous-manifest", "--previous-release-manifest", "--previous-origins", "--candidate-origins",
                  "--previous-rir", "--candidate-rir", "--previous-telegram", "--candidate-telegram",
                  "--previous-upstream-root", "--candidate-upstream-root"):
@@ -199,14 +205,14 @@ shutil.copyfile(source, args[args.index("-o") + 1])
         (self.candidate / self.env["V41_QUALITY_REPORT"]).write_text("\n".join(lines) + "\n")
 
     def schema(self, value):
-        (self.candidate / self.env["RELEASE_MANIFEST"]).write_text(json.dumps({"schema": value}))
+        (self.candidate / self.env["RELEASE_MANIFEST"]).write_text(json.dumps({"schema": value, "workflow_run": "repo/123", "run_attempt": 1}))
 
     def invoke(self):
         self.log.unlink(missing_ok=True)
         self.github_env.unlink(missing_ok=True)
         # No positional arguments: matches the actual publish job.
         return subprocess.run(["bash", str(self.script)], cwd=self.candidate,
-                              env=self.env, text=True, capture_output=True, timeout=30)
+                              env=self.env, text=True, capture_output=True, timeout=30, check=False)
 
     def calls(self):
         return self.log.read_text().splitlines()
@@ -231,7 +237,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
         self.prepare_v42()
         result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.calls(), VALIDATORS[:-1] + [
+        self.assertEqual(self.calls(), VALIDATORS[:-3] + [
             "bundle_v41_registry_inputs.py:restore:previous-registry",
             "bundle_v41_registry_inputs.py:restore:candidate-registry",
             "bundle_v41_registry_inputs.py:restore:previous-block",
@@ -250,7 +256,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
                 result = self.invoke()
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("previous mandatory source archive does not match release manifest", result.stderr)
-                self.assertEqual(self.calls(), VALIDATORS[:-1])
+                self.assertEqual(self.calls(), VALIDATORS[:-3])
                 self.assertFalse(self.github_env.exists())
                 asset.write_bytes(original)
 
@@ -339,5 +345,100 @@ shutil.copyfile(source, args[args.index("-o") + 1])
                 self.assertFalse(self.github_env.exists())
 
 
+class BindingContract(unittest.TestCase):
+    def test_t17_t28_t30(self):
+        import validate_v41_source_health as h
+        ref = "a"*40
+        row = dict(source=h.IP, family=4, needs_review=True, reasons=["EXCESSIVE_LOSS"],
+                   removed="133", previous_addresses="1000")
+        expected = h.health_report("v42", [row], ref, "b"*64, "c"*64, "v41.2", "v41.3")
+        valid = dict(source_health=expected, predecessor_release_sha=ref)
+        h.check_binding(valid, expected)
+        for invalid in ({}, dict(valid, predecessor_release_sha="0"*40),
+                        dict(valid, source_health=dict(expected, degraded_sources=[])),
+                        dict(valid, source_health=dict(expected, publication_allowed=1)),
+                        dict(valid, source_health=dict(expected, advisory_status="PASS"))):
+            with self.assertRaises(ValueError):
+                h.check_binding(invalid, expected)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+def frozen_acceptance():
+    """F-043 branch-only Linux fixture. Never run downloads from unit tests."""
+    from v41_release_manifest import SNAPSHOT, verify
+    from validate_v41_source_health import IP, host_inventory
+    from v41_riswhois import verify_bundle
+    import gzip
+
+    root = Path.cwd()
+    policy = os.environ["V41_MANIFEST"]
+    release = os.environ["RELEASE_MANIFEST"]
+    provenance = os.environ["INPUT_PROVENANCE"]
+    scripts = root / "HEAD/.github/scripts"
+    inputs = {}
+    for label in ("old", "blocked", "control"):
+        folder = root / label
+        verify(folder, folder / release, SNAPSHOT)
+        for kind, options in (("upstream", ["--upstream-catalog", scripts.parent / "data/v41-upstream-sources.json"]),
+                              ("registry", []), ("block", ["--block-inputs"])):
+            subprocess.run([sys.executable, scripts / "bundle_v41_registry_inputs.py", *options, "restore",
+                            folder / provenance, folder / f"v41-{kind}-inputs.tar.gz", folder / kind], check=True)
+        ip = folder / "block" / IP
+        count = len(host_inventory(ip))
+        digest = sha256(ip.read_bytes()).hexdigest()
+        assert (count, digest) == ((36373, "ae995f74a32908019c80632fcb9ade5da88b29574ef2c190ac32c44dbf9753af")
+                                   if label == "old" else
+                                   (32871, "0c3b34fb72dbde77e9be012a98433c8f7e30ff6cf928c9cfc0f20ea227399deb"))
+        print("F043_INPUT", label, count, digest, flush=True)
+        verify_bundle(folder / "v41-riswhois-inputs.tar.gz", folder / "ris")
+        hashes = {}
+        for group in ("block", "registry", "upstream", "ris"):
+            for path in (folder / group).iterdir():
+                if path.is_file():
+                    with (gzip.open(path) if path.suffix == ".gz" else path.open("rb")) as stream:
+                        hashes[group, path.name] = sha256(stream.read()).digest()
+        hashes["ipverse"] = sha256((folder / "as-ip-blocks.tar.gz").read_bytes()).digest()
+        inputs[label] = hashes
+
+    old = root / "old"
+    for label in ("blocked", "control"):
+        new = root / label
+        names = inputs[label].keys() | inputs["old"].keys()
+        drift = sum(inputs[label].get(n) != inputs["old"].get(n) for n in names)
+        print("F043_A", label, len(names), "changed", drift, flush=True)
+        args = ["--previous", old / provenance, "--candidate", new / provenance,
+                "--manifest", new / policy, "--dat", new / "geoip_RU.dat",
+                "--previous-manifest", old / policy, "--previous-release-manifest", old / release]
+        for side, folder in (("previous", old), ("candidate", new)):
+            for flag, path in (("upstream-root", "upstream"), ("registry-root", "registry"),
+                               ("block-root", "block"), ("ipverse", "as-ip-blocks.tar.gz"),
+                               ("ris-bundle", "v41-riswhois-inputs.tar.gz"),
+                               ("origins", os.environ["REGIONAL_ORIGIN_PREFIXES"]),
+                               ("rir", os.environ["RIR_RUKZBY_PREFIX_INPUT"]),
+                               ("telegram", "upstream/telegram-official-cidrs.txt")):
+                args.extend([f"--{side}-{flag}", folder / path])
+        for tree, mode in (("BASE", "v42"), ("HEAD", "legacy"), ("HEAD", "v42")):
+            extra = [] if tree == "BASE" else [
+                "--predecessor-release-sha", "f3be448adfa9573f9df912b2376bd5c6a3061962",
+                "--previous-tag", "geoip-v41-snapshot-48969993891.1",
+                "--candidate-tag", "geoip-v41-snapshot-" + json.loads((new / release).read_bytes())[
+                    "workflow_run"].split("/")[-1] + ".1"]
+            result = subprocess.run([sys.executable, root / tree / ".github/scripts/validate_v41_source_health.py",
+                                     *args, *extra], env=dict(os.environ, V42_PIPELINE_MODE=mode),
+                                    text=True, capture_output=True, check=False, cwd=new)
+            reports = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+            failures = [r for doc in reports for r in doc.get("semantic_sources", []) if r["needs_review"]]
+            print("F043_CLI", label, tree, mode, result.returncode, failures,
+                  [doc.get("semantic_status") or doc.get("source_health") for doc in reports], flush=True)
+            assert len(failures) == 1 and failures[0]["source"] == IP and failures[0]["reasons"] == ["EXCESSIVE_LOSS"]
+            if tree == "HEAD" and mode == "v42":
+                health = reports[0]["source_health"]
+                print("F043_ADVISORY", label, health["degraded_sources"], flush=True)
+                assert result.returncode == 0 and health["publication_allowed"] is True
+                assert health["advisory_status"] == "DEGRADED"
+                assert health["degraded_sources"][0]["negative_evidence_allowed"] is False
+            else:
+                assert result.returncode == 1 and reports[-1]["source_health"]["reason_code"] == "MANDATORY_SEMANTIC_DRIFT"

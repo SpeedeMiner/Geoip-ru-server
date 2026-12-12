@@ -55,5 +55,32 @@ class CorporateReviewTests(unittest.TestCase):
             self.assertFalse(rows[0]['rir_cover'])
 
 
+class GuardContract(unittest.TestCase):
+    def test_t22_t27(self):
+        import validate_v41_source_health as h
+        from hashlib import sha256
+        import json
+        network = ipaddress.ip_network("192.0.2.0/24")
+        with tempfile.TemporaryDirectory() as d:
+            ip = Path(d) / h.IP
+            ip.write_text("192.0.2.4")
+            observed = sha256(ip.read_bytes()).hexdigest()
+            row = dict(source=h.IP, family=4, needs_review=True, reasons=["EXCESSIVE_LOSS"],
+                       removed="133", previous_addresses="1000")
+            policy = Path(d) / "policy"
+            for rows in ([row], []):
+                report = h.health_report("v42", rows, "a"*40, "b"*64, observed, "v41.2", "v41.3")
+                policy.write_text(json.dumps(dict(source_health=report, predecessor_release_sha="a"*40)))
+                digest = sha256(policy.read_bytes()).hexdigest()
+                allow = review.allow_negative(policy, digest, ip)
+                self.assertEqual(allow, not rows)
+                for hosts, result in ((set(), "unknown" if rows else "inactive"), ({network}, "active")):
+                    self.assertEqual(review.dns_conflict(network, {"ip.lst": hosts}, allow)[0], result)
+                self.assertFalse(review.allow_negative(None, digest, ip))
+                self.assertFalse(review.allow_negative(policy, "0"*64, ip))
+                policy.write_text("{}")
+                self.assertFalse(review.allow_negative(policy, digest, ip))
+
+
 if __name__ == '__main__':
     unittest.main()

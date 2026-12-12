@@ -168,7 +168,7 @@ class SourceHealthTests(unittest.TestCase):
 
             baseline = parse()
             health.enforce_semantics(health.compare_semantics(baseline, parse()))
-            origins.write_text(good.replace("192.0.2.0", "193.0.2.0"))
+            origins.write_bytes(good.replace("192.0.2.0", "193.0.2.0").encode())
             self.assertEqual(len(origins.read_bytes()), len(good.encode()))
             rows = health.compare_semantics(baseline, parse())
             self.assertTrue(any("EXCESSIVE_LOSS" in row["reasons"] for row in rows))
@@ -453,7 +453,7 @@ class SelectedOriginLabelTests(unittest.TestCase):
             good = "192.0.2.0/24 # AS123\n2001:db8::/48 # AS123\n"
             path.write_text(good)
             old = health.selected_origin_records(path)
-            path.write_text(good.replace("AS123", "AS456", 1))
+            path.write_bytes(good.replace("AS123", "AS456", 1).encode())
             self.assertEqual(path.stat().st_size, len(good))
             rows = health.compare_selected_origins(old, health.selected_origin_records(path))
             self.assertEqual(rows[0]["reasons"], ["ORIGIN_LABEL_REPLACED"])
@@ -583,7 +583,7 @@ class RISBroadHotfixTests(unittest.TestCase):
         import sys
         from unittest.mock import patch
 
-        args = ["source-health"]
+        args = ["source-health", "--predecessor-release-sha", "a"*40, "--previous-tag", "v41.2", "--candidate-tag", "v41.3"]
         dat = self.root / "candidate.dat"
         dat.write_bytes(b"fixture DAT")
         args.extend(("--dat", str(dat)))
@@ -593,6 +593,8 @@ class RISBroadHotfixTests(unittest.TestCase):
             provenance.write_text("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n")
             policy = dict(policy, input_provenance_sha256=sha256(provenance.read_bytes()).hexdigest())
             if side == "candidate":
+                policy.update(pipeline_contract="v42-normalized-v1", source_profile="v42-authoritative-core",
+                              normalized_manifest_sha256="a"*64, pre_overlay_sha256="b"*64, input_sha256={})
                 policy["output_sha256"] = sha256(dat.read_bytes()).hexdigest()
             manifest = self.root / f"{side}.json"
             manifest.write_text(json.dumps(policy))
@@ -611,7 +613,7 @@ class RISBroadHotfixTests(unittest.TestCase):
 
         def raw_inventory(assignments):
             pairs = common if assignments is None else common | assignments
-            return ({"as-ip-blocks.tar.gz": {net for _, net in pairs}}, {"as-ip-blocks.tar.gz": pairs})
+            return ({health.IP: {ip_network("192.0.2.1")}, "as-ip-blocks.tar.gz": {net for _, net in pairs}}, {"as-ip-blocks.tar.gz": pairs})
 
         import v41_global_infrastructure_guard as guard
 
@@ -625,6 +627,7 @@ class RISBroadHotfixTests(unittest.TestCase):
             stack.enter_context(patch.object(sys, "argv", args))
             stack.enter_context(patch.object(guard, "REGISTRY", registry_path))
             for key, value in (("required_sources", frozenset()), ("advisory_sources", frozenset()),
+                               ("verify_profile_files", None), ("block_digests", dict.fromkeys(health.RAW_BLOCK, "a"*64)),
                                ("upstream_inventory", {}), ("selected_origin_records", {}),
                                ("compare_selected_origins", []), ("read_source_sentinels", {})):
                 stack.enter_context(patch.object(health, key, return_value=value))
@@ -960,3 +963,107 @@ class SourceSentinelTests(unittest.TestCase):
             path.write_text(text.replace("192.0.2.1", "193.0.2.1"))
             with self.assertRaises(health.SourceHealthError):
                 health.read_source_sentinels(path, policy)
+
+
+class RoleContract(unittest.TestCase):
+    def setUp(self):
+        from ipaddress import ip_network
+        self.ip = "antifilter-ip.lst"
+        self.subnet = "antifilter-subnet.lst"
+        self.before = [ip_network(0xc0000000 + i) for i in range(1000)]
+        self.after = [ip_network(0xc0010000 + i) for i in range(1000)]
+        self.policy = dict(pipeline_contract="v42-normalized-v1", source_profile="v42-authoritative-core",
+                           normalized_manifest_sha256="a"*64, pre_overlay_sha256="b"*64, input_sha256={})
+        self.legacy = dict(base_v37_sha256="a"*64, input_sha256={"base_v37_geoip": "a"*64})
+
+    def loss(self, name, count):
+        return health.compare_semantics({name: set(self.before)},
+                                        {name: set(self.before[count:] + self.after[:count])})
+
+    def test_t01_t03_t13_t14_t32(self):
+        from ipaddress import ip_network
+        for removed in (99, 100, 101):
+            row = self.loss(self.subnet, removed)[0]
+            self.assertEqual(row["needs_review"], removed > 100)
+            self.assertEqual(row["current_addresses"], "1000")
+        self.assertIn("PROTECTED_SEGMENT_LOST", self.loss("Telegram", 1)[0]["reasons"])
+        network = ip_network("192.0.2.0/24")
+        self.assertFalse(any(r["needs_review"] for r in health.compare_semantics(
+            {self.subnet: {network}}, {self.subnet: set(network.subnets())})))
+
+    def test_t04_t05_t16_t18_t31(self):
+        rows = self.loss(self.ip, 133)
+        report = health.health_report("v42", rows, "a"*40, "b"*64, "c"*64, "v41.2", "v41.3")
+        self.assertTrue(report["publication_allowed"])
+        self.assertEqual(report["advisory_status"], "DEGRADED")
+        reason, = report["degraded_sources"]
+        self.assertEqual(reason["removed_percent"], 13.3)
+        self.assertFalse(reason["negative_evidence_allowed"])
+        self.assertEqual(reason["status"], "ADVISORY_SEMANTIC_DRIFT")
+        self.assertEqual(report["advisory_baselines"][self.ip]["last_healthy_snapshot"], "v41.2")
+        for extra in (self.loss(self.subnet, 101), self.loss("Telegram", 1)):
+            self.assertFalse(health.health_report("v42", rows + extra, "a"*40, "b"*64,
+                                                 "c"*64, "v41.2", "v41.3")["publication_allowed"])
+        for cause in ("RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "NEW_OVERBROAD_PREFIX"):
+            mixed = dict(rows[0], reasons=["EXCESSIVE_LOSS", cause])
+            self.assertFalse(health.health_report("v42", [mixed], "a"*40, "b"*64,
+                                                 "c"*64, "v41.2", "v41.3")["publication_allowed"])
+        healthy = health.health_report("v42", self.loss(self.ip, 0), "a"*40, "b"*64,
+                                       "c"*64, "v41.2", "v41.3")
+        self.assertEqual(healthy["advisory_baselines"][self.ip]["last_healthy_sha256"], "c"*64)
+        with self.assertRaises(ValueError):
+            health.source_policy("mystery", "v42")
+
+    def test_t06_t12(self):
+        with TemporaryDirectory() as d:
+            path = Path(d) / self.ip
+            for content in ("", "<html>broken", "0.0.0.0/0", "2001:db8::1", "192.0.2.1", "1.1.1.1\n1.1.1.1"):
+                path.write_text(content)
+                with self.subTest(content=content), self.assertRaises(ValueError):
+                    health.host_inventory(path)
+            path.write_text("\n".join(map(str, self.before)))
+            self.assertEqual(len(health.host_inventory(path)), 1000)
+            with self.assertRaises(ValueError):
+                health.check_pins({"geoip_RU_v38_pinned_antifilter-ip.lst": "a"*64},
+                                  {"geoip_RU_v38_pinned_antifilter-ip.lst": "b"*64})
+
+    def test_t16_repeat_recovery_and_archive_integrity(self):
+        import io
+        import tarfile
+
+        original = self.before + self.after[:200]
+        raw = "\n".join(map(str, original)).encode()
+        digest = sha256(raw).hexdigest()
+        rows = health.compare_semantics({self.ip: set(original)}, {self.ip: set(self.before)})
+        first = health.health_report("v42", rows, "a"*40, digest, "b"*64, "v41.2", "v41.3")
+        policy = {"source_health": first, "predecessor_release_sha": "a"*40}
+        with TemporaryDirectory() as d:
+            archive = Path(d) / "healthy.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                member = tarfile.TarInfo(self.ip)
+                member.size = len(raw)
+                bundle.addfile(member, io.BytesIO(raw))
+            for current, expected in ((self.before, "DEGRADED"), (original, "PASS")):
+                compared = []
+                prior, tag = health.baseline(policy, "b"*64, "v41.3", archive, compared, set(current))
+                report = health.health_report("v42", compared, "c"*40, prior, "d"*64, tag, "v41.4")
+                self.assertEqual(report["advisory_status"], expected)
+                self.assertEqual(report["advisory_baselines"][self.ip]["last_healthy_snapshot"],
+                                 "v41.4" if expected == "PASS" else "v41.2")
+            with self.assertRaises(ValueError):
+                health.baseline(policy, "b"*64, "v41.3", None, [], set(self.before))
+            first["advisory_baselines"][self.ip]["last_healthy_sha256"] = "0"*64
+            with self.assertRaises(ValueError):
+                health.baseline(policy, "b"*64, "v41.3", archive, [], set(self.before))
+
+    def test_t19_t21(self):
+        health.require_profile(self.policy, "v42")
+        health.require_profile(self.legacy, "legacy")
+        for policy, mode in ((self.legacy, "v42"), (self.policy, "legacy"), ({}, "v42"),
+                             (dict(self.policy, reduced=False), "v42"), (self.policy, None)):
+            with self.assertRaises(ValueError):
+                health.require_profile(policy, mode)
+        self.assertFalse(health.health_report("legacy", self.loss(self.ip, 133), "a"*40,
+                                             "b"*64, "c"*64, "v41.2", "v41.3")["publication_allowed"])
+
+
