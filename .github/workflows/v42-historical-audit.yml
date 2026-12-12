@@ -1,0 +1,429 @@
+name: v42 historical snapshot audit (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      audit_case:
+        description: Explicit historical comparison; never a publication
+        required: true
+        type: choice
+        options: [pr78, post70, post72, publication607, retired-feeds, go-extractor, shadow-parity, core-loo, shared-infra]
+      candidate_run_id:
+        description: Completed build run containing the candidate for the selected source tree
+        required: true
+        type: string
+      candidate_manifest_sha256:
+        description: Independently recorded SHA-256 of the candidate release manifest
+        required: true
+        type: string
+
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  V42_BGP_INDEX_ENGINE: "go"
+  V42_PIPELINE_MODE: ${{ vars.V42_PIPELINE_MODE || 'v42' }}
+  NORMALIZED_DIR: normalized
+  RETENTION_TABLE: ${{ vars.V42_PIPELINE_MODE == 'legacy' && '.github/data/v41-legacy-retention.tsv' || '.github/data/v41-temporary-release-retention.tsv' }}
+  V41_ADVISORY_DUPES: "1"
+  HYDRA_INPUT: hydra-geoip.dat
+  GRIMBIRD_INPUT: grimbird-geoip.dat
+  DIGNE_INPUT: digne-geoip.dat
+  DAVOYAN_INPUT: davoyan-geoip.dat
+  KIRILL_INPUT: kirill-geoip.dat
+  GOLUKON_INPUT: golukon-geoip.dat
+  V2FLY_INPUT: v2fly-geoip.dat
+  V2FLY_SHA_INPUT: v2fly-geoip.dat.sha256sum
+  LOYALSOLDIER_RU_INPUT: loyalsoldier-ru.dat
+  LOYALSOLDIER_BY_INPUT: loyalsoldier-by.dat
+  LOYALSOLDIER_PRIVATE_INPUT: loyalsoldier-private.dat
+  HXEHEX_INPUT: hxehex-cidrwhitelist.txt
+  W1ZARDZ_INPUT: w1zardz-ru-ipv4.txt
+  KY_STANDARD_V4_INPUT: kyoresuas-ru-standard-ipv4.txt
+  KY_STANDARD_V6_INPUT: kyoresuas-ru-standard-ipv6.txt
+  KY_SERVICES_INPUT: kyoresuas-services.json
+  HXEHEX_IP_INPUT: hxehex-ipwhitelist.txt
+  ESCAPINGWORM_OPERATOR_INPUT: escapingworm-operator-cidr.txt
+  RU_ASN_REGISTRY: geoip_RU_registered_asns.txt
+  BY_KZ_ASN_REGISTRY: geoip_BY_KZ_registered_asns.txt
+  COMPANY_ASN_REGISTRY: geoip_RU_company_asns.txt
+  COMPANY_ASN_POLICY: geoip_RU_company_asn_policy.tsv
+  AFRINIC_STATS: delegated-afrinic-latest
+  APNIC_STATS: delegated-apnic-latest
+  ARIN_STATS: delegated-arin-extended-latest
+  LACNIC_STATS: delegated-lacnic-latest
+  RIPENCC_STATS: delegated-ripencc-latest
+  IPVERSE_BGP_ARCHIVE: as-ip-blocks.tar.gz
+  REGISTRY_INPUTS_ARCHIVE: v41-registry-inputs.tar.gz
+  REGISTRY_INPUTS_SHA: geoip_RU_v41_registry_inputs.sha256sum
+  RU_PREFIX_INPUT: geoip_RU_BY_KZ_asn_bgp_prefixes.txt
+  RIR_PREFIX_INPUT: geoip_RU_rir_registered_prefixes.txt
+  RIR_STATS: geoip_RU_rir_stats.txt
+  RIR_RUKZBY_PREFIX_INPUT: geoip_RU_BY_KZ_rir_registered_prefixes.tsv
+  RIR_RUKZBY_STATS: geoip_RU_BY_KZ_rir_stats.txt
+  GLOBAL_BGP_PREFIX_INPUT: geoip_RU_global_bgp_prefixes.txt
+  IANA_V4_CSV: iana-ipv4-special-registry.csv
+  IANA_V6_CSV: iana-ipv6-special-registry.csv
+  IANA_PRIVATE_PREFIX_INPUT: geoip_RU_iana_non_global_prefixes.txt
+  IANA_REACHABLE_PREFIX_INPUT: geoip_RU_iana_global_exceptions.txt
+  QUALITY_REPORT: geoip_RU_v37_base_quality_report.txt
+  V41_QUALITY_REPORT: geoip_RU_quality_report.txt
+  V41_METRICS: geoip_RU_v41_source_metrics.tsv
+  V41_PREFIX_PROVENANCE: geoip_RU_v41_prefix_provenance.tsv
+  V41_BLOCKED_PROVENANCE: geoip_RU_v41_blocked_provenance.tsv
+  V41_BLOCKED_FILE: geoip_RU_v41_blocked_ip_exclusions.txt
+  V41_BLOCKED_SHA: geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum
+  V41_MANIFEST: geoip_RU_v41_manifest.json
+  PROVENANCE_FILE: geoip_RU_v37_additional_provenance.tsv
+  ASN_MANIFEST: geoip_RU_BY_KZ_asn_manifest.txt
+  COMPANY_ASN_MANIFEST: geoip_RU_company_asn_manifest.tsv
+  COMPANY_ASN_PREFIXES: geoip_RU_company_asn_bgp_prefixes.txt
+  REGIONAL_ORIGIN_PREFIXES: geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt
+  CORE_COMPANY_PREFIXES: geoip_RU_company_asn_core_bgp_prefixes.txt
+  SHARED_INFRASTRUCTURE_PREFIXES: geoip_RU_shared_infrastructure_bgp_prefixes.txt
+  ASN_STATS: geoip_RU_BY_KZ_asn_stats.txt
+  SOURCE_COUNTS: geoip_RU_source_counts.txt
+  CATEGORY_AUDIT: geoip_RU_category_audit.tsv
+  OUTPUT_FILE: geoip_RU_v37_base.dat
+  V41_OUTPUT_FILE: geoip_RU.dat
+  CATEGORY_FILE: geoip_RU_categories.txt
+  SOURCE_FILE: geoip_RU_sources.txt
+  OUTPUT_SHA_FILE: geoip_RU.dat.sha256sum
+  BLOCKED_IP_INPUT: geoip_RU_blocked_ip_exclusions.txt
+  BLOCKED_IP_EXACT_INPUT: geoip_RU_blocked_ip_exact_and_legacy_hard.txt
+  BLOCKED_IPRESOLVE_ONLY_INPUT: geoip_RU_blocked_ipresolve_resolver_only.txt
+  BLOCKED_IP_SHA_FILE: geoip_RU_blocked_ip_exclusions.txt.sha256sum
+  BLOCKED_IP_RAW_INPUT: antifilter-ip.lst
+  BLOCKED_IPRESOLVE_INPUT: antifilter-ipresolve.lst
+  BLOCKED_SUBNET_INPUT: antifilter-subnet.lst
+  BLOCKED_COMMUNITY_INPUT: antifilter-community.lst
+  BLOCKED_REFILTER_INPUT: refilter-ipsum.lst
+  BLOCKED_IPSUM_INPUT: antifilter-ipsum.lst
+  BLOCKED_BASELINE_INPUT: geoip_RU_v38_approved_blocked_baseline.txt
+  V38_PINNED_IP_INPUT: geoip_RU_v38_pinned_antifilter-ip.lst
+  V38_PINNED_IPRESOLVE_INPUT: geoip_RU_v38_pinned_antifilter-ipresolve.lst
+  V38_PINNED_SUBNET_INPUT: geoip_RU_v38_pinned_antifilter-subnet.lst
+  BLOCKED_REVIEW_INPUT: geoip_RU_blocked_review_candidates.tsv
+  BLOCKED_STATS_INPUT: geoip_RU_blocked_source_stats.txt
+  BLOCKED_CHECKSUMS_INPUT: geoip_RU_blocked_sources.sha256
+  INPUT_PROVENANCE: geoip_RU_input_provenance.tsv
+  TELEGRAM_OFFICIAL_INPUT: telegram-official-cidrs.txt
+  UPSTREAM_INPUTS_ARCHIVE: v41-upstream-inputs.tar.gz
+  UPSTREAM_INPUTS_SHA: geoip_RU_v41_upstream_inputs.sha256sum
+  INPUT_PROVENANCE_SHA: geoip_RU_input_provenance.tsv.sha256sum
+  BLOCK_INPUTS_ARCHIVE: v41-block-inputs.tar.gz
+  BLOCK_INPUTS_SHA: geoip_RU_v41_block_inputs.sha256sum
+  RELEASE_MANIFEST: geoip_RU_v41_release_manifest.json
+
+  V41_COMPILER_CACHE_DIR: /home/runner/.cache/v41-rule-compilers
+  CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+  CANDIDATE_MANIFEST_SHA256: ${{ inputs.candidate_manifest_sha256 }}
+  AUDIT_CASE: ${{ inputs.audit_case }}
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout the selected audit source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Validate audit inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
+          [[ "$CANDIDATE_MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]]
+
+      - name: Download explicitly selected candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run_id }}
+          name: geoip-direct-rukzby-v41-candidate
+          path: ${{ runner.temp }}/audit-candidate
+          digest-mismatch: error
+
+      - name: Bind candidate to the selected source tree and run
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_sha="$(PYTHONPATH=.github/scripts python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from verify_v41_snapshot_replay import load_manifest
+          root = Path(os.environ["RUNNER_TEMP"]) / "audit-candidate"
+          manifest = load_manifest(root / os.environ["RELEASE_MANIFEST"], os.environ["CANDIDATE_MANIFEST_SHA256"])
+          expected_run = "https://github.com/" + os.environ["GITHUB_REPOSITORY"] + "/actions/runs/" + os.environ["CANDIDATE_RUN_ID"]
+          if manifest.get("workflow_run") != expected_run:
+              raise ValueError("candidate manifest run identity mismatch")
+          print(manifest["source_commit"])
+          PY
+          )"
+          git fetch --no-tags origin "$source_sha"
+          [[ "$(git rev-parse --verify "$source_sha^{commit}")" == "$source_sha" ]]
+          [[ "$(git rev-parse "$source_sha^{tree}")" == "$(git rev-parse 'HEAD^{tree}')" ]]
+          PYTHONPATH=.github/scripts python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from v41_release_manifest import verify
+          from verify_v41_snapshot_replay import load_manifest
+          root = Path(os.environ["RUNNER_TEMP"]) / "audit-candidate"
+          manifest = root / os.environ["RELEASE_MANIFEST"]
+          data = load_manifest(manifest, os.environ["CANDIDATE_MANIFEST_SHA256"])
+          verify(root, manifest, tuple(data["assets"]))
+          PY
+
+      - name: Download exact PR78 reporting snapshot
+        if: inputs.audit_case == 'pr78'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47777561702
+          artifact-ids: 16040614407
+          digest-mismatch: error
+          path: ${{ runner.temp }}/pr78
+
+      - name: Report PR 78 BGP coverage and exact Antifilter overlap
+        if: inputs.audit_case == 'pr78'
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/pr78"
+          manifest="$candidate/$RELEASE_MANIFEST"
+          manifest_sha=d59a9a00a72f82a5ba6331c9ddeb2a99383529dbd406fc366d0198be23b4d2d0
+          printf '%s  %s\n' "$manifest_sha" "$manifest" | sha256sum -c -
+          [[ "$(jq -er .workflow_run "$manifest")" == "https://github.com/$GITHUB_REPOSITORY/actions/runs/47777561702" ]]
+          source_sha="$(jq -er .source_commit "$manifest")"
+          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          historical_sha=29e640e97b9bcbb04edb6ac2d617414353fb9498
+          git fetch --no-tags origin "$source_sha" "$historical_sha"
+          [[ "$(git --no-replace-objects rev-parse "$source_sha^{tree}")" == "$(git --no-replace-objects rev-parse "$historical_sha^{tree}")" ]]
+          restore="$RUNNER_TEMP/pr78-restored"
+          python3 .github/scripts/verify_v41_snapshot_replay.py \
+            --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
+            restore-inputs --inputs "$candidate" --source-repo . --output "$restore"
+          python3 .github/scripts/verify_v41_snapshot_replay.py \
+            --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
+            compare-client --replay "$candidate"
+          cp -- "$candidate/geoip_RU.dat" "$restore/"
+          cd "$restore"
+          PYTHONPATH="$GITHUB_WORKSPACE/.github/scripts" python3 - <<'PY'
+          import tarfile, json, ipaddress, hashlib
+          from pathlib import Path
+          import build_v41_overlay as b
+          from v41_asn_observations import parse_announced_prefixes
+          ru = b.parse_geoip_dat(Path('geoip_RU.dat'))['RU']
+          iv = {v:b.intervals(ru,v) for v in (4,6)}
+          def report(label, nets):
+              for v in (4,6):
+                  src=b.intervals(nets,v)
+                  if not src: continue
+                  missing=b.subtract(src,iv[v])
+                  covered=b.subtract(src,missing)
+                  if str(label) in ('57724','9123') and v==4:
+                      print('GAPS',label,list(map(str,b.networks_from_intervals(missing,v))))
+                  count=lambda rows:sum(y-x+1 for x,y in rows)
+                  addr=ipaddress.IPv4Address if v==4 else ipaddress.IPv6Address
+                  print('COVERAGE',label,v,count(covered),count(src),str(addr(covered[0][0])) if covered else '-',str(addr(missing[0][0])) if missing else '-')
+          wanted={200449,209671,211112,202614,36183,714,13178,9123,48108,35237,57724,43399,15632,41551,35022,197068,50339,21292,41185,41187,60967,35673,39433,51365,43601,44288,62170,43298,59796,201706}
+          with tarfile.open('as-ip-blocks.tar.gz','r|gz') as t:
+              for m in t:
+                  if not m.name.endswith('/aggregated.json') or m.name.split('/')[-2] not in set(map(str,wanted)): continue
+                  item=json.load(t.extractfile(m))
+                  rows,invalid,_=parse_announced_prefixes(item['prefixes'])
+                  assert not invalid
+                  report(item['asn'],{net for _,net in rows})
+          print("FRAGMENT",sum(n.version==4 and n.prefixlen>=25 for n in ru))
+          report('ip.lst',b.parse_blocked_base(Path('antifilter-ip.lst')))
+          PY
+
+      - name: Restore pinned sing-box and mihomo archives
+        if: inputs.audit_case != 'pr78'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /home/runner/.cache/v41-rule-compilers
+          key: v41-rule-compilers-${{ runner.os }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh') }}
+
+      - name: Setup Go
+        if: inputs.audit_case != 'pr78'
+        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35
+        with:
+          go-version: "1.26.10"
+          cache-dependency-path: .github/scripts/geoip-v37-builder/go.sum
+
+      - name: Prepare verified offline tools
+        if: inputs.audit_case != 'pr78'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/v41-offline-tools"
+          mkdir "$tools"
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_sing_box "$tools"
+          install_v41_mihomo "$tools"
+          (cd .github/scripts/geoip-v37-builder && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$tools/geoip-direct-ru-by-kz-v37-builder" .)
+          (cd "$tools" && sha256sum sing-box mihomo geoip-direct-ru-by-kz-v37-builder > SHA256SUMS)
+
+      - name: Download production snapshot after PR 70 for this change
+        if: (inputs.audit_case == 'post70' || (inputs.audit_case == 'shadow-parity' || inputs.audit_case == 'core-loo'))
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47553974455
+          artifact-ids: 15947246757
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/post70
+
+      - name: Download immutable production 458 for hardening zero-diff replay
+        if: (inputs.audit_case == 'retired-feeds' || inputs.audit_case == 'post72' || inputs.audit_case == 'go-extractor' || (inputs.audit_case == 'shadow-parity' || inputs.audit_case == 'core-loo'))
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47634844021
+          artifact-ids: 15981622868
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/post72
+
+      - name: Download immutable production 607 for publication zero-diff replay
+        if: inputs.audit_case == 'publication607'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48560730619
+          artifact-ids: 16413206909
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/publication607
+
+      - name: Install hash-pinned Python regression dependencies
+        if: inputs.audit_case == 'retired-feeds' || inputs.audit_case == 'shadow-parity' || inputs.audit_case == 'core-loo'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/f018-pytest"
+          "$RUNNER_TEMP/f018-pytest/bin/python" -m pip install --quiet --disable-pip-version-check \
+            --require-hashes --no-deps -r .github/scripts/requirements-ci-tests.txt
+
+      - name: Download original PR77 candidate for retired-feed parity
+        if: inputs.audit_case == 'retired-feeds'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47696808314
+          artifact-ids: 16007899315
+          digest-mismatch: error
+          path: ${{ runner.temp }}/retired77
+
+      - name: Download original PR80 candidate for shared-infra A/B
+        if: inputs.audit_case == 'shared-infra'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47815371800
+          artifact-ids: 16058906667
+          digest-mismatch: error
+          path: ${{ runner.temp }}/shared80
+
+      - name: Fetch retired feeds for PR-only legacy comparison
+        if: inputs.audit_case == 'retired-feeds'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Original successful PR77 build 47696808314, job 146231536898.
+          # Reconstruct only from its recorded URL, byte count and SHA-256.
+          # Never resolve today's branch or accept a different reference feed.
+          root="$RUNNER_TEMP/legacy-only"
+          mkdir "$root"
+          while read -r name size digest url; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 2 --max-time 90 --max-filesize "$size" --output "$root/$name" "$url"
+            [[ "$(stat -c %s "$root/$name")" == "$size" ]]
+            printf '%s  %s\n' "$digest" "$root/$name" | sha256sum -c -
+            printf 'ROLLING %s\t%s\t%s\t%s\t%s\tdownloaded\n' "$name" "$name" "$url" "$digest" "$size" >> "$root/reference.tsv"
+          done <<'EOF'
+          davoyan-geoip.dat 518407 d64ca9e7f47236a993061d0c64da6008f7282fc48bf8b6809f4c681eeebe75b6 https://raw.githubusercontent.com/Davoyan/xray-routing/ead04446d5fee84cdfe93e74020b0c458f5902f7/release/geoip.dat
+          digne-geoip.dat 813953 f7447d32de6b542d02ccacc6808c9919211fe6318d4e54c61f55edfeb47b4cf4 https://raw.githubusercontent.com/DigneZzZ/routing/63b175beb08969bf130d66763fad4b983626aebc/v2ray/geoip.dat
+          escapingworm-operator-cidr.txt 1395 cb36cdc22acd9d177a1402b074f5180f1a3286cd856fb6aba7afbf6333a795e4 https://raw.githubusercontent.com/escapingworm/russia-whitelist/2bb6c0788f21986b7928d986ea2577c6ebc11b36/ru-whitelist-cidr.txt
+          golukon-geoip.dat 132828 8ff53e861a27d354e23ddbb3ded78eb970741b7b3ac6bc9353cdea401aee5b21 https://raw.githubusercontent.com/golukon/russia-only-geoip/8d36870c0c38fd173e010ce37b215651850c6ac6/geoip.dat
+          grimbird-geoip.dat 401688 e999fa45e2fdd65431e66869101246a7f334f7b0b6e7da5a562536ddf05bb51e https://raw.githubusercontent.com/GrimbirdUsers/ru-routing-dat/887f55e7cef23106d36af07e63a922a9fbc1e5a7/geoip.dat
+          hxehex-cidrwhitelist.txt 470393 149d27a8e3502b95b9a378817854c87af6417c2a9bbf0b17eb8f7affef1f3868 https://raw.githubusercontent.com/hxehex/russia-mobile-internet-whitelist/fad3653ebd4b212643774a4d10af3eb33838e4ff/cidrwhitelist.txt
+          hxehex-ipwhitelist.txt 1757478 8a3814375701decd9787718fc3ae769187aa4714e2a1b8fa5d96f94ad2bd4da0 https://raw.githubusercontent.com/hxehex/russia-mobile-internet-whitelist/fad3653ebd4b212643774a4d10af3eb33838e4ff/ipwhitelist.txt
+          kirill-geoip.dat 328405 81c8b59e121fa38e00fe6efaa0f2919bc2de174deff54e53a5c4c05681c03059 https://github.com/kirilllavrov/RU-domain-list-for-whitelist/releases/download/0.3.11/geoip.dat
+          kyoresuas-ru-standard-ipv4.txt 10270 6fc8ed15e66fa873d3717c0468447f00110c92f80f0a6b45896af93449eb8b18 https://raw.githubusercontent.com/kyoresuas/ru-direct/5d68c8cb45be8cc22af159dc243a92eeab465c7d/ru-standard.ipv4.txt
+          kyoresuas-ru-standard-ipv6.txt 1394 4561bda31546d8ae685bed86edad3dd133fe0d23926db50188306be4ff7ce669 https://raw.githubusercontent.com/kyoresuas/ru-direct/5d68c8cb45be8cc22af159dc243a92eeab465c7d/ru-standard.ipv6.txt
+          kyoresuas-services.json 62394 a8ac4b20715fdf1310fc2394edbc815e9e3b04b44308a99fb3c36ce1aa92fcd8 https://raw.githubusercontent.com/kyoresuas/ru-direct/5d68c8cb45be8cc22af159dc243a92eeab465c7d/services.json
+          EOF
+          [[ "$(wc -l < "$root/reference.tsv")" == 11 ]]
+          echo 'PINNED_RETIRED_REFERENCE_INPUTS: PASS (11/11)'
+
+      - name: Replay selected historical comparison
+        if: inputs.audit_case != 'pr78'
+        timeout-minutes: 55
+        shell: bash
+        run: bash .github/scripts/v41_snapshot_replay_gate.sh "$AUDIT_CASE" "$RUNNER_TEMP/audit-candidate"
+
+      - name: "Frozen #458 authoritative core and leave-one-out audit (diagnostic only)"
+        if: inputs.audit_case == 'core-loo'
+        timeout-minutes: 45
+        shell: bash
+        run: |
+          set -euo pipefail
+          restore="$RUNNER_TEMP/post72-replay"
+          normalized="$RUNNER_TEMP/v42-core-normalized"
+          output="$RUNNER_TEMP/v42-core-and-loo-audit"
+          runner_uid="$(id -u)"
+          runner_gid="$(id -g)"
+          (cd "$RUNNER_TEMP/f018-historical-tools" && sha256sum -c SHA256SUMS)
+          sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
+            "$RUNNER_TEMP/f018-historical-tools/geoip-direct-ru-by-kz-v37-builder" extract "$restore" "$normalized"
+          sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
+            /usr/bin/env -i PATH=/usr/bin:/bin TZ=UTC python3 -u "$restore/.github/scripts/audit_v42_core_and_loo.py" "$restore" "$normalized" "$output"
+          cat "$output/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain frozen core and LOO diagnostic
+        if: always() && inputs.audit_case == 'core-loo'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v42-core-and-loo-audit-${{ inputs.audit_case }}
+          path: ${{ runner.temp }}/v42-core-and-loo-audit/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Retain offline v42 shadow evidence
+        if: always() && (inputs.audit_case == 'retired-feeds' || inputs.audit_case == 'shadow-parity' || inputs.audit_case == 'core-loo')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v42-shadow-parity-${{ inputs.audit_case }}
+          path: |
+            ${{ runner.temp }}/v42-reports/current/*
+            ${{ runner.temp }}/v42-reports/post72/*
+            ${{ runner.temp }}/v42-reports/post70/*
+          if-no-files-found: error
+
+      - name: Retain full offline replay result
+        if: always() && inputs.audit_case != 'pr78'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v41-full-offline-replay-${{ inputs.audit_case }}
+          path: |
+            ${{ runner.temp }}/v41-offline-replay-result.json
+            ${{ runner.temp }}/evidence/post72-replay.json
+            ${{ runner.temp }}/evidence/shared-infra-ab/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Retain historical audit evidence
+        if: always() && inputs.audit_case != 'pr78'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v42-historical-audit-evidence-${{ inputs.audit_case }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          retention-days: 30

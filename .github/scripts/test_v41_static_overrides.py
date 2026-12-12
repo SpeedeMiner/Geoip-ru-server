@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from v41_static_overrides import expected_quality_markers, read_overrides, unobserved
+from v41_static_overrides import HEADER, expected_quality_markers, read_overrides, unobserved
 
 
 class StaticOverrideTests(unittest.TestCase):
@@ -33,3 +33,41 @@ class StaticOverrideTests(unittest.TestCase):
                 path.write_text(text, encoding="utf-8")
                 with self.assertRaises(ValueError):
                     read_overrides(path)
+
+    def test_header_only_is_valid_and_has_zero_pin_markers(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "overrides.tsv"
+            path.write_text("\t".join(HEADER) + "\n", encoding="utf-8")
+            rows = read_overrides(path)
+            self.assertEqual(rows, {})
+            self.assertEqual(list(unobserved(rows, {"192.0.2.0/24": {123}})), [])
+            self.assertEqual(expected_quality_markers(rows)[1], "Static DIRECT selected overrides: 0 of 0")
+            self.assertEqual(expected_quality_markers(rows)[2], "Static DIRECT final prefix checks (after PRIVATE/blocked carve): 0 of 0")
+
+    def test_missing_and_malformed_empty_registries_are_not_valid(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "overrides.tsv"
+            with self.assertRaises(FileNotFoundError):
+                read_overrides(path)
+            for content in ("", "\n", "# no pins\n", "cidr\tasn\n", "\t".join(reversed(HEADER)) + "\n"):
+                with self.subTest(content=content):
+                    path.write_text(content, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "unexpected override schema"):
+                        read_overrides(path)
+
+    def test_missing_reason_extra_field_and_noncanonical_date_fail(self):
+        header = "\t".join(HEADER) + "\n"
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "overrides.tsv"
+            for row in (
+                "192.0.2.0/24\tAS123\t\t2026-11-16\t2027-01-01",
+                "192.0.2.0/24\tAS123\t   \t2026-11-16\t2027-01-01",
+                "192.0.2.0/24\tAS123\treason\t2026-11-16\t2027-01-01\textra",
+                "192.0.2.0/24\tAS123\treason\t20261116\t2027-01-01",
+                "192.0.2.1/24\tAS123\treason\t2026-11-16\t2027-01-01",
+                '192.0.2.0/24\tAS123\t"unclosed\t2026-11-16\t2027-01-01',
+            ):
+                with self.subTest(row=row):
+                    path.write_text(header + row + "\n", encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        read_overrides(path)

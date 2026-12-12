@@ -34,6 +34,7 @@ from v42_asn_research import (
     evaluate_candidate,
     load_research_state,
 )
+from v41_static_overrides import HEADER, read_overrides
 from v42_maintenance_actions import (
     actions_from_findings_state,
     actions_from_review_report,
@@ -351,6 +352,69 @@ class ReviewScheduleAllTenRegistriesTests(unittest.TestCase):
             )
             self.assertEqual(rep["proposed_maintenance_actions"], [])
             self.assertNotEqual(rep["status"], "PASS")
+
+
+
+class StaticOverrideLifecycleTests(unittest.TestCase):
+    def test_review_accepts_header_only_but_rejects_missing_or_corrupt(self):
+        header = "\t".join(HEADER) + "\n"
+        filename = "v41-static-overrides.tsv"
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir, _ = _setup_full_data_dir(Path(tmp))
+            path = data_dir / filename
+            path.write_text(header, encoding="utf-8")
+            def audit():
+                report = audit_review_dates(data_dir, as_of=date(2026, 12, 12), investigate_due=False)
+                return report, next(row for row in report["files"] if row["file"] == filename)
+            report, row = audit()
+            self.assertEqual(row["status"], "PASS")
+            self.assertEqual(row["rows"], 0)
+            self.assertNotEqual(report["status"], "INCOMPLETE")
+            for content in ("", "# comment only\n", "bad\n", header + "192.0.2.0/24\tAS123\t\t2026-11-16\t2027-01-01\n"):
+                with self.subTest(content=content):
+                    path.write_text(content, encoding="utf-8")
+                    report, row = audit()
+                    self.assertEqual(row["status"], "CORRUPTED_FILE")
+                    self.assertEqual(report["status"], "INCOMPLETE")
+            path.unlink()
+            report, row = audit()
+            self.assertEqual(row["status"], "MISSING_FILE")
+            self.assertEqual(report["status"], "INCOMPLETE")
+
+    def test_remove_last_pin_requires_both_evidence_gates_and_writes_header_only(self):
+        filename = "v41-static-overrides.tsv"
+        now = datetime(2026, 12, 12, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir, txt = _setup_full_data_dir(Path(tmp))
+            path = data_dir / filename
+            original = {"cidr": "192.0.2.0/24", "asn": "AS212066", "reason": "fixture",
+                        "added_date": "2026-11-16", "review_after": "2027-01-01"}
+            header = "\t".join(HEADER) + "\n"
+            initial = header + "\t".join(original[key] for key in HEADER) + "\n"
+            path.write_text(initial, encoding="utf-8")
+            def plan(results):
+                action = build_maintenance_action(
+                    action_type="REMOVE_STALE_RULE", target_file=filename, original_record=original,
+                    proposed_record={}, reason="fixture removal", subject_asn=212066, now=now,
+                    requires_fixed_input_comparison=True, mandatory_check_results=results,
+                )
+                return plan_maintenance_batch([action], data_dir=data_dir, company_txt_path=txt, now=now)
+            for results in ({}, {"fixed_input_comparison": "PASS"}, {"bgp_loss_resilient": "PASS"}):
+                with self.subTest(results=results):
+                    self.assertFalse(plan(results)["has_changes"])
+                    self.assertEqual(path.read_text(encoding="utf-8"), initial)
+            accepted = plan({"fixed_input_comparison": "PASS", "bgp_loss_resilient": "PASS"})
+            self.assertTrue(accepted["has_changes"])
+            self.assertEqual(accepted["updated_contents"][filename], header)
+            bad_plan = dict(accepted, updated_contents={filename: ""})
+            with self.assertRaises(ValueError):
+                apply_maintenance_plan(bad_plan, {}, data_dir=data_dir, company_txt_path=txt,
+                                       state_path=Path(tmp) / "state.json", now=now)
+            self.assertEqual(path.read_text(encoding="utf-8"), initial)
+            self.assertTrue(apply_maintenance_plan(accepted, {}, data_dir=data_dir, company_txt_path=txt,
+                                                   state_path=Path(tmp) / "state.json", now=now))
+            self.assertEqual(path.read_text(encoding="utf-8"), header)
+            self.assertEqual(read_overrides(path), {})
 
 
 class LegacyRetentionDurabilityTests(unittest.TestCase):

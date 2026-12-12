@@ -51,6 +51,35 @@ class SharedClassificationTests(unittest.TestCase):
         for version in (4, 6):
             self.assertEqual(b.intervals(classified, version), b.intervals(expected, version))
 
+
+    def test_empty_static_set_does_not_remove_independent_selected_origin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "selected.txt"
+            path.write_text("192.0.2.0/24 # AS65004[RIR-RU]\n", encoding="utf-8")
+            result = partition(path, {}, {65004}, set())
+            self.assertEqual(result["static"], set())
+            self.assertEqual(result["admitted"], nets("192.0.2.0/24"))
+            with self.assertRaisesRegex(ValueError, "missing reviewed static pin"):
+                partition(path, {}, {65004}, nets("198.51.100.0/24"))
+            path.write_text("", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "selected-origin evidence empty"):
+                partition(path, {}, {65004}, set())
+
+    def test_static_pin_cannot_override_private_or_mandatory_hard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "selected.txt"
+            pins = nets("192.0.2.0/24", "2001:db8::/48")
+            path.write_text("192.0.2.0/24 # AS65001[STATIC-DIRECT]\n2001:db8::/48 # AS65001[STATIC-DIRECT]\n",
+                            encoding="utf-8")
+            selected = partition(path, {}, set(), pins)["admitted"]
+            private = nets("192.0.2.0/25", "2001:db8::/49")
+            hard = nets("192.0.2.128/26", "2001:db8:0:8000::/50")
+            masks = compute_masks(set(), set(), private, hard, hard, set(), set())
+            final = b.subtract_networks(selected, private, masks["mandatory"] | masks["external_effective"])
+            self.assertEqual(final, nets("192.0.2.192/26", "2001:db8:0:c000::/50"))
+            for version in (4, 6):
+                self.assertFalse(b.intersect(b.intervals(final, version), b.intervals(private | hard, version)))
+
     def test_verified_service_overlay_registry_valid_and_includes_ddos_guard_iqweb(self):
         from datetime import date
         from v42_service_overlay import DEFAULT_PATH, read_overlay_registry
