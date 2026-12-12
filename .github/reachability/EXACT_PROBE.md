@@ -169,3 +169,17 @@ review оператор проверяет исходные артефакты, 
 Поле не входит в proposed_maintenance_actions, не запускает corrective PR
 или auto-merge и не изменяет coverage, HOLD или production policy.
 F-032 и новые IPv6 пробы остаются вне этой реализации.
+
+## P6/P7: классы зависимости и абонентский кворум
+
+Публичные наблюдения остаются advisory: reported ASN не заменяет access ASN.
+Для диагностического окна P6 сети с одинаковым reported ASN, egress /24 IPv4
+или /48 IPv6 либо известным одинаковым network identity образуют транзитивный
+класс. VPN Gate и VPNObratno имеют общий lineage. Повтор требует полного
+интервала не менее 6 часов, а не смены календарного bucket.
+
+P7 отдельно показывает raw_observation_count, effective_independent_count,
+subscriber_quorum_status и collapsed_observations. Публичные адаптеры не
+подтверждают абонентский access ASN и поэтому не закрывают subscriber quorum.
+Уровни L0–L4 остаются описанием публичного диагностического corroboration,
+не допуска в DIRECT или исключения. Подписанный inbox и HOLD не изменены.

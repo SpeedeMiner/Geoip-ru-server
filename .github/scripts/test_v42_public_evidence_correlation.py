@@ -178,6 +178,23 @@ class CorrelationTests(unittest.TestCase):
         self.assertTrue(all(row["upstream_source"] == "VPN_GATE_VOLUNTEER" for row in rows))
         self.assertTrue(all(row["access_asn"] is None for row in rows))
 
+    def test_same_egress_subnet_cannot_make_two_public_networks(self):
+        group = result(vpn(), vpn("vpnobratno", "9.9.9.10", 8359), kind="HTTPS_HEAD")
+        self.assertEqual(group["raw_observation_count"], 2)
+        self.assertEqual(group["effective_independent_count"]["reported_network_classes"], 1)
+        self.assertEqual(group["effective_independent_count"]["access_asns"], 0)
+        self.assertEqual(group["subscriber_quorum_status"], "UNKNOWN")
+        self.assertEqual(group["level"], "L1")
+        self.assertIn("SAME_EGRESS_SUBNET",
+                      {d["collapsed_reason"] for d in group["collapsed_observations"]})
+
+    def test_public_diagnostic_never_subscriber_quorum(self):
+        group = result(gp("early", 7), gp("late", 1))
+        self.assertEqual(group["level"], "L3")
+        self.assertEqual(group["effective_independent_count"]["reported_time_windows"], 2)
+        self.assertEqual(group["effective_independent_count"]["access_asns"], 0)
+        self.assertEqual(group["subscriber_quorum_status"], "UNKNOWN")
+
     def test_vpn_route_or_exit_unverified(self):
         report = vpn()
         report["attempts"][0]["targets"][0]["errors"] = {"route": "ROUTE_NOT_TUNNEL"}

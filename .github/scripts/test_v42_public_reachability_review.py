@@ -125,6 +125,8 @@ class ReviewTests(unittest.TestCase):
     def test_one_failed_source_does_not_discard_other_diagnostics(self):
         report, _, _, _, _ = run(reports={"GLOBALPING": gp()})
         self.assertEqual(group(report)["level"], "L2")
+        self.assertEqual(group(report)["subscriber_quorum_status"], "UNKNOWN")
+        self.assertEqual(group(report)["effective_independent_count"]["access_asns"], 0)
         self.assertEqual(report["status"], "UNKNOWN")
         self.assertEqual(report["sources"]["VPN_GATE_VOLUNTEER"]["status"], "UNKNOWN")
 
