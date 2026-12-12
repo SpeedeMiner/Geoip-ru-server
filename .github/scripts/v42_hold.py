@@ -9,11 +9,13 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -38,12 +40,57 @@ EVIDENCE_TTL = {
 
 
 def utc(raw):
-    if not isinstance(raw, str):
-        raise ValueError("missing UTC instant")
+    if not isinstance(raw, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)", raw
+    ):
+        raise ValueError("missing or invalid UTC instant")
     dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
     if dt.utcoffset() != timedelta(0):
         raise ValueError("expected an explicit UTC instant")
     return dt
+
+
+# The recovery input is the existing trusted fixed-input comparison, not
+# a public probe, BGP/RIR metadata, or a previous DAT coverage observation.
+RECOVERY_TTL = timedelta(hours=48)
+
+
+def recovery_claim(scope, evidence, now):
+    """Create an exact PREFIX recovery marker from fresh independent coverage."""
+    if not isinstance(evidence, dict) or evidence.get("scope_kind") != "PREFIX" or evidence.get("scope") != scope:
+        return None
+    if evidence.get("fixed_input_without_retention_covered") is not True:
+        return None
+    try:
+        observed = utc(evidence.get("verified_at"))
+        if now.utcoffset() != timedelta(0) or not timedelta(0) <= now - observed <= RECOVERY_TTL:
+            return None
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return {"scope_kind": "PREFIX", "scope": scope, "verified_at": observed.isoformat(),
+            "confirmed_at": now.isoformat(), "basis": "FIXED_INPUT_WITHOUT_RETENTION"}
+
+
+def recovery_watermark(entry):
+    """Validate a durable recovery marker against its own observation clock.
+
+    Return the evidence instant, not a refreshed timestamp on later reads.
+    The marker lives inside the trusted authoritative review-state boundary.
+    """
+    marker = entry.get("hold_recovery")
+    if not isinstance(marker, dict) or set(marker) != {
+        "scope_kind", "scope", "verified_at", "confirmed_at", "basis",
+    }:
+        raise ValueError("invalid HOLD recovery marker")
+    if (marker["scope_kind"] != "PREFIX" or not isinstance(entry.get("prefix"), str)
+            or marker["scope"] != entry["prefix"] or marker["basis"] != "FIXED_INPUT_WITHOUT_RETENTION"):
+        raise ValueError("invalid HOLD recovery scope or basis")
+    observed = utc(marker["verified_at"])
+    confirmed = utc(marker["confirmed_at"])
+    checked = utc(entry.get("checked_at"))
+    if not observed <= confirmed <= checked or confirmed - observed > RECOVERY_TTL:
+        raise ValueError("invalid HOLD recovery chronology")
+    return observed
 
 
 def sha256(raw):
@@ -69,6 +116,68 @@ def read_bytes(path):
 
 def decode(raw):
     return json.loads(raw, object_pairs_hook=unique_object)
+
+
+def load_fixed_input_evidence(path, expected_sha256, dat_path):
+    """Validate a trusted caller's independent pin, provenance and exact DAT coverage.
+
+    The caller must obtain the pin independently from a verified producer.
+    Freshness and failure chronology are checked by recovery_claim at dispatch.
+    """
+    import build_v41_overlay as b
+
+    if not isinstance(expected_sha256, str) or not DIGEST.fullmatch(expected_sha256):
+        raise ValueError("missing independent evidence pin")
+    raw = read_bytes(path)
+    if sha256(raw) != expected_sha256:
+        raise ValueError("fixed-input evidence digest mismatch")
+    envelope = decode(raw)
+    if not isinstance(envelope, dict) or set(envelope) != {"schema", "provenance", "entries"}:
+        raise ValueError("invalid fixed-input evidence envelope")
+    if envelope["schema"] != "v42-fixed-input-recovery-v1":
+        raise ValueError("invalid fixed-input evidence schema")
+    provenance = envelope["provenance"]
+    if not isinstance(provenance, dict) or set(provenance) != {
+        "repository", "method", "source_commit", "snapshot_tag",
+        "snapshot_manifest_sha256", "input_set_sha256", "without_retention_dat_sha256",
+    }:
+        raise ValueError("invalid fixed-input provenance fields")
+    if (provenance["repository"] != "SpeedeMiner/Geoip-ru-server"
+            or provenance["method"] != "INDEPENDENT_OFFLINE_REPLAY_WITHOUT_RETENTION"
+            or not SHA.fullmatch(provenance["source_commit"])
+            or not TAG.fullmatch(provenance["snapshot_tag"])
+            or any(not DIGEST.fullmatch(provenance[key]) for key in (
+                "snapshot_manifest_sha256", "input_set_sha256", "without_retention_dat_sha256",
+            ))):
+        raise ValueError("invalid fixed-input provenance")
+    payload = read_bytes(dat_path)
+    if sha256(payload) != provenance["without_retention_dat_sha256"]:
+        raise ValueError("fixed-input DAT digest mismatch")
+    with TemporaryDirectory() as directory:
+        verified_dat = Path(directory) / DAT
+        verified_dat.write_bytes(payload)
+        sets = b.parse_geoip_dat(verified_dat)
+    if set(sets) != {"RU", "PRIVATE"} or any(
+        b.intersect(b.intervals(sets["RU"], v), b.intervals(sets["PRIVATE"], v)) for v in (4, 6)
+    ):
+        raise ValueError("invalid fixed-input RU/PRIVATE coverage")
+    entries = envelope["entries"]
+    if not isinstance(entries, dict) or len(entries) > MAX_ROWS:
+        raise ValueError("invalid or oversized fixed-input evidence entries")
+    ru = b.intervals(sets["RU"], 4)
+    for scope, claim in entries.items():
+        net = ipaddress.ip_network(scope, strict=True)
+        if (str(net) != scope or net.version != 4 or net.prefixlen != 24
+                or not net.is_global or net.is_multicast
+                or not isinstance(claim, dict) or set(claim) != {
+                    "scope_kind", "scope", "verified_at", "fixed_input_without_retention_covered",
+                } or claim["scope_kind"] != "PREFIX" or claim["scope"] != scope
+                or claim["fixed_input_without_retention_covered"] is not True):
+            raise ValueError("invalid exact PREFIX fixed-input claim")
+        utc(claim["verified_at"])
+        if b.subtract(b.intervals((net,), 4), ru):
+            raise ValueError("fixed-input DAT does not cover the entire PREFIX")
+    return entries
 
 
 def policy_entries(path):
@@ -202,10 +311,19 @@ def evaluate(retentions, *, policy_path=POLICY, context_dir=None, review_date):
             checked = utc(entry["checked_at"])
             reason = "first failure missing, changed, or not a transient failure"
             if (entry.get("prefix") != scope or utc(entry.get("first_failed_at")) != first
-                    or entry.get("decision") not in {"EVIDENCE_INSUFFICIENT", "SOURCE_UNAVAILABLE"}
-                    or entry.get("status") not in {"SOURCE_UNAVAILABLE", "INDEPENDENT_DIRECT_REQUIRED"}
+                    or entry.get("decision") not in {
+                        "EVIDENCE_INSUFFICIENT", "SOURCE_UNAVAILABLE", "UNKNOWN", "NEEDS_RECHECK", "STALE_EVIDENCE",
+                    }
+                    or entry.get("status") not in {
+                        "SOURCE_UNAVAILABLE", "INDEPENDENT_DIRECT_REQUIRED", "UNKNOWN", "NEEDS_RECHECK", "STALE_EVIDENCE",
+                    }
+                    or entry.get("hold_failure_state") not in (None, "FAILURE_WINDOW_OPEN")
                     or not first <= checked <= now):
                 raise ValueError(reason)
+            if "hold_recovery" in entry:
+                reason = "invalid recovery marker or approval belongs to a recovered failure epoch"
+                if recovery_watermark(entry) >= first:
+                    raise ValueError(reason)
             reason = "HOLD window expired or future"
             if not timedelta(0) <= now - first <= timedelta(hours=48):
                 raise ValueError(reason)

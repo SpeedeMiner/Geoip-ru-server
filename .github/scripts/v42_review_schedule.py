@@ -41,6 +41,7 @@ from v42_asn_research import (
 )
 
 from v42_state_sync import retention_failure_anchor
+from v42_hold import load_fixed_input_evidence, recovery_claim, recovery_watermark
 from v42_rf_evidence_inbox import review_inbox
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -428,6 +429,97 @@ def retention_review_window(review_on: date, *, now: datetime) -> dict[str, Any]
         "hold_window_open": state == "DUE",
         "hold_authorized": False,
     }
+
+
+def _hold_utc_instant(raw: Any) -> datetime | None:
+    if not isinstance(raw, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)", raw
+    ):
+        return None
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except (ValueError, OverflowError):
+        return None
+
+
+def retention_failure_diagnostics(previous: dict[str, Any], *, now: datetime,
+                                  confirmed_failure: bool = False,
+                                  recovery: dict[str, Any] | None = None,
+                                  scope: str | None = None) -> dict[str, Any]:
+    """Report the failure clock separately from date-only review grace.
+
+    This is not authorization to retain any route. The production evaluator
+    independently verifies policy, exact scope, previous DAT and mandatory
+    evidence. Preserve an anomalous anchor rather than silently restarting it.
+    """
+    if now.tzinfo is None or now.utcoffset() != timedelta(0):
+        raise ValueError("HOLD failure clock requires explicit UTC")
+    result: dict[str, Any] = {
+        "effective_as_of": now.isoformat(),
+        "hold_failure_state": "NO_FAILURE",
+        "hold_age_hours": None,
+        "hold_remaining_hours": None,
+    }
+    observed, anchor = retention_failure_anchor(previous)
+    if scope is not None and "prefix" in previous and previous["prefix"] != scope:
+        result.update(first_failed_at=None, hold_failure_state="INVALID_HOLD_STATE")
+        return result
+    if "checked_at" in previous:
+        checked = _hold_utc_instant(previous["checked_at"])
+        if checked is None or checked > now:
+            result.update(first_failed_at=previous.get("first_failed_at"),
+                          hold_failure_state="CLOCK_SKEW_FUTURE_TIMESTAMP" if checked is not None
+                          else "INVALID_HOLD_STATE")
+            if "hold_recovery" in previous:
+                result["hold_recovery"] = previous["hold_recovery"]
+            return result
+    if "hold_recovery" in previous:
+        result["hold_recovery"] = previous["hold_recovery"]
+        try:
+            if recovery_watermark(previous) > now or datetime.fromisoformat(
+                previous["hold_recovery"]["confirmed_at"]
+            ) > now:
+                raise ValueError("future recovery")
+        except (ValueError, TypeError, AttributeError, KeyError):
+            result.update(first_failed_at=previous.get("first_failed_at"),
+                          hold_failure_state="INVALID_HOLD_STATE")
+            return result
+    if recovery is not None and not confirmed_failure:
+        # Revalidate at the transition boundary; a stale or unrelated claim
+        # cannot remove the anchor. Never reset malformed/unknown history.
+        candidate = {"prefix": scope, "checked_at": now.isoformat(), "hold_recovery": recovery}
+        try:
+            recovered = recovery_watermark(candidate)
+            if (recovery["confirmed_at"] == now.isoformat()
+                    and (not observed or (anchor is not None and recovered > datetime.fromisoformat(anchor)))
+                    and ("hold_recovery" not in previous or recovered > recovery_watermark(previous))):
+                result["hold_recovery"] = recovery
+                return result
+        except (ValueError, TypeError, AttributeError, KeyError):
+            pass
+    if not observed and "hold_recovery" not in previous and (
+        previous.get("retention_state") == "HOLD"
+        or previous.get("hold_failure_state") not in (None, "NO_FAILURE")
+    ):
+        observed = True
+    if not observed and not confirmed_failure:
+        return result
+    raw = previous.get("first_failed_at") if observed else now.isoformat()
+    result["first_failed_at"] = raw
+    first = _hold_utc_instant(raw)
+    if first is not None and first > now:
+        result["hold_failure_state"] = "CLOCK_SKEW_FUTURE_TIMESTAMP"
+        return result
+    if first is None or (observed and anchor is None):
+        result["hold_failure_state"] = "INVALID_HOLD_STATE"
+        return result
+    age = now - first
+    result.update(
+        hold_failure_state="FAILURE_WINDOW_OPEN" if age <= timedelta(hours=48) else "FAILURE_WINDOW_EXPIRED",
+        hold_age_hours=age.total_seconds() / 3600,
+        hold_remaining_hours=max(0.0, (timedelta(hours=48) - age).total_seconds() / 3600),
+    )
+    return result
 
 
 def investigate_temporary_retention_entry(
@@ -1310,14 +1402,22 @@ def _dispatch_investigator(
     if filename == "v41-temporary-release-retention.tsv":
         prefix = (row.get("prefix") or "").strip()
         fi = (fixed_input_evidence or {}).get(prefix) or {}
-        return investigate_temporary_retention_entry(
+        recovery = recovery_claim(prefix, fi, now)
+        result = investigate_temporary_retention_entry(
             prefix=prefix,
             client=client,
             dat_ru_set=dat_ru_set,
             global_guard_asns=global_guard_asns,
-            fixed_input_without_retention_covered=fi.get("fixed_input_without_retention_covered"),
+            fixed_input_without_retention_covered=recovery is not None,
             now=now,
         )
+        if result.get("decision") == "REDUNDANT_RETENTION":
+            result["hold_recovery_candidate"] = recovery
+        elif fi.get("fixed_input_without_retention_covered") is True and recovery is None and result.get(
+            "status"
+        ) == "INDEPENDENT_DIRECT_REQUIRED":
+            result.update(status="STALE_EVIDENCE", note="Fixed-input recovery evidence lacks a fresh exact PREFIX binding")
+        return result
     if filename == "v41-static-overrides.tsv":
         cidr = (row.get("cidr") or "").strip()
         fi = (fixed_input_evidence or {}).get(cidr) or {}
@@ -1501,9 +1601,17 @@ def audit_review_dates(
     regional_probe_evidence: dict[str, dict[str, Any]] | None = None,
     fixed_input_evidence: dict[str, dict[str, Any]] | None = None,
     new_legacy_evidence: dict[str, dict[str, Any]] | None = None,
+    effective_as_of: datetime | None = None,
 ) -> dict[str, Any]:
     """Inspect all 10 review-dated TSV registries and investigate due/overdue/aged entries."""
-    now_dt = datetime.now(timezone.utc) if as_of is None else datetime.combine(as_of, datetime.min.time(), tzinfo=timezone.utc)
+    if effective_as_of is not None:
+        if as_of is not None or effective_as_of.tzinfo is None or effective_as_of.utcoffset() != timedelta(0):
+            raise ValueError("effective_as_of must be an explicit UTC instant, without as_of")
+        now_dt = effective_as_of
+    else:
+        # Resolve live time once at the entry boundary; legacy date-only callers
+        # retain their deterministic midnight UTC reference.
+        now_dt = datetime.now(timezone.utc) if as_of is None else datetime.combine(as_of, datetime.min.time(), tzinfo=timezone.utc)
     today = now_dt.date()
     deadline = (time.monotonic() + budget_seconds) if budget_seconds is not None else None
 
@@ -1682,6 +1790,8 @@ def audit_review_dates(
         file_counts = fs["counts"]
         retention_window = (retention_review_window(parsed, now=now_dt)
                             if filename == "v41-temporary-release-retention.tsv" else {})
+        if retention_window:
+            retention_window.update(retention_failure_diagnostics(prev_state, now=now_dt))
 
         next_recheck_dt = _parse_iso_dt(prev_state.get("next_recheck_at"))
         skip_backoff = (not force_recheck) and state != "OVERDUE" and next_recheck_dt is not None and next_recheck_dt > now_dt
@@ -1722,16 +1832,29 @@ def audit_review_dates(
                     inv = None
 
                 if inv is not None:
+                    if retention_window:
+                        recovery = inv.pop("hold_recovery_candidate", None)
+                        diagnostics = retention_failure_diagnostics(
+                            prev_state, now=now_dt,
+                            confirmed_failure=(inv.get("decision") in RETRYABLE_DECISIONS and
+                                               inv.get("status") in {"SOURCE_UNAVAILABLE", "INDEPENDENT_DIRECT_REQUIRED"}),
+                            recovery=recovery, scope=inv.get("prefix"),
+                        )
+                        retention_window.pop("first_failed_at", None)
+                        retention_window.update(diagnostics)
+                        if inv.get("decision") == "REDUNDANT_RETENTION" and (
+                            diagnostics.get("hold_recovery") != recovery or "first_failed_at" in diagnostics
+                        ):
+                            inv.update(decision="EVIDENCE_INSUFFICIENT", status="NEEDS_RECHECK",
+                                       note="Recovery evidence does not supersede the current failure epoch")
+                        failure_state = retention_window["hold_failure_state"]
+                        if (failure_state in {"INVALID_HOLD_STATE", "CLOCK_SKEW_FUTURE_TIMESTAMP"}
+                                and inv.get("status") != "GLOBAL_GUARD_CONFLICT"):
+                            inv = {**inv, "decision": "EVIDENCE_INSUFFICIENT", "status": failure_state,
+                                   "note": "Invalid HOLD failure clock; manual review required, no automatic action"}
                     recorded = _record_entry_history(prev_state, inv, now=now_dt)
                     if retention_window:
                         recorded.update(retention_window)
-                        observed, anchor = retention_failure_anchor(prev_state)
-                        if observed:
-                            recorded["first_failed_at"] = (
-                                anchor if anchor is not None and datetime.fromisoformat(anchor) <= now_dt else None
-                            )
-                        elif recorded.get("decision") in RETRYABLE_DECISIONS:
-                            recorded["first_failed_at"] = now_dt.astimezone(timezone.utc).isoformat()
                         if recorded.get("status") == "GLOBAL_GUARD_CONFLICT":
                             recorded.update(retention_state="REVOKED", hold_window_open=False)
                         elif recorded.get("decision") == "REDUNDANT_RETENTION":
@@ -1817,6 +1940,7 @@ def audit_review_dates(
     return {
         "schema": "v42-review-schedule-v3",
         "as_of": today.isoformat(),
+        "effective_as_of": now_dt.isoformat(),
         "soon_days": soon_days,
         "due_only": due_only,
         "status": overall_status,
@@ -1878,11 +2002,17 @@ def format_markdown(report: dict[str, Any]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
-    parser.add_argument("--as-of", type=date.fromisoformat, default=None)
+    reference = parser.add_mutually_exclusive_group()
+    reference.add_argument("--as-of", type=date.fromisoformat, default=None)
+    reference.add_argument("--effective-as-of", type=datetime.fromisoformat, default=None)
     parser.add_argument("--soon-days", type=int, default=DEFAULT_SOON_DAYS)
     parser.add_argument("--review-state", type=Path, default=None)
     parser.add_argument("--research-state", type=Path, default=None)
     parser.add_argument("--dat", type=Path, default=None)
+    parser.add_argument("--fixed-input-evidence", type=Path, default=None)
+    parser.add_argument("--fixed-input-evidence-sha256", default=None,
+                        help="Independent trusted pin of the fixed-input recovery envelope")
+    parser.add_argument("--fixed-input-without-retention-dat", type=Path, default=None)
     parser.add_argument("--cache-dir", type=Path, default=None)
     parser.add_argument("--max-investigations", type=int, default=DEFAULT_MAX_INVESTIGATIONS)
     parser.add_argument("--budget-seconds", type=float, default=600.0)
@@ -1895,6 +2025,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rf-manifest-sha256", default=None)
     args = parser.parse_args(argv)
 
+    evidence = {}
+    evidence_status = "NOT_SUPPLIED"
+    if any(value is not None for value in (
+        args.fixed_input_evidence, args.fixed_input_evidence_sha256, args.fixed_input_without_retention_dat,
+    )):
+        evidence_status = "REJECTED"
+        if all(value is not None for value in (
+            args.fixed_input_evidence, args.fixed_input_evidence_sha256, args.fixed_input_without_retention_dat,
+        )):
+            try:
+                evidence = load_fixed_input_evidence(
+                    args.fixed_input_evidence, args.fixed_input_evidence_sha256,
+                    args.fixed_input_without_retention_dat,
+                )
+                evidence_status = "PIN_AND_COVERAGE_VERIFIED"
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError):
+                # Continue ordinary review without any recovery claim.
+                pass
+
     client = None if args.no_investigate else BoundedHttpClient(
         cache_dir=args.cache_dir,
         timeout=8.0,
@@ -1904,6 +2053,7 @@ def main(argv: list[str] | None = None) -> int:
     report = audit_review_dates(
         args.data_dir,
         as_of=args.as_of,
+        effective_as_of=args.effective_as_of,
         soon_days=args.soon_days,
         review_state_path=args.review_state,
         research_state_path=args.research_state,
@@ -1913,7 +2063,9 @@ def main(argv: list[str] | None = None) -> int:
         max_investigations=args.max_investigations,
         budget_seconds=args.budget_seconds,
         due_only=args.due_only,
+        fixed_input_evidence=evidence,
     )
+    report["fixed_input_evidence_status"] = evidence_status
     # Deliberately separate from proposed_maintenance_actions and persistent review state:
     # the maintenance planner must never convert imported RF observations into registry edits.
     report["rf_evidence_inbox"] = review_inbox(

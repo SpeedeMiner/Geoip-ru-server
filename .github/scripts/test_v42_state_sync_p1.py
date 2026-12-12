@@ -7,6 +7,9 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from v42_hold import recovery_claim
+from v42_review_schedule import retention_failure_diagnostics
 
 from v42_asn_research import load_research_state, save_research_state
 from v42_state_sync import (
@@ -34,6 +37,94 @@ def _init_repo_with_bare(root: Path) -> tuple[Path, Path]:
     subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True)
     subprocess.run(["git", "push", "origin", "HEAD:main"], cwd=repo, check=True, capture_output=True)
     return bare, repo
+
+
+class RetentionEpochTests(unittest.TestCase):
+    scope = "156.224.80.0/24"
+    key = "v41-temporary-release-retention.tsv:" + scope
+    t0 = datetime(2026, 12, 10, tzinfo=timezone.utc)
+
+    def state(self, entry):
+        return {"entries": {self.key: entry}}
+
+    def merge(self, left, right):
+        return merge_review_states(self.state(left), self.state(right))["entries"][self.key]
+
+    def step(self, previous, now, status, *, failed=False, recovery=None):
+        return {"prefix": self.scope, "checked_at": now.isoformat(),
+                "decision": "REDUNDANT_RETENTION" if status == "REDUNDANT" else "EVIDENCE_INSUFFICIENT",
+                "status": status, **retention_failure_diagnostics(
+                    previous, now=now, confirmed_failure=failed, recovery=recovery, scope=self.scope)}
+
+    def proof(self, observed, now, **overrides):
+        return recovery_claim(self.scope, {"scope_kind": "PREFIX", "scope": self.scope,
+            "verified_at": observed.isoformat(), "fixed_input_without_retention_covered": True,
+            **overrides}, now)
+
+    def test_complete_epoch_cycle_and_stale_snapshot_reordering(self):
+        t1, t2, t3 = (self.t0 + timedelta(hours=i) for i in (1, 2, 3))
+        active = {"prefix": self.scope, "checked_at": (self.t0 - timedelta(seconds=1)).isoformat()}
+        failed = self.step(active, self.t0, "SOURCE_UNAVAILABLE", failed=True)
+        self.assertEqual(failed["first_failed_at"], self.t0.isoformat())
+        for status in ("SOURCE_UNAVAILABLE", "UNKNOWN", "NEEDS_RECHECK", "STALE_EVIDENCE"):
+            repeated = self.step(failed, t1, status, failed=status == "SOURCE_UNAVAILABLE")
+            self.assertEqual(repeated["first_failed_at"], self.t0.isoformat())
+            self.assertEqual(self.merge(failed, repeated)["first_failed_at"], self.t0.isoformat())
+        recovered = self.step(repeated, t2, "REDUNDANT", recovery=self.proof(t2, t2))
+        self.assertNotIn("first_failed_at", recovered)
+        self.assertEqual(recovered["hold_failure_state"], "NO_FAILURE")
+        for left, right in ((recovered, failed), (failed, recovered), (recovered, repeated)):
+            merged = self.merge(left, right)
+            self.assertNotIn("first_failed_at", merged)
+            self.assertEqual(merged["hold_recovery"], recovered["hold_recovery"])
+            next_failure = self.step(merged, t3, "SOURCE_UNAVAILABLE", failed=True)
+            self.assertEqual(next_failure["first_failed_at"], t3.isoformat())
+            # A concurrent old worker may have checked later, but its old
+            # anchor cannot overwrite the newly confirmed failure epoch.
+            stale = self.step(failed, t3 + timedelta(seconds=1), "SOURCE_UNAVAILABLE", failed=True)
+            for a, b in ((stale, next_failure), (next_failure, stale)):
+                self.assertEqual(self.merge(a, b)["first_failed_at"], t3.isoformat())
+
+    def test_stale_positive_and_unknown_do_not_recover(self):
+        failed = self.step({}, self.t0, "SOURCE_UNAVAILABLE", failed=True)
+        now = self.t0 + timedelta(hours=49)
+        for proof in (self.proof(self.t0, now),
+                      self.proof(now, now, scope_kind="HOST"),
+                      self.proof(now, now, scope="156.224.80.0/25"),
+                      self.proof(now + timedelta(seconds=1), now)):
+            self.assertIsNone(proof)
+            stale = self.step(failed, now, "STALE_EVIDENCE", recovery=proof)
+            for a, b in ((stale, failed), (failed, stale)):
+                merged = self.merge(a, b)
+                self.assertEqual(merged["first_failed_at"], self.t0.isoformat())
+                self.assertNotIn("hold_recovery", merged)
+                self.assertEqual(merged["hold_failure_state"], "FAILURE_WINDOW_EXPIRED")
+
+    def test_neutral_before_first_failure_and_future_checked_at(self):
+        unknown = self.step({}, self.t0, "UNKNOWN")
+        self.assertNotIn("first_failed_at", unknown)
+        t1 = self.t0 + timedelta(hours=1)
+        failed = self.step(unknown, t1, "SOURCE_UNAVAILABLE", failed=True)
+        self.assertEqual(failed["first_failed_at"], t1.isoformat())
+        future = {**failed, "checked_at": (t1 + timedelta(hours=1)).isoformat()}
+        result = self.step(future, t1, "SOURCE_UNAVAILABLE", failed=True)
+        self.assertEqual(result["first_failed_at"], t1.isoformat())
+        self.assertEqual(result["hold_failure_state"], "CLOCK_SKEW_FUTURE_TIMESTAMP")
+
+    def test_invalid_recovery_and_newer_guard_conflict_fail_closed(self):
+        failed = self.step({}, self.t0, "SOURCE_UNAVAILABLE", failed=True)
+        now = self.t0 + timedelta(hours=1)
+        recovered = self.step(failed, now, "REDUNDANT", recovery=self.proof(now, now))
+        wrong = {**recovered, "hold_recovery": {**recovered["hold_recovery"], "scope_kind": "HOST"}}
+        self.assertIsNone(self.merge(failed, wrong)["first_failed_at"])
+        future = {**recovered, "hold_recovery": {**recovered["hold_recovery"],
+                  "verified_at": (now + timedelta(seconds=1)).isoformat()}}
+        self.assertIsNone(self.merge(failed, future)["first_failed_at"])
+        guard = {**recovered, "checked_at": (now + timedelta(seconds=1)).isoformat(),
+                 "status": "GLOBAL_GUARD_CONFLICT", "decision": "REMOVE_STALE", "retention_state": "REVOKED"}
+        merged = self.merge(failed, guard)
+        self.assertEqual(merged["retention_state"], "REVOKED")
+        self.assertNotIn("first_failed_at", merged)
 
 
 class StateSyncMergeSemanticsTests(unittest.TestCase):
