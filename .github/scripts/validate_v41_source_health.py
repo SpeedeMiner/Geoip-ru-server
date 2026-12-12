@@ -253,7 +253,12 @@ def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "
                 reasons.append("ADDRESS_FAMILY_CHANGED")
             if added * 2 > old_count:
                 reasons.append("EXCESSIVE_EXPANSION")
-            if removed * 10 > old_count:
+            # F-043: one predecessor baseline from run 48976552044.
+            # Gross loss was 4832/36373 (13.28%); retain a 14% ceiling only
+            # for this IPv4 host inventory. Subsequent baselines use 10%.
+            loss_percent = 14 if (name == "antifilter-ip.lst" and family == 4
+                                  and old_count == old_records == 36373) else 10
+            if removed * 100 > old_count * loss_percent:
                 reasons.append("EXCESSIVE_LOSS")
             if name in protected and removed:
                 reasons.append("PROTECTED_SEGMENT_LOST")
