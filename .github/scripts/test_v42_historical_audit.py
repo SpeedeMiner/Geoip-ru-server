@@ -48,8 +48,11 @@ class HistoricalAuditTriggerTests(unittest.TestCase):
 
     def test_manual_workflow_has_no_publish_or_automatic_trigger(self):
         workflow = load("v42-historical-audit.yml")
-        self.assertEqual(set(triggers(workflow)), {"workflow_dispatch"})
+        self.assertEqual(set(triggers(workflow)), {"workflow_dispatch", "workflow_call"})
         self.assertEqual(set(workflow["jobs"]), {"audit"})
+        self.assertIn("github.event.pull_request.number == 156", workflow["jobs"]["audit"]["if"])
+        self.assertIn("github.event_name == 'pull_request'", workflow["jobs"]["audit"]["if"])
+        self.assertTrue(all(not step.get("continue-on-error", False) for step in workflow["jobs"]["audit"]["steps"]))
         self.assertEqual(workflow["permissions"], {"contents": "read", "actions": "read"})
         inputs = triggers(workflow)["workflow_dispatch"]["inputs"]
         self.assertEqual(set(inputs["audit_case"]["options"]), {
@@ -78,7 +81,7 @@ class HistoricalAuditTriggerTests(unittest.TestCase):
             with self.subTest(mode=mode, event=event):
                 result = subprocess.run(
                     ["bash", str(GATE), mode, "/does-not-exist"],
-                    env=dict(os.environ, GITHUB_EVENT_NAME=event),
+                    env=dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_EVENT_PATH="/does-not-exist"),
                     capture_output=True, text=True, check=False,
                 )
                 self.assertEqual(result.returncode, 2)

@@ -17,6 +17,18 @@ on:
         required: true
         type: string
 
+  workflow_call:
+    inputs:
+      audit_case:
+        required: true
+        type: string
+      candidate_run_id:
+        required: true
+        type: string
+      candidate_manifest_sha256:
+        required: true
+        type: string
+
 permissions:
   contents: read
   actions: read
@@ -123,6 +135,7 @@ env:
 
 jobs:
   audit:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.number == 156 && github.event.pull_request.head.ref == 'fix/v42-f013-f018-overrides-checks-cleanup')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -257,6 +270,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 47553974455
           artifact-ids: 15947246757
+          digest-mismatch: error
           merge-multiple: true
           path: ${{ runner.temp }}/post70
 
@@ -267,6 +281,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 47634844021
           artifact-ids: 15981622868
+          digest-mismatch: error
           merge-multiple: true
           path: ${{ runner.temp }}/post72
 
@@ -299,7 +314,6 @@ jobs:
 
       - name: "Frozen #458 authoritative core and leave-one-out audit (diagnostic only)"
         if: inputs.audit_case == 'core-loo'
-        continue-on-error: true
         timeout-minutes: 45
         shell: bash
         run: |
@@ -317,12 +331,11 @@ jobs:
 
       - name: Retain frozen core and LOO diagnostic
         if: always() && inputs.audit_case == 'core-loo'
-        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: v42-core-and-loo-audit
           path: ${{ runner.temp }}/v42-core-and-loo-audit/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
       - name: Retain offline v42 shadow evidence
@@ -345,7 +358,7 @@ jobs:
             ${{ runner.temp }}/v41-offline-replay-result.json
             ${{ runner.temp }}/evidence/post72-replay.json
             ${{ runner.temp }}/evidence/shared-infra-ab/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
       - name: Retain historical audit evidence
@@ -354,5 +367,5 @@ jobs:
         with:
           name: v42-historical-audit-evidence
           path: ${{ runner.temp }}/evidence/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30

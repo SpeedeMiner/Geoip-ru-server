@@ -277,3 +277,314 @@ jobs:
           path: /tmp/f013-f018/delta.json
           if-no-files-found: error
           retention-days: 30
+
+  f013-static-cli:
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 156 && github.head_ref == 'fix/v42-f013-f018-overrides-checks-cleanup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [header-only, maintenance, missing, zero-byte, comment-only, bad-header, bad-schema]
+    permissions:
+      actions: read
+      contents: read
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      WORK: /tmp/f013-f018
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - name: Authenticate source trees and pinned archives
+        id: frozen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK"
+          cd "$WORK"
+          for side in BASE HEAD; do
+            ref="${!side}"
+            mkdir "$side"
+            gh api "repos/$GITHUB_REPOSITORY/tarball/$ref" > "$side.tgz"
+            tar -xzf "$side.tgz" -C "$side" --strip-components=1
+            tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$ref" --jq .tree.sha)"
+            gh api "repos/$GITHUB_REPOSITORY/git/trees/$tree?recursive=1" > "$side.json"
+            printf '%s\n' "$tree" > "$side.tree"
+          done
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          for side in ("BASE", "HEAD"):
+              tree = json.loads(pathlib.Path(side + ".json").read_bytes())
+              assert not tree["truncated"] and tree["sha"] == pathlib.Path(side + ".tree").read_text().strip()
+              root = pathlib.Path(side)
+              files = {f["path"]: f for f in tree["tree"] if f["type"] == "blob"}
+              assert files.keys() == {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+              for name, item in files.items():
+                  data = (root / name).read_bytes()
+                  assert hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest() == item["sha"]
+              assert all((root / name).stat().st_size == item["size"] for name, item in files.items())
+              assert all(((root / name).stat().st_mode & 0o111 != 0) == (item["mode"] == "100755") for name, item in files.items())
+              print("AUTHENTICATED_TREE", side, os.environ[side], tree["sha"], len(files))
+          base_files = {f["path"]: (f["sha"], f["mode"]) for f in json.loads(pathlib.Path("BASE.json").read_bytes())["tree"] if f["type"] == "blob"}
+          head_files = {f["path"]: (f["sha"], f["mode"]) for f in json.loads(pathlib.Path("HEAD.json").read_bytes())["tree"] if f["type"] == "blob"}
+          protected = {p for p in base_files.keys() | head_files.keys() if p.startswith((".github/data/", ".github/scripts/geoip-v37-builder/"))}
+          assert all(base_files.get(p) == head_files.get(p) for p in protected)
+          print("IDENTICAL_REGISTRY_AND_GO_BLOBS", len(protected))
+          PY
+          fetch_zip() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$1.zip"
+            printf '%s  %s.zip\n' "$2" "$1" | sha256sum -c -
+            unzip -q "$1.zip" -d "$3"
+          }
+          fetch_zip 16630193059 147db63ef9d17bd13af6be2729b7234908475d3899ba2d7a41a7867747d9701b control
+          fetch_zip 16632524247 064abb3ca192736c2b9330e2119ce7b0f20de63da71ecf783a0937d40250e650 tools
+          printf '%s  %s\n' d514efa75b07001bd9a86055ef4593ae311c4047e90054f15e2f9174133a45ad "control/$RELEASE_MANIFEST" | sha256sum -c -
+          [[ "$(jq -er .source_commit "control/$RELEASE_MANIFEST")" == "$BASE" ]]
+          [[ "$(jq -er .review_as_of "control/$V41_MANIFEST")" == 2026-12-12 ]]
+          (cd control && sha256sum v41-upstream-inputs.tar.gz v41-registry-inputs.tar.gz v41-block-inputs.tar.gz v41-riswhois-inputs.tar.gz)
+          (cd tools && sha256sum -c SHA256SUMS && chmod +x sing-box mihomo geoip-direct-ru-by-kz-v37-builder)
+          echo "source=$(jq -er .source_commit "control/$RELEASE_MANIFEST")" >> "$GITHUB_OUTPUT"
+
+      - name: Obtain original snapshot catalog at its verified source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.frozen.outputs.source }}
+
+      - name: Isolated full CLI registry contract on 16630193059
+        shell: bash
+        run: |
+          set -euo pipefail
+          inputs="$WORK/control"
+          manifest="$inputs/$RELEASE_MANIFEST"
+          V41_REVIEW_AS_OF="$(jq -er .review_as_of "$inputs/$V41_MANIFEST")"
+          export OFFLINE_TOOLS="$WORK/tools" V41_REVIEW_AS_OF
+          variants=("$SCENARIO")
+          if [[ "$SCENARIO" == maintenance ]]; then variants=(one-pin maintenance); fi
+          for variant in "${variants[@]}"; do
+            restore="$WORK/replay-$variant"
+            source_root="$WORK/HEAD"
+            python3 "$source_root/.github/scripts/verify_v41_snapshot_replay.py" \
+              --manifest "$manifest" --manifest-sha256 "$(sha256sum "$manifest" | cut -d' ' -f1)" \
+              restore-inputs --inputs "$inputs" --source-repo . --output "$restore"
+            cp -a "$source_root/.github" "$restore/"
+            export OFFLINE_RIS="$restore/ris"
+            cd "$restore"
+            PYTHONPATH=.github/scripts python3 -c 'from pathlib import Path as P; from v41_riswhois import verify_bundle; verify_bundle(P("v41-riswhois-inputs.tar.gz"), P("ris"))'
+            python3 .github/scripts/v42_hold.py --repository "$GITHUB_REPOSITORY" \
+              --replay-policy-manifest "$inputs/$V41_MANIFEST" --output "$restore/hold"
+            (cd ris && for family in IPv4 IPv6; do gzip -dc "riswhoisdump.$family.gz" | sha256sum; done)
+            PYTHONPATH=.github/scripts python3 - "$variant" <<'PY'
+          import csv, os, sys
+          from datetime import date, datetime, timezone
+          from pathlib import Path
+          from v41_static_overrides import HEADER, read_overrides
+          from v42_maintenance_actions import build_maintenance_action, plan_maintenance_batch, apply_maintenance_plan
+          from v42_review_schedule import audit_review_dates
+          variant = sys.argv[1]
+          data = Path(".github/data")
+          filename = "v41-static-overrides.tsv"
+          path = data / filename
+          header = "\t".join(HEADER) + "\n"
+          if variant in ("one-pin", "maintenance"):
+              with path.open(encoding="utf-8", newline="") as stream:
+                  original = next(csv.DictReader(stream, delimiter="\t"))
+              path.write_text(header + "\t".join(original[key] for key in HEADER) + "\n", encoding="utf-8")
+              Path("fixture-pin.txt").write_text(original["cidr"] + "\n")
+              if variant == "maintenance":
+                  now = datetime(2026, 12, 12, tzinfo=timezone.utc)
+                  company = Path(os.environ["COMPANY_ASN_REGISTRY"])
+                  def plan(results):
+                      action = build_maintenance_action(action_type="REMOVE_STALE_RULE", target_file=filename,
+                          original_record=original, proposed_record={}, reason="isolated lifecycle fixture",
+                          subject_asn=int(original["asn"][2:]), now=now, requires_fixed_input_comparison=True,
+                          mandatory_check_results=results)
+                      return plan_maintenance_batch([action], data_dir=data, company_txt_path=company, now=now)
+                  for evidence in ({}, {"fixed_input_comparison": "PASS"}, {"bgp_loss_resilient": "PASS"}):
+                      assert not plan(evidence)["has_changes"]
+                      assert len(read_overrides(path)) == 1
+                  # These are explicit synthetic evidence statuses for testing the maintenance contract,
+                  # not claims of real operator evidence or permission to change a production pin.
+                  accepted = plan({"fixed_input_comparison": "PASS", "bgp_loss_resilient": "PASS"})
+                  assert accepted["has_changes"] and accepted["updated_contents"][filename] == header
+                  assert apply_maintenance_plan(accepted, {}, data_dir=data, company_txt_path=company,
+                      state_path=Path("fixture-maintenance-state.json"), now=now)
+                  assert path.read_text(encoding="utf-8") == header
+                  print("MAINTENANCE_EVIDENCE_GATES_FIXTURE: PASS")
+          elif variant == "missing":
+              path.unlink()
+          else:
+              content = {"header-only": header, "zero-byte": "", "comment-only": "# comment only\n",
+                         "bad-header": "invalid\n", "bad-schema": header + "192.0.2.0/24\tAS123\n"}[variant]
+              path.write_text(content, encoding="utf-8")
+          if variant in ("header-only", "maintenance"):
+              assert not read_overrides(path)
+              report = audit_review_dates(data, as_of=date(2026, 12, 12), investigate_due=False)
+              row = next(row for row in report["files"] if row["file"] == filename)
+              assert row["status"] == "PASS" and row["rows"] == 0
+              print("HEADER_ONLY_REVIEW_SCHEDULER: PASS")
+          PY
+            replay_env="$WORK/env-$variant"
+            replay_vars=(
+              V42_PIPELINE_MODE NORMALIZED_DIR RETENTION_TABLE
+              V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
+              BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
+              BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT
+              BLOCKED_IP_INPUT BLOCKED_IP_RAW_INPUT BLOCKED_IP_SHA_FILE BLOCKED_REFILTER_INPUT
+              BLOCKED_REVIEW_INPUT BLOCKED_STATS_INPUT BLOCKED_SUBNET_INPUT BY_KZ_ASN_REGISTRY
+              CATEGORY_AUDIT CATEGORY_FILE COMPANY_ASN_MANIFEST COMPANY_ASN_POLICY
+              COMPANY_ASN_PREFIXES COMPANY_ASN_REGISTRY CORE_COMPANY_PREFIXES DAVOYAN_INPUT
+              DIGNE_INPUT ESCAPINGWORM_OPERATOR_INPUT GLOBAL_BGP_PREFIX_INPUT GOLUKON_INPUT
+              GRIMBIRD_INPUT HXEHEX_INPUT HXEHEX_IP_INPUT HYDRA_INPUT IANA_PRIVATE_PREFIX_INPUT
+              IANA_REACHABLE_PREFIX_INPUT IANA_V4_CSV IANA_V6_CSV INPUT_PROVENANCE
+              INPUT_PROVENANCE_SHA IPVERSE_BGP_ARCHIVE KIRILL_INPUT KY_SERVICES_INPUT
+              KY_STANDARD_V4_INPUT KY_STANDARD_V6_INPUT LACNIC_STATS LOYALSOLDIER_BY_INPUT
+              LOYALSOLDIER_PRIVATE_INPUT LOYALSOLDIER_RU_INPUT OFFLINE_RIS OFFLINE_TOOLS OUTPUT_FILE
+              OUTPUT_SHA_FILE PROVENANCE_FILE QUALITY_REPORT REGIONAL_ORIGIN_PREFIXES RIPENCC_STATS
+              RIR_PREFIX_INPUT RIR_RUKZBY_PREFIX_INPUT RIR_RUKZBY_STATS RIR_STATS RU_ASN_REGISTRY
+              RU_PREFIX_INPUT SHARED_INFRASTRUCTURE_PREFIXES SOURCE_COUNTS SOURCE_FILE
+              TELEGRAM_OFFICIAL_INPUT V2FLY_INPUT V38_PINNED_IPRESOLVE_INPUT V38_PINNED_IP_INPUT
+              V38_PINNED_SUBNET_INPUT V41_BLOCKED_FILE V41_BLOCKED_PROVENANCE V41_BLOCKED_SHA
+              V41_MANIFEST V41_METRICS V41_OUTPUT_FILE V41_PREFIX_PROVENANCE V41_QUALITY_REPORT
+              V41_REVIEW_AS_OF W1ZARDZ_INPUT
+              PATH
+            )
+            if [[ -f "$restore/hold/context.json" ]]; then
+              export V42_HOLD_INPUTS="$restore/hold"
+              replay_vars+=(V42_HOLD_INPUTS)
+            fi
+            for name in "${replay_vars[@]}"; do printf '%s=%s\0' "$name" "${!name:?}" >> "$replay_env"; done
+            if [[ "$variant" == header-only || "$variant" == one-pin || "$variant" == maintenance ]]; then
+              sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups --no-new-privs -- \
+                /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh \
+                "$replay_env" "$(id -u)" "$(readlink /proc/self/ns/net)"
+            else
+              set +e
+              sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups --no-new-privs -- \
+                /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh \
+                "$replay_env" "$(id -u)" "$(readlink /proc/self/ns/net)" > "$WORK/negative.log" 2>&1
+              rc=$?
+              set -e
+              [[ "$rc" -ne 0 ]]
+              grep -Ei 'static.overrides|v41-static-overrides.tsv' "$WORK/negative.log" | tail -n 8
+              case "$variant" in
+                missing) grep -Eiq 'no such file|not found|missing' "$WORK/negative.log" ;;
+                zero-byte|comment-only|bad-header) grep -Eiq 'unexpected override schema|invalid.*header|invalid.*schema' "$WORK/negative.log" ;;
+                bad-schema) grep -Eiq 'missing or extra field|malformed override|invalid.*row' "$WORK/negative.log" ;;
+              esac
+              echo "FAIL_CLOSED_CLI: PASS $variant exit=$rc"
+              cd "$GITHUB_WORKSPACE"
+              continue
+            fi
+            cat > "$WORK/quality.sh" <<'BASH'
+          set -euo pipefail
+          while IFS= read -r -d '' entry; do export "$entry"; done < "$1"
+          input=(--normalized "$NORMALIZED_DIR")
+          bgp_args=(--engine=python)
+          gate_quality="$V41_QUALITY_REPORT.gate"
+          cp -- "$V41_QUALITY_REPORT" "$gate_quality"
+          validate_overlay() {
+            python3 .github/scripts/validate_v41_overlay.py \
+              --global-guard-root . --ris-dir "$OFFLINE_RIS" "${bgp_args[@]}" \
+              "${input[@]}" \
+              --geoip "$V41_OUTPUT_FILE" \
+              --hydra "$HYDRA_INPUT" \
+              --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
+              --blocked-union "$BLOCKED_IP_INPUT" \
+              --blocked-exact "$BLOCKED_IP_EXACT_INPUT" \
+              --blocked-resolved "$BLOCKED_IPRESOLVE_ONLY_INPUT" \
+              --company-all "$COMPANY_ASN_PREFIXES" \
+              --company-core "$CORE_COMPANY_PREFIXES" \
+              --company-shared "$SHARED_INFRASTRUCTURE_PREFIXES" \
+              --regional-origin-prefixes "$REGIONAL_ORIGIN_PREFIXES" \
+              --kyoresuas-v4 "$KY_STANDARD_V4_INPUT" \
+              --kyoresuas-v6 "$KY_STANDARD_V6_INPUT" \
+              --kyoresuas-services "$KY_SERVICES_INPUT" \
+              --w1zardz "$W1ZARDZ_INPUT" \
+              --hxehex-ip "$HXEHEX_IP_INPUT" \
+              --escapingworm "$ESCAPINGWORM_OPERATOR_INPUT" \
+              --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
+              --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
+              --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
+              --temporary-retention "$RETENTION_TABLE" \
+              --effective-blocked "$V41_BLOCKED_FILE" \
+              --ipsum "$BLOCKED_IPSUM_INPUT" \
+              --manifest "$V41_MANIFEST" \
+              --quality "$V41_QUALITY_REPORT" \
+              --rir "$RIR_RUKZBY_PREFIX_INPUT"
+          }
+
+          enforce_release_gate() {
+            python3 .github/scripts/validate_v41_release_gate.py \
+              --global-guard-root . --ris-dir "$OFFLINE_RIS" "${bgp_args[@]}" "${input[@]}" \
+              --geoip "$V41_OUTPUT_FILE" \
+              --hydra "$HYDRA_INPUT" \
+              --manifest "$V41_MANIFEST" \
+              --quality "$gate_quality" \
+              --hard "$BLOCKED_IP_EXACT_INPUT" \
+              --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
+              --current-subnet-feed "$BLOCKED_SUBNET_INPUT" \
+              --confirmed-ip-records .github/data/v41-reviewed-rkn-ip-records.tsv \
+              --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
+              --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
+              --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
+              --temporary-retention "$RETENTION_TABLE" \
+              --effective "$V41_BLOCKED_FILE" \
+              --core "$CORE_COMPANY_PREFIXES" \
+              --shared "$SHARED_INFRASTRUCTURE_PREFIXES" \
+              --regional-origin-prefixes "$REGIONAL_ORIGIN_PREFIXES" \
+              --rir "$RIR_RUKZBY_PREFIX_INPUT" \
+              --kyoresuas-v4 "$KY_STANDARD_V4_INPUT" \
+              --kyoresuas-v6 "$KY_STANDARD_V6_INPUT" \
+              --kyoresuas-services "$KY_SERVICES_INPUT" \
+              --w1zardz "$W1ZARDZ_INPUT" \
+              --hxehex-ip "$HXEHEX_IP_INPUT" \
+              --escapingworm "$ESCAPINGWORM_OPERATOR_INPUT"
+          }
+
+          validate_overlay
+          enforce_release_gate
+          grep -q '^PRE_PUBLICATION_V41_HARD_POLICY_GATE$' "$gate_quality"
+          python3 .github/scripts/validate_v41_telegram.py --geoip "$V41_OUTPUT_FILE" --official-feed "$TELEGRAM_OFFICIAL_INPUT"
+          python3 .github/scripts/validate_v41_publication_bounds.py --candidate "$V41_OUTPUT_FILE" --reference "$V41_OUTPUT_FILE"
+          echo 'FULL_OFFLINE_CLI_QUALITY: PASS'
+          BASH
+            sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups --no-new-privs -- \
+              /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash "$WORK/quality.sh" "$replay_env"
+            PYTHONPATH=.github/scripts python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          import build_v41_overlay as b
+          from v41_corporate_priority import read_mandatory
+          from validate_v41_telegram import read_telegram_feed
+          from v42_hold import verify_hold
+          path = lambda key: Path(os.environ[key])
+          dat = b.parse_geoip_dat(path("V41_OUTPUT_FILE"))
+          hard = read_mandatory(path("BLOCKED_IP_EXACT_INPUT"), read_telegram_feed(path("TELEGRAM_OFFICIAL_INPUT")))
+          held = verify_hold(path("RETENTION_TABLE"), json.loads(path("V41_MANIFEST").read_bytes()), reduced=True)
+          for family in (4, 6):
+              for mask in (dat["PRIVATE"], hard, b.parse_blocked_base(path("V41_BLOCKED_FILE"))):
+                  assert not b.intersect(b.intervals(dat["RU"], family), b.intervals(mask, family))
+          print("REPLAY_INVARIANTS RU_PRIVATE=0 RU_HARD=0 HOLD_verified", len(held))
+          PY
+            cd "$GITHUB_WORKSPACE"
+          done
+          if [[ "$SCENARIO" == maintenance ]]; then
+            PYTHONPATH="$WORK/HEAD/.github/scripts" python3 - <<'PY'
+          import ipaddress, os
+          from pathlib import Path
+          import build_v41_overlay as b
+          work = Path(os.environ["WORK"])
+          before, after = (b.parse_geoip_dat(work / ("replay-" + s) / "geoip_RU.dat") for s in ("one-pin", "maintenance"))
+          pin = ipaddress.ip_network((work / "replay-one-pin/fixture-pin.txt").read_text().strip())
+          for family in (4, 6):
+              a, c = (b.intervals(d["RU"], family) for d in (before, after))
+              added, removed = b.subtract_ranges(c, a), b.subtract_ranges(a, c)
+              assert not added and not b.subtract_ranges(removed, b.intervals({pin}, family))
+              assert b.intervals(before["PRIVATE"], family) == b.intervals(after["PRIVATE"], family)
+              print("LAST_PIN_EXPERIMENT", family, "added", b.interval_size(added), "removed", b.interval_size(removed))
+          PY
+          fi
+          echo "STATIC_OVERRIDE_FULL_CLI: PASS $SCENARIO"
