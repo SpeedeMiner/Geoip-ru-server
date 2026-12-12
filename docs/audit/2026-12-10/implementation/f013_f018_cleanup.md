@@ -1,0 +1,54 @@
+# F-013 / F-018 — deferred P2 contracts and checks cleanup
+
+## Baseline and scope
+
+Base main: `648f95f77e91ebb9ca7f4ac0e977e5726e64195a` (tree `71b78d5ff17c4e3a7b3890bccfd810c81322ffed`). F-023 was merged as `fcf71bf8ec77c53f8ebd5b379ead91a99a76df30`; its first publication was blocked by source health. The subsequent F-043 main push [49005822557](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/49005822557) completed build and publish successfully. Baseline candidate artifact: 16630193059, SHA-256 147db63ef9d17bd13af6be2729b7234908475d3899ba2d7a41a7867747d9701b (API metadata; archive not yet independently verified).
+
+FINDINGS.tsv and implementation/p2_contracts_docs_cleanup.md (#135) were checked against this main. F-013 was deferred because the maintenance/review scheduler changes overlapped parallel work; F-018 because publisher workflow changes overlapped parallel work. Neither was fully closed. F-013 is specifically the inability to remove the final pin; shared-infra partition already accepts zero static pins when independently selected coverage is nonempty. F-018 is the branch-name-dependent historical PR checks inside the publisher.
+
+F-013 commit: 3046db7be2cea1440a0285dc79783daf0192dc09. F-018 commit: d0b9e5e073ad42a978599e22b75b26b599f417ad. GitHub Compare of those commits against base: 10 scoped files, 2 commits ahead, 0 behind, no existing mode changes. This report is the only additional file. No registry data, Go builder, evaluation panel, publisher/promoter/verifier script, P1–P7, HOLD, source-independence logic, action version/pin, compiler checksum, or existing job permission was changed.
+
+## F-013 — registry contract
+
+- Exact header-only TSV is a valid intentional empty registry; missing file, wrong header, malformed TSV, noncanonical CIDR/date, invalid ASN, missing/blank reason, duplicate CIDR and default route remain errors.
+- Shared structural parser used by build reader, review scheduler and maintenance. Maintenance validates original and proposed content before changing disk; removal of final pin still requires fixed-input and BGP-loss-resilience evidence.
+- Existing static registry blob remains `56b9b4763031e45898a7e3c6f40e19f4be19265b`; two existing records unchanged. Consumers (extractor, overlay, shared infra, validators, advisory/LOO/dated reports and legacy tags) keep existing interface. Zero pins do not waive independent coverage checks.
+- Contract boundary: existing `review_after` is a review deadline, not an expiry timestamp (GEOIP_RU_V41_POLICY.md). Existing lifecycle tests expect an overdue pin to be investigated and preserved on insufficient evidence. No automatic expiry or schema migration to add a provenance column is introduced in F-013; the existing reason/ASN/added_date/review_after contract is retained. Parser uses no wall clock; review keeps deterministic as_of. An expiry rejection policy or a separate mandatory provenance field needs an explicit policy decision and independent coverage proof. Static pins cannot bypass PRIVATE/hard exclusions: final mandatory masks and release validators are retained, with IPv4/IPv6 regression tests. A partially intersecting pin is carved rather than rejecting its entire entry, as before.
+
+## F-018 — historical checks
+
+The publisher no longer selects one-off experiments from GITHUB_HEAD_REF. Explicit manual read-only workflow v42-historical-audit.yml selects pr78, post70, post72, publication607, retired-feeds, go-extractor, shadow-parity, core-loo or shared-infra. Candidate run ID and manifest SHA-256 are required; candidate assets and source tree are verified. Historical artifact IDs and existing pins remain unchanged (post70 15947246757, post72 15981622868, publication607 16413206909; nonexpired at baseline inspection). Historical diagnostic outputs remain separate from the mandatory live build. Manual modes have not been executed; pinned historical parity and rollback execution are not yet proven. Manual workflow cannot publish. If historical assets or necessary replay inputs are unavailable, replay must fail, not assert parity.
+
+Generic replay remains mandatory for PR builds with current inputs: the existing shell body is extracted into v41_snapshot_replay_gate.sh. It retains manifest verification, exact restore, explicit as-of, clean environment, network namespace and UID isolation, optional HOLD inputs on current PR replay, comparison of client artifacts and evidence. Current mode rejects non-PR events; historical modes reject non-manual events. Legacy compatibility and generic rollback implementation remain unchanged. Pinned post-PR68 Hydra audit is an active PR gate, not retired.
+
+## Active gate matrix
+
+Status below means retained by source inspection; exact candidate execution remains BLOCKED until passive CI evidence is available.
+
+| Check | Script / workflow | Protects | Fail-closed behavior | Status |
+| --- | --- | --- | --- | --- |
+| Full Build / regression suite | geoip-v41.yml build | Python/Go regression, candidate production build | required job | Retained; BLOCKED |
+| Lint | geoip-v41-lint.yml | syntax, Ruff, shell/YAML and Go checks | required lint | Retained; BLOCKED |
+| Base and overlay validation | validate_v41_overlay.py / validate_v41_release_gate.py / geoip-v41.yml | RU/PRIVATE and mandatory exclusions, protected coverage | validation failure blocks | Retained; BLOCKED |
+| Global Infrastructure Guard | v41_global_infrastructure_guard.py / release gate | non-RU infrastructure policy | existing policy and validation | Retained; BLOCKED |
+| Official Telegram Gate | validate_v41_telegram.py | full official Telegram feed exclusion | validation failure blocks | Retained; BLOCKED |
+| Corporate CDN evidence | v41-cdn-asn-evidence.yml | evidence and protected corporate coverage | required evidence job | Retained; BLOCKED |
+| F-021 | v41_unobserved_ipv6_guard.py | unobserved IPv6 handling | existing policy, including degraded mode | Retained; BLOCKED |
+| F-043 | Bind strict source health to candidate policy / geoip-v41.yml | critical sources and health | existing role-aware policy | Retained; BLOCKED |
+| F-036/F-049 | v42_hold.py, v42_state_sync.py | HOLD <=48h, no renewal on repeat failure | existing fixed deadline and regressions | Retained; BLOCKED |
+| F-023 | v42_asn_research.py, v42_asn_admission.py | independent evidence | existing admission rules | Retained; BLOCKED |
+| Pinned Hydra post-PR68 | geoip-v41.yml | historical mandatory PR invariant | unchanged blocking step | Retained; BLOCKED |
+| Absolute / prior release bounds | geoip-v41.yml | publication bounds | unchanged prepublication validation | Retained; BLOCKED |
+| DAT / SRS / MRS compilation & verification | geoip-v41.yml | RU equality, PRIVATE DAT/SRS equality | compiler/validation failure blocks | Retained; BLOCKED |
+| Isolated client checks | geoip-v41.yml | client behavior | existing gates | Retained; BLOCKED |
+| OFFLINE_REPLAY_ISOLATION | v41_snapshot_replay_gate.sh (current) | same inputs, no live network, exact client compare | mandatory PR step; errors block | Retained; BLOCKED |
+| PUBLICATION_STAGING_PREFLIGHT | geoip-v41.yml publish-preflight | actual candidate artifact, no writes | required job | Retained; BLOCKED |
+| Historical audit | v42-historical-audit.yml | historical comparisons, not a production admission decision | explicit manual, no publication, missing evidence fails | Not executed |
+
+## Tests and acceptance
+
+Added parser positive/negative/boundary tests, review and final-pin maintenance tests (including denied evidence and malformed plan), shared-infra empty-pin and mandatory mask tests, trigger/mode/asset-ID regression and Bash syntax checks. Existing gates/tests preserved. Full pytest, py_compile, Ruff, ShellCheck, YAML validation and exact HEAD passive CI results are not claimed here before execution. See exact-HEAD PR checks for results. Local full source tree is not available; no local Git clone or production workflow dispatch.
+
+Coverage expectation: zero with unchanged production registry and routing contracts. Actual delta: **BLOCKED / NOT MEASURED** until method A (all raw feeds including decompressed RIS match and exact interval comparison) or method C (independent base/head replays on one pinned snapshot with identical effective_as_of). Method B is not applicable to this change. No live-to-old comparison under source drift. Candidate internal invariants also require live Full Build evidence.
+
+Rollback: git revert the eventual squash commit via a separate branch and PR, or revert these isolated commits in reverse order before merge. Never modify release/cdn directly. No merge authorized.
