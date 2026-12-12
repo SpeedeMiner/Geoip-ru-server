@@ -48,10 +48,9 @@ class HistoricalAuditTriggerTests(unittest.TestCase):
 
     def test_manual_workflow_has_no_publish_or_automatic_trigger(self):
         workflow = load("v42-historical-audit.yml")
-        self.assertEqual(set(triggers(workflow)), {"workflow_dispatch", "workflow_call"})
+        self.assertEqual(set(triggers(workflow)), {"workflow_dispatch"})
         self.assertEqual(set(workflow["jobs"]), {"audit"})
-        self.assertIn("github.event.pull_request.number == 156", workflow["jobs"]["audit"]["if"])
-        self.assertIn("github.event_name == 'pull_request'", workflow["jobs"]["audit"]["if"])
+        self.assertNotIn("if", workflow["jobs"]["audit"])
         self.assertTrue(all(not step.get("continue-on-error", False) for step in workflow["jobs"]["audit"]["steps"]))
         self.assertEqual(workflow["permissions"], {"contents": "read", "actions": "read"})
         inputs = triggers(workflow)["workflow_dispatch"]["inputs"]
@@ -123,8 +122,12 @@ class HistoricalAuditTriggerTests(unittest.TestCase):
         self.assertFalse(steps["Fetch retired feeds for PR-only legacy comparison"].get("continue-on-error", False))
 
     def test_replay_rejects_wrong_event_and_unknown_mode_before_work(self):
-        for mode, event in (("post70", "pull_request"), ("current", "push"),
-                            ("current", "workflow_dispatch"), ("unknown", "workflow_dispatch")):
+        historical = ("post70", "post72", "publication607", "retired-feeds",
+                      "go-extractor", "shadow-parity", "core-loo", "shared-infra")
+        rejected = [(mode, event) for mode in historical for event in ("pull_request", "push", "schedule")]
+        rejected += [("current", "push"), ("current", "schedule"),
+                     ("current", "workflow_dispatch"), ("unknown", "workflow_dispatch")]
+        for mode, event in rejected:
             with self.subTest(mode=mode, event=event):
                 result = subprocess.run(
                     ["bash", str(GATE), mode, "/does-not-exist"],

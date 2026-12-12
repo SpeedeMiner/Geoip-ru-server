@@ -232,7 +232,6 @@ jobs:
       actions: read
     outputs:
       candidate_artifact_id: ${{ steps.candidate_upload.outputs.artifact-id }}
-      acceptance_manifest_sha256: ${{ steps.acceptance_manifest.outputs.sha256 }}
     env:
       V42_BGP_INDEX_ENGINE: ${{ inputs.V42_BGP_INDEX_ENGINE || vars.V42_BGP_INDEX_ENGINE || 'go' }}
       V41_COMPILER_CACHE_DIR: /home/runner/.cache/v41-rule-compilers
@@ -1241,15 +1240,6 @@ jobs:
             --source-sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY" \
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
 
-      - name: Bind historical acceptance to the actual candidate manifest
-        id: acceptance_manifest
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 156
-        shell: bash
-        run: |
-          set -euo pipefail
-          sha="$(sha256sum "$RELEASE_MANIFEST" | cut -d' ' -f1)"
-          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
-
       - name: Review dated rules and route fragmentation (advisory)
         if: needs.changes.outputs.pending_sha == ''
         continue-on-error: true
@@ -1811,19 +1801,3 @@ jobs:
           cd "$work"
           bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_rolling_release.sh"
           bash "$GITHUB_WORKSPACE/.github/scripts/deliver_v41_cdn.sh"
-
-  f018-historical-acceptance:
-    needs: build
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 156 && github.event.pull_request.head.ref == 'fix/v42-f013-f018-overrides-checks-cleanup'
-    permissions:
-      contents: read
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        audit_case: [pr78, post70, post72, publication607, retired-feeds, go-extractor, shadow-parity, core-loo, shared-infra]
-    uses: ./.github/workflows/v42-historical-audit.yml
-    with:
-      audit_case: ${{ matrix.audit_case }}
-      candidate_run_id: ${{ format('{0}', github.run_id) }}
-      candidate_manifest_sha256: ${{ needs.build.outputs.acceptance_manifest_sha256 }}

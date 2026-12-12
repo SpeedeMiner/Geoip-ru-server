@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# Common offline replay gate: historical modes are manual audit or the isolated PR 156 acceptance.
+# Common offline replay gate: historical modes are manual audit only.
 set -euo pipefail
 audit_case="${1:-}"
 candidate="${2:-}"
 case "$audit_case:${GITHUB_EVENT_NAME:-}" in
   current:pull_request) ;;
   post70:workflow_dispatch|post72:workflow_dispatch|publication607:workflow_dispatch|retired-feeds:workflow_dispatch|go-extractor:workflow_dispatch|shadow-parity:workflow_dispatch|core-loo:workflow_dispatch|shared-infra:workflow_dispatch) ;;
-  post70:pull_request|post72:pull_request|publication607:pull_request|retired-feeds:pull_request|go-extractor:pull_request|shadow-parity:pull_request|core-loo:pull_request|shared-infra:pull_request)
-    if [[ "${GITHUB_REPOSITORY:-}" != SpeedeMiner/Geoip-ru-server ]] ||
-      ! jq -e '.number == 156 and .pull_request.head.ref == "fix/v42-f013-f018-overrides-checks-cleanup" and .pull_request.base.ref == "main"' "${GITHUB_EVENT_PATH:-/dev/null}" >/dev/null 2>&1; then
-      echo "::error::invalid replay case or trigger" >&2; exit 2
-    fi
-    ;;
   *) echo "::error::invalid replay case or trigger" >&2; exit 2 ;;
 esac
 if [[ ! -d "$candidate" ]]; then
