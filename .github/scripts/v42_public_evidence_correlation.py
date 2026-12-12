@@ -13,19 +13,7 @@ from pathlib import Path
 
 SCHEMA = "v42-public-observation-v1"
 REPORT_SCHEMA = "v42-public-evidence-correlation-v1"
-# Preserve the P6/P7 inclusive 48-hour contract for every admitted
-# public measurement protocol. None explicitly means no verified
-# measurement clock / no admitted adapter; never invent a TTL or vote.
-FRESHNESS_TTL_HOURS = {
-    "GLOBALPING": 48,  # TCP_PING, HTTPS_HEAD, DNS_A, DNS_AAAA
-    "VPN_GATE_VOLUNTEER": 48,  # VPN Gate and VPN Obratno, all stages
-    "OONI_API": 48,
-    "CHEBURCHECK": None,
-    "RKN_TEST": None,
-    "RED_ATLAS": None,
-    "RIPE_ATLAS": None,
-}
-TTL = timedelta(hours=FRESHNESS_TTL_HOURS["GLOBALPING"])
+TTL = timedelta(hours=48)
 REPEAT = timedelta(hours=6)
 CONTROL = timedelta(minutes=30)
 MAX_ARTIFACTS = 128
@@ -419,44 +407,10 @@ def normalize(report):
     raise ValueError("UNSUPPORTED_ADAPTER_SCHEMA")
 
 
-def freshness_reason(row, now):
-    """Classify the entire normalized measurement interval against one UTC clock."""
-    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
-        raise ValueError("TIMEZONE_AWARE_REFERENCE_CLOCK_REQUIRED")
-    source = row.get("source")
-    start, end = timestamp(row.get("observed_at")), timestamp(row.get("observation_end"))
-    if row.get("auxiliary") or not start or not end or not start <= end <= now:
-        return "INVALID_TIMESTAMP"
-    hours = FRESHNESS_TTL_HOURS.get(source)
-    if hours is None:
-        return "UNSUPPORTED_FRESHNESS_SOURCE"
-    if now - start > timedelta(hours=hours):
-        return "STALE_EVIDENCE"
-    return None
-
-
-def freshness_summary(rows, now):
-    reasons = defaultdict(int)
-    fresh = 0
-    for row in rows:
-        reason = freshness_reason(row, now)
-        if reason is None:
-            fresh += 1
-        else:
-            reasons[reason] += 1
-    return {
-        "effective_as_of": now.astimezone(timezone.utc).isoformat(),
-        "fresh_observation_count": fresh,
-        "stale_observation_count": reasons.get("STALE_EVIDENCE", 0),
-        "invalid_timestamp_count": reasons.get("INVALID_TIMESTAMP", 0),
-        "freshness_rejection_reasons": dict(sorted(reasons.items())),
-    }
-
-
 def rejection(row, now):
-    reason = freshness_reason(row, now)
-    if reason is not None:
-        return reason
+    start, end = timestamp(row["observed_at"]), timestamp(row["observation_end"])
+    if not start or not end or not now - TTL <= start <= end <= now:
+        return "STALE_FUTURE_OR_UNVERIFIED_TIME"
     if row["upstream_source"] not in LINEAGES:
         return "UNVERIFIED_UPSTREAM"
     if not row["reported_asn"] or not row["country"]:
@@ -587,7 +541,7 @@ def group_result(key, rows, now, invalid_ids):
         reason = rejection(row, now)
         if reason:
             rejected.append(reference(row, reason))
-            if reason not in {"STALE_EVIDENCE", "INVALID_TIMESTAMP"}:
+            if reason != "STALE_FUTURE_OR_UNVERIFIED_TIME":
                 reasons.add(reason)
             continue
         active.append(row)
@@ -635,7 +589,8 @@ def group_result(key, rows, now, invalid_ids):
     if len(ru_outcomes) > 1:
         reasons.add("CONFLICTING_RU_OUTCOMES")
     if any(r["country"] == "RU" and r["result"] == "CERTIFICATE_ERROR"
-           and freshness_reason(r, now) is None for r in rows):
+           and r["observed_at"] and r["observation_end"]
+           and now - TTL <= bounds(r)[0] <= bounds(r)[1] <= now for r in rows):
         reasons.add("CERTIFICATE_ERROR_NOT_HTTP_SUCCESS")
     if any(r["measurement_type"] == "DNS_A" and
            r["provenance"].get("dns_approved_ipv4_present") is False for r in active):
@@ -740,10 +695,9 @@ def correlate(artifacts, now):
     elif not rejected and summaries and all(g["status"] == "CORROBORATED_PUBLIC_EVIDENCE" for g in summaries):
         status = "CORROBORATED_PUBLIC_EVIDENCE"
     return {"schema_version": REPORT_SCHEMA, **SAFETY, "mode": "PUBLIC_DIAGNOSTIC_ONLY",
-            "as_of": now.isoformat(), "status": status, **freshness_summary(rows, now),
+            "as_of": now.isoformat(), "status": status,
             "observations": rows, "auxiliary": auxiliary_rows, "groups": summaries,
             "rejected_artifacts": rejected, "parameters": {"max_age_hours": 48,
-                "freshness_ttl_hours": FRESHNESS_TTL_HOURS.copy(), "max_clock_skew_seconds": 0,
                 "repeat_hours": 6, "control_minutes": 30, "ru_window_minutes": 30}}
 
 

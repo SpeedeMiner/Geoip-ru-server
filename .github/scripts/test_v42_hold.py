@@ -11,6 +11,7 @@ import build_v41_overlay as b
 import v42_hold as h
 import v42_review_schedule as schedule
 from v42_review_schedule import retention_failure_diagnostics
+from v42_state_sync import merge_review_states
 
 
 class HoldTests(unittest.TestCase):
@@ -180,6 +181,109 @@ class HoldTests(unittest.TestCase):
             next_failure = run(t3)
             self.assertEqual(next_failure["first_failed_at"], t3.isoformat())
             self.assertEqual(next_failure["hold_recovery"], recovered["hold_recovery"])
+
+    def test_cli_fixed_input_recovery_and_persistent_merge(self):
+        filename = "v41-temporary-release-retention.tsv"
+        key = filename + ":" + self.scope
+        state_path = self.root / "review-state.json"
+        report_path = self.root / "report.json"
+        evidence_path = self.root / "fixed-input.json"
+        dat = self.root / self.previous / h.DAT
+        (self.root / filename).write_text(
+            "prefix\tprevious_release\treview_on\n"
+            f"{self.scope}\t{self.initial}\t2026-12-09\n", encoding="utf-8")
+        client = Mock()
+        client.get_json.side_effect = lambda url: {"data": (
+            {"asns": [{"asn": 65001}], "announced": True} if "prefix-overview" in url
+            else {"located_resources": [{"location": "RU"}]})}
+        specs = tuple(item for item in schedule.DATE_SPECS if item[0] == filename)
+
+        def envelope(verified):
+            return {
+                "schema": "v42-fixed-input-recovery-v1",
+                "provenance": {
+                    "repository": "SpeedeMiner/Geoip-ru-server",
+                    "method": "INDEPENDENT_OFFLINE_REPLAY_WITHOUT_RETENTION",
+                    "source_commit": "a" * 40,
+                    "snapshot_tag": "geoip-v41-snapshot-123.1",
+                    "snapshot_manifest_sha256": "b" * 64,
+                    "input_set_sha256": "c" * 64,
+                    "without_retention_dat_sha256": h.sha256(dat.read_bytes()),
+                },
+                "entries": {self.scope: {
+                    "scope_kind": "PREFIX", "scope": self.scope,
+                    "verified_at": verified.isoformat(),
+                    "fixed_input_without_retention_covered": True,
+                }},
+            }
+
+        def run(now, value=None, *, corrupt=False, wrong_pin=False):
+            args = ["--data-dir", str(self.root), "--effective-as-of", now.isoformat(),
+                    "--review-state", str(state_path), "--json-out", str(report_path)]
+            if value is not None:
+                raw = b"not json" if corrupt else json.dumps(value).encode()
+                evidence_path.write_bytes(raw)
+                args += ["--fixed-input-evidence", str(evidence_path),
+                         "--fixed-input-evidence-sha256", "0" * 64 if wrong_pin else h.sha256(raw),
+                         "--fixed-input-without-retention-dat", str(dat)]
+            self.assertEqual(schedule.main(args), 0)
+            return schedule.load_review_state(state_path), json.loads(report_path.read_text())
+
+        with patch.object(schedule, "DATE_SPECS", specs), patch.object(
+            schedule, "load_global_guard_asns", return_value=frozenset()
+        ), patch.object(schedule, "BoundedHttpClient", return_value=client), patch.object(
+            schedule, "review_inbox", return_value={}
+        ), patch("builtins.print"):
+            t0, t1, t2, t3 = (self.first + timedelta(hours=i) for i in range(4))
+            failed, report = run(t0)
+            self.assertEqual(report["fixed_input_evidence_status"], "NOT_SUPPLIED")
+            self.assertEqual(failed["entries"][key]["first_failed_at"], t0.isoformat())
+            stale, _ = run(t1, envelope(t1 - timedelta(hours=49)))
+            self.assertEqual(stale["entries"][key]["status"], "STALE_EVIDENCE")
+            self.assertEqual(stale["entries"][key]["first_failed_at"], t0.isoformat())
+            for mode in ("broken", "pin", "host", "provenance", "future", "dat", "partial"):
+                with self.subTest(mode=mode):
+                    value = envelope(t1 + timedelta(seconds=1) if mode == "future" else t1)
+                    if mode == "host":
+                        value["entries"][self.scope]["scope_kind"] = "HOST"
+                    if mode == "provenance":
+                        value["provenance"]["method"] = "PUBLIC_PROBE"
+                    if mode == "dat":
+                        value["provenance"]["without_retention_dat_sha256"] = "0" * 64
+                    if mode == "partial":
+                        self.write_release(self.previous, {next(self.net.subnets())})
+                        value = envelope(t1)
+                    invalid, report = run(t1, value, corrupt=mode == "broken", wrong_pin=mode == "pin")
+                    self.assertEqual(invalid["entries"][key]["first_failed_at"], t0.isoformat())
+                    self.assertNotIn("hold_recovery", invalid["entries"][key])
+                    if mode != "future":
+                        self.assertEqual(report["fixed_input_evidence_status"], "REJECTED")
+                    if mode == "partial":
+                        self.write_release(self.previous, {self.net})
+            recovered, report = run(t2, envelope(t2))
+            self.assertEqual(report["fixed_input_evidence_status"], "PIN_AND_COVERAGE_VERIFIED")
+            self.assertEqual(recovered["entries"][key]["retention_state"], "INDEPENDENT_DIRECT")
+            self.assertNotIn("first_failed_at", recovered["entries"][key])
+            for left, right in ((failed, recovered), (recovered, stale)):
+                merged = merge_review_states(left, right)
+                self.assertNotIn("first_failed_at", merged["entries"][key])
+                self.assertEqual(merged["entries"][key]["hold_recovery"],
+                                 recovered["entries"][key]["hold_recovery"])
+            state_path.write_text(json.dumps(merged), encoding="utf-8")
+            later, _ = run(t3)
+            self.assertEqual(later["entries"][key]["first_failed_at"], t3.isoformat())
+            for left, right in ((later, failed), (stale, later)):
+                self.assertEqual(merge_review_states(left, right)["entries"][key]["first_failed_at"],
+                                 t3.isoformat())
+
+    def test_private_and_hard_exclusions_win_over_hold(self):
+        held, _ = self.evaluate(1)
+        private = {ipaddress.ip_network("156.224.80.0/25")}
+        hard = {ipaddress.ip_network("156.224.80.128/26")}
+        result = b.subtract_networks(b.subtract_networks(held, private), hard)
+        self.assertEqual(sum(net.num_addresses for net in result), 64)
+        for excluded in (private, hard):
+            self.assertFalse(b.intersect(b.intervals(result, 4), b.intervals(excluded, 4)))
 
     def test_missing_prior_scope_and_no_revived_scope(self):
         self.write_release(self.previous, {next(self.net.subnets())})

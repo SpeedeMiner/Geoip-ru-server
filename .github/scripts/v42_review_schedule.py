@@ -41,7 +41,7 @@ from v42_asn_research import (
 )
 
 from v42_state_sync import retention_failure_anchor
-from v42_hold import recovery_claim, recovery_watermark
+from v42_hold import load_fixed_input_evidence, recovery_claim, recovery_watermark
 from v42_rf_evidence_inbox import review_inbox
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -497,8 +497,10 @@ def retention_failure_diagnostics(previous: dict[str, Any], *, now: datetime,
                 return result
         except (ValueError, TypeError, AttributeError, KeyError):
             pass
-    if not observed and (previous.get("retention_state") == "HOLD" or
-                         previous.get("hold_failure_state") not in (None, "NO_FAILURE")):
+    if not observed and "hold_recovery" not in previous and (
+        previous.get("retention_state") == "HOLD"
+        or previous.get("hold_failure_state") not in (None, "NO_FAILURE")
+    ):
         observed = True
     if not observed and not confirmed_failure:
         return result
@@ -2007,6 +2009,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--review-state", type=Path, default=None)
     parser.add_argument("--research-state", type=Path, default=None)
     parser.add_argument("--dat", type=Path, default=None)
+    parser.add_argument("--fixed-input-evidence", type=Path, default=None)
+    parser.add_argument("--fixed-input-evidence-sha256", default=None,
+                        help="Independent trusted pin of the fixed-input recovery envelope")
+    parser.add_argument("--fixed-input-without-retention-dat", type=Path, default=None)
     parser.add_argument("--cache-dir", type=Path, default=None)
     parser.add_argument("--max-investigations", type=int, default=DEFAULT_MAX_INVESTIGATIONS)
     parser.add_argument("--budget-seconds", type=float, default=600.0)
@@ -2018,6 +2024,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rf-release-sha", default=None)
     parser.add_argument("--rf-manifest-sha256", default=None)
     args = parser.parse_args(argv)
+
+    evidence = {}
+    evidence_status = "NOT_SUPPLIED"
+    if any(value is not None for value in (
+        args.fixed_input_evidence, args.fixed_input_evidence_sha256, args.fixed_input_without_retention_dat,
+    )):
+        evidence_status = "REJECTED"
+        if all(value is not None for value in (
+            args.fixed_input_evidence, args.fixed_input_evidence_sha256, args.fixed_input_without_retention_dat,
+        )):
+            try:
+                evidence = load_fixed_input_evidence(
+                    args.fixed_input_evidence, args.fixed_input_evidence_sha256,
+                    args.fixed_input_without_retention_dat,
+                )
+                evidence_status = "PIN_AND_COVERAGE_VERIFIED"
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError):
+                # Continue ordinary review without any recovery claim.
+                pass
 
     client = None if args.no_investigate else BoundedHttpClient(
         cache_dir=args.cache_dir,
@@ -2038,7 +2063,9 @@ def main(argv: list[str] | None = None) -> int:
         max_investigations=args.max_investigations,
         budget_seconds=args.budget_seconds,
         due_only=args.due_only,
+        fixed_input_evidence=evidence,
     )
+    report["fixed_input_evidence_status"] = evidence_status
     # Deliberately separate from proposed_maintenance_actions and persistent review state:
     # the maintenance planner must never convert imported RF observations into registry edits.
     report["rf_evidence_inbox"] = review_inbox(

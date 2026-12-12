@@ -9,11 +9,13 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -114,6 +116,68 @@ def read_bytes(path):
 
 def decode(raw):
     return json.loads(raw, object_pairs_hook=unique_object)
+
+
+def load_fixed_input_evidence(path, expected_sha256, dat_path):
+    """Validate a trusted caller's independent pin, provenance and exact DAT coverage.
+
+    The caller must obtain the pin independently from a verified producer.
+    Freshness and failure chronology are checked by recovery_claim at dispatch.
+    """
+    import build_v41_overlay as b
+
+    if not isinstance(expected_sha256, str) or not DIGEST.fullmatch(expected_sha256):
+        raise ValueError("missing independent evidence pin")
+    raw = read_bytes(path)
+    if sha256(raw) != expected_sha256:
+        raise ValueError("fixed-input evidence digest mismatch")
+    envelope = decode(raw)
+    if not isinstance(envelope, dict) or set(envelope) != {"schema", "provenance", "entries"}:
+        raise ValueError("invalid fixed-input evidence envelope")
+    if envelope["schema"] != "v42-fixed-input-recovery-v1":
+        raise ValueError("invalid fixed-input evidence schema")
+    provenance = envelope["provenance"]
+    if not isinstance(provenance, dict) or set(provenance) != {
+        "repository", "method", "source_commit", "snapshot_tag",
+        "snapshot_manifest_sha256", "input_set_sha256", "without_retention_dat_sha256",
+    }:
+        raise ValueError("invalid fixed-input provenance fields")
+    if (provenance["repository"] != "SpeedeMiner/Geoip-ru-server"
+            or provenance["method"] != "INDEPENDENT_OFFLINE_REPLAY_WITHOUT_RETENTION"
+            or not SHA.fullmatch(provenance["source_commit"])
+            or not TAG.fullmatch(provenance["snapshot_tag"])
+            or any(not DIGEST.fullmatch(provenance[key]) for key in (
+                "snapshot_manifest_sha256", "input_set_sha256", "without_retention_dat_sha256",
+            ))):
+        raise ValueError("invalid fixed-input provenance")
+    payload = read_bytes(dat_path)
+    if sha256(payload) != provenance["without_retention_dat_sha256"]:
+        raise ValueError("fixed-input DAT digest mismatch")
+    with TemporaryDirectory() as directory:
+        verified_dat = Path(directory) / DAT
+        verified_dat.write_bytes(payload)
+        sets = b.parse_geoip_dat(verified_dat)
+    if set(sets) != {"RU", "PRIVATE"} or any(
+        b.intersect(b.intervals(sets["RU"], v), b.intervals(sets["PRIVATE"], v)) for v in (4, 6)
+    ):
+        raise ValueError("invalid fixed-input RU/PRIVATE coverage")
+    entries = envelope["entries"]
+    if not isinstance(entries, dict) or len(entries) > MAX_ROWS:
+        raise ValueError("invalid or oversized fixed-input evidence entries")
+    ru = b.intervals(sets["RU"], 4)
+    for scope, claim in entries.items():
+        net = ipaddress.ip_network(scope, strict=True)
+        if (str(net) != scope or net.version != 4 or net.prefixlen != 24
+                or not net.is_global or net.is_multicast
+                or not isinstance(claim, dict) or set(claim) != {
+                    "scope_kind", "scope", "verified_at", "fixed_input_without_retention_covered",
+                } or claim["scope_kind"] != "PREFIX" or claim["scope"] != scope
+                or claim["fixed_input_without_retention_covered"] is not True):
+            raise ValueError("invalid exact PREFIX fixed-input claim")
+        utc(claim["verified_at"])
+        if b.subtract(b.intervals((net,), 4), ru):
+            raise ValueError("fixed-input DAT does not cover the entire PREFIX")
+    return entries
 
 
 def policy_entries(path):

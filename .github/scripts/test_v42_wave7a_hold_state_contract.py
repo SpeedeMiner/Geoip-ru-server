@@ -1,11 +1,11 @@
-"""Wave 7A offline failure clock and normalized freshness regressions."""
+"""Wave 7A offline failure clock regressions."""
 from datetime import datetime, timedelta, timezone
 import unittest
 from unittest.mock import patch
 
-import v42_public_evidence_correlation as p6
 import v42_review_schedule as schedule
-from test_v42_public_evidence_correlation import gp, extended, vpn, ooni, auxiliary, NOW
+
+NOW = datetime(2026, 12, 10, tzinfo=timezone.utc)
 
 
 class HoldFailureClockTests(unittest.TestCase):
@@ -56,54 +56,6 @@ class HoldFailureClockTests(unittest.TestCase):
         self.assertFalse(schedule.retention_review_window(NOW.date(), now=NOW)["hold_authorized"])
         with self.assertRaises(ValueError):
             schedule.retention_failure_diagnostics({}, now=NOW.replace(tzinfo=None))
-
-
-class PublicFreshnessTests(unittest.TestCase):
-    def test_normalized_source_matrix_and_exact_boundary(self):
-        artifacts = [gp(), extended("HTTPS"), extended("DNS_A"), extended("DNS_AAAA"),
-                     vpn("vpngate"), vpn("vpnobratno"), ooni()]
-        for artifact in artifacts:
-            for row in p6.normalize(artifact):
-                with self.subTest(source=row["source"], kind=row["measurement_type"]):
-                    self.assertEqual(p6.FRESHNESS_TTL_HOURS[row["source"]], 48)
-                    row["observed_at"] = (NOW - timedelta(hours=48)).isoformat()
-                    row["observation_end"] = NOW.isoformat()
-                    self.assertIsNone(p6.freshness_reason(row, NOW))
-                    row["observed_at"] = (NOW - timedelta(hours=48, seconds=1)).isoformat()
-                    self.assertEqual(p6.rejection(row, NOW), "STALE_EVIDENCE")
-                    for bad in (None, "", "invalid", "2026-12-12T12:00:00",
-                                (NOW + timedelta(seconds=1)).isoformat()):
-                        row["observed_at"] = bad
-                        self.assertEqual(p6.rejection(row, NOW), "INVALID_TIMESTAMP")
-                    row["observed_at"] = NOW.isoformat()
-                    row["observation_end"] = (NOW + timedelta(seconds=1)).isoformat()
-                    self.assertEqual(p6.rejection(row, NOW), "INVALID_TIMESTAMP")
-
-    def test_stale_positive_and_negative_have_no_quorum(self):
-        for outcome in ("TCP_REPLY_OBSERVED", "NO_TCP_REPLY_OBSERVED"):
-            with self.subTest(outcome=outcome):
-                result = p6.correlate([gp(hours=49, outcome=outcome)], NOW)
-                self.assertEqual(result["status"], "UNKNOWN")
-                self.assertEqual(result["routing_verdict"], "UNKNOWN")
-                self.assertEqual(result["fresh_observation_count"], 0)
-                self.assertEqual(result["stale_observation_count"], 3)
-                self.assertEqual(result["groups"][0]["level"], "L0")
-                self.assertEqual(result["freshness_rejection_reasons"], {"STALE_EVIDENCE": 3})
-        result = p6.correlate([gp(hours=48), gp("future", hours=-1)], NOW)
-        self.assertEqual(result["effective_as_of"], NOW.isoformat())
-        self.assertEqual(result["fresh_observation_count"], 3)
-        self.assertEqual(result["invalid_timestamp_count"], 3)
-
-    def test_auxiliary_and_unadmitted_sources_cannot_invent_freshness(self):
-        result = p6.correlate([auxiliary("chebur"), auxiliary("rkn")], NOW)
-        self.assertEqual(result["fresh_observation_count"], 0)
-        self.assertEqual(result["invalid_timestamp_count"], 2)
-        self.assertEqual(result["groups"], [])
-        self.assertEqual(result["routing_verdict"], "UNKNOWN")
-        for source in ("CHEBURCHECK", "RKN_TEST", "RED_ATLAS", "RIPE_ATLAS"):
-            self.assertIsNone(p6.FRESHNESS_TTL_HOURS[source])
-        row = {**p6.normalize(gp())[0], "source": "RED_ATLAS"}
-        self.assertEqual(p6.rejection(row, NOW), "UNSUPPORTED_FRESHNESS_SOURCE")
 
 
 if __name__ == "__main__":

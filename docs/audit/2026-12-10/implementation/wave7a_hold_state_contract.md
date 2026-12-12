@@ -1,4 +1,4 @@
-# Wave 7A — HOLD failure clock and public evidence freshness
+# Wave 7A — HOLD failure clock and recovery CLI
 
 Status: **Draft; expanded HOLD epoch implementation, acceptance pending**.
 Addresses F-036, F-049. Base `6c2f48dc03cfc25310119a72573f792812eec5df` (P7 #151 squash).
@@ -23,10 +23,9 @@ The maintainer explicitly expanded scope in PR #152. The follow-up
 implements exact PREFIX recovery and failure epoch merging without
 changing the approval registry or importing public measurements.
 
-P6 #150/P7 #151 already enforced 48h inclusive, no future timestamps and
-no production consumer. Freshness now has source-specific declarative
-policy, separate stale/invalid counters and normalized reasons; no new
-vantage, authority, or equivalence-class deduplication (F-023). Previously
+P6 #150/P7 #151 remain unchanged. The proposed public correlator/review
+changes are outside the final whole-PR scope and are restored to the
+exact base blobs, together with dependent tests and documentation. Previously
 the scheduler could replace a future anchor with null and only reported
 the due-date window, not the failure age. It now preserves the recorded
 anchor locally and diagnoses anomalous state without proposing removal.
@@ -54,29 +53,6 @@ HOLD only inside the original window and all mandatory evidence bounds. Hard exc
 PRIVATE keep their existing absolute priority; HOST does not transfer
 state to PREFIX. No automatic registry removal on anomaly.
 
-## P1–P7 freshness matrix
-
-| Normalized source / protocol | TTL hours | Future skew | Eligibility |
-| --- | ---: | ---: | --- |
-| Globalping TCP_PING | 48 | 0 | public diagnostics |
-| Globalping DNS A/AAAA | 48 | 0 | DOMAIN_LEVEL |
-| Globalping HTTPS_HEAD | 48 | 0 | exact target only |
-| VPN Gate / VPN Obratno TCP/DNS/TLS/HTTPS | 48 | 0 | shared volunteer lineage |
-| OONI WEB_CONNECTIVITY | 48 | 0 | DOMAIN_LEVEL metadata |
-| Cheburcheck | disabled | 0 | auxiliary, no verified measurement time |
-| RKN Test | disabled | 0 | auxiliary, unverified timezone |
-| Red Atlas / RIPE Atlas | disabled | 0 | research_required, no admitted adapter |
-| P6/P7 aggregation/history | source TTL | 0 | no new freshness authority |
-
-Both endpoints of the normalized interval must be valid, aware, ordered
-and at or before effective_as_of. Age > TTL is STALE_EVIDENCE, missing,
-malformed, reversed, timezone-free or future interval INVALID_TIMESTAMP.
-No new votes from those observations. Existing independent identity
-conflict checks remain conservative. Freshness counts normalized rows
-before deduplication and do not imply verified access networks or quorum.
-P7 exposes aggregate counts and per-row freshness status, without raw
-exit identity. No signed RF or registry consumer is introduced.
-
 ## Durable recovery and concurrent merge
 
 The existing trusted Python fixed-input evidence interface must supply
@@ -86,7 +62,36 @@ at most 48 hours old, not future, and newer than the active failure
 anchor. Public observations, cached BGP/RIR metadata, bare boolean
 claims and ordinary previous DAT coverage cannot clear the failure clock.
 The investigator's existing guard checks must pass before recovery is
-recorded. No new CLI input or workflow producer is introduced.
+recorded.
+
+### Explicit CLI contract
+
+Supply all three arguments: `--fixed-input-evidence PATH`,
+`--fixed-input-evidence-sha256 DIGEST` (independently obtained trusted
+pin), and `--fixed-input-without-retention-dat PATH`.
+Missing arguments, bad pins, malformed claims or invalid DAT bytes
+supply no evidence to ordinary fail-closed review. The JSON schema is
+`v42-fixed-input-recovery-v1`, with exactly schema, provenance, entries.
+Provenance fields: repository (canonical SpeedeMiner/Geoip-ru-server),
+method (INDEPENDENT_OFFLINE_REPLAY_WITHOUT_RETENTION), source_commit,
+snapshot_tag, snapshot_manifest_sha256, input_set_sha256 and
+without_retention_dat_sha256. Entries are keyed by exact canonical
+public IPv4 /24, with scope_kind, scope, verified_at, and the affirmative
+fixed_input_without_retention_covered flag. Duplicate keys, HOST,
+partial coverage, digest mismatch and RU/PRIVATE overlap are rejected.
+The verified DAT bytes are parsed; the dispatcher checks freshness
+relative to effective_as_of and the transition requires evidence
+postdating the failure anchor. No static override proof is imported.
+
+The pin must be obtained from a trusted independent replay producer,
+not calculated from arbitrary received JSON. The producer is responsible
+for verifying frozen input, source and manifest bindings, hard exclusions
+and no-retention replay. The CLI validates the pin, schema and actual DAT
+coverage; it does not itself execute or authenticate the producer.
+Code and CLI recovery contract implemented with offline integration
+regressions; exact-head test results are pending passive CI.
+Automatic workflow delivery is deliberately deferred to the workflow
+package F-018/F-045/F-046. No operational recovery is claimed.
 
 A successful transition removes `first_failed_at` and persists
 `hold_recovery` (scope, scope kind, evidence instant, confirmation
