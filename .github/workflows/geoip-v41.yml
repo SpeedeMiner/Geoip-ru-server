@@ -808,7 +808,7 @@ jobs:
           ref="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
           base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}"
-          for name in geoip_RU.dat geoip_RU.dat.sha256sum geoip_RU_v41_source_metrics.tsv geoip_RU_input_provenance.tsv "$RU_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT"; do
+          for name in geoip_RU.dat geoip_RU.dat.sha256sum geoip_RU_v41_source_metrics.tsv "$RU_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT"; do
             curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
               --retry 3 --connect-timeout 15 --max-time 90 --max-filesize 67108864 \
               "$base/$name" -o "$RUNNER_TEMP/previous-$name"
@@ -848,17 +848,6 @@ jobs:
             --previous-origins "$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" --candidate-origins "$RU_PREFIX_INPUT" \
             --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
             | tee -a "$GITHUB_STEP_SUMMARY"
-          echo '### Required source size health' >> "$GITHUB_STEP_SUMMARY"
-          previous_health=()
-          if [[ "$V42_PIPELINE_MODE" == legacy ]]; then
-            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-              --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
-              "$base/geoip_RU_v41_manifest.json" -o "$RUNNER_TEMP/previous-source-health-manifest.json"
-            previous_health=(--previous-manifest "$RUNNER_TEMP/previous-source-health-manifest.json")
-          fi
-          python3 .github/scripts/validate_v41_source_health.py --report-only \
-            --previous "$RUNNER_TEMP/previous-geoip_RU_input_provenance.tsv" --candidate "$INPUT_PROVENANCE" \
-            --manifest "$V41_MANIFEST" --dat "$V41_OUTPUT_FILE" "${previous_health[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           printf 'release_sha=%s\n' "$ref" >> "$GITHUB_OUTPUT"
 
       - name: Trace removed IPv4 against selected source snapshots
@@ -1035,47 +1024,6 @@ jobs:
           name: v41-pr-direct-delta
           path: ${{ runner.temp }}/v41-pr-direct-delta.json
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Review dated rules and route fragmentation (advisory)
-        if: needs.changes.outputs.pending_sha == ''
-        continue-on-error: true
-        shell: bash
-        run: |
-          previous="$RUNNER_TEMP/previous-geoip_RU.dat"
-          checksum="$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum"
-          if [[ ! -s "$previous" || ! -s "$checksum" ]]; then
-            ref="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)" || ref=""
-            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
-              base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}"
-              curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$base/geoip_RU.dat" -o "$previous" || true
-              curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$base/geoip_RU.dat.sha256sum" -o "$checksum" || true
-            fi
-          fi
-          options=()
-          if [[ -s "$previous" && -s "$checksum" ]] && [[ "$(sha256sum "$previous" | cut -d' ' -f1)" == "$(awk 'NR==1 {print $1}' "$checksum")" ]]; then
-            options+=(--previous-geoip "$previous")
-          else
-            echo '::warning::Previous verified DAT unavailable; fragmentation delta unknown.'
-          fi
-          python3 .github/scripts/v41_corporate_review_report.py "${options[@]}" \
-            --overrides .github/data/v41-static-overrides.tsv \
-            --retention "$RETENTION_TABLE" \
-            --origins "$RU_PREFIX_INPUT" --rir "$RIR_RUKZBY_PREFIX_INPUT" \
-            --hard "$BLOCKED_IP_EXACT_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" --archive "$IPVERSE_BGP_ARCHIVE" --ip-list "$BLOCKED_IP_RAW_INPUT" --ipresolve "$BLOCKED_IPRESOLVE_INPUT" --policy-manifest "$V41_MANIFEST" \
-            --geographic-ipv4 .github/data/v41-regional-admission-exclusions.tsv \
-            --geographic-ipv6 .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
-            --output "$RUNNER_TEMP/v41-corporate-review.json" --summary "$GITHUB_STEP_SUMMARY" \
-            || echo '::warning::Dated corporate review is unknown; see job log.'
-
-      - name: Retain dated review evidence
-        if: needs.changes.outputs.pending_sha == '' && (always())
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: v41-corporate-dated-review
-          path: ${{ runner.temp }}/v41-corporate-review.json
-          if-no-files-found: warn
           retention-days: 30
 
       - name: Audit global origin overlap against current candidate (shadow)
@@ -1309,6 +1257,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Bind strict source health to the candidate policy
+        id: strict_health
+        if: needs.changes.outputs.pending_sha == ''
+        shell: bash
+        env:
+          SNAPSHOT_VERSION: ${{ inputs.snapshot_version }}
+        run: bash .github/scripts/verify_v41_publication_candidate.sh --bind-health
+
       - name: Bind validated files to this build
         if: needs.changes.outputs.pending_sha == ''
         shell: bash
@@ -1316,6 +1272,47 @@ jobs:
           python3 .github/scripts/v41_release_manifest.py create . \
             --source-sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY" \
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+
+      - name: Review dated rules and route fragmentation (advisory)
+        if: needs.changes.outputs.pending_sha == ''
+        continue-on-error: true
+        shell: bash
+        run: |
+          previous="$RUNNER_TEMP/previous-geoip_RU.dat"
+          checksum="$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum"
+          if [[ ! -s "$previous" || ! -s "$checksum" ]]; then
+            ref="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)" || ref=""
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+              base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}"
+              curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$base/geoip_RU.dat" -o "$previous" || true
+              curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$base/geoip_RU.dat.sha256sum" -o "$checksum" || true
+            fi
+          fi
+          options=()
+          if [[ -s "$previous" && -s "$checksum" ]] && [[ "$(sha256sum "$previous" | cut -d' ' -f1)" == "$(awk 'NR==1 {print $1}' "$checksum")" ]]; then
+            options+=(--previous-geoip "$previous")
+          else
+            echo '::warning::Previous verified DAT unavailable; fragmentation delta unknown.'
+          fi
+          python3 .github/scripts/v41_corporate_review_report.py "${options[@]}" \
+            --overrides .github/data/v41-static-overrides.tsv \
+            --retention "$RETENTION_TABLE" \
+            --origins "$RU_PREFIX_INPUT" --rir "$RIR_RUKZBY_PREFIX_INPUT" \
+            --hard "$BLOCKED_IP_EXACT_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" --archive "$IPVERSE_BGP_ARCHIVE" --ip-list "$BLOCKED_IP_RAW_INPUT" --ipresolve "$BLOCKED_IPRESOLVE_INPUT" --policy-manifest "$V41_MANIFEST" --policy-sha256 "${{ steps.strict_health.outputs.policy_sha256 }}" \
+            --geographic-ipv4 .github/data/v41-regional-admission-exclusions.tsv \
+            --geographic-ipv6 .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
+            --output "$RUNNER_TEMP/v41-corporate-review.json" --summary "$GITHUB_STEP_SUMMARY" \
+            || echo '::warning::Dated corporate review is unknown; see job log.'
+
+      - name: Retain dated review evidence
+        if: needs.changes.outputs.pending_sha == '' && (always())
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v41-corporate-dated-review
+          path: ${{ runner.temp }}/v41-corporate-review.json
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: IPv6 evidence (diagnostic only)
         if: needs.changes.outputs.pending_sha == ''
@@ -1819,7 +1816,10 @@ jobs:
       - name: Check publication staging from the actual candidate artifact (no writes)
         working-directory: ${{ runner.temp }}/v41-publication-preflight
         shell: bash
-        run: bash "$GITHUB_WORKSPACE/.github/scripts/publish_v41_git_refs.sh" --check-only
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_publication_candidate.sh" --check-health
+          bash "$GITHUB_WORKSPACE/.github/scripts/publish_v41_git_refs.sh" --check-only
 
   publish:
     needs: [changes, build]
@@ -1889,6 +1889,8 @@ jobs:
         shell: bash
         env:
           PENDING_PARENT: ${{ steps.publication_generation.outputs.pending_parent }}
+          PENDING_SHA: ${{ steps.publication_generation.outputs.pending_sha }}
+          SNAPSHOT_VERSION: ${{ steps.publication_generation.outputs.pending_tag }}
           PENDING_MODE: ${{ steps.publication_generation.outputs.pending_mode }}
           PENDING_ARTIFACT: ${{ steps.publication_generation.outputs.pending_artifact_id }}
           PENDING_RUN: ${{ steps.publication_generation.outputs.pending_run_id }}
@@ -1896,6 +1898,8 @@ jobs:
           set -euo pipefail
           [[ "$PENDING_PARENT" =~ ^[0-9a-f]{40}$ ]]
           python3 ../.github/scripts/v41_release_manifest.py verify . --manifest "$RELEASE_MANIFEST"
+          V42_PIPELINE_MODE="$PENDING_MODE" \
+            bash ../.github/scripts/verify_v41_publication_candidate.sh --check-health
           echo "PREVIOUS_RELEASE_SHA=$PENDING_PARENT" >> "$GITHUB_ENV"
           echo "V42_PIPELINE_MODE=$PENDING_MODE" >> "$GITHUB_ENV"
           echo "V41_CANDIDATE_ARTIFACT_ID=$PENDING_ARTIFACT" >> "$GITHUB_ENV"
@@ -1906,6 +1910,7 @@ jobs:
         shell: bash
         env:
           REVIEWED_SHA: ${{ inputs.reviewed_geoip_sha256 }}
+          SNAPSHOT_VERSION: ${{ inputs.snapshot_version }}
           REVIEWED_BLOCK_FEEDS_SHA: ${{ inputs.reviewed_block_feeds_sha256 }}
         run: bash ../.github/scripts/verify_v41_publication_candidate.sh
 

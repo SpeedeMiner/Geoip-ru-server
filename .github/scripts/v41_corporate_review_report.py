@@ -76,9 +76,33 @@ def fresh_dns_feed(path, name, *, minimum=MIN_HOST_FEED_APPROVED):
         return None
 
 
-def dns_conflict(net, feeds):
+def allow_negative(policy_path, expected_digest, feed):
+    """Only the independently recorded strict-build digest authorizes absence."""
+    from hashlib import sha256
+    from validate_v41_source_health import IP
+    if not policy_path or not expected_digest or not feed:
+        return False
+    try:
+        raw = policy_path.read_bytes()
+        if sha256(raw).hexdigest() != expected_digest:
+            return False
+        policy = json.loads(raw)
+        report = policy["source_health"]
+        item = report["advisory_baselines"][IP]
+        return (report["contract"] == "F-043-v2" and report["publication_allowed"] is True
+                and report["predecessor_release_sha"] == policy["predecessor_release_sha"]
+                and report["integrity_status"] == report["routing_critical_status"] == "PASS"
+                and report["advisory_status"] == "PASS" and report["degraded_sources"] == []
+                and item["last_observed_sha256"] == item["last_healthy_sha256"] == sha256(feed.read_bytes()).hexdigest())
+    except (ValueError, OSError, KeyError, TypeError):
+        return False
+
+
+def dns_conflict(net, feeds, negative_allowed=False):
     per_source = {name: ("unknown" if networks is None else ("active" if overlap(net, networks) else "inactive"))
                   for name, networks in feeds.items()}
+    if not negative_allowed and per_source.get("ip.lst") == "inactive":
+        per_source["ip.lst"] = "unknown"
     status = ("active" if "active" in per_source.values() else
               "unknown" if "unknown" in per_source.values() else "inactive")
     return status, per_source
@@ -91,6 +115,7 @@ def main():
     p.add_argument('--archive', type=Path)
     p.add_argument('--ip-list', type=Path)
     p.add_argument('--ipresolve', type=Path)
+    p.add_argument('--policy-sha256')
     p.add_argument('--policy-manifest', type=Path)
     p.add_argument('--corporate-byoip', type=Path, default=Path(__file__).resolve().parent.parent / 'data/v41-reviewed-corporate-byoip.tsv')
     p.add_argument('--summary', type=Path)
@@ -114,11 +139,12 @@ def main():
                 row["ipverse_exact_origin"] = "unknown_no_asn"
             row["hard_conflict_status"] = "active" if row["hard_overlap_addresses"] else "inactive"
             row["policy_result"] = "fully_direct" if row["final_ru_cover"] else "not_fully_direct"
+    negative = allow_negative(a.policy_manifest, a.policy_sha256, a.ip_list)
     dns_feeds = {"ip.lst": fresh_dns_feed(a.ip_list, "ip.lst"),
                  "ipresolve.lst": fresh_dns_feed(a.ipresolve, "ipresolve.lst")}
     for row in rows:
         net = ipaddress.ip_network(row["prefix"], strict=True)
-        row["dns_conflict_status"], row["dns_conflict_sources"] = dns_conflict(net, dns_feeds)
+        row["dns_conflict_status"], row["dns_conflict_sources"] = dns_conflict(net, dns_feeds, negative)
     core = b.parse_cidr_file(a.core, allow_hosts=False)[0]
     private = b.parse_geoip_dat(a.geoip)['PRIVATE']
     geo = set(b.parse_regional_admission_exclusions(a.geographic_ipv4)) | set(read_reviewed_ipv6_admission(a.geographic_ipv6))
@@ -135,8 +161,11 @@ def main():
                 'fragmentation': fragmentation(current),
                 'notes': 'Origin coverage includes static pins and selected ASN union, not proof of current BGP or this exact ASN. RIR coverage is RU/BY/KZ inventory only.'}
     if a.policy_manifest:
-        policy = json.loads(a.policy_manifest.read_text(encoding='utf-8'))
-        document['corporate_priority_conflicts'] = policy['corporate_priority_conflicts']
+        try:
+            policy = json.loads(a.policy_manifest.read_bytes())
+            document["corporate_priority_conflicts"] = policy["corporate_priority_conflicts"]
+        except (ValueError, OSError, KeyError, TypeError):
+            document["corporate_priority_conflicts"] = "unknown"
     if a.previous_geoip:
         document['previous_fragmentation'] = fragmentation(b.parse_geoip_dat(a.previous_geoip)['RU'])
         document['cidr_delta'] = {fam: document['fragmentation'][fam]['cidrs'] - document['previous_fragmentation'][fam]['cidrs'] for fam in ('ipv4', 'ipv6')}
