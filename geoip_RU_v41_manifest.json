@@ -1,505 +1,66 @@
 {
-  "schema": 2,
-  "generated_at": "2026-12-12T11:44:34.126270+00:00",
-  "source_profile": "v42-authoritative-core",
-  "shared_infra_admission": {
-    "role": "classification-only-v1",
-    "input_sha256": {
-      "selected_origins": "8a98fb38a732ccc9bdcae25effb8a7f40b9108cb85aec84587c0c9684f34c2ce",
-      "rir_ru_asns": "6b78ceb6e1c24fde8c65d4ea02cdd2608b69bc9c570acd0b30a04e57e4abe7e8",
-      "rir_by_kz_asns": "2b71be326469ecfe1e47b14b0f02c97fcbdb20d8d63825e814f15cbca23de1d8",
-      "company_registry": "9e92d358c1f2351449243307ec2a1b777495f2c1a672ffbb8311b8f35095f17a",
-      "company_policy": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
-      "static_overrides": "9df770faf3f574b7aa309e331ebc9279e7753667951301572df3ecdbc83a5d90"
-    }
-  },
-  "pipeline_contract": "v42-normalized-v1",
-  "normalized_manifest_sha256": "c9eea0e7bf27120792df285c2f4d0f93c84d6a6a6c231e58a1cd53564d2b70ce",
-  "pre_overlay_sha256": "c427036feb8999c9fe46e95381976e2e482992d1305e307e5cb8dad94542dfbf",
-  "output_sha256": "0e1c7de3567dac8f1b485888656b81f8ca12938ff8dd2649b7c3b1c19dec75e5",
-  "output_bytes": 179863,
-  "sources": {
-    "kyoresuas-standard": {
-      "repository": "kyoresuas/ru-direct",
-      "files": [
-        "ru-standard.ipv4.txt",
-        "ru-standard.ipv6.txt",
-        "services.json"
-      ],
-      "license": "Owner waived separate license verification; preserve upstream data attributions"
-    },
-    "w1zardz-service-direct": {
-      "repository": "w1zardz/amnezia-vpn-russia-split-tunneling",
-      "files": [
-        "dist/ru-direct-ipv4.txt"
-      ],
-      "license": "MIT"
-    },
-    "hxehex-mobile-hosts": {
-      "role": "diagnostic-only",
-      "repository": "hxehex/russia-mobile-internet-whitelist",
-      "files": [
-        "ipwhitelist.txt"
-      ],
-      "license": "MIT"
-    },
-    "operator-whitelist": {
-      "repository": "escapingworm/russia-whitelist",
-      "files": [
-        "ru-whitelist-cidr.txt"
-      ],
-      "license": "MIT"
-    }
-  },
-  "input_provenance_sha256": "ad733db4c2eb0140b1ff9e371784395dc5010e300e0a7edb34f31749f49327db",
-  "telegram_official": {
-    "cidrs": 14,
-    "input_sha256": "3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651"
-  },
-  "rir_inventory": {
-    "rows": 14648,
-    "countries": {
-      "RU": 13710,
-      "BY": 143,
-      "KZ": 795
-    }
-  },
-  "regional_admission_exclusions": {
-    "records": [
-      {
-        "prefix": "31.204.8.0/21",
-        "delegated_country": "RU",
-        "assignment_country": "US",
-        "origin_asn": "AS209372",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "31.204.16.0/21",
-        "delegated_country": "RU",
-        "assignment_country": "US",
-        "origin_asn": "AS213541",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "31.204.32.0/20",
-        "delegated_country": "RU",
-        "assignment_country": "AU",
-        "origin_asn": "AS213541",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "31.204.56.0/21",
-        "delegated_country": "RU",
-        "assignment_country": "AU",
-        "origin_asn": "AS213541",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "31.223.200.0/21",
-        "delegated_country": "KZ",
-        "assignment_country": "CA",
-        "origin_asn": "AS16509",
-        "checked_on": "2026-12-08"
-      },
-      {
-        "prefix": "80.87.206.0/24",
-        "delegated_country": "RU",
-        "assignment_country": "NL",
-        "origin_asn": "AS16276",
-        "checked_on": "2026-12-08"
-      },
-      {
-        "prefix": "109.238.168.0/21",
-        "delegated_country": "KZ",
-        "assignment_country": "US",
-        "origin_asn": "AS26548",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "145.249.0.0/18",
-        "delegated_country": "RU",
-        "assignment_country": "SY",
-        "origin_asn": "AS29256",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "145.249.64.0/19",
-        "delegated_country": "RU",
-        "assignment_country": "SY",
-        "origin_asn": "AS29256",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "145.249.96.0/21",
-        "delegated_country": "RU",
-        "assignment_country": "DE",
-        "origin_asn": "AS211095",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "185.17.120.0/22",
-        "delegated_country": "RU",
-        "assignment_country": "DE",
-        "origin_asn": "AS28753",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "185.49.68.0/22",
-        "delegated_country": "BY",
-        "assignment_country": "DE",
-        "origin_asn": "AS28753",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "185.162.233.0/24",
-        "delegated_country": "RU",
-        "assignment_country": "NL",
-        "origin_asn": "AS16276",
-        "checked_on": "2026-12-08"
-      },
-      {
-        "prefix": "194.76.36.0/23",
-        "delegated_country": "RU",
-        "assignment_country": "FR",
-        "origin_asn": "AS16276",
-        "checked_on": "2026-12-08"
-      },
-      {
-        "prefix": "195.54.32.0/23",
-        "delegated_country": "RU",
-        "assignment_country": "DE",
-        "origin_asn": "AS28753",
-        "checked_on": "2026-11-13"
-      },
-      {
-        "prefix": "212.124.106.0/24",
-        "delegated_country": "RU",
-        "assignment_country": "US",
-        "origin_asn": "AS47328",
-        "checked_on": "2026-11-13"
-      }
-    ],
-    "role": "exact-foreign-admission-review",
-    "removed_after_block_policy": {
-      "ipv4": 44701,
-      "ipv6": 0
-    }
-  },
-  "reviewed_ipv6_admission_exclusions": {
-    "records": [
-      {
-        "prefix": "2a0b:4e07:6300::/48",
-        "origin_asn": "AS218750",
-        "assignment_country": "NL",
-        "basis": "selected_origin_ASN",
-        "checked_on": "2026-11-15",
-        "rdap_url": "https://rdap.db.ripe.net/ip/2a0b:4e07:6300::/48",
-        "geofeed_url": "https://raw.githubusercontent.com/egor-white/geofeed/551d3fb527c36a71875319e47bba4df7709b9d33/geofeed.csv"
-      },
-      {
-        "prefix": "2a0b:4e07:6310::/48",
-        "origin_asn": "AS218750",
-        "assignment_country": "DE",
-        "basis": "selected_origin_ASN",
-        "checked_on": "2026-11-15",
-        "rdap_url": "https://rdap.db.ripe.net/ip/2a0b:4e07:6310::/48",
-        "geofeed_url": "https://raw.githubusercontent.com/egor-white/geofeed/551d3fb527c36a71875319e47bba4df7709b9d33/geofeed.csv"
-      },
-      {
-        "prefix": "2a0b:4e07:63f0::/48",
-        "origin_asn": "AS218750",
-        "assignment_country": "KP",
-        "basis": "selected_origin_ASN",
-        "checked_on": "2026-11-15",
-        "rdap_url": "https://rdap.db.ripe.net/ip/2a0b:4e07:63f0::/48",
-        "geofeed_url": "https://raw.githubusercontent.com/egor-white/geofeed/551d3fb527c36a71875319e47bba4df7709b9d33/geofeed.csv"
-      },
-      {
-        "prefix": "2a0b:4e07:63f1::/48",
-        "origin_asn": "AS218750",
-        "assignment_country": "IN",
-        "basis": "selected_origin_ASN",
-        "checked_on": "2026-11-15",
-        "rdap_url": "https://rdap.db.ripe.net/ip/2a0b:4e07:63f1::/48",
-        "geofeed_url": "https://raw.githubusercontent.com/egor-white/geofeed/551d3fb527c36a71875319e47bba4df7709b9d33/geofeed.csv"
-      }
-    ],
-    "role": "exact-foreign-admission-review",
-    "removed_after_block_policy": {
-      "ipv6": 4835703278458516698824704
-    }
-  },
-  "reviewed_unreachable": {
-    "records": [],
-    "effective_cidrs": 0,
-    "removed_after_other_policy": {
-      "ipv4": 0,
-      "ipv6": 0
-    },
-    "core_protection": "regional resources, selected regional origins, company ASNs and reviewed operators"
-  },
-  "reviewed_reachable_cdn": {
-    "records": []
-  },
-  "service_sources": {
-    "w1zardz-service-direct": {
-      "raw_files": [
-        "w1zardz-ru-ipv4.txt"
-      ],
-      "raw_rows": 1048,
-      "valid_rows": 1048,
-      "invalid_rows": 0,
-      "admitted_input_cidrs": 0,
-      "excluded_ipv4_addresses": 262,
-      "admission_exclusions_sha256": "55814154a37db3c194bf23cd7347840079bd7838cd77fd9c8b47a2d0ff702e50",
-      "role": "advisory-only",
-      "advisory_filtered_cidrs": 1041
-    },
-    "hydra-direct": {
-      "raw_files": [
-        "hydra-geoip.dat"
-      ],
-      "valid_rows": 36740,
-      "role": "advisory-only",
-      "admitted_rows": 0
-    },
-    "hydra-whitelist": {
-      "raw_files": [
-        "hydra-geoip.dat"
-      ],
-      "valid_rows": 6710,
-      "role": "advisory-only",
-      "admitted_rows": 0
-    },
-    "verified-service-overlay": {
-      "raw_files": [
-        "v42-verified-service-overlay.tsv"
-      ],
-      "valid_rows": 6,
-      "unique_cidrs": 55,
-      "input_sha256": "ad7b4976e8029f6aa5d797616224d4bbacb4827734eb05dd9d802958b0924b86"
-    },
-    "all-company-asn-origins": {
-      "raw_rows": 5305,
-      "valid_rows": 5305,
-      "invalid_rows": 0,
-      "role": "origin-inventory"
-    },
-    "core-company-asn-origins": {
-      "raw_rows": 604,
-      "valid_rows": 604,
-      "invalid_rows": 0
-    },
-    "shared-infrastructure-asn-origins": {
-      "raw_rows": 4701,
-      "valid_rows": 4701,
-      "invalid_rows": 0,
-      "role": "classification-inventory"
-    },
-    "rir-rukzby-selected-origin-protected": {
-      "raw_rows": 23858,
-      "valid_rows": 23858,
-      "invalid_rows": 0
-    },
-    "verified-service-exact-hosts": {
-      "valid_rows": 0,
-      "invalid_rows": 0
-    },
-    "verified-service-resolver-protected": {
-      "valid_rows": 55,
-      "invalid_rows": 0
-    },
-    "static-override": {
-      "valid_rows": 2,
-      "input_sha256": "9df770faf3f574b7aa309e331ebc9279e7753667951301572df3ecdbc83a5d90"
-    },
-    "reviewed-operator-prefixes": {
-      "raw_files": [
-        "v41-reviewed-operator-prefixes.tsv"
-      ],
-      "valid_rows": 121,
-      "input_sha256": "a3b23016214e4a255a91439ec0a7cc00654155607dc28cfbe981fc813cd1b296",
-      "protection": "resolver_only_no_hard_override"
-    }
-  },
-  "diagnostic_sources": {
-    "antifilter-ipsum": {
-      "raw_rows": 13941,
-      "valid_rows": 13941,
-      "invalid_rows": 0,
-      "unique_valid_prefixes": 13941,
-      "status": "AVAILABLE",
-      "role": "diagnostic-only"
-    },
-    "hxehex-mobile-hosts": {
-      "role": "diagnostic-only",
-      "status": "RETIRED",
-      "raw_files": [],
-      "unique_cidrs": 0,
-      "direct_overlap": {
-        "ipv4": 0,
-        "ipv6": 0
-      }
-    }
-  },
-  "hydra_routing_intent": {
-    "profile": "v42-authoritative-core",
-    "direct_cidrs": 36740,
-    "whitelist_cidrs": 6710,
-    "effective_direct_cidrs": 0,
-    "effective_whitelist_cidrs": 0,
-    "combined_raw_address_space": {
-      "ipv4": 49254838,
-      "ipv6": 2847605430048405157970666586112
-    },
-    "combined_eligible_address_space": {
-      "ipv4": 0,
-      "ipv6": 0
-    },
-    "combined_admitted_address_space": {
-      "ipv4": 0,
-      "ipv6": 0
-    },
-    "added_without_block_exemption": false,
-    "precedence": "advisory-only in v42 Authoritative Core; contributes zero DIRECT routes or exemptions",
-    "direct_role": "advisory-only",
-    "whitelist_role": "advisory-only",
-    "input_sha256": "5fe858948f9f9b1c47d7d717c63764214624634336a29c3a8ca98b3951e90192"
-  },
-  "corporate_company_asn_prefixes": {
-    "unique_prefixes": 5305,
-    "address_space": {
-      "ipv4": 25021952,
-      "ipv6": 31770356559602382921914382286848
-    },
-    "raw_valid_invalid_rows": {
-      "raw_rows": 5305,
-      "valid_rows": 5305,
-      "invalid_rows": 0,
-      "role": "origin-inventory"
-    },
-    "input_sha256": "d98ad6325e646df220b39e36a53f0dc81d591b16b2817d7639ee7d19b77e47b9"
-  },
-  "corporate_core_prefixes": {
-    "unique_prefixes": 604,
-    "address_space": {
-      "ipv4": 594944,
-      "ipv6": 3322790643650149788880310632448
-    },
-    "raw_valid_invalid_rows": {
-      "raw_rows": 604,
-      "valid_rows": 604,
-      "invalid_rows": 0
-    },
-    "input_sha256": "090de7840fb62f216568b0a7fcd49d58c3cc6ef805327f4ae3ea4f2acd7a39ae"
-  },
-  "regional_origin_prefixes": {
-    "unique_prefixes": 23808,
-    "selected_origin_input_sha256": "6e985d3c81f637a6b8471f0a2b7ed7824eb6f53a8804ebe1c680a7dc571dadf2",
-    "protection": "resolver_only"
-  },
-  "ru_verified_service_prefixes": {
-    "unique_prefixes": 55,
-    "address_space": {
-      "ipv4": 18176,
-      "ipv6": 158480503544920967770582024192
-    },
-    "exact_host_prefixes": 0,
-    "exact_host_address_space": {
-      "ipv4": 0,
-      "ipv6": 0
-    },
-    "resolver_protected_prefixes": 55,
-    "resolver_protected_address_space": {
-      "ipv4": 18176,
-      "ipv6": 158480503544920967770582024192
-    },
-    "protection": "resolver_only_no_hard_override"
-  },
-  "shared_infrastructure_prefixes": {
-    "unique_prefixes": 4701,
-    "address_space": {
-      "ipv4": 24431872,
-      "ipv6": 28447567124878052747663246360576
-    },
-    "raw_valid_invalid_rows": {
-      "raw_rows": 4701,
-      "valid_rows": 4701,
-      "invalid_rows": 0,
-      "role": "classification-inventory"
-    },
-    "input_sha256": "705bfd8b82d06508a4e30d9865e76ec59ad70f637f8f1b94f2307aa9ef247973"
-  },
-  "blocked": {
-    "approved_union_original_unique": 200319,
-    "exact_and_legacy_hard_unique": 826,
-    "resolver_only_unique": 128110,
-    "v41_effective_after_class_aware_exceptions_unique": 420,
-    "all_exempted_unique": 128110,
-    "all_exempted_address_space": {
-      "ipv4": 199317,
-      "ipv6": 0
-    },
-    "all_exempted_direct_after_private": {
-      "ipv4": 11774,
-      "ipv6": 0
-    },
-    "core_company_asn_exempted_direct_after_private": {
-      "ipv4": 66,
-      "ipv6": 0
-    },
-    "shared_infrastructure_resolver_exempted_direct_after_private": {
-      "ipv4": 480,
-      "ipv6": 0
-    },
-    "ipsum_review_only_unique": 13941,
-    "ipsum_company_adjusted_review_only_unique": 10718,
-    "ipsum_auto_carved": false,
-    "ipsum_sha256": "d62225b9f6fce70da24a15287bc5ad0cae4b68af71c09bdc3391e826cdf0c3f5",
-    "potential_additional_proxy_ipv4_addresses": 0,
-    "potential_additional_proxy_ipv6_addresses": 0
-  },
   "base_v37_address_space": {
     "ipv4": 49263872,
     "ipv6": 213468712056739906415343886663680
   },
-  "final_v41_address_space": {
-    "ipv4": 51997372,
-    "ipv6": 931592924575000302092059276214272
+  "blocked": {
+    "all_exempted_address_space": {
+      "ipv4": 198365,
+      "ipv6": 0
+    },
+    "all_exempted_direct_after_private": {
+      "ipv4": 11723,
+      "ipv6": 0
+    },
+    "all_exempted_unique": 127318,
+    "approved_union_original_unique": 199367,
+    "core_company_asn_exempted_direct_after_private": {
+      "ipv4": 66,
+      "ipv6": 0
+    },
+    "exact_and_legacy_hard_unique": 826,
+    "ipsum_auto_carved": false,
+    "ipsum_company_adjusted_review_only_unique": 9337,
+    "ipsum_review_only_unique": 12290,
+    "ipsum_sha256": "2522c5dcff598d90a8c02c74c3c2bd63c98785c2c860d9a224a828888763a588",
+    "potential_additional_proxy_ipv4_addresses": 0,
+    "potential_additional_proxy_ipv6_addresses": 0,
+    "resolver_only_unique": 127318,
+    "shared_infrastructure_resolver_exempted_direct_after_private": {
+      "ipv4": 478,
+      "ipv6": 0
+    },
+    "v41_effective_after_class_aware_exceptions_unique": 420
   },
-  "new_after_policy": {
-    "ipv4": 2734020,
-    "ipv6": 718124217353963674135232088375296
+  "corporate_company_asn_prefixes": {
+    "address_space": {
+      "ipv4": 25021952,
+      "ipv6": 31770356559602382921914382286848
+    },
+    "input_sha256": "d98ad6325e646df220b39e36a53f0dc81d591b16b2817d7639ee7d19b77e47b9",
+    "raw_valid_invalid_rows": {
+      "invalid_rows": 0,
+      "raw_rows": 5305,
+      "role": "origin-inventory",
+      "valid_rows": 5305
+    },
+    "unique_prefixes": 5305
   },
-  "safety": {
-    "this_builder_modifies_production_main": false,
-    "this_builder_publishes_release": false,
-    "release_workflow_is_main_only": true,
-    "bulk_country_geolocation_used_as_admission_gate": false,
-    "private_precedence_applied": true,
-    "rkn_exact_ip_and_subnet_blocks_apply_to_shared_infrastructure": false,
-    "confirmed_ip_subnet_precedes_all_direct_exceptions": true,
-    "official_telegram_precedes_all_direct_exceptions": true,
-    "shared_infrastructure_prefixes_exempt_from_resolver_layer_only": false,
-    "legacy_v38_reclassification_preserves_approved_union": true,
-    "rir_rukzby_selected_origin_resolver_protected": true,
-    "all_direct_protection_masks_are_resolver_only": false,
-    "private_precedence_over_all_exceptions": true,
-    "ipsum_24_auto_carved": false,
-    "hydra_direct_whitelist_added_without_block_exemption": false,
-    "candidate_status": "REVIEW"
+  "corporate_core_prefixes": {
+    "address_space": {
+      "ipv4": 594944,
+      "ipv6": 3322790643650149788880310632448
+    },
+    "input_sha256": "090de7840fb62f216568b0a7fcd49d58c3cc6ef805327f4ae3ea4f2acd7a39ae",
+    "raw_valid_invalid_rows": {
+      "invalid_rows": 0,
+      "raw_rows": 604,
+      "valid_rows": 604
+    },
+    "unique_prefixes": 604
   },
-  "review_as_of": "2026-12-12",
   "corporate_priority_conflicts": {
     "ipv4": {
-      "private": {
-        "addresses": "0",
-        "cidrs": []
-      },
-      "mandatory": {
-        "addresses": "0",
-        "cidrs": []
-      },
       "external": {
         "addresses": "0",
         "cidrs": []
@@ -509,19 +70,19 @@
         "cidrs": []
       },
       "local_cloud_external": {
+        "addresses": "0",
+        "cidrs": []
+      },
+      "mandatory": {
+        "addresses": "0",
+        "cidrs": []
+      },
+      "private": {
         "addresses": "0",
         "cidrs": []
       }
     },
     "ipv6": {
-      "private": {
-        "addresses": "0",
-        "cidrs": []
-      },
-      "mandatory": {
-        "addresses": "0",
-        "cidrs": []
-      },
       "external": {
         "addresses": "0",
         "cidrs": []
@@ -533,224 +94,55 @@
       "local_cloud_external": {
         "addresses": "0",
         "cidrs": []
+      },
+      "mandatory": {
+        "addresses": "0",
+        "cidrs": []
+      },
+      "private": {
+        "addresses": "0",
+        "cidrs": []
       }
     }
   },
-  "input_sha256": {
-    "reviewed_corporate_byoip": "26fbdaee0787e3170f28cf10aa3285ff0cf6d4d86fc147b90301236a741d194c",
-    "corporate_asn_policy": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
-    "routing_fixtures": "824b0cb9eba2c03b5fc335af6911812eab955903f295bd105049583bb53aec15",
-    "hydra_geoip": "5fe858948f9f9b1c47d7d717c63764214624634336a29c3a8ca98b3951e90192",
-    "regional_rir_inventory": "062534df86510d148be9d701bf34c7ec2ef80242bb995733e059702c4c418bd6",
-    "regional_admission_exclusions": "fb0b1101886b0d48495563fba40fbd0042b22a81c8f6515e5eb59905bba7df2d",
-    "reviewed_ipv6_admission_exclusions": "bbf6c7d682eae88d0501e3f1b836fcb8d775ad3463f327d9eb20cb2623699449",
-    "reviewed_unreachable": "c7e9d1e437a13dd2e5a9fdbfae5874b878d164757348794db179e4af2f10bd5f",
-    "reviewed_reachable_cdn": "433b15db6c5448d4304e7565d8ffdf798e06494adfc9a2c093eb5bc0ff27534b",
-    "reviewed_operator_prefixes": "a3b23016214e4a255a91439ec0a7cc00654155607dc28cfbe981fc813cd1b296",
-    "verified_service_overlay": "ad7b4976e8029f6aa5d797616224d4bbacb4827734eb05dd9d802958b0924b86",
-    "w1zardz_direct": "4df4eeb080bfdb7afef2541135bb067c5a1da2d9143350c6aa981004dfef3dfe",
-    "w1zardz_gaming_exclusions": "55814154a37db3c194bf23cd7347840079bd7838cd77fd9c8b47a2d0ff702e50",
-    "v37_blocked_base": "ee620bdf0bea87a4b3e12141a4b61629f754af5836cf45ae0d469d2178feb1c4",
-    "corporate_company_asn_origin_prefixes": "d98ad6325e646df220b39e36a53f0dc81d591b16b2817d7639ee7d19b77e47b9",
-    "corporate_core_prefixes": "090de7840fb62f216568b0a7fcd49d58c3cc6ef805327f4ae3ea4f2acd7a39ae",
-    "shared_infrastructure_prefixes": "705bfd8b82d06508a4e30d9865e76ec59ad70f637f8f1b94f2307aa9ef247973",
-    "regional_origin_prefixes": "6e985d3c81f637a6b8471f0a2b7ed7824eb6f53a8804ebe1c680a7dc571dadf2",
-    "blocked_exact_and_legacy": "588e1b1764484c4a061ca729b7a64ee92e663cead7db11fc32132d023450a2f1",
-    "blocked_resolver_only": "8f5f5c16128ff4a1e471b1c726378b0f0404b4bc68aadad6c9bd4afe9c24755b",
-    "antifilter_ipsum": "d62225b9f6fce70da24a15287bc5ad0cae4b68af71c09bdc3391e826cdf0c3f5"
+  "diagnostic_sources": {
+    "antifilter-ipsum": {
+      "invalid_rows": 0,
+      "raw_rows": 12290,
+      "role": "diagnostic-only",
+      "status": "AVAILABLE",
+      "unique_valid_prefixes": 12290,
+      "valid_rows": 12290
+    },
+    "hxehex-mobile-hosts": {
+      "direct_overlap": {
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "raw_files": [],
+      "role": "diagnostic-only",
+      "status": "RETIRED",
+      "unique_cidrs": 0
+    }
   },
-  "verified_service_overlay": {
-    "schema": 1,
-    "role": "curated-foreign-asn-bgp-service-overlay",
-    "precedence": "PRIVATE > mandatory blocks > external subnet & geographic exclusions > Verified Service Overlay > Global/IPv6 Guards",
-    "input_sha256": "ad7b4976e8029f6aa5d797616224d4bbacb4827734eb05dd9d802958b0924b86",
-    "ipverse_sha256": "ed682882b2ab5e8aa9a7970fd6e387b439bdfc13cc32aa2d691eba8b322aba24",
-    "ris_inputs_sha256": "730231008dedcc516d38b5319e1eeb48927b0520e47ba42251930087b22561a5",
-    "ris_sources": {
-      "4": {
-        "bytes": 5692930,
-        "counts": {
-          "as_set": 277,
-          "excluded": 43,
-          "low_visibility": 105952,
-          "rows": 1273242
-        },
-        "fetched_at": "2026-12-12T11:42:38.156867+00:00",
-        "last_modified": "Sat, 12 Dec 2026 11:35:21 GMT",
-        "sha256": "f8b8dddef0bb327f08def901a755070f6da7cebdbdafa7618081fcda38748d14",
-        "status": "available",
-        "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
-      },
-      "6": {
-        "bytes": 1364776,
-        "counts": {
-          "as_set": 42,
-          "excluded": 67,
-          "low_visibility": 41897,
-          "rows": 323367
-        },
-        "fetched_at": "2026-12-12T11:42:33.193377+00:00",
-        "last_modified": "Sat, 12 Dec 2026 11:38:07 GMT",
-        "sha256": "20a24419418393939fa67da9482781333b6e93eefa66d031affa56b2d6c10256",
-        "status": "available",
-        "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
-      }
-    },
-    "records": [
-      {
-        "asn": "AS59692",
-        "service": "DDoS-Guard",
-        "country": "AE",
-        "reason": "DDoS mitigation and filtering infrastructure serving Russian services (e.g. ddos-guard.net, ruvds.com)",
-        "reviewed_at": "2026-12-08",
-        "source_evidence": "https://rdap.db.ripe.net/autnum/59692",
-        "excluded_prefixes": "31.57.152.0/24,45.135.239.0/24,89.125.171.0/24,89.219.1.0/24,93.171.200.0/24,181.214.208.0/24"
-      },
-      {
-        "asn": "AS59796",
-        "service": "StormWall",
-        "country": "SK",
-        "reason": "DDoS mitigation and filtering infrastructure serving Russian financial and corporate services",
-        "reviewed_at": "2026-12-07",
-        "source_evidence": "https://stormwall.pro/resources/instructions/service-protection/activate-service",
-        "excluded_prefixes": "-"
-      },
-      {
-        "asn": "AS200449",
-        "service": "Qrator Labs",
-        "country": "CZ",
-        "reason": "DDoS mitigation and filtering infrastructure for Russian banks and public services",
-        "reviewed_at": "2026-12-06",
-        "source_evidence": "https://rdap.db.ripe.net/autnum/200449",
-        "excluded_prefixes": "-"
-      },
-      {
-        "asn": "AS202614",
-        "service": "Kinescope",
-        "country": "NL",
-        "reason": "Russian video hosting and streaming platform infrastructure",
-        "reviewed_at": "2026-12-06",
-        "source_evidence": "https://rdap.db.ripe.net/autnum/202614",
-        "excluded_prefixes": "-"
-      },
-      {
-        "asn": "AS209671",
-        "service": "Qrator Labs",
-        "country": "CZ",
-        "reason": "DDoS mitigation and filtering infrastructure for Russian banks and public services",
-        "reviewed_at": "2026-12-06",
-        "source_evidence": "https://rdap.db.ripe.net/autnum/209671",
-        "excluded_prefixes": "-"
-      },
-      {
-        "asn": "AS211112",
-        "service": "Qrator Labs",
-        "country": "AE",
-        "reason": "DDoS mitigation and filtering infrastructure for Russian banks and public services",
-        "reviewed_at": "2026-12-06",
-        "source_evidence": "https://rdap.db.ripe.net/autnum/211112",
-        "excluded_prefixes": "-"
-      }
-    ],
-    "per_asn": {
-      "AS59692": {
-        "service": "DDoS-Guard",
-        "country": "AE",
-        "ipverse_cidrs": 21,
-        "ris_ge5_cidrs": 35,
-        "collapsed_cidrs": 15,
-        "address_space": {
-          "ipv4": 7424,
-          "ipv6": 0
-        },
-        "excluded_prefixes": [
-          "181.214.208.0/24",
-          "31.57.152.0/24",
-          "45.135.239.0/24",
-          "89.125.171.0/24",
-          "89.219.1.0/24",
-          "93.171.200.0/24"
-        ]
-      },
-      "AS59796": {
-        "service": "StormWall",
-        "country": "SK",
-        "ipverse_cidrs": 15,
-        "ris_ge5_cidrs": 26,
-        "collapsed_cidrs": 15,
-        "address_space": {
-          "ipv4": 4864,
-          "ipv6": 7253554917687775048237056
-        }
-      },
-      "AS200449": {
-        "service": "Qrator Labs",
-        "country": "CZ",
-        "ipverse_cidrs": 16,
-        "ris_ge5_cidrs": 24,
-        "collapsed_cidrs": 16,
-        "address_space": {
-          "ipv4": 2560,
-          "ipv6": 16924961474604808445886464
-        }
-      },
-      "AS202614": {
-        "service": "Kinescope",
-        "country": "NL",
-        "ipverse_cidrs": 1,
-        "ris_ge5_cidrs": 1,
-        "collapsed_cidrs": 1,
-        "address_space": {
-          "ipv4": 256,
-          "ipv6": 0
-        }
-      },
-      "AS209671": {
-        "service": "Qrator Labs",
-        "country": "CZ",
-        "ipverse_cidrs": 5,
-        "ris_ge5_cidrs": 5,
-        "collapsed_cidrs": 5,
-        "address_space": {
-          "ipv4": 1792,
-          "ipv6": 79228162514264337593543950336
-        }
-      },
-      "AS211112": {
-        "service": "Qrator Labs",
-        "country": "AE",
-        "ipverse_cidrs": 4,
-        "ris_ge5_cidrs": 4,
-        "collapsed_cidrs": 4,
-        "address_space": {
-          "ipv4": 1280,
-          "ipv6": 79228162514264337593543950336
-        }
-      }
-    },
-    "unique_cidrs": 55,
-    "address_space": {
-      "ipv4": 18176,
-      "ipv6": 158480503544920967770582024192
-    },
-    "prefixes_sha256": "217b4106e686daa24e72b67fbfdc3d7ec01a3662c0a0f6eb40bcc70cd69bc940"
+  "final_v41_address_space": {
+    "ipv4": 51997372,
+    "ipv6": 931592924575000302092059276214272
   },
+  "generated_at": "2026-12-12T17:50:52.116079+00:00",
   "global_infrastructure_guard": {
-    "schema": 2,
-    "mode": "DENY_GEOIP_OR_HYDRA_DIRECT_ONLY",
     "hydra_direct_audit": {
-      "whitelist_role": "advisory-no-admission",
-      "apns_removed": {
+      "after_ru": {
         "ipv4": {
-          "addresses": "0",
-          "cidrs": 0
+          "addresses": "51997372",
+          "cidrs": 12032
         },
         "ipv6": {
-          "addresses": "0",
-          "cidrs": 0
+          "addresses": "931592924575000302092059276214272",
+          "cidrs": 2566
         }
       },
-      "golden_direct_removed": {
+      "apns_removed": {
         "ipv4": {
           "addresses": "0",
           "cidrs": 0
@@ -770,14 +162,14 @@
           "cidrs": 2566
         }
       },
-      "after_ru": {
+      "golden_direct_removed": {
         "ipv4": {
-          "addresses": "51997372",
-          "cidrs": 12032
+          "addresses": "0",
+          "cidrs": 0
         },
         "ipv6": {
-          "addresses": "931592924575000302092059276214272",
-          "cidrs": 2566
+          "addresses": "0",
+          "cidrs": 0
         }
       },
       "marginal_removed": {
@@ -791,8 +183,8 @@
         }
       },
       "providers": {
-        "AWS": {
-          "direct_raw_overlap": {
+        "ALL_GLOBAL_UNION": {
+          "direct_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -802,7 +194,69 @@
               "cidrs": 0
             }
           },
+          "direct_raw_overlap": {
+            "ipv4": {
+              "addresses": "7243",
+              "cidrs": 44
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_removed": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_retained": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "whitelist_raw_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          }
+        },
+        "AWS": {
           "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
+          "direct_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -832,7 +286,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_raw_overlap": {
+          "whitelist_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -842,7 +296,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_previous_ru_overlap": {
+          "whitelist_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -854,7 +308,7 @@
           }
         },
         "Akamai": {
-          "direct_raw_overlap": {
+          "direct_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -864,7 +318,7 @@
               "cidrs": 0
             }
           },
-          "direct_previous_ru_overlap": {
+          "direct_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -894,7 +348,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_raw_overlap": {
+          "whitelist_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -904,7 +358,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_previous_ru_overlap": {
+          "whitelist_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -916,7 +370,7 @@
           }
         },
         "Akamai Connected Cloud": {
-          "direct_raw_overlap": {
+          "direct_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -926,7 +380,7 @@
               "cidrs": 0
             }
           },
-          "direct_previous_ru_overlap": {
+          "direct_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -956,7 +410,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_raw_overlap": {
+          "whitelist_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -966,7 +420,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_previous_ru_overlap": {
+          "whitelist_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -978,7 +432,7 @@
           }
         },
         "Cloudflare": {
-          "direct_raw_overlap": {
+          "direct_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -988,7 +442,7 @@
               "cidrs": 0
             }
           },
-          "direct_previous_ru_overlap": {
+          "direct_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1018,7 +472,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_raw_overlap": {
+          "whitelist_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1028,7 +482,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_previous_ru_overlap": {
+          "whitelist_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1040,7 +494,7 @@
           }
         },
         "DigitalOcean": {
-          "direct_raw_overlap": {
+          "direct_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1050,7 +504,7 @@
               "cidrs": 0
             }
           },
-          "direct_previous_ru_overlap": {
+          "direct_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1080,7 +534,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_raw_overlap": {
+          "whitelist_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1090,7 +544,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_previous_ru_overlap": {
+          "whitelist_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1102,7 +556,7 @@
           }
         },
         "Fastly": {
-          "direct_raw_overlap": {
+          "direct_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1112,7 +566,7 @@
               "cidrs": 0
             }
           },
-          "direct_previous_ru_overlap": {
+          "direct_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1142,7 +596,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_raw_overlap": {
+          "whitelist_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1152,7 +606,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_previous_ru_overlap": {
+          "whitelist_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1164,20 +618,20 @@
           }
         },
         "Google": {
-          "direct_raw_overlap": {
+          "direct_previous_ru_overlap": {
             "ipv4": {
-              "addresses": "4608",
-              "cidrs": 5
+              "addresses": "0",
+              "cidrs": 0
             },
             "ipv6": {
               "addresses": "0",
               "cidrs": 0
             }
           },
-          "direct_previous_ru_overlap": {
+          "direct_raw_overlap": {
             "ipv4": {
-              "addresses": "0",
-              "cidrs": 0
+              "addresses": "4608",
+              "cidrs": 5
             },
             "ipv6": {
               "addresses": "0",
@@ -1204,7 +658,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_raw_overlap": {
+          "whitelist_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1214,7 +668,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_previous_ru_overlap": {
+          "whitelist_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1226,7 +680,7 @@
           }
         },
         "Hetzner": {
-          "direct_raw_overlap": {
+          "direct_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1236,7 +690,7 @@
               "cidrs": 0
             }
           },
-          "direct_previous_ru_overlap": {
+          "direct_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1266,7 +720,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_raw_overlap": {
+          "whitelist_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1276,7 +730,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_previous_ru_overlap": {
+          "whitelist_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1288,20 +742,20 @@
           }
         },
         "Microsoft": {
-          "direct_raw_overlap": {
+          "direct_previous_ru_overlap": {
             "ipv4": {
-              "addresses": "320",
-              "cidrs": 2
+              "addresses": "0",
+              "cidrs": 0
             },
             "ipv6": {
               "addresses": "0",
               "cidrs": 0
             }
           },
-          "direct_previous_ru_overlap": {
+          "direct_raw_overlap": {
             "ipv4": {
-              "addresses": "0",
-              "cidrs": 0
+              "addresses": "320",
+              "cidrs": 2
             },
             "ipv6": {
               "addresses": "0",
@@ -1328,7 +782,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_raw_overlap": {
+          "whitelist_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1338,7 +792,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_previous_ru_overlap": {
+          "whitelist_raw_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1350,6 +804,16 @@
           }
         },
         "OVH": {
+          "direct_previous_ru_overlap": {
+            "ipv4": {
+              "addresses": "0",
+              "cidrs": 0
+            },
+            "ipv6": {
+              "addresses": "0",
+              "cidrs": 0
+            }
+          },
           "direct_raw_overlap": {
             "ipv4": {
               "addresses": "2315",
@@ -1360,16 +824,6 @@
               "cidrs": 0
             }
           },
-          "direct_previous_ru_overlap": {
-            "ipv4": {
-              "addresses": "0",
-              "cidrs": 0
-            },
-            "ipv6": {
-              "addresses": "0",
-              "cidrs": 0
-            }
-          },
           "direct_removed": {
             "ipv4": {
               "addresses": "0",
@@ -1390,59 +844,7 @@
               "cidrs": 0
             }
           },
-          "whitelist_raw_overlap": {
-            "ipv4": {
-              "addresses": "0",
-              "cidrs": 0
-            },
-            "ipv6": {
-              "addresses": "0",
-              "cidrs": 0
-            }
-          },
           "whitelist_previous_ru_overlap": {
-            "ipv4": {
-              "addresses": "0",
-              "cidrs": 0
-            },
-            "ipv6": {
-              "addresses": "0",
-              "cidrs": 0
-            }
-          }
-        },
-        "ALL_GLOBAL_UNION": {
-          "direct_raw_overlap": {
-            "ipv4": {
-              "addresses": "7243",
-              "cidrs": 44
-            },
-            "ipv6": {
-              "addresses": "0",
-              "cidrs": 0
-            }
-          },
-          "direct_previous_ru_overlap": {
-            "ipv4": {
-              "addresses": "0",
-              "cidrs": 0
-            },
-            "ipv6": {
-              "addresses": "0",
-              "cidrs": 0
-            }
-          },
-          "direct_removed": {
-            "ipv4": {
-              "addresses": "0",
-              "cidrs": 0
-            },
-            "ipv6": {
-              "addresses": "0",
-              "cidrs": 0
-            }
-          },
-          "direct_retained": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1453,16 +855,6 @@
             }
           },
           "whitelist_raw_overlap": {
-            "ipv4": {
-              "addresses": "0",
-              "cidrs": 0
-            },
-            "ipv6": {
-              "addresses": "0",
-              "cidrs": 0
-            }
-          },
-          "whitelist_previous_ru_overlap": {
             "ipv4": {
               "addresses": "0",
               "cidrs": 0
@@ -1473,42 +865,13 @@
             }
           }
         }
-      }
-    },
-    "registry_sha256": "a3841a83e17020001e883f1f9da51b7bbfa73133b15b554e06078d2b67b2b3a6",
-    "ipverse_sha256": "ed682882b2ab5e8aa9a7970fd6e387b439bdfc13cc32aa2d691eba8b322aba24",
-    "ris_inputs_sha256": "730231008dedcc516d38b5319e1eeb48927b0520e47ba42251930087b22561a5",
-    "ris_sources": {
-      "4": {
-        "bytes": 5692930,
-        "counts": {
-          "as_set": 277,
-          "excluded": 43,
-          "low_visibility": 105952,
-          "rows": 1273242
-        },
-        "fetched_at": "2026-12-12T11:42:38.156867+00:00",
-        "last_modified": "Sat, 12 Dec 2026 11:35:21 GMT",
-        "sha256": "f8b8dddef0bb327f08def901a755070f6da7cebdbdafa7618081fcda38748d14",
-        "status": "available",
-        "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
       },
-      "6": {
-        "bytes": 1364776,
-        "counts": {
-          "as_set": 42,
-          "excluded": 67,
-          "low_visibility": 41897,
-          "rows": 323367
-        },
-        "fetched_at": "2026-12-12T11:42:33.193377+00:00",
-        "last_modified": "Sat, 12 Dec 2026 11:38:07 GMT",
-        "sha256": "20a24419418393939fa67da9482781333b6e93eefa66d031affa56b2d6c10256",
-        "status": "available",
-        "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
-      }
+      "whitelist_role": "advisory-no-admission"
     },
+    "ipverse_sha256": "ed682882b2ab5e8aa9a7970fd6e387b439bdfc13cc32aa2d691eba8b322aba24",
     "mask_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "mode": "DENY_GEOIP_OR_HYDRA_DIRECT_ONLY",
+    "registry_sha256": "a3841a83e17020001e883f1f9da51b7bbfa73133b15b554e06078d2b67b2b3a6",
     "removed_addresses": {
       "ipv4": "0",
       "ipv6": "0"
@@ -1516,30 +879,730 @@
     "removed_cidrs": {
       "ipv4": 0,
       "ipv6": 0
+    },
+    "ris_inputs_sha256": "ae4458334626af1b0b31fc4b1903b300a227ba5d96a784841accca32042ccee3",
+    "ris_sources": {
+      "4": {
+        "bytes": 5691507,
+        "counts": {
+          "as_set": 277,
+          "excluded": 43,
+          "low_visibility": 105958,
+          "rows": 1273366
+        },
+        "fetched_at": "2026-12-12T17:48:59.879386+00:00",
+        "last_modified": "Sat, 12 Dec 2026 17:39:09 GMT",
+        "sha256": "ff083db3dd3c8e1dad3475ee5bba22342e301943e9ddb49ae4c7df2efb5f0a6d",
+        "status": "available",
+        "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
+      },
+      "6": {
+        "bytes": 1364546,
+        "counts": {
+          "as_set": 42,
+          "excluded": 67,
+          "low_visibility": 42015,
+          "rows": 323616
+        },
+        "fetched_at": "2026-12-12T17:48:56.532788+00:00",
+        "last_modified": "Sat, 12 Dec 2026 17:33:57 GMT",
+        "sha256": "01d65669f3d1be69ae6231df7f59b73708cb4f706782c0dfbe34238936c1e422",
+        "status": "available",
+        "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
+      }
+    },
+    "schema": 2
+  },
+  "hydra_routing_intent": {
+    "added_without_block_exemption": false,
+    "combined_admitted_address_space": {
+      "ipv4": 0,
+      "ipv6": 0
+    },
+    "combined_eligible_address_space": {
+      "ipv4": 0,
+      "ipv6": 0
+    },
+    "combined_raw_address_space": {
+      "ipv4": 49254838,
+      "ipv6": 2847605430048405157970666586112
+    },
+    "direct_cidrs": 36740,
+    "direct_role": "advisory-only",
+    "effective_direct_cidrs": 0,
+    "effective_whitelist_cidrs": 0,
+    "input_sha256": "5fe858948f9f9b1c47d7d717c63764214624634336a29c3a8ca98b3951e90192",
+    "precedence": "advisory-only in v42 Authoritative Core; contributes zero DIRECT routes or exemptions",
+    "profile": "v42-authoritative-core",
+    "whitelist_cidrs": 6710,
+    "whitelist_role": "advisory-only"
+  },
+  "input_provenance_sha256": "6d29964e3e751d424f41eff4b0184fe561be412c5a34b6175ab47c24501be29b",
+  "input_sha256": {
+    "antifilter_ipsum": "2522c5dcff598d90a8c02c74c3c2bd63c98785c2c860d9a224a828888763a588",
+    "blocked_exact_and_legacy": "588e1b1764484c4a061ca729b7a64ee92e663cead7db11fc32132d023450a2f1",
+    "blocked_resolver_only": "e7b5cf6e9c51ed6984359b59666c8071fca6cb2acf0fc51fba3eb9e9ad21eba2",
+    "corporate_asn_policy": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
+    "corporate_company_asn_origin_prefixes": "d98ad6325e646df220b39e36a53f0dc81d591b16b2817d7639ee7d19b77e47b9",
+    "corporate_core_prefixes": "090de7840fb62f216568b0a7fcd49d58c3cc6ef805327f4ae3ea4f2acd7a39ae",
+    "hydra_geoip": "5fe858948f9f9b1c47d7d717c63764214624634336a29c3a8ca98b3951e90192",
+    "regional_admission_exclusions": "fb0b1101886b0d48495563fba40fbd0042b22a81c8f6515e5eb59905bba7df2d",
+    "regional_origin_prefixes": "6e985d3c81f637a6b8471f0a2b7ed7824eb6f53a8804ebe1c680a7dc571dadf2",
+    "regional_rir_inventory": "062534df86510d148be9d701bf34c7ec2ef80242bb995733e059702c4c418bd6",
+    "reviewed_corporate_byoip": "26fbdaee0787e3170f28cf10aa3285ff0cf6d4d86fc147b90301236a741d194c",
+    "reviewed_ipv6_admission_exclusions": "bbf6c7d682eae88d0501e3f1b836fcb8d775ad3463f327d9eb20cb2623699449",
+    "reviewed_operator_prefixes": "a3b23016214e4a255a91439ec0a7cc00654155607dc28cfbe981fc813cd1b296",
+    "reviewed_reachable_cdn": "433b15db6c5448d4304e7565d8ffdf798e06494adfc9a2c093eb5bc0ff27534b",
+    "reviewed_unreachable": "c7e9d1e437a13dd2e5a9fdbfae5874b878d164757348794db179e4af2f10bd5f",
+    "routing_fixtures": "824b0cb9eba2c03b5fc335af6911812eab955903f295bd105049583bb53aec15",
+    "shared_infrastructure_prefixes": "705bfd8b82d06508a4e30d9865e76ec59ad70f637f8f1b94f2307aa9ef247973",
+    "v37_blocked_base": "5776a2df473d0b9b866835f591539e970b9017f0427af3bd05ef9ef67d8ebedc",
+    "verified_service_overlay": "ad7b4976e8029f6aa5d797616224d4bbacb4827734eb05dd9d802958b0924b86",
+    "w1zardz_direct": "4df4eeb080bfdb7afef2541135bb067c5a1da2d9143350c6aa981004dfef3dfe",
+    "w1zardz_gaming_exclusions": "55814154a37db3c194bf23cd7347840079bd7838cd77fd9c8b47a2d0ff702e50"
+  },
+  "new_after_policy": {
+    "ipv4": 2734020,
+    "ipv6": 718124217353963674135232088375296
+  },
+  "normalized_manifest_sha256": "c9eea0e7bf27120792df285c2f4d0f93c84d6a6a6c231e58a1cd53564d2b70ce",
+  "output_bytes": 179863,
+  "output_sha256": "0e1c7de3567dac8f1b485888656b81f8ca12938ff8dd2649b7c3b1c19dec75e5",
+  "pipeline_contract": "v42-normalized-v1",
+  "pre_overlay_sha256": "c427036feb8999c9fe46e95381976e2e482992d1305e307e5cb8dad94542dfbf",
+  "predecessor_release_sha": "f3be448adfa9573f9df912b2376bd5c6a3061962",
+  "regional_admission_exclusions": {
+    "records": [
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-11-13",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.8.0/21"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-11-13",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "31.204.16.0/21"
+      },
+      {
+        "assignment_country": "AU",
+        "checked_on": "2026-11-13",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "31.204.32.0/20"
+      },
+      {
+        "assignment_country": "AU",
+        "checked_on": "2026-11-13",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "31.204.56.0/21"
+      },
+      {
+        "assignment_country": "CA",
+        "checked_on": "2026-12-08",
+        "delegated_country": "KZ",
+        "origin_asn": "AS16509",
+        "prefix": "31.223.200.0/21"
+      },
+      {
+        "assignment_country": "NL",
+        "checked_on": "2026-12-08",
+        "delegated_country": "RU",
+        "origin_asn": "AS16276",
+        "prefix": "80.87.206.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-11-13",
+        "delegated_country": "KZ",
+        "origin_asn": "AS26548",
+        "prefix": "109.238.168.0/21"
+      },
+      {
+        "assignment_country": "SY",
+        "checked_on": "2026-11-13",
+        "delegated_country": "RU",
+        "origin_asn": "AS29256",
+        "prefix": "145.249.0.0/18"
+      },
+      {
+        "assignment_country": "SY",
+        "checked_on": "2026-11-13",
+        "delegated_country": "RU",
+        "origin_asn": "AS29256",
+        "prefix": "145.249.64.0/19"
+      },
+      {
+        "assignment_country": "DE",
+        "checked_on": "2026-11-13",
+        "delegated_country": "RU",
+        "origin_asn": "AS211095",
+        "prefix": "145.249.96.0/21"
+      },
+      {
+        "assignment_country": "DE",
+        "checked_on": "2026-11-13",
+        "delegated_country": "RU",
+        "origin_asn": "AS28753",
+        "prefix": "185.17.120.0/22"
+      },
+      {
+        "assignment_country": "DE",
+        "checked_on": "2026-11-13",
+        "delegated_country": "BY",
+        "origin_asn": "AS28753",
+        "prefix": "185.49.68.0/22"
+      },
+      {
+        "assignment_country": "NL",
+        "checked_on": "2026-12-08",
+        "delegated_country": "RU",
+        "origin_asn": "AS16276",
+        "prefix": "185.162.233.0/24"
+      },
+      {
+        "assignment_country": "FR",
+        "checked_on": "2026-12-08",
+        "delegated_country": "RU",
+        "origin_asn": "AS16276",
+        "prefix": "194.76.36.0/23"
+      },
+      {
+        "assignment_country": "DE",
+        "checked_on": "2026-11-13",
+        "delegated_country": "RU",
+        "origin_asn": "AS28753",
+        "prefix": "195.54.32.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-11-13",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "212.124.106.0/24"
+      }
+    ],
+    "removed_after_block_policy": {
+      "ipv4": 44701,
+      "ipv6": 0
+    },
+    "role": "exact-foreign-admission-review"
+  },
+  "regional_origin_prefixes": {
+    "protection": "resolver_only",
+    "selected_origin_input_sha256": "6e985d3c81f637a6b8471f0a2b7ed7824eb6f53a8804ebe1c680a7dc571dadf2",
+    "unique_prefixes": 23808
+  },
+  "review_as_of": "2026-12-12",
+  "reviewed_ipv6_admission_exclusions": {
+    "records": [
+      {
+        "assignment_country": "NL",
+        "basis": "selected_origin_ASN",
+        "checked_on": "2026-11-15",
+        "geofeed_url": "https://raw.githubusercontent.com/egor-white/geofeed/551d3fb527c36a71875319e47bba4df7709b9d33/geofeed.csv",
+        "origin_asn": "AS218750",
+        "prefix": "2a0b:4e07:6300::/48",
+        "rdap_url": "https://rdap.db.ripe.net/ip/2a0b:4e07:6300::/48"
+      },
+      {
+        "assignment_country": "DE",
+        "basis": "selected_origin_ASN",
+        "checked_on": "2026-11-15",
+        "geofeed_url": "https://raw.githubusercontent.com/egor-white/geofeed/551d3fb527c36a71875319e47bba4df7709b9d33/geofeed.csv",
+        "origin_asn": "AS218750",
+        "prefix": "2a0b:4e07:6310::/48",
+        "rdap_url": "https://rdap.db.ripe.net/ip/2a0b:4e07:6310::/48"
+      },
+      {
+        "assignment_country": "KP",
+        "basis": "selected_origin_ASN",
+        "checked_on": "2026-11-15",
+        "geofeed_url": "https://raw.githubusercontent.com/egor-white/geofeed/551d3fb527c36a71875319e47bba4df7709b9d33/geofeed.csv",
+        "origin_asn": "AS218750",
+        "prefix": "2a0b:4e07:63f0::/48",
+        "rdap_url": "https://rdap.db.ripe.net/ip/2a0b:4e07:63f0::/48"
+      },
+      {
+        "assignment_country": "IN",
+        "basis": "selected_origin_ASN",
+        "checked_on": "2026-11-15",
+        "geofeed_url": "https://raw.githubusercontent.com/egor-white/geofeed/551d3fb527c36a71875319e47bba4df7709b9d33/geofeed.csv",
+        "origin_asn": "AS218750",
+        "prefix": "2a0b:4e07:63f1::/48",
+        "rdap_url": "https://rdap.db.ripe.net/ip/2a0b:4e07:63f1::/48"
+      }
+    ],
+    "removed_after_block_policy": {
+      "ipv6": 4835703278458516698824704
+    },
+    "role": "exact-foreign-admission-review"
+  },
+  "reviewed_reachable_cdn": {
+    "records": []
+  },
+  "reviewed_unreachable": {
+    "core_protection": "regional resources, selected regional origins, company ASNs and reviewed operators",
+    "effective_cidrs": 0,
+    "records": [],
+    "removed_after_other_policy": {
+      "ipv4": 0,
+      "ipv6": 0
     }
   },
-  "unobserved_non_regional_ipv6_guard": {
-    "role": "ipv6-whole-cidr-only",
-    "status": "applied",
-    "status_code": "APPLIED",
-    "reason": null,
-    "reason_code": null,
-    "removed_cidrs": 0,
-    "removed_addresses": "0",
-    "before_ipv6_addresses": "931592924575000302092059276214272",
-    "after_ipv6_addresses": "931592924575000302092059276214272",
-    "regional_unobserved_retained": 1194,
-    "protected_unobserved_retained": 0,
-    "removed_cidrs_by_rir_group": {},
-    "removed_addresses_by_rir_group": {},
-    "ignored_overbroad_ris_routes": 2,
-    "mask_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  "rir_inventory": {
+    "countries": {
+      "BY": 143,
+      "KZ": 795,
+      "RU": 13710
+    },
+    "rows": 14648
+  },
+  "ru_verified_service_prefixes": {
+    "address_space": {
+      "ipv4": 18176,
+      "ipv6": 158480503544920967770582024192
+    },
+    "exact_host_address_space": {
+      "ipv4": 0,
+      "ipv6": 0
+    },
+    "exact_host_prefixes": 0,
+    "protection": "resolver_only_no_hard_override",
+    "resolver_protected_address_space": {
+      "ipv4": 18176,
+      "ipv6": 158480503544920967770582024192
+    },
+    "resolver_protected_prefixes": 55,
+    "unique_prefixes": 55
+  },
+  "safety": {
+    "all_direct_protection_masks_are_resolver_only": false,
+    "bulk_country_geolocation_used_as_admission_gate": false,
+    "candidate_status": "REVIEW",
+    "confirmed_ip_subnet_precedes_all_direct_exceptions": true,
+    "hydra_direct_whitelist_added_without_block_exemption": false,
+    "ipsum_24_auto_carved": false,
+    "legacy_v38_reclassification_preserves_approved_union": true,
+    "official_telegram_precedes_all_direct_exceptions": true,
+    "private_precedence_applied": true,
+    "private_precedence_over_all_exceptions": true,
+    "release_workflow_is_main_only": true,
+    "rir_rukzby_selected_origin_resolver_protected": true,
+    "rkn_exact_ip_and_subnet_blocks_apply_to_shared_infrastructure": false,
+    "shared_infrastructure_prefixes_exempt_from_resolver_layer_only": false,
+    "this_builder_modifies_production_main": false,
+    "this_builder_publishes_release": false
+  },
+  "schema": 2,
+  "service_sources": {
+    "all-company-asn-origins": {
+      "invalid_rows": 0,
+      "raw_rows": 5305,
+      "role": "origin-inventory",
+      "valid_rows": 5305
+    },
+    "core-company-asn-origins": {
+      "invalid_rows": 0,
+      "raw_rows": 604,
+      "valid_rows": 604
+    },
+    "hydra-direct": {
+      "admitted_rows": 0,
+      "raw_files": [
+        "hydra-geoip.dat"
+      ],
+      "role": "advisory-only",
+      "valid_rows": 36740
+    },
+    "hydra-whitelist": {
+      "admitted_rows": 0,
+      "raw_files": [
+        "hydra-geoip.dat"
+      ],
+      "role": "advisory-only",
+      "valid_rows": 6710
+    },
+    "reviewed-operator-prefixes": {
+      "input_sha256": "a3b23016214e4a255a91439ec0a7cc00654155607dc28cfbe981fc813cd1b296",
+      "protection": "resolver_only_no_hard_override",
+      "raw_files": [
+        "v41-reviewed-operator-prefixes.tsv"
+      ],
+      "valid_rows": 121
+    },
+    "rir-rukzby-selected-origin-protected": {
+      "invalid_rows": 0,
+      "raw_rows": 23858,
+      "valid_rows": 23858
+    },
+    "shared-infrastructure-asn-origins": {
+      "invalid_rows": 0,
+      "raw_rows": 4701,
+      "role": "classification-inventory",
+      "valid_rows": 4701
+    },
+    "static-override": {
+      "input_sha256": "9df770faf3f574b7aa309e331ebc9279e7753667951301572df3ecdbc83a5d90",
+      "valid_rows": 2
+    },
+    "verified-service-exact-hosts": {
+      "invalid_rows": 0,
+      "valid_rows": 0
+    },
+    "verified-service-overlay": {
+      "input_sha256": "ad7b4976e8029f6aa5d797616224d4bbacb4827734eb05dd9d802958b0924b86",
+      "raw_files": [
+        "v42-verified-service-overlay.tsv"
+      ],
+      "unique_cidrs": 55,
+      "valid_rows": 6
+    },
+    "verified-service-resolver-protected": {
+      "invalid_rows": 0,
+      "valid_rows": 55
+    },
+    "w1zardz-service-direct": {
+      "admission_exclusions_sha256": "55814154a37db3c194bf23cd7347840079bd7838cd77fd9c8b47a2d0ff702e50",
+      "admitted_input_cidrs": 0,
+      "advisory_filtered_cidrs": 1041,
+      "excluded_ipv4_addresses": 262,
+      "invalid_rows": 0,
+      "raw_files": [
+        "w1zardz-ru-ipv4.txt"
+      ],
+      "raw_rows": 1048,
+      "role": "advisory-only",
+      "valid_rows": 1048
+    }
+  },
+  "shared_infra_admission": {
+    "input_sha256": {
+      "company_policy": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
+      "company_registry": "9e92d358c1f2351449243307ec2a1b777495f2c1a672ffbb8311b8f35095f17a",
+      "rir_by_kz_asns": "2b71be326469ecfe1e47b14b0f02c97fcbdb20d8d63825e814f15cbca23de1d8",
+      "rir_ru_asns": "6b78ceb6e1c24fde8c65d4ea02cdd2608b69bc9c570acd0b30a04e57e4abe7e8",
+      "selected_origins": "8a98fb38a732ccc9bdcae25effb8a7f40b9108cb85aec84587c0c9684f34c2ce",
+      "static_overrides": "9df770faf3f574b7aa309e331ebc9279e7753667951301572df3ecdbc83a5d90"
+    },
+    "role": "classification-only-v1"
+  },
+  "shared_infrastructure_prefixes": {
+    "address_space": {
+      "ipv4": 24431872,
+      "ipv6": 28447567124878052747663246360576
+    },
+    "input_sha256": "705bfd8b82d06508a4e30d9865e76ec59ad70f637f8f1b94f2307aa9ef247973",
+    "raw_valid_invalid_rows": {
+      "invalid_rows": 0,
+      "raw_rows": 4701,
+      "role": "classification-inventory",
+      "valid_rows": 4701
+    },
+    "unique_prefixes": 4701
+  },
+  "source_health": {
+    "advisory_baselines": {
+      "antifilter-ip.lst": {
+        "last_healthy_sha256": "ae995f74a32908019c80632fcb9ade5da88b29574ef2c190ac32c44dbf9753af",
+        "last_healthy_snapshot": "geoip-v41-snapshot-48969993891.1",
+        "last_observed_sha256": "d6f61456456d7066da5133bf0bf6cbc6bc8f916617f68516dd6fbad23f104b02"
+      }
+    },
+    "advisory_status": "DEGRADED",
+    "contract": "F-043-v2",
+    "degraded_sources": [
+      {
+        "blocking": false,
+        "class": "ADVISORY",
+        "family": 4,
+        "negative_evidence_allowed": false,
+        "reason": "EXCESSIVE_LOSS",
+        "removed_percent": 19.910373,
+        "source": "antifilter-ip.lst",
+        "status": "ADVISORY_SEMANTIC_DRIFT"
+      }
+    ],
+    "integrity_status": "PASS",
+    "pipeline_profile": "v42",
+    "predecessor_release_sha": "f3be448adfa9573f9df912b2376bd5c6a3061962",
+    "publication_allowed": true,
+    "routing_critical_status": "PASS",
+    "source_policies": {
+      "antifilter-ip.lst": {
+        "integrity_policy": "FAIL_CLOSED",
+        "routing_role": "ADVISORY"
+      },
+      "antifilter-subnet.lst": {
+        "integrity_policy": "FAIL_CLOSED",
+        "routing_role": "ROUTING_CRITICAL"
+      },
+      "geoip_RU_v38_approved_blocked_baseline.txt": {
+        "integrity_policy": "FAIL_CLOSED",
+        "routing_role": "HISTORICAL_EVIDENCE"
+      },
+      "geoip_RU_v38_pinned_antifilter-ip.lst": {
+        "integrity_policy": "FAIL_CLOSED",
+        "routing_role": "HISTORICAL_EVIDENCE"
+      },
+      "geoip_RU_v38_pinned_antifilter-ipresolve.lst": {
+        "integrity_policy": "FAIL_CLOSED",
+        "routing_role": "HISTORICAL_EVIDENCE"
+      },
+      "geoip_RU_v38_pinned_antifilter-subnet.lst": {
+        "integrity_policy": "FAIL_CLOSED",
+        "routing_role": "HISTORICAL_EVIDENCE"
+      },
+      "runetfreedom-static-telegram": {
+        "integrity_policy": "FAIL_CLOSED",
+        "routing_role": "ROUTING_CRITICAL"
+      },
+      "telegram-official-cidrs.txt": {
+        "integrity_policy": "FAIL_CLOSED",
+        "routing_role": "ROUTING_CRITICAL"
+      }
+    }
+  },
+  "source_profile": "v42-authoritative-core",
+  "sources": {
+    "hxehex-mobile-hosts": {
+      "files": [
+        "ipwhitelist.txt"
+      ],
+      "license": "MIT",
+      "repository": "hxehex/russia-mobile-internet-whitelist",
+      "role": "diagnostic-only"
+    },
+    "kyoresuas-standard": {
+      "files": [
+        "ru-standard.ipv4.txt",
+        "ru-standard.ipv6.txt",
+        "services.json"
+      ],
+      "license": "Owner waived separate license verification; preserve upstream data attributions",
+      "repository": "kyoresuas/ru-direct"
+    },
+    "operator-whitelist": {
+      "files": [
+        "ru-whitelist-cidr.txt"
+      ],
+      "license": "MIT",
+      "repository": "escapingworm/russia-whitelist"
+    },
+    "w1zardz-service-direct": {
+      "files": [
+        "dist/ru-direct-ipv4.txt"
+      ],
+      "license": "MIT",
+      "repository": "w1zardz/amnezia-vpn-russia-split-tunneling"
+    }
+  },
+  "telegram_official": {
+    "cidrs": 14,
+    "input_sha256": "3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651"
   },
   "temporary_release_retention": {
     "input_sha256": "5f638699664e46f79597872a32637406bfe571fcb1914af0d0f1de1adc0b0b85",
-    "scope": "exact release retention, not origin or reachability evidence",
     "precedence": "after existing admission, effective blocks and PRIVATE",
+    "records": [],
     "review_on_is_manual": false,
-    "records": []
+    "scope": "exact release retention, not origin or reachability evidence"
+  },
+  "unobserved_non_regional_ipv6_guard": {
+    "after_ipv6_addresses": "931592924575000302092059276214272",
+    "before_ipv6_addresses": "931592924575000302092059276214272",
+    "ignored_overbroad_ris_routes": 2,
+    "mask_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "protected_unobserved_retained": 0,
+    "reason": null,
+    "reason_code": null,
+    "regional_unobserved_retained": 1194,
+    "removed_addresses": "0",
+    "removed_addresses_by_rir_group": {},
+    "removed_cidrs": 0,
+    "removed_cidrs_by_rir_group": {},
+    "role": "ipv6-whole-cidr-only",
+    "status": "applied",
+    "status_code": "APPLIED"
+  },
+  "verified_service_overlay": {
+    "address_space": {
+      "ipv4": 18176,
+      "ipv6": 158480503544920967770582024192
+    },
+    "input_sha256": "ad7b4976e8029f6aa5d797616224d4bbacb4827734eb05dd9d802958b0924b86",
+    "ipverse_sha256": "ed682882b2ab5e8aa9a7970fd6e387b439bdfc13cc32aa2d691eba8b322aba24",
+    "per_asn": {
+      "AS200449": {
+        "address_space": {
+          "ipv4": 2560,
+          "ipv6": 16924961474604808445886464
+        },
+        "collapsed_cidrs": 16,
+        "country": "CZ",
+        "ipverse_cidrs": 16,
+        "ris_ge5_cidrs": 24,
+        "service": "Qrator Labs"
+      },
+      "AS202614": {
+        "address_space": {
+          "ipv4": 256,
+          "ipv6": 0
+        },
+        "collapsed_cidrs": 1,
+        "country": "NL",
+        "ipverse_cidrs": 1,
+        "ris_ge5_cidrs": 1,
+        "service": "Kinescope"
+      },
+      "AS209671": {
+        "address_space": {
+          "ipv4": 1792,
+          "ipv6": 79228162514264337593543950336
+        },
+        "collapsed_cidrs": 5,
+        "country": "CZ",
+        "ipverse_cidrs": 5,
+        "ris_ge5_cidrs": 5,
+        "service": "Qrator Labs"
+      },
+      "AS211112": {
+        "address_space": {
+          "ipv4": 1280,
+          "ipv6": 79228162514264337593543950336
+        },
+        "collapsed_cidrs": 4,
+        "country": "AE",
+        "ipverse_cidrs": 4,
+        "ris_ge5_cidrs": 4,
+        "service": "Qrator Labs"
+      },
+      "AS59692": {
+        "address_space": {
+          "ipv4": 7424,
+          "ipv6": 0
+        },
+        "collapsed_cidrs": 15,
+        "country": "AE",
+        "excluded_prefixes": [
+          "181.214.208.0/24",
+          "31.57.152.0/24",
+          "45.135.239.0/24",
+          "89.125.171.0/24",
+          "89.219.1.0/24",
+          "93.171.200.0/24"
+        ],
+        "ipverse_cidrs": 21,
+        "ris_ge5_cidrs": 35,
+        "service": "DDoS-Guard"
+      },
+      "AS59796": {
+        "address_space": {
+          "ipv4": 4864,
+          "ipv6": 7253554917687775048237056
+        },
+        "collapsed_cidrs": 15,
+        "country": "SK",
+        "ipverse_cidrs": 15,
+        "ris_ge5_cidrs": 26,
+        "service": "StormWall"
+      }
+    },
+    "precedence": "PRIVATE > mandatory blocks > external subnet & geographic exclusions > Verified Service Overlay > Global/IPv6 Guards",
+    "prefixes_sha256": "217b4106e686daa24e72b67fbfdc3d7ec01a3662c0a0f6eb40bcc70cd69bc940",
+    "records": [
+      {
+        "asn": "AS59692",
+        "country": "AE",
+        "excluded_prefixes": "31.57.152.0/24,45.135.239.0/24,89.125.171.0/24,89.219.1.0/24,93.171.200.0/24,181.214.208.0/24",
+        "reason": "DDoS mitigation and filtering infrastructure serving Russian services (e.g. ddos-guard.net, ruvds.com)",
+        "reviewed_at": "2026-12-08",
+        "service": "DDoS-Guard",
+        "source_evidence": "https://rdap.db.ripe.net/autnum/59692"
+      },
+      {
+        "asn": "AS59796",
+        "country": "SK",
+        "excluded_prefixes": "-",
+        "reason": "DDoS mitigation and filtering infrastructure serving Russian financial and corporate services",
+        "reviewed_at": "2026-12-07",
+        "service": "StormWall",
+        "source_evidence": "https://stormwall.pro/resources/instructions/service-protection/activate-service"
+      },
+      {
+        "asn": "AS200449",
+        "country": "CZ",
+        "excluded_prefixes": "-",
+        "reason": "DDoS mitigation and filtering infrastructure for Russian banks and public services",
+        "reviewed_at": "2026-12-06",
+        "service": "Qrator Labs",
+        "source_evidence": "https://rdap.db.ripe.net/autnum/200449"
+      },
+      {
+        "asn": "AS202614",
+        "country": "NL",
+        "excluded_prefixes": "-",
+        "reason": "Russian video hosting and streaming platform infrastructure",
+        "reviewed_at": "2026-12-06",
+        "service": "Kinescope",
+        "source_evidence": "https://rdap.db.ripe.net/autnum/202614"
+      },
+      {
+        "asn": "AS209671",
+        "country": "CZ",
+        "excluded_prefixes": "-",
+        "reason": "DDoS mitigation and filtering infrastructure for Russian banks and public services",
+        "reviewed_at": "2026-12-06",
+        "service": "Qrator Labs",
+        "source_evidence": "https://rdap.db.ripe.net/autnum/209671"
+      },
+      {
+        "asn": "AS211112",
+        "country": "AE",
+        "excluded_prefixes": "-",
+        "reason": "DDoS mitigation and filtering infrastructure for Russian banks and public services",
+        "reviewed_at": "2026-12-06",
+        "service": "Qrator Labs",
+        "source_evidence": "https://rdap.db.ripe.net/autnum/211112"
+      }
+    ],
+    "ris_inputs_sha256": "ae4458334626af1b0b31fc4b1903b300a227ba5d96a784841accca32042ccee3",
+    "ris_sources": {
+      "4": {
+        "bytes": 5691507,
+        "counts": {
+          "as_set": 277,
+          "excluded": 43,
+          "low_visibility": 105958,
+          "rows": 1273366
+        },
+        "fetched_at": "2026-12-12T17:48:59.879386+00:00",
+        "last_modified": "Sat, 12 Dec 2026 17:39:09 GMT",
+        "sha256": "ff083db3dd3c8e1dad3475ee5bba22342e301943e9ddb49ae4c7df2efb5f0a6d",
+        "status": "available",
+        "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
+      },
+      "6": {
+        "bytes": 1364546,
+        "counts": {
+          "as_set": 42,
+          "excluded": 67,
+          "low_visibility": 42015,
+          "rows": 323616
+        },
+        "fetched_at": "2026-12-12T17:48:56.532788+00:00",
+        "last_modified": "Sat, 12 Dec 2026 17:33:57 GMT",
+        "sha256": "01d65669f3d1be69ae6231df7f59b73708cb4f706782c0dfbe34238936c1e422",
+        "status": "available",
+        "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
+      }
+    },
+    "role": "curated-foreign-asn-bgp-service-overlay",
+    "schema": 1,
+    "unique_cidrs": 55
   }
 }
