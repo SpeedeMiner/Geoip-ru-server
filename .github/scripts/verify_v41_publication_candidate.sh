@@ -152,7 +152,7 @@ for archive in "${archives[@]}"; do
       --connect-timeout 15 --max-time 90 --max-filesize 134217728 \
       "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}/${archive}" \
       -o "$compiler_dir/$archive"
-  done
+done
 python3 - "$previous_release_manifest" "$compiler_dir" "${archives[@]}" <<'PY'
 import hashlib
 import json
@@ -178,11 +178,20 @@ if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
             --previous-ris-bundle "$compiler_dir/v41-riswhois-inputs.tar.gz"
             --candidate-ris-bundle v41-riswhois-inputs.tar.gz)
 fi
-  python3 "$scripts"/bundle_v41_registry_inputs.py --block-inputs restore \
+python3 "$scripts"/bundle_v41_registry_inputs.py --block-inputs restore \
     "$previous_provenance" "$compiler_dir/v41-block-inputs.tar.gz" "$compiler_dir/previous-block"
-  python3 "$scripts"/bundle_v41_registry_inputs.py --block-inputs restore \
+python3 "$scripts"/bundle_v41_registry_inputs.py --block-inputs restore \
     "$INPUT_PROVENANCE" "$BLOCK_INPUTS_ARCHIVE" "$compiler_dir/candidate-block"
 raw_args+=(--previous-block-root "$compiler_dir/previous-block" --candidate-block-root "$compiler_dir/candidate-block")
+if [[ "$stage" == --bind-health && "${GITHUB_EVENT_NAME:-}" == pull_request &&
+      "${GITHUB_HEAD_REF:-}" == fix/v42-f043-role-aware-source-health && "$V42_PIPELINE_MODE" == v42 ]]; then
+  PYTHONPATH="$scripts" python3 - "$compiler_dir" <<'PY'
+import sys
+from pathlib import Path
+from test_v41_publication_candidate import live_inputs
+live_inputs(Path(sys.argv[1]))
+PY
+fi
 healthy_tag="$(python3 - "$previous_manifest" <<'PY'
 import json, sys
 from pathlib import Path

@@ -1027,6 +1027,62 @@ class RoleContract(unittest.TestCase):
                 health.check_pins({"geoip_RU_v38_pinned_antifilter-ip.lst": "a"*64},
                                   {"geoip_RU_v38_pinned_antifilter-ip.lst": "b"*64})
 
+    def test_t09_same_size_wrong_digest(self):
+        with TemporaryDirectory() as d:
+            path = Path(d) / self.ip
+            path.write_bytes(b"192.0.2.1\n")
+            provenance = Path(d) / "input.tsv"
+            provenance.write_text("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n"
+                                  f"fixture\t{self.ip}\thttps://example.org\t{sha256(path.read_bytes()).hexdigest()}"
+                                  f"\t{path.stat().st_size}\tdownloaded\n")
+            health.bound_inputs(provenance, {self.ip: path})
+            path.write_bytes(b"192.0.2.2\n")
+            with self.assertRaises(health.SourceHealthError) as caught:
+                health.bound_inputs(provenance, {self.ip: path})
+            self.assertEqual(caught.exception.code, "INPUT_BINDING_MISMATCH")
+
+    def test_t15_resolver_rotation_cannot_admit_or_retain(self):
+        from datetime import date
+        from ipaddress import ip_network
+        from v42_legacy_compat import reconstruct
+        from v42_shared_infra import partition
+        from v42_hold import evaluate
+        from build_v41_overlay import retention_admission
+        trusted, private = ip_network("192.0.0.0/22"), ip_network("192.0.0.0/26")
+        with TemporaryDirectory() as d:
+            selected = Path(d) / "selected"
+            selected.write_text("192.0.2.0/24 # AS64500\n192.0.3.0/24 # AS64501\n")
+            policy = {64501: {"class": "SHARED_INFRA", "note": ""}}
+            hold = Path(d) / "hold"
+            hold.write_text('{"schema": 1, "entries": {"192.0.2.0/24": {}}}')
+
+            def run(hosts):
+                admitted = partition(selected, policy, {64500}, set())["admitted"]
+                self.assertEqual(admitted, {ip_network("192.0.2.0/24")})
+                stages = reconstruct({"trusted": {trusted}, "grimbird": set(), "davoyan": set()},
+                                     {private}, admitted, set(), hosts, single_pass=True)
+                retained = retention_admission(hosts, reduced=True)
+                held, report = evaluate(retained, policy_path=hold, review_date=date(2026, 12, 12))
+                self.assertFalse(retained or held)
+                return stages["P01"], stages["P06"], admitted, report
+
+            self.assertEqual(run(set(self.before)), run(set(self.after)))
+
+    def test_t18_unknown_role_and_forged_profile(self):
+        from unittest.mock import patch
+        import os
+        with TemporaryDirectory() as d, patch.dict(os.environ, {"NORMALIZED_DIR": "normalized"}):
+            root = Path(d)
+            (root / "normalized").mkdir()
+            (root / "normalized/manifest.json").write_text("{}")
+            with patch("v42_legacy_compat.load_inputs", return_value=({"PRIVATE": set(), "RU": set()}, None, None, None)):
+                with self.assertRaises(ValueError):
+                    health.verify_profile_files(self.policy, "v42", root)
+        with self.assertRaises(ValueError):
+            health.health_report("v42", self.loss("future-source", 133), "a"*40, "b"*64, "c"*64, "v41.2", "v41.3")
+        self.assertNotIn("antifilter-ipresolve.lst", health.health_report(
+            "v42", [], "a"*40, "b"*64, "c"*64, "v41.2", "v41.3")["source_policies"])
+
     def test_t16_repeat_recovery_and_archive_integrity(self):
         import io
         import tarfile
@@ -1050,6 +1106,14 @@ class RoleContract(unittest.TestCase):
                 self.assertEqual(report["advisory_status"], expected)
                 self.assertEqual(report["advisory_baselines"][self.ip]["last_healthy_snapshot"],
                                  "v41.4" if expected == "PASS" else "v41.2")
+            churn = health.compare_semantics({self.ip: set(self.before + self.after[200:400])}, {self.ip: set(original)})
+            self.assertTrue(churn[0]["needs_review"])
+            health.baseline(policy, "b"*64, "v41.3", archive, churn, set(original))
+            self.assertFalse(churn[0]["needs_review"])
+            rotated = health.compare_semantics({self.ip: set(self.after)}, {self.ip: set(original)})
+            health.baseline(policy, "b"*64, "v41.3", archive, rotated, set(original))
+            self.assertFalse(health.health_report("v42", rotated, "c"*40, digest,
+                                                  digest, "v41.2", "v41.4")["publication_allowed"])
             with self.assertRaises(ValueError):
                 health.baseline(policy, "b"*64, "v41.3", None, [], set(self.before))
             first["advisory_baselines"][self.ip]["last_healthy_sha256"] = "0"*64

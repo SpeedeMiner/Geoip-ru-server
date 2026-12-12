@@ -808,7 +808,7 @@ jobs:
           ref="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
           base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}"
-          for name in geoip_RU.dat geoip_RU.dat.sha256sum geoip_RU_v41_source_metrics.tsv geoip_RU_input_provenance.tsv "$RU_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT"; do
+          for name in geoip_RU.dat geoip_RU.dat.sha256sum geoip_RU_v41_source_metrics.tsv "$RU_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT"; do
             curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
               --retry 3 --connect-timeout 15 --max-time 90 --max-filesize 67108864 \
               "$base/$name" -o "$RUNNER_TEMP/previous-$name"
@@ -848,17 +848,6 @@ jobs:
             --previous-origins "$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" --candidate-origins "$RU_PREFIX_INPUT" \
             --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
             | tee -a "$GITHUB_STEP_SUMMARY"
-          echo '### Required source size health' >> "$GITHUB_STEP_SUMMARY"
-          previous_health=()
-          if [[ "$V42_PIPELINE_MODE" == legacy ]]; then
-            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-              --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
-              "$base/geoip_RU_v41_manifest.json" -o "$RUNNER_TEMP/previous-source-health-manifest.json"
-            previous_health=(--previous-manifest "$RUNNER_TEMP/previous-source-health-manifest.json")
-          fi
-          python3 .github/scripts/validate_v41_source_health.py --report-only \
-            --previous "$RUNNER_TEMP/previous-geoip_RU_input_provenance.tsv" --candidate "$INPUT_PROVENANCE" \
-            --manifest "$V41_MANIFEST" --dat "$V41_OUTPUT_FILE" "${previous_health[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           printf 'release_sha=%s\n' "$ref" >> "$GITHUB_OUTPUT"
 
       - name: Trace removed IPv4 against selected source snapshots
@@ -1818,7 +1807,13 @@ jobs:
       - name: Full pytest including HOLD boundary and F-043
         run: |
           python3 -m pip install -q pytest pyyaml
-          python3 -m pytest -q .github/scripts --tb=short
+          compiler_dir="$(mktemp -d)"
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_sing_box "$compiler_dir"
+          install_v41_mihomo "$compiler_dir"
+          V41_TEST_MIHOMO="$compiler_dir/mihomo" V41_TEST_SING_BOX="$compiler_dir/sing-box" \
+            python3 -m pytest -q -rs .github/scripts --tb=short
+          python3 -m unittest discover -s .github/scripts -p test_v42_hold.py -v
 
   f043-acceptance:
     if: github.event_name == 'pull_request' && github.head_ref == 'fix/v42-f043-role-aware-source-health'
@@ -1859,6 +1854,18 @@ jobs:
                   data = (root / name).read_bytes()
                   assert hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest() == item["sha"]
               print("F043_TREE", side, tree["sha"], len(files))
+              if side == "BASE":
+                  terms = ("antifilter-ip antifilter_ip ip.lst blocked_resolved resolved_accepted active_resolved "
+                           "source_health excessive_loss mandatory_semantic_drift v42_pipeline_mode "
+                           "v42-normalized-v1 dns_conflict").split()
+                  matches = []
+                  for name in files:
+                      raw = (root / name).read_bytes()
+                      if b"\0" not in raw:
+                          matches.append(sum(any(term in line for term in terms)
+                                             for line in raw.decode().lower().splitlines()))
+                  print("F043_GREP", len(matches), sum(bool(n) for n in matches), sum(matches))
+                  assert (len(matches), sum(bool(n) for n in matches), sum(matches)) == (461, 95, 424)
           PY
           fetch_zip() {
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$1.zip"

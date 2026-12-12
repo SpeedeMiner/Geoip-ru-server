@@ -810,7 +810,8 @@ STATIC_TELEGRAM_SHA = "f13514771c014ed7d00703b8738e44947eb86247b60311f620f888d4d
 def source_policy(name, mode):
     extra = {"Telegram", "runetfreedom-static-telegram", "selected-origins", "selected-origin-labels",
              "RIS", "RIR", "W1ZARDZ", "Loyalsoldier", RESOLVER}
-    if mode not in ("legacy", "v42") or name.split(":")[0] not in REQUIRED | extra:
+    if (mode not in ("legacy", "v42") or name.split(":")[0] not in REQUIRED | extra
+            or (mode == "v42" and name == RESOLVER)):
         raise SourceHealthError("UNKNOWN_SOURCE_CLASS", name, "unclassified source")
     role = "ROUTING_CRITICAL"
     if mode == "v42":
@@ -875,13 +876,19 @@ def block_digests(root):
     return {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in RAW_BLOCK}
 
 
+def block_policies(mode):
+    enforced = RAW_BLOCK | {"runetfreedom-static-telegram", "telegram-official-cidrs.txt"}
+    if mode == "legacy":
+        enforced = enforced | {RESOLVER}
+    return {n: source_policy(n, mode) for n in sorted(enforced)}
+
+
 def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_tag, *, integrity=True):
     from v41_publication_generation import valid_tag
     if (not re.fullmatch("[0-9a-f]{40}", ref or "") or not valid_tag(healthy_tag) or not valid_tag(current_tag)
             or not all(re.fullmatch("[0-9a-f]{64}", digest) for digest in (healthy, observed))):
         raise ValueError("missing snapshot identity")
-    policies = {n: source_policy(n, mode) for n in RAW_BLOCK | {"runetfreedom-static-telegram",
-                                                                "telegram-official-cidrs.txt", RESOLVER}}
+    policies = block_policies(mode)
     losses = []
     critical = True
     for row in semantic:
@@ -934,13 +941,20 @@ def baseline(policy, observed, previous_tag, archive, semantic, current):
             or prior["integrity_status"] != "PASS" or prior["routing_critical_status"] != "PASS"
             or item["last_observed_sha256"] != observed or not valid_tag(tag)):
         raise ValueError("invalid previous health evidence")
+    if (not re.fullmatch("[0-9a-f]{40}", prior["predecessor_release_sha"])
+            or prior["source_policies"] != block_policies(prior["pipeline_profile"])):
+        raise ValueError("invalid predecessor source classification")
     if prior["advisory_status"] == "PASS":
         if digest != observed or tag != previous_tag or prior["degraded_sources"]:
             raise ValueError("invalid healthy baseline")
         return observed, previous_tag
     if (prior["advisory_status"] != "DEGRADED" or prior["pipeline_profile"] != "v42"
             or len(prior["degraded_sources"]) != 1 or prior["degraded_sources"][0]["source"] != IP
-            or prior["degraded_sources"][0]["negative_evidence_allowed"] is not False or not archive):
+            or prior["degraded_sources"][0]["negative_evidence_allowed"] is not False
+            or prior["degraded_sources"][0]["class"] != "ADVISORY"
+            or prior["degraded_sources"][0]["status"] != "ADVISORY_SEMANTIC_DRIFT"
+            or prior["degraded_sources"][0]["family"] != 4 or prior["degraded_sources"][0]["blocking"] is not False
+            or prior["degraded_sources"][0]["reason"] != "EXCESSIVE_LOSS" or not archive):
         raise ValueError("missing last healthy snapshot")
     import tempfile
     with tempfile.TemporaryDirectory() as folder, tarfile.open(archive, "r:gz") as bundle:
@@ -953,6 +967,12 @@ def baseline(policy, observed, previous_tag, archive, semantic, current):
         path = Path(folder) / IP
         path.write_bytes(raw)
         rows = compare_semantics({IP: host_inventory(path)}, {IP: current})
+        # A healthy recovery can itself remove transient addresses. Never
+        # suppress mixed reasons, other sources, sentinels or structural checks.
+        if not any(row["needs_review"] for row in rows):
+            for row in semantic:
+                if row["source"] == IP and row["family"] == 4 and row["reasons"] == ["EXCESSIVE_LOSS"]:
+                    row.update(needs_review=False, recovered_against="last_healthy")
         for row in rows:
             row["baseline"] = "last_healthy"
         semantic.extend(rows)

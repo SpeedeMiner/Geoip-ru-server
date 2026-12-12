@@ -166,11 +166,12 @@ if name == os.environ["TEST_FAIL_VALIDATOR"]:
 ''')
         self.mock(bin_dir / "git", '''
 import os, sys
-if sys.argv[1:] == ["ls-remote", "--exit-code", "origin", "refs/heads/release"]:
-    print(os.environ["TEST_REF"] + "\\trefs/heads/release")
+remote = "https://github.com/example/geoip.git" if "PENDING_SHA" in os.environ else "origin"
+if sys.argv[1:] == ["ls-remote", "--exit-code", remote, "refs/heads/release"]:
+    print(os.environ.get("TEST_TIP", os.environ["TEST_REF"]) + "\\trefs/heads/release")
 else:
     tag_ref = "refs/tags/" + os.environ["TEST_TAG"]
-    assert sys.argv[1:] == ["ls-remote", "--exit-code", "--refs", "origin", tag_ref]
+    assert sys.argv[1:] == ["ls-remote", "--exit-code", "--refs", remote, tag_ref]
     if not os.environ["TEST_TAG_SHA"]:
         sys.exit(2)
     print(os.environ["TEST_TAG_SHA"] + "\\t" + tag_ref)
@@ -245,6 +246,17 @@ shutil.copyfile(source, args[args.index("-o") + 1])
             VALIDATORS[-1],
         ])
         self.assertEqual(self.github_env.read_text(), f"PREVIOUS_RELEASE_SHA={REF}\n")
+
+    def test_t29_resume_binds_only_the_original_parent_or_promoted_generation(self):
+        self.prepare_v42()
+        self.env.update(PENDING_PARENT=REF, PENDING_SHA="b"*40)
+        for tip, permitted in ((REF, True), ("b"*40, True), ("c"*40, False)):
+            with self.subTest(tip=tip):
+                self.env["TEST_TIP"] = tip
+                result = subprocess.run(["bash", str(self.script), "--check-health"], cwd=self.candidate,
+                                        env=self.env, text=True, capture_output=True, check=False, timeout=30)
+                self.assertEqual(result.returncode == 0, permitted, result.stderr)
+                self.assertFalse(self.github_env.exists())
 
     def test_v42_same_size_corrupt_raw_archive_blocks_publication(self):
         self.prepare_v42()
@@ -362,16 +374,50 @@ class BindingContract(unittest.TestCase):
                 h.check_binding(invalid, expected)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def feed_hashes(groups, ipverse, ris):
+    """Hash source bytes only. Compare uncompressed RIS payloads without tar metadata."""
+    import gzip
+    from hashlib import file_digest
+    from v41_riswhois import verify_bundle
+
+    result = {}
+    for folder in groups:
+        for path in folder.iterdir():
+            if path.name in result or not path.is_file():
+                raise ValueError("ambiguous input inventory")
+            with path.open("rb") as stream:
+                result[path.name] = file_digest(stream, "sha256").hexdigest()
+    with ipverse.open("rb") as stream:
+        result["as-ip-blocks.tar.gz"] = file_digest(stream, "sha256").hexdigest()
+    with tempfile.TemporaryDirectory() as folder:
+        dest = Path(folder) / "ris"
+        verify_bundle(ris, dest)
+        for path in dest.glob("riswhoisdump.*.gz"):
+            with gzip.open(path, "rb") as stream:
+                result[path.name] = file_digest(stream, "sha256").hexdigest()
+    return result
+
+
+def compare_feeds(label, old, new):
+    names = old.keys() | new.keys()
+    changed = [name for name in names if old.get(name) != new.get(name)]
+    ris = {"riswhoisdump.IPv4.gz", "riswhoisdump.IPv6.gz"}
+    print("F043_A", label, "files", len(names), "changed", len(changed),
+          "ris_pairs", len(ris & old.keys() & new.keys()), "ris_changed", len(ris.intersection(changed)), flush=True)
+
+
+def live_inputs(work):
+    before = feed_hashes([work / ("previous-" + group) for group in ("upstream", "registry", "block")],
+                         work / "as-ip-blocks.tar.gz", work / "v41-riswhois-inputs.tar.gz")
+    after = feed_hashes([work / ("candidate-" + group) for group in ("upstream", "registry", "block")],
+                        Path(os.environ["IPVERSE_BGP_ARCHIVE"]), Path("v41-riswhois-inputs.tar.gz"))
+    compare_feeds("live", before, after)
 
 
 def frozen_acceptance():
     """F-043 branch-only Linux fixture. Never run downloads from unit tests."""
     from v41_release_manifest import SNAPSHOT, verify
     from validate_v41_source_health import IP, host_inventory
-    from v41_riswhois import verify_bundle
-    import gzip
 
     root = Path.cwd()
     policy = os.environ["V41_MANIFEST"]
@@ -393,22 +439,13 @@ def frozen_acceptance():
                                    if label == "old" else
                                    (32871, "0c3b34fb72dbde77e9be012a98433c8f7e30ff6cf928c9cfc0f20ea227399deb"))
         print("F043_INPUT", label, count, digest, flush=True)
-        verify_bundle(folder / "v41-riswhois-inputs.tar.gz", folder / "ris")
-        hashes = {}
-        for group in ("block", "registry", "upstream", "ris"):
-            for path in (folder / group).iterdir():
-                if path.is_file():
-                    with (gzip.open(path) if path.suffix == ".gz" else path.open("rb")) as stream:
-                        hashes[group, path.name] = sha256(stream.read()).digest()
-        hashes["ipverse"] = sha256((folder / "as-ip-blocks.tar.gz").read_bytes()).digest()
-        inputs[label] = hashes
+        inputs[label] = feed_hashes([folder / name for name in ("upstream", "registry", "block")],
+                                    folder / "as-ip-blocks.tar.gz", folder / "v41-riswhois-inputs.tar.gz")
 
     old = root / "old"
     for label in ("blocked", "control"):
         new = root / label
-        names = inputs[label].keys() | inputs["old"].keys()
-        drift = sum(inputs[label].get(n) != inputs["old"].get(n) for n in names)
-        print("F043_A", label, len(names), "changed", drift, flush=True)
+        compare_feeds(label, inputs["old"], inputs[label])
         args = ["--previous", old / provenance, "--candidate", new / provenance,
                 "--manifest", new / policy, "--dat", new / "geoip_RU.dat",
                 "--previous-manifest", old / policy, "--previous-release-manifest", old / release]
@@ -442,3 +479,7 @@ def frozen_acceptance():
                 assert health["degraded_sources"][0]["negative_evidence_allowed"] is False
             else:
                 assert result.returncode == 1 and reports[-1]["source_health"]["reason_code"] == "MANDATORY_SEMANTIC_DRIFT"
+
+
+if __name__ == "__main__":
+    unittest.main()
