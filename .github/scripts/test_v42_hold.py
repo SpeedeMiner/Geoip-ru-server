@@ -232,7 +232,9 @@ class HoldTests(unittest.TestCase):
         with patch.object(schedule, "DATE_SPECS", specs), patch.object(
             schedule, "load_global_guard_asns", return_value=frozenset()
         ), patch.object(schedule, "BoundedHttpClient", return_value=client), patch.object(
-            schedule, "review_inbox", return_value={}
+            schedule, "review_inbox", return_value={
+                "schema": "v42-rf-inbox-review-v1", "status": "SKIPPED", "recommendations": [],
+            }
         ), patch("builtins.print"):
             t0, t1, t2, t3 = (self.first + timedelta(hours=i) for i in range(4))
             failed, report = run(t0)
