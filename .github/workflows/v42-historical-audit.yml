@@ -297,7 +297,7 @@ jobs:
         shell: bash
         run: bash .github/scripts/v41_snapshot_replay_gate.sh "$AUDIT_CASE" "$RUNNER_TEMP/audit-candidate"
 
-      - name: Frozen #458 authoritative core and leave-one-out audit (diagnostic only)
+      - name: "Frozen #458 authoritative core and leave-one-out audit (diagnostic only)"
         if: inputs.audit_case == 'core-loo'
         continue-on-error: true
         timeout-minutes: 45
