@@ -1,5 +1,5 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-12T17:50:52.104779+00:00
+Generated UTC: 2026-12-12T18:59:21.677650+00:00
 Virtual pre-overlay SHA-256: c427036feb8999c9fe46e95381976e2e482992d1305e307e5cb8dad94542dfbf
 v41 GeoIP SHA-256: 0e1c7de3567dac8f1b485888656b81f8ca12938ff8dd2649b7c3b1c19dec75e5
 
@@ -45,9 +45,9 @@ HYDRA ROUTING-INTENT COVERAGE
 Hydra profile: v42-authoritative-core
 Hydra DIRECT CIDRs: 0
 Hydra WHITELIST CIDRs: 0
-Hydra DIRECT raw CIDRs: 36740
+Hydra DIRECT raw CIDRs: 36745
 Hydra WHITELIST raw CIDRs: 6710
-Hydra combined raw address space: {'ipv4': 49254838, 'ipv6': 2847605430048405157970666586112}
+Hydra combined raw address space: {'ipv4': 49256118, 'ipv6': 2847605430048405157970666586112}
 Hydra DIRECT/WHITELIST eligible after PRIVATE and v41 blocks: {'ipv4': 0, 'ipv6': 0}
 Hydra DIRECT/WHITELIST admitted coverage: {'ipv4': 0, 'ipv6': 0}
 Admitted coverage is not unique or incremental contribution.
