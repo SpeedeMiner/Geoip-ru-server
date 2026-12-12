@@ -75,6 +75,53 @@ class HistoricalAuditTriggerTests(unittest.TestCase):
         ):
             self.assertEqual(int(steps[name]["with"]["artifact-ids"]), artifact)
 
+    def test_frozen_cases_bind_original_source_and_artifact(self):
+        workflow = load("v42-historical-audit.yml")
+        steps = {step.get("name"): step for step in workflow["jobs"]["audit"]["steps"]}
+        for step, run, artifact in (
+            ("Download exact PR78 reporting snapshot", 47777561702, 16040614407),
+            ("Download original PR77 candidate for retired-feed parity", 47696808314, 16007899315),
+            ("Download original PR80 candidate for shared-infra A/B", 47815371800, 16058906667),
+        ):
+            with self.subTest(step=step):
+                self.assertEqual(int(steps[step]["with"]["run-id"]), run)
+                self.assertEqual(int(steps[step]["with"]["artifact-ids"]), artifact)
+                self.assertEqual(steps[step]["with"]["digest-mismatch"], "error")
+        gate = GATE.read_text(encoding="utf-8")
+        for mode, source in (
+            ("post70", "8fd8c0eeaaa287e9b36748e9fb16271792eb5885"),
+            ("post72", "3787e83d14be02b07e1003b21b404fc7997c9f1e"),
+            ("go-extractor", "83f3edf9c896391a0027578ff62606c2cc031502"),
+            ("shadow-parity", "2f92932495c9d3b49b1a03d626f76b9b1bc82ffa"),
+            ("core-loo", "eca7cca7e70b1610dd6ec7e3e046e1c67e528cff"),
+            ("retired-feeds", "f06aecd713690712bf020f1eb46ae1007d942a12"),
+            ("shared-infra", "c29676a825c0307c4c48436f3c3a483df50fa9e3"),
+        ):
+            with self.subTest(mode=mode):
+                self.assertIn(f"{mode}) frozen_source={source}", gate)
+        self.assertIn('git --no-replace-objects archive "$frozen_source" .github', gate)
+        self.assertIn('if [[ "$snapshot" == current || "$snapshot" == publication607 ]]; then', gate)
+        self.assertIn('cp -a .github "$restore/"', gate)
+        self.assertIn('cp -a "$historical_root/.github" "$restore/"', gate)
+        self.assertIn('value="$old_restore/ris"', gate)
+        self.assertIn('"$old_env" "$runner_uid" "$parent_netns"', gate)
+
+    def test_reference_feeds_are_immutable_and_fail_closed(self):
+        steps = {step.get("name"): step for step in load("v42-historical-audit.yml")["jobs"]["audit"]["steps"]}
+        fetch = steps["Fetch retired feeds for PR-only legacy comparison"]["run"]
+        rows = [line.split() for line in fetch.splitlines() if " https://" in line and len(line.split()) == 4]
+        self.assertEqual(len(rows), 11)
+        self.assertEqual(len({row[0] for row in rows}), 11)
+        for name, size, digest, url in rows:
+            with self.subTest(name=name):
+                self.assertGreater(int(size), 0)
+                self.assertRegex(digest, r"^[0-9a-f]{64}$")
+                self.assertRegex(url, r"^https://(?:raw\\.githubusercontent\\.com/[^/]+/[^/]+/[0-9a-f]{40}/|github\\.com/[^/]+/[^/]+/releases/download/[^/]+/)")
+        self.assertIn('sha256sum -c -', fetch)
+        self.assertIn('stat -c %s', fetch)
+        self.assertNotIn('download_v41_upstream_sources.py --profile reference', fetch)
+        self.assertFalse(steps["Fetch retired feeds for PR-only legacy comparison"].get("continue-on-error", False))
+
     def test_replay_rejects_wrong_event_and_unknown_mode_before_work(self):
         for mode, event in (("post70", "pull_request"), ("current", "push"),
                             ("current", "workflow_dispatch"), ("unknown", "workflow_dispatch")):

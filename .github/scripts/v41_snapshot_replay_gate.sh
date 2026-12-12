@@ -19,15 +19,51 @@ if [[ ! -d "$candidate" ]]; then
   exit 2
 fi
 mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/v42-reports"
+# Frozen comparisons must use the policy/code that actually produced the
+# historical assertion. A modern registry cannot be evaluated at an earlier
+# review_as_of, and a modern RIS bundle cannot authenticate an old ASN policy.
+# Keep the mandatory current replay on the checked-out source, independently.
+frozen_source=
+frozen_mode=v42
+case "$audit_case" in
+  post70) frozen_source=8fd8c0eeaaa287e9b36748e9fb16271792eb5885; frozen_mode=legacy ;; # PR71
+  post72) frozen_source=3787e83d14be02b07e1003b21b404fc7997c9f1e; frozen_mode=legacy ;; # PR73
+  go-extractor) frozen_source=83f3edf9c896391a0027578ff62606c2cc031502; frozen_mode=legacy ;; # PR74
+  shadow-parity) frozen_source=2f92932495c9d3b49b1a03d626f76b9b1bc82ffa; frozen_mode=legacy ;; # PR75
+  core-loo) frozen_source=eca7cca7e70b1610dd6ec7e3e046e1c67e528cff ;; # PR76
+  retired-feeds) frozen_source=f06aecd713690712bf020f1eb46ae1007d942a12 ;; # PR77
+  shared-infra) frozen_source=c29676a825c0307c4c48436f3c3a483df50fa9e3 ;; # PR80
+esac
+current_mode="$V42_PIPELINE_MODE"
+current_retention="$RETENTION_TABLE"
+historical_root="$RUNNER_TEMP/f018-historical-source"
+historical_tools="$RUNNER_TEMP/f018-historical-tools"
+if [[ -n "$frozen_source" ]]; then
+  git fetch --no-tags origin "$frozen_source"
+  [[ "$(git --no-replace-objects rev-parse --verify "$frozen_source^{commit}")" == "$frozen_source" ]]
+  mkdir "$historical_root" "$historical_tools"
+  git --no-replace-objects archive "$frozen_source" .github | tar -x -C "$historical_root"
+  # The historical and current compiler versions/checksums agree. Reuse only
+  # those independently checked executables, never a modern Go builder.
+  (cd "$RUNNER_TEMP/v41-offline-tools" && sha256sum -c SHA256SUMS)
+  cp -- "$RUNNER_TEMP/v41-offline-tools/sing-box" "$RUNNER_TEMP/v41-offline-tools/mihomo" "$historical_tools/"
+  (cd "$historical_root/.github/scripts/geoip-v37-builder" &&
+    GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$historical_tools/geoip-direct-ru-by-kz-v37-builder" .)
+  (cd "$historical_tools" && sha256sum sing-box mihomo geoip-direct-ru-by-kz-v37-builder > SHA256SUMS)
+  echo "HISTORICAL_POLICY_SOURCE: $audit_case $frozen_source mode=$frozen_mode"
+fi
 snapshots=(current)
 if [[ "$audit_case" == publication607 ]]; then snapshots+=(publication607); fi
 if [[ ( "$audit_case" == retired-feeds || "$audit_case" == shadow-parity || "$audit_case" == core-loo ) ]]; then
-  (cd .github/scripts && python3 -m unittest discover -v -p 'test_v42_*.py')
-  (cd .github/scripts/geoip-v37-builder && go test -c -mod=readonly -o "$RUNNER_TEMP/v42-reference" .)
+  "$RUNNER_TEMP/f018-pytest/bin/python" -m pytest .github/scripts/test_v42_*.py -p no:cacheprovider -q
+  (cd "$historical_root/.github/scripts" && python3 -m unittest discover -v -p 'test_v42_*.py')
+  (cd "$historical_root/.github/scripts/geoip-v37-builder" && GOTOOLCHAIN=local go test -c -mod=readonly -o "$RUNNER_TEMP/v42-reference" .)
   snapshots+=(post72)
 fi
 if [[ "$audit_case" == post70 || "$audit_case" == shadow-parity || "$audit_case" == core-loo ]]; then snapshots+=(post70); fi
 if [[ "$audit_case" == post72 || "$audit_case" == go-extractor ]]; then snapshots+=(post72); fi
+if [[ "$audit_case" == retired-feeds ]]; then snapshots+=(retired77); fi
+if [[ "$audit_case" == shared-infra ]]; then snapshots+=(shared80); fi
 for snapshot in "${snapshots[@]}"; do
 inputs="$candidate"
 restore="$RUNNER_TEMP/v41-full-offline"
@@ -35,7 +71,8 @@ if [[ "$snapshot" == post70 ]]; then
   git fetch --no-tags origin 00dc297fd065d48895c3e0bdf17c7c1fb1eb6434
   inputs="$RUNNER_TEMP/post70"
   restore="$RUNNER_TEMP/post70-replay"
-  grep -Fq '00dc297fd065d48895c3e0bdf17c7c1fb1eb6434' "$inputs/$RELEASE_MANIFEST"
+  printf '%s  %s\n' c9ff9d5157b608afc9e05708e990deb0149787baec3223b847ad2139cf437e65 "$inputs/$RELEASE_MANIFEST" | sha256sum -c -
+  [[ "$(jq -er .source_commit "$inputs/$RELEASE_MANIFEST")" == 00dc297fd065d48895c3e0bdf17c7c1fb1eb6434 ]]
 fi
 if [[ "$snapshot" == post72 ]]; then
   git fetch --no-tags origin ea06295e860da45735b3811ada6445478cf97fbb
@@ -49,12 +86,35 @@ if [[ "$snapshot" == publication607 ]]; then
   restore="$RUNNER_TEMP/publication607-replay"
   printf '%s  %s\n' 0d26d47d9f0ae23378bb34c71b3ec54d740fd63db8acc82e5849be05bb097a17 "$inputs/$RELEASE_MANIFEST" | sha256sum -c -
 fi
+if [[ "$snapshot" == retired77 || "$snapshot" == shared80 ]]; then
+  inputs="$RUNNER_TEMP/$snapshot"
+  restore="$RUNNER_TEMP/$snapshot-replay"
+  case "$snapshot" in
+    retired77) expected_manifest=b366d5153699a4d6e9288814fcc71e50d1c191b2630334d780d0751baecb31f9; expected_run=47696808314 ;;
+    shared80) expected_manifest=61f13fad39965974cfe4e8ff35d408285212e3239cc440b7a77b8a2a39144122; expected_run=47815371800 ;;
+  esac
+  printf '%s  %s\n' "$expected_manifest" "$inputs/$RELEASE_MANIFEST" | sha256sum -c -
+  [[ "$(jq -er .workflow_run "$inputs/$RELEASE_MANIFEST")" == "https://github.com/$GITHUB_REPOSITORY/actions/runs/$expected_run" ]]
+  source_sha="$(jq -er .source_commit "$inputs/$RELEASE_MANIFEST")"
+  [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+  git fetch --no-tags origin "$source_sha"
+  [[ "$(git --no-replace-objects rev-parse --verify "$source_sha^{commit}")" == "$source_sha" ]]
+  [[ "$(git --no-replace-objects rev-parse "$source_sha^{tree}")" == "$(git --no-replace-objects rev-parse "$frozen_source^{tree}")" ]]
+fi
 manifest="$inputs/$RELEASE_MANIFEST"
 manifest_sha="$(sha256sum "$manifest" | cut -d' ' -f1)"
 python3 .github/scripts/verify_v41_snapshot_replay.py \
   --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
   restore-inputs --inputs "$inputs" --source-repo . --output "$restore"
-cp -a .github "$restore/"
+if [[ "$snapshot" == current || "$snapshot" == publication607 ]]; then
+  cp -a .github "$restore/"
+  export V42_PIPELINE_MODE="$current_mode" RETENTION_TABLE="$current_retention"
+  export OFFLINE_TOOLS="$RUNNER_TEMP/v41-offline-tools"
+else
+  cp -a "$historical_root/.github" "$restore/"
+  export V42_PIPELINE_MODE="$frozen_mode" RETENTION_TABLE=.github/data/v41-temporary-release-retention.tsv
+  export OFFLINE_TOOLS="$historical_tools"
+fi
 python3 - "$restore" <<'PY'
 import sys
 from pathlib import Path
@@ -63,7 +123,7 @@ from v41_riswhois import verify_bundle
 p = Path(sys.argv[1])
 verify_bundle(p / "v41-riswhois-inputs.tar.gz", p / "ris")
 PY
-export OFFLINE_RIS="$restore/ris" OFFLINE_TOOLS="$RUNNER_TEMP/v41-offline-tools"
+export OFFLINE_RIS="$restore/ris"
 V41_REVIEW_AS_OF="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["review_as_of"])' "$inputs/$V41_MANIFEST")"
 export V41_REVIEW_AS_OF
 (cd "$OFFLINE_TOOLS" && sha256sum -c SHA256SUMS)
@@ -146,15 +206,87 @@ python3 .github/scripts/verify_v41_snapshot_replay.py \
 if [[ "$snapshot" == post70 ]]; then
   cmp "$inputs/geoip_RU.dat" "$restore/geoip_RU.dat"
   (cd "$restore" && sha256sum geoip_RU.dat geoip_RU.srs geoip_PRIVATE.srs geoip_RU.mrs)
-  python3 .github/scripts/v41_ipv6_evidence.py "$restore" "$restore/ris/riswhoisdump.IPv6.gz" "$RUNNER_TEMP/evidence/post70"
+  python3 "$historical_root/.github/scripts/v41_ipv6_evidence.py" "$restore" "$restore/ris/riswhoisdump.IPv6.gz" "$RUNNER_TEMP/evidence/post70"
 elif [[ "$snapshot" == post72 ]]; then
   for file in geoip_RU.dat geoip_RU.srs geoip_PRIVATE.srs geoip_RU.mrs; do
     cmp "$inputs/$file" "$restore/$file"
     cmp "$inputs/$file.sha256sum" "$restore/$file.sha256sum"
   done
   if [[ "$audit_case" == go-extractor ]]; then
-    (cd .github/scripts && python3 -m unittest test_v42_normalized_inputs)
-    (cd .github/scripts/geoip-v37-builder && V42_FROZEN_DIR="$restore" go test -v -count=1 -run '^TestFrozenNormalized$' .)
+    (cd "$historical_root/.github/scripts" && python3 -m unittest test_v42_normalized_inputs)
+    (cd "$historical_root/.github/scripts/geoip-v37-builder" && GOTOOLCHAIN=local V42_FROZEN_DIR="$restore" go test -v -count=1 -run '^TestFrozenNormalized
+  fi
+  cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/post72-replay.json"
+  echo "PINNED_PRODUCTION_458_ZERO_DIFF: PASS (4/4 client binaries, 8/8 hashes)" | tee -a "$GITHUB_STEP_SUMMARY"
+elif [[ "$snapshot" == publication607 ]]; then
+  for file in geoip_RU.dat geoip_RU.srs geoip_PRIVATE.srs geoip_RU.mrs; do
+    cmp "$inputs/$file" "$restore/$file"
+    cmp "$inputs/$file.sha256sum" "$restore/$file.sha256sum"
+  done
+  cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/publication607-replay.json"
+  echo "PINNED_PRODUCTION_607_ZERO_DIFF: PASS (4/4 client binaries, 8/8 files)" | tee -a "$GITHUB_STEP_SUMMARY"
+elif [[ "$snapshot" == current ]]; then
+  cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/current-replay.json"
+elif [[ "$snapshot" == retired77 ]]; then
+  cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/retired77-replay.json"
+elif [[ "$snapshot" == shared80 ]]; then
+  cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/shared80-replay.json"
+  {
+    # Replay the exact prior production policy on the original PR80 retained inputs.
+    old_source=95b6b8428019bfc306b0bd86ed070e7ef4abee1d
+    old_restore="$RUNNER_TEMP/v42-shared-before"
+    git fetch --no-tags origin "$old_source"
+    python3 .github/scripts/verify_v41_snapshot_replay.py \
+      --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
+      restore-inputs --inputs "$inputs" --source-repo . --output "$old_restore"
+    [[ "$(git --no-replace-objects rev-parse --verify "$old_source^{commit}")" == "$old_source" ]]
+    [[ "$(git --no-replace-objects rev-parse "$old_source:.github/scripts/geoip-v37-builder")" == "$(git --no-replace-objects rev-parse "$frozen_source:.github/scripts/geoip-v37-builder")" ]]
+    git --no-replace-objects archive "$old_source" .github | tar -x -C "$old_restore"
+    python3 - "$old_restore" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, ".github/scripts")
+from v41_riswhois import verify_bundle
+p = Path(sys.argv[1])
+verify_bundle(p / "v41-riswhois-inputs.tar.gz", p / "ris")
+PY
+    old_env="$(mktemp "$RUNNER_TEMP/v41-replay-old-env.XXXXXX")"
+    for name in "${replay_vars[@]}"; do
+      value="${!name:?missing offline replay variable}"
+      if [[ "$name" == OFFLINE_RIS ]]; then value="$old_restore/ris"; fi
+      printf '%s=%s\0' "$name" "$value" >> "$old_env"
+    done
+    (
+      cd "$old_restore"
+      sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
+        /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh \
+          "$old_env" "$runner_uid" "$parent_netns"
+    )
+    rm -f -- "$old_env"
+    python3 "$historical_root/.github/scripts/audit_v42_shared_infra.py" "$old_restore" "$restore" "$RUNNER_TEMP/evidence/shared-infra-ab"
+    cat "$RUNNER_TEMP/evidence/shared-infra-ab/summary.json" >> "$GITHUB_STEP_SUMMARY"
+  }
+fi
+fi
+if [[ ( "$audit_case" == retired-feeds || "$audit_case" == shadow-parity || "$audit_case" == core-loo ) && ( "$snapshot" == post70 || "$snapshot" == post72 || "$snapshot" == retired77 ) ]]; then
+  (
+    cd "$restore"
+    if [[ "$snapshot" == retired77 ]]; then
+      cp "$RUNNER_TEMP/legacy-only/"* .
+      cat reference.tsv >> "$INPUT_PROVENANCE"
+    fi
+    shadow_snapshot="$snapshot"
+    if [[ "$snapshot" == retired77 ]]; then shadow_snapshot=current; fi
+    sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
+      /usr/bin/env -i PATH=/usr/bin:/bin python3 -u .github/scripts/v42_shadow_parity.py \
+      "$replay_env" "$parent_netns" "$RUNNER_TEMP/v42-reports/$shadow_snapshot" "$RUNNER_TEMP/v42-reference" "$shadow_snapshot"
+  )
+fi
+rm -f -- "$replay_env"
+done
+cp "$RUNNER_TEMP/evidence/current-replay.json" "$RUNNER_TEMP/v41-offline-replay-result.json"
+echo 'FULL_OFFLINE_SNAPSHOT_REPLAY: PASS' >> "$GITHUB_STEP_SUMMARY"
+ .)
   fi
   cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/post72-replay.json"
   echo "PINNED_PRODUCTION_458_ZERO_DIFF: PASS (4/4 client binaries, 8/8 hashes)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -168,7 +300,7 @@ elif [[ "$snapshot" == publication607 ]]; then
 else
   cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/current-replay.json"
   if [[ "$audit_case" == shared-infra ]]; then
-    # Replay the exact prior production policy on this candidate\x27s retained inputs.
+    # Replay the exact prior production policy on the original PR80 retained inputs.
     old_source=95b6b8428019bfc306b0bd86ed070e7ef4abee1d
     old_restore="$RUNNER_TEMP/v42-shared-before"
     git fetch --no-tags origin "$old_source"
