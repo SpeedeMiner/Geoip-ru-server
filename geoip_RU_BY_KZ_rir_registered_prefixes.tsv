@@ -6862,6 +6862,8 @@ RU	137.22.156.0/24	ripencc	assigned
 RU	137.22.157.0/24	ripencc	assigned
 RU	137.22.158.0/24	ripencc	assigned
 RU	137.22.159.0/24	ripencc	assigned
+RU	137.44.128.0/19	ripencc	allocated
+RU	137.44.160.0/21	ripencc	allocated
 RU	137.44.228.0/22	ripencc	assigned
 RU	137.44.232.0/21	ripencc	assigned
 RU	137.44.240.0/20	ripencc	assigned

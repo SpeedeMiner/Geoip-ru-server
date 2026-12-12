@@ -1,8 +1,8 @@
 {
   "assets": {
     "as-ip-blocks.tar.gz": {
-      "bytes": 16325983,
-      "sha256": "8ba1dae584835838c27ea8e66b237e071b211d832dd9466216b01ffc710a0da8"
+      "bytes": 16333543,
+      "sha256": "ed682882b2ab5e8aa9a7970fd6e387b439bdfc13cc32aa2d691eba8b322aba24"
     },
     "geoip_PRIVATE.srs": {
       "bytes": 228,
@@ -13,60 +13,60 @@
       "sha256": "17ca2e8246a3609d825cd5f611e76c9c039f75573f4d19238c83759fc96fd915"
     },
     "geoip_RU.dat": {
-      "bytes": 179773,
-      "sha256": "56c51c6839e792e07a71f27ff13f29f377b6a76d479b458f533e038485c5bc62"
+      "bytes": 179863,
+      "sha256": "0e1c7de3567dac8f1b485888656b81f8ca12938ff8dd2649b7c3b1c19dec75e5"
     },
     "geoip_RU.dat.sha256sum": {
       "bytes": 79,
-      "sha256": "987a9b708f244696b8c413d62b43a5edad87f16543d76f0f58146fcc275b96bb"
+      "sha256": "aa65536540e4875844931cacbf34e35a2b565f65e1ef09f93beb12ba73e7e49b"
     },
     "geoip_RU.mrs": {
-      "bytes": 75598,
-      "sha256": "bfeb84895bf43ab44fbc7b213b07bba749289f886531c03ff9e7a67f5bd0ee9e"
+      "bytes": 75676,
+      "sha256": "c42ac1327a8561d11bb3c43cbe12c64aa32da12a29a0b7ef0d710ec1d99a738b"
     },
     "geoip_RU.mrs.sha256sum": {
       "bytes": 79,
-      "sha256": "ba51d72c9d3603dc1195d4cf2f5b38c0de44304a4e5f649d6f74fe250b555d15"
+      "sha256": "73e9389b095e192f75ca83a933d751b723e00dccfcf092140795814564b3118e"
     },
     "geoip_RU.srs": {
-      "bytes": 64740,
-      "sha256": "59cae32e5092bf0da14f8c2a1bf63a242a349a4470ef037fcadd94bec1176c1a"
+      "bytes": 64775,
+      "sha256": "7e89b8724d21dcafcef8ae37c8848848b8410f48cd1f181b266711526cb93d78"
     },
     "geoip_RU.srs.sha256sum": {
       "bytes": 79,
-      "sha256": "2238ea6999672873de099a503653db0f0e9f003f65a5286092af29c3fcda7700"
+      "sha256": "000f2731a7b6d85e7c73cccabd8c8c6997482acc27e50eb997b3f177ad7bdf92"
     },
     "geoip_RU_input_provenance.tsv": {
       "bytes": 5717,
-      "sha256": "a56d34e942fa92cc5cfa681e4b0142dc115fb2ff8102532b283591a40307554a"
+      "sha256": "031434d2e51b256dece52908b7fd9890bcbc833a17c6f50037d19ac1703522bf"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 9515,
-      "sha256": "b9525881253c7c5dcc69881d8605731ce83a1eaf7d332cfe542710d2490a7f4d"
+      "sha256": "4d288760732673166df368cc3d43d3e32820328777432db04aed0a2d28226585"
     },
     "geoip_RU_v41_manifest.json": {
       "bytes": 43792,
-      "sha256": "9ce764df4070bae5e88a90eaddceffdf59bc00b65baee0c825df0d01f2a84b93"
+      "sha256": "205303189e67fe504e9eb7ac1bd16e1862a4d70f0d5abd3ce984ef194b8a582c"
     },
     "v41-block-inputs.tar.gz": {
-      "bytes": 1446478,
-      "sha256": "ac31a773e8c2638fba8e61d4bc7fab01820b2451cd4a56bd349185cf17116cf1"
+      "bytes": 1446897,
+      "sha256": "95f033734ceb0dfd1d0d8179d9ab6bc73cec5ee656bf7be8696da0a8132e3c89"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 5186381,
-      "sha256": "d38f2145b43be3762ddb68593bae5a6814ca504fc21689fc71acaf2c8414c368"
+      "bytes": 5186641,
+      "sha256": "d33eae039d4310f8d98a3be551f837f579ab87813043cfbbb43b9653031a0ebd"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 6935726,
-      "sha256": "b1616cd4396838aa409fa83a76386601e7348aed4fa7860add0ec32d9a133a09"
+      "bytes": 6929552,
+      "sha256": "cc4478f2e89b7afcce34fa041f1e11e81415b3735cc4244323e268157f7f9c9a"
     },
     "v41-upstream-inputs.tar.gz": {
-      "bytes": 4987891,
-      "sha256": "63a8a17627e4f71ba1d38bdbf48291c00cf7a3d7cf27616e351e402b780edb2e"
+      "bytes": 4987883,
+      "sha256": "46b66887d0766fe8cb8a3154c56bac9efc9c50400a78e3ba5a72304e9cdc5e8c"
     }
   },
   "run_attempt": 1,
   "schema": 3,
-  "source_commit": "68954e815846913fe4f62a4772a186414259cf02",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48893941490"
+  "source_commit": "826939bb93b005a90ab5d13e7ed2b2974174827a",
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48938306223"
 }

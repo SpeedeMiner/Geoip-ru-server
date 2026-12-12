@@ -120,16 +120,16 @@ AS49012	Lenta	Lenta Ltd	https://rdap.db.ripe.net/autnum/49012	yes	RU	1	0	yes	no
 AS49053	Wildberries	LLC Wildberries	https://wbdt.ru/AS49053	no	-	0	0	yes	no
 AS49063	Rostelecom-DC	Data Storage Center JSC	https://rdap.db.ripe.net/autnum/49063	yes	RU	51	1	yes	no
 AS49238	Dr.Web	Doctor Web LLC	https://rdap.db.ripe.net/autnum/49238	yes	RU	1	0	yes	no
-AS49505	Selectel	JSC Selectel	https://bgp.he.net/AS49505	yes	RU	191	2	yes	no
+AS49505	Selectel	JSC Selectel	https://bgp.he.net/AS49505	yes	RU	192	2	yes	no
 AS49612	DDoS-Guard	COGNITIVE-CLOUD-NET DDOS-GUARD LTD	https://stat.ripe.net/AS49612	yes	RU	1	0	yes	no
 AS49675	SKB Kontur	SKB Kontur Production JSC	https://www.peeringdb.com/asn/49675	yes	RU	3	2	yes	no
 AS50040	RUSSIA_TODAY ANO TV NOVOSTI	RUSSIA_TODAY ANO TV NOVOSTI	https://stat.ripe.net/AS50040	yes	RU	2	0	yes	no
 AS50166	Rostelecom-DC	RTCloud LLC	https://rdap.db.ripe.net/autnum/50166	yes	RU	4	1	yes	no
 AS50339	NSPK	JSC National System of Payment Cards	https://rdap.db.ripe.net/autnum/50339	yes	RU	2	0	yes	no
-AS50340	Selectel	JSC Selectel MSK	https://bgp.he.net/AS50340	yes	RU	294	11	yes	no
+AS50340	Selectel	JSC Selectel MSK	https://bgp.he.net/AS50340	yes	RU	295	11	yes	no
 AS50464	MKB	Credit Bank of Moscow PJSC	https://rdap.db.ripe.net/autnum/50464	yes	RU	1	0	yes	no
 AS50820	OPFM-AS Joint Stock Company Open Financial Marketplace	OPFM-AS Joint Stock Company Open Financial Marketplace	https://stat.ripe.net/AS50820	yes	RU	1	0	yes	no
-AS51115	Qrator	HLL LLC (High Load Lab / Qrator)	https://bgp.tools/as/51115	yes	RU	10	1	yes	no
+AS51115	Qrator	HLL LLC (High Load Lab / Qrator)	https://bgp.tools/as/51115	yes	RU	9	1	yes	no
 AS51136	Sovcombank	PJSC Sovkombank (HCFBank legacy origin)	https://rdap.db.ripe.net/autnum/51136	yes	RU	1	0	yes	no
 AS51219	K2 Cloud	K2 Integration JSC (K2 Cloud)	https://rdap.db.ripe.net/autnum/51219	yes	RU	21	1	yes	no
 AS51309	Interfax	JSC Interfax	https://rdap.db.ripe.net/autnum/51309	yes	RU	3	0	yes	no
@@ -172,9 +172,9 @@ AS62287	ER-Telecom	JSC ER-Telecom Holding (REGION-AS, Magadan)	https://rdap.db.r
 AS197068	Qrator	HLL LLC (High Load Lab / Qrator DDoS mitigation)	https://bgp.tools/as/197068	yes	RU	6	9	yes	no
 AS197258	Sovcombank	PJSC Sovkombank	https://rdap.db.ripe.net/autnum/197258	yes	RU	3	0	yes	no
 AS197379	Invitro	INVITRO-Information technology LLC	https://rdap.db.ripe.net/autnum/197379	yes	RU	1	0	yes	no
-AS197482	2GIS	DoubleGIS LLC	https://bgp.tools/as/197482	yes	RU	2	0	yes	no
+AS197482	2GIS	DoubleGIS LLC	https://bgp.tools/as/197482	yes	RU	3	0	yes	no
 AS197489	VEB-AS State Corporation Bank of Development "WEB.RF	VEB-AS State Corporation Bank of Development "WEB.RF"	https://stat.ripe.net/AS197489	yes	RU	1	0	yes	no
-AS197695	REG.RU	Domain names registrar REG.RU Ltd	https://rdap.db.ripe.net/autnum/197695	yes	RU	152	14	yes	no
+AS197695	REG.RU	Domain names registrar REG.RU Ltd	https://rdap.db.ripe.net/autnum/197695	yes	RU	153	14	yes	no
 AS198027	X5 Group	PJSC X5 Corporate Center	https://rdap.db.ripe.net/autnum/198027	yes	RU	0	1	yes	no
 AS198437	DSTAR-AS LLC "Direct Star	DSTAR-AS LLC "Direct Star"	https://stat.ripe.net/AS198437	yes	RU	1	0	yes	no
 AS198610	Beget	Beget LLC	https://rdap.db.ripe.net/autnum/198610	yes	RU	85	1	yes	no
