@@ -446,6 +446,79 @@ class RawMandatoryCorpusTests(unittest.TestCase):
 
 
 
+class AntifilterShrinkHotfixTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from ipaddress import IPv4Address, ip_network
+
+        base = int(IPv4Address("198.18.0.0"))
+        cls.hosts = [ip_network((base + i, 32)) for i in range(37703)]
+        cls.previous = set(cls.hosts[:36373])
+        cls.candidate = set(cls.hosts[4832:])
+        cls.name = "antifilter-ip.lst"
+
+    def compare(self, previous, candidate, name=None):
+        name = name or self.name
+        rows = health.compare_raw_inventories(({name: previous}, {}), ({name: candidate}, {}))
+        return rows, next(row for row in rows if row["family"] == 4)
+
+    def test_confirmed_shrink_shape_passes_through_strict_parser(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / self.name
+            path.write_text("\n".join(map(str, sorted(self.previous))) + "\n")
+            previous = health.strict_block_inventory(path)
+            path.write_text("\n".join(map(str, sorted(self.candidate))) + "\n")
+            candidate = health.strict_block_inventory(path)
+        rows, row = self.compare(previous, candidate)
+        self.assertEqual((row["previous_addresses"], row["current_addresses"],
+                          row["added"], row["removed"]), ("36373", "32871", "1330", "4832"))
+        self.assertEqual((row["previous_records"], row["current_records"]), (36373, 32871))
+        self.assertFalse(row["needs_review"])
+        self.assertEqual(row["reasons"], [])
+        health.enforce_semantics(rows)
+
+    def test_calibrated_loss_boundary_and_truncation_fail_closed(self):
+        rows, row = self.compare(self.previous, set(self.hosts[5092:36373]))
+        self.assertEqual(row["removed"], "5092")
+        health.enforce_semantics(rows)
+        for removed in (5093, 20000):
+            with self.subTest(removed=removed):
+                rows, row = self.compare(self.previous, set(self.hosts[removed:36373]))
+                self.assertIn("EXCESSIVE_LOSS", row["reasons"])
+                with self.assertRaises(health.SourceHealthError):
+                    health.enforce_semantics(rows)
+
+    def test_only_confirmed_antifilter_baseline_is_calibrated(self):
+        for name in ("antifilter-subnet.lst", "w1zardz-ru-ipv4.txt",
+                     "geoip_RU_v38_pinned_antifilter-ip.lst"):
+            with self.subTest(name=name):
+                rows, row = self.compare(self.previous, self.candidate, name)
+                self.assertIn("EXCESSIVE_LOSS", row["reasons"])
+                with self.assertRaises(health.SourceHealthError):
+                    health.enforce_semantics(rows)
+        # Once the rolling release advances, the ordinary 10% guard applies.
+        rows, row = self.compare(self.candidate, set(self.hosts[8332:]))
+        self.assertEqual(row["removed"], "3500")
+        self.assertIn("EXCESSIVE_LOSS", row["reasons"])
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics(rows)
+
+    def test_antifilter_stays_required_and_invalid_input_is_rejected(self):
+        self.assertIn(self.name, health.required_sources("v42"))
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / self.name
+            for bad in ("", "# comment\n", "not-an-ip\n", "2001:db8::/48\n",
+                        "0.0.0.0/0\n", "198.18.0.1/32\n198.18.0.1/32\n"):
+                with self.subTest(bad=bad):
+                    path.write_text(bad)
+                    with self.assertRaises(ValueError):
+                        health.strict_block_inventory(path)
+        byte_rows = health.compare({self.name: 512583}, {self.name: 256291},
+                                   required=frozenset({self.name}), advisory=frozenset())
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce(byte_rows)
+
+
 class SelectedOriginLabelTests(unittest.TestCase):
     def test_same_size_origin_substitution_and_moas_boundary(self):
         with TemporaryDirectory() as folder:
