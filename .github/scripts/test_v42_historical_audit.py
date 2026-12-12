@@ -116,7 +116,7 @@ class HistoricalAuditTriggerTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertGreater(int(size), 0)
                 self.assertRegex(digest, r"^[0-9a-f]{64}$")
-                self.assertRegex(url, r"^https://(?:raw\\.githubusercontent\\.com/[^/]+/[^/]+/[0-9a-f]{40}/|github\\.com/[^/]+/[^/]+/releases/download/[^/]+/)")
+                self.assertRegex(url, r"^https://(?:raw\.githubusercontent\.com/[^/]+/[^/]+/[0-9a-f]{40}/|github\.com/[^/]+/[^/]+/releases/download/[^/]+/)")
         self.assertIn('sha256sum -c -', fetch)
         self.assertIn('stat -c %s', fetch)
         self.assertNotIn('download_v41_upstream_sources.py --profile reference', fetch)
