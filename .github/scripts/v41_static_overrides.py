@@ -10,9 +10,16 @@ HEADER = ["cidr", "asn", "reason", "added_date", "review_after"]
 
 
 def read_overrides(path=DEFAULT_PATH):
-    overrides = {}
+    """A present registry with the exact header may intentionally have zero pins."""
     with path.open(encoding="utf-8", newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        return parse_overrides(stream, path)
+
+
+def parse_overrides(stream, path="<static overrides>"):
+    """Share the same structural validation with maintenance before disk writes."""
+    overrides = {}
+    try:
+        reader = csv.DictReader(stream, delimiter="\t", strict=True)
         if reader.fieldnames != HEADER:
             raise ValueError(f"{path}: unexpected override schema")
         for row in reader:
@@ -25,14 +32,15 @@ def read_overrides(path=DEFAULT_PATH):
             if not match or int(match[1]) > 4294967295:
                 raise ValueError(f"{path}:{reader.line_num}: invalid ASN")
             added, review = date.fromisoformat(row["added_date"]), date.fromisoformat(row["review_after"])
-            if review < added or row["reason"] != row["reason"].strip():
+            if (added.isoformat() != row["added_date"] or review.isoformat() != row["review_after"]
+                    or review < added or not row["reason"].strip() or row["reason"] != row["reason"].strip()):
                 raise ValueError(f"{path}:{reader.line_num}: invalid review metadata")
             key = str(net)
             if key in overrides:
                 raise ValueError(f"{path}:{reader.line_num}: duplicate prefix")
             overrides[key] = {**row, "asn_number": int(match[1])}
-    if not overrides:
-        raise ValueError(f"{path}: empty override registry")
+    except csv.Error as exc:
+        raise ValueError(f"{path}: malformed override TSV: {exc}") from exc
     return overrides
 
 

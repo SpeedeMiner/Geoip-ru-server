@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import hashlib
+import io
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -13,7 +14,7 @@ from typing import Any, Callable
 
 from build_company_asn_prefix_classes_v41 import read_company_registry, read_policy
 from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns
-from v41_static_overrides import read_overrides
+from v41_static_overrides import parse_overrides, read_overrides
 from v42_asn_admission import (
     DEFAULT_MAX_BATCH_ASNS,
     DEFAULT_MAX_EVIDENCE_AGE_DAYS,
@@ -581,6 +582,8 @@ def _apply_tsv_actions(
     file_actions: list[dict[str, Any]],
 ) -> str:
     """Apply ordered validated actions to a TSV file deterministically."""
+    if target_file == "v41-static-overrides.tsv":
+        parse_overrides(io.StringIO(original_text), target_file)
     lines = original_text.splitlines()
     if not lines:
         raise ValueError(f"Empty TSV file: {target_file}")
@@ -679,11 +682,9 @@ def _verify_registry_invariants(
         if updated_contents["geoip_RU_company_asns.tsv"] != updated_contents["geoip_RU_company_asns.txt"]:
             raise ValueError("geoip_RU_company_asns.tsv and geoip_RU_company_asns.txt out of sync")
 
-    # Check static overrides non-empty invariant if touched
+    # Header-only is valid; never plan a malformed registry.
     if "v41-static-overrides.tsv" in updated_contents:
-        body_lines = [ln for ln in updated_contents["v41-static-overrides.tsv"].splitlines()[1:] if ln.strip()]
-        if not body_lines:
-            raise ValueError("v41-static-overrides.tsv cannot be left empty")
+        parse_overrides(io.StringIO(updated_contents["v41-static-overrides.tsv"]), "v41-static-overrides.tsv")
 
 
 def plan_maintenance_batch(
@@ -812,7 +813,13 @@ def apply_maintenance_plan(
     if not guard_path.is_file():
         guard_path = DEFAULT_GLOBAL_GUARD_PATH
 
-    for label, content in (plan.get("updated_contents") or {}).items():
+    updated_contents = plan.get("updated_contents") or {}
+    if "v41-static-overrides.tsv" in updated_contents:
+        # Check the current file and planned replacement before any write.
+        read_overrides(data_dir / "v41-static-overrides.tsv")
+        parse_overrides(io.StringIO(updated_contents["v41-static-overrides.tsv"]), "v41-static-overrides.tsv")
+
+    for label, content in updated_contents.items():
         dest = company_txt_path if label == "geoip_RU_company_asns.txt" else (data_dir / label)
         atomic_write(dest, content)
 

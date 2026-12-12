@@ -17,6 +17,7 @@ from typing import Any
 
 from build_company_asn_prefix_classes_v41 import read_company_registry
 from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH, load_global_guard_asns
+from v41_static_overrides import read_overrides
 from v41_reviewed_unreachable import (
     canonical_ip,
     digest_field,
@@ -58,7 +59,6 @@ RETRYABLE_DECISIONS = frozenset({"EVIDENCE_INSUFFICIENT", "SOURCE_UNAVAILABLE"})
 
 NON_EMPTY_MANDATORY_REGISTRIES = frozenset({
     "v41-legacy-retention.tsv",
-    "v41-static-overrides.tsv",
     "v41-routing-fixtures.tsv",
     "v41-regional-admission-exclusions.tsv",
     "v41-reviewed-ipv6-admission-exclusions.tsv",
@@ -1665,6 +1665,10 @@ def audit_review_dates(
         parsed_rows: list[tuple[dict[str, str], date, str]] = []
 
         try:
+            if filename == "v41-static-overrides.tsv":
+                # The builder and the scheduler agree on the exact schema,
+                # including the intentional zero-record state.
+                read_overrides(path)
             with path.open(encoding="utf-8-sig", newline="") as stream:
                 reader = csv.DictReader(stream, delimiter="\t")
                 fieldnames = reader.fieldnames or []
