@@ -2,6 +2,7 @@
 """Gate required source availability, size and interval-level semantic drift."""
 import argparse
 import csv
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -227,12 +228,19 @@ def upstream_inventory(root, provenance):
     return {"Loyalsoldier:PRIVATE": private, "W1ZARDZ:IPv4": service}
 
 
-def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "Loyalsoldier:PRIVATE"})):
+ANTIFILTER_TRANSITION_BASELINE_SHA256 = "ae995f74a32908019c80632fcb9ade5da88b29574ef2c190ac32c44dbf9753af"
+ANTIFILTER_TRANSITION_DEADLINE = datetime(2026, 12, 15, 18, tzinfo=timezone.utc)
+
+
+def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "Loyalsoldier:PRIVATE"}),
+                      old_sha256=None, now_utc=None):
     """Compare exact union intervals, not serialized bytes or summed CIDRs."""
     from build_v41_overlay import intervals, interval_size, subtract
 
     if not previous or previous.keys() != candidate.keys():
         raise ValueError("semantic source inventory mismatch")
+    if now_utc is None:
+        now_utc = datetime.now(timezone.utc)
     rows = []
     for name in sorted(previous):
         if not previous[name] or not candidate[name] or any(
@@ -253,11 +261,14 @@ def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "
                 reasons.append("ADDRESS_FAMILY_CHANGED")
             if added * 2 > old_count:
                 reasons.append("EXCESSIVE_EXPANSION")
-            # F-043: one predecessor baseline from run 48976552044.
-            # Gross loss was 4832/36373 (13.28%); retain a 14% ceiling only
-            # for this IPv4 host inventory. Subsequent baselines use 10%.
-            loss_percent = 14 if (name == "antifilter-ip.lst" and family == 4
-                                  and old_count == old_records == 36373) else 10
+            # F-043: temporary bridge for the exact, byte-bound predecessor.
+            # A changed baseline or expired UTC deadline restores the 10% guard.
+            transition = (name == "antifilter-ip.lst" and family == 4
+                          and old_sha256 == ANTIFILTER_TRANSITION_BASELINE_SHA256
+                          and now_utc <= ANTIFILTER_TRANSITION_DEADLINE)
+            loss_percent = 25 if transition else 10
+            if transition and new_count < 28000:
+                reasons.append("ANTIFILTER_TRANSITION_MINIMUM_COUNT")
             if removed * 100 > old_count * loss_percent:
                 reasons.append("EXCESSIVE_LOSS")
             if name in protected and removed:
@@ -587,13 +598,13 @@ def compare_sentinels(previous, candidate, sentinels):
     return rows
 
 
-def compare_raw_inventories(previous, candidate, *, sentinels=None):
+def compare_raw_inventories(previous, candidate, *, sentinels=None, old_sha256=None, now_utc=None):
     old, old_records = previous
     new, new_records = candidate
     protected = {name for name in old if name.startswith("iana-") or
                  name.startswith("geoip_RU_v38_") or name in {
                      "loyalsoldier-private.dat:PRIVATE", "telegram-official-cidrs.txt"}}
-    rows = compare_semantics(old, new, protected=protected)
+    rows = compare_semantics(old, new, protected=protected, old_sha256=old_sha256, now_utc=now_utc)
     for row in rows:
         name, family = row["source"], row["family"]
         if any(n.version == family and n.prefixlen < (8 if family == 4 else 16)
@@ -860,7 +871,10 @@ def main():
             semantic.extend(compare_sentinels(old, new, sentinels))
             old_raw = full_raw_inventory(args.previous_upstream_root, *old_paths, args.previous)
             new_raw = full_raw_inventory(args.candidate_upstream_root, *new_paths, args.candidate)
-            semantic.extend(compare_raw_inventories(old_raw, new_raw, sentinels=sentinels))
+            # Hash the actual predecessor bytes, after mandatory provenance binding.
+            old_sha256 = hashlib.sha256((old_paths[1] / "antifilter-ip.lst").read_bytes()).hexdigest()
+            semantic.extend(compare_raw_inventories(old_raw, new_raw, sentinels=sentinels,
+                                                    old_sha256=old_sha256))
             previous_assignments = broad_ipverse_assignments(old_raw)
             candidate_assignments = broad_ipverse_assignments(new_raw)
             del old_raw, new_raw

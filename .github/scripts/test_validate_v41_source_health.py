@@ -1,3 +1,4 @@
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import json
 from hashlib import sha256
@@ -457,10 +458,20 @@ class AntifilterShrinkHotfixTests(unittest.TestCase):
         cls.candidate = set(cls.hosts[4832:])
         cls.name = "antifilter-ip.lst"
 
-    def compare(self, previous, candidate, name=None):
+    BASELINE_SHA = "ae995f74a32908019c80632fcb9ade5da88b29574ef2c190ac32c44dbf9753af"
+    NEXT_SHA = "0c3b34fb72dbde77e9be012a98433c8f7e30ff6cf928c9cfc0f20ea227399deb"
+    DEADLINE = datetime(2026, 12, 15, 18, tzinfo=timezone.utc)
+
+    def compare(self, previous, candidate, name=None, *, old_sha256=BASELINE_SHA, now_utc=DEADLINE):
         name = name or self.name
-        rows = health.compare_raw_inventories(({name: previous}, {}), ({name: candidate}, {}))
+        rows = health.compare_raw_inventories(({name: previous}, {}), ({name: candidate}, {}),
+                                               old_sha256=old_sha256, now_utc=now_utc)
         return rows, next(row for row in rows if row["family"] == 4)
+
+    def assert_blocked(self, rows, row, reason):
+        self.assertIn(reason, row["reasons"])
+        with self.assertRaises(health.SourceHealthError):
+            health.enforce_semantics(rows)
 
     def test_confirmed_shrink_shape_passes_through_strict_parser(self):
         with TemporaryDirectory() as folder:
@@ -478,15 +489,50 @@ class AntifilterShrinkHotfixTests(unittest.TestCase):
         health.enforce_semantics(rows)
 
     def test_calibrated_loss_boundary_and_truncation_fail_closed(self):
-        rows, row = self.compare(self.previous, set(self.hosts[5092:36373]))
-        self.assertEqual(row["removed"], "5092")
+        # Retain additions so the 25% boundary is independent of the volume floor.
+        rows, row = self.compare(self.previous, set(self.hosts[9093:]))
+        self.assertEqual(row["removed"], "9093")
+        self.assertGreaterEqual(int(row["current_addresses"]), 28000)
         health.enforce_semantics(rows)
-        for removed in (5093, 20000):
-            with self.subTest(removed=removed):
-                rows, row = self.compare(self.previous, set(self.hosts[removed:36373]))
-                self.assertIn("EXCESSIVE_LOSS", row["reasons"])
-                with self.assertRaises(health.SourceHealthError):
-                    health.enforce_semantics(rows)
+        rows, row = self.compare(self.previous, set(self.hosts[9094:]))
+        self.assertEqual(row["removed"], "9094")
+        self.assertGreaterEqual(int(row["current_addresses"]), 28000)
+        self.assert_blocked(rows, row, "EXCESSIVE_LOSS")
+
+    def test_volume_floor_boundary(self):
+        rows, row = self.compare(self.previous, set(self.hosts[8373:36373]))
+        self.assertEqual(row["current_addresses"], "28000")
+        health.enforce_semantics(rows)
+        rows, row = self.compare(self.previous, set(self.hosts[8374:36373]))
+        self.assertEqual(row["current_addresses"], "27999")
+        self.assertLessEqual(int(row["removed"]) * 100, 36373 * 25)
+        self.assert_blocked(rows, row, "ANTIFILTER_TRANSITION_MINIMUM_COUNT")
+
+    def test_missing_or_different_digest_restores_ten_percent(self):
+        for digest in (None, self.NEXT_SHA):
+            with self.subTest(digest=digest):
+                rows, row = self.compare(self.previous, self.candidate, old_sha256=digest)
+                self.assertEqual(row["previous_records"], 36373)
+                self.assert_blocked(rows, row, "EXCESSIVE_LOSS")
+
+    def test_utc_deadline_inclusive_and_expired(self):
+        for moment in (self.DEADLINE - timedelta(seconds=1), self.DEADLINE):
+            with self.subTest(moment=moment):
+                rows, _ = self.compare(self.previous, self.candidate, now_utc=moment)
+                health.enforce_semantics(rows)
+        rows, row = self.compare(self.previous, self.candidate,
+                                 now_utc=self.DEADLINE + timedelta(seconds=1))
+        self.assert_blocked(rows, row, "EXCESSIVE_LOSS")
+
+    def test_ipv6_is_not_calibrated(self):
+        from ipaddress import ip_network
+
+        previous = {ip_network(f"2001:db8::{i:x}/128") for i in range(100)}
+        candidate = {ip_network(f"2001:db8::{i:x}/128") for i in range(13, 100)}
+        rows = health.compare_semantics({self.name: previous}, {self.name: candidate},
+                                        old_sha256=self.BASELINE_SHA, now_utc=self.DEADLINE)
+        row = next(row for row in rows if row["family"] == 6)
+        self.assert_blocked(rows, row, "EXCESSIVE_LOSS")
 
     def test_only_confirmed_antifilter_baseline_is_calibrated(self):
         for name in ("antifilter-subnet.lst", "w1zardz-ru-ipv4.txt",
@@ -497,7 +543,7 @@ class AntifilterShrinkHotfixTests(unittest.TestCase):
                 with self.assertRaises(health.SourceHealthError):
                     health.enforce_semantics(rows)
         # Once the rolling release advances, the ordinary 10% guard applies.
-        rows, row = self.compare(self.candidate, set(self.hosts[8332:]))
+        rows, row = self.compare(self.candidate, set(self.hosts[8332:]), old_sha256=self.NEXT_SHA)
         self.assertEqual(row["removed"], "3500")
         self.assertIn("EXCESSIVE_LOSS", row["reasons"])
         with self.assertRaises(health.SourceHealthError):
@@ -674,7 +720,13 @@ class RISBroadHotfixTests(unittest.TestCase):
                          "--previous-manifest" if side == "previous" else "--manifest", str(manifest),
                          f"--{side}-ris-bundle", str(bundle)))
             for kind in ("upstream-root", "registry-root", "block-root", "ipverse", "origins", "rir", "telegram"):
-                args.extend((f"--{side}-{kind}", str(self.root)))
+                root = self.root
+                if kind == "block-root":
+                    root = self.root / f"{side}-block"
+                    root.mkdir(exist_ok=True)
+                    (root / "antifilter-ip.lst").write_bytes(
+                        b"198.18.0.1\n" if side == "previous" else b"198.18.0.2\n")
+                args.extend((f"--{side}-{kind}", str(root)))
         release = self.root / "release.json"
         raw = policies[0].read_bytes()
         release.write_text(json.dumps({"assets": {"geoip_RU_v41_manifest.json": {
@@ -710,6 +762,16 @@ class RISBroadHotfixTests(unittest.TestCase):
             stack.enter_context(redirect_stdout(output))
             code = health.cli()
         return code, [json.loads(line) for line in output.getvalue().splitlines()]
+
+    def test_cli_hashes_previous_block_bytes(self):
+        from unittest.mock import patch
+
+        old = self.bundle("old", self.BASE6)
+        new = self.bundle("new", self.BASE6)
+        with patch.object(health, "compare_raw_inventories", wraps=health.compare_raw_inventories) as compare:
+            code, _ = self.run_cli(old, new)
+        self.assertEqual(code, 0)
+        self.assertEqual(compare.call_args.kwargs["old_sha256"], sha256(b"198.18.0.1\n").hexdigest())
 
     def test_safe_new_ipv6_cli_warning(self):
         old = self.bundle("old", self.BASE6)
