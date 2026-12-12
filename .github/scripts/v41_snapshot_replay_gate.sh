@@ -58,7 +58,8 @@ p = Path(sys.argv[1])
 verify_bundle(p / "v41-riswhois-inputs.tar.gz", p / "ris")
 PY
 export OFFLINE_RIS="$restore/ris" OFFLINE_TOOLS="$RUNNER_TEMP/v41-offline-tools"
-export V41_REVIEW_AS_OF="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["review_as_of"])' "$inputs/$V41_MANIFEST")"
+V41_REVIEW_AS_OF="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["review_as_of"])' "$inputs/$V41_MANIFEST")"
+export V41_REVIEW_AS_OF
 (cd "$OFFLINE_TOOLS" && sha256sum -c SHA256SUMS)
 # Pass only build inputs, not the runner's complete environment.
 # NUL-delimited name=value records are data, never sourced as shell code.
