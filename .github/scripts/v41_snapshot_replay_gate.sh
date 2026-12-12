@@ -214,7 +214,7 @@ elif [[ "$snapshot" == post72 ]]; then
   done
   if [[ "$audit_case" == go-extractor ]]; then
     (cd "$historical_root/.github/scripts" && python3 -m unittest test_v42_normalized_inputs)
-    (cd "$historical_root/.github/scripts/geoip-v37-builder" && GOTOOLCHAIN=local V42_FROZEN_DIR="$restore" go test -v -count=1 -run '^TestFrozenNormalized
+    (cd "$historical_root/.github/scripts/geoip-v37-builder" && GOTOOLCHAIN=local V42_FROZEN_DIR="$restore" go test -v -count=1 -run '^TestFrozenNormalized$' .)
   fi
   cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/post72-replay.json"
   echo "PINNED_PRODUCTION_458_ZERO_DIFF: PASS (4/4 client binaries, 8/8 hashes)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -280,55 +280,6 @@ if [[ ( "$audit_case" == retired-feeds || "$audit_case" == shadow-parity || "$au
     sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
       /usr/bin/env -i PATH=/usr/bin:/bin python3 -u .github/scripts/v42_shadow_parity.py \
       "$replay_env" "$parent_netns" "$RUNNER_TEMP/v42-reports/$shadow_snapshot" "$RUNNER_TEMP/v42-reference" "$shadow_snapshot"
-  )
-fi
-rm -f -- "$replay_env"
-done
-cp "$RUNNER_TEMP/evidence/current-replay.json" "$RUNNER_TEMP/v41-offline-replay-result.json"
-echo 'FULL_OFFLINE_SNAPSHOT_REPLAY: PASS' >> "$GITHUB_STEP_SUMMARY"
- .)
-  fi
-  cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/post72-replay.json"
-  echo "PINNED_PRODUCTION_458_ZERO_DIFF: PASS (4/4 client binaries, 8/8 hashes)" | tee -a "$GITHUB_STEP_SUMMARY"
-elif [[ "$snapshot" == publication607 ]]; then
-  for file in geoip_RU.dat geoip_RU.srs geoip_PRIVATE.srs geoip_RU.mrs; do
-    cmp "$inputs/$file" "$restore/$file"
-    cmp "$inputs/$file.sha256sum" "$restore/$file.sha256sum"
-  done
-  cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/publication607-replay.json"
-  echo "PINNED_PRODUCTION_607_ZERO_DIFF: PASS (4/4 client binaries, 8/8 files)" | tee -a "$GITHUB_STEP_SUMMARY"
-else
-  cp "$RUNNER_TEMP/v41-offline-replay-result.json" "$RUNNER_TEMP/evidence/current-replay.json"
-  if [[ "$audit_case" == shared-infra ]]; then
-    # Replay the exact prior production policy on the original PR80 retained inputs.
-    old_source=95b6b8428019bfc306b0bd86ed070e7ef4abee1d
-    old_restore="$RUNNER_TEMP/v42-shared-before"
-    git fetch --no-tags origin "$old_source"
-    python3 .github/scripts/verify_v41_snapshot_replay.py \
-      --manifest "$manifest" --manifest-sha256 "$manifest_sha" \
-      restore-inputs --inputs "$inputs" --source-repo . --output "$old_restore"
-    git archive "$old_source" .github | tar -x -C "$old_restore"
-    (
-      cd "$old_restore"
-      sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
-        /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh \
-          "$replay_env" "$runner_uid" "$parent_netns"
-    )
-    python3 .github/scripts/audit_v42_shared_infra.py "$old_restore" "$restore" "$RUNNER_TEMP/evidence/shared-infra-ab"
-    cat "$RUNNER_TEMP/evidence/shared-infra-ab/summary.json" >> "$GITHUB_STEP_SUMMARY"
-  fi
-fi
-fi
-if [[ ( "$audit_case" == retired-feeds || "$audit_case" == shadow-parity || "$audit_case" == core-loo ) && ( "$snapshot" != current || "$audit_case" == retired-feeds ) ]]; then
-  (
-    cd "$restore"
-    if [[ "$snapshot" == current ]]; then
-      cp "$RUNNER_TEMP/legacy-only/"* .
-      cat reference.tsv >> "$INPUT_PROVENANCE"
-    fi
-    sudo unshare --net -- setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --no-new-privs -- \
-      /usr/bin/env -i PATH=/usr/bin:/bin python3 -u .github/scripts/v42_shadow_parity.py \
-      "$replay_env" "$parent_netns" "$RUNNER_TEMP/v42-reports/$snapshot" "$RUNNER_TEMP/v42-reference" "$snapshot"
   )
 fi
 rm -f -- "$replay_env"
