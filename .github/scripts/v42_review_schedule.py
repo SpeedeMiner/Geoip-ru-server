@@ -41,6 +41,7 @@ from v42_asn_research import (
 )
 
 from v42_state_sync import retention_failure_anchor
+from v42_hold import recovery_claim, recovery_watermark
 from v42_rf_evidence_inbox import review_inbox
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -442,7 +443,9 @@ def _hold_utc_instant(raw: Any) -> datetime | None:
 
 
 def retention_failure_diagnostics(previous: dict[str, Any], *, now: datetime,
-                                  confirmed_failure: bool = False) -> dict[str, Any]:
+                                  confirmed_failure: bool = False,
+                                  recovery: dict[str, Any] | None = None,
+                                  scope: str | None = None) -> dict[str, Any]:
     """Report the failure clock separately from date-only review grace.
 
     This is not authorization to retain any route. The production evaluator
@@ -458,6 +461,39 @@ def retention_failure_diagnostics(previous: dict[str, Any], *, now: datetime,
         "hold_remaining_hours": None,
     }
     observed, anchor = retention_failure_anchor(previous)
+    if "checked_at" in previous:
+        checked = _hold_utc_instant(previous["checked_at"])
+        if checked is None or checked > now:
+            result.update(first_failed_at=previous.get("first_failed_at"),
+                          hold_failure_state="CLOCK_SKEW_FUTURE_TIMESTAMP" if checked is not None
+                          else "INVALID_HOLD_STATE")
+            if "hold_recovery" in previous:
+                result["hold_recovery"] = previous["hold_recovery"]
+            return result
+    if "hold_recovery" in previous:
+        result["hold_recovery"] = previous["hold_recovery"]
+        try:
+            if recovery_watermark(previous) > now or datetime.fromisoformat(
+                previous["hold_recovery"]["confirmed_at"]
+            ) > now:
+                raise ValueError("future recovery")
+        except (ValueError, TypeError, AttributeError, KeyError):
+            result.update(first_failed_at=previous.get("first_failed_at"),
+                          hold_failure_state="INVALID_HOLD_STATE")
+            return result
+    if recovery is not None and not confirmed_failure:
+        # Revalidate at the transition boundary; a stale or unrelated claim
+        # cannot remove the anchor. Never reset malformed/unknown history.
+        candidate = {"prefix": scope, "checked_at": now.isoformat(), "hold_recovery": recovery}
+        try:
+            recovered = recovery_watermark(candidate)
+            if (recovery["confirmed_at"] == now.isoformat()
+                    and (not observed or (anchor is not None and recovered > datetime.fromisoformat(anchor)))
+                    and ("hold_recovery" not in previous or recovered > recovery_watermark(previous))):
+                result["hold_recovery"] = recovery
+                return result
+        except (ValueError, TypeError, AttributeError, KeyError):
+            pass
     if not observed and (previous.get("retention_state") == "HOLD" or
                          previous.get("hold_failure_state") not in (None, "NO_FAILURE")):
         observed = True
@@ -1361,14 +1397,22 @@ def _dispatch_investigator(
     if filename == "v41-temporary-release-retention.tsv":
         prefix = (row.get("prefix") or "").strip()
         fi = (fixed_input_evidence or {}).get(prefix) or {}
-        return investigate_temporary_retention_entry(
+        recovery = recovery_claim(prefix, fi, now)
+        result = investigate_temporary_retention_entry(
             prefix=prefix,
             client=client,
             dat_ru_set=dat_ru_set,
             global_guard_asns=global_guard_asns,
-            fixed_input_without_retention_covered=fi.get("fixed_input_without_retention_covered"),
+            fixed_input_without_retention_covered=recovery is not None,
             now=now,
         )
+        if result.get("decision") == "REDUNDANT_RETENTION":
+            result["hold_recovery_candidate"] = recovery
+        elif fi.get("fixed_input_without_retention_covered") is True and recovery is None and result.get(
+            "status"
+        ) == "INDEPENDENT_DIRECT_REQUIRED":
+            result.update(status="STALE_EVIDENCE", note="Fixed-input recovery evidence lacks a fresh exact PREFIX binding")
+        return result
     if filename == "v41-static-overrides.tsv":
         cidr = (row.get("cidr") or "").strip()
         fi = (fixed_input_evidence or {}).get(cidr) or {}
@@ -1784,11 +1828,20 @@ def audit_review_dates(
 
                 if inv is not None:
                     if retention_window:
-                        retention_window.update(retention_failure_diagnostics(
+                        recovery = inv.pop("hold_recovery_candidate", None)
+                        diagnostics = retention_failure_diagnostics(
                             prev_state, now=now_dt,
                             confirmed_failure=(inv.get("decision") in RETRYABLE_DECISIONS and
                                                inv.get("status") in {"SOURCE_UNAVAILABLE", "INDEPENDENT_DIRECT_REQUIRED"}),
-                        ))
+                            recovery=recovery, scope=inv.get("prefix"),
+                        )
+                        retention_window.pop("first_failed_at", None)
+                        retention_window.update(diagnostics)
+                        if inv.get("decision") == "REDUNDANT_RETENTION" and (
+                            diagnostics.get("hold_recovery") != recovery or "first_failed_at" in diagnostics
+                        ):
+                            inv.update(decision="EVIDENCE_INSUFFICIENT", status="NEEDS_RECHECK",
+                                       note="Recovery evidence does not supersede the current failure epoch")
                         failure_state = retention_window["hold_failure_state"]
                         if (failure_state in {"INVALID_HOLD_STATE", "CLOCK_SKEW_FUTURE_TIMESTAMP"}
                                 and inv.get("status") != "GLOBAL_GUARD_CONFLICT"):

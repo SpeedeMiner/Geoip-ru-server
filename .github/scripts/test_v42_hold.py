@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import build_v41_overlay as b
 import v42_hold as h
+from v42_review_schedule import retention_failure_diagnostics
 
 
 class HoldTests(unittest.TestCase):
@@ -51,7 +52,7 @@ class HoldTests(unittest.TestCase):
         self.pins[ref] = h.sha256(raw)
 
     def evaluate(self, elapsed, *, state_first=None, state_status="SOURCE_UNAVAILABLE", no_state=False,
-                 checked=None, approvals=None, rows=None):
+                 checked=None, approvals=None, rows=None, entry_override=None):
         now = self.first + timedelta(seconds=elapsed)
         checked = checked or self.first
         entry = {"prefix": self.scope, "decision": "EVIDENCE_INSUFFICIENT",
@@ -59,6 +60,8 @@ class HoldTests(unittest.TestCase):
                  "first_failed_at": (state_first or self.first).isoformat()}
         if no_state:
             entry.pop("first_failed_at")
+        if entry_override is not None:
+            entry = entry_override
         raw = json.dumps({"schema": "v42-review-state-v1",
                           "entries": {"v41-temporary-release-retention.tsv:" + self.scope: entry}}).encode()
         (self.root / h.STATE_FILE).write_bytes(raw)
@@ -83,6 +86,58 @@ class HoldTests(unittest.TestCase):
         changed = self.first + timedelta(hours=24)
         self.assertEqual(self.evaluate(172799, state_first=changed, checked=changed)[0], set())
         self.assertEqual(self.evaluate(1, no_state=True)[0], set())
+
+    def test_recovered_epoch_cannot_authorize_old_approval(self):
+        recovered = self.first + timedelta(hours=2)
+        evidence = {"scope_kind": "PREFIX", "scope": self.scope,
+                    "fixed_input_without_retention_covered": True,
+                    "verified_at": recovered.isoformat()}
+        marker = h.recovery_claim(self.scope, evidence, recovered)
+        self.assertIsNotNone(marker)
+        entry = {"prefix": self.scope, "decision": "EVIDENCE_INSUFFICIENT",
+                 "status": "SOURCE_UNAVAILABLE", "checked_at": recovered.isoformat(),
+                 "first_failed_at": self.first.isoformat(), "hold_recovery": marker}
+        self.assertEqual(self.evaluate(7200, entry_override=entry)[0], set())
+        entry.pop("first_failed_at")
+        self.assertEqual(self.evaluate(7200, entry_override=entry)[0], set())
+        new_failure = recovered + timedelta(seconds=1)
+        entry.update(first_failed_at=new_failure.isoformat(), checked_at=new_failure.isoformat())
+        self.assertEqual(self.evaluate(7201, entry_override=entry)[0], set())
+        # A new cycle is not automatic routing authority: even new evidence
+        # cannot modify the old maintainer approval.
+        self.approval["first_failed_at"] = new_failure.isoformat()
+        self.assertEqual(self.evaluate(7201, entry_override=entry)[0], {self.net})
+        entry["hold_recovery"] = {**marker, "scope_kind": "HOST"}
+        self.assertEqual(self.evaluate(7201, entry_override=entry)[0], set())
+
+    def test_transient_unknown_and_stale_keep_only_existing_approval(self):
+        for status in ("UNKNOWN", "NEEDS_RECHECK", "STALE_EVIDENCE"):
+            with self.subTest(status=status):
+                self.assertEqual(self.evaluate(172800, state_status=status)[0], {self.net})
+                self.assertEqual(self.evaluate(172801, state_status=status)[0], set())
+                self.assertEqual(self.evaluate(10, state_status=status, no_state=True)[0], set())
+
+    def test_recovery_freshness_and_scope(self):
+        now = self.first + timedelta(hours=49)
+        base = {"scope_kind": "PREFIX", "scope": self.scope,
+                "fixed_input_without_retention_covered": True}
+        for seconds, valid in ((0, True), (172800, True), (172801, False), (-1, False)):
+            evidence = {**base, "verified_at": (now - timedelta(seconds=seconds)).isoformat()}
+            self.assertEqual(h.recovery_claim(self.scope, evidence, now) is not None, valid)
+        for evidence in (
+            base, {**base, "verified_at": "bad"},
+            {**base, "verified_at": now.replace(tzinfo=None).isoformat()},
+            {**base, "verified_at": now.isoformat(), "scope_kind": "HOST"},
+            {**base, "verified_at": now.isoformat(), "scope": "156.224.80.0/25"},
+            {**base, "verified_at": now.isoformat(), "fixed_input_without_retention_covered": False},
+        ):
+            self.assertIsNone(h.recovery_claim(self.scope, evidence, now))
+        # Fresh but older than the actual failure is not recovery.
+        current = {"prefix": self.scope, "first_failed_at": (now - timedelta(hours=1)).isoformat(),
+                   "checked_at": now.isoformat()}
+        marker = h.recovery_claim(self.scope, {**base, "verified_at": (now - timedelta(hours=2)).isoformat()}, now)
+        result = retention_failure_diagnostics(current, now=now, recovery=marker, scope=self.scope)
+        self.assertEqual(result["first_failed_at"], current["first_failed_at"])
 
     def test_missing_prior_scope_and_no_revived_scope(self):
         self.write_release(self.previous, {next(self.net.subnets())})

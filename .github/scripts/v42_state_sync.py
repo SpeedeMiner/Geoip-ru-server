@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from v42_asn_research import atomic_write
+from v42_hold import recovery_watermark, utc
 
 DEFAULT_STATE_BRANCH = "v42-maintenance-state"
 STATE_FILES = (
@@ -497,21 +498,36 @@ _RETENTION_RETRYABLE = frozenset({"EVIDENCE_INSUFFICIENT", "SOURCE_UNAVAILABLE"}
 
 def retention_failure_anchor(entry: dict[str, Any]) -> tuple[bool, str | None]:
     """Return (failure observed, canonical UTC anchor or unknown)."""
+    recovered = None
+    if "hold_recovery" in entry:
+        try:
+            recovered = recovery_watermark(entry)
+        except (ValueError, TypeError, AttributeError):
+            return True, None
     if "first_failed_at" in entry:
-        raw = entry["first_failed_at"]
-        if not isinstance(raw, str):
-            return True, None
         try:
-            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        except ValueError:
+            parsed = utc(entry["first_failed_at"])
+            checked = utc(entry.get("checked_at"))
+        except (ValueError, TypeError, AttributeError):
             return True, None
-        try:
-            checked = datetime.fromisoformat(str(entry.get("checked_at") or "").replace("Z", "+00:00"))
-        except ValueError:
+        if parsed > checked:
             return True, None
-        if parsed.utcoffset() != timedelta(0) or checked.utcoffset() != timedelta(0) or parsed > checked:
-            return True, None
-        return True, parsed.astimezone(timezone.utc).isoformat()
+        if recovered is not None and parsed <= recovered:
+            # A known old epoch cannot be reopened by a stale writer.
+            return False, None
+        return True, parsed.isoformat()
+    if entry.get("hold_failure_state") == "NO_FAILURE":
+        if recovered is not None:
+            return False, None
+        # Explicit neutral observations before any known failure are not
+        # legacy missing-anchor failures. Only the scheduler's bound clock
+        # and neutral status can distinguish them from untyped old rows.
+        if entry.get("status") in {"UNKNOWN", "NEEDS_RECHECK", "STALE_EVIDENCE"}:
+            try:
+                if utc(entry.get("effective_as_of")) == utc(entry.get("checked_at")):
+                    return False, None
+            except (ValueError, TypeError, AttributeError):
+                return True, None
     if entry.get("decision") in _RETENTION_RETRYABLE or entry.get("status") == "SOURCE_UNAVAILABLE" or any(
         isinstance(item, dict) and (
             item.get("decision") in _RETENTION_RETRYABLE or item.get("status") == "SOURCE_UNAVAILABLE"
@@ -519,19 +535,49 @@ def retention_failure_anchor(entry: dict[str, Any]) -> tuple[bool, str | None]:
         for item in (entry.get("history") or [])
     ):
         return True, None
+    if entry.get("retention_state") == "HOLD" or entry.get("hold_failure_state") not in (None, "NO_FAILURE"):
+        return True, None
     return False, None
 
 
 def merge_retention_failure_anchor(remote: dict[str, Any], local: dict[str, Any]) -> dict[str, Any]:
-    """Keep the earliest observed failure across workers; unknown fails closed."""
-    anchors = [anchor for observed, anchor in (
-        retention_failure_anchor(remote), retention_failure_anchor(local)
-    ) if observed]
-    if not anchors:
-        return {}
-    if any(anchor is None for anchor in anchors):
-        return {"first_failed_at": None}
-    return {"first_failed_at": min(anchors, key=datetime.fromisoformat)}
+    """Merge exact-scope failure epochs and durable recovery watermarks.
+
+    A valid recovery eclipses only failures at or before its evidence instant.
+    Unknown/malformed failures newer than that evidence remain fail closed.
+    """
+    entries = (remote, local)
+    markers = []
+    for entry in entries:
+        if "hold_recovery" in entry:
+            try:
+                markers.append((recovery_watermark(entry), entry["hold_recovery"]))
+            except (ValueError, TypeError, AttributeError):
+                return {"first_failed_at": None}
+    if markers:
+        recovered, marker = max(markers, key=lambda item: (
+            item[0], utc(item[1]["confirmed_at"]), json.dumps(item[1], sort_keys=True),
+        ))
+        result = {"hold_recovery": marker}
+    else:
+        recovered, result = None, {}
+    anchors = []
+    for entry in entries:
+        observed, anchor = retention_failure_anchor(entry)
+        if not observed:
+            continue
+        if anchor is None:
+            try:
+                if recovered is not None and utc(entry.get("checked_at")) <= recovered:
+                    continue
+            except (ValueError, TypeError, AttributeError):
+                pass
+            return {**result, "first_failed_at": None}
+        if recovered is None or utc(anchor) > recovered:
+            anchors.append(anchor)
+    if anchors:
+        result["first_failed_at"] = min(anchors, key=utc)
+    return result
 
 
 def merge_review_states(remote_state: dict[str, Any], local_state: dict[str, Any]) -> dict[str, Any]:
@@ -567,10 +613,52 @@ def merge_review_states(remote_state: dict[str, Any], local_state: dict[str, Any
         else:
             r_ts = str(r_v.get("checked_at") or "")
             l_ts = str(l_v.get("checked_at") or "")
-            chosen = dict(l_v if l_ts >= r_ts else r_v)
+            if key.startswith("v41-temporary-release-retention.tsv:"):
+                try:
+                    chosen = dict(l_v if utc(l_ts) >= utc(r_ts) else r_v)
+                except (ValueError, TypeError, AttributeError):
+                    # A corrupt clock is not an opportunity to renew HOLD.
+                    chosen = dict(l_v if l_ts >= r_ts else r_v)
+            else:
+                chosen = dict(l_v if l_ts >= r_ts else r_v)
 
         if key.startswith("v41-temporary-release-retention.tsv:"):
-            chosen.update(merge_retention_failure_anchor(r_v, l_v))
+            scope = key.split(":", 1)[1]
+            # New recovery markers are exact-scope; never import a HOST or
+            # another PREFIX's proof into this key.
+            invalid_scope = any(
+                ("prefix" in entry or "hold_recovery" in entry) and entry.get("prefix") != scope
+                for entry in (r_v, l_v)
+            )
+            epoch = ({"first_failed_at": None} if invalid_scope else
+                     merge_retention_failure_anchor(r_v, l_v))
+            chosen.pop("first_failed_at", None)
+            chosen.pop("hold_recovery", None)
+            chosen.update(epoch)
+            if "hold_recovery" in epoch and "first_failed_at" not in epoch:
+                chosen.update(hold_failure_state="NO_FAILURE", hold_age_hours=None,
+                              hold_remaining_hours=None, hold_window_open=False,
+                              hold_authorized=False)
+                if chosen.get("status") == "GLOBAL_GUARD_CONFLICT":
+                    chosen["retention_state"] = "REVOKED"
+                elif chosen.get("decision") != "REMOVE_STALE":
+                    chosen["retention_state"] = "INDEPENDENT_DIRECT"
+            elif "first_failed_at" in epoch:
+                # Recompute derived clock fields from the selected checked_at,
+                # not wall time or another worker's later anchor.
+                try:
+                    age = utc(chosen.get("checked_at")) - utc(epoch["first_failed_at"])
+                    if age < timedelta(0):
+                        raise ValueError("future failure anchor")
+                    chosen.update(
+                        hold_failure_state="FAILURE_WINDOW_OPEN" if age <= timedelta(hours=48)
+                        else "FAILURE_WINDOW_EXPIRED",
+                        hold_age_hours=age.total_seconds() / 3600,
+                        hold_remaining_hours=max(0.0, (timedelta(hours=48) - age).total_seconds() / 3600),
+                    )
+                except (ValueError, TypeError, AttributeError):
+                    chosen.update(hold_failure_state="INVALID_HOLD_STATE", hold_age_hours=None,
+                                  hold_remaining_hours=None, hold_authorized=False, hold_window_open=False)
 
         hist_map: dict[tuple[str, str], dict[str, Any]] = {}
         for item in (r_v.get("history") or []) + (l_v.get("history") or []):

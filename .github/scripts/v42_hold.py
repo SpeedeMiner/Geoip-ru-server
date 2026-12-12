@@ -38,12 +38,57 @@ EVIDENCE_TTL = {
 
 
 def utc(raw):
-    if not isinstance(raw, str):
-        raise ValueError("missing UTC instant")
+    if not isinstance(raw, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)", raw
+    ):
+        raise ValueError("missing or invalid UTC instant")
     dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
     if dt.utcoffset() != timedelta(0):
         raise ValueError("expected an explicit UTC instant")
     return dt
+
+
+# The recovery input is the existing trusted fixed-input comparison, not
+# a public probe, BGP/RIR metadata, or a previous DAT coverage observation.
+RECOVERY_TTL = timedelta(hours=48)
+
+
+def recovery_claim(scope, evidence, now):
+    """Create an exact PREFIX recovery marker from fresh independent coverage."""
+    if not isinstance(evidence, dict) or evidence.get("scope_kind") != "PREFIX" or evidence.get("scope") != scope:
+        return None
+    if evidence.get("fixed_input_without_retention_covered") is not True:
+        return None
+    try:
+        observed = utc(evidence.get("verified_at"))
+        if now.utcoffset() != timedelta(0) or not timedelta(0) <= now - observed <= RECOVERY_TTL:
+            return None
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return {"scope_kind": "PREFIX", "scope": scope, "verified_at": observed.isoformat(),
+            "confirmed_at": now.isoformat(), "basis": "FIXED_INPUT_WITHOUT_RETENTION"}
+
+
+def recovery_watermark(entry):
+    """Validate a durable recovery marker against its own observation clock.
+
+    Return the evidence instant, not a refreshed timestamp on later reads.
+    The marker lives inside the trusted authoritative review-state boundary.
+    """
+    marker = entry.get("hold_recovery")
+    if not isinstance(marker, dict) or set(marker) != {
+        "scope_kind", "scope", "verified_at", "confirmed_at", "basis",
+    }:
+        raise ValueError("invalid HOLD recovery marker")
+    if (marker["scope_kind"] != "PREFIX" or not isinstance(entry.get("prefix"), str)
+            or marker["scope"] != entry["prefix"] or marker["basis"] != "FIXED_INPUT_WITHOUT_RETENTION"):
+        raise ValueError("invalid HOLD recovery scope or basis")
+    observed = utc(marker["verified_at"])
+    confirmed = utc(marker["confirmed_at"])
+    checked = utc(entry.get("checked_at"))
+    if not observed <= confirmed <= checked or confirmed - observed > RECOVERY_TTL:
+        raise ValueError("invalid HOLD recovery chronology")
+    return observed
 
 
 def sha256(raw):
@@ -202,10 +247,19 @@ def evaluate(retentions, *, policy_path=POLICY, context_dir=None, review_date):
             checked = utc(entry["checked_at"])
             reason = "first failure missing, changed, or not a transient failure"
             if (entry.get("prefix") != scope or utc(entry.get("first_failed_at")) != first
-                    or entry.get("decision") not in {"EVIDENCE_INSUFFICIENT", "SOURCE_UNAVAILABLE"}
-                    or entry.get("status") not in {"SOURCE_UNAVAILABLE", "INDEPENDENT_DIRECT_REQUIRED"}
+                    or entry.get("decision") not in {
+                        "EVIDENCE_INSUFFICIENT", "SOURCE_UNAVAILABLE", "UNKNOWN", "NEEDS_RECHECK", "STALE_EVIDENCE",
+                    }
+                    or entry.get("status") not in {
+                        "SOURCE_UNAVAILABLE", "INDEPENDENT_DIRECT_REQUIRED", "UNKNOWN", "NEEDS_RECHECK", "STALE_EVIDENCE",
+                    }
+                    or entry.get("hold_failure_state") not in (None, "FAILURE_WINDOW_OPEN")
                     or not first <= checked <= now):
                 raise ValueError(reason)
+            if "hold_recovery" in entry:
+                reason = "invalid recovery marker or approval belongs to a recovered failure epoch"
+                if recovery_watermark(entry) >= first:
+                    raise ValueError(reason)
             reason = "HOLD window expired or future"
             if not timedelta(0) <= now - first <= timedelta(hours=48):
                 raise ValueError(reason)
