@@ -1,6 +1,9 @@
 """Offline P6 regression fixtures in the actual P1–P5 artifact shapes."""
 import copy
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 import v42_public_evidence_correlation as p6
@@ -240,6 +243,43 @@ class CorrelationTests(unittest.TestCase):
         self.assertEqual(group["status"], "CORROBORATED_PUBLIC_EVIDENCE")
         self.assertEqual(group["ru_result"], "HTTP_451_OBSERVED")
         self.assertEqual(group["routing_verdict"], "UNKNOWN")
+
+    def test_ooni_uid_cannot_represent_two_asns(self):
+        report = ooni()
+        report["observations"][1]["measurement_id"] = report["observations"][0]["measurement_id"]
+        group = result(report, kind="WEB_CONNECTIVITY")
+        self.assertEqual(group["unique_reported_asns"], 0)
+        self.assertEqual(group["status"], "UNKNOWN")
+        self.assertIn("CONFLICTING_MEASUREMENT_IDENTITY", group["reasons"])
+
+    def test_globalping_batch_id_cannot_be_reassigned(self):
+        report = gp()
+        other = copy.deepcopy(report)
+        other["target"]["ip"] = "8.8.4.4"
+        groups = p6.correlate([report, other], NOW)["groups"]
+        self.assertTrue(all(g["status"] == "UNKNOWN" for g in groups))
+        self.assertTrue(all(g["unique_reported_asns"] == 0 for g in groups))
+
+    def test_signed_rf_envelope_rejected_and_input_immutable(self):
+        signed = {"schema": 2, "classification": "PUBLIC_DIAGNOSTIC_ONLY",
+                  "attested": True, "eligible_for_signed_quorum": True,
+                  "routing_verdict": "UNKNOWN"}
+        original = gp()
+        frozen = copy.deepcopy(original)
+        report = p6.correlate([signed, original], NOW)
+        self.assertEqual(original, frozen)
+        self.assertEqual(report["status"], "UNKNOWN")
+        self.assertTrue(report["rejected_artifacts"])
+        self.assertFalse(report["eligible_for_signed_quorum"])
+
+    def test_cli_rejects_duplicate_json_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input.json"
+            path.write_text('{"schema": 2, "schema": 1}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                p6.read_artifact(path)
+            path.write_text(json.dumps(gp()), encoding="utf-8")
+            self.assertEqual(p6.read_artifact(path), gp())
 
     def test_report_safety_and_reproducibility(self):
         a, b = gp("early", 7), gp("late", 1)

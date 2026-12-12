@@ -19,6 +19,7 @@ CONTROL = timedelta(minutes=30)
 MAX_ARTIFACTS = 128
 MAX_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 4096
+MAX_GROUP_ROWS = 256
 ID = re.compile(r"[A-Za-z0-9_.-]{1,128}\Z")
 HOST = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\Z")
 LINEAGES = {"GLOBALPING", "VPN_GATE_VOLUNTEER", "OONI_PROBE"}
@@ -55,11 +56,14 @@ def stamp(value):
 
 
 def asn(value):
-    return value if type(value) is int and 0 < value <= 0xffffffff else None
+    return (value if type(value) is int and 0 < value < 0xffffffff
+            and value not in (23456, 65535) and not 64512 <= value <= 65534
+            and not 4200000000 <= value <= 4294967294 else None)
 
 
 def country(value):
-    return value if isinstance(value, str) and re.fullmatch("[A-Z]{2}", value) else None
+    return (value if isinstance(value, str) and re.fullmatch("[A-Z]{2}", value)
+            and value not in ("XX", "ZZ") else None)
 
 
 def ident(value):
@@ -188,7 +192,9 @@ def globalping(report, artifact):
                     valid = (valid and row.get("complete") is True and
                              row.get("destination_ip") == target.get("ip") and
                              row.get("requested_hostname") == target.get("domain") and
-                             row.get("tcp_connected") is True and row.get("tls_handshake_observed") is True)
+                             row.get("tcp_connected") is True and row.get("tls_handshake_observed") is True
+                             and code is not None and
+                             row.get("redirect_response") is (300 <= code < 400))
                 elif outcome in ("TLS_FAILURE_OR_TIMEOUT", "TIMEOUT_SUSPECTED", "DNS_FAILURE"):
                     result = outcome
                     valid = False
@@ -196,7 +202,12 @@ def globalping(report, artifact):
                 result = outcome
                 valid = (valid and row.get("complete") is True and
                          row.get("record_type") == kind[4:] and
-                         row.get("ipv6_transport") == "NOT_TESTED")
+                         row.get("ipv6_transport") == "NOT_TESTED"
+                         and row.get("dns_status") == 0
+                         and type(row.get("answer_count")) is int
+                         and 0 <= row["answer_count"] <= 256
+                         and ((outcome == "DNS_ANSWER" and row["answer_count"] > 0)
+                              or (outcome == "DNS_NO_DATA" and row["answer_count"] == 0)))
             lineage = "GLOBALPING" if row.get("upstream_source", "GLOBALPING") == "GLOBALPING" else None
             cc = country(row.get("country"))
             rows.append(observation(
@@ -226,7 +237,12 @@ def vpn_identity(attempt):
              and end - start <= timedelta(minutes=5)
              and all(v.get("ipv4") == ip and asn(v.get("asn")) == number
                      and v.get("country") == "RU" and v.get("https_status") == 200
-                     and v.get("agreeing_sources") == 2 for v in (before, after))
+                     and v.get("agreeing_sources") == 2
+                     and isinstance(v.get("metadata_sources"), list)
+                     and len(v["metadata_sources"]) == 2
+                     and all(isinstance(s, str) for s in v["metadata_sources"])
+                     and len(set(v["metadata_sources"])) == 2
+                     and v.get("metadata_lineage") == "UNVERIFIED" for v in (before, after))
              and isinstance(lineage, dict) and lineage.get("lineage") == "VPN_GATE_VOLUNTEER"
              and lineage.get("catalog") in ("vpngate", "vpnobratno")
              and lineage.get("attested") is False and lineage.get("access_asn") is None
@@ -462,11 +478,38 @@ def disjoint_mechanisms(left, right):
     return True
 
 
-def group_result(key, rows, now):
+def inconsistent_measurement_ids(rows):
+    """A UID identifies one OONI observation or one immutable Globalping batch."""
+    by_id = defaultdict(lambda: defaultdict(set))
+    for row in rows:
+        mid = row["measurement_id"]
+        if not mid or row["auxiliary"]:
+            continue
+        signature = tuple(row[k] for k in (*GROUP_FIELDS, "source", "upstream_source",
+                                          "country", "reported_asn", "network_identity",
+                                          "observed_at", "observation_end", "result",
+                                          "http_status", "adapter_validated"))
+        by_id[mid][row["artifact_digest"]].add(signature)
+    invalid = set()
+    for mid, artifacts in by_id.items():
+        versions = list(artifacts.values())
+        combined = set().union(*versions)
+        identities = {v[:len(GROUP_FIELDS) + 2] for v in combined}
+        ooni_uid = any(v[len(GROUP_FIELDS)] == "OONI_API" for v in combined)
+        if (len(identities) != 1 or any(v != versions[0] for v in versions[1:])
+                or (ooni_uid and len(combined) != 1)):
+            invalid.add(mid)
+    return invalid
+
+
+def group_result(key, rows, now, invalid_ids):
     output = dict(zip(GROUP_FIELDS, key))
     rejected, duplicates, eligible = [], [], []
     reasons = set()
     active = []
+    over_limit = len(rows) > MAX_GROUP_ROWS
+    if over_limit:
+        reasons.add("GROUP_OBSERVATION_LIMIT")
     for row in rows:
         reason = rejection(row, now)
         if reason:
@@ -481,6 +524,13 @@ def group_result(key, rows, now):
     cross_ids = defaultdict(set)
     exit_asns = defaultdict(set)
     for row in active:
+        if row["measurement_id"] in invalid_ids:
+            reasons.add("CONFLICTING_MEASUREMENT_IDENTITY")
+            rejected.append(reference(row, "CONFLICTING_MEASUREMENT_IDENTITY"))
+            continue
+        if over_limit:
+            rejected.append(reference(row, "GROUP_OBSERVATION_LIMIT"))
+            continue
         if row["measurement_id"]:
             cross_ids[row["measurement_id"]].add(row["upstream_source"])
         if row["exit_ip"]:
@@ -511,7 +561,9 @@ def group_result(key, rows, now):
     ru_outcomes = {r["result"] for r in active if r["country"] == "RU"}
     if len(ru_outcomes) > 1:
         reasons.add("CONFLICTING_RU_OUTCOMES")
-    if any(r["country"] == "RU" and r["result"] == "CERTIFICATE_ERROR" for r in rows):
+    if any(r["country"] == "RU" and r["result"] == "CERTIFICATE_ERROR"
+           and r["observed_at"] and r["observation_end"]
+           and now - TTL <= bounds(r)[0] <= bounds(r)[1] <= now for r in rows):
         reasons.add("CERTIFICATE_ERROR_NOT_HTTP_SUCCESS")
     if len({r["result"] for r in foreign}) > 1:
         reasons.add("CONFLICTING_FOREIGN_OUTCOMES")
@@ -523,6 +575,8 @@ def group_result(key, rows, now):
         mechanisms[row["upstream_source"]].append(row)
     independent = []
     for lineage, members in sorted(mechanisms.items()):
+        if not any(row["country"] == "RU" for row in members):
+            continue
         if any(not disjoint_mechanisms(members, mechanisms[other]) for other in independent):
             reasons.add("DEPENDENT_MECHANISMS")
         else:
@@ -558,6 +612,16 @@ def group_result(key, rows, now):
               and level in ("L2", "L3", "L4") else "UNKNOWN")
     if conflict and level in ("L2", "L3", "L4"):
         level = "L1" if any(r["exit_ip"] for r in ru) else "L0"
+    if level == "L1":
+        reasons.add("L1_VERIFIED_PUBLIC_EXIT_METADATA")
+    if level in ("L2", "L3", "L4"):
+        reasons.add("L2_DISTINCT_REPORTED_RU_ASNS_AGREE")
+    if controlled and not conflict:
+        reasons.add("MATCHED_POSITIVE_FOREIGN_CONTROL")
+    if level in ("L3", "L4"):
+        reasons.add("L3_REPEAT_SAME_RU_ASNS_AT_LEAST_6H")
+    if level == "L4":
+        reasons.add("L4_DISJOINT_INDEPENDENT_L3_MECHANISMS")
     output.update(SAFETY, level=level, status=status,
                   unique_reported_asns=len(ru_asns), reported_ru_asns=sorted(ru_asns),
                   independent_mechanisms=len(independent), mechanisms=independent,
@@ -588,10 +652,17 @@ def correlate(artifacts, now):
     for row in rows:
         if not row["auxiliary"]:
             groups[tuple(row[k] for k in GROUP_FIELDS)].append(row)
-    summaries = [group_result(key, values, now) for key, values in
+    invalid_ids = inconsistent_measurement_ids(rows)
+    summaries = [group_result(key, values, now, invalid_ids) for key, values in
                  sorted(groups.items(), key=lambda pair: canonical(pair[0]))]
+    status = "UNKNOWN"
+    if not artifacts or (not rows and not rejected and all(
+            isinstance(a, dict) and a.get("status") == "SKIPPED" for a in artifacts)):
+        status = "SKIPPED"
+    elif not rejected and any(g["status"] == "CORROBORATED_PUBLIC_EVIDENCE" for g in summaries):
+        status = "CORROBORATED_PUBLIC_EVIDENCE"
     return {"schema_version": REPORT_SCHEMA, **SAFETY, "mode": "PUBLIC_DIAGNOSTIC_ONLY",
-            "as_of": now.isoformat(), "status": "UNKNOWN" if artifacts else "SKIPPED",
+            "as_of": now.isoformat(), "status": status,
             "observations": rows, "auxiliary": auxiliary_rows, "groups": summaries,
             "rejected_artifacts": rejected, "parameters": {"max_age_hours": 48,
                 "repeat_hours": 6, "control_minutes": 30, "ru_window_minutes": 30}}
@@ -656,8 +727,13 @@ def main():
         report = correlate([read_artifact(path) for path in args.artifacts], now)
     except (ValueError, OSError, RecursionError) as exc:
         parser.error(f"invalid input: {type(exc).__name__}")
-    args.json_output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
-    args.markdown_output.write_text(markdown(report), encoding="utf-8")
+    # Never overwrite an existing artifact (including production files).
+    if args.json_output.exists() or args.markdown_output.exists():
+        parser.error("outputs must not already exist")
+    with args.json_output.open("x", encoding="utf-8") as stream:
+        stream.write(json.dumps(report, sort_keys=True, indent=2) + "\n")
+    with args.markdown_output.open("x", encoding="utf-8") as stream:
+        stream.write(markdown(report))
 
 
 if __name__ == "__main__":

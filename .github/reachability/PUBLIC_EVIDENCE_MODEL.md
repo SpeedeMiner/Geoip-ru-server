@@ -18,7 +18,7 @@ Only operator-authorized diagnostic artifacts should be supplied. P6
 performs zero network calls and cannot authorize or initiate a probe.
 Empty input is SKIPPED. Explicit reference clock makes output reproducible;
 unknown/invalid schema is rejected. Limit 128 artifacts, 2 MiB each and
-4096 normalized rows. SHA-256 is over canonical ASCII JSON (sorted keys,
+4096 normalized rows. Groups above 256 rows fail closed; output paths must not already exist. SHA-256 is over canonical ASCII JSON (sorted keys,
 compact separators), not a signature or a hash of the original ZIP bytes.
 Preserve OONI attribution and comply with its CC-BY-NC-SA-4.0 terms.
 
@@ -77,7 +77,7 @@ same pair of RU ASNs in two non-overlapping windows at least 6h apart
 (measured from first end to second start). No changes to HOLD.
 
 A batch measurement ID is shared by multiple reported probes, not multiple
-independent mechanisms. Same batch/ASN or same VPN exit/ASN/time is deduped;
+independent mechanisms. Same batch/ASN or same VPN exit/ASN/time is deduped; OONI UID cannot represent multiple ASNs and a Globalping ID cannot be rebound to a different target or a different batch membership; conflicting IDs are rejected across groups.
 same ASN in a window counts once. Duplicates cannot hide a conflict.
 Shared measurement IDs, artifacts or disclosed exits across mechanisms
 cannot establish independent corroboration. Missing lineage, incomplete
