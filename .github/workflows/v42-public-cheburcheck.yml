@@ -1,0 +1,76 @@
+name: v42 Cheburcheck public advisory (review only)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/v42_public_cheburcheck.py'
+      - '.github/scripts/test_v42_public_cheburcheck.py'
+      - '.github/workflows/v42-public-cheburcheck.yml'
+  workflow_dispatch:
+    inputs:
+      target_id:
+        description: Approved list-lookup target ID (empty for status only)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v42-cheburcheck-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Offline adapter tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_v42_public_cheburcheck.py' -v
+      - name: Live public API status smoke (no targets or credentials)
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/cheburcheck"
+          timeout --signal=TERM --kill-after=5s 25s python3 -B .github/scripts/v42_public_cheburcheck.py \
+            --require-status --report "$RUNNER_TEMP/cheburcheck/result.json"
+          cat "$RUNNER_TEMP/cheburcheck/result.json"
+      - name: Retain sanitized status only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v42-cheburcheck-smoke-${{ github.run_id }}
+          path: ${{ runner.temp }}/cheburcheck/result.json
+          if-no-files-found: error
+          retention-days: 14
+  diagnose:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Approved list lookup only
+        env:
+          V42_APPROVED_CHEBURCHECK_TARGETS: ${{ vars.V42_APPROVED_CHEBURCHECK_TARGETS }}
+          V42_CHEBURCHECK_LIST_OPT_IN: ${{ vars.V42_CHEBURCHECK_LIST_OPT_IN }}
+          TARGET_ID: ${{ inputs.target_id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/cheburcheck"
+          timeout --signal=TERM --kill-after=5s 25s python3 -B .github/scripts/v42_public_cheburcheck.py \
+            --target-id="$TARGET_ID" --report "$RUNNER_TEMP/cheburcheck/result.json"
+      - name: Retain sanitized advisory only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v42-cheburcheck-${{ github.run_id }}
+          path: ${{ runner.temp }}/cheburcheck/result.json
+          if-no-files-found: error
+          retention-days: 14
