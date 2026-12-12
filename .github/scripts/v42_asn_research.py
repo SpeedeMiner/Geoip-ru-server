@@ -14,7 +14,11 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
-RULES_VERSION = "v42-auto-research-v2"
+from v42_source_independence import (
+    GEO, OWNER, REGISTRATION, asn_independence, asn_source_family, make_asn_claim,
+)
+
+RULES_VERSION = "v42-auto-research-v3-lineage"
 REGIONAL_COUNTRIES = frozenset({"RU", "BY", "KZ"})
 COUNTRY_NAME_MAP = {
     "RUSSIAN FEDERATION": "RU",
@@ -130,23 +134,6 @@ LIFECYCLE_STATUSES = frozenset({
     "RECHECK_PENDING",
 })
 
-SOURCE_FAMILY_BY_PREFIX = {
-    "ripestat:rir-stats-country": "RIR_DELEGATED_STATS",
-    "ripestat:as-overview": "BGP_ROUTING",
-    "ripestat:announced-prefixes": "BGP_ROUTING",
-    "ripestat:routing-status": "BGP_ROUTING",
-    "ripestat:prefix-overview": "BGP_ROUTING",
-    "ripestat:whois": "RIPE_DB_REGISTRATION",
-    "rdap:ripe-autnum": "RIPE_DB_REGISTRATION",
-    "ripe-db:organisation": "RIPE_DB_REGISTRATION",
-    "ripe-db:inverse-org": "DISCOVERY_SIGNAL",
-    "ripe-db:inverse-mnt-by": "DISCOVERY_SIGNAL",
-    "ripestat:prefix-whois": "PREFIX_WHOIS",
-    "ripestat:rpki-validation": "RPKI",
-    "peeringdb:net": "PEERINGDB",
-    "ipverse:asn-info": "IPVERSE",
-}
-
 RECHECK_BACKOFF_DAYS = (1, 3, 7, 14, 30)
 
 
@@ -175,10 +162,7 @@ def atomic_write(path: Path, text: str) -> None:
 
 def source_family(source_name: str) -> str:
     """Map a source identifier to its independent source family."""
-    for prefix, family in SOURCE_FAMILY_BY_PREFIX.items():
-        if source_name.startswith(prefix):
-            return family
-    return "OTHER"
+    return asn_source_family(source_name)
 
 
 def _normalize_country(raw: str | None) -> str:
@@ -193,14 +177,19 @@ def _normalize_country(raw: str | None) -> str:
 def _domain_country(text: str | None) -> str:
     if not text:
         return ""
-    lowered = text.strip().lower()
-    if lowered.endswith(".ru") or ".ru/" in lowered or "@ru" in lowered:
-        return "RU"
-    if lowered.endswith(".by") or ".by/" in lowered:
-        return "BY"
-    if lowered.endswith(".kz") or ".kz/" in lowered:
-        return "KZ"
-    return ""
+    if not isinstance(text, str):
+        return ""
+    try:
+        raw = text.strip()
+        parsed = urllib.parse.urlsplit(raw if "://" in raw else "//" + raw)
+        if parsed.scheme not in ("", "http", "https") or parsed.username or parsed.password:
+            return ""
+        host = (parsed.hostname or "").rstrip(".").lower()
+    except ValueError:
+        return ""
+    if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", host):
+        return ""
+    return {"ru": "RU", "by": "BY", "kz": "KZ"}.get(host.rsplit(".", 1)[-1], "")
 
 
 def normalize_group_name(org_name: str, asn: int) -> str:
@@ -520,6 +509,8 @@ def _parse_rdap_autnum(payload: dict[str, Any]) -> dict[str, Any]:
         "org_handle": "",
         "org_name": "",
         "org_country": "",
+        "org_countries": [],
+        "org_names": [],
         "email_domains": [],
         "mnt_by": [],
     }
@@ -529,6 +520,8 @@ def _parse_rdap_autnum(payload: dict[str, Any]) -> dict[str, Any]:
         vcard = entity.get("vcardArray")
         fn = ""
         adr_country = ""
+        adr_countries: list[str] = []
+        names: list[str] = []
         email_domains: list[str] = []
         if isinstance(vcard, list) and len(vcard) == 2 and isinstance(vcard[1], list):
             for prop in vcard[1]:
@@ -537,6 +530,8 @@ def _parse_rdap_autnum(payload: dict[str, Any]) -> dict[str, Any]:
                 pname = str(prop[0]).lower()
                 if pname == "fn" and isinstance(prop[3], str):
                     fn = prop[3].strip()
+                    if fn:
+                        names.append(fn)
                 elif pname == "adr":
                     params = prop[1] if isinstance(prop[1], dict) else {}
                     label = str(params.get("label") or "")
@@ -544,6 +539,7 @@ def _parse_rdap_autnum(payload: dict[str, Any]) -> dict[str, Any]:
                         c = _normalize_country(part)
                         if c:
                             adr_country = c
+                            adr_countries.append(c)
                             break
                 elif pname == "email" and isinstance(prop[3], str) and "@" in prop[3]:
                     email_domains.append(prop[3].split("@", 1)[1].strip().lower())
@@ -551,12 +547,15 @@ def _parse_rdap_autnum(payload: dict[str, Any]) -> dict[str, Any]:
             out["org_handle"] = handle
             if fn:
                 out["org_name"] = fn
+                out["org_names"].extend(names)
             if adr_country:
                 out["org_country"] = adr_country
+                out["org_countries"].extend(adr_countries)
         elif handle.endswith("-MNT"):
             out["mnt_by"].append(handle)
         if "registrant" in roles and not out["org_name"] and fn and not handle.endswith("-MNT"):
             out["org_name"] = fn
+            out["org_names"].append(fn)
         if email_domains:
             out["email_domains"].extend(email_domains)
     out["email_domains"] = sorted(set(out["email_domains"]))
@@ -569,6 +568,8 @@ def _parse_ripestat_whois(payload: dict[str, Any]) -> dict[str, Any]:
         "org_handle": "",
         "org_name": "",
         "country": "",
+        "countries": [],
+        "org_names": [],
         "descr": [],
         "geofeed": "",
         "netname": "",
@@ -583,10 +584,14 @@ def _parse_ripestat_whois(payload: dict[str, Any]) -> dict[str, Any]:
                 out["as_name"] = val
             elif key == "org" and val.upper().startswith("ORG-") and not out["org_handle"]:
                 out["org_handle"] = val.upper()
-            elif key == "org-name" and not out["org_name"]:
-                out["org_name"] = val
-            elif key == "country" and not out["country"]:
-                out["country"] = _normalize_country(val)
+            elif key == "org-name":
+                out["org_name"] = out["org_name"] or val
+                out["org_names"].append(val)
+            elif key == "country":
+                normalized = _normalize_country(val)
+                out["country"] = out["country"] or normalized
+                if normalized:
+                    out["countries"].append(normalized)
             elif key == "descr":
                 out["descr"].append(val)
             elif key == "geofeed" and not out["geofeed"]:
@@ -605,7 +610,11 @@ def collect_asn_evidence(
     presumed_group: str = "",
 ) -> dict[str, Any]:
     """Collect multi-source, source-family-tagged evidence for a candidate ASN."""
-    sources: set[str] = set(evidence_sources or [])
+    # Previous research/discovery labels are not fresh fetch provenance.
+    sources: set[str] = set()
+    discovery_sources = sorted({source for source in (evidence_sources or [])
+                                if source_family(source) == "DISCOVERY_SIGNAL"})
+    ownership_signals: list[tuple[str, str]] = []
     errors: list[str] = []
     mandatory_source_errors: list[str] = []
     country_signals: list[dict[str, str]] = []
@@ -633,9 +642,10 @@ def collect_asn_evidence(
         sources.add("ripestat:as-overview")
         holder = (ov.get("holder") or "").strip()
         announced = bool(ov.get("announced", False))
-        c = _normalize_country(ov.get("country") or (ov.get("block") or {}).get("country"))
-        if c:
-            country_signals.append({"source": "ripestat:as-overview", "family": "BGP_ROUTING", "country": c})
+        for raw in (ov.get("country"), (ov.get("block") or {}).get("country")):
+            c = _normalize_country(raw)
+            if c:
+                country_signals.append({"source": "ripestat:as-overview", "country": c})
     except AuditBudgetExpired:
         raise
     except SourceUnavailableError as exc:
@@ -663,9 +673,8 @@ def collect_asn_evidence(
         for loc in rir_data.get("located_resources") or []:
             c = _normalize_country(loc.get("location"))
             if c:
-                reg_country = c
-                country_signals.append({"source": "ripestat:rir-stats-country", "family": "RIR_DELEGATED_STATS", "country": c})
-                break
+                reg_country = reg_country or c
+                country_signals.append({"source": "ripestat:rir-stats-country", "country": c})
     except AuditBudgetExpired:
         raise
     except SourceUnavailableError as exc:
@@ -685,8 +694,9 @@ def collect_asn_evidence(
         if rdap["country"]:
             reg_country = reg_country or rdap["country"]
             country_signals.append({"source": "rdap:ripe-autnum", "family": "RIPE_DB_REGISTRATION", "country": rdap["country"]})
-        if rdap["org_country"]:
-            country_signals.append({"source": "rdap:ripe-autnum-org", "family": "RIPE_DB_REGISTRATION", "country": rdap["org_country"]})
+        for country in rdap["org_countries"]:
+            country_signals.append({"source": "rdap:ripe-autnum-org", "country": country})
+        ownership_signals.extend(("rdap:ripe-autnum-org", name) for name in rdap["org_names"])
         for dom in email_domains:
             dc = _domain_country(dom)
             if dc:
@@ -708,9 +718,10 @@ def collect_asn_evidence(
         org_handle = org_handle or w_as["org_handle"]
         org_name = org_name or w_as["org_name"]
         descr_list.extend(w_as["descr"])
-        if w_as["country"]:
-            reg_country = reg_country or w_as["country"]
-            country_signals.append({"source": "ripestat:whois-as", "family": "RIPE_DB_REGISTRATION", "country": w_as["country"]})
+        for country in w_as["countries"]:
+            reg_country = reg_country or country
+            country_signals.append({"source": "ripestat:whois-as", "country": country})
+        ownership_signals.extend(("ripestat:whois-as", name) for name in w_as["org_names"])
     except AuditBudgetExpired:
         raise
     except SourceUnavailableError as exc:
@@ -727,9 +738,10 @@ def collect_asn_evidence(
             )
             sources.add("ripestat:whois-org")
             org_name = org_name or w_org["org_name"]
-            if w_org["country"]:
-                reg_country = reg_country or w_org["country"]
-                country_signals.append({"source": "ripestat:whois-org", "family": "RIPE_DB_REGISTRATION", "country": w_org["country"]})
+            for country in w_org["countries"]:
+                reg_country = reg_country or country
+                country_signals.append({"source": "ripestat:whois-org", "country": country})
+            ownership_signals.extend(("ripestat:whois-org", name) for name in w_org["org_names"])
         except AuditBudgetExpired:
             raise
         except SourceUnavailableError as exc:
@@ -738,16 +750,22 @@ def collect_asn_evidence(
     # 5. PeeringDB (optional; 404 is normal if ASN is not in PeeringDB)
     try:
         pdb = client.get_json(f"https://www.peeringdb.com/api/net?asn={asn}")
-        rows = pdb.get("data") or []
+        rows = [row for row in (pdb.get("data") or []) if isinstance(row, dict)
+                and type(row.get("asn")) is int and row["asn"] == asn]
         if rows:
             sources.add("peeringdb:net")
             row = rows[0]
             peeringdb_type = (row.get("info_type") or "").strip()
             peeringdb_website = (row.get("website") or "").strip()
             peeringdb_name = (row.get("name") or "").strip()
-            dc = _domain_country(peeringdb_website)
-            if dc:
-                country_signals.append({"source": "peeringdb:website", "family": "PEERINGDB", "country": dc})
+            # Require a record bound to the requested ASN before counting it.
+            for record in rows:
+                name = (record.get("name") or "").strip()
+                if name:
+                    ownership_signals.append(("peeringdb:net", name))
+                dc = _domain_country(record.get("website"))
+                if dc:
+                    country_signals.append({"source": "peeringdb:website", "country": dc})
     except AuditBudgetExpired:
         raise
     except SourceUnavailableError:
@@ -760,9 +778,9 @@ def collect_asn_evidence(
         try:
             pw = _parse_ripestat_whois(client.get_json(f"https://stat.ripe.net/data/whois/data.json?{q}").get("data") or {})
             sources.add("ripestat:prefix-whois")
-            if pw["country"]:
-                prefix_countries.append(pw["country"])
-                country_signals.append({"source": f"ripestat:prefix-whois:{pref}", "family": "PREFIX_WHOIS", "country": pw["country"]})
+            for country in pw["countries"]:
+                prefix_countries.append(country)
+                country_signals.append({"source": f"ripestat:prefix-whois:{pref}", "country": country})
             if pw["geofeed"]:
                 geofeed_urls.append(pw["geofeed"])
         except AuditBudgetExpired:
@@ -781,6 +799,22 @@ def collect_asn_evidence(
         except SourceUnavailableError:
             pass
 
+    fetched_at = datetime.now(timezone.utc).isoformat()
+
+    def object_for(source):
+        return org_handle if source in ("rdap:ripe-autnum-org", "ripestat:whois-org") else None
+
+    regional_claims = [
+        make_asn_claim(sig["source"], asn, fetched_at, sig["country"], GEO,
+                       object_id=object_for(sig["source"]))
+        for sig in country_signals
+    ]
+    owner_claims = [
+        make_asn_claim(source, asn, fetched_at, name, OWNER, object_id=object_for(source))
+        for source, name in ownership_signals
+    ]
+    independence = asn_independence(sorted(sources), asn, fetched_at, regional_claims, owner_claims,
+                                    prefixes=(*v4_prefixes, *v6_prefixes))
     return {
         "asn": asn,
         "holder": holder,
@@ -792,7 +826,9 @@ def collect_asn_evidence(
         "announced": announced,
         "ipv4_prefixes": v4_prefixes,
         "ipv6_prefixes": v6_prefixes,
-        "country_signals": country_signals,
+        "country_signals": regional_claims,
+        "ownership_signals": owner_claims,
+        "discovery_sources": discovery_sources,
         "prefix_countries": prefix_countries,
         "geofeed_urls": geofeed_urls,
         "email_domains": email_domains,
@@ -801,12 +837,13 @@ def collect_asn_evidence(
         "peeringdb_name": peeringdb_name,
         "rpki_statuses": rpki_statuses,
         "sources": sorted(sources),
-        "independent_families": sorted({source_family(s) for s in sources} - {"OTHER", "DISCOVERY_SIGNAL"}),
+        "independent_families": independence["independent_families"],
+        "source_independence": independence,
         "discovery_reasons": list(discovery_reasons or []),
         "presumed_group": presumed_group,
         "errors": errors,
         "mandatory_source_errors": mandatory_source_errors,
-        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "fetched_at": fetched_at,
     }
 
 
@@ -849,55 +886,43 @@ def evaluate_candidate(
     elif not org_name and not holder:
         org_rel = "UNKNOWN"
 
-    # 2. Ownership confidence (require independent registration + BGP holder corroboration;
-    # single org_name or RPKI/BGP alone is never HIGH)
-    if org_name and holder:
+    # Count independent lineages per claim, never across claim types.
+    independence = asn_independence(
+        evidence.get("sources"), asn, evidence.get("fetched_at"),
+        evidence.get("country_signals"), evidence.get("ownership_signals"),
+        prefixes=(*v4, *v6),
+    )
+    owner = independence["ownership"]
+    regional = independence["regional"]
+    if owner["status"] == "CONFLICT":
+        ownership_conf = "UNKNOWN"
+        conflicts.append("CONFLICT: organization identity lineages disagree")
+    elif (org_name and holder and owner["status"] == "CORROBORATED"
+          and owner["values"] == [" ".join(org_name.casefold().split())]):
         ownership_conf = "HIGH"
-    elif org_name or (holder and org_handle) or holder or as_name:
+    elif org_name or holder or as_name:
         ownership_conf = "MEDIUM"
+        missing.append("independent_organization_identity")
         if not org_name:
             missing.append("confirmed_organization_name")
     else:
         ownership_conf = "UNKNOWN"
         missing.append("confirmed_organization_name")
 
-    # 3. Regional affiliation & confidence (deduplicated by independent family!)
-    family_countries: dict[str, set[str]] = {}
-    for sig in evidence.get("country_signals") or []:
-        fam = sig.get("family") or source_family(sig.get("source", ""))
-        c = _normalize_country(sig.get("country"))
-        if c and fam not in {"DISCOVERY_SIGNAL", "OTHER"}:
-            family_countries.setdefault(fam, set()).add(c)
-
-    regional_fams = {fam for fam, cs in family_countries.items() if cs & REGIONAL_COUNTRIES}
-    foreign_fams = {fam for fam, cs in family_countries.items() if cs - REGIONAL_COUNTRIES}
-    all_countries = {c for cs in family_countries.values() for c in cs}
+    all_countries = set(regional["values"])
     reg_only = sorted(all_countries & REGIONAL_COUNTRIES)
     foreign_only = sorted(all_countries - REGIONAL_COUNTRIES)
-
-    if reg_only and foreign_only:
-        if len(regional_fams) >= 2 and "RIR_DELEGATED_STATS" in regional_fams:
-            regional_aff = reg_only[0] if len(reg_only) == 1 else "MIXED"
-            regional_conf = "MEDIUM"
-            conflicts.append(f"Mixed country signals: regional={reg_only}, foreign={foreign_only}")
-        else:
-            regional_aff = "MIXED"
-            regional_conf = "LOW"
-            conflicts.append(f"Conflicting country signals: regional={reg_only}, foreign={foreign_only}")
+    if regional["status"] == "CONFLICT":
+        regional_aff = "MIXED"
+        regional_conf = "LOW"
+        conflicts.append(f"CONFLICT: regional affiliation lineages disagree: {sorted(all_countries)}")
     elif len(reg_only) == 1:
         regional_aff = reg_only[0]
-        if len(regional_fams) >= 2:
-            regional_conf = "HIGH"
-        elif "RIR_DELEGATED_STATS" in regional_fams or "RIPE_DB_REGISTRATION" in regional_fams:
-            regional_conf = "MEDIUM"
-        else:
-            regional_conf = "LOW"
-    elif len(reg_only) > 1:
-        regional_aff = "MIXED"
-        regional_conf = "MEDIUM" if len(regional_fams) >= 2 else "LOW"
+        regional_conf = ("HIGH" if regional["status"] == "CORROBORATED" else
+                         "MEDIUM" if REGISTRATION in regional["independent_families"] else "LOW")
     elif foreign_only:
         regional_aff = "FOREIGN"
-        regional_conf = "HIGH" if len(foreign_fams) >= 2 else "MEDIUM"
+        regional_conf = "HIGH" if regional["status"] == "CORROBORATED" else "MEDIUM"
     else:
         regional_aff = "UNKNOWN"
         regional_conf = "UNKNOWN"
@@ -907,11 +932,7 @@ def evaluate_candidate(
     # Generic legal forms (LLC/JSC/OOO/etc.) and absence of hosting keywords NEVER prove CORPORATE.
     # Bare "cloud" keyword NEVER proves LOCAL_CLOUD without independent corroboration.
     # PeeringDB info_type='Content' is NOT third-party hosting by itself.
-    raw_sources = evidence.get("sources") or []
-    if raw_sources:
-        indep_families = sorted({source_family(str(s)) for s in raw_sources} - {"OTHER", "DISCOVERY_SIGNAL"})
-    else:
-        indep_families = sorted({str(f) for f in (evidence.get("independent_families") or [])} - {"OTHER", "DISCOVERY_SIGNAL"})
+    indep_families = independence["independent_families"]
 
     text_blob = " ".join([holder, org_name, as_name, *evidence.get("descr", []), evidence.get("peeringdb_name", "")]).lower()
     pdb_type = (evidence.get("peeringdb_type") or "").strip()
@@ -1110,6 +1131,9 @@ def evaluate_candidate(
             "reasons": reasons,
             "sources": evidence.get("sources") or [],
             "independent_families": indep_families,
+            "country_signals": evidence.get("country_signals") or [],
+            "ownership_signals": evidence.get("ownership_signals") or [],
+            "source_independence": independence,
             "mandatory_source_errors": mandatory_errors,
             "fetched_at": evidence.get("fetched_at") or "",
             "verified_facts": {

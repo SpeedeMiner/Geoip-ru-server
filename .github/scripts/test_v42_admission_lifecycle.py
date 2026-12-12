@@ -19,6 +19,7 @@ from v42_asn_admission import (
     record_pr_created,
     rollback_uncreated_pr,
 )
+from test_v42_asn_research import approved_decision_claims
 from v42_asn_research import RULES_VERSION, load_research_state, save_research_state, select_research_batch
 from v42_state_sync import merge_research_states
 
@@ -48,8 +49,7 @@ def _make_approved(asn: int, *, fetched_at: datetime) -> dict:
         "coverage": {"uncovered_v4_ips": 256, "uncovered_v6_ips": "0"},
         "last_researched_at": fetched_at.isoformat(),
         "decision_record": {
-            "sources": ["rdap:ripe-autnum", "ripestat:rir-stats-country"],
-            "independent_families": ["RIPE_DB_REGISTRATION", "RIR_DELEGATED_STATS"],
+            **approved_decision_claims(asn, fetched_at.isoformat(), f"Test Org {asn} LLC"),
             "fetched_at": fetched_at.isoformat(),
             "conflicts": [],
             "rules_version": RULES_VERSION,

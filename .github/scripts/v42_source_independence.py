@@ -3,7 +3,9 @@
 Public reported ASNs are diagnostic identities, never access attestations.
 No network I/O or implicit clock. Callers must bind observations to one target.
 """
+from datetime import datetime
 from ipaddress import ip_address, ip_network
+import re
 from itertools import combinations
 
 PUBLIC_LINEAGE = {
@@ -168,4 +170,198 @@ def summarize(rows, *, bounds, gap, match, positive_control, conflict=False):
                                      "CORROBORATED_ADVISORY" if repeated >= 2 else "UNKNOWN"),
         "collapsed_observations": sorted(collapsed, key=lambda x: (
             x["observation_index"], x["collapsed_reason"])),
+    }
+
+
+
+# API endpoints are not issuers. Conservatively collapse shared/uncertain
+# registration lineage and overlapping BGP collectors, separately per claim.
+REGISTRATION = "RIR_REGISTRATION"
+ROUTING = "BGP_ROUTING"
+OPERATOR = "PEERINGDB"
+GEO = "REGIONAL_AFFILIATION"
+OWNER = "ORGANIZATION_IDENTITY"
+# source: (issuer, dataset, lineage, fetched endpoint, supported claim types)
+ASN_SOURCES = {
+    "ripestat:as-overview": ("RIR", "AS_OVERVIEW", REGISTRATION, "ripestat:as-overview", (GEO,)),
+    "ripestat:rir-stats-country": ("RIR", "DELEGATED", REGISTRATION, "ripestat:rir-stats-country", (GEO,)),
+    "ripestat:whois": ("RIR", "WHOIS", REGISTRATION, "ripestat:whois", (GEO, OWNER)),
+    "ripestat:whois-as": ("RIR", "WHOIS", REGISTRATION, "ripestat:whois", (GEO, OWNER)),
+    "ripestat:whois-org": ("RIR", "WHOIS", REGISTRATION, "ripestat:whois-org", (GEO, OWNER)),
+    "ripestat:prefix-whois": ("RIR", "WHOIS", REGISTRATION, "ripestat:prefix-whois", (GEO,)),
+    "rdap:ripe-autnum": ("RIPE_NCC", "RDAP", REGISTRATION, "rdap:ripe-autnum", (GEO, OWNER)),
+    "rdap:ripe-autnum-org": ("RIPE_NCC", "RDAP", REGISTRATION, "rdap:ripe-autnum", (GEO, OWNER)),
+    "rdap:email-domain": ("RIPE_NCC", "RDAP", REGISTRATION, "rdap:ripe-autnum", (GEO,)),
+    "ripe-db:organisation": ("RIPE_NCC", "WHOIS", REGISTRATION, "ripe-db:organisation", (GEO, OWNER)),
+    "rir:delegated": ("RIR", "DELEGATED", REGISTRATION, "rir:delegated", (GEO,)),
+    "nro:delegated": ("RIR", "DELEGATED_MIRROR", REGISTRATION, "nro:delegated", (GEO,)),
+    "ripestat:announced-prefixes": ("RIPE_RIS", "ANNOUNCED_PREFIXES", ROUTING, "ripestat:announced-prefixes", ()),
+    "ripestat:routing-status": ("RIPE_RIS", "ROUTING_STATUS", ROUTING, "ripestat:routing-status", ()),
+    "ripestat:prefix-overview": ("RIPE_RIS", "PREFIX_OVERVIEW", ROUTING, "ripestat:prefix-overview", ()),
+    "ripe-ris:prefixes": ("RIPE_RIS", "RIB", ROUTING, "ripe-ris:prefixes", ()),
+    "routeviews:prefixes": ("ROUTEVIEWS", "RIB", ROUTING, "routeviews:prefixes", ()),
+    "ipverse:asn-prefixes": ("IPVERSE", "DERIVED_BGP", ROUTING, "ipverse:asn-prefixes", ()),
+    "ripestat:rpki-validation": ("RPKI", "ROV", "RPKI", "ripestat:rpki-validation", ()),
+    "peeringdb:net": ("PEERINGDB", "NET", OPERATOR, "peeringdb:net", (OWNER,)),
+    "peeringdb:website": ("PEERINGDB", "NET", OPERATOR, "peeringdb:net", (GEO,)),
+}
+DISCOVERY_PREFIXES = ("ripe-db:inverse-org", "ripe-db:inverse-mnt-by", "ipverse:asn-info")
+
+
+def asn_source_spec(source):
+    if not isinstance(source, str):
+        return None
+    if source in ASN_SOURCES:
+        return ASN_SOURCES[source]
+    for prefix in ("ripestat:prefix-whois", "rdap:email-domain"):
+        if source.startswith(prefix + ":"):
+            suffix = source[len(prefix) + 1:]
+            if prefix == "ripestat:prefix-whois":
+                try:
+                    if str(ip_network(suffix)) != suffix:
+                        return None
+                except ValueError:
+                    return None
+            elif not re.fullmatch(r"[a-z0-9.-]{1,253}", suffix):
+                return None
+            return ASN_SOURCES[prefix]
+    return None
+
+
+def asn_source_family(source):
+    spec = asn_source_spec(source)
+    if spec:
+        return spec[2]
+    if isinstance(source, str) and any(
+            source == prefix or source.startswith(prefix + ":") for prefix in DISCOVERY_PREFIXES):
+        return "DISCOVERY_SIGNAL"
+    return "OTHER"
+
+
+def asn_stamp(value):
+    if not isinstance(value, str) or len(value) > 64:
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return stamp if stamp.tzinfo is not None and stamp.utcoffset() is not None else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def asn_subject(number):
+    return f"AS{number}" if type(number) is int and 0 < number < 2**32 else None
+
+
+def make_asn_claim(source, number, observed_at, value, claim_type, *, object_id=None):
+    """Bind a collected value to the queried object and source taxonomy.
+
+    observed_at is collection time, not the upstream update time.
+    """
+    spec = asn_source_spec(source)
+    subject = asn_subject(number)
+    if not spec or not subject or not asn_stamp(observed_at) or claim_type not in spec[4]:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    if source.startswith(("ripestat:prefix-whois:", "rdap:email-domain:")):
+        object_id = source.split(":", 2)[2]
+    elif source in ("ripestat:prefix-whois", "rdap:email-domain"):
+        return None
+    else:
+        object_id = object_id or subject
+    if not isinstance(object_id, str) or not 0 < len(object_id) <= 253:
+        return None
+    if claim_type == GEO:
+        value = value.upper()
+        if not re.fullmatch(r"[A-Z]{2}", value) or value in ("XX", "ZZ"):
+            return None
+    else:
+        value = " ".join(value.casefold().split())
+    return {
+        "source": source, "issuer": spec[0], "dataset": spec[1],
+        "upstream_lineage": spec[2], "source_family": spec[2],
+        "target": subject, "object_id": object_id, "observed_at": observed_at,
+        "claim_type": claim_type, "value": value,
+    }
+
+
+def asn_claim_summary(records, sources, number, observed_at, claim_type, *, prefixes=()):
+    """Recompute same-claim support, rejecting unknown/forged provenance."""
+    groups = {}
+    collapsed = []
+    valid = []
+    if records is None:
+        records = []
+    elif not isinstance(records, list):
+        records = [None]
+    known = {s for s in sources if isinstance(s, str)} if isinstance(sources, list) else set()
+    for index, record in enumerate(records):
+        if not isinstance(record, dict):
+            collapsed.append({"index": index, "collapsed_reason": "MISSING_PROVENANCE"})
+            continue
+        source = record.get("source")
+        spec = asn_source_spec(source)
+        obj = record.get("object_id")
+        expected = make_asn_claim(source, number, observed_at, record.get("value"),
+                                  claim_type, object_id=obj)
+        subject = asn_subject(number)
+        if isinstance(source, str) and source.startswith("ripestat:prefix-whois:"):
+            object_ok = obj == source.split(":", 2)[2] and obj in prefixes
+        elif isinstance(source, str) and source.startswith("rdap:email-domain:"):
+            object_ok = obj == source.split(":", 2)[2]
+        elif source in ("ripestat:whois-org", "rdap:ripe-autnum-org", "ripe-db:organisation"):
+            object_ok = obj == subject or (isinstance(obj, str) and
+                                          re.fullmatch(r"ORG-[A-Z0-9-]+", obj) is not None)
+        else:
+            object_ok = obj == subject
+        if (not expected or not spec or spec[3] not in known or not object_ok
+                or any(record.get(key) != value for key, value in expected.items())):
+            collapsed.append({"index": index, "collapsed_reason": "MISSING_PROVENANCE"})
+            continue
+        family = spec[2]
+        if family in groups:
+            collapsed.append({"index": index, "collapsed_reason": "SHARED_UPSTREAM_LINEAGE"})
+        groups.setdefault(family, set()).add(expected["value"])
+        valid.append(expected)
+    conflicting = sorted(family for family, values in groups.items() if len(values) > 1)
+    families = sorted(set(groups) - set(conflicting))
+    values = sorted({value for group in groups.values() for value in group})
+    status = ("CONFLICT" if conflicting or len(values) > 1 else
+              "CORROBORATED" if len(families) >= 2 else "UNKNOWN")
+    return {
+        "raw_source_count": len(records), "effective_independent_count": len(families),
+        "independent_families": families, "values": values, "status": status,
+        "conflicting_lineages": conflicting, "collapsed_sources": collapsed,
+        "valid_claims": valid,
+    }
+
+
+def asn_independence(sources, number, observed_at, country_signals, ownership_signals, *, prefixes=()):
+    """Inventory counts cannot substitute for claim-specific quorum."""
+    if sources is None:
+        sources = []
+    elif not isinstance(sources, list):
+        sources = [None]
+    families = set()
+    collapsed = []
+    for index, source in enumerate(sources):
+        family = asn_source_family(source)
+        if not asn_subject(number) or not asn_stamp(observed_at) or family == "OTHER":
+            reason = "MISSING_PROVENANCE"
+        elif family == "DISCOVERY_SIGNAL":
+            reason = "DISCOVERY_ONLY"
+        elif family in families:
+            reason = "SHARED_UPSTREAM_LINEAGE"
+        else:
+            reason = None
+        if reason:
+            collapsed.append({"index": index, "collapsed_reason": reason})
+        else:
+            families.add(family)
+    regional = asn_claim_summary(country_signals, sources, number, observed_at, GEO, prefixes=prefixes)
+    ownership = asn_claim_summary(ownership_signals, sources, number, observed_at, OWNER)
+    return {
+        "raw_source_count": len(sources), "effective_independent_count": len(families),
+        "independent_families": sorted(families), "collapsed_sources": collapsed,
+        "regional": regional, "ownership": ownership,
     }

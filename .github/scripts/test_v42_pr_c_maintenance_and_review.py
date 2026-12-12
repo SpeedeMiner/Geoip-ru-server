@@ -24,6 +24,7 @@ from v42_asn_admission import (
     validate_candidate_for_admission,
 )
 from v42_asn_audit import BoundedHttpClient, main as asn_audit_main
+from test_v42_asn_research import approved_decision_claims, bind_fixture_claims
 from v42_asn_research import (
     RULES_VERSION,
     IntervalSet,
@@ -136,8 +137,7 @@ def _make_approved_candidate(
         "active_ipv6_prefixes": [] if v6_prefixes is None else v6_prefixes,
         "coverage": cov,
         "decision_record": {
-            "sources": ["rdap:ripe-autnum", "ripestat:rir-stats-country"],
-            "independent_families": ["RIPE_DB_REGISTRATION", "RIR_DELEGATED_STATS"],
+            **approved_decision_claims(asn, fetched_at, f"Corp {asn} LLC"),
             "fetched_at": fetched_at,
             "conflicts": [],
             "mandatory_source_errors": [],
@@ -643,7 +643,7 @@ class ResearchAndAdmissionSafetyV2Tests(unittest.TestCase):
             "sources": ["rdap:ripe-autnum", "ripestat:rir-stats-country", "ripestat:announced-prefixes", "peeringdb:net"],
         }
         cov = compute_exact_dat_coverage(ev_content["ipv4_prefixes"], [], {"ru": IntervalSet(), "private": IntervalSet(), "hard": IntervalSet(), "admission": IntervalSet()})
-        res_content = evaluate_candidate(ev_content, coverage=cov, company_registry={}, overlay_registry={}, global_guard_asns=guard)
+        res_content = evaluate_candidate(bind_fixture_claims(ev_content, independent_operator=True), coverage=cov, company_registry={}, overlay_registry={}, global_guard_asns=guard)
         self.assertEqual(res_content["recommended_class"], "CORE_CORPORATE")
 
         # 2. Bare "cloud" keyword with org_name+org_handle still NEVER admits LOCAL_CLOUD without verified markers/PeeringDB

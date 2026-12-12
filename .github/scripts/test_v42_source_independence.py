@@ -2,7 +2,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from v42_source_independence import network_components, summarize
+from v42_source_independence import GEO, asn_independence, make_asn_claim, network_components, summarize
 
 NOW = datetime(2026, 12, 12, tzinfo=timezone.utc)
 GAP = timedelta(hours=6)
@@ -26,6 +26,26 @@ def summary(rows):
 
 
 class IndependenceTests(unittest.TestCase):
+    def test_asn_lineage_map_and_claim_types(self):
+        ts = NOW.isoformat()
+        sources = ["ripestat:as-overview", "ripestat:rir-stats-country",
+                   "rdap:ripe-autnum", "ripestat:prefix-whois",
+                   "ripe-ris:prefixes", "routeviews:prefixes", "ipverse:asn-prefixes"]
+        signals = [
+            make_asn_claim("ripestat:as-overview", 12345, ts, "RU", GEO),
+            make_asn_claim("rdap:ripe-autnum", 12345, ts, "RU", GEO),
+        ]
+        result = asn_independence(sources, 12345, ts, signals, [])
+        self.assertEqual(result["raw_source_count"], 7)
+        self.assertEqual(result["effective_independent_count"], 2)
+        self.assertEqual(result["regional"]["effective_independent_count"], 1)
+        self.assertEqual(result["regional"]["status"], "UNKNOWN")
+        self.assertIsNone(make_asn_claim("ripestat:announced-prefixes", 12345, ts, "RU", GEO))
+        self.assertIsNone(make_asn_claim("rdap:ripe-autnum-spoof", 12345, ts, "RU", GEO))
+        signals[1]["upstream_lineage"] = "forged"
+        self.assertEqual(asn_independence(sources, 12345, ts, signals, [])["regional"]["effective_independent_count"], 1)
+        self.assertEqual(asn_independence(sources, 12345, None, signals, [])["effective_independent_count"], 0)
+
     def test_same_asn_across_mechanisms(self):
         rows = [row(12345, "8.8.8.8"), row(12345, "9.9.9.9", "VPN_GATE_VOLUNTEER")]
         result = summary(rows)
