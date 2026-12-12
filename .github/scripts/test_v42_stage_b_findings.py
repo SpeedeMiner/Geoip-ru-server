@@ -118,13 +118,39 @@ class FindingsLifecycleAndInvestigationTests(unittest.TestCase):
         self.assertEqual(r2["lifecycle"], "CONFIRMED")
         self.assertEqual(r2["severity"], "HIGH")
 
+    def test_f023_unbound_peeringdb_cannot_verify_first_party(self):
+        from v42_findings import investigate_possible_mixed_hosting
+
+        now = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+        for identity in ({}, {"asn": 202612}, {"asn": "202611"}):
+            with self.subTest(identity=identity):
+                client = _mock_client({
+                    "as-overview/data.json?resource=AS202611": {
+                        "data": {"holder": "YCTL Yandex.Telecom LLC", "announced": True}},
+                    "announced-prefixes/data.json?resource=AS202611": {
+                        "data": {"prefixes": [{"prefix": "5.255.255.0/24"}]}},
+                    "rir-stats-country/data.json?resource=AS202611": {
+                        "data": {"located_resources": [{"location": "RU"}]}},
+                    "peeringdb.com/api/net?asn=202611": {
+                        "data": [{"info_type": "Enterprise", "name": "Yandex", **identity}]},
+                })
+                result = investigate_possible_mixed_hosting(
+                    asn=202611, group_name="Yandex", policy_class="CORE_CORPORATE",
+                    client=client, company_registry={}, overlay_registry={},
+                    global_guard_asns=frozenset(),
+                    coverage_sets={key: IntervalSet([]) for key in ("ru", "private", "hard", "admission")},
+                    now=now,
+                )
+                self.assertEqual(result["lifecycle"], "EVIDENCE_INSUFFICIENT")
+                self.assertFalse(result["evidence_snapshot"]["peeringdb_present"])
+
     def test_deduplication_mixed_hosting_and_reopen_on_change(self):
         now = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
         client = _mock_client({
             "as-overview/data.json?resource=AS202611": {"data": {"holder": "YCTL Yandex.Telecom LLC", "announced": True}},
             "announced-prefixes/data.json?resource=AS202611": {"data": {"prefixes": [{"prefix": "5.255.255.0/24"}]}},
             "rir-stats-country/data.json?resource=AS202611": {"data": {"located_resources": [{"location": "RU"}]}},
-            "peeringdb.com/api/net?asn=202611": {"data": [{"info_type": "Enterprise", "name": "Yandex"}]},
+            "peeringdb.com/api/net?asn=202611": {"data": [{"asn": 202611, "info_type": "Enterprise", "name": "Yandex"}]},
         })
         mon = {
             "status": "REVIEW_REQUIRED",
