@@ -34,9 +34,9 @@ HTTP status, auxiliary flag, adapter validation and IPv6 transport NOT_TESTED.
 
 * Globalping v1/v2: TCP_PING is not TCP_CONNECT. HTTPS_HEAD is exact IP,
   hostname and port; certificate error has priority over HTTP response.
-  403/451 remain explicit response signals. Only 2xx is a positive HTTPS
+  403/451 remain explicit response signals; other 4xx/5xx are distinct from 2xx. Only 2xx is a positive HTTPS
   foreign control; redirects are not followed. DNS_A and DNS_AAAA are
-  DOMAIN_LEVEL, do not imply IPv6 transport. The probe IP is not in the
+  DOMAIN_LEVEL, do not imply IPv6 transport. DNS A divergence from the approved IPv4 leaves that domain group UNKNOWN. The probe IP is not in the
   sanitized report; country/ASN/network are API-reported, not attested.
 * VPN schema 2: verify pre/post exit IP, country, reported ASN, target
   binding, route/error flags and time bracket before using a VERIFIED
@@ -97,8 +97,8 @@ CORROBORATED_PUBLIC_EVIDENCE is only possible for L2/L3/L4 with control
 and no conflict. Even then routing_verdict is UNKNOWN. No IP_LAYER_DENIED,
 signed RF quorum, HOLD, production mutation or corrective PR.
 
-JSON includes reasons, counts, rejected and deduplicated observations;
-Markdown includes matching group summaries and reasons. No new public
+JSON includes reasons, counts, matched window witnesses, rejected and deduplicated observations;
+Markdown includes matching group summaries, windows and reasons. Report-level corroboration requires every non-auxiliary group to corroborate; per-group status remains authoritative for its diagnostic scope. No new public
 requests, credentials, production workflows or publish artifacts.
 
 ## Verification / rollback

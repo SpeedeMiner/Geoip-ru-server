@@ -244,6 +244,49 @@ class CorrelationTests(unittest.TestCase):
         self.assertEqual(group["ru_result"], "HTTP_451_OBSERVED")
         self.assertEqual(group["routing_verdict"], "UNKNOWN")
 
+    def test_dns_a_divergence_stays_domain_only(self):
+        report = extended("DNS_A")
+        report["service_measurements"][0]["observations"][0]["approved_ipv4_present"] = False
+        group = result(report, kind="DNS_A")
+        self.assertEqual(group["target_scope"], "DOMAIN_LEVEL")
+        self.assertIsNone(group["target_ip"])
+        self.assertEqual(group["status"], "UNKNOWN")
+        self.assertIn("DNS_APPROVED_IP_DIVERGENCE_DOMAIN_ONLY", group["reasons"])
+        self.assertEqual(result(report)["status"], "CORROBORATED_PUBLIC_EVIDENCE")
+
+    def test_ooni_domain_control_and_repeat(self):
+        early, late = ooni(), ooni()
+        for row in early["observations"]:
+            row["observed_at"] = stamp(7)
+            row["measurement_id"] += "-early"
+        for report in (early, late):
+            report.update(status="UNKNOWN", reason="MIXED_NETWORK_OUTCOMES")
+            for row in report["observations"][:2]:
+                row["outcome"] = "ANOMALY_REPORTED"
+        group = result(early, late, kind="WEB_CONNECTIVITY")
+        self.assertEqual(group["target_scope"], "DOMAIN_LEVEL")
+        self.assertEqual(group["level"], "L3")
+        self.assertEqual(group["independent_mechanisms"], 1)
+        self.assertEqual(len(group["windows"]), 2)
+
+    def test_vpn_two_asns_without_target_control(self):
+        group = result(vpn(), vpn("vpnobratno", "1.1.1.1", 8359), kind="HTTPS_HEAD")
+        self.assertEqual(group["level"], "L2")
+        self.assertEqual(group["unique_reported_asns"], 2)
+        self.assertEqual(group["independent_mechanisms"], 1)
+        self.assertEqual(group["status"], "UNKNOWN")
+
+    def test_two_mechanisms_without_independent_repeat_never_l4(self):
+        early, late = extended(), extended()
+        early["measurement_id"] = "early-tcp"
+        early["service_measurements"][0].update(measurement_id="early-https",
+                                               created_at=stamp(7), updated_at=stamp(7))
+        group = result(early, late, vpn(), kind="HTTPS_HEAD")
+        self.assertEqual(group["level"], "L3")
+        self.assertEqual(group["independent_mechanisms"], 2)
+        self.assertEqual(group["unique_reported_asns"], 2)
+        self.assertIn("NO_TWO_INDEPENDENT_L3_MECHANISMS", group["reasons"])
+
     def test_ooni_uid_cannot_represent_two_asns(self):
         report = ooni()
         report["observations"][1]["measurement_id"] = report["observations"][0]["measurement_id"]

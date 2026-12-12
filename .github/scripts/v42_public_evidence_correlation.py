@@ -142,7 +142,11 @@ def http_result(outcome, code, certificate):
         return f"HTTP_{code}_OBSERVED"
     if 300 <= code < 400:
         return "HTTP_REDIRECT_OBSERVED"
-    return "HTTP_RESPONSE_OBSERVED"
+    if 400 <= code < 500:
+        return "HTTP_CLIENT_ERROR_OBSERVED"
+    if 500 <= code <= 599:
+        return "HTTP_SERVER_ERROR_OBSERVED"
+    return "HTTP_RESPONSE_OBSERVED" if code >= 200 else "HTTP_INFORMATIONAL_OBSERVED"
 
 
 def globalping(report, artifact):
@@ -208,7 +212,8 @@ def globalping(report, artifact):
                          and 0 <= row["answer_count"] <= 256
                          and ((outcome == "DNS_ANSWER" and row["answer_count"] > 0)
                               or (outcome == "DNS_NO_DATA" and row["answer_count"] == 0)))
-            lineage = "GLOBALPING" if row.get("upstream_source", "GLOBALPING") == "GLOBALPING" else None
+            lineage = ("GLOBALPING" if row.get("upstream_source", "GLOBALPING") == "GLOBALPING"
+                       and report.get("upstream_source", "GLOBALPING") == "GLOBALPING" else None)
             cc = country(row.get("country"))
             rows.append(observation(
                 "GLOBALPING", lineage, artifact, endpoint, kind, scope, result,
@@ -219,7 +224,12 @@ def globalping(report, artifact):
                 and bool(ident(batch.get("measurement_id"))) and target.get("port") == 443,
                 provenance={"identity": "REPORTED_PROBE_METADATA", "batch_status": batch.get("status"),
                             "time_basis": "API_MEASUREMENT_INTERVAL",
-                            "probe_ip_disclosed": False}, http_status=code))
+                            "probe_ip_disclosed": False,
+                            "dns_approved_ipv4_present": row.get("approved_ipv4_present")
+                            if kind == "DNS_A" and type(row.get("approved_ipv4_present")) is bool else None,
+                            "dns_answer_count": row.get("answer_count")
+                            if kind in ("DNS_A", "DNS_AAAA") and
+                            type(row.get("answer_count")) is int else None}, http_status=code))
     return rows
 
 
@@ -378,6 +388,14 @@ def normalize(report):
         raise ValueError("NOT_PUBLIC_DIAGNOSTIC_ENVELOPE")
     artifact = digest(report)
     schema = report.get("schema")
+    if report.get("status") == "SKIPPED":
+        if (report.get("observations") or report.get("attempts") or report.get("observation")
+                or report.get("service_measurements")):
+            raise ValueError("SKIPPED_ARTIFACT_WITH_OBSERVATIONS")
+        if schema in ("v42-public-globalping-v1", "v42-public-globalping-v2", 2,
+                      "v42-external-public-reachability-v1", "v42-cheburcheck-advisory-v1",
+                      "v42-rkn-test-advisory-v1"):
+            return []
     if schema in ("v42-public-globalping-v1", "v42-public-globalping-v2"):
         return globalping(report, artifact)
     if schema == 2 and type(schema) is int:
@@ -458,13 +476,22 @@ def windows(ru, foreign):
 def repeat_windows(candidates):
     # Require the same two reported networks in both windows, not a rotating single ASN.
     earliest = {}
-    for start, end, pair, control in sorted(candidates, key=lambda w: (w[0], w[1], w[2])):
+    for window in sorted(candidates, key=lambda w: (w[0], w[1], w[2])):
+        start, end, pair, control = window
         if control is None:
             continue
-        if pair in earliest and start - earliest[pair] >= REPEAT:
-            return True
-        earliest[pair] = min(earliest.get(pair, end), end)
-    return False
+        if pair in earliest and start - earliest[pair][1] >= REPEAT:
+            return [earliest[pair], window]
+        if pair not in earliest or end < earliest[pair][1]:
+            earliest[pair] = window
+    return []
+
+
+def window_summary(window):
+    start, end, pair, control = window
+    return {"start": start.isoformat(), "end": end.isoformat(),
+            "ru_reported_asns": list(pair),
+            "foreign_control": reference(control, "MATCHED_CONTROL") if control else None}
 
 
 def disjoint_mechanisms(left, right):
@@ -565,6 +592,9 @@ def group_result(key, rows, now, invalid_ids):
            and r["observed_at"] and r["observation_end"]
            and now - TTL <= bounds(r)[0] <= bounds(r)[1] <= now for r in rows):
         reasons.add("CERTIFICATE_ERROR_NOT_HTTP_SUCCESS")
+    if any(r["measurement_type"] == "DNS_A" and
+           r["provenance"].get("dns_approved_ipv4_present") is False for r in active):
+        reasons.add("DNS_APPROVED_IP_DIVERGENCE_DOMAIN_ONLY")
     if len({r["result"] for r in foreign}) > 1:
         reasons.add("CONFLICTING_FOREIGN_OUTCOMES")
     if any(f["reported_asn"] in ru_asns for f in foreign):
@@ -586,6 +616,8 @@ def group_result(key, rows, now, invalid_ids):
     candidates = windows(ru, foreign)
     controlled = any(w[3] is not None for w in candidates)
     repeated = repeat_windows(candidates)
+    witnesses = repeated or ([next((w for w in candidates if w[3] is not None), candidates[0])]
+                             if candidates else [])
     if candidates:
         level = "L2"
     if repeated and not conflict:
@@ -627,7 +659,8 @@ def group_result(key, rows, now, invalid_ids):
                   independent_mechanisms=len(independent), mechanisms=independent,
                   foreign_control="MATCHED" if controlled and not conflict else "UNCONFIRMED",
                   ru_result=next(iter(ru_outcomes)) if len(ru_outcomes) == 1 else "UNKNOWN",
-                  reasons=sorted(reasons), rejected=sorted(rejected, key=canonical),
+                  reasons=sorted(reasons), windows=[window_summary(w) for w in witnesses]
+                  if not conflict else [], rejected=sorted(rejected, key=canonical),
                   deduplicated=sorted({canonical(d): d for d in duplicates}.values(), key=canonical))
     return output
 
@@ -659,7 +692,7 @@ def correlate(artifacts, now):
     if not artifacts or (not rows and not rejected and all(
             isinstance(a, dict) and a.get("status") == "SKIPPED" for a in artifacts)):
         status = "SKIPPED"
-    elif not rejected and any(g["status"] == "CORROBORATED_PUBLIC_EVIDENCE" for g in summaries):
+    elif not rejected and summaries and all(g["status"] == "CORROBORATED_PUBLIC_EVIDENCE" for g in summaries):
         status = "CORROBORATED_PUBLIC_EVIDENCE"
     return {"schema_version": REPORT_SCHEMA, **SAFETY, "mode": "PUBLIC_DIAGNOSTIC_ONLY",
             "as_of": now.isoformat(), "status": status,
@@ -683,6 +716,7 @@ def markdown(report):
                       f"Endpoint: {group['target_ip']} / {group['target_domain']} / {group['target_port']}",
                       f"RU result: {group['ru_result']}", "",
                       "Reasons: " + ", ".join(group["reasons"]), "",
+                      "Windows: " + canonical(group["windows"]), "",
                       "Rejected: " + canonical(group["rejected"]), "",
                       "Deduplicated: " + canonical(group["deduplicated"])])
     lines.extend(["", f"Auxiliary only: {len(report['auxiliary'])}",
