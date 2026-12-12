@@ -1,0 +1,101 @@
+name: v42 automated public reachability review (advisory only)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/v42_public_*.py'
+      - '.github/scripts/test_v42_public_*.py'
+      - '.github/scripts/v41_vpn_*'
+      - '.github/scripts/test_v41_vpn_*'
+      - '.github/workflows/v42-public-reachability-review.yml'
+      - '.github/reachability/PUBLIC_MULTI_VANTAGE.md'
+  schedule:
+    - cron: '15 0,8,16 * * *'
+  workflow_dispatch:
+    inputs:
+      target_id:
+        description: Optional exact ID from V42_APPROVED_PROBE_TARGETS; otherwise daily rotation
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v42-public-reachability-review-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  offline-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate Python and workflow syntax
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/v42_public_reachability_review.py .github/scripts/v42_public_review_history.py .github/scripts/test_v42_public_reachability_review.py
+          python3 -c 'import pathlib,yaml; d=yaml.safe_load(pathlib.Path(".github/workflows/v42-public-reachability-review.yml").read_text()); assert set(d["jobs"]) == {"offline-tests", "diagnose"}'
+      - name: Ruff safety checks
+        run: |
+          python3 -m pip install --quiet ruff==0.17.6
+          ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 .github/scripts/v42_public_reachability_review.py .github/scripts/v42_public_review_history.py .github/scripts/test_v42_public_reachability_review.py
+      - name: Offline orchestration, adapter and correlation regressions
+        run: python3 -m unittest discover -s .github/scripts -p 'test_v42_public_*.py' -v
+      - name: Offline VPN regressions
+        run: python3 -m unittest discover -s .github/scripts -p 'test_v41_vpn_*.py' -v
+
+  diagnose:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Collect only approved public advisory evidence
+        id: review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_ID: ${{ inputs.target_id }}
+          V42_APPROVED_PROBE_TARGETS: ${{ vars.V42_APPROVED_PROBE_TARGETS }}
+          V42_APPROVED_GLOBALPING_SERVICE_TARGETS: ${{ vars.V42_APPROVED_GLOBALPING_SERVICE_TARGETS }}
+          V42_APPROVED_EXTERNAL_PUBLIC_TARGETS: ${{ vars.V42_APPROVED_EXTERNAL_PUBLIC_TARGETS }}
+          V42_OONI_NONCOMMERCIAL: ${{ vars.V42_OONI_NONCOMMERCIAL }}
+          V42_APPROVED_CHEBURCHECK_TARGETS: ${{ vars.V42_APPROVED_CHEBURCHECK_TARGETS }}
+          V42_CHEBURCHECK_LIST_OPT_IN: ${{ vars.V42_CHEBURCHECK_LIST_OPT_IN }}
+          V42_APPROVED_RKN_TEST_TARGETS: ${{ vars.V42_APPROVED_RKN_TEST_TARGETS }}
+          V42_RKN_TEST_OPT_IN: ${{ vars.V42_RKN_TEST_OPT_IN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          output="$RUNNER_TEMP/v42-public-review"
+          python3 -B .github/scripts/v42_public_reachability_review.py --output-dir "$output"
+          cat "$output/review.md" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$output/history.json" ]]; then
+            echo "history_ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload redacted diagnostic report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v42-public-review-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/v42-public-review/review.json
+            ${{ runner.temp }}/v42-public-review/review.md
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload bounded pseudonymized Globalping history only
+        if: steps.review.outputs.history_ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v42-public-review-history-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-public-review/history.json
+          if-no-files-found: error
+          retention-days: 3
