@@ -16,11 +16,11 @@ prepare_blocked_sources_v41 разделяет hard и resolved. В режиме
 
 ## Приёмка
 
-Закреплённые ZIP 16614997206, 16617178692 и 16619164814 проверяются по digest GitHub Actions. Для обеих пар проверяется строгий CLI main и HEAD, в том числе отказ при запросе legacy на фактическом v42 входе. Отдельный тест использует корректный legacy-профиль. Для варианта C из двух полных tarball GitHub API с проверкой blob SHA независимо восстанавливается snapshot 16619164814. Используются штатная проверка исходного каталога, отдельные сетевые пространства имён и компиляторы из артефакта 16620096227. Приёмка выполняется только в pull_request этой ветки, без секретов публикации.
+Закреплённые ZIP 16614997206, 16617178692 и 16619164814 проверяются по digest GitHub Actions. Для обеих пар проверяется строгий CLI main и HEAD, в том числе отказ при запросе legacy на фактическом v42 входе. Отдельный тест использует корректный legacy-профиль. Для варианта C из двух полных tarball GitHub API с проверкой blob SHA независимо восстанавливается snapshot 16619164814. Используются штатная проверка исходного каталога, отдельные сетевые пространства имён и компиляторы из артефакта 16620096227. Временная приёмка выполнялась только в pull_request этой ветки, без секретов публикации.
 
-### Измерения на 6567bd6780ce082acc23fcbe06b360e321720168
+### Измерения на проверенном коде ddebafd34f109b1a2af1195919ad4c69835731cf
 
-[Пассивный прогон 48993884892](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48993884892/job/150694428742) проверил исходные tarball по полным деревьям — 461 и 462 файла. Production release f3be448adfa9573f9df912b2376bd5c6a3061962, снимок geoip-v41-snapshot-48969993891.1. В обеих парах обнаружен дрейф входов. Сравнение клиентского покрытия выполнено независимо по варианту C.
+[Пассивный прогон 48996017151](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48996017151/job/150701278681) проверил исходные tarball по полным деревьям — 461 и 462 файла; `F043_GREP 461 95 424`. Production release f3be448adfa9573f9df912b2376bd5c6a3061962, снимок geoip-v41-snapshot-48969993891.1. В обеих парах обнаружен дрейф входов. Сравнение клиентского покрытия выполнено независимо по варианту C.
 
 | Исходный ZIP → кандидат | main v42 | HEAD v42 | HEAD с запросом legacy |
 |---|---|---|---|
@@ -38,7 +38,9 @@ prepare_blocked_sources_v41 разделяет hard и resolved. В режиме
 
 Побайтовая идентичность 4/4, добавлено и удалено по 0 адресов для обеих категорий и семейств. Проверки после декомпиляции подтверждают точное равенство RU в DAT/SRS/MRS и PRIVATE в DAT/SRS. Пересечения RU с PRIVATE, обязательными hard и эффективными исключениями нулевые. Авторизованных HOLD в контрольных сборках 0. Ограничение 48 часов и запрет повторного продления проверяются в test_v42_hold.py.
 
-Живой кандидат [150694506972](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48993884892/job/150694506972) — потеря 19,910373% в ip.lst, целостность и critical PASS, last_healthy сохранён за снимком 48969993891.1. Порог не изменялся. В [pytest](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48993884892/job/150694428987) прошли 1 026 тестов, шесть проверок компиляторов выполнялись отдельно в build. Следующая ревизия запускает pytest с обоими компиляторами и повторяет приёмку. Итоговые результаты точного HEAD приводятся в описании PR, чтобы фиксация SHA не меняла проверяемый коммит.
+На точном [проверенном коммите ddebafd34f109b1a2af1195919ad4c69835731cf](https://github.com/SpeedeMiner/Geoip-ru-server/commit/ddebafd34f109b1a2af1195919ad4c69835731cf) подтверждены 6 прогонов строгого CLI (таблица выше), `F043_REPLAY_MATCH 4/4` по методике C и независимая сетевая изоляция обоих replay. [f043-tests](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48996017151/job/150701278632): 1 036/1 036 pytest, 1 312 subtests, без пропусков. [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48996017151/job/150701326287): `OFFLINE_REPLAY_ISOLATION: PASS`; [кандидат 16626866719](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48996017151/artifacts/16626866719). [publish-preflight](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/48996017151/job/150706818562): `PUBLICATION_STAGING_PREFLIGHT: PASS (v42)` на этом артефакте, integrity_status=PASS, routing_critical_status=PASS, advisory_status=DEGRADED, publication_allowed=true. Потеря IPv4 в `antifilter-ip.lst` — 19,910373%, negative_evidence_allowed=false; `last_healthy_snapshot` = `geoip-v41-snapshot-48969993891.1`. Порог не изменялся.
+
+Финальный cleanup-коммит удаляет только временные PR-only jobs `f043-tests` и `f043-acceptance` из `.github/workflows/geoip-v41.yml` и обновляет этот отчёт. Ни один `.py`/`.sh` скрипт, штатная или production-задача workflow не изменяется относительно проверенного SHA. Результаты методики C и расширенного pytest относятся именно к проверенному коду, а штатные CI-проверки финального HEAD фиксируются отдельно в описании PR. Нулевая дельта доказана на закреплённом snapshot, а не сравнением живых сборок с разными входами.
 
 ### Регрессии
 
