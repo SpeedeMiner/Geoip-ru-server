@@ -1090,14 +1090,52 @@ def profile_schedule(case):
     ]
 
 
-def profile_summary(root, fixture, case):
+def profile_execution(run, attempt, head):
+    if (not all(isinstance(value, str) and re.fullmatch(r"[1-9][0-9]*", value)
+                for value in (run, attempt)) or not _valid_digest(head, SHA1)):
+        raise ValueError("invalid profile run, attempt or HEAD")
+    return {"run": run, "attempt": attempt, "head": head}
+
+
+def verify_profile_measurement(row):
+    for key in ("wall_seconds", "cpu_seconds"):
+        value = row[key]
+        if type(value) not in (int, float) or not 0 <= value < float("inf"):
+            raise ValueError(f"invalid profile metric: {key}")
+    for key in ("peak_rss_kib", "disk_bytes", "disk_before_bytes", "disk_input_block_ops",
+                "disk_output_block_ops", "transfer_bytes", "timeout_seconds"):
+        if type(row[key]) is not int or row[key] < 0:
+            raise ValueError(f"invalid profile metric: {key}")
+    if (row["timeout_seconds"] == 0 or type(row["exit_code"]) is not int
+            or type(row["disk_delta_bytes"]) is not int
+            or row["disk_delta_bytes"] != row["disk_bytes"] - row["disk_before_bytes"]):
+        raise ValueError("invalid profile timeout, exit code or disk delta")
+    for key in ("stage", "disk_metric", "memory_metric", "transfer_metric"):
+        if not isinstance(row[key], str) or not row[key].strip():
+            raise ValueError(f"missing profile measurement scope: {key}")
+
+
+def verify_profile_attempts(rows, expected_status):
+    if not isinstance(rows, list) or len(rows) not in (1, 2):
+        raise ValueError("missing or invalid profile attempts")
+    for row in rows:
+        verify_profile_measurement(row)
+    if (rows[-1]["status"] != expected_status or
+            (len(rows) == 2 and rows[0]["status"] != "TIMEOUT")):
+        raise ValueError("profile attempt did not complete with the expected status")
+
+
+def profile_summary(root, fixture, case, execution):
     runs, errors = [], []
+    execution = profile_execution(execution.get("run"), execution.get("attempt"), execution.get("head"))
     common_tools = None
     identity_keys = ("snapshot_tag", "release_sha", "source_sha", "review_as_of",
                      "predecessor_release_sha", "source_profile")
     for entry in profile_schedule(case):
         try:
             report = _bounded_json(root / entry["directory"] / "report.json", 1024 * 1024)
+            if report.get("execution") != {**execution, "directory": entry["directory"]}:
+                raise ValueError("profile arm is not bound to this run, attempt, HEAD and directory")
             if (report["schema"] != "v42-wave15a-v1" or report["case"] != entry["case"]
                     or any(report["identity"][key] != fixture[key] for key in identity_keys)
                     or report["release_manifest_sha256"] != fixture["release_manifest"]["sha256"]
@@ -1119,28 +1157,36 @@ def profile_summary(root, fixture, case):
             )):
                 raise ValueError("profile baseline client mismatch")
             attempts = report["attempts"]
-            if not attempts or attempts[-1]["status"] != "BASELINE_CLIENT_PARITY":
-                raise ValueError("profile baseline incomplete")
+            verify_profile_attempts(attempts, "BASELINE_CLIENT_PARITY")
+            if attempts[-1]["exit_code"] != 0:
+                raise ValueError("profile baseline exited nonzero")
             if control:
-                if report["status"] != "BASELINE_CLIENT_PARITY":
+                if report["status"] != "BASELINE_CLIENT_PARITY" or report.get("variant_attempts"):
                     raise ValueError("profile control incomplete")
             else:
                 variant = report["variant_attempts"]
                 if (report["baseline_status"] != "BASELINE_CLIENT_PARITY"
-                        or report["cutover_gate"] != "NO_GO" or not variant
-                        or report["status"] not in {"requires_builder_hook", "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}
-                        or variant[-1]["status"] != report["status"]):
+                        or report["cutover_gate"] != "NO_GO"
+                        or report["status"] not in {"requires_builder_hook", "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}):
                     raise ValueError("profile variant incomplete")
+                verify_profile_attempts(variant, report["status"])
+                if entry["case"] in RESOLVER_CASES:
+                    index = report["index"]
+                    verify_profile_measurement(index)
+                    if index["status"] != "MEASURED" or index["exit_code"] != 0:
+                        raise ValueError("profile index did not complete")
             # Keep attempts and per-stage timing, never raw inputs or derived CIDR files.
             runs.append({**entry, "status": report["status"], "baseline_attempts": attempts,
+                         "execution": report["execution"],
                          "variant_attempts": report.get("variant_attempts", []),
                          "index": report.get("index"), "guards": report.get("guards"),
                          "delta_status": report["delta_status"]})
-        except (OSError, ValueError, TypeError, KeyError) as exc:
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             errors.append({"directory": entry["directory"], "error": str(exc)})
     return {"schema": "v42-wave15a-profile-v1", "case": case,
             "status": "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO" if len(runs) == 12 and not errors else "BLOCKED_PROFILE",
             "cutover_gate": "NO_GO", "workers": 1, "pairs": 3, "runs": runs, "errors": errors,
+            "execution": execution,
             "identity": {key: fixture[key] for key in identity_keys}, "tool_digests": common_tools,
             "cache_scope": "cold: Linux drop_caches before whole arm; warm: immediate next arm run; fresh workspace each",
             "comparison_scope": "diagnostic stages; early gate refusal is not an equivalent full replay speedup"}
@@ -1163,11 +1209,12 @@ def profile_cli(argv):
         return 0
     if args.reports is None or args.out is None:
         parser.error("both --reports and --out are required")
-    report = profile_summary(args.reports, fixture, args.case)
-    report["execution"] = {key: os.environ.get(key) for key in (
-        "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA", "RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion")}
+    execution = profile_execution(os.environ.get("GITHUB_RUN_ID"), os.environ.get("GITHUB_RUN_ATTEMPT"),
+                                  os.environ.get("GITHUB_SHA"))
+    report = profile_summary(args.reports, fixture, args.case, execution)
     report["runner"] = {"cpu_count": os.cpu_count(), "kernel": os.uname().release,
-                        "memory_total_bytes": os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")}
+                        "memory_total_bytes": os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE"),
+                        **{key: os.environ.get(key) for key in ("RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion")}}
     args.out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     print(report["status"], len(report["runs"]), "/ 12")
     return int(report["status"] != "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO")
@@ -1236,6 +1283,7 @@ def execute_baseline(args, fixture, report):
                 ["/bin/bash", ".github/scripts/replay_v41_offline.sh", str(env_path),
                  str(args.runner_uid), args.parent_netns],
                 work, root / f"replay-{seconds}.log", seconds)
+            row["stage"] = "offline-replay"
             row["client_assets"] = None
             try:
                 row["raw_inputs_unchanged"] = all(
@@ -1317,6 +1365,7 @@ def main(argv=None):
     parser.add_argument("--runner-uid", type=int, required=True)
     parser.add_argument("--parent-netns", required=True)
     parser.add_argument("--env-file", type=Path, required=True)
+    parser.add_argument("--profile-context", type=json.loads)
     args = parser.parse_args(argv)
     validate_output(args.out, (args.inputs, args.source_repo, args.tools))
     fixture = load_fixture(args.fixture, args.fixture_id)
@@ -1325,6 +1374,16 @@ def main(argv=None):
     args.out.mkdir(mode=0o700)
     report = baseline_result(fixture, args.case)
     try:
+        if args.profile_context is not None:
+            context = args.profile_context
+            if (not isinstance(context, dict) or set(context) != {"run", "attempt", "head", "directory"}
+                    or context["directory"] != args.out.name
+                    or not re.fullmatch(r"pair-[1-3]-(?:control|variant)-(?:cold|warm)", args.out.name)):
+                raise ValueError("invalid profile arm context")
+            report["execution"] = {
+                **profile_execution(context["run"], context["attempt"], context["head"]),
+                "directory": context["directory"],
+            }
         execute_baseline(args, fixture, report)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, tarfile.TarError) as exc:
         report.update(status="ERROR", reason=type(exc).__name__, client_assets=None)

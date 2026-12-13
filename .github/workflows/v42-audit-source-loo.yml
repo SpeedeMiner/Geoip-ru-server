@@ -771,6 +771,7 @@ jobs:
           CASE_ID: ${{ inputs.profile_case }}
         run: |
           set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
           replay_env="$RUNNER_TEMP/wave15a-env"
           replay_vars=(
             V42_PIPELINE_MODE V42_BGP_INDEX_ENGINE NORMALIZED_DIR RETENTION_TABLE V41_ADVISORY_DUPES AFRINIC_STATS
@@ -799,6 +800,9 @@ jobs:
           mkdir "$reports"
           failed=0
           while IFS=$'\t' read -r directory case cache; do
+            profile_context="$(jq -cn --arg directory "$directory" --arg run "$GITHUB_RUN_ID" \
+              --arg attempt "$GITHUB_RUN_ATTEMPT" --arg head "$GITHUB_SHA" \
+              '{directory: $directory, run: $run, attempt: $attempt, head: $head}')"
             if [[ "$cache" == cold ]]; then
               # Dedicated GitHub-hosted runner only; never production. Fail closed
               # if kernel cache eviction is unavailable. Warm follows immediately.
@@ -819,6 +823,7 @@ jobs:
               .github/scripts/audit_v42_wave15a.py \
               --fixture docs/audit/2026-12-10/implementation/wave15a-fixtures.json \
               --fixture-id "$FIXTURE_ID" --case "$case" --out "$reports/$directory" \
+              --profile-context "$profile_context" \
               --inputs "$RUNNER_TEMP/wave15a-inputs" --source-repo "$PWD" \
               --tools "$RUNNER_TEMP/wave15a-tools" --release-sha "$WAVE15A_RELEASE_SHA" \
               --runner-uid "$uid" --parent-netns "$parent_netns" --env-file "$replay_env"

@@ -437,11 +437,12 @@ class ProfileAndMetricsTests(unittest.TestCase):
             profile_schedule("baseline")
 
     def test_profile_rejects_missing_wrong_fixture_and_timed_out_report(self):
-        from audit_v42_wave15a import profile_schedule, profile_summary, baseline_result
+        from audit_v42_wave15a import profile_execution, profile_schedule, profile_summary, baseline_result
         fixture = load_fixture(REGISTRY, "49033687449.1")
+        execution = profile_execution("12", "1", "a" * 40)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            self.assertEqual(profile_summary(root, fixture, "A")["status"], "BLOCKED_PROFILE")
+            self.assertEqual(profile_summary(root, fixture, "A", execution)["status"], "BLOCKED_PROFILE")
             for entry in profile_schedule("A"):
                 path = root / entry["directory"]
                 path.mkdir()
@@ -451,10 +452,22 @@ class ProfileAndMetricsTests(unittest.TestCase):
                 report["asset_bytes_verified"] = True
                 report["tool_digests"] = {name: identity(b"tool") for name in
                                           ("geoip-direct-ru-by-kz-v37-builder", "sing-box", "mihomo")}
-                report["attempts"] = [{"status": "BASELINE_CLIENT_PARITY", "wall_seconds": 1.0}]
+                profile_metrics = {
+                    "stage": "offline-replay", "exit_code": 0, "timeout_seconds": 300,
+                    "wall_seconds": 1.0, "cpu_seconds": 0.5, "peak_rss_kib": 2048,
+                    "disk_bytes": 256, "disk_before_bytes": 128, "disk_delta_bytes": 128,
+                    "disk_input_block_ops": 0, "disk_output_block_ops": 2, "transfer_bytes": 0,
+                    "disk_metric": "logical bytes", "memory_metric": "wait4 RSS", "transfer_metric": "RX+TX",
+                }
+                report["attempts"] = [{**profile_metrics, "status": "BASELINE_CLIENT_PARITY"}]
+                report["execution"] = {**execution, "directory": entry["directory"]}
+                report["isolation"] = {"non_root": True, "network_namespace": True,
+                                       "read_only_inputs_source_tools": True}
                 report["guards"] = {"P10": {"status": "MATCH"}, "P11": {"status": "MATCH"}}
                 report["baseline_status"] = "BASELINE_CLIENT_PARITY"
-                report["variant_attempts"] = [{"status": "requires_builder_hook", "wall_seconds": 0.1}]
+                if entry["arm"] == "variant":
+                    report["variant_attempts"] = [{**profile_metrics, "stage": "extract",
+                                                   "status": "requires_builder_hook", "exit_code": 1}]
                 report["cutover_gate"] = "NO_GO"
                 report["client_assets"] = {
                     name: {"match": True, "expected": {k: fixture["assets"][name][k] for k in ("bytes", "sha256")},
@@ -462,15 +475,45 @@ class ProfileAndMetricsTests(unittest.TestCase):
                     for name in CORE}
                 report["baseline_client_assets"] = report["client_assets"]
                 (path / "report.json").write_text(json.dumps(report))
-            complete = profile_summary(root, fixture, "A")
+            complete = profile_summary(root, fixture, "A", execution)
             self.assertEqual(complete["status"], "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO")
             self.assertEqual(len(complete["runs"]), 12)
+            self.assertTrue(all(row["execution"] == {**execution, "directory": row["directory"]}
+                                for row in complete["runs"]))
             first = root / profile_schedule("A")[0]["directory"] / "report.json"
             original = json.loads(first.read_text())
+            for field in ("wall_seconds", "cpu_seconds", "peak_rss_kib", "disk_bytes",
+                          "disk_before_bytes", "disk_delta_bytes", "disk_input_block_ops",
+                          "disk_output_block_ops", "transfer_bytes"):
+                with self.subTest(missing=field):
+                    row = {k: v for k, v in original["attempts"][0].items() if k != field}
+                    first.write_text(json.dumps({**original, "attempts": [row]}))
+                    self.assertEqual(profile_summary(root, fixture, "A", execution)["status"], "BLOCKED_PROFILE")
             for patch in ({"status": "TIMEOUT"}, {"identity": {}}, {"tool_digests": {}},
-                          {"attempts": [{"status": "TIMEOUT"}]}):
+                          {"attempts": [{"status": "TIMEOUT"}]}, {"execution": None},
+                          *({"execution": {**original["execution"], key: bad}} for key, bad in (
+                              ("run", "13"), ("attempt", "2"), ("head", "b" * 40),
+                              ("directory", "pair-1-control-warm")))):
                 first.write_text(json.dumps({**original, **patch}))
-                self.assertEqual(profile_summary(root, fixture, "A")["status"], "BLOCKED_PROFILE")
+                self.assertEqual(profile_summary(root, fixture, "A", execution)["status"], "BLOCKED_PROFILE")
+            first.write_text(json.dumps(original))
+            variant = root / "pair-1-variant-cold" / "report.json"
+            original = json.loads(variant.read_text())
+            for key, bad in (("wall_seconds", float("nan")), ("cpu_seconds", float("inf")),
+                             ("peak_rss_kib", -1), ("transfer_bytes", None),
+                             ("disk_bytes", True), ("disk_delta_bytes", 0),
+                             ("stage", "")):
+                with self.subTest(invalid=key, value=bad):
+                    row = {**original["variant_attempts"][0], key: bad}
+                    variant.write_text(json.dumps({**original, "variant_attempts": [row]}))
+                    self.assertEqual(profile_summary(root, fixture, "A", execution)["status"], "BLOCKED_PROFILE")
+
+    def test_profile_execution_rejects_unbound_identity(self):
+        from audit_v42_wave15a import profile_execution
+        for execution in ((None, "1", "a" * 40), ("0", "1", "a" * 40),
+                          ("12", "0", "a" * 40), ("12", "1", "a" * 39)):
+            with self.subTest(execution=execution), self.assertRaises(ValueError):
+                profile_execution(*execution)
 
     def test_workspace_bytes_ignore_symlinks_and_deduplicate_hardlinks(self):
         import os
