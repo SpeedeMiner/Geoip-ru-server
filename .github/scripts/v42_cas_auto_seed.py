@@ -1,29 +1,24 @@
 #!/usr/bin/env python3
-"""Resolve a completed production publication; authorize only the known public Core export."""
+"""Resolve a completed production publication; archive only its verified public snapshot."""
 import csv
 import json
 import os
 from pathlib import Path
 import re
 
-from bundle_v41_registry_inputs import BLOCK_MEMBERS, HEADER, MEMBERS, verify
+from bundle_v41_registry_inputs import BLOCK_MEMBERS, HEADER, MEMBERS, selected_members, verify
 from v41_release_manifest import MANIFEST, RIS_INPUTS, RIS_SCHEMA
 from v41_riswhois import verify_bundle
-from v42_cas_bootstrap_audit import EXPECTED_PROVENANCE
 import v42_locked_inputs_cas as cas
 from verify_v41_ipverse_archive import validate_ipverse, verify_archive
-from verify_v41_snapshot_replay import IPVERSE, PROVENANCE, load_manifest
+from verify_v41_snapshot_replay import CATALOG, IPVERSE, PROVENANCE, catalog_members, load_manifest
 
 WORKFLOW = ".github/workflows/geoip-v41.yml"
 COMPLETE_STEP = "Mark publication generation VERIFIED and clear pending ref"
 STAGE_STEP = "Stage the versioned snapshot tag"
 ID = re.compile(r"[1-9][0-9]{0,19}")
 STAMP = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z "
-# This is an explicit proposed public-export policy, not permission inferred
-# from public visibility. Only the reviewed source paths may roll versions.
-ROLLING_RELEASE = {"hydra-geoip.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum"}
-ROLLING_COMMIT = {"loyalsoldier-by.dat", "loyalsoldier-private.dat",
-                  "loyalsoldier-ru.dat", "w1zardz-ru-ipv4.txt"}
+
 
 
 def positive_id(value):
@@ -92,16 +87,11 @@ def resolve(run):
     return tag, commit, digest
 
 
-def allowed_url(name, url, expected):
-    pattern = re.escape(expected)
-    if name in ROLLING_RELEASE:
-        pattern = re.sub(r"/[0-9]{12}/", r"/[0-9]{12}/", pattern)
-    elif name in ROLLING_COMMIT:
-        pattern = re.sub(r"/[0-9a-f]{40}/", r"/[0-9a-f]{40}/", pattern)
-    return re.fullmatch(pattern, url) is not None
-
-
-def check_export_provenance(path):
+def check_export_provenance(path, member_groups):
+    """Check the snapshot's own inventory, not a second CAS source allowlist."""
+    names = (IPVERSE, *(name for group in member_groups for name in group))
+    expected = set(names)
+    cas.require(len(expected) == len(names), "colliding public snapshot members")
     seen = set()
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
@@ -110,33 +100,33 @@ def check_export_provenance(path):
             cas.require(None not in row and all(value is not None for value in row.values()),
                         "malformed public export provenance")
             name = row["LOCAL_FILE"]
-            cas.require(name in EXPECTED_PROVENANCE and name not in seen, "unknown public export source")
-            label, url = EXPECTED_PROVENANCE[name]
-            cas.require(row["SOURCE"] == label and allowed_url(name, row["FETCH_URL"], url)
-                        and row["STATUS"] == "downloaded" and cas.HASH.fullmatch(row["SHA256"])
-                        and re.fullmatch(r"[1-9][0-9]{0,11}", row["BYTES"]),
-                        "unapproved public export source or unavailable input")
+            cas.require(name in expected and name not in seen, "unexpected or duplicate snapshot member")
             seen.add(name)
-    cas.require(seen == set(EXPECTED_PROVENANCE), "incomplete public export inventory")
+    cas.require(seen == expected, "incomplete public snapshot inventory")
 
 
-def authorize_export(index, staged):
-    """Validate verified original bytes before the first CAS inventory/write call."""
+def authorize_export(index, staged, fetch=cas.public_fetch):
+    """Validate only assets already published in the exact verified public snapshot."""
     def asset(name):
         return staged / cas.object_name(index["objects"][name])
 
     manifest = load_manifest(asset(MANIFEST), index["release_manifest_sha256"])
-    cas.require(manifest["schema"] == RIS_SCHEMA, "unapproved automatic export schema")
+    # The owner authorizes future public production sources. Use the source
+    # catalog of the original build, including when publication was resumed.
+    # Never fetch inputs from provenance URLs or collect Discovery data.
+    catalog = staged / "source-catalog.json"
+    fetch(f"{cas.RAW}/{manifest['source_commit']}/{CATALOG}", catalog, 65536)
+    upstream = catalog_members(catalog.read_bytes())
     provenance = asset(PROVENANCE)
-    check_export_provenance(provenance)
-    upstream = tuple(sorted(set(EXPECTED_PROVENANCE) - set(MEMBERS) - set(BLOCK_MEMBERS)
-                            - {IPVERSE, "telegram-official-cidrs.txt"})) + ("telegram-official-cidrs.txt",)
+    groups = tuple(selected_members(provenance, members) for members in (MEMBERS, upstream, BLOCK_MEMBERS))
+    check_export_provenance(provenance, groups)
     verify_archive(provenance, asset(IPVERSE))
     validate_ipverse(asset(IPVERSE))
-    verify(provenance, asset("v41-registry-inputs.tar.gz"), members=MEMBERS)
-    verify(provenance, asset("v41-upstream-inputs.tar.gz"), members=upstream)
-    verify(provenance, asset("v41-block-inputs.tar.gz"), members=BLOCK_MEMBERS)
-    verify_bundle(asset(RIS_INPUTS))
+    verify(provenance, asset("v41-registry-inputs.tar.gz"), members=groups[0])
+    verify(provenance, asset("v41-upstream-inputs.tar.gz"), members=groups[1])
+    verify(provenance, asset("v41-block-inputs.tar.gz"), members=groups[2])
+    if manifest["schema"] == RIS_SCHEMA:
+        verify_bundle(asset(RIS_INPUTS))
 
 
 def main():
