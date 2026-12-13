@@ -538,5 +538,139 @@ class ProfileAndMetricsTests(unittest.TestCase):
             self.assertIsNone(transfer_delta(before, after))
 
 
+class EvidenceContractTests(unittest.TestCase):
+    """Exercise both consumers with one changed report and real fixture identities."""
+
+    fixture_id = '49033687449.1'
+    head = 'a' * 40
+
+    def setUp(self):
+        import audit_v42_wave15a as wave
+        self.wave = wave
+        self.fixture = load_fixture(REGISTRY, self.fixture_id)
+        self.execution = wave.profile_execution('12', '1', self.head)
+
+    @staticmethod
+    def attempt(stage, status, code, **extra):
+        return dict(stage=stage, status=status, exit_code=code, timeout_seconds=300,
+                    wall_seconds=1.0, cpu_seconds=0.5, peak_rss_kib=2048,
+                    disk_bytes=256, disk_before_bytes=128, disk_delta_bytes=128,
+                    disk_input_block_ops=0, disk_output_block_ops=2, transfer_bytes=0,
+                    disk_metric='logical bytes', memory_metric='wait4 RSS', transfer_metric='RX+TX',
+                    **extra)
+
+    def report(self, case):
+        report = self.wave.baseline_result(self.fixture, case)
+        clients = {}
+        for name in CORE:
+            spec = {k: self.fixture['assets'][name][k] for k in ('bytes', 'sha256')}
+            clients[name] = dict(expected=spec, actual=spec.copy(), match=True)
+        parity = 'BASELINE_CLIENT_PARITY'
+        guards = {key: {'status': 'MATCH'} for key in ('P10', 'P11')}
+        baseline = self.attempt('offline-replay', parity, 0, raw_inputs_unchanged=True,
+                                client_assets=copy.deepcopy(clients), guards=guards)
+        report.update(status=parity, reason='client parity', asset_bytes_verified=True,
+                      tool_digests={n: identity(n.encode()) for n in self.wave.TOOLS},
+                      isolation=dict(non_root=True, network_namespace=True, read_only_inputs_source_tools=True),
+                      attempts=[baseline], guards=guards, client_assets=clients)
+        if case == 'baseline':
+            return report
+        provenance = dict(file='loyalsoldier-private.dat', mutation='flip',
+                          before=identity(b'ab'), after=identity(b'ac'),
+                          baseline_provenance=identity(b'baseline'), variant_provenance=identity(b'variant'))
+        rejection = self.attempt('reports', 'INTEGRITY_REJECTED', 1, provenance=provenance,
+                                 reason='historical input integrity gate rejected altered real bytes', delta=None)
+        report.update(status=rejection['status'], reason=rejection['reason'], cutover_gate='NO_GO',
+                      baseline_status=parity, baseline_client_assets=clients, client_assets=None,
+                      variant_attempts=[rejection])
+        return report
+
+    def check_refusal(self, case, mutate, *, profile):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            if profile:
+                target = 'pair-1-variant-cold'
+                for entry in self.wave.profile_schedule(case):
+                    directory = entry['directory']
+                    report = self.report(entry['case'])
+                    report['execution'] = dict(self.execution, directory=directory)
+                    if directory == target:
+                        mutate(report)
+                    (root / directory).mkdir()
+                    (root / directory / 'report.json').write_text(json.dumps(report))
+                result = self.wave.profile_summary(root, self.fixture, case, self.execution)
+                self.assertEqual(result['status'], 'BLOCKED_PROFILE')
+                self.assertTrue(any(e['directory'] == target and e['error'] for e in result['errors']))
+            else:
+                key = (self.fixture_id, case)
+                target = f'wave15a-{self.fixture_id}-{case}'
+                report = self.report(case)
+                report['execution'] = dict(FIXTURE_ID=self.fixture_id, CASE_ID=case,
+                                           GITHUB_RUN_ID='12', GITHUB_RUN_ATTEMPT='1', PR_HEAD=self.head)
+                mutate(report)
+                (root / target).mkdir()
+                (root / target / 'report.json').write_text(json.dumps(report))
+                result = self.wave.aggregate_reports(root, {key: self.fixture}, '12', '1', self.head)
+                self.assertEqual(result['status'], 'BLOCKED_INCOMPLETE')
+                self.assertIn(list(key), result['missing'])
+                self.assertTrue(any(e['artifact'] == target and e['error'] for e in result['errors']))
+            self.assertEqual(result['cutover_gate'], 'NO_GO')
+
+    def test_correctness_baseline_attempts(self):
+        for label, change in (
+            ('empty', lambda r: r.update(attempts=[])),
+            ('exit', lambda r: r['attempts'][0].update(exit_code=1)),
+            ('timeout', lambda r: r['attempts'][0].update(status='TIMEOUT')),
+            ('nested_mismatch', lambda r: r['attempts'][0]['client_assets'][CORE[0]].update(match=False)),
+        ):
+            with self.subTest(label=label):
+                self.check_refusal('baseline', change, profile=False)
+
+    def test_correctness_malformed_client_is_structured(self):
+        def change(report):
+            report['client_assets'][CORE[0]] = None
+        self.check_refusal('baseline', change, profile=False)
+
+    def test_integrity_attempts(self):
+        def second(report):
+            rows = report['variant_attempts']
+            rows.append(dict(rows[0], timeout_seconds=600))
+
+        def two_timeouts(report):
+            report['variant_attempts'][0].update(status='TIMEOUT', exit_code=-9)
+            second(report)
+
+        for profile in (False, True):
+            for label, change in (
+                ('missing', lambda r: r.pop('variant_attempts')),
+                ('empty', lambda r: r.update(variant_attempts=[])),
+                ('wrong_type', lambda r: r.update(variant_attempts={})),
+                ('mismatch', lambda r: r['variant_attempts'][0].update(status='ERROR')),
+                ('timeout', lambda r: r['variant_attempts'][0].update(status='TIMEOUT', exit_code=-9)),
+                ('partial_timeout', lambda r: r.update(status='MEASURED_PARTIAL',
+                                                      variant_attempts=[dict(r['variant_attempts'][0],
+                                                                             status='TIMEOUT', exit_code=-9)])),
+                ('bad_retry', second), ('two_timeouts', two_timeouts),
+                ('three', lambda r: r.update(variant_attempts=r['variant_attempts'] * 3)),
+                ('zero', lambda r: r['variant_attempts'][0].update(exit_code=0)),
+                ('boolean', lambda r: r['variant_attempts'][0].update(exit_code=True)),
+                ('no_mutation', lambda r: r['variant_attempts'][0].pop('provenance')),
+                ('wrong_stage', lambda r: r['variant_attempts'][0].update(stage='extract')),
+                ('bad_budget', lambda r: r['variant_attempts'][0].update(timeout_seconds=600)),
+                ('delta', lambda r: r.update(delta_status='PARTIAL', delta={'ru': {}})),
+            ):
+                with self.subTest(profile=profile, label=label):
+                    self.check_refusal('I-critical', change, profile=profile)
+
+    def test_integrity_disallows_otherwise_accepted_statuses(self):
+        for profile in (False, True):
+            for status in ('MEASURED_PARTIAL', 'requires_builder_hook'):
+                def change(report, status=status):
+                    report['status'] = status
+                    report['variant_attempts'][0]['status'] = status
+                with self.subTest(profile=profile, status=status):
+                    self.check_refusal('I-critical', change, profile=profile)
+
+
 if __name__ == "__main__":
     unittest.main()
