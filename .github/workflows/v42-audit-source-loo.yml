@@ -116,11 +116,13 @@ env:
 
 jobs:
   source-loo:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - name: Checkout diagnostic source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
@@ -131,7 +133,7 @@ jobs:
           printf '%s\n' '{"status":"incomplete","reason":"replay or LOO did not complete"}' > "$RUNNER_TEMP/wave0-source-loo.json"
 
       - name: Setup pinned Go
-        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.10"
           cache: false
@@ -375,7 +377,7 @@ jobs:
 
       - name: Upload compact LOO evidence
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wave0-source-loo
           path: ${{ runner.temp }}/wave0-source-loo.json

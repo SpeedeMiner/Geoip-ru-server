@@ -5,16 +5,19 @@ on:
       - feature/geoip-direct-rukzby-v41-integration
   pull_request:
     branches: [main]
+
+permissions: {}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Go
         # v7.0.0; pin the action implementation to an immutable commit.
-        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.10"
           cache-dependency-path: .github/scripts/geoip-v37-builder/go.sum
