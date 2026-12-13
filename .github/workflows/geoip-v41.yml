@@ -977,11 +977,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-bgp-index-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/v42-bgp-index/index-manifest.json
-            ${{ runner.temp }}/v42-bgp-index/global_asns.txt
-            ${{ runner.temp }}/v42-bgp-index/global_asn_ipverse.jsonl
-            ${{ runner.temp }}/v42-bgp-index/ris_routes_v*.tsv
+          path: ${{ runner.temp }}/v42-bgp-index/
           if-no-files-found: error
           retention-days: 3
 
@@ -1154,6 +1150,27 @@ jobs:
         with:
           name: geoip-direct-rukzby-v41-candidate
           path: candidate/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Report exact Antifilter delta and last verified live resolver input
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          predecessor="$(jq -er .predecessor_release_sha "$V41_MANIFEST")"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/audit_v41_block_feed_delta.py" \
+            --repository "$GITHUB_REPOSITORY" --candidate . --previous-release "$predecessor" \
+            --output "$RUNNER_TEMP/v41-block-feed-delta.json" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload advisory Antifilter report
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v41-block-feed-delta-advisory
+          path: ${{ runner.temp }}/v41-block-feed-delta.json
           if-no-files-found: error
           retention-days: 30
 
@@ -1659,24 +1676,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Report exact Antifilter delta and last verified live resolver input
-        continue-on-error: true
-        timeout-minutes: 7
-        shell: bash
-        run: |
-          python3 .github/scripts/audit_v41_block_feed_delta.py \
-            --repository "$GITHUB_REPOSITORY" --candidate . --previous-release "$ADVISORY_RELEASE_SHA" \
-            --output "$RUNNER_TEMP/v41-block-feed-delta.json" --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload advisory Antifilter report
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: v41-block-feed-delta-advisory
-          path: ${{ runner.temp }}/v41-block-feed-delta.json
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Report watched ASN observations and DIRECT coverage (advisory)
         continue-on-error: true
         timeout-minutes: 5
@@ -1720,6 +1719,10 @@ jobs:
         run: |
           set -eEuo pipefail
           trap 'echo "::warning::Provider/Hydra report unavailable; overlaps are unknown."' ERR
+          registries="$RUNNER_TEMP/v41-provider-registries"
+          python3 .github/scripts/bundle_v41_registry_inputs.py restore \
+            "$INPUT_PROVENANCE" "$REGISTRY_INPUTS_ARCHIVE" "$registries"
+          cp -- "$registries"/delegated-* .
           input=(--base "$OUTPUT_FILE")
           if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
           python3 .github/scripts/audit_v41_direct_provenance.py \

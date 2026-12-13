@@ -37,6 +37,8 @@ class HistoricalAuditTriggerTests(unittest.TestCase):
         ):
             self.assertIn(name, steps)
             self.assertFalse(steps[name].get("continue-on-error", False))
+        index = steps["Retain the candidate's Go BGP index"]
+        self.assertEqual(index["with"]["path"], "${{ runner.temp }}/v42-bgp-index/")
 
         baseline = jobs["pr-baseline"]
         self.assertEqual(baseline["needs"], "changes")
@@ -50,7 +52,10 @@ class HistoricalAuditTriggerTests(unittest.TestCase):
         self.assertEqual(evidence["needs"], ["assemble", "pr-baseline"])
         self.assertEqual(jobs["provider-advisories"]["needs"], evidence["needs"])
         self.assertEqual(jobs["tests"]["needs"], jobs["assemble"]["needs"])
-        self.assertIn("Bind strict source health to the candidate policy", [step.get("name") for step in candidate["steps"]])
+        candidate_steps = [step.get("name") for step in candidate["steps"]]
+        self.assertIn("Bind strict source health to the candidate policy", candidate_steps)
+        self.assertLess(candidate_steps.index("Bind validated files to this build"),
+                        candidate_steps.index("Report exact Antifilter delta and last verified live resolver input"))
 
         replay_job = jobs["offline-replay"]
         preflight_job = jobs["publish-preflight"]
