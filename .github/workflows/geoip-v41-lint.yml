@@ -21,7 +21,25 @@ jobs:
           set -euo pipefail
           source .github/scripts/install_v41_rule_compilers.sh
           install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+      - name: Cache Go modules and build outputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-${{ hashFiles('.github/scripts/geoip-v37-builder/**/*.go') }}
+          restore-keys: |
+            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-
+
+      - name: Cache hash-locked Python wheels
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/v41-pip-cache
+          key: v41-pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/requirements-ci-tests.txt') }}
+
       - name: Install isolated hash-locked CI test dependencies
+        env:
+          PIP_CACHE_DIR: ${{ runner.temp }}/v41-pip-cache
         shell: bash
         run: |
           set -euo pipefail

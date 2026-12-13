@@ -647,6 +647,45 @@ def test_full_shadow_parity_go_equals_python(
                 f"origin_evidence mismatch (unscoped index) for active={active}, scoped={scoped}"
             )
 
+    # Compare the public reports on the pre-guard scope while binding the final DAT.
+    # Stub the non-BGP attribution layers, which are shared by both engines.
+    root, data = env["root"], env["data_dir"]
+    final = set(env["final"])
+    moas = ipaddress.ip_network("198.51.100.0/24")
+    dat = shadow.b.encode_geoip({"RU": final - {moas}, "PRIVATE": set()})
+    (root / "geoip_RU.dat").write_bytes(dat)
+    (root / "geoip_RU_v41_manifest.json").write_text(json.dumps({"output_sha256": _sha256_bytes(dat)}))
+    pre_guard = root / "v41-global-pre-guard.dat"
+    pre_guard.write_bytes(shadow.b.encode_geoip({"RU": final, "PRIVATE": set()}))
+    monkeypatch.setattr(shadow, "read_layers", lambda *args, **kwargs: ({"hydra-direct": final}, {}))
+    monkeypatch.setattr(shadow, "read_registry", lambda path: {})
+    monkeypatch.setattr(shadow, "geographic_sources", lambda root: {"fixture-geography": final})
+
+    report_dirs = [root / name for name in ("shadow-python", "shadow-go", "shadow-go-scoped")]
+    for output, engine, index in zip(report_dirs, ("python", "go", "go"), (None, unscoped_idx, scoped_idx), strict=True):
+        report = shadow.run(root, data, env["global_reg"], output, env["ris_dir"], engine=engine, bgp_index_dir=index)
+        assert report["dat_sha256"] == _sha256_bytes(dat)
+        assert report["ipverse_sha256"] == _sha256_bytes(env["archive"].read_bytes())
+        assert report["registry_sha256"] == _sha256_bytes(env["global_reg"].read_bytes())
+        assert report["origin_diagnostics"]["weak"]
+    for name in ("v41-global-infrastructure-summary.json", "v41-global-infrastructure-audit.tsv"):
+        expected = (report_dirs[0] / name).read_bytes()
+        for output in report_dirs[1:]:
+            assert _sha256_bytes((output / name).read_bytes()) == _sha256_bytes(expected), name
+    rows = (report_dirs[0] / "v41-global-infrastructure-audit.tsv").read_text().splitlines()[1:]
+    assert any(family == "4" and "exact-moas" in evidence and ipaddress.ip_network(cidr).subnet_of(moas)
+               for _, family, cidr, _, _, evidence in (row.split("\t") for row in rows))
+
+    pre_guard.write_bytes(shadow.b.encode_geoip({"RU": final | {ipaddress.ip_network("192.0.2.0/24")}}))
+    with pytest.raises(ValueError, match="scope does not cover final prefixes"):
+        shadow.run(root, data, env["global_reg"], report_dirs[2], env["ris_dir"], engine="go", bgp_index_dir=scoped_idx)
+    index_manifest = unscoped_idx / "index-manifest.json"
+    stale = json.loads(index_manifest.read_text(encoding="utf-8"))
+    stale["ipverse"]["sha256"] = "0" * 64
+    index_manifest.write_text(json.dumps(stale), encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256 differs from the candidate archive"):
+        shadow.run(root, data, env["global_reg"], report_dirs[1], env["ris_dir"], engine="go", bgp_index_dir=unscoped_idx)
+
     # 3. Byte-for-byte parity for v41_unobserved_ipv6_guard.compute.
     protected = {ipaddress.ip_network("2001:db8:903::/48")}
     py_mask, py_rec = ipv6_guard.compute(
