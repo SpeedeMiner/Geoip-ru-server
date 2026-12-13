@@ -159,5 +159,64 @@ class FixtureAssetTests(unittest.TestCase):
             self.verify()
 
 
+
+class BaselineRunnerTests(unittest.TestCase):
+    def test_retry_retains_both_attempts(self):
+        from audit_v42_wave15a import run_with_retry
+        calls = []
+
+        def attempt(seconds):
+            calls.append(seconds)
+            return {"status": "TIMEOUT" if seconds == 300 else "BASELINE_CLIENT_PARITY"}
+
+        self.assertEqual([row["status"] for row in run_with_retry(attempt)],
+                         ["TIMEOUT", "BASELINE_CLIENT_PARITY"])
+        self.assertEqual(calls, [300, 600])
+        self.assertEqual(len(run_with_retry(lambda _: {"status": "ERROR"})), 1)
+        self.assertEqual([row["status"] for row in run_with_retry(
+            lambda _: {"status": "TIMEOUT"})], ["TIMEOUT", "TIMEOUT"])
+
+    def test_unmeasured_report_has_no_fabricated_delta(self):
+        from audit_v42_wave15a import baseline_result
+        report = baseline_result(load_fixture(REGISTRY, "49033687449.1"))
+        self.assertEqual(report["schema"], "v42-wave15a-v1")
+        self.assertEqual(report["status"], "NOT_RUN")
+        self.assertIsNone(report["delta"])
+        self.assertIsNone(report["hold"]["expiry_verified"])
+        self.assertIsNone(report["guards"])
+        self.assertIsNone(report["client_assets"])
+
+    def test_isolation_rejects_root_same_namespace_and_writable_inputs(self):
+        from audit_v42_wave15a import validate_isolation
+        for uid, expected, current, parent, ro in (
+            (0, 0, "b", "a", True), (1, 2, "b", "a", True),
+            (1, 1, "a", "a", True), (1, 1, "b", "", True),
+            (1, 1, "b", "a", False),
+        ):
+            with self.subTest(uid=uid, current=current, parent=parent, ro=ro):
+                with self.assertRaises(ValueError):
+                    validate_isolation(uid, expected, current, parent, ro)
+        validate_isolation(1, 1, "b", "a", True)
+
+    def test_output_must_be_new_and_separate(self):
+        from audit_v42_wave15a import validate_output
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inputs = root / "inputs"
+            inputs.mkdir()
+            for bad in (inputs, inputs / "new", root):
+                with self.assertRaises(ValueError):
+                    validate_output(bad, (inputs,))
+            validate_output(root / "new", (inputs,))
+
+    def test_replay_environment_rejects_unknown_duplicate_and_missing_keys(self):
+        from audit_v42_wave15a import REPLAY_VARS, parse_replay_env
+        raw = b"".join(f"{name}=value\0".encode() for name in sorted(REPLAY_VARS))
+        self.assertEqual(set(parse_replay_env(raw)), REPLAY_VARS)
+        for bad in (raw + b"LD_PRELOAD=evil\0", raw + raw, b"", raw[:-1]):
+            with self.assertRaises(ValueError):
+                parse_replay_env(bad)
+
+
 if __name__ == "__main__":
     unittest.main()
