@@ -130,7 +130,7 @@ class LockedInputsCASTest(unittest.TestCase):
         a = dict(name="sha256-" + "a" * 64, id=1, size=1, state="uploaded")
         b = dict(name="sha256-" + "b" * 64, id=2, size=2, state="starter")
         for exists in (True, False):
-            with patch.object(cas, "public_fetch", return_value=exists), patch.dict(
+            with patch.object(cas, "service_release_exists", return_value=exists), patch.dict(
                 cas.os.environ, {"GITHUB_SHA": self.commit}
             ), patch.object(cas, "gh", side_effect=lambda *args: (
                 json.dumps(release) if args[:1] == ("api",) and "--paginate" not in args
@@ -138,7 +138,7 @@ class LockedInputsCASTest(unittest.TestCase):
             )) as gh:
                 self.assertEqual(set(cas.inventory(create=True)), {a["name"], b["name"]})
                 self.assertEqual(any(c.args[:2] == ("release", "create") for c in gh.call_args_list), not exists)
-        with patch.object(cas, "public_fetch", side_effect=ValueError("HTTP 403")), patch.object(cas, "gh") as gh:
+        with patch.object(cas, "service_release_exists", side_effect=ValueError("HTTP 403")), patch.object(cas, "gh") as gh:
             with self.assertRaises(ValueError):
                 cas.inventory(create=True)
             gh.assert_not_called()
@@ -146,6 +146,68 @@ class LockedInputsCASTest(unittest.TestCase):
             with patch.object(cas, "gh", side_effect=[json.dumps(release), json.dumps(pages)]):
                 with self.assertRaises(ValueError):
                     cas.inventory()
+
+    def test_authenticated_service_metadata_requires_exact_http_status(self):
+        cases = ((0, "HTTP/2.0 200 OK\n", True),
+                 (1, "HTTP/2.0 404 Not Found\n", False),
+                 (1, "HTTP/2.0 403 Forbidden\n", None),
+                 (1, "HTTP/2.0 429 Too Many Requests\n", None),
+                 (1, "HTTP/2.0 500 Internal Server Error\n", None),
+                 (0, "HTTP/2.0 404 Not Found\n", None),
+                 (1, "HTTP/2.0 200 OK\n", None),
+                 (1, "failure: 404\n", None))
+        for rc, output, expected in cases:
+            with self.subTest(rc=rc, output=output), patch.object(
+                cas.subprocess, "run", return_value=subprocess.CompletedProcess([], rc, stdout=output)
+            ) as run:
+                if expected is None:
+                    with self.assertRaises(ValueError):
+                        cas.service_release_exists()
+                else:
+                    self.assertIs(cas.service_release_exists(), expected)
+                self.assertEqual(run.call_args.args[0],
+                                 ["gh", "api", "--include", "--method", "GET", f"{cas.API}/tags/{cas.TAG}"])
+
+    def test_public_git_tag_lookup_exact_no_credentials(self):
+        ref = f"refs/tags/{self.tag}"
+        good = f"{self.commit}\t{ref}\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            with patch.dict(cas.os.environ, {"GH_TOKEN": "dummy", "GITHUB_TOKEN": "dummy",
+                                            "GIT_CONFIG_COUNT": "99"}), patch.object(
+                cas.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=good)
+            ) as run:
+                self.assertEqual(cas.public_tag_commit(self.tag, work), self.commit)
+                args, kwargs = run.call_args
+                self.assertIn("--refs", args[0])
+                self.assertIn(f"https://github.com/{cas.REPO}.git", args[0])
+                self.assertEqual(args[0][-1], ref)
+                self.assertEqual(kwargs["cwd"], work)
+                self.assertNotIn("GH_TOKEN", kwargs["env"])
+                self.assertNotIn("GITHUB_TOKEN", kwargs["env"])
+                self.assertEqual(kwargs["env"]["GIT_CONFIG_COUNT"], "0")
+                self.assertEqual(kwargs["env"]["GIT_TERMINAL_PROMPT"], "0")
+            for rc, output in ((2, ""), (128, good), (0, ""), (0, good + good),
+                               (0, good.replace(ref, ref + "^{}")),
+                               (0, good.replace(ref, ref + "x")),
+                               (0, good.replace(self.commit, "f" * 39))):
+                with self.subTest(rc=rc, output=output), patch.object(
+                    cas.subprocess, "run", return_value=subprocess.CompletedProcess([], rc, stdout=output)
+                ):
+                    with self.assertRaises(ValueError):
+                        cas.public_tag_commit(self.tag, work)
+            with patch.object(cas.subprocess, "run") as run:
+                with self.assertRaises(ValueError):
+                    cas.public_tag_commit("latest", work)
+                run.assert_not_called()
+
+    def test_public_tag_wrong_object_blocks_before_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            cas, "public_tag_commit", return_value=self.source
+        ), patch.object(cas.subprocess, "run") as run:
+            with self.assertRaisesRegex(ValueError, "snapshot tag target mismatch"):
+                cas.pinned_index(self.tag, self.commit, self.digest, Path(tmp))
+            run.assert_not_called()
 
     def test_inventory_ignores_download_count_but_detects_identity_changes(self):
         release = dict(tag_name=cas.TAG, prerelease=True, draft=False, immutable=False, id=1)
@@ -286,6 +348,40 @@ class LockedInputsCASTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "tag target"):
                 self.run_restore(dest)
             self.assertFalse(dest.exists())
+
+    def test_candidate_artifact_matches_current_pr_branch_and_head(self):
+        head = "c" * 40
+        branch = "fix/v42-cas-public-transport"
+        payload = b"candidate fixture"
+        good = dict(id=12, run_attempt=1, head_sha=head, event="pull_request",
+                    head_branch=branch, status="completed", conclusion="success")
+        runs = [good, dict(good, id=13, head_branch="chore/v42-cas-bootstrap"),
+                dict(good, id=14, head_sha="d" * 40), dict(good, id=15, event="push")]
+        asset = dict(id=20, name="geoip-direct-rukzby-v41-candidate", expired=False,
+                     size_in_bytes=len(payload), digest="sha256:" + self.spec(payload)["sha256"])
+
+        def download(*args, **kwargs):
+            kwargs["stdout"].write(payload)
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            acceptance, "api", side_effect=[{"workflow_runs": runs}, {"artifacts": [asset]}]
+        ) as api, patch.object(acceptance.subprocess, "run", side_effect=download):
+            path = acceptance.candidate_artifact(head, Path(tmp), branch)
+            self.assertEqual(path.read_bytes(), payload)
+            self.assertIn("/runs/12/artifacts?", api.call_args.args[0])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            acceptance, "api", return_value={"workflow_runs": runs[1:]}
+        ) as api, patch.object(acceptance.time, "monotonic", side_effect=[0, 0, 7201]), patch.object(
+            acceptance.time, "sleep"
+        ), patch.object(acceptance.subprocess, "run") as run:
+            with self.assertRaisesRegex(ValueError, "did not complete"):
+                acceptance.candidate_artifact(head, Path(tmp), branch)
+            api.assert_called_once()
+            run.assert_not_called()
+        with patch.object(acceptance, "api") as api:
+            with self.assertRaisesRegex(ValueError, "missing PR head branch"):
+                acceptance.candidate_artifact(head, Path("."), "")
+            api.assert_not_called()
 
     def test_candidate_zip_verifies_pinned_asset_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
