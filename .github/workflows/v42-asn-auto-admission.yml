@@ -48,7 +48,11 @@ jobs:
 
       - name: Setup Python dependencies
         run: |
-          python3 -m pip install --quiet --require-hashes --no-deps -r .github/scripts/requirements-ci-tests.txt
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ci-test-venv"
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
+            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip check
           source .github/scripts/install_v41_rule_compilers.sh
           ruff_dir="$RUNNER_TEMP/v42-ruff"
           mkdir -p "$ruff_dir"
@@ -222,7 +226,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pytest -q .github/scripts/test_v42_asn_research.py .github/scripts/test_v42_asn_admission.py .github/scripts/test_v42_quality_audit.py .github/scripts/test_v42_policy.py .github/scripts/test_v42_shared_infra.py
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pytest -q .github/scripts/test_v42_asn_research.py .github/scripts/test_v42_asn_admission.py .github/scripts/test_v42_quality_audit.py .github/scripts/test_v42_policy.py .github/scripts/test_v42_shared_infra.py
           mapfile -t py_scripts < <(find .github/scripts -maxdepth 1 -name '*.py' ! -name 'test_*.py' ! -name '*v38*' ! -name '*v39*' | sort)
           ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 "${py_scripts[@]}"
 

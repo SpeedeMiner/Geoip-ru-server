@@ -419,10 +419,12 @@ jobs:
           )
           # Full Python suite on pytest-xdist with hash-pinned tooling. The discovered unittest
           # case count is the floor for the number of tests pytest must have executed.
-          python3 -m venv --system-site-packages "$RUNNER_TEMP/pytest-venv"
+          python3 -m venv "$RUNNER_TEMP/pytest-venv"
           "$RUNNER_TEMP/pytest-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
-            --require-hashes --no-deps -r .github/scripts/requirements-ci-tests.txt
-          unittest_total="$(python3 -c "import unittest; print(unittest.defaultTestLoader.discover('.github/scripts', pattern='test_*.py').countTestCases())")"
+            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
+          "$RUNNER_TEMP/pytest-venv/bin/python" -m pip check
+          "$RUNNER_TEMP/pytest-venv/bin/python" --version
+          unittest_total="$("$RUNNER_TEMP/pytest-venv/bin/python" -c "import unittest; print(unittest.defaultTestLoader.discover('.github/scripts', pattern='test_*.py').countTestCases())")"
           "$RUNNER_TEMP/pytest-venv/bin/python" -m pytest .github/scripts -n auto -p no:cacheprovider -q -ra \
             --junitxml="$RUNNER_TEMP/pytest-junit.xml"
           python3 - "$RUNNER_TEMP/pytest-junit.xml" "$unittest_total" <<'PY'

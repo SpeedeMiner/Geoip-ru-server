@@ -1,0 +1,259 @@
+"""Offline supply-chain guardrails; no downloads or GitHub credentials required."""
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import yaml
+
+SCRIPTS = Path(__file__).resolve().parent
+WORKFLOWS = SCRIPTS.parent / "workflows"
+INSTALLER = SCRIPTS / "install_v41_rule_compilers.sh"
+ACTION_PINS = {
+    "actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"),
+    "actions/setup-go": ("d8cbb8045d7f43706b9177cceb36c1f91a6644d5", "v7.1.0"),
+    "actions/cache": ("55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"),
+    "actions/upload-artifact": ("cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7.0.2"),
+    "actions/download-artifact": ("9000827ccba6bdab643e8b6fd33ac0654aef8333", "v8.0.2"),
+    "softprops/action-gh-release": ("76df9a0d4636bcedaa4271df5a97749b18adabf5", "v3.0.6"),
+}
+TOOL_PINS = {
+    "sing-box": "1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4",
+    "mihomo": "2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06",
+    "xray": "8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40",
+    "ruff": "94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3",
+}
+# Existing combined jobs are an explicit temporary exception, NOT a completion
+# claim for F-045. Their read/compute and writer steps still need separation.
+WRITE_SCOPES = {
+    ("geoip-v41.yml", "publish"): {"contents": "write", "actions": "read"},
+    ("geoip-v41.yml", "repair-generation"): {"contents": "write", "actions": "read"},
+    ("geoip-v41-cdn-repair.yml", "repair"): {"contents": "write"},
+    ("v42-daily-maintenance.yml", "daily-maintenance"): {"contents": "write", "pull-requests": "write"},
+    ("v42-asn-auto-admission.yml", "asn-auto-admission"): {"contents": "write", "pull-requests": "write"},
+    ("v42-production-health.yml", "health-check"): {"contents": "write", "actions": "write", "issues": "write"},
+    ("v42-quality-audit.yml", "quality-audit"): {"contents": "write"},
+}
+
+
+def validate_workflow(name, source):
+    data = yaml.safe_load(source)
+    if not isinstance(data, dict) or data.get("permissions") not in ({}, {"contents": "read"}):
+        raise ValueError(f"{name}: non-minimal or missing workflow permissions")
+    jobs = data.get("jobs")
+    if not isinstance(jobs, dict) or not jobs:
+        raise ValueError(f"{name}: missing jobs")
+    for job_name, job in jobs.items():
+        scopes = job.get("permissions")
+        if not isinstance(scopes, dict) or any(v not in ("none", "read", "write") for v in scopes.values()):
+            raise ValueError(f"{name}/{job_name}: missing explicit job permissions")
+        expected = WRITE_SCOPES.get((name, job_name))
+        if expected is not None:
+            if scopes != expected:
+                raise ValueError(f"{name}/{job_name}: unexpected writer scopes")
+        elif "write" in scopes.values():
+            raise ValueError(f"{name}/{job_name}: unexpected write permission")
+
+    # Locate every uses mapping in parsed YAML (including reusable job actions).
+    lines = source.splitlines()
+
+    def walk(node):
+        if isinstance(node, yaml.MappingNode):
+            for key, val in node.value:
+                if isinstance(key, yaml.ScalarNode) and key.value == "uses":
+                    if not isinstance(val, yaml.ScalarNode):
+                        raise ValueError(f"{name}: invalid uses")
+                    if val.value.startswith("./"):
+                        continue
+                    action, sep, sha = val.value.rpartition("@")
+                    if not sep or not re.fullmatch(r"[0-9a-f]{40}", sha):
+                        raise ValueError(f"{name}: unpinned action {val.value}")
+                    pin = ACTION_PINS.get(action)
+                    if pin is None or pin[0] != sha:
+                        raise ValueError(f"{name}: unreviewed action {val.value}")
+                    suffix = lines[val.end_mark.line][val.end_mark.column:]
+                    if not re.fullmatch(r"\s+#\s+" + re.escape(pin[1]) + r"\s*", suffix):
+                        raise ValueError(f"{name}: missing or incorrect version comment for {val.value}")
+                else:
+                    walk(val)
+        elif isinstance(node, yaml.SequenceNode):
+            for child in node.value:
+                walk(child)
+
+    walk(yaml.compose(source))
+    for job in jobs.values():
+        for step in job.get("steps", []):
+            run = step.get("run", "")
+            if "--system-site-packages" in run:
+                raise ValueError(f"{name}: non-isolated venv")
+            for line in re.sub(r"\\\n\s*", " ", run).splitlines():
+                if re.search(r"\bpip\s+install\b", line) and not (
+                    "--require-hashes" in line and "--no-deps" in line and "--only-binary=:all:" in line
+                ):
+                    raise ValueError(f"{name}: unlocked pip install")
+                if re.search(r"\bgo\s+install\b.*@latest\b|\bcurl\b.*\|\s*(?:sudo\s+)?(?:ba)?sh\b", line):
+                    raise ValueError(f"{name}: unchecked executable installer")
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_all_workflows(self):
+        paths = sorted(WORKFLOWS.glob("*.yml"))
+        self.assertGreater(len(paths), 0)
+        for path in paths:
+            with self.subTest(path=path.name):
+                validate_workflow(path.name, path.read_text(encoding="utf-8"))
+
+    def test_negative_workflow_cases(self):
+        good = (
+            "permissions: {}\njobs:\n  test:\n    permissions: {contents: read}\n"
+            "    steps:\n"
+            "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+        )
+        validate_workflow("fixture.yml", good)
+        for bad in (
+            good.replace("permissions: {}", "permissions: {contents: write}"),
+            good.replace("    permissions: {contents: read}\n", ""),
+            good.replace("contents: read", "contents: write"),
+            good.replace(ACTION_PINS["actions/checkout"][0], "v7"),
+            good.replace("# v7.0.1", ""),
+            good.replace("# v7.0.1", "# v4.0.0"),
+            good + "      - run: pip install ruff\n",
+            good + "      - run: python -m venv --system-site-packages env\n",
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    validate_workflow("fixture.yml", bad)
+
+    def test_release_archive_registry(self):
+        source = INSTALLER.read_text(encoding="utf-8")
+        rows = re.findall(
+            r"^\s+([a-z-]+)\) v41_fetch_compiler '(https://[^']+)' \"\$archive\" '([0-9a-f]{64})' ;;$",
+            source, re.MULTILINE,
+        )
+        self.assertEqual(len(rows), len(TOOL_PINS))
+        self.assertEqual({tool: digest for tool, _, digest in rows}, TOOL_PINS)
+        self.assertTrue(all("/releases/download/" in url and "/latest/" not in url for _, url, _ in rows))
+        subprocess.run(["bash", "-n", str(INSTALLER)], check=True, timeout=10)
+
+    def test_bad_wheel_rejected_without_network(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "execnet-2.1.2-py3-none-any.whl").write_bytes(b"tampered wheel")
+            requirements = root / "requirements.txt"
+            requirements.write_text(
+                "execnet==2.1.2 --hash=sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec\n"
+            )
+            result = subprocess.run(
+                [sys.executable, "-m", "pip", "download", "--disable-pip-version-check",
+                 "--no-index", "--no-cache-dir", "--find-links", str(root), "--require-hashes",
+                 "--no-deps", "--only-binary=:all:", "-r", str(requirements), "-d", str(root / "out")],
+                capture_output=True, text=True, timeout=45, check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("hash", (result.stdout + result.stderr).lower())
+            self.assertFalse(list((root / "out").glob("*.whl")))
+
+
+class DownloadTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.payload = self.root / "payload"
+        self.archive = self.root / "archive"
+        self.marker = self.root / "curl-called"
+        self.payload.write_bytes(b"known good bytes")
+        self.digest = hashlib.sha256(self.payload.read_bytes()).hexdigest()
+
+    def invoke(self, digest="", *, cache=None, tool=None, unsupported=False):
+        env = dict(os.environ, MOCK_PAYLOAD=str(self.payload), MOCK_MARKER=str(self.marker),
+                   V41_COMPILER_CACHE_DIR=str(cache) if cache else "")
+        script = r"""
+set -euo pipefail
+source "$1"
+curl() {
+  printf called > "$MOCK_MARKER"
+  while (($#)); do
+    if [[ "$1" == --output ]]; then
+      cp -- "$MOCK_PAYLOAD" "$2"
+      return
+    fi
+    shift
+  done
+  return 2
+}
+if [[ "$5" == yes ]]; then
+  uname() { if [[ "$1" == -s ]]; then echo Linux; else echo aarch64; fi; }
+fi
+if [[ -n "$4" ]]; then
+  v41_fetch_pinned_tool "$4" "$2"
+else
+  v41_fetch_compiler https://example.invalid/never-contacted "$2" "$3"
+fi
+"""
+        return subprocess.run(
+            ["bash", "-c", script, "_", str(INSTALLER), str(self.archive), digest,
+             tool or "", "yes" if unsupported else "no"],
+            env=env, capture_output=True, text=True, timeout=15, check=False,
+        )
+
+    def test_valid_download(self):
+        result = self.invoke(self.digest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.archive.read_bytes(), self.payload.read_bytes())
+        self.assertTrue(self.marker.is_file())
+
+    def test_mismatch_removes_download_and_part_file(self):
+        self.payload.write_bytes(b"substituted bytes")
+        result = self.invoke(self.digest)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.archive.exists())
+        self.assertFalse(list(self.root.glob("archive.part.*")))
+
+    def test_missing_and_invalid_digest_stop_before_download(self):
+        for digest in ("", "a" * 63, "g" * 64, "A" * 64):
+            with self.subTest(digest=digest):
+                self.archive.write_bytes(b"stale unverified file")
+                result = self.invoke(digest)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(self.archive.exists())
+                self.assertFalse(self.marker.exists())
+
+    def test_valid_cache(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        (cache / self.archive.name).write_bytes(self.payload.read_bytes())
+        result = self.invoke(self.digest, cache=cache)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(self.archive.read_bytes(), self.payload.read_bytes())
+
+    def test_corrupt_cache_is_fatal_without_fallback(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        cached = cache / self.archive.name
+        cached.write_bytes(b"bad cache")
+        result = self.invoke(self.digest, cache=cache)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(self.archive.exists())
+        self.assertFalse(cached.exists())
+
+    def test_unknown_tool_and_unsupported_platform(self):
+        for tool, unsupported in (("missing-tool", False), ("sing-box", True)):
+            with self.subTest(tool=tool, unsupported=unsupported):
+                self.archive.write_bytes(b"stale")
+                result = self.invoke(tool=tool, unsupported=unsupported)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(self.marker.exists())
+                self.assertFalse(self.archive.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

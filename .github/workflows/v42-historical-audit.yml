@@ -20,7 +20,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 env:
   V42_BGP_INDEX_ENGINE: "go"
@@ -310,9 +309,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m venv --system-site-packages "$RUNNER_TEMP/f018-pytest"
+          python3 -m venv "$RUNNER_TEMP/f018-pytest"
           "$RUNNER_TEMP/f018-pytest/bin/python" -m pip install --quiet --disable-pip-version-check \
-            --require-hashes --no-deps -r .github/scripts/requirements-ci-tests.txt
+            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
+          "$RUNNER_TEMP/f018-pytest/bin/python" -m pip check
+          "$RUNNER_TEMP/f018-pytest/bin/python" --version
 
       - name: Download original PR77 candidate for retired-feed parity
         if: inputs.audit_case == 'retired-feeds'

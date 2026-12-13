@@ -37,6 +37,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install isolated hash-locked CI test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ci-test-venv"
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
+            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip check
+          "$RUNNER_TEMP/ci-test-venv/bin/python" --version
+          echo "$RUNNER_TEMP/ci-test-venv/bin" >> "$GITHUB_PATH"
+
       - name: Validate Python and workflow syntax
         run: |
           set -euo pipefail
