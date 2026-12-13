@@ -270,6 +270,81 @@ class AsnMonitoringAndDiscoveryTests(unittest.TestCase):
                 self.assertEqual(report["status"], status)
         self.assertEqual(visits, [65001, 65001, 65002])
 
+    def test_whois_overflow_survives_group_rotation_and_stale_state_merge(self):
+        from v42_state_sync import merge_research_states
+
+        registry = {asn: {"group": group, "entity": group, "evidence": ""}
+                    for asn, group in [(65001, "A"), (65002, "B")]}
+        visits = []
+
+        def fetch(url, timeout):
+            if "resource=AS" in url:
+                group = "A" if url.endswith("65001") else "B"
+                fields = [{"key": "mnt-by", "value": group + m} for m in ("1-MNT", "2-MNT")]
+                fields.append({"key": "org", "value": f"ORG-{group}-RIPE"})
+                return json.dumps({"data": {"records": [fields]}}).encode()
+            handle = url.split("query-string=")[1]
+            visits.append(handle)
+            if handle == "ORG-A-RIPE":
+                return b'{"objects":{"object":[{"primary-key":{"attribute":[{"value":"AS65201"}]}}]}}'
+            return b'{"objects":{"object":[]}}'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "research.json"
+            for i in range(3):
+                report = discover_candidate_asns(
+                    company_registry=registry, overlay_registry={}, global_guard_asns=frozenset(),
+                    client=BoundedHttpClient(min_interval=0, max_retries=0, fetcher=fetch),
+                    max_queries=2, max_research=0, research_state_path=path,
+                )
+                self.assertEqual(report["queried_handles"], 2)
+                state = json.loads(path.read_text())
+                if i == 0:
+                    self.assertEqual(report["deferred_handles"], 1)
+                    stale = state
+                elif i == 1:
+                    self.assertEqual(state["candidates"]["65201"]["presumed_group"], "A")
+                    merged = merge_research_states(state, stale)
+                    self.assertEqual(merged["handle_states"]["ORG-A-RIPE"]["status"], "completed")
+                    path.write_text(json.dumps(merged))
+            self.assertEqual(len(set(visits)), 6)
+
+    def test_whois_new_work_shares_budget_with_backlog(self):
+        from v42_asn_audit import _whois_inverse_queue
+
+        pending = {
+            h: {"groups": ["A"], "status": "deferred", "updated_at": when}
+            for h, when in [("A-MNT", "2026-12-02"), ("B-MNT", "2026-12-01")]
+        }
+        history = {**pending, "C-MNT": {"status": "permanently_skipped"}}
+        resolved = {h: {"B"} for h in ("B-MNT", "C-MNT", "ORG-X", "ORG-Y")}
+        queue = _whois_inverse_queue(resolved, pending, {"A", "B"}, history, max_queries=2)
+        self.assertEqual([h for h, _, _ in queue], ["ORG-X", "B-MNT", "A-MNT", "ORG-Y"])
+        self.assertEqual(queue[1][1], {"A", "B"})
+
+    def test_whois_failure_cannot_monopolize_single_inverse_slot(self):
+        visits = []
+
+        def fetch(url, timeout):
+            if "resource=AS" in url:
+                return b'{"data":{"records":[[{"key":"mnt-by","value":"A-MNT"},{"key":"org","value":"ORG-X"}]]}}'
+            handle = url.split("query-string=")[1]
+            visits.append(handle)
+            if handle == "A-MNT":
+                raise urllib.error.URLError("offline")
+            return b'{"objects":{"object":[]}}'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for _ in range(4):
+                report = discover_candidate_asns(
+                    company_registry={65001: {"group": "A", "entity": "A", "evidence": ""}},
+                    overlay_registry={}, global_guard_asns=frozenset(),
+                    client=BoundedHttpClient(min_interval=0, max_retries=0, fetcher=fetch),
+                    max_queries=1, max_research=0, research_state_path=Path(tmp) / "research.json",
+                )
+                self.assertEqual(report["queried_handles"], 1)
+            self.assertEqual(visits, ["A-MNT", "ORG-X", "A-MNT", "ORG-X"])
+
     def test_discovery_finds_candidate_deduplicates_and_skips_guard(self):
         client = BoundedHttpClient(
             min_interval=0.0,

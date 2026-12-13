@@ -120,3 +120,9 @@ PY
 Observed on `a248f9a`: one maintainer → `PASS`, 10 ORGs, 10 queued candidates; two maintainers → `PASS`, 0 ORGs, 0 queued candidates. In the latter case the 20 MNT identifiers always sort before the 10 ORGs. No request fails, so retries do not capture the omitted work. This is not loss of previously queued candidates. A future fix should give **both** types eventual service, not just reverse the sort order.
 
 With the 275-entry roster above and two synthetic A/B maintainers plus one synthetic ORG per ASN, each keyed by ASN, the first visits to all groups and all seed ASNs completed on calls 16 and 216 respectively. After 220 calls only 550/825 unique handles had received inverse lookups (0/275 ORGs). These are adversarial mock responses, not a measured rate of missing production data.
+
+## After persisting inverse lookup overflow
+
+With a persistent `research_state_path`, retain unattempted WHOIS-derived handles as versioned `deferred` entries. Reserve up to half the inverse slots for previously unseen handles, then consume pending work oldest first, then fill unused slots. Failed attempts rejoin behind untried handles of the same age. A one-slot budget gives pending work priority. A shared handle is queried once per invocation. `deferred_handles` tracks unattempted backlog separately from candidate count and source failures. Without persisted state the backlog cannot survive a restart.
+
+Both small cases above now queue 10/10 candidates. Over 220 calls with the same synthetic 275-ASN fixture, 20 distinct inverse lookups per call reached all 825 identifiers by call 216, including all 275 ORGs. There were still 404 deferred repeat lookups after call 220. First coverage is not freshness: sustained arrivals above the budget do not guarantee bounded delay. This test measures logical lookups, not HTTP retries, newly discovered production ASNs, or the cost of downstream research.

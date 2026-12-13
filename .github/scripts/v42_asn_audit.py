@@ -502,6 +502,31 @@ def _resolve_group_handles_via_whois(
     return handles, total_groups, cursor, next_cursor, errors
 
 
+def _whois_inverse_queue(
+    resolved: dict[str, set[str]],
+    pending: dict[str, dict[str, Any]],
+    active_groups: set[str],
+    history: dict[str, dict[str, Any]],
+    max_queries: int,
+) -> list[tuple[str, set[str], bool]]:
+    """Reserve at most half the budget for unseen handles; give old work FIFO service."""
+    def order(handle: str) -> tuple[str, bool, str]:
+        entry = pending[handle]
+        # A failed attempt rejoins behind untried peers from the same run.
+        return str(entry.get("updated_at") or ""), entry["status"] == "retry", handle
+
+    available = {h for h in resolved if history.get(h, {}).get("status") != "permanently_skipped"}
+    new = sorted(available - history.keys())[:max_queries // 2]
+    items = [(h, resolved[h], False) for h in new]
+    for handle in sorted(pending, key=order):
+        groups = active_groups.intersection(pending[handle].get("groups") or [])
+        groups.update(resolved.get(handle, ()))
+        if groups:
+            items.append((handle, groups, True))
+    items.extend((h, resolved[h], False) for h in sorted(available - pending.keys() - set(new)))
+    return items
+
+
 def discover_candidate_asns(
     *,
     company_registry: dict[int, dict[str, str]],
@@ -640,7 +665,10 @@ def discover_candidate_asns(
             client, company_registry, start_cursor=raw_cursor, max_groups=group_budget, cycle_generation=cycle_gen
         )
         errors.extend(whois_errors)
-        query_items = [(h, g, False) for h, g in sorted(resolved_handles.items())[:max_queries]]
+        query_items = _whois_inverse_queue(
+            resolved_handles, retry_queue, {row["group"] for row in company_registry.values()},
+            handle_states, max_queries,
+        )
 
     candidates_by_asn: dict[int, dict[str, Any]] = {}
     skipped_by_handle = {
@@ -740,6 +768,18 @@ def discover_candidate_asns(
             entry["discovery_reasons"].add(f"Shared RIPE {attr} handle {handle}")
 
     if not handles:
+        # queried counts successes and source failures, not interrupted requests.
+        # Keep original queue age when a later WHOIS slice repeats a handle.
+        for handle, groups, _ in query_items[queried:]:
+            previous = handle_states.get(handle, {})
+            if handle in retry_queue and previous.get("groups") == sorted(groups):
+                continue
+            deferred = {
+                **(retry_queue.get(handle) or {"handle": handle, "status": "deferred", "updated_at": now_iso}),
+                "groups": sorted(groups),
+                "version": int(previous.get("version") or 0) + 1,
+            }
+            handle_states[handle] = retry_queue[handle] = deferred
         if budget_expired:
             # Retry this slice: its inverse lookups were interrupted.
             next_cursor = start_cursor
@@ -882,6 +922,7 @@ def discover_candidate_asns(
         "next_cursor": next_cursor,
         **({"whois_cycle_generation": cycle_gen} if not handles else {}),
         "queried_handles": queried,
+        "deferred_handles": sum(item["status"] == "deferred" for item in retry_queue.values()),
         "skipped_handles": skipped_handles,
         "queued_total": len(state["candidates"]),
         "candidates_total": len(final_candidates),
