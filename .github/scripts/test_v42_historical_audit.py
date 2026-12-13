@@ -26,22 +26,49 @@ class HistoricalAuditTriggerTests(unittest.TestCase):
         jobs = workflow["jobs"]
         self.assertIn("publish-preflight", jobs)
         self.assertIn("publish", jobs)
-        steps = {step.get("name"): step for step in jobs["build"]["steps"]}
+        steps = {step.get("name"): step for step in jobs["assemble"]["steps"]}
         for name in (
             "Build DIRECT GeoIP with selected pipeline",
             "Validate pipeline inputs and DIRECT protobuf",
             "Validate overlay and enforce current-build v41 hard/DIRECT policy before release publication (parallel)",
             "Verify final DIRECT against the full official Telegram feed",
             "Verify absolute publication bounds independently",
-            "Audit pinned post-PR68 snapshot (Hydra DIRECT)",
             "Compile and verify sing-box and RU-only mihomo rule-sets from the Full DAT",
-            "Bind strict source health to the candidate policy",
-            "Retain full offline replay result",
         ):
             self.assertIn(name, steps)
-        replay = steps["Full offline snapshot replay (all four client files)"]
-        self.assertEqual(replay["if"], "github.event_name == 'pull_request'")
-        self.assertEqual(replay["run"], 'bash .github/scripts/v41_snapshot_replay_gate.sh current "$PWD"')
+            self.assertFalse(steps[name].get("continue-on-error", False))
+
+        baseline = jobs["pr-baseline"]
+        self.assertEqual(baseline["needs"], "changes")
+        pinned = next(step for step in baseline["steps"] if step.get("name") == "Audit pinned post-PR68 snapshot (Hydra DIRECT)")
+        self.assertIn('engine="python"', pinned["run"])
+        self.assertFalse(pinned.get("continue-on-error", False))
+
+        candidate = jobs["candidate"]
+        evidence = jobs["pr-evidence"]
+        self.assertEqual(candidate["needs"], "assemble")
+        self.assertEqual(evidence["needs"], ["assemble", "pr-baseline"])
+        self.assertEqual(jobs["provider-advisories"]["needs"], evidence["needs"])
+        self.assertEqual(jobs["tests"]["needs"], jobs["assemble"]["needs"])
+        self.assertIn("Bind strict source health to the candidate policy", [step.get("name") for step in candidate["steps"]])
+
+        replay_job = jobs["offline-replay"]
+        preflight_job = jobs["publish-preflight"]
+        self.assertEqual(replay_job["needs"], ["assemble", "candidate"])
+        self.assertEqual(preflight_job["needs"], "candidate")
+        for job in (replay_job, preflight_job):
+            self.assertEqual(job["if"], "github.event_name == 'pull_request'")
+            download = next(step for step in job["steps"] if "candidate.outputs.artifact_id" in str(step.get("with", {})))
+            self.assertEqual(download["with"]["artifact-ids"], "${{ needs.candidate.outputs.artifact_id }}")
+            self.assertEqual(download["with"]["digest-mismatch"], "error")
+        replay_steps = {step.get("name"): step for step in replay_job["steps"]}
+        self.assertIn("Retain full offline replay result", replay_steps)
+        replay = replay_steps["Full offline snapshot replay (all four client files)"]
+        self.assertIn('bash .github/scripts/v41_snapshot_replay_gate.sh current "$RUNNER_TEMP/v41-candidate"', replay["run"])
+        self.assertFalse(replay.get("continue-on-error", False))
+        self.assertIn("offline-replay", jobs["build"]["needs"])
+        self.assertIn('require_success offline-replay "$REPLAY_RESULT"', jobs["build"]["steps"][0]["run"])
+        self.assertNotIn("provider-advisories", jobs["build"]["needs"])
         publisher = (WORKFLOWS / "geoip-v41.yml").read_text(encoding="utf-8")
         for token in ("github.head_ref", "GITHUB_HEAD_REF", "post72-replay", "publication607-replay"):
             self.assertNotIn(token, publisher)
