@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 from urllib.parse import urlsplit
@@ -138,7 +139,7 @@ def parse_index(raw, name):
 
 
 def restore(tag, commit, digest, output, fetch=public_fetch):
-    """Restore exact published assets atomically; no live or original-release fallback."""
+    """Verify all published assets before claiming a new output; no fallback."""
     output = Path(output).absolute()
     require(not os.path.lexists(output) and output.parent.is_dir(), "output must be new")
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
@@ -152,8 +153,14 @@ def restore(tag, commit, digest, output, fetch=public_fetch):
         stage.mkdir()
         for filename, spec in expected["objects"].items():
             verified_fetch(fetch, f"{PUBLIC}/{TAG}/{object_name(spec)}", stage / filename, spec)
-        require(not os.path.lexists(output), "output appeared during restore")
-        stage.rename(output)
+        # mkdir is an exclusive claim even if an empty destination raced us.
+        output.mkdir(mode=0o700)
+        try:
+            for path in stage.iterdir():
+                os.link(path, output / path.name)
+        except OSError:
+            shutil.rmtree(output)
+            raise
 
 
 def gh(*args):

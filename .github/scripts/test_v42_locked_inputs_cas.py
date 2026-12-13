@@ -5,9 +5,11 @@ from pathlib import Path
 import tempfile
 import subprocess
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import v42_locked_inputs_cas as cas
+import v42_cas_acceptance as acceptance
 from v41_release_manifest import RIS_SNAPSHOT, CORE, MANIFEST
 
 
@@ -251,6 +253,35 @@ class LockedInputsCASTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "tag target"):
                 self.run_restore(dest)
             self.assertFalse(dest.exists())
+
+    def test_candidate_zip_verifies_pinned_asset_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "candidate.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                for name, data in self.payload.items():
+                    archive.writestr(name, data)
+            digest, manifest = acceptance.extract_candidate(path, root / "candidate")
+            self.assertEqual(digest, self.digest)
+            self.assertEqual(manifest["source_commit"], self.source)
+            with zipfile.ZipFile(path, "w") as archive:
+                for name, data in self.payload.items():
+                    archive.writestr(name, b"corrupt" if name == "geoip_RU.dat" else data)
+            with self.assertRaises(ValueError):
+                acceptance.extract_candidate(path, root / "corrupt")
+
+    def test_restore_refuses_concurrent_empty_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "restored"
+            calls = []
+            def fetch(url, dest, cap):
+                self.fetch(url, dest, cap)
+                calls.append(url)
+                if len(calls) == len(self.payload) + 3:
+                    output.mkdir()
+            with self.assertRaises(FileExistsError):
+                cas.restore(self.tag, self.commit, self.digest, output, fetch)
+            self.assertEqual(list(output.iterdir()), [])
 
     def test_writer_context(self):
         with patch.dict(cas.os.environ, {}, clear=True):
