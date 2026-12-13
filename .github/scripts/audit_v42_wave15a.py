@@ -270,6 +270,12 @@ RAW_OMISSIONS = {
     "D": ("w1zardz-ru-ipv4.txt",),
 }
 RAW_OMISSIONS["E"] = tuple(name for names in RAW_OMISSIONS.values() for name in names)
+RAW_OMISSIONS["G"] = (*RAW_OMISSIONS["E"], "antifilter-ip.lst", "antifilter-ipresolve.lst",
+                      "antifilter-ipsum.lst", "antifilter-community.lst", "refilter-ipsum.lst",
+                      "geoip_RU_v38_approved_blocked_baseline.txt",
+                      "geoip_RU_v38_pinned_antifilter-ip.lst",
+                      "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
+                      "geoip_RU_v38_pinned_antifilter-subnet.lst")
 IANA_DERIVED = ("geoip_RU_iana_non_global_prefixes.txt", "geoip_RU_iana_global_exceptions.txt")
 
 
@@ -318,6 +324,29 @@ def execute_raw_omission(case, frozen, baseline, tools, root):
             shutil.copy2(baseline / name, work / name)
         provenance = omit_raw_sources(work, case)
         log = root / f"variant-{case}-{seconds}.log"
+        if case == "G":
+            from audit_v42_source_loo import BLOCKED_INPUTS, blocked_argv
+            reviewed = BLOCKED_INPUTS["confirmed-ip-records"]
+            (work / reviewed).parent.mkdir(parents=True)
+            shutil.copy2(baseline / reviewed, work / reviewed)
+            row = _measure(
+                ["/usr/bin/python3",
+                 str(baseline / ".github/scripts/prepare_blocked_sources_v41.py"),
+                 *blocked_argv()[1:]], work, log, seconds)
+            row.update(stage="blocked-preparation", provenance=provenance, delta=None)
+            if row["status"] == "TIMEOUT":
+                row["reason"] = "blocked preparation deadline exceeded"
+            elif row["exit_code"] != 0:
+                blocked = missing_preparer_input(log, provenance["removed"])
+                if blocked:
+                    row.update(status="requires_builder_hook", blocked_file=blocked,
+                               reason="pinned blocked preparer requires omitted historical/advisory feed")
+                else:
+                    row.update(status="ERROR", reason="unexpected blocked preparer failure")
+            else:
+                row.update(status="NOT_MEASURED",
+                           reason="blocked preparation accepted omission; full variant replay not implemented")
+            return row
         row = _measure(
             [str(tools / TOOLS[0]), "extract", ".", "normalized"],
             work, log, seconds, extra_env={"V42_PIPELINE_MODE": "v42"})
@@ -488,6 +517,166 @@ def execute_resolver_oracle(case, baseline, tools, root, fixture):
     return index_row, run_with_retry(attempt)
 
 
+
+
+def missing_preparer_input(log, omitted):
+    with log.open("rb") as stream:
+        stream.seek(max(0, log.stat().st_size - 8192))
+        lines = stream.read().decode("utf-8", errors="replace").splitlines()
+    return next((name for name in omitted if
+                 f"FileNotFoundError: [Errno 2] No such file or directory: '{name}'" in lines), None)
+
+
+INTEGRITY_CASES = {
+    "I-same-length": ("v2fly-geoip.dat", "flip"),
+    "I-truncation": ("v2fly-geoip.dat", "truncate"),
+    "I-sidecar": ("v2fly-geoip.dat.sha256sum", "sidecar"),
+    "I-critical": ("loyalsoldier-private.dat", "flip"),
+}
+TRANSPORT_CASES = {"H-by": "loyalsoldier-by.dat", "H-ru": "loyalsoldier-ru.dat"}
+
+
+def mutate_verified_file(path, kind):
+    before = hash_file(path, MAX_BYTES)
+    if before["bytes"] < 2:
+        raise ValueError("corruption probe needs at least two real bytes")
+    with path.open("r+b") as stream:
+        if kind == "truncate":
+            stream.truncate(before["bytes"] - 1)
+        elif kind in ("flip", "sidecar"):
+            pos = 0 if kind == "sidecar" else before["bytes"] // 2
+            stream.seek(pos)
+            value = stream.read(1)[0]
+            stream.seek(pos)
+            stream.write(bytes([ord("1") if value == ord("0") else ord("0")])
+                         if kind == "sidecar" else bytes([value ^ 1]))
+        else:
+            raise ValueError("unknown corruption type")
+    after = hash_file(path, MAX_BYTES)
+    if before["sha256"] == after["sha256"] or after["bytes"] != before["bytes"] - int(kind == "truncate"):
+        raise ValueError("corruption probe did not produce expected byte change")
+    return {"before": before, "after": after, "mutation": kind}
+
+
+# Exercise the historical downloader itself with a deterministic local transport.
+# The synthetic transport metadata is not a claim about upstream identity or
+# real network egress. All served file bytes are from a verified real snapshot.
+TRANSPORT_PROBE = """
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sys
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+import download_v41_upstream_sources as d
+source, out, mode = Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
+group = json.loads((Path(sys.argv[1]).parent / "data/v41-upstream-sources.json").read_text())
+repo = "v2fly/geoip" if mode == "I-sidecar" else "Loyalsoldier/geoip"
+group = next(g for g in group if g["repository"] == repo)
+names = group["files"]
+urls = {name: "https://fixture.invalid/" + path for name, path in names.items()}
+denied = {"H-by": "loyalsoldier-by.dat", "H-ru": "loyalsoldier-ru.dat"}.get(mode)
+catalog = out / "catalog.json"
+provenance = out / "provenance.tsv"
+def resolve(selected, _get):
+    for name in selected["files"]:
+        raw = (source / name).read_bytes()
+        yield name, urls[name], len(raw), None, hashlib.sha256(raw).hexdigest()
+def transfer(url, path, cap, *, metadata=False):
+    name = next(name for name, value in urls.items() if value == url)
+    if name == denied:
+        raise d.TransferError(url)
+    if (source / name).stat().st_size > cap:
+        raise ValueError("fixture transfer cap exceeded")
+    shutil.copyfile(source / name, path)
+with patch.object(d, "resolve", resolve):
+    if denied:
+        # Positive control on exactly the allowed PRIVATE path on the same origin.
+        control = dict(group, files={"loyalsoldier-private.dat": names["loyalsoldier-private.dat"]})
+        catalog.write_text(json.dumps([control]))
+        d.fetch(catalog, provenance, out, transfer=transfer, profile="v42")
+        if (out / "loyalsoldier-private.dat").read_bytes() != (source / "loyalsoldier-private.dat").read_bytes():
+            raise ValueError("PRIVATE positive control failed")
+        print("PRIVATE_PATH_CONTROL: PASS", flush=True)
+    catalog.write_text(json.dumps([group]))
+    d.fetch(catalog, provenance, out, transfer=transfer, profile="v42")
+"""
+
+
+def log_markers(log):
+    with log.open("rb") as stream:
+        stream.seek(max(0, log.stat().st_size - 16384))
+        return stream.read().decode("utf-8", errors="replace").splitlines()
+
+
+def execute_integrity_or_transport(case, baseline, root):
+    def attempt(seconds):
+        work = root / f"variant-{case}-{seconds}"
+        work.mkdir()
+        scripts = baseline / ".github/scripts"
+        log = root / f"{case}-{seconds}.log"
+        evidence = None
+        if case in INTEGRITY_CASES:
+            name, mutation = INTEGRITY_CASES[case]
+            if case == "I-sidecar":
+                for filename in ("v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum"):
+                    shutil.copy2(baseline / filename, work / filename)
+            else:
+                from v42_reports import FILES
+                from v42_sources import EXTRACT_RETIRED
+                for source, filename in FILES.items():
+                    if source not in EXTRACT_RETIRED:
+                        shutil.copy2(baseline / filename, work / filename)
+                shutil.copytree(baseline / "normalized", work / "normalized")
+            evidence = mutate_verified_file(work / name, mutation)
+            evidence.update(file=name, baseline_provenance=hash_file(baseline / PROVENANCE, MAX_PROVENANCE))
+            (work / "wave15a-variant-provenance.json").write_text(
+                json.dumps(evidence, sort_keys=True) + "\n")
+            evidence["variant_provenance"] = hash_file(
+                work / "wave15a-variant-provenance.json", MAX_PROVENANCE)
+        if case == "I-sidecar" or case in TRANSPORT_CASES:
+            out = work / "download-output"
+            out.mkdir()
+            source = work if case == "I-sidecar" else baseline
+            row = _measure(["/usr/bin/python3", "-c", TRANSPORT_PROBE,
+                            str(scripts), str(source), str(out), case], work, log, seconds)
+            row.update(stage="upstream-downloader-local-transport", actual_network_egress=False)
+            lines = log_markers(log)
+            if case == "I-sidecar":
+                expected = "ValueError: v2fly checksum sidecar does not match its GeoIP DAT" in lines
+            else:
+                path = "dat/by.dat" if case == "H-by" else "dat/ru.dat"
+                expected = ("PRIVATE_PATH_CONTROL: PASS" in lines
+                            and any(line.endswith("upstream transfer failed: https://fixture.invalid/" + path)
+                                    for line in lines))
+                row["private_path_control"] = "PRIVATE_PATH_CONTROL: PASS" in lines
+        else:
+            row = _measure(["/usr/bin/python3", "-c",
+                            "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+                            "from v42_reports import reports; reports(Path('normalized'))",
+                            str(scripts)], work, log, seconds)
+            row.update(stage="reports")
+            expected = f"ValueError: invalid raw input or checksum: {name}" in log_markers(log)
+        row.update(provenance=evidence, delta=None)
+        if row["status"] == "TIMEOUT":
+            row["reason"] = "integrity/transport deadline exceeded"
+        elif row["exit_code"] != 0 and expected:
+            if case in TRANSPORT_CASES:
+                row.update(status="requires_builder_hook",
+                           reason="historical downloader rejects denied RU/BY transfer; local transport only")
+            else:
+                row.update(status="INTEGRITY_REJECTED",
+                           reason="historical input integrity gate rejected altered real bytes")
+        elif row["exit_code"] == 0:
+            row.update(status="NO_GO", reason="unexpected acceptance of altered/denied input")
+        else:
+            row.update(status="ERROR", reason="unexpected integrity/transport failure")
+        return row
+
+    return run_with_retry(attempt)
+
+
 def execute_baseline(args, fixture, report):
     inputs, repo, tools, out = (p.resolve() for p in (
         args.inputs, args.source_repo, args.tools, args.out))
@@ -589,6 +778,8 @@ def execute_baseline(args, fixture, report):
                     report["variant_attempts"] = execute_raw_omission(args.case, frozen, work, tools, root)
                 elif args.case in RESOLVER_PREP_CASES:
                     report["variant_attempts"] = execute_resolver_preparer(args.case, work, root)
+                elif args.case in INTEGRITY_CASES or args.case in TRANSPORT_CASES:
+                    report["variant_attempts"] = execute_integrity_or_transport(args.case, work, root)
                 else:
                     index_row, attempts = execute_resolver_oracle(args.case, work, tools, root, fixture)
                     report["index"] = index_row
@@ -607,7 +798,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--fixture-id", required=True)
-    parser.add_argument("--case", choices=("baseline", *RAW_OMISSIONS, *RESOLVER_CASES, *RESOLVER_PREP_CASES), required=True)
+    parser.add_argument("--case", choices=("baseline", *RAW_OMISSIONS, *RESOLVER_CASES, *RESOLVER_PREP_CASES,
+                                          *INTEGRITY_CASES, *TRANSPORT_CASES), required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--source-repo", type=Path, required=True)
@@ -629,7 +821,7 @@ def main(argv=None):
         report.update(status="ERROR", reason=type(exc).__name__, client_assets=None)
     (args.out / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     print(report["status"])
-    return int(report["status"] not in {"BASELINE_CLIENT_PARITY", "requires_builder_hook", "MEASURED_PARTIAL"})
+    return int(report["status"] not in {"BASELINE_CLIENT_PARITY", "requires_builder_hook", "MEASURED_PARTIAL", "INTEGRITY_REJECTED"})
 
 
 if __name__ == "__main__":

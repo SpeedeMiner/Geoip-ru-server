@@ -300,5 +300,43 @@ class ResolverVariantTests(unittest.TestCase):
             self.assertEqual((root / RESOLVER_LIVE).read_bytes(), b"live")
 
 
+
+class IntegrityProbeTests(unittest.TestCase):
+    def test_corruption_mutations_change_digest_and_exact_expected_length(self):
+        from audit_v42_wave15a import mutate_verified_file
+        for kind in ("flip", "truncate", "sidecar"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "input"
+                path.write_bytes(b"0123456789")
+                result = mutate_verified_file(path, kind)
+                self.assertNotEqual(result["before"]["sha256"], result["after"]["sha256"])
+                self.assertEqual(result["after"]["bytes"], 9 if kind == "truncate" else 10)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "small"
+            path.write_bytes(b"a")
+            with self.assertRaises(ValueError):
+                mutate_verified_file(path, "flip")
+
+    def test_combined_g_does_not_omit_mandatory_or_private(self):
+        from audit_v42_wave15a import RAW_OMISSIONS
+        combined = set(RAW_OMISSIONS["G"])
+        self.assertTrue(set(RAW_OMISSIONS["E"]) < combined)
+        self.assertTrue({"antifilter-ipresolve.lst", "antifilter-ip.lst",
+                         "geoip_RU_v38_approved_blocked_baseline.txt"} <= combined)
+        self.assertFalse(combined & {"loyalsoldier-private.dat", "antifilter-subnet.lst",
+                                     "telegram-official-cidrs.txt"})
+
+    def test_preparer_refusal_needs_exact_omitted_file(self):
+        from audit_v42_wave15a import missing_preparer_input
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "log"
+            name = "geoip_RU_v38_pinned_antifilter-ip.lst"
+            path.write_text(f"FileNotFoundError: [Errno 2] No such file or directory: '{name}'\n")
+            self.assertEqual(missing_preparer_input(path, {name}), name)
+            self.assertIsNone(missing_preparer_input(path, {"unrelated"}))
+            path.write_text("PermissionError: denied\n")
+            self.assertIsNone(missing_preparer_input(path, {name}))
+
+
 if __name__ == "__main__":
     unittest.main()
