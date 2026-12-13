@@ -1,5 +1,5 @@
-# Pinned, hash-verified test tooling for geoip-v41.yml (pure-Python wheels).
-# Install with: pip install --require-hashes --no-deps -r <this file>
+# Pinned, hash-verified test tooling for geoip-v41.yml (Linux x86_64; CPython 3.12–3.14 for PyYAML).
+# Install with: pip install --require-hashes --no-deps --only-binary=:all: -r <this file>
 execnet==2.1.2 \
     --hash=sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec
 iniconfig==2.3.1 \
@@ -14,3 +14,8 @@ pytest==9.2.0 \
     --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588
 pytest-xdist==3.8.0 \
     --hash=sha256:202ca578cfeb7370784a8c33d6d05bc6e13b4f25b5053c30a152269fd10f0b88
+# Official PyPI release-file checksums: https://pypi.org/project/PyYAML/6.0.3/#files
+PyYAML==6.0.3 \
+    --hash=sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc \
+    --hash=sha256:0f29edc409a6392443abf94b9cf89ce99889a1dd5376d94316ae5145dfedd5d6 \
+    --hash=sha256:c458b6d084f9b935061bc36216e8a69a7e293a2f1e68bf956dcd9e6cbcd143f5

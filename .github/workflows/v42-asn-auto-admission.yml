@@ -26,31 +26,79 @@ on:
         type: string
         default: "25"
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 concurrency:
   group: geoip-v42-asn-auto-admission
   cancel-in-progress: false
 
 jobs:
+  admission-authorization:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      token_ok: ${{ steps.auth_preflight.outputs.token_ok }}
+      token_reason: ${{ steps.auth_preflight.outputs.token_reason }}
+    steps:
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Preflight AUTO_ADMISSION_TOKEN
+        id: auth_preflight
+        shell: bash
+        env:
+          AUTO_ADMISSION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.AUTO_ADMISSION_TOKEN || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-audit-out"
+          python3 .github/scripts/v42_admission_pr.py preflight --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/v42-audit-out/auth_preflight.json"
+          token_ok="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-audit-out/auth_preflight.json'))['token_ok'] else 'false')")"
+          token_reason="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-audit-out/auth_preflight.json'))['reason'])")"
+          echo "token_ok=$token_ok" >> "$GITHUB_OUTPUT"
+          echo "token_reason=$token_reason" >> "$GITHUB_OUTPUT"
+          if [[ "$token_ok" != "true" ]]; then
+            echo "::warning::BLOCKED_AUTHORIZATION: $token_reason (continuing research and reconciliation without creating PR)"
+          fi
+
   asn-auto-admission:
+    needs: admission-authorization
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      handoff_id: ${{ steps.handoff_upload.outputs.artifact-id }}
+      manifest_sha: ${{ steps.handoff_pack.outputs.manifest_sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Python dependencies
         run: |
-          python3 -m pip install --quiet -r .github/scripts/requirements-ci-tests.txt
-          python3 -m pip install --quiet ruff==0.17.6
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ci-test-venv"
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
+            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip check
+          source .github/scripts/install_v41_rule_compilers.sh
+          ruff_dir="$RUNNER_TEMP/v42-ruff"
+          mkdir -p "$ruff_dir"
+          install_v41_ruff "$ruff_dir"
+          export PATH="$ruff_dir:$PATH"
+          echo "$ruff_dir" >> "$GITHUB_PATH"
 
       - name: Pull authoritative persistent state
+        id: state_pull
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,29 +135,14 @@ jobs:
           PY
           echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Preflight AUTO_ADMISSION_TOKEN
-        id: auth_preflight
-        shell: bash
-        env:
-          AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/v42_admission_pr.py preflight --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/v42-audit-out/auth_preflight.json"
-          token_ok="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-audit-out/auth_preflight.json'))['token_ok'] else 'false')")"
-          token_reason="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-audit-out/auth_preflight.json'))['reason'])")"
-          echo "token_ok=$token_ok" >> "$GITHUB_OUTPUT"
-          echo "token_reason=$token_reason" >> "$GITHUB_OUTPUT"
-          if [[ "$token_ok" != "true" ]]; then
-            echo "::warning::BLOCKED_AUTHORIZATION: $token_reason (continuing research and reconciliation without creating PR)"
-          fi
 
       - name: Reconcile existing admission PRs and publication state
         id: reconcile
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TOKEN_OK: ${{ steps.auth_preflight.outputs.token_ok }}
-          TOKEN_REASON: ${{ steps.auth_preflight.outputs.token_reason }}
+          TOKEN_OK: ${{ needs.admission-authorization.outputs.token_ok }}
+          TOKEN_REASON: ${{ needs.admission-authorization.outputs.token_reason }}
           RELEASE_CONFIRMED: ${{ steps.release_check.outputs.release_confirmed }}
         run: |
           set -euo pipefail
@@ -171,8 +204,8 @@ jobs:
         env:
           DRY_RUN: ${{ inputs.dry_run || false }}
           MAX_BATCH_ASNS: ${{ inputs.max_batch_asns || '25' }}
-          TOKEN_OK: ${{ steps.auth_preflight.outputs.token_ok }}
-          TOKEN_REASON: ${{ steps.auth_preflight.outputs.token_reason }}
+          TOKEN_OK: ${{ needs.admission-authorization.outputs.token_ok }}
+          TOKEN_REASON: ${{ needs.admission-authorization.outputs.token_reason }}
           ACTIVE_PR_LOCKED: ${{ steps.reconcile.outputs.active_pr_locked }}
           MAIN_SHA: ${{ steps.reconcile.outputs.main_sha }}
         run: |
@@ -181,6 +214,7 @@ jobs:
             echo "::warning::Clamping max_batch_asns from $MAX_BATCH_ASNS to 25"
             MAX_BATCH_ASNS=25
           fi
+          cp -- "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" "$RUNNER_TEMP/v42-audit-out/preplan.json"
           mode_flag="--apply"
           if [[ "$DRY_RUN" == "true" || "$TOKEN_OK" != "true" || "$ACTIVE_PR_LOCKED" == "true" ]]; then
             mode_flag="--dry-run"
@@ -212,11 +246,12 @@ jobs:
           fi
 
       - name: Run local pre-PR validation gates
-        if: steps.admission.outputs.has_changes == 'true' && inputs.dry_run != true && steps.auth_preflight.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true'
+        id: pre_pr
+        if: steps.admission.outputs.has_changes == 'true' && inputs.dry_run != true && needs.admission-authorization.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pytest -q .github/scripts/test_v42_asn_research.py .github/scripts/test_v42_asn_admission.py .github/scripts/test_v42_quality_audit.py .github/scripts/test_v42_policy.py .github/scripts/test_v42_shared_infra.py
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pytest -q .github/scripts/test_v42_asn_research.py .github/scripts/test_v42_asn_admission.py .github/scripts/test_v42_quality_audit.py .github/scripts/test_v42_policy.py .github/scripts/test_v42_shared_infra.py
           mapfile -t py_scripts < <(find .github/scripts -maxdepth 1 -name '*.py' ! -name 'test_*.py' ! -name '*v38*' ! -name '*v39*' | sort)
           ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 "${py_scripts[@]}"
 
@@ -231,30 +266,459 @@ jobs:
             --batch-id "${{ steps.admission.outputs.batch_id }}" \
             --error-reason "local_pre_pr_validation_failed"
 
-      - name: Create or update automated admission PR
-        if: steps.admission.outputs.has_changes == 'true' && inputs.dry_run != true && steps.auth_preflight.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true'
+      - name: Pack bounded pre asn-auto-admission handoff
+        id: handoff_pack
+        if: always() && !cancelled() && steps.state_pull.outcome == 'success'
+        shell: bash
+        env:
+          PUBLISH_READY: ${{ steps.pre_pr.outcome == 'success' && steps.admission.outputs.has_changes == 'true' && needs.admission-authorization.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true' && inputs.dry_run != true && github.ref == 'refs/heads/main' }}
+          PLAN_BASE: ${{ steps.reconcile.outputs.main_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          schemas = {"v42-asn-research-state.json":"v42-asn-research-state-v1"}
+          def decode(raw):
+              def pairs(items):
+                  out = {}
+                  for key, value in items:
+                      if key in out:
+                          raise ValueError("duplicate JSON key")
+                      out[key] = value
+                  return out
+              obj = json.loads(raw, object_pairs_hook=pairs)
+              if not isinstance(obj, dict):
+                  raise ValueError("expected JSON object")
+              return obj
+
+          def read(path, limit):
+              if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+                  raise ValueError("invalid handoff path or size")
+              return path.read_bytes()
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          out = root / "asn-auto-admission-pre-handoff"
+          out.mkdir(mode=0o700, exist_ok=False)
+          sources = {name: root / "v42-state" / name for name in schemas}
+          ready = os.environ["PUBLISH_READY"] == "true"
+          base = os.environ["PLAN_BASE"]
+          if ready and base != os.environ["GITHUB_SHA"]:
+              raise SystemExit("main changed since checkout; refusing stale plan")
+          if ready:
+              registry = (".github/data/geoip_RU_company_asns.tsv",
+                          ".github/data/geoip_RU_company_asn_policy.tsv", "geoip_RU_company_asns.txt")
+              (root / "v42-audit-out/registry-digests.json").write_text(json.dumps({
+                  name: hashlib.sha256(pathlib.Path(name).read_bytes()).hexdigest()
+                  for name in registry
+              }))
+              sources.update({name: root / "v42-audit-out" / name for name in ["admission_plan.json","preplan.json","registry-digests.json"]})
+          files = {}
+          total = 0
+          for name, path in sources.items():
+              if name in schemas and not path.exists() and not path.is_symlink():
+                  continue
+              raw = read(path, 16 * 1024 * 1024)
+              obj = decode(raw)
+              if name in schemas and obj.get("schema") != schemas[name]:
+                  raise SystemExit("invalid state schema")
+              total += len(raw)
+              if total > 64 * 1024 * 1024:
+                  raise SystemExit("handoff too large")
+              (out / name).write_bytes(raw)
+              files[name] = {"size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+          manifest = {"schema": 1, "workflow": "v42-asn-auto-admission", "phase": "pre",
+                      "sha": os.environ["GITHUB_SHA"], "run_id": os.environ["GITHUB_RUN_ID"],
+                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "base": base,
+                      "publish_ready": ready, "files": files}
+          raw = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+          (out / "manifest.json").write_bytes(raw)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("manifest_sha=" + hashlib.sha256(raw).hexdigest(), file=output)
+          PY
+
+      - name: Upload exact pre data handoff
+        id: handoff_upload
+        if: always() && !cancelled() && steps.handoff_pack.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asn-auto-admission-pre-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/asn-auto-admission-pre-handoff/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload admission artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-asn-admission-reports
+          path: ${{ runner.temp }}/v42-audit-out/
+          retention-days: 30
+
+  publish-managed-pr:
+    needs: asn-auto-admission
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.asn-auto-admission.outputs.handoff_id != '' }}
+    permissions:
+      contents: read
+    outputs:
+      handoff_id: ${{ steps.handoff_upload.outputs.artifact-id }}
+      manifest_sha: ${{ steps.handoff_pack.outputs.manifest_sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download exact pre data handoff
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.asn-auto-admission.outputs.handoff_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/asn-auto-admission-pre-handoff
+
+      - name: Verify pre handoff before write
+        id: handoff_verify
+        shell: bash
+        env:
+          EXPECTED_MANIFEST_SHA: ${{ needs.asn-auto-admission.outputs.manifest_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re
+          schemas = {"v42-asn-research-state.json":"v42-asn-research-state-v1"}
+          def decode(raw):
+              def pairs(items):
+                  out = {}
+                  for key, value in items:
+                      if key in out:
+                          raise ValueError("duplicate JSON key")
+                      out[key] = value
+                  return out
+              obj = json.loads(raw, object_pairs_hook=pairs)
+              if not isinstance(obj, dict):
+                  raise ValueError("expected JSON object")
+              return obj
+
+          def read(path, limit):
+              if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+                  raise ValueError("invalid handoff path or size")
+              return path.read_bytes()
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          source = root / "asn-auto-admission-pre-handoff"
+          raw = read(source / "manifest.json", 16384)
+          expected = os.environ["EXPECTED_MANIFEST_SHA"]
+          if not re.fullmatch(r"[0-9a-f]{64}", expected) or hashlib.sha256(raw).hexdigest() != expected:
+              raise SystemExit("handoff manifest digest mismatch")
+          manifest = decode(raw)
+          if (set(manifest) != {"schema", "workflow", "phase", "sha", "run_id", "attempt",
+                                "base", "publish_ready", "files"} or manifest["schema"] != 1
+              or manifest["workflow"] != "v42-asn-auto-admission" or manifest["phase"] != "pre"
+              or manifest["sha"] != os.environ["GITHUB_SHA"]
+              or manifest["run_id"] != os.environ["GITHUB_RUN_ID"]
+              or manifest["attempt"] != os.environ["GITHUB_RUN_ATTEMPT"]
+              or type(manifest["publish_ready"]) is not bool):
+              raise SystemExit("invalid handoff provenance")
+          ready = manifest["publish_ready"]
+          extras = set(["admission_plan.json","preplan.json","registry-digests.json"])
+          if ready and (False or manifest["base"] != os.environ["GITHUB_SHA"]):
+              raise SystemExit("invalid publication base")
+          expected_extra = extras if ready else set()
+          files = manifest["files"]
+          if (not isinstance(files, dict) or not set(files) <= set(schemas) | expected_extra
+              or not expected_extra <= set(files)
+              or {p.name for p in source.iterdir()} != set(files) | {"manifest.json"}):
+              raise SystemExit("unexpected or missing handoff files")
+          validated = {}
+          total = 0
+          for name, meta in files.items():
+              raw = read(source / name, 16 * 1024 * 1024)
+              total += len(raw)
+              if (total > 64 * 1024 * 1024 or not isinstance(meta, dict)
+                  or set(meta) != {"size", "sha256"} or type(meta["size"]) is not int
+                  or meta["size"] != len(raw) or meta["sha256"] != hashlib.sha256(raw).hexdigest()):
+                  raise SystemExit("invalid handoff file digest")
+              obj = decode(raw)
+              if name in schemas and obj.get("schema") != schemas[name]:
+                  raise SystemExit("invalid state schema")
+              validated[name] = raw
+          for directory in ("v42-state", "v42-audit-out"):
+              (root / directory).mkdir(mode=0o700, exist_ok=False)
+          for name, raw in validated.items():
+              (root / ("v42-state" if name in schemas else "v42-audit-out") / name).write_bytes(raw)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("publish_ready=" + str(ready).lower(), file=output)
+          print("ASN_AUTO_ADMISSION_PRE_HANDOFF: PASS")
+          PY
+
+      - name: Reconstruct and validate plan on exact trusted base
+        id: reconstruct
+        if: steps.handoff_verify.outputs.publish_ready == 'true'
+        shell: bash
+        env:
+          MAX_BATCH_ASNS: ${{ inputs.max_batch_asns || '25' }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH="$GITHUB_WORKSPACE/.github/scripts" python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          out = root / "v42-audit-out"
+          expected = json.loads((out / "admission_plan.json").read_bytes())
+          base = os.environ["GITHUB_SHA"]
+          if (expected.get("has_changes") is not True or expected.get("base_sha") != base
+              or not re.fullmatch(r"[0-9a-f]{64}", expected.get("evidence_fingerprint", ""))
+              or not re.fullmatch(r"adm-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}", expected.get("batch_id", ""))
+              or not expected["batch_id"].endswith(expected["evidence_fingerprint"][:12])):
+              raise SystemExit("invalid plan identity")
+          if subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != base:
+              raise SystemExit("wrong checked-out plan base")
+          from v42_asn_admission import plan_admission_batch, mark_admitted_from_registries, apply_admission_plan
+          from v42_asn_research import load_research_state
+          state_file = root / "v42-state/v42-asn-research-state.json"
+          state = load_research_state(state_file)
+          before = load_research_state(out / "preplan.json")
+          batch = state["admission_batches"].get(expected["batch_id"], {})
+          if (batch.get("status") != "VALIDATION_PENDING" or batch.get("base_sha") != base
+              or batch.get("asns") != expected["selected_asns"]
+              or batch.get("evidence_fingerprint") != expected["evidence_fingerprint"]):
+              raise SystemExit("invalid applied admission batch")
+          limit = min(int(os.environ["MAX_BATCH_ASNS"]), 25)
+          if not 1 <= limit <= 25:
+              raise SystemExit("invalid batch cap")
+          mark_admitted_from_registries(before)
+          fresh = plan_admission_batch(before, base_sha=base, max_batch_asns=limit)
+          for key in ("has_changes", "selected_asns", "evidence_fingerprint", "base_sha",
+                      "batch_uncovered_v4_ips", "batch_protected_v4_ips", "batch_v6_prefixes", "batch_v6_slash48_units"):
+              if fresh[key] != expected[key]:
+                  raise SystemExit(f"admission plan changed: {key}")
+          # Recreate only the locally validated registry diff using trusted planner.
+          fresh["batch_id"] = expected["batch_id"]
+          apply_admission_plan(fresh, before)
+          registry = {".github/data/geoip_RU_company_asns.tsv",
+                      ".github/data/geoip_RU_company_asn_policy.tsv", "geoip_RU_company_asns.txt"}
+          actual = {name: hashlib.sha256(pathlib.Path(name).read_bytes()).hexdigest() for name in registry}
+          if actual != json.loads((out / "registry-digests.json").read_bytes()):
+              raise SystemExit("reconstructed registry digest differs")
+          changed = set(subprocess.check_output(["git", "diff", "--name-only"], text=True).splitlines())
+          if changed != registry:
+              raise SystemExit("unexpected reconstructed registry file scope")
+
+          (out / "validated-plan.json").write_text(json.dumps(fresh), encoding="utf-8")
+          print("RECONSTRUCTED_PLAN: PASS")
+          PY
+
+      - name: Publish only reconstructed asn-auto-admission plan
+        if: steps.reconstruct.outcome == 'success'
         shell: bash
         env:
           AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
           MAX_BATCH_ASNS: ${{ inputs.max_batch_asns || '25' }}
         run: |
           set -euo pipefail
-          if (( MAX_BATCH_ASNS > 25 )); then
-            MAX_BATCH_ASNS=25
-          fi
-          # Safe push (--force-with-lease), baseRefOid / headRefOid verification, and --match-head-commit auto-merge
-          python3 .github/scripts/v42_admission_pr.py publish-pr \
-            --repo "$GITHUB_REPOSITORY" \
-            --repo-dir . \
-            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
-            --plan-json "$RUNNER_TEMP/v42-audit-out/admission_plan.json" \
-            --branch "auto/v42-asn-admission" \
-            --max-batch-asns "$MAX_BATCH_ASNS" \
-            --force-with-lease \
-            --match-head-commit
+          PYTHONPATH="$GITHUB_WORKSPACE/.github/scripts" python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          from v42_admission_pr import _default_runner, publish_admission_pr
+          from v42_asn_research import load_research_state
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          state_path = root / "v42-state/v42-asn-research-state.json"
+          state = load_research_state(state_path)
+          plan = json.loads((root / "v42-audit-out/validated-plan.json").read_bytes())
+          base = os.environ["GITHUB_SHA"]
+
+          # Existing publisher retains --force-with-lease and --match-head-commit.
+          # Reject a changed base INSIDE its fetch boundary; never reapply a stale
+          # maintenance diff or an unvalidated admission replan.
+          def guarded_runner(cmd, cwd, env=None):
+              result = _default_runner(cmd, cwd, env)
+              if cmd == ["git", "fetch", "origin", "main"] and result.returncode == 0:
+                  actual = _default_runner(["git", "rev-parse", "origin/main"], cwd, env)
+                  if actual.returncode != 0 or actual.stdout.strip() != base:
+                      return subprocess.CompletedProcess(cmd, 1, "", "validated plan base changed")
+              return result
+
+          result = publish_admission_pr(
+              state, plan, repo=os.environ["GITHUB_REPOSITORY"],
+              token=os.environ.get("AUTO_ADMISSION_TOKEN", ""), repo_dir=pathlib.Path("."),
+              state_path=state_path, branch="auto/v42-asn-admission",
+              max_batch_asns=min(int(os.environ["MAX_BATCH_ASNS"]), 25),
+              runner=guarded_runner,
+          )
+          print(json.dumps(result))
+          if result.get("status") not in {"PR_CREATED", "BLOCKED_AUTHORIZATION", "LOCKED", "NO_CHANGES"}:
+              raise SystemExit(1)
+          PY
+
+      - name: Pack bounded post asn-auto-admission handoff
+        id: handoff_pack
+        if: always() && !cancelled() && steps.handoff_verify.outcome == 'success' && (steps.reconstruct.outcome == 'success' || steps.reconstruct.outcome == 'skipped')
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          schemas = {"v42-asn-research-state.json":"v42-asn-research-state-v1"}
+          def decode(raw):
+              def pairs(items):
+                  out = {}
+                  for key, value in items:
+                      if key in out:
+                          raise ValueError("duplicate JSON key")
+                      out[key] = value
+                  return out
+              obj = json.loads(raw, object_pairs_hook=pairs)
+              if not isinstance(obj, dict):
+                  raise ValueError("expected JSON object")
+              return obj
+
+          def read(path, limit):
+              if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+                  raise ValueError("invalid handoff path or size")
+              return path.read_bytes()
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          out = root / "asn-auto-admission-post-handoff"
+          out.mkdir(mode=0o700, exist_ok=False)
+          sources = {name: root / "v42-state" / name for name in schemas}
+          ready = False
+          base = os.environ["GITHUB_SHA"]
+          files = {}
+          total = 0
+          for name, path in sources.items():
+              if name in schemas and not path.exists() and not path.is_symlink():
+                  continue
+              raw = read(path, 16 * 1024 * 1024)
+              obj = decode(raw)
+              if name in schemas and obj.get("schema") != schemas[name]:
+                  raise SystemExit("invalid state schema")
+              total += len(raw)
+              if total > 64 * 1024 * 1024:
+                  raise SystemExit("handoff too large")
+              (out / name).write_bytes(raw)
+              files[name] = {"size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+          manifest = {"schema": 1, "workflow": "v42-asn-auto-admission", "phase": "post",
+                      "sha": os.environ["GITHUB_SHA"], "run_id": os.environ["GITHUB_RUN_ID"],
+                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "base": base,
+                      "publish_ready": ready, "files": files}
+          raw = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+          (out / "manifest.json").write_bytes(raw)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("manifest_sha=" + hashlib.sha256(raw).hexdigest(), file=output)
+          PY
+
+      - name: Upload exact post data handoff
+        id: handoff_upload
+        if: always() && !cancelled() && steps.handoff_pack.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asn-auto-admission-post-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/asn-auto-admission-post-handoff/
+          if-no-files-found: error
+          retention-days: 1
+
+  persist-managed-state:
+    needs: publish-managed-pr
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.publish-managed-pr.outputs.handoff_id != '' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download exact post data handoff
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.publish-managed-pr.outputs.handoff_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/asn-auto-admission-post-handoff
+
+      - name: Verify post handoff before write
+        id: handoff_verify
+        shell: bash
+        env:
+          EXPECTED_MANIFEST_SHA: ${{ needs.publish-managed-pr.outputs.manifest_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re
+          schemas = {"v42-asn-research-state.json":"v42-asn-research-state-v1"}
+          def decode(raw):
+              def pairs(items):
+                  out = {}
+                  for key, value in items:
+                      if key in out:
+                          raise ValueError("duplicate JSON key")
+                      out[key] = value
+                  return out
+              obj = json.loads(raw, object_pairs_hook=pairs)
+              if not isinstance(obj, dict):
+                  raise ValueError("expected JSON object")
+              return obj
+
+          def read(path, limit):
+              if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+                  raise ValueError("invalid handoff path or size")
+              return path.read_bytes()
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          source = root / "asn-auto-admission-post-handoff"
+          raw = read(source / "manifest.json", 16384)
+          expected = os.environ["EXPECTED_MANIFEST_SHA"]
+          if not re.fullmatch(r"[0-9a-f]{64}", expected) or hashlib.sha256(raw).hexdigest() != expected:
+              raise SystemExit("handoff manifest digest mismatch")
+          manifest = decode(raw)
+          if (set(manifest) != {"schema", "workflow", "phase", "sha", "run_id", "attempt",
+                                "base", "publish_ready", "files"} or manifest["schema"] != 1
+              or manifest["workflow"] != "v42-asn-auto-admission" or manifest["phase"] != "post"
+              or manifest["sha"] != os.environ["GITHUB_SHA"]
+              or manifest["run_id"] != os.environ["GITHUB_RUN_ID"]
+              or manifest["attempt"] != os.environ["GITHUB_RUN_ATTEMPT"]
+              or type(manifest["publish_ready"]) is not bool):
+              raise SystemExit("invalid handoff provenance")
+          ready = manifest["publish_ready"]
+          extras = set([])
+          if ready and (True or manifest["base"] != os.environ["GITHUB_SHA"]):
+              raise SystemExit("invalid publication base")
+          expected_extra = extras if ready else set()
+          files = manifest["files"]
+          if (not isinstance(files, dict) or not set(files) <= set(schemas) | expected_extra
+              or not expected_extra <= set(files)
+              or {p.name for p in source.iterdir()} != set(files) | {"manifest.json"}):
+              raise SystemExit("unexpected or missing handoff files")
+          validated = {}
+          total = 0
+          for name, meta in files.items():
+              raw = read(source / name, 16 * 1024 * 1024)
+              total += len(raw)
+              if (total > 64 * 1024 * 1024 or not isinstance(meta, dict)
+                  or set(meta) != {"size", "sha256"} or type(meta["size"]) is not int
+                  or meta["size"] != len(raw) or meta["sha256"] != hashlib.sha256(raw).hexdigest()):
+                  raise SystemExit("invalid handoff file digest")
+              obj = decode(raw)
+              if name in schemas and obj.get("schema") != schemas[name]:
+                  raise SystemExit("invalid state schema")
+              validated[name] = raw
+          for directory in ("v42-state", "v42-audit-out"):
+              (root / directory).mkdir(mode=0o700, exist_ok=False)
+          for name, raw in validated.items():
+              (root / ("v42-state" if name in schemas else "v42-audit-out") / name).write_bytes(raw)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("publish_ready=" + str(ready).lower(), file=output)
+          print("ASN_AUTO_ADMISSION_POST_HANDOFF: PASS")
+          PY
+
 
       - name: Persist authoritative research state (even on has_changes=false or partial runs)
-        if: always() && inputs.dry_run != true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -271,10 +735,3 @@ jobs:
               --state-dir "$RUNNER_TEMP/v42-state" \
               --message "chore(v42): sync persistent research state from auto-admission [skip ci]"
 
-      - name: Upload admission artifacts
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: v42-asn-admission-reports
-          path: ${{ runner.temp }}/v42-audit-out/
-          retention-days: 30
