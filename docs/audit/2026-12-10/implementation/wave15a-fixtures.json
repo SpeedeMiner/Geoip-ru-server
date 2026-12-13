@@ -140,7 +140,20 @@
       "run_attempt": 1,
       "asset_metadata_verified": true,
       "asset_bytes_verified": false,
-      "replay_status": "NOT_RUN"
+      "replay_status": "NOT_RUN",
+      "stale_probe": {
+        "file": "v2fly-geoip.dat",
+        "sha256": "abfb82e23d03573848fd58c2504813a95ad409abec6e2b234f287a69bae54579",
+        "bytes": 23429025,
+        "observed_at": "2026-12-05T17:44:22.5173919Z",
+        "observation_kind": "original_verified_download_log_timestamp",
+        "source_run": 47549538380,
+        "source_job": 145765808832,
+        "source_release_sha": "a5cba14ce896872c00c4399727e34b910a2dc1d0",
+        "source_url": "https://github.com/v2fly/geoip/releases/download/202612050636/geoip.dat",
+        "diagnostic_ttl_hours": 24,
+        "production_ttl": null
+      }
     },
     "49033687449.1": {
       "role": "core-baseline",
@@ -273,7 +286,20 @@
       "run_attempt": 1,
       "asset_metadata_verified": true,
       "asset_bytes_verified": false,
-      "replay_status": "NOT_RUN"
+      "replay_status": "NOT_RUN",
+      "stale_probe": {
+        "file": "v2fly-geoip.dat",
+        "sha256": "abfb82e23d03573848fd58c2504813a95ad409abec6e2b234f287a69bae54579",
+        "bytes": 23429025,
+        "observed_at": "2026-12-05T17:44:22.5173919Z",
+        "observation_kind": "original_verified_download_log_timestamp",
+        "source_run": 47549538380,
+        "source_job": 145765808832,
+        "source_release_sha": "a5cba14ce896872c00c4399727e34b910a2dc1d0",
+        "source_url": "https://github.com/v2fly/geoip/releases/download/202612050636/geoip.dat",
+        "diagnostic_ttl_hours": 24,
+        "production_ttl": null
+      }
     },
     "47549538380.1": {
       "role": "legacy-positive-p10-and-hydra",

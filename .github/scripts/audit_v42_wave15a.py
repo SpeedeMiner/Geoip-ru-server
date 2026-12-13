@@ -6,7 +6,7 @@ No routing admission or publication occurs here.
 """
 import argparse
 import csv
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 import hashlib
 import ipaddress
 from io import BytesIO, StringIO
@@ -17,6 +17,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -763,7 +764,7 @@ def bgp_fallback_probe(baseline):
         ris_selected[family] = {net for net, origins in routes.items()
                                 if any(peers >= MIN_PEERS for peers in origins.values())}
         targets = ipverse_sets[family] | ris_selected[family]
-        ris_complete[family], _ = parse_dump(path, family, retain=lambda net, _: net in targets)
+        ris_complete[family], _ = parse_dump(path, family, retain=lambda net, _, targets=targets: net in targets)
         freshness[str(family)] = {key: spec.get(key) for key in
                                   ("sha256", "fetched_at", "last_modified", "status")}
     targets = set().union(*ipverse_sets.values(), *ris_selected.values())
@@ -857,6 +858,166 @@ def execute_private_or_bgp(case, baseline, tools, root):
     return run_with_retry(attempt)
 
 
+
+
+def stale_age(observed_at, as_of, ttl_hours):
+    if type(ttl_hours) is not int or ttl_hours <= 0:
+        raise ValueError("invalid diagnostic TTL")
+    observed = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+    if observed.tzinfo is None:
+        raise ValueError("observation must be timezone-aware")
+    reference = datetime.combine(date.fromisoformat(as_of), datetime.min.time(), tzinfo=UTC)
+    age = reference - observed
+    if age < timedelta(0):
+        raise ValueError("observation is in the future")
+    return age.total_seconds(), age >= timedelta(hours=ttl_hours)
+
+
+def execute_stale_probe(baseline, fixture, root):
+    """Original old digest is real; the diagnostic TTL is not a production TTL."""
+    pin = fixture["stale_probe"]
+    if pin["file"] != "v2fly-geoip.dat" or pin["production_ttl"] is not None:
+        raise ValueError("unexpected stale probe contract")
+    if hash_file(baseline / pin["file"], MAX_BYTES) != {
+        "sha256": pin["sha256"], "bytes": pin["bytes"]
+    }:
+        raise ValueError("stale historical observation does not match actual bytes")
+    age, expired = stale_age(pin["observed_at"], fixture["review_as_of"], pin["diagnostic_ttl_hours"])
+    if not expired:
+        raise ValueError("stale diagnostic control is not expired")
+    with (baseline / PROVENANCE).open(encoding="utf-8") as stream:
+        rows = [row for row in csv.DictReader(stream, delimiter="\t")
+                if row["LOCAL_FILE"] == pin["file"]]
+    if (len(rows) != 1 or rows[0]["SHA256"] != pin["sha256"]
+            or int(rows[0]["BYTES"]) != pin["bytes"]):
+        raise ValueError("stale observation not bound to verified baseline")
+
+    def attempt(seconds):
+        work = root / f"variant-J-{seconds}"
+        work.mkdir()
+        observation = {**pin, "as_of_utc_date": fixture["review_as_of"],
+                       "age_seconds_at_utc_midnight": age, "expired_under_diagnostic_ttl": expired}
+        path = work / "wave15a-variant-provenance.json"
+        path.write_text(json.dumps(observation, sort_keys=True) + "\n")
+        observation["variant_provenance"] = hash_file(path, MAX_PROVENANCE)
+        row = _measure(["/usr/bin/python3", "-c",
+                        "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+                        "from v42_reports import reports; reports(Path('normalized'))",
+                        str(baseline / ".github/scripts")], baseline, work / "reports.log", seconds)
+        row.update(stage="reports", observation=observation, delta=None,
+                   production_ttl_gate_exercised=False)
+        if row["status"] == "TIMEOUT":
+            row["reason"] = "reports deadline exceeded"
+        elif row["exit_code"] != 0:
+            row.update(status="ERROR", reason="historical reports failed")
+        else:
+            row.update(status="MEASURED_PARTIAL",
+                       reason="real old digest accepted by byte gate; no observation-time TTL interface")
+        return row
+
+    return run_with_retry(attempt)
+
+
+def baseline_guards(published, replay):
+    """Compare manifest-bound guard evidence, not a substitute for interval parity."""
+    p10 = "global_infrastructure_guard"
+    p11 = "unobserved_non_regional_ipv6_guard"
+    result = {}
+    for name, key, fields in (
+        ("P10", p10, ("mode", "mask_sha256", "removed_addresses")),
+        ("P11", p11, ("status", "mask_sha256", "removed_addresses")),
+    ):
+        if key not in published and key not in replay:
+            result[name] = {"status": "N/A_HISTORICAL"}
+            continue
+        old, new = published.get(key, {}), replay.get(key, {})
+        match = all(field in old and field in new and old[field] == new[field] for field in fields)
+        result[name] = {"status": "MATCH" if match else "MISMATCH",
+                        "published": {field: old.get(field) for field in fields},
+                        "replay": {field: new.get(field) for field in fields}}
+    return result
+
+
+def expected_pairs(registry):
+    doc = _bounded_json(registry, MAX_FIXTURE_BYTES)
+    cases = (*RAW_OMISSIONS, *RESOLVER_CASES, *RESOLVER_PREP_CASES,
+             *INTEGRITY_CASES, *TRANSPORT_CASES, *PRIVATE_CASES, *BGP_CASES, "J")
+    result = {}
+    for key in doc["fixtures"]:
+        fixture = load_fixture(registry, key)
+        for case in ("baseline", *cases) if fixture["role"] == "core-baseline" else ("baseline",):
+            result[(key, case)] = fixture
+    return result
+
+
+def aggregate_reports(directory, expected, run_id, attempt, pr_head):
+    """Require one bound report per expected pair. No diagnostic subset permits cutover."""
+    rows, errors = {}, []
+    for path in sorted(directory.glob("wave15a-*/report.json")):
+        try:
+            report = _bounded_json(path, 1024 * 1024)
+            execution = report["execution"]
+            key = (execution["FIXTURE_ID"], report["case"])
+            if key not in expected or path.parent.name != f"wave15a-{key[0]}-{key[1]}":
+                raise ValueError("unexpected report pair or artifact name")
+            if key in rows:
+                raise ValueError("duplicate report pair")
+            fixture = expected[key]
+            if (report["schema"] != "v42-wave15a-v1" or execution["CASE_ID"] != key[1]
+                    or execution["GITHUB_RUN_ID"] != run_id or execution["GITHUB_RUN_ATTEMPT"] != attempt
+                    or execution["PR_HEAD"] != pr_head
+                    or report.get("release_manifest_sha256") != fixture["release_manifest"]["sha256"]
+                    or any(report.get("identity", {}).get(k) != fixture[k] for k in
+                           ("snapshot_tag", "release_sha", "source_sha", "review_as_of",
+                            "predecessor_release_sha", "source_profile"))):
+                raise ValueError("report identity mismatch")
+            status = report["status"]
+            clients = report.get("client_assets") if key[1] == "baseline" else report.get("baseline_client_assets")
+            parity = (isinstance(clients, dict) and set(clients) == set(CORE)
+                      and all(item.get("match") is True and item.get("actual") == item.get("expected")
+                              and item.get("expected") == _identity(fixture["assets"][name], MAX_BYTES)
+                              for name, item in clients.items()))
+            if not parity:
+                raise ValueError("baseline eight-file parity not established")
+            if key[1] == "baseline":
+                valid = status == "BASELINE_CLIENT_PARITY"
+            else:
+                valid = (report.get("baseline_status") == "BASELINE_CLIENT_PARITY"
+                         and report.get("cutover_gate") == "NO_GO"
+                         and status in {"requires_builder_hook", "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}
+                         and (status != "INTEGRITY_REJECTED" or key[1] in INTEGRITY_CASES)
+                         and report.get("delta_status") in {"NOT_MEASURED", "PARTIAL"})
+            if not valid:
+                raise ValueError("unaccepted diagnostic status")
+            rows[key] = status
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            errors.append({"artifact": path.parent.name, "error": str(exc)})
+    missing = sorted(set(expected) - set(rows))
+    return {"schema": "v42-wave15a-aggregate-v1",
+            "status": "COMPLETE_DIAGNOSTIC_NO_GO" if not missing and not errors else "BLOCKED_INCOMPLETE",
+            "cutover_gate": "NO_GO", "expected_pairs": len(expected), "accepted_reports": len(rows),
+            "missing": [list(pair) for pair in missing], "errors": errors,
+            "results": [{"fixture": f, "case": c, "status": status}
+                        for (f, c), status in sorted(rows.items())],
+            "execution": {"run": run_id, "attempt": attempt, "head": pr_head}}
+
+
+def aggregate_main(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--fixture", type=Path, required=True)
+    parser.add_argument("--reports", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--attempt", required=True)
+    parser.add_argument("--head", required=True)
+    args = parser.parse_args(argv)
+    result = aggregate_reports(args.reports, expected_pairs(args.fixture),
+                               args.run_id, args.attempt, args.head)
+    args.out.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    print(result["status"], result["accepted_reports"], "/", result["expected_pairs"])
+    return int(result["status"] != "COMPLETE_DIAGNOSTIC_NO_GO")
+
+
 def execute_baseline(args, fixture, report):
     inputs, repo, tools, out = (p.resolve() for p in (
         args.inputs, args.source_repo, args.tools, args.out))
@@ -870,7 +1031,7 @@ def execute_baseline(args, fixture, report):
                .decode().split("\n\n", 1)[0].splitlines() if line.startswith("parent ")]
     if parents != [fixture["predecessor_release_sha"]]:
         raise ValueError("historical predecessor mismatch")
-    manifest, _ = verify_fixture_assets(fixture, inputs, release_sha=args.release_sha)
+    manifest, published_policy = verify_fixture_assets(fixture, inputs, release_sha=args.release_sha)
     report["asset_bytes_verified"] = True
     report["isolation"] = {"non_root": True, "network_namespace": True,
                            "read_only_inputs_source_tools": True}
@@ -936,8 +1097,14 @@ def execute_baseline(args, fixture, report):
                 clients = compare_client_files(manifest, work)
                 row["client_assets"] = clients
                 if set(clients) == set(CORE) and all(item["match"] for item in clients.values()):
-                    row["status"] = "BASELINE_CLIENT_PARITY"
-                    row["reason"] = "four client binaries and four sidecars match"
+                    replay_policy = _bounded_json(work / POLICY, MAX_POLICY_BYTES)
+                    row["guards"] = baseline_guards(published_policy, replay_policy)
+                    if any(item["status"] == "MISMATCH" for item in row["guards"].values()):
+                        row["status"] = "NO_GO"
+                        row["reason"] = "historical guard manifest evidence mismatch"
+                    else:
+                        row["status"] = "BASELINE_CLIENT_PARITY"
+                        row["reason"] = "four client binaries and four sidecars match; guard manifest fields match"
                 else:
                     row["status"] = "NO_GO"
                     row["reason"] = "historical replay client mismatch"
@@ -948,6 +1115,7 @@ def execute_baseline(args, fixture, report):
         report["status"] = last["status"]
         report["reason"] = last["reason"]
         report["client_assets"] = last["client_assets"]
+        report["guards"] = last.get("guards")
         if args.case != "baseline":
             report["baseline_status"] = report["status"]
             report["baseline_client_assets"] = report["client_assets"]
@@ -962,6 +1130,8 @@ def execute_baseline(args, fixture, report):
                     report["variant_attempts"] = execute_integrity_or_transport(args.case, work, root)
                 elif args.case in PRIVATE_CASES or args.case in BGP_CASES:
                     report["variant_attempts"] = execute_private_or_bgp(args.case, work, tools, root)
+                elif args.case == "J":
+                    report["variant_attempts"] = execute_stale_probe(work, fixture, root)
                 else:
                     index_row, attempts = execute_resolver_oracle(args.case, work, tools, root, fixture)
                     report["index"] = index_row
@@ -981,7 +1151,7 @@ def main(argv=None):
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--fixture-id", required=True)
     parser.add_argument("--case", choices=("baseline", *RAW_OMISSIONS, *RESOLVER_CASES, *RESOLVER_PREP_CASES,
-                                          *INTEGRITY_CASES, *TRANSPORT_CASES, *PRIVATE_CASES, *BGP_CASES), required=True)
+                                          *INTEGRITY_CASES, *TRANSPORT_CASES, *PRIVATE_CASES, *BGP_CASES, "J"), required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--source-repo", type=Path, required=True)
@@ -1007,4 +1177,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--aggregate"]:
+        raise SystemExit(aggregate_main(sys.argv[2:]))
     raise SystemExit(main())

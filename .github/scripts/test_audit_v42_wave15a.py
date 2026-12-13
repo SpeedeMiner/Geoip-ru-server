@@ -361,5 +361,65 @@ class PrivateProbeTests(unittest.TestCase):
                     historical_builtin_private(path)
 
 
+
+class StaleAndAggregateTests(unittest.TestCase):
+    def test_stale_boundary_uses_utc_and_diagnostic_ttl_only(self):
+        from audit_v42_wave15a import stale_age
+        self.assertEqual(stale_age("2026-12-09T00:00:00Z", "2026-12-10", 24), (86400, True))
+        self.assertFalse(stale_age("2026-12-09T00:00:01Z", "2026-12-10", 24)[1])
+        for observation in ("2026-12-10T00:00:01Z", "2026-12-09T00:00:00"):
+            with self.assertRaises(ValueError):
+                stale_age(observation, "2026-12-10", 24)
+
+    def test_expected_matrix_has_legacy_baseline_and_all_core_cases(self):
+        from audit_v42_wave15a import expected_pairs
+        pairs = expected_pairs(REGISTRY)
+        self.assertIn(("47549538380.1", "baseline"), pairs)
+        self.assertNotIn(("47549538380.1", "J"), pairs)
+        for key in ("48506923416.1", "49033687449.1"):
+            for case in ("A", "F-raw", "G", "H-ru", "I-critical", "J", "K-iana-only", "L-fallback"):
+                self.assertIn((key, case), pairs)
+
+    def test_aggregate_refuses_missing_or_unbound_artifacts(self):
+        from audit_v42_wave15a import aggregate_reports, baseline_result
+        from v41_release_manifest import CORE
+        key = ("49033687449.1", "baseline")
+        fixture = load_fixture(REGISTRY, key[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            expected = {key: fixture}
+            result = aggregate_reports(root, expected, "12", "1", "a" * 40)
+            self.assertEqual(result["status"], "BLOCKED_INCOMPLETE")
+            self.assertEqual(result["missing"], [list(key)])
+            path = root / "wave15a-49033687449.1-baseline"
+            path.mkdir()
+            report = baseline_result(fixture)
+            report["status"] = "BASELINE_CLIENT_PARITY"
+            report["client_assets"] = {}
+            for name in CORE:
+                spec = {k: fixture["assets"][name][k] for k in ("bytes", "sha256")}
+                report["client_assets"][name] = {"match": True, "actual": spec, "expected": spec}
+            report["execution"] = {"FIXTURE_ID": key[0], "CASE_ID": key[1],
+                                   "GITHUB_RUN_ID": "12", "GITHUB_RUN_ATTEMPT": "1", "PR_HEAD": "a" * 40}
+            (path / "report.json").write_text(json.dumps(report))
+            valid = aggregate_reports(root, expected, "12", "1", "a" * 40)
+            self.assertEqual(valid["status"], "COMPLETE_DIAGNOSTIC_NO_GO")
+            self.assertEqual(valid["cutover_gate"], "NO_GO")
+            self.assertEqual(aggregate_reports(root, expected, "12", "2", "a" * 40)["status"],
+                             "BLOCKED_INCOMPLETE")
+            report["client_assets"][CORE[0]]["match"] = False
+            (path / "report.json").write_text(json.dumps(report))
+            self.assertEqual(aggregate_reports(root, expected, "12", "1", "a" * 40)["status"],
+                             "BLOCKED_INCOMPLETE")
+
+    def test_guard_manifest_comparison_does_not_promote_missing_or_changed_masks(self):
+        from audit_v42_wave15a import baseline_guards
+        guard = {"mode": "active", "mask_sha256": "a" * 64, "removed_addresses": {"ipv4": "0", "ipv6": "0"}}
+        old = {"global_infrastructure_guard": guard}
+        self.assertEqual(baseline_guards(old, old)["P10"]["status"], "MATCH")
+        self.assertEqual(baseline_guards(old, {})["P10"]["status"], "MISMATCH")
+        self.assertEqual(baseline_guards(old, old)["P11"]["status"], "N/A_HISTORICAL")
+
+
 if __name__ == "__main__":
     unittest.main()

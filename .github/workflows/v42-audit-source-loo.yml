@@ -510,6 +510,10 @@ jobs:
             case: 'L-ris-loss'
           - fixture: '49033687449.1'
             case: 'L-fallback'
+          - fixture: '48506923416.1'
+            case: 'J'
+          - fixture: '49033687449.1'
+            case: 'J'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -637,5 +641,41 @@ jobs:
         with:
           name: wave15a-${{ matrix.fixture }}-${{ matrix.case }}
           path: ${{ runner.temp }}/wave15a-report/report.json
+          if-no-files-found: error
+          retention-days: 14
+
+
+  wave15a-aggregate:
+    if: always() && github.event_name == 'pull_request'
+    needs: wave15a-baseline
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wave15a-*
+          path: ${{ runner.temp }}/wave15a-reports
+          digest-mismatch: error
+      - name: Verify matrix completeness and report identity
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/audit_v42_wave15a.py --aggregate \
+            --fixture docs/audit/2026-12-10/implementation/wave15a-fixtures.json \
+            --reports "$RUNNER_TEMP/wave15a-reports" --out "$RUNNER_TEMP/wave15a-aggregate.json" \
+            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --head "$PR_HEAD"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: wave15a-aggregate
+          path: ${{ runner.temp }}/wave15a-aggregate.json
           if-no-files-found: error
           retention-days: 14
