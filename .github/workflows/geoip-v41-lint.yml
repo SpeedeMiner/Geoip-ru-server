@@ -16,11 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Go
-        # Pin the action implementation to an immutable commit.
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.26.10"
-          cache-dependency-path: .github/scripts/geoip-v37-builder/go.sum
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
       - name: Install isolated hash-locked CI test dependencies
         shell: bash
         run: |
@@ -55,7 +55,9 @@ jobs:
           shellcheck -S warning -x -P .github/scripts "${sh_scripts[@]}"
 
       - name: Run Ruff safety and reliability checks
+        shell: bash
         run: |
+          set -euo pipefail
           source .github/scripts/install_v41_rule_compilers.sh
           ruff_dir="$RUNNER_TEMP/v42-ruff"
           mkdir -p "$ruff_dir"

@@ -17,7 +17,6 @@ WORKFLOWS = SCRIPTS.parent / "workflows"
 INSTALLER = SCRIPTS / "install_v41_rule_compilers.sh"
 ACTION_PINS = {
     "actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"),
-    "actions/setup-go": ("d8cbb8045d7f43706b9177cceb36c1f91a6644d5", "v7.1.0"),
     "actions/cache": ("55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"),
     "actions/upload-artifact": ("cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7.0.2"),
     "actions/download-artifact": ("9000827ccba6bdab643e8b6fd33ac0654aef8333", "v8.0.2"),
@@ -28,6 +27,7 @@ TOOL_PINS = {
     "mihomo": "2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06",
     "xray": "8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40",
     "ruff": "94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3",
+    "go-sdk": "e671dcb75494e54486d2d0f25923432f74eaa5f6cbe6d916d4a7a3b6c4f6bfd9",
 }
 # Existing combined jobs are an explicit temporary exception, NOT a completion
 # claim for F-045. Their read/compute and writer steps still need separation.
@@ -224,6 +224,17 @@ fi
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(self.archive.exists())
                 self.assertFalse(self.marker.exists())
+
+    def test_verifier_missing_digest_removes_file_even_under_nounset(self):
+        self.archive.write_bytes(b"unchecked")
+        result = subprocess.run(
+            ["bash", "-uc", 'source "$1"; v41_verify_compiler "$2"',
+             "_", str(INSTALLER), str(self.archive)],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.archive.exists())
+        self.assertNotIn("unbound variable", result.stderr)
 
     def test_valid_cache(self):
         cache = self.root / "cache"

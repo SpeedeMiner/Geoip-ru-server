@@ -253,10 +253,11 @@ jobs:
 
       - name: Setup Go
         if: inputs.audit_case != 'pr78'
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.26.10"
-          cache-dependency-path: .github/scripts/geoip-v37-builder/go.sum
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
 
       - name: Prepare verified offline tools
         if: inputs.audit_case != 'pr78'

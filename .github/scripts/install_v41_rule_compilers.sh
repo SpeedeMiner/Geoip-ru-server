@@ -3,7 +3,7 @@
 # V41_COMPILER_CACHE_DIR is optional; cache hits are verified before any use.
 
 v41_verify_compiler() {
-  local archive="$1" digest="$2"
+  local archive="$1" digest="${2:-}"
   if [[ ! "$digest" =~ ^[0-9a-f]{64}$ ]] || [[ ! -f "$archive" || -L "$archive" ]] ||
     ! printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -; then
     rm -f -- "$archive"
@@ -22,7 +22,7 @@ v41_fetch_compiler() {
   if [[ -n "$cache" ]]; then
     cached="$cache/$(basename "$archive")"
     if [[ -e "$cached" || -L "$cached" ]]; then
-      if ! v41_verify_compiler "$cached" || ! cp -- "$cached" "$archive" || ! v41_verify_compiler "$archive"; then
+      if ! v41_verify_compiler "$cached" "$digest" || ! cp -- "$cached" "$archive" || ! v41_verify_compiler "$archive" "$digest"; then
         rm -f -- "$archive"
         return 1
       fi
@@ -32,8 +32,8 @@ v41_fetch_compiler() {
   fi
   tmp="$(mktemp "$archive.part.XXXXXX")" || return
   if ! curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-    --retry 3 --connect-timeout 15 --max-time 120 --max-filesize 67108864 \
-    --output "$tmp" "$url" || ! v41_verify_compiler "$tmp" || ! mv -f -- "$tmp" "$archive"; then
+    --retry 3 --connect-timeout 15 --max-time 120 --max-filesize 100663296 \
+    --output "$tmp" "$url" || ! v41_verify_compiler "$tmp" "$digest" || ! mv -f -- "$tmp" "$archive"; then
     rm -f -- "$tmp" "$archive"
     return 1
   fi
@@ -57,6 +57,7 @@ v41_fetch_pinned_tool() {
     mihomo) v41_fetch_compiler 'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-compatible-v1.19.34.gz' "$archive" '2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06' ;;
     xray) v41_fetch_compiler 'https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-linux-64.zip' "$archive" '8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40' ;;
     ruff) v41_fetch_compiler 'https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-x86_64-unknown-linux-gnu.tar.gz' "$archive" '94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3' ;;
+    go-sdk) v41_fetch_compiler 'https://github.com/actions/go-versions/releases/download/1.26.10-39437851726/go-1.26.10-linux-x64.tar.gz' "$archive" 'e671dcb75494e54486d2d0f25923432f74eaa5f6cbe6d916d4a7a3b6c4f6bfd9' ;;
     *) rm -f -- "$archive"; echo "ERROR: no pinned tool: $tool" >&2; return 1 ;;
   esac
 }
@@ -80,4 +81,31 @@ install_v41_ruff() {
   v41_fetch_pinned_tool ruff "$dest/$archive" || return
   tar -xOzf "$dest/$archive" ruff-x86_64-unknown-linux-gnu/ruff > "$dest/ruff" || return
   chmod 0755 "$dest/ruff"
+}
+
+# The official actions/go-versions archive is independently digest-locked.
+# Do not execute the bundled setup script or use the runner toolcache.
+install_v41_go_sdk() {
+  local dest="$1" archive="$1/go-1.26.10-linux-x64.tar.gz" root
+  mkdir -p -- "$dest" || return
+  v41_fetch_pinned_tool go-sdk "$archive" || return
+  root="$(mktemp -d "$dest/sdk.XXXXXX")" || return
+  if ! tar -xzf "$archive" -C "$root"; then
+    rm -rf -- "$root"
+    return 1
+  fi
+  if [[ -x "$root/bin/go" && ! -x "$root/go/bin/go" ]]; then
+    :
+  elif [[ -x "$root/go/bin/go" && ! -x "$root/bin/go" ]]; then
+    root="$root/go"
+  else
+    echo "ERROR: unexpected Go SDK archive layout" >&2
+    return 1
+  fi
+  if [[ "$(GOROOT="$root" GOTOOLCHAIN=local "$root/bin/go" version)" != "go version go1.26.10 linux/amd64" ]]; then
+    echo "ERROR: unexpected Go SDK version" >&2
+    return 1
+  fi
+  printf '%s\n' "$root/bin" >> "$GITHUB_PATH"
+  printf 'GOROOT=%s\nGOTOOLCHAIN=local\n' "$root" >> "$GITHUB_ENV"
 }
