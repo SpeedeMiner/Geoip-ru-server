@@ -523,6 +523,33 @@ def _reconcile_whois_pending(
     return sources
 
 
+def _await_legacy_whois_confirmation(
+    pending: dict[str, dict[str, Any]],
+    history: dict[str, dict[str, Any]],
+    registry: dict[int, dict[str, str]],
+    observations: dict[int, set[str]],
+    sources: dict[str, dict[str, str]],
+) -> set[str]:
+    """Old retries name groups, not seeds. Never use unverified members as evidence."""
+    waiting = set()
+    for handle, entry in pending.items():
+        if handle in sources or "whois_seeds" in entry:
+            continue
+        unchecked = entry.get("whois_unchecked")
+        remaining = {
+            str(asn): row["group"] for asn, row in registry.items()
+            if asn not in observations and row["group"] in (entry.get("groups") or [])
+            and (unchecked is None or unchecked.get(str(asn)) == row["group"])
+        }
+        if remaining:
+            waiting.add(handle)
+            if remaining != unchecked:
+                pending[handle] = history[handle] = {
+                    **entry, "whois_unchecked": remaining, "version": int(entry.get("version") or 0) + 1,
+                }
+    return waiting
+
+
 def _retire_unbound_handles(
     pending: dict[str, dict[str, Any]],
     history: dict[str, dict[str, Any]],
@@ -553,7 +580,7 @@ def _whois_inverse_queue(
     available = {h for h in resolved if history.get(h, {}).get("status") != "permanently_skipped"}
     new = sorted(available - history.keys())[:max_queries // 2]
     items = [(h, resolved[h], False) for h in new]
-    for handle in sorted(pending, key=order):
+    for handle in sorted(pending.keys() & resolved.keys(), key=order):
         items.append((handle, resolved[handle], True))
     items.extend((h, resolved[h], False) for h in sorted(available - pending.keys() - set(new)))
     return items
@@ -627,6 +654,7 @@ def discover_candidate_asns(
     known_units = set(str(u) for u in (state.get("known_discovery_units") or []))
     new_units_added: list[str] = []
 
+    waiting: set[str] = set()
     if handles:
         _retire_unbound_handles(retry_queue, handle_states, set(handles), now_iso)
         sorted_handles = sorted(handles.items())
@@ -699,7 +727,10 @@ def discover_candidate_asns(
         )
         errors.extend(whois_errors)
         whois_sources = _reconcile_whois_pending(observations, company_registry, retry_queue)
-        _retire_unbound_handles(retry_queue, handle_states, set(whois_sources), now_iso)
+        waiting = _await_legacy_whois_confirmation(
+            retry_queue, handle_states, company_registry, observations, whois_sources,
+        )
+        _retire_unbound_handles(retry_queue, handle_states, set(whois_sources) | waiting, now_iso)
         query_items = _whois_inverse_queue(
             {h: set(seeds.values()) for h, seeds in whois_sources.items()}, retry_queue, handle_states, max_queries,
         )
@@ -816,6 +847,7 @@ def discover_candidate_asns(
                 "whois_seeds": whois_sources[handle],
                 "version": int(previous.get("version") or 0) + 1,
             }
+            deferred.pop("whois_unchecked", None)
             handle_states[handle] = retry_queue[handle] = deferred
         if budget_expired:
             # Retry this slice: its inverse lookups were interrupted.
@@ -959,6 +991,7 @@ def discover_candidate_asns(
         "next_cursor": next_cursor,
         **({"whois_cycle_generation": cycle_gen} if not handles else {}),
         "queried_handles": queried,
+        "awaiting_whois_confirmation": len(waiting),
         "deferred_handles": sum(item["status"] == "deferred" for item in retry_queue.values()),
         "skipped_handles": skipped_handles,
         "queued_total": len(state["candidates"]),

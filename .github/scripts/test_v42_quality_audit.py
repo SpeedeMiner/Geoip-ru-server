@@ -346,6 +346,61 @@ class AsnMonitoringAndDiscoveryTests(unittest.TestCase):
                 self.assertEqual(report["queried_handles"], 1)
             self.assertEqual(visits, ["A-MNT", "ORG-X", "A-MNT", "ORG-X"])
 
+    def test_legacy_whois_retry_waits_for_confirmation_after_outage(self):
+        from v42_state_sync import merge_research_states
+
+        registry = {65001: {"group": "A", "entity": "A", "evidence": ""}}
+        legacy = {"handle": "ORG-A1-RIPE", "groups": ["A"], "attempts": 2, "version": 3, "status": "retry"}
+        stale = {"candidates": {}, "handle_states": {legacy["handle"]: legacy}, "retry_handles": [legacy]}
+        replies = iter([TimeoutError(), [], [{"key": "org", "value": legacy["handle"]}]])
+        inverse = []
+
+        def fetch(url, timeout):
+            if "resource=AS" in url:
+                result = next(replies)
+                if isinstance(result, Exception):
+                    raise result
+                return json.dumps({"data": {"records": [result]}}).encode()
+            inverse.append(url.split("query-string=")[1])
+            return b'{"objects":{"object":[]}}'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state.json"
+            path.write_text(json.dumps(stale))
+            for expected in (0, 0, 1):
+                report = discover_candidate_asns(
+                    company_registry=registry, overlay_registry={}, global_guard_asns=frozenset(),
+                    client=BoundedHttpClient(min_interval=0, max_retries=0, fetcher=fetch),
+                    research_state_path=path, max_queries=2, max_research=0,
+                )
+                self.assertEqual(report["queried_handles"], expected)
+                saved = json.loads(path.read_text())
+                if not expected:
+                    self.assertEqual([item["attempts"] for item in saved["retry_handles"]], [2])
+                    self.assertEqual(report["awaiting_whois_confirmation"], 1)
+                path.write_text(json.dumps(merge_research_states(stale, saved)))
+            self.assertEqual(inverse, [legacy["handle"]])
+            self.assertEqual(json.loads(path.read_text())["retry_handles"], [])
+
+    def test_legacy_retry_only_retires_after_checking_both_group_members(self):
+        registry = {asn: {"group": "A", "entity": "A", "evidence": ""} for asn in (65001, 65002)}
+        legacy = {"handle": "ORG-OLD", "groups": ["A"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state.json"
+            path.write_text(json.dumps({"candidates": {}, "retry_handles": [legacy]}))
+            for expected in ("retry", "superseded"):
+                fetch = _mock_fetcher({
+                    "resource=AS": {"data": {"records": [[{"key": "org", "value": "ORG-NEW"}]]}},
+                    "query-string=ORG-NEW": {"objects": {"object": []}},
+                })
+                report = discover_candidate_asns(
+                    company_registry=registry, overlay_registry={}, global_guard_asns=frozenset(),
+                    client=BoundedHttpClient(min_interval=0, max_retries=0, fetcher=fetch),
+                    research_state_path=path, max_queries=2, max_research=0,
+                )
+                self.assertEqual(report["queried_handles"], 1)
+                self.assertEqual(json.loads(path.read_text())["handle_states"]["ORG-OLD"]["status"], expected)
+
     def test_whois_pending_requires_current_seed_and_group(self):
         for change in ("remove", "replace", "move", "withdraw", "offline", "shared", "empty", "inline"):
             with self.subTest(change=change):
