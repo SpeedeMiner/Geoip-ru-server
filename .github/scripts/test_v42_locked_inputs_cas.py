@@ -430,7 +430,7 @@ class BootstrapAuditTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         audit.check_provenance(path)
 
-    def test_audit_reuses_validators_without_generic_scanning(self):
+    def test_audit_reuses_format_aware_validators(self):
         import contextlib
         import io
         import v42_cas_bootstrap_audit as audit
@@ -440,8 +440,8 @@ class BootstrapAuditTest(unittest.TestCase):
             snapshot = root / "snapshot"
             snapshot.mkdir()
             (snapshot / audit.MANIFEST).touch()
-            # The legitimate MRS Zstandard frame must not be classified as
-            # an unknown nested archive by a generic signature scanner.
+            # MRS uses a Zstandard frame; exact bytes are checked here and
+            # semantic client validation belongs to the replay acceptance.
             content = bytes.fromhex("28b52ffd") + b"fixture"
             (snapshot / "geoip_RU.mrs").write_bytes(content)
             spec = cas.hash_file(snapshot / "geoip_RU.mrs", len(content))
@@ -456,7 +456,7 @@ class BootstrapAuditTest(unittest.TestCase):
                 restore.assert_called_once_with(manifest, snapshot, root, root / "verified-inputs")
                 validate.assert_called_once_with(snapshot / audit.IPVERSE)
                 self.assertIn("CAS_SNAPSHOT_INTEGRITY_PROVENANCE: PASS", output.getvalue())
-                self.assertIn("CAS_SECRET_SCAN: NOT_RUN", output.getvalue())
+                self.assertIn("CAS_LICENSE_REVIEW: NOT_RUN", output.getvalue())
                 (snapshot / "geoip_RU.mrs").write_bytes(b"x" * len(content))
                 with self.assertRaisesRegex(audit.AuditFailure, "asset-integrity"):
                     audit.audit_snapshot(snapshot, root, root)

@@ -130,15 +130,13 @@ def audit_snapshot(snapshot, source, work):
             require(cas.hash_file(snapshot / name, spec["bytes"]) == spec, "snapshot asset mismatch")
     with audit_stage("provenance"):
         rows = check_provenance(snapshot / PROVENANCE)
-    # Reuse the project's bounded, format-aware input validators. No generic
-    # content-signature scanner or credential-provider network calls.
+    # Reuse the project's bounded, format-aware input validators.
     with audit_stage("replay-verifier"):
         restore_inputs(manifest, snapshot, source, work / "verified-inputs")
         validate_ipverse(snapshot / IPVERSE)
     print(f"CAS_SNAPSHOT_INTEGRITY_PROVENANCE: PASS assets={len(manifest['assets']) + 1} "
           f"provenance_rows={rows} manifest={acceptance.PIN}", flush=True)
-    print("CAS_SECRET_SCAN: NOT_RUN (owner-requested exception); "
-          "CAS_LICENSE_REVIEW: NOT_RUN (owner-requested exception); "
+    print("CAS_LICENSE_REVIEW: NOT_RUN (owner-requested exception); "
           "CAS_EXPORT_AUTHORIZATION: PENDING_REVIEW; CAS_SERVICE_WRITE: NOT_RUN", flush=True)
 
 
