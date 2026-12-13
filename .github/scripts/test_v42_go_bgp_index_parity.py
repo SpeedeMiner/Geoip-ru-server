@@ -18,6 +18,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import audit_v41_direct_provenance as provider_audit
 import extract_ru_asn_prefixes_v41 as extractor
 import v41_global_infrastructure_shadow as shadow
 import v41_riswhois
@@ -646,6 +647,21 @@ def test_full_shadow_parity_go_equals_python(
             assert py_payload == _serialize_origin_evidence(go_ev_unscoped), (
                 f"origin_evidence mismatch (unscoped index) for active={active}, scoped={scoped}"
             )
+
+    selected = {"origin:AS64501": set(env["final"])}
+    expected_moas = {name: set(nets) for name, nets in selected.items()}
+    count = provider_audit.add_exact_moas_evidence(env["root"], expected_moas)
+    assert count > 0
+    for idx in (scoped_idx, unscoped_idx):
+        indexed = {name: set(nets) for name, nets in selected.items()}
+        assert provider_audit.add_exact_moas_evidence(env["root"], indexed, bgp_index_dir=idx) == count
+        assert indexed == expected_moas
+    moas_tsv = scoped_idx / "exact_moas.tsv"
+    original_moas = moas_tsv.read_bytes()
+    moas_tsv.write_bytes(original_moas[:-1])
+    with pytest.raises(ValueError, match="exact MOAS table SHA-256 mismatch"):
+        provider_audit.add_exact_moas_evidence(env["root"], selected, bgp_index_dir=scoped_idx)
+    moas_tsv.write_bytes(original_moas)
 
     # Compare the public reports on the pre-guard scope while binding the final DAT.
     # Stub the non-BGP attribution layers, which are shared by both engines.
