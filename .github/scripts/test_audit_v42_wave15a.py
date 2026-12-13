@@ -1,0 +1,163 @@
+import copy
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from audit_v42_wave15a import load_fixture, verify_fixture_assets
+from v41_release_manifest import CORE, MANIFEST, RIS_SCHEMA, RIS_SNAPSHOT
+
+REGISTRY = Path(__file__).resolve().parents[2] / "docs/audit/2026-12-10/implementation/wave15a-fixtures.json"
+
+
+def identity(raw):
+    return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+class FixtureRegistryTests(unittest.TestCase):
+    def test_pinned_real_snapshots_have_distinct_roles(self):
+        for key in ("48506923416.1", "49033687449.1", "47549538380.1"):
+            with self.subTest(key=key):
+                fixture = load_fixture(REGISTRY, key)
+                self.assertEqual(set(fixture["assets"]), set(RIS_SNAPSHOT))
+                self.assertEqual(fixture["snapshot_tag"], f"geoip-v41-snapshot-{key}")
+                self.assertFalse(fixture["asset_bytes_verified"])
+                self.assertEqual(fixture["replay_status"], "NOT_RUN")
+        legacy = load_fixture(REGISTRY, "47549538380.1")
+        self.assertEqual(legacy["historical_p10"]["removed_addresses"],
+                         {"ipv4": "46503", "ipv6": "1805239714206685904246931456"})
+        for key in ("48506923416.1", "49033687449.1"):
+            self.assertEqual(load_fixture(REGISTRY, key)["historical_p10"]["removed_addresses"],
+                             {"ipv4": "0", "ipv6": "0"})
+        gate = json.loads(REGISTRY.read_text())["positive_core_reduced"]
+        self.assertEqual(gate["status"], "BLOCKED_NO_VERIFIED_POSITIVE_FIXTURE")
+        self.assertIsNone(gate["eligible_byoip_positive_fixture"])
+        self.assertIsNone(gate["nonempty_exact_p10_fixture"])
+
+    def test_invalid_registry_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fixture.json"
+            doc = json.loads(REGISTRY.read_text())
+            key = "49033687449.1"
+            for mutation in ("missing", "boolean", "uppercase", "extra"):
+                with self.subTest(mutation=mutation):
+                    bad = copy.deepcopy(doc)
+                    assets = bad["fixtures"][key]["assets"]
+                    if mutation == "missing":
+                        assets.pop("geoip_RU.dat")
+                    elif mutation == "boolean":
+                        assets["geoip_RU.dat"]["bytes"] = True
+                    elif mutation == "uppercase":
+                        assets["geoip_RU.dat"]["sha256"] = "A" * 64
+                    else:
+                        assets["../unsafe"] = assets["geoip_RU.dat"]
+                    path.write_text(json.dumps(bad))
+                    with self.assertRaises(ValueError):
+                        load_fixture(path, key)
+            path.write_text(json.dumps(doc))
+            with self.assertRaisesRegex(ValueError, "unknown fixture"):
+                load_fixture(path, "unknown")
+            path.write_text('{"schema": 1, "schema": 2}')
+            with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
+                load_fixture(path, key)
+            path.write_bytes(b" " * 65537)
+            with self.assertRaisesRegex(ValueError, "size"):
+                load_fixture(path, key)
+
+
+class FixtureAssetTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        # Synthetic byte fixtures exercise identity validation only, never routing/replay.
+        self.fixture = copy.deepcopy(load_fixture(REGISTRY, "49033687449.1"))
+        for name in RIS_SNAPSHOT:
+            (self.root / name).write_bytes(b"fixture")
+        for name in CORE[::2]:
+            raw = (self.root / name).read_bytes()
+            (self.root / (name + ".sha256sum")).write_text(
+                f"{identity(raw)['sha256']}  {name}\n", encoding="ascii")
+        self.policy = {
+            "source_profile": self.fixture["source_profile"],
+            "review_as_of": self.fixture["review_as_of"],
+            "output_sha256": identity((self.root / "geoip_RU.dat").read_bytes())["sha256"],
+            "input_provenance_sha256": identity((self.root / "geoip_RU_input_provenance.tsv").read_bytes())["sha256"],
+            "predecessor_release_sha": self.fixture["predecessor_recorded_in_policy"],
+            "global_infrastructure_guard": self.fixture["historical_p10"],
+        }
+        self.write_manifests()
+
+    def write_manifests(self, **changes):
+        (self.root / "geoip_RU_v41_manifest.json").write_text(json.dumps(self.policy))
+        specs = {name: identity((self.root / name).read_bytes()) for name in RIS_SNAPSHOT}
+        for name, spec in specs.items():
+            self.fixture["assets"][name].update(spec)
+        release = {
+            "schema": RIS_SCHEMA, "source_commit": self.fixture["source_sha"],
+            "workflow_run": self.fixture["workflow_run"], "run_attempt": self.fixture["run_attempt"],
+            "assets": specs, **changes,
+        }
+        raw = json.dumps(release).encode()
+        (self.root / MANIFEST).write_bytes(raw)
+        self.fixture["release_manifest"].update(identity(raw))
+
+    def verify(self):
+        return verify_fixture_assets(self.fixture, self.root, release_sha=self.fixture["release_sha"])
+
+    def test_all_assets_exactly_at_pinned_size(self):
+        release, policy = self.verify()
+        self.assertEqual(release["source_commit"], self.fixture["source_sha"])
+        self.assertEqual(policy["review_as_of"], self.fixture["review_as_of"])
+
+    def test_release_identity_and_independent_manifest_digest(self):
+        with self.assertRaisesRegex(ValueError, "release SHA"):
+            verify_fixture_assets(self.fixture, self.root, release_sha="0" * 40)
+        raw = (self.root / MANIFEST).read_bytes()
+        (self.root / MANIFEST).write_bytes(raw + b" ")
+        with self.assertRaises(ValueError):
+            self.verify()
+        self.write_manifests(source_commit="0" * 40)
+        with self.assertRaisesRegex(ValueError, "source"):
+            self.verify()
+
+    def test_corruption_truncation_extension_and_symlink(self):
+        path = self.root / "v41-riswhois-inputs.tar.gz"
+        original = path.read_bytes()
+        for raw in (b"Fixture", original[:-1], original + b"x"):
+            with self.subTest(raw=raw):
+                path.write_bytes(raw)
+                with self.assertRaises(ValueError):
+                    self.verify()
+        path.unlink()
+        with self.assertRaises(OSError):
+            self.verify()
+        target = self.root / "target"
+        target.write_bytes(original)
+        path.symlink_to(target)
+        with self.assertRaises(OSError):
+            self.verify()
+
+    def test_policy_date_profile_and_predecessor_must_match(self):
+        original = dict(self.policy)
+        for field, value in (("review_as_of", "2026-12-13"), ("source_profile", "legacy"),
+                             ("predecessor_release_sha", "0" * 40)):
+            with self.subTest(field=field):
+                self.policy = {**original, field: value}
+                self.write_manifests()
+                with self.assertRaisesRegex(ValueError, "policy"):
+                    self.verify()
+
+    def test_release_asset_manifest_cannot_rebind_independent_pin(self):
+        path = self.root / "v41-block-inputs.tar.gz"
+        path.write_bytes(b"changed")
+        old = dict(self.fixture["assets"][path.name])
+        self.write_manifests()
+        self.fixture["assets"][path.name] = old
+        with self.assertRaisesRegex(ValueError, "asset inventory"):
+            self.verify()
+
+
+if __name__ == "__main__":
+    unittest.main()
