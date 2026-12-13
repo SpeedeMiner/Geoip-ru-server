@@ -71,12 +71,15 @@ def validate_workflow(name, source):
                 or triggers["pull_request"] != {"branches": ["main"]}
                 or jobs["seed"].get("if") != guard or jobs["verify"].get("if") != guard
                 or jobs["acceptance"].get("if") != (
-                    "github.event_name == 'pull_request' && github.head_ref == 'chore/v42-cas-bootstrap' "
+                    "github.event_name == 'pull_request' && github.head_ref == 'fix/v42-cas-public-transport' "
                     "&& github.repository == 'SpeedeMiner/Geoip-ru-server' "
                     "&& github.event.pull_request.head.repo.full_name == github.repository")
                 or jobs["acceptance"].get("permissions") != {"contents": "read", "actions": "read"}
                 or jobs["acceptance"].get("needs") != "regression"
-                or jobs["export-audit"].get("if") != jobs["acceptance"].get("if")
+                or jobs["export-audit"].get("if") != (
+                    "github.event_name == 'pull_request' && github.head_ref == 'chore/v42-cas-bootstrap' "
+                    "&& github.repository == 'SpeedeMiner/Geoip-ru-server' "
+                    "&& github.event.pull_request.head.repo.full_name == github.repository")
                 or jobs["export-audit"].get("permissions") != {"contents": "read"}
                 or jobs["export-audit"].get("needs") != "regression"
                 or jobs["seed"].get("needs") != "regression" or jobs["verify"].get("needs") != "seed"

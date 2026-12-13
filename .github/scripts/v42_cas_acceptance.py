@@ -17,10 +17,10 @@ from verify_v41_snapshot_replay import load_manifest, restore_inputs, SCHEMAS, P
 from v41_riswhois import verify_bundle
 from v41_release_manifest import MANIFEST, RIS_INPUTS
 
-BASE = "f3bf76a41a0a99d9ebce2bdb090b00d56dffe65e"
-TAG = "geoip-v41-snapshot-49141398004.1"
-RELEASE = "a98546dfc097dbbc289a2a5f60dcda0709000e08"
-PIN = "acc130a23d194b1d19d4a99f11a947342d35e0d951e98352cb947e1f3e5d6556"
+BASE = "dee69a0469e23904ae86ab9b97e01afedf0f7aff"
+TAG = "geoip-v41-snapshot-49154659300.1"
+RELEASE = "f47d791395d93ccc331bdef0504c00ac508f50a5"
+PIN = "e492388354e8f3888ec26ca225ef28354ac788fed50a3cf92df26ea193fa7699"
 REPLAY_VARS = """V42_PIPELINE_MODE NORMALIZED_DIR RETENTION_TABLE
   V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
   BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
@@ -304,6 +304,15 @@ def main():
         actual = subprocess.check_output(["git", "--no-replace-objects", "-C", str(workspace / folder),
                                           "rev-parse", "HEAD"], text=True).strip()
         cas.require(actual == expected, "checkout commit mismatch")
+    # Exercise the actual public path and authenticated service metadata GET
+    # before expensive A/C. No service creation or publication in PR CI.
+    for tag, commit, digest in sorted(cas.APPROVED_SEED_PINS):
+        probe = work / "public-pin"
+        probe.mkdir(exist_ok=True)
+        cas.pinned_index(tag, commit, digest, probe)
+        print("CAS_PUBLIC_PIN_TRANSPORT: PASS", flush=True)
+    exists = cas.service_release_exists()
+    print(f"CAS_SERVICE_METADATA_READ: PASS exists={exists}", flush=True)
     production = historical_fixture(work)
     prod_manifest = load_manifest(production / MANIFEST, PIN)
     cas.require(prod_manifest["source_commit"] == BASE, "snapshot source differs from main")
