@@ -1705,6 +1705,7 @@ jobs:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
           V41_CDN_FALLBACK_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
           V41_REQUIRE_CDN_READBACK: "1"
+          V41_CDN_REPAIR_UNCHANGED: ${{ steps.publication_generation.outputs.pending_sha != '' && '1' || '0' }}
         run: bash ../.github/scripts/deliver_v41_cdn.sh
 
       - name: Mark publication generation VERIFIED and clear pending ref
@@ -1794,7 +1795,7 @@ jobs:
           verified="$(python3 .github/scripts/v41_publication_generation.py verify-repair "$GITHUB_REPOSITORY" "$REPAIR_IDENTITY" "$REPAIR_NONCE" "$work")"
           [[ "$verified" == "$REPAIR_IDENTITY" ]]
           IFS=: read -r SNAPSHOT_SHA _digest _run _attempt V41_CDN_FALLBACK_TAG <<< "$verified"
-          export SNAPSHOT_SHA V41_CDN_FALLBACK_TAG V41_REQUIRE_CDN_READBACK=1
+          export SNAPSHOT_SHA V41_CDN_FALLBACK_TAG V41_REQUIRE_CDN_READBACK=1 V41_CDN_REPAIR_UNCHANGED=1
           cd "$work"
           bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_rolling_release.sh"
           bash "$GITHUB_WORKSPACE/.github/scripts/deliver_v41_cdn.sh"
