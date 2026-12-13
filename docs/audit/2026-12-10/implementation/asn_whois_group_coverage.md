@@ -126,3 +126,15 @@ With the 275-entry roster above and two synthetic A/B maintainers plus one synth
 With a persistent `research_state_path`, retain unattempted WHOIS-derived handles as versioned `deferred` entries. Reserve up to half the inverse slots for previously unseen handles, then consume pending work oldest first, then fill unused slots. Failed attempts rejoin behind untried handles of the same age. A one-slot budget gives pending work priority. A shared handle is queried once per invocation. `deferred_handles` tracks unattempted backlog separately from candidate count and source failures. Without persisted state the backlog cannot survive a restart.
 
 Both small cases above now queue 10/10 candidates. Over 220 calls with the same synthetic 275-ASN fixture, 20 distinct inverse lookups per call reached all 825 identifiers by call 216, including all 275 ORGs. There were still 404 deferred repeat lookups after call 220. First coverage is not freshness: sustained arrivals above the budget do not guarantee bounded delay. This test measures logical lookups, not HTTP retries, newly discovered production ASNs, or the cost of downstream research.
+
+## Queue latency under sustained load (baseline `f6a0834`)
+
+Use the same 275-ASN registry and persistent state. On each selected ASN `a`, return `A{a}-MNT`, `B{a}-MNT` and `ORG-X{a}-RIPE`; all inverse lookups succeed with no candidates. For churn use `{a}-{call_number}` in place of `{a}` and a fresh state. Start a timer in units of discovery calls when a handle first enters the pending set; a duplicate does not reset it. Stop on inverse lookup, including same-call hits (delay 0); a later observation restarts the timer. Use nearest-rank p95 of serviced items, excluding unfinished work. Assert 20 distinct inverse requests per call.
+
+| Fixture | Calls | Unique queried | Pending at end | Peak pending | p95 / max delay | Oldest pending age |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 220 | 825 | 404 | 438 | 22 / 23 | 17 |
+| Fixed | 440 | 825 | 326 | 447 | 22 / 23 | 21 |
+| Churn | 60 | 1,200 | 600 | 600 | 27 / 30 | 29 |
+
+The fixed run reached all 825 identifiers by call 216. The churn run added 30 unique identifiers per call while serving 20: the old implementation retained even identifiers replaced in subsequent WHOIS results. FIFO alone cannot guarantee freshness. This is not a live observation or a bound on delays. Distinguish retired identifiers from successful lookups; never treat a failed WHOIS fetch as proof of withdrawal.
