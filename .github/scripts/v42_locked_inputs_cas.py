@@ -214,12 +214,12 @@ def gh(*args):
 
 def require_writer():
     require(os.environ.get("GITHUB_REPOSITORY") == REPO
-            and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and os.environ.get("GITHUB_EVENT_NAME") in {"workflow_dispatch", "workflow_run"}
             and os.environ.get("GITHUB_REF") == "refs/heads/main"
             and COMMIT.fullmatch(os.environ.get("GITHUB_SHA", ""))
             and os.environ.get("GITHUB_WORKFLOW_REF") ==
             f"{REPO}/.github/workflows/locked-inputs-cas.yml@refs/heads/main",
-            "CAS write requires trusted main dispatch")
+            "CAS write requires trusted main workflow")
 
 
 def service_release_exists():
@@ -322,7 +322,8 @@ def capacity(assets, pending):
 def seed(tag, commit, digest, fetch=public_fetch):
     require_writer()
     validate_pin(tag, commit, digest)
-    require((tag, commit, digest) in APPROVED_SEED_PINS,
+    automatic = os.environ.get("GITHUB_EVENT_NAME") == "workflow_run"
+    require(automatic or (tag, commit, digest) in APPROVED_SEED_PINS,
             "snapshot is not approved for public CAS export")
     started = time.monotonic()
     request_start = HTTP_REQUESTS
@@ -344,6 +345,12 @@ def seed(tag, commit, digest, fetch=public_fetch):
             else:
                 verified_fetch(fetch, f"{PUBLIC}/{tag}/{filename}", staged / obj, spec)
                 pending[obj] = spec
+        if automatic:
+            from v42_cas_auto_seed import authorize_export
+            try:
+                authorize_export(expected, staged)
+            except Exception:
+                raise ValueError("automatic public CAS export policy rejected snapshot") from None
         name = index_name(commit, digest)
         path = staged / name
         path.write_bytes(canonical(expected))
