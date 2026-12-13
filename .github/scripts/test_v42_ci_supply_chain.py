@@ -81,7 +81,8 @@ def validate_workflow(name, source):
                 or jobs["resolve"].get("permissions") != {"contents": "read", "actions": "read"}
                 or jobs["seed"].get("if") != writer_guard or jobs["verify"].get("if") != writer_guard
                 or jobs["acceptance"].get("if") != (
-                    "github.event_name == 'pull_request' && github.head_ref == 'fix/v42-cas-public-transport' "
+                    "github.event_name == 'pull_request' && (github.head_ref == 'fix/v42-cas-public-transport' || "
+                    "github.head_ref == 'feat/v42-cas-auto-seed') "
                     "&& github.repository == 'SpeedeMiner/Geoip-ru-server' "
                     "&& github.event.pull_request.head.repo.full_name == github.repository")
                 or jobs["acceptance"].get("permissions") != {"contents": "read", "actions": "read"}
