@@ -481,5 +481,186 @@ class ManagedWriterBoundaryTests(unittest.TestCase):
                         self.assertFalse(state.exists())
 
 
+
+class ManagedPlanReconstructionTests(unittest.TestCase):
+    @staticmethod
+    def _body(workflow, step_id=None, step_name=None):
+        jobs = yaml.safe_load((WORKFLOWS / workflow).read_text())["jobs"]
+        step = next(s for s in jobs["publish-managed-pr"]["steps"]
+                    if (step_id and s.get("id") == step_id) or (step_name and s.get("name") == step_name))
+        return step["run"].split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+
+    def test_asn_writer_rebuilds_exact_registry_and_rejects_tampering(self):
+        import contextlib
+        import json
+        import shutil
+        from unittest import mock
+        import v42_asn_admission as admission
+        from v42_asn_research import load_research_state, save_research_state
+        from test_v42_asn_admission import _make_approved_entry
+
+        body = self._body("v42-asn-auto-admission.yml", step_id="reconstruct")
+        base = "a" * 40
+        registry = (".github/data/geoip_RU_company_asns.tsv",
+                    ".github/data/geoip_RU_company_asn_policy.tsv", "geoip_RU_company_asns.txt")
+        repo = SCRIPTS.parent.parent
+        for mutation in ("valid", "digest", "wrong-base", "fingerprint"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                producer, writer = root / "producer", root / "writer"
+                for workspace in (producer, writer):
+                    data = workspace / ".github/data"
+                    data.mkdir(parents=True)
+                    for name in ("geoip_RU_company_asns.tsv", "geoip_RU_company_asn_policy.tsv",
+                                 "v41-global-infrastructure-asns.tsv", "v42-verified-service-overlay.tsv"):
+                        shutil.copy2(repo / ".github/data" / name, data / name)
+                    shutil.copy2(repo / "geoip_RU_company_asns.txt", workspace / "geoip_RU_company_asns.txt")
+                out, states = root / "v42-audit-out", root / "v42-state"
+                out.mkdir()
+                states.mkdir()
+                state_path = states / "v42-asn-research-state.json"
+                state = load_research_state(None)
+                state["candidates"]["65901"] = _make_approved_entry(65901)
+                save_research_state(out / "preplan.json", state)
+                p_args = dict(data_dir=producer / ".github/data", company_txt_path=producer / "geoip_RU_company_asns.txt")
+                admission.mark_admitted_from_registries(state, data_dir=p_args["data_dir"])
+                expected = admission.plan_admission_batch(state, base_sha=base, **p_args)
+                self.assertTrue(expected["has_changes"])
+                admission.apply_admission_plan(expected, state, state_path=state_path, **p_args)
+                digests = {name: hashlib.sha256((producer / name).read_bytes()).hexdigest() for name in registry}
+                if mutation == "digest":
+                    digests[registry[0]] = "0" * 64
+                if mutation == "wrong-base":
+                    expected["base_sha"] = "b" * 40
+                if mutation == "fingerprint":
+                    expected["evidence_fingerprint"] = "0" * 64
+                (out / "admission_plan.json").write_text(json.dumps(expected))
+                (out / "registry-digests.json").write_text(json.dumps(digests))
+                w_args = dict(data_dir=writer / ".github/data", company_txt_path=writer / "geoip_RU_company_asns.txt")
+                plan_fn, apply_fn, mark_fn = (admission.plan_admission_batch, admission.apply_admission_plan,
+                                             admission.mark_admitted_from_registries)
+                def fake_git(cmd, **_kwargs):
+                    if cmd == ["git", "rev-parse", "HEAD"]:
+                        return base + "\n"
+                    if cmd == ["git", "diff", "--name-only"]:
+                        return "\n".join(registry) + "\n"
+                    raise AssertionError(cmd)
+                with (contextlib.chdir(writer),
+                      mock.patch.dict(os.environ, RUNNER_TEMP=str(root), GITHUB_SHA=base, MAX_BATCH_ASNS="25"),
+                      mock.patch.object(subprocess, "check_output", side_effect=fake_git),
+                      mock.patch.object(admission, "mark_admitted_from_registries",
+                                        side_effect=lambda st: mark_fn(st, data_dir=w_args["data_dir"])),
+                      mock.patch.object(admission, "plan_admission_batch",
+                                        side_effect=lambda st, **kw: plan_fn(st, **w_args, **kw)),
+                      mock.patch.object(admission, "apply_admission_plan",
+                                        side_effect=lambda plan, st: apply_fn(plan, st, **w_args))):
+                    if mutation == "valid":
+                        exec(compile(body, "<asn reconstruction>", "exec"), {})
+                        actual = json.loads((out / "validated-plan.json").read_bytes())
+                        self.assertEqual(actual["selected_asns"], [65901])
+                        self.assertTrue(all((producer / name).read_bytes() == (writer / name).read_bytes()
+                                            for name in registry))
+                    else:
+                        with self.assertRaises(SystemExit):
+                            exec(compile(body, "<asn reconstruction>", "exec"), {})
+                        self.assertFalse((out / "validated-plan.json").exists())
+
+    def test_maintenance_writer_rebuilds_plan_not_arbitrary_replacement(self):
+        import json
+        from unittest import mock
+        from datetime import datetime, timezone
+        import v42_maintenance_actions as maintenance
+        from test_v42_pr_c_maintenance_and_review import _setup_full_data_dir
+
+        body = self._body("v42-daily-maintenance.yml", step_id="reconstruct")
+        base = "a" * 40
+        for mutation in ("valid", "replacement", "wrong-base"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                data_dir, txt_path = _setup_full_data_dir(root)
+                out = root / "v42-maint-out"
+                out.mkdir()
+                (root / "v42-state").mkdir()
+                now = datetime.now(timezone.utc)
+                report = {"proposed_maintenance_actions": [
+                    maintenance.build_maintenance_action(
+                        action_type="ADD_ASN", target_file="geoip_RU_company_asns.tsv",
+                        original_record={}, proposed_record={"asn": "AS65999", "group": "TestGroup",
+                            "entity": "Test Corp", "evidence": "https://rdap.db.ripe.net/autnum/65999"},
+                        reason="test verified ASN", subject_asn=65999, base_sha=base, now=now),
+                    maintenance.build_maintenance_action(
+                        action_type="ADD_ASN", target_file="geoip_RU_company_asn_policy.tsv",
+                        original_record={}, proposed_record={"asn": "AS65999", "policy_class": "CORE_CORPORATE",
+                            "group": "TestGroup", "note": "Dedicated"}, reason="test policy",
+                        subject_asn=65999, base_sha=base, now=now),
+                ]}
+                (out / "review_schedule.json").write_text(json.dumps(report))
+                args = dict(data_dir=data_dir, company_txt_path=txt_path)
+                plan_fn = maintenance.plan_maintenance_batch
+                expected = plan_fn(maintenance.actions_from_review_report(report, base_sha=base), base_sha=base, **args)
+                self.assertTrue(expected["has_changes"])
+                expected["selected_action_ids"] = [a["action_id"] for a in expected["selected_actions"]]
+                if mutation == "replacement":
+                    expected["updated_contents"]["geoip_RU_company_asns.tsv"] += "untrusted replacement\n"
+                if mutation == "wrong-base":
+                    expected["base_sha"] = "b" * 40
+                (out / "maintenance_plan.json").write_text(json.dumps(expected))
+                with (mock.patch.dict(os.environ, RUNNER_TEMP=str(root), GITHUB_SHA=base),
+                      mock.patch.object(subprocess, "check_output", return_value=base + "\n"),
+                      mock.patch.object(maintenance, "plan_maintenance_batch",
+                                        side_effect=lambda acts, **kw: plan_fn(acts, **args, **kw))):
+                    if mutation == "valid":
+                        exec(compile(body, "<maintenance reconstruction>", "exec"), {})
+                        actual = json.loads((out / "validated-plan.json").read_bytes())
+                        self.assertEqual(actual["updated_contents"], expected["updated_contents"])
+                    else:
+                        with self.assertRaises(SystemExit):
+                            exec(compile(body, "<maintenance reconstruction>", "exec"), {})
+                        self.assertFalse((out / "validated-plan.json").exists())
+
+    def test_publish_fetch_guard_refuses_base_drift_before_write(self):
+        import json
+        from unittest import mock
+        import v42_admission_pr as publisher
+
+        base = "a" * 40
+        for workflow, compute, out_name, function in (
+            ("v42-asn-auto-admission.yml", "asn-auto-admission", "v42-audit-out", "publish_admission_pr"),
+            ("v42-daily-maintenance.yml", "daily-maintenance", "v42-maint-out", "publish_maintenance_pr"),
+        ):
+            body = self._body(workflow, step_name=f"Publish only reconstructed {compute} plan")
+            for drift in (False, True):
+                with self.subTest(workflow=workflow, drift=drift), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    out = root / out_name
+                    out.mkdir()
+                    (root / "v42-state").mkdir()
+                    (out / "validated-plan.json").write_text(json.dumps({"base_sha": base}))
+                    calls = []
+                    def fake_runner(cmd, cwd, env=None):
+                        calls.append(cmd)
+                        if cmd == ["git", "fetch", "origin", "main"]:
+                            return subprocess.CompletedProcess(cmd, 0, "", "")
+                        if cmd == ["git", "rev-parse", "origin/main"]:
+                            return subprocess.CompletedProcess(cmd, 0, ("b" * 40 if drift else base) + "\n", "")
+                        raise AssertionError(cmd)
+                    def fake_publish(_state, _plan, *, runner, **kwargs):
+                        result = runner(["git", "fetch", "origin", "main"], Path("."))
+                        self.assertEqual(result.returncode, int(drift))
+                        return {"status": "FETCH_FAILED" if drift else "PR_CREATED"}
+                    with (mock.patch.dict(os.environ, RUNNER_TEMP=str(root), GITHUB_SHA=base,
+                                          GITHUB_REPOSITORY="example/repo", AUTO_ADMISSION_TOKEN="fixture",
+                                          MAX_BATCH_ASNS="25"),
+                          mock.patch.object(publisher, "_default_runner", side_effect=fake_runner),
+                          mock.patch.object(publisher, function, side_effect=fake_publish)):
+                        if drift:
+                            with self.assertRaises(SystemExit):
+                                exec(compile(body, "<publish guard>", "exec"), {})
+                        else:
+                            exec(compile(body, "<publish guard>", "exec"), {})
+                    self.assertEqual(calls, [["git", "fetch", "origin", "main"],
+                                             ["git", "rev-parse", "origin/main"]])
+
+
 if __name__ == "__main__":
     unittest.main()
