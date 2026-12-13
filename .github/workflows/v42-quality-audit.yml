@@ -19,7 +19,10 @@ concurrency:
 jobs:
   quality-audit:
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      state_artifact_id: ${{ steps.state_upload.outputs.artifact-id }}
+      state_manifest_sha: ${{ steps.state_handoff.outputs.manifest_sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -134,11 +137,10 @@ jobs:
             --md-out "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.md"
           cat "$RUNNER_TEMP/v42-audit-out/dns_bgp_audit.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Update persistent baseline and sync to v42-maintenance-state
-        if: always()
+      - name: Update persistent baseline locally
+        id: update_baseline
+        if: always() && !cancelled()
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/v42-audit-prev" "$RUNNER_TEMP/v42-state"
@@ -184,12 +186,57 @@ jobs:
           if [[ -s "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json" ]]; then
             cp "$RUNNER_TEMP/v42-audit-prev/dns_bgp_audit.json" "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json"
           fi
-          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'" \
-            python3 .github/scripts/v42_state_sync.py push \
-              --repo-dir . \
-              --state-dir "$RUNNER_TEMP/v42-state" \
-              --message "chore(v42): sync persistent state from weekly quality audit [skip ci]"
+      - name: Prepare bounded quality state handoff
+        id: state_handoff
+        if: always() && !cancelled() && steps.update_baseline.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+
+          allowed = (
+              "v42-asn-research-state.json", "v42-findings-state.json",
+              "v42-review-state.json", "asn_audit_prev.json", "dns_bgp_audit_prev.json",
+          )
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          source = root / "v42-state"
+          out = root / "v42-quality-handoff"
+          out.mkdir(mode=0o700, exist_ok=False)
+          files = {}
+          total = 0
+          for name in allowed:
+              path = source / name
+              if path.is_symlink():
+                  raise SystemExit("symlink in state handoff")
+              if not path.exists():
+                  continue
+              if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
+                  raise SystemExit("invalid state file")
+              raw = path.read_bytes()
+              total += len(raw)
+              if total > 64 * 1024 * 1024 or not isinstance(json.loads(raw), dict):
+                  raise SystemExit("invalid state object or size")
+              (out / name).write_bytes(raw)
+              files[name] = {"size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+          manifest = {"schema": 1, "workflow": "v42-quality-audit",
+                      "sha": os.environ["GITHUB_SHA"], "run_id": os.environ["GITHUB_RUN_ID"],
+                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "files": files}
+          raw = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+          (out / "manifest.json").write_bytes(raw)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("manifest_sha=" + hashlib.sha256(raw).hexdigest(), file=output)
+          PY
+
+      - name: Upload validated quality state handoff
+        id: state_upload
+        if: always() && !cancelled() && steps.state_handoff.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-quality-state-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/v42-quality-handoff/
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Upload quality audit reports
         if: always()
@@ -201,3 +248,104 @@ jobs:
             ${{ runner.temp }}/v42-audit-out/*.md
           if-no-files-found: warn
           retention-days: 30
+
+  persist-quality-state:
+    needs: quality-audit
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.outputs.state_artifact_id != '' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download exact same-run quality state artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.quality-audit.outputs.state_artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/v42-quality-handoff
+
+      - name: Verify quality state handoff before write
+        shell: bash
+        env:
+          EXPECTED_MANIFEST_SHA: ${{ needs.quality-audit.outputs.state_manifest_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re
+
+          allowed = {
+              "v42-asn-research-state.json", "v42-findings-state.json",
+              "v42-review-state.json", "asn_audit_prev.json", "dns_bgp_audit_prev.json",
+          }
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          source = root / "v42-quality-handoff"
+          manifest_path = source / "manifest.json"
+
+          def object_pairs(pairs):
+              out = {}
+              for key, value in pairs:
+                  if key in out:
+                      raise ValueError("duplicate JSON key")
+                  out[key] = value
+              return out
+
+          def read(path, limit):
+              if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+                  raise SystemExit("invalid handoff path or size")
+              return path.read_bytes()
+
+          raw = read(manifest_path, 16384)
+          expected = os.environ["EXPECTED_MANIFEST_SHA"]
+          if not re.fullmatch(r"[0-9a-f]{64}", expected) or hashlib.sha256(raw).hexdigest() != expected:
+              raise SystemExit("quality state manifest digest mismatch")
+          manifest = json.loads(raw, object_pairs_hook=object_pairs)
+          if not isinstance(manifest, dict) or set(manifest) != {"schema", "workflow", "sha", "run_id", "attempt", "files"}:
+              raise SystemExit("invalid quality state manifest")
+          if (manifest["schema"] != 1 or manifest["workflow"] != "v42-quality-audit"
+              or manifest["sha"] != os.environ["GITHUB_SHA"]
+              or manifest["run_id"] != os.environ["GITHUB_RUN_ID"]
+              or manifest["attempt"] != os.environ["GITHUB_RUN_ATTEMPT"]):
+              raise SystemExit("wrong source workflow/run/revision")
+          files = manifest["files"]
+          if not isinstance(files, dict) or not set(files) <= allowed:
+              raise SystemExit("unexpected state file name")
+          if {path.name for path in source.iterdir()} != set(files) | {"manifest.json"}:
+              raise SystemExit("extra or missing artifact paths")
+          validated = {}
+          total = 0
+          for name, meta in files.items():
+              raw = read(source / name, 16 * 1024 * 1024)
+              total += len(raw)
+              if (total > 64 * 1024 * 1024 or not isinstance(meta, dict)
+                  or set(meta) != {"size", "sha256"} or type(meta["size"]) is not int
+                  or meta["size"] != len(raw) or meta["sha256"] != hashlib.sha256(raw).hexdigest()
+                  or not isinstance(json.loads(raw, object_pairs_hook=object_pairs), dict)):
+                  raise SystemExit("invalid state file content or digest")
+              validated[name] = raw
+          dest = root / "v42-state"
+          dest.mkdir(mode=0o700, exist_ok=False)
+          for name, raw in validated.items():
+              (dest / name).write_bytes(raw)
+          print("QUALITY_STATE_HANDOFF: PASS")
+          PY
+
+      - name: Persist validated quality state only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'" \
+            python3 .github/scripts/v42_state_sync.py push \
+              --repo-dir . \
+              --state-dir "$RUNNER_TEMP/v42-state" \
+              --message "chore(v42): sync persistent state from weekly quality audit [skip ci]"

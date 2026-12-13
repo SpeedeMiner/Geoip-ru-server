@@ -38,7 +38,7 @@ WRITE_SCOPES = {
     ("v42-daily-maintenance.yml", "daily-maintenance"): {"contents": "write", "pull-requests": "write"},
     ("v42-asn-auto-admission.yml", "asn-auto-admission"): {"contents": "write", "pull-requests": "write"},
     ("v42-production-health.yml", "health-check"): {"contents": "write", "actions": "write", "issues": "write"},
-    ("v42-quality-audit.yml", "quality-audit"): {"contents": "write"},
+    ("v42-quality-audit.yml", "persist-quality-state"): {"contents": "write"},
 }
 
 
@@ -264,6 +264,64 @@ fi
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(self.marker.exists())
                 self.assertFalse(self.archive.exists())
+
+
+
+class QualityStateHandoffTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.jobs = yaml.safe_load((WORKFLOWS / "v42-quality-audit.yml").read_text())["jobs"]
+        cls.compute = cls.jobs["quality-audit"]
+        cls.writer = cls.jobs["persist-quality-state"]
+        cls.pack = next(s["run"] for s in cls.compute["steps"] if s.get("id") == "state_handoff")
+        cls.verify = next(s["run"] for s in cls.writer["steps"] if s.get("name") == "Verify quality state handoff before write")
+
+    def test_writer_boundary(self):
+        self.assertEqual(self.compute["permissions"], {"contents": "read"})
+        self.assertEqual(self.writer["permissions"], {"contents": "write"})
+        self.assertNotIn("v42_state_sync.py push", str(self.compute))
+        self.assertIn("refs/heads/main", self.writer["if"])
+        self.assertEqual(self.writer["needs"], "quality-audit")
+        download = self.writer["steps"][1]["with"]
+        self.assertEqual(download["digest-mismatch"], "error")
+        self.assertIn("state_artifact_id", download["artifact-ids"])
+        self.assertIn("v42_state_sync.py push", self.writer["steps"][-1]["run"])
+
+    def test_handoff_integrity_and_provenance(self):
+        for mutation in ("valid", "tamper", "extra", "wrong-run", "wrong-hash", "symlink"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                source = root / "v42-state"
+                source.mkdir()
+                name = "v42-review-state.json"
+                (source / name).write_text('{"entries": {}}')
+                output = root / "output"
+                env = dict(os.environ, RUNNER_TEMP=str(root), GITHUB_OUTPUT=str(output),
+                           GITHUB_SHA="a" * 40, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1")
+                subprocess.run(["bash", "-c", self.pack], env=env, check=True, timeout=10)
+                (source / name).unlink()
+                source.rmdir()
+                handoff = root / "v42-quality-handoff"
+                env["EXPECTED_MANIFEST_SHA"] = output.read_text().strip().split("=", 1)[1]
+                if mutation == "tamper":
+                    (handoff / name).write_text("{}")
+                elif mutation == "extra":
+                    (handoff / "unexpected.sh").write_text("not executed")
+                elif mutation == "wrong-run":
+                    env["GITHUB_RUN_ID"] = "124"
+                elif mutation == "wrong-hash":
+                    env["EXPECTED_MANIFEST_SHA"] = "0" * 64
+                elif mutation == "symlink":
+                    (handoff / name).unlink()
+                    (handoff / name).symlink_to(output)
+                result = subprocess.run(["bash", "-c", self.verify], env=env,
+                                        capture_output=True, text=True, check=False, timeout=10)
+                if mutation == "valid":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual((source / name).read_text(), '{"entries": {}}')
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(source.exists())
 
 
 if __name__ == "__main__":
