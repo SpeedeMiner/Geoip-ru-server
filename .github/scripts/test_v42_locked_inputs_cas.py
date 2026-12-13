@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -109,8 +110,8 @@ class LockedInputsCASTest(unittest.TestCase):
         now = datetime(2026, 12, 13, tzinfo=timezone.utc)
         names = ["sha256-" + c * 64 for c in "abcd"]
         old = (now - timedelta(days=7, seconds=1)).isoformat()
-        assets = {name: {"created_at": old} for name in names}
-        assets[names[3]]["created_at"] = (now - timedelta(days=7)).isoformat()
+        assets = {name: {"created_at": old, "updated_at": old} for name in names}
+        assets[names[3]]["updated_at"] = (now - timedelta(days=7)).isoformat()
         self.assertEqual(cas.orphan_names(assets, {names[0]}, {names[1]}, now), [names[2]])
 
     def test_gc_refuses_missing_referenced_object(self):
@@ -119,6 +120,137 @@ class LockedInputsCASTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "broken stored snapshot"):
                 cas.referenced_objects({self.name: asset}, Path(tmp), self.fetch)
+
+    def test_inventory_create_only_on_404_and_paginate(self):
+        release = dict(tag_name=cas.TAG, prerelease=True, draft=False, immutable=False, id=1)
+        a = dict(name="sha256-" + "a" * 64, id=1, size=1, state="uploaded")
+        b = dict(name="sha256-" + "b" * 64, id=2, size=2, state="starter")
+        for exists in (True, False):
+            with patch.object(cas, "public_fetch", return_value=exists), patch.dict(
+                cas.os.environ, {"GITHUB_SHA": self.commit}
+            ), patch.object(cas, "gh", side_effect=lambda *args: (
+                json.dumps(release) if args[:1] == ("api",) and "--paginate" not in args
+                else json.dumps([[a], [b]]) if "--paginate" in args else ""
+            )) as gh:
+                self.assertEqual(set(cas.inventory(create=True)), {a["name"], b["name"]})
+                self.assertEqual(any(c.args[:2] == ("release", "create") for c in gh.call_args_list), not exists)
+        with patch.object(cas, "public_fetch", side_effect=ValueError("HTTP 403")), patch.object(cas, "gh") as gh:
+            with self.assertRaises(ValueError):
+                cas.inventory(create=True)
+            gh.assert_not_called()
+        for pages in ([], [[a], [a]], [[a], [dict(b, id=1)]], {"not": "pages"}):
+            with patch.object(cas, "gh", side_effect=[json.dumps(release), json.dumps(pages)]):
+                with self.assertRaises(ValueError):
+                    cas.inventory()
+
+    def test_public_redirect_checks_before_request(self):
+        url = f"{cas.PUBLIC}/{cas.TAG}/{self.name}"
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "asset"
+            for target in ("https://evil.example/asset", "http://github.com/asset",
+                           "https://github.com@evil.example/asset"):
+                with patch.object(cas.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 0, stdout="302\\n" + target
+                )) as run:
+                    with self.assertRaisesRegex(ValueError, "host"):
+                        cas.public_fetch(url, dest, 10)
+                    self.assertEqual(run.call_count, 1)
+            dest.write_bytes(b"123")
+            with patch.object(cas.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 0, stdout="302\\nhttps://release-assets.githubusercontent.com/asset"),
+                subprocess.CompletedProcess([], 0, stdout="200\\n"),
+            ]) as run:
+                self.assertTrue(cas.public_fetch(url, dest, 3))
+                self.assertEqual(run.call_count, 2)
+                for call in run.call_args_list:
+                    self.assertNotIn("--location", call.args[0])
+                    self.assertNotIn("--header", call.args[0])
+            with patch.object(cas.subprocess, "run", return_value=subprocess.CompletedProcess(
+                [], 0, stdout="404\\n"
+            )):
+                self.assertFalse(cas.public_fetch(url, dest, 3, allow_missing=True))
+                with self.assertRaises(ValueError):
+                    cas.public_fetch(url, dest, 3)
+
+    def test_writer_orchestration(self):
+        # Fake service starts empty; original Release remains independent.
+        for filename, data in self.payload.items():
+            self.urls[f"{cas.PUBLIC}/{self.tag}/{filename}"] = data
+        for url in list(self.urls):
+            if url.startswith(f"{cas.PUBLIC}/{cas.TAG}/"):
+                del self.urls[url]
+        assets = {}
+        uploads = []
+        fault = [None]
+        def inventory(create=False):
+            if fault[0] == "race" and not create:
+                return {"unexpected": {}}
+            return dict(assets)
+
+        def gh(*args):
+            self.assertEqual(args[:3], ("release", "upload", cas.TAG))
+            self.assertNotIn("--clobber", args)
+            path = Path(args[3])
+            self.assertNotIn(path.name, assets)
+            if fault[0] == "fail":
+                raise subprocess.CalledProcessError(1, args)
+            raw = path.read_bytes()
+            uploads.append(path.name)
+            assets[path.name] = dict(size=len(raw), state="uploaded",
+                                     digest="sha256:" + self.spec(raw)["sha256"])
+            self.urls[f"{cas.PUBLIC}/{cas.TAG}/{path.name}"] = raw
+            if fault[0] == "lost":
+                raise subprocess.CalledProcessError(1, args)
+            return ""
+
+        def seed():
+            cas.seed(self.tag, self.commit, self.digest, self.fetch)
+
+        with patch.object(cas, "require_writer"), patch.object(cas, "inventory", side_effect=inventory), patch.object(
+            cas, "gh", side_effect=gh
+        ):
+            fault[0] = "race"
+            with self.assertRaisesRegex(ValueError, "inventory changed"):
+                seed()
+            self.assertEqual(uploads, [])
+            fault[0] = "fail"
+            with self.assertRaises(subprocess.CalledProcessError):
+                seed()
+            self.assertNotIn(self.name, assets)
+            fault[0] = "lost"
+            with self.assertRaises(subprocess.CalledProcessError):
+                seed()
+            self.assertEqual(len(uploads), 1)
+            self.assertNotIn(self.name, assets)
+            fault[0] = None
+            seed()
+            self.assertEqual(uploads[-1], self.name)
+            self.assertEqual(len(uploads), len(assets))
+            before = list(uploads)
+            seed()
+            self.assertEqual(uploads, before)
+            # A corrupt existing object never gets overwritten.
+            obj = uploads[0]
+            self.urls[f"{cas.PUBLIC}/{cas.TAG}/{obj}"] = b"corrupt"
+            with self.assertRaises(ValueError):
+                seed()
+            self.assertEqual(uploads, before)
+
+    def test_missing_object_and_wrong_tag_target(self):
+        obj = cas.object_name(self.index["objects"]["as-ip-blocks.tar.gz"])
+        del self.urls[f"{cas.PUBLIC}/{cas.TAG}/{obj}"]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "out"
+            with self.assertRaises(KeyError):
+                self.run_restore(dest)
+            self.assertFalse(dest.exists())
+            url = f"https://api.github.com/repos/{cas.REPO}/git/ref/tags/{self.tag}"
+            self.urls[url] = json.dumps({
+                "ref": f"refs/tags/{self.tag}", "object": {"type": "commit", "sha": self.source}
+            }).encode()
+            with self.assertRaisesRegex(ValueError, "tag target"):
+                self.run_restore(dest)
+            self.assertFalse(dest.exists())
 
     def test_writer_context(self):
         with patch.dict(cas.os.environ, {}, clear=True):

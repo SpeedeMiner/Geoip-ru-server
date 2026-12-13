@@ -3,16 +3,16 @@
 
 import argparse
 from datetime import datetime, timedelta, timezone
-import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
+from urllib.parse import urlsplit
 
 from v41_release_manifest import MANIFEST, MAX_BYTES
-from verify_v41_snapshot_replay import hash_file, load_manifest, unique_object
+from verify_v41_snapshot_replay import SCHEMAS, hash_file, load_manifest, unique_object
 
 REPO = "SpeedeMiner/Geoip-ru-server"
 TAG = "locked-inputs-cas"
@@ -56,18 +56,34 @@ def index_name(commit, digest):
     return f"snapshot-{commit}-{digest}.json"
 
 
-def public_fetch(url, dest, cap):
-    # No auth, no fallback, and only caller-constructed HTTPS URLs.
+def public_fetch(url, dest, cap, *, allow_missing=False):
+    # Never forward credentials or follow an unchecked Location header.
     require(url.startswith((PUBLIC + "/", RAW + "/", "https://api.github.com/repos/" + REPO + "/")),
             "unexpected transport URL")
-    subprocess.run(
-        ["curl", "--disable", "--fail", "--silent", "--show-error", "--location",
-         "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "20",
-         "--max-time", "180", "--retry", "2", "--retry-max-time", "180",
-         "--max-filesize", str(cap), "--output", str(dest), url],
-        check=True, timeout=240,
-    )
-    require(0 < dest.stat().st_size <= cap, "empty or oversized transport response")
+    for _ in range(5):
+        target = urlsplit(url)
+        require(target.scheme == "https" and target.netloc in {
+            "github.com", "raw.githubusercontent.com", "api.github.com",
+            "release-assets.githubusercontent.com", "objects.githubusercontent.com",
+        } and not target.fragment, "unexpected transport host")
+        response = subprocess.run(
+            ["curl", "--disable", "--silent", "--show-error",
+             "--proto", "=https", "--connect-timeout", "20", "--max-time", "180",
+             "--max-filesize", str(cap), "--output", str(dest),
+             "--write-out", "%{http_code}\\n%{redirect_url}", url],
+            check=True, capture_output=True, text=True, timeout=200,
+        ).stdout
+        status, redirect = response.split("\n", 1)
+        if status in {"301", "302", "303", "307", "308"}:
+            require(bool(redirect), "missing redirect URL")
+            url = redirect
+            continue
+        if status == "404" and allow_missing:
+            return False
+        require(status == "200", f"public transport HTTP {status}")
+        require(0 < dest.stat().st_size <= cap, "empty or oversized transport response")
+        return True
+    raise ValueError("too many public transport redirects")
 
 
 def verified_fetch(fetch, url, dest, spec):
@@ -108,13 +124,15 @@ def parse_index(raw, name):
     require(name == index_name(data["release_commit"], data["release_manifest_sha256"])
             and COMMIT.fullmatch(data["source_commit"]), "index identity mismatch")
     entries = data["objects"]
-    require(isinstance(entries, dict) and 1 <= len(entries) <= 32, "invalid object inventory")
+    require(isinstance(entries, dict) and any(set(entries) == set(names) | {MANIFEST}
+            for _, names in SCHEMAS.values()), "invalid object inventory")
     for filename, spec in entries.items():
         require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", filename)
                 and isinstance(spec, dict) and set(spec) == {"bytes", "sha256"}
                 and type(spec["bytes"]) is int and 0 < spec["bytes"] <= MAX_BYTES
                 and HASH.fullmatch(spec["sha256"]), "invalid index object")
-    require(entries.get(MANIFEST, {}).get("sha256") == data["release_manifest_sha256"],
+    require(entries.get(MANIFEST, {}).get("sha256") == data["release_manifest_sha256"]
+            and entries[MANIFEST]["bytes"] <= 16384,
             "index does not bind original manifest")
     return data
 
@@ -153,27 +171,32 @@ def require_writer():
 
 
 def inventory(create=False):
-    try:
-        release = parse_json(gh("api", f"{API}/tags/{TAG}"))
-    except subprocess.CalledProcessError as exc:
-        if not create or "HTTP 404" not in (exc.stderr or ""):
-            raise
-        gh("release", "create", TAG, "--repo", REPO, "--target", os.environ["GITHUB_SHA"],
-           "--prerelease", "--latest=false", "--title", "Locked GeoIP inputs CAS",
-           "--notes", "Historical replay only; not a live source or client release.")
-        release = parse_json(gh("api", f"{API}/tags/{TAG}"))
+    if create:
+        with tempfile.TemporaryDirectory() as tmp:
+            exists = public_fetch(f"https://api.github.com/{API}/tags/{TAG}",
+                                  Path(tmp) / "release.json", 1024 * 1024, allow_missing=True)
+        if not exists:
+            gh("release", "create", TAG, "--repo", REPO, "--target", os.environ["GITHUB_SHA"],
+               "--prerelease", "--latest=false", "--title", "Locked GeoIP inputs CAS",
+               "--notes", "Historical replay only; not a live source or client release.")
+    release = parse_json(gh("api", f"{API}/tags/{TAG}"))
     require(release.get("tag_name") == TAG and release.get("prerelease") is True
             and release.get("draft") is False and release.get("immutable") is False
-            and type(release.get("id")) is int, "unexpected service release identity")
+            and type(release.get("id")) is int and release["id"] > 0, "unexpected service release identity")
     pages = parse_json(gh("api", "--paginate", "--slurp",
                           f"{API}/{release['id']}/assets?per_page=100"))
+    require(isinstance(pages, list) and pages and all(isinstance(page, list) for page in pages),
+            "invalid paginated inventory")
     assets = {}
+    ids = set()
     for page in pages:
         for asset in page:
             name = asset["name"]
             require((OBJECT.fullmatch(name) or INDEX.fullmatch(name)) and name not in assets
-                    and type(asset["id"]) is int and type(asset["size"]) is int
-                    and 0 <= asset["size"] <= MAX_BYTES, "unexpected CAS inventory")
+                    and type(asset["id"]) is int and asset["id"] > 0 and asset["id"] not in ids
+                    and type(asset["size"]) is int and 0 <= asset["size"] <= MAX_BYTES
+                    and asset.get("state") in {"uploaded", "starter"}, "unexpected CAS inventory")
+            ids.add(asset["id"])
             assets[name] = asset
     return assets
 
@@ -195,6 +218,10 @@ def referenced_objects(assets, work, fetch=public_fetch):
             verified_fetch(fetch, f"{PUBLIC}/{TAG}/{name}", path,
                            {"bytes": asset["size"], "sha256": asset["digest"][7:]})
             data = parse_index(path.read_bytes(), name)
+            # An altered index must not hide references to approved objects.
+            expected = pinned_index(data["snapshot_tag"], data["release_commit"],
+                                    data["release_manifest_sha256"], work, fetch)
+            require(data == expected, "stored index differs from pinned manifest; GC refused")
             for spec in data["objects"].values():
                 obj = object_name(spec)
                 require(obj in assets and matches(assets[obj], spec), "broken stored snapshot; GC refused")
@@ -207,8 +234,10 @@ def orphan_names(assets, refs, pending, now):
     for name, asset in assets.items():
         if OBJECT.fullmatch(name) and name not in refs and name not in pending:
             created = datetime.fromisoformat(asset["created_at"].replace("Z", "+00:00"))
-            require(created.tzinfo is not None, "invalid asset timestamp")
-            if now - created > ORPHAN_AGE:
+            updated = datetime.fromisoformat(asset["updated_at"].replace("Z", "+00:00"))
+            require(created.tzinfo is not None and updated.tzinfo is not None
+                    and created <= updated <= now, "invalid asset timestamp")
+            if now - updated > ORPHAN_AGE:
                 result.append(name)
     return sorted(result)
 
@@ -246,20 +275,30 @@ def seed(tag, commit, digest, fetch=public_fetch):
             if obj in assets:
                 require(matches(assets[obj], spec), "existing object differs; no overwrite")
                 verified_fetch(fetch, f"{PUBLIC}/{TAG}/{obj}", work / ("check-" + obj), spec)
-        for obj in orphan_names(assets, refs, pending, datetime.now(timezone.utc)):
-            current = inventory()
-            require(current == assets, "CAS inventory changed during cleanup")
+        orphans = orphan_names(assets, refs, pending, datetime.now(timezone.utc))
+        # Reject impossible quota before deleting anything.
+        new = capacity({n: a for n, a in assets.items() if n not in orphans}, pending)
+        for obj in orphans:
+            require(inventory() == assets, "CAS inventory changed during cleanup")
             gh("api", "--method", "DELETE", f"{API}/assets/{assets[obj]['id']}")
             del assets[obj]
-        new = capacity(assets, pending)
         # Objects first, canonical manifest last; no --clobber, no client refs.
-        for obj in pending:
-            if obj != name and obj in new:
-                gh("release", "upload", TAG, str(staged / obj), "--repo", REPO)
-                verified_fetch(fetch, f"{PUBLIC}/{TAG}/{obj}", work / ("uploaded-" + obj), pending[obj])
-        if name in new:
-            gh("release", "upload", TAG, str(path), "--repo", REPO)
+        for obj in [n for n in pending if n != name] + [name]:
+            require(inventory() == assets, "CAS inventory changed before upload")
+            if obj not in new:
+                continue
+            gh("release", "upload", TAG, str(staged / obj), "--repo", REPO)
+            current = inventory()
+            require(set(current) == set(assets) | {obj}
+                    and all(current[n] == a for n, a in assets.items())
+                    and matches(current[obj], pending[obj]), "CAS inventory changed after upload")
+            verified_fetch(fetch, f"{PUBLIC}/{TAG}/{obj}", work / ("uploaded-" + obj), pending[obj])
+            assets = current
         restore(tag, commit, digest, work / "readback", fetch)
+        total = sum(a["size"] for a in assets.values())
+        print(f"CAS inventory: {len(assets)} assets, {total} bytes")
+        if len(assets) * 5 >= MAX_ASSETS * 4 or total * 5 >= MAX_TOTAL * 4:
+            print("::warning::CAS inventory at or above 80% capacity")
 
 
 def main():

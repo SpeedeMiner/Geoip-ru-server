@@ -31,6 +31,7 @@ TOOL_PINS = {
 }
 # Only explicit publisher/recovery/persistence jobs may have write permissions.
 WRITE_SCOPES = {
+    ("locked-inputs-cas.yml", "seed"): {"contents": "write"},
     ("geoip-v41.yml", "publish"): {"contents": "write", "actions": "read"},
     ("geoip-v41.yml", "repair-generation"): {"contents": "write", "actions": "read"},
     ("geoip-v41-cdn-repair.yml", "repair"): {"contents": "write"},
@@ -60,6 +61,25 @@ def validate_workflow(name, source):
                 raise ValueError(f"{name}/{job_name}: unexpected writer scopes")
         elif "write" in scopes.values():
             raise ValueError(f"{name}/{job_name}: unexpected write permission")
+
+    if name == "locked-inputs-cas.yml":
+        guard = ("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' "
+                 "&& github.repository == 'SpeedeMiner/Geoip-ru-server'")
+        triggers = data.get("on", data.get(True))
+        if (set(jobs) != {"regression", "seed", "verify"}
+                or not isinstance(triggers, dict) or set(triggers) != {"pull_request", "workflow_dispatch"}
+                or triggers["pull_request"] != {"branches": ["main"]}
+                or jobs["seed"].get("if") != guard or jobs["verify"].get("if") != guard
+                or jobs["seed"].get("needs") != "regression" or jobs["verify"].get("needs") != "seed"
+                or jobs["seed"].get("concurrency") != {
+                    "group": "locked-inputs-cas-writer", "cancel-in-progress": False}
+                or any(jobs[j].get("permissions") != {"contents": "read"} for j in ("regression", "verify"))):
+            raise ValueError("CAS workflow must isolate the trusted service writer")
+        for job in jobs.values():
+            for step in job.get("steps", []):
+                if step.get("uses", "").startswith("actions/checkout@"):
+                    if step.get("with", {}).get("persist-credentials") is not False:
+                        raise ValueError("CAS checkout must not persist credentials")
 
     # Locate every uses mapping in parsed YAML (including reusable job actions).
     lines = source.splitlines()
@@ -130,6 +150,23 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     validate_workflow("fixture.yml", bad)
+
+    def test_cas_writer_guard(self):
+        name = "locked-inputs-cas.yml"
+        source = (WORKFLOWS / name).read_text(encoding="utf-8")
+        validate_workflow(name, source)
+        for bad in (
+            source.replace("github.event_name == 'workflow_dispatch'", "true", 1),
+            source.replace("github.ref == 'refs/heads/main'", "true", 1),
+            source.replace("github.repository == 'SpeedeMiner/Geoip-ru-server'", "true", 1),
+            source.replace("cancel-in-progress: false", "cancel-in-progress: true"),
+            source.replace("persist-credentials: false", "persist-credentials: true", 1),
+            source.replace("contents: read", "contents: write", 1),
+        ):
+            with self.subTest(bad=bad[:100]):
+                self.assertNotEqual(source, bad)
+                with self.assertRaises(ValueError):
+                    validate_workflow(name, bad)
 
     def test_release_archive_registry(self):
         source = INSTALLER.read_text(encoding="utf-8")
