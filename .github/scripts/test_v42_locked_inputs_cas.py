@@ -335,6 +335,40 @@ class LockedInputsCASTest(unittest.TestCase):
                     cas.seed(*pin, self.fetch)
             inventory.assert_not_called()
 
+    def test_reviewed_production_pin_and_near_misses(self):
+        pin = ("geoip-v41-snapshot-49141398004.1",
+               "a98546dfc097dbbc289a2a5f60dcda0709000e08",
+               "acc130a23d194b1d19d4a99f11a947342d35e0d951e98352cb947e1f3e5d6556")
+        self.assertIn(pin, cas.APPROVED_SEED_PINS)
+        cas.validate_pin(*pin)
+        with (patch.object(cas, "require_writer"),
+              patch.object(cas, "pinned_index", side_effect=ValueError("pin reached")) as pinned,
+              patch.object(cas, "inventory") as inventory,
+              patch.object(cas, "gh") as gh):
+            with self.assertRaisesRegex(ValueError, "pin reached"):
+                cas.seed(*pin, self.fetch)
+            pinned.assert_called_once()
+            self.assertEqual(pinned.call_args.args[:3], pin)
+            pinned.reset_mock()
+            for rejected in (
+                ("geoip-v41-snapshot-49141398004.2", pin[1], pin[2]),
+                (pin[0], "0" + pin[1][1:], pin[2]),
+                (pin[0], pin[1], pin[2][:-1] + "0"),
+                self.pin,
+            ):
+                with self.assertRaisesRegex(ValueError, "not approved"):
+                    cas.seed(*rejected, self.fetch)
+            for malformed in (
+                (pin[0], pin[1][:-1], pin[2]),
+                (pin[0], pin[1], pin[2] + "0"),
+                (pin[0] + "/", pin[1], pin[2]),
+            ):
+                with self.assertRaisesRegex(ValueError, "exact snapshot tag"):
+                    cas.seed(*malformed, self.fetch)
+            pinned.assert_not_called()
+            inventory.assert_not_called()
+            gh.assert_not_called()
+
     def test_historical_schemas_and_unknown_or_mixed_inventory(self):
         # Use the real replay validator's inventory, not a parallel CAS schema.
         self.assertTrue({1, 2, 3}.issubset(SCHEMAS))
@@ -390,6 +424,84 @@ class LockedInputsCASTest(unittest.TestCase):
             with patch.dict(cas.os.environ, {"GITHUB_REF": "refs/heads/feature"}):
                 with self.assertRaises(ValueError):
                     cas.require_writer()
+
+
+
+
+class BootstrapAuditTest(unittest.TestCase):
+    def test_safe_failure_diagnostics(self):
+        import v42_cas_bootstrap_audit as audit
+
+        with audit.audit_stage("provenance"):
+            audit.require(True, "unused")
+        with self.assertRaises(audit.AuditFailure) as caught:
+            with audit.audit_stage("replay-verifier"):
+                raise ValueError("arbitrary input must not be disclosed")
+        self.assertEqual(audit.failure_reason(caught.exception), "replay-verifier: ValueError")
+        self.assertEqual(audit.failure_reason(OSError("private path")), "OSError")
+
+    def test_provenance_requires_exact_public_source_inventory(self):
+        import v42_cas_bootstrap_audit as audit
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "provenance.tsv"
+            header = "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n"
+            row = "example\tdata.txt\thttps://example.org/data\t" + "a" * 64 + "\t1\tdownloaded\n"
+            with patch.object(audit, "EXPECTED_PROVENANCE", {
+                "data.txt": ("example", "https://example.org/data"),
+            }):
+                path.write_text(header + row)
+                self.assertEqual(audit.check_provenance(path), 1)
+                for bad in (header, header + row + row,
+                            header + row.replace("example\t", "unknown\t", 1),
+                            header + row.replace("/data", "/other"),
+                            header + row.replace("https://", "https://user:pass@"),
+                            header + row.replace("/data", "/data?query=1"),
+                            header + row.replace("a" * 64, "b" * 63),
+                            header + row.replace("\t1\t", "\t0\t"),
+                            header + row.replace("downloaded", "skipped")):
+                    path.write_text(bad)
+                    with self.assertRaises(ValueError):
+                        audit.check_provenance(path)
+
+    def test_audit_reuses_format_aware_validators(self):
+        import contextlib
+        import io
+        import v42_cas_bootstrap_audit as audit
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "snapshot"
+            snapshot.mkdir()
+            (snapshot / audit.MANIFEST).touch()
+            # MRS uses a Zstandard frame; exact bytes are checked here and
+            # semantic client validation belongs to the replay acceptance.
+            content = bytes.fromhex("28b52ffd") + b"fixture"
+            (snapshot / "geoip_RU.mrs").write_bytes(content)
+            spec = cas.hash_file(snapshot / "geoip_RU.mrs", len(content))
+            manifest = {"source_commit": audit.acceptance.BASE,
+                        "assets": {"geoip_RU.mrs": spec}}
+            with (patch.object(audit, "load_manifest", return_value=manifest),
+                  patch.object(audit, "check_provenance", return_value=26),
+                  patch.object(audit, "restore_inputs") as restore,
+                  patch.object(audit, "validate_ipverse") as validate,
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                audit.audit_snapshot(snapshot, root, root)
+                restore.assert_called_once_with(manifest, snapshot, root, root / "verified-inputs")
+                validate.assert_called_once_with(snapshot / audit.IPVERSE)
+                self.assertIn("CAS_SNAPSHOT_INTEGRITY_PROVENANCE: PASS", output.getvalue())
+                self.assertIn("CAS_LICENSE_REVIEW: NOT_RUN", output.getvalue())
+                (snapshot / "geoip_RU.mrs").write_bytes(b"x" * len(content))
+                with self.assertRaisesRegex(audit.AuditFailure, "asset-integrity"):
+                    audit.audit_snapshot(snapshot, root, root)
+                (snapshot / "geoip_RU.mrs").write_bytes(content)
+                (snapshot / "unexpected").touch()
+                with self.assertRaisesRegex(audit.AuditFailure, "inventory"):
+                    audit.audit_snapshot(snapshot, root, root)
+                (snapshot / "unexpected").unlink()
+                validate.side_effect = ValueError("malformed fixture")
+                with self.assertRaisesRegex(audit.AuditFailure, "replay-verifier: ValueError"):
+                    audit.audit_snapshot(snapshot, root, root)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PR #167 read-only acceptance: A first, C on feed drift. Never used in production."""
+"""CAS bootstrap read-only acceptance: A first, C on feed drift. Never used in production."""
 import gzip
 import hashlib
 import json
@@ -17,10 +17,10 @@ from verify_v41_snapshot_replay import load_manifest, restore_inputs, SCHEMAS, P
 from v41_riswhois import verify_bundle
 from v41_release_manifest import MANIFEST, RIS_INPUTS
 
-BASE = "8d795c6f4224193f18838a2aa5a3a8513feec302"
-TAG = "geoip-v41-snapshot-49133673907.1"
-RELEASE = "4d3946a32c9d5a01f6fecc4512fc298c84e4ae0f"
-PIN = "ab9dc6e7f9f507bc56e9652aba560eb678751671e35e72e20cd1f446b13c8c9b"
+BASE = "f3bf76a41a0a99d9ebce2bdb090b00d56dffe65e"
+TAG = "geoip-v41-snapshot-49141398004.1"
+RELEASE = "a98546dfc097dbbc289a2a5f60dcda0709000e08"
+PIN = "acc130a23d194b1d19d4a99f11a947342d35e0d951e98352cb947e1f3e5d6556"
 REPLAY_VARS = """V42_PIPELINE_MODE NORMALIZED_DIR RETENTION_TABLE
   V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
   BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
@@ -63,7 +63,7 @@ def candidate_artifact(head, work):
     while time.monotonic() < deadline:
         runs = api(f"repos/{cas.REPO}/actions/workflows/geoip-v41.yml/runs?event=pull_request&head_sha={head}&per_page=100")
         matches = [r for r in runs["workflow_runs"] if r["head_sha"] == head
-                   and r["event"] == "pull_request" and r["head_branch"] == "feat/v42-locked-inputs-cas"]
+                   and r["event"] == "pull_request" and r["head_branch"] == "chore/v42-cas-bootstrap"]
         if matches:
             current = max(matches, key=lambda r: (r["id"], r["run_attempt"]))
             status = (current["id"], current["status"])
