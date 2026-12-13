@@ -52,6 +52,55 @@ class SharedClassificationTests(unittest.TestCase):
             self.assertEqual(b.intervals(classified, version), b.intervals(expected, version))
 
 
+    def test_eligible_asn_union_computed_once_for_multiple_prefixes(self):
+        class CountingSet(set):
+            union_calls = 0
+
+            def __or__(self, other):
+                self.union_calls += 1
+                return super().__or__(other)
+
+        regional = CountingSet({65004})
+        policy = {65003: {"class": "CORE_CORPORATE", "note": "first-party"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "selected.txt"
+            path.write_text(
+                "192.0.2.0/24 # AS65004\n"
+                "198.51.100.0/24 # AS65003\n"
+                "2001:db8::/48 # AS65004,AS65003,AS65099\n",
+                encoding="utf-8",
+            )
+            result = partition(path, policy, regional, set())
+        self.assertEqual(result["regional"], nets("192.0.2.0/24", "2001:db8::/48"))
+        self.assertEqual(result["core"], nets("198.51.100.0/24", "2001:db8::/48"))
+        self.assertEqual(result["admitted"], result["selected"])
+        self.assertEqual(regional.union_calls, 1)
+        self.assertEqual(regional, {65004})
+        self.assertEqual(set(policy), {65003})
+
+    def test_unknown_origins_fail_closed_unless_exact_static_pin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "selected.txt"
+            for prefix in ("192.0.2.1/32", "2001:db8::1/128"):
+                with self.subTest(prefix=prefix):
+                    path.write_text(f"{prefix} # AS65099,AS65100\n", encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "unattributed selected origin"):
+                        partition(path, {}, set(), set())
+                    result = partition(path, {}, set(), nets(prefix))
+                    self.assertEqual(result["admitted"], nets(prefix))
+                    self.assertEqual(result["ordinary_shared"], {})
+                    self.assertFalse(result["regional"] | result["core"] | result["cloud"])
+
+    def test_policy_only_shared_origin_remains_classification_only(self):
+        policy = {65001: {"class": "SHARED_INFRA", "note": "classification"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "selected.txt"
+            path.write_text("2001:db8::/48 # AS65001,AS65099\n", encoding="utf-8")
+            result = partition(path, policy, set(), set())
+        self.assertEqual(result["ordinary_shared"], {65001: nets("2001:db8::/48")})
+        self.assertEqual(result["selected"], nets("2001:db8::/48"))
+        self.assertEqual(result["admitted"], set())
+
     def test_empty_static_set_does_not_remove_independent_selected_origin(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "selected.txt"

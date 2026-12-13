@@ -19,6 +19,7 @@ def partition(path, policy, regional_asns, static):
     """Use exact origin labels, never countryCode or company affiliation as region."""
     regional, core, cloud, selected = set(), set(), set(), set()
     shared = {}
+    eligible_asns = regional_asns | policy.keys()
     for number, line in enumerate(Path(path).read_text(encoding="utf-8-sig").splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
@@ -38,7 +39,7 @@ def partition(path, policy, regional_asns, static):
                 cloud.add(net)
             else:
                 shared.setdefault(asn, set()).add(net)
-        if not (origins & (regional_asns | policy.keys())) and net not in static:
+        if origins.isdisjoint(eligible_asns) and net not in static:
             raise ValueError(f"unattributed selected origin at {path}:{number}")
     if not selected or not static <= selected:
         raise ValueError("selected-origin evidence empty or missing reviewed static pin")
