@@ -48,8 +48,13 @@ jobs:
 
       - name: Setup Python dependencies
         run: |
-          python3 -m pip install --quiet -r .github/scripts/requirements-ci-tests.txt
-          python3 -m pip install --quiet ruff==0.17.6
+          python3 -m pip install --quiet --require-hashes --no-deps -r .github/scripts/requirements-ci-tests.txt
+          source .github/scripts/install_v41_rule_compilers.sh
+          ruff_dir="$RUNNER_TEMP/v42-ruff"
+          mkdir -p "$ruff_dir"
+          install_v41_ruff "$ruff_dir"
+          export PATH="$ruff_dir:$PATH"
+          echo "$ruff_dir" >> "$GITHUB_PATH"
 
       - name: Pull authoritative persistent state
         shell: bash

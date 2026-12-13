@@ -1189,14 +1189,9 @@ jobs:
           mkdir -p "$assets"
           cp "$V41_OUTPUT_FILE" "$assets/geoip_RU.dat"
           cp geoip_RU.srs geoip_PRIVATE.srs "$assets/"
-          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-            --connect-timeout 10 --max-time 90 --retry 2 --max-filesize 67108864 \
-            --output "$assets/sing-box.tar.gz" https://github.com/SagerNet/sing-box/releases/download/v1.13.12/sing-box-1.13.12-linux-amd64.tar.gz
-          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-            --connect-timeout 10 --max-time 90 --retry 2 --max-filesize 67108864 \
-            --output "$assets/xray.zip" https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-linux-64.zip
-          printf '%s  %s\n' 1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4 "$assets/sing-box.tar.gz" | sha256sum -c -
-          printf '%s  %s\n' 8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40 "$assets/xray.zip" | sha256sum -c -
+          source .github/scripts/install_v41_rule_compilers.sh
+          v41_fetch_pinned_tool sing-box "$assets/sing-box.tar.gz"
+          v41_fetch_pinned_tool xray "$assets/xray.zip"
           tar -xOzf "$assets/sing-box.tar.gz" sing-box-1.13.12-linux-amd64/sing-box > "$assets/sing-box"
           unzip -p "$assets/xray.zip" xray > "$assets/xray"
           chmod 0755 "$assets/sing-box" "$assets/xray"

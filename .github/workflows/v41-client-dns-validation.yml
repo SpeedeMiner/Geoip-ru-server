@@ -34,20 +34,19 @@ jobs:
           set -euo pipefail
           assets="$RUNNER_TEMP/v41-client-assets"
           mkdir "$assets"
+          source .github/scripts/install_v41_rule_compilers.sh
           cd "$assets"
           get() {
             curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
               --connect-timeout 10 --max-time 90 --retry 2 --max-filesize 67108864 --output "$1" "$2"
           }
-          get sing-box.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.13.12/sing-box-1.13.12-linux-amd64.tar.gz
-          get xray.zip https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-linux-64.zip
+          v41_fetch_pinned_tool sing-box sing-box.tar.gz
+          v41_fetch_pinned_tool xray xray.zip
           release=https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/ff9e8e38380adc61fe671535c13548eb735c222e
           for file in geoip_RU.dat geoip_RU.srs geoip_PRIVATE.srs; do
             get "$file" "$release/$file"
           done
           sha256sum -c <<'SUMS'
-          1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4  sing-box.tar.gz
-          8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40  xray.zip
           6ca942f3dd9d25bf968404ea1a0ed126fd19e0fcb3bcb2ac6b6ef71917d02a4f  geoip_RU.dat
           5efe8417044f3c1a760279e7dfd42dccffeffe6615d3c481813612de6ec8fcdc  geoip_RU.srs
           b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4  geoip_PRIVATE.srs

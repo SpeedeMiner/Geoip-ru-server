@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Go
-        # v7.0.0; pin the action implementation to an immutable commit.
+        # Pin the action implementation to an immutable commit.
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.10"
@@ -26,26 +26,31 @@ jobs:
           python3 - <<'PY'
           import pathlib
           import yaml
-          workflow=pathlib.Path(".github/workflows/geoip-v41.yml")
-          with workflow.open(encoding="utf-8") as f:
-              data=yaml.safe_load(f)
-          if not isinstance(data,dict) or "jobs" not in data:
-              raise SystemExit("Invalid workflow mapping")
+          for workflow in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
+              with workflow.open(encoding="utf-8") as f:
+                  data=yaml.safe_load(f)
+              if not isinstance(data,dict) or "jobs" not in data:
+                  raise SystemExit(f"Invalid workflow mapping: {workflow}")
+              print("YAML OK",workflow,list(data["jobs"]))
           for pattern in ("*v41*.py", "*v42*.py"):
               for path in sorted(pathlib.Path(".github/scripts").glob(pattern)):
                   compile(path.read_text(encoding="utf-8"),str(path),"exec")
                   print("PYTHON OK",path)
-          print("YAML OK",list(data.keys()), "jobs",list(data["jobs"]))
           PY
 
       - name: Run ShellCheck on active shell scripts
         run: |
-          mapfile -t sh_scripts < <(find .github/scripts -maxdepth 1 -name '*.sh' ! -name 'install_v41_rule_compilers.sh' ! -name 'v41_cdn_files.sh' | sort)
+          mapfile -t sh_scripts < <(find .github/scripts -maxdepth 1 -name '*.sh' ! -name 'v41_cdn_files.sh' | sort)
           shellcheck -S warning -x -P .github/scripts "${sh_scripts[@]}"
 
       - name: Run Ruff safety and reliability checks
         run: |
-          python3 -m pip install --quiet ruff==0.17.6
+          source .github/scripts/install_v41_rule_compilers.sh
+          ruff_dir="$RUNNER_TEMP/v42-ruff"
+          mkdir -p "$ruff_dir"
+          install_v41_ruff "$ruff_dir"
+          export PATH="$ruff_dir:$PATH"
+          echo "$ruff_dir" >> "$GITHUB_PATH"
           mapfile -t py_scripts < <(find .github/scripts -maxdepth 1 -name '*.py' ! -name 'test_*.py' ! -name '*v38*' ! -name '*v39*' | sort)
           ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 "${py_scripts[@]}"
 

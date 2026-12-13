@@ -44,7 +44,12 @@ jobs:
           python3 -c 'import pathlib,yaml; d=yaml.safe_load(pathlib.Path(".github/workflows/v42-public-reachability-review.yml").read_text()); assert set(d["jobs"]) == {"offline-tests", "diagnose"}'
       - name: Ruff safety checks
         run: |
-          python3 -m pip install --quiet ruff==0.17.6
+          source .github/scripts/install_v41_rule_compilers.sh
+          ruff_dir="$RUNNER_TEMP/v42-ruff"
+          mkdir -p "$ruff_dir"
+          install_v41_ruff "$ruff_dir"
+          export PATH="$ruff_dir:$PATH"
+          echo "$ruff_dir" >> "$GITHUB_PATH"
           ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 .github/scripts/v42_public_reachability_review.py .github/scripts/v42_public_review_history.py .github/scripts/test_v42_public_reachability_review.py
       - name: Offline orchestration, adapter and correlation regressions
         run: python3 -m unittest discover -s .github/scripts -p 'test_v42_public_*.py' -v
