@@ -24,11 +24,13 @@ concurrency:
 
 jobs:
   tests:
+    permissions:
+      contents: read
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Python syntax
@@ -43,11 +45,13 @@ jobs:
           python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"]=="SKIPPED" and r["observation"] is None and r["routing_verdict"]=="UNKNOWN"' "$RUNNER_TEMP/rkn-test-skipped.json"
 
   diagnose:
+    permissions:
+      contents: read
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: One approved public domain diagnostic
@@ -62,7 +66,7 @@ jobs:
           timeout --signal=TERM --kill-after=5s 55s python3 -B .github/scripts/v42_public_rkn_test.py \
             --target-id="$TARGET_ID" --report "$RUNNER_TEMP/rkn-test/result.json"
       - name: Retain sanitized advisory only
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-rkn-test-${{ github.run_id }}
           path: ${{ runner.temp }}/rkn-test/result.json

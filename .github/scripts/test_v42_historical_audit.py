@@ -52,7 +52,8 @@ class HistoricalAuditTriggerTests(unittest.TestCase):
         self.assertEqual(set(workflow["jobs"]), {"audit"})
         self.assertNotIn("if", workflow["jobs"]["audit"])
         self.assertTrue(all(not step.get("continue-on-error", False) for step in workflow["jobs"]["audit"]["steps"]))
-        self.assertEqual(workflow["permissions"], {"contents": "read", "actions": "read"})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        self.assertEqual(workflow["jobs"]["audit"]["permissions"], {"contents": "read", "actions": "read"})
         inputs = triggers(workflow)["workflow_dispatch"]["inputs"]
         self.assertEqual(set(inputs["audit_case"]["options"]), {
             "pr78", "post70", "post72", "publication607", "retired-feeds",

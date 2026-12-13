@@ -20,7 +20,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 env:
   V42_BGP_INDEX_ENGINE: "go"
@@ -124,11 +123,14 @@ env:
 
 jobs:
   audit:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Checkout the selected audit source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -141,7 +143,7 @@ jobs:
           [[ "$CANDIDATE_MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]]
 
       - name: Download explicitly selected candidate
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.candidate_run_id }}
@@ -181,7 +183,7 @@ jobs:
 
       - name: Download exact PR78 reporting snapshot
         if: inputs.audit_case == 'pr78'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: 47777561702
@@ -244,17 +246,18 @@ jobs:
 
       - name: Restore pinned sing-box and mihomo archives
         if: inputs.audit_case != 'pr78'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.cache/v41-rule-compilers
           key: v41-rule-compilers-${{ runner.os }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh') }}
 
       - name: Setup Go
         if: inputs.audit_case != 'pr78'
-        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35
-        with:
-          go-version: "1.26.10"
-          cache-dependency-path: .github/scripts/geoip-v37-builder/go.sum
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
 
       - name: Prepare verified offline tools
         if: inputs.audit_case != 'pr78'
@@ -271,7 +274,7 @@ jobs:
 
       - name: Download production snapshot after PR 70 for this change
         if: (inputs.audit_case == 'post70' || (inputs.audit_case == 'shadow-parity' || inputs.audit_case == 'core-loo'))
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: 47553974455
@@ -282,7 +285,7 @@ jobs:
 
       - name: Download immutable production 458 for hardening zero-diff replay
         if: (inputs.audit_case == 'retired-feeds' || inputs.audit_case == 'post72' || inputs.audit_case == 'go-extractor' || (inputs.audit_case == 'shadow-parity' || inputs.audit_case == 'core-loo'))
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: 47634844021
@@ -293,7 +296,7 @@ jobs:
 
       - name: Download immutable production 607 for publication zero-diff replay
         if: inputs.audit_case == 'publication607'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: 48560730619
@@ -307,13 +310,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m venv --system-site-packages "$RUNNER_TEMP/f018-pytest"
+          python3 -m venv "$RUNNER_TEMP/f018-pytest"
           "$RUNNER_TEMP/f018-pytest/bin/python" -m pip install --quiet --disable-pip-version-check \
-            --require-hashes --no-deps -r .github/scripts/requirements-ci-tests.txt
+            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
+          "$RUNNER_TEMP/f018-pytest/bin/python" -m pip check
+          "$RUNNER_TEMP/f018-pytest/bin/python" --version
 
       - name: Download original PR77 candidate for retired-feed parity
         if: inputs.audit_case == 'retired-feeds'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: 47696808314
@@ -323,7 +328,7 @@ jobs:
 
       - name: Download original PR80 candidate for shared-infra A/B
         if: inputs.audit_case == 'shared-infra'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: 47815371800
@@ -389,7 +394,7 @@ jobs:
 
       - name: Retain frozen core and LOO diagnostic
         if: always() && inputs.audit_case == 'core-loo'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-core-and-loo-audit-${{ inputs.audit_case }}
           path: ${{ runner.temp }}/v42-core-and-loo-audit/
@@ -398,7 +403,7 @@ jobs:
 
       - name: Retain offline v42 shadow evidence
         if: always() && (inputs.audit_case == 'retired-feeds' || inputs.audit_case == 'shadow-parity' || inputs.audit_case == 'core-loo')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-shadow-parity-${{ inputs.audit_case }}
           path: |
@@ -409,7 +414,7 @@ jobs:
 
       - name: Retain full offline replay result
         if: always() && inputs.audit_case != 'pr78'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v41-full-offline-replay-${{ inputs.audit_case }}
           path: |
@@ -421,7 +426,7 @@ jobs:
 
       - name: Retain historical audit evidence
         if: always() && inputs.audit_case != 'pr78'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-historical-audit-evidence-${{ inputs.audit_case }}
           path: ${{ runner.temp }}/evidence/
