@@ -6,6 +6,8 @@ import (
 	"math/bits"
 	"net/netip"
 	"slices"
+	"sort"
+	"strconv"
 	"sync"
 )
 
@@ -104,14 +106,23 @@ func (set intervalSet) subtract(mask intervalSet) intervalSet {
 }
 
 func (set intervalSet) size() string {
+	return countIntervalSets(set)
+}
+
+func countIntervalSets(sets ...intervalSet) string {
 	var lo, hi, overflow uint64
-	for _, value := range set {
-		deltaLo, borrow := bits.Sub64(value.last.lo, value.first.lo, 0)
-		deltaHi, _ := bits.Sub64(value.last.hi, value.first.hi, borrow)
-		var carry uint64
-		lo, carry = bits.Add64(lo, deltaLo, 1)
-		hi, carry = bits.Add64(hi, deltaHi, carry)
-		overflow += carry
+	for _, set := range sets {
+		for _, value := range set {
+			deltaLo, borrow := bits.Sub64(value.last.lo, value.first.lo, 0)
+			deltaHi, _ := bits.Sub64(value.last.hi, value.first.hi, borrow)
+			var carry uint64
+			lo, carry = bits.Add64(lo, deltaLo, 1)
+			hi, carry = bits.Add64(hi, deltaHi, carry)
+			overflow += carry
+		}
+	}
+	if hi == 0 && overflow == 0 {
+		return strconv.FormatUint(lo, 10)
 	}
 	var encoded [24]byte
 	binary.BigEndian.PutUint64(encoded[:8], overflow)
@@ -148,4 +159,53 @@ func parallelPair[T any](work func(int) (T, error)) ([2]T, error) {
 		}
 	}
 	return results, nil
+}
+
+func (set intervalSet) intersect(other intervalSet) intervalSet {
+	var result intervalSet
+	i, j := 0, 0
+	for i < len(set) && j < len(other) {
+		a, b := set[i], other[j]
+		first, last := a.first, a.last
+		if first.less(b.first) {
+			first = b.first
+		}
+		if b.last.less(last) {
+			last = b.last
+		}
+		if !last.less(first) {
+			result = append(result, addressInterval{first, last})
+		}
+		if a.last.less(b.last) {
+			i++
+		} else {
+			j++
+		}
+	}
+	return result
+}
+
+// coveredSize clips only the first and last hits. The interior is already
+// sorted and disjoint, so it can be counted without copying or re-normalizing.
+func (set intervalSet) coveredSize(query addressInterval) string {
+	first := sort.Search(len(set), func(i int) bool {
+		return !set[i].last.less(query.first)
+	})
+	last := first + sort.Search(len(set)-first, func(i int) bool {
+		return query.last.less(set[first+i].first)
+	})
+	if first == last {
+		return "0"
+	}
+	left, right := set[first], set[last-1]
+	if left.first.less(query.first) {
+		left.first = query.first
+	}
+	if query.last.less(right.last) {
+		right.last = query.last
+	}
+	if first+1 == last {
+		return intervalSet{{left.first, right.last}}.size()
+	}
+	return countIntervalSets(intervalSet{left}, set[first+1:last-1], intervalSet{right})
 }

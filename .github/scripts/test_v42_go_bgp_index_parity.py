@@ -1007,3 +1007,29 @@ def test_source_health_reports_match_python(go_builder_bin, tmp_path, monkeypatc
     v41_riswhois.run_builder(go_builder_bin, "source-health-inventory", request, tmp_path)
     assert json.loads((tmp_path / "health.json").read_bytes())["error"] == {
         "code": "MANDATORY_RAW_SEMANTIC_INVALID", "source": "as-ip-blocks.tar.gz"}
+
+
+def test_overlay_block_impact_parity(tmp_path, go_builder_bin):
+    from build_v41_overlay import intervals, write_blocked_metrics
+
+    def networks(*prefixes):
+        return {ipaddress.ip_network(prefix) for prefix in prefixes}
+
+    def family_ranges(nets):
+        return {v: intervals(nets, v) for v in (4, 6)}
+
+    masks = tuple(map(family_ranges, (
+        networks("0.0.0.0/0", "::/0"),
+        networks("0.0.0.0/32", "192.0.2.0/25", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"),
+        networks("192.0.2.64/26", "2001:db8::/32"),
+        networks("192.0.2.128/25", "::ffff:c000:200/120"),
+        networks("192.0.2.128/25", "2001:db8::/32", "::ffff:c000:200/120"),
+    )))
+    sources = (
+        ("hard", networks("0.0.0.0/0", "255.255.255.255/32", "::/0", "::/128"), False),
+        ("review", networks("192.0.2.0/24", "192.0.2.64/26", "::ffff:c000:200/120", "::/0"), True),
+    )
+    reference, accelerated = tmp_path / "reference.tsv", tmp_path / "accelerated.tsv"
+    write_blocked_metrics(reference, sources, masks)
+    write_blocked_metrics(accelerated, sources, masks, go_builder_bin)
+    assert accelerated.read_bytes() == reference.read_bytes()

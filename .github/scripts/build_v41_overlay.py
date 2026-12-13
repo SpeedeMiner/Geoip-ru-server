@@ -13,7 +13,10 @@ import csv
 import hashlib
 import ipaddress
 import json
+import os
 import re
+import subprocess
+from tempfile import TemporaryDirectory
 from collections import defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -24,6 +27,9 @@ from v41_reviewed_ipv6_admission import RECORD_KEY, read_reviewed_ipv6_admission
 from v41_static_overrides import DEFAULT_PATH as STATIC_OVERRIDES_PATH, read_overrides
 from v41_reviewed_unreachable import DEFAULT_PATH as UNREACHABLE_PATH, read_reviewed as read_unreachable, record_network
 from v41_direct_admission import CDN_KEY, CDN_PATH, ROLE, cdn_networks, effective_as_of, read_cdn
+
+HOST_MASKS = {v: tuple((1 << (bits - plen)) - 1 for plen in range(bits + 1))
+              for v, bits in ((4, 32), (6, 128))}
 
 W1ZARDZ_EXCLUSIONS = Path(__file__).resolve().parent.parent / "data/v41-w1zardz-gaming-exclusions.txt"
 
@@ -394,7 +400,13 @@ def encode_geoip(entries: dict[str, set[ipaddress._BaseNetwork]]) -> bytes:
     return bytes(result)
 
 def intervals(networks: Iterable[ipaddress._BaseNetwork], version: int):
-    pairs = sorted((int(n.network_address), int(n.broadcast_address)) for n in networks if n.version == version)
+    masks = HOST_MASKS[version]
+    pairs = []
+    for net in networks:
+        if net.version == version:
+            start = int(net.network_address)
+            pairs.append((start, start | masks[net.prefixlen]))
+    pairs.sort()
     merged = []
     for start, end in pairs:
         if not merged or start > merged[-1][1] + 1:
@@ -612,6 +624,60 @@ def blocked_prefix_impact(network, preblock_after_private, approved_blocked):
         for lo, hi in direct_overlap
     )
     return overlap, already, max(0, overlap - already)
+
+BLOCKED_METRICS = ("overlap_preblock_direct", "already_approved_blocked",
+                   "core_company_asn_exempted_addresses", "shared_infrastructure_resolver_exempted_addresses",
+                   "potential_additional_proxy_addresses")
+
+
+def python_blocked_metrics(queries, direct, blocked, core, shared, protected):
+    eligible = {v: subtract(direct[v], blocked[v]) for v in (4, 6)}
+    eligible_shared = {v: subtract(eligible[v], protected[v]) for v in (4, 6)}
+    for _, net, shared_allowed in queries:
+        v = net.version
+        lo, hi = int(net.network_address), int(net.broadcast_address)
+        direct_parts = intersect_one_range(lo, hi, direct[v])
+        overlap = interval_size(direct_parts)
+        approved = sum(interval_size(intersect_one_range(a, b, blocked[v])) for a, b in direct_parts)
+        core_exempted = interval_size(intersect(direct_parts, core[v])) if shared_allowed else 0
+        shared_exempted = interval_size(intersect(direct_parts, shared[v])) if shared_allowed else 0
+        potential = interval_size(intersect_one_range(lo, hi, (eligible_shared if shared_allowed else eligible)[v]))
+        yield overlap, approved, core_exempted, shared_exempted, potential
+
+
+def go_blocked_metrics(builder, queries, *masks):
+    with TemporaryDirectory(prefix="v41-overlay-") as directory:
+        mask_path = Path(directory) / "masks.tsv"
+        with mask_path.open("w", encoding="ascii") as stream:
+            for family, version in enumerate((4, 6)):
+                for group, mask in enumerate(masks):
+                    stream.writelines(f"{family}\t{group}\t{lo:x}\t{hi:x}\n"
+                                      for lo, hi in mask[version])
+        with (Path(directory) / "queries.tsv").open("w+", encoding="ascii") as requests:
+            requests.writelines(f"{int(shared)}\t{net}\n" for _, net, shared in queries)
+            requests.seek(0)
+            with (Path(directory) / "metrics.tsv").open("w+", encoding="ascii") as results:
+                subprocess.run([builder, "overlay-block-impact", str(mask_path)],
+                               stdin=requests, stdout=results, check=True)
+                results.seek(0)
+                for line in results:
+                    values = line.split()
+                    if len(values) != len(BLOCKED_METRICS) or not all(value.isdecimal() for value in values):
+                        raise ValueError("invalid Go overlay metrics")
+                    yield values
+
+
+def write_blocked_metrics(path, sources, masks, builder=None):
+    queries = [(source, net, shared_allowed) for source, networks, shared_allowed in sources
+               for net in sorted(networks, key=lambda n: (n.version, int(n.network_address), n.prefixlen))]
+    metrics = go_blocked_metrics(builder, queries, *masks) if builder else python_blocked_metrics(queries, *masks)
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(("source_id", "prefix", "family", "addresses", *BLOCKED_METRICS))
+        for (source, net, _), counts in zip(queries, metrics, strict=True):
+            v = net.version
+            writer.writerow((source, str(net), f"IPv{v}", HOST_MASKS[v][net.prefixlen] + 1, *counts))
+
 
 def parse_blocked_base(path: Path):
     return parse_cidr_file(path, allow_hosts=True)[0]
@@ -962,12 +1028,13 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     if core_company_prefixes | shared_infrastructure_prefixes != company_prefixes:
         raise ValueError("CORE/SHARED prefix masks must exactly partition the all-company prefix set")
     regional_with_companies, regional_origin_stats = parse_cidr_file(args.regional_origin_prefixes, allow_hosts=False)
-    regional_only = subtract_networks(regional_with_companies, company_prefixes)
     origin_evidence = None
     if reduced:
         from v42_shared_infra import read_inputs as read_origin_inputs
         origin_evidence = read_origin_inputs(args.regional_origin_prefixes.parent)
         regional_only = origin_evidence["regional"]
+    else:
+        regional_only = subtract_networks(regional_with_companies, company_prefixes)
     reviewed = parse_reviewed_operator_prefixes(args.reviewed_operator_prefixes)
     reviewed_prefixes = set(reviewed)
     if not reduced:
@@ -1142,7 +1209,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     # 203.0.113.128/25 from a covering 203.0.113.0/24 must retain only the /25.
     # Convert to exact intervals before subtracting PRIVATE and RKN block prefixes.
     routing_exclusions = blocked | admission_mask
-    final = set(collapse(subtract_networks(preblock, private, routing_exclusions)))
+    final = subtract_networks(preblock, private, routing_exclusions)
     global_guard_record = None
     global_mask = set()
     if args.global_guard_root is not None:
@@ -1156,7 +1223,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             **({"normalized_geo": normalized_geo} if normalized_geo is not None else {}))
         (args.global_guard_root / "v41-global-pre-guard.dat").write_bytes(encode_geoip({"PRIVATE": set(collapse(private)), "RU": final}))
         write_mask(args.global_guard_root / "v41-global-geoip-exclusions.txt", global_mask)
-        final = set(collapse(subtract_networks(final, global_mask)))
+        final = subtract_networks(final, global_mask)
         routing_exclusions |= global_mask
         print("Global infrastructure guard: " + json.dumps(global_guard_record, sort_keys=True))
     unobserved_record = None
@@ -1167,7 +1234,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             final, guard_independent | hydra_routes | service_exact | service_resolver,
             args.global_guard_root, args.ris_dir,
             engine=args.engine, bgp_index_dir=args.bgp_index_dir)
-        final = set(collapse(subtract_networks(final, unobserved_mask)))
+        final = subtract_networks(final, unobserved_mask)
         routing_exclusions |= unobserved_mask
         print("Unobserved IPv6 guard: " + json.dumps(unobserved_record, sort_keys=True))
     admission_iv = {v: intervals(admission_mask, v) for v in (4, 6)}
@@ -1279,7 +1346,7 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     preblock_after_private_iv = {v: subtract(preblock_iv[v], private_iv[v]) for v in (4,6)}
     exempted_blocked = subtract_networks(blocked_base, blocked)
     exempted_blocked_iv = {v: intervals(exempted_blocked, v) for v in (4,6)}
-    exempted_blocked_counts = addr_counts(exempted_blocked)
+    exempted_blocked_counts = {f"ipv{v}": interval_size(exempted_blocked_iv[v]) for v in (4, 6)}
     exempted_direct_counts = {
         v: interval_size(intersect(exempted_blocked_iv[v], preblock_after_private_iv[v]))
         for v in (4,6)
@@ -1294,51 +1361,13 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
             intersect(resolved_only_iv[v], shared_infrastructure_iv[v]), preblock_after_private_iv[v]
         )) for v in (4,6)
     }
-    # Precompute each address-space policy mask once, outside the CIDR loop.
-    # Normalizing full protection masks per blocked row caused quadratic-scale CI work.
-    unblocked_direct_iv = {
-        v: subtract(preblock_after_private_iv[v], base_blocked_iv[v]) for v in (4, 6)
+    # Only resolver-only and review-only queries use these protection masks.
+    protected_impact_iv = {
+        v: normalize_interval_union(core_company_iv[v], service_resolver_iv[v], service_exact_iv[v],
+                                    shared_infrastructure_iv[v], regional_only_iv[v], regional_resource_iv[v],
+                                    reviewed_operator_iv[v])
+        for v in (4, 6)
     }
-    eligible_impact_iv = {}
-    for shared_allowed in (False, True):
-        eligible_impact_iv[shared_allowed] = {}
-        for v in (4, 6):
-            protect = normalize_interval_union(
-                core_company_iv[v], service_resolver_iv[v], service_exact_iv[v],
-                shared_infrastructure_iv[v], regional_only_iv[v], regional_resource_iv[v], reviewed_operator_iv[v],
-            ) if shared_allowed else []
-            eligible_impact_iv[shared_allowed][v] = subtract(unblocked_direct_iv[v], protect)
-
-    blocked_rows = []
-    for source_id, networks, shared_allowed in (
-        ("v41-exact-and-legacy-hard-blocks", blocked_exact, False),
-        ("v41-resolver-only-candidates", resolved_only, True),
-        ("antifilter-ipsum-24-review-only", ipsum, True),
-    ):
-        for net in sorted(networks,key=lambda n:(n.version,int(n.network_address),n.prefixlen)):
-            v=net.version
-            overlap, already, potential = blocked_prefix_impact(net, preblock_after_private_iv, base_blocked_iv)
-            direct_parts = intersect_one_range(int(net.network_address), int(net.broadcast_address), preblock_after_private_iv[v])
-            core_exempted = interval_size(intersect(direct_parts, core_company_iv[v])) if shared_allowed else 0
-            shared_exempted = interval_size(intersect(direct_parts, shared_infrastructure_iv[v])) if shared_allowed else 0
-            # Compute incremental impact on address-space intervals.  Exemptions can
-            # overlap each other or the already-effective blocked set; subtracting
-            # raw exemption counts would double-count such intersections.
-            potential = interval_size(intersect_one_range(
-                int(net.network_address), int(net.broadcast_address),
-                eligible_impact_iv[shared_allowed][v]
-            ))
-            blocked_rows.append({
-                "source_id":source_id,
-                "prefix":str(net),
-                "family":"IPv"+str(v),
-                "addresses":net.num_addresses,
-                "overlap_preblock_direct":overlap,
-                "already_approved_blocked":already,
-                "core_company_asn_exempted_addresses":core_exempted,
-                "shared_infrastructure_resolver_exempted_addresses":shared_exempted,
-                "potential_additional_proxy_addresses":potential,
-            })
 
     output_entries = {"PRIVATE":final_private,"RU":final}
     if observe is not None:
@@ -1379,11 +1408,15 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
         writer=csv.DictWriter(f,fieldnames=fields,delimiter="\t",lineterminator="\n")
         writer.writeheader()
         writer.writerows(prefix_rows)
-    with args.blocked_provenance.open("w",encoding="utf-8",newline="") as f:
-        fields=["source_id","prefix","family","addresses","overlap_preblock_direct","already_approved_blocked","core_company_asn_exempted_addresses","shared_infrastructure_resolver_exempted_addresses","potential_additional_proxy_addresses"]
-        writer=csv.DictWriter(f,fieldnames=fields,delimiter="\t",lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(blocked_rows)
+    impact_builder = None
+    if os.environ.get("V42_OVERLAY_INTERVAL_ENGINE", "python") == "go":
+        impact_builder = os.environ["V42_GEOIP_BUILDER"]
+    write_blocked_metrics(args.blocked_provenance, (
+        ("v41-exact-and-legacy-hard-blocks", blocked_exact, False),
+        ("v41-resolver-only-candidates", resolved_only, True),
+        ("antifilter-ipsum-24-review-only", ipsum, True),
+    ), (preblock_after_private_iv, blocked_iv, core_company_iv, shared_infrastructure_iv, protected_impact_iv),
+        impact_builder)
     args.blocked_output.write_text(
         "# v41 effective blocks: IP/subnet evidence and Telegram outrank all DIRECT masks.\n"
         "# DNS-derived and unverified legacy entries cannot carve protected regional or service coverage.\n"
@@ -1393,16 +1426,15 @@ def main(*, virtual_base=None, observe=None, normalized_geo=None, normalized_con
     )
 
     base_counts = addr_counts(base_ru)
-    final_counts = addr_counts(final)
-    private_counts = addr_counts(private)
+    final_counts = {f"ipv{v}": interval_size(final_iv[v]) for v in (4, 6)}
+    private_counts = {f"ipv{v}": interval_size(private_iv[v]) for v in (4, 6)}
     args.categories.write_text(
         "# GeoIP DIRECT RU+BY+KZ v41 categories; RU is the regional/service DIRECT bucket.\n"
         + f"RU\t{len(final)}\tIPv4={final_counts['ipv4']}\tIPv6={final_counts['ipv6']}\n"
         + f"PRIVATE\t{len(final_private)}\tIPv4={private_counts['ipv4']}\tIPv6={private_counts['ipv6']}\n",
         encoding="utf-8",
     )
-    blocked_counts = addr_counts(blocked)
-    private_counts = addr_counts(private)
+    blocked_counts = {f"ipv{v}": interval_size(blocked_iv[v]) for v in (4, 6)}
     quality = [
         "GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions",
         "Generated UTC: "+datetime.now(timezone.utc).isoformat(),

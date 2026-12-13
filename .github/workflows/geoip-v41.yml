@@ -520,6 +520,8 @@ jobs:
           retention-days: 30
 
       - name: Build DIRECT GeoIP with selected pipeline
+        env:
+          V42_OVERLAY_INTERVAL_ENGINE: go
         shell: bash
         run: |
           set -euo pipefail
