@@ -601,34 +601,61 @@ class LockedInputsCASTest(unittest.TestCase):
                 auto.resolve({**run, **change})
             api.assert_not_called()
 
-    def test_public_export_source_scope(self):
+    def test_public_export_accepts_new_catalog_source(self):
         import v42_cas_auto_seed as auto
 
-        expected = {
-            "hydra-geoip.dat": ("ROLLING hydra-geoip.dat",
-                                "https://github.com/hydraponique/roscomvpn-geoip/releases/download/202612131730/geoip.dat"),
-            "loyalsoldier-ru.dat": ("ROLLING loyalsoldier-ru.dat",
-                                    "https://raw.githubusercontent.com/Loyalsoldier/geoip/" + "a" * 40 + "/dat/ru.dat"),
-            "fixed": ("FIXED", "https://example.org/data"),
-        }
-        with tempfile.TemporaryDirectory() as tmp, patch.object(auto, "EXPECTED_PROVENANCE", expected):
+        upstream = ("new-feed.dat", "telegram-official-cidrs.txt")
+        names = (auto.IPVERSE, *auto.MEMBERS, *upstream, *auto.BLOCK_MEMBERS)
+        header = "\t".join(auto.HEADER) + "\n"
+        rows = "".join("\t".join(("NEW LABEL", name, "https://new.example/data",
+                                  "a" * 64, "1", "downloaded")) + "\n" for name in names)
+        catalog = json.dumps([{"repository": "new-owner/new-repo", "files": {"new-feed.dat": "data"}}])
+        with tempfile.TemporaryDirectory() as tmp:
+            staged = Path(tmp)
+            for name, data in self.payload.items():
+                (staged / cas.object_name(self.index["objects"][name])).write_bytes(data)
+            provenance = staged / cas.object_name(self.index["objects"][auto.PROVENANCE])
+            provenance.write_text(header + rows)
+            self.urls[f"{cas.RAW}/{self.source}/{auto.CATALOG}"] = catalog.encode()
+            with (patch.object(auto, "verify_archive") as archive,
+                  patch.object(auto, "validate_ipverse") as validate,
+                  patch.object(auto, "verify") as verify,
+                  patch.object(auto, "verify_bundle") as ris):
+                auto.authorize_export(self.index, staged, self.fetch)
+                archive.assert_called_once()
+                validate.assert_called_once()
+                self.assertEqual([call.kwargs["members"] for call in verify.call_args_list],
+                                 [auto.MEMBERS, upstream, auto.BLOCK_MEMBERS])
+                ris.assert_called_once()
+                for bad in (header, header + rows + rows,
+                            header + rows.replace("\tnew-feed.dat\t", "\tprivate-discovery.dat\t"),
+                            header + rows.replace("\tnew-feed.dat\t", "\t../new-feed.dat\t"),
+                            header + rows + "broken\n"):
+                    provenance.write_text(bad)
+                    verify.reset_mock()
+                    with self.assertRaises(ValueError):
+                        auto.authorize_export(self.index, staged, self.fetch)
+                    verify.assert_not_called()
+                provenance.write_text(header + rows)
+                verify.side_effect = ValueError("corrupt bundle")
+                with self.assertRaisesRegex(ValueError, "corrupt bundle"):
+                    auto.authorize_export(self.index, staged, self.fetch)
+
+    def test_export_accepts_catalog_change_and_optional_status(self):
+        import v42_cas_auto_seed as auto
+
+        with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "provenance.tsv"
             header = "\t".join(auto.HEADER) + "\n"
-            rows = "".join("\t".join((label, name, url, "a" * 64, "1", "downloaded")) + "\n"
-                           for name, (label, url) in expected.items())
-            rolled = rows.replace("202612131730", "202612141730").replace("/" + "a" * 40 + "/", "/" + "b" * 40 + "/")
-            path.write_text(header + rolled)
-            auto.check_export_provenance(path)
-            for bad in (header, header + rolled + rolled, header + rolled.replace("Loyalsoldier", "other"),
-                        header + rolled.replace("/dat/ru.dat", "/dat/private.dat"),
-                        header + rolled.replace("202612141730", "latest"),
-                        header + rolled.replace("/data", "/data?secret=1"),
-                        header + rolled.replace("downloaded", "unavailable"),
-                        header + rolled.replace("\tfixed\t", "\tdiscovery-private\t"),
-                        header + rolled.replace("\t1\t", "\t0\t")):
-                path.write_text(bad)
-                with self.assertRaises(ValueError):
-                    auto.check_export_provenance(path)
+            rows = ("IPVERSE\t" + auto.IPVERSE + "\thttps://example.org/archive\t" + "a" * 64
+                    + "\t1\tdownloaded\n"
+                    + "Optional\tnew-feed.txt\thttps://example.org/new\t-\t0\tunavailable\n")
+            path.write_text(header + rows)
+            # The shared bundle validator, not a CAS-specific policy, decides
+            # whether a status is permitted for this particular input.
+            auto.check_export_provenance(path, (("new-feed.txt",),))
+            with self.assertRaisesRegex(ValueError, "colliding"):
+                auto.check_export_provenance(path, (("new-feed.txt",), ("new-feed.txt",)))
 
 
 class BootstrapAuditTest(unittest.TestCase):
