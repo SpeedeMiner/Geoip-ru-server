@@ -405,12 +405,41 @@ class BootstrapAuditTest(unittest.TestCase):
                 with audit.audit_stage("member-1-payload"):
                     audit.check_bytes(b"ghp_" + b"a" * 36)
         self.assertEqual(audit.failure_reason(caught.exception),
-                         "asset-1: member-1-payload: credential signature detected")
+                         "asset-1: member-1-payload: credential signature detected "
+                         "rule=github_token context=unknown")
         with self.assertRaises(audit.AuditFailure) as caught:
             with audit.audit_stage("replay-verifier"):
                 raise ValueError("do-not-disclose arbitrary input")
         self.assertEqual(audit.failure_reason(caught.exception), "replay-verifier: ValueError")
         self.assertEqual(audit.failure_reason(OSError("private path")), "OSError")
+
+    def test_secret_rule_and_json_context_remain_fail_closed(self):
+        import io
+        import json
+        import v42_cas_bootstrap_audit as audit
+
+        token = "AKIA" + "X" * 16
+        for obj, expected in (
+            ({"metadata": {"name": token}}, "metadata-value"),
+            ({"metadata": {token: "example"}}, "metadata-key"),
+            ({"prefixes": [token]}, "prefixes-value"),
+            ({"metadata": token, "prefixes": token}, "unknown"),
+            ({"unexpected": token}, "other-value"),
+        ):
+            data = json.dumps(obj).encode()
+            with self.assertRaises(audit.AuditFailure) as caught:
+                audit.scan_stream(io.BytesIO(data), [len(data)], json_size=len(data))
+            self.assertEqual(audit.failure_reason(caught.exception),
+                             f"credential signature detected rule=aws_access_key context={expected}")
+            self.assertNotIn(token, audit.failure_reason(caught.exception))
+        data = json.dumps({"metadata": token}).encode()
+        with self.assertRaisesRegex(audit.AuditFailure, "context=unknown"):
+            audit.scan_stream(io.BytesIO(data), [len(data)], json_size=len(data) + 1)
+        with self.assertRaisesRegex(audit.AuditFailure, "context=unknown"):
+            audit.check_bytes(token.encode(), complete_json=True)
+        clean = b'{"metadata":{"name":"example"}}'
+        self.assertEqual(audit.scan_stream(io.BytesIO(clean), [len(clean)], json_size=len(clean)),
+                         len(clean))
 
     def test_stream_accepts_clean_and_exact_limit(self):
         import io

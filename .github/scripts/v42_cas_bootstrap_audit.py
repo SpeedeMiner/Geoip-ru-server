@@ -25,13 +25,13 @@ MAX_MEMBER = 256 * 1024**2
 MAX_EXPANDED = 2 * 1024**3
 MAX_MEMBERS = 1_000_000
 SECRET = re.compile(
-    rb"-----BEGIN (?:[A-Z0-9 ]{0,32} )?PRIVATE KEY-----"
-    rb"|gh[pousr]_[A-Za-z0-9]{30,255}"
-    rb"|github_pat_[A-Za-z0-9_]{30,255}"
-    rb"|(?:AKIA|ASIA)[A-Z0-9]{16}"
-    rb"|xox[baprs]-[A-Za-z0-9-]{10,200}"
-    rb"|AIza[0-9A-Za-z_-]{35}"
-    rb"|(?i:authorization[ \t]*[:=][ \t]*bearer[ \t]+)[A-Za-z0-9._~+/-]{12,200}"
+    rb"(?P<private_key>-----BEGIN (?:[A-Z0-9 ]{0,32} )?PRIVATE KEY-----)"
+    rb"|(?P<github_token>gh[pousr]_[A-Za-z0-9]{30,255})"
+    rb"|(?P<github_pat>github_pat_[A-Za-z0-9_]{30,255})"
+    rb"|(?P<aws_access_key>(?:AKIA|ASIA)[A-Z0-9]{16})"
+    rb"|(?P<slack_token>xox[baprs]-[A-Za-z0-9-]{10,200})"
+    rb"|(?P<google_api_key>AIza[0-9A-Za-z_-]{35})"
+    rb"|(?P<bearer_header>(?i:authorization[ \t]*[:=][ \t]*bearer[ \t]+)[A-Za-z0-9._~+/-]{12,200})"
 )
 RESTRICTED = re.compile(rb"(?i:ipinfo(?:[._ -]lite|\.io)|iplocate(?:\.io|[._ -])|discovery[-_ /]cache)")
 COMPRESSED = (b"PK\x03\x04", b"PK\x05\x06", b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00",
@@ -77,13 +77,45 @@ def audit_stage(stage):
         raise AuditFailure(f"{stage}: {failure_reason(exc)}") from None
 
 
-def check_bytes(data):
+def credential_json_context(data, match):
+    """Classify a complete small JSON member using only fixed output labels."""
+    try:
+        obj = json.loads(data)
+    except (ValueError, UnicodeError, RecursionError):
+        return "unknown"
+    if not isinstance(obj, dict):
+        return "unknown"
+    # A raw match is never waived by its context. Do not log dynamic keys,
+    # scalar values, excerpts, or fingerprints of potentially secret bytes.
+    found = set()
+    pending = [(obj, "other")]
+    while pending:
+        value, context = pending.pop()
+        if isinstance(value, dict):
+            for key, child in value.items():
+                label = context
+                if value is obj:
+                    label = key if key in {"metadata", "prefixes", "asn"} else "other"
+                if match in key.encode("utf-8", errors="surrogatepass"):
+                    found.add(label + "-key")
+                pending.append((child, label))
+        elif isinstance(value, list):
+            pending.extend((child, context) for child in value)
+        elif isinstance(value, str) and match in value.encode("utf-8", errors="surrogatepass"):
+            found.add(context + "-value")
+    return next(iter(found)) if len(found) == 1 else "unknown"
+
+
+def check_bytes(data, *, complete_json=False):
     # Never print matched content. Detection is heuristic, not proof of absence.
-    require(not SECRET.search(data), "credential signature detected")
+    hit = SECRET.search(data)
+    if hit:
+        context = credential_json_context(data, hit.group()) if complete_json else "unknown"
+        raise AuditFailure(f"credential signature detected rule={hit.lastgroup} context={context}")
     require(not RESTRICTED.search(data), "restricted provider/lineage marker detected")
 
 
-def scan_stream(stream, budget, cap=MAX_MEMBER):
+def scan_stream(stream, budget, cap=MAX_MEMBER, *, json_size=None):
     """Scan expanded bytes with bounded reads and overlap for split signatures."""
     total = 0
     tail = b""
@@ -97,7 +129,8 @@ def scan_stream(stream, budget, cap=MAX_MEMBER):
         budget[0] -= len(chunk)
         require(total <= cap and budget[0] >= 0, "scan byte limit exceeded")
         data = tail + chunk
-        check_bytes(data)
+        check_bytes(data, complete_json=json_size is not None and json_size == len(chunk)
+                    and total == len(chunk) and json_size <= CHUNK)
         tail = data[-OVERLAP:]
     return total
 
@@ -153,7 +186,9 @@ def scan_archive(path, budget):
                             require(not member.name.lower().endswith(
                                 (".zip", ".gz", ".tgz", ".tar", ".bz2", ".xz", ".7z", ".rar", ".zst")),
                                 "unexpected nested archive filename")
-                            require(scan_stream(payload, budget) == member.size,
+                            json_size = member.size if (path.name == "as-ip-blocks.tar.gz"
+                                                        and name.suffix == ".json") else None
+                            require(scan_stream(payload, budget, json_size=json_size) == member.size,
                                     "archive member size mismatch")
             require(archive.fileobj.read(512) == bytes(512), "incomplete tar footer")
             while data := archive.fileobj.read(1 << 18):
