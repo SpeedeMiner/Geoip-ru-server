@@ -12,18 +12,23 @@ Guard сейчас читает Hydra и сверяет provenance в reduced-р
 
 ## Границы изменений
 
-`.github/scripts/build_v41_overlay.py`, `v42_legacy_compat.py`, `v42_geoip_admission.py`, `v41_global_infrastructure_guard.py`, `validate_v41_overlay.py`, `validate_v41_release_gate.py`, соответствующие тесты Hydra, W1ZARDZ, P10/P11.
+`.github/scripts/build_v41_overlay.py`, `v42_legacy_compat.py`, `v42_geoip_admission.py`, `v41_global_infrastructure_guard.py`, `validate_v41_overlay.py`, `validate_v41_release_gate.py`, `v41_reviewed_ipv6_admission.py`, `test_v41_reviewed_ipv6_admission.py`, соответствующие тесты Hydra, W1ZARDZ, P10/P11.
+
+
+Обязательный publisher step до staging сейчас передаёт `--hydra`: CLI требует аргумент, сверяет SHA-256 и разбирает файл; у прежнего `v42-authoritative-core` результат разбора уже не участвует в исключениях. [Publish workflow:1614–1622](https://github.com/SpeedeMiner/Geoip-ru-server/blob/922b0c7a2a47dd5dc67e7f3dc1fd2162ebda7907/.github/workflows/geoip-v41.yml#L1614-L1622) · [Validator:81–119](https://github.com/SpeedeMiner/Geoip-ru-server/blob/922b0c7a2a47dd5dc67e7f3dc1fd2162ebda7907/.github/scripts/v41_reviewed_ipv6_admission.py#L81-L119)
 
 ## Задачи
 
 - [ ] Добавить тест непустого provider overlap с independent admission, ambiguity/MOAS и Hydra DIRECT/WHITELIST. Сравнить exact deny union и категорию атрибуции отдельно. Global guard в shadow Core не читает/не хеширует Hydra, а critical provider/RIS/ipverse/registry evidence остаются provenance-bound.
 - [ ] Разделить `compute()` deny-mask и Hydra report. Реализовать Core path overlay и validators с необязательными для Core raw Hydra/W1ZARDZ аргументами; для original/legacy paths оставить существующие требования и interpretation. Держать WHITELIST и gaming-exclusions в Discovery/legacy диагностиках.
+- [ ] Сделать CLI `v41_reviewed_ipv6_admission.py` профильным. Для **нового** Core-поколения выбирать ветку по явно поддержанной и связанной с manifest версии контракта (#160/#163). Разрешить вызов без `--hydra` и не открывать, не хешировать и не разбирать этот файл, не требовать `input_sha256.hydra_geoip` и не добавлять исключения Hydra. Для legacy и прежнего v42-контракта сохранить обязательный `--hydra`, SHA-256 и parse; legacy сохраняет исключения DIRECT/WHITELIST, прежний reduced — только CDN/CORE/BYOIP. Не выводить профиль из наличия файла. Смешанный или неподдержанный профиль отклонять. Сохранить привязку DAT, таблиц IPv4/IPv6, CDN, CORE и BYOIP и exact foreign admission disjointness. Добавить CLI regression tests на Core без файла/аргумента, missing и tampered Hydra в исторических профилях, смешанный профиль и отказ при регрессии reviewed exclusions даже без Hydra. Publish caller меняется в #163.
+
 - [ ] Проверить порядок PRIVATE→P08/P09→P10→P11, protected eligible sets, даты reviewed policy и HOLD вне independent guard mask. Сохранить правила `UNKNOWN/SKIPPED` как видимые результаты, не принимать их в равенстве со здоровым baseline.
 - [ ] Выполнить C–E на runner #159 с отдельным legacy-контролем `47549538380.1` и реальным Core/reduced контролем, где eligible BYOIP > 0 и exact P10 непуста. Для legacy воспроизвести published P10 и штатный pinned Hydra audit, для Core проверить exact P10 и protected BYOIP до и после удаления Hydra. При отсутствии совместного реального контроля приложить отдельно доступные результаты, оставить `BLOCKED_NO_VERIFIED_POSITIVE_FIXTURE` и не закрывать приёмку. Unit-тесты проверяют алгоритм, но не заменяют production fixture. Приложить обе AF deltas, guard statuses и четыре client SHA.
 
 ## Проверки и критерии готовности
 
-`python3 -m pytest -q .github/scripts/test_v41_hydra_coverage.py .github/scripts/test_v41_w1zardz_gaming_policy.py .github/scripts/test_v41_global_infrastructure_shadow.py .github/scripts/test_v41_unobserved_ipv6_guard.py .github/scripts/test_validate_v41_release_gate.py`. У C–E ноль в обе стороны по обеим AF, P10/P11 applied, legacy restore/client parity. Ошибка независимого критичного guard input блокирует кандидат.
+`python3 -m pytest -q .github/scripts/test_v41_hydra_coverage.py .github/scripts/test_v41_w1zardz_gaming_policy.py .github/scripts/test_v41_global_infrastructure_shadow.py .github/scripts/test_v41_unobserved_ipv6_guard.py .github/scripts/test_validate_v41_release_gate.py .github/scripts/test_v41_reviewed_ipv6_admission.py`. У C–E ноль в обе стороны по обеим AF, P10/P11 applied, legacy restore/client parity. Ошибка независимого критичного guard input блокирует кандидат.
 
 ## Общие ограничения
 
