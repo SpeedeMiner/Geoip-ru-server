@@ -37,7 +37,9 @@ WRITE_SCOPES = {
     ("geoip-v41-cdn-repair.yml", "repair"): {"contents": "write"},
     ("v42-daily-maintenance.yml", "daily-maintenance"): {"contents": "write", "pull-requests": "write"},
     ("v42-asn-auto-admission.yml", "asn-auto-admission"): {"contents": "write", "pull-requests": "write"},
-    ("v42-production-health.yml", "health-check"): {"contents": "write", "actions": "write", "issues": "write"},
+    ("v42-production-health.yml", "recover-health"): {"contents": "read", "actions": "write"},
+    ("v42-production-health.yml", "alert-health"): {"contents": "read", "issues": "write"},
+    ("v42-production-health.yml", "persist-health-state"): {"contents": "write"},
     ("v42-quality-audit.yml", "persist-quality-state"): {"contents": "write"},
 }
 
@@ -322,6 +324,84 @@ class QualityStateHandoffTests(unittest.TestCase):
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(source.exists())
+
+
+
+class HealthWriterBoundaryTests(unittest.TestCase):
+    def test_permissions_and_only_fixed_write_operations(self):
+        jobs = yaml.safe_load((WORKFLOWS / "v42-production-health.yml").read_text())["jobs"]
+        self.assertEqual(jobs["health-check"]["permissions"],
+                         {"contents": "read", "actions": "read", "issues": "read"})
+        expected = {
+            "recover-health": ({"contents": "read", "actions": "write"}, "health-check"),
+            "alert-health": ({"contents": "read", "issues": "write"}, "recover-health"),
+            "persist-health-state": ({"contents": "write"}, "recover-health"),
+        }
+        for name, (scopes, producer) in expected.items():
+            job = jobs[name]
+            self.assertEqual(job["permissions"], scopes)
+            self.assertEqual(job["needs"], producer)
+            self.assertIn("refs/heads/main", job["if"])
+            self.assertEqual(job["steps"][1]["with"]["digest-mismatch"], "error")
+            self.assertIn("handoff_id", job["steps"][1]["with"]["artifact-ids"])
+            self.assertIn("manifest digest mismatch", job["steps"][2]["run"])
+        for name, job in jobs.items():
+            body = "\n".join(s.get("run", "") for s in job["steps"])
+            self.assertEqual("gh workflow run geoip-v41.yml --ref main" in body, name == "recover-health")
+            self.assertEqual("gh issue create" in body, name == "alert-health")
+            self.assertEqual("v42_state_sync.py push" in body, name == "persist-health-state")
+        self.assertIn("HEALTH_RECOVERY_AUTHORIZATION: PASS",
+                      "\n".join(s.get("run", "") for s in jobs["recover-health"]["steps"]))
+
+    def test_pre_handoff_valid_and_tampered_decision(self):
+        jobs = yaml.safe_load((WORKFLOWS / "v42-production-health.yml").read_text())["jobs"]
+        pack = next(s["run"] for s in jobs["health-check"]["steps"] if s.get("id") == "handoff_pack")
+        verify = next(s["run"] for s in jobs["recover-health"]["steps"] if s.get("id") == "health")
+        import json
+        import shutil
+        from v42_production_health import plan_issue_action
+        for mutation in ("valid", "tampered", "wrong-repo", "invalid-retry", "extra"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                health = root / "v42-health"
+                state = root / "v42-state"
+                health.mkdir()
+                state.mkdir()
+                report = {"schema": "v42-production-health-v1", "repo": "example/repo",
+                          "status": "HEALTHY", "recovery_action": "NONE", "notify_owner": False,
+                          "active_run_in_progress": False, "snapshot_tag": "", "generation": ""}
+                if mutation == "wrong-repo":
+                    report["repo"] = "wrong/repo"
+                if mutation == "invalid-retry":
+                    report["recovery_action"] = "RETRY_BUILD"
+                for name, value in (("runs.json", []), ("jobs.json", {}), ("rolling.json", {}),
+                                    ("open_issues.json", []), ("health.json", report),
+                                    ("issue_plan.json", plan_issue_action(report, []))):
+                    (health / name).write_text(json.dumps(value))
+                (health / "health.md").write_text("Health report")
+                (state / "v42-production-health-state.json").write_text(
+                    '{"schema":"v42-production-health-state-v1"}')
+                output = root / "output"
+                env = dict(os.environ, RUNNER_TEMP=str(root), GITHUB_OUTPUT=str(output),
+                           GITHUB_SHA="a" * 40, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1",
+                           GITHUB_REPOSITORY="example/repo", GITHUB_WORKSPACE=str(SCRIPTS.parent.parent))
+                subprocess.run(["bash", "-c", pack], env=env, check=True, timeout=10)
+                shutil.rmtree(health)
+                shutil.rmtree(state)
+                handoff = root / "v42-health-pre-handoff"
+                env["EXPECTED_MANIFEST_SHA"] = output.read_text().strip().split("=", 1)[1]
+                if mutation == "tampered":
+                    (handoff / "v42-health/health.json").write_text("{}")
+                elif mutation == "extra":
+                    (handoff / "unexpected.sh").write_text("not executed")
+                result = subprocess.run(["bash", "-c", verify], env=env, capture_output=True,
+                                        text=True, check=False, timeout=10)
+                if mutation == "valid":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue((health / "health.json").is_file())
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(health.exists())
 
 
 if __name__ == "__main__":
