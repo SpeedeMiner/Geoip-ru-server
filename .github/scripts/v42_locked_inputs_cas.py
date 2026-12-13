@@ -32,7 +32,12 @@ OBJECT = re.compile(r"sha256-([0-9a-f]{64})")
 HTTP_REQUESTS = 0
 # Append only independently reviewed public-export production snapshot pins.
 # No deployment or export approval is implied by PR acceptance fixtures.
-APPROVED_SEED_PINS = frozenset()
+APPROVED_SEED_PINS = frozenset({
+    # PR #171: independently verified public production snapshot, exact pin.
+    ("geoip-v41-snapshot-49141398004.1",
+     "a98546dfc097dbbc289a2a5f60dcda0709000e08",
+     "acc130a23d194b1d19d4a99f11a947342d35e0d951e98352cb947e1f3e5d6556"),
+})
 INDEX = re.compile(r"snapshot-([0-9a-f]{40})-([0-9a-f]{64})\.json")
 
 

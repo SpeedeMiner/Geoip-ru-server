@@ -335,6 +335,40 @@ class LockedInputsCASTest(unittest.TestCase):
                     cas.seed(*pin, self.fetch)
             inventory.assert_not_called()
 
+    def test_reviewed_production_pin_and_near_misses(self):
+        pin = ("geoip-v41-snapshot-49141398004.1",
+               "a98546dfc097dbbc289a2a5f60dcda0709000e08",
+               "acc130a23d194b1d19d4a99f11a947342d35e0d951e98352cb947e1f3e5d6556")
+        self.assertIn(pin, cas.APPROVED_SEED_PINS)
+        cas.validate_pin(*pin)
+        with (patch.object(cas, "require_writer"),
+              patch.object(cas, "pinned_index", side_effect=ValueError("pin reached")) as pinned,
+              patch.object(cas, "inventory") as inventory,
+              patch.object(cas, "gh") as gh):
+            with self.assertRaisesRegex(ValueError, "pin reached"):
+                cas.seed(*pin, self.fetch)
+            pinned.assert_called_once()
+            self.assertEqual(pinned.call_args.args[:3], pin)
+            pinned.reset_mock()
+            for rejected in (
+                ("geoip-v41-snapshot-49141398004.2", pin[1], pin[2]),
+                (pin[0], "0" + pin[1][1:], pin[2]),
+                (pin[0], pin[1], pin[2][:-1] + "0"),
+                self.pin,
+            ):
+                with self.assertRaisesRegex(ValueError, "not approved"):
+                    cas.seed(*rejected, self.fetch)
+            for malformed in (
+                (pin[0], pin[1][:-1], pin[2]),
+                (pin[0], pin[1], pin[2] + "0"),
+                (pin[0] + "/", pin[1], pin[2]),
+            ):
+                with self.assertRaisesRegex(ValueError, "exact snapshot tag"):
+                    cas.seed(*malformed, self.fetch)
+            pinned.assert_not_called()
+            inventory.assert_not_called()
+            gh.assert_not_called()
+
     def test_historical_schemas_and_unknown_or_mixed_inventory(self):
         # Use the real replay validator's inventory, not a parallel CAS schema.
         self.assertTrue({1, 2, 3}.issubset(SCHEMAS))
