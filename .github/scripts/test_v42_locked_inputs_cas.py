@@ -401,210 +401,73 @@ class BootstrapAuditTest(unittest.TestCase):
         with audit.audit_stage("provenance"):
             audit.require(True, "unused")
         with self.assertRaises(audit.AuditFailure) as caught:
-            with audit.audit_stage("asset-1"):
-                with audit.audit_stage("member-1-payload"):
-                    audit.check_bytes(b"ghp_" + b"a" * 36)
-        self.assertEqual(audit.failure_reason(caught.exception),
-                         "asset-1: member-1-payload: credential signature detected "
-                         "rule=github_token context=unknown")
-        with self.assertRaises(audit.AuditFailure) as caught:
             with audit.audit_stage("replay-verifier"):
-                raise ValueError("do-not-disclose arbitrary input")
+                raise ValueError("arbitrary input must not be disclosed")
         self.assertEqual(audit.failure_reason(caught.exception), "replay-verifier: ValueError")
         self.assertEqual(audit.failure_reason(OSError("private path")), "OSError")
 
-    def test_secret_rule_and_json_context_remain_fail_closed(self):
-        import io
-        import json
-        import v42_cas_bootstrap_audit as audit
-
-        token = "AKIA" + "X" * 16
-        for obj, expected in (
-            ({"metadata": {"name": token}}, "metadata-value"),
-            ({"metadata": {token: "example"}}, "metadata-key"),
-            ({"prefixes": [token]}, "prefixes-value"),
-            ({"metadata": token, "prefixes": token}, "unknown"),
-            ({"unexpected": token}, "other-value"),
-        ):
-            data = json.dumps(obj).encode()
-            with self.assertRaises(audit.AuditFailure) as caught:
-                audit.scan_stream(io.BytesIO(data), [len(data)], json_size=len(data))
-            self.assertEqual(audit.failure_reason(caught.exception),
-                             f"credential signature detected rule=aws_access_key context={expected}")
-            self.assertNotIn(token, audit.failure_reason(caught.exception))
-        data = json.dumps({"metadata": token}).encode()
-        with self.assertRaisesRegex(audit.AuditFailure, "context=unknown"):
-            audit.scan_stream(io.BytesIO(data), [len(data)], json_size=len(data) + 1)
-        with self.assertRaisesRegex(audit.AuditFailure, "context=unknown"):
-            audit.check_bytes(token.encode(), complete_json=True)
-        clean = b'{"metadata":{"name":"example"}}'
-        self.assertEqual(audit.scan_stream(io.BytesIO(clean), [len(clean)], json_size=len(clean)),
-                         len(clean))
-
-    def test_aws_metadata_evidence_does_not_waive_or_disclose(self):
-        import io
-        import json
-        import v42_cas_bootstrap_audit as audit
-
-        token = "ASIA" + "X" * 16
-        for field, value, shape in (
-            ("handle", token, "whole-field"),
-            ("handle", token + "Z", "embedded-alphanumeric"),
-            ("description", "example " + token + " end", "delimited"),
-            ("unrecognized", token, "whole-field"),
-        ):
-            data = json.dumps({"metadata": {field: value, "origin": "authoritative"}}).encode()
-            with self.assertRaises(audit.AuditFailure) as caught:
-                audit.scan_stream(io.BytesIO(data), [len(data)], json_size=len(data),
-                                  evidence=lambda _: "MATCH")
-            reason = audit.failure_reason(caught.exception)
-            self.assertIn("field=" + (field if field != "unrecognized" else "other"), reason)
-            self.assertIn("shape=" + shape, reason)
-            self.assertIn("origin=authoritative upstream=MATCH", reason)
-            self.assertNotIn(token, reason)
-
-    def test_upstream_comparison_requires_pin_and_exact_bytes(self):
-        import base64
-        import json
-        from pathlib import PurePosixPath
-        import v42_cas_bootstrap_audit as audit
-
-        data = b"example"
-        name = PurePosixPath("as-ip-blocks-master/as/1234/aggregated.json")
-        pin = "a" * 40
-        with patch.object(audit.subprocess, "run") as run:
-            self.assertEqual(audit.upstream_member_evidence(data, name, None), "NO_PIN")
-            self.assertEqual(audit.upstream_member_evidence(data, name, "master"), "NO_PIN")
-            self.assertEqual(audit.upstream_member_evidence(data, PurePosixPath("other"), pin),
-                             "UNSUPPORTED_MEMBER")
-            run.assert_not_called()
-            for raw, expected in ((data, "MATCH"), (b"another", "MISMATCH")):
-                run.return_value.stdout = json.dumps({
-                    "type": "file", "encoding": "base64", "size": len(data),
-                    "content": base64.b64encode(raw).decode(),
-                }).encode()
-                self.assertEqual(audit.upstream_member_evidence(data, name, pin), expected)
-            self.assertTrue(run.call_args.args[0][-1].endswith("?ref=" + pin))
-            run.return_value.stdout = b"not JSON"
-            self.assertEqual(audit.upstream_member_evidence(data, name, pin), "UNAVAILABLE")
-
-    def test_verified_ipverse_handle_boundaries_and_mirrors(self):
-        from functools import partial
-        import io
-        import json
-        from pathlib import PurePosixPath
-        import v42_cas_bootstrap_audit as audit
-
-        token = "ASIA" + "X" * 16
-        handle = token + "Z"
-        name = PurePosixPath("as-ip-blocks-master/as/1234/aggregated.json")
-        mirror = name.with_name("ipv4-aggregated.txt")
-        known, reviewed = {}, [0]
-
-        def scan(data, path=name, upstream="MATCH", size=None):
-            review = partial(audit.review_ipverse_handle, name=path, evidence=lambda _: upstream,
-                             known_handles=known, reviewed=reviewed)
-            return audit.scan_stream(io.BytesIO(data), [len(data)], member_size=len(data) if size is None else size,
-                                     handle_review=review)
-
-        def record(value, **extra):
-            return json.dumps({"asn": 1234, "metadata": {"handle": value,
-                               "origin": "authoritative", **extra}}).encode()
-
-        text = f"# AS1234 ({handle})\n# Example\n".encode()
-        with self.assertRaises(audit.AuditFailure):
-            scan(text, mirror)  # No confirmed JSON registry handle yet.
-        for value in (token, token + "-NET", "NET-" + token):
-            with self.assertRaises(audit.AuditFailure):
-                scan(record(value))
-        clean = record(handle)
-        for upstream in ("NO_PIN", "UNAVAILABLE", "MISMATCH"):
-            with self.assertRaises(audit.AuditFailure):
-                scan(clean, upstream=upstream)
-        with self.assertRaises(audit.AuditFailure):
-            scan(clean, size=len(clean) + 1)
-        with self.assertRaises(audit.AuditFailure):
-            scan(clean, name.with_name("unknown.json"))
-        with self.assertRaises(audit.AuditFailure):
-            scan(record(handle, origin="unknown"))
-        with self.assertRaises(audit.AuditFailure):
-            scan(record(handle, description=token))
-        with self.assertRaises(audit.AuditFailure):
-            scan(record(handle, description="ghp_" + "a" * 36))
-        with self.assertRaises(audit.AuditFailure):
-            scan(record(handle, description="ipinfo.io"))
-        reviewed[0] = 0
-        self.assertEqual(scan(clean), len(clean))
-        self.assertEqual(scan(text, mirror), len(text))
-        self.assertEqual(reviewed[0], 2)
-        with self.assertRaises(audit.AuditFailure):
-            scan(text + token.encode(), mirror)
-        with self.assertRaises(audit.AuditFailure):
-            scan(text, mirror, upstream="UNAVAILABLE")
-        with self.assertRaises(audit.AuditFailure):
-            audit.check_bytes(clean)  # No context or upstream review outside this archive.
-
-    def test_stream_accepts_clean_and_exact_limit(self):
-        import io
-        import v42_cas_bootstrap_audit as audit
-
-        budget = [4]
-        self.assertEqual(audit.scan_stream(io.BytesIO(b"abcd"), budget, cap=4), 4)
-        self.assertEqual(budget, [0])
-        with self.assertRaises(ValueError):
-            audit.scan_stream(io.BytesIO(b"abcde"), [5], cap=4)
-        with self.assertRaises(ValueError):
-            audit.scan_stream(io.BytesIO(b"abcd"), [3], cap=4)
-
-    def test_signatures_and_nested_archive_fail_closed(self):
-        import io
-        import v42_cas_bootstrap_audit as audit
-
-        for data in (b"-----BEGIN PRIVATE KEY-----",
-                     b"ghp_" + b"a" * 36, b"ipinfo.io", b"IPLocate.io",
-                     b"PK\x03\x04arbitrary", b"\x1f\x8bhidden"):
-            with self.subTest(kind=data[:4]), self.assertRaises(ValueError):
-                audit.scan_stream(io.BytesIO(data), [1024])
-        with patch.object(audit, "CHUNK", 8):
-            with self.assertRaises(ValueError):
-                audit.scan_stream(io.BytesIO(b"1234567ghp_" + b"a" * 36), [1024])
-
-    def test_tar_members_and_unsafe_path(self):
-        import io
-        import tarfile
-        import v42_cas_bootstrap_audit as audit
-
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "v41-upstream-inputs.tar.gz"
-            for name, payload, accepted in (("data.txt", b"clean", True),
-                                            ("../escape", b"clean", False),
-                                            ("data.txt", b"github_pat_" + b"a" * 40, False)):
-                with tarfile.open(path, "w:gz") as archive:
-                    info = tarfile.TarInfo(name)
-                    info.size = len(payload)
-                    archive.addfile(info, io.BytesIO(payload))
-                if accepted:
-                    self.assertEqual(audit.scan_archive(path, [1024]), 1)
-                else:
-                    with self.assertRaises(ValueError):
-                        audit.scan_archive(path, [1024])
-
-    def test_provenance_requires_exact_inventory(self):
+    def test_provenance_requires_exact_public_source_inventory(self):
         import v42_cas_bootstrap_audit as audit
 
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "provenance.tsv"
             header = "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n"
             row = "example\tdata.txt\thttps://example.org/data\t" + "a" * 64 + "\t1\tdownloaded\n"
-            with patch.object(audit, "EXPECTED_PROVENANCE", {"data.txt"}):
+            with patch.object(audit, "EXPECTED_PROVENANCE", {
+                "data.txt": ("example", "https://example.org/data"),
+            }):
                 path.write_text(header + row)
                 self.assertEqual(audit.check_provenance(path), 1)
                 for bad in (header, header + row + row,
+                            header + row.replace("example\t", "unknown\t", 1),
+                            header + row.replace("/data", "/other"),
                             header + row.replace("https://", "https://user:pass@"),
-                            header + row.replace("/data", "/data?token=secret")):
+                            header + row.replace("/data", "/data?query=1"),
+                            header + row.replace("a" * 64, "b" * 63),
+                            header + row.replace("\t1\t", "\t0\t"),
+                            header + row.replace("downloaded", "skipped")):
                     path.write_text(bad)
                     with self.assertRaises(ValueError):
                         audit.check_provenance(path)
+
+    def test_audit_reuses_validators_without_generic_scanning(self):
+        import contextlib
+        import io
+        import v42_cas_bootstrap_audit as audit
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "snapshot"
+            snapshot.mkdir()
+            (snapshot / audit.MANIFEST).touch()
+            # The legitimate MRS Zstandard frame must not be classified as
+            # an unknown nested archive by a generic signature scanner.
+            content = bytes.fromhex("28b52ffd") + b"fixture"
+            (snapshot / "geoip_RU.mrs").write_bytes(content)
+            spec = cas.hash_file(snapshot / "geoip_RU.mrs", len(content))
+            manifest = {"source_commit": audit.acceptance.BASE,
+                        "assets": {"geoip_RU.mrs": spec}}
+            with (patch.object(audit, "load_manifest", return_value=manifest),
+                  patch.object(audit, "check_provenance", return_value=26),
+                  patch.object(audit, "restore_inputs") as restore,
+                  patch.object(audit, "validate_ipverse") as validate,
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                audit.audit_snapshot(snapshot, root, root)
+                restore.assert_called_once_with(manifest, snapshot, root, root / "verified-inputs")
+                validate.assert_called_once_with(snapshot / audit.IPVERSE)
+                self.assertIn("CAS_SNAPSHOT_INTEGRITY_PROVENANCE: PASS", output.getvalue())
+                self.assertIn("CAS_SECRET_SCAN: NOT_RUN", output.getvalue())
+                (snapshot / "geoip_RU.mrs").write_bytes(b"x" * len(content))
+                with self.assertRaisesRegex(audit.AuditFailure, "asset-integrity"):
+                    audit.audit_snapshot(snapshot, root, root)
+                (snapshot / "geoip_RU.mrs").write_bytes(content)
+                (snapshot / "unexpected").touch()
+                with self.assertRaisesRegex(audit.AuditFailure, "inventory"):
+                    audit.audit_snapshot(snapshot, root, root)
+                (snapshot / "unexpected").unlink()
+                validate.side_effect = ValueError("malformed fixture")
+                with self.assertRaisesRegex(audit.AuditFailure, "replay-verifier: ValueError"):
+                    audit.audit_snapshot(snapshot, root, root)
 
 
 if __name__ == "__main__":

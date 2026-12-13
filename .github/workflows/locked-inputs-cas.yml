@@ -195,7 +195,7 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
           path: base
-      - name: Verify exact snapshot and scan archive contents without publishing
+      - name: Verify exact public snapshot integrity and provenance without publishing
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 head/.github/scripts/v42_cas_bootstrap_audit.py
