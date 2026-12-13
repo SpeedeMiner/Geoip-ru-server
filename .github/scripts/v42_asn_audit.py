@@ -460,6 +460,7 @@ def _resolve_group_handles_via_whois(
     *,
     start_cursor: int,
     max_groups: int,
+    cycle_generation: int = 0,
 ) -> tuple[dict[str, set[str]], int, int, int, list[str]]:
     """Resolve ORG/MNT handles from RIPEstat WHOIS for a rotated slice of corporate groups."""
     by_group: dict[str, list[int]] = {}
@@ -478,8 +479,11 @@ def _resolve_group_handles_via_whois(
     for group, asns in rotated:
         if queried_groups >= max_groups:
             break
+        # One WHOIS request per group. A slice can wrap mid-run: members
+        # visited after the wrap already belong to the next sweep.
+        sweep = cycle_generation + (cursor + queried_groups) // total_groups
+        rep_asn = asns[sweep % len(asns)]
         queried_groups += 1
-        rep_asn = asns[0]
         url = f"https://stat.ripe.net/data/whois/data.json?resource=AS{rep_asn}"
         try:
             payload = client.get_json(url).get("data") or {}
@@ -626,13 +630,14 @@ def discover_candidate_asns(
         next_cursor = start_cursor
     else:
         raw_cursor = state.get("discovery_cursor")
-        if raw_cursor is None and previous_report:
+        if research_state_path is None or raw_cursor is None:
             raw_cursor = previous_discovery.get("next_cursor", 0)
+            cycle_gen = int(previous_discovery.get("whois_cycle_generation") or 0)
         if not isinstance(raw_cursor, int) or raw_cursor < 0:
             raw_cursor = 0
         group_budget = max(1, max_queries // 2)
         resolved_handles, total_units, start_cursor, next_cursor, whois_errors = _resolve_group_handles_via_whois(
-            client, company_registry, start_cursor=raw_cursor, max_groups=group_budget
+            client, company_registry, start_cursor=raw_cursor, max_groups=group_budget, cycle_generation=cycle_gen
         )
         errors.extend(whois_errors)
         query_items = [(h, g, False) for h, g in sorted(resolved_handles.items())[:max_queries]]
@@ -734,19 +739,24 @@ def discover_candidate_asns(
             entry["evidence_sources"].add(f"ripe-db:inverse-{attr}:{handle}")
             entry["discovery_reasons"].add(f"Shared RIPE {attr} handle {handle}")
 
-    if not handles and not budget_expired:
-        state["discovery_cursor"] = next_cursor
-    if handles and total_units > 0:
-        if advanced_non_retry > 0 and (start_cursor + advanced_non_retry) >= total_units:
+    if not handles:
+        if budget_expired:
+            # Retry this slice: its inverse lookups were interrupted.
+            next_cursor = start_cursor
+        else:
+            state["discovery_cursor"] = next_cursor
+    if total_units > 0 and (handles or not budget_expired):
+        # Persist the sweep with its cursor so state sync keeps both together.
+        advanced = advanced_non_retry if handles else min(group_budget, total_units)
+        if start_cursor + advanced >= total_units:
             cycle_gen += 1
-        handle_keys_cur = [h for h, _ in sorted(handles.items())]
         state["discovery_cursor_meta"] = {
             "cycle_generation": cycle_gen,
             "index": next_cursor,
-            "anchor_id": handle_keys_cur[next_cursor] if handle_keys_cur else "",
-            "processed_count": processed_total + advanced_non_retry,
+            "anchor_id": handle_keys[next_cursor] if handles else "",
+            "processed_count": processed_total + advanced,
             "total_units": total_units,
-            "unit_list_hash": hashlib.sha256(json.dumps(handle_keys_cur).encode("utf-8")).hexdigest()[:16],
+            "unit_list_hash": unit_hash if handles else "",
             "updated_at": now_iso,
             "state_version": int(state.get("state_version") or 0),
         }
@@ -870,6 +880,7 @@ def discover_candidate_asns(
         "total_handles": total_units,
         "start_cursor": start_cursor,
         "next_cursor": next_cursor,
+        **({"whois_cycle_generation": cycle_gen} if not handles else {}),
         "queried_handles": queried,
         "skipped_handles": skipped_handles,
         "queued_total": len(state["candidates"]),

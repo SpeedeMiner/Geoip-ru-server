@@ -193,6 +193,83 @@ class AsnMonitoringAndDiscoveryTests(unittest.TestCase):
         self.assertEqual(d1["candidates_total"], 1)
         self.assertEqual(d1["candidates"][0]["asn"], 65200)
 
+    def test_whois_rotates_members_across_persisted_group_cycles(self):
+        from v42_state_sync import merge_research_states
+
+        registry = {asn: {"group": "A", "entity": "Example", "evidence": ""} for asn in (65002, 65001)}
+        replies = {}
+        for i in (1, 2):
+            org = f"ORG-A{i}-RIPE"
+            replies[f"resource=AS6500{i}"] = {"data": {"records": [[{"key": "org", "value": org}]]}}
+            key = {"attribute": [{"value": f"AS6520{i}"}]}
+            replies[f"query-string={org}"] = {"objects": {"object": [{"primary-key": key}]}}
+        requests = []
+        respond = _mock_fetcher(replies)
+
+        def fetch(url, timeout):
+            requests.append(url)
+            return respond(url, timeout)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "research.json"
+            previous = {"discovery_cursor": 0, "candidates": {}}
+            path.write_text(json.dumps(previous))
+            for _ in range(2):
+                requests.clear()
+                report = discover_candidate_asns(
+                    company_registry=registry, overlay_registry={}, global_guard_asns=frozenset(),
+                    client=BoundedHttpClient(min_interval=0, max_retries=0, fetcher=fetch),
+                    max_queries=2, max_research=0, research_state_path=path,
+                )
+                self.assertEqual(report["status"], "PASS")
+                self.assertEqual(len(requests), 2)  # One WHOIS and one inverse lookup.
+                previous = merge_research_states(json.loads(path.read_text()), previous)
+                path.write_text(json.dumps(previous))
+            self.assertEqual(set(previous["candidates"]), {"65201", "65202"})
+
+    def test_whois_wrap_inside_slice_uses_next_member_without_extra_queries(self):
+        registry = {asn: {"group": group, "entity": "Example", "evidence": ""}
+                    for asn, group in [(65001, "A"), (65002, "A"), (65003, "B"), (65004, "C")]}
+        visits = []
+
+        def fetch(url, timeout):
+            visits.append(int(url.split("resource=AS")[1]))
+            return b'{"data":{"records":[]}}'
+
+        previous = None
+        for _ in range(3):
+            report = discover_candidate_asns(
+                company_registry=registry, overlay_registry={}, global_guard_asns=frozenset(),
+                client=BoundedHttpClient(min_interval=0, max_retries=0, fetcher=fetch),
+                max_queries=4, max_research=0, previous_report=previous,
+            )
+            previous = {"discovery": report}
+        self.assertEqual(visits, [65001, 65003, 65004, 65002, 65003, 65004])
+
+    def test_whois_interrupted_inverse_lookup_does_not_rotate_member(self):
+        from v42_asn_audit import AuditBudgetExpired
+
+        registry = {asn: {"group": "A", "entity": "Example", "evidence": ""} for asn in (65001, 65002)}
+        visits = []
+
+        def fetch(url, timeout):
+            if "resource=AS" in url:
+                visits.append(int(url.split("resource=AS")[1]))
+                return b'{"data":{"records":[[{"key":"org","value":"ORG-A1-RIPE"}]]}}'
+            if len(visits) == 1:
+                raise AuditBudgetExpired
+            return b'{"objects":{"object":[]}}'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for status in ("PARTIAL_BUDGET", "PASS", "PASS"):
+                report = discover_candidate_asns(
+                    company_registry=registry, overlay_registry={}, global_guard_asns=frozenset(),
+                    client=BoundedHttpClient(min_interval=0, max_retries=0, fetcher=fetch),
+                    max_queries=2, max_research=0, research_state_path=Path(tmp) / "research.json",
+                )
+                self.assertEqual(report["status"], status)
+        self.assertEqual(visits, [65001, 65001, 65002])
+
     def test_discovery_finds_candidate_deduplicates_and_skips_guard(self):
         client = BoundedHttpClient(
             min_interval=0.0,

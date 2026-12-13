@@ -65,3 +65,11 @@ PY
 `PASS` here describes successful queries, not exhaustive discovery. Increasing the number of group rotations cannot change a fixed representative. This does **not** show missing production routes, missing monitoring of registered ASNs, or failure of other discovery paths.
 
 A regression criterion for a future change: visit both members in a bounded number of group visits without raising the per-run query limit, retain the separate-group control, and keep candidate discovery independent of admission. Check persistence across restarts and registry membership changes before adopting a rotation strategy.
+
+## After rotating the representative on each complete group sweep
+
+The same command now alternates AS65001 and AS65002 in both cases. Both queue AS65201 and AS65202, with six WHOIS and six inverse lookups per case. The change reuses `discovery_cursor_meta.cycle_generation` and accounts for a wrap inside a slice. Old cursors without generation start at sweep zero. Interrupted inverse lookups do not advance the WHOIS sweep.
+
+With a stable roster of G groups and an unchanged budget of B groups per invocation, a group of N members needs at most N complete sweeps to select each member. Registry edits can shift positions; coverage bounds apply again once the roster stabilizes. Selection does not guarantee a successful response, a distinct handle, or admission. Existing inverse lookup limits still apply.
+
+Offline scaling check: use the [275-entry registry](https://github.com/SpeedeMiner/Geoip-ru-server/blob/922b0c7a2a47dd5dc67e7f3dc1fd2162ebda7907/.github/data/geoip_RU_company_asns.tsv) with a mock returning empty WHOIS records, `max_queries=20`, `max_research=0`, and persistent local state. Over 220 calls (157 groups, largest group 14), all 275 ASNs were selected at least once at 10 WHOIS lookups per call. This measures seed rotation only, not live discovery recall or elapsed time.
