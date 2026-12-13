@@ -26,31 +26,76 @@ on:
         type: string
         default: "25"
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 concurrency:
   group: geoip-v42-daily-maintenance
   cancel-in-progress: false
 
 jobs:
+  admission-authorization:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      token_ok: ${{ steps.auth_preflight.outputs.token_ok }}
+      token_reason: ${{ steps.auth_preflight.outputs.token_reason }}
+    steps:
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Preflight AUTO_ADMISSION_TOKEN
+        id: auth_preflight
+        shell: bash
+        env:
+          AUTO_ADMISSION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.AUTO_ADMISSION_TOKEN || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-maint-out"
+          python3 .github/scripts/v42_admission_pr.py preflight --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/v42-maint-out/auth_preflight.json"
+          token_ok="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-maint-out/auth_preflight.json'))['token_ok'] else 'false')")"
+          token_reason="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-maint-out/auth_preflight.json'))['reason'])")"
+          echo "token_ok=$token_ok" >> "$GITHUB_OUTPUT"
+          echo "token_reason=$token_reason" >> "$GITHUB_OUTPUT"
+
   daily-maintenance:
+    needs: admission-authorization
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      handoff_id: ${{ steps.handoff_upload.outputs.artifact-id }}
+      manifest_sha: ${{ steps.handoff_pack.outputs.manifest_sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Python dependencies
         run: |
-          python3 -m pip install --quiet -r .github/scripts/requirements-ci-tests.txt
-          python3 -m pip install --quiet ruff==0.17.6
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ci-test-venv"
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
+            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip check
+          source .github/scripts/install_v41_rule_compilers.sh
+          ruff_dir="$RUNNER_TEMP/v42-ruff"
+          mkdir -p "$ruff_dir"
+          install_v41_ruff "$ruff_dir"
+          export PATH="$ruff_dir:$PATH"
+          echo "$ruff_dir" >> "$GITHUB_PATH"
 
       - name: Pull authoritative persistent state
+        id: state_pull
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,26 +135,14 @@ jobs:
           manifest_sha="$(sha256sum "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json" | cut -d' ' -f1)"
           echo "manifest_sha256=$manifest_sha" >> "$GITHUB_OUTPUT"
 
-      - name: Preflight AUTO_ADMISSION_TOKEN
-        id: auth_preflight
-        shell: bash
-        env:
-          AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/v42_admission_pr.py preflight --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/v42-maint-out/auth_preflight.json"
-          token_ok="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-maint-out/auth_preflight.json'))['token_ok'] else 'false')")"
-          token_reason="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-maint-out/auth_preflight.json'))['reason'])")"
-          echo "token_ok=$token_ok" >> "$GITHUB_OUTPUT"
-          echo "token_reason=$token_reason" >> "$GITHUB_OUTPUT"
 
       - name: Reconcile unfinished admission and maintenance PRs
         id: reconcile
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TOKEN_OK: ${{ steps.auth_preflight.outputs.token_ok }}
-          TOKEN_REASON: ${{ steps.auth_preflight.outputs.token_reason }}
+          TOKEN_OK: ${{ needs.admission-authorization.outputs.token_ok }}
+          TOKEN_REASON: ${{ needs.admission-authorization.outputs.token_reason }}
           RELEASE_CONFIRMED: ${{ steps.release_check.outputs.release_confirmed }}
         run: |
           set -euo pipefail
@@ -224,32 +257,441 @@ jobs:
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
 
       - name: Run local pre-PR validation gates
-        if: steps.plan_maintenance.outputs.has_changes == 'true' && inputs.dry_run != true && steps.auth_preflight.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true'
+        id: pre_pr
+        if: steps.plan_maintenance.outputs.has_changes == 'true' && inputs.dry_run != true && needs.admission-authorization.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pytest -q .github/scripts/test_v42_pr_c_maintenance_and_review.py .github/scripts/test_v42_stage_c_review_schedule.py .github/scripts/test_v42_policy.py
+          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pytest -q .github/scripts/test_v42_pr_c_maintenance_and_review.py .github/scripts/test_v42_stage_c_review_schedule.py .github/scripts/test_v42_policy.py
           mapfile -t py_scripts < <(find .github/scripts -maxdepth 1 -name '*.py' ! -name 'test_*.py' ! -name '*v38*' ! -name '*v39*' | sort)
           ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 "${py_scripts[@]}"
 
-      - name: Publish corrective maintenance PR
-        if: steps.plan_maintenance.outputs.has_changes == 'true' && inputs.dry_run != true && steps.auth_preflight.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true'
+      - name: Pack bounded pre daily-maintenance handoff
+        id: handoff_pack
+        if: always() && !cancelled() && steps.state_pull.outcome == 'success'
+        shell: bash
+        env:
+          PUBLISH_READY: ${{ steps.pre_pr.outcome == 'success' && steps.plan_maintenance.outputs.has_changes == 'true' && needs.admission-authorization.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true' && inputs.dry_run != true && github.ref == 'refs/heads/main' }}
+          PLAN_BASE: ${{ steps.reconcile.outputs.main_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          schemas = {"v42-asn-research-state.json":"v42-asn-research-state-v1","v42-findings-state.json":"v42-findings-state-v1","v42-review-state.json":"v42-review-state-v1","v42-maintenance-actions-state.json":"v42-maintenance-actions-v1"}
+          def decode(raw):
+              def pairs(items):
+                  out = {}
+                  for key, value in items:
+                      if key in out:
+                          raise ValueError("duplicate JSON key")
+                      out[key] = value
+                  return out
+              obj = json.loads(raw, object_pairs_hook=pairs)
+              if not isinstance(obj, dict):
+                  raise ValueError("expected JSON object")
+              return obj
+
+          def read(path, limit):
+              if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+                  raise ValueError("invalid handoff path or size")
+              return path.read_bytes()
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          out = root / "daily-maintenance-pre-handoff"
+          out.mkdir(mode=0o700, exist_ok=False)
+          sources = {name: root / "v42-state" / name for name in schemas}
+          ready = os.environ["PUBLISH_READY"] == "true"
+          base = os.environ["PLAN_BASE"]
+          if ready and base != os.environ["GITHUB_SHA"]:
+              raise SystemExit("main changed since checkout; refusing stale plan")
+          if ready:
+              sources.update({name: root / "v42-maint-out" / name for name in ["maintenance_plan.json","review_schedule.json"]})
+          files = {}
+          total = 0
+          for name, path in sources.items():
+              if name in schemas and not path.exists() and not path.is_symlink():
+                  continue
+              raw = read(path, 16 * 1024 * 1024)
+              obj = decode(raw)
+              if name in schemas and obj.get("schema") != schemas[name]:
+                  raise SystemExit("invalid state schema")
+              total += len(raw)
+              if total > 64 * 1024 * 1024:
+                  raise SystemExit("handoff too large")
+              (out / name).write_bytes(raw)
+              files[name] = {"size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+          manifest = {"schema": 1, "workflow": "v42-daily-maintenance", "phase": "pre",
+                      "sha": os.environ["GITHUB_SHA"], "run_id": os.environ["GITHUB_RUN_ID"],
+                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "base": base,
+                      "publish_ready": ready, "files": files}
+          raw = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+          (out / "manifest.json").write_bytes(raw)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("manifest_sha=" + hashlib.sha256(raw).hexdigest(), file=output)
+          PY
+
+      - name: Upload exact pre data handoff
+        id: handoff_upload
+        if: always() && !cancelled() && steps.handoff_pack.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: daily-maintenance-pre-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/daily-maintenance-pre-handoff/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload daily maintenance reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-daily-maintenance-reports
+          path: ${{ runner.temp }}/v42-maint-out/
+          retention-days: 30
+
+  publish-managed-pr:
+    needs: daily-maintenance
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.daily-maintenance.outputs.handoff_id != '' }}
+    permissions:
+      contents: read
+    outputs:
+      handoff_id: ${{ steps.handoff_upload.outputs.artifact-id }}
+      manifest_sha: ${{ steps.handoff_pack.outputs.manifest_sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download exact pre data handoff
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.daily-maintenance.outputs.handoff_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/daily-maintenance-pre-handoff
+
+      - name: Verify pre handoff before write
+        id: handoff_verify
+        shell: bash
+        env:
+          EXPECTED_MANIFEST_SHA: ${{ needs.daily-maintenance.outputs.manifest_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re
+          schemas = {"v42-asn-research-state.json":"v42-asn-research-state-v1","v42-findings-state.json":"v42-findings-state-v1","v42-review-state.json":"v42-review-state-v1","v42-maintenance-actions-state.json":"v42-maintenance-actions-v1"}
+          def decode(raw):
+              def pairs(items):
+                  out = {}
+                  for key, value in items:
+                      if key in out:
+                          raise ValueError("duplicate JSON key")
+                      out[key] = value
+                  return out
+              obj = json.loads(raw, object_pairs_hook=pairs)
+              if not isinstance(obj, dict):
+                  raise ValueError("expected JSON object")
+              return obj
+
+          def read(path, limit):
+              if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+                  raise ValueError("invalid handoff path or size")
+              return path.read_bytes()
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          source = root / "daily-maintenance-pre-handoff"
+          raw = read(source / "manifest.json", 16384)
+          expected = os.environ["EXPECTED_MANIFEST_SHA"]
+          if not re.fullmatch(r"[0-9a-f]{64}", expected) or hashlib.sha256(raw).hexdigest() != expected:
+              raise SystemExit("handoff manifest digest mismatch")
+          manifest = decode(raw)
+          if (set(manifest) != {"schema", "workflow", "phase", "sha", "run_id", "attempt",
+                                "base", "publish_ready", "files"} or manifest["schema"] != 1
+              or manifest["workflow"] != "v42-daily-maintenance" or manifest["phase"] != "pre"
+              or manifest["sha"] != os.environ["GITHUB_SHA"]
+              or manifest["run_id"] != os.environ["GITHUB_RUN_ID"]
+              or manifest["attempt"] != os.environ["GITHUB_RUN_ATTEMPT"]
+              or type(manifest["publish_ready"]) is not bool):
+              raise SystemExit("invalid handoff provenance")
+          ready = manifest["publish_ready"]
+          extras = set(["maintenance_plan.json","review_schedule.json"])
+          if ready and (False or manifest["base"] != os.environ["GITHUB_SHA"]):
+              raise SystemExit("invalid publication base")
+          expected_extra = extras if ready else set()
+          files = manifest["files"]
+          if (not isinstance(files, dict) or not set(files) <= set(schemas) | expected_extra
+              or not expected_extra <= set(files)
+              or {p.name for p in source.iterdir()} != set(files) | {"manifest.json"}):
+              raise SystemExit("unexpected or missing handoff files")
+          validated = {}
+          total = 0
+          for name, meta in files.items():
+              raw = read(source / name, 16 * 1024 * 1024)
+              total += len(raw)
+              if (total > 64 * 1024 * 1024 or not isinstance(meta, dict)
+                  or set(meta) != {"size", "sha256"} or type(meta["size"]) is not int
+                  or meta["size"] != len(raw) or meta["sha256"] != hashlib.sha256(raw).hexdigest()):
+                  raise SystemExit("invalid handoff file digest")
+              obj = decode(raw)
+              if name in schemas and obj.get("schema") != schemas[name]:
+                  raise SystemExit("invalid state schema")
+              validated[name] = raw
+          for directory in ("v42-state", "v42-maint-out"):
+              (root / directory).mkdir(mode=0o700, exist_ok=False)
+          for name, raw in validated.items():
+              (root / ("v42-state" if name in schemas else "v42-maint-out") / name).write_bytes(raw)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("publish_ready=" + str(ready).lower(), file=output)
+          print("DAILY_MAINTENANCE_PRE_HANDOFF: PASS")
+          PY
+
+      - name: Reconstruct and validate plan on exact trusted base
+        id: reconstruct
+        if: steps.handoff_verify.outputs.publish_ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH="$GITHUB_WORKSPACE/.github/scripts" python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          out = root / "v42-maint-out"
+          expected = json.loads((out / "maintenance_plan.json").read_bytes())
+          base = os.environ["GITHUB_SHA"]
+          if (expected.get("has_changes") is not True or expected.get("base_sha") != base
+              or not re.fullmatch(r"[0-9a-f]{64}", expected.get("evidence_fingerprint", ""))
+              or not re.fullmatch(r"mnt-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}", expected.get("batch_id", ""))
+              or not expected["batch_id"].endswith(expected["evidence_fingerprint"][:12])):
+              raise SystemExit("invalid plan identity")
+          if subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != base:
+              raise SystemExit("wrong checked-out plan base")
+          from v42_maintenance_actions import actions_from_findings_state, actions_from_review_report, plan_maintenance_batch
+          actions = []
+          findings = root / "v42-state/v42-findings-state.json"
+          if findings.is_file():
+              actions.extend(actions_from_findings_state(json.loads(findings.read_bytes()), base_sha=base))
+          actions.extend(actions_from_review_report(json.loads((out / "review_schedule.json").read_bytes()), base_sha=base))
+          fresh = plan_maintenance_batch(actions, base_sha=base)
+          for key in ("has_changes", "base_sha", "evidence_fingerprint", "touched_files", "updated_contents", "diffs"):
+              if fresh[key] != expected[key]:
+                  raise SystemExit(f"maintenance plan changed: {key}")
+          if [a["action_id"] for a in fresh["selected_actions"]] != expected["selected_action_ids"]:
+              raise SystemExit("maintenance action IDs differ")
+          fresh["batch_id"] = expected["batch_id"]
+
+          (out / "validated-plan.json").write_text(json.dumps(fresh), encoding="utf-8")
+          print("RECONSTRUCTED_PLAN: PASS")
+          PY
+
+      - name: Publish only reconstructed daily-maintenance plan
+        if: steps.reconstruct.outcome == 'success'
         shell: bash
         env:
           AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/v42_admission_pr.py publish-maintenance-pr \
-            --repo "$GITHUB_REPOSITORY" \
-            --repo-dir . \
-            --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
-            --plan-json "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \
-            --branch "auto/v42-maintenance-actions" \
-            --force-with-lease \
-            --match-head-commit
+          PYTHONPATH="$GITHUB_WORKSPACE/.github/scripts" python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          from v42_admission_pr import _default_runner, publish_maintenance_pr
+          from v42_maintenance_actions import load_maintenance_state
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          state_path = root / "v42-state/v42-maintenance-actions-state.json"
+          state = load_maintenance_state(state_path)
+          plan = json.loads((root / "v42-maint-out/validated-plan.json").read_bytes())
+          base = os.environ["GITHUB_SHA"]
+
+          # Existing publisher retains --force-with-lease and --match-head-commit.
+          # Reject a changed base INSIDE its fetch boundary; never reapply a stale
+          # maintenance diff or an unvalidated admission replan.
+          def guarded_runner(cmd, cwd, env=None):
+              result = _default_runner(cmd, cwd, env)
+              if cmd == ["git", "fetch", "origin", "main"] and result.returncode == 0:
+                  actual = _default_runner(["git", "rev-parse", "origin/main"], cwd, env)
+                  if actual.returncode != 0 or actual.stdout.strip() != base:
+                      return subprocess.CompletedProcess(cmd, 1, "", "validated plan base changed")
+              return result
+
+          result = publish_maintenance_pr(
+              state, plan, repo=os.environ["GITHUB_REPOSITORY"],
+              token=os.environ.get("AUTO_ADMISSION_TOKEN", ""), repo_dir=pathlib.Path("."),
+              state_path=state_path, branch="auto/v42-maintenance-actions",
+              runner=guarded_runner,
+          )
+          print(json.dumps(result))
+          if result.get("status") not in {"PR_CREATED", "BLOCKED_AUTHORIZATION", "LOCKED", "NO_CHANGES"}:
+              raise SystemExit(1)
+          PY
+
+      - name: Pack bounded post daily-maintenance handoff
+        id: handoff_pack
+        if: always() && !cancelled() && steps.handoff_verify.outcome == 'success' && (steps.reconstruct.outcome == 'success' || steps.reconstruct.outcome == 'skipped')
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          schemas = {"v42-asn-research-state.json":"v42-asn-research-state-v1","v42-findings-state.json":"v42-findings-state-v1","v42-review-state.json":"v42-review-state-v1","v42-maintenance-actions-state.json":"v42-maintenance-actions-v1"}
+          def decode(raw):
+              def pairs(items):
+                  out = {}
+                  for key, value in items:
+                      if key in out:
+                          raise ValueError("duplicate JSON key")
+                      out[key] = value
+                  return out
+              obj = json.loads(raw, object_pairs_hook=pairs)
+              if not isinstance(obj, dict):
+                  raise ValueError("expected JSON object")
+              return obj
+
+          def read(path, limit):
+              if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+                  raise ValueError("invalid handoff path or size")
+              return path.read_bytes()
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          out = root / "daily-maintenance-post-handoff"
+          out.mkdir(mode=0o700, exist_ok=False)
+          sources = {name: root / "v42-state" / name for name in schemas}
+          ready = False
+          base = os.environ["GITHUB_SHA"]
+          files = {}
+          total = 0
+          for name, path in sources.items():
+              if name in schemas and not path.exists() and not path.is_symlink():
+                  continue
+              raw = read(path, 16 * 1024 * 1024)
+              obj = decode(raw)
+              if name in schemas and obj.get("schema") != schemas[name]:
+                  raise SystemExit("invalid state schema")
+              total += len(raw)
+              if total > 64 * 1024 * 1024:
+                  raise SystemExit("handoff too large")
+              (out / name).write_bytes(raw)
+              files[name] = {"size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+          manifest = {"schema": 1, "workflow": "v42-daily-maintenance", "phase": "post",
+                      "sha": os.environ["GITHUB_SHA"], "run_id": os.environ["GITHUB_RUN_ID"],
+                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "base": base,
+                      "publish_ready": ready, "files": files}
+          raw = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+          (out / "manifest.json").write_bytes(raw)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("manifest_sha=" + hashlib.sha256(raw).hexdigest(), file=output)
+          PY
+
+      - name: Upload exact post data handoff
+        id: handoff_upload
+        if: always() && !cancelled() && steps.handoff_pack.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: daily-maintenance-post-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/daily-maintenance-post-handoff/
+          if-no-files-found: error
+          retention-days: 1
+
+  persist-managed-state:
+    needs: publish-managed-pr
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.publish-managed-pr.outputs.handoff_id != '' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download exact post data handoff
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.publish-managed-pr.outputs.handoff_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/daily-maintenance-post-handoff
+
+      - name: Verify post handoff before write
+        id: handoff_verify
+        shell: bash
+        env:
+          EXPECTED_MANIFEST_SHA: ${{ needs.publish-managed-pr.outputs.manifest_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re
+          schemas = {"v42-asn-research-state.json":"v42-asn-research-state-v1","v42-findings-state.json":"v42-findings-state-v1","v42-review-state.json":"v42-review-state-v1","v42-maintenance-actions-state.json":"v42-maintenance-actions-v1"}
+          def decode(raw):
+              def pairs(items):
+                  out = {}
+                  for key, value in items:
+                      if key in out:
+                          raise ValueError("duplicate JSON key")
+                      out[key] = value
+                  return out
+              obj = json.loads(raw, object_pairs_hook=pairs)
+              if not isinstance(obj, dict):
+                  raise ValueError("expected JSON object")
+              return obj
+
+          def read(path, limit):
+              if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+                  raise ValueError("invalid handoff path or size")
+              return path.read_bytes()
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          source = root / "daily-maintenance-post-handoff"
+          raw = read(source / "manifest.json", 16384)
+          expected = os.environ["EXPECTED_MANIFEST_SHA"]
+          if not re.fullmatch(r"[0-9a-f]{64}", expected) or hashlib.sha256(raw).hexdigest() != expected:
+              raise SystemExit("handoff manifest digest mismatch")
+          manifest = decode(raw)
+          if (set(manifest) != {"schema", "workflow", "phase", "sha", "run_id", "attempt",
+                                "base", "publish_ready", "files"} or manifest["schema"] != 1
+              or manifest["workflow"] != "v42-daily-maintenance" or manifest["phase"] != "post"
+              or manifest["sha"] != os.environ["GITHUB_SHA"]
+              or manifest["run_id"] != os.environ["GITHUB_RUN_ID"]
+              or manifest["attempt"] != os.environ["GITHUB_RUN_ATTEMPT"]
+              or type(manifest["publish_ready"]) is not bool):
+              raise SystemExit("invalid handoff provenance")
+          ready = manifest["publish_ready"]
+          extras = set([])
+          if ready and (True or manifest["base"] != os.environ["GITHUB_SHA"]):
+              raise SystemExit("invalid publication base")
+          expected_extra = extras if ready else set()
+          files = manifest["files"]
+          if (not isinstance(files, dict) or not set(files) <= set(schemas) | expected_extra
+              or not expected_extra <= set(files)
+              or {p.name for p in source.iterdir()} != set(files) | {"manifest.json"}):
+              raise SystemExit("unexpected or missing handoff files")
+          validated = {}
+          total = 0
+          for name, meta in files.items():
+              raw = read(source / name, 16 * 1024 * 1024)
+              total += len(raw)
+              if (total > 64 * 1024 * 1024 or not isinstance(meta, dict)
+                  or set(meta) != {"size", "sha256"} or type(meta["size"]) is not int
+                  or meta["size"] != len(raw) or meta["sha256"] != hashlib.sha256(raw).hexdigest()):
+                  raise SystemExit("invalid handoff file digest")
+              obj = decode(raw)
+              if name in schemas and obj.get("schema") != schemas[name]:
+                  raise SystemExit("invalid state schema")
+              validated[name] = raw
+          for directory in ("v42-state", "v42-maint-out"):
+              (root / directory).mkdir(mode=0o700, exist_ok=False)
+          for name, raw in validated.items():
+              (root / ("v42-state" if name in schemas else "v42-maint-out") / name).write_bytes(raw)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("publish_ready=" + str(ready).lower(), file=output)
+          print("DAILY_MAINTENANCE_POST_HANDOFF: PASS")
+          PY
+
 
       - name: Persist authoritative maintenance state
-        if: always() && inputs.dry_run != true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -262,10 +704,3 @@ jobs:
               --state-dir "$RUNNER_TEMP/v42-state" \
               --message "chore(v42): sync persistent state from daily maintenance [skip ci]"
 
-      - name: Upload daily maintenance reports
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: v42-daily-maintenance-reports
-          path: ${{ runner.temp }}/v42-maint-out/
-          retention-days: 30
