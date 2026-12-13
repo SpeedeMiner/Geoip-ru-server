@@ -517,11 +517,118 @@ class LockedInputsCASTest(unittest.TestCase):
             "GITHUB_WORKFLOW_REF": f"{cas.REPO}/.github/workflows/locked-inputs-cas.yml@refs/heads/main",
         }, clear=True):
             cas.require_writer()
+            with patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_run"}):
+                cas.require_writer()
+            with patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "pull_request"}):
+                with self.assertRaises(ValueError):
+                    cas.require_writer()
             with patch.dict(cas.os.environ, {"GITHUB_REF": "refs/heads/feature"}):
                 with self.assertRaises(ValueError):
                     cas.require_writer()
 
 
+
+    def test_automatic_export_rejection_precedes_inventory(self):
+        import v42_cas_auto_seed as auto
+
+        for name, data in self.payload.items():
+            self.urls[f"{cas.PUBLIC}/{self.tag}/{name}"] = data
+        with (patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_run"}),
+              patch.object(cas, "require_writer"),
+              patch.object(auto, "authorize_export", side_effect=ValueError("unknown source")) as authorize,
+              patch.object(cas, "inventory") as inventory):
+            with self.assertRaisesRegex(ValueError, "public CAS export policy rejected"):
+                cas.seed(*self.pin, self.fetch)
+            authorize.assert_called_once()
+            inventory.assert_not_called()
+
+    def test_publication_marker_pair(self):
+        import v42_cas_auto_seed as auto
+
+        stamp = "2026-12-13T17:48:58.1707080Z "
+        candidate = stamp + "PUBLICATION_GENERATION: CANDIDATE_VERIFIED " + " ".join(self.pin)
+        complete = stamp + "PUBLICATION_GENERATION: VERIFIED " + " ".join(self.pin[:2])
+        self.assertEqual(auto.publication_pin(candidate + "\n" + complete), self.pin)
+        for bad in (candidate, complete, complete + "\n" + candidate,
+                    candidate + "\n" + complete + "\n" + complete,
+                    candidate + "\n" + complete.replace(self.commit, "b" * 40),
+                    candidate.replace(self.digest, "c" * 63) + "\n" + complete,
+                    candidate + "\n" + complete.replace("Z ", "Z echo ")):
+            with self.subTest(bad=bad[:60]), self.assertRaises(ValueError):
+                auto.publication_pin(bad)
+
+    def test_resolve_verified_attempt_and_resume(self):
+        import v42_cas_auto_seed as auto
+
+        # Completing run 456 may resume original generation 123.
+        run = {"id": 456, "run_attempt": 2, "path": auto.WORKFLOW,
+               "head_branch": "main", "head_sha": self.source,
+               "repository": {"full_name": cas.REPO}, "head_repository": {"full_name": cas.REPO},
+               "event": "schedule", "status": "completed", "conclusion": "success"}
+        publish = {"id": 789, "name": "publish", "status": "completed", "conclusion": "success",
+                   "steps": [{"name": step, "conclusion": "success"}
+                             for step in (auto.STAGE_STEP, auto.COMPLETE_STEP)]}
+        jobs = {"total_count": 1, "jobs": [publish]}
+        commit = {"sha": self.commit, "commit": {"message": f"V41-Manifest-SHA256: {self.digest}"}}
+        base = "actions/runs/456/attempts/2"
+        with (patch.object(auto, "api", side_effect=lambda path: {
+                base: run, base + "/jobs?per_page=100": jobs, f"commits/{self.commit}": commit
+              }[path]),
+              patch.object(cas, "gh", return_value="fixture") as gh,
+              patch.object(auto, "publication_pin", return_value=self.pin)):
+            self.assertEqual(auto.resolve(run), self.pin)
+            gh.assert_called_once_with("api", f"repos/{cas.REPO}/actions/jobs/789/logs")
+            gh.reset_mock()
+            publish["conclusion"] = "skipped"
+            self.assertIsNone(auto.resolve(run))
+            gh.assert_not_called()
+            publish["conclusion"] = "success"
+            publish["steps"][1]["conclusion"] = "skipped"
+            with self.assertRaises(ValueError):
+                auto.resolve(run)
+            publish["steps"][1]["conclusion"] = "success"
+            commit["commit"]["message"] = f"V41-Manifest-SHA256: {'c' * 64}"
+            with self.assertRaises(ValueError):
+                auto.resolve(run)
+            jobs["total_count"] = 2
+            with self.assertRaises(ValueError):
+                auto.resolve(run)
+
+        for change in ({"event": "pull_request"}, {"head_branch": "feature"},
+                       {"head_repository": {"full_name": "fork/repo"}},
+                       {"path": ".github/workflows/other.yml"}, {"conclusion": "failure"}):
+            with patch.object(auto, "api") as api, self.assertRaises(ValueError):
+                auto.resolve({**run, **change})
+            api.assert_not_called()
+
+    def test_public_export_source_scope(self):
+        import v42_cas_auto_seed as auto
+
+        expected = {
+            "hydra-geoip.dat": ("ROLLING hydra-geoip.dat",
+                                "https://github.com/hydraponique/roscomvpn-geoip/releases/download/202612131730/geoip.dat"),
+            "loyalsoldier-ru.dat": ("ROLLING loyalsoldier-ru.dat",
+                                    "https://raw.githubusercontent.com/Loyalsoldier/geoip/" + "a" * 40 + "/dat/ru.dat"),
+            "fixed": ("FIXED", "https://example.org/data"),
+        }
+        with tempfile.TemporaryDirectory() as tmp, patch.object(auto, "EXPECTED_PROVENANCE", expected):
+            path = Path(tmp) / "provenance.tsv"
+            header = "\t".join(auto.HEADER) + "\n"
+            rows = "".join("\t".join((label, name, url, "a" * 64, "1", "downloaded")) + "\n"
+                           for name, (label, url) in expected.items())
+            rolled = rows.replace("202612131730", "202612141730").replace("/" + "a" * 40 + "/", "/" + "b" * 40 + "/")
+            path.write_text(header + rolled)
+            auto.check_export_provenance(path)
+            for bad in (header, header + rolled + rolled, header + rolled.replace("Loyalsoldier", "other"),
+                        header + rolled.replace("/dat/ru.dat", "/dat/private.dat"),
+                        header + rolled.replace("202612141730", "latest"),
+                        header + rolled.replace("/data", "/data?secret=1"),
+                        header + rolled.replace("downloaded", "unavailable"),
+                        header + rolled.replace("\tfixed\t", "\tdiscovery-private\t"),
+                        header + rolled.replace("\t1\t", "\t0\t")):
+                path.write_text(bad)
+                with self.assertRaises(ValueError):
+                    auto.check_export_provenance(path)
 
 
 class BootstrapAuditTest(unittest.TestCase):
