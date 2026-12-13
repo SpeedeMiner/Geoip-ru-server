@@ -349,6 +349,40 @@ class LockedInputsCASTest(unittest.TestCase):
                 self.run_restore(dest)
             self.assertFalse(dest.exists())
 
+    def test_candidate_artifact_matches_current_pr_branch_and_head(self):
+        head = "c" * 40
+        branch = "fix/v42-cas-public-transport"
+        payload = b"candidate fixture"
+        good = dict(id=12, run_attempt=1, head_sha=head, event="pull_request",
+                    head_branch=branch, status="completed", conclusion="success")
+        runs = [good, dict(good, id=13, head_branch="chore/v42-cas-bootstrap"),
+                dict(good, id=14, head_sha="d" * 40), dict(good, id=15, event="push")]
+        asset = dict(id=20, name="geoip-direct-rukzby-v41-candidate", expired=False,
+                     size_in_bytes=len(payload), digest="sha256:" + self.spec(payload)["sha256"])
+
+        def download(*args, **kwargs):
+            kwargs["stdout"].write(payload)
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            acceptance, "api", side_effect=[{"workflow_runs": runs}, {"artifacts": [asset]}]
+        ) as api, patch.object(acceptance.subprocess, "run", side_effect=download):
+            path = acceptance.candidate_artifact(head, Path(tmp), branch)
+            self.assertEqual(path.read_bytes(), payload)
+            self.assertIn("/runs/12/artifacts?", api.call_args.args[0])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            acceptance, "api", return_value={"workflow_runs": runs[1:]}
+        ) as api, patch.object(acceptance.time, "monotonic", side_effect=[0, 0, 7201]), patch.object(
+            acceptance.time, "sleep"
+        ), patch.object(acceptance.subprocess, "run") as run:
+            with self.assertRaisesRegex(ValueError, "did not complete"):
+                acceptance.candidate_artifact(head, Path(tmp), branch)
+            api.assert_called_once()
+            run.assert_not_called()
+        with patch.object(acceptance, "api") as api:
+            with self.assertRaisesRegex(ValueError, "missing PR head branch"):
+                acceptance.candidate_artifact(head, Path("."), "")
+            api.assert_not_called()
+
     def test_candidate_zip_verifies_pinned_asset_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

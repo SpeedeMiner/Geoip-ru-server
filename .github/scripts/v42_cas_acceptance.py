@@ -54,7 +54,8 @@ def api(path):
     return json.loads(cas.gh("api", path))
 
 
-def candidate_artifact(head, work):
+def candidate_artifact(head, work, branch):
+    cas.require(bool(branch), "missing PR head branch")
     # The build runs independently of this workflow; don't accept a stale
     # candidate or compare different live inputs as though they were frozen.
     # Full Build serializes PR runs; queue time is not a replay failure.
@@ -63,7 +64,7 @@ def candidate_artifact(head, work):
     while time.monotonic() < deadline:
         runs = api(f"repos/{cas.REPO}/actions/workflows/geoip-v41.yml/runs?event=pull_request&head_sha={head}&per_page=100")
         matches = [r for r in runs["workflow_runs"] if r["head_sha"] == head
-                   and r["event"] == "pull_request" and r["head_branch"] == "chore/v42-cas-bootstrap"]
+                   and r["event"] == "pull_request" and r["head_branch"] == branch]
         if matches:
             current = max(matches, key=lambda r: (r["id"], r["run_attempt"]))
             status = (current["id"], current["status"])
@@ -89,6 +90,9 @@ def candidate_artifact(head, work):
                     "bytes": asset["size_in_bytes"], "sha256": digest[7:]}, "candidate ZIP identity mismatch")
                 print(f"CAS_ACCEPTANCE_LIVE run={current['id']} artifact={asset['id']} sha256={digest[7:]}", flush=True)
                 return path
+        elif reported != (None, "not_found"):
+            print("CAS_WAIT_FULL_BUILD: no matching exact HEAD/branch run yet", flush=True)
+            reported = (None, "not_found")
         time.sleep(30)
     raise ValueError("exact HEAD Full Build did not complete before acceptance deadline")
 
@@ -317,7 +321,7 @@ def main():
     prod_manifest = load_manifest(production / MANIFEST, PIN)
     cas.require(prod_manifest["source_commit"] == BASE, "snapshot source differs from main")
     live = work / "live"
-    live_pin, live_manifest = extract_candidate(candidate_artifact(head, work), live)
+    live_pin, live_manifest = extract_candidate(candidate_artifact(head, work, os.environ["GITHUB_HEAD_REF"]), live)
     os.environ.pop("GH_TOKEN", None)
     os.environ.pop("GITHUB_TOKEN", None)
     cas.require(live_manifest["source_commit"] in {head, os.environ["GITHUB_SHA"]}, "wrong candidate source")
