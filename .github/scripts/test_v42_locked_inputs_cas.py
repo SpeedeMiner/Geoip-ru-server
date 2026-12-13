@@ -1,0 +1,396 @@
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import tempfile
+import subprocess
+import unittest
+import zipfile
+from unittest.mock import patch
+
+import v42_locked_inputs_cas as cas
+import v42_cas_acceptance as acceptance
+from v41_release_manifest import RIS_SNAPSHOT, CORE, MANIFEST
+from verify_v41_snapshot_replay import SCHEMAS
+
+
+class LockedInputsCASTest(unittest.TestCase):
+    def setUp(self):
+        self.tag = "geoip-v41-snapshot-123.1"
+        self.commit = "a" * 40
+        self.source = "b" * 40
+        self.payload = {name: name.encode() for name in RIS_SNAPSHOT}
+        for name in CORE[::2]:
+            self.payload[name + ".sha256sum"] = (
+                hashlib.sha256(self.payload[name]).hexdigest() + "  " + name + "\n"
+            ).encode()
+        self.payload[MANIFEST] = json.dumps({
+            "schema": 3, "source_commit": self.source, "run_attempt": 1,
+            "workflow_run": f"https://github.com/{cas.REPO}/actions/runs/123",
+            "assets": {name: self.spec(data) for name, data in self.payload.items()},
+        }).encode()
+        self.digest = self.spec(self.payload[MANIFEST])["sha256"]
+        self.index = {"schema": 1, "snapshot_tag": self.tag, "release_commit": self.commit,
+                      "release_manifest_sha256": self.digest, "source_commit": self.source,
+                      "objects": {name: self.spec(data) for name, data in self.payload.items()}}
+        self.name = cas.index_name(self.commit, self.digest)
+        self.pin = (self.tag, self.commit, self.digest)
+        self.urls = {
+            f"https://api.github.com/repos/{cas.REPO}/git/ref/tags/{self.tag}": json.dumps({
+                "ref": f"refs/tags/{self.tag}", "object": {"type": "commit", "sha": self.commit}
+            }).encode(),
+            f"{cas.RAW}/{self.commit}/{MANIFEST}": self.payload[MANIFEST],
+            f"{cas.PUBLIC}/{cas.TAG}/{self.name}": cas.canonical(self.index),
+        }
+        for name, data in self.payload.items():
+            self.urls[f"{cas.PUBLIC}/{cas.TAG}/{cas.object_name(self.index['objects'][name])}"] = data
+
+    @staticmethod
+    def spec(data):
+        return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+    def fetch(self, url, dest, cap):
+        data = self.urls[url]
+        if len(data) > cap:
+            raise ValueError("oversized fixture")
+        dest.write_bytes(data)
+
+    def run_restore(self, dest):
+        cas.restore(self.tag, self.commit, self.digest, dest, self.fetch)
+
+    def test_restore_exact_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "restored"
+            self.run_restore(dest)
+            self.assertEqual({p.name: p.read_bytes() for p in dest.iterdir()}, self.payload)
+            with self.assertRaises(ValueError):
+                self.run_restore(dest)
+
+    def test_corrupt_object_and_missing_index_fail_closed(self):
+        obj = cas.object_name(self.index["objects"]["as-ip-blocks.tar.gz"])
+        self.urls[f"{cas.PUBLIC}/{cas.TAG}/{obj}"] = b"wrong"
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "restored"
+            with self.assertRaises(ValueError):
+                self.run_restore(dest)
+            self.assertFalse(dest.exists())
+            del self.urls[f"{cas.PUBLIC}/{cas.TAG}/{self.name}"]
+            with self.assertRaises(KeyError):
+                self.run_restore(dest)
+            self.assertFalse(dest.exists())
+
+    def test_self_consistent_forged_index_rejected(self):
+        self.index["source_commit"] = "c" * 40
+        self.urls[f"{cas.PUBLIC}/{cas.TAG}/{self.name}"] = cas.canonical(self.index)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "trusted manifest"):
+                self.run_restore(Path(tmp) / "restored")
+
+    def test_wrong_pin_and_rolling_rejected(self):
+        for tag, commit, digest in (("latest-geoip-client-v41", self.commit, self.digest),
+                                    (self.tag, "main", self.digest),
+                                    (self.tag, self.commit, "0" * 64)):
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(ValueError):
+                    cas.restore(tag, commit, digest, Path(tmp) / "out", self.fetch)
+
+    def test_duplicate_json_and_bad_object_name(self):
+        with self.assertRaises(ValueError):
+            cas.parse_json(b'{"a":1,"a":2}')
+        self.index["objects"]["../escape"] = self.spec(b"x")
+        with self.assertRaises(ValueError):
+            cas.parse_index(cas.canonical(self.index), self.name)
+
+    def test_capacity_exact_and_overflow(self):
+        assets = {"existing": {"size": cas.MAX_TOTAL - 1}}
+        self.assertEqual(cas.capacity(assets, {"new": {"bytes": 1}}), {"new": {"bytes": 1}})
+        with self.assertRaises(ValueError):
+            cas.capacity(assets, {"new": {"bytes": 2}})
+        with patch.object(cas, "MAX_ASSETS", 1):
+            with self.assertRaises(ValueError):
+                cas.capacity(assets, {"new": {"bytes": 1}})
+
+    def test_gc_boundary_and_references(self):
+        now = datetime(2026, 12, 13, tzinfo=timezone.utc)
+        names = ["sha256-" + c * 64 for c in "abcd"]
+        old = (now - timedelta(days=7, seconds=1)).isoformat()
+        assets = {name: {"created_at": old, "updated_at": old} for name in names}
+        assets[names[3]]["updated_at"] = (now - timedelta(days=7)).isoformat()
+        self.assertEqual(cas.orphan_names(assets, {names[0]}, {names[1]}, now), [names[2]])
+
+    def test_gc_refuses_missing_referenced_object(self):
+        raw = cas.canonical(self.index)
+        asset = {"state": "uploaded", "size": len(raw), "digest": "sha256:" + self.spec(raw)["sha256"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "broken stored snapshot"):
+                cas.referenced_objects({self.name: asset}, Path(tmp), self.fetch)
+
+    def test_inventory_create_only_on_404_and_paginate(self):
+        release = dict(tag_name=cas.TAG, prerelease=True, draft=False, immutable=False, id=1)
+        a = dict(name="sha256-" + "a" * 64, id=1, size=1, state="uploaded")
+        b = dict(name="sha256-" + "b" * 64, id=2, size=2, state="starter")
+        for exists in (True, False):
+            with patch.object(cas, "public_fetch", return_value=exists), patch.dict(
+                cas.os.environ, {"GITHUB_SHA": self.commit}
+            ), patch.object(cas, "gh", side_effect=lambda *args: (
+                json.dumps(release) if args[:1] == ("api",) and "--paginate" not in args
+                else json.dumps([[a], [b]]) if "--paginate" in args else ""
+            )) as gh:
+                self.assertEqual(set(cas.inventory(create=True)), {a["name"], b["name"]})
+                self.assertEqual(any(c.args[:2] == ("release", "create") for c in gh.call_args_list), not exists)
+        with patch.object(cas, "public_fetch", side_effect=ValueError("HTTP 403")), patch.object(cas, "gh") as gh:
+            with self.assertRaises(ValueError):
+                cas.inventory(create=True)
+            gh.assert_not_called()
+        for pages in ([], [[a], [a]], [[a], [dict(b, id=1)]], {"not": "pages"}):
+            with patch.object(cas, "gh", side_effect=[json.dumps(release), json.dumps(pages)]):
+                with self.assertRaises(ValueError):
+                    cas.inventory()
+
+    def test_inventory_ignores_download_count_but_detects_identity_changes(self):
+        release = dict(tag_name=cas.TAG, prerelease=True, draft=False, immutable=False, id=1)
+        a = dict(name="sha256-" + "a" * 64, id=1, size=1, state="uploaded",
+                 digest="sha256:" + "a" * 64, download_count=0)
+        with patch.object(cas, "gh", side_effect=[
+            json.dumps(release), json.dumps([[a]]),
+            json.dumps(release), json.dumps([[dict(a, download_count=10)]]),
+            json.dumps(release), json.dumps([[dict(a, digest="sha256:" + "b" * 64)]])
+        ]):
+            first = cas.inventory()
+            self.assertEqual(first, cas.inventory())
+            self.assertNotEqual(first, cas.inventory())
+
+    def test_duplicate_original_alias_is_verified_before_any_write(self):
+        entries = dict(self.index["objects"])
+        first, second = "as-ip-blocks.tar.gz", "geoip_RU_quality_report.txt"
+        entries[second] = entries[first]
+        expected = dict(self.index, objects=entries)
+        urls = {f"{cas.PUBLIC}/{self.tag}/{name}": self.payload[name] for name in entries}
+        del urls[f"{cas.PUBLIC}/{self.tag}/{second}"]
+        def fetch(url, dest, cap):
+            data = urls[url]
+            self.assertLessEqual(len(data), cap)
+            dest.write_bytes(data)
+        with patch.object(cas, "require_writer"), patch.object(cas, "APPROVED_SEED_PINS", {self.pin}), patch.object(
+            cas, "pinned_index", return_value=expected
+        ), patch.object(cas, "inventory") as inventory:
+            with self.assertRaises(KeyError):
+                cas.seed(self.tag, self.commit, self.digest, fetch)
+            inventory.assert_not_called()
+
+    def test_public_redirect_checks_before_request(self):
+        url = f"{cas.PUBLIC}/{cas.TAG}/{self.name}"
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "asset"
+            for target in ("https://evil.example/asset", "http://github.com/asset",
+                           "https://github.com@evil.example/asset"):
+                with patch.object(cas.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 0, stdout="302\n" + target
+                )) as run:
+                    with self.assertRaisesRegex(ValueError, "host"):
+                        cas.public_fetch(url, dest, 10)
+                    self.assertEqual(run.call_count, 1)
+            dest.write_bytes(b"123")
+            with patch.object(cas.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 0, stdout="302\nhttps://release-assets.githubusercontent.com/asset"),
+                subprocess.CompletedProcess([], 0, stdout="200\n"),
+            ]) as run:
+                self.assertTrue(cas.public_fetch(url, dest, 3))
+                self.assertEqual(run.call_count, 2)
+                for call in run.call_args_list:
+                    self.assertNotIn("--location", call.args[0])
+                    self.assertNotIn("--header", call.args[0])
+            with patch.object(cas.subprocess, "run", return_value=subprocess.CompletedProcess(
+                [], 0, stdout="404\n"
+            )):
+                self.assertFalse(cas.public_fetch(url, dest, 3, allow_missing=True))
+                with self.assertRaises(ValueError):
+                    cas.public_fetch(url, dest, 3)
+
+    def test_writer_orchestration(self):
+        # Fake service starts empty; original Release remains independent.
+        for filename, data in self.payload.items():
+            self.urls[f"{cas.PUBLIC}/{self.tag}/{filename}"] = data
+        for url in list(self.urls):
+            if url.startswith(f"{cas.PUBLIC}/{cas.TAG}/"):
+                del self.urls[url]
+        assets = {}
+        uploads = []
+        fault = [None]
+        def inventory(create=False):
+            if fault[0] == "race" and not create:
+                return {"unexpected": {}}
+            return dict(assets)
+
+        def gh(*args):
+            self.assertEqual(args[:3], ("release", "upload", cas.TAG))
+            self.assertNotIn("--clobber", args)
+            path = Path(args[3])
+            self.assertNotIn(path.name, assets)
+            if fault[0] == "fail":
+                raise subprocess.CalledProcessError(1, args)
+            raw = path.read_bytes()
+            uploads.append(path.name)
+            assets[path.name] = dict(size=len(raw), state="uploaded",
+                                     digest="sha256:" + self.spec(raw)["sha256"])
+            self.urls[f"{cas.PUBLIC}/{cas.TAG}/{path.name}"] = raw
+            if fault[0] == "lost":
+                raise subprocess.CalledProcessError(1, args)
+            return ""
+
+        def seed():
+            cas.seed(self.tag, self.commit, self.digest, self.fetch)
+
+        with patch.object(cas, "require_writer"), patch.object(cas, "APPROVED_SEED_PINS", {self.pin}), patch.object(
+            cas, "inventory", side_effect=inventory
+        ), patch.object(cas, "gh", side_effect=gh):
+            fault[0] = "race"
+            with self.assertRaisesRegex(ValueError, "inventory changed"):
+                seed()
+            self.assertEqual(uploads, [])
+            fault[0] = "fail"
+            with self.assertRaises(subprocess.CalledProcessError):
+                seed()
+            self.assertNotIn(self.name, assets)
+            fault[0] = "lost"
+            with self.assertRaises(subprocess.CalledProcessError):
+                seed()
+            self.assertEqual(len(uploads), 1)
+            self.assertNotIn(self.name, assets)
+            fault[0] = None
+            seed()
+            self.assertEqual(uploads[-1], self.name)
+            self.assertEqual(len(uploads), len(assets))
+            before = list(uploads)
+            seed()
+            self.assertEqual(uploads, before)
+            # A corrupt existing object never gets overwritten.
+            obj = uploads[0]
+            self.urls[f"{cas.PUBLIC}/{cas.TAG}/{obj}"] = b"corrupt"
+            with self.assertRaises(ValueError):
+                seed()
+            self.assertEqual(uploads, before)
+
+    def test_missing_object_and_wrong_tag_target(self):
+        obj = cas.object_name(self.index["objects"]["as-ip-blocks.tar.gz"])
+        del self.urls[f"{cas.PUBLIC}/{cas.TAG}/{obj}"]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "out"
+            with self.assertRaises(KeyError):
+                self.run_restore(dest)
+            self.assertFalse(dest.exists())
+            url = f"https://api.github.com/repos/{cas.REPO}/git/ref/tags/{self.tag}"
+            self.urls[url] = json.dumps({
+                "ref": f"refs/tags/{self.tag}", "object": {"type": "commit", "sha": self.source}
+            }).encode()
+            with self.assertRaisesRegex(ValueError, "tag target"):
+                self.run_restore(dest)
+            self.assertFalse(dest.exists())
+
+    def test_candidate_zip_verifies_pinned_asset_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "candidate.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                for name, data in self.payload.items():
+                    archive.writestr(name, data)
+            digest, manifest = acceptance.extract_candidate(path, root / "candidate")
+            self.assertEqual(digest, self.digest)
+            self.assertEqual(manifest["source_commit"], self.source)
+            with zipfile.ZipFile(path, "w") as archive:
+                for name, data in self.payload.items():
+                    archive.writestr(name, b"corrupt" if name == "geoip_RU.dat" else data)
+            with self.assertRaises(ValueError):
+                acceptance.extract_candidate(path, root / "corrupt")
+
+    def test_restore_refuses_concurrent_empty_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "restored"
+            calls = []
+            def fetch(url, dest, cap):
+                self.fetch(url, dest, cap)
+                calls.append(url)
+                if len(calls) == len(self.payload) + 3:
+                    output.mkdir()
+            with self.assertRaises(FileExistsError):
+                cas.restore(self.tag, self.commit, self.digest, output, fetch)
+            self.assertEqual(list(output.iterdir()), [])
+
+    def test_unapproved_pin_cannot_export_even_with_valid_manifest(self):
+        # Integrity alone does not establish license/lineage or reviewer approval.
+        with patch.object(cas, "require_writer"), patch.object(cas, "APPROVED_SEED_PINS", frozenset()), patch.object(
+            cas, "inventory"
+        ) as inventory, patch.object(cas, "gh") as gh, patch.object(cas, "pinned_index") as pinned:
+            with self.assertRaisesRegex(ValueError, "not approved"):
+                cas.seed(*self.pin, self.fetch)
+            pinned.assert_not_called()
+            inventory.assert_not_called()
+            gh.assert_not_called()
+        with patch.object(cas, "require_writer"), patch.object(cas, "APPROVED_SEED_PINS", {self.pin}), patch.object(
+            cas, "inventory"
+        ) as inventory:
+            for pin in ((self.tag, self.source, self.digest), (self.tag, self.commit, "0" * 64),
+                        ("geoip-v41-snapshot-124.1", self.commit, self.digest)):
+                with self.assertRaisesRegex(ValueError, "not approved"):
+                    cas.seed(*pin, self.fetch)
+            inventory.assert_not_called()
+
+    def test_historical_schemas_and_unknown_or_mixed_inventory(self):
+        # Use the real replay validator's inventory, not a parallel CAS schema.
+        self.assertTrue({1, 2, 3}.issubset(SCHEMAS))
+        for schema in (1, 2, 3, 999):
+            with self.subTest(schema=schema), tempfile.TemporaryDirectory() as tmp:
+                core, names = SCHEMAS.get(schema, SCHEMAS[3])
+                payload = {name: name.encode() for name in names}
+                for name in core[::2]:
+                    payload[name + ".sha256sum"] = (
+                        hashlib.sha256(payload[name]).hexdigest() + "  " + name + "\n"
+                    ).encode()
+                manifest = dict(schema=schema, source_commit=self.source, run_attempt=1,
+                                workflow_run=f"https://github.com/{cas.REPO}/actions/runs/123",
+                                assets={name: self.spec(raw) for name, raw in payload.items()})
+                raw = json.dumps(manifest).encode()
+                digest = self.spec(raw)["sha256"]
+                self.urls[f"{cas.RAW}/{self.commit}/{MANIFEST}"] = raw
+                root = Path(tmp)
+                if schema == 999:
+                    with self.assertRaises(ValueError):
+                        cas.pinned_index(self.tag, self.commit, digest, root, self.fetch)
+                    continue
+                payload[MANIFEST] = raw
+                index = cas.pinned_index(self.tag, self.commit, digest, root, self.fetch)
+                name = cas.index_name(self.commit, digest)
+                self.urls[f"{cas.PUBLIC}/{cas.TAG}/{name}"] = cas.canonical(index)
+                for filename, data in payload.items():
+                    obj = cas.object_name(index["objects"][filename])
+                    self.urls[f"{cas.PUBLIC}/{cas.TAG}/{obj}"] = data
+                output = root / "out"
+                cas.restore(self.tag, self.commit, digest, output, self.fetch)
+                self.assertEqual({p.name: p.read_bytes() for p in output.iterdir()}, payload)
+                for forbidden in ("ipinfo-lite.csv.gz", "iplocation.mmdb", "discovery-cache.tar.gz"):
+                    mixed = dict(index, objects={**index["objects"], forbidden: self.spec(b"restricted")})
+                    with self.assertRaises(ValueError):
+                        cas.parse_index(cas.canonical(mixed), name)
+                manifest["assets"]["discovery-cache.tar.gz"] = self.spec(b"restricted")
+                raw = json.dumps(manifest).encode()
+                self.urls[f"{cas.RAW}/{self.commit}/{MANIFEST}"] = raw
+                with self.assertRaises(ValueError):
+                    cas.pinned_index(self.tag, self.commit, self.spec(raw)["sha256"], root, self.fetch)
+
+    def test_writer_context(self):
+        with patch.dict(cas.os.environ, {}, clear=True):
+            with self.assertRaises(ValueError):
+                cas.require_writer()
+        with patch.dict(cas.os.environ, {
+            "GITHUB_REPOSITORY": cas.REPO, "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": self.commit,
+            "GITHUB_WORKFLOW_REF": f"{cas.REPO}/.github/workflows/locked-inputs-cas.yml@refs/heads/main",
+        }, clear=True):
+            cas.require_writer()
+            with patch.dict(cas.os.environ, {"GITHUB_REF": "refs/heads/feature"}):
+                with self.assertRaises(ValueError):
+                    cas.require_writer()
+
+
+if __name__ == "__main__":
+    unittest.main()
