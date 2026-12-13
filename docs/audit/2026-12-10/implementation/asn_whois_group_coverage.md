@@ -73,3 +73,50 @@ The same command now alternates AS65001 and AS65002 in both cases. Both queue AS
 With a stable roster of G groups and an unchanged budget of B groups per invocation, a group of N members needs at most N complete sweeps to select each member. Registry edits can shift positions; coverage bounds apply again once the roster stabilizes. Selection does not guarantee a successful response, a distinct handle, or admission. Existing inverse lookup limits still apply.
 
 Offline scaling check: use the [275-entry registry](https://github.com/SpeedeMiner/Geoip-ru-server/blob/922b0c7a2a47dd5dc67e7f3dc1fd2162ebda7907/.github/data/geoip_RU_company_asns.tsv) with a mock returning empty WHOIS records, `max_queries=20`, `max_research=0`, and persistent local state. Over 220 calls (157 groups, largest group 14), all 275 ASNs were selected at least once at 10 WHOIS lookups per call. This measures seed rotation only, not live discovery recall or elapsed time.
+
+## Separate bottleneck: inverse lookup budget (offline stress case)
+
+Selecting a seed does not guarantee that its ORG is queried. The [fallback at 922b0c7](https://github.com/SpeedeMiner/Geoip-ru-server/blob/922b0c7a2a47dd5dc67e7f3dc1fd2162ebda7907/.github/scripts/v42_asn_audit.py#L633-L638) sorts handles and takes the first `max_queries`. The group cursor does not track the remaining handles. This also applies after representative rotation. To isolate this effect, use ten single-member groups, one distinct candidate per ORG, and empty MNT results. Vary only the number of distinct maintainers per seed. No live requests or admissions.
+
+```bash
+PYTHONPATH=.github/scripts python3 -B - <<'PY'
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs, urlsplit
+from v42_asn_audit import BoundedHttpClient, discover_candidate_asns
+
+registry = {65000+i: {'group': str(i), 'entity': 'Fixture', 'evidence': ''} for i in range(10)}
+for maintainers in ('A', 'AB'):
+    def fetch(url, timeout):
+        query = parse_qs(urlsplit(url).query)
+        if 'resource' in query:
+            i = int(query['resource'][0][2:]) - 65000
+            records = [{'key': 'org', 'value': f'ORG-X{i}-RIPE'}]
+            records.extend({'key': 'mnt-by', 'value': f'{m}{i}-MNT'} for m in maintainers)
+            return json.dumps({'data': {'records': [records]}}).encode()
+        handle = query['query-string'][0]
+        queried.add(handle)
+        objects = []
+        if handle.startswith('ORG-X'):
+            objects.append({'primary-key': {'attribute': [{'value': 'AS6520' + handle[5]}]}})
+        return json.dumps({'objects': {'object': objects}}).encode()
+
+    with TemporaryDirectory() as tmp:
+        queried = set()
+        state = Path(tmp) / 'state.json'
+        for _ in range(6):
+            report = discover_candidate_asns(
+                company_registry=registry, overlay_registry={}, global_guard_asns=frozenset(),
+                client=BoundedHttpClient(fetcher=fetch, max_retries=0, min_interval=0),
+                research_state_path=state, max_queries=20, max_research=0,
+            )
+            assert report['queried_handles'] == 20
+        print(maintainers, report['status'], sum(h.startswith('ORG-') for h in queried),
+              len(json.loads(state.read_text())['candidates']))
+PY
+```
+
+Observed on `a248f9a`: one maintainer → `PASS`, 10 ORGs, 10 queued candidates; two maintainers → `PASS`, 0 ORGs, 0 queued candidates. In the latter case the 20 MNT identifiers always sort before the 10 ORGs. No request fails, so retries do not capture the omitted work. This is not loss of previously queued candidates. A future fix should give **both** types eventual service, not just reverse the sort order.
+
+With the 275-entry roster above and two synthetic A/B maintainers plus one synthetic ORG per ASN, each keyed by ASN, the first visits to all groups and all seed ASNs completed on calls 16 and 216 respectively. After 220 calls only 550/825 unique handles had received inverse lookups (0/275 ORGs). These are adversarial mock responses, not a measured rate of missing production data.
