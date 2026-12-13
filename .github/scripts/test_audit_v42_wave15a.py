@@ -338,5 +338,28 @@ class IntegrityProbeTests(unittest.TestCase):
             self.assertIsNone(missing_preparer_input(path, {name}))
 
 
+
+class PrivateProbeTests(unittest.TestCase):
+    def test_historical_literal_private_source_and_nonliteral_rejection(self):
+        from audit_v42_wave15a import historical_builtin_private
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "main.go"
+            declaration = (
+                'func insertBuiltInPrivate(t *ipTrie) {\n'
+                '\tfor _, value := range []string{\n'
+                '\t\t"10.0.0.0/8", "fc00::/7",\n'
+                '\t} {\n\t}\n}\n'
+            )
+            path.write_text(declaration)
+            self.assertEqual({str(net) for net in historical_builtin_private(path)},
+                             {"10.0.0.0/8", "fc00::/7"})
+            for bad in (declaration.replace('"fc00::/7"', 'dynamic'),
+                        declaration.replace('"fc00::/7"', '"10.0.0.0/8"'),
+                        declaration.replace('"fc00::/7"', '"fc01::/7"')):
+                path.write_text(bad)
+                with self.assertRaises(ValueError):
+                    historical_builtin_private(path)
+
+
 if __name__ == "__main__":
     unittest.main()

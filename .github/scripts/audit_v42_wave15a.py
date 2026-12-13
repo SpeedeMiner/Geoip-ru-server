@@ -8,6 +8,7 @@ import argparse
 import csv
 from datetime import date
 import hashlib
+import ipaddress
 from io import BytesIO, StringIO
 import json
 import os
@@ -374,7 +375,8 @@ def execute_raw_omission(case, frozen, baseline, tools, root):
 
 RESOLVER_LIVE = "antifilter-ipresolve.lst"
 RESOLVER_HISTORICAL = "geoip_RU_v38_pinned_antifilter-ipresolve.lst"
-RESOLVER_CASES = {"F-materialized": "resolver-only", "F-raw": "antifilter-ipresolve-raw"}
+RESOLVER_CASES = {"F-materialized": "resolver-only", "F-raw": "antifilter-ipresolve-raw",
+                  "L-ris-loss": "ris-raw"}
 RESOLVER_PREP_CASES = ("F-alias", "F-no-alias")
 
 
@@ -677,6 +679,184 @@ def execute_integrity_or_transport(case, baseline, root):
     return run_with_retry(attempt)
 
 
+
+
+PRIVATE_CASES = ("K-built-in", "K-iana-only")
+BGP_CASES = ("L-ipverse-missing", "L-fallback")
+
+
+def historical_builtin_private(path):
+    """Read only the literal built-in set from the pinned historical Go source."""
+    text = path.read_text(encoding="utf-8")
+    matches = re.findall(
+        r"(?ms)^func insertBuiltInPrivate\(t \*ipTrie\) \{\s*for _, value := range \[\]string\{(.*?)\n\s*\} \{",
+        text)
+    if len(matches) != 1:
+        raise ValueError("unrecognized historical built-in PRIVATE function")
+    body = matches[0]
+    tokens = re.findall(r'"([0-9a-fA-F.:/]+)"', body)
+    if re.sub(r'"[0-9a-fA-F.:/]+"|[\s,]', "", body):
+        raise ValueError("nonliteral historical PRIVATE declaration")
+    nets = {ipaddress.ip_network(value, strict=True) for value in tokens}
+    if len(nets) != len(tokens) or {n.version for n in nets} != {4, 6}:
+        raise ValueError("invalid historical built-in PRIVATE set")
+    return nets
+
+
+def private_probe(case, baseline, out, sing_box):
+    from audit_v42_source_loo import difference, overlaps
+    from build_v41_iana_special_prefixes import read_required_registry
+    from build_v41_overlay import parse_geoip_dat, subtract_networks
+    from build_v41_srs import compile_and_verify
+    out.mkdir()
+    private, exceptions = set(), set()
+    for family in (4, 6):
+        non_global, reachable = read_required_registry(
+            baseline / f"iana-ipv{family}-special-registry.csv", family)
+        private.update(non_global)
+        exceptions.update(reachable)
+    builtins = historical_builtin_private(baseline / ".github/scripts/geoip-v37-builder/main.go")
+    candidate = subtract_networks(private | (builtins if case == "K-built-in" else set()), exceptions)
+    categories = parse_geoip_dat(baseline / "geoip_RU.dat")
+    if set(categories) != {"RU", "PRIVATE"}:
+        raise ValueError("unexpected baseline DAT categories")
+    # RU is intentionally held fixed: this is only a PRIVATE contract test.
+    compile_and_verify(str(sing_box), out, {"RU": categories["RU"], "PRIVATE": candidate})
+    clients = {}
+    for name in ("geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum",
+                 "geoip_RU.srs", "geoip_RU.srs.sha256sum"):
+        expected = hash_file(baseline / name, MAX_BYTES)
+        actual = hash_file(out / name, MAX_BYTES)
+        clients[name] = {"expected": expected, "actual": actual, "match": expected == actual}
+    return {"private": difference(categories["PRIVATE"], candidate),
+            "ru_overlap_with_candidate_private": overlaps(categories["RU"], candidate),
+            "client_assets": clients, "srs_compile_decode_interval_parity": True,
+            "scope": "PRIVATE-only candidate; RU fixed; no DAT/MRS/guard replay"}
+
+
+def bgp_fallback_probe(baseline):
+    """Compare actual selected regional origins, not a replacement routing policy."""
+    from audit_v42_source_loo import difference
+    from audit_v42_wave12_moas_origin_drift import read_ipverse as exact_ipverse
+    from check_v41_bgp_observations import read_ipverse
+    from extract_ru_asn_prefixes_v41 import read_rir_asns
+    from v41_riswhois import MIN_PEERS, parse_dump
+    archive = baseline / "as-ip-blocks.tar.gz"
+    identity = hash_file(archive, MAX_BYTES)
+    selected = (read_rir_asns(baseline / "geoip_RU_registered_asns.txt", "RU")
+                | read_rir_asns(baseline / "geoip_BY_KZ_registered_asns.txt", "BY/KZ"))
+    observed = read_ipverse(archive, selected)
+    ipverse_sets = {family: set().union(*(v[family] for v in observed.values()))
+                    for family in (4, 6)}
+    ris_selected = {}
+    ris_complete = {}
+    metadata = _bounded_json(baseline / "ris/riswhois-manifest.json", 1024 * 1024)
+    freshness = {}
+    for family in (4, 6):
+        path = baseline / f"ris/riswhoisdump.IPv{family}.gz"
+        spec = metadata["sources"][str(family)]
+        if spec.get("status") != "available" or hash_file(path, MAX_BYTES) != {
+            "bytes": spec["bytes"], "sha256": spec["sha256"]
+        }:
+            raise ValueError("RIS fallback comparison requires verified available inputs")
+        routes, _ = parse_dump(path, family, retain=lambda _, origin: origin in selected)
+        ris_selected[family] = {net for net, origins in routes.items()
+                                if any(peers >= MIN_PEERS for peers in origins.values())}
+        targets = ipverse_sets[family] | ris_selected[family]
+        ris_complete[family], _ = parse_dump(path, family, retain=lambda net, _: net in targets)
+        freshness[str(family)] = {key: spec.get(key) for key in
+                                  ("sha256", "fetched_at", "last_modified", "status")}
+    targets = set().union(*ipverse_sets.values(), *ris_selected.values())
+    exact = exact_ipverse(archive, identity["sha256"], targets)
+    origin_comparison = {}
+    for family in (4, 6):
+        nets = ipverse_sets[family] | ris_selected[family]
+        counts = {"exact_prefixes": len(nets), "both_exact": 0, "different_origin_sets": 0,
+                  "ipverse_moas": 0, "ris_moas": 0, "ris_low_visibility_only": 0,
+                  "ipverse_only_exact": 0, "ris_only_exact": 0}
+        for net in nets:
+            left = exact.get(net, set())
+            peers = ris_complete[family].get(net, {})
+            right = set(peers)
+            counts["ipverse_moas"] += len(left) > 1
+            counts["ris_moas"] += len(right) > 1
+            counts["ris_low_visibility_only"] += bool(right) and max(peers.values()) < MIN_PEERS
+            if left and right:
+                counts["both_exact"] += 1
+                counts["different_origin_sets"] += left != right
+            elif left:
+                counts["ipverse_only_exact"] += 1
+            elif right:
+                counts["ris_only_exact"] += 1
+        origin_comparison[str(family)] = counts
+    return {"regional_origin_intervals": difference(set().union(*ipverse_sets.values()),
+                                                    set().union(*ris_selected.values())),
+            "origin_sets": origin_comparison, "minimum_ris_peers": MIN_PEERS,
+            "selected_asns": len(selected), "ipverse_identity": identity,
+            "ris_observations": freshness,
+            "ipverse_observation_time": None, "freshness_status": "NOT_ESTABLISHED",
+            "independent_lineage": None, "lineage_status": "NOT_ESTABLISHED",
+            "scope": "regional RIR ASNs only; no company/protected/guard replacement approval"}
+
+
+def execute_private_or_bgp(case, baseline, tools, root):
+    def attempt(seconds):
+        work = root / f"variant-{case}-{seconds}"
+        work.mkdir()
+        log = root / f"{case}-{seconds}.log"
+        if case == "L-ipverse-missing":
+            # Real RIS/RIR remain available; deliberately point only ipverse at an absent path.
+            command = [str(tools / TOOLS[0]), "bgp-index",
+                       "--ipverse-archive", str(work / "absent-ipverse.tar.gz"),
+                       "--rir-ru-asns", "geoip_RU_registered_asns.txt",
+                       "--rir-by-kz-asns", "geoip_BY_KZ_registered_asns.txt",
+                       "--company-asns", "geoip_RU_company_asns.txt",
+                       "--global-asns", ".github/data/v41-global-infrastructure-asns.tsv",
+                       "--out-dir", str(work / "index"), "--min-peers", "5",
+                       "--min-ris-ipv6-prefixlen", "12"]
+            for family in (4, 6):
+                command.extend((f"--ris-ipv{family}", f"ris/riswhoisdump.IPv{family}.gz"))
+            row = _measure(command, baseline, log, seconds)
+            row.update(stage="bgp-index", delta=None)
+            if row["status"] == "TIMEOUT":
+                row["reason"] = "index deadline exceeded"
+            elif row["exit_code"] != 0 and any(
+                "open ipverse archive:" in line and "absent-ipverse.tar.gz" in line
+                and "no such file or directory" in line for line in log_markers(log)
+            ):
+                row.update(status="requires_builder_hook", reason="Go index requires ipverse archive")
+            else:
+                row.update(status="ERROR", reason="unexpected index result")
+            return row
+        output = work / "result.json"
+        # A separate measured worker writes aggregate JSON only.
+        script = (
+            "import json,sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); "
+            "from audit_v42_wave15a import private_probe,bgp_fallback_probe; "
+            "case,base,out,tool=sys.argv[2:6]; "
+            "result=private_probe(case,Path(base),Path(out).parent/'srs',Path(tool)) "
+            "if case.startswith('K-') else bgp_fallback_probe(Path(base)); "
+            "Path(out).write_text(json.dumps(result,sort_keys=True)+'\\n')"
+        )
+        row = _measure(["/usr/bin/python3", "-c", script,
+                        str(Path(__file__).resolve().parent), case, str(baseline),
+                        str(output), str(tools / "sing-box")], work, log, seconds)
+        row.update(stage="private-srs" if case.startswith("K-") else "bgp-fallback-comparison",
+                   delta=None)
+        if row["status"] == "TIMEOUT":
+            row["reason"] = "diagnostic deadline exceeded"
+        elif row["exit_code"] != 0 or not output.is_file():
+            row.update(status="ERROR", reason="diagnostic worker failed")
+        else:
+            evidence = _bounded_json(output, 1024 * 1024)
+            row.update(status="MEASURED_PARTIAL", evidence=evidence,
+                       reason="diagnostic subset only; replacement not authorized")
+            row["delta"] = {"private": evidence["private"]} if case.startswith("K-") else None
+        return row
+
+    return run_with_retry(attempt)
+
+
 def execute_baseline(args, fixture, report):
     inputs, repo, tools, out = (p.resolve() for p in (
         args.inputs, args.source_repo, args.tools, args.out))
@@ -780,6 +960,8 @@ def execute_baseline(args, fixture, report):
                     report["variant_attempts"] = execute_resolver_preparer(args.case, work, root)
                 elif args.case in INTEGRITY_CASES or args.case in TRANSPORT_CASES:
                     report["variant_attempts"] = execute_integrity_or_transport(args.case, work, root)
+                elif args.case in PRIVATE_CASES or args.case in BGP_CASES:
+                    report["variant_attempts"] = execute_private_or_bgp(args.case, work, tools, root)
                 else:
                     index_row, attempts = execute_resolver_oracle(args.case, work, tools, root, fixture)
                     report["index"] = index_row
@@ -799,7 +981,7 @@ def main(argv=None):
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--fixture-id", required=True)
     parser.add_argument("--case", choices=("baseline", *RAW_OMISSIONS, *RESOLVER_CASES, *RESOLVER_PREP_CASES,
-                                          *INTEGRITY_CASES, *TRANSPORT_CASES), required=True)
+                                          *INTEGRITY_CASES, *TRANSPORT_CASES, *PRIVATE_CASES, *BGP_CASES), required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--source-repo", type=Path, required=True)
