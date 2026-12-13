@@ -29,14 +29,13 @@ TOOL_PINS = {
     "ruff": "94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3",
     "go-sdk": "e671dcb75494e54486d2d0f25923432f74eaa5f6cbe6d916d4a7a3b6c4f6bfd9",
 }
-# Existing combined jobs are an explicit temporary exception, NOT a completion
-# claim for F-045. Their read/compute and writer steps still need separation.
+# Only explicit publisher/recovery/persistence jobs may have write permissions.
 WRITE_SCOPES = {
     ("geoip-v41.yml", "publish"): {"contents": "write", "actions": "read"},
     ("geoip-v41.yml", "repair-generation"): {"contents": "write", "actions": "read"},
     ("geoip-v41-cdn-repair.yml", "repair"): {"contents": "write"},
-    ("v42-daily-maintenance.yml", "daily-maintenance"): {"contents": "write", "pull-requests": "write"},
-    ("v42-asn-auto-admission.yml", "asn-auto-admission"): {"contents": "write", "pull-requests": "write"},
+    ("v42-daily-maintenance.yml", "persist-managed-state"): {"contents": "write"},
+    ("v42-asn-auto-admission.yml", "persist-managed-state"): {"contents": "write"},
     ("v42-production-health.yml", "recover-health"): {"contents": "read", "actions": "write"},
     ("v42-production-health.yml", "alert-health"): {"contents": "read", "issues": "write"},
     ("v42-production-health.yml", "persist-health-state"): {"contents": "write"},
@@ -402,6 +401,84 @@ class HealthWriterBoundaryTests(unittest.TestCase):
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(health.exists())
+
+
+
+class ManagedWriterBoundaryTests(unittest.TestCase):
+    def test_managed_permissions_secrets_and_reconstruction(self):
+        for name, compute in (("v42-asn-auto-admission.yml", "asn-auto-admission"),
+                              ("v42-daily-maintenance.yml", "daily-maintenance")):
+            with self.subTest(workflow=name):
+                jobs = yaml.safe_load((WORKFLOWS / name).read_text())["jobs"]
+                self.assertEqual(jobs[compute]["permissions"], {"contents": "read", "pull-requests": "read"})
+                self.assertNotIn("AUTO_ADMISSION_TOKEN", str(jobs[compute]))
+                self.assertNotIn("v42_state_sync.py push", str(jobs[compute]))
+                self.assertEqual(jobs["publish-managed-pr"]["permissions"], {"contents": "read"})
+                self.assertEqual(jobs["persist-managed-state"]["permissions"], {"contents": "write"})
+                for key in ("publish-managed-pr", "persist-managed-state"):
+                    self.assertIn("refs/heads/main", jobs[key]["if"])
+                    self.assertIn("inputs.dry_run != true", jobs[key]["if"])
+                    self.assertEqual(jobs[key]["steps"][1]["with"]["digest-mismatch"], "error")
+                writer = jobs["publish-managed-pr"]["steps"]
+                self.assertIn("RECONSTRUCTED_PLAN: PASS", next(s["run"] for s in writer if s.get("id") == "reconstruct"))
+                self.assertIn("validated plan base changed", str(writer))
+                secret_steps = [s for s in writer if "AUTO_ADMISSION_TOKEN" in s.get("env", {})]
+                self.assertEqual(len(secret_steps), 1)
+                self.assertEqual(secret_steps[0]["if"], "steps.reconstruct.outcome == 'success'")
+                self.assertNotIn("AUTO_ADMISSION_TOKEN", str(jobs["persist-managed-state"]))
+
+    def test_pre_handoff_validation_without_credentials(self):
+        import json
+        import shutil
+        for name, compute, state_name, schema in (
+            ("v42-asn-auto-admission.yml", "asn-auto-admission",
+             "v42-asn-research-state.json", "v42-asn-research-state-v1"),
+            ("v42-daily-maintenance.yml", "daily-maintenance",
+             "v42-review-state.json", "v42-review-state-v1"),
+        ):
+            jobs = yaml.safe_load((WORKFLOWS / name).read_text())["jobs"]
+            pack = next(s["run"] for s in jobs[compute]["steps"] if s.get("id") == "handoff_pack")
+            verify = next(s["run"] for s in jobs["publish-managed-pr"]["steps"] if s.get("id") == "handoff_verify")
+            for mutation in ("valid", "tampered", "extra", "wrong-run", "symlink", "wrong-schema"):
+                with self.subTest(workflow=name, mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    state = root / "v42-state"
+                    state.mkdir()
+                    payload = json.dumps({"schema": schema})
+                    (state / state_name).write_text(payload)
+                    output = root / "output"
+                    env = dict(os.environ, RUNNER_TEMP=str(root), GITHUB_OUTPUT=str(output),
+                               GITHUB_SHA="a" * 40, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1",
+                               PLAN_BASE="a" * 40, PUBLISH_READY="false")
+                    subprocess.run(["bash", "-c", pack], env=env, check=True, timeout=10)
+                    shutil.rmtree(state)
+                    handoff = root / f"{compute}-pre-handoff"
+                    env["EXPECTED_MANIFEST_SHA"] = output.read_text().strip().split("=", 1)[1]
+                    if mutation == "tampered":
+                        (handoff / state_name).write_text("{}")
+                    elif mutation == "extra":
+                        (handoff / "unexpected.sh").write_text("not executed")
+                    elif mutation == "wrong-run":
+                        env["GITHUB_RUN_ID"] = "124"
+                    elif mutation == "symlink":
+                        (handoff / state_name).unlink()
+                        (handoff / state_name).symlink_to(output)
+                    elif mutation == "wrong-schema":
+                        raw = b'{"schema":"wrong"}'
+                        (handoff / state_name).write_bytes(raw)
+                        manifest_path = handoff / "manifest.json"
+                        manifest = json.loads(manifest_path.read_bytes())
+                        manifest["files"][state_name] = {"size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+                        manifest_path.write_text(json.dumps(manifest))
+                        env["EXPECTED_MANIFEST_SHA"] = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+                    result = subprocess.run(["bash", "-c", verify], env=env, capture_output=True, text=True,
+                                            check=False, timeout=10)
+                    if mutation == "valid":
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual((state / state_name).read_text(), payload)
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(state.exists())
 
 
 if __name__ == "__main__":
