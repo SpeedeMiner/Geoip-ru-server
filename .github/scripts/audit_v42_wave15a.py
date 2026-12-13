@@ -5,9 +5,10 @@ The baseline uses historical source and independently pinned snapshot bytes.
 No routing admission or publication occurs here.
 """
 import argparse
+import csv
 from datetime import date
 import hashlib
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
@@ -189,9 +190,9 @@ def validate_output(out, roots):
         raise ValueError("output must be new and separate from immutable inputs")
 
 
-def baseline_result(fixture):
+def baseline_result(fixture, case="baseline"):
     return {
-        "schema": "v42-wave15a-v1", "case": "baseline", "status": "NOT_RUN",
+        "schema": "v42-wave15a-v1", "case": case, "status": "NOT_RUN",
         "reason": "baseline not executed",
         "identity": {key: fixture[key] for key in (
             "snapshot_tag", "release_sha", "source_sha", "review_as_of",
@@ -227,12 +228,12 @@ def _readonly(path):
     return bool(os.statvfs(path).f_flag & os.ST_RDONLY)
 
 
-def _measure(command, cwd, log, timeout):
+def _measure(command, cwd, log, timeout, *, extra_env=None):
     started = time.monotonic()
     timed_out = False
     with log.open("xb") as stream:
         child = subprocess.Popen(command, cwd=cwd, stdout=stream, stderr=stream,
-                                 env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"},
+                                 env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", **(extra_env or {})},
                                  start_new_session=True)
         while True:
             pid, status, usage = os.wait4(child.pid, os.WNOHANG)
@@ -257,6 +258,87 @@ def _measure(command, cwd, log, timeout):
         "disk_bytes": None, "transfer_bytes": None,
         "memory_metric": "Linux wait4 ru_maxrss for reaped process",
     }
+
+
+
+# A–E are raw omissions, not materialized one-at-a-time LOO. Keep PRIVATE
+# and all mandatory sources in every variant, including the combined case.
+RAW_OMISSIONS = {
+    "A": ("v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum"),
+    "B": ("loyalsoldier-ru.dat", "loyalsoldier-by.dat"),
+    "C": ("hydra-geoip.dat",),
+    "D": ("w1zardz-ru-ipv4.txt",),
+}
+RAW_OMISSIONS["E"] = tuple(name for names in RAW_OMISSIONS.values() for name in names)
+IANA_DERIVED = ("geoip_RU_iana_non_global_prefixes.txt", "geoip_RU_iana_global_exceptions.txt")
+
+
+def omit_raw_sources(root, case):
+    """Remove exactly the scenario files and derive a separate provenance TSV."""
+    from bundle_v41_registry_inputs import HEADER
+    names = RAW_OMISSIONS[case]
+    provenance = root / PROVENANCE
+    original = hash_file(provenance, MAX_PROVENANCE)
+    with regular_input(provenance) as stream:
+        text = stream.read(MAX_PROVENANCE + 1)
+    if len(text) > MAX_PROVENANCE:
+        raise ValueError("oversized variant provenance")
+    rows = list(csv.reader(StringIO(text.decode("utf-8")), delimiter="\t"))
+    if not rows or rows[0] != HEADER or any(len(row) != len(HEADER) for row in rows[1:]):
+        raise ValueError("invalid baseline provenance")
+    if any(sum(row[1] == name for row in rows[1:]) != 1 for name in names):
+        raise ValueError("omitted source does not have unique baseline provenance")
+    removed = {name: hash_file(root / name, MAX_BYTES) for name in names}
+    buffer = StringIO(newline="")
+    writer = csv.writer(buffer, delimiter="\t", lineterminator="\n")
+    writer.writerows([rows[0], *(row for row in rows[1:] if row[1] not in names)])
+    # The caller creates a private variant, never passes the frozen original.
+    for name in names:
+        (root / name).unlink()
+    provenance.write_text(buffer.getvalue(), encoding="utf-8")
+    return {"removed": removed, "baseline_provenance": original,
+            "variant_provenance": hash_file(provenance, MAX_PROVENANCE)}
+
+
+def missing_extract_input(log, omitted):
+    """Only an exact missing-source error from the real extractor is a hook refusal."""
+    with log.open("rb") as stream:
+        stream.seek(max(0, log.stat().st_size - 8192))
+        lines = stream.read().decode("utf-8", errors="replace").splitlines()
+    return next((name for name in omitted
+                 if f"open {name}: no such file or directory" in lines), None)
+
+
+def execute_raw_omission(case, frozen, baseline, tools, root):
+    """Run the pinned Go extraction stage with a genuinely absent raw input."""
+    def attempt(seconds):
+        work = root / f"variant-{case}-{seconds}"
+        shutil.copytree(frozen, work)
+        for name in IANA_DERIVED:
+            shutil.copy2(baseline / name, work / name)
+        provenance = omit_raw_sources(work, case)
+        log = root / f"variant-{case}-{seconds}.log"
+        row = _measure(
+            [str(tools / TOOLS[0]), "extract", ".", "normalized"],
+            work, log, seconds, extra_env={"V42_PIPELINE_MODE": "v42"})
+        row.update(stage="extract", provenance=provenance, delta=None)
+        if row["status"] == "TIMEOUT":
+            row["reason"] = "extract deadline exceeded"
+        elif row["exit_code"] != 0:
+            blocked = missing_extract_input(log, provenance["removed"])
+            if blocked is not None:
+                row.update(status="requires_builder_hook", blocked_file=blocked,
+                           reason="pinned Go extractor requires omitted advisory source")
+            else:
+                row.update(status="ERROR", reason="unexpected extractor failure")
+        else:
+            # A future extractor might accept the omission. This is not
+            # evidence that overlay, guards, clients or protected sets match.
+            row.update(status="NOT_MEASURED",
+                       reason="extract accepted omission; full variant replay not implemented")
+        return row
+
+    return run_with_retry(attempt)
 
 
 def execute_baseline(args, fixture, report):
@@ -350,6 +432,18 @@ def execute_baseline(args, fixture, report):
         report["status"] = last["status"]
         report["reason"] = last["reason"]
         report["client_assets"] = last["client_assets"]
+        if args.case != "baseline":
+            report["baseline_status"] = report["status"]
+            report["baseline_client_assets"] = report["client_assets"]
+            report["client_assets"] = None
+            if report["baseline_status"] == "BASELINE_CLIENT_PARITY":
+                work = root / f"attempt-{last['timeout_seconds']}"
+                report["variant_attempts"] = execute_raw_omission(args.case, frozen, work, tools, root)
+                variant = report["variant_attempts"][-1]
+                report.update(status=variant["status"], reason=variant["reason"],
+                              cutover_gate="NO_GO", delta_status="NOT_MEASURED")
+            else:
+                report.update(status="BLOCKED_BASELINE", reason="baseline client parity not proven")
         if any(hash_file(tools / name, MAX_BYTES) != spec for name, spec in tool_digests.items()):
             raise ValueError("offline tool bytes changed")
 
@@ -358,7 +452,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--fixture-id", required=True)
-    parser.add_argument("--case", choices=("baseline",), required=True)
+    parser.add_argument("--case", choices=("baseline", *RAW_OMISSIONS), required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--source-repo", type=Path, required=True)
@@ -370,15 +464,17 @@ def main(argv=None):
     args = parser.parse_args(argv)
     validate_output(args.out, (args.inputs, args.source_repo, args.tools))
     fixture = load_fixture(args.fixture, args.fixture_id)
+    if args.case != "baseline" and fixture["role"] != "core-baseline":
+        parser.error("raw omission cases require a Core fixture")
     args.out.mkdir(mode=0o700)
-    report = baseline_result(fixture)
+    report = baseline_result(fixture, args.case)
     try:
         execute_baseline(args, fixture, report)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, tarfile.TarError) as exc:
         report.update(status="ERROR", reason=type(exc).__name__, client_assets=None)
     (args.out / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     print(report["status"])
-    return int(report["status"] != "BASELINE_CLIENT_PARITY")
+    return int(report["status"] not in {"BASELINE_CLIENT_PARITY", "requires_builder_hook"})
 
 
 if __name__ == "__main__":

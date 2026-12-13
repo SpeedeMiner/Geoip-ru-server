@@ -390,11 +390,13 @@ jobs:
 
 
   wave15a-unit:
+    permissions:
+      contents: read
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Run focused regression suite
@@ -402,11 +404,13 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/wave15a-venv"
-          "$RUNNER_TEMP/wave15a-venv/bin/python" -m pip install --quiet --disable-pip-version-check --require-hashes -r .github/scripts/requirements-ci-tests.txt
+          "$RUNNER_TEMP/wave15a-venv/bin/python" -m pip install --quiet --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
           "$RUNNER_TEMP/wave15a-venv/bin/python" -m pip check
           "$RUNNER_TEMP/wave15a-venv/bin/python" -m pytest -q .github/scripts/test_audit_v42_source_loo.py .github/scripts/test_audit_v42_wave15a.py .github/scripts/test_verify_v41_snapshot_replay.py .github/scripts/test_v42_hold.py
 
   wave15a-baseline:
+    permissions:
+      contents: read
     if: github.event_name == 'pull_request'
     needs: wave15a-unit
     runs-on: ubuntu-latest
@@ -415,9 +419,35 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        fixture: ['48506923416.1', '49033687449.1', '47549538380.1']
+        include:
+          - fixture: '48506923416.1'
+            case: 'baseline'
+          - fixture: '49033687449.1'
+            case: 'baseline'
+          - fixture: '47549538380.1'
+            case: 'baseline'
+          - fixture: '48506923416.1'
+            case: 'A'
+          - fixture: '48506923416.1'
+            case: 'B'
+          - fixture: '48506923416.1'
+            case: 'C'
+          - fixture: '48506923416.1'
+            case: 'D'
+          - fixture: '48506923416.1'
+            case: 'E'
+          - fixture: '49033687449.1'
+            case: 'A'
+          - fixture: '49033687449.1'
+            case: 'B'
+          - fixture: '49033687449.1'
+            case: 'C'
+          - fixture: '49033687449.1'
+            case: 'D'
+          - fixture: '49033687449.1'
+            case: 'E'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -467,10 +497,11 @@ jobs:
           source .github/scripts/install_v41_rule_compilers.sh
           install_v41_sing_box "$tools"
           install_v41_mihomo "$tools"
-      - name: Verify frozen baseline in a non-root isolated namespace
+      - name: Verify frozen baseline and selected raw omission in isolated namespace
         shell: bash
         env:
           FIXTURE_ID: ${{ matrix.fixture }}
+          CASE_ID: ${{ matrix.case }}
         run: |
           set -euo pipefail
           replay_env="$RUNNER_TEMP/wave15a-env"
@@ -509,7 +540,7 @@ jobs:
           ' wave15a "$RUNNER_TEMP/wave15a-inputs" "$PWD" "$RUNNER_TEMP/wave15a-tools" "$uid" "$gid" \
             .github/scripts/audit_v42_wave15a.py \
             --fixture docs/audit/2026-12-10/implementation/wave15a-fixtures.json \
-            --fixture-id "$FIXTURE_ID" --case baseline --out "$RUNNER_TEMP/wave15a-report" \
+            --fixture-id "$FIXTURE_ID" --case "$CASE_ID" --out "$RUNNER_TEMP/wave15a-report" \
             --inputs "$RUNNER_TEMP/wave15a-inputs" --source-repo "$PWD" \
             --tools "$RUNNER_TEMP/wave15a-tools" --release-sha "$WAVE15A_RELEASE_SHA" \
             --runner-uid "$uid" --parent-netns "$parent_netns" --env-file "$replay_env"
@@ -518,6 +549,7 @@ jobs:
         shell: bash
         env:
           FIXTURE_ID: ${{ matrix.fixture }}
+          CASE_ID: ${{ matrix.case }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
@@ -528,18 +560,18 @@ jobs:
           out.mkdir(exist_ok=True)
           path = out / "report.json"
           data = json.loads(path.read_text()) if path.exists() else {
-              "schema": "v42-wave15a-v1", "case": "baseline", "status": "NOT_RUN",
+              "schema": "v42-wave15a-v1", "case": os.environ["CASE_ID"], "status": "NOT_RUN",
               "reason": "baseline preflight or job prerequisite failed", "delta": None,
           }
           data["execution"] = {key: os.environ[key] for key in (
-              "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA", "PR_HEAD", "FIXTURE_ID")}
+              "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA", "PR_HEAD", "FIXTURE_ID", "CASE_ID")}
           path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
           PY
       - name: Retain compact baseline report
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: wave15a-baseline-${{ matrix.fixture }}
+          name: wave15a-${{ matrix.fixture }}-${{ matrix.case }}
           path: ${{ runner.temp }}/wave15a-report/report.json
           if-no-files-found: error
           retention-days: 14

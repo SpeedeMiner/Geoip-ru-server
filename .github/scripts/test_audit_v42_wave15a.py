@@ -218,5 +218,54 @@ class BaselineRunnerTests(unittest.TestCase):
                 parse_replay_env(bad)
 
 
+
+class RawOmissionTests(unittest.TestCase):
+    def test_combined_omission_is_exact_union_and_preserves_private(self):
+        from audit_v42_wave15a import RAW_OMISSIONS, omit_raw_sources
+        from bundle_v41_registry_inputs import HEADER
+        from verify_v41_snapshot_replay import PROVENANCE
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            expected = set().union(*(set(RAW_OMISSIONS[key]) for key in "ABCD"))
+            self.assertEqual(set(RAW_OMISSIONS["E"]), expected)
+            protected = {"loyalsoldier-private.dat", "antifilter-subnet.lst", "telegram-official-cidrs.txt"}
+            names = sorted(expected | protected)
+            rows = ["\t".join(HEADER)]
+            for name in names:
+                (root / name).write_bytes(b"fixture")
+                rows.append("\t".join(("source", name, "https://example.invalid/asset",
+                                        identity(b"fixture")["sha256"], "7", "downloaded")))
+            (root / PROVENANCE).write_text("\n".join(rows) + "\n")
+            evidence = omit_raw_sources(root, "E")
+            self.assertEqual(set(evidence["removed"]), expected)
+            self.assertNotEqual(evidence["baseline_provenance"], evidence["variant_provenance"])
+            self.assertTrue(all((root / name).is_file() for name in protected))
+            self.assertTrue(all(not (root / name).exists() for name in expected))
+            self.assertEqual({row.split("\t")[1] for row in
+                              (root / PROVENANCE).read_text().splitlines()[1:]}, protected)
+
+    def test_missing_source_gate_requires_actual_exact_error(self):
+        from audit_v42_wave15a import missing_extract_input
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "log"
+            log.write_text("open v2fly-geoip.dat: no such file or directory\n")
+            self.assertEqual(missing_extract_input(log, {"v2fly-geoip.dat"}), "v2fly-geoip.dat")
+            self.assertIsNone(missing_extract_input(log, {"hydra-geoip.dat"}))
+            log.write_text("panic: no such file or directory\n")
+            self.assertIsNone(missing_extract_input(log, {"v2fly-geoip.dat"}))
+
+    def test_missing_provenance_fails_before_deleting_inputs(self):
+        from audit_v42_wave15a import omit_raw_sources
+        from bundle_v41_registry_inputs import HEADER
+        from verify_v41_snapshot_replay import PROVENANCE
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "v2fly-geoip.dat").write_bytes(b"fixture")
+            (root / PROVENANCE).write_text("\t".join(HEADER) + "\n")
+            with self.assertRaises(ValueError):
+                omit_raw_sources(root, "A")
+            self.assertTrue((root / "v2fly-geoip.dat").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()
