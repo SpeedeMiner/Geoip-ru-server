@@ -57,13 +57,19 @@ def api(path):
 def candidate_artifact(head, work):
     # The build runs independently of this workflow; don't accept a stale
     # candidate or compare different live inputs as though they were frozen.
-    deadline = time.monotonic() + 2400
+    # Full Build serializes PR runs; queue time is not a replay failure.
+    deadline = time.monotonic() + 7200
+    reported = None
     while time.monotonic() < deadline:
         runs = api(f"repos/{cas.REPO}/actions/workflows/geoip-v41.yml/runs?event=pull_request&head_sha={head}&per_page=100")
         matches = [r for r in runs["workflow_runs"] if r["head_sha"] == head
                    and r["event"] == "pull_request" and r["head_branch"] == "feat/v42-locked-inputs-cas"]
         if matches:
             current = max(matches, key=lambda r: (r["id"], r["run_attempt"]))
+            status = (current["id"], current["status"])
+            if status != reported:
+                print(f"CAS_WAIT_FULL_BUILD run={status[0]} status={status[1]}", flush=True)
+                reported = status
             if current["status"] == "completed":
                 cas.require(current["conclusion"] == "success", "exact HEAD Full Build failed")
                 result = api(f"repos/{cas.REPO}/actions/runs/{current['id']}/artifacts?per_page=100")

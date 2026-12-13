@@ -11,6 +11,7 @@ from unittest.mock import patch
 import v42_locked_inputs_cas as cas
 import v42_cas_acceptance as acceptance
 from v41_release_manifest import RIS_SNAPSHOT, CORE, MANIFEST
+from verify_v41_snapshot_replay import SCHEMAS
 
 
 class LockedInputsCASTest(unittest.TestCase):
@@ -33,6 +34,7 @@ class LockedInputsCASTest(unittest.TestCase):
                       "release_manifest_sha256": self.digest, "source_commit": self.source,
                       "objects": {name: self.spec(data) for name, data in self.payload.items()}}
         self.name = cas.index_name(self.commit, self.digest)
+        self.pin = (self.tag, self.commit, self.digest)
         self.urls = {
             f"https://api.github.com/repos/{cas.REPO}/git/ref/tags/{self.tag}": json.dumps({
                 "ref": f"refs/tags/{self.tag}", "object": {"type": "commit", "sha": self.commit}
@@ -169,9 +171,9 @@ class LockedInputsCASTest(unittest.TestCase):
             data = urls[url]
             self.assertLessEqual(len(data), cap)
             dest.write_bytes(data)
-        with patch.object(cas, "require_writer"), patch.object(cas, "pinned_index", return_value=expected), patch.object(
-            cas, "inventory"
-        ) as inventory:
+        with patch.object(cas, "require_writer"), patch.object(cas, "APPROVED_SEED_PINS", {self.pin}), patch.object(
+            cas, "pinned_index", return_value=expected
+        ), patch.object(cas, "inventory") as inventory:
             with self.assertRaises(KeyError):
                 cas.seed(self.tag, self.commit, self.digest, fetch)
             inventory.assert_not_called()
@@ -239,9 +241,9 @@ class LockedInputsCASTest(unittest.TestCase):
         def seed():
             cas.seed(self.tag, self.commit, self.digest, self.fetch)
 
-        with patch.object(cas, "require_writer"), patch.object(cas, "inventory", side_effect=inventory), patch.object(
-            cas, "gh", side_effect=gh
-        ):
+        with patch.object(cas, "require_writer"), patch.object(cas, "APPROVED_SEED_PINS", {self.pin}), patch.object(
+            cas, "inventory", side_effect=inventory
+        ), patch.object(cas, "gh", side_effect=gh):
             fault[0] = "race"
             with self.assertRaisesRegex(ValueError, "inventory changed"):
                 seed()
@@ -313,6 +315,67 @@ class LockedInputsCASTest(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 cas.restore(self.tag, self.commit, self.digest, output, fetch)
             self.assertEqual(list(output.iterdir()), [])
+
+    def test_unapproved_pin_cannot_export_even_with_valid_manifest(self):
+        # Integrity alone does not establish license/lineage or reviewer approval.
+        with patch.object(cas, "require_writer"), patch.object(cas, "APPROVED_SEED_PINS", frozenset()), patch.object(
+            cas, "inventory"
+        ) as inventory, patch.object(cas, "gh") as gh, patch.object(cas, "pinned_index") as pinned:
+            with self.assertRaisesRegex(ValueError, "not approved"):
+                cas.seed(*self.pin, self.fetch)
+            pinned.assert_not_called()
+            inventory.assert_not_called()
+            gh.assert_not_called()
+        with patch.object(cas, "require_writer"), patch.object(cas, "APPROVED_SEED_PINS", {self.pin}), patch.object(
+            cas, "inventory"
+        ) as inventory:
+            for pin in ((self.tag, self.source, self.digest), (self.tag, self.commit, "0" * 64),
+                        ("geoip-v41-snapshot-124.1", self.commit, self.digest)):
+                with self.assertRaisesRegex(ValueError, "not approved"):
+                    cas.seed(*pin, self.fetch)
+            inventory.assert_not_called()
+
+    def test_historical_schemas_and_unknown_or_mixed_inventory(self):
+        # Use the real replay validator's inventory, not a parallel CAS schema.
+        self.assertTrue({1, 2, 3}.issubset(SCHEMAS))
+        for schema in (1, 2, 3, 999):
+            with self.subTest(schema=schema), tempfile.TemporaryDirectory() as tmp:
+                core, names = SCHEMAS.get(schema, SCHEMAS[3])
+                payload = {name: name.encode() for name in names}
+                for name in core[::2]:
+                    payload[name + ".sha256sum"] = (
+                        hashlib.sha256(payload[name]).hexdigest() + "  " + name + "\n"
+                    ).encode()
+                manifest = dict(schema=schema, source_commit=self.source, run_attempt=1,
+                                workflow_run=f"https://github.com/{cas.REPO}/actions/runs/123",
+                                assets={name: self.spec(raw) for name, raw in payload.items()})
+                raw = json.dumps(manifest).encode()
+                digest = self.spec(raw)["sha256"]
+                self.urls[f"{cas.RAW}/{self.commit}/{MANIFEST}"] = raw
+                root = Path(tmp)
+                if schema == 999:
+                    with self.assertRaises(ValueError):
+                        cas.pinned_index(self.tag, self.commit, digest, root, self.fetch)
+                    continue
+                payload[MANIFEST] = raw
+                index = cas.pinned_index(self.tag, self.commit, digest, root, self.fetch)
+                name = cas.index_name(self.commit, digest)
+                self.urls[f"{cas.PUBLIC}/{cas.TAG}/{name}"] = cas.canonical(index)
+                for filename, data in payload.items():
+                    obj = cas.object_name(index["objects"][filename])
+                    self.urls[f"{cas.PUBLIC}/{cas.TAG}/{obj}"] = data
+                output = root / "out"
+                cas.restore(self.tag, self.commit, digest, output, self.fetch)
+                self.assertEqual({p.name: p.read_bytes() for p in output.iterdir()}, payload)
+                for forbidden in ("ipinfo-lite.csv.gz", "iplocation.mmdb", "discovery-cache.tar.gz"):
+                    mixed = dict(index, objects={**index["objects"], forbidden: self.spec(b"restricted")})
+                    with self.assertRaises(ValueError):
+                        cas.parse_index(cas.canonical(mixed), name)
+                manifest["assets"]["discovery-cache.tar.gz"] = self.spec(b"restricted")
+                raw = json.dumps(manifest).encode()
+                self.urls[f"{cas.RAW}/{self.commit}/{MANIFEST}"] = raw
+                with self.assertRaises(ValueError):
+                    cas.pinned_index(self.tag, self.commit, self.spec(raw)["sha256"], root, self.fetch)
 
     def test_writer_context(self):
         with patch.dict(cas.os.environ, {}, clear=True):

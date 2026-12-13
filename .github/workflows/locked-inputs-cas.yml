@@ -37,7 +37,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.head_ref == 'feat/v42-locked-inputs-cas' && github.repository == 'SpeedeMiner/Geoip-ru-server'
     needs: regression
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 200
     permissions:
       contents: read
       actions: read

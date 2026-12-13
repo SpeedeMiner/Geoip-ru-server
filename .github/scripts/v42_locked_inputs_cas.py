@@ -30,6 +30,9 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 SNAPSHOT = re.compile(r"(?:geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}|v41\.(?:0|[1-9][0-9]{0,5}))")
 OBJECT = re.compile(r"sha256-([0-9a-f]{64})")
 HTTP_REQUESTS = 0
+# Append only independently reviewed public-export production snapshot pins.
+# No deployment or export approval is implied by PR acceptance fixtures.
+APPROVED_SEED_PINS = frozenset()
 INDEX = re.compile(r"snapshot-([0-9a-f]{40})-([0-9a-f]{64})\.json")
 
 
@@ -266,6 +269,9 @@ def capacity(assets, pending):
 
 def seed(tag, commit, digest, fetch=public_fetch):
     require_writer()
+    validate_pin(tag, commit, digest)
+    require((tag, commit, digest) in APPROVED_SEED_PINS,
+            "snapshot is not approved for public CAS export")
     started = time.monotonic()
     request_start = HTTP_REQUESTS
     with tempfile.TemporaryDirectory() as tmp:
