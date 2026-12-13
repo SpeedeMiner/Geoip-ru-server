@@ -395,6 +395,23 @@ class LockedInputsCASTest(unittest.TestCase):
 
 
 class BootstrapAuditTest(unittest.TestCase):
+    def test_safe_failure_diagnostics(self):
+        import v42_cas_bootstrap_audit as audit
+
+        with audit.audit_stage("provenance"):
+            audit.require(True, "unused")
+        with self.assertRaises(audit.AuditFailure) as caught:
+            with audit.audit_stage("asset-1"):
+                with audit.audit_stage("member-1-payload"):
+                    audit.check_bytes(b"ghp_" + b"a" * 36)
+        self.assertEqual(audit.failure_reason(caught.exception),
+                         "asset-1: member-1-payload: credential signature detected")
+        with self.assertRaises(audit.AuditFailure) as caught:
+            with audit.audit_stage("replay-verifier"):
+                raise ValueError("do-not-disclose arbitrary input")
+        self.assertEqual(audit.failure_reason(caught.exception), "replay-verifier: ValueError")
+        self.assertEqual(audit.failure_reason(OSError("private path")), "OSError")
+
     def test_stream_accepts_clean_and_exact_limit(self):
         import io
         import v42_cas_bootstrap_audit as audit

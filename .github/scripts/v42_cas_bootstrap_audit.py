@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only review of one exact historical export candidate; never authorize or seed."""
+from contextlib import contextmanager
 import csv
 import gzip
 import json
@@ -54,10 +55,32 @@ EXPECTED_PROVENANCE = {
 }
 
 
+class AuditFailure(ValueError):
+    """Failure with a diagnostic constructed only from trusted static labels."""
+
+
+def require(condition, reason):
+    if not condition:
+        raise AuditFailure(reason)
+
+
+def failure_reason(exc):
+    # Do not serialize arbitrary third-party exception messages or filenames.
+    return str(exc) if type(exc) is AuditFailure else type(exc).__name__
+
+
+@contextmanager
+def audit_stage(stage):
+    try:
+        yield
+    except Exception as exc:
+        raise AuditFailure(f"{stage}: {failure_reason(exc)}") from None
+
+
 def check_bytes(data):
     # Never print matched content. Detection is heuristic, not proof of absence.
-    cas.require(not SECRET.search(data), "credential signature detected")
-    cas.require(not RESTRICTED.search(data), "restricted provider/lineage marker detected")
+    require(not SECRET.search(data), "credential signature detected")
+    require(not RESTRICTED.search(data), "restricted provider/lineage marker detected")
 
 
 def scan_stream(stream, budget, cap=MAX_MEMBER):
@@ -67,12 +90,12 @@ def scan_stream(stream, budget, cap=MAX_MEMBER):
     first = True
     while chunk := stream.read(CHUNK):
         if first:
-            cas.require(not any(chunk.startswith(magic) for magic in COMPRESSED)
+            require(not any(chunk.startswith(magic) for magic in COMPRESSED)
                         and chunk[257:262] != b"ustar", "unsupported nested archive")
             first = False
         total += len(chunk)
         budget[0] -= len(chunk)
-        cas.require(total <= cap and budget[0] >= 0, "scan byte limit exceeded")
+        require(total <= cap and budget[0] >= 0, "scan byte limit exceeded")
         data = tail + chunk
         check_bytes(data)
         tail = data[-OVERLAP:]
@@ -83,21 +106,21 @@ def check_provenance(path):
     seen = set()
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
-        cas.require(reader.fieldnames == ["SOURCE", "LOCAL_FILE", "FETCH_URL",
+        require(reader.fieldnames == ["SOURCE", "LOCAL_FILE", "FETCH_URL",
                                          "SHA256", "BYTES", "STATUS"], "unknown provenance schema")
         for row in reader:
-            cas.require(None not in row and all(value is not None for value in row.values()),
+            require(None not in row and all(value is not None for value in row.values()),
                         "malformed provenance row")
             name = row["LOCAL_FILE"]
-            cas.require(name in EXPECTED_PROVENANCE and name not in seen
+            require(name in EXPECTED_PROVENANCE and name not in seen
                         and row["STATUS"] == "downloaded", "unexpected provenance member")
             url = urlsplit(row["FETCH_URL"])
-            cas.require(url.scheme == "https" and url.hostname and not url.username
+            require(url.scheme == "https" and url.hostname and not url.username
                         and not url.password and not url.query and not url.fragment,
                         "unexpected or credential-bearing provenance URL")
             check_bytes(json.dumps(row).encode())
             seen.add(name)
-    cas.require(seen == EXPECTED_PROVENANCE, "incomplete provenance inventory")
+    require(seen == EXPECTED_PROVENANCE, "incomplete provenance inventory")
     return len(seen)
 
 
@@ -111,49 +134,55 @@ def scan_archive(path, budget):
             for member in archive:
                 count += 1
                 name = PurePosixPath(member.name)
-                cas.require(count <= MAX_MEMBERS and not name.is_absolute()
+                require(count <= MAX_MEMBERS and not name.is_absolute()
                             and ".." not in name.parts and "\\" not in member.name
                             and (member.isfile() or member.isdir())
                             and member.name not in seen, "unsafe or duplicate archive member")
                 seen.add(member.name)
-                check_bytes(json.dumps([member.name, member.pax_headers]).encode())
+                with audit_stage(f"member-{count}-metadata"):
+                    check_bytes(json.dumps([member.name, member.pax_headers]).encode())
                 if member.isdir():
                     continue
-                cas.require(0 <= member.size <= MAX_MEMBER, "archive member too large")
-                with archive.extractfile(member) as payload:
-                    if path.name == "v41-riswhois-inputs.tar.gz" and member.name in RIS_GZIP:
-                        with gzip.GzipFile(fileobj=payload) as raw:
-                            scan_stream(raw, budget)
-                    else:
-                        cas.require(not member.name.lower().endswith(
-                            (".zip", ".gz", ".tgz", ".tar", ".bz2", ".xz", ".7z", ".rar", ".zst")),
-                            "unexpected nested archive filename")
-                        cas.require(scan_stream(payload, budget) == member.size,
+                with audit_stage(f"member-{count}-payload"):
+                    require(0 <= member.size <= MAX_MEMBER, "archive member too large")
+                    with archive.extractfile(member) as payload:
+                        if path.name == "v41-riswhois-inputs.tar.gz" and member.name in RIS_GZIP:
+                            with gzip.GzipFile(fileobj=payload) as raw:
+                                scan_stream(raw, budget)
+                        else:
+                            require(not member.name.lower().endswith(
+                                (".zip", ".gz", ".tgz", ".tar", ".bz2", ".xz", ".7z", ".rar", ".zst")),
+                                "unexpected nested archive filename")
+                            require(scan_stream(payload, budget) == member.size,
                                     "archive member size mismatch")
-            cas.require(archive.fileobj.read(512) == bytes(512), "incomplete tar footer")
+            require(archive.fileobj.read(512) == bytes(512), "incomplete tar footer")
             while data := archive.fileobj.read(1 << 18):
-                cas.require(not any(data), "unexpected data after tar footer")
-    cas.require(count > 0, "empty archive")
+                require(not any(data), "unexpected data after tar footer")
+    require(count > 0, "empty archive")
     return count
 
 
 def audit_snapshot(snapshot, source, work):
     manifest = load_manifest(snapshot / MANIFEST, acceptance.PIN)
-    cas.require(manifest["source_commit"] == acceptance.BASE, "wrong historical source")
-    cas.require(set(manifest["assets"]) | {MANIFEST} == {p.name for p in snapshot.iterdir()},
+    require(manifest["source_commit"] == acceptance.BASE, "wrong historical source")
+    require(set(manifest["assets"]) | {MANIFEST} == {p.name for p in snapshot.iterdir()},
                 "snapshot asset inventory mismatch")
-    cas.require(ARCHIVES <= set(manifest["assets"]), "expected archive inventory missing")
-    rows = check_provenance(snapshot / PROVENANCE)
+    require(ARCHIVES <= set(manifest["assets"]), "expected archive inventory missing")
+    with audit_stage("provenance"):
+        rows = check_provenance(snapshot / PROVENANCE)
     # The existing replay verifier checks hashes, bundle schemas and exact source catalog.
-    restore_inputs(manifest, snapshot, source, work / "verified-inputs")
+    with audit_stage("replay-verifier"):
+        restore_inputs(manifest, snapshot, source, work / "verified-inputs")
     budget = [MAX_EXPANDED]
     members = 0
-    for path in sorted(snapshot.iterdir()):
-        if path.name in ARCHIVES:
-            members += scan_archive(path, budget)
-        else:
-            with path.open("rb") as stream:
-                scan_stream(stream, budget)
+    for index, path in enumerate(sorted(snapshot.iterdir()), 1):
+        # Manifest validation fixes the top-level inventory. Never log member names.
+        with audit_stage(f"asset-{index}:{path.name}"):
+            if path.name in ARCHIVES:
+                members += scan_archive(path, budget)
+            else:
+                with path.open("rb") as stream:
+                    scan_stream(stream, budget)
     print(f"CAS_EXPORT_CONTENT_SCAN: PASS assets={len(manifest['assets']) + 1} "
           f"archives={len(ARCHIVES)} members={members} provenance_rows={rows} "
           f"scanned_bytes={MAX_EXPANDED - budget[0]} manifest={acceptance.PIN}", flush=True)
@@ -162,7 +191,7 @@ def audit_snapshot(snapshot, source, work):
 
 
 def main():
-    cas.require(os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+    require(os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
                 and os.environ.get("GITHUB_REPOSITORY") == cas.REPO
                 and os.environ.get("GITHUB_HEAD_REF") == "chore/v42-cas-bootstrap"
                 and os.environ.get("PR_BASE") == acceptance.BASE,
@@ -172,7 +201,7 @@ def main():
         actual = subprocess.check_output(
             ["git", "--no-replace-objects", "-C", str(workspace / side), "rev-parse", "HEAD"],
             text=True).strip()
-        cas.require(actual == sha and cas.COMMIT.fullmatch(sha), "checkout identity mismatch")
+        require(actual == sha and cas.COMMIT.fullmatch(sha), "checkout identity mismatch")
     with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as directory:
         work = Path(directory)
         snapshot = acceptance.historical_fixture(work)
@@ -186,5 +215,5 @@ if __name__ == "__main__":
         main()
     except Exception as exc:
         # Do not leak archive contents, matched strings or subprocess arguments.
-        print(f"CAS_EXPORT_CONTENT_SCAN: BLOCKED ({type(exc).__name__})", file=sys.stderr)
+        print(f"CAS_EXPORT_CONTENT_SCAN: BLOCKED ({failure_reason(exc)})", file=sys.stderr)
         sys.exit(1)
