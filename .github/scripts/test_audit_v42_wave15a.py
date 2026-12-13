@@ -267,5 +267,38 @@ class RawOmissionTests(unittest.TestCase):
             self.assertTrue((root / "v2fly-geoip.dat").is_file())
 
 
+
+class ResolverVariantTests(unittest.TestCase):
+    def test_alias_and_empty_observation_keep_historical_bytes(self):
+        from audit_v42_wave15a import (RESOLVER_LIVE, RESOLVER_HISTORICAL,
+                                      setup_resolver_variant)
+        from verify_v41_snapshot_replay import PROVENANCE
+        for alias in (True, False):
+            with self.subTest(alias=alias), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                live, old = root / RESOLVER_LIVE, root / RESOLVER_HISTORICAL
+                live.write_bytes(b"real-fixture")
+                old.write_bytes(b"real-fixture")
+                (root / PROVENANCE).write_bytes(b"original")
+                result = setup_resolver_variant(root, alias)
+                self.assertEqual(live.samefile(old), alias)
+                self.assertEqual(old.read_bytes(), b"real-fixture")
+                self.assertEqual(live.read_bytes(), b"real-fixture" if alias else b"")
+                self.assertEqual(result["samefile"], alias)
+                self.assertEqual((root / PROVENANCE).read_bytes(), b"original")
+                self.assertIn("variant_provenance", result)
+
+    def test_alias_never_replaces_different_observed_bytes(self):
+        from audit_v42_wave15a import (RESOLVER_LIVE, RESOLVER_HISTORICAL,
+                                      setup_resolver_variant)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / RESOLVER_LIVE).write_bytes(b"live")
+            (root / RESOLVER_HISTORICAL).write_bytes(b"old")
+            with self.assertRaisesRegex(ValueError, "different observed digest"):
+                setup_resolver_variant(root, True)
+            self.assertEqual((root / RESOLVER_LIVE).read_bytes(), b"live")
+
+
 if __name__ == "__main__":
     unittest.main()

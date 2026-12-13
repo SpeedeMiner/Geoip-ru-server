@@ -341,6 +341,153 @@ def execute_raw_omission(case, frozen, baseline, tools, root):
     return run_with_retry(attempt)
 
 
+
+
+RESOLVER_LIVE = "antifilter-ipresolve.lst"
+RESOLVER_HISTORICAL = "geoip_RU_v38_pinned_antifilter-ipresolve.lst"
+RESOLVER_CASES = {"F-materialized": "resolver-only", "F-raw": "antifilter-ipresolve-raw"}
+RESOLVER_PREP_CASES = ("F-alias", "F-no-alias")
+
+
+def setup_resolver_variant(work, alias):
+    """Use real historical bytes, or an independent empty live feed; never edit history."""
+    live, historical = work / RESOLVER_LIVE, work / RESOLVER_HISTORICAL
+    original = hash_file(live, MAX_BYTES)
+    pinned = hash_file(historical, MAX_BYTES)
+    if alias and original != pinned:
+        raise ValueError("historical alias would replace a different observed digest")
+    live.unlink()
+    if alias:
+        os.link(historical, live)
+    else:
+        live.write_bytes(b"")
+    if live.samefile(historical) != alias or hash_file(historical, MAX_BYTES) != pinned:
+        raise ValueError("resolver alias isolation failed")
+    # Diagnostic provenance is separate, not a replacement release identity.
+    variant = {
+        "source": RESOLVER_LIVE, "baseline": original, "historical": pinned,
+        "variant": hash_file(live, MAX_BYTES), "samefile": alias,
+        "variant_kind": "historical-alias" if alias else "empty-live-observation",
+        "baseline_provenance": hash_file(work / PROVENANCE, MAX_PROVENANCE),
+    }
+    (work / "wave15a-variant-provenance.json").write_text(
+        json.dumps(variant, sort_keys=True) + "\n", encoding="utf-8")
+    variant["variant_provenance"] = hash_file(work / "wave15a-variant-provenance.json", MAX_PROVENANCE)
+    return variant
+
+
+def execute_resolver_preparer(case, baseline, root):
+    """Exercise the exact historical preparer, both samefile and independent-empty paths."""
+    from audit_v42_source_loo import BLOCKED_INPUTS, BLOCKED_OUTPUTS, blocked_argv
+    from build_v41_overlay import parse_blocked_base
+    from audit_v42_source_loo import difference
+
+    def attempt(seconds):
+        work = root / f"variant-{case}-{seconds}"
+        work.mkdir()
+        for name in set(BLOCKED_INPUTS.values()) | {PROVENANCE}:
+            target = work / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(baseline / name, target)
+        variant = setup_resolver_variant(work, case == "F-alias")
+        command = ["/usr/bin/python3",
+                   str(baseline / ".github/scripts/prepare_blocked_sources_v41.py"),
+                   *blocked_argv()[1:]]
+        row = _measure(command, work, root / f"{case}-{seconds}.log", seconds)
+        row.update(stage="blocked-preparation", provenance=variant, delta=None)
+        if row["status"] == "TIMEOUT":
+            row["reason"] = "blocked preparation deadline exceeded"
+        elif row["exit_code"] != 0:
+            row.update(status="ERROR", reason="historical blocked preparer failed")
+        else:
+            with (work / BLOCKED_OUTPUTS["stats"]).open(encoding="utf-8") as stream:
+                rows = [item for item in csv.DictReader(stream, delimiter="\t")
+                        if item["SOURCE"] == RESOLVER_LIVE]
+            expected = "AVAILABLE" if case == "F-alias" else "EMPTY_FALLBACK_V38_PINNED_BASELINE"
+            if len(rows) != 1 or rows[0]["STATUS"] != expected:
+                row.update(status="ERROR", reason="unexpected resolver preparation status")
+                return row
+            row["resolver_status"] = expected
+            row["prepared_delta"] = {
+                key: difference(parse_blocked_base(baseline / BLOCKED_OUTPUTS[key]),
+                                parse_blocked_base(work / BLOCKED_OUTPUTS[key]))
+                for key in ("approved", "exact-approved", "resolved-approved")
+            }
+            row.update(status="MEASURED_PARTIAL",
+                       reason="prepared masks measured; full routing/client parity not established")
+        return row
+
+    return run_with_retry(attempt)
+
+
+def execute_resolver_oracle(case, baseline, tools, root, fixture):
+    """Reuse the existing Go index and LOO oracle. Bind comparison to the pinned DAT."""
+    source = RESOLVER_CASES[case]
+    index = root / "resolver-index"
+    go_tool = tools / TOOLS[0]
+    args = [str(go_tool), "bgp-index", "--ipverse-archive", "as-ip-blocks.tar.gz",
+            "--rir-ru-asns", "geoip_RU_registered_asns.txt",
+            "--rir-by-kz-asns", "geoip_BY_KZ_registered_asns.txt",
+            "--company-asns", "geoip_RU_company_asns.txt",
+            "--global-asns", ".github/data/v41-global-infrastructure-asns.tsv",
+            "--out-dir", str(index), "--min-peers", "5", "--min-ris-ipv6-prefixlen", "12"]
+    for family in (4, 6):
+        path = baseline / f"ris/riswhoisdump.IPv{family}.gz"
+        if path.is_file():
+            args.extend((f"--ris-ipv{family}", str(path)))
+    index_row = _measure(args, baseline, root / "resolver-index.log", 300)
+    if index_row["status"] == "TIMEOUT" or index_row["exit_code"] != 0:
+        index_row.update(stage="bgp-index", status="TIMEOUT" if index_row["status"] == "TIMEOUT" else "ERROR",
+                         reason="Go index not established")
+        return index_row, []
+    index_row.update(stage="bgp-index", status="MEASURED")
+
+    # Current diagnostic oracle may not exist in older source; it must independently
+    # reproduce the pinned baseline DAT or refuse. Historical replay precedes this.
+    oracle = Path(__file__).resolve().with_name("audit_v42_source_loo.py")
+
+    def attempt(seconds):
+        output = root / f"resolver-oracle-{seconds}.json"
+        command = ["/usr/bin/python3", str(oracle), "--root", str(baseline),
+                   "--expected-dat-sha256", fixture["assets"]["geoip_RU.dat"]["sha256"],
+                   "--review-as-of", fixture["review_as_of"], "--source", source,
+                   "--bgp-index-dir", str(index), "--go-tool", str(go_tool),
+                   "--workers", "1", "--scenario-timeout", str(seconds), "--output", str(output)]
+        # The oracle runs baseline and variant as separate timed children.
+        row = _measure(command, baseline, root / f"resolver-oracle-{seconds}.log", seconds * 2 + 60)
+        row.update(stage="loo-oracle", scenario_timeout_seconds=seconds, delta=None)
+        if row["status"] == "TIMEOUT":
+            row["reason"] = "outer oracle deadline exceeded"
+            return row
+        if not output.is_file():
+            row.update(status="ERROR", reason="oracle emitted no report")
+            return row
+        doc = _bounded_json(output, 1024 * 1024)
+        measured = doc.get("sources", {}).get(source, {})
+        baseline_row = doc.get("baseline", {})
+        status = measured.get("status", baseline_row.get("status"))
+        # Never copy raw stderr or private state into the uploaded report.
+        fields = ("ru", "private", "masks", "active_invariants", "baseline_mask_overlaps",
+                  "active_invariants_pass", "baseline_mandatory_invariants_pass", "guard_status",
+                  "raw_isolation", "wall_seconds", "max_rss_kb")
+        row["oracle"] = {key: measured[key] for key in fields if key in measured}
+        row["oracle_baseline_dat"] = baseline_row.get("dat_sha256")
+        if status == "timeout":
+            row.update(status="TIMEOUT", reason="oracle child timed out")
+        elif status == "requires_builder_hook":
+            row.update(status="requires_builder_hook", reason="oracle reported explicit builder hook")
+        elif (status == "measured" and row["exit_code"] == 0
+              and row["oracle_baseline_dat"] == fixture["assets"]["geoip_RU.dat"]["sha256"]):
+            row.update(status="MEASURED_PARTIAL",
+                       reason="LOO interval subsets measured; protected/raw P08/client parity not established")
+            row["delta"] = {key: measured[key] for key in ("ru", "private", "masks")}
+        else:
+            row.update(status="ERROR", reason="oracle baseline or variant failed")
+        return row
+
+    return index_row, run_with_retry(attempt)
+
+
 def execute_baseline(args, fixture, report):
     inputs, repo, tools, out = (p.resolve() for p in (
         args.inputs, args.source_repo, args.tools, args.out))
@@ -438,10 +585,18 @@ def execute_baseline(args, fixture, report):
             report["client_assets"] = None
             if report["baseline_status"] == "BASELINE_CLIENT_PARITY":
                 work = root / f"attempt-{last['timeout_seconds']}"
-                report["variant_attempts"] = execute_raw_omission(args.case, frozen, work, tools, root)
+                if args.case in RAW_OMISSIONS:
+                    report["variant_attempts"] = execute_raw_omission(args.case, frozen, work, tools, root)
+                elif args.case in RESOLVER_PREP_CASES:
+                    report["variant_attempts"] = execute_resolver_preparer(args.case, work, root)
+                else:
+                    index_row, attempts = execute_resolver_oracle(args.case, work, tools, root, fixture)
+                    report["index"] = index_row
+                    report["variant_attempts"] = attempts or [index_row]
                 variant = report["variant_attempts"][-1]
                 report.update(status=variant["status"], reason=variant["reason"],
-                              cutover_gate="NO_GO", delta_status="NOT_MEASURED")
+                              cutover_gate="NO_GO", delta=variant.get("delta"),
+                              delta_status="PARTIAL" if variant.get("delta") is not None else "NOT_MEASURED")
             else:
                 report.update(status="BLOCKED_BASELINE", reason="baseline client parity not proven")
         if any(hash_file(tools / name, MAX_BYTES) != spec for name, spec in tool_digests.items()):
@@ -452,7 +607,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--fixture-id", required=True)
-    parser.add_argument("--case", choices=("baseline", *RAW_OMISSIONS), required=True)
+    parser.add_argument("--case", choices=("baseline", *RAW_OMISSIONS, *RESOLVER_CASES, *RESOLVER_PREP_CASES), required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--source-repo", type=Path, required=True)
@@ -474,7 +629,7 @@ def main(argv=None):
         report.update(status="ERROR", reason=type(exc).__name__, client_assets=None)
     (args.out / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     print(report["status"])
-    return int(report["status"] not in {"BASELINE_CLIENT_PARITY", "requires_builder_hook"})
+    return int(report["status"] not in {"BASELINE_CLIENT_PARITY", "requires_builder_hook", "MEASURED_PARTIAL"})
 
 
 if __name__ == "__main__":

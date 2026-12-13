@@ -446,6 +446,22 @@ jobs:
             case: 'D'
           - fixture: '49033687449.1'
             case: 'E'
+          - fixture: '48506923416.1'
+            case: 'F-materialized'
+          - fixture: '48506923416.1'
+            case: 'F-raw'
+          - fixture: '48506923416.1'
+            case: 'F-alias'
+          - fixture: '48506923416.1'
+            case: 'F-no-alias'
+          - fixture: '49033687449.1'
+            case: 'F-materialized'
+          - fixture: '49033687449.1'
+            case: 'F-raw'
+          - fixture: '49033687449.1'
+            case: 'F-alias'
+          - fixture: '49033687449.1'
+            case: 'F-no-alias'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
