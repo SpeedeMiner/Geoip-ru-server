@@ -114,24 +114,63 @@ def extract_candidate(path, output):
 
 
 def historical_fixture(work):
-    # Read the approved production snapshot, then exercise CAS transport against
-    # an isolated local object inventory. This is NOT deployed service readback.
+    # Authenticated READ-ONLY GitHub API is used to acquire the fixture.
+    # The independent pin remains authoritative. This is not a service
+    # fallback or a public no-token readback.
     started = time.monotonic()
-    request_start = cas.HTTP_REQUESTS
     pin_dir = work / "pin"
     pin_dir.mkdir()
-    index = cas.pinned_index(TAG, RELEASE, PIN, pin_dir)
+    requests = 0
+    ref_url = f"https://api.github.com/repos/{cas.REPO}/git/ref/tags/{TAG}"
+    manifest_url = f"{cas.RAW}/{RELEASE}/{MANIFEST}"
+    pinned = {}
+
+    def read_api(endpoint, dest, cap, accept=None):
+        nonlocal requests
+        requests += 1
+        args = ["gh", "api", endpoint]
+        if accept:
+            args.extend(["-H", f"Accept: {accept}"])
+        with dest.open("wb") as stream:
+            subprocess.run(args, stdout=stream, check=True, timeout=240)
+        cas.require(0 < dest.stat().st_size <= cap, "fixture API response exceeds bound")
+
+    def pin_fetch(url, dest, cap):
+        if url not in pinned:
+            if url == ref_url:
+                read_api(f"repos/{cas.REPO}/git/ref/tags/{TAG}", dest, cap)
+            elif url == manifest_url:
+                read_api(f"repos/{cas.REPO}/contents/{MANIFEST}?ref={RELEASE}", dest, cap,
+                         "application/vnd.github.raw+json")
+            else:
+                raise ValueError("unexpected fixture pin URL")
+            pinned[url] = dest.read_bytes()
+        else:
+            cas.require(len(pinned[url]) <= cap, "fixture pin exceeds bound")
+            dest.write_bytes(pinned[url])
+
+    index = cas.pinned_index(TAG, RELEASE, PIN, pin_dir, pin_fetch)
+    release_path = work / "release.json"
+    read_api(f"repos/{cas.REPO}/releases/tags/{TAG}", release_path, 1024 * 1024)
+    release = cas.parse_json(release_path.read_bytes())
+    cas.require(release["tag_name"] == TAG and release["draft"] is False, "wrong fixture release")
+    assets = {a["name"]: a for a in release["assets"]}
+    cas.require(len(assets) == len(release["assets"]), "duplicate fixture release assets")
     objects = work / "objects"
     objects.mkdir()
     total = 0
     for name, spec in index["objects"].items():
+        asset = assets[name]
+        cas.require(type(asset["id"]) is int and asset["id"] > 0 and cas.matches(asset, spec),
+                    "fixture release asset metadata differs from pin")
         dest = objects / cas.object_name(spec)
-        if dest.exists():
-            duplicate = work / "duplicate-asset"
-            cas.verified_fetch(cas.public_fetch, f"{cas.PUBLIC}/{TAG}/{name}", duplicate, spec)
-            duplicate.unlink()
+        target = work / "duplicate-asset" if dest.exists() else dest
+        read_api(f"repos/{cas.REPO}/releases/assets/{asset['id']}", target, spec["bytes"],
+                 "application/octet-stream")
+        cas.require(cas.hash_file(target, spec["bytes"]) == spec, "fixture release asset bytes differ from pin")
+        if target != dest:
+            target.unlink()
         else:
-            cas.verified_fetch(cas.public_fetch, f"{cas.PUBLIC}/{TAG}/{name}", dest, spec)
             total += spec["bytes"]
     (objects / cas.index_name(RELEASE, PIN)).write_bytes(cas.canonical(index))
 
@@ -144,16 +183,14 @@ def historical_fixture(work):
             cas.require(0 < source.stat().st_size <= cap, "fixture object exceeds bound")
             shutil.copyfile(source, dest)
         else:
-            # Only independently pinned Git tag and manifest are permitted.
-            cas.require(url in {f"https://api.github.com/repos/{cas.REPO}/git/ref/tags/{TAG}",
-                                f"{cas.RAW}/{RELEASE}/{MANIFEST}"}, "fixture attempted upstream fallback")
-            cas.public_fetch(url, dest, cap)
+            cas.require(url in pinned, "fixture attempted upstream fallback")
+            pin_fetch(url, dest, cap)
 
     restored = work / "production"
     cas.restore(TAG, RELEASE, PIN, restored, fetch)
     print(f"CAS_LOCAL_FIXTURE: PASS assets={len(index['objects'])} unique={len(list(objects.iterdir())) - 1} "
           f"unique_bytes={total} original_bytes={sum(x['bytes'] for x in index['objects'].values())} "
-          f"public_http_attempts={cas.HTTP_REQUESTS - request_start} wall_seconds={time.monotonic() - started:.3f} "
+          f"read_api_calls={requests} wall_seconds={time.monotonic() - started:.3f} "
           f"manifest={PIN}", flush=True)
     return restored
 
