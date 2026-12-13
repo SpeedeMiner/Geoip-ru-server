@@ -553,14 +553,15 @@ def execute_resolver_oracle(case, baseline, tools, root, fixture):
         baseline_row = doc.get("baseline", {})
         status = measured.get("status", baseline_row.get("status"))
         # Never copy raw stderr or private state into the uploaded report.
-        fields = ("ru", "private", "masks", "active_invariants", "baseline_mask_overlaps",
+        fields = ("status", "reason", "ru", "private", "masks", "active_invariants", "baseline_mask_overlaps",
                   "active_invariants_pass", "baseline_mandatory_invariants_pass", "guard_status",
                   "raw_isolation", "wall_seconds", "max_rss_kb")
         row["oracle"] = {key: measured[key] for key in fields if key in measured}
         row["oracle_baseline_dat"] = baseline_row.get("dat_sha256")
         if status == "timeout":
             row.update(status="TIMEOUT", reason="oracle child timed out")
-        elif status == "requires_builder_hook":
+        elif (status == "requires_builder_hook" and row["exit_code"] == 0
+              and row["oracle_baseline_dat"] == fixture["assets"]["geoip_RU.dat"]["sha256"]):
             row.update(status="requires_builder_hook", reason="oracle reported explicit builder hook")
         elif (status == "measured" and row["exit_code"] == 0
               and row["oracle_baseline_dat"] == fixture["assets"]["geoip_RU.dat"]["sha256"]):
@@ -590,7 +591,7 @@ INTEGRITY_CASES = {
     "I-sidecar": ("v2fly-geoip.dat.sha256sum", "sidecar"),
     "I-critical": ("loyalsoldier-private.dat", "flip"),
 }
-TRANSPORT_CASES = {"H-by": "loyalsoldier-by.dat", "H-ru": "loyalsoldier-ru.dat"}
+TRANSPORT_CASES = {"H-by": "dat/by.dat", "H-ru": "dat/ru.dat"}
 
 
 def mutate_verified_file(path, kind):
@@ -667,6 +668,12 @@ def log_markers(log):
         return stream.read().decode("utf-8", errors="replace").splitlines()
 
 
+def integrity_marker(case):
+    if case == "I-sidecar":
+        return "ValueError: v2fly checksum sidecar does not match its GeoIP DAT"
+    return f"ValueError: invalid raw input or checksum: {INTEGRITY_CASES[case][0]}"
+
+
 def execute_integrity_or_transport(case, baseline, root):
     def attempt(seconds):
         work = root / f"variant-{case}-{seconds}"
@@ -701,9 +708,9 @@ def execute_integrity_or_transport(case, baseline, root):
             row.update(stage="upstream-downloader-local-transport", actual_network_egress=False)
             lines = log_markers(log)
             if case == "I-sidecar":
-                expected = "ValueError: v2fly checksum sidecar does not match its GeoIP DAT" in lines
+                expected = integrity_marker(case) in lines
             else:
-                path = "dat/by.dat" if case == "H-by" else "dat/ru.dat"
+                path = TRANSPORT_CASES[case]
                 expected = ("PRIVATE_PATH_CONTROL: PASS" in lines
                             and any(line.endswith("upstream transfer failed: https://fixture.invalid/" + path)
                                     for line in lines))
@@ -714,16 +721,16 @@ def execute_integrity_or_transport(case, baseline, root):
                             "from v42_reports import reports; reports(Path('normalized'))",
                             str(scripts)], work, log, seconds)
             row.update(stage="reports")
-            expected = f"ValueError: invalid raw input or checksum: {name}" in log_markers(log)
+            expected = integrity_marker(case) in log_markers(log)
         row.update(provenance=evidence, delta=None)
         if row["status"] == "TIMEOUT":
             row["reason"] = "integrity/transport deadline exceeded"
         elif row["exit_code"] != 0 and expected:
             if case in TRANSPORT_CASES:
-                row.update(status="requires_builder_hook",
+                row.update(status="requires_builder_hook", denied_path=path,
                            reason="historical downloader rejects denied RU/BY transfer; local transport only")
             else:
-                row.update(status="INTEGRITY_REJECTED",
+                row.update(status="INTEGRITY_REJECTED", rejection_marker=integrity_marker(case),
                            reason="historical input integrity gate rejected altered real bytes")
         elif row["exit_code"] == 0:
             row.update(status="NO_GO", reason="unexpected acceptance of altered/denied input")
@@ -879,7 +886,8 @@ def execute_private_or_bgp(case, baseline, tools, root):
                 "open ipverse archive:" in line and "absent-ipverse.tar.gz" in line
                 and "no such file or directory" in line for line in log_markers(log)
             ):
-                row.update(status="requires_builder_hook", reason="Go index requires ipverse archive")
+                row.update(status="requires_builder_hook", blocked_file="absent-ipverse.tar.gz",
+                           reason="Go index requires ipverse archive")
             else:
                 row.update(status="ERROR", reason="unexpected index result")
             return row
@@ -1007,45 +1015,25 @@ def expected_pairs(registry):
 def aggregate_reports(directory, expected, run_id, attempt, pr_head):
     """Require one bound report per expected pair. No diagnostic subset permits cutover."""
     rows, errors = {}, []
+    pairs = {f"wave15a-{fid}-{case}": (fid, case) for fid, case in expected}
     for path in sorted(directory.glob("wave15a-*/report.json")):
+        pair = pairs.get(path.parent.name)
         try:
             report = _bounded_json(path, 1024 * 1024)
             execution = report["execution"]
             key = (execution["FIXTURE_ID"], report["case"])
-            if key not in expected or path.parent.name != f"wave15a-{key[0]}-{key[1]}":
+            if pair != key:
                 raise ValueError("unexpected report pair or artifact name")
             if key in rows:
                 raise ValueError("duplicate report pair")
             fixture = expected[key]
-            if (report["schema"] != "v42-wave15a-v1" or execution["CASE_ID"] != key[1]
-                    or execution["GITHUB_RUN_ID"] != run_id or execution["GITHUB_RUN_ATTEMPT"] != attempt
-                    or execution["PR_HEAD"] != pr_head
-                    or report.get("release_manifest_sha256") != fixture["release_manifest"]["sha256"]
-                    or any(report.get("identity", {}).get(k) != fixture[k] for k in
-                           ("snapshot_tag", "release_sha", "source_sha", "review_as_of",
-                            "predecessor_release_sha", "source_profile"))):
+            if (execution["CASE_ID"] != key[1] or execution["GITHUB_RUN_ID"] != run_id
+                    or execution["GITHUB_RUN_ATTEMPT"] != attempt or execution["PR_HEAD"] != pr_head):
                 raise ValueError("report identity mismatch")
-            status = report["status"]
-            clients = report.get("client_assets") if key[1] == "baseline" else report.get("baseline_client_assets")
-            parity = (isinstance(clients, dict) and set(clients) == set(CORE)
-                      and all(item.get("match") is True and item.get("actual") == item.get("expected")
-                              and item.get("expected") == _identity(fixture["assets"][name], MAX_BYTES)
-                              for name, item in clients.items()))
-            if not parity:
-                raise ValueError("baseline eight-file parity not established")
-            if key[1] == "baseline":
-                valid = status == "BASELINE_CLIENT_PARITY"
-            else:
-                valid = (report.get("baseline_status") == "BASELINE_CLIENT_PARITY"
-                         and report.get("cutover_gate") == "NO_GO"
-                         and status in {"requires_builder_hook", "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}
-                         and (status != "INTEGRITY_REJECTED" or key[1] in INTEGRITY_CASES)
-                         and report.get("delta_status") in {"NOT_MEASURED", "PARTIAL"})
-            if not valid:
-                raise ValueError("unaccepted diagnostic status")
-            rows[key] = status
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            errors.append({"artifact": path.parent.name, "error": str(exc)})
+            _verify_report(report, fixture, key[1])
+            rows[key] = report["status"]
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
+            errors.append({"artifact": path.parent.name, "pair": list(pair) if pair else None, "error": str(exc)})
     missing = sorted(set(expected) - set(rows))
     return {"schema": "v42-wave15a-aggregate-v1",
             "status": "COMPLETE_DIAGNOSTIC_NO_GO" if not missing and not errors else "BLOCKED_INCOMPLETE",
@@ -1115,79 +1103,313 @@ def verify_profile_measurement(row):
             raise ValueError(f"missing profile measurement scope: {key}")
 
 
-def verify_profile_attempts(rows, expected_status):
-    if not isinstance(rows, list) or len(rows) not in (1, 2):
-        raise ValueError("missing or invalid profile attempts")
-    for row in rows:
+PARITY = "BASELINE_CLIENT_PARITY"
+HOOK = "requires_builder_hook"
+PARTIAL = "MEASURED_PARTIAL"
+REJECTED = "INTEGRITY_REJECTED"
+TRANSPORT_STAGE = "upstream-downloader-local-transport"
+
+
+def _require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def _same_json(left, right):
+    # Numeric and boolean equality in Python is too permissive for nested evidence.
+    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True, allow_nan=False)
+
+
+def _file(spec):
+    _require(_identity(spec, MAX_BYTES) == spec, "invalid evidence file identity")
+    return spec
+
+
+def _clients(clients, fixture, *, candidate=False):
+    names = {name for name in CORE if not candidate or '.srs' in name}
+    _require(isinstance(clients, dict) and set(clients) == names, "incomplete client set")
+    for name, item in clients.items():
+        expected = _identity(fixture['assets'][name], MAX_BYTES)
+        match = _file(item['actual']) == expected
+        _require(_file(item['expected']) == expected and item['match'] is match,
+                 f"inconsistent client identity: {name}")
+        # Only PRIVATE changes in K; compile/decode parity is not byte parity.
+        _require(match or (candidate and name.startswith('geoip_PRIVATE.')), f"client mismatch: {name}")
+
+
+def _counts(value):
+    _require(isinstance(value, dict) and set(value) == {'ipv4', 'ipv6'}, 'missing address family')
+    for family, row in value.items():
+        addresses = row['addresses']
+        _require(isinstance(addresses, str) and re.fullmatch(r'0|[1-9][0-9]{0,38}', addresses)
+                 and type(row['intervals']) is int and type(row['cidrs']) is int
+                 and 0 <= row['intervals'] <= row['cidrs'] <= int(addresses) <= 2**(32 if family == 'ipv4' else 128)
+                 and bool(row['intervals']) == bool(int(addresses)) == bool(row['cidrs']),
+                 'invalid interval summary')
+
+
+def _difference(value):
+    _require(isinstance(value, dict) and set(value) == {'ipv4', 'ipv6'}, 'missing delta family')
+    for key in ('loss', 'gain', 'intersection'):
+        _counts({family: row[key] for family, row in value.items()})
+
+
+def _provenance(row, fixture):
+    proof = row['provenance']
+    _require(_file(proof['baseline_provenance']) == _identity(fixture['assets'][PROVENANCE], MAX_PROVENANCE),
+             'baseline provenance mismatch')
+    _file(proof['variant_provenance'])
+    return proof
+
+
+def _verify_integrity(case, row, fixture):
+    name, mutation = INTEGRITY_CASES[case]
+    proof = _provenance(row, fixture)
+    before, after = _file(proof['before']), _file(proof['after'])
+    _require(proof['file'] == name and proof['mutation'] == mutation and before['bytes'] >= 2
+             and before['sha256'] != after['sha256']
+             and after['bytes'] == before['bytes'] - int(mutation == 'truncate'), 'invalid corruption evidence')
+    _require(row['rejection_marker'] == integrity_marker(case), 'expected rejection not established')
+    if case == 'I-sidecar':
+        _require(row['actual_network_egress'] is False, 'sidecar requires local transport')
+
+
+def _verify_resolver_prep(case, row, fixture):
+    proof = _provenance(row, fixture)
+    alias = case == 'F-alias'
+    _require(proof['source'] == RESOLVER_LIVE and proof['samefile'] is alias, 'resolver identity mismatch')
+    original, historical = _file(proof['baseline']), _file(proof['historical'])
+    if alias:
+        _require(row['resolver_status'] == 'AVAILABLE' and proof['variant_kind'] == 'historical-alias'
+                 and original == historical == _file(proof['variant']), 'invalid resolver alias')
+    else:
+        _require(row['resolver_status'] == 'EMPTY_FALLBACK_V38_PINNED_BASELINE'
+                 and proof['variant_kind'] == 'empty-live-observation' and type(proof['variant']['bytes']) is int
+                 and proof['variant'] == {'bytes': 0, 'sha256': hashlib.sha256(b'').hexdigest()},
+                 'invalid empty resolver fallback')
+    for key in ('approved', 'exact-approved', 'resolved-approved'):
+        _difference(row['prepared_delta'][key])
+
+
+def _verify_oracle(case, row, fixture):
+    oracle = row['oracle']
+    _require(row['oracle_baseline_dat'] == fixture['assets']['geoip_RU.dat']['sha256'], 'oracle baseline mismatch')
+    if row['status'] == HOOK:
+        _require(case == 'L-ris-loss' and oracle['status'] == HOOK and isinstance(oracle['reason'], str)
+                 and oracle['reason'].strip(), 'unsupported oracle hook')
+        return None
+    _require(oracle['status'] == 'measured' and oracle['active_invariants_pass'] is True
+             and type(oracle['baseline_mandatory_invariants_pass']) is bool, 'invalid oracle outcome')
+    for layer in ('ru', 'private'):
+        _difference(oracle[layer])
+    for mask in ('P08', 'P09', 'P10', 'P11', 'mandatory'):
+        _difference(oracle['masks'][mask])
+    for group, keys in [('active_invariants', ('private', 'hard')),
+                        ('baseline_mask_overlaps', ('private', 'mandatory_hard', 'effective_hard', 'P09', 'P10', 'P11'))]:
+        for key in keys:
+            _counts(oracle[group][key])
+    for key in ('global-guard', 'unobserved-ipv6-guard'):
+        state = oracle['guard_status'][key]['status']
+        _require(isinstance(state, str) and state.strip(), 'missing guard observation')
+    fixed = oracle['baseline_mask_overlaps']
+    clear = all(item['addresses'] == '0' for key in ('private', 'mandatory_hard') for item in fixed[key].values())
+    _require(oracle['baseline_mandatory_invariants_pass'] is clear, 'contradictory baseline overlaps')
+    if case == 'L-ris-loss':
+        _require(oracle['raw_isolation']['guard_input'] == 'explicitly unavailable', 'RIS not isolated')
+    for counts in oracle['active_invariants'].values():
+        _require(all(item['addresses'] == '0' for item in counts.values()), 'active invariant violated')
+    if case == 'F-raw':
+        _require(oracle['raw_isolation']['fallback'] == 'EMPTY_FALLBACK_V38_PINNED_BASELINE',
+                 'missing resolver fallback')
+    if case != 'F-materialized':
+        method = 'raw-empty-feed-and-blocked-reprepare' if case == 'F-raw' else 'unknown-ris-bundle-no-dump-bytes'
+        _require(oracle['raw_isolation']['method'] == method, 'missing raw isolation')
+    return {key: oracle[key] for key in ('ru', 'private', 'masks')}
+
+
+def _verify_fallback(evidence, fixture):
+    _difference(evidence['regional_origin_intervals'])
+    _require(_file(evidence['ipverse_identity']) == _identity(fixture['assets']['as-ip-blocks.tar.gz'], MAX_BYTES)
+             and type(evidence['selected_asns']) is int and evidence['selected_asns'] > 0
+             and type(evidence['minimum_ris_peers']) is int and evidence['minimum_ris_peers'] > 0
+             and evidence['freshness_status'] == evidence['lineage_status'] == 'NOT_ESTABLISHED'
+             and evidence['independent_lineage'] is None and evidence['ipverse_observation_time'] is None,
+             'invalid fallback scope')
+    for af in ('4', '6'):
+        obs = evidence['ris_observations'][af]
+        counts = evidence['origin_sets'][af]
+        _require(obs['status'] == 'available' and _valid_digest(obs['sha256'], SHA256)
+                 and all(type(counts[key]) is int and counts[key] >= 0 for key in (
+                     'exact_prefixes', 'both_exact', 'different_origin_sets', 'ipverse_moas', 'ris_moas',
+                     'ris_low_visibility_only', 'ipverse_only_exact', 'ris_only_exact')),
+                 'invalid regional origin comparison')
+        _require(counts['exact_prefixes'] == counts['both_exact'] + counts['ipverse_only_exact'] + counts['ris_only_exact']
+                 and counts['different_origin_sets'] <= counts['both_exact'], 'inconsistent origin sets')
+
+
+def _variant_contract(case):
+    # stage, accepted terminal statuses, whether a nonzero exit is required
+    if case in RAW_OMISSIONS:
+        return ('blocked-preparation' if case == 'G' else 'extract'), (HOOK,), True
+    if case in RESOLVER_PREP_CASES:
+        return 'blocked-preparation', (PARTIAL,), False
+    if case in RESOLVER_CASES:
+        return 'loo-oracle', (PARTIAL, HOOK), False
+    if case in TRANSPORT_CASES:
+        return TRANSPORT_STAGE, (HOOK,), True
+    if case in INTEGRITY_CASES:
+        return (TRANSPORT_STAGE if case == 'I-sidecar' else 'reports'), (REJECTED,), True
+    if case in PRIVATE_CASES:
+        return 'private-srs', (PARTIAL,), False
+    if case == 'J':
+        return 'reports', (PARTIAL,), False
+    if case == 'L-ipverse-missing':
+        return 'bgp-index', (HOOK,), True
+    if case == 'L-fallback':
+        return 'bgp-fallback-comparison', (PARTIAL,), False
+    raise ValueError('unknown diagnostic case')
+
+
+def _variant_delta(case, row, fixture):
+    """Validate terminal evidence and derive the only allowed top-level delta."""
+    if case in RAW_OMISSIONS:
+        removed = _provenance(row, fixture)['removed']
+        _require(isinstance(removed, dict) and set(removed) == set(RAW_OMISSIONS[case])
+                 and row['blocked_file'] in removed,
+                 'wrong omitted file')
+        for spec in removed.values():
+            _file(spec)
+    elif case in RESOLVER_PREP_CASES:
+        _verify_resolver_prep(case, row, fixture)
+    elif case in RESOLVER_CASES:
+        return _verify_oracle(case, row, fixture)
+    elif case in TRANSPORT_CASES:
+        _require(row['actual_network_egress'] is False and row['private_path_control'] is True
+                 and row['denied_path'] == TRANSPORT_CASES[case], 'missing local transfer refusal')
+    elif case in INTEGRITY_CASES:
+        _verify_integrity(case, row, fixture)
+    elif case in PRIVATE_CASES:
+        evidence = row['evidence']
+        _difference(evidence['private'])
+        _counts(evidence['ru_overlap_with_candidate_private'])
+        _require(evidence['srs_compile_decode_interval_parity'] is True, 'missing SRS read-back')
+        _clients(evidence['client_assets'], fixture, candidate=True)
+        return {'private': evidence['private']}
+    elif case == 'J':
+        pin = fixture['stale_probe']
+        age, expired = stale_age(pin['observed_at'], fixture['review_as_of'], pin['diagnostic_ttl_hours'])
+        obs = row['observation']
+        _file(obs['variant_provenance'])
+        _require(row['production_ttl_gate_exercised'] is False and expired
+                 and obs['expired_under_diagnostic_ttl'] is True and obs['age_seconds_at_utc_midnight'] == age
+                 and obs['as_of_utc_date'] == fixture['review_as_of']
+                 and all(obs[key] == value for key, value in pin.items()), 'invalid stale probe')
+    elif case == 'L-ipverse-missing':
+        _require(row['blocked_file'] == 'absent-ipverse.tar.gz', 'wrong missing archive')
+    elif case == 'L-fallback':
+        _verify_fallback(row['evidence'], fixture)
+    return None
+
+
+def _verify_attempts(rows, status, stage):
+    _require(isinstance(rows, list) and len(rows) in (1, 2), 'expected one attempt or one retry')
+    for i, row in enumerate(rows):
         verify_profile_measurement(row)
-    if (rows[-1]["status"] != expected_status or
-            (len(rows) == 2 and rows[0]["status"] != "TIMEOUT")):
-        raise ValueError("profile attempt did not complete with the expected status")
+        budget = (300, 600)[i]
+        if stage == 'loo-oracle':
+            _require(type(row['scenario_timeout_seconds']) is int and row['scenario_timeout_seconds'] == budget,
+                     'invalid oracle scenario deadline')
+            budget = 2 * budget + 60
+        _require(row['stage'] == stage and row['timeout_seconds'] == budget, 'incorrect stage or deadline')
+        expected = status if i == len(rows) - 1 else 'TIMEOUT'
+        _require(row['status'] == expected, 'unexpected final status or retry without timeout')
+        if expected == 'TIMEOUT':
+            _require(row.get('delta') is None and 'rejection_marker' not in row, 'terminal evidence on timeout')
+            if stage == 'offline-replay':
+                _require(row['raw_inputs_unchanged'] is True and row['client_assets'] is None,
+                         'invalid replay timeout')
+    return rows[-1]
+
+
+def _verify_report(report, fixture, case):
+    """One producer contract; execution/directory binding stays with each consumer."""
+    _require(report['schema'] == 'v42-wave15a-v1' and report['case'] == case
+             and report['release_manifest_sha256'] == fixture['release_manifest']['sha256']
+             and all(report['identity'][k] == fixture[k] for k in (
+                 'snapshot_tag', 'release_sha', 'source_sha', 'review_as_of', 'predecessor_release_sha', 'source_profile'))
+             and report['asset_bytes_verified'] is True, 'fixture identity mismatch')
+    _require(all(report['isolation'][key] is True for key in (
+        'non_root', 'network_namespace', 'read_only_inputs_source_tools')), 'missing isolation evidence')
+    tools = report['tool_digests']
+    _require(isinstance(tools, dict) and set(tools) == set(TOOLS), 'invalid tool set')
+    for tool in tools.values():
+        _file(tool)
+    _require(case in RESOLVER_CASES or 'index' not in report, 'unexpected index')
+    baseline = _verify_attempts(report['attempts'], PARITY, 'offline-replay')
+    clients = report['client_assets' if case == 'baseline' else 'baseline_client_assets']
+    _clients(clients, fixture)
+    _require(baseline['exit_code'] == 0 and baseline['raw_inputs_unchanged'] is True
+             and _same_json(baseline['client_assets'], clients) and baseline['guards'] == report['guards'],
+             'inconsistent baseline attempt')
+    guards = report['guards']
+    p10 = guards['P10']
+    _require(p10['status'] == 'MATCH' and p10['published'] == p10['replay'] == fixture['historical_p10'],
+             'P10 mismatch')
+    p11 = guards['P11']
+    if fixture['role'] == 'core-baseline':
+        _require(p11['status'] == 'MATCH' and p11['published'] == p11['replay']
+                 and p11['published']['status'] == 'applied' and _valid_digest(p11['published']['mask_sha256'], SHA256)
+                 and re.fullmatch(r'0|[1-9][0-9]*', p11['published']['removed_addresses']), 'P11 mismatch')
+    else:
+        _require(p11 == {'status': 'N/A_HISTORICAL'} and case == 'baseline', 'unexpected legacy guard or case')
+    status = report['status']
+    if case == 'baseline':
+        _require(status == PARITY and 'variant_attempts' not in report and report['delta'] is None
+                 and report['delta_status'] == 'NOT_MEASURED' and report.get('cutover_gate', 'NO_GO') == 'NO_GO',
+                 'inconsistent baseline report')
+        return
+    stage, allowed, refusal = _variant_contract(case)
+    _require(report['baseline_status'] == PARITY and report['client_assets'] is None and report['cutover_gate'] == 'NO_GO'
+             and status in allowed, 'status not allowed for this diagnostic')
+    if case in RESOLVER_CASES:
+        index = _verify_attempts([report['index']], 'MEASURED', 'bgp-index')
+        _require(index['exit_code'] == 0, 'failed oracle index')
+    last = _verify_attempts(report['variant_attempts'], status, stage)
+    _require((last['exit_code'] > 0 if refusal else last['exit_code'] == 0), 'unexpected variant exit code')
+    delta = _variant_delta(case, last, fixture)
+    _require(report['delta_status'] == ('PARTIAL' if delta is not None else 'NOT_MEASURED')
+             and _same_json(report['delta'], delta) and _same_json(last['delta'], delta),
+             'inconsistent variant delta')
 
 
 def profile_summary(root, fixture, case, execution):
     runs, errors = [], []
     execution = profile_execution(execution.get("run"), execution.get("attempt"), execution.get("head"))
     common_tools = None
-    identity_keys = ("snapshot_tag", "release_sha", "source_sha", "review_as_of",
-                     "predecessor_release_sha", "source_profile")
     for entry in profile_schedule(case):
         try:
             report = _bounded_json(root / entry["directory"] / "report.json", 1024 * 1024)
             if report.get("execution") != {**execution, "directory": entry["directory"]}:
                 raise ValueError("profile arm is not bound to this run, attempt, HEAD and directory")
-            if (report["schema"] != "v42-wave15a-v1" or report["case"] != entry["case"]
-                    or any(report["identity"][key] != fixture[key] for key in identity_keys)
-                    or report["release_manifest_sha256"] != fixture["release_manifest"]["sha256"]
-                    or report.get("asset_bytes_verified") is not True):
-                raise ValueError("profile report identity mismatch")
+            _verify_report(report, fixture, entry["case"])
             tools = report["tool_digests"]
-            if set(tools) != set(TOOLS) or any(_identity(spec, MAX_BYTES) != spec for spec in tools.values()):
-                raise ValueError("invalid profile tool identity")
             if common_tools is None:
                 common_tools = tools
             elif tools != common_tools:
                 raise ValueError("profile tool identity drift")
-            control = entry["arm"] == "control"
-            clients = report["client_assets"] if control else report["baseline_client_assets"]
-            if (set(clients) != set(CORE) or any(
-                item.get("match") is not True or item.get("actual") != item.get("expected")
-                or item.get("expected") != _identity(fixture["assets"][name], MAX_BYTES)
-                for name, item in clients.items()
-            )):
-                raise ValueError("profile baseline client mismatch")
-            attempts = report["attempts"]
-            verify_profile_attempts(attempts, "BASELINE_CLIENT_PARITY")
-            if attempts[-1]["exit_code"] != 0:
-                raise ValueError("profile baseline exited nonzero")
-            if control:
-                if report["status"] != "BASELINE_CLIENT_PARITY" or report.get("variant_attempts"):
-                    raise ValueError("profile control incomplete")
-            else:
-                variant = report["variant_attempts"]
-                if (report["baseline_status"] != "BASELINE_CLIENT_PARITY"
-                        or report["cutover_gate"] != "NO_GO"
-                        or report["status"] not in {"requires_builder_hook", "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}):
-                    raise ValueError("profile variant incomplete")
-                verify_profile_attempts(variant, report["status"])
-                if entry["case"] in RESOLVER_CASES:
-                    index = report["index"]
-                    verify_profile_measurement(index)
-                    if index["status"] != "MEASURED" or index["exit_code"] != 0:
-                        raise ValueError("profile index did not complete")
             # Keep attempts and per-stage timing, never raw inputs or derived CIDR files.
-            runs.append({**entry, "status": report["status"], "baseline_attempts": attempts,
+            runs.append({**entry, "status": report["status"], "baseline_attempts": report["attempts"],
                          "execution": report["execution"],
                          "variant_attempts": report.get("variant_attempts", []),
                          "index": report.get("index"), "guards": report.get("guards"),
                          "delta_status": report["delta_status"]})
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
             errors.append({"directory": entry["directory"], "error": str(exc)})
     return {"schema": "v42-wave15a-profile-v1", "case": case,
             "status": "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO" if len(runs) == 12 and not errors else "BLOCKED_PROFILE",
             "cutover_gate": "NO_GO", "workers": 1, "pairs": 3, "runs": runs, "errors": errors,
             "execution": execution,
-            "identity": {key: fixture[key] for key in identity_keys}, "tool_digests": common_tools,
+            "identity": baseline_result(fixture)["identity"], "tool_digests": common_tools,
             "cache_scope": "cold: Linux drop_caches before whole arm; warm: immediate next arm run; fresh workspace each",
             "comparison_scope": "diagnostic stages; early gate refusal is not an equivalent full replay speedup"}
 

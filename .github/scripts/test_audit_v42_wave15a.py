@@ -381,8 +381,7 @@ class StaleAndAggregateTests(unittest.TestCase):
                 self.assertIn((key, case), pairs)
 
     def test_aggregate_refuses_missing_or_unbound_artifacts(self):
-        from audit_v42_wave15a import aggregate_reports, baseline_result
-        from v41_release_manifest import CORE
+        from audit_v42_wave15a import aggregate_reports
         key = ("49033687449.1", "baseline")
         fixture = load_fixture(REGISTRY, key[0])
         with tempfile.TemporaryDirectory() as tmp:
@@ -393,12 +392,7 @@ class StaleAndAggregateTests(unittest.TestCase):
             self.assertEqual(result["missing"], [list(key)])
             path = root / "wave15a-49033687449.1-baseline"
             path.mkdir()
-            report = baseline_result(fixture)
-            report["status"] = "BASELINE_CLIENT_PARITY"
-            report["client_assets"] = {}
-            for name in CORE:
-                spec = {k: fixture["assets"][name][k] for k in ("bytes", "sha256")}
-                report["client_assets"][name] = {"match": True, "actual": spec, "expected": spec}
+            report = ReportFactory(fixture).report("baseline")
             report["execution"] = {"FIXTURE_ID": key[0], "CASE_ID": key[1],
                                    "GITHUB_RUN_ID": "12", "GITHUB_RUN_ATTEMPT": "1", "PR_HEAD": "a" * 40}
             (path / "report.json").write_text(json.dumps(report))
@@ -437,7 +431,7 @@ class ProfileAndMetricsTests(unittest.TestCase):
             profile_schedule("baseline")
 
     def test_profile_rejects_missing_wrong_fixture_and_timed_out_report(self):
-        from audit_v42_wave15a import profile_execution, profile_schedule, profile_summary, baseline_result
+        from audit_v42_wave15a import profile_execution, profile_schedule, profile_summary
         fixture = load_fixture(REGISTRY, "49033687449.1")
         execution = profile_execution("12", "1", "a" * 40)
         with tempfile.TemporaryDirectory() as tmp:
@@ -446,34 +440,8 @@ class ProfileAndMetricsTests(unittest.TestCase):
             for entry in profile_schedule("A"):
                 path = root / entry["directory"]
                 path.mkdir()
-                report = baseline_result(fixture, entry["case"])
-                report["status"] = ("BASELINE_CLIENT_PARITY" if entry["arm"] == "control"
-                                    else "requires_builder_hook")
-                report["asset_bytes_verified"] = True
-                report["tool_digests"] = {name: identity(b"tool") for name in
-                                          ("geoip-direct-ru-by-kz-v37-builder", "sing-box", "mihomo")}
-                profile_metrics = {
-                    "stage": "offline-replay", "exit_code": 0, "timeout_seconds": 300,
-                    "wall_seconds": 1.0, "cpu_seconds": 0.5, "peak_rss_kib": 2048,
-                    "disk_bytes": 256, "disk_before_bytes": 128, "disk_delta_bytes": 128,
-                    "disk_input_block_ops": 0, "disk_output_block_ops": 2, "transfer_bytes": 0,
-                    "disk_metric": "logical bytes", "memory_metric": "wait4 RSS", "transfer_metric": "RX+TX",
-                }
-                report["attempts"] = [{**profile_metrics, "status": "BASELINE_CLIENT_PARITY"}]
+                report = ReportFactory(fixture).report(entry["case"])
                 report["execution"] = {**execution, "directory": entry["directory"]}
-                report["isolation"] = {"non_root": True, "network_namespace": True,
-                                       "read_only_inputs_source_tools": True}
-                report["guards"] = {"P10": {"status": "MATCH"}, "P11": {"status": "MATCH"}}
-                report["baseline_status"] = "BASELINE_CLIENT_PARITY"
-                if entry["arm"] == "variant":
-                    report["variant_attempts"] = [{**profile_metrics, "stage": "extract",
-                                                   "status": "requires_builder_hook", "exit_code": 1}]
-                report["cutover_gate"] = "NO_GO"
-                report["client_assets"] = {
-                    name: {"match": True, "expected": {k: fixture["assets"][name][k] for k in ("bytes", "sha256")},
-                           "actual": {k: fixture["assets"][name][k] for k in ("bytes", "sha256")}}
-                    for name in CORE}
-                report["baseline_client_assets"] = report["client_assets"]
                 (path / "report.json").write_text(json.dumps(report))
             complete = profile_summary(root, fixture, "A", execution)
             self.assertEqual(complete["status"], "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO")
@@ -538,17 +506,13 @@ class ProfileAndMetricsTests(unittest.TestCase):
             self.assertIsNone(transfer_delta(before, after))
 
 
-class EvidenceContractTests(unittest.TestCase):
-    """Exercise both consumers with one changed report and real fixture identities."""
+class ReportFactory:
+    """Synthetic unit reports shaped like the producer; no real workflow claims."""
 
-    fixture_id = '49033687449.1'
-    head = 'a' * 40
-
-    def setUp(self):
+    def __init__(self, fixture):
         import audit_v42_wave15a as wave
         self.wave = wave
-        self.fixture = load_fixture(REGISTRY, self.fixture_id)
-        self.execution = wave.profile_execution('12', '1', self.head)
+        self.fixture = fixture
 
     @staticmethod
     def attempt(stage, status, code, **extra):
@@ -566,7 +530,12 @@ class EvidenceContractTests(unittest.TestCase):
             spec = {k: self.fixture['assets'][name][k] for k in ('bytes', 'sha256')}
             clients[name] = dict(expected=spec, actual=spec.copy(), match=True)
         parity = 'BASELINE_CLIENT_PARITY'
-        guards = {key: {'status': 'MATCH'} for key in ('P10', 'P11')}
+        p10 = self.fixture['historical_p10']
+        p11 = dict(status='applied', removed_addresses='0', mask_sha256=hashlib.sha256(b'').hexdigest())
+        guards = dict(P10=dict(status='MATCH', published=p10, replay=p10),
+                      P11=dict(status='MATCH', published=p11, replay=p11))
+        if self.fixture['role'] != 'core-baseline':
+            guards['P11'] = {'status': 'N/A_HISTORICAL'}
         baseline = self.attempt('offline-replay', parity, 0, raw_inputs_unchanged=True,
                                 client_assets=copy.deepcopy(clients), guards=guards)
         report.update(status=parity, reason='client parity', asset_bytes_verified=True,
@@ -575,42 +544,156 @@ class EvidenceContractTests(unittest.TestCase):
                       attempts=[baseline], guards=guards, client_assets=clients)
         if case == 'baseline':
             return report
-        provenance = dict(file='loyalsoldier-private.dat', mutation='flip',
-                          before=identity(b'ab'), after=identity(b'ac'),
-                          baseline_provenance=identity(b'baseline'), variant_provenance=identity(b'variant'))
-        rejection = self.attempt('reports', 'INTEGRITY_REJECTED', 1, provenance=provenance,
-                                 reason='historical input integrity gate rejected altered real bytes', delta=None)
-        report.update(status=rejection['status'], reason=rejection['reason'], cutover_gate='NO_GO',
+        variant = self.variant(case, clients)
+        report.update(status=variant['status'], reason='diagnostic', cutover_gate='NO_GO',
                       baseline_status=parity, baseline_client_assets=clients, client_assets=None,
-                      variant_attempts=[rejection])
+                      variant_attempts=[variant], delta=copy.deepcopy(variant['delta']),
+                      delta_status='PARTIAL' if variant['delta'] is not None else 'NOT_MEASURED')
+        if case in self.wave.RESOLVER_CASES:
+            report['index'] = self.attempt('bgp-index', 'MEASURED', 0)
         return report
 
-    def check_refusal(self, case, mutate, *, profile):
+    @staticmethod
+    def counts():
+        return {af: dict(addresses='0', cidrs=0, intervals=0) for af in ('ipv4', 'ipv6')}
+
+    def difference(self):
+        return {af: {key: counts.copy() for key in ('loss', 'gain', 'intersection')}
+                for af, counts in self.counts().items()}
+
+    def variant(self, case, clients):
+        wave = self.wave
+        assets = self.fixture['assets']
+        def pin(name):
+            return {key: assets[name][key] for key in ('bytes', 'sha256')}
+
+        provenance = dict(baseline_provenance=pin(wave.PROVENANCE), variant_provenance=identity(b'variant'))
+        local = 'upstream-downloader-local-transport'
+        hook = 'requires_builder_hook'
+        partial = 'MEASURED_PARTIAL'
+        if case in wave.INTEGRITY_CASES:
+            name, mutation = wave.INTEGRITY_CASES[case]
+            after = {'flip': b'ac', 'truncate': b'a', 'sidecar': b'0b'}[mutation]
+            provenance.update(file=name, mutation=mutation, before=identity(b'ab'), after=identity(after))
+            sidecar = case == 'I-sidecar'
+            marker = ('ValueError: v2fly checksum sidecar does not match its GeoIP DAT' if sidecar else
+                      f'ValueError: invalid raw input or checksum: {name}')
+            return self.attempt(local if sidecar else 'reports', 'INTEGRITY_REJECTED', 1,
+                                provenance=provenance, rejection_marker=marker, delta=None,
+                                **({'actual_network_egress': False} if sidecar else {}))
+        if case in wave.RAW_OMISSIONS:
+            removed = {name: identity(name.encode()) for name in wave.RAW_OMISSIONS[case]}
+            provenance['removed'] = removed
+            blocked = 'geoip_RU_v38_pinned_antifilter-ip.lst' if case == 'G' else next(iter(removed))
+            return self.attempt('blocked-preparation' if case == 'G' else 'extract', hook, 1,
+                                provenance=provenance, blocked_file=blocked, delta=None)
+        if case in wave.TRANSPORT_CASES:
+            return self.attempt(local, hook, 1, private_path_control=True, actual_network_egress=False,
+                                denied_path='dat/by.dat' if case == 'H-by' else 'dat/ru.dat', delta=None)
+        if case in wave.RESOLVER_PREP_CASES:
+            alias = case == 'F-alias'
+            provenance.update(source=wave.RESOLVER_LIVE, samefile=alias, historical=identity(b'hosts'),
+                              baseline=identity(b'hosts'), variant=identity(b'hosts' if alias else b''),
+                              variant_kind='historical-alias' if alias else 'empty-live-observation')
+            return self.attempt('blocked-preparation', partial, 0, provenance=provenance, delta=None,
+                                resolver_status='AVAILABLE' if alias else 'EMPTY_FALLBACK_V38_PINNED_BASELINE',
+                                prepared_delta={k: self.difference() for k in
+                                                ('approved', 'exact-approved', 'resolved-approved')})
+        if case in wave.RESOLVER_CASES:
+            masks = {key: self.difference() for key in ('P08', 'P09', 'P10', 'P11', 'mandatory')}
+            delta = dict(ru=self.difference(), private=self.difference(), masks=masks)
+            oracle = dict(status='measured', **copy.deepcopy(delta), active_invariants_pass=True,
+                          baseline_mandatory_invariants_pass=True,
+                          active_invariants=dict(private=self.counts(), hard=self.counts()),
+                          guard_status={key: {'status': 'applied'} for key in
+                                        ('global-guard', 'unobserved-ipv6-guard')},
+                          baseline_mask_overlaps={k: self.counts() for k in
+                                                  ('private', 'mandatory_hard', 'effective_hard', 'P09', 'P10', 'P11')})
+            if case == 'F-raw':
+                oracle['raw_isolation'] = dict(method='raw-empty-feed-and-blocked-reprepare',
+                                               fallback='EMPTY_FALLBACK_V38_PINNED_BASELINE')
+            if case == 'L-ris-loss':
+                oracle['raw_isolation'] = dict(method='unknown-ris-bundle-no-dump-bytes',
+                                               guard_input='explicitly unavailable')
+            row = self.attempt('loo-oracle', partial, 0, oracle=oracle, scenario_timeout_seconds=300,
+                               oracle_baseline_dat=assets['geoip_RU.dat']['sha256'], delta=delta)
+            row['timeout_seconds'] = 660
+            return row
+        if case in wave.PRIVATE_CASES:
+            srs = {k: copy.deepcopy(v) for k, v in clients.items() if '.srs' in k}
+            for name in ('geoip_PRIVATE.srs', 'geoip_PRIVATE.srs.sha256sum'):
+                srs[name].update(actual=identity(name.encode()), match=False)
+            evidence = dict(private=self.difference(), ru_overlap_with_candidate_private=self.counts(),
+                            client_assets=srs, srs_compile_decode_interval_parity=True)
+            return self.attempt('private-srs', partial, 0, evidence=evidence,
+                                delta={'private': copy.deepcopy(evidence['private'])})
+        if case == 'J':
+            pin = self.fixture['stale_probe']
+            day = self.fixture['review_as_of']
+            age, expired = wave.stale_age(pin['observed_at'], day, pin['diagnostic_ttl_hours'])
+            obs = dict(pin, as_of_utc_date=day, age_seconds_at_utc_midnight=age,
+                       expired_under_diagnostic_ttl=expired, variant_provenance=identity(b'observation'))
+            return self.attempt('reports', partial, 0, observation=obs, production_ttl_gate_exercised=False, delta=None)
+        if case == 'L-ipverse-missing':
+            return self.attempt('bgp-index', hook, 1, blocked_file='absent-ipverse.tar.gz', delta=None)
+        if case == 'L-fallback':
+            counts = dict(exact_prefixes=1, both_exact=1, different_origin_sets=0, ipverse_moas=0,
+                          ris_moas=0, ris_low_visibility_only=0, ipverse_only_exact=0, ris_only_exact=0)
+            obs = dict(status='available', sha256='b'*64)
+            evidence = dict(regional_origin_intervals=self.difference(), ipverse_identity=pin('as-ip-blocks.tar.gz'),
+                            selected_asns=10, minimum_ris_peers=5, ipverse_observation_time=None,
+                            independent_lineage=None, lineage_status='NOT_ESTABLISHED', freshness_status='NOT_ESTABLISHED',
+                            origin_sets={'4': counts, '6': counts}, ris_observations={'4': obs, '6': obs})
+            return self.attempt('bgp-fallback-comparison', partial, 0, evidence=evidence, delta=None)
+        raise AssertionError(case)
+
+
+class EvidenceContractTests(unittest.TestCase):
+    """Exercise both consumers with one changed report and real fixture identities."""
+
+    fixture_id = '49033687449.1'
+    head = 'a' * 40
+
+    def setUp(self):
+        import audit_v42_wave15a as wave
+        self.wave = wave
+        self.fixture = load_fixture(REGISTRY, self.fixture_id)
+        self.execution = wave.profile_execution('12', '1', self.head)
+
+    def check_reports(self, case, mutate, *, profile, accept=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             if profile:
                 target = 'pair-1-variant-cold'
                 for entry in self.wave.profile_schedule(case):
                     directory = entry['directory']
-                    report = self.report(entry['case'])
+                    report = ReportFactory(self.fixture).report(entry['case'])
                     report['execution'] = dict(self.execution, directory=directory)
                     if directory == target:
                         mutate(report)
                     (root / directory).mkdir()
                     (root / directory / 'report.json').write_text(json.dumps(report))
                 result = self.wave.profile_summary(root, self.fixture, case, self.execution)
+                if accept:
+                    self.assertEqual(result['status'], 'PROFILE_COMPLETE_DIAGNOSTIC_NO_GO', result['errors'])
+                    self.assertEqual(result['cutover_gate'], 'NO_GO')
+                    return
                 self.assertEqual(result['status'], 'BLOCKED_PROFILE')
                 self.assertTrue(any(e['directory'] == target and e['error'] for e in result['errors']))
             else:
                 key = (self.fixture_id, case)
                 target = f'wave15a-{self.fixture_id}-{case}'
-                report = self.report(case)
+                report = ReportFactory(self.fixture).report(case)
                 report['execution'] = dict(FIXTURE_ID=self.fixture_id, CASE_ID=case,
                                            GITHUB_RUN_ID='12', GITHUB_RUN_ATTEMPT='1', PR_HEAD=self.head)
                 mutate(report)
                 (root / target).mkdir()
                 (root / target / 'report.json').write_text(json.dumps(report))
                 result = self.wave.aggregate_reports(root, {key: self.fixture}, '12', '1', self.head)
+                if accept:
+                    self.assertEqual(result['status'], 'COMPLETE_DIAGNOSTIC_NO_GO', result['errors'])
+                    self.assertEqual(result['cutover_gate'], 'NO_GO')
+                    return
                 self.assertEqual(result['status'], 'BLOCKED_INCOMPLETE')
                 self.assertIn(list(key), result['missing'])
                 self.assertTrue(any(e['artifact'] == target and e['error'] for e in result['errors']))
@@ -624,12 +707,12 @@ class EvidenceContractTests(unittest.TestCase):
             ('nested_mismatch', lambda r: r['attempts'][0]['client_assets'][CORE[0]].update(match=False)),
         ):
             with self.subTest(label=label):
-                self.check_refusal('baseline', change, profile=False)
+                self.check_reports('baseline', change, profile=False)
 
     def test_correctness_malformed_client_is_structured(self):
         def change(report):
             report['client_assets'][CORE[0]] = None
-        self.check_refusal('baseline', change, profile=False)
+        self.check_reports('baseline', change, profile=False)
 
     def test_integrity_attempts(self):
         def second(report):
@@ -660,7 +743,7 @@ class EvidenceContractTests(unittest.TestCase):
                 ('delta', lambda r: r.update(delta_status='PARTIAL', delta={'ru': {}})),
             ):
                 with self.subTest(profile=profile, label=label):
-                    self.check_refusal('I-critical', change, profile=profile)
+                    self.check_reports('I-critical', change, profile=profile)
 
     def test_integrity_disallows_otherwise_accepted_statuses(self):
         for profile in (False, True):
@@ -669,7 +752,156 @@ class EvidenceContractTests(unittest.TestCase):
                     report['status'] = status
                     report['variant_attempts'][0]['status'] = status
                 with self.subTest(profile=profile, status=status):
-                    self.check_refusal('I-critical', change, profile=profile)
+                    self.check_reports('I-critical', change, profile=profile)
+
+
+    def test_all_scheduled_pairs_and_profile_families(self):
+        pairs = self.wave.expected_pairs(REGISTRY)
+        self.assertEqual(len(pairs), 47)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for (fid, case), fixture in pairs.items():
+                item = ReportFactory(fixture).report(case)
+                item['execution'] = dict(FIXTURE_ID=fid, CASE_ID=case, GITHUB_RUN_ID='12',
+                                         GITHUB_RUN_ATTEMPT='1', PR_HEAD=self.head)
+                path = root / f'wave15a-{fid}-{case}'
+                path.mkdir()
+                (path / 'report.json').write_text(json.dumps(item))
+            result = self.wave.aggregate_reports(root, pairs, '12', '1', self.head)
+            self.assertEqual(result['errors'], [])
+            self.assertEqual(result['accepted_reports'], 47)
+            self.assertEqual(result['cutover_gate'], 'NO_GO')
+        for fid, case in pairs:
+            if fid == self.fixture_id and case != 'baseline':
+                with self.subTest(case=case):
+                    self.check_reports(case, lambda r: None, profile=True, accept=True)
+
+    def test_retry_and_oracle_budgets(self):
+        def retry(report):
+            final = report['variant_attempts'][0]
+            first = dict(final, status='TIMEOUT', exit_code=-9, delta=None)
+            first.pop('rejection_marker', None)
+            first.pop('oracle', None)
+            first.pop('oracle_baseline_dat', None)
+            final['timeout_seconds'] = 600
+            if final['stage'] == 'loo-oracle':
+                final.update(timeout_seconds=1260, scenario_timeout_seconds=600)
+            report['variant_attempts'] = [first, final]
+
+        def replay_retry(report):
+            final = report['attempts'][0]
+            first = dict(final, status='TIMEOUT', exit_code=-9, client_assets=None)
+            first.pop('guards')
+            final['timeout_seconds'] = 600
+            report['attempts'] = [first, final]
+
+        def invalid_retry(report):
+            retry(report)
+            report['variant_attempts'][0]['delta'] = {}
+
+        def hook(report):
+            report.update(status='requires_builder_hook', delta=None, delta_status='NOT_MEASURED')
+            report['variant_attempts'][0].update(status=report['status'], delta=None,
+                oracle={'status': report['status'], 'reason': 'service overlay requires observed BGP for every reviewed ASN'})
+
+        for profile in (False, True):
+            for case in ('I-critical', 'F-raw'):
+                self.check_reports(case, retry, profile=profile, accept=True)
+            self.check_reports('A', replay_retry, profile=profile, accept=True)
+            self.check_reports('I-critical', invalid_retry, profile=profile)
+            self.check_reports('L-ris-loss', hook, profile=profile, accept=True)
+
+    def test_case_specific_evidence(self):
+        for profile in (False, True):
+            for case, key in [('A', 'blocked_file'), ('G', 'provenance'), ('H-ru', 'private_path_control'),
+                              ('H-by', 'denied_path'), ('I-sidecar', 'rejection_marker'),
+                              ('I-critical', 'rejection_marker'), ('F-no-alias', 'prepared_delta'),
+                              ('F-alias', 'resolver_status'), ('F-materialized', 'oracle_baseline_dat'),
+                              ('F-raw', 'oracle'), ('K-built-in', 'evidence'), ('K-iana-only', 'delta'),
+                              ('L-fallback', 'evidence'), ('L-ipverse-missing', 'blocked_file'), ('J', 'observation')]:
+                with self.subTest(case=case, key=key, profile=profile):
+                    self.check_reports(case, lambda r, k=key: r['variant_attempts'][0].pop(k), profile=profile)
+
+    def test_inconsistent_nested_evidence(self):
+        for profile in (False, True):
+            for case, change in (
+                ('F-raw', lambda r: r['index'].update(exit_code=1)),
+                ('F-raw', lambda r: r['variant_attempts'][0].update(timeout_seconds=300)),
+                ('F-raw', lambda r: r['variant_attempts'][0]['oracle']['masks'].pop('P08')),
+                ('F-alias', lambda r: r['variant_attempts'][0]['provenance'].update(samefile=False)),
+                ('K-built-in', lambda r: r['delta']['private']['ipv4']['gain'].update(addresses='1')),
+                ('K-iana-only', lambda r: r['variant_attempts'][0]['evidence'].update(client_assets={})),
+                ('I-critical', lambda r: r['variant_attempts'][0].update(rejection_marker='unrelated failure')),
+                ('I-truncation', lambda r: r['variant_attempts'][0]['provenance'].update(after=identity(b'cd'))),
+                ('I-same-length', lambda r: r['variant_attempts'][0]['provenance'].update(after=identity(b'ab'))),
+                ('H-by', lambda r: r['variant_attempts'][0].update(actual_network_egress=True)),
+                ('A', lambda r: r['attempts'][0].update(raw_inputs_unchanged=False)),
+                ('A', lambda r: r['attempts'][0].update(exit_code=False)),
+                ('A', lambda r: r['attempts'][0].update(guards=None)),
+                ('A', lambda r: r.update(cutover_gate='GO')),
+                ('A', lambda r: r.update(attempts=[])),
+                ('A', lambda r: r.update(attempts=[{'status': 'BASELINE_CLIENT_PARITY'}])),
+                ('A', lambda r: r.update(variant_attempts=[None])),
+            ):
+                with self.subTest(case=case, profile=profile, mutation=change.__code__.co_firstlineno):
+                    self.check_reports(case, change, profile=profile)
+
+    def test_producer_records_only_observed_integrity_refusal(self):
+        from unittest.mock import patch
+        wave = self.wave
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            baseline = root / 'baseline'
+            baseline.mkdir()
+            (baseline / 'v2fly-geoip.dat').write_bytes(b'fixture')
+            (baseline / 'v2fly-geoip.dat.sha256sum').write_text('1' * 64)
+            (baseline / wave.PROVENANCE).write_text('test provenance')
+            marker = 'ValueError: v2fly checksum sidecar does not match its GeoIP DAT'
+            for i, (line, code, status) in enumerate(((marker, 1, 'INTEGRITY_REJECTED'),
+                                                       ('unrelated error', 1, 'ERROR'), (marker, 0, 'NO_GO'))):
+                work = root / str(i)
+                work.mkdir()
+
+                def measure(command, cwd, log, seconds, text=line, exit_code=code):
+                    log.write_text(text + '\n')
+                    return dict(exit_code=exit_code, status='EXITED')
+
+                with patch.object(wave, '_measure', measure):
+                    result, = wave.execute_integrity_or_transport('I-sidecar', baseline, work)
+                self.assertEqual(result['status'], status)
+                if status == 'INTEGRITY_REJECTED':
+                    self.assertEqual(result['rejection_marker'], marker)
+                else:
+                    self.assertNotIn('rejection_marker', result)
+
+    def test_incomplete_legacy_summaries_are_not_evidence(self):
+        def omit_nested_fields(report):
+            final = report['attempts'][-1]
+            for field in ('raw_inputs_unchanged', 'client_assets', 'guards'):
+                final.pop(field)
+        self.check_reports('A', omit_nested_fields, profile=True)
+        self.check_reports('baseline', lambda r: r.update(attempts=[], guards=None), profile=False)
+
+    def test_typed_nested_values_and_boundary_metrics(self):
+        for profile in (False, True):
+            def boundary(report):
+                report['variant_attempts'][0].update(wall_seconds=0, cpu_seconds=0.0, peak_rss_kib=0,
+                                                     disk_bytes=0, disk_before_bytes=1, disk_delta_bytes=-1)
+            self.check_reports('A', boundary, profile=profile, accept=True)
+            self.check_reports('K-built-in', lambda r: r['delta']['private']['ipv4']['gain'].update(cidrs=False),
+                               profile=profile)
+            self.check_reports('A', lambda r: r['attempts'][0]['client_assets'][CORE[0]].update(match=1),
+                               profile=profile)
+            self.check_reports('I-critical', lambda r: r['variant_attempts'][0].update(exit_code=-9), profile=profile)
+            self.check_reports('F-raw', lambda r: r['variant_attempts'][0]['oracle'].pop('guard_status'),
+                               profile=profile)
+
+    def test_invalid_metrics_both_consumers(self):
+        for profile in (False, True):
+            for field, value in [('wall_seconds', float('nan')), ('cpu_seconds', float('inf')),
+                                 ('disk_bytes', True), ('transfer_bytes', None), ('peak_rss_kib', -1)]:
+                with self.subTest(field=field, profile=profile):
+                    self.check_reports('A', lambda r, k=field, v=value: r['attempts'][0].update({k: v}), profile=profile)
 
 
 if __name__ == "__main__":
