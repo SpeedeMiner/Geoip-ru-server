@@ -1,0 +1,364 @@
+# Temporary acceptance harness for PR 158; remove after evidence is collected.
+name: F-006 F-045 F-046 final exact SHA verification
+on:
+  pull_request:
+    branches: [main]
+permissions: {}
+env:
+  V42_BGP_INDEX_ENGINE: "go"
+  V42_PIPELINE_MODE: v42
+  NORMALIZED_DIR: normalized
+  RETENTION_TABLE: .github/data/v41-temporary-release-retention.tsv
+  V41_ADVISORY_DUPES: "1"
+  HYDRA_INPUT: hydra-geoip.dat
+  GRIMBIRD_INPUT: grimbird-geoip.dat
+  DIGNE_INPUT: digne-geoip.dat
+  DAVOYAN_INPUT: davoyan-geoip.dat
+  KIRILL_INPUT: kirill-geoip.dat
+  GOLUKON_INPUT: golukon-geoip.dat
+  V2FLY_INPUT: v2fly-geoip.dat
+  V2FLY_SHA_INPUT: v2fly-geoip.dat.sha256sum
+  LOYALSOLDIER_RU_INPUT: loyalsoldier-ru.dat
+  LOYALSOLDIER_BY_INPUT: loyalsoldier-by.dat
+  LOYALSOLDIER_PRIVATE_INPUT: loyalsoldier-private.dat
+  HXEHEX_INPUT: hxehex-cidrwhitelist.txt
+  W1ZARDZ_INPUT: w1zardz-ru-ipv4.txt
+  KY_STANDARD_V4_INPUT: kyoresuas-ru-standard-ipv4.txt
+  KY_STANDARD_V6_INPUT: kyoresuas-ru-standard-ipv6.txt
+  KY_SERVICES_INPUT: kyoresuas-services.json
+  HXEHEX_IP_INPUT: hxehex-ipwhitelist.txt
+  ESCAPINGWORM_OPERATOR_INPUT: escapingworm-operator-cidr.txt
+  RU_ASN_REGISTRY: geoip_RU_registered_asns.txt
+  BY_KZ_ASN_REGISTRY: geoip_BY_KZ_registered_asns.txt
+  COMPANY_ASN_REGISTRY: geoip_RU_company_asns.txt
+  COMPANY_ASN_POLICY: geoip_RU_company_asn_policy.tsv
+  AFRINIC_STATS: delegated-afrinic-latest
+  APNIC_STATS: delegated-apnic-latest
+  ARIN_STATS: delegated-arin-extended-latest
+  LACNIC_STATS: delegated-lacnic-latest
+  RIPENCC_STATS: delegated-ripencc-latest
+  IPVERSE_BGP_ARCHIVE: as-ip-blocks.tar.gz
+  REGISTRY_INPUTS_ARCHIVE: v41-registry-inputs.tar.gz
+  REGISTRY_INPUTS_SHA: geoip_RU_v41_registry_inputs.sha256sum
+  RU_PREFIX_INPUT: geoip_RU_BY_KZ_asn_bgp_prefixes.txt
+  RIR_PREFIX_INPUT: geoip_RU_rir_registered_prefixes.txt
+  RIR_STATS: geoip_RU_rir_stats.txt
+  RIR_RUKZBY_PREFIX_INPUT: geoip_RU_BY_KZ_rir_registered_prefixes.tsv
+  RIR_RUKZBY_STATS: geoip_RU_BY_KZ_rir_stats.txt
+  GLOBAL_BGP_PREFIX_INPUT: geoip_RU_global_bgp_prefixes.txt
+  IANA_V4_CSV: iana-ipv4-special-registry.csv
+  IANA_V6_CSV: iana-ipv6-special-registry.csv
+  IANA_PRIVATE_PREFIX_INPUT: geoip_RU_iana_non_global_prefixes.txt
+  IANA_REACHABLE_PREFIX_INPUT: geoip_RU_iana_global_exceptions.txt
+  QUALITY_REPORT: geoip_RU_v37_base_quality_report.txt
+  V41_QUALITY_REPORT: geoip_RU_quality_report.txt
+  V41_METRICS: geoip_RU_v41_source_metrics.tsv
+  V41_PREFIX_PROVENANCE: geoip_RU_v41_prefix_provenance.tsv
+  V41_BLOCKED_PROVENANCE: geoip_RU_v41_blocked_provenance.tsv
+  V41_BLOCKED_FILE: geoip_RU_v41_blocked_ip_exclusions.txt
+  V41_BLOCKED_SHA: geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum
+  V41_MANIFEST: geoip_RU_v41_manifest.json
+  PROVENANCE_FILE: geoip_RU_v37_additional_provenance.tsv
+  ASN_MANIFEST: geoip_RU_BY_KZ_asn_manifest.txt
+  COMPANY_ASN_MANIFEST: geoip_RU_company_asn_manifest.tsv
+  COMPANY_ASN_PREFIXES: geoip_RU_company_asn_bgp_prefixes.txt
+  REGIONAL_ORIGIN_PREFIXES: geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt
+  CORE_COMPANY_PREFIXES: geoip_RU_company_asn_core_bgp_prefixes.txt
+  SHARED_INFRASTRUCTURE_PREFIXES: geoip_RU_shared_infrastructure_bgp_prefixes.txt
+  ASN_STATS: geoip_RU_BY_KZ_asn_stats.txt
+  SOURCE_COUNTS: geoip_RU_source_counts.txt
+  CATEGORY_AUDIT: geoip_RU_category_audit.tsv
+  OUTPUT_FILE: geoip_RU_v37_base.dat
+  V41_OUTPUT_FILE: geoip_RU.dat
+  CATEGORY_FILE: geoip_RU_categories.txt
+  SOURCE_FILE: geoip_RU_sources.txt
+  OUTPUT_SHA_FILE: geoip_RU.dat.sha256sum
+  BLOCKED_IP_INPUT: geoip_RU_blocked_ip_exclusions.txt
+  BLOCKED_IP_EXACT_INPUT: geoip_RU_blocked_ip_exact_and_legacy_hard.txt
+  BLOCKED_IPRESOLVE_ONLY_INPUT: geoip_RU_blocked_ipresolve_resolver_only.txt
+  BLOCKED_IP_SHA_FILE: geoip_RU_blocked_ip_exclusions.txt.sha256sum
+  BLOCKED_IP_RAW_INPUT: antifilter-ip.lst
+  BLOCKED_IPRESOLVE_INPUT: antifilter-ipresolve.lst
+  BLOCKED_SUBNET_INPUT: antifilter-subnet.lst
+  BLOCKED_COMMUNITY_INPUT: antifilter-community.lst
+  BLOCKED_REFILTER_INPUT: refilter-ipsum.lst
+  BLOCKED_IPSUM_INPUT: antifilter-ipsum.lst
+  BLOCKED_BASELINE_INPUT: geoip_RU_v38_approved_blocked_baseline.txt
+  V38_PINNED_IP_INPUT: geoip_RU_v38_pinned_antifilter-ip.lst
+  V38_PINNED_IPRESOLVE_INPUT: geoip_RU_v38_pinned_antifilter-ipresolve.lst
+  V38_PINNED_SUBNET_INPUT: geoip_RU_v38_pinned_antifilter-subnet.lst
+  BLOCKED_REVIEW_INPUT: geoip_RU_blocked_review_candidates.tsv
+  BLOCKED_STATS_INPUT: geoip_RU_blocked_source_stats.txt
+  BLOCKED_CHECKSUMS_INPUT: geoip_RU_blocked_sources.sha256
+  INPUT_PROVENANCE: geoip_RU_input_provenance.tsv
+  TELEGRAM_OFFICIAL_INPUT: telegram-official-cidrs.txt
+  UPSTREAM_INPUTS_ARCHIVE: v41-upstream-inputs.tar.gz
+  UPSTREAM_INPUTS_SHA: geoip_RU_v41_upstream_inputs.sha256sum
+  INPUT_PROVENANCE_SHA: geoip_RU_input_provenance.tsv.sha256sum
+  BLOCK_INPUTS_ARCHIVE: v41-block-inputs.tar.gz
+  BLOCK_INPUTS_SHA: geoip_RU_v41_block_inputs.sha256sum
+  RELEASE_MANIFEST: geoip_RU_v41_release_manifest.json
+
+jobs:
+  final-method-c:
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 158 && github.head_ref == 'chore/v42-ci-supply-chain-hardening'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      pull-requests: read
+      contents: read
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      VERIFIER_HEAD: ${{ github.event.pull_request.head.sha }}
+      EXPECTED_FINAL_TREE: f1e587669155dd74aaf9958e1a1191458d2fcd60
+      WORK: /tmp/ci-supply-chain
+    steps:
+      - name: Resolve and authenticate exact final cleanup commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == SpeedeMiner/Geoip-ru-server ]]
+          [[ "$BASE" == 0a4f95401e1d6e9137ca343aa674691dc6b46a4f ]]
+          found=0
+          for attempt in $(seq 1 120); do
+            pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/158")"
+            jq -e --arg base "$BASE" --arg repo "$GITHUB_REPOSITORY" '
+              .state == "open" and .draft == true and .base.sha == $base and
+              .base.ref == "main" and .head.ref == "chore/v42-ci-supply-chain-hardening" and
+              .head.repo.full_name == $repo' <<< "$pr" >/dev/null
+            target="$(jq -er .head.sha <<< "$pr")"
+            [[ "$target" =~ ^[0-9a-f]{40}$ ]]
+            if [[ "$target" == "$VERIFIER_HEAD" ]]; then sleep 5; continue; fi
+            commit="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$target")"
+            jq -e --arg parent "$VERIFIER_HEAD" --arg tree "$EXPECTED_FINAL_TREE" --arg sha "$target" '
+              .sha == $sha and .tree.sha == $tree and
+              (.parents | length) == 1 and .parents[0].sha == $parent' <<< "$commit" >/dev/null
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$BASE" ]]
+            echo "HEAD=$target" >> "$GITHUB_ENV"
+            echo "FINAL_HEAD_AUTHENTICATED: $target tree=$EXPECTED_FINAL_TREE verifier=$VERIFIER_HEAD"
+            found=1
+            break
+          done
+          [[ "$found" == 1 ]]
+
+      - name: Authenticate source trees and pinned archives
+        id: frozen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK"
+          cd "$WORK"
+          for side in BASE HEAD; do
+            ref="${!side}"
+            mkdir "$side"
+            gh api "repos/$GITHUB_REPOSITORY/tarball/$ref" > "$side.tgz"
+            tar -xzf "$side.tgz" -C "$side" --strip-components=1
+            tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$ref" --jq .tree.sha)"
+            gh api "repos/$GITHUB_REPOSITORY/git/trees/$tree?recursive=1" > "$side.json"
+            printf '%s\n' "$tree" > "$side.tree"
+          done
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          for side in ("BASE", "HEAD"):
+              tree = json.loads(pathlib.Path(side + ".json").read_bytes())
+              assert not tree["truncated"] and tree["sha"] == pathlib.Path(side + ".tree").read_text().strip()
+              root = pathlib.Path(side)
+              files = {f["path"]: f for f in tree["tree"] if f["type"] == "blob"}
+              assert files.keys() == {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+              for name, item in files.items():
+                  data = (root / name).read_bytes()
+                  assert hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest() == item["sha"]
+              assert all((root / name).stat().st_size == item["size"] for name, item in files.items())
+              assert all(((root / name).stat().st_mode & 0o111 != 0) == (item["mode"] == "100755") for name, item in files.items())
+              print("AUTHENTICATED_TREE", side, os.environ[side], tree["sha"], len(files))
+          base_files = {f["path"]: (f["sha"], f["mode"]) for f in json.loads(pathlib.Path("BASE.json").read_bytes())["tree"] if f["type"] == "blob"}
+          head_files = {f["path"]: (f["sha"], f["mode"]) for f in json.loads(pathlib.Path("HEAD.json").read_bytes())["tree"] if f["type"] == "blob"}
+          protected = {p for p in base_files.keys() | head_files.keys() if p.startswith((".github/data/", ".github/scripts/geoip-v37-builder/"))}
+          assert all(base_files.get(p) == head_files.get(p) for p in protected)
+          print("IDENTICAL_REGISTRY_AND_GO_BLOBS", len(protected))
+          PY
+          fetch_zip() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$1.zip"
+            printf '%s  %s.zip\n' "$2" "$1" | sha256sum -c -
+            unzip -q "$1.zip" -d "$3"
+          }
+          fetch_zip 16661616011 ebd6e0099065bacc27421a8a07b596288a60fb730e978744e8c16097538b83a2 control
+          fetch_zip 16664069250 cb3cdb2b21f220060908150df8904c959a964cf76d66349aca194062991f3e0f tools
+          printf '%s  %s\n' 095bfb1509d8ec3f92b4626f2e54b3379457e1662d8f668c357653e78df7679e "control/$RELEASE_MANIFEST" | sha256sum -c -
+          [[ "$(jq -er .source_commit "control/$RELEASE_MANIFEST")" == "$BASE" ]]
+          [[ "$(jq -er .review_as_of "control/$V41_MANIFEST")" == 2026-12-13 ]]
+          (cd control && sha256sum v41-upstream-inputs.tar.gz v41-registry-inputs.tar.gz v41-block-inputs.tar.gz v41-riswhois-inputs.tar.gz)
+          (cd tools && sha256sum -c SHA256SUMS && chmod +x sing-box mihomo geoip-direct-ru-by-kz-v37-builder)
+          echo "source=$(jq -er .source_commit "control/$RELEASE_MANIFEST")" >> "$GITHUB_OUTPUT"
+
+      - name: Inventory every script blob for tool acquisition sites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          work = pathlib.Path(os.environ["WORK"])
+          root = work / "HEAD"
+          tree = json.loads((work / "HEAD.json").read_bytes())["tree"]
+          paths = [row["path"] for row in tree if row["type"] == "blob"
+                   and row["path"].startswith((".github/scripts/", ".github/workflows/"))]
+          pattern = re.compile(r"\b(?:pip(?:3)?\s+install|go\s+install|apt(?:-get)?\s+install|wget|urlretrieve|curl|downloadTool)\b|releases/download/|go\.dev/dl/")
+          hits = []
+          for path in sorted(paths):
+              raw = (root / path).read_bytes()
+              try:
+                  source = raw.decode("utf-8")
+              except UnicodeDecodeError:
+                  print("NON_TEXT_SCRIPT_BLOB", path, len(raw))
+                  continue
+              for no, line in enumerate(source.splitlines(), 1):
+                  if pattern.search(line):
+                      hits.append({"path": path, "line": no, "text": line.strip()[:240]})
+          out = {"inventory_files": len(paths), "matching_lines": len(hits), "matches": hits}
+          (work / "tool-inventory.json").write_text(json.dumps(out, indent=2) + "\n")
+          print("TOOL_ACQUISITION_INVENTORY", len(paths), "files;", len(hits), "matched lines; review required")
+          PY
+
+      - name: Execute named final-tree HOLD and lifecycle regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$WORK/HEAD"
+          python3 -m venv "$WORK/test-venv"
+          "$WORK/test-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
+            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
+          "$WORK/test-venv/bin/python" -m pip check
+          cd .github/scripts
+          "$WORK/test-venv/bin/python" -m unittest -v test_v42_hold test_v42_wave7a_hold_state_contract test_v42_historical_audit test_v41_static_overrides test_v42_pr_c_maintenance_and_review test_v42_ci_supply_chain
+          echo 'FINAL_HEAD_NAMED_REGRESSIONS: PASS'
+
+      - name: Obtain original snapshot catalog at its verified source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.frozen.outputs.source }}
+
+      - name: Independent exact BASE and HEAD replays of 16661616011
+        shell: bash
+        run: |
+          set -euo pipefail
+          inputs="$WORK/control"
+          manifest="$inputs/$RELEASE_MANIFEST"
+          V41_REVIEW_AS_OF="$(jq -er .review_as_of "$inputs/$V41_MANIFEST")"
+          export OFFLINE_TOOLS="$WORK/tools" V41_REVIEW_AS_OF
+          for side in BASE HEAD; do
+            restore="$WORK/replay-$side"
+            source_root="$WORK/$side"
+            python3 "$source_root/.github/scripts/verify_v41_snapshot_replay.py" \
+              --manifest "$manifest" --manifest-sha256 "$(sha256sum "$manifest" | cut -d' ' -f1)" \
+              restore-inputs --inputs "$inputs" --source-repo . --output "$restore"
+            cp -a "$source_root/.github" "$restore/"
+            export OFFLINE_RIS="$restore/ris"
+            cd "$restore"
+            PYTHONPATH=.github/scripts python3 -c 'from pathlib import Path as P; from v41_riswhois import verify_bundle; verify_bundle(P("v41-riswhois-inputs.tar.gz"), P("ris"))'
+            python3 .github/scripts/v42_hold.py --repository "$GITHUB_REPOSITORY" \
+              --replay-policy-manifest "$inputs/$V41_MANIFEST" --output "$restore/hold"
+            (cd ris && for family in IPv4 IPv6; do gzip -dc "riswhoisdump.$family.gz" | sha256sum; done)
+            replay_env="$WORK/env-$side"
+            replay_vars=(
+              V42_PIPELINE_MODE NORMALIZED_DIR RETENTION_TABLE
+              V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
+              BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
+              BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT
+              BLOCKED_IP_INPUT BLOCKED_IP_RAW_INPUT BLOCKED_IP_SHA_FILE BLOCKED_REFILTER_INPUT
+              BLOCKED_REVIEW_INPUT BLOCKED_STATS_INPUT BLOCKED_SUBNET_INPUT BY_KZ_ASN_REGISTRY
+              CATEGORY_AUDIT CATEGORY_FILE COMPANY_ASN_MANIFEST COMPANY_ASN_POLICY
+              COMPANY_ASN_PREFIXES COMPANY_ASN_REGISTRY CORE_COMPANY_PREFIXES DAVOYAN_INPUT
+              DIGNE_INPUT ESCAPINGWORM_OPERATOR_INPUT GLOBAL_BGP_PREFIX_INPUT GOLUKON_INPUT
+              GRIMBIRD_INPUT HXEHEX_INPUT HXEHEX_IP_INPUT HYDRA_INPUT IANA_PRIVATE_PREFIX_INPUT
+              IANA_REACHABLE_PREFIX_INPUT IANA_V4_CSV IANA_V6_CSV INPUT_PROVENANCE
+              INPUT_PROVENANCE_SHA IPVERSE_BGP_ARCHIVE KIRILL_INPUT KY_SERVICES_INPUT
+              KY_STANDARD_V4_INPUT KY_STANDARD_V6_INPUT LACNIC_STATS LOYALSOLDIER_BY_INPUT
+              LOYALSOLDIER_PRIVATE_INPUT LOYALSOLDIER_RU_INPUT OFFLINE_RIS OFFLINE_TOOLS OUTPUT_FILE
+              OUTPUT_SHA_FILE PROVENANCE_FILE QUALITY_REPORT REGIONAL_ORIGIN_PREFIXES RIPENCC_STATS
+              RIR_PREFIX_INPUT RIR_RUKZBY_PREFIX_INPUT RIR_RUKZBY_STATS RIR_STATS RU_ASN_REGISTRY
+              RU_PREFIX_INPUT SHARED_INFRASTRUCTURE_PREFIXES SOURCE_COUNTS SOURCE_FILE
+              TELEGRAM_OFFICIAL_INPUT V2FLY_INPUT V38_PINNED_IPRESOLVE_INPUT V38_PINNED_IP_INPUT
+              V38_PINNED_SUBNET_INPUT V41_BLOCKED_FILE V41_BLOCKED_PROVENANCE V41_BLOCKED_SHA
+              V41_MANIFEST V41_METRICS V41_OUTPUT_FILE V41_PREFIX_PROVENANCE V41_QUALITY_REPORT
+              V41_REVIEW_AS_OF W1ZARDZ_INPUT
+              PATH
+            )
+            if [[ -f "$restore/hold/context.json" ]]; then
+              export V42_HOLD_INPUTS="$restore/hold"
+              replay_vars+=(V42_HOLD_INPUTS)
+            fi
+            for name in "${replay_vars[@]}"; do printf '%s=%s\0' "$name" "${!name:?}" >> "$replay_env"; done
+            sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups --no-new-privs -- \
+              /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh \
+              "$replay_env" "$(id -u)" "$(readlink /proc/self/ns/net)"
+            python3 .github/scripts/verify_v41_snapshot_replay.py --manifest "$manifest" \
+              --manifest-sha256 "$(sha256sum "$manifest" | cut -d' ' -f1)" compare-client --replay .
+            PYTHONPATH=.github/scripts python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          import build_v41_overlay as b
+          from v41_corporate_priority import read_mandatory
+          from validate_v41_telegram import read_telegram_feed
+          from v42_hold import verify_hold
+          path = lambda key: Path(os.environ[key])
+          dat = b.parse_geoip_dat(path("V41_OUTPUT_FILE"))
+          hard = read_mandatory(path("BLOCKED_IP_EXACT_INPUT"), read_telegram_feed(path("TELEGRAM_OFFICIAL_INPUT")))
+          held = verify_hold(path("RETENTION_TABLE"), json.loads(path("V41_MANIFEST").read_bytes()), reduced=True)
+          for family in (4, 6):
+              for mask in (dat["PRIVATE"], hard, b.parse_blocked_base(path("V41_BLOCKED_FILE"))):
+                  assert not b.intersect(b.intervals(dat["RU"], family), b.intervals(mask, family))
+          print("REPLAY_INVARIANTS RU_PRIVATE=0 RU_HARD=0 HOLD_verified", len(held))
+          PY
+            cd "$GITHUB_WORKSPACE"
+          done
+          PYTHONPATH="$WORK/HEAD/.github/scripts" python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          import build_v41_overlay as b
+          work = Path(os.environ["WORK"])
+          dat = {s: b.parse_geoip_dat(work / ("replay-" + s) / "geoip_RU.dat") for s in ("BASE", "HEAD")}
+          result = {}
+          for category in ("RU", "PRIVATE"):
+              for family in (4, 6):
+                  a, c = (b.intervals(dat[s][category], family) for s in ("BASE", "HEAD"))
+                  result[f"{category}_IPV{family}_ADDED"] = b.interval_size(b.subtract_ranges(c, a))
+                  result[f"{category}_IPV{family}_REMOVED"] = b.interval_size(b.subtract_ranges(a, c))
+          result.update(base=os.environ["BASE"], head=os.environ["HEAD"], tree=os.environ["EXPECTED_FINAL_TREE"], verifier=os.environ["VERIFIER_HEAD"], snapshot=16661616011, tools=16664069250)
+          (work / "delta.json").write_text(json.dumps(result, indent=2) + "\n")
+          print(json.dumps(result, sort_keys=True))
+          assert all(value == 0 for key, value in result.items() if key.endswith(("ADDED", "REMOVED")))
+          PY
+          for file in geoip_RU.dat geoip_RU.srs geoip_RU.mrs geoip_PRIVATE.srs; do
+            cmp "$WORK/replay-BASE/$file" "$WORK/replay-HEAD/$file"
+            sha256sum "$WORK/replay-BASE/$file" "$WORK/replay-HEAD/$file"
+          done
+          echo 'COVERAGE_DELTA_METHOD_C: PASS'
+
+      - name: Confirm exact final commit still matches PR after replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/158")"
+          jq -e --arg head "$HEAD" --arg base "$BASE" '.head.sha == $head and .base.sha == $base and .draft == true and .state == "open"' <<< "$pr" >/dev/null
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$BASE" ]]
+          echo "FINAL_HEAD_STILL_CURRENT: $HEAD"
+
+      - name: Retain only aggregate method C result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-supply-chain-final-method-c
+          path: |
+            /tmp/ci-supply-chain/delta.json
+            /tmp/ci-supply-chain/tool-inventory.json
+          if-no-files-found: error
+          retention-days: 30
