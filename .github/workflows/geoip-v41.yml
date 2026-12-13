@@ -1000,11 +1000,16 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: |
+          bgp_args=(--engine python)
+          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
+            bgp_args=(--engine go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
+          fi
           python3 .github/scripts/v41_global_infrastructure_shadow.py \
             --root . --data .github/data \
             --registry .github/data/v41-global-infrastructure-asns.tsv \
             --ris-dir "$RUNNER_TEMP/v41-riswhois" \
-            --output "$RUNNER_TEMP/v41-global-shadow/current" --summary "$GITHUB_STEP_SUMMARY"
+            --output "$RUNNER_TEMP/v41-global-shadow/current" --summary "$GITHUB_STEP_SUMMARY" \
+            "${bgp_args[@]}"
 
       - name: Audit pinned post-PR68 snapshot (Hydra DIRECT)
         if: github.event_name == 'pull_request'
@@ -1068,7 +1073,7 @@ jobs:
           mask, report = compute(before, b.union_networks(*independent.values()), root, root / "ris",
                                  registry=data / "v41-global-infrastructure-asns.tsv",
                                  policy_path=data / "geoip_RU_company_asn_policy.tsv",
-                                 audit_path=out / "hydra-direct-global-audit.tsv")
+                                 audit_path=out / "hydra-direct-global-audit.tsv", engine="python")
           if any(b.subtract(b.intervals(mask, v), b.intervals(direct, v)) for v in (4, 6)):
               raise ValueError("pinned post-PR68 audit unexpectedly removed non-Hydra coverage")
           write_mask(out / "removed-cidrs.txt", mask)
