@@ -337,6 +337,24 @@ class HoldTests(unittest.TestCase):
         self.assertFalse(b.intersect(b.intervals(result, 4), b.intervals(hard, 4)))
         self.assertEqual(self.evaluate(1, state_status="GLOBAL_GUARD_CONFLICT")[0], set())
 
+    def test_new_provider_overlap_carves_hold_without_overriding_independent_routes(self):
+        from v41_global_infrastructure_guard import mask_from_evidence
+
+        held, _ = self.evaluate(1)
+        self.assertEqual(held, {self.net})
+        left, right = self.net.subnets()
+        protected, rest = left.subnets()
+        for provider, independent, ambiguity, expected in (
+            (set(), set(), {}, set()),
+            ({left}, set(), {}, {left}),
+            ({right}, set(), {}, {right}),
+            ({left}, {protected}, {}, {rest}),
+            ({left}, set(), {"moas": {protected}}, {rest}),
+        ):
+            with self.subTest(provider=provider, independent=independent, ambiguity=ambiguity):
+                mask = mask_from_evidence(held, {}, independent, provider, ambiguity, authoritative_core=True)
+                self.assertEqual(mask, expected)
+
     def test_legacy_and_missing_context_are_fail_closed(self):
         self.assertEqual(self.evaluate(1, approvals={}), (set(), None))
         self.evaluate(1)
