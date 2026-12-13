@@ -201,6 +201,60 @@ class CdnPublicationTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
 
+class CdnPurgeSelectionTests(unittest.TestCase):
+    def invoke(self, *args):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            curl = root / "curl"
+            curl.write_text(f"#!{sys.executable}\n" + r'''
+import json
+from pathlib import Path
+import sys
+from urllib.parse import urlsplit
+url = urlsplit(sys.argv[-1])
+assert url.netloc == "purge.jsdelivr.net"
+with Path("calls").open("a") as stream:
+    print(url.path.rsplit("/", 1)[1], file=stream)
+print(json.dumps({"status": "finished", "paths": {
+    url.path: {"throttled": False, "providers": {"fixture": True}}}}))
+''')
+            curl.chmod(0o700)
+            result = subprocess.run(
+                ["bash", str(SCRIPTS / "purge_v41_jsdelivr.sh"), *args],
+                cwd=root, capture_output=True, text=True, check=False,
+                env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}",
+                     "GITHUB_REPOSITORY": "example/geoip", "GITHUB_STEP_SUMMARY": ""})
+            log = root / "calls"
+            return result, log.read_text().splitlines() if log.exists() else []
+
+    def test_selected_paths_and_legacy_full_refresh(self):
+        for args, expected in ((("--selected", FILES[0], FILES[4]), [FILES[0], FILES[4]]),
+                               ((), list(FILES))):
+            with self.subTest(args=args):
+                result, calls = self.invoke(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(calls, expected)
+
+    def test_invalid_empty_or_duplicate_selection_never_sends_http(self):
+        for args in (("--selected",), ("--selected", FILES[0], "../bad"),
+                     ("--selected", FILES[0], FILES[0]), (FILES[0],)):
+            with self.subTest(args=args):
+                result, calls = self.invoke(*args)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(calls, [])
+
+    def test_workflow_only_enables_unchanged_repair_on_resume_or_explicit_repair(self):
+        workflow = (SCRIPTS.parent / "workflows" / "geoip-v41.yml").read_text()
+        normal = workflow.split("      - name: Purge jsDelivr compatibility URLs", 1)[1]
+        normal = normal.split("      - name: Mark publication generation VERIFIED", 1)[0]
+        self.assertIn(
+            "V41_CDN_REPAIR_UNCHANGED: ${{ steps.publication_generation.outputs.pending_sha != '' && '1' || '0' }}",
+            normal)
+        repair = workflow.split("  repair-generation:", 1)[1]
+        self.assertIn("V41_CDN_REPAIR_UNCHANGED=1", repair)
+        self.assertIn("V41_CDN_REPAIR_UNCHANGED=1", (SCRIPTS / "repair_v41_cdn.sh").read_text())
+
+
 class CdnReadbackTests(unittest.TestCase):
     def invoke(self, *, mismatch=None, transient=False, raw_timeout=False, mode=None):
         with tempfile.TemporaryDirectory() as tmp:
