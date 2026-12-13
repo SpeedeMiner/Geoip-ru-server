@@ -16,7 +16,7 @@ import tarfile
 
 from v41_asn_observations import parse_announced_prefixes
 from v41_global_guard import DEFAULT_GLOBAL_GUARD_PATH as GLOBAL_GUARD_PATH, load_global_guard_asns, validate_not_global_guard_asn
-from v41_riswhois import MAPPED, MIN_PEERS, digest, parse_dump, verify_bundle
+from v41_riswhois import MAPPED, MIN_PEERS, digest, parse_dumps, verify_bundle
 from verify_v41_ipverse_archive import verify_archive
 
 RIS_BUNDLE = "v41-riswhois-inputs.tar.gz"
@@ -159,6 +159,7 @@ def extract_overlay_prefixes(
             raise ValueError("RIS bundle refers to a different ipverse input")
         ris_sha = digest(ris_dir / RIS_BUNDLE)
         ris_sources = meta["sources"]
+        paths = {}
         for family in (4, 6):
             spec = meta["sources"][str(family)]
             if spec["status"] != "available":
@@ -166,7 +167,8 @@ def extract_overlay_prefixes(
             dump_path = ris_dir / f"riswhoisdump.IPv{family}.gz"
             if digest(dump_path) != spec["sha256"]:
                 raise ValueError("RIS digest mismatch in service overlay")
-            table, _ = parse_dump(dump_path, family, retain=lambda n, a: a in wanted)
+            paths[family] = dump_path
+        for family, (table, _) in parse_dumps(paths, asns=wanted).items():
             for net, origins in table.items():
                 if family == 6 and net.prefixlen < 12:
                     continue

@@ -49,6 +49,7 @@ permissions:
 
 env:
   V42_BGP_INDEX_ENGINE: "go"
+  V42_SOURCE_HEALTH_ENGINE: go
   V42_PIPELINE_MODE: ${{ vars.V42_PIPELINE_MODE || 'v42' }}
   NORMALIZED_DIR: normalized
   RETENTION_TABLE: ${{ vars.V42_PIPELINE_MODE == 'legacy' && '.github/data/v41-legacy-retention.tsv' || '.github/data/v41-temporary-release-retention.tsv' }}
@@ -448,18 +449,20 @@ jobs:
 
           capture_riswhois() {
             # Same 10 minute bound the dedicated step used to have.
-            timeout 600 python3 .github/scripts/v41_riswhois.py \
+            /usr/bin/time -f "RISwhois wall=%e s peak=%M KiB" timeout 600 python3 .github/scripts/v41_riswhois.py \
               --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
               --output-dir "$RUNNER_TEMP/v41-riswhois" --summary "$GITHUB_STEP_SUMMARY"
             cp "$RUNNER_TEMP/v41-riswhois/v41-riswhois-inputs.tar.gz" .
           }
 
+          (
+            cd .github/scripts/geoip-v37-builder
+            GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
+          )
+          export V42_GEOIP_BUILDER=/tmp/geoip-direct-ru-by-kz-v37-builder
+          printf '%s\n' "V42_GEOIP_BUILDER=$V42_GEOIP_BUILDER" >> "$GITHUB_ENV"
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
             capture_riswhois
-            (
-              cd .github/scripts/geoip-v37-builder
-              GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
-            )
             # RIS capture can be unavailable; preserve its existing fail-open input semantics.
             ris_args=()
             if [[ -f "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv4.gz" ]]; then
@@ -520,13 +523,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$V42_BGP_INDEX_ENGINE" == python ]]; then
-            (
-              cd .github/scripts/geoip-v37-builder
-              GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
-            )
-          fi
-
           legacy_files=()
           case "$V42_PIPELINE_MODE" in
           v42)
@@ -1081,6 +1077,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Set up the pinned Go SDK for Source Health
+        if: env.V42_PIPELINE_MODE == 'v42'
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
 
       - name: Download the compiled candidate and exact inputs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1812,6 +1817,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up the pinned Go SDK for Source Health
+        if: env.V42_PIPELINE_MODE == 'v42'
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+
       - name: Download validated artifact for publication staging preflight
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1849,6 +1863,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Set up the pinned Go SDK for Source Health
+        if: env.V42_PIPELINE_MODE == 'v42'
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
 
       - name: Restore pinned sing-box and mihomo archives
         # v6.1.0; pin the action implementation to an immutable commit.

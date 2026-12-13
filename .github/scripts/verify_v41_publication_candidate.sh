@@ -222,7 +222,14 @@ PY
 )"
 fi
 raw_args+=(--candidate-tag "$candidate_tag" --previous-tag "$previous_tag" --predecessor-release-sha "$ref")
-python3 "$scripts"/validate_v41_source_health.py \
+health_command=(python3)
+if [[ "$V42_PIPELINE_MODE" == v42 && "${V42_SOURCE_HEALTH_ENGINE:-}" == go ]]; then
+  builder="$compiler_dir/geoip-direct-ru-by-kz-v37-builder"
+  (cd "$scripts/geoip-v37-builder" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$builder" .)
+  raw_args+=(--builder "$builder")
+  health_command=(/usr/bin/time -f "Source Health $stage wall=%e s peak=%M KiB" python3)
+fi
+"${health_command[@]}" "$scripts"/validate_v41_source_health.py \
   --previous "$previous_provenance" --candidate "$INPUT_PROVENANCE" --manifest "$V41_MANIFEST" \
   --dat "$V41_OUTPUT_FILE" --previous-manifest "$previous_manifest" \
   --previous-release-manifest "$previous_release_manifest" \
