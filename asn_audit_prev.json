@@ -3789,7 +3789,7 @@
     "status": "PASS",
     "total_handles": 157
   },
-  "generated_at": "2026-12-08T17:37:09.850167+00:00",
+  "generated_at": "2026-12-13T17:48:18.875841+00:00",
   "monitoring": {
     "monitored_asns": [
       {
@@ -3864,7 +3864,26 @@
       },
       {
         "asn": 3216,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "5 new prefix(es) detected (e.g. 195.46.165.0/24, 217.118.84.0/24, 217.118.87.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          },
+          {
+            "evidence": "New prefix 217.118.84.0/24 observed with origins [16345]",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          {
+            "evidence": "New prefix 217.118.87.0/24 observed with origins [16345]",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          }
+        ],
         "group": "Beeline/VimpelCom",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -4006,6 +4025,7 @@
             "195.46.162.0/24",
             "195.46.163.0/24",
             "195.46.164.0/24",
+            "195.46.165.0/24",
             "195.46.168.0/24",
             "195.46.171.0/24",
             "195.46.185.0/24",
@@ -4040,6 +4060,8 @@
             "213.33.184.0/24",
             "213.33.232.0/21",
             "213.33.240.0/20",
+            "217.118.84.0/24",
+            "217.118.87.0/24",
             "217.118.92.0/24",
             "217.19.112.0/20",
             "217.19.112.0/23",
@@ -4049,6 +4071,7 @@
             "217.195.212.0/23",
             "217.195.216.0/23",
             "217.195.219.0/24",
+            "37.9.245.0/24",
             "46.16.64.0/21",
             "46.42.128.0/18",
             "46.42.180.0/22",
@@ -4121,6 +4144,7 @@
             "85.21.223.0/24",
             "85.21.54.0/24",
             "85.249.128.0/19",
+            "85.249.230.0/24",
             "85.249.244.0/23",
             "85.249.252.0/24",
             "85.249.253.0/24",
@@ -4231,13 +4255,11 @@
             "95.30.40.0/24",
             "95.30.50.0/24",
             "95.30.54.0/24",
-            "95.30.59.0/24",
             "95.30.68.0/24",
             "95.30.74.0/24",
             "95.30.75.0/24",
             "95.30.77.0/24",
             "95.30.79.0/24",
-            "95.30.96.0/24",
             "95.31.119.0/24",
             "95.31.120.0/22",
             "95.31.56.0/22",
@@ -4257,7 +4279,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 8342,
@@ -4581,7 +4603,6 @@
             "62.105.58.0/23",
             "62.105.60.0/23",
             "62.105.62.0/23",
-            "62.113.88.0/24",
             "62.118.0.0/16",
             "62.118.128.0/19",
             "62.118.67.0/24",
@@ -4978,7 +4999,20 @@
       },
       {
         "asn": 8402,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "2 new prefix(es) detected (e.g. 95.30.121.0/24, 95.30.122.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          },
+          {
+            "evidence": "New prefix 95.30.121.0/24 observed with origins [3216]",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          }
+        ],
         "group": "Beeline/VimpelCom",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -5315,14 +5349,14 @@
             "95.28.8.0/23",
             "95.30.0.0/15",
             "95.30.10.0/24",
-            "95.30.102.0/24",
             "95.30.107.0/24",
-            "95.30.114.0/24",
             "95.30.116.0/24",
             "95.30.117.0/24",
             "95.30.118.0/24",
             "95.30.12.0/24",
             "95.30.120.0/24",
+            "95.30.121.0/24",
+            "95.30.122.0/24",
             "95.30.13.0/24",
             "95.30.16.0/24",
             "95.30.17.0/24",
@@ -5394,7 +5428,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 8492,
@@ -7763,7 +7797,6 @@
             "212.96.112.0/24",
             "212.96.192.0/19",
             "213.129.32.0/19",
-            "213.129.32.0/20",
             "213.129.48.0/20",
             "213.135.136.0/22",
             "213.135.148.0/22",
@@ -9783,13 +9816,6 @@
             "95.107.8.0/22",
             "95.107.96.0/20",
             "95.139.128.0/17",
-            "95.139.128.0/20",
-            "95.139.160.0/20",
-            "95.139.176.0/20",
-            "95.139.192.0/20",
-            "95.139.208.0/21",
-            "95.139.216.0/21",
-            "95.139.240.0/21",
             "95.139.248.0/21",
             "95.141.0.0/21",
             "95.141.8.0/21",
@@ -12303,7 +12329,14 @@
       },
       {
         "asn": 25159,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "11 new prefix(es) detected (e.g. 2a06:a600::/32, 2a06:bf40::/32, 2a07:95c0::/32)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "MegaFon",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -12390,19 +12423,30 @@
             "2a03:d000:4300::/40",
             "2a03:d000:4400::/40",
             "2a03:d004::/40",
+            "2a06:a600::/32",
+            "2a06:bf40::/32",
             "2a07:7880::/29",
+            "2a07:95c0::/32",
             "2a09:17c0:1312::/48",
             "2a09:17c0:fbad::/48",
+            "2a0c:d380::/32",
+            "2a0d:8f80::/32",
             "2a0e:1a86::/32",
+            "2a0e:2440::/32",
             "2a0e:f602::/32",
             "2a0f:1586::/32",
             "2a0f:2d83::/32",
             "2a0f:3d86:1::/48",
+            "2a10:3140::/32",
             "2a10:4702::/32",
             "2a10:4703::/32",
+            "2a11:4e80::/32",
             "2a12:5e00::/29",
+            "2a12:d100::/32",
             "2a12:ecc5::/32",
             "2a13:18c0:100::/48",
+            "2a13:2bc0::/32",
+            "2a13:8f00::/32",
             "2a13:93c1::/32",
             "2a13:9f00::/29",
             "2a13:ac82::/32"
@@ -12412,7 +12456,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 25513,
@@ -12558,7 +12602,20 @@
       },
       {
         "asn": 28709,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 91.231.133.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          },
+          {
+            "evidence": "New prefix 91.231.133.0/24 observed with origins [47541, 47764]",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          }
+        ],
         "group": "VK/Mail.ru",
         "layer": "CORPORATE",
         "policy_class": "CORE_CORPORATE",
@@ -12582,6 +12639,7 @@
             "5.181.61.0/24",
             "87.240.166.0/24",
             "87.240.167.0/24",
+            "91.231.133.0/24",
             "95.142.201.0/24",
             "95.142.202.0/24",
             "95.142.203.0/24",
@@ -12600,7 +12658,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 28812,
@@ -16537,7 +16595,14 @@
       },
       {
         "asn": 47764,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 138.16.241.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "VK/Mail.ru",
         "layer": "CORPORATE",
         "policy_class": "CORE_CORPORATE",
@@ -16554,6 +16619,7 @@
             "138.16.192.0/20",
             "138.16.240.0/20",
             "138.16.240.0/24",
+            "138.16.241.0/24",
             "146.185.208.0/22",
             "146.185.240.0/22",
             "154.200.0.0/24",
@@ -16664,7 +16730,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 47775,
@@ -16750,7 +16816,6 @@
             "94.77.0.0/18",
             "94.77.0.0/20",
             "94.77.16.0/20",
-            "94.77.32.0/22",
             "94.77.36.0/22"
           ],
           "ipv6_prefixes": [],
@@ -17404,7 +17469,14 @@
       },
       {
         "asn": 49505,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 45.128.24.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Selectel",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -17459,7 +17531,6 @@
             "170.168.115.0/24",
             "176.124.44.0/22",
             "176.53.140.0/22",
-            "177.1.199.0/24",
             "178.130.130.0/24",
             "178.132.200.0/21",
             "178.132.200.0/23",
@@ -17686,6 +17757,7 @@
             "45.12.64.0/22",
             "45.12.64.0/23",
             "45.12.66.0/23",
+            "45.128.24.0/24",
             "45.129.204.0/22",
             "45.129.4.0/22",
             "45.131.40.0/22",
@@ -18109,7 +18181,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 49612,
@@ -18249,7 +18321,14 @@
       },
       {
         "asn": 50340,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "2 new prefix(es) detected (e.g. 135.106.232.0/23, 84.47.138.0/23)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Selectel",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -18309,6 +18388,7 @@
             "135.106.212.0/22",
             "135.106.216.0/21",
             "135.106.224.0/21",
+            "135.106.232.0/23",
             "135.106.236.0/22",
             "135.106.240.0/20",
             "136.234.126.0/24",
@@ -18707,6 +18787,7 @@
             "82.202.248.0/24",
             "82.202.253.0/24",
             "82.202.254.0/24",
+            "84.47.138.0/23",
             "85.119.144.0/24",
             "85.119.145.0/24",
             "85.119.146.0/24",
@@ -18848,7 +18929,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 50464,
@@ -18896,7 +18977,32 @@
       },
       {
         "asn": 51115,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "5 new prefix(es) detected (e.g. 177.122.192.0/24, 177.122.193.0/24, 177.122.194.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          },
+          {
+            "evidence": "New prefix 177.122.192.0/24 observed with origins [136809]",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          {
+            "evidence": "New prefix 177.122.193.0/24 observed with origins [136809]",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          {
+            "evidence": "New prefix 177.122.194.0/24 observed with origins [136809]",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          }
+        ],
         "group": "Qrator",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -18908,6 +19014,11 @@
           "ipv4_prefixes": [
             "132.243.176.0/22",
             "132.243.180.0/24",
+            "177.122.192.0/24",
+            "177.122.193.0/24",
+            "177.122.194.0/24",
+            "177.122.225.0/24",
+            "177.122.26.0/24",
             "177.122.6.0/24",
             "177.122.76.0/24",
             "177.122.96.0/24",
@@ -18940,7 +19051,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 51136,
@@ -19111,7 +19222,14 @@
       },
       {
         "asn": 51789,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 194.35.118.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Timeweb",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -19123,6 +19241,7 @@
           "ipv4_prefixes": [
             "193.164.152.0/24",
             "194.35.116.0/24",
+            "194.35.118.0/24",
             "194.35.119.0/24"
           ],
           "ipv6_prefixes": [],
@@ -19131,7 +19250,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 51981,
@@ -19920,7 +20039,14 @@
       },
       {
         "asn": 59796,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 160.79.121.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "StormWall",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -19938,6 +20064,7 @@
             "143.246.39.0/24",
             "160.25.253.0/24",
             "160.79.120.0/24",
+            "160.79.121.0/24",
             "160.79.123.0/24",
             "185.121.240.0/24",
             "185.121.241.0/24",
@@ -19964,7 +20091,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 59840,
@@ -20360,7 +20487,14 @@
       },
       {
         "asn": 197482,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 177.122.195.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "2GIS",
         "layer": "CORPORATE",
         "policy_class": "CORE_CORPORATE",
@@ -20370,6 +20504,7 @@
           "country": "",
           "holder": "DGIS DoubleGIS LLC",
           "ipv4_prefixes": [
+            "177.122.195.0/24",
             "91.221.198.0/23",
             "91.221.198.0/24",
             "91.221.199.0/24",
@@ -20384,7 +20519,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 197489,
@@ -20410,7 +20545,14 @@
       },
       {
         "asn": 197695,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 212.193.164.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "REG.RU",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -20646,6 +20788,7 @@
             "212.158.169.0/24",
             "212.158.172.0/24",
             "212.193.162.0/24",
+            "212.193.164.0/24",
             "212.24.32.0/24",
             "212.24.33.0/24",
             "212.24.35.0/24",
@@ -20939,7 +21082,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 198027,
@@ -21641,7 +21784,14 @@
       },
       {
         "asn": 199599,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 91.194.213.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "CIREX Telecom-Birzha",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -21691,7 +21841,8 @@
             "89.20.61.0/24",
             "89.20.62.0/24",
             "91.194.212.0/23",
-            "91.194.212.0/24"
+            "91.194.212.0/24",
+            "91.194.213.0/24"
           ],
           "ipv6_prefixes": [
             "2a03:5240::/32"
@@ -21701,7 +21852,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 199966,
@@ -22015,7 +22166,6 @@
           "holder": "Avito_LLC KEH eCommerce LLC",
           "ipv4_prefixes": [
             "176.109.112.0/23",
-            "176.109.112.0/24",
             "176.114.120.0/21",
             "176.114.120.0/22",
             "176.114.120.0/23",
@@ -23086,7 +23236,14 @@
       },
       {
         "asn": 208677,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 129.101.84.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Cloud.ru",
         "layer": "CORPORATE",
         "policy_class": "SHARED_INFRA",
@@ -23096,6 +23253,7 @@
           "country": "",
           "holder": "CLOUDRU-AS \"Cloud Technologies\" LLC trading as Cloud.ru",
           "ipv4_prefixes": [
+            "129.101.84.0/24",
             "131.222.134.0/23",
             "131.222.134.0/24",
             "141.101.151.0/24",
@@ -23208,7 +23366,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 208795,
@@ -23218,6 +23376,12 @@
             "risk": "MEDIUM",
             "signal_kind": "HEURISTIC_RISK",
             "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          {
+            "evidence": "20 new prefix(es) detected (e.g. 185.135.172.0/24, 185.135.173.0/24, 185.135.174.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
           }
         ],
         "group": "Yandex",
@@ -23230,6 +23394,10 @@
           "holder": "YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP",
           "ipv4_prefixes": [
             "185.135.172.0/22",
+            "185.135.172.0/24",
+            "185.135.173.0/24",
+            "185.135.174.0/24",
+            "185.135.175.0/24",
             "185.32.84.0/22",
             "185.32.84.0/24",
             "185.32.85.0/24",
@@ -23242,7 +23410,23 @@
             "94.131.184.0/22",
             "94.131.184.0/24",
             "94.131.185.0/24",
-            "94.131.80.0/20"
+            "94.131.80.0/20",
+            "94.131.80.0/24",
+            "94.131.81.0/24",
+            "94.131.82.0/24",
+            "94.131.83.0/24",
+            "94.131.84.0/24",
+            "94.131.85.0/24",
+            "94.131.86.0/24",
+            "94.131.87.0/24",
+            "94.131.88.0/24",
+            "94.131.89.0/24",
+            "94.131.90.0/24",
+            "94.131.91.0/24",
+            "94.131.92.0/24",
+            "94.131.93.0/24",
+            "94.131.94.0/24",
+            "94.131.95.0/24"
           ],
           "ipv6_prefixes": [
             "2a07:aa40:20::/44"
@@ -23537,7 +23721,6 @@
             "92.38.189.0/24",
             "92.38.190.0/24",
             "92.38.191.0/24",
-            "95.181.176.0/24",
             "95.181.177.0/24",
             "95.181.178.0/24",
             "95.181.179.0/24",
@@ -24103,7 +24286,14 @@
       },
       {
         "asn": 211609,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 217.73.114.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Okko",
         "layer": "CORPORATE",
         "policy_class": "CORE_CORPORATE",
@@ -24123,6 +24313,7 @@
             "185.112.250.0/24",
             "217.73.112.0/24",
             "217.73.113.0/24",
+            "217.73.114.0/24",
             "217.73.115.0/24",
             "217.73.120.0/24",
             "217.73.121.0/24",
@@ -24145,7 +24336,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 211631,
@@ -24801,7 +24992,14 @@
       },
       {
         "asn": 216202,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 213.109.99.0/24)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "VTB",
         "layer": "CORPORATE",
         "policy_class": "CORE_CORPORATE",
@@ -24811,7 +25009,8 @@
           "country": "",
           "holder": "vtbank_kaz Subsidiary VTB Bank JSC Kazakhstan",
           "ipv4_prefixes": [
-            "213.109.98.0/24"
+            "213.109.98.0/24",
+            "213.109.99.0/24"
           ],
           "ipv6_prefixes": [],
           "sources": [
@@ -24819,7 +25018,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 216317,
@@ -24924,7 +25123,14 @@
       },
       {
         "asn": 59796,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 160.79.121.0/24)",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "StormWall",
         "layer": "VERIFIED_SERVICE_OVERLAY",
         "policy_class": "SERVICE_OVERLAY",
@@ -24942,6 +25148,7 @@
             "143.246.39.0/24",
             "160.25.253.0/24",
             "160.79.120.0/24",
+            "160.79.121.0/24",
             "160.79.123.0/24",
             "185.121.240.0/24",
             "185.121.241.0/24",
@@ -24968,7 +25175,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 200449,
@@ -25067,7 +25274,14 @@
       },
       {
         "asn": 211112,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es) detected (e.g. 199.104.34.0/23)",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Qrator Labs",
         "layer": "VERIFIED_SERVICE_OVERLAY",
         "policy_class": "SERVICE_OVERLAY",
@@ -25078,6 +25292,7 @@
           "holder": "qrator-fz Qrator Technologies FZ-LLC",
           "ipv4_prefixes": [
             "109.248.238.0/24",
+            "199.104.34.0/23",
             "46.174.142.0/23"
           ],
           "ipv6_prefixes": [
@@ -25088,7 +25303,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       }
     ]
   },

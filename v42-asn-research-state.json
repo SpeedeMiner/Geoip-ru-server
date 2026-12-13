@@ -1179,6 +1179,304 @@
       "regional_confidence": "HIGH",
       "registration_country": "BY"
     },
+    "202127": {
+      "active_ipv4_prefixes": [
+        "194.6.220.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "announcement_status": "ACTIVE",
+      "asn": 202127,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "country_signals": [
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "DELEGATED",
+            "issuer": "RIR",
+            "object_id": "AS202127",
+            "observed_at": "2026-12-13T17:47:18.208979+00:00",
+            "source": "ripestat:rir-stats-country",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS202127",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-OA645-RIPE",
+            "observed_at": "2026-12-13T17:47:18.208979+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS202127",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "splav.ru",
+            "observed_at": "2026-12-13T17:47:18.208979+00:00",
+            "source": "rdap:email-domain:splav.ru",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS202127",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "WHOIS",
+            "issuer": "RIR",
+            "object_id": "194.6.220.0/24",
+            "observed_at": "2026-12-13T17:47:18.208979+00:00",
+            "source": "ripestat:prefix-whois:194.6.220.0/24",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS202127",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          }
+        ],
+        "evidence_checks": {
+          "infrastructure_purpose_verified": false,
+          "no_third_party_hosting_signals": true,
+          "ownership_verified": false,
+          "prefix_usage_verified": true,
+          "regional_verified": false
+        },
+        "fetched_at": "2026-12-13T17:47:18.208979+00:00",
+        "independent_families": [
+          "BGP_ROUTING",
+          "RIR_REGISTRATION",
+          "RPKI"
+        ],
+        "mandatory_source_errors": [],
+        "missing_evidence": [
+          "independent_organization_identity",
+          "confirmed_infrastructure_purpose",
+          "high_confidence_regional_affiliation"
+        ],
+        "ownership_signals": [
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-OA645-RIPE",
+            "observed_at": "2026-12-13T17:47:18.208979+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS202127",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "company llc \"splav\""
+          }
+        ],
+        "reasons": [
+          "Unable to classify infrastructure with sufficient confidence",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v3-lineage",
+        "source_independence": {
+          "collapsed_sources": [
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 2
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 3
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 4
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 6
+            }
+          ],
+          "effective_independent_count": 3,
+          "independent_families": [
+            "BGP_ROUTING",
+            "RIR_REGISTRATION",
+            "RPKI"
+          ],
+          "ownership": {
+            "collapsed_sources": [],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 1,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-OA645-RIPE",
+                "observed_at": "2026-12-13T17:47:18.208979+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS202127",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "company llc \"splav\""
+              }
+            ],
+            "values": [
+              "company llc \"splav\""
+            ]
+          },
+          "raw_source_count": 7,
+          "regional": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 2
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 3
+              }
+            ],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 4,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "DELEGATED",
+                "issuer": "RIR",
+                "object_id": "AS202127",
+                "observed_at": "2026-12-13T17:47:18.208979+00:00",
+                "source": "ripestat:rir-stats-country",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS202127",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-OA645-RIPE",
+                "observed_at": "2026-12-13T17:47:18.208979+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS202127",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "splav.ru",
+                "observed_at": "2026-12-13T17:47:18.208979+00:00",
+                "source": "rdap:email-domain:splav.ru",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS202127",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "WHOIS",
+                "issuer": "RIR",
+                "object_id": "194.6.220.0/24",
+                "observed_at": "2026-12-13T17:47:18.208979+00:00",
+                "source": "ripestat:prefix-whois:194.6.220.0/24",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS202127",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              }
+            ],
+            "values": [
+              "RU"
+            ]
+          }
+        },
+        "sources": [
+          "rdap:ripe-autnum",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation",
+          "ripestat:whois"
+        ],
+        "verified_facts": {
+          "as_name": "SPLAV-AS",
+          "email_domains": [
+            "splav.ru"
+          ],
+          "holder": "SPLAV-AS Company LLC \"Splav\"",
+          "org_name": "Company LLC \"Splav\"",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "unknown"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle AS2118-MNT"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:AS2118-MNT"
+      ],
+      "evidence_status": "INSUFFICIENT",
+      "false_direct_risk": "UNKNOWN",
+      "fingerprint": "ac6dad47117dfbd5",
+      "first_seen_at": "2026-12-13T17:46:21.021344+00:00",
+      "infrastructure_confidence": "UNKNOWN",
+      "infrastructure_type": "UNKNOWN",
+      "last_researched_at": "2026-12-13T17:46:21.021344+00:00",
+      "lifecycle_status": "EVIDENCE_INSUFFICIENT",
+      "next_recheck_at": "2026-12-14T17:46:21.021344+00:00",
+      "org_handle": "ORG-OA645-RIPE",
+      "organization": "Company LLC \"Splav\"",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "MEDIUM",
+      "presumed_group": "Dixy",
+      "proposed_group": "Company LLC \"Splav",
+      "recheck_attempts": 1,
+      "recommended_class": "UNKNOWN",
+      "regional_affiliation": "RU",
+      "regional_confidence": "MEDIUM",
+      "registration_country": "RU"
+    },
     "202345": {
       "active_ipv4_prefixes": [
         "131.222.202.0/24"
@@ -1490,22 +1788,194 @@
         "zero_gain_protected_shift": false
       },
       "decision_record": {
-        "conflicts": [],
-        "fetched_at": "2026-12-08T13:00:53.497468+00:00",
+        "conflicts": [
+          "CONFLICT: regional affiliation lineages disagree: ['RF', 'RU']"
+        ],
+        "country_signals": [
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "DELEGATED",
+            "issuer": "RIR",
+            "object_id": "AS203870",
+            "observed_at": "2026-12-13T17:47:39.781780+00:00",
+            "source": "ripestat:rir-stats-country",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS203870",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-LLC65-RIPE",
+            "observed_at": "2026-12-13T17:47:39.781780+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS203870",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RF"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "aas.ru",
+            "observed_at": "2026-12-13T17:47:39.781780+00:00",
+            "source": "rdap:email-domain:aas.ru",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS203870",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          }
+        ],
+        "evidence_checks": {
+          "infrastructure_purpose_verified": false,
+          "no_third_party_hosting_signals": true,
+          "ownership_verified": false,
+          "prefix_usage_verified": false,
+          "regional_verified": false
+        },
+        "fetched_at": "2026-12-13T17:47:39.781780+00:00",
         "independent_families": [
           "BGP_ROUTING",
-          "RIPE_DB_REGISTRATION",
-          "RIR_DELEGATED_STATS"
+          "RIR_REGISTRATION"
         ],
+        "mandatory_source_errors": [],
         "missing_evidence": [
-          "high_confidence_regional_affiliation"
+          "independent_organization_identity",
+          "confirmed_infrastructure_purpose"
+        ],
+        "ownership_signals": [
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-LLC65-RIPE",
+            "observed_at": "2026-12-13T17:47:39.781780+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS203870",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "limited liability company \"aasm\""
+          }
         ],
         "reasons": [
-          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+          "Unable to classify infrastructure with sufficient confidence"
         ],
-        "rules_version": "v42-auto-research-v1",
+        "rules_version": "v42-auto-research-v3-lineage",
+        "source_independence": {
+          "collapsed_sources": [
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 2
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 3
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 4
+            }
+          ],
+          "effective_independent_count": 2,
+          "independent_families": [
+            "BGP_ROUTING",
+            "RIR_REGISTRATION"
+          ],
+          "ownership": {
+            "collapsed_sources": [],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 1,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-LLC65-RIPE",
+                "observed_at": "2026-12-13T17:47:39.781780+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS203870",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "limited liability company \"aasm\""
+              }
+            ],
+            "values": [
+              "limited liability company \"aasm\""
+            ]
+          },
+          "raw_source_count": 5,
+          "regional": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 2
+              }
+            ],
+            "conflicting_lineages": [
+              "RIR_REGISTRATION"
+            ],
+            "effective_independent_count": 0,
+            "independent_families": [],
+            "raw_source_count": 3,
+            "status": "CONFLICT",
+            "valid_claims": [
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "DELEGATED",
+                "issuer": "RIR",
+                "object_id": "AS203870",
+                "observed_at": "2026-12-13T17:47:39.781780+00:00",
+                "source": "ripestat:rir-stats-country",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS203870",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-LLC65-RIPE",
+                "observed_at": "2026-12-13T17:47:39.781780+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS203870",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RF"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "aas.ru",
+                "observed_at": "2026-12-13T17:47:39.781780+00:00",
+                "source": "rdap:email-domain:aas.ru",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS203870",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              }
+            ],
+            "values": [
+              "RF",
+              "RU"
+            ]
+          }
+        },
         "sources": [
-          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "rdap:ripe-autnum",
           "ripestat:announced-prefixes",
           "ripestat:as-overview",
           "ripestat:rir-stats-country",
@@ -1513,9 +1983,11 @@
         ],
         "verified_facts": {
           "as_name": "AngloAmericanSchool",
-          "email_domains": [],
+          "email_domains": [
+            "aas.ru"
+          ],
           "holder": "AngloAmericanSchool Limited Liability Company \"AASM\"",
-          "org_name": "",
+          "org_name": "Limited Liability Company \"AASM\"",
           "peeringdb_type": "",
           "rpki_statuses": []
         }
@@ -1528,24 +2000,24 @@
         "ripestat:announced-prefixes",
         "ripestat:as-overview"
       ],
-      "evidence_status": "INSUFFICIENT",
+      "evidence_status": "CONFLICTING",
       "false_direct_risk": "UNKNOWN",
-      "fingerprint": "26949d7b137daddb",
+      "fingerprint": "2c9cd84a60949549",
       "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
-      "infrastructure_confidence": "MEDIUM",
-      "infrastructure_type": "CORPORATE",
-      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "INACTIVE_MONITORING",
-      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "infrastructure_confidence": "UNKNOWN",
+      "infrastructure_type": "UNKNOWN",
+      "last_researched_at": "2026-12-13T17:46:21.021344+00:00",
+      "lifecycle_status": "EVIDENCE_CONFLICTING",
+      "next_recheck_at": "2026-12-16T17:46:21.021344+00:00",
       "org_handle": "ORG-LLC65-RIPE",
-      "organization": "AngloAmericanSchool Limited Liability Company \"AASM\"",
+      "organization": "Limited Liability Company \"AASM\"",
       "organization_relationship": "INDEPENDENT",
-      "ownership_confidence": "HIGH",
-      "proposed_group": "AngloAmericanSchool Limited Liability Company \"AASM",
-      "recheck_attempts": 1,
-      "recommended_class": "CORE_CORPORATE",
-      "regional_affiliation": "RU",
-      "regional_confidence": "MEDIUM",
+      "ownership_confidence": "MEDIUM",
+      "proposed_group": "AASM",
+      "recheck_attempts": 2,
+      "recommended_class": "UNKNOWN",
+      "regional_affiliation": "MIXED",
+      "regional_confidence": "LOW",
       "registration_country": "RU"
     },
     "206850": {
@@ -1672,22 +2144,222 @@
         "zero_gain_protected_shift": false
       },
       "decision_record": {
-        "conflicts": [],
-        "fetched_at": "2026-12-08T13:01:01.826533+00:00",
+        "conflicts": [
+          "CONFLICT: organization identity lineages disagree"
+        ],
+        "country_signals": [
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "DELEGATED",
+            "issuer": "RIR",
+            "object_id": "AS207867",
+            "observed_at": "2026-12-13T17:47:42.852785+00:00",
+            "source": "ripestat:rir-stats-country",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS207867",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-BL416-RIPE",
+            "observed_at": "2026-12-13T17:47:42.852785+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS207867",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "bia-tech.ru",
+            "observed_at": "2026-12-13T17:47:42.852785+00:00",
+            "source": "rdap:email-domain:bia-tech.ru",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS207867",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          }
+        ],
+        "evidence_checks": {
+          "infrastructure_purpose_verified": false,
+          "no_third_party_hosting_signals": true,
+          "ownership_verified": false,
+          "prefix_usage_verified": false,
+          "regional_verified": false
+        },
+        "fetched_at": "2026-12-13T17:47:42.852785+00:00",
         "independent_families": [
           "BGP_ROUTING",
-          "RIPE_DB_REGISTRATION",
-          "RIR_DELEGATED_STATS"
+          "RIR_REGISTRATION"
         ],
+        "mandatory_source_errors": [],
         "missing_evidence": [
-          "high_confidence_regional_affiliation"
+          "confirmed_infrastructure_purpose"
+        ],
+        "ownership_signals": [
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-BL416-RIPE",
+            "observed_at": "2026-12-13T17:47:42.852785+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS207867",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "mnt-ru-bia-tech-1"
+          },
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-BL416-RIPE",
+            "observed_at": "2026-12-13T17:47:42.852785+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS207867",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "bia-technologies llc"
+          }
         ],
         "reasons": [
-          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+          "Unable to classify infrastructure with sufficient confidence"
         ],
-        "rules_version": "v42-auto-research-v1",
+        "rules_version": "v42-auto-research-v3-lineage",
+        "source_independence": {
+          "collapsed_sources": [
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 2
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 3
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 4
+            }
+          ],
+          "effective_independent_count": 2,
+          "independent_families": [
+            "BGP_ROUTING",
+            "RIR_REGISTRATION"
+          ],
+          "ownership": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              }
+            ],
+            "conflicting_lineages": [
+              "RIR_REGISTRATION"
+            ],
+            "effective_independent_count": 0,
+            "independent_families": [],
+            "raw_source_count": 2,
+            "status": "CONFLICT",
+            "valid_claims": [
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-BL416-RIPE",
+                "observed_at": "2026-12-13T17:47:42.852785+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS207867",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "mnt-ru-bia-tech-1"
+              },
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-BL416-RIPE",
+                "observed_at": "2026-12-13T17:47:42.852785+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS207867",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "bia-technologies llc"
+              }
+            ],
+            "values": [
+              "bia-technologies llc",
+              "mnt-ru-bia-tech-1"
+            ]
+          },
+          "raw_source_count": 5,
+          "regional": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 2
+              }
+            ],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 3,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "DELEGATED",
+                "issuer": "RIR",
+                "object_id": "AS207867",
+                "observed_at": "2026-12-13T17:47:42.852785+00:00",
+                "source": "ripestat:rir-stats-country",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS207867",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-BL416-RIPE",
+                "observed_at": "2026-12-13T17:47:42.852785+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS207867",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "bia-tech.ru",
+                "observed_at": "2026-12-13T17:47:42.852785+00:00",
+                "source": "rdap:email-domain:bia-tech.ru",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS207867",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              }
+            ],
+            "values": [
+              "RU"
+            ]
+          }
+        },
         "sources": [
-          "ripe-db:inverse-mnt-by:BIA-NOC-MNT",
+          "rdap:ripe-autnum",
           "ripestat:announced-prefixes",
           "ripestat:as-overview",
           "ripestat:rir-stats-country",
@@ -1695,9 +2367,11 @@
         ],
         "verified_facts": {
           "as_name": "Bia-tech-ASN",
-          "email_domains": [],
+          "email_domains": [
+            "bia-tech.ru"
+          ],
           "holder": "Bia-tech-ASN BIA-Technologies LLC",
-          "org_name": "",
+          "org_name": "BIA-Technologies LLC",
           "peeringdb_type": "",
           "rpki_statuses": []
         }
@@ -1710,22 +2384,22 @@
         "ripestat:announced-prefixes",
         "ripestat:as-overview"
       ],
-      "evidence_status": "INSUFFICIENT",
+      "evidence_status": "CONFLICTING",
       "false_direct_risk": "UNKNOWN",
-      "fingerprint": "b9810e7a50e1eb59",
+      "fingerprint": "f35641e65b9c56ac",
       "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
-      "infrastructure_confidence": "HIGH",
-      "infrastructure_type": "CORPORATE",
-      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "INACTIVE_MONITORING",
-      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "infrastructure_confidence": "UNKNOWN",
+      "infrastructure_type": "UNKNOWN",
+      "last_researched_at": "2026-12-13T17:46:21.021344+00:00",
+      "lifecycle_status": "EVIDENCE_CONFLICTING",
+      "next_recheck_at": "2026-12-16T17:46:21.021344+00:00",
       "org_handle": "ORG-BL416-RIPE",
-      "organization": "Bia-tech-ASN BIA-Technologies LLC",
+      "organization": "BIA-Technologies LLC",
       "organization_relationship": "INDEPENDENT",
-      "ownership_confidence": "HIGH",
-      "proposed_group": "Bia-tech-ASN BIA-Technologies",
-      "recheck_attempts": 1,
-      "recommended_class": "CORE_CORPORATE",
+      "ownership_confidence": "UNKNOWN",
+      "proposed_group": "BIA-Technologies",
+      "recheck_attempts": 2,
+      "recommended_class": "UNKNOWN",
       "regional_affiliation": "RU",
       "regional_confidence": "MEDIUM",
       "registration_country": "RU"
@@ -2424,22 +3098,222 @@
         "zero_gain_protected_shift": false
       },
       "decision_record": {
-        "conflicts": [],
-        "fetched_at": "2026-12-08T13:01:59.552474+00:00",
+        "conflicts": [
+          "CONFLICT: organization identity lineages disagree"
+        ],
+        "country_signals": [
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "DELEGATED",
+            "issuer": "RIR",
+            "object_id": "AS212214",
+            "observed_at": "2026-12-13T17:47:47.440439+00:00",
+            "source": "ripestat:rir-stats-country",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS212214",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-CL562-RIPE",
+            "observed_at": "2026-12-13T17:47:47.440439+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS212214",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "cdek.ru",
+            "observed_at": "2026-12-13T17:47:47.440439+00:00",
+            "source": "rdap:email-domain:cdek.ru",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS212214",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          }
+        ],
+        "evidence_checks": {
+          "infrastructure_purpose_verified": false,
+          "no_third_party_hosting_signals": true,
+          "ownership_verified": false,
+          "prefix_usage_verified": false,
+          "regional_verified": false
+        },
+        "fetched_at": "2026-12-13T17:47:47.440439+00:00",
         "independent_families": [
           "BGP_ROUTING",
-          "RIPE_DB_REGISTRATION",
-          "RIR_DELEGATED_STATS"
+          "RIR_REGISTRATION"
         ],
+        "mandatory_source_errors": [],
         "missing_evidence": [
-          "high_confidence_regional_affiliation"
+          "confirmed_infrastructure_purpose"
+        ],
+        "ownership_signals": [
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-CL562-RIPE",
+            "observed_at": "2026-12-13T17:47:47.440439+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS212214",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "ipaddress-ru"
+          },
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-CL562-RIPE",
+            "observed_at": "2026-12-13T17:47:47.440439+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS212214",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "cdek-global llc"
+          }
         ],
         "reasons": [
-          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+          "Unable to classify infrastructure with sufficient confidence"
         ],
-        "rules_version": "v42-auto-research-v1",
+        "rules_version": "v42-auto-research-v3-lineage",
+        "source_independence": {
+          "collapsed_sources": [
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 2
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 3
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 4
+            }
+          ],
+          "effective_independent_count": 2,
+          "independent_families": [
+            "BGP_ROUTING",
+            "RIR_REGISTRATION"
+          ],
+          "ownership": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              }
+            ],
+            "conflicting_lineages": [
+              "RIR_REGISTRATION"
+            ],
+            "effective_independent_count": 0,
+            "independent_families": [],
+            "raw_source_count": 2,
+            "status": "CONFLICT",
+            "valid_claims": [
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-CL562-RIPE",
+                "observed_at": "2026-12-13T17:47:47.440439+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS212214",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "ipaddress-ru"
+              },
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-CL562-RIPE",
+                "observed_at": "2026-12-13T17:47:47.440439+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS212214",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "cdek-global llc"
+              }
+            ],
+            "values": [
+              "cdek-global llc",
+              "ipaddress-ru"
+            ]
+          },
+          "raw_source_count": 5,
+          "regional": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 2
+              }
+            ],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 3,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "DELEGATED",
+                "issuer": "RIR",
+                "object_id": "AS212214",
+                "observed_at": "2026-12-13T17:47:47.440439+00:00",
+                "source": "ripestat:rir-stats-country",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS212214",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-CL562-RIPE",
+                "observed_at": "2026-12-13T17:47:47.440439+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS212214",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "cdek.ru",
+                "observed_at": "2026-12-13T17:47:47.440439+00:00",
+                "source": "rdap:email-domain:cdek.ru",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS212214",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              }
+            ],
+            "values": [
+              "RU"
+            ]
+          }
+        },
         "sources": [
-          "ripe-db:inverse-org:ORG-CL562-RIPE",
+          "rdap:ripe-autnum",
           "ripestat:announced-prefixes",
           "ripestat:as-overview",
           "ripestat:rir-stats-country",
@@ -2447,9 +3321,11 @@
         ],
         "verified_facts": {
           "as_name": "CDEK2-AS",
-          "email_domains": [],
+          "email_domains": [
+            "cdek.ru"
+          ],
           "holder": "CDEK2-AS CDEK-Global LLC",
-          "org_name": "",
+          "org_name": "CDEK-Global LLC",
           "peeringdb_type": "",
           "rpki_statuses": []
         }
@@ -2462,22 +3338,22 @@
         "ripestat:announced-prefixes",
         "ripestat:as-overview"
       ],
-      "evidence_status": "INSUFFICIENT",
+      "evidence_status": "CONFLICTING",
       "false_direct_risk": "UNKNOWN",
-      "fingerprint": "f155b89c33a07759",
+      "fingerprint": "0eefb84cd14a42bc",
       "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
-      "infrastructure_confidence": "HIGH",
-      "infrastructure_type": "CORPORATE",
-      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "INACTIVE_MONITORING",
-      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "infrastructure_confidence": "UNKNOWN",
+      "infrastructure_type": "UNKNOWN",
+      "last_researched_at": "2026-12-13T17:46:21.021344+00:00",
+      "lifecycle_status": "EVIDENCE_CONFLICTING",
+      "next_recheck_at": "2026-12-16T17:46:21.021344+00:00",
       "org_handle": "ORG-CL562-RIPE",
-      "organization": "CDEK2-AS CDEK-Global LLC",
-      "organization_relationship": "SAME_ORG",
-      "ownership_confidence": "HIGH",
-      "proposed_group": "CDEK",
-      "recheck_attempts": 1,
-      "recommended_class": "CORE_CORPORATE",
+      "organization": "CDEK-Global LLC",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "UNKNOWN",
+      "proposed_group": "CDEK-Global",
+      "recheck_attempts": 2,
+      "recommended_class": "UNKNOWN",
       "regional_affiliation": "RU",
       "regional_confidence": "MEDIUM",
       "registration_country": "RU"
@@ -2888,21 +3764,191 @@
       },
       "decision_record": {
         "conflicts": [],
-        "fetched_at": "2026-12-08T13:02:30.459035+00:00",
+        "country_signals": [
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "DELEGATED",
+            "issuer": "RIR",
+            "object_id": "AS214524",
+            "observed_at": "2026-12-13T17:48:11.552686+00:00",
+            "source": "ripestat:rir-stats-country",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS214524",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-CJSC29-RIPE",
+            "observed_at": "2026-12-13T17:48:11.552686+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS214524",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "croc.ru",
+            "observed_at": "2026-12-13T17:48:11.552686+00:00",
+            "source": "rdap:email-domain:croc.ru",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS214524",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          }
+        ],
+        "evidence_checks": {
+          "infrastructure_purpose_verified": false,
+          "no_third_party_hosting_signals": true,
+          "ownership_verified": false,
+          "prefix_usage_verified": false,
+          "regional_verified": false
+        },
+        "fetched_at": "2026-12-13T17:48:11.552686+00:00",
         "independent_families": [
           "BGP_ROUTING",
-          "RIPE_DB_REGISTRATION",
-          "RIR_DELEGATED_STATS"
+          "RIR_REGISTRATION"
         ],
+        "mandatory_source_errors": [],
         "missing_evidence": [
+          "independent_organization_identity",
+          "confirmed_infrastructure_purpose",
           "high_confidence_regional_affiliation"
         ],
-        "reasons": [
-          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+        "ownership_signals": [
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-CJSC29-RIPE",
+            "observed_at": "2026-12-13T17:48:11.552686+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS214524",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "closed joint stock company croc incorporated"
+          }
         ],
-        "rules_version": "v42-auto-research-v1",
+        "reasons": [
+          "Unable to classify infrastructure with sufficient confidence"
+        ],
+        "rules_version": "v42-auto-research-v3-lineage",
+        "source_independence": {
+          "collapsed_sources": [
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 2
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 3
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 4
+            }
+          ],
+          "effective_independent_count": 2,
+          "independent_families": [
+            "BGP_ROUTING",
+            "RIR_REGISTRATION"
+          ],
+          "ownership": {
+            "collapsed_sources": [],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 1,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-CJSC29-RIPE",
+                "observed_at": "2026-12-13T17:48:11.552686+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS214524",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "closed joint stock company croc incorporated"
+              }
+            ],
+            "values": [
+              "closed joint stock company croc incorporated"
+            ]
+          },
+          "raw_source_count": 5,
+          "regional": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 2
+              }
+            ],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 3,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "DELEGATED",
+                "issuer": "RIR",
+                "object_id": "AS214524",
+                "observed_at": "2026-12-13T17:48:11.552686+00:00",
+                "source": "ripestat:rir-stats-country",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS214524",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-CJSC29-RIPE",
+                "observed_at": "2026-12-13T17:48:11.552686+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS214524",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "croc.ru",
+                "observed_at": "2026-12-13T17:48:11.552686+00:00",
+                "source": "rdap:email-domain:croc.ru",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS214524",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              }
+            ],
+            "values": [
+              "RU"
+            ]
+          }
+        },
         "sources": [
-          "ripe-db:inverse-org:ORG-CJSC29-RIPE",
+          "rdap:ripe-autnum",
           "ripestat:announced-prefixes",
           "ripestat:as-overview",
           "ripestat:rir-stats-country",
@@ -2910,9 +3956,11 @@
         ],
         "verified_facts": {
           "as_name": "CROC_INC_1",
-          "email_domains": [],
+          "email_domains": [
+            "croc.ru"
+          ],
           "holder": "CROC_INC_1 Closed Joint Stock Company CROC incorporated",
-          "org_name": "",
+          "org_name": "Closed Joint Stock Company CROC incorporated",
           "peeringdb_type": "",
           "rpki_statuses": []
         }
@@ -2927,20 +3975,20 @@
       ],
       "evidence_status": "INSUFFICIENT",
       "false_direct_risk": "UNKNOWN",
-      "fingerprint": "aec3d322609a1c9c",
+      "fingerprint": "c0e19a0ff81ac1c8",
       "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
-      "infrastructure_confidence": "HIGH",
-      "infrastructure_type": "CORPORATE",
-      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "INACTIVE_MONITORING",
-      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "infrastructure_confidence": "UNKNOWN",
+      "infrastructure_type": "UNKNOWN",
+      "last_researched_at": "2026-12-13T17:46:21.021344+00:00",
+      "lifecycle_status": "EVIDENCE_INSUFFICIENT",
+      "next_recheck_at": "2026-12-16T17:46:21.021344+00:00",
       "org_handle": "ORG-CJSC29-RIPE",
-      "organization": "CROC_INC_1 Closed Joint Stock Company CROC incorporated",
-      "organization_relationship": "SAME_ORG",
-      "ownership_confidence": "HIGH",
-      "proposed_group": "CROC",
-      "recheck_attempts": 1,
-      "recommended_class": "CORE_CORPORATE",
+      "organization": "Closed Joint Stock Company CROC incorporated",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "MEDIUM",
+      "proposed_group": "CROC incorporated",
+      "recheck_attempts": 2,
+      "recommended_class": "UNKNOWN",
       "regional_affiliation": "RU",
       "regional_confidence": "MEDIUM",
       "registration_country": "RU"
@@ -3162,21 +4210,191 @@
       },
       "decision_record": {
         "conflicts": [],
-        "fetched_at": "2026-12-08T13:02:43.476034+00:00",
+        "country_signals": [
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "DELEGATED",
+            "issuer": "RIR",
+            "object_id": "AS219044",
+            "observed_at": "2026-12-13T17:48:18.867552+00:00",
+            "source": "ripestat:rir-stats-country",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS219044",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-SA5551-RIPE",
+            "observed_at": "2026-12-13T17:48:18.867552+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS219044",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "spikatel.ru",
+            "observed_at": "2026-12-13T17:48:18.867552+00:00",
+            "source": "rdap:email-domain:spikatel.ru",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS219044",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          }
+        ],
+        "evidence_checks": {
+          "infrastructure_purpose_verified": false,
+          "no_third_party_hosting_signals": true,
+          "ownership_verified": false,
+          "prefix_usage_verified": false,
+          "regional_verified": false
+        },
+        "fetched_at": "2026-12-13T17:48:18.867552+00:00",
         "independent_families": [
           "BGP_ROUTING",
-          "RIPE_DB_REGISTRATION",
-          "RIR_DELEGATED_STATS"
+          "RIR_REGISTRATION"
         ],
+        "mandatory_source_errors": [],
         "missing_evidence": [
+          "independent_organization_identity",
+          "confirmed_infrastructure_purpose",
           "high_confidence_regional_affiliation"
         ],
-        "reasons": [
-          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+        "ownership_signals": [
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-SA5551-RIPE",
+            "observed_at": "2026-12-13T17:48:18.867552+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS219044",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "spikatel ltd"
+          }
         ],
-        "rules_version": "v42-auto-research-v1",
+        "reasons": [
+          "Unable to classify infrastructure with sufficient confidence"
+        ],
+        "rules_version": "v42-auto-research-v3-lineage",
+        "source_independence": {
+          "collapsed_sources": [
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 2
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 3
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 4
+            }
+          ],
+          "effective_independent_count": 2,
+          "independent_families": [
+            "BGP_ROUTING",
+            "RIR_REGISTRATION"
+          ],
+          "ownership": {
+            "collapsed_sources": [],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 1,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-SA5551-RIPE",
+                "observed_at": "2026-12-13T17:48:18.867552+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS219044",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "spikatel ltd"
+              }
+            ],
+            "values": [
+              "spikatel ltd"
+            ]
+          },
+          "raw_source_count": 5,
+          "regional": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 2
+              }
+            ],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 3,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "DELEGATED",
+                "issuer": "RIR",
+                "object_id": "AS219044",
+                "observed_at": "2026-12-13T17:48:18.867552+00:00",
+                "source": "ripestat:rir-stats-country",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS219044",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-SA5551-RIPE",
+                "observed_at": "2026-12-13T17:48:18.867552+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS219044",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "spikatel.ru",
+                "observed_at": "2026-12-13T17:48:18.867552+00:00",
+                "source": "rdap:email-domain:spikatel.ru",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS219044",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              }
+            ],
+            "values": [
+              "RU"
+            ]
+          }
+        },
         "sources": [
-          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "rdap:ripe-autnum",
           "ripestat:announced-prefixes",
           "ripestat:as-overview",
           "ripestat:rir-stats-country",
@@ -3184,9 +4402,11 @@
         ],
         "verified_facts": {
           "as_name": "spikatel",
-          "email_domains": [],
+          "email_domains": [
+            "spikatel.ru"
+          ],
           "holder": "spikatel Spikatel Ltd",
-          "org_name": "",
+          "org_name": "Spikatel Ltd",
           "peeringdb_type": "",
           "rpki_statuses": []
         }
@@ -3201,20 +4421,20 @@
       ],
       "evidence_status": "INSUFFICIENT",
       "false_direct_risk": "UNKNOWN",
-      "fingerprint": "1854a4820bbe61a5",
+      "fingerprint": "325e1f49528a85ab",
       "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
-      "infrastructure_confidence": "MEDIUM",
-      "infrastructure_type": "CORPORATE",
-      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "INACTIVE_MONITORING",
-      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "infrastructure_confidence": "UNKNOWN",
+      "infrastructure_type": "UNKNOWN",
+      "last_researched_at": "2026-12-13T17:46:21.021344+00:00",
+      "lifecycle_status": "EVIDENCE_INSUFFICIENT",
+      "next_recheck_at": "2026-12-16T17:46:21.021344+00:00",
       "org_handle": "ORG-SA5551-RIPE",
-      "organization": "spikatel Spikatel Ltd",
+      "organization": "Spikatel Ltd",
       "organization_relationship": "INDEPENDENT",
-      "ownership_confidence": "HIGH",
-      "proposed_group": "spikatel Spikatel",
-      "recheck_attempts": 1,
-      "recommended_class": "CORE_CORPORATE",
+      "ownership_confidence": "MEDIUM",
+      "proposed_group": "Spikatel",
+      "recheck_attempts": 2,
+      "recommended_class": "UNKNOWN",
       "regional_affiliation": "RU",
       "regional_confidence": "MEDIUM",
       "registration_country": "RU"
@@ -3740,22 +4960,162 @@
       },
       "decision_record": {
         "conflicts": [],
-        "fetched_at": "2026-12-08T12:59:05.884074+00:00",
+        "country_signals": [
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "DELEGATED",
+            "issuer": "RIR",
+            "object_id": "AS44556",
+            "observed_at": "2026-12-13T17:47:27.514426+00:00",
+            "source": "ripestat:rir-stats-country",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS44556",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-DL236-RIPE",
+            "observed_at": "2026-12-13T17:47:27.514426+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS44556",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          }
+        ],
+        "evidence_checks": {
+          "infrastructure_purpose_verified": true,
+          "no_third_party_hosting_signals": false,
+          "ownership_verified": false,
+          "prefix_usage_verified": false,
+          "regional_verified": false
+        },
+        "fetched_at": "2026-12-13T17:47:27.514426+00:00",
         "independent_families": [
           "BGP_ROUTING",
-          "RIPE_DB_REGISTRATION",
-          "RIR_DELEGATED_STATS"
+          "RIR_REGISTRATION"
         ],
+        "mandatory_source_errors": [],
         "missing_evidence": [
+          "independent_organization_identity",
           "high_confidence_regional_affiliation"
+        ],
+        "ownership_signals": [
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-DL236-RIPE",
+            "observed_at": "2026-12-13T17:47:27.514426+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS44556",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "ddos-guard ltd"
+          }
         ],
         "reasons": [
           "No active BGP announcements; placed in monitoring"
         ],
-        "rules_version": "v42-auto-research-v1",
+        "rules_version": "v42-auto-research-v3-lineage",
+        "source_independence": {
+          "collapsed_sources": [
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 2
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 3
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 4
+            }
+          ],
+          "effective_independent_count": 2,
+          "independent_families": [
+            "BGP_ROUTING",
+            "RIR_REGISTRATION"
+          ],
+          "ownership": {
+            "collapsed_sources": [],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 1,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-DL236-RIPE",
+                "observed_at": "2026-12-13T17:47:27.514426+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS44556",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "ddos-guard ltd"
+              }
+            ],
+            "values": [
+              "ddos-guard ltd"
+            ]
+          },
+          "raw_source_count": 5,
+          "regional": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              }
+            ],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 2,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "DELEGATED",
+                "issuer": "RIR",
+                "object_id": "AS44556",
+                "observed_at": "2026-12-13T17:47:27.514426+00:00",
+                "source": "ripestat:rir-stats-country",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS44556",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-DL236-RIPE",
+                "observed_at": "2026-12-13T17:47:27.514426+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS44556",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              }
+            ],
+            "values": [
+              "RU"
+            ]
+          }
+        },
         "sources": [
-          "ripe-db:inverse-mnt-by:DDOS-GUARD-5-MNT",
-          "ripe-db:inverse-org:ORG-DL236-RIPE",
+          "rdap:ripe-autnum",
           "ripestat:announced-prefixes",
           "ripestat:as-overview",
           "ripestat:rir-stats-country",
@@ -3763,15 +5123,19 @@
         ],
         "verified_facts": {
           "as_name": "IQ-NET",
-          "email_domains": [],
+          "email_domains": [
+            "ddos-guard.net"
+          ],
           "holder": "IQ-NET DDOS-GUARD LTD",
-          "org_name": "",
+          "org_name": "DDOS-GUARD LTD",
           "peeringdb_type": "",
           "rpki_statuses": []
         }
       },
       "discovery_reasons": [
-        "Shared RIPE mnt-by handle DDOS-GUARD-5-MNT; Shared RIPE org handle ORG-DL236-RIPE"
+        "Shared RIPE mnt-by handle DDOS-GUARD-5-MNT",
+        "Shared RIPE mnt-by handle DDOS-GUARD-5-MNT; Shared RIPE org handle ORG-DL236-RIPE",
+        "Shared RIPE org handle ORG-DL236-RIPE"
       ],
       "evidence_sources": [
         "ripe-db:inverse-mnt-by:DDOS-GUARD-5-MNT",
@@ -3781,19 +5145,19 @@
       ],
       "evidence_status": "INSUFFICIENT",
       "false_direct_risk": "MEDIUM",
-      "fingerprint": "0c4296400e3a2cf2",
+      "fingerprint": "c507a1fe3e384a77",
       "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
-      "infrastructure_confidence": "MEDIUM",
+      "infrastructure_confidence": "HIGH",
       "infrastructure_type": "HOSTING",
-      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
+      "last_researched_at": "2026-12-13T17:46:21.021344+00:00",
       "lifecycle_status": "INACTIVE_MONITORING",
-      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "next_recheck_at": "2026-12-16T17:46:21.021344+00:00",
       "org_handle": "ORG-DL236-RIPE",
-      "organization": "IQ-NET DDOS-GUARD LTD",
-      "organization_relationship": "SAME_ORG",
-      "ownership_confidence": "HIGH",
-      "proposed_group": "DDoS-Guard",
-      "recheck_attempts": 1,
+      "organization": "DDOS-GUARD LTD",
+      "organization_relationship": "INDEPENDENT",
+      "ownership_confidence": "MEDIUM",
+      "proposed_group": "DDOS-GUARD",
+      "recheck_attempts": 2,
       "recommended_class": "SHARED_INFRA",
       "regional_affiliation": "RU",
       "regional_confidence": "MEDIUM",
@@ -4112,22 +5476,222 @@
         "zero_gain_protected_shift": false
       },
       "decision_record": {
-        "conflicts": [],
-        "fetched_at": "2026-12-08T12:59:21.468040+00:00",
+        "conflicts": [
+          "CONFLICT: organization identity lineages disagree"
+        ],
+        "country_signals": [
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "DELEGATED",
+            "issuer": "RIR",
+            "object_id": "AS56852",
+            "observed_at": "2026-12-13T17:47:32.256467+00:00",
+            "source": "ripestat:rir-stats-country",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS56852",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-AC230-RIPE",
+            "observed_at": "2026-12-13T17:47:32.256467+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS56852",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "aquaphor.ru",
+            "observed_at": "2026-12-13T17:47:32.256467+00:00",
+            "source": "rdap:email-domain:aquaphor.ru",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS56852",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          }
+        ],
+        "evidence_checks": {
+          "infrastructure_purpose_verified": false,
+          "no_third_party_hosting_signals": true,
+          "ownership_verified": false,
+          "prefix_usage_verified": false,
+          "regional_verified": false
+        },
+        "fetched_at": "2026-12-13T17:47:32.256467+00:00",
         "independent_families": [
           "BGP_ROUTING",
-          "RIPE_DB_REGISTRATION",
-          "RIR_DELEGATED_STATS"
+          "RIR_REGISTRATION"
         ],
+        "mandatory_source_errors": [],
         "missing_evidence": [
-          "high_confidence_regional_affiliation"
+          "confirmed_infrastructure_purpose"
+        ],
+        "ownership_signals": [
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-AC230-RIPE",
+            "observed_at": "2026-12-13T17:47:32.256467+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS56852",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "mnt-retnru"
+          },
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-AC230-RIPE",
+            "observed_at": "2026-12-13T17:47:32.256467+00:00",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS56852",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "aquaphor llc"
+          }
         ],
         "reasons": [
-          "Corporate ASN has no active BGP announcements; scheduled for monitoring"
+          "Unable to classify infrastructure with sufficient confidence"
         ],
-        "rules_version": "v42-auto-research-v1",
+        "rules_version": "v42-auto-research-v3-lineage",
+        "source_independence": {
+          "collapsed_sources": [
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 2
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 3
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 4
+            }
+          ],
+          "effective_independent_count": 2,
+          "independent_families": [
+            "BGP_ROUTING",
+            "RIR_REGISTRATION"
+          ],
+          "ownership": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              }
+            ],
+            "conflicting_lineages": [
+              "RIR_REGISTRATION"
+            ],
+            "effective_independent_count": 0,
+            "independent_families": [],
+            "raw_source_count": 2,
+            "status": "CONFLICT",
+            "valid_claims": [
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-AC230-RIPE",
+                "observed_at": "2026-12-13T17:47:32.256467+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS56852",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "mnt-retnru"
+              },
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-AC230-RIPE",
+                "observed_at": "2026-12-13T17:47:32.256467+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS56852",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "aquaphor llc"
+              }
+            ],
+            "values": [
+              "aquaphor llc",
+              "mnt-retnru"
+            ]
+          },
+          "raw_source_count": 5,
+          "regional": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 2
+              }
+            ],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 3,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "DELEGATED",
+                "issuer": "RIR",
+                "object_id": "AS56852",
+                "observed_at": "2026-12-13T17:47:32.256467+00:00",
+                "source": "ripestat:rir-stats-country",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS56852",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-AC230-RIPE",
+                "observed_at": "2026-12-13T17:47:32.256467+00:00",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS56852",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "aquaphor.ru",
+                "observed_at": "2026-12-13T17:47:32.256467+00:00",
+                "source": "rdap:email-domain:aquaphor.ru",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS56852",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              }
+            ],
+            "values": [
+              "RU"
+            ]
+          }
+        },
         "sources": [
-          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "rdap:ripe-autnum",
           "ripestat:announced-prefixes",
           "ripestat:as-overview",
           "ripestat:rir-stats-country",
@@ -4135,9 +5699,11 @@
         ],
         "verified_facts": {
           "as_name": "Aquaphor-AS",
-          "email_domains": [],
+          "email_domains": [
+            "aquaphor.ru"
+          ],
           "holder": "Aquaphor-AS AQUAPHOR LLC",
-          "org_name": "",
+          "org_name": "AQUAPHOR LLC",
           "peeringdb_type": "",
           "rpki_statuses": []
         }
@@ -4150,22 +5716,22 @@
         "ripestat:announced-prefixes",
         "ripestat:as-overview"
       ],
-      "evidence_status": "INSUFFICIENT",
+      "evidence_status": "CONFLICTING",
       "false_direct_risk": "UNKNOWN",
-      "fingerprint": "738b2e52284c7138",
+      "fingerprint": "68ada6aca9de2c6c",
       "first_seen_at": "2026-12-08T12:58:32.465936+00:00",
-      "infrastructure_confidence": "HIGH",
-      "infrastructure_type": "CORPORATE",
-      "last_researched_at": "2026-12-08T12:58:32.465936+00:00",
-      "lifecycle_status": "INACTIVE_MONITORING",
-      "next_recheck_at": "2026-12-09T12:58:32.465936+00:00",
+      "infrastructure_confidence": "UNKNOWN",
+      "infrastructure_type": "UNKNOWN",
+      "last_researched_at": "2026-12-13T17:46:21.021344+00:00",
+      "lifecycle_status": "EVIDENCE_CONFLICTING",
+      "next_recheck_at": "2026-12-16T17:46:21.021344+00:00",
       "org_handle": "ORG-AC230-RIPE",
-      "organization": "Aquaphor-AS AQUAPHOR LLC",
+      "organization": "AQUAPHOR LLC",
       "organization_relationship": "INDEPENDENT",
-      "ownership_confidence": "HIGH",
-      "proposed_group": "Aquaphor-AS AQUAPHOR",
-      "recheck_attempts": 1,
-      "recommended_class": "CORE_CORPORATE",
+      "ownership_confidence": "UNKNOWN",
+      "proposed_group": "AQUAPHOR",
+      "recheck_attempts": 2,
+      "recommended_class": "UNKNOWN",
       "regional_affiliation": "RU",
       "regional_confidence": "MEDIUM",
       "registration_country": "RU"
@@ -4547,9 +6113,18 @@
       "registration_country": "BY"
     }
   },
-  "discovery_cursor": 26,
+  "discovery_cursor": 36,
   "discovery_cursor_meta": {},
   "handle_states": {
+    "AS2118-MNT": {
+      "groups": [
+        "Dixy"
+      ],
+      "handle": "AS2118-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
     "AS2820-MNT": {
       "groups": [
         "CROC"
@@ -4558,6 +6133,79 @@
       "status": "completed",
       "updated_at": "2026-12-08T17:45:47.690688+00:00",
       "version": 1
+    },
+    "BIA-NOC-MNT": {
+      "groups": [
+        "Delovie Linii"
+      ],
+      "handle": "BIA-NOC-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "BY-GLOBALONE": {
+      "groups": [
+        "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus"
+      ],
+      "handle": "BY-GLOBALONE",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "CIREX-MNT": {
+      "groups": [
+        "Cloudstack Telecom-Birzha"
+      ],
+      "handle": "CIREX-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "DDOS-GUARD-5-MNT": {
+      "groups": [
+        "DDoS-Guard"
+      ],
+      "handle": "DDOS-GUARD-5-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "DELLIN-MNT": {
+      "groups": [
+        "Delovie Linii"
+      ],
+      "handle": "DELLIN-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "DIXY-MNT": {
+      "groups": [
+        "Dixy"
+      ],
+      "handle": "DIXY-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "DNSSHOP-MNT": {
+      "groups": [
+        "DNS Retail"
+      ],
+      "handle": "DNSSHOP-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "IP-RIPE": {
+      "attr": "mnt-by",
+      "count": 862,
+      "handle": "IP-RIPE",
+      "reason": "exceeded_100_objects_generic_mnt",
+      "skipped_at": "2026-12-13T17:46:21.021344+00:00",
+      "status": "permanently_skipped",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 2
     },
     "MAINCTC": {
       "groups": [
@@ -4570,11 +6218,39 @@
     },
     "MNT-RETNRU": {
       "groups": [
-        "CM-RU-AS Cool Messages"
+        "Citilink",
+        "DSTAR-AS LLC \"Direct Star"
       ],
       "handle": "MNT-RETNRU",
       "status": "completed",
-      "updated_at": "2026-12-08T17:37:07.084598+00:00",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 2
+    },
+    "MNT-RU-SBERCLOUD-1": {
+      "groups": [
+        "Cloud.ru"
+      ],
+      "handle": "MNT-RU-SBERCLOUD-1",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "MNT-RUBYCOM": {
+      "groups": [
+        "DSTAR-AS LLC \"Direct Star"
+      ],
+      "handle": "MNT-RUBYCOM",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "ORG-CA2335-RIPE": {
+      "groups": [
+        "Citilink"
+      ],
+      "handle": "ORG-CA2335-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
       "version": 1
     },
     "ORG-CJSC29-RIPE": {
@@ -4603,15 +6279,97 @@
       "status": "completed",
       "updated_at": "2026-12-08T17:37:07.084598+00:00",
       "version": 1
+    },
+    "ORG-CTL61-RIPE": {
+      "groups": [
+        "Cloud.ru"
+      ],
+      "handle": "ORG-CTL61-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "ORG-DA742-RIPE": {
+      "groups": [
+        "Dixy"
+      ],
+      "handle": "ORG-DA742-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "ORG-DL202-RIPE": {
+      "groups": [
+        "Delovie Linii"
+      ],
+      "handle": "ORG-DL202-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "ORG-DL236-RIPE": {
+      "groups": [
+        "DDoS-Guard"
+      ],
+      "handle": "ORG-DL236-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "ORG-DM263-RIPE": {
+      "groups": [
+        "Detsky Mir"
+      ],
+      "handle": "ORG-DM263-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "ORG-DNSS1-RIPE": {
+      "groups": [
+        "DNS Retail"
+      ],
+      "handle": "ORG-DNSS1-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
+    },
+    "ORG-JBOT3-RIPE": {
+      "groups": [
+        "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus"
+      ],
+      "handle": "ORG-JBOT3-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 1
     }
   },
   "known_discovery_units": [],
   "research_cursor": 0,
-  "research_cursor_meta": {},
+  "research_cursor_meta": {
+    "anchor_id": "AS202127",
+    "cycle_generation": 1,
+    "index": 0,
+    "processed_count": 8,
+    "state_version": 13,
+    "total_units": 8,
+    "updated_at": "2026-12-13T17:46:21.021344+00:00"
+  },
   "retry_handles": [],
   "rules_version": "v42-auto-research-v1",
   "schema": "v42-asn-research-state-v1",
-  "skipped_handles": [],
-  "state_version": 13,
-  "updated_at": "2026-12-12T20:41:23.694493+00:00"
+  "skipped_handles": [
+    {
+      "attr": "mnt-by",
+      "count": 862,
+      "handle": "IP-RIPE",
+      "reason": "exceeded_100_objects_generic_mnt",
+      "skipped_at": "2026-12-13T17:46:21.021344+00:00",
+      "status": "permanently_skipped",
+      "updated_at": "2026-12-13T17:46:21.021344+00:00",
+      "version": 2
+    }
+  ],
+  "state_version": 14,
+  "updated_at": "2026-12-13T17:48:18.872099+00:00"
 }
