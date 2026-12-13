@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Read-only review of one exact historical export candidate; never authorize or seed."""
+import csv
+import gzip
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+from urllib.parse import urlsplit
+
+import v42_cas_acceptance as acceptance
+import v42_locked_inputs_cas as cas
+from verify_v41_ipverse_archive import BoundedTarInput, StrictTarInfo
+from verify_v41_snapshot_replay import PROVENANCE, load_manifest, restore_inputs
+from v41_release_manifest import MANIFEST
+
+CHUNK = 1 << 20
+OVERLAP = 1024
+MAX_MEMBER = 256 * 1024**2
+MAX_EXPANDED = 2 * 1024**3
+MAX_MEMBERS = 1_000_000
+SECRET = re.compile(
+    rb"-----BEGIN (?:[A-Z0-9 ]{0,32} )?PRIVATE KEY-----"
+    rb"|gh[pousr]_[A-Za-z0-9]{30,255}"
+    rb"|github_pat_[A-Za-z0-9_]{30,255}"
+    rb"|(?:AKIA|ASIA)[A-Z0-9]{16}"
+    rb"|xox[baprs]-[A-Za-z0-9-]{10,200}"
+    rb"|AIza[0-9A-Za-z_-]{35}"
+    rb"|(?i:authorization[ \t]*[:=][ \t]*bearer[ \t]+)[A-Za-z0-9._~+/-]{12,200}"
+)
+RESTRICTED = re.compile(rb"(?i:ipinfo(?:[._ -]lite|\.io)|iplocate(?:\.io|[._ -])|discovery[-_ /]cache)")
+COMPRESSED = (b"PK\x03\x04", b"PK\x05\x06", b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00",
+              b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07", b"\x28\xb5\x2f\xfd")
+ARCHIVES = {
+    "as-ip-blocks.tar.gz", "v41-block-inputs.tar.gz", "v41-registry-inputs.tar.gz",
+    "v41-riswhois-inputs.tar.gz", "v41-upstream-inputs.tar.gz",
+}
+RIS_GZIP = {"riswhoisdump.IPv4.gz", "riswhoisdump.IPv6.gz"}
+EXPECTED_PROVENANCE = {
+    "hydra-geoip.dat", "loyalsoldier-by.dat", "loyalsoldier-private.dat",
+    "loyalsoldier-ru.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum",
+    "w1zardz-ru-ipv4.txt", "telegram-official-cidrs.txt", "delegated-afrinic-latest",
+    "delegated-apnic-latest", "delegated-arin-extended-latest", "delegated-lacnic-latest",
+    "delegated-ripencc-latest", "iana-ipv4-special-registry.csv",
+    "iana-ipv6-special-registry.csv", "as-ip-blocks.tar.gz", "antifilter-ip.lst",
+    "antifilter-ipresolve.lst", "geoip_RU_v38_approved_blocked_baseline.txt",
+    "geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
+    "geoip_RU_v38_pinned_antifilter-subnet.lst", "antifilter-subnet.lst",
+    "antifilter-ipsum.lst", "antifilter-community.lst", "refilter-ipsum.lst",
+}
+
+
+def check_bytes(data):
+    # Never print matched content. Detection is heuristic, not proof of absence.
+    cas.require(not SECRET.search(data), "credential signature detected")
+    cas.require(not RESTRICTED.search(data), "restricted provider/lineage marker detected")
+
+
+def scan_stream(stream, budget, cap=MAX_MEMBER):
+    """Scan expanded bytes with bounded reads and overlap for split signatures."""
+    total = 0
+    tail = b""
+    first = True
+    while chunk := stream.read(CHUNK):
+        if first:
+            cas.require(not any(chunk.startswith(magic) for magic in COMPRESSED)
+                        and chunk[257:262] != b"ustar", "unsupported nested archive")
+            first = False
+        total += len(chunk)
+        budget[0] -= len(chunk)
+        cas.require(total <= cap and budget[0] >= 0, "scan byte limit exceeded")
+        data = tail + chunk
+        check_bytes(data)
+        tail = data[-OVERLAP:]
+    return total
+
+
+def check_provenance(path):
+    seen = set()
+    with path.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        cas.require(reader.fieldnames == ["SOURCE", "LOCAL_FILE", "FETCH_URL",
+                                         "SHA256", "BYTES", "STATUS"], "unknown provenance schema")
+        for row in reader:
+            cas.require(None not in row and all(value is not None for value in row.values()),
+                        "malformed provenance row")
+            name = row["LOCAL_FILE"]
+            cas.require(name in EXPECTED_PROVENANCE and name not in seen
+                        and row["STATUS"] == "downloaded", "unexpected provenance member")
+            url = urlsplit(row["FETCH_URL"])
+            cas.require(url.scheme == "https" and url.hostname and not url.username
+                        and not url.password and not url.query and not url.fragment,
+                        "unexpected or credential-bearing provenance URL")
+            check_bytes(json.dumps(row).encode())
+            seen.add(name)
+    cas.require(seen == EXPECTED_PROVENANCE, "incomplete provenance inventory")
+    return len(seen)
+
+
+def scan_archive(path, budget):
+    count = 0
+    seen = set()
+    with gzip.open(path, "rb") as compressed:
+        bounded = BoundedTarInput(compressed, MAX_EXPANDED)
+        with tarfile.open(fileobj=bounded, mode="r|", bufsize=1 << 18,
+                          tarinfo=StrictTarInfo) as archive:
+            for member in archive:
+                count += 1
+                name = PurePosixPath(member.name)
+                cas.require(count <= MAX_MEMBERS and not name.is_absolute()
+                            and ".." not in name.parts and "\\" not in member.name
+                            and (member.isfile() or member.isdir())
+                            and member.name not in seen, "unsafe or duplicate archive member")
+                seen.add(member.name)
+                check_bytes(json.dumps([member.name, member.pax_headers]).encode())
+                if member.isdir():
+                    continue
+                cas.require(0 <= member.size <= MAX_MEMBER, "archive member too large")
+                with archive.extractfile(member) as payload:
+                    if path.name == "v41-riswhois-inputs.tar.gz" and member.name in RIS_GZIP:
+                        with gzip.GzipFile(fileobj=payload) as raw:
+                            scan_stream(raw, budget)
+                    else:
+                        cas.require(not member.name.lower().endswith(
+                            (".zip", ".gz", ".tgz", ".tar", ".bz2", ".xz", ".7z", ".rar", ".zst")),
+                            "unexpected nested archive filename")
+                        cas.require(scan_stream(payload, budget) == member.size,
+                                    "archive member size mismatch")
+            cas.require(archive.fileobj.read(512) == bytes(512), "incomplete tar footer")
+            while data := archive.fileobj.read(1 << 18):
+                cas.require(not any(data), "unexpected data after tar footer")
+    cas.require(count > 0, "empty archive")
+    return count
+
+
+def audit_snapshot(snapshot, source, work):
+    manifest = load_manifest(snapshot / MANIFEST, acceptance.PIN)
+    cas.require(manifest["source_commit"] == acceptance.BASE, "wrong historical source")
+    cas.require(set(manifest["assets"]) | {MANIFEST} == {p.name for p in snapshot.iterdir()},
+                "snapshot asset inventory mismatch")
+    cas.require(ARCHIVES <= set(manifest["assets"]), "expected archive inventory missing")
+    rows = check_provenance(snapshot / PROVENANCE)
+    # The existing replay verifier checks hashes, bundle schemas and exact source catalog.
+    restore_inputs(manifest, snapshot, source, work / "verified-inputs")
+    budget = [MAX_EXPANDED]
+    members = 0
+    for path in sorted(snapshot.iterdir()):
+        if path.name in ARCHIVES:
+            members += scan_archive(path, budget)
+        else:
+            with path.open("rb") as stream:
+                scan_stream(stream, budget)
+    print(f"CAS_EXPORT_CONTENT_SCAN: PASS assets={len(manifest['assets']) + 1} "
+          f"archives={len(ARCHIVES)} members={members} provenance_rows={rows} "
+          f"scanned_bytes={MAX_EXPANDED - budget[0]} manifest={acceptance.PIN}", flush=True)
+    print("CAS_LICENSE_REVIEW: NOT_RUN (owner-requested exception); "
+          "CAS_EXPORT_AUTHORIZATION: PENDING_REVIEW; CAS_SERVICE_WRITE: NOT_RUN", flush=True)
+
+
+def main():
+    cas.require(os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+                and os.environ.get("GITHUB_REPOSITORY") == cas.REPO
+                and os.environ.get("GITHUB_HEAD_REF") == "chore/v42-cas-bootstrap"
+                and os.environ.get("PR_BASE") == acceptance.BASE,
+                "bootstrap audit requires exact read-only PR base")
+    workspace = Path(os.environ["GITHUB_WORKSPACE"])
+    for side, sha in (("base", acceptance.BASE), ("head", os.environ["PR_HEAD"])):
+        actual = subprocess.check_output(
+            ["git", "--no-replace-objects", "-C", str(workspace / side), "rev-parse", "HEAD"],
+            text=True).strip()
+        cas.require(actual == sha and cas.COMMIT.fullmatch(sha), "checkout identity mismatch")
+    with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as directory:
+        work = Path(directory)
+        snapshot = acceptance.historical_fixture(work)
+        os.environ.pop("GH_TOKEN", None)
+        os.environ.pop("GITHUB_TOKEN", None)
+        audit_snapshot(snapshot, workspace / "base", work)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        # Do not leak archive contents, matched strings or subprocess arguments.
+        print(f"CAS_EXPORT_CONTENT_SCAN: BLOCKED ({type(exc).__name__})", file=sys.stderr)
+        sys.exit(1)

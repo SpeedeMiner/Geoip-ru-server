@@ -392,5 +392,71 @@ class LockedInputsCASTest(unittest.TestCase):
                     cas.require_writer()
 
 
+
+
+class BootstrapAuditTest(unittest.TestCase):
+    def test_stream_accepts_clean_and_exact_limit(self):
+        import io
+        import v42_cas_bootstrap_audit as audit
+
+        budget = [4]
+        self.assertEqual(audit.scan_stream(io.BytesIO(b"abcd"), budget, cap=4), 4)
+        self.assertEqual(budget, [0])
+        with self.assertRaises(ValueError):
+            audit.scan_stream(io.BytesIO(b"abcde"), [5], cap=4)
+        with self.assertRaises(ValueError):
+            audit.scan_stream(io.BytesIO(b"abcd"), [3], cap=4)
+
+    def test_signatures_and_nested_archive_fail_closed(self):
+        import io
+        import v42_cas_bootstrap_audit as audit
+
+        for data in (b"-----BEGIN PRIVATE KEY-----",
+                     b"ghp_" + b"a" * 36, b"ipinfo.io", b"IPLocate.io",
+                     b"PK\x03\x04arbitrary", b"\x1f\x8bhidden"):
+            with self.subTest(kind=data[:4]), self.assertRaises(ValueError):
+                audit.scan_stream(io.BytesIO(data), [1024])
+        with patch.object(audit, "CHUNK", 8):
+            with self.assertRaises(ValueError):
+                audit.scan_stream(io.BytesIO(b"1234567ghp_" + b"a" * 36), [1024])
+
+    def test_tar_members_and_unsafe_path(self):
+        import io
+        import tarfile
+        import v42_cas_bootstrap_audit as audit
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "v41-upstream-inputs.tar.gz"
+            for name, payload, accepted in (("data.txt", b"clean", True),
+                                            ("../escape", b"clean", False),
+                                            ("data.txt", b"github_pat_" + b"a" * 40, False)):
+                with tarfile.open(path, "w:gz") as archive:
+                    info = tarfile.TarInfo(name)
+                    info.size = len(payload)
+                    archive.addfile(info, io.BytesIO(payload))
+                if accepted:
+                    self.assertEqual(audit.scan_archive(path, [1024]), 1)
+                else:
+                    with self.assertRaises(ValueError):
+                        audit.scan_archive(path, [1024])
+
+    def test_provenance_requires_exact_inventory(self):
+        import v42_cas_bootstrap_audit as audit
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "provenance.tsv"
+            header = "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n"
+            row = "example\tdata.txt\thttps://example.org/data\t" + "a" * 64 + "\t1\tdownloaded\n"
+            with patch.object(audit, "EXPECTED_PROVENANCE", {"data.txt"}):
+                path.write_text(header + row)
+                self.assertEqual(audit.check_provenance(path), 1)
+                for bad in (header, header + row + row,
+                            header + row.replace("https://", "https://user:pass@"),
+                            header + row.replace("/data", "/data?token=secret")):
+                    path.write_text(bad)
+                    with self.assertRaises(ValueError):
+                        audit.check_provenance(path)
+
+
 if __name__ == "__main__":
     unittest.main()

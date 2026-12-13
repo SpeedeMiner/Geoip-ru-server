@@ -34,7 +34,7 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p test_v42_locked_inputs_cas.py -v
 
   acceptance:
-    if: github.event_name == 'pull_request' && github.head_ref == 'feat/v42-locked-inputs-cas' && github.repository == 'SpeedeMiner/Geoip-ru-server'
+    if: github.event_name == 'pull_request' && github.head_ref == 'chore/v42-cas-bootstrap' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event.pull_request.head.repo.full_name == github.repository
     needs: regression
     runs-on: ubuntu-24.04
     timeout-minutes: 200
@@ -173,6 +173,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 head/.github/scripts/v42_cas_acceptance.py
+
+  export-audit:
+    if: github.event_name == 'pull_request' && github.head_ref == 'chore/v42-cas-bootstrap' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      PR_BASE: ${{ github.event.pull_request.base.sha }}
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          path: head
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          path: base
+      - name: Verify exact snapshot and scan archive contents without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 head/.github/scripts/v42_cas_bootstrap_audit.py
 
   seed:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server'
