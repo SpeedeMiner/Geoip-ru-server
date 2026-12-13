@@ -1,0 +1,81 @@
+name: GeoIP locked inputs CAS
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      snapshot_tag:
+        description: Exact approved versioned snapshot tag
+        required: true
+        type: string
+      release_commit:
+        description: Independently pinned full release commit SHA
+        required: true
+        type: string
+      manifest_sha256:
+        description: Independently pinned release manifest SHA-256
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Isolated CAS regression
+        run: python3 -m unittest discover -s .github/scripts -p test_v42_locked_inputs_cas.py -v
+
+  seed:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server'
+    needs: regression
+    concurrency:
+      group: locked-inputs-cas-writer
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Seed exact approved snapshot only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_TAG: ${{ inputs.snapshot_tag }}
+          RELEASE_COMMIT: ${{ inputs.release_commit }}
+          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 .github/scripts/v42_locked_inputs_cas.py seed --snapshot-tag="$SNAPSHOT_TAG" --release-commit="$RELEASE_COMMIT" --manifest-sha256="$MANIFEST_SHA256"
+
+  verify:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server'
+    needs: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Independent public readback without credentials or original asset fallback
+        env:
+          SNAPSHOT_TAG: ${{ inputs.snapshot_tag }}
+          RELEASE_COMMIT: ${{ inputs.release_commit }}
+          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          unset GH_TOKEN GITHUB_TOKEN
+          python3 .github/scripts/v42_locked_inputs_cas.py restore --snapshot-tag="$SNAPSHOT_TAG" --release-commit="$RELEASE_COMMIT" --manifest-sha256="$MANIFEST_SHA256" --output "$RUNNER_TEMP/cas-readback"
