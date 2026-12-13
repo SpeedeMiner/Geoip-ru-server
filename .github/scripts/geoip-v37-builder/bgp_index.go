@@ -129,7 +129,7 @@ type risKey struct {
 type risRow struct {
 	prefix netip.Prefix
 	asn    uint32
-	peers  int64
+	peers  risPeerCount
 }
 
 type countingHashReader struct {
@@ -610,6 +610,7 @@ func parseRISStream(path string, family, minPeers int, visit func(risRow)) (stat
 
 	scanner := bufio.NewScanner(gz)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	scanner.Split(scanRISLine)
 	for scanner.Scan() {
 		rawLine := scanner.Text()
 		if !isASCIIString(rawLine) {
@@ -627,11 +628,11 @@ func parseRISStream(path string, family, minPeers int, visit func(risRow)) (stat
 		if parseErr != nil || hostBits {
 			return stats, fmt.Errorf("invalid or non-canonical RIS IPv%d prefix", family)
 		}
-		peers, peersErr := parseRISPeers(peersStr)
+		peers, peersErr := parseRISPeerCount(peersStr)
 		if peersErr != nil {
 			return stats, fmt.Errorf("invalid RIS peer count in IPv%d", family)
 		}
-		if fam != family || peers < 0 {
+		if fam != family || peers.small < 0 {
 			return stats, fmt.Errorf("invalid RIS family or peer count in IPv%d", family)
 		}
 		stats.Counts.Rows++
@@ -642,7 +643,10 @@ func parseRISStream(path string, family, minPeers int, visit func(risRow)) (stat
 		token := strings.TrimPrefix(origin, "AS")
 		var asn uint32
 		if isASCIIDigits(token) {
-			parsed, asnErr := parseASNToken(origin)
+			if len(token) > 4300 {
+				return stats, fmt.Errorf("RIS origin is too long in IPv%d", family)
+			}
+			parsed, asnErr := parseASNToken(token)
 			if asnErr != nil {
 				stats.Counts.Excluded++
 				continue
@@ -652,7 +656,7 @@ func parseRISStream(path string, family, minPeers int, visit func(risRow)) (stat
 			stats.Counts.ASSet++
 			asn = 0
 		}
-		if peers < int64(minPeers) {
+		if peers.small < int64(minPeers) {
 			stats.Counts.LowVisibility++
 		}
 		visit(risRow{prefix: p, asn: asn, peers: peers})
@@ -675,21 +679,91 @@ func parseRISStream(path string, family, minPeers int, visit func(risRow)) (stat
 	return stats, nil
 }
 
-func parseRISPeers(token string) (int64, error) {
+func scanRISLine(data []byte, atEOF bool) (int, []byte, error) {
+	if i := bytes.IndexAny(data, "\r\n"); i >= 0 {
+		n := i + 1
+		if data[i] == '\r' {
+			if n == len(data) && !atEOF {
+				return 0, nil, nil
+			}
+			if n < len(data) && data[n] == '\n' {
+				n++
+			}
+		}
+		return n, data[:i], nil
+	}
+	if atEOF && len(data) > 0 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
+}
+
+func withoutIntegerSeparators(token string) (string, error) {
 	if strings.Contains(token, "_") {
 		for i := range len(token) {
 			if token[i] == '_' && (i == 0 || i == len(token)-1 ||
 				!isASCIIDigits(token[i-1:i]) || !isASCIIDigits(token[i+1:i+2])) {
-				return 0, errors.New("invalid integer separator")
+				return "", errors.New("invalid integer separator")
 			}
 		}
 		token = strings.ReplaceAll(token, "_", "")
 	}
+	return token, nil
+}
+
+func parsePythonInt64(token string) (int64, error) {
+	token, err := withoutIntegerSeparators(token)
+	if err != nil {
+		return 0, err
+	}
 	return strconv.ParseInt(token, 10, 64)
 }
 
-func keepMaxPeers(table map[risKey]int64, key risKey, peers int64) {
-	if previous, found := table[key]; !found || peers > previous {
+type risPeerCount struct {
+	small int64
+	wide  *string
+}
+
+func parseRISPeerCount(token string) (risPeerCount, error) {
+	token, err := withoutIntegerSeparators(token)
+	if err != nil {
+		return risPeerCount{}, err
+	}
+	// Preserve Python's decimal integer cap and exact counts beyond int64.
+	digits := strings.TrimPrefix(token, "+")
+	if len(strings.TrimPrefix(digits, "-")) > 4300 {
+		return risPeerCount{}, errors.New("RIS peer count is too long")
+	}
+	small, err := strconv.ParseInt(token, 10, 64)
+	if errors.Is(err, strconv.ErrRange) && isASCIIDigits(digits) {
+		wide := strings.TrimLeft(digits, "0")
+		return risPeerCount{small: small, wide: &wide}, nil
+	}
+	return risPeerCount{small: small}, err
+}
+
+func (p risPeerCount) String() string {
+	if p.wide != nil {
+		return *p.wide
+	}
+	return strconv.FormatInt(p.small, 10)
+}
+
+func (p risPeerCount) greater(other risPeerCount) bool {
+	switch {
+	case p.wide == nil:
+		return other.wide == nil && p.small > other.small
+	case other.wide == nil:
+		return true
+	case len(*p.wide) != len(*other.wide):
+		return len(*p.wide) > len(*other.wide)
+	default:
+		return *p.wide > *other.wide
+	}
+}
+
+func keepMaxPeers(table map[risKey]risPeerCount, key risKey, peers risPeerCount) {
+	if previous, found := table[key]; !found || peers.greater(previous) {
 		table[key] = peers
 	}
 }
@@ -709,11 +783,11 @@ func indexRISFamily(
 	v6Weak []netip.Prefix,
 	err error,
 ) {
-	retainedMap := make(map[risKey]int64)
+	retainedMap := make(map[risKey]risPeerCount)
 	distinctPrefixes := make(map[netip.Prefix]struct{})
-	var v6AllOrigins map[risKey]int64
+	var v6AllOrigins map[risKey]risPeerCount
 	if family == 6 {
-		v6AllOrigins = make(map[risKey]int64)
+		v6AllOrigins = make(map[risKey]risPeerCount)
 	}
 	stats, err = parseRISStream(path, family, minPeers, func(row risRow) {
 		p, asn, peers := row.prefix, row.asn, row.peers
@@ -753,9 +827,9 @@ func indexRISFamily(
 				ignoredSet[k.prefix] = struct{}{}
 				continue
 			}
-			if maxPeers >= int64(minPeers) {
+			if maxPeers.small >= int64(minPeers) {
 				strongTrie.insert(k.prefix)
-			} else if maxPeers > 0 {
+			} else if maxPeers.small > 0 {
 				weakTrie.insert(k.prefix)
 			}
 		}
@@ -1386,7 +1460,7 @@ func writeRISRoutesFile(path string, rows []risRow) error {
 		return err
 	}
 	for _, r := range rows {
-		if _, err := fmt.Fprintf(w, "%s\t%d\t%d\n", formatCanonicalPrefix(r.prefix), r.asn, r.peers); err != nil {
+		if _, err := fmt.Fprintf(w, "%s\t%d\t%s\n", formatCanonicalPrefix(r.prefix), r.asn, r.peers); err != nil {
 			return err
 		}
 	}
@@ -1472,7 +1546,7 @@ func runRISParseCLI(args []string) error {
 			return stats, writePrefixListFile(filepath.Join(args[1], "weak.txt"), nil, weak)
 		}
 
-		retained := make(map[risKey]int64)
+		retained := make(map[risKey]risPeerCount)
 		hasRoutes := false
 		stats, err := parseRISStream(path, family, minPeers, func(row risRow) {
 			hasRoutes = true
