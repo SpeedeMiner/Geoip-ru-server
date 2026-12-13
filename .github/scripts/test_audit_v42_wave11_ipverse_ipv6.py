@@ -1,4 +1,6 @@
 """Offline, synthetic Wave 11 regression tests; no network or repo writes."""
+import contextlib
+import io
 import ipaddress as ip
 import json
 import tempfile
@@ -98,6 +100,58 @@ class Wave11Tests(unittest.TestCase):
         self.assertEqual(comp["ru_moas_with_non_ru_or_ambiguous_origin"], 1)
         out = audit.report_family(6, direct, [], selected, direct, {64500}, {"RIS": current}, None, {}, None, {}, self.now)
         self.assertEqual(out["independent_partition"]["BGP_OBSERVED_RU"]["addresses"], str(2**88))
+
+    def test_peer_threshold_is_per_origin_and_per_collector(self):
+        net = ip.ip_network("192.0.2.0/24")
+        routes = {net: {64500: 3, 64501: 5, 0: 4}}
+        self.assertEqual(audit.visible(routes, 4, 5), {net: {64501}})
+        collectors = {"one": routes, "two": {net: {64500: 3}}}
+        out = audit.report_family(4, {net}, [], {net: {64500}}, {net}, {64500}, collectors,
+                                  None, {}, None, {}, self.now, min_origin_peers=5)
+        self.assertEqual(set(out["independent_collectors"]), {"one"})
+        self.assertEqual(out["independent_partition"]["BGP_OBSERVED_RU"]["addresses"], "0")
+
+    def test_cli_peer_sensitivity_and_family_floor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stamp = "2026-12-11T12:00:00Z"
+            args = ["--as-of", stamp]
+            for key, text in {
+                "direct-cidrs": "2001:db8::/32\n",
+                "ipverse-selected": "2001:db8::/32 # AS64500[RIR-RU]\n",
+                "ipverse-global": "2001:db8::/32\n",
+                "ru-asns": "AS64500\n",
+                "rir-tsv": "country\tprefix\tregistry\tstatus\nRU\t2001:db8::/32\tripencc\tallocated\n",
+            }.items():
+                path = root / key
+                path.write_text(text, encoding="utf-8")
+                args.extend(["--" + key, str(path)])
+            tsv = root / "collector.tsv"
+            tsv.write_text("prefix\torigin_asn\tpeers\n2001::/16\t64500\t4\n2001:db8::/32\t64500\t5\n",
+                           encoding="utf-8")
+            args.extend(["--collector", "RIS", stamp, str(tsv)])
+
+            def run(name, *extra, floor=1):
+                js, md = root / f"{name}.json", root / f"{name}.md"
+                self.assertEqual(audit.main([*args, *extra, "--min-bgp-v6", str(floor), "--json-out", str(js), "--md-out", str(md)]), 0)
+                return json.loads(js.read_bytes()), md.read_bytes()
+
+            default, markdown = run("default")
+            self.assertEqual((default, markdown), run("one", "--min-origin-peers", "1"))
+            self.assertNotIn("min_origin_peers", default)
+            strict, markdown = run("five", "--min-origin-peers", "5")
+            self.assertEqual(strict["min_origin_peers"], 5)
+            self.assertIn(b"Minimum peers per collector prefix/origin: 5", markdown)
+            self.assertEqual(strict["input_sha256"], default["input_sha256"])
+            for report, count, delta in ((default, 2, 2**112 - 2**96), (strict, 1, 0)):
+                self.assertEqual(report["collector_health"]["RIS"]["ipv6_visible_prefixes"], count)
+                comp = report["families"]["IPv6"]["independent_collectors"]["RIS"]
+                self.assertEqual(comp["ru_bgp_not_in_ipverse_ru"]["interval_difference"]["addresses"], str(delta))
+            thin, _ = run("thin", "--min-origin-peers", "5", floor=2)
+            self.assertIsNone(thin["families"]["IPv6"]["independent_partition"])
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
+                run("invalid", "--min-origin-peers", "0")
+            self.assertEqual(exc.exception.code, 2)
 
     def test_panel_and_protected_overlap(self):
         direct = nets("2001:db8::/32")

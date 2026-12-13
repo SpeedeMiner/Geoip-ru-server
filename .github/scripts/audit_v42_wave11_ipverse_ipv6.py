@@ -234,13 +234,14 @@ def read_collector(path):
     return dict(routes)
 
 
-def visible(routes, af):
-    return {net: {a for a, p in origins.items() if p > 0} for net, origins in routes.items()
-            if net.version == af and net.prefixlen >= (12 if af == 6 else 1) and any(p > 0 for p in origins.values())}
+def visible(routes, af, min_origin_peers=1):
+    return {net: {a for a, p in origins.items() if p >= min_origin_peers} for net, origins in routes.items()
+            if net.version == af and net.prefixlen >= (12 if af == 6 else 1)
+            and any(p >= min_origin_peers for p in origins.values())}
 
 
 def report_family(af, direct, rir_rows, selected, global_prefixes, ru_asns, collectors,
-                  other_sources, protected, panel, metadata, as_of, vrp=None):
+                  other_sources, protected, panel, metadata, as_of, vrp=None, *, min_origin_peers=1):
     d = indexes(direct, af)
     all_rir = indexes((r[1] for r in rir_rows), af)
     rir = indexes((r[1] for r in rir_rows if r[0] == "RU"), af)
@@ -269,7 +270,7 @@ def report_family(af, direct, rir_rows, selected, global_prefixes, ru_asns, coll
         output["ipverse_proxy_residual_panel"] = None if panel is None else panel_overlap(panel, proxy_residual, af)
     combined = defaultdict(set)
     for name, routes in sorted(collectors.items()):
-        current = visible(routes, af)
+        current = visible(routes, af, min_origin_peers)
         if not current:
             continue
         current_ru = {n for n, a in current.items() if a & ru_asns}
@@ -308,8 +309,10 @@ def render_json(report):
 
 def render_markdown(report):
     lines = ["# Wave 11 diagnostics", "", "Advisory only; no automatic admission or removal.", "",
-             f"As of: {report['as_of']}", f"ipverse freshness: {report['freshness']['status']}", "",
-             "| AF | Metric | CIDRs | Addresses |", "|---|---|---:|---:|"]
+             f"As of: {report['as_of']}", f"ipverse freshness: {report['freshness']['status']}", ""]
+    if "min_origin_peers" in report:
+        lines += [f"Minimum peers per collector prefix/origin: {report['min_origin_peers']}", ""]
+    lines += ["| AF | Metric | CIDRs | Addresses |", "|---|---|---:|---:|"]
     for af, family in sorted(report["families"].items()):
         for key in ("direct", "selected_ipverse_in_direct", "selected_direct_outside_regional_rir_upper_bound", "conditional_raw_exclusive"):
             value = family[key]
@@ -334,6 +337,9 @@ def main(argv=None):
     p.add_argument("--collector-max-age-hours", type=int, default=24)
     p.add_argument("--min-bgp-v4", type=int, default=100000)
     p.add_argument("--min-bgp-v6", type=int, default=10000)
+    p.add_argument("--min-origin-peers", type=int, default=1, metavar="N",
+                   help="Require N peers per prefix/origin within each collector before family size checks "
+                        "(default: 1; use 5 for the Wave 11 sensitivity run).")
     direct = p.add_mutually_exclusive_group(required=True)
     direct.add_argument("--dat", type=Path)
     direct.add_argument("--direct-cidrs", type=Path)
@@ -354,6 +360,8 @@ def main(argv=None):
     p.add_argument("--json-out", type=Path, required=True)
     p.add_argument("--md-out", type=Path, required=True)
     a = p.parse_args(argv)
+    if a.min_origin_peers < 1:
+        p.error("--min-origin-peers must be positive")
     if min(a.min_bgp_v4, a.min_bgp_v6, a.min_vrp_v4, a.min_vrp_v6) <= 0:
         p.error("minimum row counts must be positive")
     if a.json_out.resolve() == a.md_out.resolve() or a.json_out.exists() or a.md_out.exists():
@@ -399,7 +407,7 @@ def main(argv=None):
         health["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
         accepted = {}
         for af, minimum in ((4, a.min_bgp_v4), (6, a.min_bgp_v6)):
-            count = len(visible(routes, af))
+            count = len(visible(routes, af, a.min_origin_peers))
             health[f"ipv{af}_visible_prefixes"] = count
             if count >= minimum and health["status"] == "FRESH":
                 accepted.update({n: origins for n, origins in routes.items() if n.version == af})
@@ -427,6 +435,9 @@ def main(argv=None):
               "collector_health": collector_meta, "families": {}, "input_sha256": {},
               "other_decision_inventory_declared_complete": a.other_decision_complete,
               "missing_protected_layers": sorted({"CORE", "LOCAL_CLOUD", "VERIFIED_SERVICE_OVERLAY"} - protected.keys())}
+    # Keep historical default reports byte-compatible.
+    if a.min_origin_peers != 1:
+        report["min_origin_peers"] = a.min_origin_peers
     for name, value in vars(a).items():
         if isinstance(value, Path) and name not in {"json_out", "md_out"}:
             report["input_sha256"][name] = hashlib.sha256(value.read_bytes()).hexdigest()
@@ -436,7 +447,8 @@ def main(argv=None):
         report["input_sha256"][name] = sorted(hashlib.sha256(path.read_bytes()).hexdigest() for path in paths)
     for af in (4, 6):
         family = report_family(af, nets, rir_rows, selected, global_prefixes, ru_asns, collectors,
-                               other, protected, panel, metadata, a.as_of, vrp)
+                               other, protected, panel, metadata, a.as_of, vrp,
+                               min_origin_peers=a.min_origin_peers)
         d = indexes(nets, af)
         family["ru_private_overlap"] = None if private is None else measure(intersect(d, indexes(private, af)), af)
         family["ru_effective_hard_overlap"] = None if hard is None else measure(intersect(d, indexes(hard, af)), af)
