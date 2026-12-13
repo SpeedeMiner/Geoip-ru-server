@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tarfile
@@ -230,7 +231,52 @@ def _readonly(path):
     return bool(os.statvfs(path).f_flag & os.ST_RDONLY)
 
 
+
+def logical_workspace_bytes(root):
+    """Snapshot logical bytes of regular files, excluding symlinks and duplicate inodes."""
+    seen = set()
+    total = 0
+    try:
+        for directory, _, files in os.walk(root, followlinks=False):
+            for name in files:
+                path = Path(directory) / name
+                info = path.lstat()
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                key = (info.st_dev, info.st_ino)
+                if key not in seen:
+                    seen.add(key)
+                    total += info.st_size
+    except OSError:
+        return None
+    return total
+
+
+def namespace_counters():
+    """Read Linux network-namespace byte counters; not upstream payload sizes."""
+    try:
+        result = {}
+        for line in Path("/proc/net/dev").read_text().splitlines()[2:]:
+            name, _, fields = line.partition(":")
+            values = fields.split()
+            if len(values) != 16 or name.strip() in result:
+                return None
+            result[name.strip()] = (int(values[0]), int(values[8]))
+        return result or None
+    except (OSError, ValueError):
+        return None
+
+
+def transfer_delta(before, after):
+    if not before or not after or before.keys() != after.keys():
+        return None
+    deltas = [new - old for name in before for old, new in zip(before[name], after[name], strict=True)]
+    return sum(deltas) if all(value >= 0 for value in deltas) else None
+
+
 def _measure(command, cwd, log, timeout, *, extra_env=None):
+    disk_before = logical_workspace_bytes(log.parent)
+    network_before = namespace_counters()
     started = time.monotonic()
     timed_out = False
     with log.open("xb") as stream:
@@ -251,13 +297,21 @@ def _measure(command, cwd, log, timeout, *, extra_env=None):
                 break
             time.sleep(0.05)
         child.returncode = os.waitstatus_to_exitcode(status)
+    wall = round(time.monotonic() - started, 6)
+    disk_after = logical_workspace_bytes(log.parent)
+    transfer = transfer_delta(network_before, namespace_counters())
     return {
         "status": "TIMEOUT" if timed_out else "EXITED",
         "exit_code": child.returncode, "timeout_seconds": timeout,
-        "wall_seconds": round(time.monotonic() - started, 6),
+        "wall_seconds": wall,
         "cpu_seconds": round(usage.ru_utime + usage.ru_stime, 6),
         "peak_rss_kib": usage.ru_maxrss,
-        "disk_bytes": None, "transfer_bytes": None,
+        "disk_bytes": disk_after, "disk_before_bytes": disk_before,
+        "disk_delta_bytes": disk_after - disk_before if disk_after is not None and disk_before is not None else None,
+        "disk_metric": "logical regular-file bytes in private scratch root; not peak or physical I/O",
+        "disk_input_block_ops": usage.ru_inblock, "disk_output_block_ops": usage.ru_oublock,
+        "transfer_bytes": transfer,
+        "transfer_metric": "namespace interface RX+TX delta (loopback counted both ways); not upstream download size",
         "memory_metric": "Linux wait4 ru_maxrss for reaped process",
     }
 
@@ -1015,7 +1069,108 @@ def aggregate_main(argv):
                                args.run_id, args.attempt, args.head)
     args.out.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(result["status"], result["accepted_reports"], "/", result["expected_pairs"])
+    for row in result["results"]:
+        print("WAVE15A_RESULT", row["fixture"], row["case"], row["status"])
     return int(result["status"] != "COMPLETE_DIAGNOSTIC_NO_GO")
+
+
+
+def profile_schedule(case):
+    allowed = (*RAW_OMISSIONS, *RESOLVER_CASES, *RESOLVER_PREP_CASES,
+               *INTEGRITY_CASES, *TRANSPORT_CASES, *PRIVATE_CASES, *BGP_CASES, "J")
+    if case not in allowed:
+        raise ValueError("profile requires one diagnostic variant")
+    return [
+        {"pair": pair, "arm": arm, "cache": cache,
+         "case": "baseline" if arm == "control" else case,
+         "directory": f"pair-{pair}-{arm}-{cache}"}
+        for pair in range(1, 4)
+        for arm in (("control", "variant") if pair % 2 else ("variant", "control"))
+        for cache in ("cold", "warm")
+    ]
+
+
+def profile_summary(root, fixture, case):
+    runs, errors = [], []
+    common_tools = None
+    identity_keys = ("snapshot_tag", "release_sha", "source_sha", "review_as_of",
+                     "predecessor_release_sha", "source_profile")
+    for entry in profile_schedule(case):
+        try:
+            report = _bounded_json(root / entry["directory"] / "report.json", 1024 * 1024)
+            if (report["schema"] != "v42-wave15a-v1" or report["case"] != entry["case"]
+                    or any(report["identity"][key] != fixture[key] for key in identity_keys)
+                    or report["release_manifest_sha256"] != fixture["release_manifest"]["sha256"]
+                    or report.get("asset_bytes_verified") is not True):
+                raise ValueError("profile report identity mismatch")
+            tools = report["tool_digests"]
+            if set(tools) != set(TOOLS) or any(_identity(spec, MAX_BYTES) != spec for spec in tools.values()):
+                raise ValueError("invalid profile tool identity")
+            if common_tools is None:
+                common_tools = tools
+            elif tools != common_tools:
+                raise ValueError("profile tool identity drift")
+            control = entry["arm"] == "control"
+            clients = report["client_assets"] if control else report["baseline_client_assets"]
+            if (set(clients) != set(CORE) or any(
+                item.get("match") is not True or item.get("actual") != item.get("expected")
+                or item.get("expected") != _identity(fixture["assets"][name], MAX_BYTES)
+                for name, item in clients.items()
+            )):
+                raise ValueError("profile baseline client mismatch")
+            attempts = report["attempts"]
+            if not attempts or attempts[-1]["status"] != "BASELINE_CLIENT_PARITY":
+                raise ValueError("profile baseline incomplete")
+            if control:
+                if report["status"] != "BASELINE_CLIENT_PARITY":
+                    raise ValueError("profile control incomplete")
+            else:
+                variant = report["variant_attempts"]
+                if (report["baseline_status"] != "BASELINE_CLIENT_PARITY"
+                        or report["cutover_gate"] != "NO_GO" or not variant
+                        or report["status"] not in {"requires_builder_hook", "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}
+                        or variant[-1]["status"] != report["status"]):
+                    raise ValueError("profile variant incomplete")
+            # Keep attempts and per-stage timing, never raw inputs or derived CIDR files.
+            runs.append({**entry, "status": report["status"], "baseline_attempts": attempts,
+                         "variant_attempts": report.get("variant_attempts", []),
+                         "index": report.get("index"), "guards": report.get("guards"),
+                         "delta_status": report["delta_status"]})
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            errors.append({"directory": entry["directory"], "error": str(exc)})
+    return {"schema": "v42-wave15a-profile-v1", "case": case,
+            "status": "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO" if len(runs) == 12 and not errors else "BLOCKED_PROFILE",
+            "cutover_gate": "NO_GO", "workers": 1, "pairs": 3, "runs": runs, "errors": errors,
+            "identity": {key: fixture[key] for key in identity_keys}, "tool_digests": common_tools,
+            "cache_scope": "cold: Linux drop_caches before whole arm; warm: immediate next arm run; fresh workspace each",
+            "comparison_scope": "diagnostic stages; early gate refusal is not an equivalent full replay speedup"}
+
+
+def profile_cli(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--fixture", type=Path, required=True)
+    parser.add_argument("--fixture-id", required=True)
+    parser.add_argument("--case", required=True)
+    parser.add_argument("--reports", type=Path)
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args(argv)
+    fixture = load_fixture(args.fixture, args.fixture_id)
+    if fixture["role"] != "core-baseline":
+        parser.error("profile requires a Core fixture")
+    schedule = profile_schedule(args.case)
+    if args.reports is None and args.out is None:
+        print(json.dumps(schedule))
+        return 0
+    if args.reports is None or args.out is None:
+        parser.error("both --reports and --out are required")
+    report = profile_summary(args.reports, fixture, args.case)
+    report["execution"] = {key: os.environ.get(key) for key in (
+        "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA", "RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion")}
+    report["runner"] = {"cpu_count": os.cpu_count(), "kernel": os.uname().release,
+                        "memory_total_bytes": os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")}
+    args.out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    print(report["status"], len(report["runs"]), "/ 12")
+    return int(report["status"] != "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO")
 
 
 def execute_baseline(args, fixture, report):
@@ -1033,6 +1188,8 @@ def execute_baseline(args, fixture, report):
         raise ValueError("historical predecessor mismatch")
     manifest, published_policy = verify_fixture_assets(fixture, inputs, release_sha=args.release_sha)
     report["asset_bytes_verified"] = True
+    report["snapshot_asset_payload_bytes"] = fixture["release_manifest"]["bytes"] + sum(
+        spec["bytes"] for spec in fixture["assets"].values())
     report["isolation"] = {"non_root": True, "network_namespace": True,
                            "read_only_inputs_source_tools": True}
     tool_digests = {}
@@ -1177,6 +1334,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--profile"]:
+        raise SystemExit(profile_cli(sys.argv[2:]))
     if sys.argv[1:2] == ["--aggregate"]:
         raise SystemExit(aggregate_main(sys.argv[2:]))
     raise SystemExit(main())

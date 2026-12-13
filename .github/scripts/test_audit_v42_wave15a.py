@@ -421,5 +421,79 @@ class StaleAndAggregateTests(unittest.TestCase):
         self.assertEqual(baseline_guards(old, old)["P11"]["status"], "N/A_HISTORICAL")
 
 
+
+class ProfileAndMetricsTests(unittest.TestCase):
+    def test_three_pairs_alternate_and_separate_cold_warm(self):
+        from audit_v42_wave15a import profile_schedule
+        rows = profile_schedule("A")
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(len({r["directory"] for r in rows}), 12)
+        self.assertEqual([r["arm"] for r in rows[::2]],
+                         ["control", "variant", "variant", "control", "control", "variant"])
+        self.assertEqual([r["cache"] for r in rows], ["cold", "warm"] * 6)
+        self.assertTrue(all(r["case"] == ("baseline" if r["arm"] == "control" else "A")
+                            for r in rows))
+        with self.assertRaises(ValueError):
+            profile_schedule("baseline")
+
+    def test_profile_rejects_missing_wrong_fixture_and_timed_out_report(self):
+        from audit_v42_wave15a import profile_schedule, profile_summary, baseline_result
+        fixture = load_fixture(REGISTRY, "49033687449.1")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(profile_summary(root, fixture, "A")["status"], "BLOCKED_PROFILE")
+            for entry in profile_schedule("A"):
+                path = root / entry["directory"]
+                path.mkdir()
+                report = baseline_result(fixture, entry["case"])
+                report["status"] = ("BASELINE_CLIENT_PARITY" if entry["arm"] == "control"
+                                    else "requires_builder_hook")
+                report["asset_bytes_verified"] = True
+                report["tool_digests"] = {name: identity(b"tool") for name in
+                                          ("geoip-direct-ru-by-kz-v37-builder", "sing-box", "mihomo")}
+                report["attempts"] = [{"status": "BASELINE_CLIENT_PARITY", "wall_seconds": 1.0}]
+                report["guards"] = {"P10": {"status": "MATCH"}, "P11": {"status": "MATCH"}}
+                report["baseline_status"] = "BASELINE_CLIENT_PARITY"
+                report["variant_attempts"] = [{"status": "requires_builder_hook", "wall_seconds": 0.1}]
+                report["cutover_gate"] = "NO_GO"
+                report["client_assets"] = {
+                    name: {"match": True, "expected": {k: fixture["assets"][name][k] for k in ("bytes", "sha256")},
+                           "actual": {k: fixture["assets"][name][k] for k in ("bytes", "sha256")}}
+                    for name in CORE}
+                report["baseline_client_assets"] = report["client_assets"]
+                (path / "report.json").write_text(json.dumps(report))
+            complete = profile_summary(root, fixture, "A")
+            self.assertEqual(complete["status"], "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO")
+            self.assertEqual(len(complete["runs"]), 12)
+            first = root / profile_schedule("A")[0]["directory"] / "report.json"
+            original = json.loads(first.read_text())
+            for patch in ({"status": "TIMEOUT"}, {"identity": {}}, {"tool_digests": {}},
+                          {"attempts": [{"status": "TIMEOUT"}]}):
+                first.write_text(json.dumps({**original, **patch}))
+                self.assertEqual(profile_summary(root, fixture, "A")["status"], "BLOCKED_PROFILE")
+
+    def test_workspace_bytes_ignore_symlinks_and_deduplicate_hardlinks(self):
+        import os
+        from audit_v42_wave15a import logical_workspace_bytes
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "file"
+            path.write_bytes(b"123")
+            os.link(path, root / "alias")
+            (root / "link").symlink_to(path)
+            (root / "dir").mkdir()
+            (root / "dir" / "second").write_bytes(b"45")
+            self.assertEqual(logical_workspace_bytes(root), 5)
+
+    def test_network_counter_delta_never_assumes_missing_or_reset_is_zero(self):
+        from audit_v42_wave15a import transfer_delta
+        self.assertEqual(transfer_delta({"lo": (1, 2)}, {"lo": (3, 5)}), 5)
+        self.assertEqual(transfer_delta({"lo": (1, 2)}, {"lo": (1, 2)}), 0)
+        for before, after in ((None, {"lo": (0, 0)}),
+                              ({"lo": (1, 2)}, {"lo": (0, 2)}),
+                              ({"lo": (0, 0)}, {"eth0": (0, 0)})):
+            self.assertIsNone(transfer_delta(before, after))
+
+
 if __name__ == "__main__":
     unittest.main()
