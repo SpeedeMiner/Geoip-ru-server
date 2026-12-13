@@ -12,7 +12,10 @@ Publication candidate восстанавливает bundles и сравнива
 
 ## Границы изменений
 
-`.github/scripts/bundle_v41_registry_inputs.py`, `v41_release_manifest.py`, `verify_v41_snapshot_replay.py`, `replay_v41_offline.sh`, `verify_v41_publication_candidate.sh`, `v41_publication_generation.py`, существующие publisher tests.
+`.github/scripts/bundle_v41_registry_inputs.py`, `v41_release_manifest.py`, `verify_v41_snapshot_replay.py`, `replay_v41_offline.sh`, `verify_v41_publication_candidate.sh`, `v41_publication_generation.py`, `.github/workflows/geoip-v41.yml` (фактический pre-stage вызов reviewed IPv6 admission), `.github/scripts/test_v41_publication_workflow.py`, `.github/scripts/test_v41_publication_candidate.py`.
+
+
+Обязательный publisher step до staging сейчас передаёт `--hydra`: CLI требует аргумент, сверяет SHA-256 и разбирает файл; у прежнего `v42-authoritative-core` результат разбора уже не участвует в исключениях. [Publish workflow:1614–1622](https://github.com/SpeedeMiner/Geoip-ru-server/blob/922b0c7a2a47dd5dc67e7f3dc1fd2162ebda7907/.github/workflows/geoip-v41.yml#L1614-L1622) · [Validator:81–119](https://github.com/SpeedeMiner/Geoip-ru-server/blob/922b0c7a2a47dd5dc67e7f3dc1fd2162ebda7907/.github/scripts/v41_reviewed_ipv6_admission.py#L81-L119)
 
 ## Задачи
 
@@ -20,12 +23,15 @@ Publication candidate восстанавливает bundles и сравнива
 - [ ] Для Core bundle сохранить pinned RIR/IANA/PRIVATE/RIS/ipverse/hard sources, compiler digests, review_as_of, predecessor/HOLD context и policy checks. Для старых снимков переключаться по их manifest и exact source commit; архивы, schema и client names сохраняются.
 - [ ] Проверить HOLD round-trip при восстановлении проверенного поколения и при staging. Из manifest восстанавливаются точное UTC effective-as-of, исходный `first_failed_at`, exact scope, предшествующий DAT и digest начального/предыдущего манифеста. Contract regression на pinned input должен доказать включительную границу 172800 с и отказ на 172801 с после restore, а также отказ при отсутствующем, неверном или просроченном контексте и отсутствие продления после повторного события/pending resume. Исторические legacy retention records и пустой v42 ledger не являются положительным доказательством нового HOLD.
  
+- [ ] Обновить обязательный шаг `Verify reviewed IPv6 admission in the downloaded candidate` в publish перед `Stage the versioned snapshot tag`. Пусть проверенный generation manifest определяет согласованный с #161 профиль. Для нового Core не передавать `--hydra`, не включать файл в required candidate inventory и не восстанавливать его через cache/alias. Для старых контрактов сохранить `--hydra` и привязку к точному кандидату. Сохранить обработку pending поколения по его исходным проверенным данным и условия текущего fresh-candidate шага.
+- [ ] Проверить тот же production caller локально или в read-only staging preflight, без записи refs и публикации. На восстановленном новом Core-артефакте с физически отсутствующим Hydra обязательный шаг проходит, а подмена DAT/таблиц/CORE/BYOIP останавливает выполнение до staging. Для старых профилей проверить успех с проверенным Hydra и отказ при отсутствии или несовпадении SHA. Записать заключение конкретного шага в результатах C/E/G из #159. Статический тест YAML должен ловить безусловный `--hydra` и пропуск reviewed gate.
+
 - [ ] Провести локальный staging для нового профиля и frozen old snapshots. Тестировать источник предыдущего health на переходе профилей, pending resume по исходному run/attempt, corruption before promote, stale CAS predecessor и rolling/CDN mismatch repair. Не менять default publisher в этом PR.
 - [ ] Зафиксировать поддерживаемые profile transition/rollback в `docs/V41_OFFLINE_SNAPSHOT_REPLAY.md`. При partial publication использовать bound repair поколения; дефект policy откатывать PR и проверенной новой публикацией. Snapshot tags и старые manifests сохранять.
 
 ## Проверки и критерии готовности
 
-`python3 -m pytest -q .github/scripts/test_verify_v41_snapshot_replay.py .github/scripts/test_v41_release_manifest.py .github/scripts/test_v41_publication_candidate.py .github/scripts/test_v41_publication_workflow.py .github/scripts/test_build_v41_srs.py .github/scripts/test_build_v41_mrs.py`. Offline replay минимум legacy + historical v42 + Core. A–J на закреплённых снимках с нулевой двусторонней дельтой, 4 binaries + 4 sidecars byte parity, hard/guards и restore/staging проходят.
+`python3 -m pytest -q .github/scripts/test_verify_v41_snapshot_replay.py .github/scripts/test_v41_release_manifest.py .github/scripts/test_v41_publication_candidate.py .github/scripts/test_v41_publication_workflow.py .github/scripts/test_v41_reviewed_ipv6_admission.py .github/scripts/test_build_v41_srs.py .github/scripts/test_build_v41_mrs.py`. Offline replay минимум legacy + historical v42 + Core. A–J на закреплённых снимках с нулевой двусторонней дельтой, 4 binaries + 4 sidecars byte parity, hard/guards и restore/staging проходят.
 
 ## Общие ограничения
 
