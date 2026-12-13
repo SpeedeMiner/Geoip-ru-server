@@ -488,6 +488,62 @@ class BootstrapAuditTest(unittest.TestCase):
             run.return_value.stdout = b"not JSON"
             self.assertEqual(audit.upstream_member_evidence(data, name, pin), "UNAVAILABLE")
 
+    def test_verified_ipverse_handle_boundaries_and_mirrors(self):
+        from functools import partial
+        import io
+        import json
+        from pathlib import PurePosixPath
+        import v42_cas_bootstrap_audit as audit
+
+        token = "ASIA" + "X" * 16
+        handle = token + "Z"
+        name = PurePosixPath("as-ip-blocks-master/as/1234/aggregated.json")
+        mirror = name.with_name("ipv4-aggregated.txt")
+        known, reviewed = {}, [0]
+
+        def scan(data, path=name, upstream="MATCH", size=None):
+            review = partial(audit.review_ipverse_handle, name=path, evidence=lambda _: upstream,
+                             known_handles=known, reviewed=reviewed)
+            return audit.scan_stream(io.BytesIO(data), [len(data)], member_size=len(data) if size is None else size,
+                                     handle_review=review)
+
+        def record(value, **extra):
+            return json.dumps({"asn": 1234, "metadata": {"handle": value,
+                               "origin": "authoritative", **extra}}).encode()
+
+        text = f"# AS1234 ({handle})\n# Example\n".encode()
+        with self.assertRaises(audit.AuditFailure):
+            scan(text, mirror)  # No confirmed JSON registry handle yet.
+        for value in (token, token + "-NET", "NET-" + token):
+            with self.assertRaises(audit.AuditFailure):
+                scan(record(value))
+        clean = record(handle)
+        for upstream in ("NO_PIN", "UNAVAILABLE", "MISMATCH"):
+            with self.assertRaises(audit.AuditFailure):
+                scan(clean, upstream=upstream)
+        with self.assertRaises(audit.AuditFailure):
+            scan(clean, size=len(clean) + 1)
+        with self.assertRaises(audit.AuditFailure):
+            scan(clean, name.with_name("unknown.json"))
+        with self.assertRaises(audit.AuditFailure):
+            scan(record(handle, origin="unknown"))
+        with self.assertRaises(audit.AuditFailure):
+            scan(record(handle, description=token))
+        with self.assertRaises(audit.AuditFailure):
+            scan(record(handle, description="ghp_" + "a" * 36))
+        with self.assertRaises(audit.AuditFailure):
+            scan(record(handle, description="ipinfo.io"))
+        reviewed[0] = 0
+        self.assertEqual(scan(clean), len(clean))
+        self.assertEqual(scan(text, mirror), len(text))
+        self.assertEqual(reviewed[0], 2)
+        with self.assertRaises(audit.AuditFailure):
+            scan(text + token.encode(), mirror)
+        with self.assertRaises(audit.AuditFailure):
+            scan(text, mirror, upstream="UNAVAILABLE")
+        with self.assertRaises(audit.AuditFailure):
+            audit.check_bytes(clean)  # No context or upstream review outside this archive.
+
     def test_stream_accepts_clean_and_exact_limit(self):
         import io
         import v42_cas_bootstrap_audit as audit

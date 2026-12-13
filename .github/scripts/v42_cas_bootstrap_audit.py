@@ -148,12 +148,12 @@ def upstream_member_evidence(data, name, commit):
     if not isinstance(commit, str) or not cas.COMMIT.fullmatch(commit):
         return "NO_PIN"
     parts = name.parts
-    if (len(parts) != 4 or parts[-3] != "as" or parts[-1] != "aggregated.json"
+    if (len(parts) != 4 or parts[-3] != "as" or parts[-1] not in {"aggregated.json", "ipv4-aggregated.txt", "ipv6-aggregated.txt"}
             or not re.fullmatch(r"[1-9][0-9]{0,9}", parts[-2])
             or int(parts[-2]) > 0xFFFFFFFF):
         return "UNSUPPORTED_MEMBER"
     url = ("https://api.github.com/repos/ipverse/as-ip-blocks/contents/"
-           f"as/{parts[-2]}/aggregated.json?ref={commit}")
+           f"as/{parts[-2]}/{parts[-1]}?ref={commit}")
     try:
         response = subprocess.run(
             ["curl", "--disable", "--silent", "--show-error", "--fail",
@@ -172,10 +172,71 @@ def upstream_member_evidence(data, name, commit):
         return "UNAVAILABLE"
 
 
-def check_bytes(data, *, complete_json=False, evidence=None):
+def ipverse_handle_span(data, name, known_handles):
+    """Locate only an authoritative registry handle, never an arbitrary metadata value."""
+    parts = name.parts
+    if (len(parts) != 4 or parts[-3] != "as" or not re.fullmatch(r"[1-9][0-9]{0,9}", parts[-2])
+            or int(parts[-2]) > 0xFFFFFFFF):
+        return None
+    asn = int(parts[-2])
+    if parts[-1] == "aggregated.json":
+        try:
+            obj = json.loads(data, object_pairs_hook=cas.unique_object)
+        except (ValueError, UnicodeError, RecursionError):
+            return None
+        if not isinstance(obj, dict) or type(obj.get("asn")) is not int or obj["asn"] != asn:
+            return None
+        metadata = obj.get("metadata")
+        if not isinstance(metadata, dict) or metadata.get("origin") != "authoritative":
+            return None
+        handle = metadata.get("handle")
+        if not isinstance(handle, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", handle):
+            return None
+        fields = list(re.finditer(rb'"handle"\s*:\s*"([A-Za-z0-9_.-]+)"', data))
+        if len(fields) != 1 or fields[0].group(1) != handle.encode("ascii"):
+            return None
+        left, right = fields[0].span(1)
+        return asn, left, right, fields[0].group(1)
+    if parts[-1] in {"ipv4-aggregated.txt", "ipv6-aggregated.txt"}:
+        header = re.match(rb"\A# AS([1-9][0-9]{0,9}) \(([A-Za-z0-9_.-]+)\)\r?\n", data)
+        if header and int(header.group(1)) == asn and known_handles.get(asn) == header.group(2):
+            left, right = header.span(2)
+            return asn, left, right, header.group(2)
+    return None
+
+
+def review_ipverse_handle(data, hit, *, name, evidence, known_handles, reviewed):
+    """Classify an embedded AWS-shaped substring only with exact upstream evidence.
+
+    Standalone tokens, other fields, unknown provenance and partial members
+    continue to fail closed. No raw handle or match is ever logged.
+    """
+    span = ipverse_handle_span(data, name, known_handles)
+    if span is None:
+        return False
+    asn, left, right, handle = span
+    start, end = hit.span()
+    if not left <= start < end <= right:
+        return False
+    embedded = ((start > left and re.fullmatch(rb"[A-Za-z0-9]", data[start-1:start]))
+                or (end < right and re.fullmatch(rb"[A-Za-z0-9]", data[end:end+1])))
+    if not embedded or evidence(data) != "MATCH":
+        return False
+    if name.name == "aggregated.json":
+        known_handles[asn] = handle
+    reviewed[0] += 1
+    return True
+
+
+def check_bytes(data, *, complete_json=False, evidence=None, handle_review=None):
     # Never print matched content. Detection is heuristic, not proof of absence.
-    hit = SECRET.search(data)
-    if hit:
+    position = 0
+    while hit := SECRET.search(data, position):
+        if (hit.lastgroup == "aws_access_key" and handle_review is not None
+                and handle_review(data, hit)):
+            # Recheck overlapping candidates and every subsequent secret rule.
+            position = hit.start() + 1
+            continue
         context = credential_json_context(data, hit.group()) if complete_json else "unknown"
         detail = ""
         if evidence is not None and hit.lastgroup == "aws_access_key" and context == "metadata-value":
@@ -184,7 +245,8 @@ def check_bytes(data, *, complete_json=False, evidence=None):
     require(not RESTRICTED.search(data), "restricted provider/lineage marker detected")
 
 
-def scan_stream(stream, budget, cap=MAX_MEMBER, *, json_size=None, evidence=None):
+def scan_stream(stream, budget, cap=MAX_MEMBER, *, json_size=None, evidence=None,
+                member_size=None, handle_review=None):
     """Scan expanded bytes with bounded reads and overlap for split signatures."""
     total = 0
     tail = b""
@@ -198,8 +260,10 @@ def scan_stream(stream, budget, cap=MAX_MEMBER, *, json_size=None, evidence=None
         budget[0] -= len(chunk)
         require(total <= cap and budget[0] >= 0, "scan byte limit exceeded")
         data = tail + chunk
+        complete_member = member_size is not None and total == len(chunk) == member_size
         check_bytes(data, complete_json=json_size is not None and json_size == len(chunk)
-                    and total == len(chunk) and json_size <= CHUNK, evidence=evidence)
+                    and total == len(chunk) and json_size <= CHUNK, evidence=evidence,
+                    handle_review=handle_review if complete_member else None)
         tail = data[-OVERLAP:]
     return total
 
@@ -226,9 +290,12 @@ def check_provenance(path):
     return len(seen)
 
 
-def scan_archive(path, budget):
+def scan_archive(path, budget, reviewed=None):
     count = 0
     seen = set()
+    known_handles = {}
+    if reviewed is None:
+        reviewed = [0]
     with gzip.open(path, "rb") as compressed:
         bounded = BoundedTarInput(compressed, MAX_EXPANDED)
         with tarfile.open(fileobj=bounded, mode="r|", bufsize=1 << 18,
@@ -257,12 +324,15 @@ def scan_archive(path, budget):
                                 "unexpected nested archive filename")
                             json_size = member.size if (path.name == "as-ip-blocks.tar.gz"
                                                         and name.suffix == ".json") else None
-                            evidence = None
-                            if json_size is not None:
+                            evidence = handle_review = None
+                            if (path.name == "as-ip-blocks.tar.gz" and name.name in
+                                    {"aggregated.json", "ipv4-aggregated.txt", "ipv6-aggregated.txt"}):
                                 commit = archive.pax_headers.get("comment")
                                 evidence = partial(upstream_member_evidence, name=name, commit=commit)
-                            require(scan_stream(payload, budget, json_size=json_size,
-                                                evidence=evidence) == member.size,
+                                handle_review = partial(review_ipverse_handle, name=name, evidence=evidence,
+                                                        known_handles=known_handles, reviewed=reviewed)
+                            require(scan_stream(payload, budget, json_size=json_size, evidence=evidence,
+                                                member_size=member.size, handle_review=handle_review) == member.size,
                                     "archive member size mismatch")
             require(archive.fileobj.read(512) == bytes(512), "incomplete tar footer")
             while data := archive.fileobj.read(1 << 18):
@@ -284,17 +354,19 @@ def audit_snapshot(snapshot, source, work):
         restore_inputs(manifest, snapshot, source, work / "verified-inputs")
     budget = [MAX_EXPANDED]
     members = 0
+    reviewed = [0]
     for index, path in enumerate(sorted(snapshot.iterdir()), 1):
         # Manifest validation fixes the top-level inventory. Never log member names.
         with audit_stage(f"asset-{index}:{path.name}"):
             if path.name in ARCHIVES:
-                members += scan_archive(path, budget)
+                members += scan_archive(path, budget, reviewed)
             else:
                 with path.open("rb") as stream:
                     scan_stream(stream, budget)
     print(f"CAS_EXPORT_CONTENT_SCAN: PASS assets={len(manifest['assets']) + 1} "
           f"archives={len(ARCHIVES)} members={members} provenance_rows={rows} "
-          f"scanned_bytes={MAX_EXPANDED - budget[0]} manifest={acceptance.PIN}", flush=True)
+          f"scanned_bytes={MAX_EXPANDED - budget[0]} manifest={acceptance.PIN} "
+          f"verified_embedded_registry_handle_matches={reviewed[0]}", flush=True)
     print("CAS_LICENSE_REVIEW: NOT_RUN (owner-requested exception); "
           "CAS_EXPORT_AUTHORIZATION: PENDING_REVIEW; CAS_SERVICE_WRITE: NOT_RUN", flush=True)
 
