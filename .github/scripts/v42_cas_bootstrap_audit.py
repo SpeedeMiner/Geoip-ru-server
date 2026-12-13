@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only review of one exact historical export candidate; never authorize or seed."""
 from contextlib import contextmanager
+import base64
 import csv
 import gzip
 import json
@@ -106,16 +107,83 @@ def credential_json_context(data, match):
     return next(iter(found)) if len(found) == 1 else "unknown"
 
 
-def check_bytes(data, *, complete_json=False):
+def aws_metadata_evidence(data, match):
+    """Describe only documented fields and lexical shape, never their values."""
+    try:
+        obj = json.loads(data)
+    except (ValueError, UnicodeError, RecursionError):
+        return "field=unknown shape=unknown origin=unknown"
+    metadata = obj.get("metadata") if isinstance(obj, dict) else None
+    if not isinstance(metadata, dict):
+        return "field=unknown shape=unknown origin=unknown"
+    fields = {"handle", "description", "countryCode", "country", "origin",
+              "category", "networkRole"}
+    findings = set()
+    for field, value in metadata.items():
+        if not isinstance(value, str):
+            continue
+        raw = value.encode("utf-8", errors="surrogatepass")
+        for hit in re.finditer(re.escape(match), raw):
+            left, right = hit.span()
+            if raw == match:
+                shape = "whole-field"
+            elif ((left > 0 and re.fullmatch(rb"[A-Za-z0-9]", raw[left-1:left]))
+                  or (right < len(raw) and re.fullmatch(rb"[A-Za-z0-9]", raw[right:right+1]))):
+                shape = "embedded-alphanumeric"
+            else:
+                shape = "delimited"
+            findings.add((field if field in fields else "other", shape))
+    field, shape = next(iter(findings)) if len(findings) == 1 else ("unknown", "unknown")
+    origin = "authoritative" if metadata.get("origin") == "authoritative" else "other"
+    return f"field={field} shape={shape} origin={origin}"
+
+
+def upstream_member_evidence(data, name, commit):
+    """Compare with an exact upstream GitHub object, not a rolling master ref.
+
+    The archive's Git commit comment may be absent. Never guess a commit or
+    query a credential provider. This is lineage evidence, not secret clearance.
+    """
+    if not isinstance(commit, str) or not cas.COMMIT.fullmatch(commit):
+        return "NO_PIN"
+    parts = name.parts
+    if (len(parts) != 4 or parts[-3] != "as" or parts[-1] != "aggregated.json"
+            or not re.fullmatch(r"[1-9][0-9]{0,9}", parts[-2])
+            or int(parts[-2]) > 0xFFFFFFFF):
+        return "UNSUPPORTED_MEMBER"
+    url = ("https://api.github.com/repos/ipverse/as-ip-blocks/contents/"
+           f"as/{parts[-2]}/aggregated.json?ref={commit}")
+    try:
+        response = subprocess.run(
+            ["curl", "--disable", "--silent", "--show-error", "--fail",
+             "--proto", "=https", "--connect-timeout", "10", "--max-time", "30",
+             "--max-filesize", str(2 * CHUNK), url],
+            capture_output=True, check=True, timeout=35,
+        )
+        obj = json.loads(response.stdout)
+        if (not isinstance(obj, dict) or obj.get("encoding") != "base64"
+                or obj.get("type") != "file" or obj.get("size") != len(data)):
+            return "INVALID_RESPONSE"
+        raw = base64.b64decode("".join(obj["content"].split()), validate=True)
+        return "MATCH" if raw == data else "MISMATCH"
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError,
+            AttributeError, RecursionError):
+        return "UNAVAILABLE"
+
+
+def check_bytes(data, *, complete_json=False, evidence=None):
     # Never print matched content. Detection is heuristic, not proof of absence.
     hit = SECRET.search(data)
     if hit:
         context = credential_json_context(data, hit.group()) if complete_json else "unknown"
-        raise AuditFailure(f"credential signature detected rule={hit.lastgroup} context={context}")
+        detail = ""
+        if evidence is not None and hit.lastgroup == "aws_access_key" and context == "metadata-value":
+            detail = " " + aws_metadata_evidence(data, hit.group()) + " upstream=" + evidence(data)
+        raise AuditFailure(f"credential signature detected rule={hit.lastgroup} context={context}{detail}")
     require(not RESTRICTED.search(data), "restricted provider/lineage marker detected")
 
 
-def scan_stream(stream, budget, cap=MAX_MEMBER, *, json_size=None):
+def scan_stream(stream, budget, cap=MAX_MEMBER, *, json_size=None, evidence=None):
     """Scan expanded bytes with bounded reads and overlap for split signatures."""
     total = 0
     tail = b""
@@ -130,7 +198,7 @@ def scan_stream(stream, budget, cap=MAX_MEMBER, *, json_size=None):
         require(total <= cap and budget[0] >= 0, "scan byte limit exceeded")
         data = tail + chunk
         check_bytes(data, complete_json=json_size is not None and json_size == len(chunk)
-                    and total == len(chunk) and json_size <= CHUNK)
+                    and total == len(chunk) and json_size <= CHUNK, evidence=evidence)
         tail = data[-OVERLAP:]
     return total
 
@@ -188,7 +256,13 @@ def scan_archive(path, budget):
                                 "unexpected nested archive filename")
                             json_size = member.size if (path.name == "as-ip-blocks.tar.gz"
                                                         and name.suffix == ".json") else None
-                            require(scan_stream(payload, budget, json_size=json_size) == member.size,
+                            evidence = None
+                            if json_size is not None:
+                                commit = archive.pax_headers.get("comment")
+                                def evidence(data):
+                                    return upstream_member_evidence(data, name, commit)
+                            require(scan_stream(payload, budget, json_size=json_size,
+                                                evidence=evidence) == member.size,
                                     "archive member size mismatch")
             require(archive.fileobj.read(512) == bytes(512), "incomplete tar footer")
             while data := archive.fileobj.read(1 << 18):

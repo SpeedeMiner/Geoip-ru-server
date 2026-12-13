@@ -441,6 +441,53 @@ class BootstrapAuditTest(unittest.TestCase):
         self.assertEqual(audit.scan_stream(io.BytesIO(clean), [len(clean)], json_size=len(clean)),
                          len(clean))
 
+    def test_aws_metadata_evidence_does_not_waive_or_disclose(self):
+        import io
+        import json
+        import v42_cas_bootstrap_audit as audit
+
+        token = "ASIA" + "X" * 16
+        for field, value, shape in (
+            ("handle", token, "whole-field"),
+            ("handle", token + "Z", "embedded-alphanumeric"),
+            ("description", "example " + token + " end", "delimited"),
+            ("unrecognized", token, "whole-field"),
+        ):
+            data = json.dumps({"metadata": {field: value, "origin": "authoritative"}}).encode()
+            with self.assertRaises(audit.AuditFailure) as caught:
+                audit.scan_stream(io.BytesIO(data), [len(data)], json_size=len(data),
+                                  evidence=lambda _: "MATCH")
+            reason = audit.failure_reason(caught.exception)
+            self.assertIn("field=" + (field if field != "unrecognized" else "other"), reason)
+            self.assertIn("shape=" + shape, reason)
+            self.assertIn("origin=authoritative upstream=MATCH", reason)
+            self.assertNotIn(token, reason)
+
+    def test_upstream_comparison_requires_pin_and_exact_bytes(self):
+        import base64
+        import json
+        from pathlib import PurePosixPath
+        import v42_cas_bootstrap_audit as audit
+
+        data = b"example"
+        name = PurePosixPath("as-ip-blocks-master/as/1234/aggregated.json")
+        pin = "a" * 40
+        with patch.object(audit.subprocess, "run") as run:
+            self.assertEqual(audit.upstream_member_evidence(data, name, None), "NO_PIN")
+            self.assertEqual(audit.upstream_member_evidence(data, name, "master"), "NO_PIN")
+            self.assertEqual(audit.upstream_member_evidence(data, PurePosixPath("other"), pin),
+                             "UNSUPPORTED_MEMBER")
+            run.assert_not_called()
+            for raw, expected in ((data, "MATCH"), (b"another", "MISMATCH")):
+                run.return_value.stdout = json.dumps({
+                    "type": "file", "encoding": "base64", "size": len(data),
+                    "content": base64.b64encode(raw).decode(),
+                }).encode()
+                self.assertEqual(audit.upstream_member_evidence(data, name, pin), expected)
+            self.assertTrue(run.call_args.args[0][-1].endswith("?ref=" + pin))
+            run.return_value.stdout = b"not JSON"
+            self.assertEqual(audit.upstream_member_evidence(data, name, pin), "UNAVAILABLE")
+
     def test_stream_accepts_clean_and_exact_limit(self):
         import io
         import v42_cas_bootstrap_audit as audit
