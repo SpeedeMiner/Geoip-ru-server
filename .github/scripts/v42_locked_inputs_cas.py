@@ -30,9 +30,15 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 SNAPSHOT = re.compile(r"(?:geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}|v41\.(?:0|[1-9][0-9]{0,5}))")
 OBJECT = re.compile(r"sha256-([0-9a-f]{64})")
 HTTP_REQUESTS = 0
+GIT_REF_LOOKUPS = 0
 # Append only independently reviewed public-export production snapshot pins.
 # No deployment or export approval is implied by PR acceptance fixtures.
-APPROVED_SEED_PINS = frozenset()
+APPROVED_SEED_PINS = frozenset({
+    # PR #171: independently verified public production snapshot, exact pin.
+    ("geoip-v41-snapshot-49141398004.1",
+     "a98546dfc097dbbc289a2a5f60dcda0709000e08",
+     "acc130a23d194b1d19d4a99f11a947342d35e0d951e98352cb947e1f3e5d6556"),
+})
 INDEX = re.compile(r"snapshot-([0-9a-f]{40})-([0-9a-f]{64})\.json")
 
 
@@ -62,15 +68,42 @@ def index_name(commit, digest):
     return f"snapshot-{commit}-{digest}.json"
 
 
+def public_tag_commit(tag, work):
+    """Read the exact advertised tag ref via public HTTPS Git, without REST or auth."""
+    global GIT_REF_LOOKUPS
+    require(SNAPSHOT.fullmatch(tag), "invalid snapshot tag")
+    ref = f"refs/tags/{tag}"
+    # CI already has Git; this is a ref advertisement, not a clone or checkout.
+    # Do not inherit credential helpers, URL rewrites, proxy or token settings.
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(work),
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+           "GIT_CONFIG_COUNT": "0", "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/bin/false"}
+    GIT_REF_LOOKUPS += 1
+    result = subprocess.run(
+        ["git", "-c", "credential.helper=", "-c", "http.followRedirects=false",
+         "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+         "ls-remote", "--exit-code", "--refs", f"https://github.com/{REPO}.git", ref],
+        cwd=work, env=env, check=False, capture_output=True, text=True, timeout=60,
+    )
+    require(result.returncode == 0, "public Git tag lookup failed")
+    lines = result.stdout.splitlines()
+    require(len(lines) == 1, "unexpected public Git ref inventory")
+    sha, sep, actual = lines[0].partition("\t")
+    require(sep and actual == ref and COMMIT.fullmatch(sha), "unexpected public Git ref identity")
+    # --refs excludes peeled ^{} entries. An annotated tag advertises its tag
+    # object SHA, not the independently pinned release commit SHA, and fails.
+    return sha
+
+
 def public_fetch(url, dest, cap, *, allow_missing=False):
     global HTTP_REQUESTS
     # Never forward credentials or follow an unchecked Location header.
-    require(url.startswith((PUBLIC + "/", RAW + "/", "https://api.github.com/repos/" + REPO + "/")),
+    require(url.startswith((PUBLIC + "/", RAW + "/")),
             "unexpected transport URL")
     for _ in range(5):
         target = urlsplit(url)
         require(target.scheme == "https" and target.netloc in {
-            "github.com", "raw.githubusercontent.com", "api.github.com",
+            "github.com", "raw.githubusercontent.com",
             "release-assets.githubusercontent.com", "objects.githubusercontent.com",
         } and not target.fragment, "unexpected transport host")
         HTTP_REQUESTS += 1
@@ -101,12 +134,17 @@ def verified_fetch(fetch, url, dest, spec):
 
 def pinned_index(tag, commit, digest, work, fetch=public_fetch):
     validate_pin(tag, commit, digest)
-    ref = work / "ref.json"
-    fetch(f"https://api.github.com/repos/{REPO}/git/ref/tags/{tag}", ref, MAX_INDEX)
-    identity = parse_json(ref.read_bytes())
-    require(identity.get("ref") == f"refs/tags/{tag}"
-            and identity.get("object", {}).get("type") == "commit"
-            and identity["object"].get("sha") == commit, "snapshot tag target mismatch")
+    if fetch is public_fetch:
+        require(public_tag_commit(tag, work) == commit, "snapshot tag target mismatch")
+    else:
+        # Explicit injected transports are used by offline fixtures and the
+        # authenticated read-only historical acceptance fixture.
+        ref = work / "ref.json"
+        fetch(f"https://api.github.com/repos/{REPO}/git/ref/tags/{tag}", ref, MAX_INDEX)
+        identity = parse_json(ref.read_bytes())
+        require(identity.get("ref") == f"refs/tags/{tag}"
+                and identity.get("object", {}).get("type") == "commit"
+                and identity["object"].get("sha") == commit, "snapshot tag target mismatch")
     manifest_path = work / MANIFEST
     fetch(f"{RAW}/{commit}/{MANIFEST}", manifest_path, 16384)
     manifest = load_manifest(manifest_path, digest)
@@ -184,12 +222,26 @@ def require_writer():
             "CAS write requires trusted main dispatch")
 
 
+def service_release_exists():
+    """Use the writer's existing GitHub token for metadata only, never public bytes."""
+    result = subprocess.run(
+        ["gh", "api", "--include", "--method", "GET", f"{API}/tags/{TAG}"],
+        check=False, capture_output=True, text=True, timeout=180,
+    )
+    lines = result.stdout.splitlines()
+    match = re.fullmatch(r"HTTP/\d(?:\.\d)? (\d{3})(?: [^\r\n]*)?", lines[0]) if lines else None
+    require(match is not None, "missing service release HTTP status")
+    status = match.group(1)
+    if status == "404" and result.returncode == 1:
+        return False
+    require(status == "200" and result.returncode == 0,
+            f"service release metadata HTTP {status}")
+    return True
+
+
 def inventory(create=False):
     if create:
-        with tempfile.TemporaryDirectory() as tmp:
-            exists = public_fetch(f"https://api.github.com/{API}/tags/{TAG}",
-                                  Path(tmp) / "release.json", 1024 * 1024, allow_missing=True)
-        if not exists:
+        if not service_release_exists():
             gh("release", "create", TAG, "--repo", REPO, "--target", os.environ["GITHUB_SHA"],
                "--prerelease", "--latest=false", "--title", "Locked GeoIP inputs CAS",
                "--notes", "Historical replay only; not a live source or client release.")
@@ -274,6 +326,7 @@ def seed(tag, commit, digest, fetch=public_fetch):
             "snapshot is not approved for public CAS export")
     started = time.monotonic()
     request_start = HTTP_REQUESTS
+    ref_start = GIT_REF_LOOKUPS
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         expected = pinned_index(tag, commit, digest, work, fetch)
@@ -327,6 +380,7 @@ def seed(tag, commit, digest, fetch=public_fetch):
         print(f"CAS inventory: {len(assets)} assets, {total} bytes")
         print(f"CAS seed wall_seconds={time.monotonic() - started:.3f} "
               f"public_http_attempts={HTTP_REQUESTS - request_start} "
+              f"public_git_ref_lookups={GIT_REF_LOOKUPS - ref_start} "
               f"original_bytes={sum(x['bytes'] for x in expected['objects'].values())} "
               f"unique_object_bytes={sum(x['bytes'] for n, x in pending.items() if n != name)}")
         if len(assets) * 5 >= MAX_ASSETS * 4 or total * 5 >= MAX_TOTAL * 4:

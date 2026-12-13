@@ -647,6 +647,45 @@ def test_full_shadow_parity_go_equals_python(
                 f"origin_evidence mismatch (unscoped index) for active={active}, scoped={scoped}"
             )
 
+    # Compare the public reports on the pre-guard scope while binding the final DAT.
+    # Stub the non-BGP attribution layers, which are shared by both engines.
+    root, data = env["root"], env["data_dir"]
+    final = set(env["final"])
+    moas = ipaddress.ip_network("198.51.100.0/24")
+    dat = shadow.b.encode_geoip({"RU": final - {moas}, "PRIVATE": set()})
+    (root / "geoip_RU.dat").write_bytes(dat)
+    (root / "geoip_RU_v41_manifest.json").write_text(json.dumps({"output_sha256": _sha256_bytes(dat)}))
+    pre_guard = root / "v41-global-pre-guard.dat"
+    pre_guard.write_bytes(shadow.b.encode_geoip({"RU": final, "PRIVATE": set()}))
+    monkeypatch.setattr(shadow, "read_layers", lambda *args, **kwargs: ({"hydra-direct": final}, {}))
+    monkeypatch.setattr(shadow, "read_registry", lambda path: {})
+    monkeypatch.setattr(shadow, "geographic_sources", lambda root: {"fixture-geography": final})
+
+    report_dirs = [root / name for name in ("shadow-python", "shadow-go", "shadow-go-scoped")]
+    for output, engine, index in zip(report_dirs, ("python", "go", "go"), (None, unscoped_idx, scoped_idx), strict=True):
+        report = shadow.run(root, data, env["global_reg"], output, env["ris_dir"], engine=engine, bgp_index_dir=index)
+        assert report["dat_sha256"] == _sha256_bytes(dat)
+        assert report["ipverse_sha256"] == _sha256_bytes(env["archive"].read_bytes())
+        assert report["registry_sha256"] == _sha256_bytes(env["global_reg"].read_bytes())
+        assert report["origin_diagnostics"]["weak"]
+    for name in ("v41-global-infrastructure-summary.json", "v41-global-infrastructure-audit.tsv"):
+        expected = (report_dirs[0] / name).read_bytes()
+        for output in report_dirs[1:]:
+            assert _sha256_bytes((output / name).read_bytes()) == _sha256_bytes(expected), name
+    rows = (report_dirs[0] / "v41-global-infrastructure-audit.tsv").read_text().splitlines()[1:]
+    assert any(family == "4" and "exact-moas" in evidence and ipaddress.ip_network(cidr).subnet_of(moas)
+               for _, family, cidr, _, _, evidence in (row.split("\t") for row in rows))
+
+    pre_guard.write_bytes(shadow.b.encode_geoip({"RU": final | {ipaddress.ip_network("192.0.2.0/24")}}))
+    with pytest.raises(ValueError, match="scope does not cover final prefixes"):
+        shadow.run(root, data, env["global_reg"], report_dirs[2], env["ris_dir"], engine="go", bgp_index_dir=scoped_idx)
+    index_manifest = unscoped_idx / "index-manifest.json"
+    stale = json.loads(index_manifest.read_text(encoding="utf-8"))
+    stale["ipverse"]["sha256"] = "0" * 64
+    index_manifest.write_text(json.dumps(stale), encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256 differs from the candidate archive"):
+        shadow.run(root, data, env["global_reg"], report_dirs[1], env["ris_dir"], engine="go", bgp_index_dir=unscoped_idx)
+
     # 3. Byte-for-byte parity for v41_unobserved_ipv6_guard.compute.
     protected = {ipaddress.ip_network("2001:db8:903::/48")}
     py_mask, py_rec = ipv6_guard.compute(
@@ -800,3 +839,155 @@ def test_extractor_cli_argument_parsing() -> None:
     with pytest.raises(SystemExit):
         extractor._resolve_engine("go", None)
 
+
+
+def test_ris_parse_parallel_and_selection(go_builder_bin, tmp_path, monkeypatch):
+    paths = {family: tmp_path / f"{family}.gz" for family in (4, 6)}
+    _write_gzip_lines(paths[4], [
+        "% comment", "AS64500 1.2.3.0/24 4", "64500 1.2.3.0/255.255.255.0 5",
+        "{64500,64501} 1.2.3.0/24 6", "as64500 1.2.3.0/24 2",
+        "4294967296 1.2.4.0/24 99", "64501 0.0.0.0/0 3",
+        "4294967295 1.2.5.0/24 1_000", "64500 1.2.6.0/24 0",
+        "64500 1.2.5.0/24 9223372036854775808\r64500 1.2.5.0/24 99999999999999999999",
+    ])
+    _write_gzip_lines(paths[6], [
+        "64500 2001:db8::/32 3", "64500 2001:db8::/32 0", "64501 2001:db8::/32 1",
+        "64501 2001:db8::/32 8", "64500 ::ffff:192.0.2.0/120 9", "64500 ::/0 99",
+        "64500 2000::/3 9",
+    ])
+    expected = {f: v41_riswhois._parse_dump_python(p, f, 1) for f, p in paths.items()}
+    monkeypatch.setenv("V42_GEOIP_BUILDER", str(go_builder_bin))
+    for _ in range(3):
+        assert v41_riswhois.parse_dumps(paths, 1) == expected
+    selected = {64500}
+    assert v41_riswhois.parse_dumps(paths, 1, asns=selected) == {
+        f: v41_riswhois._parse_dump_python(p, f, 1, retain=lambda _, a: a in selected)
+        for f, p in paths.items()
+    }
+    assert v41_riswhois.parse_dumps(paths, 1, asns=set(), allow_empty_selection=True) == {
+        f: ({}, counts) for f, (_, counts) in expected.items()
+    }
+    with pytest.raises(ValueError):
+        v41_riswhois.parse_dumps(paths, 1, asns=set())
+    with pytest.raises(ValueError):
+        v41_riswhois.parse_dumps(paths, 100)
+
+
+@pytest.mark.parametrize("line", [
+    "1234 2001:db8::1/64 5", "1234 2001:db8::/32 -1", "1234 1.2.3.0/24 5",
+    "1234 2001:db8::/32 1__0", "malformed", None,
+])
+def test_ris_parse_worker_errors(go_builder_bin, tmp_path, monkeypatch, line):
+    v4, v6 = tmp_path / "v4.gz", tmp_path / "v6.gz"
+    _write_gzip_lines(v4, ["64500 1.2.3.0/24 5"])
+    _write_gzip_lines(v6, [line or "64500 2001:db8::/32 5"])
+    if line is None:
+        v6.write_bytes(v6.read_bytes()[:-5])
+    with pytest.raises((ValueError, EOFError)):
+        v41_riswhois._parse_dump_python(v6, 6, 1)
+    monkeypatch.setenv("V42_GEOIP_BUILDER", str(go_builder_bin))
+    with pytest.raises(ValueError, match="worker failed"):
+        v41_riswhois.parse_dumps({4: v4, 6: v6}, 1)
+
+
+def test_source_health_reports_match_python(go_builder_bin, tmp_path, monkeypatch):
+    import os
+
+    import validate_v41_source_health as health
+
+    monkeypatch.delenv("V42_GEOIP_BUILDER", raising=False)
+    snapshots, reference = [], []
+    derived = {"Telegram": {ipaddress.ip_network("192.0.2.0/24")}}
+    sentinels = {ipaddress.ip_address("192.0.2.1"): "PROXY",
+                 ipaddress.ip_address("2001:db8::1"): "DIRECT"}
+    tar_padding = os.urandom(5_000_000)
+    for i in range(2):
+        root = tmp_path / str(i)
+        root.mkdir()
+        archive = root / "as-ip-blocks.tar.gz"
+        with tarfile.open(archive, "w:gz", compresslevel=1) as tar:
+            padding = tarfile.TarInfo("padding")
+            padding.size = len(tar_padding)
+            tar.addfile(padding, io.BytesIO(tar_padding))
+            for asn in range(1, 10001):
+                prefixes = {"ipv4": [], "ipv6": []}
+                if asn == 1:
+                    prefixes = {"ipv4": ["192.0.2.0/25" if i else "192.0.2.0/24"],
+                                "ipv6": ["2001:db8::/32"]}
+                payload = json.dumps({"asn": asn, "metadata": {}, "prefixes": prefixes}).encode()
+                info = tarfile.TarInfo(f"snapshot/as/{asn}/aggregated.json")
+                info.size = len(payload)
+                tar.addfile(info, io.BytesIO(payload))
+        block = root / "antifilter-subnet.lst"
+        block.write_text("IP-CIDR,192.0.2.128/25 # fixture\n" if i else "192.0.2.0/24\n",
+                         encoding="utf-8")
+        rir = root / "delegated-test"
+        rir.write_text("2|test|20260101|3|0|20260101|+0000\n"
+                       "test|*|asn|*|1|summary\n"
+                       "test|*|ipv4|*|1|summary\n"
+                       "test|*|ipv6|*|1|summary\n"
+                       f"test|XX|asn|{64496+i}|1|20260101|allocated\n"
+                       "test|XX|ipv4|192.0.2.0|256|20260101|allocated\n"
+                       "test|XX|ipv6|2001:db8::|32|20260101|allocated\n", encoding="utf-8")
+        ris = []
+        from_ris = {}
+        for family, minimum, cidr in ((4, 100000, "192.0.2.0/24"), (6, 10000, "2001:db8::/32")):
+            path = root / f"ris{family}.gz"
+            with gzip.open(path, "wt", encoding="ascii") as stream:
+                stream.write(f"64496 {cidr} 5\n" * minimum)
+                stream.write(f"64497 {cidr} 4\n")
+                stream.write(f"64497 {cidr} {5 if i else 3}\n")
+                if i and family == 6:
+                    stream.write("64496 2000::/3 3\n")
+            _, counts = v41_riswhois._parse_dump_python(path, family)
+            ris.append({"path": str(path), "sha256": v41_riswhois.digest(path),
+                        "bytes": path.stat().st_size, "counts": counts})
+            from_ris[str(family)] = {"url": v41_riswhois.URLS[family], "status": "available",
+                                     "sha256": ris[-1]["sha256"], "bytes": ris[-1]["bytes"], "counts": counts}
+        ris_bundle = root / "bundle.tar.gz"
+        ris_manifest = root / "manifest.json"
+        ris_manifest.write_text(json.dumps({"schema": 1, "min_peers_seeing": 5, "sources": from_ris}))
+        with tarfile.open(ris_bundle, "w:gz") as tar:
+            tar.add(ris_manifest, "riswhois-manifest.json")
+            for family, spec in zip((4, 6), ris, strict=True):
+                tar.add(spec["path"], f"riswhoisdump.IPv{family}.gz")
+
+        semantic = root / "prefixes.tsv"
+        health.write_semantic_inputs(semantic, derived, {})
+        snapshots.append({"prefixes": str(semantic), "ipverse": str(archive), "ris": ris,
+                          "rir": [{"name": rir.name, "path": str(rir), "registry": "test"}],
+                          "block": [{"name": block.name, "path": str(block)}]})
+        nets, asns = health.strict_ipverse_inventory(archive)
+        rir_groups, rir_asns = health.strict_rir_inventory(rir, "test")
+        raw = (rir_groups |
+               {archive.name: nets, block.name: health.strict_block_inventory(block)},
+               {archive.name: asns, rir.name: rir_asns})
+        reference.append((raw, health.ris_inventory(ris_bundle, {
+            "global_infrastructure_guard": {"ris_inputs_sha256": v41_riswhois.digest(ris_bundle),
+                                            "ris_sources": from_ris}})))
+
+    request = {"snapshots": snapshots,
+               "sentinels": {role: [str(net)] for net, role in sentinels.items()},
+               "roles": {"Telegram": ["PROXY"], "antifilter-subnet.lst": ["PROXY"],
+                         "as-ip-blocks.tar.gz": ["DIRECT", "PROXY"],
+                         "delegated-test:all": ["DIRECT"], "delegated-test:allocated": ["DIRECT"]}}
+    for _ in range(2):
+        v41_riswhois.run_builder(go_builder_bin, "source-health-inventory", request, tmp_path)
+        result = json.loads((tmp_path / "health.json").read_bytes())
+        assert "error" not in result
+        old_raw, new_raw = (pair[0] for pair in reference)
+        expected_ris = health.compare_ris_inventory(reference[0][1], reference[1][1],
+                                                   previous_assignments=health.broad_ipverse_assignments(old_raw),
+                                                   candidate_assignments=health.broad_ipverse_assignments(new_raw),
+                                                   global_guard_asns={64500})
+        assert health.apply_go_metrics(result, [], {64500}) == (
+            (health.compare_semantics(derived, derived), health.compare_sentinels(derived, derived, sentinels)),
+            health.compare_raw_inventories(old_raw, new_raw, sentinels=sentinels), expected_ris)
+    broken = Path(snapshots[1]["ipverse"])
+    data = broken.read_bytes()
+    broken.write_bytes(data[:-5])
+    with pytest.raises(EOFError):
+        health.strict_ipverse_inventory(broken)
+    v41_riswhois.run_builder(go_builder_bin, "source-health-inventory", request, tmp_path)
+    assert json.loads((tmp_path / "health.json").read_bytes())["error"] == {
+        "code": "MANDATORY_RAW_SEMANTIC_INVALID", "source": "as-ip-blocks.tar.gz"}
