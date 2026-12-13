@@ -150,15 +150,15 @@ class LockedInputsCASTest(unittest.TestCase):
             for target in ("https://evil.example/asset", "http://github.com/asset",
                            "https://github.com@evil.example/asset"):
                 with patch.object(cas.subprocess, "run", return_value=subprocess.CompletedProcess(
-                    [], 0, stdout="302\\n" + target
+                    [], 0, stdout="302\n" + target
                 )) as run:
                     with self.assertRaisesRegex(ValueError, "host"):
                         cas.public_fetch(url, dest, 10)
                     self.assertEqual(run.call_count, 1)
             dest.write_bytes(b"123")
             with patch.object(cas.subprocess, "run", side_effect=[
-                subprocess.CompletedProcess([], 0, stdout="302\\nhttps://release-assets.githubusercontent.com/asset"),
-                subprocess.CompletedProcess([], 0, stdout="200\\n"),
+                subprocess.CompletedProcess([], 0, stdout="302\nhttps://release-assets.githubusercontent.com/asset"),
+                subprocess.CompletedProcess([], 0, stdout="200\n"),
             ]) as run:
                 self.assertTrue(cas.public_fetch(url, dest, 3))
                 self.assertEqual(run.call_count, 2)
@@ -166,7 +166,7 @@ class LockedInputsCASTest(unittest.TestCase):
                     self.assertNotIn("--location", call.args[0])
                     self.assertNotIn("--header", call.args[0])
             with patch.object(cas.subprocess, "run", return_value=subprocess.CompletedProcess(
-                [], 0, stdout="404\\n"
+                [], 0, stdout="404\n"
             )):
                 self.assertFalse(cas.public_fetch(url, dest, 3, allow_missing=True))
                 with self.assertRaises(ValueError):
