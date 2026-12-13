@@ -145,6 +145,37 @@ class LockedInputsCASTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     cas.inventory()
 
+    def test_inventory_ignores_download_count_but_detects_identity_changes(self):
+        release = dict(tag_name=cas.TAG, prerelease=True, draft=False, immutable=False, id=1)
+        a = dict(name="sha256-" + "a" * 64, id=1, size=1, state="uploaded",
+                 digest="sha256:" + "a" * 64, download_count=0)
+        with patch.object(cas, "gh", side_effect=[
+            json.dumps(release), json.dumps([[a]]),
+            json.dumps(release), json.dumps([[dict(a, download_count=10)]]),
+            json.dumps(release), json.dumps([[dict(a, digest="sha256:" + "b" * 64)]])
+        ]):
+            first = cas.inventory()
+            self.assertEqual(first, cas.inventory())
+            self.assertNotEqual(first, cas.inventory())
+
+    def test_duplicate_original_alias_is_verified_before_any_write(self):
+        entries = dict(self.index["objects"])
+        first, second = "as-ip-blocks.tar.gz", "geoip_RU_quality_report.txt"
+        entries[second] = entries[first]
+        expected = dict(self.index, objects=entries)
+        urls = {f"{cas.PUBLIC}/{self.tag}/{name}": self.payload[name] for name in entries}
+        del urls[f"{cas.PUBLIC}/{self.tag}/{second}"]
+        def fetch(url, dest, cap):
+            data = urls[url]
+            self.assertLessEqual(len(data), cap)
+            dest.write_bytes(data)
+        with patch.object(cas, "require_writer"), patch.object(cas, "pinned_index", return_value=expected), patch.object(
+            cas, "inventory"
+        ) as inventory:
+            with self.assertRaises(KeyError):
+                cas.seed(self.tag, self.commit, self.digest, fetch)
+            inventory.assert_not_called()
+
     def test_public_redirect_checks_before_request(self):
         url = f"{cas.PUBLIC}/{cas.TAG}/{self.name}"
         with tempfile.TemporaryDirectory() as tmp:

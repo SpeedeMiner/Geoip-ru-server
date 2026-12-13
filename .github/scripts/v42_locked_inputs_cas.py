@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from urllib.parse import urlsplit
 
 from v41_release_manifest import MANIFEST, MAX_BYTES
@@ -28,6 +29,7 @@ HASH = re.compile(r"[0-9a-f]{64}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 SNAPSHOT = re.compile(r"(?:geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}|v41\.(?:0|[1-9][0-9]{0,5}))")
 OBJECT = re.compile(r"sha256-([0-9a-f]{64})")
+HTTP_REQUESTS = 0
 INDEX = re.compile(r"snapshot-([0-9a-f]{40})-([0-9a-f]{64})\.json")
 
 
@@ -58,6 +60,7 @@ def index_name(commit, digest):
 
 
 def public_fetch(url, dest, cap, *, allow_missing=False):
+    global HTTP_REQUESTS
     # Never forward credentials or follow an unchecked Location header.
     require(url.startswith((PUBLIC + "/", RAW + "/", "https://api.github.com/repos/" + REPO + "/")),
             "unexpected transport URL")
@@ -67,6 +70,7 @@ def public_fetch(url, dest, cap, *, allow_missing=False):
             "github.com", "raw.githubusercontent.com", "api.github.com",
             "release-assets.githubusercontent.com", "objects.githubusercontent.com",
         } and not target.fragment, "unexpected transport host")
+        HTTP_REQUESTS += 1
         response = subprocess.run(
             ["curl", "--disable", "--silent", "--show-error",
              "--proto", "=https", "--connect-timeout", "20", "--max-time", "180",
@@ -204,7 +208,10 @@ def inventory(create=False):
                     and type(asset["size"]) is int and 0 <= asset["size"] <= MAX_BYTES
                     and asset.get("state") in {"uploaded", "starter"}, "unexpected CAS inventory")
             ids.add(asset["id"])
-            assets[name] = asset
+            # Downloads change GitHub's download_count; it is not identity.
+            # Keep only stable fields needed for race, integrity and age checks.
+            assets[name] = {key: asset.get(key) for key in (
+                "id", "size", "state", "digest", "created_at", "updated_at")}
     return assets
 
 
@@ -259,6 +266,8 @@ def capacity(assets, pending):
 
 def seed(tag, commit, digest, fetch=public_fetch):
     require_writer()
+    started = time.monotonic()
+    request_start = HTTP_REQUESTS
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         expected = pinned_index(tag, commit, digest, work, fetch)
@@ -267,7 +276,13 @@ def seed(tag, commit, digest, fetch=public_fetch):
         pending = {}
         for filename, spec in expected["objects"].items():
             obj = object_name(spec)
-            if obj not in pending:
+            # Deduplicate CAS storage, never skip verification of original aliases.
+            if obj in pending:
+                require(pending[obj] == spec, "conflicting original asset identity")
+                duplicate = work / "duplicate-asset"
+                verified_fetch(fetch, f"{PUBLIC}/{tag}/{filename}", duplicate, spec)
+                duplicate.unlink()
+            else:
                 verified_fetch(fetch, f"{PUBLIC}/{tag}/{filename}", staged / obj, spec)
                 pending[obj] = spec
         name = index_name(commit, digest)
@@ -304,6 +319,10 @@ def seed(tag, commit, digest, fetch=public_fetch):
         restore(tag, commit, digest, work / "readback", fetch)
         total = sum(a["size"] for a in assets.values())
         print(f"CAS inventory: {len(assets)} assets, {total} bytes")
+        print(f"CAS seed wall_seconds={time.monotonic() - started:.3f} "
+              f"public_http_attempts={HTTP_REQUESTS - request_start} "
+              f"original_bytes={sum(x['bytes'] for x in expected['objects'].values())} "
+              f"unique_object_bytes={sum(x['bytes'] for n, x in pending.items() if n != name)}")
         if len(assets) * 5 >= MAX_ASSETS * 4 or total * 5 >= MAX_TOTAL * 4:
             print("::warning::CAS inventory at or above 80% capacity")
 

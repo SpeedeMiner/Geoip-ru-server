@@ -116,6 +116,8 @@ def extract_candidate(path, output):
 def historical_fixture(work):
     # Read the approved production snapshot, then exercise CAS transport against
     # an isolated local object inventory. This is NOT deployed service readback.
+    started = time.monotonic()
+    request_start = cas.HTTP_REQUESTS
     pin_dir = work / "pin"
     pin_dir.mkdir()
     index = cas.pinned_index(TAG, RELEASE, PIN, pin_dir)
@@ -124,7 +126,11 @@ def historical_fixture(work):
     total = 0
     for name, spec in index["objects"].items():
         dest = objects / cas.object_name(spec)
-        if not dest.exists():
+        if dest.exists():
+            duplicate = work / "duplicate-asset"
+            cas.verified_fetch(cas.public_fetch, f"{cas.PUBLIC}/{TAG}/{name}", duplicate, spec)
+            duplicate.unlink()
+        else:
             cas.verified_fetch(cas.public_fetch, f"{cas.PUBLIC}/{TAG}/{name}", dest, spec)
             total += spec["bytes"]
     (objects / cas.index_name(RELEASE, PIN)).write_bytes(cas.canonical(index))
@@ -146,7 +152,9 @@ def historical_fixture(work):
     restored = work / "production"
     cas.restore(TAG, RELEASE, PIN, restored, fetch)
     print(f"CAS_LOCAL_FIXTURE: PASS assets={len(index['objects'])} unique={len(list(objects.iterdir())) - 1} "
-          f"unique_bytes={total} manifest={PIN}", flush=True)
+          f"unique_bytes={total} original_bytes={sum(x['bytes'] for x in index['objects'].values())} "
+          f"public_http_attempts={cas.HTTP_REQUESTS - request_start} wall_seconds={time.monotonic() - started:.3f} "
+          f"manifest={PIN}", flush=True)
     return restored
 
 
