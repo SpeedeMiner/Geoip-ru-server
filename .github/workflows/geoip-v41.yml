@@ -454,12 +454,14 @@ jobs:
             cp "$RUNNER_TEMP/v41-riswhois/v41-riswhois-inputs.tar.gz" .
           }
 
+          (
+            cd .github/scripts/geoip-v37-builder
+            GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
+          )
+          export V42_GEOIP_BUILDER=/tmp/geoip-direct-ru-by-kz-v37-builder
+          printf '%s\n' "V42_GEOIP_BUILDER=$V42_GEOIP_BUILDER" >> "$GITHUB_ENV"
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
             capture_riswhois
-            (
-              cd .github/scripts/geoip-v37-builder
-              GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
-            )
             # RIS capture can be unavailable; preserve its existing fail-open input semantics.
             ris_args=()
             if [[ -f "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv4.gz" ]]; then
@@ -520,13 +522,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$V42_BGP_INDEX_ENGINE" == python ]]; then
-            (
-              cd .github/scripts/geoip-v37-builder
-              GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
-            )
-          fi
-
           legacy_files=()
           case "$V42_PIPELINE_MODE" in
           v42)

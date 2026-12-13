@@ -839,3 +839,51 @@ def test_extractor_cli_argument_parsing() -> None:
     with pytest.raises(SystemExit):
         extractor._resolve_engine("go", None)
 
+
+
+def test_ris_parse_parallel_and_selection(go_builder_bin, tmp_path, monkeypatch):
+    paths = {family: tmp_path / f"{family}.gz" for family in (4, 6)}
+    _write_gzip_lines(paths[4], [
+        "% comment", "AS64500 1.2.3.0/24 4", "64500 1.2.3.0/255.255.255.0 5",
+        "{64500,64501} 1.2.3.0/24 6", "as64500 1.2.3.0/24 2",
+        "4294967296 1.2.4.0/24 99", "64501 0.0.0.0/0 3",
+        "4294967295 1.2.5.0/24 1_000", "64500 1.2.6.0/24 0",
+    ])
+    _write_gzip_lines(paths[6], [
+        "64500 2001:db8::/32 3", "64500 2001:db8::/32 0", "64501 2001:db8::/32 1",
+        "64501 2001:db8::/32 8", "64500 ::ffff:192.0.2.0/120 9", "64500 ::/0 99",
+        "64500 2000::/3 9",
+    ])
+    expected = {f: v41_riswhois._parse_dump_python(p, f, 1) for f, p in paths.items()}
+    monkeypatch.setenv("V42_GEOIP_BUILDER", str(go_builder_bin))
+    for _ in range(3):
+        assert v41_riswhois.parse_dumps(paths, 1) == expected
+    selected = {64500}
+    assert v41_riswhois.parse_dumps(paths, 1, asns=selected) == {
+        f: v41_riswhois._parse_dump_python(p, f, 1, retain=lambda _, a: a in selected)
+        for f, p in paths.items()
+    }
+    assert v41_riswhois.parse_dumps(paths, 1, asns=set(), allow_empty_selection=True) == {
+        f: ({}, counts) for f, (_, counts) in expected.items()
+    }
+    with pytest.raises(ValueError):
+        v41_riswhois.parse_dumps(paths, 1, asns=set())
+    with pytest.raises(ValueError):
+        v41_riswhois.parse_dumps(paths, 100)
+
+
+@pytest.mark.parametrize("line", [
+    "1234 2001:db8::1/64 5", "1234 2001:db8::/32 -1", "1234 1.2.3.0/24 5",
+    "1234 2001:db8::/32 1__0", "malformed", None,
+])
+def test_ris_parse_worker_errors(go_builder_bin, tmp_path, monkeypatch, line):
+    v4, v6 = tmp_path / "v4.gz", tmp_path / "v6.gz"
+    _write_gzip_lines(v4, ["64500 1.2.3.0/24 5"])
+    _write_gzip_lines(v6, [line or "64500 2001:db8::/32 5"])
+    if line is None:
+        v6.write_bytes(v6.read_bytes()[:-5])
+    with pytest.raises((ValueError, EOFError)):
+        v41_riswhois._parse_dump_python(v6, 6, 1)
+    monkeypatch.setenv("V42_GEOIP_BUILDER", str(go_builder_bin))
+    with pytest.raises(ValueError, match="worker failed"):
+        v41_riswhois.parse_dumps({4: v4, 6: v6}, 1)

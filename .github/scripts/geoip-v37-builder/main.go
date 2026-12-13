@@ -1078,6 +1078,13 @@ func additionalVotes(additional map[string]*ipTrie, advisory bool) (*ipTrie, map
 }
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "ris-parse" {
+		if err := runRISParseCLI(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "RIS input could not be parsed")
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "extract" {
 		if err := extractNormalized(os.Args[2], os.Args[3]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
