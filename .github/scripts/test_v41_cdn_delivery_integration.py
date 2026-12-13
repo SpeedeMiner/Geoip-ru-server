@@ -98,8 +98,17 @@ elif host in ("raw.githubusercontent.com", "cdn.jsdelivr.net"):
         assert url.path == "/gh/example/geoip@cdn/" + name
         ref = "refs/heads/cdn"
     data = subprocess.check_output(["git", "-C", os.environ["REMOTE"], "show", ref + ":" + name])
-    if host == "cdn.jsdelivr.net" and mode == "stale-cdn" and name == "geoip_RU.srs":
-        data = b"old CDN bytes"
+    if host == "cdn.jsdelivr.net":
+        calls = log.read_text().splitlines()
+        stale = mode == "stale-cdn" and name == "geoip_RU.srs"
+        needs_purge = mode == "all-stale-until-purge" or (
+            mode == "stale-until-purge" and name == "geoip_RU.srs")
+        if needs_purge and f"purge.jsdelivr.net {name}" not in calls:
+            stale = True
+        if mode == "purge-down" and name == "geoip_RU.srs":
+            stale = calls.count(f"cdn.jsdelivr.net {name}") == 1
+        if stale:
+            data = b"old CDN bytes"
 else:
     raise AssertionError("unexpected HTTP request " + url.geturl())
 Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
@@ -148,7 +157,7 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual([line.split()[0] for line in calls],
                          ["github.com"] * (4 * len(BINARIES)) + ["raw.githubusercontent.com"] * (len(FILES) + 1)
-                         + ["purge.jsdelivr.net"] * len(FILES) + ["cdn.jsdelivr.net"] * len(FILES))
+                         + ["cdn.jsdelivr.net"] * len(FILES))
         self.assertEqual(output, f"cdn_sha={self.cdn()}\ncdn_status=verified\n")
         self.assertIn(f"/releases/tag/{TAG}", summary)
         self.assertEqual(self.git(self.remote, "ls-tree", "-r", "--name-only", REF)
@@ -156,6 +165,50 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
         for name in FILES:
             self.assertEqual(self.git(self.remote, "show", f"{REF}:{name}"),
                              self.git(self.remote, "show", f"{self.release}:{name}"))
+
+    def test_only_changed_stale_file_is_purged_after_initial_readback(self):
+        self.assertEqual(self.invoke("ok")[0].returncode, 0)
+        name = "geoip_RU.srs"
+        data = b"new RU SRS"
+        (self.work / name).write_bytes(data)
+        (self.work / (name + ".sha256sum")).write_text(
+            f"{hashlib.sha256(data).hexdigest()}  {name}\n")
+        self.git(self.work, "add", "--all")
+        self.git(self.work, "commit", "-qm", "new RU SRS")
+        self.git(self.work, "push", str(self.remote), "refs/heads/release")
+        self.release = self.git(self.remote, "rev-parse", "refs/heads/release").strip().decode()
+        run, calls, output, _ = self.invoke(
+            "stale-until-purge", V41_CDN_FALLBACK_TAG="", V41_REQUIRE_CDN_READBACK="1")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        public = [line for line in calls if "jsdelivr.net " in line]
+        self.assertEqual(public, [f"cdn.jsdelivr.net {f}" for f in FILES] +
+                         [f"purge.jsdelivr.net {name}", f"cdn.jsdelivr.net {name}"])
+        self.assertIn("cdn_status=verified", output)
+
+    def test_all_stale_on_first_publication_use_at_most_one_purge_per_file(self):
+        run, calls, output, _ = self.invoke("all-stale-until-purge", V41_REQUIRE_CDN_READBACK="1")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        public = [line for line in calls if "jsdelivr.net " in line]
+        self.assertEqual(public, [f"cdn.jsdelivr.net {f}" for f in FILES] +
+                         [f"purge.jsdelivr.net {f}" for f in FILES] +
+                         [f"cdn.jsdelivr.net {f}" for f in FILES])
+        self.assertIn("cdn_status=verified", output)
+
+    def test_unchanged_stale_file_blocks_normal_publication_but_resume_repairs(self):
+        self.assertEqual(self.invoke("ok")[0].returncode, 0)
+        before = self.cdn()
+        run, calls, output, _ = self.invoke("stale-until-purge", V41_REQUIRE_CDN_READBACK="1")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertFalse(any(line.startswith("purge.jsdelivr.net ") for line in calls))
+        self.assertEqual(calls.count("cdn.jsdelivr.net geoip_RU.srs"), 6)
+        self.assertEqual(output, "")
+        run, calls, output, _ = self.invoke(
+            "stale-until-purge", V41_REQUIRE_CDN_READBACK="1", V41_CDN_REPAIR_UNCHANGED="1")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual([line for line in calls if line.startswith("purge.jsdelivr.net ")],
+                         ["purge.jsdelivr.net geoip_RU.srs"])
+        self.assertEqual(self.cdn(), before)
+        self.assertEqual(output, f"cdn_sha={before}\ncdn_status=verified\n")
 
     def test_invalid_rolling_asset_never_creates_or_overwrites_cdn(self):
         blocked, calls, output, _ = self.invoke("bad-rolling")
@@ -215,6 +268,8 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
         self.assertNotEqual(stale.returncode, 0)
         self.assertEqual(output, "")
         self.assertEqual(calls.count("cdn.jsdelivr.net geoip_RU.srs"), 6)
+        self.assertEqual([line for line in calls if line.startswith("purge.jsdelivr.net ")],
+                         ["purge.jsdelivr.net geoip_RU.srs"])
         ready, _, output, summary = self.invoke("purge-down", manual=True)
         self.assertEqual(ready.returncode, 0, ready.stderr)
         self.assertEqual(self.cdn(), before)

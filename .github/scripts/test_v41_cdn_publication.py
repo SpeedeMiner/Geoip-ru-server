@@ -308,11 +308,14 @@ class DeliveryStepTests(unittest.TestCase):
                 'exit "$GITHUB_STATUS"\n')
             (root / "publish_v41_cdn_branch.sh").write_text(
                 'echo publish >> "$CALLS"\nprintf "cdn_sha=%s\\n" "$TEST_SHA" >>"$GITHUB_OUTPUT"\n'
-                'exit "$PUBLISH_STATUS"\n')
+                ': > "$V41_CDN_CHANGED_FILE"\nexit "$PUBLISH_STATUS"\n')
             (root / "purge_v41_jsdelivr.sh").write_text('echo purge >> "$CALLS"\nexit "$PURGE_STATUS"\n')
             (root / "verify_v41_cdn_readback.sh").write_text(
                 'echo "${1:-missing-mode}" >> "$CALLS"\n[[ "$CDN_SHA" == "$TEST_SHA" ]] || exit 92\n'
-                'case "${1:-}" in pinned) exit "$PINNED_STATUS" ;; public) exit "$READBACK_STATUS" ;; *) exit 93 ;; esac\n')
+                'case "${1:-}" in pinned) exit "$PINNED_STATUS" ;; public-targeted) '
+                'if [[ "$PURGE_STATUS" == 0 ]]; then echo confirmed > "$2"; '
+                'else echo "not confirmed" > "$2"; echo "purge not confirmed"; fi; '
+                'exit "$READBACK_STATUS" ;; *) exit 93 ;; esac\n')
             calls, outputs, summary = root / "calls", root / "outputs", root / "summary"
             sha = "1" * 40
             result = subprocess.run(["bash", str(delivery)], text=True, capture_output=True,
@@ -331,7 +334,7 @@ class DeliveryStepTests(unittest.TestCase):
     def test_required_ref_write_and_independent_best_effort_cache_steps(self):
         res, calls, out, summary = self.invoke(purge_status=1, readback_status=1)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(calls, ["github", "publish", "pinned", "purge", "public"])
+        self.assertEqual(calls, ["github", "publish", "pinned", "public-targeted"])
         self.assertEqual(out, f"cdn_sha={'1' * 40}\ncdn_status=public_unconfirmed\n")
         self.assertIn("not confirmed", res.stdout)
         self.assertIn("public bytes not confirmed", summary)
@@ -345,13 +348,13 @@ class DeliveryStepTests(unittest.TestCase):
     def test_manual_repair_requires_cdn_bytes_but_not_a_purge_confirmation(self):
         res, calls, out, summary = self.invoke(purge_status=1, strict=True)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(calls, ["github", "publish", "pinned", "purge", "public"])
+        self.assertEqual(calls, ["github", "publish", "pinned", "public-targeted"])
         self.assertEqual(out, f"cdn_sha={'1' * 40}\ncdn_status=verified\n")
         self.assertIn("verified on jsDelivr", summary)
         self.assertIn("cache purge not confirmed", summary)
         failure, calls, out, summary = self.invoke(readback_status=1, strict=True)
         self.assertEqual(failure.returncode, 1)
-        self.assertEqual(calls, ["github", "publish", "pinned", "purge", "public"])
+        self.assertEqual(calls, ["github", "publish", "pinned", "public-targeted"])
         self.assertIn("is set, but public CDN bytes were not confirmed", failure.stdout)
         self.assertIsNone(out)
         self.assertIn("public bytes not confirmed", summary)
