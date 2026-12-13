@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 import base64
 import csv
+from functools import partial
 import gzip
 import json
 import os
@@ -259,8 +260,7 @@ def scan_archive(path, budget):
                             evidence = None
                             if json_size is not None:
                                 commit = archive.pax_headers.get("comment")
-                                def evidence(data):
-                                    return upstream_member_evidence(data, name, commit)
+                                evidence = partial(upstream_member_evidence, name=name, commit=commit)
                             require(scan_stream(payload, budget, json_size=json_size,
                                                 evidence=evidence) == member.size,
                                     "archive member size mismatch")
