@@ -461,7 +461,7 @@ def _resolve_group_handles_via_whois(
     start_cursor: int,
     max_groups: int,
     cycle_generation: int = 0,
-) -> tuple[dict[str, set[str]], int, int, int, list[str]]:
+) -> tuple[dict[int, set[str]], int, int, int, list[str]]:
     """Resolve ORG/MNT handles from RIPEstat WHOIS for a rotated slice of corporate groups."""
     by_group: dict[str, list[int]] = {}
     for asn, row in sorted(company_registry.items()):
@@ -473,10 +473,10 @@ def _resolve_group_handles_via_whois(
 
     cursor = start_cursor % total_groups
     rotated = sorted_groups[cursor:] + sorted_groups[:cursor]
-    handles: dict[str, set[str]] = {}
+    observations: dict[int, set[str]] = {}
     errors: list[str] = []
     queried_groups = 0
-    for group, asns in rotated:
+    for _, asns in rotated:
         if queried_groups >= max_groups:
             break
         # One WHOIS request per group. A slice can wrap mid-run: members
@@ -495,17 +495,52 @@ def _resolve_group_handles_via_whois(
                 key = (attr.get("key") or "").lower()
                 val = (attr.get("value") or "").strip().upper()
                 if key == "org" and val.startswith("ORG-"):
-                    handles.setdefault(val, set()).add(group)
+                    observations.setdefault(rep_asn, set()).add(val)
                 elif key == "mnt-by" and val and not val.startswith(("RIPE-NCC-", "ARIN-", "APNIC-", "LACNIC-", "AFRINIC-")):
-                    handles.setdefault(val, set()).add(group)
+                    observations.setdefault(rep_asn, set()).add(val)
     next_cursor = (cursor + queried_groups) % total_groups
-    return handles, total_groups, cursor, next_cursor, errors
+    return observations, total_groups, cursor, next_cursor, errors
+
+
+def _reconcile_whois_pending(
+    observations: dict[int, set[str]],
+    registry: dict[int, dict[str, str]],
+    pending: dict[str, dict[str, Any]],
+) -> dict[str, dict[str, str]]:
+    """Keep a handle while at least one of its ASN/group bindings survives."""
+    # String keys survive JSON round trips. Only a positive WHOIS observation
+    # replaces old evidence; outages and empty responses are inconclusive.
+    active = {str(asn): row["group"] for asn, row in registry.items()}
+    refreshed = {str(asn) for asn in observations}
+    sources: dict[str, dict[str, str]] = {}
+    for asn, identifiers in observations.items():
+        for handle in identifiers:
+            sources.setdefault(handle, {})[str(asn)] = active[str(asn)]
+    for handle, entry in pending.items():
+        for seed, group in entry.get("whois_seeds", {}).items():
+            if seed not in refreshed and active.get(seed) == group:
+                sources.setdefault(handle, {})[seed] = group
+    return sources
+
+
+def _retire_unbound_handles(
+    pending: dict[str, dict[str, Any]],
+    history: dict[str, dict[str, Any]],
+    active: set[str],
+    now_iso: str,
+) -> None:
+    # Versioned markers prevent an older state from reviving obsolete work.
+    for handle in pending.keys() - active:
+        entry = pending.pop(handle)
+        history[handle] = {
+            "handle": handle, "status": "superseded", "updated_at": now_iso,
+            "version": int(entry.get("version") or 0) + 1,
+        }
 
 
 def _whois_inverse_queue(
     resolved: dict[str, set[str]],
     pending: dict[str, dict[str, Any]],
-    active_groups: set[str],
     history: dict[str, dict[str, Any]],
     max_queries: int,
 ) -> list[tuple[str, set[str], bool]]:
@@ -519,10 +554,7 @@ def _whois_inverse_queue(
     new = sorted(available - history.keys())[:max_queries // 2]
     items = [(h, resolved[h], False) for h in new]
     for handle in sorted(pending, key=order):
-        groups = active_groups.intersection(pending[handle].get("groups") or [])
-        groups.update(resolved.get(handle, ()))
-        if groups:
-            items.append((handle, groups, True))
+        items.append((handle, resolved[handle], True))
     items.extend((h, resolved[h], False) for h in sorted(available - pending.keys() - set(new)))
     return items
 
@@ -596,6 +628,7 @@ def discover_candidate_asns(
     new_units_added: list[str] = []
 
     if handles:
+        _retire_unbound_handles(retry_queue, handle_states, set(handles), now_iso)
         sorted_handles = sorted(handles.items())
         handle_keys = [h for h, _ in sorted_handles]
         total_units = len(sorted_handles)
@@ -661,13 +694,14 @@ def discover_candidate_asns(
         if not isinstance(raw_cursor, int) or raw_cursor < 0:
             raw_cursor = 0
         group_budget = max(1, max_queries // 2)
-        resolved_handles, total_units, start_cursor, next_cursor, whois_errors = _resolve_group_handles_via_whois(
+        observations, total_units, start_cursor, next_cursor, whois_errors = _resolve_group_handles_via_whois(
             client, company_registry, start_cursor=raw_cursor, max_groups=group_budget, cycle_generation=cycle_gen
         )
         errors.extend(whois_errors)
+        whois_sources = _reconcile_whois_pending(observations, company_registry, retry_queue)
+        _retire_unbound_handles(retry_queue, handle_states, set(whois_sources), now_iso)
         query_items = _whois_inverse_queue(
-            resolved_handles, retry_queue, {row["group"] for row in company_registry.values()},
-            handle_states, max_queries,
+            {h: set(seeds.values()) for h, seeds in whois_sources.items()}, retry_queue, handle_states, max_queries,
         )
 
     candidates_by_asn: dict[int, dict[str, Any]] = {}
@@ -721,6 +755,8 @@ def discover_candidate_asns(
                 "version": int(prev_hs.get("version") or 0) + 1,
                 "updated_at": now_iso,
             }
+            if not handles:
+                retry_entry["whois_seeds"] = whois_sources[handle]
             retry_queue[handle] = retry_entry
             handle_states[handle] = retry_entry
             if not is_retry and handles and total_units > 0:
@@ -772,11 +808,12 @@ def discover_candidate_asns(
         # Keep original queue age when a later WHOIS slice repeats a handle.
         for handle, groups, _ in query_items[queried:]:
             previous = handle_states.get(handle, {})
-            if handle in retry_queue and previous.get("groups") == sorted(groups):
+            if handle in retry_queue and previous.get("whois_seeds") == whois_sources[handle]:
                 continue
             deferred = {
                 **(retry_queue.get(handle) or {"handle": handle, "status": "deferred", "updated_at": now_iso}),
                 "groups": sorted(groups),
+                "whois_seeds": whois_sources[handle],
                 "version": int(previous.get("version") or 0) + 1,
             }
             handle_states[handle] = retry_queue[handle] = deferred

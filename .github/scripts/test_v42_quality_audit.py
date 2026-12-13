@@ -318,7 +318,8 @@ class AsnMonitoringAndDiscoveryTests(unittest.TestCase):
         }
         history = {**pending, "C-MNT": {"status": "permanently_skipped"}}
         resolved = {h: {"B"} for h in ("B-MNT", "C-MNT", "ORG-X", "ORG-Y")}
-        queue = _whois_inverse_queue(resolved, pending, {"A", "B"}, history, max_queries=2)
+        resolved.update({"A-MNT": {"A"}, "B-MNT": {"A", "B"}})
+        queue = _whois_inverse_queue(resolved, pending, history, max_queries=2)
         self.assertEqual([h for h, _, _ in queue], ["ORG-X", "B-MNT", "A-MNT", "ORG-Y"])
         self.assertEqual(queue[1][1], {"A", "B"})
 
@@ -344,6 +345,66 @@ class AsnMonitoringAndDiscoveryTests(unittest.TestCase):
                 )
                 self.assertEqual(report["queried_handles"], 1)
             self.assertEqual(visits, ["A-MNT", "ORG-X", "A-MNT", "ORG-X"])
+
+    def test_whois_pending_requires_current_seed_and_group(self):
+        for change in ("remove", "replace", "move", "withdraw", "offline", "shared", "empty", "inline"):
+            with self.subTest(change=change):
+                self._check_whois_change(change)
+
+    def _check_whois_change(self, change):
+        from v42_state_sync import merge_research_states
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "research.json"
+            visits = []
+            registry = {65001: {"group": "A", "entity": "Example", "evidence": ""}}
+            if change == "shared":
+                registry[65002] = {**registry[65001], "group": "B"}
+
+            def fetch(url, timeout):
+                if "resource=AS" in url:
+                    if path.exists():
+                        if change == "empty":
+                            return b'{"data":{"records":[]}}'
+                        if change == "offline":
+                            raise urllib.error.URLError("temporary")
+                        if change != "shared":
+                            return b'{"data":{"records":[[{"key":"org","value":"ORG-NEW"}]]}}'
+                    records = [{"key": "mnt-by", "value": f"A{i}-MNT"} for i in range(4)]
+                    records.append({"key": "org", "value": "ORG-OLD"})
+                    return json.dumps({"data": {"records": [records]}}).encode()
+                visits.append(url.split("query-string=")[1])
+                return b'{"objects":{"object":[]}}'
+
+            def run():
+                return discover_candidate_asns(
+                    company_registry=registry, overlay_registry={}, global_guard_asns=frozenset(),
+                    client=BoundedHttpClient(min_interval=0, max_retries=0, fetcher=fetch),
+                    max_queries=4, max_research=0, research_state_path=path,
+                )
+
+            self.assertEqual(run()["deferred_handles"], 1)
+            stale = json.loads(path.read_text())
+            if change in {"remove", "shared"}:
+                del registry[65001]
+            elif change == "replace":
+                registry[65003] = registry.pop(65001)
+            elif change == "inline":
+                registry[65001]["entity"] = "Org (ORG-NEW-RIPE)"
+            elif change == "move":
+                registry[65003] = dict(registry[65001])
+                registry[65001]["group"] = "C"
+            visits.clear()
+            self.assertEqual(run()["deferred_handles"], int(change == "shared"))
+            merged = merge_research_states(stale, json.loads(path.read_text()))
+            entry = merged["handle_states"]["ORG-OLD"]
+            if change in {"offline", "shared", "empty"}:
+                self.assertIn("ORG-OLD", visits)
+                self.assertEqual(entry["groups"], ["B" if change == "shared" else "A"])
+            else:
+                self.assertNotIn("ORG-OLD", visits)
+                self.assertEqual(entry["status"], "superseded")
+                self.assertFalse(merged["retry_handles"])
 
     def test_discovery_finds_candidate_deduplicates_and_skips_guard(self):
         client = BoundedHttpClient(

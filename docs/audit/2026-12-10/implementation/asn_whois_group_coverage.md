@@ -138,3 +138,9 @@ Use the same 275-ASN registry and persistent state. On each selected ASN `a`, re
 | Churn | 60 | 1,200 | 600 | 600 | 27 / 30 | 29 |
 
 The fixed run reached all 825 identifiers by call 216. The churn run added 30 unique identifiers per call while serving 20: the old implementation retained even identifiers replaced in subsequent WHOIS results. FIFO alone cannot guarantee freshness. This is not a live observation or a bound on delays. Distinguish retired identifiers from successful lookups; never treat a failed WHOIS fetch as proof of withdrawal.
+
+## Registry changes and replacement observations
+
+Pending WHOIS lookups now carry `whois_seeds` (ASN string → corporate group). Remove the individual binding if its seed leaves the registry, changes group, or a new WHOIS result for that seed contains usable identifiers but no longer lists this one. A timeout or empty response alone is not a replacement. Shared handles remain eligible through their surviving seeds. In inline mode only explicitly listed handles remain eligible. Legacy pending entries without a seed binding require fresh confirmation before use. Versioned `superseded` markers distinguish retirement from successful lookup and prevent older snapshots from restoring obsolete work. This does not reclassify previously researched candidates.
+
+Repeating the 60-call churn fixture: 1,800 arrivals = 1,200 queried + 289 superseded + 311 pending (peak 316). Completed p95 / max delay: 16 / 16 calls; oldest pending: 15. On the fixed 440-call fixture all counts and delays above were unchanged. The pending queue and historical state size are distinct: markers remain in history. No hard wall-clock expiry or bound on state growth is implied.
