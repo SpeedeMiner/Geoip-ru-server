@@ -312,3 +312,17 @@ func TestPolicyRISIndexASSetRemainsGuardEvidence(t *testing.T) {
 	_, absent := idx.guardInputs(false)
 	requirePolicySpace(t, absent)
 }
+
+func TestPolicyGoldenReadsExactHostLiterals(t *testing.T) {
+	data := []byte("address\tevidence_type\n8.8.8.8\tVERIFIED\n2001:4860::88\tVERIFIED\n2001:4860::/48\tSNAPSHOT_POLICY\n")
+	file := filepath.Join(t.TempDir(), "golden.tsv")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := policySnapshot{Files: map[string]policyInputFile{"golden": {file, fmt.Sprintf("%x", sha256.Sum256(data))}}}
+	protected, err := readPolicyGolden(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirePolicySpace(t, protected, "2001:4860::88/128")
+}

@@ -326,6 +326,12 @@ func readPolicyGolden(snapshot policySnapshot) (policySpace, error) {
 			return nil
 		}
 		prefix, err := policyCIDR(row[0])
+		if err != nil && !strings.Contains(row[0], "/") {
+			addr, parseErr := netip.ParseAddr(row[0])
+			if parseErr == nil && addr.Zone() == "" {
+				prefix, err = netip.PrefixFrom(addr, addr.BitLen()), nil
+			}
+		}
 		if err != nil {
 			return err
 		}
