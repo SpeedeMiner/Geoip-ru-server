@@ -181,6 +181,12 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download, profile="le
     if len(set(names)) != len(names) or any(not safe_path(name) or "/" in name for name in names):
         raise ValueError("duplicate or invalid source filename")
     seen = set(names)
+    discovery = profile == "discovery-v42"
+    header = "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n"
+    if discovery and (any((root / name).exists() or (root / name).is_symlink() for name in seen)
+                      or provenance.is_symlink() or (provenance.exists()
+                                                     and provenance.read_text(encoding="utf-8") != header)):
+        raise ValueError("Discovery requires fresh output and provenance")
     with TemporaryDirectory(dir=root) as directory:
         staging = Path(directory)
         cache_dir = os.environ.get("V41_HTTP_CACHE_DIR")
@@ -202,6 +208,14 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download, profile="le
                 rows.append(f"ROLLING {name}\t{name}\t{url}\t-\t0\t{STATUS}\n")
                 print(f"::warning::{name}: diagnostic input unavailable, no routing change", flush=True)
 
+            def discovery_unavailable(error):
+                # The entire publisher group shares one observation. Discard
+                # any partially fetched members (especially the v2fly pair).
+                for name in group["files"]:
+                    (staging / name).unlink(missing_ok=True)
+                return [f"ROLLING {name}\t{name}\t{error.url}\t-\t0\tdiscovery-unavailable\n"
+                        for name in group["files"]]
+
             advisory = advisory_group(group)
             diagnostic = group == {"repository": HXEHEX_REPO, "branch": "main", "files": HXEHEX_FILES}
             # Resolve all paths together, so a metadata outage cannot mix commits
@@ -209,6 +223,8 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download, profile="le
             try:
                 entries = list(resolve(group, get))
             except (TransferError, KeyError, ValueError) as exc:
+                if discovery and isinstance(exc, TransferError):
+                    return discovery_unavailable(exc)
                 if not advisory and (not diagnostic or not isinstance(exc, TransferError)):
                     raise
                 for name in group["files"]:
@@ -223,7 +239,9 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download, profile="le
                 part = staging / name
                 try:
                     transfer(url, part, size)
-                except TransferError:
+                except TransferError as exc:
+                    if discovery:
+                        return discovery_unavailable(exc)
                     if not (diagnostic or advisory):
                         raise
                     unavailable(name, advisory_url(name) if advisory else url)
@@ -254,15 +272,22 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download, profile="le
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             replies = list(pool.map(fetch_group, enumerate(groups)))
+        available = {name for name in seen if (staging / name).is_file()} if discovery else seen
+        pair = {"v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum"}
+        if discovery and available & pair and not pair <= available:
+            raise ValueError("partial Discovery v2fly pair")
         # This independent upstream sidecar must match the DAT from the same release.
-        if {"v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum"} <= seen:
+        if pair <= available:
             sidecar = (staging / "v2fly-geoip.dat.sha256sum").read_text(encoding="ascii").split()
             if (len(sidecar) != 2 or sidecar[1] not in ("geoip.dat", "*geoip.dat")
                     or sidecar[0] != hashlib.sha256((staging / "v2fly-geoip.dat").read_bytes()).hexdigest()):
                 raise ValueError("v2fly checksum sidecar does not match its GeoIP DAT")
-        for name in sorted(seen):
+        for name in sorted(available):
             (staging / name).replace(root / name)
+        write_header = discovery and not provenance.exists()
         with provenance.open("a", encoding="utf-8") as out:
+            if write_header:
+                out.write(header)
             out.writelines(row for reply in replies for row in reply)
 
 

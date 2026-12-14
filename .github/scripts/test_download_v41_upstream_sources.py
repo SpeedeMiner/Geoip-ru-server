@@ -195,3 +195,67 @@ class ShadowUpstreamProfilesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing required"):
             select([group for group in discovery if group["repository"] != "Loyalsoldier/geoip"],
                    "discovery-v42")
+
+
+class DiscoveryReportTests(unittest.TestCase):
+    def test_transfer_outage_is_typed_and_never_writes_placeholder(self):
+        from download_v41_upstream_sources import TransferError
+        from v42_reports import discovery_report
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            catalog = Path(__file__).resolve().parents[1] / "data" / "v41-upstream-sources.json"
+            provenance = root / "discovery.tsv"
+
+            def transfer(url, output, cap, *, metadata=False):
+                output.write_bytes(b"partial response")
+                raise TransferError(url)
+
+            fetch(catalog, provenance, root, transfer=transfer, profile="discovery-v42")
+            result = discovery_report(root, provenance)
+            self.assertEqual(len(result["sources"]), 6)
+            self.assertTrue(all(row["availability"] == "unavailable" and row["sha256"] is None
+                                and row["bytes"] is None and row["categories"] is None
+                                for row in result["sources"].values()))
+            self.assertEqual(list(root.iterdir()), [provenance])
+            with self.assertRaisesRegex(ValueError, "fresh"):
+                fetch(catalog, provenance, root, transfer=transfer, profile="discovery-v42")
+
+    def test_available_dat_pair_categories_and_integrity(self):
+        from build_v41_overlay import encode_geoip
+        from v42_sources import DISCOVERY_UPSTREAM
+        from v42_reports import discovery_report
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            provenance = root / "discovery.tsv"
+            n = ipaddress.ip_network("192.0.2.0/24")
+            dat = encode_geoip({cat: {n} for cat in ("RU", "BY", "KZ")})
+            checksum = (hashlib.sha256(dat).hexdigest() + "  geoip.dat\n").encode()
+            urls = "https://github.com/v2fly/geoip/releases/download/v1/"
+            rows = ["SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS"]
+            for name in sorted(DISCOVERY_UPSTREAM):
+                if name.startswith("v2fly-"):
+                    data = checksum if name.endswith("sha256sum") else dat
+                    (root / name).write_bytes(data)
+                    rows.append(f"ROLLING {name}\t{name}\t{urls + name.removeprefix('v2fly-')}\t"
+                                f"{hashlib.sha256(data).hexdigest()}\t{len(data)}\tdownloaded")
+                else:
+                    rows.append(f"ROLLING {name}\t{name}\thttps://example.test/metadata\t-\t0\tdiscovery-unavailable")
+            provenance.write_text("\n".join(rows) + "\n", encoding="utf-8")
+            result = discovery_report(root, provenance)
+            entry = result["sources"]["v2fly-geoip.dat"]
+            self.assertEqual(set(entry["categories"]), {"RU", "BY", "KZ"})
+            self.assertEqual(entry["categories"]["RU"]["ipv4"]["addresses"], "256")
+            self.assertEqual(entry["bytes"], len(dat))
+            (root / "v2fly-geoip.dat").write_bytes(b"x" * len(dat))
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                discovery_report(root, provenance)
+            (root / "v2fly-geoip.dat").write_bytes(dat)
+            (root / "hydra-geoip.dat").write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                discovery_report(root, provenance)
+            (root / "hydra-geoip.dat").unlink()
+            (root / "v2fly-geoip.dat.sha256sum").unlink()
+            with self.assertRaises(ValueError):
+                discovery_report(root, provenance)

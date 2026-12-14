@@ -192,3 +192,45 @@ class CoreContractTest(unittest.TestCase):
         path.symlink_to(target)
         with self.assertRaises(ValueError):
             self.reader()
+
+    def test_core_report_reconciles_raw_records_private_and_totals(self):
+        from audit_v42_wave15a import historical_builtin_private
+        from build_v41_overlay import collapse, encode_geoip, subtract_networks
+        from v42_reports import core_report
+
+        private = {ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("fc00::/7")}
+        data = encode_geoip({"PRIVATE": private})
+        (self.raw / "loyalsoldier-private.dat").write_bytes(data)
+        self.doc["inputs"][2].update(input_bytes=len(data), input_sha256=hashlib.sha256(data).hexdigest())
+        built_in = historical_builtin_private(Path(__file__).resolve().parent / "geoip-v37-builder/main.go")
+        raw = list(built_in) + list(private) + [ipaddress.ip_network("192.0.2.0/24")]
+        expected = subtract_networks(raw, [ipaddress.ip_network("192.0.2.0/25")])
+        self.add_set("private", "PRIVATE", list(map(str, collapse(expected))))
+        final = self.doc["sets"][-1]
+        final["before"] = {
+            f"ipv{v}": {"cidrs": sum(n.version == v for n in raw),
+                        "addresses": str(sum(n.num_addresses for n in raw if n.version == v))}
+            for v in (4, 6)
+        }
+        counts = ("source_id\tcategories\tcidrs\tskipped\tinvalid\n"
+                  "iana-global-exceptions\t1\t1\t0\t0\niana-non-global\t1\t1\t0\t0\n"
+                  "loyalsoldier-private\t1\t2\t0\t0\n")
+        audit = ('source_id\traw_category_json\tbefore\tafter\niana-global-exceptions\t"text"\t1\t1\n'
+                 'iana-non-global\t"text"\t1\t1\nloyalsoldier-private\t"PRIVATE"\t2\t2\n')
+        (self.root / "source-counts.tsv").write_text(counts, encoding="utf-8")
+        (self.root / "category-audit.tsv").write_text(audit, encoding="utf-8")
+        self.save()
+        result = core_report(self.root, self.raw)
+        self.assertEqual(result["source_record_totals"]["sources"], 3)
+        self.assertEqual(result["source_record_totals"]["before"]["ipv4"]["cidrs"], 3)
+        self.assertEqual(result["source_record_totals"]["before"]["ipv6"]["cidrs"], 1)
+        self.assertEqual(result["private"]["after"], final["after"])
+        (self.root / "source-counts.tsv").write_text(counts.replace("\t2\t0\t0", "\t3\t0\t0"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "audit"):
+            core_report(self.root, self.raw)
+        (self.root / "source-counts.tsv").write_text(counts, encoding="utf-8")
+        # A self-consistent gzip hash and counts do not prove that PRIVATE is complete.
+        self.add_set("private", "PRIVATE", ["10.0.0.0/8", "fc00::/7"])
+        self.save()
+        with self.assertRaisesRegex(ValueError, "PRIVATE reconciliation"):
+            core_report(self.root, self.raw)

@@ -17,7 +17,7 @@
 ## Задачи
 
 - [x] Добавить тесты проекции `core-v42`, `discovery-v42`, `legacy/reference`, с точными allowlist и required source checks. Зафиксировать раздельные routing, availability, integrity и history roles. Отделить Loyalsoldier PRIVATE от RU/BY по файлам, сохранив pinned source identity PRIVATE. В Discovery v2fly DAT/checksum остаются атомарной парой.
-- [ ] Реализовать shadow-выбор профиля в fetch/extract. Ввести нормализованный `v42-core-v1` с явным `source_profile`, точным списком Core ID, raw/input/set digests и полной PRIVATE. Добавить dispatch reader по версии, строгие keys/status/path/size/hash проверки. Для существующего `v42-normalized-v1` сохранить schema и поведение исторического reader.
+- [x] Реализовать shadow-выбор профиля в fetch/extract. Ввести нормализованный `v42-core-v1` с явным `source_profile`, точным списком Core ID, raw/input/set digests и полной PRIVATE. Добавить dispatch reader по версии, строгие keys/status/path/size/hash проверки. Для существующего `v42-normalized-v1` сохранить schema и поведение исторического reader.
 - [ ] Развести валидаторы core manifest и discovery diagnostics. В Core report обязательны метрики Core и reconciled totals. Discovery report хранит категории, исходные digests/bytes и typed availability. Запрещены фиктивные пустые DAT или `downloaded` placeholders.
 - [ ] Подключить Core normalization только в диагностический shadow, проверить A/B на реальных raw-файлах. Оставить текущий publisher default до Wave 15D.
 
@@ -29,6 +29,14 @@
 проверяет raw и нормализованные файлы, но не заменяет внешнюю верификацию pinned snapshot.
 Не устанавливать этот профиль в production workflow. Обычный `extract` без переменной
 и исторический `v42-normalized-v1` остаются прежними.
+
+Отдельные диагностические отчёты: `v42_reports.core_report(output, raw_dir)`
+проверяет исходные sets, PRIVATE после carve-outs и согласованность audit tables.
+`v42_reports.discovery_report(raw_dir, provenance)` принимает только отдельную
+Discovery provenance и проверяет digests/bytes, категории и v2fly pair.
+Fetch `--profile discovery-v42` требует свежие outputs; при transport outage
+возвращает `discovery-unavailable` для группы без файлов. Ошибка integrity
+остаётся ошибкой. Эти отчёты не являются входом admission или HOLD.
 
 ## Проверки и критерии готовности
 
