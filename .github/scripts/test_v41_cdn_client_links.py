@@ -55,6 +55,27 @@ class PublicationLogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "versioned fallback"):
             validate(workflows)
 
+    def test_main_publish_requires_successful_aggregate_and_not_cancelled(self):
+        from validate_v41_cdn_workflows import validate
+
+        names = ("geoip-v41.yml", "geoip-v41-cdn-repair.yml")
+        workflows = {name: yaml.safe_load((BASE / ".github/workflows" / name).read_bytes())
+                     for name in names}
+        validate(workflows)
+        publish = workflows[names[0]]["jobs"]["publish"]
+        original = publish["if"]
+        for gate in ("!cancelled()", "needs.changes.result == 'success'",
+                     "needs.build.result == 'success'", "github.ref == 'refs/heads/main'",
+                     "github.event_name != 'pull_request'"):
+            with self.subTest(gate=gate):
+                publish["if"] = original.replace(gate, "true")
+                with self.assertRaisesRegex(ValueError, "main publish job"):
+                    validate(workflows)
+        publish["if"] = original
+        publish["needs"] = ["changes"]
+        with self.assertRaisesRegex(ValueError, "main publish job"):
+            validate(workflows)
+
     def test_links_hidden_until_public_readback_is_verified(self):
         workflow = yaml.safe_load((BASE / ".github/workflows/geoip-v41.yml").read_bytes())
         steps = workflow["jobs"]["publish"]["steps"]
