@@ -406,18 +406,24 @@ type healthBlockSpec struct {
 }
 
 type healthSnapshotSpec struct {
-	Prefixes string             `json:"prefixes"`
-	RIR      []healthRIRSpec    `json:"rir"`
-	Block    []healthBlockSpec  `json:"block"`
-	DAT      []healthDATSpec    `json:"dat"`
-	IPverse  string             `json:"ipverse"`
-	RIS      [2]*healthRISInput `json:"ris"`
+	Prefixes      string              `json:"prefixes"`
+	RIR           []healthRIRSpec     `json:"rir"`
+	Block         []healthBlockSpec   `json:"block"`
+	DAT           []healthDATSpec     `json:"dat"`
+	IPverse       string              `json:"ipverse"`
+	RIS           [2]*healthRISInput  `json:"ris"`
+	IANA          [2]*healthBlockSpec `json:"iana"`
+	W1ZARDZ       string              `json:"w1zardz"`
+	V2FlyChecksum string              `json:"v2fly_checksum"`
+	Provenance    string              `json:"provenance"`
+	BoundPaths    map[string]string   `json:"bound_paths"`
 }
 
 type sourceHealthRequest struct {
-	Snapshots [2]healthSnapshotSpec `json:"snapshots"`
-	Sentinels map[string][]string   `json:"sentinels"`
-	Roles     map[string][]string   `json:"roles"`
+	Snapshots    [2]healthSnapshotSpec `json:"snapshots"`
+	SentinelPath string                `json:"sentinel_path"`
+	SentinelSHA  string                `json:"sentinel_sha256"`
+	GuardPath    string                `json:"guard_path"`
 }
 
 type healthSnapshot struct {
@@ -465,7 +471,11 @@ func readHealthBlock(spec healthBlockSpec) (healthPrefixSet, error) {
 		return nil, err
 	}
 	defer file.Close()
-	scanner := bufio.NewScanner(file)
+	return parseHealthBlock(file, spec.Name)
+}
+
+func parseHealthBlock(input io.Reader, name string) (healthPrefixSet, error) {
+	scanner := bufio.NewScanner(input)
 	scanner.Split(scanHealthLine)
 	prefixes := make(healthPrefixSet)
 	for first := true; scanner.Scan(); first = false {
@@ -496,7 +506,7 @@ func readHealthBlock(spec healthBlockSpec) (healthPrefixSet, error) {
 		}
 		prefix, family, hostBits, err := parsePythonCIDR(strings.Trim(line, `[](){}"'`))
 		if err != nil || hostBits || family == 4 && prefix.Bits() < 8 ||
-			family == 6 && (prefix.Bits() < 16 || spec.Name != "geoip_RU_v38_approved_blocked_baseline.txt") {
+			family == 6 && (prefix.Bits() < 16 || name != "geoip_RU_v38_approved_blocked_baseline.txt") {
 			return nil, errors.New("invalid or broad block record")
 		}
 		if _, duplicate := prefixes[prefix]; duplicate {
@@ -681,6 +691,11 @@ func readHealthRIR(spec healthRIRSpec) (healthInventory, map[healthASNRange]stru
 }
 
 func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (result healthSnapshot, err error) {
+	if spec.Provenance != "" || len(spec.BoundPaths) != 0 {
+		if err := bindHealthRawInputs(spec.Provenance, spec.BoundPaths); err != nil {
+			return result, err
+		}
+	}
 	derived, raw := make(healthInventory), make(healthInventory)
 	file, err := os.Open(spec.Prefixes)
 	if err != nil {
@@ -707,6 +722,33 @@ func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (re
 	}
 	if err := lines.Err(); err != nil {
 		return result, err
+	}
+	for i, input := range spec.IANA {
+		if input == nil {
+			continue
+		}
+		groups, err := readHealthIANA(*input, 4+2*i)
+		if err != nil {
+			return result, &healthWorkerError{"MANDATORY_RAW_SEMANTIC_INVALID", input.Name}
+		}
+		for name, prefixes := range groups {
+			raw[name] = prefixes
+		}
+	}
+	if spec.W1ZARDZ != "" {
+		const name = "w1zardz-ru-ipv4.txt"
+		prefixes, err := readHealthW1ZARDZ(spec.W1ZARDZ)
+		if err != nil {
+			return result, &healthWorkerError{"MANDATORY_RAW_SEMANTIC_INVALID", name}
+		}
+		raw[name] = prefixes
+	}
+	if spec.V2FlyChecksum != "" {
+		const name = "v2fly-geoip.dat"
+		i := slices.IndexFunc(spec.DAT, func(input healthDATSpec) bool { return input.Name == name })
+		if i < 0 || verifyHealthV2FlyChecksum(spec.V2FlyChecksum, spec.DAT[i].Path) != nil {
+			return result, &healthWorkerError{"MANDATORY_RAW_SEMANTIC_INVALID", name + ".sha256sum"}
+		}
 	}
 	for _, spec := range spec.DAT {
 		categories, err := readHealthDAT(spec)
@@ -833,7 +875,7 @@ func compareHealthPrefixes(old, new healthPrefixSet, is4 bool, minimum int) (hea
 	return delta, before, after, nil
 }
 
-func compareHealthInventory(old, new healthInventory, req sourceHealthRequest) ([]healthSourceDelta, error) {
+func compareHealthInventory(old, new healthInventory, controls map[string][]netip.Addr) ([]healthSourceDelta, error) {
 	if len(old) == 0 && len(new) == 0 {
 		return []healthSourceDelta{}, nil
 	}
@@ -857,12 +899,8 @@ func compareHealthInventory(old, new healthInventory, req sourceHealthRequest) (
 				return nil, err
 			}
 			row := healthSourceDelta{Source: name, Family: family, healthDelta: delta}
-			for _, role := range req.Roles[name] {
-				for _, text := range req.Sentinels[role] {
-					addr, err := netip.ParseAddr(text)
-					if err != nil {
-						return nil, err
-					}
+			for _, role := range healthSentinelRoles(name) {
+				for _, addr := range controls[role] {
 					if addr.Is4() != is4 {
 						continue
 					}
@@ -949,52 +987,52 @@ type healthRISDelta struct {
 	Groups            []healthDelta `json:"groups,omitempty"`
 }
 
-type healthAssignmentWire struct {
-	ASN    uint32       `json:"asn"`
-	Prefix netip.Prefix `json:"prefix"`
-}
-
 type sourceHealthResult struct {
-	Derived          []healthSourceDelta                        `json:"derived"`
-	Raw              []healthSourceDelta                        `json:"raw"`
-	Assignments      *healthRecordDelta                         `json:"assignments,omitempty"`
-	Records          map[string]healthRecordDelta               `json:"records,omitempty"`
-	RIS              [2]healthRISDelta                          `json:"ris"`
-	BroadOrigins     [2]map[netip.Prefix]map[uint32]json.Number `json:"broad_origins"`
-	BroadAssignments [2][]healthAssignmentWire                  `json:"broad_assignments"`
-	Error            *healthWorkerError                         `json:"error,omitempty"`
+	Derived          []healthCIDRRow     `json:"derived"`
+	DerivedSentinels []healthSentinelRow `json:"derived_sentinels"`
+	Raw              []healthCIDRRow     `json:"raw"`
+	RawSentinels     []healthSentinelRow `json:"raw_sentinels"`
+	Records          []healthRecordRow   `json:"records"`
+	RIS              []any               `json:"ris"`
+	Error            *healthWorkerError  `json:"error,omitempty"`
 }
 
 func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, minimumRows [2]int) (result sourceHealthResult, err error) {
+	controls, err := readHealthSentinels(req.SentinelPath, req.SentinelSHA)
+	if err != nil {
+		return result, err
+	}
 	snapshots, err := parallelPair(func(i int) (healthSnapshot, error) {
 		return loadHealthSnapshot(req.Snapshots[i], limits)
 	})
 	if err != nil {
 		return result, err
 	}
-	result.Derived, err = compareHealthInventory(snapshots[0].inventory[0], snapshots[1].inventory[0], req)
+	derived, err := compareHealthInventory(snapshots[0].inventory[0], snapshots[1].inventory[0], controls)
 	if err != nil {
 		return result, err
 	}
-	result.Raw, err = compareHealthInventory(snapshots[0].inventory[1], snapshots[1].inventory[1], req)
+	raw, err := compareHealthInventory(snapshots[0].inventory[1], snapshots[1].inventory[1], controls)
 	if err != nil {
 		return result, err
 	}
-	if req.Snapshots[0].IPverse != "" {
-		delta := compareHealthAssignmentSets(snapshots[0].assignments, snapshots[1].assignments)
-		result.Assignments = &delta
-	}
-	result.Records = make(map[string]healthRecordDelta)
+	result.Derived, result.DerivedSentinels = assessHealthInventory(derived, false)
+	result.Raw, result.RawSentinels = assessHealthInventory(raw, true)
+	records := make(map[string]healthRecordDelta)
 	for name, oldRecords := range snapshots[0].rirRecords {
 		newRecords, found := snapshots[1].rirRecords[name]
 		if !found {
 			return result, &healthWorkerError{"MANDATORY_INVENTORY_INCOMPLETE", "record corpus"}
 		}
-		result.Records[name] = compareHealthRIRRecords(oldRecords, newRecords)
+		records[name] = compareHealthRIRRecords(oldRecords, newRecords)
 	}
-	if len(result.Records) != len(snapshots[1].rirRecords) {
+	if len(records) != len(snapshots[1].rirRecords) || (req.Snapshots[0].IPverse == "") != (req.Snapshots[1].IPverse == "") {
 		return result, &healthWorkerError{"MANDATORY_INVENTORY_INCOMPLETE", "record corpus"}
 	}
+	if req.Snapshots[0].IPverse != "" {
+		records[healthIPverseName] = compareHealthAssignmentSets(snapshots[0].assignments, snapshots[1].assignments)
+	}
+	result.Records = assessHealthRecords(records)
 	type risComparison struct {
 		delta    healthRISDelta
 		evidence [2]map[risKey]risPeerCount
@@ -1029,29 +1067,24 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 	if err != nil {
 		return result, &healthWorkerError{"RIS_SEMANTIC_INVALID", "RIS"}
 	}
-	for i := range compared {
-		result.RIS[i] = compared[i].delta
-	}
+	guards := readHealthGuardASNs(req.GuardPath)
 	evidence := compared[1].evidence
-	keys := make(map[risKey]struct{})
-	for i, table := range evidence {
-		result.BroadOrigins[i] = make(map[netip.Prefix]map[uint32]json.Number)
-		for key, peers := range table {
-			keys[key] = struct{}{}
-			origins := result.BroadOrigins[i][key.prefix]
-			if origins == nil {
-				origins = make(map[uint32]json.Number)
-				result.BroadOrigins[i][key.prefix] = origins
+	var assignments map[risKey]bool
+	if req.Snapshots[0].IPverse != "" {
+		assignments = make(map[risKey]bool)
+		for _, snapshot := range snapshots {
+			for _, entry := range snapshot.assignments {
+				key := risKey{entry.prefix, entry.asn}
+				_, before := evidence[0][key]
+				_, after := evidence[1][key]
+				if before || after {
+					assignments[key] = true
+				}
 			}
-			origins[key.asn] = json.Number(peers.String())
 		}
 	}
-	for i, snapshot := range snapshots {
-		for _, entry := range snapshot.assignments {
-			if _, exists := keys[risKey{entry.prefix, entry.asn}]; exists {
-				result.BroadAssignments[i] = append(result.BroadAssignments[i], healthAssignmentWire{entry.asn, entry.prefix})
-			}
-		}
+	for i, comparison := range compared {
+		result.RIS = append(result.RIS, assessHealthRIS(4+2*i, comparison.delta, comparison.evidence, assignments, guards)...)
 	}
 	return result, nil
 }

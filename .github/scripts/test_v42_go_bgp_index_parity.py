@@ -915,7 +915,8 @@ def test_source_health_reports_match_python(go_builder_bin, tmp_path, monkeypatc
     snapshots, reference = [], []
     derived = {"Telegram": {ipaddress.ip_network("192.0.2.0/24")}}
     sentinels = {ipaddress.ip_address("192.0.2.1"): "PROXY",
-                 ipaddress.ip_address("2001:db8::1"): "DIRECT"}
+                 ipaddress.ip_address("2001:db8::1"): "DIRECT",
+                 ipaddress.ip_address("10.0.0.1"): "PRIVATE"}
     tar_padding = os.urandom(5_000_000)
     for i in range(2):
         root = tmp_path / str(i)
@@ -982,11 +983,14 @@ def test_source_health_reports_match_python(go_builder_bin, tmp_path, monkeypatc
             "global_infrastructure_guard": {"ris_inputs_sha256": v41_riswhois.digest(ris_bundle),
                                             "ris_sources": from_ris}})))
 
-    request = {"snapshots": snapshots,
-               "sentinels": {role: [str(net)] for net, role in sentinels.items()},
-               "roles": {"Telegram": ["PROXY"], "antifilter-subnet.lst": ["PROXY"],
-                         "as-ip-blocks.tar.gz": ["DIRECT", "PROXY"],
-                         "delegated-test:all": ["DIRECT"], "delegated-test:allocated": ["DIRECT"]}}
+    sentinel_file = tmp_path / "sentinels.tsv"
+    sentinel_file.write_bytes(("address\texpected\n" +
+                               "".join(f"{addr}\t{role}\n" for addr, role in sentinels.items())).encode())
+    guard_file = tmp_path / "guards.tsv"
+    guard_file.write_text("ASN\tPROVIDER\tPOLICY\tEVIDENCE_URL\tIPVERSE_OWNER\tIPVERSE_EVIDENCE\n"
+                          "AS64500\tTest\tDENY_GEOIP_ONLY\turl\towner\tevidence\n", encoding="utf-8")
+    request = {"snapshots": snapshots, "guard_path": str(guard_file), "sentinel_path": str(sentinel_file),
+               "sentinel_sha256": hashlib.sha256(sentinel_file.read_bytes()).hexdigest()}
     for _ in range(2):
         v41_riswhois.run_builder(go_builder_bin, "source-health-inventory", request, tmp_path)
         result = json.loads((tmp_path / "health.json").read_bytes())
@@ -996,7 +1000,9 @@ def test_source_health_reports_match_python(go_builder_bin, tmp_path, monkeypatc
                                                    previous_assignments=health.broad_ipverse_assignments(old_raw),
                                                    candidate_assignments=health.broad_ipverse_assignments(new_raw),
                                                    global_guard_asns={64500})
-        assert health.apply_go_metrics(result, [], {64500}) == (
+        actual = ((result["derived"], result["derived_sentinels"]),
+                  [*result["raw"], *result["raw_sentinels"], *result["records"]], result["ris"])
+        assert actual == (
             (health.compare_semantics(derived, derived), health.compare_sentinels(derived, derived, sentinels)),
             health.compare_raw_inventories(old_raw, new_raw, sentinels=sentinels), expected_ris)
     broken = Path(snapshots[1]["ipverse"])
@@ -1007,6 +1013,113 @@ def test_source_health_reports_match_python(go_builder_bin, tmp_path, monkeypatc
     v41_riswhois.run_builder(go_builder_bin, "source-health-inventory", request, tmp_path)
     assert json.loads((tmp_path / "health.json").read_bytes())["error"] == {
         "code": "MANDATORY_RAW_SEMANTIC_INVALID", "source": "as-ip-blocks.tar.gz"}
+
+
+def test_source_health_availability_matches_python(go_builder_bin, tmp_path):
+    import validate_v41_source_health as health
+
+    previous, candidate = (tmp_path / filename for filename in ("previous.tsv", "candidate.tsv"))
+    required, advisory = {health.IP}, {next(iter(health.ADVISORY))}
+    header = "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n"
+
+    def row(name, size, status="downloaded"):
+        return f"fixture\t{name}\thttps://example.test\t{'a' * 64}\t{size}\t{status}\n"
+
+    large = 2**65
+    previous.write_text(header + row(health.IP, large) + row(next(iter(advisory)), 100), encoding="utf-8")
+    for size in (large // 2, large // 2 - 1):
+        candidate.write_text(header + row(health.IP, size), encoding="utf-8")
+        expected = health.compare(health.read_provenance(previous, required), health.read_provenance(candidate, required),
+                                  required, advisory=advisory)
+        assert health.go_availability(go_builder_bin, previous, candidate, required, advisory) == expected
+    for payload, code in (("", "MANDATORY_SOURCE_MISSING"),
+                          (row(health.IP, 100, "unavailable"), "MANDATORY_PROVENANCE_INVALID"),
+                          (row(health.IP, 100) * 2, "MANDATORY_PROVENANCE_INVALID"),
+                          (row(health.IP, 0), "MANDATORY_PROVENANCE_INVALID")):
+        candidate.write_text(header + payload, encoding="utf-8")
+        with pytest.raises(health.SourceHealthError) as error:
+            health.go_availability(go_builder_bin, previous, candidate, required, advisory)
+        assert error.value.code == code
+
+
+def test_source_health_publication_matches_python(go_builder_bin):
+    import validate_v41_source_health as health
+
+    advisory = {"source": health.IP, "family": 4, "needs_review": True, "reasons": ["EXCESSIVE_LOSS"],
+                "removed": "20", "previous_addresses": "100"}
+    critical = {**advisory, "source": "Telegram"}
+    structural = {**critical, "reasons": ["ADDRESS_FAMILY_CHANGED"]}
+    pinned = {**structural, "source": "geoip_RU_v38_pinned_antifilter-ip.lst"}
+    for rows, integrity in (
+        ([{**advisory, "removed": "10", "needs_review": False, "reasons": []}], True),
+        ([advisory], True),
+        ([advisory, {**advisory, "removed": "29"}], True),
+        ([advisory], False),
+        ([advisory, critical], True),
+        ([advisory, structural], True),
+        ([advisory, pinned], True),
+        ([{**advisory, "family": 6}], True),
+        ([{**advisory, "family": "record", "reasons": ["RECORD_ASSIGNMENT_DRIFT"]}], True),
+    ):
+        identity = "f" * 40, "a" * 64, "b" * 64, "v41.0", "geoip-v41-snapshot-123.1"
+        expected = health.health_report("v42", rows, *identity, integrity=integrity)
+        actual = health.go_health_report(go_builder_bin, rows, *identity, integrity=integrity)
+        assert json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+    with pytest.raises(health.SourceHealthError, match="invalid Go publication evidence") as error:
+        health.go_health_report(go_builder_bin, [{**advisory, "source": "unknown"}], *identity, integrity=True)
+    assert error.value.code == "UNKNOWN_SOURCE_CLASS"
+
+
+def test_source_health_baseline_matches_python(go_builder_bin, tmp_path):
+    import copy
+
+    import validate_v41_source_health as health
+
+    def hosts(start, end):
+        return {ipaddress.ip_network((int(ipaddress.ip_address("198.18.0.0")) + number, 32))
+                for number in range(start, end)}
+
+    def encode(nets):
+        return "\n".join(map(str, sorted(nets))).encode()
+
+    original, previous, rotated = hosts(0, 1200), hosts(0, 1000), hosts(200, 1200)
+    raw = encode(original)
+    archive = tmp_path / "healthy.tar.gz"
+    with tarfile.open(archive, "w:gz") as bundle:
+        member = tarfile.TarInfo(health.IP)
+        member.size = len(raw)
+        bundle.addfile(member, io.BytesIO(raw))
+    observed, healthy = (hashlib.sha256(encode(nets)).hexdigest() for nets in (previous, original))
+    first = health.compare_semantics({health.IP: original}, {health.IP: previous})
+    predecessor = "a" * 40
+    prior = health.health_report("v42", first, predecessor, healthy, observed, "v41.2", "v41.3")
+    policy = {"source_health": prior, "predecessor_release_sha": predecessor}
+    candidate = tmp_path / health.IP
+    for before, current in ((previous, previous), (previous, original),
+                            (previous | hosts(1200, 1400), original), (rotated, previous), (original, rotated)):
+        candidate.write_bytes(encode(current))
+        digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        expected_rows = health.compare_semantics({health.IP: before}, {health.IP: current})
+        actual_rows = copy.deepcopy(expected_rows)
+        sha, tag = health.baseline(policy, observed, "v41.3", archive, expected_rows, current)
+        expected = health.health_report("v42", expected_rows, "b" * 40, sha, digest, tag, "v41.4")
+        actual = health.go_health_report(
+            go_builder_bin, actual_rows, "b" * 40, observed, digest, "v41.3", "v41.4",
+            integrity=True, previous_policy=policy, healthy_archive=archive, candidate_hosts=candidate)
+        assert actual_rows == expected_rows
+        assert actual == expected
+
+    for invalid_archive, digest in ((None, hashlib.sha256(candidate.read_bytes()).hexdigest()),
+                                    (archive, "0" * 64)):
+        with pytest.raises(health.SourceHealthError):
+            health.go_health_report(
+                go_builder_bin, first, "b" * 40, observed, digest, "v41.3", "v41.4",
+                integrity=True, previous_policy=policy, healthy_archive=invalid_archive, candidate_hosts=candidate)
+    prior["advisory_baselines"][health.IP]["last_healthy_sha256"] = "0" * 64
+    with pytest.raises(health.SourceHealthError):
+        health.go_health_report(
+            go_builder_bin, first, "b" * 40, observed, hashlib.sha256(candidate.read_bytes()).hexdigest(),
+            "v41.3", "v41.4", integrity=True, previous_policy=policy, healthy_archive=archive, candidate_hosts=candidate)
 
 
 def test_overlay_block_impact_parity(tmp_path, go_builder_bin):

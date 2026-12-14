@@ -1099,6 +1099,20 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "source-health-publication" {
+		if err := runHealthPublicationCLI(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "source health publication decision could not be computed")
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "source-health-availability" {
+		if err := runHealthAvailabilityCLI(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "source health availability could not be computed")
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "ris-parse" {
 		if err := runRISParseCLI(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "RIS input could not be parsed")

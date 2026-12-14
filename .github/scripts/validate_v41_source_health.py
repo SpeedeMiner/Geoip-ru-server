@@ -119,6 +119,21 @@ def compare(previous, current, required=REQUIRED, *, advisory=ADVISORY):
     return rows
 
 
+def go_availability(builder, previous, candidate, required, advisory):
+    from v41_riswhois import run_builder
+
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        run_builder(builder, "source-health-availability",
+                    {"previous": str(previous), "candidate": str(candidate),
+                     "required": sorted(required), "advisory": sorted(advisory)}, root)
+        result = json.loads((root / "health-availability.json").read_bytes())
+    if result.get("error"):
+        error = result["error"]
+        raise SourceHealthError(error["code"], error["source"], "invalid Go availability evidence")
+    return result["rows"]
+
+
 def enforce(rows, report_only=False):
     for row in rows:
         if not row.get("required", True) and row["needs_review"]:
@@ -482,7 +497,12 @@ def full_raw_inventory(upstream, registry, block, ipverse, provenance, *, bulk=N
     paths["as-ip-blocks.tar.gz"] = ipverse
     if set(paths) != required_sources("v42"):
         raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "raw corpus", "raw source coverage mismatch")
-    bound_inputs(provenance, paths)
+    if bulk is None:
+        bound_inputs(provenance, paths)
+    else:
+        bulk.update(provenance=str(provenance), bound_paths={name: str(path) for name, path in paths.items()})
+        # These records are read below before the worker validates the complete inventory.
+        bound_inputs(provenance, {name: paths[name] for name in (IP, "telegram-official-cidrs.txt")})
     nets, records = {}, {}
     for name, path in sorted(paths.items()):
         try:
@@ -505,7 +525,11 @@ def full_raw_inventory(upstream, registry, block, ipverse, provenance, *, bulk=N
                 else:
                     bulk["block"].append({"name": name, "path": str(path)})
             elif name.startswith("iana-"):
-                nets.update(strict_iana_inventory(path, 4 if "ipv4" in name else 6))
+                family = 4 if "ipv4" in name else 6
+                if bulk is None:
+                    nets.update(strict_iana_inventory(path, family))
+                else:
+                    bulk["iana"][0 if family == 4 else 1] = {"name": name, "path": str(path)}
             elif name == "as-ip-blocks.tar.gz":
                 if bulk is None:
                     nets[name], records[name] = strict_ipverse_inventory(path)
@@ -515,6 +539,9 @@ def full_raw_inventory(upstream, registry, block, ipverse, provenance, *, bulk=N
                 from validate_v41_telegram import read_telegram_feed
                 nets[name] = read_telegram_feed(path)
             elif name == "w1zardz-ru-ipv4.txt":
+                if bulk is not None:
+                    bulk["w1zardz"] = str(path)
+                    continue
                 from build_v41_overlay import parse_cidr_file
                 values, stats = parse_cidr_file(path)
                 if (stats["invalid_rows"] or stats["valid_rows"] != len(values) or
@@ -522,6 +549,9 @@ def full_raw_inventory(upstream, registry, block, ipverse, provenance, *, bulk=N
                     raise ValueError("invalid W1ZARDZ records")
                 nets[name] = values
             elif name == "v2fly-geoip.dat.sha256sum":
+                if bulk is not None:
+                    bulk["v2fly_checksum"] = str(path)
+                    continue
                 raw = path.read_text(encoding="ascii").strip()
                 match = re.fullmatch(r"([0-9a-fA-F]{64})\s+\*?geoip\.dat", raw)
                 if not match or match[1].lower() != hashlib.sha256(paths["v2fly-geoip.dat"].read_bytes()).hexdigest():
@@ -874,93 +904,32 @@ def go_ris_inputs(bundle, policy, root):
         raise SourceHealthError("RIS_SEMANTIC_INVALID", "RIS", "invalid available RIS evidence") from exc
 
 
-def apply_go_metrics(result, records, guard_asns):
-    import ipaddress
-
-    data_fields = ("previous_addresses", "current_addresses", "added", "removed",
-                   "previous_records", "current_records")
-    inventories = []
-    for key in ("derived", "raw"):
-        semantic, sentinels = [], []
-        for item in result[key]:
-            name, family = item["source"], item["family"]
-            protected = ({"Telegram", "Loyalsoldier:PRIVATE"} if key == "derived" else
-                         {name} if protected_raw_source(name) else set())
-            row = semantic_row(name, family, {field: item[field] for field in data_fields}, protected)
-            if key == "raw":
-                add_raw_reasons(row, item["new_broad"])
-            semantic.append(row)
-            if item["has_sentinels"]:
-                lost = item["lost_sentinels"]
-                sentinels.append({"source": name, "family": family, "check": "sentinels",
-                                  "previous_controls": item["previous_sentinels"], "lost_controls": lost,
-                                  "reasons": ["PROTECTED_SENTINEL_LOST"] if lost else [], "needs_review": bool(lost)})
-        inventories.append((semantic, sentinels))
-    records.extend(record_row(name, **delta) for name, delta in result.get("records", {}).items())
-    assignments = result.get("assignments")
-    if assignments is not None:
-        records.append(record_row("as-ip-blocks.tar.gz", **assignments))
-    records.sort(key=lambda row: row["source"])
-
-    ris = []
-    for family, availability in zip((4, 6), result["ris"], strict=True):
-        previous, current = (availability[key] for key in ("previous_available", "current_available"))
-        if not (previous and current):
-            ris.append(ris_unknown(family, previous, current))
-            continue
-        for label, delta in zip(("strong", "weak", "broad"), availability["groups"], strict=True):
-            diagnostics = None
-            if family == 6 and label == "broad":
-                old, new = ({ipaddress.ip_network(net): {int(asn): peers for asn, peers in origins.items()}
-                             for net, origins in table.items()} for table in result["broad_origins"])
-                before, after = ({(row["asn"], ipaddress.ip_network(row["prefix"])) for row in matches or ()}
-                                 for matches in result["broad_assignments"])
-                diagnostics = ipv6_broad_diagnostics(
-                    {"broad": set(old), "broad_origins": old}, {"broad": set(new), "broad_origins": new},
-                    before, after, guard_asns)
-            ris.append(ris_row(family, label, delta, diagnostics))
-    return inventories[0], [*inventories[1][0], *inventories[1][1], *records], ris
-
-
-def compare_go_health(builder, derived, raw_inputs, ris_inputs, sentinels, guard_asns):
+def compare_go_health(builder, derived, raw_inputs, ris_inputs, fixtures, fixtures_sha, guard_registry):
     from v41_riswhois import run_builder
 
-    controls = {}
-    for address, role in sentinels.items():
-        controls.setdefault(role, []).append(str(address))
-    roles, snapshots, records, current_hosts = {}, [], [], None
+    snapshots, current_hosts = [], None
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         for i, (inventory, raw_args, (bundle, policy)) in enumerate(zip(derived, raw_inputs, ris_inputs, strict=True)):
-            spec = {"dat": [], "rir": [], "block": []}
-            raw, labels = full_raw_inventory(*raw_args, bulk=spec)
-            records.append(labels)
+            spec = {"dat": [], "rir": [], "block": [], "iana": [None, None]}
+            raw, _ = full_raw_inventory(*raw_args, bulk=spec)
             if i == 1:
                 current_hosts = raw[IP]
-            for name in {*inventory, *raw, "as-ip-blocks.tar.gz", *(entry["name"] for entry in spec["block"])}:
-                roles[name] = sorted(sentinel_roles(name))
-            for entry in spec["rir"]:
-                for status in ("allocated", "assigned", "legacy", "reserved", "available", "all"):
-                    name = f"{entry['name']}:{status}"
-                    roles[name] = sorted(sentinel_roles(name))
-            for entry in spec["dat"]:
-                # Only named role-matched categories participate in controls.
-                for category in entry["expected"]:
-                    name = f"{entry['name']}:{category}"
-                    roles[name] = sorted(sentinel_roles(name))
             prefix_path = root / f"prefixes-{i}.tsv"
             write_semantic_inputs(prefix_path, inventory, raw)
             del raw
             spec.update(prefixes=str(prefix_path), ris=go_ris_inputs(bundle, policy, root / f"ris-{i}"))
             snapshots.append(spec)
-        run_builder(builder, "source-health-inventory", {"snapshots": snapshots, "sentinels": controls,
-                                                        "roles": roles}, root)
+        run_builder(builder, "source-health-inventory",
+                    {"snapshots": snapshots, "sentinel_path": str(fixtures),
+                     "sentinel_sha256": fixtures_sha, "guard_path": str(guard_registry)}, root)
         result = json.loads((root / "health.json").read_bytes())
     if result.get("error"):
         error = result["error"]
         raise SourceHealthError(error["code"], error["source"], "invalid Go semantic inventory")
-    inventories = apply_go_metrics(result, compare_record_inventories(*records), guard_asns)
-    return (*inventories, current_hosts)
+    derived = result["derived"], result["derived_sentinels"]
+    raw = [*result["raw"], *result["raw_sentinels"], *result["records"]]
+    return derived, raw, result["ris"], current_hosts
 
 
 
@@ -1097,6 +1066,30 @@ def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_t
                                         "last_healthy_snapshot": current_tag if advance else healthy_tag}}}
 
 
+def go_health_report(builder, semantic, ref, previous_observed, observed, previous_tag, current_tag, *,
+                     integrity, previous_policy=None, healthy_archive=None, candidate_hosts=None):
+    from v41_riswhois import run_builder
+
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        run_builder(builder, "source-health-publication",
+                    {"semantic_sources": semantic, "predecessor_release_sha": ref,
+                     "observed_sha256": observed, "candidate_snapshot": current_tag,
+                     "integrity_ok": integrity,
+                     "baseline": {"previous_policy": previous_policy or {},
+                                  "previous_observed_sha256": previous_observed, "previous_snapshot": previous_tag,
+                                  "healthy_archive": str(healthy_archive) if healthy_archive else "",
+                                  "candidate_hosts": str(candidate_hosts) if candidate_hosts else ""}}, root)
+        result = json.loads((root / "health-publication.json").read_bytes())
+    if result.get("error"):
+        error = result["error"]
+        raise SourceHealthError(error["code"], error["source"], "invalid Go publication evidence")
+    for i in result["baseline"]["recovered"]:
+        semantic[i].update(needs_review=False, recovered_against="last_healthy")
+    semantic.extend(result["baseline"]["rows"])
+    return result["report"]
+
+
 def check_binding(policy, expected):
     if (not expected["publication_allowed"] or policy.get("predecessor_release_sha") != expected["predecessor_release_sha"]
             or json.dumps(policy.get("source_health"), sort_keys=True) != json.dumps(expected, sort_keys=True)):
@@ -1210,8 +1203,12 @@ def main():
         verify_profile_files(data, mode, args.manifest.parent)
     required = required_sources(mode)
     advisory = advisory_sources(mode)
-    rows = compare(read_previous(args.previous, required, args.previous_manifest),
-                   read_provenance(args.candidate, required), required, advisory=advisory)
+    builder = args.builder if mode == "v42" else None
+    if builder is not None and not args.report_only:
+        rows = go_availability(builder, args.previous, args.candidate, required, advisory)
+    else:
+        rows = compare(read_previous(args.previous, required, args.previous_manifest),
+                       read_provenance(args.candidate, required), required, advisory=advisory)
     semantic_paths = [args.previous_origins, args.previous_rir, args.previous_telegram,
                       args.candidate_origins, args.candidate_rir, args.candidate_telegram]
     report = None
@@ -1226,7 +1223,6 @@ def main():
         new = source_inventory(*semantic_paths[3:], data)
         old.update(upstream_inventory(args.previous_upstream_root, args.previous))
         new.update(upstream_inventory(args.candidate_upstream_root, args.candidate))
-        builder = args.builder if mode == "v42" else None
         origin_rows = compare_selected_origins(selected_origin_records(args.previous_origins),
                                                selected_origin_records(args.candidate_origins))
         if builder is None:
@@ -1248,21 +1244,20 @@ def main():
             if not all((*old_paths, *new_paths)):
                 raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "raw corpus",
                                         "full raw semantic comparison requires all archives")
-            sentinels = read_source_sentinels(Path(__file__).resolve().parent.parent /
-                                              "data/v41-routing-fixtures.tsv", data)
+            fixtures = Path(__file__).resolve().parent.parent / "data/v41-routing-fixtures.tsv"
             raw_inputs = ((args.previous_upstream_root, *old_paths, args.previous),
                           (args.candidate_upstream_root, *new_paths, args.candidate))
             if not args.previous_ris_bundle or not args.candidate_ris_bundle:
                 raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "RIS", "missing RIS bundle")
             from v41_global_infrastructure_guard import REGISTRY
-            guard_asns = load_global_guard_asns(REGISTRY)
             if builder is not None:
                 (derived_rows, derived_sentinels), raw_rows, ris_rows, current_hosts = compare_go_health(
                     builder, (old, new), raw_inputs,
                     ((args.previous_ris_bundle, old_policy), (args.candidate_ris_bundle, data)),
-                    sentinels, guard_asns)
+                    fixtures, data["input_sha256"]["routing_fixtures"], REGISTRY)
                 semantic = [*derived_rows, *origin_rows, *derived_sentinels, *raw_rows, *ris_rows]
             else:
+                sentinels = read_source_sentinels(fixtures, data)
                 semantic.extend(compare_sentinels(old, new, sentinels))
                 old_raw, new_raw = (full_raw_inventory(*inputs) for inputs in raw_inputs)
                 semantic.extend(compare_raw_inventories(old_raw, new_raw, sentinels=sentinels))
@@ -1275,14 +1270,21 @@ def main():
                     ris_inventory(args.candidate_ris_bundle, data),
                     previous_assignments=previous_assignments,
                     candidate_assignments=candidate_assignments,
-                    global_guard_asns=guard_asns))
+                    global_guard_asns=load_global_guard_asns(REGISTRY)))
 
         else:
             raise ValueError("unknown pipeline")
-        healthy, tag = baseline(old_policy, before[IP], args.previous_tag, args.healthy_archive,
-                                semantic, current_hosts)
-        report = health_report(mode, semantic, args.predecessor_release_sha, healthy, after[IP], tag,
-                               args.candidate_tag, integrity=not any(r["required"] and r["needs_review"] for r in rows))
+        integrity = not any(r["required"] and r["needs_review"] for r in rows)
+        if builder is not None:
+            report = go_health_report(
+                builder, semantic, args.predecessor_release_sha, before[IP], after[IP],
+                args.previous_tag, args.candidate_tag, integrity=integrity, previous_policy=old_policy,
+                healthy_archive=args.healthy_archive, candidate_hosts=args.candidate_block_root / IP)
+        else:
+            healthy, tag = baseline(old_policy, before[IP], args.previous_tag, args.healthy_archive,
+                                    semantic, current_hosts)
+            report = health_report(mode, semantic, args.predecessor_release_sha, healthy, after[IP], tag,
+                                   args.candidate_tag, integrity=integrity)
     needs_review = (not report["publication_allowed"] if report else
                     any(row["required"] and row["needs_review"] for row in rows))
     semantic_status = "NOT_CHECKED"
