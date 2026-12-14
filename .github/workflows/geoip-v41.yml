@@ -1845,7 +1845,7 @@ jobs:
           bash .github/scripts/v41_snapshot_replay_gate.sh current "$RUNNER_TEMP/v41-candidate"
 
       - name: Download pinned production fixture for PR 170 coverage acceptance
-        if: github.event.pull_request.number == 170 && github.head_ref == 'fix/v41-targeted-cdn-purge' && github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event.pull_request.number == 170 && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: 16697835810
@@ -1856,7 +1856,7 @@ jobs:
           path: ${{ runner.temp }}/v41-ac-production
 
       - name: Method A - compare all actual input hashes before choosing replay
-        if: github.event.pull_request.number == 170 && github.head_ref == 'fix/v41-targeted-cdn-purge' && github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event.pull_request.number == 170 && github.event.pull_request.head.repo.full_name == github.repository
         id: publication_delta
         shell: bash
         env:
