@@ -1078,6 +1078,13 @@ func additionalVotes(additional map[string]*ipTrie, advisory bool) (*ipTrie, map
 }
 
 func main() {
+	if len(os.Args) >= 2 && (os.Args[1] == "policy-shadow" || os.Args[1] == "source-loo") {
+		if err := runPolicyShadowCLI(os.Args[1], os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "overlay-block-impact" {
 		if err := runOverlayImpactCLI(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)

@@ -430,5 +430,29 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(calls, [None])
 
 
+class GoShadowTests(unittest.TestCase):
+    def test_native_snapshot_binds_inputs_without_serializing_policy_decisions(self):
+        shadow = loo.shadow
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index = root / "index"
+            index.mkdir()
+            registry = root / "data"
+            registry.mkdir()
+            for parent, names in ((root, shadow.REPLAY_FILES.values()), (registry, shadow.REGISTRIES.values()),
+                                  (index, shadow.INDEX_FILES)):
+                for name in names:
+                    (parent / name).write_text(name, encoding="ascii")
+            output = root / "bindings.json"
+            with patch.object(shadow, "DATA", registry):
+                shadow.bind_snapshot(root, index, "2026-12-14", output)
+            result = json.loads(output.read_text(encoding="ascii"))
+            self.assertEqual(result["as_of"], "2026-12-14")
+            files = result["files"]
+            self.assertEqual(files["ipverse"]["sha256"], loo.digest(root / "as-ip-blocks.tar.gz"))
+            self.assertEqual(files["index-manifest.json"]["path"], str(index / "index-manifest.json"))
+            self.assertNotIn("ris4", files)
+
+
 if __name__ == "__main__":
     unittest.main()
