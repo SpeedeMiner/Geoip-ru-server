@@ -518,7 +518,8 @@ class LockedInputsCASTest(unittest.TestCase):
         }, clear=True):
             cas.require_writer()
             with patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_run"}):
-                cas.require_writer()
+                with self.assertRaises(ValueError):
+                    cas.require_writer()
             with patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "pull_request"}):
                 with self.assertRaises(ValueError):
                     cas.require_writer()
@@ -533,7 +534,8 @@ class LockedInputsCASTest(unittest.TestCase):
 
         for name, data in self.payload.items():
             self.urls[f"{cas.PUBLIC}/{self.tag}/{name}"] = data
-        with (patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_run"}),
+        with (patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch",
+                                         "CAS_AUTOMATIC_SEED": "true"}),
               patch.object(cas, "require_writer"),
               patch.object(auto, "authorize_export", side_effect=ValueError("unknown source")) as authorize,
               patch.object(cas, "inventory") as inventory):
@@ -600,6 +602,46 @@ class LockedInputsCASTest(unittest.TestCase):
             with patch.object(auto, "api") as api, self.assertRaises(ValueError):
                 auto.resolve({**run, **change})
             api.assert_not_called()
+
+    def test_dispatch_pin_modes_and_completion_race(self):
+        import v42_cas_auto_seed as auto
+
+        empty = ("", "", "")
+        with patch.object(auto, "api") as api:
+            self.assertEqual(auto.resolve_dispatch("", "", self.pin), self.pin)
+            for run_id, attempt, pin in (
+                ("", "", empty), ("456", "", empty), ("", "2", empty),
+                ("046", "2", empty), ("456", "0", empty), ("456/attempts", "2", empty),
+                ("456", "2", self.pin), ("456", "2", (self.tag, "", "")),
+            ):
+                with self.subTest(run_id=run_id, attempt=attempt, pin=pin), self.assertRaises(ValueError):
+                    auto.resolve_dispatch(run_id, attempt, pin)
+            api.assert_not_called()
+
+        run = {"id": 456, "run_attempt": 2, "status": "completed", "conclusion": "success"}
+        pending = {**run, "status": "in_progress", "conclusion": None}
+        path = "actions/runs/456/attempts/2"
+        with (patch.object(auto, "api", side_effect=[pending, run]) as api,
+              patch.object(auto.time, "sleep") as sleep,
+              patch.object(auto, "resolve", return_value=self.pin) as resolve):
+            self.assertEqual(auto.resolve_dispatch("456", "2", empty), self.pin)
+            self.assertEqual([call.args for call in api.call_args_list], [(path,), (path,)])
+            sleep.assert_called_once_with(10)
+            resolve.assert_called_once_with(run)
+
+        for changed in ({**run, "id": 457}, {**run, "run_attempt": 3}):
+            with (patch.object(auto, "api", return_value=changed),
+                  patch.object(auto, "resolve") as resolve, self.assertRaises(ValueError)):
+                auto.resolve_dispatch("456", "2", empty)
+                resolve.assert_not_called()
+        with (patch.object(auto, "api", return_value={**run, "conclusion": "failure"}),
+              self.assertRaises(ValueError)):
+            auto.resolve_dispatch("456", "2", empty)
+        with (patch.object(auto, "api", return_value=pending) as api,
+              patch.object(auto.time, "sleep") as sleep, self.assertRaisesRegex(ValueError, "timeout")):
+            auto.resolve_dispatch("456", "2", empty)
+            self.assertEqual(api.call_count, 13)
+            self.assertEqual(sleep.call_count, 12)
 
     def test_public_export_accepts_new_catalog_source(self):
         import v42_cas_auto_seed as auto

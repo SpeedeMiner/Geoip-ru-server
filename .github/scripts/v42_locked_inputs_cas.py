@@ -214,7 +214,7 @@ def gh(*args):
 
 def require_writer():
     require(os.environ.get("GITHUB_REPOSITORY") == REPO
-            and os.environ.get("GITHUB_EVENT_NAME") in {"workflow_dispatch", "workflow_run"}
+            and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and os.environ.get("GITHUB_REF") == "refs/heads/main"
             and COMMIT.fullmatch(os.environ.get("GITHUB_SHA", ""))
             and os.environ.get("GITHUB_WORKFLOW_REF") ==
@@ -322,7 +322,7 @@ def capacity(assets, pending):
 def seed(tag, commit, digest, fetch=public_fetch):
     require_writer()
     validate_pin(tag, commit, digest)
-    automatic = os.environ.get("GITHUB_EVENT_NAME") == "workflow_run"
+    automatic = os.environ.get("CAS_AUTOMATIC_SEED") == "true"
     require(automatic or (tag, commit, digest) in APPROVED_SEED_PINS,
             "snapshot is not approved for public CAS export")
     started = time.monotonic()
