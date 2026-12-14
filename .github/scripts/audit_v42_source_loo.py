@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 import csv
 from datetime import date, datetime, timezone
 import hashlib
@@ -23,6 +23,7 @@ import tempfile
 import time
 from unittest.mock import patch
 
+import audit_v42_policy_shadow as shadow
 import build_v41_iana_special_prefixes as iana
 import build_v41_overlay as b
 from build_rir_rukzby_prefixes import snapshot_header
@@ -678,13 +679,14 @@ def prepare_raw(disabled, as_of, go_tool, bgp_index_dir, state):
     return bgp_index_dir
 
 
-def run_policy(root, disabled, as_of, *, bgp_index_dir=None, scratch_parent=None, go_tool=None):
+def run_policy(root, disabled, as_of, *, bgp_index_dir=None, scratch_parent=None, go_tool=None,
+               shadow_operands=None, shadow_reference=False):
     state = {}
     stages = {}
 
     def observe(values):
-        stages.update({key: set(value) for key, value in values.items()
-                       if key in {"P01", "P08", "P09", "P10", "P11", "P12"}})
+        stage_keys = shadow.STAGES if shadow_reference else STAGE_KEYS
+        stages.update({key: set(value) for key, value in values.items() if key in stage_keys})
         if disabled is not None and "P12" in values:
             raise Observed()
 
@@ -713,7 +715,9 @@ def run_policy(root, disabled, as_of, *, bgp_index_dir=None, scratch_parent=None
         with (working_directory(scratch), patch.dict(os.environ, env, clear=True),
               patch.object(tempfile, "tempdir", str(temp))):
             bgp_index_dir = prepare_raw(disabled, as_of, go_tool, bgp_index_dir, state)
-            with patch.object(sys, "argv", builder_args(bgp_index_dir)), scenario_hooks(disabled, state):
+            capture = shadow.capture_operands(shadow_operands, Path(EXACT), stages) if shadow_operands else nullcontext()
+            with (patch.object(sys, "argv", builder_args(bgp_index_dir)),
+                  scenario_hooks(disabled, state), capture):
                 try:
                     if policy.main(observe=observe) != 0:
                         raise ValueError("policy builder failed")
@@ -737,13 +741,13 @@ STAGE_KEYS = {"P01", "P08", "P09", "P10", "P11", "P12", "mandatory"}
 
 def write_state(path, state):
     # Private interprocess transport only; never uploaded or printed.
-    path.write_text(json.dumps({k: sorted(map(str, v)) if k in STAGE_KEYS else v
+    path.write_text(json.dumps({k: sorted(map(str, v)) if k in shadow.STAGES else v
                                 for k, v in state.items()}), encoding="utf-8")
 
 
 def read_state(path):
     state = json.loads(path.read_text(encoding="utf-8"))
-    return {k: {ipaddress.ip_network(n) for n in v} if k in STAGE_KEYS else v
+    return {k: {ipaddress.ip_network(n) for n in v} if k in shadow.STAGES else v
             for k, v in state.items()}
 
 
@@ -755,11 +759,14 @@ def child_main(argv):
     parser.add_argument("--bgp-index-dir", type=Path)
     parser.add_argument("--result", type=Path, required=True)
     parser.add_argument("--go-tool", type=Path)
+    parser.add_argument("--shadow-operands", type=Path)
+    parser.add_argument("--shadow-reference", action="store_true")
     args = parser.parse_args(argv)
     try:
         state = run_policy(args.root, args.source, args.review_as_of,
                            bgp_index_dir=args.bgp_index_dir, scratch_parent=args.result.parent,
-                           go_tool=args.go_tool)
+                           go_tool=args.go_tool, shadow_operands=args.shadow_operands,
+                           shadow_reference=args.shadow_reference)
     except BuilderHookRequired as exc:
         if args.source not in RAW_SOURCES:
             raise
@@ -784,12 +791,13 @@ def safe_tail(path):
                    "[IP redacted]", line)[:400] for line in lines]
 
 
-def run_child(command, result, timeout):
+def run_child(command, result, timeout, *, result_in_stdout=False):
     """A fresh process group per task, deadline and OS peak RSS from wait4 on Linux."""
     start = time.monotonic()
     log = result.parent / "stderr.log"
-    out = result.parent / "stdout.log"
+    out = result if result_in_stdout else result.parent / "stdout.log"
     rss = None
+    cpu_seconds = None
     timed_out = False
     with log.open("wb") as stderr, out.open("wb") as stdout:
         process = subprocess.Popen(command, stdout=stdout, stderr=stderr,
@@ -811,6 +819,7 @@ def run_child(command, result, timeout):
             process.returncode = os.waitstatus_to_exitcode(status)
             if sys.platform.startswith("linux"):
                 rss = usage.ru_maxrss
+            cpu_seconds = round(usage.ru_utime + usage.ru_stime, 6)
         else:
             try:
                 process.wait(timeout=timeout)
@@ -819,7 +828,7 @@ def run_child(command, result, timeout):
                 process.kill()
                 process.wait()
     metrics = {"wall_seconds": round(time.monotonic() - start, 6),
-               "max_rss_kb": rss, "memory_metric": "max_rss_kb" if rss is not None else "unavailable"}
+               "cpu_seconds": cpu_seconds, "max_rss_kb": rss, "memory_metric": "max_rss_kb" if rss is not None else "unavailable"}
     if timed_out or process.returncode:
         raise ScenarioFailure("timeout" if timed_out else "error",
                               "TimeoutExpired" if timed_out else f"exit_{process.returncode}",
@@ -830,7 +839,8 @@ def run_child(command, result, timeout):
         raise ScenarioFailure("error", type(exc).__name__, metrics, safe_tail(log)) from None
 
 
-def isolated_run(root, source, as_of, bgp_index_dir, timeout, *, go_tool=None):
+def isolated_run(root, source, as_of, bgp_index_dir, timeout, *, go_tool=None,
+                 shadow_operands=None, shadow_reference=False):
     with tempfile.TemporaryDirectory(prefix="v42-loo-child-") as tmp:
         result = Path(tmp) / "state.json"
         command = [sys.executable, str(Path(__file__).resolve()), "--internal-scenario",
@@ -841,6 +851,10 @@ def isolated_run(root, source, as_of, bgp_index_dir, timeout, *, go_tool=None):
             command += ["--bgp-index-dir", str(bgp_index_dir)]
         if go_tool:
             command += ["--go-tool", str(go_tool)]
+        if shadow_operands:
+            command += ["--shadow-operands", str(shadow_operands)]
+        if shadow_reference:
+            command += ["--shadow-reference"]
         return run_child(command, result, timeout)
 
 
@@ -966,6 +980,75 @@ def evaluate(run, sources, *, expected_sha, workers=1, run_measured=None):
                   "sources": dict(sorted(rows.items()))}
 
 
+def evaluate_with_shadow(root, sources, as_of, index, go_tool, expected_sha, workers, timeout):
+    # Only the parent assembles the independent reference. Neither TSV is
+    # uploaded, and each policy scenario still runs in its private process.
+    with tempfile.TemporaryDirectory(prefix="v42-loo-shadow-") as tmp:
+        bundle, oracle, result = (Path(tmp) / name for name in ("operands.tsv", "oracle.tsv", "report.json"))
+
+        def run(source):
+            compare_case = source is None or source in shadow.MATERIALIZED
+            state, metrics = isolated_run(
+                root, source, as_of, index, timeout, go_tool=go_tool,
+                shadow_operands=bundle if source is None else None, shadow_reference=compare_case)
+            if compare_case:
+                name = source or "baseline"
+                with (Path(tmp) / f"ref-{name}.tsv").open("x", encoding="ascii") as stream:
+                    shadow.write_sets(stream, {key: state[key] for key in shadow.STAGES}, case=name)
+            return state, metrics
+
+        full, report = evaluate(None, sources, expected_sha=expected_sha, workers=workers, run_measured=run)
+        unset = {source for source in sources if source in shadow.MATERIALIZED
+                 and report["sources"][source]["status"] != "measured"}
+        if unset:
+            report["go_shadow"] = {"status": "error", "reference_cases_failed": sorted(unset)}
+            return full, report
+        with oracle.open("xb") as stream:
+            for name in ("baseline", *sorted(set(sources) & shadow.MATERIALIZED)):
+                part = Path(tmp) / f"ref-{name}.tsv"
+                with part.open("rb") as ref:
+                    shutil.copyfileobj(ref, stream)
+                part.unlink()
+        command = [str(go_tool), "source-loo", "--inputs", str(bundle), "--inputs-sha256", digest(bundle),
+                   "--oracle", str(oracle), "--oracle-sha256", digest(oracle), "--workers", str(workers), "--timings"]
+        for source in sources:
+            command += ["--case", source]
+        try:
+            go, perf = run_child(command, result, timeout, result_in_stdout=True)
+        except ScenarioFailure as exc:
+            report["go_shadow"] = exc.row
+            if result.is_file():
+                try:
+                    failed = read_state(result)
+                    report["go_shadow"]["mismatches"] = {
+                        row["case"]: row["oracle_mismatches"]
+                        for row in [failed["baseline"], *failed["scenarios"]] if row.get("oracle_mismatches")
+                    }
+                except (KeyError, OSError, ValueError, TypeError):
+                    pass
+            return full, report
+        got = {row["case"]: row["status"] for row in go["scenarios"]}
+        want = {source: (report["sources"][source]["status"] if source in shadow.MATERIALIZED
+                         or report["sources"][source]["status"] in ("retired", "requires_builder_hook")
+                         else "not_implemented") for source in sources}
+        # Raw preparation can classify a previously supported case as requiring
+        # a hook. The checkpoint's raw implementation is still unresolved.
+        for source in RAW_SOURCES - REQUIRES_BUILDER_HOOK.keys():
+            if source in want:
+                want[source] = "not_implemented"
+        if (go["schema"] != "v42-policy-shadow-materialized-v1" or go["baseline"]["status"] != "measured"
+                or got != want or len(go["scenarios"]) != len(want)):
+            report["go_shadow"] = {"status": "error", "reason": "Go shadow scenario inventory mismatch"}
+            return full, report
+        unimplemented = sorted(source for source, status in got.items() if status == "not_implemented")
+        report["go_shadow"] = {"status": "partial" if unimplemented else "measured",
+                               "compared_cases": ["baseline", *sorted(set(sources) & shadow.MATERIALIZED)],
+                               "unimplemented_cases": unimplemented, "performance": perf,
+                               "input_bytes": bundle.stat().st_size, "oracle_bytes": oracle.stat().st_size,
+                               "report": go}
+        return full, report
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True,
@@ -977,6 +1060,7 @@ def main(argv=None):
     parser.add_argument("--go-tool", type=Path, help="pinned offline Go builder for raw extraction/index")
     parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 2))
     parser.add_argument("--scenario-timeout", type=float, default=300)
+    parser.add_argument("--compare-go-shadow", action="store_true", help="compare materialized Go Policy stages")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     if not 1 <= args.workers <= 32 or not 0 < args.scenario_timeout < float("inf"):
@@ -1001,12 +1085,18 @@ def main(argv=None):
     needs_go = bool({"iana-v4", "iana-v6"} & set(selected)) or (index and "ris-raw" in selected)
     if needs_go and (go_tool is None or not go_tool.is_file() or not os.access(go_tool, os.X_OK)):
         parser.error("selected raw scenarios require the pinned executable --go-tool")
+    if args.compare_go_shadow and (index is None or go_tool is None or not os.access(go_tool, os.X_OK)):
+        parser.error("Go shadow comparison requires the verified index and pinned Go executable")
     start = time.monotonic()
     try:
-        full, report = evaluate(None, selected, expected_sha=expected, workers=args.workers,
-                                run_measured=lambda source: isolated_run(root, source, as_of, index,
-                                                                        args.scenario_timeout,
-                                                                        go_tool=go_tool))
+        if args.compare_go_shadow:
+            full, report = evaluate_with_shadow(root, selected, as_of, index, go_tool, expected,
+                                                args.workers, args.scenario_timeout)
+        else:
+            full, report = evaluate(None, selected, expected_sha=expected, workers=args.workers,
+                                    run_measured=lambda source: isolated_run(root, source, as_of, index,
+                                                                            args.scenario_timeout,
+                                                                            go_tool=go_tool))
     except (ScenarioFailure, ValueError) as exc:
         report = {"schema": "v42-source-loo-v1", "status": "error",
                   "baseline": exc.row if isinstance(exc, ScenarioFailure) else
@@ -1036,7 +1126,8 @@ def main(argv=None):
                   workspace="read-only links" if readonly(root) else "private local copies",
                   memory="Linux wait4 ru_maxrss (KiB), per worker process; not aggregate concurrent RSS")
     emit(report, args.output)
-    return int(any(row["status"] in {"error", "timeout"} or
+    return int(report.get("go_shadow", {}).get("status") in {"error", "timeout"} or
+               any(row["status"] in {"error", "timeout"} or
                    (row["status"] == "measured" and not row["active_invariants_pass"])
                    for row in report["sources"].values()))
 

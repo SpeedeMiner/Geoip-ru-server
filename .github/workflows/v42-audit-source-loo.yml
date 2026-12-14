@@ -5,6 +5,8 @@ on:
     paths:
       - .github/workflows/v42-audit-source-loo.yml
       - .github/scripts/audit_v42_source_loo.py
+      - .github/scripts/audit_v42_policy_shadow.py
+      - .github/scripts/geoip-v37-builder/policy*.go
       - .github/scripts/audit_v42_wave15a.py
       - .github/scripts/test_audit_v42_wave15a.py
       - docs/audit/2026-12-10/implementation/wave15a-fixtures.json
@@ -289,7 +291,7 @@ jobs:
       - name: Test LOO diagnostic adapter
         shell: bash
         run: |
-          python3 -m py_compile .github/scripts/audit_v42_source_loo.py .github/scripts/test_audit_v42_source_loo.py
+          python3 -m py_compile .github/scripts/audit_v42_source_loo.py .github/scripts/audit_v42_policy_shadow.py .github/scripts/test_audit_v42_source_loo.py
           python3 -m unittest discover -s .github/scripts -p 'test_audit_v42_source_loo.py' -v
 
       - name: Build shared Go BGP index offline
@@ -341,7 +343,7 @@ jobs:
           ' mount-loo "$LOO_WORK" "$uid" "$gid" "$parent_netns" .github/scripts/audit_v42_source_loo.py \
             --root "$LOO_WORK" --expected-dat-sha256 "$LOO_DAT_SHA" --review-as-of "$V41_REVIEW_AS_OF" \
             --bgp-index-dir "$LOO_WORK/loo-bgp-index" --go-tool "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" \
-            --workers 4 --scenario-timeout 300 \
+            --workers 4 --scenario-timeout 300 --compare-go-shadow \
             --output "$RUNNER_TEMP/loo-stdout.json"
           rc=$?
           set -e
