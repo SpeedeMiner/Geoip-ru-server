@@ -51,7 +51,7 @@ def tagged_blocks(exact):
 
 
 @contextmanager
-def capture_operands(output, exact, stages):
+def capture_operands(output, exact, stages, state):
     """Capture verified baseline operands without supplying decisions to Python."""
     captured = {}
     origin_reads = []
@@ -114,7 +114,7 @@ def capture_operands(output, exact, stages):
     captured["regional-origins"] = origin_reads[1]["regional"]
     captured["private"] = stages["P01"]
     captured.update({key: value | captured.get(key, set()) for key, value in tagged_blocks(exact).items()})
-    if captured["telegram"] | captured["reviewed-rkn"] != stages["mandatory"]:
+    if captured["telegram"] | captured["reviewed-rkn"] != state["mandatory"]:
         raise ValueError("materialized mandatory attribution differs from verified baseline")
     # Extend the projection beyond the actual final routes. Omission of a mask
     # can expose candidate addresses that were absent from the baseline.

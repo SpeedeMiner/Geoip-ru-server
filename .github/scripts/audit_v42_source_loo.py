@@ -715,7 +715,7 @@ def run_policy(root, disabled, as_of, *, bgp_index_dir=None, scratch_parent=None
         with (working_directory(scratch), patch.dict(os.environ, env, clear=True),
               patch.object(tempfile, "tempdir", str(temp))):
             bgp_index_dir = prepare_raw(disabled, as_of, go_tool, bgp_index_dir, state)
-            capture = shadow.capture_operands(shadow_operands, Path(EXACT), stages) if shadow_operands else nullcontext()
+            capture = shadow.capture_operands(shadow_operands, Path(EXACT), stages, state) if shadow_operands else nullcontext()
             with (patch.object(sys, "argv", builder_args(bgp_index_dir)),
                   scenario_hooks(disabled, state), capture):
                 try:

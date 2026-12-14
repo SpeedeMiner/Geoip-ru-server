@@ -430,5 +430,35 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(calls, [None])
 
 
+class GoShadowTests(unittest.TestCase):
+    def test_capture_checks_mandatory_set_from_scenario_state(self):
+        shadow = loo.shadow
+        network = nets("192.0.2.0/24")
+        mandatory = nets("192.0.2.1/32", "192.0.2.2/32")
+        policy_stages = {"P01": set(), "P04": network, "P07": set()}
+        state = {}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture(root)
+            exact = root / loo.EXACT
+            output = root / "operands.tsv"
+            regions = dict(regional=network, core=set(), cloud=set(), static=set())
+            evidence = ({"provider": network}, {}, {}, {}, {})
+            with (patch.object(shadow.origins, "read_inputs", return_value=regions),
+                  patch.object(shadow.global_guard, "origin_evidence", return_value=evidence),
+                  patch.object(shadow.b, "read_telegram_feed", return_value=set()),
+                  shadow.capture_operands(output, exact, policy_stages, state)):
+                shadow.origins.read_inputs(root)
+                shadow.origins.read_inputs(root)
+                shadow.global_guard.origin_evidence(root / "archive", root / "registry", network, root / "ris")
+                shadow.b.read_telegram_feed(root / "telegram")
+                state["mandatory"] = mandatory
+            rows = output.read_text(encoding="ascii").splitlines()
+            self.assertIn("reviewed-rkn\t192.0.2.2/32", rows)
+            self.assertIn("antifilter-subnet\t192.0.2.2/32", rows)
+            self.assertIn("global-providers\t192.0.2.0/24", rows)
+            self.assertNotIn("mandatory", policy_stages)
+
+
 if __name__ == "__main__":
     unittest.main()
