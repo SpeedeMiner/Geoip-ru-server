@@ -275,15 +275,33 @@ def transfer_delta(before, after):
     return sum(deltas) if all(value >= 0 for value in deltas) else None
 
 
+def private_environment(root):
+    """Never share writable user state, even between retry attempts."""
+    home = root / "home"
+    tmp = root / "tmp"
+    home.mkdir(mode=0o700)
+    tmp.mkdir(mode=0o700)
+    env = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+           "PYTHONNOUSERSITE": "1", "HOME": str(home),
+           "TMPDIR": str(tmp), "TMP": str(tmp), "TEMP": str(tmp)}
+    for name in ("CACHE", "CONFIG", "DATA", "STATE", "RUNTIME"):
+        directory = home / name.lower()
+        directory.mkdir(mode=0o700)
+        env[f"XDG_{name}_HOME" if name != "RUNTIME" else "XDG_RUNTIME_DIR"] = str(directory)
+    return env
+
+
 def _measure(command, cwd, log, timeout, *, extra_env=None):
     disk_before = logical_workspace_bytes(log.parent)
     network_before = namespace_counters()
     started = time.monotonic()
     timed_out = False
-    with log.open("xb") as stream:
+    with tempfile.TemporaryDirectory(prefix="attempt-env-", dir=log.parent) as tmp, log.open("xb") as stream:
+        env = private_environment(Path(tmp))
+        if env.keys() & (extra_env or {}).keys():
+            raise ValueError("attempt cannot override its private environment")
         child = subprocess.Popen(command, cwd=cwd, stdout=stream, stderr=stream,
-                                 env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", **(extra_env or {})},
-                                 start_new_session=True)
+                                 env={**env, **(extra_env or {})}, start_new_session=True)
         while True:
             pid, status, usage = os.wait4(child.pid, os.WNOHANG)
             if pid:
@@ -1343,6 +1361,39 @@ def index_identity(index):
     return {path.name: hash_file(path, MAX_BYTES) for path in entries}
 
 
+def shard_case_main(argv):
+    """Fresh interpreter for a single case; only private metadata crosses the boundary."""
+    request_path, response_path = map(Path, argv)
+    request = _bounded_json(request_path, 1024 * 1024)
+    report = request["report"]
+    index = request["prepared_index"]
+    prepared_index = (Path(index[0]), index[1]) if index is not None else None
+    execute_variant(request["case"], report, Path(request["frozen"]), Path(request["work"]),
+                    Path(request["tools"]), request_path.parent, request["fixture"],
+                    prepared_index=prepared_index)
+    response_path.write_text(json.dumps(report, sort_keys=True) + "\n")
+    return 0
+
+
+def run_shard_case(case, report, frozen, work, tools, root, fixture, *, prepared_index=None):
+    request = root / "case-request.json"
+    response = root / "case-response.json"
+    index = [str(prepared_index[0]), prepared_index[1]] if prepared_index is not None else None
+    request.write_text(json.dumps({"case": case, "report": report, "frozen": str(frozen),
+                                   "work": str(work), "tools": str(tools), "fixture": fixture,
+                                   "prepared_index": index}))
+    # The inner measured attempts keep their original deadlines. A crashed or hung
+    # interpreter aborts the shard, rather than handing a dirty runner to the next case.
+    with (root / "case-worker.log").open("xb") as log:
+        subprocess.run([sys.executable, str(Path(__file__).resolve()), "--internal-shard-case",
+                        str(request), str(response)], cwd=work, env=private_environment(root),
+                       stdout=log, stderr=log, check=True, timeout=2100)
+    result = _bounded_json(response, 1024 * 1024)
+    if result.get("case") != case or result.get("identity") != report["identity"]:
+        raise ValueError("shard case response identity mismatch")
+    report.update(result)
+
+
 def execute_shard_variants(reports, common, frozen, work, tools, root, fixture):
     """Reuse one proven replay, never a mutable scenario workspace."""
     prepared_index = None
@@ -1356,6 +1407,8 @@ def execute_shard_variants(reports, common, frozen, work, tools, root, fixture):
         report.update(copy.deepcopy(common))
         report["case"] = case
         report["shared_baseline_cases"] = list(reports)
+        if identity is not None and index_identity(prepared_index[0]) != identity:
+            raise ValueError("shared BGP index changed before scenario")
         try:
             if common["status"] == "BASELINE_CLIENT_PARITY" and case != "baseline":
                 with tempfile.TemporaryDirectory(prefix="case-", dir=root) as tmp:
@@ -1363,19 +1416,21 @@ def execute_shard_variants(reports, common, frozen, work, tools, root, fixture):
                     case_work = case_root / "baseline"
                     shutil.copytree(work, case_work)
                     if case in RESOLVER_CASES and identity is not None:
-                        if index_identity(prepared_index[0]) != identity:
-                            raise ValueError("shared BGP index changed")
                         report["shared_bgp_index_cases"] = resolver_cases
                         report["shared_bgp_index_sha256"] = hashlib.sha256(
                             json.dumps(identity, sort_keys=True).encode()).hexdigest()
-                    execute_variant(case, report, frozen, case_work, tools, case_root, fixture,
-                                    prepared_index=prepared_index)
+                    run_shard_case(case, report, frozen, case_work, tools, case_root, fixture,
+                                   prepared_index=prepared_index)
+                    if report["status"] not in {"BASELINE_CLIENT_PARITY", "requires_builder_hook",
+                                                "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}:
+                        raise ValueError("failed scenario: abort shard")
             else:
                 execute_variant(case, report, frozen, work, tools, root, fixture)
-        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, tarfile.TarError) as exc:
-            report.update(status="ERROR", reason=type(exc).__name__, client_assets=None)
-    if identity is not None and index_identity(prepared_index[0]) != identity:
-        raise ValueError("shared BGP index changed")
+        finally:
+            # Check every case, including unrelated cases and exceptions. Never allow
+            # another case to consume a mutated index; cleanup happens before this check.
+            if identity is not None and index_identity(prepared_index[0]) != identity:
+                raise ValueError("shared BGP index changed after scenario")
 
 
 def execute_baseline(args, fixture, report, *, shard_reports=None):
@@ -1561,6 +1616,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--internal-shard-case"]:
+        raise SystemExit(shard_case_main(sys.argv[2:]))
     if sys.argv[1:2] == ["--profile"]:
         raise SystemExit(profile_cli(sys.argv[2:]))
     if sys.argv[1:2] == ["--aggregate"]:

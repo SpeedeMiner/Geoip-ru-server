@@ -423,7 +423,7 @@ class StaleAndAggregateTests(unittest.TestCase):
                 seen.append(private)
                 (private / "input").write_text(case)
                 report["status"] = "MEASURED_PARTIAL"
-            with patch("audit_v42_wave15a.execute_variant", side_effect=variant):
+            with patch("audit_v42_wave15a.run_shard_case", side_effect=variant):
                 execute_shard_variants(reports, common, work, work, root, root, fixture)
             self.assertEqual(len(set(seen)), 2)
             self.assertEqual((work / "input").read_text(), "original")
@@ -447,19 +447,65 @@ class StaleAndAggregateTests(unittest.TestCase):
             (index / "manifest").write_text("pinned")
             prepared = (index, {"status": "MEASURED"})
             with patch("audit_v42_wave15a.build_resolver_index", return_value=prepared) as build:
-                with patch("audit_v42_wave15a.execute_variant") as variant:
+                with patch("audit_v42_wave15a.run_shard_case") as variant:
                     execute_shard_variants(reports, common, work, work, root, root, fixture)
                     self.assertEqual(build.call_count, 1)
                     self.assertEqual(variant.call_count, len(reports))
                     self.assertTrue(all(call.kwargs["prepared_index"] is prepared
                                         for call in variant.call_args_list))
             (index / "manifest").write_text("pinned")
-            def mutate(*args, **kwargs):
-                (index / "manifest").write_text("changed")
-            with patch("audit_v42_wave15a.build_resolver_index", return_value=prepared):
-                with patch("audit_v42_wave15a.execute_variant", side_effect=mutate):
-                    with self.assertRaisesRegex(ValueError, "shared BGP index changed"):
-                        execute_shard_variants(reports, common, work, work, root, root, fixture)
+            # An unrelated first case must not poison the next resolver case,
+            # even when it throws before it produces a report.
+            reports = {case: baseline_result(fixture, case) for case in ("A", *RESOLVER_CASES)}
+            for crash in (False, True):
+                with self.subTest(crash=crash):
+                    (index / "manifest").write_text("pinned")
+
+                    def mutate(*args, **kwargs):
+                        (index / "manifest").write_text("changed")
+                        if crash:
+                            raise ValueError("failed variant")
+
+                    with patch("audit_v42_wave15a.build_resolver_index", return_value=prepared):
+                        with patch("audit_v42_wave15a.run_shard_case", side_effect=mutate) as variant:
+                            with self.assertRaisesRegex(ValueError, "shared BGP index changed after scenario"):
+                                execute_shard_variants(reports, common, work, work, root, root, fixture)
+                            self.assertEqual(variant.call_count, 1)
+
+    def test_measured_attempts_have_fresh_tmp_home_and_caches(self):
+        import os
+        import sys
+        from unittest.mock import patch
+        from audit_v42_wave15a import _measure
+        script = (
+            "import os,tempfile; from pathlib import Path; "
+            "assert 'WAVE15A_LEAK_TEST' not in os.environ; "
+            "keys=('TMPDIR','HOME','XDG_CACHE_HOME','XDG_CONFIG_HOME',"
+            "'XDG_DATA_HOME','XDG_STATE_HOME','XDG_RUNTIME_DIR'); "
+            "assert Path(tempfile.gettempdir()) == Path(os.environ['TMPDIR']); "
+            "assert all(not (Path(os.environ[k])/'marker').exists() for k in keys); "
+            "[(Path(os.environ[k])/'marker').write_text('private') for k in keys]"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.dict(os.environ, {"WAVE15A_LEAK_TEST": "parent"}):
+                for attempt in (1, 2):
+                    row = _measure([sys.executable, "-c", script], root, root / f"{attempt}.log", 10)
+                    self.assertEqual(row["exit_code"], 0, (root / f"{attempt}.log").read_text())
+                    self.assertEqual(list(root.glob("attempt-env-*")), [])
+                    self.assertEqual(os.environ["WAVE15A_LEAK_TEST"], "parent")
+
+    def test_shard_case_uses_fresh_interpreter(self):
+        from audit_v42_wave15a import baseline_result, run_shard_case
+        fixture = load_fixture(REGISTRY, "49033687449.1")
+        report = baseline_result(fixture, "A")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = root / "work"
+            work.mkdir()
+            run_shard_case("A", report, work, work, work, root, fixture)
+            self.assertEqual(report["status"], "BLOCKED_BASELINE")
+            self.assertTrue((root / "case-response.json").is_file())
 
     def test_aggregate_refuses_missing_or_unbound_artifacts(self):
         from audit_v42_wave15a import aggregate_reports, baseline_result

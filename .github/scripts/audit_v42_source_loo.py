@@ -698,7 +698,20 @@ def run_policy(root, disabled, as_of, *, bgp_index_dir=None, scratch_parent=None
         if scratch.is_relative_to(root):
             raise ValueError("scratch workspace would be inside input root")
         workspace(root, scratch)
-        with working_directory(scratch), patch.dict(os.environ, env, clear=True):
+        # The policy adapter clears the inherited environment. Keep its own
+        # private temporary files and user caches, including for nested tools.
+        home = Path(tmp) / "home"
+        temp = Path(tmp) / "tmp"
+        home.mkdir(mode=0o700)
+        temp.mkdir(mode=0o700)
+        env.update(HOME=str(home), TMPDIR=str(temp), TMP=str(temp), TEMP=str(temp),
+                   PATH="/usr/bin:/bin", PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1")
+        for name in ("CACHE", "CONFIG", "DATA", "STATE", "RUNTIME"):
+            directory = home / name.lower()
+            directory.mkdir(mode=0o700)
+            env[f"XDG_{name}_HOME" if name != "RUNTIME" else "XDG_RUNTIME_DIR"] = str(directory)
+        with (working_directory(scratch), patch.dict(os.environ, env, clear=True),
+              patch.object(tempfile, "tempdir", str(temp))):
             bgp_index_dir = prepare_raw(disabled, as_of, go_tool, bgp_index_dir, state)
             with patch.object(sys, "argv", builder_args(bgp_index_dir)), scenario_hooks(disabled, state):
                 try:
