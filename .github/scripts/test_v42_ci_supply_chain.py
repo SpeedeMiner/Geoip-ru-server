@@ -65,13 +65,23 @@ def validate_workflow(name, source):
             raise ValueError(f"{name}/{job_name}: unexpected write permission")
 
     if name == "locked-inputs-cas.yml":
-        guard = ("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' "
-                 "&& github.repository == 'SpeedeMiner/Geoip-ru-server'")
+        guard = ("github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' "
+                 "&& (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' "
+                 "&& github.event.workflow_run.conclusion == 'success' "
+                 "&& github.event.workflow_run.head_branch == 'main' "
+                 "&& github.event.workflow_run.head_repository.full_name == github.repository))")
+        writer_guard = guard + " && needs.resolve.outputs.eligible == 'true'"
         triggers = data.get("on", data.get(True))
-        if (set(jobs) != {"regression", "seed", "verify", "acceptance", "export-audit"}
-                or not isinstance(triggers, dict) or set(triggers) != {"pull_request", "workflow_dispatch"}
+        if (set(jobs) != {"regression", "resolve", "seed", "verify", "acceptance", "export-audit"}
+                or not isinstance(triggers, dict) or set(triggers) != {"pull_request", "workflow_dispatch", "workflow_run"}
                 or triggers["pull_request"] != {"branches": ["main"]}
-                or jobs["seed"].get("if") != guard or jobs["verify"].get("if") != guard
+                or triggers["workflow_run"] != {
+                    "workflows": ["Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41"],
+                    "types": ["completed"], "branches": ["main"]}
+                or jobs["resolve"].get("if") != guard
+                or jobs["resolve"].get("needs") != "regression"
+                or jobs["resolve"].get("permissions") != {"contents": "read", "actions": "read"}
+                or jobs["seed"].get("if") != writer_guard or jobs["verify"].get("if") != writer_guard
                 or jobs["acceptance"].get("if") != (
                     "github.event_name == 'pull_request' && github.head_ref == 'fix/v42-cas-public-transport' "
                     "&& github.repository == 'SpeedeMiner/Geoip-ru-server' "
@@ -84,7 +94,7 @@ def validate_workflow(name, source):
                     "&& github.event.pull_request.head.repo.full_name == github.repository")
                 or jobs["export-audit"].get("permissions") != {"contents": "read"}
                 or jobs["export-audit"].get("needs") != "regression"
-                or jobs["seed"].get("needs") != "regression" or jobs["verify"].get("needs") != "seed"
+                or jobs["seed"].get("needs") != "resolve" or jobs["verify"].get("needs") != ["resolve", "seed"]
                 or jobs["seed"].get("concurrency") != {
                     "group": "locked-inputs-cas-writer", "cancel-in-progress": False}
                 or any(jobs[j].get("permissions") != {"contents": "read"} for j in ("regression", "verify"))):

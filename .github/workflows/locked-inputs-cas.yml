@@ -2,6 +2,10 @@ name: GeoIP locked inputs CAS
 on:
   pull_request:
     branches: [main]
+  workflow_run:
+    workflows: ["Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       snapshot_tag:
@@ -200,9 +204,36 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 head/.github/scripts/v42_cas_bootstrap_audit.py
 
-  seed:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server'
+  resolve:
+    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      eligible: ${{ steps.pin.outputs.eligible }}
+      snapshot_tag: ${{ steps.pin.outputs.snapshot_tag }}
+      release_commit: ${{ steps.pin.outputs.release_commit }}
+      manifest_sha256: ${{ steps.pin.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Resolve exact publication pin (read only)
+        id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_TAG: ${{ inputs.snapshot_tag }}
+          RELEASE_COMMIT: ${{ inputs.release_commit }}
+          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+        run: python3 .github/scripts/v42_cas_auto_seed.py
+
+  seed:
+    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) && needs.resolve.outputs.eligible == 'true'
+    needs: resolve
     concurrency:
       group: locked-inputs-cas-writer
       cancel-in-progress: false
@@ -218,17 +249,17 @@ jobs:
       - name: Seed exact approved snapshot only
         env:
           GH_TOKEN: ${{ github.token }}
-          SNAPSHOT_TAG: ${{ inputs.snapshot_tag }}
-          RELEASE_COMMIT: ${{ inputs.release_commit }}
-          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          SNAPSHOT_TAG: ${{ needs.resolve.outputs.snapshot_tag }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.release_commit }}
+          MANIFEST_SHA256: ${{ needs.resolve.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 .github/scripts/v42_locked_inputs_cas.py seed --snapshot-tag="$SNAPSHOT_TAG" --release-commit="$RELEASE_COMMIT" --manifest-sha256="$MANIFEST_SHA256"
 
   verify:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server'
-    needs: seed
+    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) && needs.resolve.outputs.eligible == 'true'
+    needs: [resolve, seed]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -240,9 +271,9 @@ jobs:
           persist-credentials: false
       - name: Independent public readback without credentials or original asset fallback
         env:
-          SNAPSHOT_TAG: ${{ inputs.snapshot_tag }}
-          RELEASE_COMMIT: ${{ inputs.release_commit }}
-          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          SNAPSHOT_TAG: ${{ needs.resolve.outputs.snapshot_tag }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.release_commit }}
+          MANIFEST_SHA256: ${{ needs.resolve.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"

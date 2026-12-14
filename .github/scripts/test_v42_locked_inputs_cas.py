@@ -517,11 +517,145 @@ class LockedInputsCASTest(unittest.TestCase):
             "GITHUB_WORKFLOW_REF": f"{cas.REPO}/.github/workflows/locked-inputs-cas.yml@refs/heads/main",
         }, clear=True):
             cas.require_writer()
+            with patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_run"}):
+                cas.require_writer()
+            with patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "pull_request"}):
+                with self.assertRaises(ValueError):
+                    cas.require_writer()
             with patch.dict(cas.os.environ, {"GITHUB_REF": "refs/heads/feature"}):
                 with self.assertRaises(ValueError):
                     cas.require_writer()
 
 
+
+    def test_automatic_export_rejection_precedes_inventory(self):
+        import v42_cas_auto_seed as auto
+
+        for name, data in self.payload.items():
+            self.urls[f"{cas.PUBLIC}/{self.tag}/{name}"] = data
+        with (patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_run"}),
+              patch.object(cas, "require_writer"),
+              patch.object(auto, "authorize_export", side_effect=ValueError("unknown source")) as authorize,
+              patch.object(cas, "inventory") as inventory):
+            with self.assertRaisesRegex(ValueError, "public CAS export policy rejected"):
+                cas.seed(*self.pin, self.fetch)
+            authorize.assert_called_once()
+            inventory.assert_not_called()
+
+    def test_publication_marker_pair(self):
+        import v42_cas_auto_seed as auto
+
+        stamp = "2026-12-13T17:48:58.1707080Z "
+        candidate = stamp + "PUBLICATION_GENERATION: CANDIDATE_VERIFIED " + " ".join(self.pin)
+        complete = stamp + "PUBLICATION_GENERATION: VERIFIED " + " ".join(self.pin[:2])
+        self.assertEqual(auto.publication_pin(candidate + "\n" + complete), self.pin)
+        for bad in (candidate, complete, complete + "\n" + candidate,
+                    candidate + "\n" + complete + "\n" + complete,
+                    candidate + "\n" + complete.replace(self.commit, "b" * 40),
+                    candidate.replace(self.digest, "c" * 63) + "\n" + complete,
+                    candidate + "\n" + complete.replace("Z ", "Z echo ")):
+            with self.subTest(bad=bad[:60]), self.assertRaises(ValueError):
+                auto.publication_pin(bad)
+
+    def test_resolve_verified_attempt_and_resume(self):
+        import v42_cas_auto_seed as auto
+
+        # Completing run 456 may resume original generation 123.
+        run = {"id": 456, "run_attempt": 2, "path": auto.WORKFLOW,
+               "head_branch": "main", "head_sha": self.source,
+               "repository": {"full_name": cas.REPO}, "head_repository": {"full_name": cas.REPO},
+               "event": "schedule", "status": "completed", "conclusion": "success"}
+        publish = {"id": 789, "name": "publish", "status": "completed", "conclusion": "success",
+                   "steps": [{"name": step, "conclusion": "success"}
+                             for step in (auto.STAGE_STEP, auto.COMPLETE_STEP)]}
+        jobs = {"total_count": 1, "jobs": [publish]}
+        commit = {"sha": self.commit, "commit": {"message": f"V41-Manifest-SHA256: {self.digest}"}}
+        base = "actions/runs/456/attempts/2"
+        with (patch.object(auto, "api", side_effect=lambda path: {
+                base: run, base + "/jobs?per_page=100": jobs, f"commits/{self.commit}": commit
+              }[path]),
+              patch.object(cas, "gh", return_value="fixture") as gh,
+              patch.object(auto, "publication_pin", return_value=self.pin)):
+            self.assertEqual(auto.resolve(run), self.pin)
+            gh.assert_called_once_with("api", f"repos/{cas.REPO}/actions/jobs/789/logs")
+            gh.reset_mock()
+            publish["conclusion"] = "skipped"
+            self.assertIsNone(auto.resolve(run))
+            gh.assert_not_called()
+            publish["conclusion"] = "success"
+            publish["steps"][1]["conclusion"] = "skipped"
+            with self.assertRaises(ValueError):
+                auto.resolve(run)
+            publish["steps"][1]["conclusion"] = "success"
+            commit["commit"]["message"] = f"V41-Manifest-SHA256: {'c' * 64}"
+            with self.assertRaises(ValueError):
+                auto.resolve(run)
+            jobs["total_count"] = 2
+            with self.assertRaises(ValueError):
+                auto.resolve(run)
+
+        for change in ({"event": "pull_request"}, {"head_branch": "feature"},
+                       {"head_repository": {"full_name": "fork/repo"}},
+                       {"path": ".github/workflows/other.yml"}, {"conclusion": "failure"}):
+            with patch.object(auto, "api") as api, self.assertRaises(ValueError):
+                auto.resolve({**run, **change})
+            api.assert_not_called()
+
+    def test_public_export_accepts_new_catalog_source(self):
+        import v42_cas_auto_seed as auto
+
+        upstream = ("new-feed.dat", "telegram-official-cidrs.txt")
+        names = (auto.IPVERSE, *auto.MEMBERS, *upstream, *auto.BLOCK_MEMBERS)
+        header = "\t".join(auto.HEADER) + "\n"
+        rows = "".join("\t".join(("NEW LABEL", name, "https://new.example/data",
+                                  "a" * 64, "1", "downloaded")) + "\n" for name in names)
+        catalog = json.dumps([{"repository": "new-owner/new-repo", "files": {"new-feed.dat": "data"}}])
+        with tempfile.TemporaryDirectory() as tmp:
+            staged = Path(tmp)
+            for name, data in self.payload.items():
+                (staged / cas.object_name(self.index["objects"][name])).write_bytes(data)
+            provenance = staged / cas.object_name(self.index["objects"][auto.PROVENANCE])
+            provenance.write_text(header + rows)
+            self.urls[f"{cas.RAW}/{self.source}/{auto.CATALOG}"] = catalog.encode()
+            with (patch.object(auto, "verify_archive") as archive,
+                  patch.object(auto, "validate_ipverse") as validate,
+                  patch.object(auto, "verify") as verify,
+                  patch.object(auto, "verify_bundle") as ris):
+                auto.authorize_export(self.index, staged, self.fetch)
+                archive.assert_called_once()
+                validate.assert_called_once()
+                self.assertEqual([call.kwargs["members"] for call in verify.call_args_list],
+                                 [auto.MEMBERS, upstream, auto.BLOCK_MEMBERS])
+                ris.assert_called_once()
+                for bad in (header, header + rows + rows,
+                            header + rows.replace("\tnew-feed.dat\t", "\tprivate-discovery.dat\t"),
+                            header + rows.replace("\tnew-feed.dat\t", "\t../new-feed.dat\t"),
+                            header + rows + "broken\n"):
+                    provenance.write_text(bad)
+                    verify.reset_mock()
+                    with self.assertRaises(ValueError):
+                        auto.authorize_export(self.index, staged, self.fetch)
+                    verify.assert_not_called()
+                provenance.write_text(header + rows)
+                verify.side_effect = ValueError("corrupt bundle")
+                with self.assertRaisesRegex(ValueError, "corrupt bundle"):
+                    auto.authorize_export(self.index, staged, self.fetch)
+
+    def test_export_accepts_catalog_change_and_optional_status(self):
+        import v42_cas_auto_seed as auto
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "provenance.tsv"
+            header = "\t".join(auto.HEADER) + "\n"
+            rows = ("IPVERSE\t" + auto.IPVERSE + "\thttps://example.org/archive\t" + "a" * 64
+                    + "\t1\tdownloaded\n"
+                    + "Optional\tnew-feed.txt\thttps://example.org/new\t-\t0\tunavailable\n")
+            path.write_text(header + rows)
+            # The shared bundle validator, not a CAS-specific policy, decides
+            # whether a status is permitted for this particular input.
+            auto.check_export_provenance(path, (("new-feed.txt",),))
+            with self.assertRaisesRegex(ValueError, "colliding"):
+                auto.check_export_provenance(path, (("new-feed.txt",), ("new-feed.txt",)))
 
 
 class BootstrapAuditTest(unittest.TestCase):
