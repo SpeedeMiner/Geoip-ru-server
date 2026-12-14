@@ -1,5 +1,4 @@
-# IPv4/IPv6 resources registered to RU in the five RIR delegated statistics files
-# Registration country is not proof of physical server location; used as corroboration only.
+# RIR delegated-stats registered RU public IP prefixes
 2.56.24.0/23
 2.56.26.0/23
 2.56.88.0/22

@@ -1,4 +1,4 @@
-Generated UTC: 2026-12-14T20:02:27.735103+00:00
+Generated UTC: 2026-12-14T20:30:03Z
 Freshness reference UTC date: 2026-12-14
 Rows are resource registration evidence; they do not imply physical geolocation or current BGP reachability.
 afrinic: snapshot=2026-12-14; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
@@ -6,7 +6,4 @@ apnic: snapshot=2026-12-14; resource_records=0; CIDR_components=0; unique_countr
 arin: snapshot=2026-12-14; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
 lacnic: snapshot=2026-12-12; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
 ripencc: snapshot=2026-12-13; resource_records=14612; CIDR_components=14648; unique_country_registry_rows=14648
-RU: unique_ipv4_prefixes=11531; unique_ipv6_prefixes=2179
-BY: unique_ipv4_prefixes=111; unique_ipv6_prefixes=32
-KZ: unique_ipv4_prefixes=699; unique_ipv6_prefixes=96
 Total RU+BY+KZ resource rows: 14648

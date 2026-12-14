@@ -1,104 +1,31 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-14T20:03:22.727582+00:00
+Generated UTC: 2026-12-14T00:00:00+00:00
 Virtual pre-overlay SHA-256: 093cf4f91cf89afb6e5abdb6eaed40a1b820f125843f7579203f4be32597f0b9
 v41 GeoIP SHA-256: e466c42e36ee25e7b59a654d2bb71cd1748ff41d26cc54a01020b657ae87bb29
 
 POLICY
-- Only reviewed exact foreign conflicts constrain geographic admission; explicit Hydra DIRECT/WHITELIST or a measured CDN IP can survive.
-- Geographic evidence records: IPv4=16 IPv6=4
-- Reviewed IP-unreachable exclusions after core protection: IPv4=0 IPv6=0
 - PRIVATE has absolute precedence.
 - CORE_CORPORATE and reviewed BYOIP are protected from external and geographic masks; mandatory exclusions still apply.
 - Ordinary SHARED_INFRA is classification-only; LOCAL_CLOUD retains existing admission and external subnet protection.
 - Official Telegram CIDRs are non-exempt in DIRECT. HXEHEX evidence does not participate in service protection.
-- Current ip.lst and ipresolve.lst are DNS-derived; unverified historical v38 is advisory.
-- Current bounded subnet feed and reviewed direct registry IP/subnet records remain hard.
-- MOAS admits a prefix only through an independent regional origin, protected corporate/cloud origin or another approved source.
-- RIR RU+BY+KZ selected origins and registered resources protect against the resolver layer, not hard blocks.
 - Regional registration alone does not imply corporate ownership.
-- Confirmed exact records and Telegram cannot be overridden; corporate and local-cloud origin can override external subnet masks.
-- PRIVATE has absolute precedence over every origin class and all block exceptions.
-- IP GeoIP cannot distinguish unrelated tenants on shared IPs; broad RKN summaries can overblock co-resident services.
-
-BASELINE V37
-RU CIDRs: 15276
-RU IPv4 addresses: 49265664
-RU IPv6 addresses: 213468713265665726029973061369856
 
 V41 FINAL
 RU CIDRs: 14600
 RU IPv4 addresses: 51997628
 RU IPv6 addresses: 931592924575000302092059276214272
-New IPv4 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 2732484
-New IPv6 addresses vs v37 after PRIVATE/RKN/company-ASN exception: 718124216145037854520602913669120
 PRIVATE IPv4 addresses: 592708862
 PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
-
-RIR RESOURCE INVENTORY
-RU resource CIDRs: 13710
-BY resource CIDRs: 143
-KZ resource CIDRs: 795
-RIR rows with registry/status provenance: 14648
-RIR registration is resource-holder evidence, not physical geolocation or proof of current BGP reachability.
-
-HYDRA ROUTING-INTENT COVERAGE
-Hydra profile: v42-authoritative-core
-Hydra DIRECT CIDRs: 0
-Hydra WHITELIST CIDRs: 0
-Hydra DIRECT raw CIDRs: 36745
-Hydra WHITELIST raw CIDRs: 6710
-Hydra combined raw address space: {'ipv4': 49256118, 'ipv6': 2847605430048405157970666586112}
-Hydra DIRECT/WHITELIST eligible after PRIVATE and v41 blocks: {'ipv4': 0, 'ipv6': 0}
-Hydra DIRECT/WHITELIST admitted coverage: {'ipv4': 0, 'ipv6': 0}
-Admitted coverage is not unique or incremental contribution.
-Hydra is routing-intent, not a geolocation or corporate attribution; it does not override blocked/PRIVATE.
-Both categories are advisory-only; no DIRECT admission or exemptions.
-
-SERVICE DIRECT INPUTS
-Kyoresuas Standard services represented in service catalog: 0
-W1ZARDZ unique service/direct prefixes: 0
-IPv4 addresses removed from the W1ZARDZ input by the gaming policy: 262
-Escapingworm operator whitelist prefixes: 0
-Literal service hosts (resolver protection only): 0
-Service resolver-protected address space: {'ipv4': 18176, 'ipv6': 158480503544920967770582024192}
-Service and operator whitelist routes are separate from geographic/RIR resource evidence.
-Explicit service DIRECT can overlap shared providers; only reviewed exact foreign conflicts constrain geographic admission.
-
-HXEHEX diagnostic-only prefixes: 0
-HXEHEX host diagnostic input status: RETIRED
-HXEHEX is retained for comparison only. It contributes no DIRECT routes or resolver exemptions.
 
 RKN BLOCKS AND CORPORATE COMPANY-ASN EXCEPTION
 Original v37 approved blocked CIDRs: 200189
 Effective v41 blocked CIDRs after class-aware exceptions: 420
-Total block addresses exempted: IPv4=199186 IPv6=0
-Total exempted addresses intersecting DIRECT after PRIVATE: IPv4=11778 IPv6=0
-CORE_CORPORATE exempted DIRECT addresses after PRIVATE: IPv4=68 IPv6=0
-SHARED_INFRA resolver-only exempted DIRECT addresses: IPv4=476 IPv6=0
 All company origin prefixes: 5305; IPv4 addresses=25022976; IPv6 addresses=31770356559602382921914382286848
 CORE_CORPORATE origin prefixes: 604; SHARED_INFRA origin prefixes: 4701
-Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 13744
-Antifilter ipsum raw/valid/invalid rows: 13744/13744/0
-Antifilter ipsum diagnostic input status: AVAILABLE
-Potential additional IPv4 DIRECT address space affected by /24 review candidates: 0
-Potential additional IPv6 DIRECT address space affected by /24 review candidates: 0
-ipsum /24 candidates remain review-only. DNS-derived and unverified historical evidence cannot carve selected origin or RIR-resource coverage. Explicit IP/subnet evidence and Telegram take precedence.
-The /24 impact estimate excludes the exact corporate company-ASN prefix space exempted by the v41 policy.
-Combined v41 effective blocked IPv4 address space: 388746
-Combined v41 effective blocked IPv6 address space: 79232998217542796110242775040
-ipsum is a third-party RKN-derived /24 summary, not a direct official RKN API.
-Every /24 carve affects the whole 256-address block; on shared hosting/CDNs it may send unrelated co-resident destinations through VPN.
-
-FILES
-- geoip_RU.dat: final v41 GeoIP protobuf with RU and PRIVATE categories only.
-- geoip_RU_v41_source_metrics.tsv: per-source unique CIDR and address-space contribution; rows overlap and must not be summed.
-- geoip_RU_v41_prefix_provenance.tsv: service, resource and corporate-origin prefix provenance.
-- geoip_RU_v41_blocked_provenance.tsv: original block overlaps, corporate exemptions and review-only /24 impact estimate.
-- geoip_RU_v41_blocked_ip_exclusions.txt: effective non-corporate blocked set applied to v41.
-- geoip_RU_company_asn_bgp_prefixes.txt: exact prefixes originated by the curated corporate company-ASN allowlist.
+Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 0
 
 SHA-256 output: e466c42e36ee25e7b59a654d2bb71cd1748ff41d26cc54a01020b657ae87bb29
-UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses": "931592924575000302092059276214272", "before_ipv6_addresses": "931592924575000302092059276214272", "ignored_overbroad_ris_routes": 2, "mask_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "protected_unobserved_retained": 0, "reason": null, "reason_code": null, "regional_unobserved_retained": 1194, "removed_addresses": "0", "removed_addresses_by_rir_group": {}, "removed_cidrs": 0, "removed_cidrs_by_rir_group": {}, "role": "ipv6-whole-cidr-only", "status": "applied", "status_code": "APPLIED"}
+UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"931592924575000302092059276214272","before_ipv6_addresses":"931592924575000302092059276214272","ignored_overbroad_ris_routes":2,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1194,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS

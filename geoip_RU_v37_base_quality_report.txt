@@ -6,21 +6,17 @@ Inclusion policy: CORE_CORPORATE and LOCAL_CLOUD retain admission; ordinary SHAR
 Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.
 Per-ASN evidence and prefix counts: geoip_RU_company_asn_manifest.tsv
 
-Generated UTC: 2026-12-14T20:02:43.365751+00:00
+Generated UTC: 2026-12-14T00:00:00Z
 ipverse aggregated.json files: 97701
 RIR delegated-stats registered RU ASNs: 5783
 RIR delegated-stats registered BY/KZ ASNs: 387
 Curated Russian-company ASN allowlist entries: 275
-Curated company ASNs with ipverse BGP data: 269
 Selected RIR-RU/BY/KZ or company ASNs with ipverse BGP data: 5359
 Active BY/KZ RIR ASNs with ipverse announcements: 339
 Unique prefixes originated by RIR-RU ASNs: 21642
 Unique prefixes originated by RIR-BY/KZ ASNs: 2171
 Unique prefixes originated by curated Russian-company/affiliate ASNs (observed in ipverse): 5305
 Unique prefixes in DIRECT company-ASN layer (observed + static overrides): 5305
-Static DIRECT override list: 45.148.65.0/24, 2a14:48c6::/48
-Static DIRECT BGP-covered overrides: 2 of 2
-Static DIRECT selected overrides: 2 of 2
 Unique prefixes in DIRECT ASN-origin/pinned layer (RIR-RU/BY/KZ OR company allowlist): 23862
 Raw selected IPv4 prefix records (RIR-RU OR company allowlist): 21772
 Raw selected IPv6 prefix records (RIR-RU OR company allowlist): 2201
@@ -31,15 +27,12 @@ Raw RIR-RU IPv6 prefix records: 1927
 Unique global ipverse prefixes: 522528
 Raw global IPv4 prefix records: 428097
 Raw global IPv6 prefix records: 98664
-Prefixes originated by multiple selected ASNs: 105
 Company ASN ipverse countryCode distribution (audit only): BY=9, CH=1, KZ=9, RU=250, SK=1, TR=1, UNKNOWN=1
 RIR-RU ASN ipverse countryCode mismatches (audit only): UNKNOWN=258
 RIR-BY/KZ ASN ipverse countryCode mismatches (audit only): UNKNOWN=8
 Invalid/default prefixes skipped: 0
 Non-canonical prefix rows normalized: 0
 Country handling: ipverse countryCode is not used as an inclusion filter for selected RIR-RU, RIR-BY/KZ or company-affiliate origin ASNs.
-Scope: announced prefixes present in ipverse aggregated.json observations (up to 90 days), not a real-time or historical-complete RIB.
-ASN allowlist semantics: only prefixes originated by the listed ASN are imported; peer/upstream ASNs are not recursively included.
 
 === BLOCKED SOURCE INGESTION AUDIT ===
 Approved exclusions: geoip_RU_blocked_ip_exclusions.txt
@@ -74,6 +67,6 @@ c9c0656d0188f4afa740d71332b618d42b5606ab27e7561790f47b588781d1cb  geoip_RU_v38_p
 6676967f122bfa4cb4eddbc405c9ca1cb12af979b3d3e74f8a7f8e76c889d69a  geoip_RU_blocked_ip_exclusions.txt  normalized=approved-union
 588e1b1764484c4a061ca729b7a64ee92e663cead7db11fc32132d023450a2f1  geoip_RU_blocked_ip_exact_and_legacy_hard.txt  normalized=exact-hard
 961e7d5d3cc766392b2985291f559284eeb837237ae481bbd14a8d55694802a4  geoip_RU_blocked_ipresolve_resolver_only.txt  normalized=resolver-only
-efd93facb2fd42ab1d86a536863bc5d60fdbb6a1bf94f9f14a829da422be308c  geoip_RU_blocked_review_candidates.tsv  normalized=review-only
+efd93facb2fd42ab1d86a536863bc5d60fdbb6a1bf94f9f14a829da422be308c  geoip_RU_blocked_ip_review_candidates.tsv  normalized=review-only
 
 Approved blocked-prefix SHA256: 6676967f122bfa4cb4eddbc405c9ca1cb12af979b3d3e74f8a7f8e76c889d69a

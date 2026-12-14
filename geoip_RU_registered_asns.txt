@@ -1,4 +1,4 @@
-# Unique RU ASNs from allocated, assigned and legacy records in five RIR delegated stats files
+# RIR delegated-stats registered RU ASNs
 AS2148
 AS2585
 AS2587

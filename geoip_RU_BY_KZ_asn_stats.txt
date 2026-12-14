@@ -1,18 +1,14 @@
-Generated UTC: 2026-12-14T20:02:43.365751+00:00
+Generated UTC: 2026-12-14T00:00:00Z
 ipverse aggregated.json files: 97701
 RIR delegated-stats registered RU ASNs: 5783
 RIR delegated-stats registered BY/KZ ASNs: 387
 Curated Russian-company ASN allowlist entries: 275
-Curated company ASNs with ipverse BGP data: 269
 Selected RIR-RU/BY/KZ or company ASNs with ipverse BGP data: 5359
 Active BY/KZ RIR ASNs with ipverse announcements: 339
 Unique prefixes originated by RIR-RU ASNs: 21642
 Unique prefixes originated by RIR-BY/KZ ASNs: 2171
 Unique prefixes originated by curated Russian-company/affiliate ASNs (observed in ipverse): 5305
 Unique prefixes in DIRECT company-ASN layer (observed + static overrides): 5305
-Static DIRECT override list: 45.148.65.0/24, 2a14:48c6::/48
-Static DIRECT BGP-covered overrides: 2 of 2
-Static DIRECT selected overrides: 2 of 2
 Unique prefixes in DIRECT ASN-origin/pinned layer (RIR-RU/BY/KZ OR company allowlist): 23862
 Raw selected IPv4 prefix records (RIR-RU OR company allowlist): 21772
 Raw selected IPv6 prefix records (RIR-RU OR company allowlist): 2201
@@ -23,12 +19,9 @@ Raw RIR-RU IPv6 prefix records: 1927
 Unique global ipverse prefixes: 522528
 Raw global IPv4 prefix records: 428097
 Raw global IPv6 prefix records: 98664
-Prefixes originated by multiple selected ASNs: 105
 Company ASN ipverse countryCode distribution (audit only): BY=9, CH=1, KZ=9, RU=250, SK=1, TR=1, UNKNOWN=1
 RIR-RU ASN ipverse countryCode mismatches (audit only): UNKNOWN=258
 RIR-BY/KZ ASN ipverse countryCode mismatches (audit only): UNKNOWN=8
 Invalid/default prefixes skipped: 0
 Non-canonical prefix rows normalized: 0
 Country handling: ipverse countryCode is not used as an inclusion filter for selected RIR-RU, RIR-BY/KZ or company-affiliate origin ASNs.
-Scope: announced prefixes present in ipverse aggregated.json observations (up to 90 days), not a real-time or historical-complete RIB.
-ASN allowlist semantics: only prefixes originated by the listed ASN are imported; peer/upstream ASNs are not recursively included.

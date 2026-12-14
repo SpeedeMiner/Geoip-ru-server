@@ -2,8 +2,8 @@
 # Prefixes come from the same pinned ipverse archive-derived selected-origin input used by the v37 base build.
 # selected_origin_input_sha256=c254f5d16651dfae77faee1e9c5ac8f619c7f08ef2db850dd090544c1d424871
 # company_asn_registry_sha256=9e92d358c1f2351449243307ec2a1b777495f2c1a672ffbb8311b8f35095f17a
-# rir_ru_asn_registry_sha256=6b78ceb6e1c24fde8c65d4ea02cdd2608b69bc9c570acd0b30a04e57e4abe7e8
-# rir_by_kz_asn_registry_sha256=2b71be326469ecfe1e47b14b0f02c97fcbdb20d8d63825e814f15cbca23de1d8
+# rir_ru_asn_registry_sha256=3d96d1be89c850e7e2350db8bc1ac408ba7953b638e89d0406dabdfc3fa00869
+# rir_by_kz_asn_registry_sha256=7bbabb25b64969c6c853afd050d9fe2114dbf0fa66c7244523e2d16f055bd806
 2.16.20.0/23 # AS12389
 2.16.53.0/24 # AS12389
 2.17.144.0/23 # AS12389
