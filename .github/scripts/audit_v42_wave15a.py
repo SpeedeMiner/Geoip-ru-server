@@ -5,6 +5,7 @@ The baseline uses historical source and independently pinned snapshot bytes.
 No routing admission or publication occurs here.
 """
 import argparse
+import copy
 import csv
 from datetime import UTC, date, datetime, timedelta
 import hashlib
@@ -506,9 +507,8 @@ def execute_resolver_preparer(case, baseline, root):
     return run_with_retry(attempt)
 
 
-def execute_resolver_oracle(case, baseline, tools, root, fixture):
-    """Reuse the existing Go index and LOO oracle. Bind comparison to the pinned DAT."""
-    source = RESOLVER_CASES[case]
+def build_resolver_index(baseline, tools, root):
+    """Build the pinned baseline index; a failed build is never reused as evidence."""
     index = root / "resolver-index"
     go_tool = tools / TOOLS[0]
     args = [str(go_tool), "bgp-index", "--ipverse-archive", "as-ip-blocks.tar.gz",
@@ -525,8 +525,18 @@ def execute_resolver_oracle(case, baseline, tools, root, fixture):
     if index_row["status"] == "TIMEOUT" or index_row["exit_code"] != 0:
         index_row.update(stage="bgp-index", status="TIMEOUT" if index_row["status"] == "TIMEOUT" else "ERROR",
                          reason="Go index not established")
-        return index_row, []
+        return index, index_row
     index_row.update(stage="bgp-index", status="MEASURED")
+    return index, index_row
+
+
+def execute_resolver_oracle(case, baseline, tools, root, fixture, *, prepared_index=None):
+    """Reuse the existing Go index and LOO oracle. Bind comparison to the pinned DAT."""
+    source = RESOLVER_CASES[case]
+    go_tool = tools / TOOLS[0]
+    index, index_row = prepared_index if prepared_index is not None else build_resolver_index(baseline, tools, root)
+    if index_row["status"] != "MEASURED":
+        return index_row, []
 
     # Current diagnostic oracle may not exist in older source; it must independently
     # reproduce the pinned baseline DAT or refuse. Historical replay precedes this.
@@ -1006,12 +1016,18 @@ def expected_pairs(registry):
 
 def aggregate_reports(directory, expected, run_id, attempt, pr_head):
     """Require one bound report per expected pair. No diagnostic subset permits cutover."""
-    rows, errors = {}, []
-    for path in sorted(directory.glob("wave15a-*/report.json")):
+    rows, errors, shared = {}, [], {}
+    paths = [*directory.glob("wave15a-*/report.json"),
+             *directory.glob("wave15a-shard-*/wave15a-*/report.json")]
+    for path in sorted(paths):
         try:
             report = _bounded_json(path, 1024 * 1024)
             execution = report["execution"]
             key = (execution["FIXTURE_ID"], report["case"])
+            if path.parent.parent != directory:
+                shard = execution["SHARD_ID"]
+                if shard not in {str(i) for i in range(1, 9)} or path.parent.parent.name != f"wave15a-shard-{shard}":
+                    raise ValueError("shard artifact identity mismatch")
             if key not in expected or path.parent.name != f"wave15a-{key[0]}-{key[1]}":
                 raise ValueError("unexpected report pair or artifact name")
             if key in rows:
@@ -1034,9 +1050,26 @@ def aggregate_reports(directory, expected, run_id, attempt, pr_head):
             if not parity:
                 raise ValueError("baseline eight-file parity not established")
             verify_report_attempts(report, key[1], clients, fixture)
+            if path.parent.parent != directory:
+                cases = report["shared_baseline_cases"]
+                if (not isinstance(cases, list) or not all(isinstance(case, str) for case in cases)
+                        or len(cases) != len(set(cases)) or key[1] not in cases
+                        or any((key[0], case) not in expected for case in cases)):
+                    raise ValueError("invalid shared baseline case identity")
+                group = (execution["SHARD_ID"], key[0])
+                evidence = (cases, report["attempts"], report.get("tool_digests"),
+                            report.get("historical_source_tree"))
+                previous, accepted = shared.setdefault(group, (evidence, set()))
+                if previous != evidence:
+                    raise ValueError("shared baseline evidence mismatch")
+                accepted.add(key[1])
             rows[key] = status
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             errors.append({"artifact": path.parent.name, "error": str(exc)})
+    for (shard, fixture_id), (evidence, accepted) in shared.items():
+        if set(evidence[0]) != accepted:
+            errors.append({"artifact": f"wave15a-shard-{shard}", "error":
+                           f"shared baseline case set mismatch: {fixture_id}"})
     missing = sorted(set(expected) - set(rows))
     return {"schema": "v42-wave15a-aggregate-v1",
             "status": "COMPLETE_DIAGNOSTIC_NO_GO" if not missing and not errors else "BLOCKED_INCOMPLETE",
@@ -1272,7 +1305,80 @@ def profile_cli(argv):
     return int(report["status"] != "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO")
 
 
-def execute_baseline(args, fixture, report):
+def execute_variant(case, report, frozen, work, tools, root, fixture, *, prepared_index=None):
+    if case != "baseline":
+        report["baseline_status"] = report["status"]
+        report["baseline_client_assets"] = report["client_assets"]
+        report["client_assets"] = None
+        if report["baseline_status"] == "BASELINE_CLIENT_PARITY":
+            if case in RAW_OMISSIONS:
+                report["variant_attempts"] = execute_raw_omission(case, frozen, work, tools, root)
+            elif case in RESOLVER_PREP_CASES:
+                report["variant_attempts"] = execute_resolver_preparer(case, work, root)
+            elif case in INTEGRITY_CASES or case in TRANSPORT_CASES:
+                report["variant_attempts"] = execute_integrity_or_transport(case, work, root)
+            elif case in PRIVATE_CASES or case in BGP_CASES:
+                report["variant_attempts"] = execute_private_or_bgp(case, work, tools, root)
+            elif case == "J":
+                report["variant_attempts"] = execute_stale_probe(work, fixture, root)
+            else:
+                index_row, attempts = execute_resolver_oracle(case, work, tools, root, fixture, prepared_index=prepared_index)
+                report["index"] = index_row
+                report["variant_attempts"] = attempts or [index_row]
+            variant = report["variant_attempts"][-1]
+            report.update(status=variant["status"], reason=variant["reason"],
+                          cutover_gate="NO_GO", delta=variant.get("delta"),
+                          delta_status="PARTIAL" if variant.get("delta") is not None else "NOT_MEASURED")
+        else:
+            report.update(status="BLOCKED_BASELINE", reason="baseline client parity not proven")
+
+
+def index_identity(index):
+    # Index output is a flat set of regular files. Bind every file, not just the manifest.
+    if not index.is_dir() or index.is_symlink():
+        raise ValueError("invalid shared BGP index directory")
+    entries = sorted(index.iterdir())
+    if not entries or any(path.is_symlink() or not path.is_file() for path in entries):
+        raise ValueError("invalid shared BGP index entries")
+    return {path.name: hash_file(path, MAX_BYTES) for path in entries}
+
+
+def execute_shard_variants(reports, common, frozen, work, tools, root, fixture):
+    """Reuse one proven replay, never a mutable scenario workspace."""
+    prepared_index = None
+    identity = None
+    resolver_cases = [case for case in reports if case in RESOLVER_CASES]
+    if common["status"] == "BASELINE_CLIENT_PARITY" and resolver_cases:
+        prepared_index = build_resolver_index(work, tools, root)
+        if prepared_index[1]["status"] == "MEASURED":
+            identity = index_identity(prepared_index[0])
+    for case, report in reports.items():
+        report.update(copy.deepcopy(common))
+        report["case"] = case
+        report["shared_baseline_cases"] = list(reports)
+        try:
+            if common["status"] == "BASELINE_CLIENT_PARITY" and case != "baseline":
+                with tempfile.TemporaryDirectory(prefix="case-", dir=root) as tmp:
+                    case_root = Path(tmp)
+                    case_work = case_root / "baseline"
+                    shutil.copytree(work, case_work)
+                    if case in RESOLVER_CASES and identity is not None:
+                        if index_identity(prepared_index[0]) != identity:
+                            raise ValueError("shared BGP index changed")
+                        report["shared_bgp_index_cases"] = resolver_cases
+                        report["shared_bgp_index_sha256"] = hashlib.sha256(
+                            json.dumps(identity, sort_keys=True).encode()).hexdigest()
+                    execute_variant(case, report, frozen, case_work, tools, case_root, fixture,
+                                    prepared_index=prepared_index)
+            else:
+                execute_variant(case, report, frozen, work, tools, root, fixture)
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, tarfile.TarError) as exc:
+            report.update(status="ERROR", reason=type(exc).__name__, client_assets=None)
+    if identity is not None and index_identity(prepared_index[0]) != identity:
+        raise ValueError("shared BGP index changed")
+
+
+def execute_baseline(args, fixture, report, *, shard_reports=None):
     inputs, repo, tools, out = (p.resolve() for p in (
         args.inputs, args.source_repo, args.tools, args.out))
     validate_isolation(os.getuid(), args.runner_uid, os.readlink("/proc/self/ns/net"),
@@ -1373,32 +1479,19 @@ def execute_baseline(args, fixture, report):
         report["reason"] = last["reason"]
         report["client_assets"] = last["client_assets"]
         report["guards"] = last.get("guards")
-        if args.case != "baseline":
-            report["baseline_status"] = report["status"]
-            report["baseline_client_assets"] = report["client_assets"]
-            report["client_assets"] = None
-            if report["baseline_status"] == "BASELINE_CLIENT_PARITY":
-                work = root / f"attempt-{last['timeout_seconds']}"
-                if args.case in RAW_OMISSIONS:
-                    report["variant_attempts"] = execute_raw_omission(args.case, frozen, work, tools, root)
-                elif args.case in RESOLVER_PREP_CASES:
-                    report["variant_attempts"] = execute_resolver_preparer(args.case, work, root)
-                elif args.case in INTEGRITY_CASES or args.case in TRANSPORT_CASES:
-                    report["variant_attempts"] = execute_integrity_or_transport(args.case, work, root)
-                elif args.case in PRIVATE_CASES or args.case in BGP_CASES:
-                    report["variant_attempts"] = execute_private_or_bgp(args.case, work, tools, root)
-                elif args.case == "J":
-                    report["variant_attempts"] = execute_stale_probe(work, fixture, root)
-                else:
-                    index_row, attempts = execute_resolver_oracle(args.case, work, tools, root, fixture)
-                    report["index"] = index_row
-                    report["variant_attempts"] = attempts or [index_row]
-                variant = report["variant_attempts"][-1]
-                report.update(status=variant["status"], reason=variant["reason"],
-                              cutover_gate="NO_GO", delta=variant.get("delta"),
-                              delta_status="PARTIAL" if variant.get("delta") is not None else "NOT_MEASURED")
-            else:
-                report.update(status="BLOCKED_BASELINE", reason="baseline client parity not proven")
+        work = root / f"attempt-{last['timeout_seconds']}"
+        if shard_reports is None:
+            execute_variant(args.case, report, frozen, work, tools, root, fixture)
+        else:
+            execute_shard_variants(shard_reports, report, frozen, work, tools, root, fixture)
+            if last["status"] == "BASELINE_CLIENT_PARITY":
+                if (compare_client_files(manifest, work) != last["client_assets"]
+                        or any(hash_file(work / name, MAX_BYTES) != spec
+                               or hash_file(frozen / name, MAX_BYTES) != spec
+                               for name, spec in raw_identity.items())
+                        or baseline_guards(published_policy, _bounded_json(work / POLICY, MAX_POLICY_BYTES))
+                        != last["guards"]):
+                    raise ValueError("shared baseline changed")
         if any(hash_file(tools / name, MAX_BYTES) != spec for name, spec in tool_digests.items()):
             raise ValueError("offline tool bytes changed")
 
@@ -1407,8 +1500,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--fixture-id", required=True)
-    parser.add_argument("--case", choices=("baseline", *RAW_OMISSIONS, *RESOLVER_CASES, *RESOLVER_PREP_CASES,
-                                          *INTEGRITY_CASES, *TRANSPORT_CASES, *PRIVATE_CASES, *BGP_CASES, "J"), required=True)
+    cases = ("baseline", *RAW_OMISSIONS, *RESOLVER_CASES, *RESOLVER_PREP_CASES,
+             *INTEGRITY_CASES, *TRANSPORT_CASES, *PRIVATE_CASES, *BGP_CASES, "J")
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--case", choices=cases)
+    selection.add_argument("--shard-cases", nargs="+", choices=cases)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--source-repo", type=Path, required=True)
@@ -1421,9 +1517,29 @@ def main(argv=None):
     args = parser.parse_args(argv)
     validate_output(args.out, (args.inputs, args.source_repo, args.tools))
     fixture = load_fixture(args.fixture, args.fixture_id)
-    if args.case != "baseline" and fixture["role"] != "core-baseline":
+    selected = args.shard_cases or [args.case]
+    if any(case != "baseline" for case in selected) and fixture["role"] != "core-baseline":
         parser.error("raw omission cases require a Core fixture")
+    if args.shard_cases and (args.profile_context is not None or len(selected) != len(set(selected))):
+        parser.error("shards require unique cases and cannot be used for profiling")
     args.out.mkdir(mode=0o700)
+    if args.shard_cases:
+        reports = {case: baseline_result(fixture, case) for case in selected}
+        try:
+            execute_baseline(args, fixture, baseline_result(fixture), shard_reports=reports)
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, tarfile.TarError) as exc:
+            for report in reports.values():
+                report.update(status="ERROR", reason=type(exc).__name__, client_assets=None,
+                              baseline_client_assets=None)
+        failed = False
+        for case, report in reports.items():
+            out = args.out / f"wave15a-{args.fixture_id}-{case}"
+            out.mkdir(mode=0o700)
+            (out / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+            print(case, report["status"])
+            failed |= report["status"] not in {"BASELINE_CLIENT_PARITY", "requires_builder_hook",
+                                               "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}
+        return int(failed)
     report = baseline_result(fixture, args.case)
     try:
         if args.profile_context is not None:

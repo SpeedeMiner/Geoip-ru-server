@@ -430,106 +430,29 @@ jobs:
     if: github.event_name == 'pull_request'
     needs: wave15a-unit
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 8
       matrix:
         include:
-          - fixture: '48506923416.1'
-            case: 'baseline'
-          - fixture: '49033687449.1'
-            case: 'baseline'
-          - fixture: '47549538380.1'
-            case: 'baseline'
-          - fixture: '48506923416.1'
-            case: 'A'
-          - fixture: '48506923416.1'
-            case: 'B'
-          - fixture: '48506923416.1'
-            case: 'C'
-          - fixture: '48506923416.1'
-            case: 'D'
-          - fixture: '48506923416.1'
-            case: 'E'
-          - fixture: '49033687449.1'
-            case: 'A'
-          - fixture: '49033687449.1'
-            case: 'B'
-          - fixture: '49033687449.1'
-            case: 'C'
-          - fixture: '49033687449.1'
-            case: 'D'
-          - fixture: '49033687449.1'
-            case: 'E'
-          - fixture: '48506923416.1'
-            case: 'F-materialized'
-          - fixture: '48506923416.1'
-            case: 'F-raw'
-          - fixture: '48506923416.1'
-            case: 'F-alias'
-          - fixture: '48506923416.1'
-            case: 'F-no-alias'
-          - fixture: '49033687449.1'
-            case: 'F-materialized'
-          - fixture: '49033687449.1'
-            case: 'F-raw'
-          - fixture: '49033687449.1'
-            case: 'F-alias'
-          - fixture: '49033687449.1'
-            case: 'F-no-alias'
-          - fixture: '48506923416.1'
-            case: 'G'
-          - fixture: '48506923416.1'
-            case: 'H-by'
-          - fixture: '48506923416.1'
-            case: 'H-ru'
-          - fixture: '48506923416.1'
-            case: 'I-same-length'
-          - fixture: '48506923416.1'
-            case: 'I-truncation'
-          - fixture: '48506923416.1'
-            case: 'I-sidecar'
-          - fixture: '48506923416.1'
-            case: 'I-critical'
-          - fixture: '49033687449.1'
-            case: 'G'
-          - fixture: '49033687449.1'
-            case: 'H-by'
-          - fixture: '49033687449.1'
-            case: 'H-ru'
-          - fixture: '49033687449.1'
-            case: 'I-same-length'
-          - fixture: '49033687449.1'
-            case: 'I-truncation'
-          - fixture: '49033687449.1'
-            case: 'I-sidecar'
-          - fixture: '49033687449.1'
-            case: 'I-critical'
-          - fixture: '48506923416.1'
-            case: 'K-built-in'
-          - fixture: '48506923416.1'
-            case: 'K-iana-only'
-          - fixture: '48506923416.1'
-            case: 'L-ipverse-missing'
-          - fixture: '48506923416.1'
-            case: 'L-ris-loss'
-          - fixture: '48506923416.1'
-            case: 'L-fallback'
-          - fixture: '49033687449.1'
-            case: 'K-built-in'
-          - fixture: '49033687449.1'
-            case: 'K-iana-only'
-          - fixture: '49033687449.1'
-            case: 'L-ipverse-missing'
-          - fixture: '49033687449.1'
-            case: 'L-ris-loss'
-          - fixture: '49033687449.1'
-            case: 'L-fallback'
-          - fixture: '48506923416.1'
-            case: 'J'
-          - fixture: '49033687449.1'
-            case: 'J'
+          # Fixture-affine LPT using successful run 49127139394 job durations.
+          - shard: 1
+            cases: '48506923416.1/F-materialized 48506923416.1/F-raw 48506923416.1/J 48506923416.1/K-built-in 48506923416.1/L-ris-loss'
+          - shard: 2
+            cases: '48506923416.1/B 48506923416.1/E 48506923416.1/F-no-alias 48506923416.1/H-ru 48506923416.1/I-sidecar 48506923416.1/I-truncation'
+          - shard: 3
+            cases: '48506923416.1/C 48506923416.1/D 48506923416.1/F-alias 48506923416.1/H-by 48506923416.1/L-fallback 48506923416.1/L-ipverse-missing'
+          - shard: 4
+            cases: '47549538380.1/baseline 48506923416.1/A 48506923416.1/baseline 48506923416.1/G 48506923416.1/I-critical 48506923416.1/I-same-length 48506923416.1/K-iana-only'
+          - shard: 5
+            cases: '49033687449.1/F-materialized 49033687449.1/F-raw 49033687449.1/L-ipverse-missing 49033687449.1/L-ris-loss'
+          - shard: 6
+            cases: '49033687449.1/F-alias 49033687449.1/H-by 49033687449.1/I-critical 49033687449.1/I-truncation 49033687449.1/J 49033687449.1/K-built-in'
+          - shard: 7
+            cases: '49033687449.1/baseline 49033687449.1/C 49033687449.1/E 49033687449.1/F-no-alias 49033687449.1/H-ru 49033687449.1/I-same-length 49033687449.1/L-fallback'
+          - shard: 8
+            cases: '49033687449.1/A 49033687449.1/B 49033687449.1/D 49033687449.1/G 49033687449.1/I-sidecar 49033687449.1/K-iana-only'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -541,51 +464,50 @@ jobs:
           set -euo pipefail
           source .github/scripts/install_v41_rule_compilers.sh
           install_v41_go_sdk "$RUNNER_TEMP/wave15a-go"
-      - name: Fetch exact fixture and historical source
+      - name: Fetch and build each pinned fixture once per shard
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          FIXTURE_ID: ${{ matrix.fixture }}
+          CASES: ${{ matrix.cases }}
         run: |
           set -euo pipefail
           fixture=docs/audit/2026-12-10/implementation/wave15a-fixtures.json
-          tag="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].snapshot_tag' "$fixture")"
-          source_sha="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].source_sha' "$fixture")"
-          release_sha="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].release_sha' "$fixture")"
-          [[ "$tag" == "geoip-v41-snapshot-$FIXTURE_ID" ]]
-          [[ "$release_sha" =~ ^[0-9a-f]{40}$ && "$source_sha" =~ ^[0-9a-f]{40}$ ]]
-          git fetch --no-tags origin "refs/tags/$tag"
-          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$release_sha" ]]
-          git fetch --no-tags origin "$source_sha"
-          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$source_sha" ]]
-          inputs="$RUNNER_TEMP/wave15a-inputs"
-          mkdir "$inputs" "$RUNNER_TEMP/wave15a-historical" "$RUNNER_TEMP/wave15a-tools"
-          patterns=(--pattern geoip_RU_v41_release_manifest.json)
-          while IFS= read -r name; do
-            [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]]
-            patterns+=(--pattern "$name")
-          done < <(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].assets | keys[]' "$fixture")
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$inputs" "${patterns[@]}"
-          git --no-replace-objects archive "$source_sha" .github | tar -x -C "$RUNNER_TEMP/wave15a-historical"
-          echo "WAVE15A_RELEASE_SHA=$release_sha" >> "$GITHUB_ENV"
-      - name: Build historical Go tool and install pinned compilers
-        shell: bash
-        run: |
-          set -euo pipefail
-          tools="$RUNNER_TEMP/wave15a-tools"
-          (
-            cd "$RUNNER_TEMP/wave15a-historical/.github/scripts/geoip-v37-builder"
-            GOTOOLCHAIN=local go mod verify
-            GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$tools/geoip-direct-ru-by-kz-v37-builder" .
-          )
+          read -r -a pairs <<< "$CASES"
+          mapfile -t fixtures < <(printf '%s\n' "${pairs[@]}" | cut -d/ -f1 | sort -u)
           source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_sing_box "$tools"
-          install_v41_mihomo "$tools"
-      - name: Verify frozen baseline and selected raw omission in isolated namespace
+          for FIXTURE_ID in "${fixtures[@]}"; do
+            tag="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].snapshot_tag' "$fixture")"
+            source_sha="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].source_sha' "$fixture")"
+            release_sha="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].release_sha' "$fixture")"
+            [[ "$tag" == "geoip-v41-snapshot-$FIXTURE_ID" ]]
+            [[ "$release_sha" =~ ^[0-9a-f]{40}$ && "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --no-tags origin "refs/tags/$tag"
+            [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$release_sha" ]]
+            git fetch --no-tags origin "$source_sha"
+            [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$source_sha" ]]
+            root="$RUNNER_TEMP/wave15a-fixtures/$FIXTURE_ID"
+            inputs="$root/inputs"
+            tools="$root/tools"
+            mkdir -p "$inputs" "$root/historical" "$tools"
+            patterns=(--pattern geoip_RU_v41_release_manifest.json)
+            while IFS= read -r name; do
+              [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]]
+              patterns+=(--pattern "$name")
+            done < <(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].assets | keys[]' "$fixture")
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$inputs" "${patterns[@]}"
+            git --no-replace-objects archive "$source_sha" .github | tar -x -C "$root/historical"
+            (
+              cd "$root/historical/.github/scripts/geoip-v37-builder"
+              GOTOOLCHAIN=local go mod verify
+              GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$tools/geoip-direct-ru-by-kz-v37-builder" .
+            )
+            install_v41_sing_box "$tools"
+            install_v41_mihomo "$tools"
+          done
+      - name: Replay each fixture once and run isolated scenario copies
         shell: bash
         env:
-          FIXTURE_ID: ${{ matrix.fixture }}
-          CASE_ID: ${{ matrix.case }}
+          CASES: ${{ matrix.cases }}
         run: |
           set -euo pipefail
           replay_env="$RUNNER_TEMP/wave15a-env"
@@ -612,51 +534,78 @@ jobs:
           uid="$(id -u)"
           gid="$(id -g)"
           parent_netns="$(readlink /proc/self/ns/net)"
-          sudo unshare --mount --net --propagation private -- /bin/bash -c '
-            set -euo pipefail
-            inputs="$1"; source_repo="$2"; tools="$3"; uid="$4"; gid="$5"; shift 5
-            for root in "$inputs" "$source_repo" "$tools"; do
-              mount --bind "$root" "$root"
-              mount -o remount,bind,ro "$root"
+          fixture=docs/audit/2026-12-10/implementation/wave15a-fixtures.json
+          read -r -a pairs <<< "$CASES"
+          mapfile -t fixtures < <(printf '%s\n' "${pairs[@]}" | cut -d/ -f1 | sort -u)
+          mkdir "$RUNNER_TEMP/wave15a-reports" "$RUNNER_TEMP/wave15a-groups"
+          failed=0
+          for FIXTURE_ID in "${fixtures[@]}"; do
+            cases=()
+            for pair in "${pairs[@]}"; do
+              if [[ "${pair%/*}" == "$FIXTURE_ID" ]]; then cases+=("${pair#*/}"); fi
             done
-            exec setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
-              /usr/bin/env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 python3 "$@"
-          ' wave15a "$RUNNER_TEMP/wave15a-inputs" "$PWD" "$RUNNER_TEMP/wave15a-tools" "$uid" "$gid" \
-            .github/scripts/audit_v42_wave15a.py \
-            --fixture docs/audit/2026-12-10/implementation/wave15a-fixtures.json \
-            --fixture-id "$FIXTURE_ID" --case "$CASE_ID" --out "$RUNNER_TEMP/wave15a-report" \
-            --inputs "$RUNNER_TEMP/wave15a-inputs" --source-repo "$PWD" \
-            --tools "$RUNNER_TEMP/wave15a-tools" --release-sha "$WAVE15A_RELEASE_SHA" \
-            --runner-uid "$uid" --parent-netns "$parent_netns" --env-file "$replay_env"
+            root="$RUNNER_TEMP/wave15a-fixtures/$FIXTURE_ID"
+            release_sha="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].release_sha' "$fixture")"
+            group="$RUNNER_TEMP/wave15a-groups/$FIXTURE_ID"
+            if ! sudo unshare --mount --net --propagation private -- /bin/bash -c '
+              set -euo pipefail
+              inputs="$1"; source_repo="$2"; tools="$3"; uid="$4"; gid="$5"; shift 5
+              for root in "$inputs" "$source_repo" "$tools"; do
+                mount --bind "$root" "$root"
+                mount -o remount,bind,ro "$root"
+              done
+              exec setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+                /usr/bin/env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 python3 "$@"
+            ' wave15a "$root/inputs" "$PWD" "$root/tools" "$uid" "$gid" \
+              .github/scripts/audit_v42_wave15a.py \
+              --fixture "$fixture" --fixture-id "$FIXTURE_ID" --shard-cases "${cases[@]}" --out "$group" \
+              --inputs "$root/inputs" --source-repo "$PWD" --tools "$root/tools" --release-sha "$release_sha" \
+              --runner-uid "$uid" --parent-netns "$parent_netns" --env-file "$replay_env"; then
+              failed=1
+            fi
+            for case_id in "${cases[@]}"; do
+              name="wave15a-$FIXTURE_ID-$case_id"
+              if [[ -f "$group/$name/report.json" ]]; then
+                mv "$group/$name" "$RUNNER_TEMP/wave15a-reports/"
+              else
+                failed=1
+              fi
+            done
+          done
+          exit "$failed"
       - name: Bind aggregate evidence to workflow identity
         if: always()
         shell: bash
         env:
-          FIXTURE_ID: ${{ matrix.fixture }}
-          CASE_ID: ${{ matrix.case }}
+          CASES: ${{ matrix.cases }}
+          SHARD_ID: ${{ matrix.shard }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import json, os
           from pathlib import Path
-          out = Path(os.environ["RUNNER_TEMP"]) / "wave15a-report"
-          out.mkdir(exist_ok=True)
-          path = out / "report.json"
-          data = json.loads(path.read_text()) if path.exists() else {
-              "schema": "v42-wave15a-v1", "case": os.environ["CASE_ID"], "status": "NOT_RUN",
-              "reason": "baseline preflight or job prerequisite failed", "delta": None,
-          }
-          data["execution"] = {key: os.environ[key] for key in (
-              "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA", "PR_HEAD", "FIXTURE_ID", "CASE_ID")}
-          path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+          root = Path(os.environ["RUNNER_TEMP"]) / "wave15a-reports"
+          for pair in os.environ["CASES"].split():
+              fixture_id, case_id = pair.split("/")
+              out = root / f"wave15a-{fixture_id}-{case_id}"
+              out.mkdir(parents=True, exist_ok=True)
+              path = out / "report.json"
+              data = json.loads(path.read_text()) if path.exists() else {
+                  "schema": "v42-wave15a-v1", "case": case_id, "status": "NOT_RUN",
+                  "reason": "baseline preflight or job prerequisite failed", "delta": None,
+              }
+              data["execution"] = {key: os.environ[key] for key in (
+                  "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA", "PR_HEAD", "SHARD_ID")}
+              data["execution"].update(FIXTURE_ID=fixture_id, CASE_ID=case_id)
+              path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
           PY
-      - name: Retain compact baseline report
+      - name: Retain compact shard reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: wave15a-${{ matrix.fixture }}-${{ matrix.case }}
-          path: ${{ runner.temp }}/wave15a-report/report.json
+          name: wave15a-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/wave15a-reports/*/report.json
           if-no-files-found: error
           retention-days: 14
 
@@ -674,7 +623,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: wave15a-*
+          pattern: wave15a-shard-*
           path: ${{ runner.temp }}/wave15a-reports
           digest-mismatch: error
       - name: Verify matrix completeness and report identity
