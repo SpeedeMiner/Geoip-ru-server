@@ -1,6 +1,7 @@
 """Read-only interval evidence for the final v41 RU set."""
 import csv
 import json
+import os
 import sys
 from bisect import bisect_left
 from collections import Counter, defaultdict
@@ -10,7 +11,7 @@ from pathlib import Path
 from build_v41_overlay import intervals, parse_geoip_dat
 from v41_corporate_byoip import read_registry
 from v41_corporate_priority import local_cloud_prefixes
-from v41_riswhois import MIN_PEERS, parse_dump
+from v41_riswhois import MIN_PEERS, ipv6_coverage, parse_dump
 
 MIN_RIS_PREFIXLEN = 12
 DEPENDENT = ("2a02:6160::/32", "2a04:d2c0::/29", "2a04:e080::/29", "2a0b:d700::/29")
@@ -30,9 +31,12 @@ def coverage(index, net):
 
 def ris_indexes(path):
     try:
+        if builder := os.environ.get("V42_GEOIP_BUILDER"):
+            groups, ignored = ipv6_coverage(builder, path, MIN_RIS_PREFIXLEN)
+            return tuple(intervals(group, 6) for group in groups), ignored
         routes, _ = parse_dump(path, 6)
-    except (OSError, ValueError, EOFError) as exc:
-        print("RIS UNKNOWN", exc)
+    except (OSError, ValueError, EOFError):
+        print("RIS UNKNOWN")
         return None, None
     # Count distinct prefixes once, even for multi-origin announcements.
     ignored = [net for net in routes if net.prefixlen < MIN_RIS_PREFIXLEN]

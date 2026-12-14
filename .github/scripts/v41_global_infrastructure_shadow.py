@@ -486,8 +486,16 @@ def run(root, data, registry_path, output, ris_dir=None, summary=None, label="cu
     output.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((root / "geoip_RU_v41_manifest.json").read_text())
     dat = root / "geoip_RU.dat"
-    if digest(dat) != manifest["output_sha256"]:
+    dat_sha256 = digest(dat)
+    if dat_sha256 != manifest["output_sha256"]:
         raise ValueError("DAT differs from bound manifest")
+    archive = root / "as-ip-blocks.tar.gz"
+    archive_sha256 = digest(archive)
+    engine, index_dir = _resolve_engine(engine, bgp_index_dir)
+    if engine == "go":
+        index_manifest = json.loads((index_dir / "index-manifest.json").read_text(encoding="utf-8"))
+        if index_manifest["ipverse"]["sha256"] != archive_sha256:
+            raise ValueError("BGP index ipverse SHA-256 differs from the candidate archive")
     final = b.parse_geoip_dat(dat)["RU"]
     if label == "current" and (root / "v41-global-pre-guard.dat").is_file():
         final = b.parse_geoip_dat(root / "v41-global-pre-guard.dat")["RU"]
@@ -497,12 +505,11 @@ def run(root, data, registry_path, output, ris_dir=None, summary=None, label="cu
     geo = geographic_sources(root)
     geo["hydra-direct:hydra-geoip.dat:DIRECT"] = direct
     providers, ownership, ambiguity, diagnostics, ris_meta = origin_evidence(
-        root / "as-ip-blocks.tar.gz", registry_path, final, ris_dir, engine=engine, bgp_index_dir=bgp_index_dir)
+        archive, registry_path, final, ris_dir, engine=engine, bgp_index_dir=index_dir)
     asns = registry(registry_path)
-    archive = root / "as-ip-blocks.tar.gz"
     global_union = b.union_networks(*providers.values())
     report = {"schema": 1, "mode": "SHADOW_AUDIT", "label": label,
-              "dat_sha256": digest(dat), "ipverse_sha256": digest(archive),
+              "dat_sha256": dat_sha256, "ipverse_sha256": archive_sha256,
               "registry_sha256": digest(registry_path), "ownership_metadata": ownership,
               "missing_asns": sorted(set(asns) - {int(a) for a in ownership}),
               "ris_sources": ris_meta.get("sources", {}), "origin_diagnostics": diagnostics, "providers": {}}

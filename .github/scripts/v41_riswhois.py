@@ -4,7 +4,10 @@ import gzip
 import hashlib
 import ipaddress
 import json
+import os
+import subprocess
 import tarfile
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -29,7 +32,7 @@ def digest(path):
     return h.hexdigest()
 
 
-def parse_dump(path, family, minimum_rows=None, *, retain=None):
+def _parse_dump_python(path, family, minimum_rows=None, *, retain=None):
     """Read origin<TAB>prefix<TAB>peers, retaining all valid origins for MOAS."""
     if minimum_rows is None:
         minimum_rows = DEFAULT_MIN_ROWS[family]
@@ -71,7 +74,80 @@ def parse_dump(path, family, minimum_rows=None, *, retain=None):
     return routes, counts
 
 
-def _acquire_family(directory, family, url):
+def run_builder(builder, command, request, directory):
+    """Exchange private input and output files with the local Go builder."""
+    request_path = directory / "request.json"
+    request_path.write_text(json.dumps(request), encoding="utf-8")
+    result = subprocess.run([builder, command, request_path, directory],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    if result.returncode:
+        raise ValueError(f"{command} worker failed")
+
+
+def parse_dumps(paths, minimum_rows=None, *, asns=None, allow_empty_selection=False):
+    """Read available families; retain exact maximum peer counts per origin."""
+    builder = os.environ.get("V42_GEOIP_BUILDER")
+    if not builder:
+        result = {}
+        for family, path in paths.items():
+            select = None if asns is None or allow_empty_selection else lambda _, asn: asn in asns
+            routes, counts = _parse_dump_python(path, family, minimum_rows, retain=select)
+            if asns is not None and allow_empty_selection:
+                routes = {net: selected for net, origins in routes.items()
+                          if (selected := {asn: peers for asn, peers in origins.items() if asn in asns})}
+            result[family] = routes, counts
+        return result
+
+    request = {
+        "paths": [str(paths[v]) if v in paths else "" for v in (4, 6)],
+        "minimum_rows": [DEFAULT_MIN_ROWS[v] if minimum_rows is None else minimum_rows for v in (4, 6)],
+        "asns": sorted(asns) if asns is not None else None,
+        "allow_empty_selection": allow_empty_selection,
+    }
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        run_builder(builder, "ris-parse", request, root)
+        meta = json.loads((root / "ris.json").read_bytes())
+        result = {}
+        for family in paths:
+            routes = {}
+            with (root / f"ipv{family}.tsv").open(encoding="ascii") as records:
+                if next(records, "").strip() != "cidr\tasn\tpeers":
+                    raise ValueError("invalid Go RIS row header")
+                for line in records:
+                    net, asn, peers = line.split("\t")
+                    routes.setdefault(ipaddress.ip_network(net), {})[int(asn)] = int(peers)
+            stats = meta[(family - 4) // 2]
+            if not stats["present"]:
+                raise ValueError("missing Go RIS statistics")
+            result[family] = routes, stats["counts"]
+        return result
+
+
+def parse_dump(path, family, minimum_rows=None, *, retain=None, asns=None):
+    """Read one family; retain can express arbitrary Python-only predicates."""
+    if retain is not None or (asns is None and not os.environ.get("V42_GEOIP_BUILDER")):
+        return _parse_dump_python(path, family, minimum_rows, retain=retain)
+    return parse_dumps({family: path}, minimum_rows, asns=asns)[family]
+
+
+def ipv6_coverage(builder, path, minimum_prefix):
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        run_builder(builder, "ris-parse", {
+            "paths": ["", str(path)], "minimum_rows": [0, DEFAULT_MIN_ROWS[6]],
+            "ipv6_minimum_prefixlen": minimum_prefix,
+        }, root)
+        stats = json.loads((root / "ris.json").read_bytes())[1]
+        if not stats["present"]:
+            raise ValueError("missing Go IPv6 RIS statistics")
+        groups = tuple([ipaddress.ip_network(line) for line in (root / f"{label}.txt").read_text().splitlines()]
+                       for label in ("strong", "weak"))
+        return groups, stats.get("ipv6_guard_ignored_overbroad_routes", 0)
+
+
+
+def _acquire_family(directory, family, url, selected=None):
     path = directory / f"riswhoisdump.IPv{family}.gz"
     row = {"url": url, "status": "unknown"}
     parsed = None
@@ -85,7 +161,10 @@ def _acquire_family(directory, family, url):
                         raise ValueError("RIS input exceeds size cap")
                     out.write(chunk)
                 row["last_modified"] = response.headers.get("Last-Modified")
-            parsed, counts = parse_dump(path, family)
+            if selected is None:
+                parsed, counts = parse_dump(path, family)
+            else:
+                parsed, counts = parse_dumps({family: path}, asns=selected, allow_empty_selection=True)[family]
             row.update(status="available", sha256=digest(path), bytes=path.stat().st_size, counts=counts)
             row.pop("reason", None)
             break
@@ -99,11 +178,11 @@ def _acquire_family(directory, family, url):
     return family, parsed, row
 
 
-def acquire(directory):
+def acquire(directory, *, selected=None):
     directory.mkdir(parents=True, exist_ok=True)
     meta, routes = {}, {}
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [pool.submit(_acquire_family, directory, family, url) for family, url in URLS.items()]
+        futures = [pool.submit(_acquire_family, directory, family, url, selected) for family, url in URLS.items()]
         results = {family: (parsed, row) for family, parsed, row in (future.result() for future in futures)}
     for family in URLS:
         parsed, row = results[family]
@@ -204,8 +283,8 @@ def main():
     p.add_argument("--output-dir", type=Path, required=True)
     p.add_argument("--summary", type=Path)
     a = p.parse_args()
-    routes, meta = acquire(a.output_dir)
     asns = core_asns(a.policy)
+    routes, meta = acquire(a.output_dir, selected=set(asns) if os.environ.get("V42_GEOIP_BUILDER") else None)
     report = corporate_report(asns, read_ipverse(a.archive, set(asns)), routes)
     unknown = sum(any(f["status"] == "UNKNOWN" for f in x["families"].values()) for x in report.values())
     candidates = sum(any(int(f.get("ris_only_addresses", 0)) for f in x["families"].values()) for x in report.values())

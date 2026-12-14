@@ -1,0 +1,200 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"google.golang.org/protobuf/encoding/protowire"
+)
+
+func healthTar(t *testing.T, records ...string) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	writer := tar.NewWriter(&data)
+	for i, record := range records {
+		header := tar.Header{Name: fmt.Sprintf("snapshot/as/%d/aggregated.json", i+1), Mode: 0600, Size: int64(len(record))}
+		if err := writer.WriteHeader(&header); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := writer.Write([]byte(record)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return data.Bytes()
+}
+
+func gzipHealthTest(t *testing.T, data []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	out := gzip.NewWriter(&buf)
+	if _, err := out.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func writeHealthTest(t *testing.T, name string, data []byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+const healthValidRecord = `{"asn":1,"metadata":{},"prefixes":{"ipv4":["192.0.2.0/24"],"ipv6":["2001:db8::/32","::ffff:192.0.2.0/120"]}}`
+
+func TestStrictHealthIPverse(t *testing.T) {
+	raw := healthTar(t, healthValidRecord)
+	limits := healthArchiveLimits{1, 1 << 20, 1}
+	valid := gzipHealthTest(t, raw)
+	brokenCRC := slices.Clone(valid)
+	brokenCRC[len(brokenCRC)-8] ^= 1
+	for _, tc := range []struct {
+		name    string
+		content []byte
+		valid   bool
+	}{
+		{"valid", valid, true},
+		{"missing second footer block", gzipHealthTest(t, raw[:len(raw)-512]), false},
+		{"missing footer", gzipHealthTest(t, raw[:len(raw)-1024]), false},
+		{"data after footer", gzipHealthTest(t, append(slices.Clone(raw), 1)), false},
+		{"bad checksum", brokenCRC, false},
+		{"truncated gzip", valid[:len(valid)-4], false},
+		{"wrong ASN", gzipHealthTest(t, healthTar(t, strings.Replace(healthValidRecord, `"asn":1`, `"asn":2`, 1))), false},
+		{"wrong metadata", gzipHealthTest(t, healthTar(t, strings.Replace(healthValidRecord, `"metadata":{}`, `"metadata":[]`, 1))), false},
+		{"wrong family", gzipHealthTest(t, healthTar(t, strings.Replace(healthValidRecord, "192.0.2.0/24", "2001:db8::/32", 1))), false},
+		{"non-string record", gzipHealthTest(t, healthTar(t, strings.Replace(healthValidRecord, `"192.0.2.0/24"`, "null", 1))), false},
+		{"default", gzipHealthTest(t, healthTar(t, strings.Replace(healthValidRecord, "192.0.2.0/24", "0.0.0.0/0", 1))), false},
+		{"duplicate prefix", gzipHealthTest(t, healthTar(t, strings.Replace(healthValidRecord, `"192.0.2.0/24"`, `"192.0.2.0/24","192.0.2.0/24"`, 1))), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := readHealthIPverse(writeHealthTest(t, "ipverse.gz", tc.content), limits)
+			if (err == nil) != tc.valid {
+				t.Fatalf("unexpected parser result: %v", err)
+			}
+			if tc.valid && (len(result.prefixes) != 3 || len(result.assignments) != 3) {
+				t.Fatal("incomplete interval or origin inventory")
+			}
+		})
+	}
+	if _, err := readHealthIPverse(writeHealthTest(t, "ipverse.gz", valid), healthArchiveLimits{1, int64(len(raw) - 1), 1}); err == nil {
+		t.Fatal("expanded size limit was ignored")
+	}
+}
+
+func TestIPverseGlobalPAXMetadata(t *testing.T) {
+	for _, key := range []string{"comment", "path"} {
+		t.Run(key, func(t *testing.T) {
+			var data bytes.Buffer
+			writer := tar.NewWriter(&data)
+			if err := writer.WriteHeader(&tar.Header{
+				Name: "pax_global_header", Typeflag: tar.TypeXGlobalHeader,
+				PAXRecords: map[string]string{key: "archive metadata"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Flush(); err != nil {
+				t.Fatal(err)
+			}
+			data.Write(healthTar(t, healthValidRecord))
+			file := writeHealthTest(t, "ipverse.gz", gzipHealthTest(t, data.Bytes()))
+			_, err := readHealthIPverse(file, healthArchiveLimits{1, 1 << 20, 1})
+			if (err == nil) != (key == "comment") {
+				t.Fatalf("unexpected global PAX parser result: %v", err)
+			}
+		})
+	}
+}
+
+func healthField(number protowire.Number, data []byte) []byte {
+	return protowire.AppendBytes(protowire.AppendTag(nil, number, protowire.BytesType), data)
+}
+
+func healthTestDAT(name string, cidrs ...[]byte) []byte {
+	entry := healthField(1, []byte(name))
+	for _, cidr := range cidrs {
+		entry = append(entry, healthField(2, cidr)...)
+	}
+	return healthField(1, entry)
+}
+
+func TestStrictHealthDAT(t *testing.T) {
+	cidr := append(healthField(1, []byte{192, 0, 2, 0}), 16, 24)
+	valid := healthTestDAT("ru", cidr)
+	for _, tc := range []struct {
+		name  string
+		data  []byte
+		valid bool
+	}{
+		{"valid", valid, true},
+		{"duplicate", healthTestDAT("RU", cidr, cidr), false},
+		{"inverse", healthField(1, append(append(healthField(1, []byte("RU")), healthField(2, cidr)...), 24, 1)), false},
+		{"default", healthTestDAT("RU", append(healthField(1, []byte{0, 0, 0, 0}), 16, 0)), false},
+		{"host bits", healthTestDAT("RU", append(healthField(1, []byte{192, 0, 2, 1}), 16, 24)), false},
+		{"truncated", valid[:len(valid)-1], false},
+		{"unknown root", append(slices.Clone(valid), 16, 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inventory, err := readHealthDAT(healthDATSpec{"source.dat", writeHealthTest(t, "source.dat", tc.data), []string{"RU"}})
+			if (err == nil) != tc.valid {
+				t.Fatalf("unexpected parser result: %v", err)
+			}
+			if tc.valid && len(inventory["source.dat:RU"]) != 1 {
+				t.Fatal("missing DAT network")
+			}
+		})
+	}
+}
+
+func TestSourceHealthConcurrentResult(t *testing.T) {
+	old := writeHealthTest(t, "old.tsv", []byte("derived\tTelegram\t192.0.2.0/24\nderived\tTelegram\t2001:db8::/32\n"))
+	new := writeHealthTest(t, "new.tsv", []byte("derived\tTelegram\t192.0.2.128/25\nderived\tTelegram\t2001:db8::/32\n"))
+	req := sourceHealthRequest{
+		Snapshots: [2]healthSnapshotSpec{{Prefixes: old}, {Prefixes: new}},
+		Sentinels: map[string][]string{"PROXY": {"192.0.2.1", "192.0.2.129", "2001:db8::1"}},
+		Roles:     map[string][]string{"Telegram": {"PROXY"}},
+	}
+	var expected []byte
+	for range 5 {
+		result, err := compareSourceHealth(req, healthArchiveLimits{}, [2]int{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := result.Derived[0]
+		if row.Removed != "128" || row.LostSentinels != 1 || row.PreviousSentinels != 2 {
+			t.Fatalf("unexpected sentinel or coverage delta: %+v", row)
+		}
+		if result.Derived[1].Removed != "0" || result.RIS[0].PreviousAvailable || result.RIS[1].CurrentAvailable {
+			t.Fatal("IPv6 coverage changed or unavailable RIS reported as available")
+		}
+		actual, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if expected != nil && !bytes.Equal(actual, expected) {
+			t.Fatal("parallel result is nondeterministic")
+		}
+		expected = actual
+	}
+	req.Snapshots[0].IPverse = writeHealthTest(t, "bad.tar.gz", []byte("corrupt"))
+	req.Snapshots[1].DAT = []healthDATSpec{{Name: "candidate.dat", Path: "/missing"}}
+	_, err := compareSourceHealth(req, healthArchiveLimits{}, [2]int{})
+	if failure, ok := err.(*healthWorkerError); !ok || failure.Source != healthIPverseName {
+		t.Fatal("failed workers did not return the first input error")
+	}
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Advisory RIPE RIS versus ipverse comparison; never changes DIRECT routes."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import ipaddress
 import json
@@ -140,17 +141,17 @@ def main():
     observed = read_ipverse(args.archive, set(args.asns))
     end = datetime.now(timezone.utc).replace(microsecond=0)
     start = end - timedelta(hours=24)
-    results = {}
-    for asn in args.asns:
-        key = f"AS{asn}"
+    def check(asn):
         if asn not in observed:
-            results[key] = {"status": "unavailable", "reason_type": "MissingIPVerse", "reason": "ASN absent from ipverse snapshot"}
-            continue
+            return {"status": "unavailable", "reason_type": "MissingIPVerse", "reason": "ASN absent from ipverse snapshot"}
         try:
             ris, metadata = get_ris(asn, start, end)
-            results[key] = {"status": window_status(metadata, start, end), "ris_window": metadata, **compare(observed[asn], ris)}
-        except Exception as exc:  # One failed advisory source must be visible and cannot modify routing.
-            results[key] = {"status": "unavailable", "reason_type": type(exc).__name__, "reason": f"{type(exc).__name__}: {exc}"}
+            return {"status": window_status(metadata, start, end), "ris_window": metadata, **compare(observed[asn], ris)}
+        except Exception as exc:  # One failed advisory source is visible and cannot modify routing.
+            return {"status": "unavailable", "reason_type": type(exc).__name__, "reason": f"{type(exc).__name__}: {exc}"}
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = {f"AS{asn}": row for asn, row in zip(args.asns, pool.map(check, args.asns), strict=True)}
     document = {"generated_at": end.isoformat(), "query_start": start.isoformat(), "query_end": end.isoformat(),
                 "min_peers_seeing": 1, "warning": "Different observation windows; discrepancies require review and are not route changes.",
                 "asns": results}

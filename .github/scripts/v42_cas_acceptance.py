@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PR #167 read-only acceptance: A first, C on feed drift. Never used in production."""
+"""CAS bootstrap read-only acceptance: A first, C on feed drift. Never used in production."""
 import gzip
 import hashlib
 import json
@@ -17,10 +17,10 @@ from verify_v41_snapshot_replay import load_manifest, restore_inputs, SCHEMAS, P
 from v41_riswhois import verify_bundle
 from v41_release_manifest import MANIFEST, RIS_INPUTS
 
-BASE = "8d795c6f4224193f18838a2aa5a3a8513feec302"
-TAG = "geoip-v41-snapshot-49133673907.1"
-RELEASE = "4d3946a32c9d5a01f6fecc4512fc298c84e4ae0f"
-PIN = "ab9dc6e7f9f507bc56e9652aba560eb678751671e35e72e20cd1f446b13c8c9b"
+BASE = "dee69a0469e23904ae86ab9b97e01afedf0f7aff"
+TAG = "geoip-v41-snapshot-49154659300.1"
+RELEASE = "f47d791395d93ccc331bdef0504c00ac508f50a5"
+PIN = "e492388354e8f3888ec26ca225ef28354ac788fed50a3cf92df26ea193fa7699"
 REPLAY_VARS = """V42_PIPELINE_MODE NORMALIZED_DIR RETENTION_TABLE
   V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
   BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
@@ -54,7 +54,8 @@ def api(path):
     return json.loads(cas.gh("api", path))
 
 
-def candidate_artifact(head, work):
+def candidate_artifact(head, work, branch):
+    cas.require(bool(branch), "missing PR head branch")
     # The build runs independently of this workflow; don't accept a stale
     # candidate or compare different live inputs as though they were frozen.
     # Full Build serializes PR runs; queue time is not a replay failure.
@@ -63,7 +64,7 @@ def candidate_artifact(head, work):
     while time.monotonic() < deadline:
         runs = api(f"repos/{cas.REPO}/actions/workflows/geoip-v41.yml/runs?event=pull_request&head_sha={head}&per_page=100")
         matches = [r for r in runs["workflow_runs"] if r["head_sha"] == head
-                   and r["event"] == "pull_request" and r["head_branch"] == "feat/v42-locked-inputs-cas"]
+                   and r["event"] == "pull_request" and r["head_branch"] == branch]
         if matches:
             current = max(matches, key=lambda r: (r["id"], r["run_attempt"]))
             status = (current["id"], current["status"])
@@ -89,6 +90,9 @@ def candidate_artifact(head, work):
                     "bytes": asset["size_in_bytes"], "sha256": digest[7:]}, "candidate ZIP identity mismatch")
                 print(f"CAS_ACCEPTANCE_LIVE run={current['id']} artifact={asset['id']} sha256={digest[7:]}", flush=True)
                 return path
+        elif reported != (None, "not_found"):
+            print("CAS_WAIT_FULL_BUILD: no matching exact HEAD/branch run yet", flush=True)
+            reported = (None, "not_found")
         time.sleep(30)
     raise ValueError("exact HEAD Full Build did not complete before acceptance deadline")
 
@@ -304,11 +308,20 @@ def main():
         actual = subprocess.check_output(["git", "--no-replace-objects", "-C", str(workspace / folder),
                                           "rev-parse", "HEAD"], text=True).strip()
         cas.require(actual == expected, "checkout commit mismatch")
+    # Exercise the actual public path and authenticated service metadata GET
+    # before expensive A/C. No service creation or publication in PR CI.
+    for tag, commit, digest in sorted(cas.APPROVED_SEED_PINS):
+        probe = work / "public-pin"
+        probe.mkdir(exist_ok=True)
+        cas.pinned_index(tag, commit, digest, probe)
+        print("CAS_PUBLIC_PIN_TRANSPORT: PASS", flush=True)
+    exists = cas.service_release_exists()
+    print(f"CAS_SERVICE_METADATA_READ: PASS exists={exists}", flush=True)
     production = historical_fixture(work)
     prod_manifest = load_manifest(production / MANIFEST, PIN)
     cas.require(prod_manifest["source_commit"] == BASE, "snapshot source differs from main")
     live = work / "live"
-    live_pin, live_manifest = extract_candidate(candidate_artifact(head, work), live)
+    live_pin, live_manifest = extract_candidate(candidate_artifact(head, work, os.environ["GITHUB_HEAD_REF"]), live)
     os.environ.pop("GH_TOKEN", None)
     os.environ.pop("GITHUB_TOKEN", None)
     cas.require(live_manifest["source_commit"] in {head, os.environ["GITHUB_SHA"]}, "wrong candidate source")

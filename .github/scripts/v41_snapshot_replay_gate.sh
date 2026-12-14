@@ -149,6 +149,10 @@ replay_vars=(
   V41_REVIEW_AS_OF W1ZARDZ_INPUT
   PATH
 )
+if [[ "$snapshot" == current || "$snapshot" == publication607 ]]; then
+  export V42_GEOIP_BUILDER="$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder"
+  replay_vars+=(V42_GEOIP_BUILDER)
+fi
 if [[ "$snapshot" == current && -n "${V42_HOLD_INPUTS:-}" ]]; then
   replay_vars+=(V42_HOLD_INPUTS)
 fi

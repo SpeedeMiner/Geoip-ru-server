@@ -51,6 +51,7 @@ class PublicationCandidateTests(unittest.TestCase):
         scripts = root / ".github" / "scripts"
         scripts.mkdir(parents=True)
         shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
+        shutil.copyfile(SCRIPT.with_name("v41_download_cache.py"), scripts / "v41_download_cache.py")
         self.script = scripts / SCRIPT.name
         (scripts / "install_v41_rule_compilers.sh").write_text(
             'install_v41_sing_box() { touch "$1/sing-box"; }\n'
@@ -143,7 +144,7 @@ class PublicationCandidateTests(unittest.TestCase):
 import os, sys
 from pathlib import Path
 args = sys.argv[1:]
-if args[0] == "-":
+if args[0] == "-" or Path(args[0]).name == "v41_download_cache.py":
     os.execv(os.environ["REAL_PYTHON"], [os.environ["REAL_PYTHON"], *args])
 name = Path(args[0]).name
 if name == "bundle_v41_registry_inputs.py" and "restore" in args:
@@ -218,10 +219,16 @@ shutil.copyfile(source, args[args.index("-o") + 1])
     def calls(self):
         return self.log.read_text().splitlines()
 
+    def assert_archive_calls(self, expected):
+        calls = self.calls()
+        self.assertEqual(calls[:11], expected[:11])
+        self.assertCountEqual(calls[11:-1], expected[11:-1])
+        self.assertEqual(calls[-1], expected[-1])
+
     def test_valid_candidate_executes_all_checks_exactly_once(self):
         result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.calls(), VALIDATORS)
+        self.assert_archive_calls(VALIDATORS)
         self.assertEqual(self.github_env.read_text(), f"PREVIOUS_RELEASE_SHA={REF}\n")
 
     def prepare_v42(self):
@@ -238,7 +245,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
         self.prepare_v42()
         result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.calls(), VALIDATORS[:-3] + [
+        self.assert_archive_calls(VALIDATORS[:-3] + [
             "bundle_v41_registry_inputs.py:restore:previous-registry",
             "bundle_v41_registry_inputs.py:restore:candidate-registry",
             "bundle_v41_registry_inputs.py:restore:previous-block",
@@ -268,7 +275,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
                 result = self.invoke()
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("previous mandatory source archive does not match release manifest", result.stderr)
-                self.assertEqual(self.calls(), VALIDATORS[:-3])
+                self.assertEqual(self.calls(), VALIDATORS[:11])
                 self.assertFalse(self.github_env.exists())
                 asset.write_bytes(original)
 
@@ -304,7 +311,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
         (self.previous / "geoip_RU_ipverse_snapshot_tag.txt").write_text("v41.3\n")
         result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.calls(), VALIDATORS)
+        self.assert_archive_calls(VALIDATORS)
 
     def test_missing_or_invalid_snapshot_marker_fails_closed(self):
         marker = self.previous / "geoip_RU_ipverse_snapshot_tag.txt"
@@ -353,7 +360,13 @@ shutil.copyfile(source, args[args.index("-o") + 1])
                 self.env["TEST_FAIL_VALIDATOR"] = name
                 result = self.invoke()
                 self.assertEqual(result.returncode, 19, result.stdout + result.stderr)
-                self.assertEqual(self.calls(), VALIDATORS[:VALIDATORS.index(name) + 1])
+                if ":restore:" in name:
+                    self.assertEqual(self.calls()[:11], VALIDATORS[:11])
+                    self.assertCountEqual(self.calls()[11:], VALIDATORS[11:-1])
+                else:
+                    self.assertEqual(self.calls()[:11], VALIDATORS[:VALIDATORS.index(name) + 1][:11])
+                    if name == VALIDATORS[-1]:
+                        self.assert_archive_calls(VALIDATORS)
                 self.assertFalse(self.github_env.exists())
 
 

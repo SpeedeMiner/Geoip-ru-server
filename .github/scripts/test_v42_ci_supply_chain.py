@@ -18,6 +18,8 @@ INSTALLER = SCRIPTS / "install_v41_rule_compilers.sh"
 ACTION_PINS = {
     "actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"),
     "actions/cache": ("55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"),
+    "actions/cache/restore": ("55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"),
+    "actions/cache/save": ("55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"),
     "actions/upload-artifact": ("cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7.0.2"),
     "actions/download-artifact": ("9000827ccba6bdab643e8b6fd33ac0654aef8333", "v8.0.2"),
     "softprops/action-gh-release": ("76df9a0d4636bcedaa4271df5a97749b18adabf5", "v3.0.6"),
@@ -66,15 +68,22 @@ def validate_workflow(name, source):
         guard = ("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' "
                  "&& github.repository == 'SpeedeMiner/Geoip-ru-server'")
         triggers = data.get("on", data.get(True))
-        if (set(jobs) != {"regression", "seed", "verify", "acceptance"}
+        if (set(jobs) != {"regression", "seed", "verify", "acceptance", "export-audit"}
                 or not isinstance(triggers, dict) or set(triggers) != {"pull_request", "workflow_dispatch"}
                 or triggers["pull_request"] != {"branches": ["main"]}
                 or jobs["seed"].get("if") != guard or jobs["verify"].get("if") != guard
                 or jobs["acceptance"].get("if") != (
-                    "github.event_name == 'pull_request' && github.head_ref == 'feat/v42-locked-inputs-cas' "
-                    "&& github.repository == 'SpeedeMiner/Geoip-ru-server'")
+                    "github.event_name == 'pull_request' && github.head_ref == 'fix/v42-cas-public-transport' "
+                    "&& github.repository == 'SpeedeMiner/Geoip-ru-server' "
+                    "&& github.event.pull_request.head.repo.full_name == github.repository")
                 or jobs["acceptance"].get("permissions") != {"contents": "read", "actions": "read"}
                 or jobs["acceptance"].get("needs") != "regression"
+                or jobs["export-audit"].get("if") != (
+                    "github.event_name == 'pull_request' && github.head_ref == 'chore/v42-cas-bootstrap' "
+                    "&& github.repository == 'SpeedeMiner/Geoip-ru-server' "
+                    "&& github.event.pull_request.head.repo.full_name == github.repository")
+                or jobs["export-audit"].get("permissions") != {"contents": "read"}
+                or jobs["export-audit"].get("needs") != "regression"
                 or jobs["seed"].get("needs") != "regression" or jobs["verify"].get("needs") != "seed"
                 or jobs["seed"].get("concurrency") != {
                     "group": "locked-inputs-cas-writer", "cancel-in-progress": False}
