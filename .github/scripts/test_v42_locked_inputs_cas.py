@@ -599,6 +599,53 @@ class LockedInputsCASTest(unittest.TestCase):
               self.assertRaisesRegex(SystemExit, r"^CAS publication resolution: BLOCKED \(CalledProcessError\)$")):
             auto.main()
 
+    def test_job_log_https_redirect_without_forwarding_api_token(self):
+        from urllib.error import HTTPError
+        from urllib.request import Request
+
+        import v42_cas_auto_seed as auto
+
+        path = "actions/jobs/789/logs"
+        log = ("2026-12-14T09:08:00.1300287Z PUBLICATION_GENERATION: CANDIDATE_VERIFIED "
+               + " ".join(self.pin) + "\n"
+               + "2026-12-14T09:09:15.1725403Z PUBLICATION_GENERATION: VERIFIED "
+               + " ".join(self.pin[:2]) + "\n")
+        with (patch.dict(cas.os.environ, {"GH_TOKEN": "fixture-api-token"}),
+              patch.object(auto, "build_opener") as opener):
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = log.encode()
+            self.assertEqual(auto.download_job_log(path), log)
+            request = opener.return_value.open.call_args.args[0]
+            self.assertEqual(request.full_url, f"https://api.github.com/repos/{cas.REPO}/{path}")
+            self.assertEqual(request.get_header("Authorization"), "Bearer fixture-api-token")
+            handler = opener.call_args.args[0]
+            redirected = handler.redirect_request(
+                request, None, 302, "Found", {}, "https://logs.example.com/job?signature=fixture",
+            )
+            self.assertIsInstance(redirected, Request)
+            self.assertFalse(redirected.has_header("Authorization"))
+            self.assertNotIn("fixture-api-token", str(redirected.header_items()))
+            for url in ("http://logs.example.com/job", "https://user@logs.example.com/job",
+                        "https://logs.example.com:444/job"):
+                with self.assertRaises(auto.ResolutionFailure):
+                    handler.redirect_request(request, None, 302, "Found", {}, url)
+            opener.reset_mock()
+            with self.assertRaises(auto.ResolutionFailure):
+                auto.download_job_log("actions/jobs/789/logs?extra=true")
+            opener.assert_not_called()
+        failure = HTTPError("https://logs.example.com/?secret=fixture", 403, "denied", {}, None)
+        with (patch.object(auto, "download_job_log", side_effect=[failure, log]) as fetch,
+              patch.object(auto.time, "sleep") as sleep):
+            self.assertEqual(auto.read_evidence(path, auto.publication_pin, "publication job log",
+                                                fetch=fetch), self.pin)
+            self.assertEqual(fetch.call_count, 2)
+            sleep.assert_called_once_with(10)
+        with (patch.object(auto, "download_job_log", side_effect=failure) as fetch,
+              patch.object(auto.time, "sleep"),
+              self.assertRaisesRegex(auto.ResolutionFailure, r"^publication job log: HTTPError HTTP 403 after 4 reads$")):
+            auto.read_evidence(path, auto.publication_pin, "publication job log", fetch=fetch)
+
     def test_resolve_verified_attempt_and_resume(self):
         import v42_cas_auto_seed as auto
 
@@ -616,14 +663,14 @@ class LockedInputsCASTest(unittest.TestCase):
         with (patch.object(auto, "api", side_effect=lambda path: {
                 base: run, base + "/jobs?per_page=100": jobs, f"commits/{self.commit}": commit
               }[path]),
-              patch.object(cas, "gh", return_value="fixture") as gh,
+              patch.object(auto, "download_job_log", return_value="fixture") as fetch,
               patch.object(auto, "publication_pin", return_value=self.pin)):
             self.assertEqual(auto.resolve(run), self.pin)
-            gh.assert_called_once_with("api", f"repos/{cas.REPO}/actions/jobs/789/logs")
-            gh.reset_mock()
+            fetch.assert_called_once_with("actions/jobs/789/logs")
+            fetch.reset_mock()
             publish["conclusion"] = "skipped"
             self.assertIsNone(auto.resolve(run))
-            gh.assert_not_called()
+            fetch.assert_not_called()
             publish["conclusion"] = "success"
             publish["steps"][1]["conclusion"] = "skipped"
             with self.assertRaises(ValueError):
