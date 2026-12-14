@@ -314,6 +314,7 @@ jobs:
             ' index "$uid" "$parent_netns" "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" bgp-index \
             --ipverse-archive "$IPVERSE_BGP_ARCHIVE" "${ris_args[@]}" \
             --rir-ru-asns "$RU_ASN_REGISTRY" --rir-by-kz-asns "$BY_KZ_ASN_REGISTRY" \
+            --target-asns .github/data/v42-verified-service-overlay.tsv \
             --company-asns "$COMPANY_ASN_REGISTRY" --global-asns .github/data/v41-global-infrastructure-asns.tsv \
             --out-dir "$LOO_WORK/loo-bgp-index" --min-peers 5 --min-ris-ipv6-prefixlen 12
 

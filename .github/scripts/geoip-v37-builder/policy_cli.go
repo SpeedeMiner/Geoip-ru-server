@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"os"
 	"runtime"
@@ -33,9 +34,10 @@ func (cases *policyCases) Set(value string) error {
 }
 
 type policyCase struct {
-	name     string
-	disabled map[string]bool
-	status   string
+	name           string
+	disabled       map[string]bool
+	status         string
+	counterfactual policyCounterfactual
 }
 
 func policyScenarioCatalog() map[string]string {
@@ -49,10 +51,12 @@ func policyScenarioCatalog() map[string]string {
 			catalog[operand.source] = "measured"
 		}
 	}
-	// These cases require raw preparation or acceptance of validated advisory
-	// inputs. Until that exists, an uncomputed case must have no delta.
+	// Validated advisory inputs carry no admission or deny authority in Core.
+	for _, name := range []string{"v2fly", "loyalsoldier", "loyalsoldier-by", "hydra", "w1zardz-ru", "resolver-only", "ipsum"} {
+		catalog[name] = "measured"
+	}
+	// A materialized-only invocation cannot prepare raw counterfactuals.
 	for _, name := range []string{
-		"v2fly", "loyalsoldier", "loyalsoldier-by", "hydra", "w1zardz-ru", "resolver-only", "ipsum",
 		"iana-v4", "iana-v6", "ris-raw", "antifilter-ipresolve-raw",
 		"raw:delegated-afrinic-latest", "raw:delegated-apnic-latest", "raw:delegated-arin-extended-latest",
 		"raw:delegated-lacnic-latest", "raw:delegated-ripencc-latest",
@@ -105,7 +109,7 @@ func parsePolicyCases(requested policyCases) ([]policyCase, error) {
 			return nil, errors.New("duplicate policy case")
 		}
 		seen[canonical] = true
-		cases = append(cases, policyCase{canonical, disabled, status})
+		cases = append(cases, policyCase{name: canonical, disabled: disabled, status: status})
 	}
 	slices.SortFunc(cases, func(a, b policyCase) int { return strings.Compare(a.name, b.name) })
 	return cases, nil
@@ -131,7 +135,7 @@ func scanPolicyFile(path, expectedDigest string, maxBytes int64, visit func(stri
 	limited := &io.LimitedReader{R: file, N: maxBytes + 1}
 	hash := sha256.New()
 	scanner := bufio.NewScanner(io.TeeReader(limited, hash))
-	scanner.Buffer(make([]byte, 1024), 4096)
+	scanner.Buffer(make([]byte, 1024), 4<<20)
 	for line := 1; scanner.Scan(); line++ {
 		if err := visit(scanner.Text()); err != nil {
 			return fmt.Errorf("policy input line %d: %w", line, err)
@@ -271,12 +275,14 @@ type policyMismatch struct {
 }
 
 type policyRow struct {
-	Case       string                        `json:"case"`
-	Status     string                        `json:"status"`
-	Stages     map[string]policySpaceSummary `json:"stages,omitempty"`
-	Deltas     map[string]policyDelta        `json:"deltas,omitempty"`
-	Mismatches []policyMismatch              `json:"oracle_mismatches,omitempty"`
-	Error      string                        `json:"error,omitempty"`
+	Case        string                        `json:"case"`
+	Status      string                        `json:"status"`
+	IPv6Guard   string                        `json:"ipv6_guard,omitempty"`
+	GlobalGuard string                        `json:"global_guard,omitempty"`
+	Stages      map[string]policySpaceSummary `json:"stages,omitempty"`
+	Deltas      map[string]policyDelta        `json:"deltas,omitempty"`
+	Mismatches  []policyMismatch              `json:"oracle_mismatches,omitempty"`
+	Error       string                        `json:"error,omitempty"`
 }
 
 func comparePolicySpace(stage, kind string, got, want policySpace) []policyMismatch {
@@ -290,7 +296,7 @@ func comparePolicySpace(stage, kind string, got, want policySpace) []policyMisma
 }
 
 func summarizePolicyRow(name string, base, actual policyResult, oracle map[string]policyResult) policyRow {
-	row := policyRow{Case: name, Status: "measured", Stages: make(map[string]policySpaceSummary)}
+	row := policyRow{Case: name, Status: "measured", IPv6Guard: "applied", GlobalGuard: "applied", Stages: make(map[string]policySpaceSummary)}
 	if name != "baseline" {
 		row.Deltas = make(map[string]policyDelta)
 	}
@@ -328,13 +334,14 @@ type policyTimings struct {
 }
 
 type policyReport struct {
-	Schema       string         `json:"schema"`
-	Status       string         `json:"status"`
-	InputsSHA256 string         `json:"inputs_sha256"`
-	OracleSHA256 string         `json:"oracle_sha256,omitempty"`
-	Baseline     policyRow      `json:"baseline"`
-	Scenarios    []policyRow    `json:"scenarios,omitempty"`
-	Timings      *policyTimings `json:"timings,omitempty"`
+	Schema         string         `json:"schema"`
+	Status         string         `json:"status"`
+	SnapshotSHA256 string         `json:"snapshot_sha256,omitempty"`
+	InputsSHA256   string         `json:"inputs_sha256,omitempty"`
+	OracleSHA256   string         `json:"oracle_sha256,omitempty"`
+	Baseline       policyRow      `json:"baseline"`
+	Scenarios      []policyRow    `json:"scenarios,omitempty"`
+	Timings        *policyTimings `json:"timings,omitempty"`
 }
 
 func evaluatePolicyCases(inputs policyInputs, base policyResult, cases []policyCase, oracle map[string]policyResult, workers int) ([]policyRow, time.Duration, time.Duration) {
@@ -348,7 +355,16 @@ func evaluatePolicyCases(inputs policyInputs, base policyResult, cases []policyC
 			for i := range pending {
 				scenario := cases[i]
 				start := time.Now()
-				other, err := computeAuthoritativePolicy(inputs, scenario.disabled)
+				active, disabled := inputs, scenario.disabled
+				if scenario.counterfactual.replace != nil {
+					active = maps.Clone(inputs)
+					maps.Copy(active, scenario.counterfactual.replace)
+				}
+				if scenario.counterfactual.skipIPv6 {
+					disabled = maps.Clone(disabled)
+					disabled["unobserved-ipv6-guard"] = true
+				}
+				other, err := computeAuthoritativePolicy(active, disabled)
 				computations[i] = time.Since(start)
 				if err != nil {
 					rows[i] = policyRow{Case: scenario.name, Status: "error", Error: err.Error()}
@@ -356,6 +372,15 @@ func evaluatePolicyCases(inputs policyInputs, base policyResult, cases []policyC
 				}
 				start = time.Now()
 				rows[i] = summarizePolicyRow(scenario.name, base, other, oracle)
+				if scenario.disabled["global-guard"] {
+					rows[i].GlobalGuard = "omitted"
+				}
+				if scenario.disabled["unobserved-ipv6-guard"] {
+					rows[i].IPv6Guard = "omitted"
+				}
+				if scenario.counterfactual.skipIPv6 {
+					rows[i].IPv6Guard = "skipped"
+				}
 				comparisons[i] = time.Since(start)
 			}
 		})
@@ -380,6 +405,8 @@ func evaluatePolicyCases(inputs policyInputs, base policyResult, cases []policyC
 func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	inputPath := flags.String("inputs", "", "pinned materialized operand TSV")
+	snapshotPath := flags.String("snapshot", "", "pinned native Core snapshot inputs")
+	snapshotSHA := flags.String("snapshot-sha256", "", "SHA-256 of the snapshot input manifest")
 	inputSHA := flags.String("inputs-sha256", "", "SHA-256 of the operand TSV")
 	oraclePath := flags.String("oracle", "", "independent Python stage TSV")
 	oracleSHA := flags.String("oracle-sha256", "", "SHA-256 of the oracle TSV")
@@ -390,7 +417,8 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if flags.NArg() != 0 || *inputPath == "" || *requestedWorkers < 1 ||
+	if flags.NArg() != 0 || (*inputPath == "") == (*snapshotPath == "") ||
+		(*snapshotPath == "") != (*snapshotSHA == "") || *requestedWorkers < 1 ||
 		(*oraclePath == "") != (*oracleSHA == "") || (command == "policy-shadow" && len(requestedCases) != 0) {
 		return errors.New("invalid policy shadow arguments")
 	}
@@ -403,9 +431,28 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 		}
 	}
 	start := time.Now()
-	inputs, err := loadPolicyInputs(*inputPath, *inputSHA)
-	if err != nil {
-		return err
+	var inputs policyInputs
+	if *snapshotPath != "" {
+		snapshot, err := readPolicySnapshot(*snapshotPath, *snapshotSHA)
+		if err != nil {
+			return err
+		}
+		var variants map[string]policyCounterfactual
+		inputs, variants, err = preparePolicySnapshot(snapshot)
+		if err != nil {
+			return err
+		}
+		for i, scenario := range cases {
+			if variant, ok := variants[scenario.name]; ok {
+				cases[i].status = variant.status
+				cases[i].counterfactual = variant
+			}
+		}
+	} else {
+		inputs, err = loadPolicyInputs(*inputPath, *inputSHA)
+		if err != nil {
+			return err
+		}
 	}
 	loadNS := time.Since(start).Nanoseconds()
 	var oracleNS int64
@@ -427,7 +474,7 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 	start = time.Now()
 	baseline := summarizePolicyRow("baseline", base, base, oracle)
 	compareNS := time.Since(start).Nanoseconds()
-	report := policyReport{Schema: "v42-policy-shadow-materialized-v1", Status: "measured", InputsSHA256: strings.ToLower(*inputSHA),
+	report := policyReport{Schema: "v42-policy-shadow-materialized-v1", Status: "measured", InputsSHA256: strings.ToLower(*inputSHA), SnapshotSHA256: strings.ToLower(*snapshotSHA),
 		OracleSHA256: strings.ToLower(*oracleSHA), Baseline: baseline}
 	timings := policyTimings{LoadNS: loadNS, OracleLoadNS: oracleNS, BaselineNS: baselineNS, CompareNS: compareNS}
 	if len(cases) != 0 {

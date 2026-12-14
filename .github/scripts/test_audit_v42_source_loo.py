@@ -431,33 +431,27 @@ class ProcessTests(unittest.TestCase):
 
 
 class GoShadowTests(unittest.TestCase):
-    def test_capture_checks_mandatory_set_from_scenario_state(self):
+    def test_native_snapshot_binds_inputs_without_serializing_policy_decisions(self):
         shadow = loo.shadow
-        network = nets("192.0.2.0/24")
-        mandatory = nets("192.0.2.1/32", "192.0.2.2/32")
-        policy_stages = {"P01": set(), "P04": network, "P07": set()}
-        state = {}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            fixture(root)
-            exact = root / loo.EXACT
-            output = root / "operands.tsv"
-            regions = dict(regional=network, core=set(), cloud=set(), static=set())
-            evidence = ({"provider": network}, {}, {}, {}, {})
-            with (patch.object(shadow.origins, "read_inputs", return_value=regions),
-                  patch.object(shadow.global_guard, "origin_evidence", return_value=evidence),
-                  patch.object(shadow.b, "read_telegram_feed", return_value=set()),
-                  shadow.capture_operands(output, exact, policy_stages, state)):
-                shadow.origins.read_inputs(root)
-                shadow.origins.read_inputs(root)
-                shadow.global_guard.origin_evidence(root / "archive", root / "registry", network, root / "ris")
-                shadow.b.read_telegram_feed(root / "telegram")
-                state["mandatory"] = mandatory
-            rows = output.read_text(encoding="ascii").splitlines()
-            self.assertIn("reviewed-rkn\t192.0.2.2/32", rows)
-            self.assertIn("antifilter-subnet\t192.0.2.2/32", rows)
-            self.assertIn("global-providers\t192.0.2.0/24", rows)
-            self.assertNotIn("mandatory", policy_stages)
+            index = root / "index"
+            index.mkdir()
+            registry = root / "data"
+            registry.mkdir()
+            for parent, names in ((root, shadow.REPLAY_FILES.values()), (registry, shadow.REGISTRIES.values()),
+                                  (index, shadow.INDEX_FILES)):
+                for name in names:
+                    (parent / name).write_text(name, encoding="ascii")
+            output = root / "bindings.json"
+            with patch.object(shadow, "DATA", registry):
+                shadow.bind_snapshot(root, index, "2026-12-14", output)
+            result = json.loads(output.read_text(encoding="ascii"))
+            self.assertEqual(result["as_of"], "2026-12-14")
+            files = result["files"]
+            self.assertEqual(files["ipverse"]["sha256"], loo.digest(root / "as-ip-blocks.tar.gz"))
+            self.assertEqual(files["index-manifest.json"]["path"], str(index / "index-manifest.json"))
+            self.assertNotIn("ris4", files)
 
 
 if __name__ == "__main__":
