@@ -93,6 +93,9 @@ func (snapshot policySnapshot) table(name string, delim rune, columns []string, 
 	}
 	reader := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})))
 	reader.Comma = delim
+	// Python csv accepts literal quotes within unquoted fields in the
+	// retained registries. Required fields and row lengths remain checked.
+	reader.LazyQuotes = true
 	header, err := reader.Read()
 	if err != nil {
 		return fmt.Errorf("%s header: %w", name, err)
@@ -117,7 +120,7 @@ func (snapshot policySnapshot) table(name string, delim rune, columns []string, 
 			return nil
 		}
 		if err != nil {
-			return err
+			return fmt.Errorf("%s: %w", name, err)
 		}
 		for i, position := range positions {
 			values[i] = record[position]

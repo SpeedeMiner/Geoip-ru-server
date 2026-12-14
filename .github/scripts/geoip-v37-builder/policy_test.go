@@ -256,3 +256,37 @@ func TestPolicyEvidenceRejectsDuplicateFieldsAndPins(t *testing.T) {
 		t.Fatal("snapshot digest mismatch accepted")
 	}
 }
+
+func TestPolicySnapshotAcceptsQuotesInUnquotedRegistryFields(t *testing.T) {
+	data := []byte("Address Block,Name,Globally Reachable\n192.0.2.0/24,Example \"documentation\" network,False\n")
+	file := filepath.Join(t.TempDir(), "iana.csv")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := policySnapshot{Files: map[string]policyInputFile{"iana-v4": {file, fmt.Sprintf("%x", sha256.Sum256(data))}}}
+	var read int
+	err := snapshot.table("iana-v4", ',', []string{"Address Block", "Globally Reachable"}, func(row []string) error {
+		read++
+		if row[0] != "192.0.2.0/24" || row[1] != "False" {
+			t.Fatalf("wrong selected IANA fields: %v", row)
+		}
+		return nil
+	})
+	if err != nil || read != 1 {
+		t.Fatalf("failed to read fixture shaped like retained IANA CSV: %d, %v", read, err)
+	}
+	data = []byte("ASN\tPOLICY_NOTE\nAS64500\tLiteral \"quote\" in the policy note\n")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot.Files["company-policy"] = policyInputFile{file, fmt.Sprintf("%x", sha256.Sum256(data))}
+	err = snapshot.table("company-policy", '\t', []string{"POLICY_NOTE"}, func(row []string) error {
+		if row[0] != "Literal \"quote\" in the policy note" {
+			t.Fatalf("wrong TSV value: %v", row)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

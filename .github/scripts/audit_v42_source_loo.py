@@ -985,6 +985,14 @@ def evaluate_with_shadow(root, sources, as_of, index, go_tool, expected_sha, wor
         snapshot_sha = digest(snapshot)
         pin_seconds = time.monotonic() - prepare_start
         supported = {source for source in sources if SOURCES[source][2]}
+        command = [str(go_tool), "source-loo", "--snapshot", str(snapshot), "--snapshot-sha256", snapshot_sha,
+                   "--workers", str(workers), "--timings"]
+        for source in sources:
+            command += ["--case", source]
+        try:
+            solo, solo_perf = run_child(command, private / "go-only.json", timeout, result_in_stdout=True)
+        except ScenarioFailure as exc:
+            return {}, {"sources": {}, "go_shadow": exc.row, "baseline": {"status": "unavailable"}}
 
         def run(source):
             state, metrics = isolated_run(root, source, as_of, index, timeout, go_tool=go_tool,
@@ -1005,12 +1013,7 @@ def evaluate_with_shadow(root, sources, as_of, index, go_tool, expected_sha, wor
                 with part.open("rb") as ref:
                     shutil.copyfileobj(ref, stream)
                 part.unlink()
-        command = [str(go_tool), "source-loo", "--snapshot", str(snapshot), "--snapshot-sha256", snapshot_sha,
-                   "--workers", str(workers), "--timings"]
-        for source in sources:
-            command += ["--case", source]
         try:
-            solo, solo_perf = run_child(command, private / "go-only.json", timeout, result_in_stdout=True)
             go, perf = run_child([*command, "--oracle", str(oracle), "--oracle-sha256", digest(oracle)],
                                  result, timeout, result_in_stdout=True)
         except ScenarioFailure as exc:
@@ -1105,7 +1108,7 @@ def main(argv=None):
                   "sources": {}, "engine": "go" if index else "python"}
         emit(report, args.output)
         return 1
-    candidates = candidate_metrics(root, full)
+    candidates = candidate_metrics(root, full) if full else {}
     for name, row in report["sources"].items():
         plane, files, _ = SOURCES[name]
         inputs = inventory(root, files)
