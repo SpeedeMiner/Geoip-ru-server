@@ -115,3 +115,83 @@ class RollingSourcesTests(unittest.TestCase):
             self.assertEqual(provenance.read_bytes(), b"prior provenance\n")
             self.assertEqual((root / "one.dat").read_bytes(), b"prior bytes")
             self.assertFalse((root / required).exists())
+
+
+class ShadowUpstreamProfilesTests(unittest.TestCase):
+    def setUp(self):
+        self.groups = json.loads(
+            (Path(__file__).resolve().parents[1] / "data" / "v41-upstream-sources.json").read_text(encoding="utf-8")
+        )
+
+    @staticmethod
+    def names(groups):
+        return {name for group in groups for name in group["files"]}
+
+    def test_exact_projections_and_legacy_compatibility(self):
+        from v42_sources import RETIRED, select
+
+        before = json.dumps(self.groups)
+        core = select(self.groups, "core-v42")
+        discovery = select(self.groups, "discovery-v42")
+        self.assertEqual(core, [{"repository": "Loyalsoldier/geoip", "branch": "release",
+                                "files": {"loyalsoldier-private.dat": "dat/private.dat"}}])
+        self.assertEqual(self.names(discovery), {
+            "hydra-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat",
+            "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum", "w1zardz-ru-ipv4.txt",
+        })
+        self.assertEqual(self.names(select(self.groups, "reference")), RETIRED)
+        self.assertEqual(self.names(select(self.groups, "v42")), self.names(core) | self.names(discovery))
+        self.assertEqual(select(self.groups, "legacy"), self.groups)
+        self.assertEqual(self.names(self.groups), self.names(core) | self.names(discovery) | RETIRED)
+        self.assertEqual(json.dumps(self.groups), before)
+        pair = next(group for group in discovery if group["repository"] == "v2fly/geoip")
+        self.assertEqual(pair, {"repository": "v2fly/geoip", "release": "latest",
+                               "files": {"v2fly-geoip.dat": "geoip.dat",
+                                         "v2fly-geoip.dat.sha256sum": "geoip.dat.sha256sum"}})
+
+    def test_routing_availability_integrity_and_history_are_separate(self):
+        from v42_sources import UPSTREAM_ROLES, select
+
+        for name in self.names(select(self.groups, "legacy")):
+            with self.subTest(name=name):
+                role = UPSTREAM_ROLES[name]
+                private = name == "loyalsoldier-private.dat"
+                self.assertEqual(role, {"routing": "private" if private else "none",
+                                        "availability": "required" if private else "diagnostic",
+                                        "integrity": "verify-present", "history": "snapshot-bound"})
+
+    def test_core_works_with_only_private_and_rejects_missing_or_changed_identity(self):
+        from v42_sources import select
+
+        core = select(self.groups, "core-v42")
+        self.assertEqual(select(core, "core-v42"), core)
+        with self.assertRaisesRegex(ValueError, "missing required"):
+            select(select(self.groups, "discovery-v42"), "core-v42")
+        for change in ({"branch": "main"}, {"repository": "Other/geoip"},
+                       {"files": {"loyalsoldier-private.dat": "dat/ru.dat"}}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "identity"):
+                select([dict(core[0], **change)], "core-v42")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            select(core + core, "core-v42")
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            select(core + [{"files": {"unknown.dat": "unknown.dat"}}], "core-v42")
+
+    def test_discovery_requires_exact_catalog_and_atomic_pair(self):
+        from v42_sources import select
+
+        discovery = select(self.groups, "discovery-v42")
+        self.assertEqual(select(discovery, "discovery-v42"), discovery)
+        pair = next(group for group in discovery if group["repository"] == "v2fly/geoip")
+        others = [group for group in discovery if group is not pair]
+        for name in pair["files"]:
+            single = dict(pair, files={name: pair["files"][name]})
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "resolve together"):
+                select(others + [single], "discovery-v42")
+        with self.assertRaisesRegex(ValueError, "resolve together"):
+            select(others + [dict(pair, files={name: path}) for name, path in pair["files"].items()],
+                   "discovery-v42")
+        with self.assertRaisesRegex(ValueError, "missing required"):
+            select(others, "discovery-v42")
+        with self.assertRaisesRegex(ValueError, "missing required"):
+            select([group for group in discovery if group["repository"] != "Loyalsoldier/geoip"],
+                   "discovery-v42")
