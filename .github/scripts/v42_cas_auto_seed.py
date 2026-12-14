@@ -7,6 +7,9 @@ from pathlib import Path
 import re
 import subprocess
 import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from bundle_v41_registry_inputs import BLOCK_MEMBERS, HEADER, MEMBERS, selected_members, verify
 from v41_release_manifest import MANIFEST, RIS_INPUTS, RIS_SCHEMA
@@ -41,16 +44,51 @@ def positive_id(value):
     return value
 
 
-def read_evidence(path, decode, stage):
+class JobLogRedirect(HTTPRedirectHandler):
+    """Follow GitHub's short-lived log download URL without API credentials."""
+
+    max_redirections = 3
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urlsplit(newurl)
+        require(target.scheme == "https" and target.hostname
+                and target.username is None and target.password is None
+                and target.port in (None, 443), "unsafe publication log redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download_job_log(path):
+    # The Actions job log endpoint returns a redirect to a signed download.
+    # Do not use gh's JSON API transport here, or forward the API token.
+    require(re.fullmatch(r"actions/jobs/[1-9][0-9]{0,19}/logs", path),
+            "invalid publication job log path")
+    request = Request(f"https://api.github.com/repos/{cas.REPO}/{path}", headers={
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "GeoIP-CAS",
+    })
+    request.add_unredirected_header("Authorization", f"Bearer {os.environ['GH_TOKEN']}")
+    limit = 32 * 1024**2
+    with build_opener(JobLogRedirect()).open(request, timeout=30) as response:
+        require(response.status == 200, "unexpected publication log response")
+        raw = response.read(limit + 1)
+    require(len(raw) <= limit, "oversized publication job log")
+    return raw.decode("utf-8")
+
+
+def read_evidence(path, decode, stage, fetch=None):
     # Completed attempts and their logs are not necessarily readable at once.
     # Retry transport/availability failures, never contradictory evidence.
     for poll in range(4):
         try:
-            return decode(cas.gh("api", f"repos/{cas.REPO}/{path}"))
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired,
+            raw = fetch(path) if fetch is not None else cas.gh("api", f"repos/{cas.REPO}/{path}")
+            return decode(raw)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, URLError, TimeoutError,
                 UnicodeError, json.JSONDecodeError, IncompletePublicationLog) as exc:
             reason = type(exc).__name__
-            if isinstance(exc, subprocess.CalledProcessError):
+            if isinstance(exc, HTTPError):
+                reason += f" HTTP {exc.code}"
+            elif isinstance(exc, subprocess.CalledProcessError):
                 # gh includes HTTP status in stderr. Retain only that code.
                 status = re.search(r"\bHTTP ([45][0-9]{2})\b", exc.stderr or "")
                 if status:
@@ -120,6 +158,7 @@ def resolve(run):
                     "publication verification step did not succeed")
     tag, commit, digest = read_evidence(
         f"actions/jobs/{positive_id(job['id'])}/logs", publication_pin, "publication job log",
+        fetch=download_job_log,
     )
     metadata = api(f"commits/{commit}")
     trailers = [line for line in metadata["commit"]["message"].splitlines()
