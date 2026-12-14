@@ -1,0 +1,439 @@
+package golden
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"unicode/utf16"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+)
+
+// Manifest mirrors testdata/golden/<snapshot_id>/manifest.v1.json from PR #190.
+type Manifest struct {
+	Schema                string `json:"schema"`
+	SnapshotID            string `json:"snapshot_id"`
+	ReviewAsOf            string `json:"review_as_of"`
+	ReleaseSHA            string `json:"release_sha"`
+	ReleaseManifestSHA256 string `json:"release_manifest_sha256"`
+	DatSHA256             string `json:"dat_sha256"`
+	ExpectedLOOSHA256     string `json:"expected_loo_sha256"`
+	RunID                 int64  `json:"run_id"`
+}
+
+// VerifyOptions configures fail-closed golden verification.
+type VerifyOptions struct {
+	GoldenDir          string
+	ReportPath         string
+	ReleaseManifest    string
+	CompareIntervals   string
+	ActualIntervalsDir string
+}
+
+// VerifyResult summarizes the outcome of verify-golden.
+type VerifyResult struct {
+	Status             string             `json:"status"`
+	SnapshotID         string             `json:"snapshot_id"`
+	CheckedRows        int                `json:"checked_rows"`
+	MismatchedCases    []string           `json:"mismatched_cases,omitempty"`
+	IntervalMismatches []IntervalMismatch `json:"interval_mismatches,omitempty"`
+	Reason             string             `json:"reason,omitempty"`
+}
+
+// IntervalMismatch records bidirectional SymDiff discrepancies for one file.
+type IntervalMismatch struct {
+	File       string   `json:"file"`
+	ExtraV4    []string `json:"extra_v4,omitempty"`
+	MissingV4  []string `json:"missing_v4,omitempty"`
+	ExtraV6    []string `json:"extra_v6,omitempty"`
+	MissingV6  []string `json:"missing_v6,omitempty"`
+	ExtraV4Cnt int      `json:"extra_v4_total"`
+	MissV4Cnt  int      `json:"missing_v4_total"`
+	ExtraV6Cnt int      `json:"extra_v6_total"`
+	MissV6Cnt  int      `json:"missing_v6_total"`
+}
+
+func sha256Bytes(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
+}
+
+// CanonicalJSONPython encodes an arbitrary JSON value identically to Python's
+// json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).
+func CanonicalJSONPython(raw []byte) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var val any
+	if err := dec.Decode(&val); err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if err := writeCanonicalValue(&buf, val); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func writeCanonicalString(buf *bytes.Buffer, s string) {
+	buf.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '"':
+			buf.WriteString(`\"`)
+		case '\\':
+			buf.WriteString(`\\`)
+		case '\b':
+			buf.WriteString(`\b`)
+		case '\f':
+			buf.WriteString(`\f`)
+		case '\n':
+			buf.WriteString(`\n`)
+		case '\r':
+			buf.WriteString(`\r`)
+		case '\t':
+			buf.WriteString(`\t`)
+		default:
+			if r < 0x20 {
+				fmt.Fprintf(buf, `\u%04x`, r)
+			} else if r < 0x80 {
+				buf.WriteByte(byte(r))
+			} else if r <= 0xffff {
+				fmt.Fprintf(buf, `\u%04x`, r)
+			} else {
+				r1, r2 := utf16.EncodeRune(r)
+				fmt.Fprintf(buf, `\u%04x\u%04x`, r1, r2)
+			}
+		}
+	}
+	buf.WriteByte('"')
+}
+
+func writeCanonicalValue(buf *bytes.Buffer, v any) error {
+	switch x := v.(type) {
+	case nil:
+		buf.WriteString("null")
+	case bool:
+		if x {
+			buf.WriteString("true")
+		} else {
+			buf.WriteString("false")
+		}
+	case json.Number:
+		buf.WriteString(x.String())
+	case string:
+		writeCanonicalString(buf, x)
+	case []any:
+		buf.WriteByte('[')
+		for i, elem := range x {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			if err := writeCanonicalValue(buf, elem); err != nil {
+				return err
+			}
+		}
+		buf.WriteByte(']')
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		buf.WriteByte('{')
+		for i, k := range keys {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			writeCanonicalString(buf, k)
+			buf.WriteByte(':')
+			if err := writeCanonicalValue(buf, x[k]); err != nil {
+				return err
+			}
+		}
+		buf.WriteByte('}')
+	default:
+		return fmt.Errorf("unsupported JSON value type %T", v)
+	}
+	return nil
+}
+
+// Verify runs all fail-closed checks against unchanged PR #190 golden files.
+func Verify(opts VerifyOptions) (*VerifyResult, error) {
+	res := &VerifyResult{Status: "FAIL"}
+	manPath := filepath.Join(opts.GoldenDir, "manifest.v1.json")
+	manBytes, err := os.ReadFile(manPath)
+	if err != nil {
+		res.Reason = fmt.Sprintf("missing golden manifest: %v", err)
+		return res, fmt.Errorf("%s", res.Reason)
+	}
+	var man Manifest
+	if err := json.Unmarshal(manBytes, &man); err != nil {
+		res.Reason = fmt.Sprintf("invalid golden manifest: %v", err)
+		return res, fmt.Errorf("%s", res.Reason)
+	}
+	if man.Schema != "v42-loo-golden-v1" {
+		res.Reason = fmt.Sprintf("unsupported golden schema %q", man.Schema)
+		return res, fmt.Errorf("%s", res.Reason)
+	}
+	res.SnapshotID = man.SnapshotID
+
+	// Optional release manifest identity binding
+	if opts.ReleaseManifest != "" {
+		rmBytes, err := os.ReadFile(opts.ReleaseManifest)
+		if err != nil {
+			res.Reason = fmt.Sprintf("missing release manifest: %v", err)
+			return res, fmt.Errorf("%s", res.Reason)
+		}
+		if sha256Bytes(rmBytes) != strings.ToLower(man.ReleaseManifestSHA256) {
+			res.Reason = "release manifest SHA-256 mismatch against golden manifest"
+			return res, fmt.Errorf("%s", res.Reason)
+		}
+	}
+
+	// Step 1: Verify SHA-256 of expected_loo.tsv against manifest.v1.json
+	tsvPath := filepath.Join(opts.GoldenDir, "expected_loo.tsv")
+	tsvBytes, err := os.ReadFile(tsvPath)
+	if err != nil {
+		res.Reason = fmt.Sprintf("missing expected_loo.tsv: %v", err)
+		return res, fmt.Errorf("%s", res.Reason)
+	}
+	if sha256Bytes(tsvBytes) != strings.ToLower(man.ExpectedLOOSHA256) {
+		res.Reason = fmt.Sprintf("golden expected_loo.tsv SHA-256 mismatch: got %s, want %s", sha256Bytes(tsvBytes), man.ExpectedLOOSHA256)
+		return res, fmt.Errorf("%s", res.Reason)
+	}
+
+	// Parse expected_loo.tsv (detect header, duplicates, malformed rows)
+	tsvLines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(string(tsvBytes), "\r\n", "\n"), "\n"), "\n")
+	if len(tsvLines) < 2 || tsvLines[0] != "case\trow_sha256" {
+		res.Reason = "invalid expected_loo.tsv header"
+		return res, fmt.Errorf("%s", res.Reason)
+	}
+	want := make(map[string]string, len(tsvLines)-1)
+	for _, line := range tsvLines[1:] {
+		parts := strings.Split(line, "\t")
+		if len(parts) != 2 || parts[0] == "" || len(parts[1]) != 64 {
+			res.Reason = fmt.Sprintf("malformed expected_loo.tsv row: %q", line)
+			return res, fmt.Errorf("%s", res.Reason)
+		}
+		if _, dup := want[parts[0]]; dup {
+			res.Reason = fmt.Sprintf("duplicate case in expected_loo.tsv: %s", parts[0])
+			return res, fmt.Errorf("%s", res.Reason)
+		}
+		want[parts[0]] = strings.ToLower(parts[1])
+	}
+
+	// Step 2: Load report JSON and verify exact row count (all rows, no missing/duplicates)
+	reportBytes, err := os.ReadFile(opts.ReportPath)
+	if err != nil {
+		res.Reason = fmt.Sprintf("missing report JSON: %v", err)
+		return res, fmt.Errorf("%s", res.Reason)
+	}
+	var rawReport struct {
+		Schema    string            `json:"schema"`
+		Status    string            `json:"status"`
+		Baseline  json.RawMessage   `json:"baseline"`
+		Scenarios []json.RawMessage `json:"scenarios"`
+	}
+	if err := json.Unmarshal(reportBytes, &rawReport); err != nil {
+		res.Reason = fmt.Sprintf("invalid report JSON: %v", err)
+		return res, fmt.Errorf("%s", res.Reason)
+	}
+	if rawReport.Schema != "v42-policy-shadow-materialized-v1" || rawReport.Status != "measured" {
+		res.Reason = fmt.Sprintf("incomplete or unsuccessful report: schema=%q status=%q", rawReport.Schema, rawReport.Status)
+		return res, fmt.Errorf("%s", res.Reason)
+	}
+
+	allRawRows := make([]json.RawMessage, 0, 1+len(rawReport.Scenarios))
+	allRawRows = append(allRawRows, rawReport.Baseline)
+	allRawRows = append(allRawRows, rawReport.Scenarios...)
+
+	got := make(map[string]string, len(allRawRows))
+	for _, rawRow := range allRawRows {
+		var meta struct {
+			Case   string `json:"case"`
+			Status string `json:"status"`
+		}
+		if err := json.Unmarshal(rawRow, &meta); err != nil || meta.Case == "" {
+			res.Reason = "invalid row object in report JSON"
+			return res, fmt.Errorf("%s", res.Reason)
+		}
+		if meta.Status != "measured" && meta.Status != "retired" && meta.Status != "requires_builder_hook" {
+			res.Reason = fmt.Sprintf("row %s has non-terminal status %q", meta.Case, meta.Status)
+			return res, fmt.Errorf("%s", res.Reason)
+		}
+		if _, dup := got[meta.Case]; dup {
+			res.Reason = fmt.Sprintf("duplicate case in report JSON: %s", meta.Case)
+			return res, fmt.Errorf("%s", res.Reason)
+		}
+		canon, err := CanonicalJSONPython(rawRow)
+		if err != nil {
+			res.Reason = fmt.Sprintf("failed to canonicalize row %s: %v", meta.Case, err)
+			return res, fmt.Errorf("%s", res.Reason)
+		}
+		got[meta.Case] = sha256Bytes(canon)
+	}
+
+	// Step 3: Compare row count & every canonical SHA-256 (report up to 20 mismatches)
+	allKeys := make(map[string]bool, len(want)+len(got))
+	for k := range want {
+		allKeys[k] = true
+	}
+	for k := range got {
+		allKeys[k] = true
+	}
+	sortedKeys := make([]string, 0, len(allKeys))
+	for k := range allKeys {
+		sortedKeys = append(sortedKeys, k)
+	}
+	sort.Strings(sortedKeys)
+
+	var mismatched []string
+	for _, k := range sortedKeys {
+		w, wok := want[k]
+		g, gok := got[k]
+		if !wok || !gok || w != g {
+			mismatched = append(mismatched, k)
+		}
+	}
+	res.CheckedRows = len(want)
+	if len(want) != len(got) || len(mismatched) > 0 {
+		if len(mismatched) > 20 {
+			res.MismatchedCases = mismatched[:20]
+		} else {
+			res.MismatchedCases = mismatched
+		}
+		res.Reason = fmt.Sprintf("golden LOO mismatch (want=%d got=%d diff=%d): %s", len(want), len(got), len(mismatched), strings.Join(res.MismatchedCases, ", "))
+		return res, fmt.Errorf("%s", res.Reason)
+	}
+
+	// Step 4: Optional --compare-intervals bidirectional SymDiff
+	if opts.CompareIntervals != "" {
+		if opts.ActualIntervalsDir == "" {
+			res.Reason = "--compare-intervals requires actual intervals directory (--out-dir)"
+			return res, fmt.Errorf("%s", res.Reason)
+		}
+		mismatches, err := CompareIntervalDirs(opts.CompareIntervals, opts.ActualIntervalsDir)
+		if err != nil {
+			res.Reason = err.Error()
+			return res, err
+		}
+		if len(mismatches) > 0 {
+			res.IntervalMismatches = mismatches
+			res.Reason = fmt.Sprintf("interval SymDiff non-zero for %d file(s)", len(mismatches))
+			return res, fmt.Errorf("%s", res.Reason)
+		}
+	}
+
+	res.Status = "PASS"
+	return res, nil
+}
+
+var defaultIntervalFiles = []string{
+	"geoip_RU_BY_KZ_asn_bgp_prefixes.txt",
+	"geoip_RU_company_asn_bgp_prefixes.txt",
+	"geoip_RU_company_asn_core_bgp_prefixes.txt",
+	"geoip_RU_shared_infrastructure_bgp_prefixes.txt",
+	"geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt",
+	"geoip_RU_rir_registered_prefixes.txt",
+	"geoip_RU_iana_non_global_prefixes.txt",
+	"geoip_RU_iana_global_exceptions.txt",
+	"geoip_RU_blocked_ip_exclusions.txt",
+	"geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
+	"geoip_RU_blocked_ipresolve_resolver_only.txt",
+}
+
+func loadIntervalSpaceFromFile(path string) (ipset.Space, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ipset.Space{}, err
+	}
+	var prefixes []netip.Prefix
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	for _, raw := range lines {
+		line := strings.TrimSpace(strings.TrimPrefix(raw, "\ufeff"))
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if idx := strings.IndexByte(line, '#'); idx >= 0 {
+			line = strings.TrimSpace(line[:idx])
+		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		token := fields[0]
+		if strings.Contains(token, "/") {
+			p, err := netip.ParsePrefix(token)
+			if err != nil {
+				continue
+			}
+			prefixes = append(prefixes, p.Masked())
+		} else if a, err := netip.ParseAddr(token); err == nil {
+			prefixes = append(prefixes, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	return ipset.FromPrefixes(prefixes)
+}
+
+func samplePrefixes(list []netip.Prefix, limit int) []string {
+	n := len(list)
+	if n > limit {
+		n = limit
+	}
+	out := make([]string, n)
+	for i := 0; i < n; i++ {
+		out[i] = list[i].String()
+	}
+	return out
+}
+
+// CompareIntervalDirs compares all matching interval/CIDR files between expectedDir and actualDir
+// using bidirectional SymDiff for both IPv4 and IPv6, reporting up to 20 extra/missing CIDRs.
+func CompareIntervalDirs(expectedDir, actualDir string) ([]IntervalMismatch, error) {
+	var mismatches []IntervalMismatch
+	for _, name := range defaultIntervalFiles {
+		expPath := filepath.Join(expectedDir, name)
+		actPath := filepath.Join(actualDir, name)
+		_, e1 := os.Stat(expPath)
+		_, e2 := os.Stat(actPath)
+		if e1 != nil && e2 != nil {
+			continue
+		}
+		if e1 != nil || e2 != nil {
+			return nil, fmt.Errorf("interval file %s missing in one directory", name)
+		}
+		expSp, err := loadIntervalSpaceFromFile(expPath)
+		if err != nil {
+			return nil, fmt.Errorf("read expected %s: %w", name, err)
+		}
+		actSp, err := loadIntervalSpaceFromFile(actPath)
+		if err != nil {
+			return nil, fmt.Errorf("read actual %s: %w", name, err)
+		}
+		extra, missing := actSp.Diff(expSp)
+		if extra.IsEmpty() && missing.IsEmpty() {
+			continue
+		}
+		ev4, mv4 := extra.V4.ToCIDRs(), missing.V4.ToCIDRs()
+		ev6, mv6 := extra.V6.ToCIDRs(), missing.V6.ToCIDRs()
+		mismatches = append(mismatches, IntervalMismatch{
+			File:       name,
+			ExtraV4:    samplePrefixes(ev4, 20),
+			MissingV4:  samplePrefixes(mv4, 20),
+			ExtraV6:    samplePrefixes(ev6, 20),
+			MissingV6:  samplePrefixes(mv6, 20),
+			ExtraV4Cnt: len(ev4),
+			MissV4Cnt:  len(mv4),
+			ExtraV6Cnt: len(ev6),
+			MissV6Cnt:  len(mv6),
+		})
+	}
+	return mismatches, nil
+}
