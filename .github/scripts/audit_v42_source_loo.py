@@ -974,6 +974,58 @@ def evaluate(run, sources, *, expected_sha, workers=1, run_measured=None):
                   "sources": dict(sorted(rows.items()))}
 
 
+def canonical_loo_tsv(report, sources):
+    """Freeze complete native rows, including canonical interval and delta digests."""
+    baseline = report["baseline"]
+    scenarios = report["scenarios"]
+    if (report["schema"] != "v42-policy-shadow-materialized-v1" or report["status"] != "measured" or
+            baseline["case"] != "baseline" or baseline["status"] != "measured" or
+            sorted(row["case"] for row in scenarios) != sorted(sources) or
+            any(row["status"] not in {"measured", "retired", "requires_builder_hook"} for row in scenarios)):
+        raise ValueError("incomplete or unsuccessful Go LOO report")
+    lines = ["case\trow_sha256\n"]
+    for row in sorted([baseline, *scenarios], key=lambda item: item["case"]):
+        payload = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+        lines.append(f"{row['case']}\t{hashlib.sha256(payload).hexdigest()}\n")
+    return "".join(lines).encode("ascii")
+
+
+def verify_loo_golden(report, sources, golden, metadata):
+    expected = (golden / "expected_loo.tsv").read_bytes()
+    if hashlib.sha256(expected).hexdigest() != metadata["expected_loo_sha256"]:
+        raise ValueError("golden LOO TSV SHA-256 mismatch")
+    actual = canonical_loo_tsv(report, sources)
+    if actual != expected:
+        want = dict(line.split("\t") for line in expected.decode("ascii").splitlines()[1:])
+        got = dict(line.split("\t") for line in actual.decode("ascii").splitlines()[1:])
+        changed = sorted(key for key in want.keys() | got.keys() if want.get(key) != got.get(key))
+        raise ValueError("golden LOO mismatch: " + ", ".join(changed[:20]))
+
+
+def evaluate_with_golden(root, sources, as_of, index, go_tool, expected_sha, workers, timeout,
+                         golden, release_manifest):
+    metadata = json.loads((golden / "manifest.v1.json").read_text(encoding="utf-8"))
+    if (metadata["schema"] != "v42-loo-golden-v1" or metadata["review_as_of"] != as_of or
+            metadata["dat_sha256"] != expected_sha or
+            metadata["release_manifest_sha256"] != digest(release_manifest)):
+        raise ValueError("golden identity does not match verified release inputs")
+    with tempfile.TemporaryDirectory(prefix="v42-loo-golden-") as tmp:
+        private = Path(tmp)
+        snapshot = private / "snapshot.json"
+        start = time.monotonic()
+        bound_bytes = shadow.bind_snapshot(root, index, as_of, snapshot)
+        pin_seconds = time.monotonic() - start
+        command = [str(go_tool), "source-loo", "--snapshot", str(snapshot), "--snapshot-sha256", digest(snapshot),
+                   "--workers", str(workers), "--timings"]
+        for source in sources:
+            command += ["--case", source]
+        report, performance = run_child(command, private / "report.json", timeout, result_in_stdout=True)
+        verify_loo_golden(report, sources, golden, metadata)
+    return {"status": "measured", "golden_status": "PASS", "golden_snapshot": metadata["snapshot_id"],
+            "golden_reference_run": metadata["run_id"], "report": report, "performance": performance,
+            "pin_wall_seconds": pin_seconds, "bound_input_bytes": bound_bytes}
+
+
 def evaluate_with_shadow(root, sources, as_of, index, go_tool, expected_sha, workers, timeout):
     # Both processes consume the same frozen files. Python supplies references
     # for comparison only. Counterfactual input preparation belongs to each engine.
@@ -989,11 +1041,6 @@ def evaluate_with_shadow(root, sources, as_of, index, go_tool, expected_sha, wor
                    "--workers", str(workers), "--timings"]
         for source in sources:
             command += ["--case", source]
-        try:
-            solo, solo_perf = run_child(command, private / "go-only.json", timeout, result_in_stdout=True)
-        except ScenarioFailure as exc:
-            return {}, {"sources": {}, "go_shadow": exc.row, "baseline": {"status": "unavailable"}}
-
         def run(source):
             state, metrics = isolated_run(root, source, as_of, index, timeout, go_tool=go_tool,
                                           shadow_reference=True)
@@ -1018,7 +1065,7 @@ def evaluate_with_shadow(root, sources, as_of, index, go_tool, expected_sha, wor
                                  result, timeout, result_in_stdout=True)
         except ScenarioFailure as exc:
             report["go_shadow"] = exc.row
-            for path in (result, private / "go-only.json"):
+            for path in (result,):
                 if path.is_file():
                     try:
                         failed = read_state(path)
@@ -1040,15 +1087,14 @@ def evaluate_with_shadow(root, sources, as_of, index, go_tool, expected_sha, wor
             for row in go["scenarios"] if row["case"] in reference_cases
         )
         if (go["baseline"]["status"] != "measured" or go["status"] != "measured"
-                or got != want or len(go["scenarios"]) != len(want) or not guards_match
-                or go["baseline"] != solo["baseline"] or go["scenarios"] != solo["scenarios"]):
+                or got != want or len(go["scenarios"]) != len(want) or not guards_match):
             report["go_shadow"] = {"status": "error", "reason": "Go status, guard or result mismatch",
                                    "go_statuses": got, "python_statuses": want, "guards_match": guards_match}
             return full, report
         report["go_shadow"] = {"status": "measured",
                                "compared_cases": ["baseline", *sorted(reference_cases)],
                                "reference_wall_seconds": reference_seconds, "pin_wall_seconds": pin_seconds,
-                               "performance": perf, "go_only": solo_perf, "go_only_timings": solo["timings"],
+                               "performance": perf,
                                "bound_input_bytes": pinned_bytes, "reference_bytes": oracle.stat().st_size,
                                "report": go}
         return full, report
@@ -1064,7 +1110,10 @@ def main(argv=None):
     parser.add_argument("--go-tool", type=Path, help="pinned offline Go builder for raw extraction/index")
     parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 2))
     parser.add_argument("--scenario-timeout", type=float, default=300)
-    parser.add_argument("--compare-go-shadow", action="store_true", help="compare materialized Go Policy stages")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--compare-go-shadow", action="store_true", help="full independent Python/Go A/B")
+    modes.add_argument("--golden-dir", type=Path, help="verify one Go LOO run against a frozen A/B result")
+    parser.add_argument("--release-manifest", type=Path, help="verified release manifest for golden identity")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     if not 1 <= args.workers <= 32 or not 0 < args.scenario_timeout < float("inf"):
@@ -1089,9 +1138,27 @@ def main(argv=None):
     needs_go = bool({"iana-v4", "iana-v6"} & set(selected)) or (index and "ris-raw" in selected)
     if needs_go and (go_tool is None or not go_tool.is_file() or not os.access(go_tool, os.X_OK)):
         parser.error("selected raw scenarios require the pinned executable --go-tool")
-    if args.compare_go_shadow and (index is None or go_tool is None or not os.access(go_tool, os.X_OK)):
-        parser.error("Go shadow comparison requires the verified index and pinned Go executable")
+    if (args.compare_go_shadow or args.golden_dir) and (
+            index is None or go_tool is None or not os.access(go_tool, os.X_OK)):
+        parser.error("Go LOO requires the verified index and pinned Go executable")
+    if args.golden_dir and (args.release_manifest is None or args.source):
+        parser.error("golden mode requires the release manifest and the complete scenario catalog")
+    if args.release_manifest and not args.golden_dir:
+        parser.error("--release-manifest requires --golden-dir")
     start = time.monotonic()
+    if args.golden_dir:
+        try:
+            report = evaluate_with_golden(root, selected, as_of, index, go_tool, expected,
+                                          args.workers, args.scenario_timeout,
+                                          args.golden_dir, args.release_manifest)
+        except ScenarioFailure as exc:
+            report = exc.row
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            report = {"status": "error", "reason": str(exc)}
+        report.update(schema="v42-source-loo-golden-v1", review_as_of=as_of, engine="go",
+                      wall_seconds=round(time.monotonic() - start, 6))
+        emit(report, args.output)
+        return int(report.get("golden_status") != "PASS")
     try:
         if args.compare_go_shadow:
             full, report = evaluate_with_shadow(root, selected, as_of, index, go_tool, expected,

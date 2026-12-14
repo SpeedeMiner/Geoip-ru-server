@@ -454,5 +454,40 @@ class GoShadowTests(unittest.TestCase):
             self.assertNotIn("ris4", files)
 
 
+class FrozenLOOTests(unittest.TestCase):
+    def test_complete_rows_and_interval_digest_are_bound(self):
+        import hashlib
+
+        report = {
+            "schema": "v42-policy-shadow-materialized-v1", "status": "measured",
+            "baseline": {"case": "baseline", "status": "measured",
+                         "stages": {"P12": {"interval_sha256": "a", "ipv4_addresses": "1"}}},
+            "scenarios": [{"case": "retired", "status": "retired"},
+                          {"case": "active", "status": "measured",
+                           "deltas": {"P12": {"gain": {"interval_sha256": "b"}}}}],
+        }
+        sources = ["active", "retired"]
+        with tempfile.TemporaryDirectory() as tmp:
+            golden = Path(tmp)
+            tsv = loo.canonical_loo_tsv(report, sources)
+            self.assertEqual([line.split(b"\t")[0] for line in tsv.splitlines()],
+                             [b"case", b"active", b"baseline", b"retired"])
+            (golden / "expected_loo.tsv").write_bytes(tsv)
+            metadata = {"expected_loo_sha256": hashlib.sha256(tsv).hexdigest()}
+            loo.verify_loo_golden(report, sources, golden, metadata)
+            report["scenarios"].reverse()
+            report["timings"] = {"baseline_ns": 42}
+            loo.verify_loo_golden(report, sources, golden, metadata)
+            report["baseline"]["stages"]["P12"]["interval_sha256"] = "c"
+            with self.assertRaisesRegex(ValueError, "golden LOO mismatch: baseline"):
+                loo.verify_loo_golden(report, sources, golden, metadata)
+            report["scenarios"].pop()
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                loo.verify_loo_golden(report, sources, golden, metadata)
+            (golden / "expected_loo.tsv").write_bytes(tsv + b"corrupt")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                loo.verify_loo_golden(report, sources, golden, metadata)
+
+
 if __name__ == "__main__":
     unittest.main()

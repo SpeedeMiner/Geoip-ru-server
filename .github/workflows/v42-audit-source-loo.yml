@@ -5,6 +5,8 @@ on:
     paths:
       - .github/workflows/v42-audit-source-loo.yml
       - .github/scripts/audit_v42_source_loo.py
+      - .github/scripts/test_audit_v42_source_loo.py
+      - testdata/golden/**
       - .github/scripts/audit_v42_policy_shadow.py
       - .github/scripts/geoip-v37-builder/policy*.go
       - .github/scripts/audit_v42_wave15a.py
@@ -22,9 +24,9 @@ on:
         type: string
 
       mode:
-        description: Wave 0 LOO or isolated Wave 15A profiling
+        description: Frozen Go-only LOO, full independent A/B, or isolated Wave 15A profiling
         type: choice
-        options: [loo, profile]
+        options: [loo, full-ab, profile]
         default: loo
       profile_fixture:
         description: Pinned Core fixture for profiling
@@ -332,11 +334,22 @@ jobs:
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
+          LOO_MODE: ${{ inputs.mode || 'loo' }}
         run: |
           set -euo pipefail
           uid="$(id -u)"
           gid="$(id -g)"
           parent_netns="$(readlink /proc/self/ns/net)"
+          if [[ "$LOO_MODE" == full-ab ]]; then
+            loo_args=(--compare-go-shadow)
+            export LOO_SCHEMA=v42-source-loo-v1
+          else
+            golden="$GITHUB_WORKSPACE/testdata/golden/${LOO_SNAPSHOT#geoip-v41-snapshot-}"
+            test -f "$golden/manifest.v1.json"
+            test -f "$golden/expected_loo.tsv"
+            loo_args=(--golden-dir "$golden" --release-manifest "$LOO_MANIFEST")
+            export LOO_SCHEMA=v42-source-loo-golden-v1
+          fi
           set +e
           sudo unshare --mount --net --propagation private -- /bin/bash -c '
             set -euo pipefail
@@ -354,7 +367,7 @@ jobs:
           ' mount-loo "$LOO_WORK" "$uid" "$gid" "$parent_netns" .github/scripts/audit_v42_source_loo.py \
             --root "$LOO_WORK" --expected-dat-sha256 "$LOO_DAT_SHA" --review-as-of "$V41_REVIEW_AS_OF" \
             --bgp-index-dir "$LOO_WORK/loo-bgp-index" --go-tool "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" \
-            --workers 4 --scenario-timeout 300 --compare-go-shadow \
+            --workers 4 --scenario-timeout 300 "${loo_args[@]}" \
             --output "$RUNNER_TEMP/loo-stdout.json"
           rc=$?
           set -e
@@ -365,7 +378,7 @@ jobs:
           raw, output, rc = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
           try:
               report = json.loads(raw.read_text())
-              assert report["schema"] == "v42-source-loo-v1"
+              assert report["schema"] == os.environ["LOO_SCHEMA"]
           except (OSError, ValueError, KeyError, AssertionError, TypeError):
               report = {"status": "error", "reason": "LOO did not emit valid diagnostic JSON"}
           report["execution"] = {
@@ -378,7 +391,7 @@ jobs:
           output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
           PY
           if [[ "$rc" != 0 ]]; then exit "$rc"; fi
-          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["schema"] == "v42-source-loo-v1"' "$RUNNER_TEMP/wave0-source-loo.json"
+          python3 -c 'import json,os,sys; assert json.load(open(sys.argv[1]))["schema"] == os.environ["LOO_SCHEMA"]' "$RUNNER_TEMP/wave0-source-loo.json"
 
       - name: Summarize aggregate scenarios
         if: always()
@@ -389,6 +402,27 @@ jobs:
           from pathlib import Path
           path = Path(sys.argv[1])
           data = json.loads(path.read_text()) if path.exists() else {}
+          if data.get("schema") == "v42-source-loo-golden-v1":
+              print("## Wave 0 Go-only source LOO")
+              print("Golden comparison:", data.get("golden_status", "not passed"))
+              print("Exit code:", data.get("execution", {}).get("exit_code", "not run"))
+              print("Wall seconds:", data.get("wall_seconds", "not measured"))
+              print("Go process metrics:", data.get("performance", {}))
+              print("Independent oracle: frozen A/B evidence, not a fresh Python run.")
+              print("Python-only candidate yield, mask overlap and child metrics: not measured in this mode.")
+              if data.get("golden_status") != "PASS":
+                  print("Reason:", data.get("reason", data.get("error_type", "unknown")))
+                  sys.exit(0)
+              print()
+              print("| Source | Status | Loss v4 | Loss v6 | Gain v4 | Gain v6 | Global guard | IPv6 guard |")
+              print("|---|---|---:|---:|---:|---:|---|---|")
+              for row in data["report"]["scenarios"]:
+                  delta = row.get("deltas", {}).get("P12", {})
+                  counts = [delta.get(change, {}).get(family + "_addresses", "—")
+                            for change in ("loss", "gain") for family in ("ipv4", "ipv6")]
+                  print("| " + " | ".join([row["case"], row["status"], *counts,
+                                          row.get("global_guard", "—"), row.get("ipv6_guard", "—")]) + " |")
+              sys.exit(0)
           print("## Wave 0 source LOO (address counts)")
           print("Exit code:", data.get("execution", {}).get("exit_code", "not run"))
           print("Raw-source isolation complete:", data.get("raw_source_isolation_complete", "not measured"))
