@@ -1247,7 +1247,11 @@ jobs:
           (out / "stages.json").write_text(json.dumps(stages, sort_keys=True) + "\n", encoding="utf-8")
           cats = b.parse_geoip_dat(out / "geoip_RU.dat")
           build_v41_srs.compile_and_verify(sb, out, cats)
-          build_v41_mrs.compile_and_verify(mh, out, cats["RU"], cats["RU"])
+          sys.argv = ["build_v41_mrs.py", "--full", str(out / "geoip_RU.dat"),
+                      "--manifest", str(out / "geoip_RU_v41_manifest.json"),
+                      "--mihomo", mh, "--sing-box", sb,
+                      "--ru-srs", str(out / "geoip_RU.srs"), "--output", str(out)]
+          build_v41_mrs.main()
           (out / "geoip_RU.dat.sha256sum").write_text(f"{hashlib.sha256((out / 'geoip_RU.dat').read_bytes()).hexdigest()}  geoip_RU.dat\n", encoding="utf-8", newline="\n")
           PY
           )
@@ -1262,6 +1266,9 @@ jobs:
             --strict-sha256=true --emit-compat-reports=true \
             --verify-parity-against "$py_out" --json-summary > "$RUNNER_TEMP/build-parity-ab-$SNAPSHOT_ID.json"
           cat "$RUNNER_TEMP/build-parity-ab-$SNAPSHOT_ID.json"
+          # The compatibility manifest must bind the same normalized pre-overlay inputs.
+          cmp <(jq -cS '{pipeline_contract, normalized_manifest_sha256, pre_overlay_sha256}' "$py_out/geoip_RU_v41_manifest.json") \
+              <(jq -cS '{pipeline_contract, normalized_manifest_sha256, pre_overlay_sha256}' "$go1/geoip_RU_v41_manifest.json")
 
           # 4. Go build Run 2 (double-run determinism check)
           TZ=UTC LC_ALL=C "$tools/geoip-ctl" build \
@@ -1272,7 +1279,7 @@ jobs:
             --strict-sha256=true --emit-compat-reports=true --json-summary > /dev/null
           for f in geoip_PRIVATE.srs geoip_PRIVATE.srs.sha256sum geoip_RU.dat geoip_RU.dat.sha256sum \
                    geoip_RU.mrs geoip_RU.mrs.sha256sum geoip_RU.srs geoip_RU.srs.sha256sum \
-                   artifacts.sha256 build-manifest.json; do
+                   artifacts.sha256 build-manifest.json geoip_RU_v41_manifest.json; do
             cmp "$go1/$f" "$go2/$f"
           done
 

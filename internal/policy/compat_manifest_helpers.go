@@ -20,13 +20,12 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// formatPythonCIDR formats a netip.Prefix identically to Python's
-// ipaddress.ip_network.__str__ (RFC 5952 pure-hex compression for IPv6, so
-// ::ffff:0:0/96 does NOT render as ::ffff:0.0.0.0/96).
+// formatPythonCIDR matches Python 3.13+ ipaddress network formatting,
+// including dotted IPv4-mapped IPv6 addresses in contract digests.
 func formatPythonCIDR(p netip.Prefix) string {
 	p = p.Masked()
 	a := p.Addr()
-	if a.Is4() {
+	if a.Is4() || a.Is4In6() {
 		return p.String()
 	}
 	b := a.As16()
