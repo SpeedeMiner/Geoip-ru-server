@@ -694,6 +694,8 @@ jobs:
             else
               parity_args=()
             fi
+            # Replay and policy binding read the verified RIS snapshot from inputs-dir/ris.
+            PYTHONPATH=.github/scripts python3 -c 'from pathlib import Path; from v41_riswhois import verify_bundle; verify_bundle(Path("v41-riswhois-inputs.tar.gz"), Path("ris"))'
             TZ=UTC LC_ALL=C /usr/bin/time -f "go replay wall=%e s peak=%M KiB" /tmp/geoip-ctl replay \
               --inputs-dir . --out-dir "$go_replay" \
               --data-dir .github/data --as-of "$as_of" \

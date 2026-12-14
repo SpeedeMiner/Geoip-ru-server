@@ -1106,11 +1106,16 @@ jobs:
           fixture="docs/audit/2026-12-10/implementation/wave15a-fixtures.json"
           tag="$(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].snapshot_tag' "$fixture")"
           release_sha="$(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].release_sha' "$fixture")"
+          source_sha="$(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].source_sha' "$fixture")"
+          [[ "$tag" == "geoip-v41-snapshot-$SNAPSHOT_ID" ]]
+          [[ "$release_sha" =~ ^[0-9a-f]{40}$ && "$source_sha" =~ ^[0-9a-f]{40}$ ]]
           inputs="$RUNNER_TEMP/ab-inputs"
           restored="$RUNNER_TEMP/ab-restored"
           mkdir -p "$inputs"
           git fetch --no-tags origin "refs/tags/$tag"
           [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$release_sha" ]]
+          git fetch --no-tags origin "$source_sha"
+          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$source_sha" ]]
           patterns=(--pattern geoip_RU_v41_release_manifest.json)
           while IFS= read -r name; do
             [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]]
@@ -1142,8 +1147,6 @@ jobs:
           cp -a .github/data "$ab_data"
           if [[ "$SNAPSHOT_ID" == "47549538380.1" ]]; then
             cp -a "$inputs/as-ip-blocks.tar.gz" "$restored/"
-            source_sha="$(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].source_sha' "$fixture")"
-            git fetch --no-tags origin "$source_sha"
             git show "$source_sha:.github/data/geoip_RU_company_asns.tsv" > "$ab_data/geoip_RU_company_asns.tsv"
             git show "$source_sha:.github/data/geoip_RU_company_asn_policy.tsv" > "$ab_data/geoip_RU_company_asn_policy.tsv"
             as_of="2026-12-08"
