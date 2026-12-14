@@ -1073,6 +1073,7 @@ jobs:
     outputs:
       artifact_id: ${{ steps.candidate_upload.outputs.artifact-id }}
       archive_cache_key: ${{ steps.archive_scope.outputs.key }}
+      predecessor_release_sha: ${{ steps.strict_health.outputs.predecessor_release_sha }}
     defaults:
       run:
         working-directory: candidate
@@ -1893,6 +1894,7 @@ jobs:
         shell: bash
         env:
           V41_ARCHIVE_CACHE_DIR: ${{ runner.temp }}/v41-archive-blobs
+          V41_PREFLIGHT_PREDECESSOR_SHA: ${{ needs.candidate.outputs.predecessor_release_sha }}
         run: |
           set -euo pipefail
           bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_publication_candidate.sh" --check-health

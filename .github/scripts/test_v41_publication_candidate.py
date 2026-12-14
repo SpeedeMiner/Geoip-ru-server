@@ -154,6 +154,8 @@ if name == "validate_v41_source_health.py":
     assert "--report-only" not in args
     ref = args[args.index("--predecessor-release-sha") + 1]
     assert ref in {os.environ["TEST_REF"], os.environ.get("TEST_NEXT_REF")}
+    if "--check-health" in args and os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
+        assert ref == os.environ["TEST_REF"] == os.environ["V41_PREFLIGHT_PREDECESSOR_SHA"]
     if "--bind-health" in args and name != os.environ["TEST_FAIL_VALIDATOR"]:
         policy = Path(args[args.index("--manifest") + 1])
         assert policy.read_text() == "fixture\\n"
@@ -175,7 +177,9 @@ if name == os.environ["TEST_FAIL_VALIDATOR"]:
 import os, sys
 from pathlib import Path
 sequence = os.environ.get("TEST_TIPS")
-remote = "https://github.com/example/geoip.git" if "PENDING_SHA" in os.environ or sequence else "origin"
+remote = ("https://github.com/example/geoip.git"
+          if "PENDING_SHA" in os.environ or sequence or os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+          else "origin")
 if sys.argv[1:] == ["ls-remote", "--exit-code", remote, "refs/heads/release"]:
     tip = os.environ.get("TEST_TIP", os.environ["TEST_REF"])
     if sequence:
@@ -187,7 +191,7 @@ if sys.argv[1:] == ["ls-remote", "--exit-code", remote, "refs/heads/release"]:
 else:
     tag = os.environ["TEST_TAG"]
     sha = os.environ["TEST_TAG_SHA"]
-    if sequence:
+    if sequence and not os.environ.get("V41_PREFLIGHT_PREDECESSOR_SHA"):
         index = int(Path(os.environ["TEST_TIP_STATE"]).read_text()) - 1
         sha = sequence.split(",")[index]
         if sha == os.environ["TEST_NEXT_REF"]:
@@ -292,6 +296,36 @@ shutil.copyfile(source, args[args.index("-o") + 1])
                                         env=self.env, text=True, capture_output=True, check=False, timeout=30)
                 self.assertEqual(result.returncode == 0, permitted, result.stderr)
                 self.assertFalse(self.github_env.exists())
+
+    def test_pr_preflight_verifies_bound_predecessor_across_release_promotion(self):
+        self.prepare_v42()
+        next_ref = "b" * 40
+        state = self.candidate.parent / "tip-sequence"
+        policy = self.candidate / self.env["V41_MANIFEST"]
+        original = policy.read_bytes()
+        self.env.update(GITHUB_EVENT_NAME="pull_request", TEST_TIP_STATE=str(state))
+        for tips, pin, tag_sha, failure, passed, checked in (
+            ([REF, REF], REF, REF, "", True, True),
+            ([next_ref, next_ref], REF, REF, "", True, True),
+            ([REF, next_ref], REF, REF, "", True, True),
+            ([REF], "", REF, "", False, False),
+            ([REF], "bad", REF, "", False, False),
+            ([REF], REF, next_ref, "", False, False),
+            ([REF], REF, REF, "validate_v41_source_health.py", False, True),
+        ):
+            with self.subTest(tips=tips, pin=pin, tag_sha=tag_sha, failure=failure):
+                state.unlink(missing_ok=True)
+                self.log.unlink(missing_ok=True)
+                self.env.update(TEST_TIPS=",".join(tips), V41_PREFLIGHT_PREDECESSOR_SHA=pin,
+                                TEST_TAG_SHA=tag_sha, TEST_FAIL_VALIDATOR=failure)
+                result = subprocess.run(["bash", str(self.script), "--check-health"], cwd=self.candidate,
+                                        env=self.env, text=True, capture_output=True, check=False, timeout=30)
+                self.assertEqual(result.returncode == 0, passed, result.stdout + result.stderr)
+                self.assertEqual("validate_v41_source_health.py" in self.calls(), checked)
+                self.assertEqual(policy.read_bytes(), original)
+                self.assertFalse(self.github_env.exists())
+                if passed:
+                    self.assertIn(f"F-043-v2 --check-health PASS predecessor={REF}", result.stdout)
 
     def test_pr_bind_retries_only_predecessor_race_from_unbound_policy(self):
         next_ref = "b" * 40

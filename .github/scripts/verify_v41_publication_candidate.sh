@@ -76,8 +76,19 @@ if [[ "$stage" != publish ]]; then remote="https://github.com/${GITHUB_REPOSITOR
 ref="$(git ls-remote --exit-code "$remote" refs/heads/release | cut -f1)"
 [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
 tip="$ref"
+# Passive PR staging must verify the exact predecessor bound by its candidate
+# job. Production publication and resume still require the live release tip.
+pr_preflight=false
+if [[ "$stage" == --check-health && "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
+  if [[ -n "${PENDING_SHA:-}" || ! "${V41_PREFLIGHT_PREDECESSOR_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "::error::Missing or invalid PR candidate predecessor" >&2
+    exit 1
+  fi
+  ref="$V41_PREFLIGHT_PREDECESSOR_SHA"
+  pr_preflight=true
+  echo "PR staging predecessor=$ref live_release=$tip"
 # Resume may already have promoted this exact authenticated generation.
-if [[ "$stage" == --check-health && -n "${PENDING_SHA:-}" ]]; then
+elif [[ "$stage" == --check-health && -n "${PENDING_SHA:-}" ]]; then
   [[ "$PENDING_PARENT" =~ ^[0-9a-f]{40}$ && ( "$tip" == "$PENDING_PARENT" || "$tip" == "$PENDING_SHA" ) ]]
   ref="$PENDING_PARENT"
 fi
@@ -228,7 +239,16 @@ fi
   --candidate-telegram "$TELEGRAM_OFFICIAL_INPUT" "${raw_args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
 current_tip="$(git ls-remote --exit-code "$remote" refs/heads/release | cut -f1)"
 [[ "$current_tip" =~ ^[0-9a-f]{40}$ ]]
-if [[ "$current_tip" != "$tip" ]]; then
+if [[ "$pr_preflight" == true ]]; then
+  if ! previous_tag_sha="$(git ls-remote --exit-code --refs "$remote" "refs/tags/${previous_tag}" | cut -f1)" ||
+     [[ "$previous_tag_sha" != "$ref" ]]; then
+    echo "::error::PR predecessor snapshot tag changed during strict source health" >&2
+    exit 1
+  fi
+  if [[ "$current_tip" != "$ref" ]]; then
+    echo "::notice::PR staging verified bound predecessor $ref; live release is $current_tip"
+  fi
+elif [[ "$current_tip" != "$tip" ]]; then
   if [[ "$stage" == --bind-health && "${GITHUB_EVENT_NAME:-}" == pull_request &&
         "${V41_BIND_HEALTH_ATTEMPT:-}" == 1 && -n "${V41_BIND_HEALTH_RETRY_MARKER:-}" ]]; then
     echo "::warning::Release predecessor changed during strict source health: $tip -> $current_tip" >&2
