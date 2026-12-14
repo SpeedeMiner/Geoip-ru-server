@@ -1,8 +1,11 @@
 package replay
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -198,4 +201,159 @@ func TestVerifyLockedInputs_RequiredCoverage(t *testing.T) {
 			t.Fatalf("missing inventory entry not identified: %v", err)
 		}
 	}
+}
+
+func TestVerifyLockedInputs_UnavailableOptionalAdvisoryRows(t *testing.T) {
+	dir := t.TempDir()
+	data := []byte("ok\n")
+	sum := sha256Hex(data)
+	if err := os.WriteFile(filepath.Join(dir, "req.txt"), data, 0644); err != nil {
+		t.Fatal(err)
+	}
+	tsv := "SOURCE\tLOCAL_FILE\tSHA256\tSTATUS\n" +
+		"REQUIRED\treq.txt\t" + sum + "\tdownloaded\n" +
+		"ANTIFILTER COMMUNITY CANDIDATES\tantifilter-community.lst\t-\tunavailable\n" +
+		"RE-FILTER CANDIDATES\trefilter-ipsum.lst\t-\tunavailable\n" +
+		"ANTIFILTER IPRESOLVE LIST\tantifilter-ipresolve.lst\t-\tunavailable\n"
+	if err := os.WriteFile(filepath.Join(dir, "geoip_RU_input_provenance.tsv"), []byte(tsv), 0644); err != nil {
+		t.Fatal(err)
+	}
+	n, err := VerifyLockedInputs(dir, "", true, "req.txt")
+	if err != nil || n != 1 {
+		t.Fatalf("expected optional unavailable rows skipped with n=1 err=nil, got n=%d err=%v", n, err)
+	}
+	// A required input marked unavailable MUST fail closed.
+	badTSV := "SOURCE\tLOCAL_FILE\tSHA256\tSTATUS\n" +
+		"REQUIRED\treq.txt\t-\tunavailable\n"
+	if err := os.WriteFile(filepath.Join(dir, "geoip_RU_input_provenance.tsv"), []byte(badTSV), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = VerifyLockedInputs(dir, "", true, "req.txt")
+	assertIntegrityExit2(t, err)
+	// An optional feed marked unavailable cannot satisfy a required dependency.
+	reqOptTSV := "SOURCE\tLOCAL_FILE\tSHA256\tSTATUS\n" +
+		"REQUIRED\treq.txt\t" + sum + "\tdownloaded\n" +
+		"ANTIFILTER COMMUNITY CANDIDATES\tantifilter-community.lst\t-\tunavailable\n"
+	if err := os.WriteFile(filepath.Join(dir, "geoip_RU_input_provenance.tsv"), []byte(reqOptTSV), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = VerifyLockedInputs(dir, "", true, "req.txt", "antifilter-community.lst")
+	assertIntegrityExit2(t, err)
+}
+
+func TestVerifyBuildReplayBindings(t *testing.T) {
+	inputs, data, replayDir := t.TempDir(), t.TempDir(), t.TempDir()
+	write := func(root, name, contents string) {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var provenance strings.Builder
+	provenance.WriteString("LOCAL_FILE\tSHA256\n")
+	for _, name := range requiredReplayInputs(true) {
+		write(inputs, name, name)
+		provenance.WriteString(name + "\t" + sha256Hex([]byte(name)) + "\n")
+	}
+	write(inputs, "geoip_RU_input_provenance.tsv", provenance.String())
+	for _, name := range buildRegistryFiles {
+		write(data, name, name)
+	}
+	// Explicitly unavailable RIS families are valid, but the exact manifest
+	// still has to be present in and agree with the bundle.
+	ris := `{"schema":1,"min_peers_seeing":5,"sources":{"4":{"status":"unknown"},"6":{"status":"unknown"}}}`
+	write(inputs, "ris/riswhois-manifest.json", ris)
+	bundle, err := os.Create(filepath.Join(inputs, "v41-riswhois-inputs.tar.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := gzip.NewWriter(bundle)
+	tw := tar.NewWriter(z)
+	if err := tw.WriteHeader(&tar.Header{Name: "riswhois-manifest.json", Mode: 0644, Size: int64(len(ris))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte(ris)); err != nil {
+		t.Fatal(err)
+	}
+	for _, close := range []func() error{tw.Close, z.Close, bundle.Close} {
+		if err := close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bindings, err := buildInputBindings(inputs, data, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range buildReplayRootFiles {
+		write(replayDir, name, name)
+	}
+	index := map[string]string{}
+	for _, name := range []string{"index-manifest.json", "global_bgp_prefixes.txt", "regional_asn_observations.jsonl",
+		"global_asn_ipverse.jsonl", "ipverse_conflicts.tsv", "exact_moas.tsv",
+		"global_asns.txt", "target_asns.txt", "ipv6_guard_ipverse_prefixes.txt"} {
+		key := "loo-bgp-index/" + name
+		write(replayDir, key, name)
+		index[key] = sha256Hex([]byte(name))
+	}
+	write(replayDir, "normalized/private.cidr.gz", "private")
+	write(replayDir, "normalized/source-counts.tsv", "counts")
+	write(replayDir, "normalized/category-audit.tsv", "audit")
+	write(replayDir, "normalized/manifest.json",
+		`{"schema_version":"v42-normalized-v1","sets":[{"path":"private.cidr.gz","normalized_sha256":"`+sha256Hex([]byte("private"))+`"}]}`)
+	files, err := buildReplayFiles(replayDir, bindings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets := map[string]DigestEntry{}
+	for key, name := range buildReplaySets {
+		sets[key] = DigestEntry{File: name, FileSHA256: files[name]}
+	}
+	manifest := DigestsManifest{
+		Schema: "v42-replay-digests-v1", AsOf: "2026-12-10", StrictSHA256: true,
+		VerifiedInputs: len(requiredReplayInputs(true)), Sets: sets, BGPIndexFiles: index,
+		BuildInputs: bindings, BuildFiles: files,
+	}
+	storeManifest := func() {
+		t.Helper()
+		raw, err := json.Marshal(manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(replayDir, "replay-digests.json", string(raw))
+	}
+	storeManifest()
+	verify := func() error { return VerifyBuildReplay(inputs, data, replayDir, "", "2026-12-10") }
+	if err := verify(); err != nil {
+		t.Fatalf("valid bound replay: %v", err)
+	}
+	assertIntegrityExit2(t, VerifyBuildReplay(inputs, data, replayDir, "", "2026-12-11"))
+	for _, tc := range []struct {
+		root, name, original string
+	}{
+		{inputs, "telegram-official-cidrs.txt", "telegram-official-cidrs.txt"},
+		{data, buildRegistryFiles[0], buildRegistryFiles[0]},
+		{replayDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt", "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"},
+		{replayDir, "loo-bgp-index/exact_moas.tsv", "exact_moas.tsv"},
+		{replayDir, "normalized/private.cidr.gz", "private"},
+	} {
+		write(tc.root, tc.name, "tampered")
+		assertIntegrityExit2(t, verify())
+		write(tc.root, tc.name, tc.original)
+	}
+	write(inputs, "ris/riswhoisdump.IPv6.gz", "unexpected")
+	assertIntegrityExit2(t, verify())
+	if err := os.Remove(filepath.Join(inputs, "ris", "riswhoisdump.IPv6.gz")); err != nil {
+		t.Fatal(err)
+	}
+	delete(manifest.Sets, "rir_ru")
+	storeManifest()
+	assertIntegrityExit2(t, verify())
+	if err := os.Remove(filepath.Join(replayDir, "replay-digests.json")); err != nil {
+		t.Fatal(err)
+	}
+	assertIntegrityExit2(t, verify())
 }

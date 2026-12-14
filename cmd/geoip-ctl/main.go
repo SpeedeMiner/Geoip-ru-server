@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/golden"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
@@ -28,18 +29,20 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|audit-loo|verify-golden> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden> [flags]")
 		return exitIOError
 	}
 	switch args[0] {
 	case "replay":
 		return runReplay(args[1:], stdout, stderr)
+	case "build":
+		return runBuild(args[1:], stdout, stderr)
 	case "audit-loo":
 		return runAuditLOO(args[1:], stdout, stderr)
 	case "verify-golden":
 		return runVerifyGolden(args[1:], stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "unknown subcommand %q (expected replay, audit-loo, or verify-golden)\n", args[0])
+		fmt.Fprintf(stderr, "unknown subcommand %q (expected replay, build, audit-loo, or verify-golden)\n", args[0])
 		return exitIOError
 	}
 }
@@ -199,7 +202,9 @@ func runVerifyGolden(args []string, stdout, stderr io.Writer) int {
 	reportPath := fs.String("report", "", "path to loo-report.json")
 	releaseManifest := fs.String("release-manifest", "", "optional geoip_RU_v41_release_manifest.json path")
 	compareIntervals := fs.String("compare-intervals", "", "optional reference interval dir for bidirectional SymDiff")
-	outDir := fs.String("out-dir", "", "actual intervals directory when --compare-intervals is used")
+	artifactsSHA := fs.String("artifacts-sha256", "", "optional artifacts.sha256 path to verify")
+	buildManifest := fs.String("build-manifest", "", "optional build-manifest.json path to verify")
+	outDir := fs.String("out-dir", "", "actual intervals/artifacts directory when --compare-intervals, --artifacts-sha256, or --build-manifest is used")
 	inputsDir := fs.String("inputs-dir", "", "alias for --out-dir")
 	workers := fs.Int("workers", 4, "unused unified flag")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 mismatch")
@@ -293,6 +298,221 @@ func runVerifyGolden(args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		return exitIntegrity
+	}
+	if *artifactsSHA != "" || *buildManifest != "" {
+		artDir := actual
+		if artDir == "" {
+			if *artifactsSHA != "" {
+				artDir = filepath.Dir(*artifactsSHA)
+			} else {
+				artDir = filepath.Dir(*buildManifest)
+			}
+		}
+		expectedDat := ""
+		if manRaw, rerr := os.ReadFile(filepath.Join(*goldenDir, "manifest.v1.json")); rerr == nil {
+			var m golden.Manifest
+			if json.Unmarshal(manRaw, &m) == nil {
+				expectedDat = m.DatSHA256
+			}
+		}
+		if *artifactsSHA != "" {
+			checked, aerr := golden.VerifyArtifactsSHA256(*artifactsSHA, artDir, expectedDat)
+			if aerr != nil {
+				fmt.Fprintf(stderr, "VERIFY-GOLDEN artifacts.sha256 FAIL: %v\n", aerr)
+				return exitIntegrity
+			}
+			if !*jsonSummary {
+				fmt.Fprintf(stdout, "VERIFY-ARTIFACTS-SHA256 PASS files=%d\n", checked)
+			}
+		}
+		if *buildManifest != "" {
+			checkedStages, berr := golden.VerifyBuildManifest(*buildManifest, artDir, *reportPath)
+			if berr != nil {
+				fmt.Fprintf(stderr, "VERIFY-GOLDEN build-manifest FAIL: %v\n", berr)
+				return exitIntegrity
+			}
+			if !*jsonSummary {
+				fmt.Fprintf(stdout, "VERIFY-BUILD-MANIFEST PASS stages=%d\n", checkedStages)
+			}
+		}
+	}
+	return exitOK
+}
+
+func runBuild(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("build", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	inputsDir := fs.String("inputs-dir", "", "raw locked inputs directory")
+	replayDir := fs.String("replay-dir", "", "optional prepared geoip-ctl replay directory")
+	lockFile := fs.String("lock-file", "", "optional explicit inputs.lock.json path (same as replay)")
+	dataDir := fs.String("data-dir", "", "repository .github/data directory (defaults to <inputs-dir>/.github/data)")
+	outDir := fs.String("out-dir", "", "output directory for client artifacts and manifests")
+	asOf := fs.String("as-of", "", "review UTC date YYYY-MM-DD")
+	profile := fs.String("profile", "v42", "policy profile (v42)")
+	risDir := fs.String("ris-dir", "", "optional RISwhois directory")
+	holdDir := fs.String("hold-inputs-dir", "", "optional verified HOLD inputs directory")
+	normDir := fs.String("normalized-dir", "", "optional normalized extraction directory (defaults to <replay-dir>/normalized if present)")
+	singBox := fs.String("sing-box", "", "optional path to pinned sing-box binary (uses native pure-Go SRS v1 encoder if empty)")
+	mihomo := fs.String("mihomo", "", "path to pinned mihomo binary (required unless --skip-mrs)")
+	mihomoSHA := fs.String("mihomo-sha256", "", "optional expected SHA-256 of mihomo binary")
+	skipMRS := fs.Bool("skip-mrs", false, "skip geoip_RU.mrs emission (unit tests only)")
+	emitCompat := fs.Bool("emit-compat-reports", true, "emit downstream compatibility reports and geoip_RU_v41_manifest.json")
+	sizeMetrics := fs.String("size-metrics", "", "optional output path for v41-size-metrics.json")
+	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
+	workers := fs.Int("workers", 4, "worker count (reserved)")
+	verifyParityDir := fs.String("verify-parity-against", "", "optional Python reference output dir for 8-file byte parity and SymDiff")
+	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
+	if err := fs.Parse(args); err != nil {
+		return exitIOError
+	}
+	_ = workers
+	if *inputsDir == "" || *outDir == "" {
+		fmt.Fprintln(stderr, "build error: --inputs-dir and --out-dir are required")
+		return exitIOError
+	}
+	start := time.Now()
+	dataDirResolved := *dataDir
+	if dataDirResolved == "" {
+		dataDirResolved = filepath.Join(*inputsDir, ".github", "data")
+	}
+
+	effectiveReplayDir := *replayDir
+	if effectiveReplayDir == "" {
+		tmpReplay, err := os.MkdirTemp("", "geoip-ctl-build-replay-*")
+		if err != nil {
+			fmt.Fprintf(stderr, "build error: create temp replay dir: %v\n", err)
+			return exitIOError
+		}
+		defer os.RemoveAll(tmpReplay)
+		if _, err := replay.Run(replay.Options{
+			InputsDir:    *inputsDir,
+			OutDir:       tmpReplay,
+			DataDir:      dataDirResolved,
+			LockFile:     *lockFile,
+			AsOf:         *asOf,
+			StrictSHA256: *strictSHA,
+			BuildIndex:   true,
+			ExtractNorm:  true,
+		}); err != nil {
+			fmt.Fprintf(stderr, "build replay error: %v\n", err)
+			return mapErrCode(err)
+		}
+		effectiveReplayDir = tmpReplay
+	}
+
+	effectiveNormDir := *normDir
+	if effectiveNormDir == "" {
+		cand := filepath.Join(effectiveReplayDir, "normalized")
+		if info, err := os.Stat(cand); err == nil && info.IsDir() {
+			effectiveNormDir = cand
+		}
+	}
+
+	res, err := policy.RunBuild(policy.BuildOptions{
+		InputsDir:     *inputsDir,
+		ReplayDir:     effectiveReplayDir,
+		DataDir:       dataDirResolved,
+		RISDir:        *risDir,
+		HoldInputsDir: *holdDir,
+		NormalizedDir: effectiveNormDir,
+		AsOf:          *asOf,
+		Profile:       *profile,
+		StrictSHA256:  *strictSHA,
+		LockFile:      *lockFile,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "build policy error: %v\n", err)
+		return mapErrCode(err)
+	}
+
+	buildMan, err := emit.EmitAll(res, emit.EmitOptions{
+		OutDir:               *outDir,
+		SingBoxPath:          *singBox,
+		MihomoPath:           *mihomo,
+		ExpectedMihomoSHA256: *mihomoSHA,
+		SkipMRS:              *skipMRS,
+		SizeMetricsPath:      *sizeMetrics,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "build emit error: %v\n", err)
+		return mapErrCode(err)
+	}
+
+	if *emitCompat {
+		datMeta := buildMan.Artifacts["geoip_RU.dat"]
+		if err := policy.EmitCompatReports(res, policy.CompatReportOptions{
+			OutDir:        *outDir,
+			InputsDir:     *inputsDir,
+			ReplayDir:     effectiveReplayDir,
+			DataDir:       dataDirResolved,
+			NormalizedDir: effectiveNormDir,
+			DatSHA256:     datMeta.SHA256,
+			DatBytes:      datMeta.Bytes,
+		}); err != nil {
+			fmt.Fprintf(stderr, "build compat reports error: %v\n", err)
+			return mapErrCode(err)
+		}
+	}
+
+	var parityRep *emit.ParityReport
+	if *verifyParityDir != "" {
+		var perr error
+		parityRep, perr = emit.VerifyParityAgainst(*outDir, *verifyParityDir, res)
+		if perr != nil {
+			if *jsonSummary {
+				writeJSONSummary(stdout, map[string]any{
+					"command":      "build",
+					"status":       "FAIL",
+					"reason":       perr.Error(),
+					"parity":       parityRep,
+					"wall_seconds": time.Since(start).Seconds(),
+				})
+			} else {
+				fmt.Fprintf(stderr, "BUILD PARITY FAIL: %v\n", perr)
+				if parityRep != nil {
+					for _, s := range parityRep.Sets {
+						if !s.Match {
+							fmt.Fprintf(stderr, "SYMDIFF %s: extra_v4=%v missing_v4=%v extra_v6=%v missing_v6=%v\n",
+								s.Set, s.ExtraV4, s.MissingV4, s.ExtraV6, s.MissingV6)
+						}
+					}
+					for _, f := range parityRep.Files {
+						if !f.Match {
+							fmt.Fprintf(stderr, "FILE MISMATCH %s: go=%s ref=%s err=%s\n", f.File, f.GoSHA256, f.RefSHA256, f.Error)
+						}
+					}
+				}
+			}
+			return exitIntegrity
+		}
+	}
+
+	summary := map[string]any{
+		"command":           "build",
+		"status":            "PASS",
+		"profile":           res.Profile,
+		"as_of":             res.AsOf,
+		"dat_sha256":        buildMan.Artifacts["geoip_RU.dat"].SHA256,
+		"artifacts_sha256":  buildMan.ArtifactsSHA256,
+		"artifacts_count":   len(buildMan.Artifacts),
+		"stages_count":      len(buildMan.Stages),
+		"self_checks":       res.SelfChecks,
+		"wall_seconds":      time.Since(start).Seconds(),
+		"build_manifest":    filepath.ToSlash(filepath.Join(*outDir, "build-manifest.json")),
+		"artifacts_sumfile": filepath.ToSlash(filepath.Join(*outDir, "artifacts.sha256")),
+	}
+	if parityRep != nil {
+		summary["parity"] = parityRep
+	}
+	if *jsonSummary {
+		writeJSONSummary(stdout, summary)
+	} else {
+		fmt.Fprintf(stdout, "BUILD PASS profile=%s as_of=%s artifacts=%d dat_sha256=%s wall=%.3fs\n",
+			res.Profile, res.AsOf, len(buildMan.Artifacts), buildMan.Artifacts["geoip_RU.dat"].SHA256, time.Since(start).Seconds())
+		if parityRep != nil {
+			fmt.Fprintf(stdout, "PARITY PASS files=%d/%d ipv4_ranges_compared=%d ipv6_ranges_compared=%d SymDiff(IPv4)=ZERO SymDiff(IPv6)=ZERO\n",
+				parityRep.MatchedFiles, parityRep.ComparedFiles, parityRep.IPv4RangesCompared, parityRep.IPv6RangesCompared)
+		}
 	}
 	return exitOK
 }

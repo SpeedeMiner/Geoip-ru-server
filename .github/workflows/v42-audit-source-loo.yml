@@ -1053,3 +1053,374 @@ jobs:
           path: ${{ runner.temp }}/wave15a-profile.json
           if-no-files-found: error
           retention-days: 14
+
+  build-parity-ab:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'profile')
+    strategy:
+      fail-fast: false
+      matrix:
+        snapshot: ['47549538380.1', '48506923416.1', '49033687449.1']
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source for 3-snapshot build parity A/B
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Setup Go
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+
+      - name: Build geoip-ctl, legacy builder, and install pinned compilers
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/ab-tools"
+          mkdir -p "$tools"
+          GOTOOLCHAIN=local go mod verify
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$tools/geoip-ctl" ./cmd/geoip-ctl
+          (
+            cd .github/scripts/geoip-v37-builder
+            GOTOOLCHAIN=local go mod verify
+            GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$tools/geoip-direct-ru-by-kz-v37-builder" .
+          )
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_sing_box "$tools"
+          install_v41_mihomo "$tools"
+          (cd "$tools" && sha256sum geoip-ctl geoip-direct-ru-by-kz-v37-builder sing-box mihomo > SHA256SUMS && sha256sum -c SHA256SUMS)
+
+      - name: Restore and SHA-256 verify snapshot inputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_ID: ${{ matrix.snapshot }}
+        run: |
+          set -euo pipefail
+          fixture="docs/audit/2026-12-10/implementation/wave15a-fixtures.json"
+          tag="$(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].snapshot_tag' "$fixture")"
+          release_sha="$(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].release_sha' "$fixture")"
+          source_sha="$(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].source_sha' "$fixture")"
+          [[ "$tag" == "geoip-v41-snapshot-$SNAPSHOT_ID" ]]
+          [[ "$release_sha" =~ ^[0-9a-f]{40}$ && "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          inputs="$RUNNER_TEMP/ab-inputs"
+          restored="$RUNNER_TEMP/ab-restored"
+          mkdir -p "$inputs"
+          git fetch --no-tags origin "refs/tags/$tag"
+          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$release_sha" ]]
+          git fetch --no-tags origin "$source_sha"
+          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$source_sha" ]]
+          patterns=(--pattern geoip_RU_v41_release_manifest.json)
+          while IFS= read -r name; do
+            [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]]
+            patterns+=(--pattern "$name")
+          done < <(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].assets | keys[]' "$fixture")
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$inputs" "${patterns[@]}"
+          python3 - "$fixture" "$SNAPSHOT_ID" "$inputs" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          fixture, snap, root = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+          spec = json.loads(fixture.read_text(encoding="utf-8"))["fixtures"][snap]
+          rm = root / "geoip_RU_v41_release_manifest.json"
+          if hashlib.sha256(rm.read_bytes()).hexdigest() != spec["release_manifest"]["sha256"]:
+              raise SystemExit("release manifest SHA-256 mismatch")
+          for name, asset in spec["assets"].items():
+              p = root / name
+              h = hashlib.sha256(p.read_bytes()).hexdigest()
+              if p.stat().st_size != asset["bytes"] or h != asset["sha256"]:
+                  raise SystemExit(f"asset mismatch: {name}")
+          print(f"Verified all {len(spec['assets'])} assets for {snap}")
+          PY
+          manifest_sha="$(sha256sum "$inputs/geoip_RU_v41_release_manifest.json" | cut -d' ' -f1)"
+          python3 .github/scripts/verify_v41_snapshot_replay.py \
+            --manifest "$inputs/geoip_RU_v41_release_manifest.json" --manifest-sha256 "$manifest_sha" \
+            restore-inputs --inputs "$inputs" --source-repo . --output "$restored"
+          cp -a "$inputs/geoip_RU_v41_manifest.json" "$inputs/geoip_RU_v41_release_manifest.json" "$restored/"
+          ab_data="$RUNNER_TEMP/ab-data"
+          rm -rf "$ab_data"
+          cp -a .github/data "$ab_data"
+          fixture_as_of="$(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].review_as_of' "$fixture")"
+          as_of="$fixture_as_of"
+          if [[ "$SNAPSHOT_ID" == "47549538380.1" ]]; then
+            cp -a "$inputs/as-ip-blocks.tar.gz" "$restored/"
+            git show "$source_sha:.github/data/geoip_RU_company_asns.tsv" > "$ab_data/geoip_RU_company_asns.tsv"
+            git show "$source_sha:.github/data/geoip_RU_company_asn_policy.tsv" > "$ab_data/geoip_RU_company_asn_policy.tsv"
+            # This pre-v42 snapshot is evaluated under the v42 policy, whose
+            # reviewed overlay postdates the fixture. Keep the original fixture
+            # date for Wave 15A historical reproduction, and use the established
+            # v42 evaluation date for both independent A/B engines.
+            as_of="2026-12-08"
+          fi
+          echo "A/B fixture=$SNAPSHOT_ID source=$source_sha fixture_as_of=$fixture_as_of policy_as_of=$as_of"
+          PYTHONPATH=.github/scripts python3 -c 'import sys; from pathlib import Path; from v41_riswhois import verify_bundle; p=Path(sys.argv[1]); verify_bundle(p/"v41-riswhois-inputs.tar.gz", p/"ris")' "$restored"
+          echo "AB_AS_OF=$as_of" >> "$GITHUB_ENV"
+          echo "AB_DATA=$ab_data" >> "$GITHUB_ENV"
+
+      - name: Run Python vs Go build A/B parity and Go double-run determinism offline
+        shell: bash
+        env:
+          SNAPSHOT_ID: ${{ matrix.snapshot }}
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/ab-tools"
+          restored="$RUNNER_TEMP/ab-restored"
+          inputs="$RUNNER_TEMP/ab-inputs"
+          go_replay="$RUNNER_TEMP/ab-go-replay"
+          go1="$RUNNER_TEMP/ab-go1"
+          go2="$RUNNER_TEMP/ab-go2"
+          py_out="$RUNNER_TEMP/ab-python"
+          mkdir -p "$go_replay" "$go1" "$go2" "$py_out"
+
+          # 1. Go replay (offline)
+          TZ=UTC LC_ALL=C "$tools/geoip-ctl" replay \
+            --inputs-dir "$restored" --out-dir "$go_replay" \
+            --data-dir "$AB_DATA" --as-of "$AB_AS_OF" \
+            --strict-sha256=true --build-index=true --extract-normalized=true --json-summary
+
+          # 2. Run the established Python replay independently from the verified raw inputs.
+          cp -a "$restored/." "$py_out/"
+          cp -a .github "$py_out/"
+          rm -rf "$py_out/.github/data"
+          cp -a "$AB_DATA" "$py_out/.github/data"
+          cp -a "$py_out/v41-riswhois-inputs.tar.gz" "$py_out/ris/v41-riswhois-inputs.tar.gz"
+          export OFFLINE_TOOLS="$tools" OFFLINE_RIS="$py_out/ris" V41_REVIEW_AS_OF="$AB_AS_OF"
+          export PATH=/usr/bin:/bin
+          replay_env="$(mktemp "$RUNNER_TEMP/ab-replay-env.XXXXXX")"
+          trap 'rm -f -- "$replay_env"' EXIT
+          replay_vars=(
+            V42_PIPELINE_MODE V42_BGP_INDEX_ENGINE NORMALIZED_DIR RETENTION_TABLE
+            V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
+            BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
+            BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT
+            BLOCKED_IP_INPUT BLOCKED_IP_RAW_INPUT BLOCKED_IP_SHA_FILE BLOCKED_REFILTER_INPUT
+            BLOCKED_REVIEW_INPUT BLOCKED_STATS_INPUT BLOCKED_SUBNET_INPUT BY_KZ_ASN_REGISTRY
+            CATEGORY_AUDIT CATEGORY_FILE COMPANY_ASN_MANIFEST COMPANY_ASN_POLICY
+            COMPANY_ASN_PREFIXES COMPANY_ASN_REGISTRY CORE_COMPANY_PREFIXES DAVOYAN_INPUT
+            DIGNE_INPUT ESCAPINGWORM_OPERATOR_INPUT GLOBAL_BGP_PREFIX_INPUT GOLUKON_INPUT
+            GRIMBIRD_INPUT HXEHEX_INPUT HXEHEX_IP_INPUT HYDRA_INPUT IANA_PRIVATE_PREFIX_INPUT
+            IANA_REACHABLE_PREFIX_INPUT IANA_V4_CSV IANA_V6_CSV INPUT_PROVENANCE
+            INPUT_PROVENANCE_SHA IPVERSE_BGP_ARCHIVE KIRILL_INPUT KY_SERVICES_INPUT
+            KY_STANDARD_V4_INPUT KY_STANDARD_V6_INPUT LACNIC_STATS LOYALSOLDIER_BY_INPUT
+            LOYALSOLDIER_PRIVATE_INPUT LOYALSOLDIER_RU_INPUT OFFLINE_RIS OFFLINE_TOOLS OUTPUT_FILE
+            OUTPUT_SHA_FILE PROVENANCE_FILE QUALITY_REPORT REGIONAL_ORIGIN_PREFIXES RIPENCC_STATS
+            RIR_PREFIX_INPUT RIR_RUKZBY_PREFIX_INPUT RIR_RUKZBY_STATS RIR_STATS RU_ASN_REGISTRY
+            RU_PREFIX_INPUT SHARED_INFRASTRUCTURE_PREFIXES SOURCE_COUNTS SOURCE_FILE
+            TELEGRAM_OFFICIAL_INPUT V2FLY_INPUT V38_PINNED_IPRESOLVE_INPUT V38_PINNED_IP_INPUT
+            V38_PINNED_SUBNET_INPUT V41_BLOCKED_FILE V41_BLOCKED_PROVENANCE V41_BLOCKED_SHA
+            V41_MANIFEST V41_METRICS V41_OUTPUT_FILE V41_PREFIX_PROVENANCE V41_QUALITY_REPORT
+            V41_REVIEW_AS_OF W1ZARDZ_INPUT
+            PATH
+          )
+          for name in "${replay_vars[@]}"; do
+            printf '%s=%s\0' "$name" "${!name:?missing offline replay variable}" >> "$replay_env"
+          done
+          uid="$(id -u)"
+          gid="$(id -g)"
+          parent_netns="$(readlink /proc/self/ns/net)"
+          (
+            cd "$py_out"
+            sudo unshare --net -- setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+              /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh "$replay_env" "$uid" "$parent_netns"
+            ris_args=()
+            if [[ -f ris/riswhoisdump.IPv4.gz ]]; then ris_args+=(--ris-ipv4 ris/riswhoisdump.IPv4.gz); fi
+            if [[ -f ris/riswhoisdump.IPv6.gz ]]; then ris_args+=(--ris-ipv6 ris/riswhoisdump.IPv6.gz); fi
+            sudo unshare --net -- setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+              "$tools/geoip-direct-ru-by-kz-v37-builder" bgp-index \
+              --ipverse-archive "$IPVERSE_BGP_ARCHIVE" "${ris_args[@]}" \
+              --rir-ru-asns "$RU_ASN_REGISTRY" --rir-by-kz-asns "$BY_KZ_ASN_REGISTRY" \
+              --target-asns .github/data/v42-verified-service-overlay.tsv \
+              --company-asns "$COMPANY_ASN_REGISTRY" --global-asns .github/data/v41-global-infrastructure-asns.tsv \
+              --out-dir "$py_out/loo-bgp-index" --min-peers 5 --min-ris-ipv6-prefixlen 12
+          )
+          ref_sets="$RUNNER_TEMP/ab-reference-sets"
+          native_sets="$RUNNER_TEMP/ab-native-sets"
+          mkdir "$ref_sets" "$native_sets"
+          replay_sets=(
+            "$RU_PREFIX_INPUT" "$GLOBAL_BGP_PREFIX_INPUT" "$COMPANY_ASN_PREFIXES"
+            "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$REGIONAL_ORIGIN_PREFIXES"
+            "$RIR_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$IANA_PRIVATE_PREFIX_INPUT"
+            "$IANA_REACHABLE_PREFIX_INPUT" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT"
+            "$BLOCKED_IPRESOLVE_ONLY_INPUT"
+          )
+          for name in "${replay_sets[@]}"; do
+            cp -- "$py_out/$name" "$ref_sets/$name"
+            cp -- "$go_replay/$name" "$native_sets/$name"
+          done
+          "$tools/geoip-ctl" verify-golden --compare-intervals "$ref_sets" --out-dir "$native_sets" --json-summary \
+            > "$RUNNER_TEMP/replay-interval-ab-$SNAPSHOT_ID.json"
+          cat "$RUNNER_TEMP/replay-interval-ab-$SNAPSHOT_ID.json"
+          python3 - "$py_out/loo-bgp-index" "$go_replay/loo-bgp-index" "$RUNNER_TEMP/replay-index-ab-$SNAPSHOT_ID.json" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+
+          def inventory(root):
+              entries = sorted(root.iterdir())
+              if len(entries) != 13 or any(p.is_symlink() or not p.is_file() for p in entries):
+                  raise ValueError("incomplete BGP index inventory")
+              result = {}
+              for path in entries:
+                  with path.open("rb") as stream:
+                      result[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+              return result
+
+          expected, actual, output = map(Path, sys.argv[1:])
+          left, right = inventory(expected), inventory(actual)
+          changed = sorted(name for name in left.keys() | right.keys() if left.get(name) != right.get(name))
+          report = {"status": "FAIL" if changed else "PASS", "expected_files": len(left),
+                    "actual_files": len(right), "changed_files": changed}
+          output.write_text(json.dumps(report, sort_keys=True) + "\n", encoding="utf-8")
+          print(json.dumps(report, sort_keys=True))
+          if changed:
+              sys.exit(2)
+          PY
+          find "$restored" "$go_replay" "$AB_DATA" "$py_out/loo-bgp-index" -type f -print0 \
+            | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/ab-common-before.sha256"
+          rm -f "$py_out/geoip_RU_v37_base.dat"
+          (
+            cd "$py_out"
+            export TZ=UTC LC_ALL=C V42_PIPELINE_MODE=v42 V41_REVIEW_AS_OF="$AB_AS_OF"
+            export NORMALIZED_DIR="$py_out/normalized" OUTPUT_FILE=geoip_RU_v37_base.dat
+            export RU_PREFIX_INPUT=geoip_RU_BY_KZ_asn_bgp_prefixes.txt
+            export RIR_PREFIX_INPUT=geoip_RU_rir_registered_prefixes.txt
+            export BLOCKED_IP_INPUT=geoip_RU_blocked_ip_exclusions.txt
+            export V41_ADVISORY_DUPES=1 V42_OVERLAY_INTERVAL_ENGINE=go
+            export V42_GEOIP_BUILDER="$tools/geoip-direct-ru-by-kz-v37-builder"
+            python3 - "$py_out/.github/scripts" "$tools/sing-box" "$tools/mihomo" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          scripts, sb, mh = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+          sys.path.insert(0, str(scripts))
+          import build_v41_overlay as b
+          import build_v42_policy, build_v41_srs, build_v41_mrs
+          from validate_v41_telegram import read_telegram_feed
+          from v41_corporate_priority import read_mandatory
+          out = pathlib.Path.cwd()
+          stages = {}
+          def observe(m):
+              for k, v in m.items():
+                  if k.startswith("P") or k == "mandatory":
+                      stages[k] = [str(n) for n in b.collapse(v)]
+          sys.argv = [
+              "build_v42_policy.py",
+              "--global-guard-root", str(out), "--ris-dir", str(out / "ris"),
+              "--engine", "go", "--bgp-index-dir", str(out / "loo-bgp-index"),
+              "--base", "geoip_RU_v37_base.dat",
+              "--input-provenance", "geoip_RU_input_provenance.tsv",
+              "--hydra", "hydra-geoip.dat", "--telegram-feed", "telegram-official-cidrs.txt",
+              "--rir", "geoip_RU_BY_KZ_rir_registered_prefixes.tsv",
+              "--kyoresuas-v4", "kyoresuas-ru-standard-ipv4.txt",
+              "--kyoresuas-v6", "kyoresuas-ru-standard-ipv6.txt",
+              "--kyoresuas-services", "kyoresuas-services.json",
+              "--w1zardz", "w1zardz-ru-ipv4.txt", "--hxehex-ip", "hxehex-ipwhitelist.txt",
+              "--escapingworm", "escapingworm-operator-cidr.txt",
+              "--blocked-base", "geoip_RU_blocked_ip_exclusions.txt",
+              "--blocked-exact", "geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
+              "--blocked-resolved", "geoip_RU_blocked_ipresolve_resolver_only.txt",
+              "--company-prefixes", "geoip_RU_company_asn_bgp_prefixes.txt",
+              "--core-company-prefixes", "geoip_RU_company_asn_core_bgp_prefixes.txt",
+              "--shared-infrastructure-prefixes", "geoip_RU_shared_infrastructure_bgp_prefixes.txt",
+              "--regional-origin-prefixes", "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt",
+              "--regional-admission-exclusions", ".github/data/v41-regional-admission-exclusions.tsv",
+              "--reviewed-ipv6-admission-exclusions", ".github/data/v41-reviewed-ipv6-admission-exclusions.tsv",
+              "--reviewed-operator-prefixes", ".github/data/v41-reviewed-operator-prefixes.tsv",
+              "--temporary-retention", ".github/data/v41-temporary-release-retention.tsv",
+              "--ipsum", "antifilter-ipsum.lst",
+              "--output", "geoip_RU.dat", "--categories", "geoip_RU_categories.txt",
+              "--quality", "geoip_RU_quality_report.txt", "--metrics", "geoip_RU_v41_source_metrics.tsv",
+              "--prefix-provenance", "geoip_RU_v41_prefix_provenance.tsv",
+              "--blocked-provenance", "geoip_RU_v41_blocked_provenance.tsv",
+              "--blocked-output", "geoip_RU_v41_blocked_ip_exclusions.txt",
+              "--manifest", "geoip_RU_v41_manifest.json",
+          ]
+          assert build_v42_policy.main(observe=observe) == 0
+          tele = read_telegram_feed(out / "telegram-official-cidrs.txt")
+          stages["mandatory"] = [str(n) for n in b.collapse(read_mandatory(out / "geoip_RU_blocked_ip_exact_and_legacy_hard.txt", tele))]
+          (out / "stages.json").write_text(json.dumps(stages, sort_keys=True) + "\n", encoding="utf-8")
+          cats = b.parse_geoip_dat(out / "geoip_RU.dat")
+          build_v41_srs.compile_and_verify(sb, out, cats)
+          sys.argv = ["build_v41_mrs.py", "--full", str(out / "geoip_RU.dat"),
+                      "--manifest", str(out / "geoip_RU_v41_manifest.json"),
+                      "--mihomo", mh, "--sing-box", sb,
+                      "--ru-srs", str(out / "geoip_RU.srs"), "--output", str(out)]
+          build_v41_mrs.main()
+          (out / "geoip_RU.dat.sha256sum").write_text(f"{hashlib.sha256((out / 'geoip_RU.dat').read_bytes()).hexdigest()}  geoip_RU.dat\n", encoding="utf-8", newline="\n")
+          PY
+          )
+
+          # 3. Go build Run 1 with full 8-file byte parity + 13-stage SymDiff verification
+          mh_sha="5b6644c487e5dffae86b0e0e9bb5cec445579a3a9d03977c09576fee2aeefc01"
+          TZ=UTC LC_ALL=C "$tools/geoip-ctl" build \
+            --inputs-dir "$restored" --replay-dir "$go_replay" \
+            --data-dir "$AB_DATA" --ris-dir "$restored/ris" \
+            --out-dir "$go1" --as-of "$AB_AS_OF" \
+            --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" --mihomo-sha256 "$mh_sha" \
+            --strict-sha256=true --emit-compat-reports=true \
+            --verify-parity-against "$py_out" --json-summary > "$RUNNER_TEMP/build-parity-ab-$SNAPSHOT_ID.json"
+          cat "$RUNNER_TEMP/build-parity-ab-$SNAPSHOT_ID.json"
+          # The compatibility manifest must bind the same normalized pre-overlay inputs.
+          diff -u <(jq -cS '{pipeline_contract, normalized_manifest_sha256, pre_overlay_sha256}' "$py_out/geoip_RU_v41_manifest.json") \
+                  <(jq -cS '{pipeline_contract, normalized_manifest_sha256, pre_overlay_sha256}' "$go1/geoip_RU_v41_manifest.json")
+          echo "AB_NORMALIZED_BINDING: PASS"
+
+          # 4. Go build Run 2 (double-run determinism check)
+          TZ=UTC LC_ALL=C "$tools/geoip-ctl" build \
+            --inputs-dir "$restored" --replay-dir "$go_replay" \
+            --data-dir "$AB_DATA" --ris-dir "$restored/ris" \
+            --out-dir "$go2" --as-of "$AB_AS_OF" \
+            --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" --mihomo-sha256 "$mh_sha" \
+            --strict-sha256=true --emit-compat-reports=true --json-summary > /dev/null
+          for f in geoip_PRIVATE.srs geoip_PRIVATE.srs.sha256sum geoip_RU.dat geoip_RU.dat.sha256sum \
+                   geoip_RU.mrs geoip_RU.mrs.sha256sum geoip_RU.srs geoip_RU.srs.sha256sum \
+                   artifacts.sha256 build-manifest.json geoip_RU_v41_manifest.json; do
+            cmp "$go1/$f" "$go2/$f"
+          done
+
+          (cd "$go1" && sha256sum -c artifacts.sha256 && sha256sum artifacts.sha256 build-manifest.json geoip_RU_v41_manifest.json) \
+            > "$RUNNER_TEMP/build-double-run-$SNAPSHOT_ID.sha256"
+          echo "GO_DOUBLE_RUN: PASS files=11"
+
+          # 5. Cross-check published release 8 files & PR #190 golden for Core snapshots
+          if [[ "$SNAPSHOT_ID" != "47549538380.1" ]]; then
+            for f in geoip_PRIVATE.srs geoip_PRIVATE.srs.sha256sum geoip_RU.dat geoip_RU.dat.sha256sum \
+                     geoip_RU.mrs geoip_RU.mrs.sha256sum geoip_RU.srs geoip_RU.srs.sha256sum; do
+              cmp "$go1/$f" "$inputs/$f"
+            done
+            "$tools/geoip-ctl" audit-loo \
+              --inputs-dir "$restored" --replay-dir "$go_replay" \
+              --bgp-index-dir "$go_replay/loo-bgp-index" \
+              --data-dir .github/data --as-of "$AB_AS_OF" \
+              --workers 4 --timings --report-out "$RUNNER_TEMP/ab-loo.json" --json-summary
+            "$tools/geoip-ctl" verify-golden \
+              --golden-dir "testdata/golden/$SNAPSHOT_ID" \
+              --report "$RUNNER_TEMP/ab-loo.json" \
+              --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" \
+              --artifacts-sha256 "$go1/artifacts.sha256" \
+              --build-manifest "$go1/build-manifest.json" \
+              --out-dir "$go1"
+          fi
+
+          for name in "${replay_sets[@]}"; do
+            cmp "$py_out/$name" "$ref_sets/$name"
+          done
+          find "$restored" "$go_replay" "$AB_DATA" "$py_out/loo-bgp-index" -type f -print0 \
+            | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/ab-common-after.sha256"
+          cmp "$RUNNER_TEMP/ab-common-before.sha256" "$RUNNER_TEMP/ab-common-after.sha256"
+          echo "AB_SHARED_INPUTS_IMMUTABLE: PASS"
+
+      - name: Upload compact build parity A/B evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-parity-ab-${{ matrix.snapshot }}
+          path: |
+            ${{ runner.temp }}/build-parity-ab-${{ matrix.snapshot }}.json
+            ${{ runner.temp }}/replay-interval-ab-${{ matrix.snapshot }}.json
+            ${{ runner.temp }}/replay-index-ab-${{ matrix.snapshot }}.json
+            ${{ runner.temp }}/build-double-run-${{ matrix.snapshot }}.sha256
+          if-no-files-found: error
+          retention-days: 14

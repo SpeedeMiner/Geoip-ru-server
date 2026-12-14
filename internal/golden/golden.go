@@ -13,7 +13,9 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 )
 
 // Manifest mirrors testdata/golden/<snapshot_id>/manifest.v1.json from PR #190.
@@ -485,6 +487,11 @@ func CompareIntervalDirs(expectedDir, actualDir string) (*IntervalComparisonResu
 	if expectedDir == "" || actualDir == "" {
 		return nil, fmt.Errorf("expectedDir and actualDir are required")
 	}
+	expInfo, expErr := os.Stat(expectedDir)
+	actInfo, actErr := os.Stat(actualDir)
+	if expErr != nil || actErr != nil || !expInfo.IsDir() || !actInfo.IsDir() || os.SameFile(expInfo, actInfo) {
+		return nil, fmt.Errorf("interval comparison requires distinct existing directories")
+	}
 	expEntries, err := os.ReadDir(expectedDir)
 	if err != nil {
 		return nil, fmt.Errorf("read expected dir %s: %w", expectedDir, err)
@@ -600,4 +607,194 @@ func CompareIntervalDirs(expectedDir, actualDir string) (*IntervalComparisonResu
 		)
 	}
 	return res, nil
+}
+
+// ClientArtifactFiles is the exact 8-file sorted parity contract.
+var ClientArtifactFiles = []string{
+	"geoip_PRIVATE.srs",
+	"geoip_PRIVATE.srs.sha256sum",
+	"geoip_RU.dat",
+	"geoip_RU.dat.sha256sum",
+	"geoip_RU.mrs",
+	"geoip_RU.mrs.sha256sum",
+	"geoip_RU.srs",
+	"geoip_RU.srs.sha256sum",
+}
+
+// VerifyArtifactsSHA256 verifies that shaPath is strictly LF-formatted, sorted by filename,
+// binds every file it lists to the actual file bytes inside artifactsDir, and (when
+// expectedDatSHA256 is non-empty) matches geoip_RU.dat against the golden manifest.
+func VerifyArtifactsSHA256(shaPath, artifactsDir, expectedDatSHA256 string) (int, error) {
+	raw, err := os.ReadFile(shaPath)
+	if err != nil {
+		return 0, fmt.Errorf("read artifacts.sha256: %w", err)
+	}
+	if bytes.Contains(raw, []byte("\r\n")) {
+		return 0, fmt.Errorf("artifacts.sha256 contains CRLF line endings")
+	}
+	content := strings.TrimSuffix(string(raw), "\n")
+	if content == "" {
+		return 0, fmt.Errorf("artifacts.sha256 is empty")
+	}
+	lines := strings.Split(content, "\n")
+	prevName := ""
+	seen := make(map[string]string, len(lines))
+	for i, line := range lines {
+		parts := strings.SplitN(line, "  ", 2)
+		if len(parts) != 2 || len(parts[0]) != 64 || parts[1] == "" {
+			return 0, fmt.Errorf("artifacts.sha256 line %d: malformed entry %q", i+1, line)
+		}
+		want := strings.ToLower(parts[0])
+		name := parts[1]
+		if prevName != "" && name <= prevName {
+			return 0, fmt.Errorf("artifacts.sha256 line %d: entries not strictly sorted (%q after %q)", i+1, name, prevName)
+		}
+		prevName = name
+		if strings.Contains(name, "..") || strings.Contains(name, "\\") || filepath.IsAbs(name) {
+			return 0, fmt.Errorf("artifacts.sha256 line %d: unsafe path %q", i+1, name)
+		}
+		target := filepath.Join(artifactsDir, filepath.FromSlash(name))
+		data, err := os.ReadFile(target)
+		if err != nil {
+			return 0, fmt.Errorf("artifacts.sha256 line %d: missing file %s: %w", i+1, name, err)
+		}
+		got := sha256Bytes(data)
+		if got != want || len(data) == 0 {
+			return 0, fmt.Errorf("artifacts.sha256 mismatch or empty file for %s: got %s, want %s", name, got, want)
+		}
+		seen[name] = got
+	}
+	if len(seen) != len(emit.ClientArtifactFiles) {
+		return len(seen), fmt.Errorf("artifacts.sha256 must contain exactly %d client files", len(emit.ClientArtifactFiles))
+	}
+	for _, name := range emit.ClientArtifactFiles {
+		if _, ok := seen[name]; !ok {
+			return len(seen), fmt.Errorf("artifacts.sha256 missing %s", name)
+		}
+		if strings.HasSuffix(name, ".sha256sum") {
+			binaryName := strings.TrimSuffix(name, ".sha256sum")
+			sidecar, err := os.ReadFile(filepath.Join(artifactsDir, name))
+			if err != nil || string(sidecar) != seen[binaryName]+"  "+binaryName+"\n" {
+				return len(seen), fmt.Errorf("invalid checksum sidecar %s", name)
+			}
+		}
+	}
+	if expectedDatSHA256 != "" {
+		gotDat, ok := seen["geoip_RU.dat"]
+		if !ok {
+			return len(seen), fmt.Errorf("artifacts.sha256 missing geoip_RU.dat")
+		}
+		if gotDat != strings.ToLower(expectedDatSHA256) {
+			return len(seen), fmt.Errorf("artifacts.sha256 geoip_RU.dat mismatch vs golden manifest: got %s, want %s", gotDat, expectedDatSHA256)
+		}
+	}
+	return len(seen), nil
+}
+
+// VerifyBuildManifest verifies build-manifest.json (v42-build-manifest-v1), all
+// self_checks == true, artifact SHA-256s against artifactsDir, and (when reportPath
+// is non-empty) all 13 stage BinaryDigests against loo-report.json baseline.stages.
+func VerifyBuildManifest(manifestPath, artifactsDir, reportPath string) (int, error) {
+	raw, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return 0, fmt.Errorf("read build-manifest.json: %w", err)
+	}
+	if bytes.Contains(raw, []byte("\r\n")) {
+		return 0, fmt.Errorf("build-manifest.json contains CRLF line endings")
+	}
+	var doc struct {
+		Schema          string                 `json:"schema"`
+		SelfChecks      policy.BuildSelfChecks `json:"self_checks"`
+		ArtifactsSHA256 string                 `json:"artifacts_sha256"`
+		Artifacts       map[string]struct {
+			Bytes  int    `json:"bytes"`
+			SHA256 string `json:"sha256"`
+		} `json:"artifacts"`
+		Stages map[string]struct {
+			IntervalSHA256 string `json:"interval_sha256"`
+		} `json:"stages"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return 0, fmt.Errorf("parse build-manifest.json: %w", err)
+	}
+	if doc.Schema != "v42-build-manifest-v1" {
+		return 0, fmt.Errorf("unsupported build-manifest schema %q", doc.Schema)
+	}
+	checks := doc.SelfChecks
+	if !checks.AllPassed || !checks.MandatoryNonEmpty || !checks.CoreCorporateNonEmpty ||
+		!checks.PrivateNonEmptyBothFam || !checks.FinalRUNonEmptyBothFam ||
+		!checks.FinalDisjointPrivate || !checks.FinalDisjointHardBlocks ||
+		!checks.FinalDisjointMandatory || !checks.FinalDisjointAdmission || !checks.StageDigestsMatchSummary {
+		return 0, fmt.Errorf("build-manifest missing or failed self-check")
+	}
+	shaPath := filepath.Join(artifactsDir, "artifacts.sha256")
+	shaRaw, err := os.ReadFile(shaPath)
+	if err != nil || sha256Bytes(shaRaw) != doc.ArtifactsSHA256 {
+		return 0, fmt.Errorf("build-manifest artifacts.sha256 binding mismatch")
+	}
+	if _, err := VerifyArtifactsSHA256(shaPath, artifactsDir, ""); err != nil {
+		return 0, err
+	}
+	if len(doc.Artifacts) != len(emit.ClientArtifactFiles) {
+		return 0, fmt.Errorf("build-manifest incomplete client artifact inventory")
+	}
+	for _, name := range emit.ClientArtifactFiles {
+		spec, ok := doc.Artifacts[name]
+		if !ok || spec.Bytes <= 0 {
+			return 0, fmt.Errorf("build-manifest missing or empty artifact %s", name)
+		}
+		target := filepath.Join(artifactsDir, filepath.FromSlash(name))
+		data, err := os.ReadFile(target)
+		if err != nil {
+			return 0, fmt.Errorf("build-manifest missing artifact %s: %w", name, err)
+		}
+		if len(data) != spec.Bytes || sha256Bytes(data) != strings.ToLower(spec.SHA256) {
+			return 0, fmt.Errorf("build-manifest artifact mismatch for %s", name)
+		}
+	}
+	stageNames := policy.StageNames()
+	if len(doc.Stages) != len(stageNames) {
+		return 0, fmt.Errorf("build-manifest incomplete policy stage inventory")
+	}
+	for _, name := range stageNames {
+		stage, ok := doc.Stages[name]
+		digest, err := hex.DecodeString(stage.IntervalSHA256)
+		if !ok || err != nil || len(digest) != sha256.Size {
+			return 0, fmt.Errorf("build-manifest missing or invalid stage %s", name)
+		}
+	}
+	checkedStages := 0
+	if reportPath != "" {
+		repRaw, err := os.ReadFile(reportPath)
+		if err != nil {
+			return 0, fmt.Errorf("read loo report for build-manifest check: %w", err)
+		}
+		var rep struct {
+			Baseline struct {
+				Stages map[string]struct {
+					IntervalSHA256 string `json:"interval_sha256"`
+				} `json:"stages"`
+			} `json:"baseline"`
+		}
+		if err := json.Unmarshal(repRaw, &rep); err != nil {
+			return 0, fmt.Errorf("parse loo report: %w", err)
+		}
+		if len(rep.Baseline.Stages) != len(stageNames) {
+			return 0, fmt.Errorf("loo report incomplete baseline.stages")
+		}
+		for _, sname := range stageNames {
+			want, ok := rep.Baseline.Stages[sname]
+			got := doc.Stages[sname]
+			if !ok {
+				return checkedStages, fmt.Errorf("loo report missing stage %s", sname)
+			}
+			if strings.ToLower(got.IntervalSHA256) != strings.ToLower(want.IntervalSHA256) {
+				return checkedStages, fmt.Errorf("build-manifest stage %s digest mismatch: got %s, want %s", sname, got.IntervalSHA256, want.IntervalSHA256)
+			}
+			checkedStages++
+		}
+	} else {
+		checkedStages = len(doc.Stages)
+	}
+	return checkedStages, nil
 }

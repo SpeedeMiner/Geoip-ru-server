@@ -44,6 +44,8 @@ type DigestsManifest struct {
 	VerifiedInputs int                    `json:"verified_inputs"`
 	Sets           map[string]DigestEntry `json:"sets"`
 	BGPIndexFiles  map[string]string      `json:"bgp_index_files,omitempty"`
+	BuildInputs    map[string]string      `json:"build_inputs,omitempty"`
+	BuildFiles     map[string]string      `json:"build_files,omitempty"`
 }
 
 func spaceDigestEntry(relPath, absPath string, sp ipset.Space) (DigestEntry, error) {
@@ -123,22 +125,18 @@ func Run(opts Options) (*DigestsManifest, error) {
 		return nil, errSyntax("invalid as-of date %q: %v", asOf, err)
 	}
 
-	required := []string{
-		"as-ip-blocks.tar.gz", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv",
-		"antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-subnet.lst",
-		"antifilter-community.lst", "refilter-ipsum.lst", "geoip_RU_v38_approved_blocked_baseline.txt",
-		"geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
-		"geoip_RU_v38_pinned_antifilter-subnet.lst",
-	}
-	for _, name := range rirNames {
-		required = append(required, rirFileNames[name])
-	}
-	if opts.ExtractNorm {
-		required = append(required, "loyalsoldier-private.dat")
-	}
+	required := requiredReplayInputs(opts.ExtractNorm)
 	verifiedCount, err := VerifyLockedInputs(opts.InputsDir, opts.LockFile, opts.StrictSHA256, required...)
 	if err != nil {
 		return nil, err
+	}
+
+	var buildInputs map[string]string
+	if opts.StrictSHA256 && opts.ExtractNorm {
+		buildInputs, err = buildInputBindings(opts.InputsDir, dataDir, opts.LockFile)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Copy company registries into outDir for downstream parity.
@@ -287,14 +285,20 @@ func Run(opts Options) (*DigestsManifest, error) {
 	// 6. Optional normalized extraction (for downstream parity)
 	if opts.ExtractNorm {
 		normOut := filepath.Join(opts.OutDir, "normalized")
-		_ = os.RemoveAll(normOut)
+		if err := os.RemoveAll(normOut); err != nil {
+			return nil, err
+		}
 		// Stage loyalsoldier-private.dat alongside generated IANA files if needed
 		if filepath.Clean(opts.InputsDir) != filepath.Clean(opts.OutDir) {
-			_ = copyFile(filepath.Join(opts.InputsDir, "loyalsoldier-private.dat"), filepath.Join(opts.OutDir, "loyalsoldier-private.dat"))
+			if err := copyFile(filepath.Join(opts.InputsDir, "loyalsoldier-private.dat"), filepath.Join(opts.OutDir, "loyalsoldier-private.dat")); err != nil {
+				return nil, err
+			}
 			for _, optName := range []string{"v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "hydra-geoip.dat", "w1zardz-ru-ipv4.txt", "antifilter-ipsum.lst"} {
 				src := filepath.Join(opts.InputsDir, optName)
 				if fileExists(src) {
-					_ = copyFile(src, filepath.Join(opts.OutDir, optName))
+					if err := copyFile(src, filepath.Join(opts.OutDir, optName)); err != nil {
+						return nil, err
+					}
 				}
 			}
 		}
@@ -362,6 +366,13 @@ func Run(opts Options) (*DigestsManifest, error) {
 		Sets:           sets,
 		BGPIndexFiles:  indexHashes,
 	}
+	if opts.StrictSHA256 && opts.ExtractNorm {
+		manifest.BuildInputs = buildInputs
+		manifest.BuildFiles, err = buildReplayFiles(opts.OutDir, buildInputs)
+		if err != nil {
+			return nil, err
+		}
+	}
 	raw, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return nil, err
@@ -376,4 +387,103 @@ func Run(opts Options) (*DigestsManifest, error) {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
+}
+
+// WriteSHA256Sidecar writes `<64-hex>  <filename>\n` (strictly LF) for target in outDir.
+func WriteSHA256Sidecar(outDir, filename string) error {
+	target := filepath.Join(outDir, filename)
+	sum, _, err := SHA256File(target)
+	if err != nil {
+		return err
+	}
+	return writeFileLF(target+".sha256sum", []byte(fmt.Sprintf("%s  %s\n", sum, filename)))
+}
+
+// EmitProductionAliases copies/writes the legacy sidecar filenames expected by
+// validate_v41_base_artifacts.py from a completed replay output directory into outDir.
+func EmitProductionAliases(replayDir, inputsDir, outDir string) error {
+	if err := os.MkdirAll(outDir, 0755); err != nil {
+		return err
+	}
+	pairs := [][2]string{
+		{"geoip_RU_blocked_ip_review_candidates.tsv", "geoip_RU_blocked_review_candidates.tsv"},
+		{"geoip_RU_blocked_ip_stats.txt", "geoip_RU_blocked_source_stats.txt"},
+		{"geoip_RU_blocked_ip_checksums.sha256sum", "geoip_RU_blocked_sources.sha256"},
+	}
+	for _, p := range pairs {
+		src := filepath.Join(replayDir, p[0])
+		if fileExists(src) {
+			if err := copyFile(src, filepath.Join(outDir, p[1])); err != nil {
+				return err
+			}
+		}
+	}
+	// Copy core replay artifacts if outDir != replayDir.
+	if filepath.Clean(replayDir) != filepath.Clean(outDir) {
+		for _, name := range []string{
+			"geoip_RU_registered_asns.txt",
+			"geoip_BY_KZ_registered_asns.txt",
+			"geoip_RU_company_asns.txt",
+			"geoip_RU_company_asn_policy.tsv",
+			"geoip_RU_rir_registered_prefixes.txt",
+			"geoip_RU_rir_stats.txt",
+			"geoip_RU_BY_KZ_rir_registered_prefixes.tsv",
+			"geoip_RU_BY_KZ_rir_stats.txt",
+			"geoip_RU_iana_non_global_prefixes.txt",
+			"geoip_RU_iana_global_exceptions.txt",
+			"geoip_RU_BY_KZ_asn_bgp_prefixes.txt",
+			"geoip_RU_global_bgp_prefixes.txt",
+			"geoip_RU_BY_KZ_asn_manifest.txt",
+			"geoip_RU_company_asn_manifest.tsv",
+			"geoip_RU_BY_KZ_asn_stats.txt",
+			"geoip_RU_company_asn_bgp_prefixes.txt",
+			"geoip_RU_company_asn_core_bgp_prefixes.txt",
+			"geoip_RU_shared_infrastructure_bgp_prefixes.txt",
+			"geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt",
+			"geoip_RU_blocked_ip_exclusions.txt",
+			"geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
+			"geoip_RU_blocked_ipresolve_resolver_only.txt",
+		} {
+			src := filepath.Join(replayDir, name)
+			if fileExists(src) {
+				if err := copyFile(src, filepath.Join(outDir, name)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	// Write checksum sidecars required by validate_v41_base_artifacts.py and geoip-v41.yml.
+	for _, name := range []string{"geoip_RU_blocked_ip_exclusions.txt"} {
+		if fileExists(filepath.Join(outDir, name)) {
+			if err := WriteSHA256Sidecar(outDir, name); err != nil {
+				return err
+			}
+		}
+	}
+	compReg := filepath.Join(outDir, "geoip_RU_company_asns.txt")
+	compPol := filepath.Join(outDir, "geoip_RU_company_asn_policy.tsv")
+	if fileExists(compReg) && fileExists(compPol) {
+		h1, _, err := SHA256File(compReg)
+		if err != nil {
+			return err
+		}
+		h2, _, err := SHA256File(compPol)
+		if err != nil {
+			return err
+		}
+		body := fmt.Sprintf("%s  geoip_RU_company_asns.txt\n%s  geoip_RU_company_asn_policy.tsv\n", h1, h2)
+		if err := writeFileLF(filepath.Join(outDir, "geoip_RU_company_asn_registry.sha256sum"), []byte(body)); err != nil {
+			return err
+		}
+	}
+	if inputsDir != "" && fileExists(filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv")) {
+		provDst := filepath.Join(outDir, "geoip_RU_input_provenance.tsv")
+		if err := copyFile(filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv"), provDst); err != nil {
+			return err
+		}
+		if err := WriteSHA256Sidecar(outDir, "geoip_RU_input_provenance.tsv"); err != nil {
+			return err
+		}
+	}
+	return nil
 }

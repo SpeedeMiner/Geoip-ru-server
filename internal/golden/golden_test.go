@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 )
 
 func TestCanonicalJSONPython(t *testing.T) {
@@ -267,5 +270,113 @@ func TestCompareIntervalDirsRegionalRIR(t *testing.T) {
 	comp, err := CompareIntervalDirs(exp, act)
 	if err == nil || comp == nil || comp.SymDiffIPv4 != 2 || len(comp.Mismatches) != 1 || comp.Mismatches[0].File != name {
 		t.Fatalf("expected regional RIR mismatch: %+v %v", comp, err)
+	}
+}
+
+func TestVerifyArtifactsSHA256AndBuildManifest(t *testing.T) {
+	dir := t.TempDir()
+	artifacts := make(map[string]emit.ArtifactDigest)
+	var sums strings.Builder
+	for _, name := range emit.ClientArtifactFiles {
+		data := []byte(name)
+		if strings.HasSuffix(name, ".sha256sum") {
+			binaryName := strings.TrimSuffix(name, ".sha256sum")
+			data = []byte(artifacts[binaryName].SHA256 + "  " + binaryName + "\n")
+		}
+		digest := sha256Bytes(data)
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0644); err != nil {
+			t.Fatal(err)
+		}
+		artifacts[name] = emit.ArtifactDigest{Name: name, Bytes: len(data), SHA256: digest}
+		sums.WriteString(digest + "  " + name + "\n")
+	}
+	shaPath := filepath.Join(dir, "artifacts.sha256")
+	if err := os.WriteFile(shaPath, []byte(sums.String()), 0644); err != nil {
+		t.Fatal(err)
+	}
+	datSHA := artifacts["geoip_RU.dat"].SHA256
+	if n, err := VerifyArtifactsSHA256(shaPath, dir, datSHA); err != nil || n != 8 {
+		t.Fatalf("expected PASS n=8, got n=%d err=%v", n, err)
+	}
+	if _, err := VerifyArtifactsSHA256(shaPath, dir, strings.Repeat("0", 64)); err == nil {
+		t.Fatal("expected wrong DAT digest to fail")
+	}
+	incomplete := filepath.Join(dir, "incomplete.sha256")
+	if err := os.WriteFile(incomplete, []byte(datSHA+"  geoip_RU.dat\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyArtifactsSHA256(incomplete, dir, datSHA); err == nil {
+		t.Fatal("accepted incomplete checksum inventory")
+	}
+	unsorted := filepath.Join(dir, "unsorted.sha256")
+	lines := strings.Split(strings.TrimSuffix(sums.String(), "\n"), "\n")
+	lines[0], lines[1] = lines[1], lines[0]
+	if err := os.WriteFile(unsorted, []byte(strings.Join(lines, "\n")+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyArtifactsSHA256(unsorted, dir, ""); err == nil {
+		t.Fatal("accepted unsorted checksum inventory")
+	}
+	stages := make(map[string]emit.StageManifestEntry)
+	for _, name := range policy.StageNames() {
+		stages[name] = emit.StageManifestEntry{IntervalSHA256: strings.Repeat("a", 64)}
+	}
+	bm := emit.BuildManifest{
+		Schema:          "v42-build-manifest-v1",
+		Artifacts:       artifacts,
+		ArtifactsSHA256: sha256Bytes([]byte(sums.String())),
+		Stages:          stages,
+		SelfChecks: policy.BuildSelfChecks{
+			AllPassed: true, MandatoryNonEmpty: true, CoreCorporateNonEmpty: true,
+			PrivateNonEmptyBothFam: true, FinalRUNonEmptyBothFam: true, FinalDisjointPrivate: true,
+			FinalDisjointHardBlocks: true, FinalDisjointMandatory: true, FinalDisjointAdmission: true,
+			StageDigestsMatchSummary: true,
+		},
+	}
+	bmPath := filepath.Join(dir, "build-manifest.json")
+	repPath := filepath.Join(dir, "loo-report.json")
+	writeJSON := func(path string, value any) {
+		t.Helper()
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeJSON(bmPath, bm)
+	writeJSON(repPath, map[string]any{"baseline": map[string]any{"stages": stages}})
+	if checked, err := VerifyBuildManifest(bmPath, dir, repPath); err != nil || checked != 13 {
+		t.Fatalf("expected PASS checked=13, got checked=%d err=%v", checked, err)
+	}
+	validSHA := bm.ArtifactsSHA256
+	bm.ArtifactsSHA256 = strings.Repeat("0", 64)
+	writeJSON(bmPath, bm)
+	if _, err := VerifyBuildManifest(bmPath, dir, repPath); err == nil {
+		t.Fatal("accepted unbound checksum inventory")
+	}
+	bm.ArtifactsSHA256 = validSHA
+	bm.SelfChecks.FinalDisjointPrivate = false
+	writeJSON(bmPath, bm)
+	if _, err := VerifyBuildManifest(bmPath, dir, repPath); err == nil {
+		t.Fatal("accepted failed individual self-check")
+	}
+	bm.SelfChecks.FinalDisjointPrivate = true
+	delete(stages, "P02")
+	writeJSON(bmPath, bm)
+	if _, err := VerifyBuildManifest(bmPath, dir, repPath); err == nil {
+		t.Fatal("accepted incomplete build stage inventory")
+	}
+	stages["P02"] = emit.StageManifestEntry{IntervalSHA256: strings.Repeat("b", 64)}
+	writeJSON(bmPath, bm)
+	if _, err := VerifyBuildManifest(bmPath, dir, repPath); err == nil {
+		t.Fatal("accepted changed stage digest")
+	}
+	stages["P02"] = emit.StageManifestEntry{IntervalSHA256: strings.Repeat("a", 64)}
+	delete(artifacts, "geoip_RU.mrs")
+	writeJSON(bmPath, bm)
+	if _, err := VerifyBuildManifest(bmPath, dir, repPath); err == nil {
+		t.Fatal("accepted incomplete build artifact inventory")
 	}
 }
