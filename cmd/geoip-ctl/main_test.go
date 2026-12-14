@@ -104,8 +104,17 @@ func TestCLICompareIntervalsExitCode2(t *testing.T) {
 	_ = os.MkdirAll(exp, 0755)
 	_ = os.MkdirAll(act, 0755)
 	for _, name := range golden.RequiredIntervalFiles {
-		_ = os.WriteFile(filepath.Join(exp, name), []byte("192.0.2.0/24\n2001:db8::/32\n"), 0644)
-		_ = os.WriteFile(filepath.Join(act, name), []byte("192.0.2.0/24\n2001:db8::/32\n"), 0644)
+		content := "192.0.2.0/24\n2001:db8::/32\n"
+		if name == "geoip_RU_BY_KZ_rir_registered_prefixes.tsv" {
+			content = "country\tprefix\tregistry\tstatus\nRU\t192.0.2.0/24\tripencc\tallocated\nKZ\t2001:db8::/32\tripencc\tallocated\n"
+		}
+		_ = os.WriteFile(filepath.Join(exp, name), []byte(content), 0644)
+		_ = os.WriteFile(filepath.Join(act, name), []byte(content), 0644)
+	}
+	for _, flag := range []string{"--golden-dir", "--report"} {
+		if code := run([]string{"verify-golden", flag, "missing", "--compare-intervals", exp, "--out-dir", act}, &stdout, &stderr); code != exitIOError {
+			t.Fatalf("incomplete golden flags must not fall back to interval-only mode: %d", code)
+		}
 	}
 
 	// Missing required file in both dirs -> exit 2

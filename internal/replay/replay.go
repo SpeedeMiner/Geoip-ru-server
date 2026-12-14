@@ -123,7 +123,20 @@ func Run(opts Options) (*DigestsManifest, error) {
 		return nil, errSyntax("invalid as-of date %q: %v", asOf, err)
 	}
 
-	verifiedCount, err := VerifyLockedInputs(opts.InputsDir, opts.LockFile, opts.StrictSHA256)
+	required := []string{
+		"as-ip-blocks.tar.gz", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv",
+		"antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-subnet.lst",
+		"antifilter-community.lst", "refilter-ipsum.lst", "geoip_RU_v38_approved_blocked_baseline.txt",
+		"geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
+		"geoip_RU_v38_pinned_antifilter-subnet.lst",
+	}
+	for _, name := range rirNames {
+		required = append(required, rirFileNames[name])
+	}
+	if opts.ExtractNorm {
+		required = append(required, "loyalsoldier-private.dat")
+	}
+	verifiedCount, err := VerifyLockedInputs(opts.InputsDir, opts.LockFile, opts.StrictSHA256, required...)
 	if err != nil {
 		return nil, err
 	}
@@ -173,8 +186,10 @@ func Run(opts Options) (*DigestsManifest, error) {
 
 	// 3. Build immutable BGP index inside outDir/loo-bgp-index (single pass!)
 	indexDir := filepath.Join(opts.OutDir, "loo-bgp-index")
-	if opts.BuildIndex || !fileExists(filepath.Join(indexDir, "index-manifest.json")) {
-		_ = os.RemoveAll(indexDir)
+	if opts.StrictSHA256 || opts.BuildIndex || !fileExists(filepath.Join(indexDir, "index-manifest.json")) {
+		if err := os.RemoveAll(indexDir); err != nil {
+			return nil, err
+		}
 		risV4 := filepath.Join(opts.InputsDir, "ris", "riswhoisdump.IPv4.gz")
 		risV6 := filepath.Join(opts.InputsDir, "ris", "riswhoisdump.IPv6.gz")
 		if !fileExists(risV4) {
@@ -241,6 +256,9 @@ func Run(opts Options) (*DigestsManifest, error) {
 	}
 	confirmedPath := filepath.Join(dataDir, "v41-reviewed-rkn-ip-records.tsv")
 	if !fileExists(confirmedPath) {
+		if opts.StrictSHA256 {
+			return nil, errIntegrity("missing reviewed direct IP registry: %s", confirmedPath)
+		}
 		confirmedPath = ""
 	}
 

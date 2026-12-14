@@ -167,3 +167,35 @@ func TestVerifyLockedInputs_NonStrictAllowsMissingInventory(t *testing.T) {
 		t.Fatalf("expected (0, nil) in non-strict mode, got (%d, %v)", n, err)
 	}
 }
+
+func TestVerifyLockedInputs_RequiredCoverage(t *testing.T) {
+	for _, useLock := range []bool{false, true} {
+		dir := t.TempDir()
+		data := []byte("verified\n")
+		sum := sha256Hex(data)
+		for _, name := range []string{"a.txt", "b.txt"} {
+			if err := os.WriteFile(filepath.Join(dir, name), data, 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		lock := ""
+		if useLock {
+			lock = filepath.Join(t.TempDir(), "inputs.lock.json")
+			if err := os.WriteFile(lock, []byte(`{"files":{"a.txt":"`+sum+`"}}`), 0644); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			if err := os.WriteFile(filepath.Join(dir, "geoip_RU_input_provenance.tsv"), []byte("LOCAL_FILE\tSHA256\na.txt\t"+sum+"\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n, err := VerifyLockedInputs(dir, lock, true, "a.txt"); err != nil || n != 1 {
+			t.Fatalf("verified input must be read from inputs-dir: n=%d err=%v", n, err)
+		}
+		_, err := VerifyLockedInputs(dir, lock, true, "a.txt", "b.txt")
+		assertIntegrityExit2(t, err)
+		if !strings.Contains(err.Error(), "b.txt") {
+			t.Fatalf("missing inventory entry not identified: %v", err)
+		}
+	}
+}

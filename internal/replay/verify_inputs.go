@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -64,7 +65,7 @@ func isValidSHA256Hex(s string) bool {
 
 // VerifyLockedInputs validates all entries of inputs.lock.json (if present) or
 // explicit lockPath inside inputsDir, failing closed with exit code 2.
-func VerifyLockedInputs(inputsDir, lockPath string, strict bool) (int, error) {
+func VerifyLockedInputs(inputsDir, lockPath string, strict bool, required ...string) (int, error) {
 	if lockPath == "" {
 		candidate := filepath.Join(inputsDir, "inputs.lock.json")
 		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
@@ -73,7 +74,7 @@ func VerifyLockedInputs(inputsDir, lockPath string, strict bool) (int, error) {
 	}
 	if lockPath == "" {
 		if strict {
-			return verifyProvenanceTSV(inputsDir)
+			return verifyProvenanceTSV(inputsDir, required...)
 		}
 		return 0, nil
 	}
@@ -94,8 +95,14 @@ func VerifyLockedInputs(inputsDir, lockPath string, strict bool) (int, error) {
 		return 0, errIntegrity("lock file %s missing files/inputs mapping", filepath.ToSlash(lockPath))
 	}
 	checked := 0
-	baseDir := filepath.Dir(lockPath)
-	for rel, spec := range entries {
+	verified := make(map[string]bool, len(entries))
+	keys := make([]string, 0, len(entries))
+	for rel := range entries {
+		keys = append(keys, rel)
+	}
+	sort.Strings(keys)
+	for _, rel := range keys {
+		spec := entries[rel]
 		normRel := filepath.ToSlash(rel)
 		if rel == "" || filepath.IsAbs(rel) || strings.HasPrefix(normRel, "/") || strings.Contains(normRel, "..") || strings.ContainsRune(rel, ':') {
 			return checked, errIntegrity("unsafe relative path in lock file: %s", normRel)
@@ -115,7 +122,7 @@ func VerifyLockedInputs(inputsDir, lockPath string, strict bool) (int, error) {
 			}
 			continue
 		}
-		target := filepath.Join(baseDir, filepath.FromSlash(normRel))
+		target := filepath.Join(inputsDir, filepath.FromSlash(normRel))
 		info, err := os.Stat(target)
 		if err != nil || !info.Mode().IsRegular() {
 			return checked, errIntegrity("missing or non-regular locked input %s", normRel)
@@ -127,7 +134,13 @@ func VerifyLockedInputs(inputsDir, lockPath string, strict bool) (int, error) {
 		if got != want {
 			return checked, errIntegrity("SHA-256 mismatch for %s: got %s, want %s", normRel, got, want)
 		}
+		verified[filepath.ToSlash(filepath.Clean(normRel))] = true
 		checked++
+	}
+	if strict {
+		if err := requireVerifiedInputs(verified, required); err != nil {
+			return checked, err
+		}
 	}
 	if strict && checked == 0 {
 		return 0, errIntegrity("lock file %s verified 0 inputs", filepath.ToSlash(lockPath))
@@ -135,7 +148,16 @@ func VerifyLockedInputs(inputsDir, lockPath string, strict bool) (int, error) {
 	return checked, nil
 }
 
-func verifyProvenanceTSV(inputsDir string) (int, error) {
+func requireVerifiedInputs(verified map[string]bool, required []string) error {
+	for _, name := range required {
+		if !verified[name] {
+			return errIntegrity("required replay input is not bound by inventory: %s", name)
+		}
+	}
+	return nil
+}
+
+func verifyProvenanceTSV(inputsDir string, required ...string) (int, error) {
 	provPath := filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv")
 	raw, err := os.ReadFile(provPath)
 	if err != nil {
@@ -167,6 +189,7 @@ func verifyProvenanceTSV(inputsDir string) (int, error) {
 		return 0, errIntegrity("input provenance %s missing required file or SHA256 column", filepath.ToSlash(provPath))
 	}
 	checked := 0
+	verified := make(map[string]bool)
 	for i, line := range lines[1:] {
 		lineNum := i + 2
 		if strings.TrimSpace(line) == "" {
@@ -200,7 +223,11 @@ func verifyProvenanceTSV(inputsDir string) (int, error) {
 		if got != want {
 			return checked, errIntegrity("provenance SHA-256 mismatch for %s: got %s, want %s", name, got, want)
 		}
+		verified[filepath.ToSlash(filepath.Clean(name))] = true
 		checked++
+	}
+	if err := requireVerifiedInputs(verified, required); err != nil {
+		return checked, err
 	}
 	if checked == 0 {
 		return 0, errIntegrity("input provenance %s verified 0 entries (empty inventory)", filepath.ToSlash(provPath))

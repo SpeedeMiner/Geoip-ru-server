@@ -96,6 +96,9 @@ func writeAllRequiredIntervalFiles(t *testing.T, dir string, overrides map[strin
 	}
 	for _, name := range RequiredIntervalFiles {
 		content := "192.0.2.0/24\n2001:db8::/32\n"
+		if name == "geoip_RU_BY_KZ_rir_registered_prefixes.tsv" {
+			content = "country\tprefix\tregistry\tstatus\nRU\t192.0.2.0/24\tripencc\tallocated\nKZ\t2001:db8::/32\tripencc\tallocated\n"
+		}
 		if v, ok := overrides[name]; ok {
 			content = v
 		}
@@ -228,5 +231,41 @@ func TestCompareIntervalDirs_SameSizePrefixSwapFailsWithCIDRs(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "198.51.100.0/24") || !strings.Contains(err.Error(), "192.0.2.0/24") {
 		t.Fatalf("expected error message to include diverging CIDRs, got: %s", err.Error())
+	}
+}
+
+func TestCompareIntervalDirsRejectsInvalidRowsAndMissingCoverage(t *testing.T) {
+	for _, bad := range []string{"garbage\n", "192.0.2.1/24\n", "2001:db8::/129\n"} {
+		exp, act := t.TempDir(), t.TempDir()
+		name := RequiredIntervalFiles[0]
+		writeAllRequiredIntervalFiles(t, exp, map[string]string{name: bad})
+		writeAllRequiredIntervalFiles(t, act, map[string]string{name: bad})
+		if _, err := CompareIntervalDirs(exp, act); err == nil {
+			t.Fatalf("accepted malformed interval row %q", bad)
+		}
+	}
+	exp, act := t.TempDir(), t.TempDir()
+	empty := make(map[string]string)
+	for _, name := range RequiredIntervalFiles {
+		empty[name] = ""
+	}
+	empty["geoip_RU_BY_KZ_rir_registered_prefixes.tsv"] = "country\tprefix\tregistry\tstatus\n"
+	writeAllRequiredIntervalFiles(t, exp, empty)
+	writeAllRequiredIntervalFiles(t, act, empty)
+	if _, err := CompareIntervalDirs(exp, act); err == nil {
+		t.Fatal("accepted inventories with no addresses")
+	}
+}
+
+func TestCompareIntervalDirsRegionalRIR(t *testing.T) {
+	exp, act := t.TempDir(), t.TempDir()
+	name := "geoip_RU_BY_KZ_rir_registered_prefixes.tsv"
+	writeAllRequiredIntervalFiles(t, exp, nil)
+	writeAllRequiredIntervalFiles(t, act, map[string]string{
+		name: "country\tprefix\tregistry\tstatus\nBY\t198.51.100.0/24\tripencc\tallocated\nKZ\t2001:db8::/32\tripencc\tallocated\n",
+	})
+	comp, err := CompareIntervalDirs(exp, act)
+	if err == nil || comp == nil || comp.SymDiffIPv4 != 2 || len(comp.Mismatches) != 1 || comp.Mismatches[0].File != name {
+		t.Fatalf("expected regional RIR mismatch: %+v %v", comp, err)
 	}
 }

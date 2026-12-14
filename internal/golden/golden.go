@@ -363,6 +363,7 @@ var RequiredIntervalFiles = []string{
 	"geoip_RU_shared_infrastructure_bgp_prefixes.txt",
 	"geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt",
 	"geoip_RU_rir_registered_prefixes.txt",
+	"geoip_RU_BY_KZ_rir_registered_prefixes.tsv",
 	"geoip_RU_iana_non_global_prefixes.txt",
 	"geoip_RU_iana_global_exceptions.txt",
 	"geoip_RU_blocked_ip_exclusions.txt",
@@ -377,7 +378,16 @@ func loadIntervalSpaceFromFile(path string) (ipset.Space, error) {
 	}
 	var prefixes []netip.Prefix
 	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-	for _, raw := range lines {
+	regional := filepath.Base(path) == "geoip_RU_BY_KZ_rir_registered_prefixes.tsv"
+	if regional {
+		if len(lines) == 0 || lines[0] != "country\tprefix\tregistry\tstatus" {
+			return ipset.Space{}, fmt.Errorf("invalid regional RIR header")
+		}
+	}
+	for i, raw := range lines {
+		if regional && i == 0 {
+			continue
+		}
 		line := strings.TrimSpace(strings.TrimPrefix(raw, "\ufeff"))
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -390,14 +400,23 @@ func loadIntervalSpaceFromFile(path string) (ipset.Space, error) {
 			continue
 		}
 		token := fields[0]
+		if regional {
+			columns := strings.Split(line, "\t")
+			if len(columns) != 4 || columns[0] == "" || columns[2] == "" || columns[3] == "" {
+				return ipset.Space{}, fmt.Errorf("line %d: invalid regional RIR row", i+1)
+			}
+			token = columns[1]
+		}
 		if strings.Contains(token, "/") {
 			p, err := netip.ParsePrefix(token)
-			if err != nil {
-				continue
+			if err != nil || p != p.Masked() {
+				return ipset.Space{}, fmt.Errorf("line %d: invalid or non-canonical CIDR %q", i+1, token)
 			}
-			prefixes = append(prefixes, p.Masked())
-		} else if a, err := netip.ParseAddr(token); err == nil {
+			prefixes = append(prefixes, p)
+		} else if a, err := netip.ParseAddr(token); err == nil && a.Zone() == "" && !regional {
 			prefixes = append(prefixes, netip.PrefixFrom(a, a.BitLen()))
+		} else {
+			return ipset.Space{}, fmt.Errorf("line %d: invalid address/prefix %q", i+1, token)
 		}
 	}
 	return ipset.FromPrefixes(prefixes)
@@ -455,7 +474,6 @@ func isUnaccountedIntervalFile(dir, name string) bool {
 		if _, err := netip.ParseAddr(token); err == nil {
 			return true
 		}
-		return false
 	}
 	return false
 }
@@ -521,6 +539,9 @@ func CompareIntervalDirs(expectedDir, actualDir string) (*IntervalComparisonResu
 		if !expFiles[name] {
 			return nil, fmt.Errorf("unaccounted interval file %s present only in actual directory", name)
 		}
+		if !isUnaccountedIntervalFile(expectedDir, name) {
+			extraBoth = append(extraBoth, name)
+		}
 	}
 	sort.Strings(extraBoth)
 
@@ -567,8 +588,8 @@ func CompareIntervalDirs(expectedDir, actualDir string) (*IntervalComparisonResu
 			MissV6Cnt:  len(mv6),
 		})
 	}
-	if res.ComparedFiles == 0 {
-		return res, fmt.Errorf("no interval files compared (compared_files=0)")
+	if res.ComparedFiles == 0 || res.IPv4RangesCompared == 0 || res.IPv6RangesCompared == 0 {
+		return res, fmt.Errorf("incomplete interval comparison: both address families must have coverage")
 	}
 	if len(res.Mismatches) > 0 {
 		m := res.Mismatches[0]

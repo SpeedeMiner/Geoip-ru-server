@@ -69,7 +69,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	workers := fs.Int("workers", 4, "worker count (reserved for parallel stages)")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
-	buildIndex := fs.Bool("build-index", true, "build immutable BGP index inside <out-dir>/loo-bgp-index")
+	buildIndex := fs.Bool("build-index", true, "build immutable BGP index inside <out-dir>/loo-bgp-index (always rebuilt in strict mode)")
 	extractNorm := fs.Bool("extract-normalized", false, "also run normalized extraction into <out-dir>/normalized")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
@@ -209,7 +209,11 @@ func runVerifyGolden(args []string, stdout, stderr io.Writer) int {
 	}
 	_ = workers
 	_ = strictSHA
-	if *goldenDir == "" || *reportPath == "" {
+	if (*goldenDir == "") != (*reportPath == "") {
+		fmt.Fprintln(stderr, "verify-golden requires --golden-dir and --report together")
+		return exitIOError
+	}
+	if *goldenDir == "" {
 		if *compareIntervals == "" {
 			fmt.Fprintln(stderr, "verify-golden requires --golden-dir and --report (or --compare-intervals)")
 			return exitIOError
