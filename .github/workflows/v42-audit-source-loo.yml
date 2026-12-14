@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       snapshot_tag:
-        description: Immutable v41 snapshot tag (empty uses Wave 0 baseline)
+        description: Immutable v41 snapshot tag (empty full-ab checks both pinned Core snapshots)
         required: false
         type: string
       review_as_of:
@@ -146,7 +146,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        snapshot: ${{ fromJSON(github.event_name == 'pull_request' && '["48506923416.1","49033687449.1"]' || '["48506923416.1"]') }}
+        snapshot: ${{ fromJSON((github.event_name == 'pull_request' || (inputs.mode == 'full-ab' && !inputs.snapshot_tag)) && '["48506923416.1","49033687449.1"]' || '["48506923416.1"]') }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -372,10 +372,19 @@ jobs:
             --out-dir "$LOO_WORK/loo-bgp-index" --min-peers 5 --min-ris-ipv6-prefixlen 12
 
       - name: Run geoip-ctl replay, audit-loo, and verify-golden offline
-        if: inputs.mode != 'full-ab'
         shell: bash
+        env:
+          LOO_MODE: ${{ inputs.mode || 'loo' }}
         run: |
           set -euo pipefail
+          if [[ "$LOO_MODE" == full-ab && "$LOO_SNAPSHOT" != geoip-v41-snapshot-48506923416.1 && "$LOO_SNAPSHOT" != geoip-v41-snapshot-49033687449.1 ]]; then
+            echo "Native replay golden comparison not measured for an unpinned snapshot; retain independent full-ab oracle."
+            exit 0
+          fi
+          native_report="$RUNNER_TEMP/wave0-source-loo.json"
+          if [[ "$LOO_MODE" == full-ab ]]; then
+            native_report="$RUNNER_TEMP/native-replay-loo.json"
+          fi
           uid="$(id -u)"
           gid="$(id -g)"
           parent_netns="$(readlink /proc/self/ns/net)"
@@ -428,7 +437,7 @@ jobs:
           fi
           rc=$verify_rc
           if (( loo_rc != 0 )); then rc=$loo_rc; fi
-          PYTHONPATH=.github/scripts python3 - "$RUNNER_TEMP/loo-report.json" "$RUNNER_TEMP/wave0-source-loo.json" "$rc" "$golden/manifest.v1.json" <<'PY'
+          PYTHONPATH=.github/scripts python3 - "$RUNNER_TEMP/loo-report.json" "$native_report" "$rc" "$golden/manifest.v1.json" <<'PY'
           import json, os, sys
           from pathlib import Path
           from audit_v42_source_loo import build_execution_metadata
@@ -456,7 +465,57 @@ jobs:
           }
           output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
           PY
-          exit "$rc"
+          if (( rc != 0 )); then exit "$rc"; fi
+          if [[ "$LOO_MODE" == full-ab ]]; then
+            # The Python workspace also contains raw inputs and final clients.
+            # Stage only the independently produced replay outputs for SymDiff.
+            reference="$(mktemp -d "$RUNNER_TEMP/loo-reference.XXXXXX")"
+            trap 'rm -rf -- "$reference"' EXIT
+            replay_sets=(
+              "$RU_PREFIX_INPUT" "$GLOBAL_BGP_PREFIX_INPUT" "$COMPANY_ASN_PREFIXES"
+              "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$REGIONAL_ORIGIN_PREFIXES"
+              "$RIR_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$IANA_PRIVATE_PREFIX_INPUT"
+              "$IANA_REACHABLE_PREFIX_INPUT" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT"
+              "$BLOCKED_IPRESOLVE_ONLY_INPUT"
+            )
+            for name in "${replay_sets[@]}"; do
+              cp -- "$LOO_WORK/$name" "$reference/$name"
+            done
+            "$OFFLINE_TOOLS/geoip-ctl" verify-golden \
+              --compare-intervals "$reference" --out-dir "$go_replay_out" --json-summary \
+              > "$RUNNER_TEMP/replay-interval-comparison.json"
+            cat "$RUNNER_TEMP/replay-interval-comparison.json"
+            # Exact index bytes include origin/provenance and RIS metadata, not
+            # just prefix counts; no large index data is emitted or uploaded.
+            python3 - "$LOO_WORK/loo-bgp-index" "$go_replay_out/loo-bgp-index" "$RUNNER_TEMP/replay-index-comparison.json" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+
+          def inventory(root):
+              entries = sorted(root.iterdir())
+              if not entries or any(p.is_symlink() or not p.is_file() for p in entries):
+                  raise ValueError("invalid BGP index inventory")
+              result = {}
+              for path in entries:
+                  with path.open("rb") as stream:
+                      result[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+              return result
+
+          expected, actual, output = map(Path, sys.argv[1:])
+          left, right = inventory(expected), inventory(actual)
+          required = {"index-manifest.json", "global_bgp_prefixes.txt", "regional_asn_observations.jsonl",
+                      "global_asn_ipverse.jsonl", "ipverse_conflicts.tsv", "exact_moas.tsv",
+                      "global_asns.txt", "target_asns.txt", "ipv6_guard_ipverse_prefixes.txt"}
+          changed = sorted(name for name in left.keys() | right.keys() if left.get(name) != right.get(name))
+          missing = sorted(required - (left.keys() & right.keys()))
+          report = {"status": "FAIL" if changed or missing else "PASS", "expected_files": len(left),
+                    "actual_files": len(right), "changed_files": changed, "missing_required": missing}
+          output.write_text(json.dumps(report, sort_keys=True) + "\n", encoding="utf-8")
+          print(json.dumps(report, sort_keys=True))
+          if changed or missing:
+              sys.exit(2)
+          PY
+          fi
 
       - name: Run all source LOO scenarios offline (full-ab Python oracle)
         if: inputs.mode == 'full-ab'
@@ -588,7 +647,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.snapshot == '48506923416.1' && 'wave0-source-loo' || format('wave0-source-loo-{0}', matrix.snapshot) }}
-          path: ${{ runner.temp }}/wave0-source-loo.json
+          path: |
+            ${{ runner.temp }}/wave0-source-loo.json
+            ${{ runner.temp }}/native-replay-loo.json
+            ${{ runner.temp }}/verify-golden.json
+            ${{ runner.temp }}/replay-interval-comparison.json
+            ${{ runner.temp }}/replay-index-comparison.json
           if-no-files-found: error
           retention-days: 14
 

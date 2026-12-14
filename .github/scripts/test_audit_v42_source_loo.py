@@ -559,6 +559,15 @@ class WorkflowExecutionMetadataTests(unittest.TestCase):
         self.assertNotIn('"client_parity": True', go_only_run)
         self.assertIn("build_execution_metadata(", go_only_run)
         self.assertIn('mode="loo"', go_only_run)
+        self.assertIn('--compare-intervals "$reference" --out-dir "$go_replay_out"', go_only_run)
+        self.assertIn('replay-index-comparison.json', go_only_run)
+        self.assertIn('if changed or missing:', go_only_run)
+        self.assertIn('native-replay-loo.json', go_only_run)
+        self.assertNotIn("if", steps["Run geoip-ctl replay, audit-loo, and verify-golden offline"])
+        artifacts = steps["Upload compact LOO evidence"]["with"]["path"]
+        for name in ("native-replay-loo.json", "verify-golden.json",
+                     "replay-interval-comparison.json", "replay-index-comparison.json"):
+            self.assertIn(name, artifacts)
 
         replay_run = steps["Replay in separate network namespace and verify client parity"]["run"]
         self.assertIn("LOO_CLIENT_PARITY_VERIFIED", replay_run)
