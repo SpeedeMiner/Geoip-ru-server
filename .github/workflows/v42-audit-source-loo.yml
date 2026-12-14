@@ -304,8 +304,41 @@ jobs:
             sudo unshare --net -- setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
               /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh "$replay_env" "$uid" "$parent_netns"
           )
+          set +e
           python3 .github/scripts/verify_v41_snapshot_replay.py --manifest "$LOO_MANIFEST" --manifest-sha256 "$LOO_MANIFEST_SHA" compare-client --replay "$LOO_WORK"
-          printf '%s  %s\n' "$LOO_DAT_SHA" "$LOO_WORK/geoip_RU.dat" | sha256sum -c -
+          compare_client_rc=$?
+          if (( compare_client_rc == 0 )); then
+            printf '%s  %s\n' "$LOO_DAT_SHA" "$LOO_WORK/geoip_RU.dat" | sha256sum -c -
+            compare_client_rc=$?
+          fi
+          set -e
+          if (( compare_client_rc == 0 )); then
+            echo "LOO_CLIENT_PARITY_VERIFIED=1" >> "$GITHUB_ENV"
+          else
+            echo "LOO_CLIENT_PARITY_VERIFIED=0" >> "$GITHUB_ENV"
+            PYTHONPATH=.github/scripts python3 - "$RUNNER_TEMP/wave0-source-loo.json" "$compare_client_rc" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          from audit_v42_source_loo import build_execution_metadata
+          output, rc = Path(sys.argv[1]), int(sys.argv[2])
+          report = {
+              "status": "error",
+              "reason": "compare-client failed in full-ab mode",
+              "execution": build_execution_metadata(
+                  mode="full-ab",
+                  exit_code=rc,
+                  snapshot_tag=os.environ["LOO_SNAPSHOT"],
+                  release_sha=os.environ["LOO_RELEASE_SHA"],
+                  manifest_sha256=os.environ["LOO_MANIFEST_SHA"],
+                  run_id=os.environ["GITHUB_RUN_ID"],
+                  head_sha=os.environ["GITHUB_SHA"],
+                  compare_client_verified=False,
+              ),
+          }
+          output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+          PY
+            exit "$compare_client_rc"
+          fi
 
       - name: Test LOO diagnostic adapter
         shell: bash
@@ -395,10 +428,11 @@ jobs:
           fi
           rc=$verify_rc
           if (( loo_rc != 0 )); then rc=$loo_rc; fi
-          python3 - "$RUNNER_TEMP/loo-report.json" "$RUNNER_TEMP/wave0-source-loo.json" "$rc" <<'PY'
+          PYTHONPATH=.github/scripts python3 - "$RUNNER_TEMP/loo-report.json" "$RUNNER_TEMP/wave0-source-loo.json" "$rc" "$golden/manifest.v1.json" <<'PY'
           import json, os, sys
           from pathlib import Path
-          raw, output, rc = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
+          from audit_v42_source_loo import build_execution_metadata
+          raw, output, rc, golden_manifest = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
           try:
               inner = json.loads(raw.read_text(encoding="utf-8"))
           except (OSError, ValueError):
@@ -409,16 +443,16 @@ jobs:
               "golden_status": "PASS" if rc == 0 else "FAIL",
               "golden_snapshot": os.environ["LOO_SNAPSHOT"].removeprefix("geoip-v41-snapshot-"),
               "report": inner,
-              "execution": {
-                  "exit_code": rc,
-                  "snapshot_tag": os.environ["LOO_SNAPSHOT"],
-                  "release_sha": os.environ["LOO_RELEASE_SHA"],
-                  "manifest_sha256": os.environ["LOO_MANIFEST_SHA"],
-                  "client_parity": True,
-                  "network_namespace_required": True,
-                  "run_id": os.environ["GITHUB_RUN_ID"],
-                  "head_sha": os.environ["GITHUB_SHA"],
-              },
+              "execution": build_execution_metadata(
+                  mode="loo",
+                  exit_code=rc,
+                  snapshot_tag=os.environ["LOO_SNAPSHOT"],
+                  release_sha=os.environ["LOO_RELEASE_SHA"],
+                  manifest_sha256=os.environ["LOO_MANIFEST_SHA"],
+                  run_id=os.environ["GITHUB_RUN_ID"],
+                  head_sha=os.environ["GITHUB_SHA"],
+                  golden_manifest_path=golden_manifest,
+              ),
           }
           output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
           PY
@@ -467,24 +501,32 @@ jobs:
           rc=$?
           set -e
           echo "LOO exit code: $rc"
-          python3 - "$RUNNER_TEMP/loo-stdout.json" "$RUNNER_TEMP/wave0-source-loo.json" "$rc" <<'PY'
+          PYTHONPATH=.github/scripts python3 - "$RUNNER_TEMP/loo-stdout.json" "$RUNNER_TEMP/wave0-source-loo.json" "$rc" <<'PY'
           import json, os, sys
           from pathlib import Path
+          from audit_v42_source_loo import build_execution_metadata
           raw, output, rc = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
+          client_parity_ok = os.environ.get("LOO_CLIENT_PARITY_VERIFIED") == "1"
+          if not client_parity_ok:
+              rc = rc if rc != 0 else 2
           try:
               report = json.loads(raw.read_text())
               assert report["schema"] == os.environ["LOO_SCHEMA"]
           except (OSError, ValueError, KeyError, AssertionError, TypeError):
               report = {"status": "error", "reason": "LOO did not emit valid diagnostic JSON"}
-          report["execution"] = {
-              "exit_code": rc, "snapshot_tag": os.environ["LOO_SNAPSHOT"],
-              "release_sha": os.environ["LOO_RELEASE_SHA"],
-              "manifest_sha256": os.environ["LOO_MANIFEST_SHA"],
-              "client_parity": True, "network_namespace_required": True,
-              "run_id": os.environ["GITHUB_RUN_ID"], "head_sha": os.environ["GITHUB_SHA"],
-          }
+          report["execution"] = build_execution_metadata(
+              mode="full-ab",
+              exit_code=rc,
+              snapshot_tag=os.environ["LOO_SNAPSHOT"],
+              release_sha=os.environ["LOO_RELEASE_SHA"],
+              manifest_sha256=os.environ["LOO_MANIFEST_SHA"],
+              run_id=os.environ["GITHUB_RUN_ID"],
+              head_sha=os.environ["GITHUB_SHA"],
+              compare_client_verified=client_parity_ok,
+          )
           output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
           PY
+          if [[ "${LOO_CLIENT_PARITY_VERIFIED:-0}" != "1" ]]; then exit 2; fi
           if [[ "$rc" != 0 ]]; then exit "$rc"; fi
           python3 -c 'import json,os,sys; assert json.load(open(sys.argv[1]))["schema"] == os.environ["LOO_SCHEMA"]' "$RUNNER_TEMP/wave0-source-loo.json"
 
@@ -500,7 +542,9 @@ jobs:
           if data.get("schema") == "v42-source-loo-golden-v1":
               print("## Wave 0 Go-only source LOO")
               print("Golden comparison:", data.get("golden_status", "not passed"))
-              print("Exit code:", data.get("execution", {}).get("exit_code", "not run"))
+              execution = data.get("execution", {})
+              print("Exit code:", execution.get("exit_code", "not run"))
+              print("Client parity: not measured in Go-only mode (deferred to full-ab; historical ref:", execution.get("historical_client_parity_ref", "none"), ")")
               print("Wall seconds:", data.get("wall_seconds", "not measured"))
               print("Go process metrics:", data.get("performance", {}))
               print("Independent oracle: frozen A/B evidence, not a fresh Python run.")
@@ -519,7 +563,9 @@ jobs:
                                           row.get("global_guard", "—"), row.get("ipv6_guard", "—")]) + " |")
               sys.exit(0)
           print("## Wave 0 source LOO (address counts)")
-          print("Exit code:", data.get("execution", {}).get("exit_code", "not run"))
+          execution = data.get("execution", {})
+          print("Exit code:", execution.get("exit_code", "not run"))
+          print("Client parity:", execution.get("client_parity", "not measured"), f"({execution.get('client_parity_status', 'unknown')})")
           print("Raw-source isolation complete:", data.get("raw_source_isolation_complete", "not measured"))
           print()
           print("| Source | Plane | Status | Loss v4 | Loss v6 | Gain v4 | Gain v6 | PRIVATE parity | Guards active/fixed | Seconds | Peak RSS KiB |")

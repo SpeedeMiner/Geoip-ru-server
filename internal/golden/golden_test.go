@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -88,24 +89,144 @@ func TestVerifyGoldenChecks(t *testing.T) {
 	}
 }
 
+func writeAllRequiredIntervalFiles(t *testing.T, dir string, overrides map[string]string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range RequiredIntervalFiles {
+		content := "192.0.2.0/24\n2001:db8::/32\n"
+		if v, ok := overrides[name]; ok {
+			content = v
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestCompareIntervalDirs(t *testing.T) {
+	exp := filepath.Join(t.TempDir(), "exp")
+	act := filepath.Join(t.TempDir(), "act")
+	writeAllRequiredIntervalFiles(t, exp, nil)
+	writeAllRequiredIntervalFiles(t, act, nil)
+
+	comp, err := CompareIntervalDirs(exp, act)
+	if err != nil {
+		t.Fatalf("expected PASS with zero SymDiff, got err=%v comp=%+v", err, comp)
+	}
+	if comp.ComparedFiles != len(RequiredIntervalFiles) || comp.IPv4RangesCompared == 0 || comp.IPv6RangesCompared == 0 {
+		t.Fatalf("expected positive counters, got %+v", comp)
+	}
+	if comp.SymDiffIPv4 != 0 || comp.SymDiffIPv6 != 0 {
+		t.Fatalf("expected zero symdiff, got %+v", comp)
+	}
+
+	name := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
+	_ = os.WriteFile(filepath.Join(act, name), []byte("192.0.2.0/24\n198.51.100.0/24\n"), 0644)
+	comp, err = CompareIntervalDirs(exp, act)
+	if err == nil || comp == nil || len(comp.Mismatches) != 1 || comp.Mismatches[0].ExtraV4Cnt == 0 || comp.Mismatches[0].MissV6Cnt == 0 {
+		t.Fatalf("expected bidirectional mismatch error, got comp=%+v err=%v", comp, err)
+	}
+}
+
+func TestCompareIntervalDirs_TwoEmptyDirsFail(t *testing.T) {
 	exp := filepath.Join(t.TempDir(), "exp")
 	act := filepath.Join(t.TempDir(), "act")
 	_ = os.MkdirAll(exp, 0755)
 	_ = os.MkdirAll(act, 0755)
 
-	name := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
-	_ = os.WriteFile(filepath.Join(exp, name), []byte("192.0.2.0/24\n2001:db8::/32\n"), 0644)
-	_ = os.WriteFile(filepath.Join(act, name), []byte("192.0.2.0/24\n2001:db8::/32\n"), 0644)
-
-	m, err := CompareIntervalDirs(exp, act)
-	if err != nil || len(m) != 0 {
-		t.Fatalf("expected zero SymDiff, got %+v err=%v", m, err)
+	comp, err := CompareIntervalDirs(exp, act)
+	if err == nil {
+		t.Fatalf("expected FAIL for two empty directories, got PASS comp=%+v", comp)
 	}
+}
 
-	_ = os.WriteFile(filepath.Join(act, name), []byte("192.0.2.0/24\n198.51.100.0/24\n"), 0644)
-	m, err = CompareIntervalDirs(exp, act)
-	if err != nil || len(m) != 1 || m[0].ExtraV4Cnt == 0 || m[0].MissV6Cnt == 0 {
-		t.Fatalf("expected bidirectional mismatch, got %+v err=%v", m, err)
+func TestCompareIntervalDirs_MissingRequiredFileInBothDirsFail(t *testing.T) {
+	exp := filepath.Join(t.TempDir(), "exp")
+	act := filepath.Join(t.TempDir(), "act")
+	writeAllRequiredIntervalFiles(t, exp, nil)
+	writeAllRequiredIntervalFiles(t, act, nil)
+
+	missing := RequiredIntervalFiles[0]
+	_ = os.Remove(filepath.Join(exp, missing))
+	_ = os.Remove(filepath.Join(act, missing))
+
+	if _, err := CompareIntervalDirs(exp, act); err == nil {
+		t.Fatalf("expected FAIL when required file %s is missing in both dirs", missing)
+	}
+}
+
+func TestCompareIntervalDirs_FileOnlyInOneDirFail(t *testing.T) {
+	t.Run("required_missing_in_actual", func(t *testing.T) {
+		exp := filepath.Join(t.TempDir(), "exp")
+		act := filepath.Join(t.TempDir(), "act")
+		writeAllRequiredIntervalFiles(t, exp, nil)
+		writeAllRequiredIntervalFiles(t, act, nil)
+		_ = os.Remove(filepath.Join(act, RequiredIntervalFiles[1]))
+		if _, err := CompareIntervalDirs(exp, act); err == nil {
+			t.Fatal("expected FAIL when required file is missing in actual dir")
+		}
+	})
+
+	t.Run("extra_interval_file_in_actual_only", func(t *testing.T) {
+		exp := filepath.Join(t.TempDir(), "exp")
+		act := filepath.Join(t.TempDir(), "act")
+		writeAllRequiredIntervalFiles(t, exp, nil)
+		writeAllRequiredIntervalFiles(t, act, nil)
+		_ = os.WriteFile(filepath.Join(act, "geoip_RU_extra_prefixes.txt"), []byte("203.0.113.0/24\n"), 0644)
+		if _, err := CompareIntervalDirs(exp, act); err == nil {
+			t.Fatal("expected FAIL when extra interval file exists only in actual dir")
+		}
+	})
+
+	t.Run("extra_cidr_file_without_keyword_in_expected_only", func(t *testing.T) {
+		exp := filepath.Join(t.TempDir(), "exp")
+		act := filepath.Join(t.TempDir(), "act")
+		writeAllRequiredIntervalFiles(t, exp, nil)
+		writeAllRequiredIntervalFiles(t, act, nil)
+		_ = os.WriteFile(filepath.Join(exp, "unaccounted.txt"), []byte("203.0.113.0/24\n"), 0644)
+		if _, err := CompareIntervalDirs(exp, act); err == nil {
+			t.Fatal("expected FAIL when unaccounted CIDR file exists only in expected dir")
+		}
+	})
+
+	t.Run("non_interval_asn_metadata_ignored", func(t *testing.T) {
+		exp := filepath.Join(t.TempDir(), "exp")
+		act := filepath.Join(t.TempDir(), "act")
+		writeAllRequiredIntervalFiles(t, exp, nil)
+		writeAllRequiredIntervalFiles(t, act, nil)
+		_ = os.WriteFile(filepath.Join(act, "geoip_RU_company_asns.txt"), []byte("AS13238\tYandex\n"), 0644)
+		if _, err := CompareIntervalDirs(exp, act); err != nil {
+			t.Fatalf("expected non-interval ASN metadata file to be ignored, got err=%v", err)
+		}
+	})
+}
+
+func TestCompareIntervalDirs_SameSizePrefixSwapFailsWithCIDRs(t *testing.T) {
+	exp := filepath.Join(t.TempDir(), "exp")
+	act := filepath.Join(t.TempDir(), "act")
+	name := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
+	writeAllRequiredIntervalFiles(t, exp, map[string]string{
+		name: "192.0.2.0/24\n2001:db8::/32\n",
+	})
+	writeAllRequiredIntervalFiles(t, act, map[string]string{
+		name: "198.51.100.0/24\n2001:db8::/32\n",
+	})
+
+	comp, err := CompareIntervalDirs(exp, act)
+	if err == nil {
+		t.Fatal("expected FAIL on same-size prefix swap")
+	}
+	if comp == nil || comp.SymDiffIPv4 != 2 || len(comp.Mismatches) != 1 {
+		t.Fatalf("unexpected comparison result: %+v", comp)
+	}
+	m := comp.Mismatches[0]
+	if len(m.ExtraV4) != 1 || m.ExtraV4[0] != "198.51.100.0/24" ||
+		len(m.MissingV4) != 1 || m.MissingV4[0] != "192.0.2.0/24" {
+		t.Fatalf("expected exact diverging CIDRs, got %+v", m)
+	}
+	if !strings.Contains(err.Error(), "198.51.100.0/24") || !strings.Contains(err.Error(), "192.0.2.0/24") {
+		t.Fatalf("expected error message to include diverging CIDRs, got: %s", err.Error())
 	}
 }

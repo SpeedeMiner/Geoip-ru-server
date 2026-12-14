@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/golden"
@@ -47,5 +48,96 @@ func TestCLISubcommandsAndExitCodes(t *testing.T) {
 	stderr.Reset()
 	if code := run([]string{"verify-golden", "--golden-dir", gdir, "--report", rep}, &stdout, &stderr); code != exitIntegrity {
 		t.Fatalf("expected exit 2 on tampered TSV, got %d", code)
+	}
+}
+
+func TestCLIReplayStrictSHA256ExitCode2(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+
+	// Missing provenance file
+	emptyInputs := filepath.Join(t.TempDir(), "empty-in")
+	_ = os.MkdirAll(emptyInputs, 0755)
+	outDir := filepath.Join(t.TempDir(), "out")
+	if code := run([]string{"replay", "--inputs-dir", emptyInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true"}, &stdout, &stderr); code != exitIntegrity {
+		t.Fatalf("expected exit 2 for missing provenance, got %d stderr=%s", code, stderr.String())
+	}
+
+	// Malformed provenance row
+	badRowInputs := filepath.Join(t.TempDir(), "badrow-in")
+	_ = os.MkdirAll(badRowInputs, 0755)
+	_ = os.WriteFile(filepath.Join(badRowInputs, "geoip_RU_input_provenance.tsv"), []byte("LOCAL_FILE\tSHA256\nonly_one_col\n"), 0644)
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"replay", "--inputs-dir", badRowInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true"}, &stdout, &stderr); code != exitIntegrity {
+		t.Fatalf("expected exit 2 for malformed provenance row, got %d stderr=%s", code, stderr.String())
+	}
+
+	// 1-byte SHA-256 mismatch
+	mismatchInputs := filepath.Join(t.TempDir(), "mismatch-in")
+	_ = os.MkdirAll(mismatchInputs, 0755)
+	orig := []byte("abc\n")
+	sum := sha256.Sum256(orig)
+	_ = os.WriteFile(filepath.Join(mismatchInputs, "f.txt"), []byte("abC\n"), 0644)
+	_ = os.WriteFile(filepath.Join(mismatchInputs, "geoip_RU_input_provenance.tsv"), []byte("LOCAL_FILE\tSHA256\nf.txt\t"+hex.EncodeToString(sum[:])+"\n"), 0644)
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"replay", "--inputs-dir", mismatchInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true"}, &stdout, &stderr); code != exitIntegrity {
+		t.Fatalf("expected exit 2 for SHA-256 mismatch, got %d stderr=%s", code, stderr.String())
+	}
+}
+
+func TestCLICompareIntervalsExitCode2(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+
+	// Two empty dirs -> exit 2
+	expEmpty := filepath.Join(t.TempDir(), "exp-empty")
+	actEmpty := filepath.Join(t.TempDir(), "act-empty")
+	_ = os.MkdirAll(expEmpty, 0755)
+	_ = os.MkdirAll(actEmpty, 0755)
+	if code := run([]string{"verify-golden", "--compare-intervals", expEmpty, "--out-dir", actEmpty, "--json-summary"}, &stdout, &stderr); code != exitIntegrity {
+		t.Fatalf("expected exit 2 for two empty dirs, got %d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+	}
+
+	// Populate required files
+	exp := filepath.Join(t.TempDir(), "exp")
+	act := filepath.Join(t.TempDir(), "act")
+	_ = os.MkdirAll(exp, 0755)
+	_ = os.MkdirAll(act, 0755)
+	for _, name := range golden.RequiredIntervalFiles {
+		_ = os.WriteFile(filepath.Join(exp, name), []byte("192.0.2.0/24\n2001:db8::/32\n"), 0644)
+		_ = os.WriteFile(filepath.Join(act, name), []byte("192.0.2.0/24\n2001:db8::/32\n"), 0644)
+	}
+
+	// Missing required file in both dirs -> exit 2
+	_ = os.Remove(filepath.Join(exp, golden.RequiredIntervalFiles[0]))
+	_ = os.Remove(filepath.Join(act, golden.RequiredIntervalFiles[0]))
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"verify-golden", "--compare-intervals", exp, "--out-dir", act}, &stdout, &stderr); code != exitIntegrity {
+		t.Fatalf("expected exit 2 for required file missing in both dirs, got %d stderr=%s", code, stderr.String())
+	}
+	_ = os.WriteFile(filepath.Join(exp, golden.RequiredIntervalFiles[0]), []byte("192.0.2.0/24\n2001:db8::/32\n"), 0644)
+	_ = os.WriteFile(filepath.Join(act, golden.RequiredIntervalFiles[0]), []byte("192.0.2.0/24\n2001:db8::/32\n"), 0644)
+
+	// Extra file only in one dir -> exit 2
+	extra := filepath.Join(act, "geoip_RU_extra_prefixes.txt")
+	_ = os.WriteFile(extra, []byte("203.0.113.0/24\n"), 0644)
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"verify-golden", "--compare-intervals", exp, "--out-dir", act}, &stdout, &stderr); code != exitIntegrity {
+		t.Fatalf("expected exit 2 for extra file in one dir, got %d stderr=%s", code, stderr.String())
+	}
+	_ = os.Remove(extra)
+
+	// Same-size 1-prefix swap -> exit 2 with diverging CIDRs printed
+	swapName := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
+	_ = os.WriteFile(filepath.Join(act, swapName), []byte("198.51.100.0/24\n2001:db8::/32\n"), 0644)
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"verify-golden", "--compare-intervals", exp, "--out-dir", act}, &stdout, &stderr); code != exitIntegrity {
+		t.Fatalf("expected exit 2 for prefix swap, got %d stderr=%s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "198.51.100.0/24") || !strings.Contains(stderr.String(), "192.0.2.0/24") {
+		t.Fatalf("expected diverging CIDRs in stderr, got: %s", stderr.String())
 	}
 }

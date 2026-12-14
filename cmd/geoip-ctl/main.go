@@ -95,6 +95,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 		"status":          "PASS",
 		"as_of":           manifest.AsOf,
 		"strict_sha256":   manifest.StrictSHA256,
+		"checked_inputs":  manifest.VerifiedInputs,
 		"verified_inputs": manifest.VerifiedInputs,
 		"sets_count":      len(manifest.Sets),
 		"wall_seconds":    time.Since(start).Seconds(),
@@ -103,7 +104,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	if *jsonSummary {
 		writeJSONSummary(stdout, summary)
 	} else {
-		fmt.Fprintf(stdout, "REPLAY PASS as_of=%s sets=%d wall=%.3fs\n", manifest.AsOf, len(manifest.Sets), time.Since(start).Seconds())
+		fmt.Fprintf(stdout, "REPLAY PASS as_of=%s checked_inputs=%d sets=%d wall=%.3fs\n", manifest.AsOf, manifest.VerifiedInputs, len(manifest.Sets), time.Since(start).Seconds())
 	}
 	return exitOK
 }
@@ -217,26 +218,50 @@ func runVerifyGolden(args []string, stdout, stderr io.Writer) int {
 		if actual == "" {
 			actual = *inputsDir
 		}
-		mismatches, err := golden.CompareIntervalDirs(*compareIntervals, actual)
+		comp, err := golden.CompareIntervalDirs(*compareIntervals, actual)
 		if err != nil {
-			fmt.Fprintf(stderr, "compare-intervals error: %v\n", err)
-			return exitIntegrity
-		}
-		if len(mismatches) > 0 {
 			if *jsonSummary {
-				writeJSONSummary(stdout, map[string]any{"command": "verify-golden", "status": "FAIL", "interval_mismatches": mismatches})
+				payload := map[string]any{
+					"command": "verify-golden",
+					"status":  "FAIL",
+					"reason":  err.Error(),
+				}
+				if comp != nil {
+					payload["compared_files"] = comp.ComparedFiles
+					payload["ipv4_ranges_compared"] = comp.IPv4RangesCompared
+					payload["ipv6_ranges_compared"] = comp.IPv6RangesCompared
+					payload["symdiff_ipv4"] = comp.SymDiffIPv4
+					payload["symdiff_ipv6"] = comp.SymDiffIPv6
+					if len(comp.Mismatches) > 0 {
+						payload["interval_mismatches"] = comp.Mismatches
+					}
+				}
+				writeJSONSummary(stdout, payload)
 			} else {
-				for _, m := range mismatches {
-					fmt.Fprintf(stderr, "INTERVAL MISMATCH %s: extra_v4=%d missing_v4=%d extra_v6=%d missing_v6=%d\n",
-						m.File, m.ExtraV4Cnt, m.MissV4Cnt, m.ExtraV6Cnt, m.MissV6Cnt)
+				fmt.Fprintf(stderr, "compare-intervals error: %v\n", err)
+				if comp != nil {
+					for _, m := range comp.Mismatches {
+						fmt.Fprintf(stderr, "INTERVAL MISMATCH %s: extra_v4=%v missing_v4=%v extra_v6=%v missing_v6=%v\n",
+							m.File, m.ExtraV4, m.MissingV4, m.ExtraV6, m.MissingV6)
+					}
 				}
 			}
 			return exitIntegrity
 		}
 		if *jsonSummary {
-			writeJSONSummary(stdout, map[string]any{"command": "verify-golden", "status": "PASS", "interval_symdiff": "ZERO"})
+			writeJSONSummary(stdout, map[string]any{
+				"command":              "verify-golden",
+				"status":               "PASS",
+				"compared_files":       comp.ComparedFiles,
+				"ipv4_ranges_compared": comp.IPv4RangesCompared,
+				"ipv6_ranges_compared": comp.IPv6RangesCompared,
+				"symdiff_ipv4":         comp.SymDiffIPv4,
+				"symdiff_ipv6":         comp.SymDiffIPv6,
+				"interval_symdiff":     "ZERO",
+			})
 		} else {
-			fmt.Fprintln(stdout, "VERIFY-INTERVALS PASS SymDiff(IPv4)=ZERO SymDiff(IPv6)=ZERO")
+			fmt.Fprintf(stdout, "VERIFY-INTERVALS PASS compared_files=%d ipv4_ranges_compared=%d ipv6_ranges_compared=%d symdiff_ipv4=%d symdiff_ipv6=%d SymDiff(IPv4)=ZERO SymDiff(IPv6)=ZERO\n",
+				comp.ComparedFiles, comp.IPv4RangesCompared, comp.IPv6RangesCompared, comp.SymDiffIPv4, comp.SymDiffIPv6)
 		}
 		return exitOK
 	}
@@ -256,6 +281,9 @@ func runVerifyGolden(args []string, stdout, stderr io.Writer) int {
 		writeJSONSummary(stdout, res)
 	} else if err != nil {
 		fmt.Fprintf(stderr, "VERIFY-GOLDEN FAIL: %v\n", err)
+	} else if res.ComparedFiles > 0 {
+		fmt.Fprintf(stdout, "VERIFY-GOLDEN PASS snapshot=%s rows=%d compared_files=%d ipv4_ranges_compared=%d ipv6_ranges_compared=%d symdiff_ipv4=%d symdiff_ipv6=%d\n",
+			res.SnapshotID, res.CheckedRows, res.ComparedFiles, res.IPv4RangesCompared, res.IPv6RangesCompared, res.SymDiffIPv4, res.SymDiffIPv6)
 	} else {
 		fmt.Fprintf(stdout, "VERIFY-GOLDEN PASS snapshot=%s rows=%d\n", res.SnapshotID, res.CheckedRows)
 	}

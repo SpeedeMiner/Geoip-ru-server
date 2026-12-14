@@ -42,9 +42,24 @@ type VerifyResult struct {
 	Status             string             `json:"status"`
 	SnapshotID         string             `json:"snapshot_id"`
 	CheckedRows        int                `json:"checked_rows"`
+	ComparedFiles      int                `json:"compared_files,omitempty"`
+	IPv4RangesCompared int                `json:"ipv4_ranges_compared,omitempty"`
+	IPv6RangesCompared int                `json:"ipv6_ranges_compared,omitempty"`
+	SymDiffIPv4        int                `json:"symdiff_ipv4,omitempty"`
+	SymDiffIPv6        int                `json:"symdiff_ipv6,omitempty"`
 	MismatchedCases    []string           `json:"mismatched_cases,omitempty"`
 	IntervalMismatches []IntervalMismatch `json:"interval_mismatches,omitempty"`
 	Reason             string             `json:"reason,omitempty"`
+}
+
+// IntervalComparisonResult holds explicit counters and mismatches from CompareIntervalDirs.
+type IntervalComparisonResult struct {
+	ComparedFiles      int                `json:"compared_files"`
+	IPv4RangesCompared int                `json:"ipv4_ranges_compared"`
+	IPv6RangesCompared int                `json:"ipv6_ranges_compared"`
+	SymDiffIPv4        int                `json:"symdiff_ipv4"`
+	SymDiffIPv6        int                `json:"symdiff_ipv6"`
+	Mismatches         []IntervalMismatch `json:"interval_mismatches,omitempty"`
 }
 
 // IntervalMismatch records bidirectional SymDiff discrepancies for one file.
@@ -319,15 +334,18 @@ func Verify(opts VerifyOptions) (*VerifyResult, error) {
 			res.Reason = "--compare-intervals requires actual intervals directory (--out-dir)"
 			return res, fmt.Errorf("%s", res.Reason)
 		}
-		mismatches, err := CompareIntervalDirs(opts.CompareIntervals, opts.ActualIntervalsDir)
+		comp, err := CompareIntervalDirs(opts.CompareIntervals, opts.ActualIntervalsDir)
+		if comp != nil {
+			res.ComparedFiles = comp.ComparedFiles
+			res.IPv4RangesCompared = comp.IPv4RangesCompared
+			res.IPv6RangesCompared = comp.IPv6RangesCompared
+			res.SymDiffIPv4 = comp.SymDiffIPv4
+			res.SymDiffIPv6 = comp.SymDiffIPv6
+			res.IntervalMismatches = comp.Mismatches
+		}
 		if err != nil {
 			res.Reason = err.Error()
 			return res, err
-		}
-		if len(mismatches) > 0 {
-			res.IntervalMismatches = mismatches
-			res.Reason = fmt.Sprintf("interval SymDiff non-zero for %d file(s)", len(mismatches))
-			return res, fmt.Errorf("%s", res.Reason)
 		}
 	}
 
@@ -335,8 +353,11 @@ func Verify(opts VerifyOptions) (*VerifyResult, error) {
 	return res, nil
 }
 
-var defaultIntervalFiles = []string{
+// RequiredIntervalFiles is the explicit list of interval/CIDR output files
+// that must exist in both expected and actual replay directories.
+var RequiredIntervalFiles = []string{
 	"geoip_RU_BY_KZ_asn_bgp_prefixes.txt",
+	"geoip_RU_global_bgp_prefixes.txt",
 	"geoip_RU_company_asn_bgp_prefixes.txt",
 	"geoip_RU_company_asn_core_bgp_prefixes.txt",
 	"geoip_RU_shared_infrastructure_bgp_prefixes.txt",
@@ -394,28 +415,137 @@ func samplePrefixes(list []netip.Prefix, limit int) []string {
 	return out
 }
 
-// CompareIntervalDirs compares all matching interval/CIDR files between expectedDir and actualDir
-// using bidirectional SymDiff for both IPv4 and IPv6, reporting up to 20 extra/missing CIDRs.
-func CompareIntervalDirs(expectedDir, actualDir string) ([]IntervalMismatch, error) {
-	var mismatches []IntervalMismatch
-	for _, name := range defaultIntervalFiles {
-		expPath := filepath.Join(expectedDir, name)
-		actPath := filepath.Join(actualDir, name)
-		_, e1 := os.Stat(expPath)
-		_, e2 := os.Stat(actPath)
-		if e1 != nil && e2 != nil {
+func isUnaccountedIntervalFile(dir, name string) bool {
+	lower := strings.ToLower(name)
+	ext := filepath.Ext(lower)
+	if ext != ".txt" && ext != ".lst" && ext != ".cidr" {
+		return false
+	}
+	if strings.HasSuffix(lower, "_asns.txt") ||
+		strings.HasSuffix(lower, "_stats.txt") ||
+		strings.HasSuffix(lower, "_manifest.txt") {
+		return false
+	}
+	for _, kw := range []string{"prefix", "exclusion", "exception", "cidr", "blocked_ip", "interval"} {
+		if strings.Contains(lower, kw) {
+			return true
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		return false
+	}
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	for _, raw := range lines {
+		line := strings.TrimSpace(strings.TrimPrefix(raw, "\ufeff"))
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		if e1 != nil || e2 != nil {
-			return nil, fmt.Errorf("interval file %s missing in one directory", name)
+		if idx := strings.IndexByte(line, '#'); idx >= 0 {
+			line = strings.TrimSpace(line[:idx])
 		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		token := fields[0]
+		if _, err := netip.ParsePrefix(token); err == nil {
+			return true
+		}
+		if _, err := netip.ParseAddr(token); err == nil {
+			return true
+		}
+		return false
+	}
+	return false
+}
+
+// CompareIntervalDirs fails closed unless every file in RequiredIntervalFiles is present in
+// both expectedDir and actualDir, no unaccounted interval files exist in only one directory,
+// compared_files > 0, and bidirectional SymDiff is empty for both IPv4 and IPv6.
+func CompareIntervalDirs(expectedDir, actualDir string) (*IntervalComparisonResult, error) {
+	if expectedDir == "" || actualDir == "" {
+		return nil, fmt.Errorf("expectedDir and actualDir are required")
+	}
+	expEntries, err := os.ReadDir(expectedDir)
+	if err != nil {
+		return nil, fmt.Errorf("read expected dir %s: %w", expectedDir, err)
+	}
+	actEntries, err := os.ReadDir(actualDir)
+	if err != nil {
+		return nil, fmt.Errorf("read actual dir %s: %w", actualDir, err)
+	}
+	expFiles := make(map[string]bool, len(expEntries))
+	for _, e := range expEntries {
+		if e.Type().IsRegular() {
+			expFiles[e.Name()] = true
+		}
+	}
+	actFiles := make(map[string]bool, len(actEntries))
+	for _, e := range actEntries {
+		if e.Type().IsRegular() {
+			actFiles[e.Name()] = true
+		}
+	}
+
+	requiredSet := make(map[string]bool, len(RequiredIntervalFiles))
+	for _, name := range RequiredIntervalFiles {
+		requiredSet[name] = true
+		inExp := expFiles[name]
+		inAct := actFiles[name]
+		if !inExp && !inAct {
+			return nil, fmt.Errorf("required interval file %s missing in both directories", name)
+		}
+		if !inExp {
+			return nil, fmt.Errorf("required interval file %s missing in expected directory", name)
+		}
+		if !inAct {
+			return nil, fmt.Errorf("required interval file %s missing in actual directory", name)
+		}
+	}
+
+	extraBoth := make([]string, 0)
+	for name := range expFiles {
+		if requiredSet[name] || !isUnaccountedIntervalFile(expectedDir, name) {
+			continue
+		}
+		if !actFiles[name] {
+			return nil, fmt.Errorf("unaccounted interval file %s present only in expected directory", name)
+		}
+		extraBoth = append(extraBoth, name)
+	}
+	for name := range actFiles {
+		if requiredSet[name] || !isUnaccountedIntervalFile(actualDir, name) {
+			continue
+		}
+		if !expFiles[name] {
+			return nil, fmt.Errorf("unaccounted interval file %s present only in actual directory", name)
+		}
+	}
+	sort.Strings(extraBoth)
+
+	filesToCompare := make([]string, 0, len(RequiredIntervalFiles)+len(extraBoth))
+	filesToCompare = append(filesToCompare, RequiredIntervalFiles...)
+	filesToCompare = append(filesToCompare, extraBoth...)
+
+	res := &IntervalComparisonResult{}
+	for _, name := range filesToCompare {
+		expPath := filepath.Join(expectedDir, name)
+		actPath := filepath.Join(actualDir, name)
 		expSp, err := loadIntervalSpaceFromFile(expPath)
 		if err != nil {
-			return nil, fmt.Errorf("read expected %s: %w", name, err)
+			return res, fmt.Errorf("read expected %s: %w", name, err)
 		}
 		actSp, err := loadIntervalSpaceFromFile(actPath)
 		if err != nil {
-			return nil, fmt.Errorf("read actual %s: %w", name, err)
+			return res, fmt.Errorf("read actual %s: %w", name, err)
+		}
+		res.ComparedFiles++
+		if n := max(expSp.V4.Len(), actSp.V4.Len()); n > 0 {
+			res.IPv4RangesCompared += n
+		}
+		if n := max(expSp.V6.Len(), actSp.V6.Len()); n > 0 {
+			res.IPv6RangesCompared += n
 		}
 		extra, missing := actSp.Diff(expSp)
 		if extra.IsEmpty() && missing.IsEmpty() {
@@ -423,7 +553,9 @@ func CompareIntervalDirs(expectedDir, actualDir string) ([]IntervalMismatch, err
 		}
 		ev4, mv4 := extra.V4.ToCIDRs(), missing.V4.ToCIDRs()
 		ev6, mv6 := extra.V6.ToCIDRs(), missing.V6.ToCIDRs()
-		mismatches = append(mismatches, IntervalMismatch{
+		res.SymDiffIPv4 += len(ev4) + len(mv4)
+		res.SymDiffIPv6 += len(ev6) + len(mv6)
+		res.Mismatches = append(res.Mismatches, IntervalMismatch{
 			File:       name,
 			ExtraV4:    samplePrefixes(ev4, 20),
 			MissingV4:  samplePrefixes(mv4, 20),
@@ -435,5 +567,16 @@ func CompareIntervalDirs(expectedDir, actualDir string) ([]IntervalMismatch, err
 			MissV6Cnt:  len(mv6),
 		})
 	}
-	return mismatches, nil
+	if res.ComparedFiles == 0 {
+		return res, fmt.Errorf("no interval files compared (compared_files=0)")
+	}
+	if len(res.Mismatches) > 0 {
+		m := res.Mismatches[0]
+		return res, fmt.Errorf(
+			"interval SymDiff non-zero for %d file(s) (symdiff_ipv4=%d symdiff_ipv6=%d); first=%s extra_v4=%v missing_v4=%v extra_v6=%v missing_v6=%v",
+			len(res.Mismatches), res.SymDiffIPv4, res.SymDiffIPv6,
+			m.File, m.ExtraV4, m.MissingV4, m.ExtraV6, m.MissingV6,
+		)
+	}
+	return res, nil
 }
