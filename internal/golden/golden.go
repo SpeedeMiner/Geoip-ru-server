@@ -13,7 +13,9 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 )
 
 // Manifest mirrors testdata/golden/<snapshot_id>/manifest.v1.json from PR #190.
@@ -485,6 +487,11 @@ func CompareIntervalDirs(expectedDir, actualDir string) (*IntervalComparisonResu
 	if expectedDir == "" || actualDir == "" {
 		return nil, fmt.Errorf("expectedDir and actualDir are required")
 	}
+	expInfo, expErr := os.Stat(expectedDir)
+	actInfo, actErr := os.Stat(actualDir)
+	if expErr != nil || actErr != nil || !expInfo.IsDir() || !actInfo.IsDir() || os.SameFile(expInfo, actInfo) {
+		return nil, fmt.Errorf("interval comparison requires distinct existing directories")
+	}
 	expEntries, err := os.ReadDir(expectedDir)
 	if err != nil {
 		return nil, fmt.Errorf("read expected dir %s: %w", expectedDir, err)
@@ -657,6 +664,14 @@ func VerifyArtifactsSHA256(shaPath, artifactsDir, expectedDatSHA256 string) (int
 		}
 		seen[name] = got
 	}
+	if len(seen) != len(emit.ClientArtifactFiles) {
+		return len(seen), fmt.Errorf("artifacts.sha256 must contain exactly %d client files", len(emit.ClientArtifactFiles))
+	}
+	for _, name := range emit.ClientArtifactFiles {
+		if _, ok := seen[name]; !ok {
+			return len(seen), fmt.Errorf("artifacts.sha256 missing %s", name)
+		}
+	}
 	if expectedDatSHA256 != "" {
 		gotDat, ok := seen["geoip_RU.dat"]
 		if !ok {
@@ -702,10 +717,14 @@ func VerifyBuildManifest(manifestPath, artifactsDir, reportPath string) (int, er
 	if !doc.SelfChecks.AllPassed {
 		return 0, fmt.Errorf("build-manifest self_checks.all_passed is false")
 	}
-	if len(doc.Artifacts) == 0 {
-		return 0, fmt.Errorf("build-manifest has no artifacts")
+	if len(doc.Artifacts) != len(emit.ClientArtifactFiles) {
+		return 0, fmt.Errorf("build-manifest incomplete client artifact inventory")
 	}
-	for name, spec := range doc.Artifacts {
+	for _, name := range emit.ClientArtifactFiles {
+		spec, ok := doc.Artifacts[name]
+		if !ok || spec.Bytes <= 0 {
+			return 0, fmt.Errorf("build-manifest missing or empty artifact %s", name)
+		}
 		target := filepath.Join(artifactsDir, filepath.FromSlash(name))
 		data, err := os.ReadFile(target)
 		if err != nil {
@@ -713,6 +732,17 @@ func VerifyBuildManifest(manifestPath, artifactsDir, reportPath string) (int, er
 		}
 		if len(data) != spec.Bytes || sha256Bytes(data) != strings.ToLower(spec.SHA256) {
 			return 0, fmt.Errorf("build-manifest artifact mismatch for %s", name)
+		}
+	}
+	stageNames := policy.StageNames()
+	if len(doc.Stages) != len(stageNames) {
+		return 0, fmt.Errorf("build-manifest incomplete policy stage inventory")
+	}
+	for _, name := range stageNames {
+		stage, ok := doc.Stages[name]
+		digest, err := hex.DecodeString(stage.IntervalSHA256)
+		if !ok || err != nil || len(digest) != sha256.Size {
+			return 0, fmt.Errorf("build-manifest missing or invalid stage %s", name)
 		}
 	}
 	checkedStages := 0
@@ -731,13 +761,14 @@ func VerifyBuildManifest(manifestPath, artifactsDir, reportPath string) (int, er
 		if err := json.Unmarshal(repRaw, &rep); err != nil {
 			return 0, fmt.Errorf("parse loo report: %w", err)
 		}
-		if len(rep.Baseline.Stages) == 0 {
-			return 0, fmt.Errorf("loo report missing baseline.stages")
+		if len(rep.Baseline.Stages) != len(stageNames) {
+			return 0, fmt.Errorf("loo report incomplete baseline.stages")
 		}
-		for sname, want := range rep.Baseline.Stages {
-			got, ok := doc.Stages[sname]
+		for _, sname := range stageNames {
+			want, ok := rep.Baseline.Stages[sname]
+			got := doc.Stages[sname]
 			if !ok {
-				return checkedStages, fmt.Errorf("build-manifest missing stage %s", sname)
+				return checkedStages, fmt.Errorf("loo report missing stage %s", sname)
 			}
 			if strings.ToLower(got.IntervalSHA256) != strings.ToLower(want.IntervalSHA256) {
 				return checkedStages, fmt.Errorf("build-manifest stage %s digest mismatch: got %s, want %s", sname, got.IntervalSHA256, want.IntervalSHA256)

@@ -2,6 +2,7 @@ package emit
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"os"
@@ -167,6 +168,21 @@ func TestVerifyParityAgainst_PassAndOneBitFail(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	stages := make(map[string][]string)
+	for name, sp := range res.Stages {
+		stages[name] = []string{}
+		for _, prefix := range append(sp.V4.ToCIDRs(), sp.V6.ToCIDRs()...) {
+			stages[name] = append(stages[name], prefix.String())
+		}
+	}
+	stagesPath := filepath.Join(dRef, "stages.json")
+	stageBytes, err := json.Marshal(stages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stagesPath, stageBytes, 0644); err != nil {
+		t.Fatal(err)
+	}
 	rep, err := VerifyParityAgainst(dGo, dRef, res)
 	if err != nil {
 		t.Fatalf("expected PASS, got %v", err)
@@ -175,6 +191,30 @@ func TestVerifyParityAgainst_PassAndOneBitFail(t *testing.T) {
 		t.Fatalf("unexpected report: %+v", rep)
 	}
 
+	if _, err := VerifyParityAgainst(dGo, dGo, res); err == nil {
+		t.Fatal("accepted self-comparison")
+	}
+	if err := os.Remove(stagesPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyParityAgainst(dGo, dRef, res); err == nil {
+		t.Fatal("accepted absent stages.json")
+	}
+	delete(stages, "P02")
+	stages["unexpected"] = []string{}
+	badStages, err := json.Marshal(stages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stagesPath, badStages, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyParityAgainst(dGo, dRef, res); err == nil {
+		t.Fatal("accepted missing stage replaced by unexpected key")
+	}
+	if err := os.WriteFile(stagesPath, stageBytes, 0644); err != nil {
+		t.Fatal(err)
+	}
 	// Flip 1 IPv4 prefix in ref geoip_RU.dat -> must fail closed with exit code 2.
 	tampered := makeTestBuildResult(t)
 	tampered.RU = makeTestSpace(t, "5.144.0.0/16", "77.88.0.0/18", "1.1.1.1/32", "2a02:6b8::/32")

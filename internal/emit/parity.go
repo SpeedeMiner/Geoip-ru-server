@@ -6,7 +6,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
@@ -134,6 +133,12 @@ func loadCIDRFileToSpace(path string) (ipset.Space, error) {
 // comparison counter, or non-zero SymDiff.
 func VerifyParityAgainst(goDir, refDir string, res *policy.BuildResult) (*ParityReport, error) {
 	report := &ParityReport{Status: "FAIL"}
+	goInfo, goErr := os.Stat(goDir)
+	refInfo, refErr := os.Stat(refDir)
+	if goErr != nil || refErr != nil || !goInfo.IsDir() || !refInfo.IsDir() || os.SameFile(goInfo, refInfo) || res == nil {
+		report.Reason = "parity requires distinct existing directories and a policy result"
+		return report, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("%s", report.Reason)}
+	}
 	var failReasons []string
 
 	// 1. Exact 8-file byte parity
@@ -159,7 +164,7 @@ func VerifyParityAgainst(goDir, refDir string, res *policy.BuildResult) (*Parity
 		fp.RefBytes = len(refBytes)
 		fp.GoSHA256 = sha256Hex(goBytes)
 		fp.RefSHA256 = sha256Hex(refBytes)
-		fp.Match = fp.GoSHA256 == fp.RefSHA256 && fp.GoBytes == fp.RefBytes
+		fp.Match = fp.GoSHA256 == fp.RefSHA256 && fp.GoBytes == fp.RefBytes && fp.GoBytes > 0
 		report.ComparedFiles++
 		if fp.Match {
 			report.MatchedFiles++
@@ -180,7 +185,13 @@ func VerifyParityAgainst(goDir, refDir string, res *policy.BuildResult) (*Parity
 			failReasons = append(failReasons, fmt.Sprintf("DAT decode error: go=%v ref=%v", err1, err2))
 		} else {
 			for _, cat := range []string{"PRIVATE", "RU"} {
-				sr := compareSpaces("dat:"+cat, goCats[cat], refCats[cat])
+				goSpace, goOK := goCats[cat]
+				refSpace, refOK := refCats[cat]
+				if !goOK || !refOK || goSpace.V4.IsEmpty() || goSpace.V6.IsEmpty() || refSpace.V4.IsEmpty() || refSpace.V6.IsEmpty() {
+					failReasons = append(failReasons, "missing or empty DAT category/family: "+cat)
+					continue
+				}
+				sr := compareSpaces("dat:"+cat, goSpace, refSpace)
 				report.IPv4RangesCompared += sr.IPv4RangesCompared
 				report.IPv6RangesCompared += sr.IPv6RangesCompared
 				report.SymDiffIPv4 += sr.SymDiffIPv4
@@ -222,26 +233,29 @@ func VerifyParityAgainst(goDir, refDir string, res *policy.BuildResult) (*Parity
 			}
 		}
 
-		// 4. Optional full 13-stage comparison when refDir contains stages.json (dumped by Python observe hook)
+		// 4. Require the complete independent Python policy-stage inventory.
 		stagesPath := filepath.Join(refDir, "stages.json")
-		if raw, err := os.ReadFile(stagesPath); err == nil {
+		if raw, err := os.ReadFile(stagesPath); err != nil {
+			failReasons = append(failReasons, fmt.Sprintf("missing ref stages.json: %v", err))
+		} else {
 			var doc map[string][]string
 			if err := json.Unmarshal(raw, &doc); err != nil {
 				failReasons = append(failReasons, fmt.Sprintf("invalid ref stages.json: %v", err))
 			} else {
-				keys := make([]string, 0, len(doc))
-				for k := range doc {
-					keys = append(keys, k)
+				keys := policy.StageNames()
+				if len(doc) != len(keys) || len(res.Stages) != len(keys) {
+					failReasons = append(failReasons, "incomplete or unexpected policy stage inventory")
 				}
-				sort.Strings(keys)
 				for _, k := range keys {
 					goSp, ok := res.Stages[k]
-					if !ok {
+					refPrefixes, refOK := doc[k]
+					if !ok || !refOK || refPrefixes == nil {
+						failReasons = append(failReasons, "missing or null policy stage: "+k)
 						continue
 					}
-					prefixes := make([]netip.Prefix, 0, len(doc[k]))
+					prefixes := make([]netip.Prefix, 0, len(refPrefixes))
 					var parseErr error
-					for _, tok := range doc[k] {
+					for _, tok := range refPrefixes {
 						p, err := netip.ParsePrefix(tok)
 						if err != nil {
 							parseErr = err

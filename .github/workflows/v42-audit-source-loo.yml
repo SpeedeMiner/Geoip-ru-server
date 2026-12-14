@@ -1178,13 +1178,104 @@ jobs:
             --data-dir "$AB_DATA" --as-of "$AB_AS_OF" \
             --strict-sha256=true --build-index=true --extract-normalized=true --json-summary
 
-          # 2. Stage Python reference workspace with identical normalized + replay inputs
+          # 2. Run the established Python replay independently from the verified raw inputs.
           cp -a "$restored/." "$py_out/"
-          cp -a "$go_replay/." "$py_out/"
           cp -a .github "$py_out/"
-          cp -a "$AB_DATA/geoip_RU_company_asns.tsv" "$py_out/.github/data/geoip_RU_company_asns.tsv"
-          cp -a "$AB_DATA/geoip_RU_company_asn_policy.tsv" "$py_out/.github/data/geoip_RU_company_asn_policy.tsv"
+          rm -rf "$py_out/.github/data"
+          cp -a "$AB_DATA" "$py_out/.github/data"
           cp -a "$py_out/v41-riswhois-inputs.tar.gz" "$py_out/ris/v41-riswhois-inputs.tar.gz"
+          export OFFLINE_TOOLS="$tools" OFFLINE_RIS="$py_out/ris" V41_REVIEW_AS_OF="$AB_AS_OF"
+          export PATH=/usr/bin:/bin
+          replay_env="$(mktemp "$RUNNER_TEMP/ab-replay-env.XXXXXX")"
+          trap 'rm -f -- "$replay_env"' EXIT
+          replay_vars=(
+            V42_PIPELINE_MODE V42_BGP_INDEX_ENGINE NORMALIZED_DIR RETENTION_TABLE
+            V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
+            BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
+            BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT
+            BLOCKED_IP_INPUT BLOCKED_IP_RAW_INPUT BLOCKED_IP_SHA_FILE BLOCKED_REFILTER_INPUT
+            BLOCKED_REVIEW_INPUT BLOCKED_STATS_INPUT BLOCKED_SUBNET_INPUT BY_KZ_ASN_REGISTRY
+            CATEGORY_AUDIT CATEGORY_FILE COMPANY_ASN_MANIFEST COMPANY_ASN_POLICY
+            COMPANY_ASN_PREFIXES COMPANY_ASN_REGISTRY CORE_COMPANY_PREFIXES DAVOYAN_INPUT
+            DIGNE_INPUT ESCAPINGWORM_OPERATOR_INPUT GLOBAL_BGP_PREFIX_INPUT GOLUKON_INPUT
+            GRIMBIRD_INPUT HXEHEX_INPUT HXEHEX_IP_INPUT HYDRA_INPUT IANA_PRIVATE_PREFIX_INPUT
+            IANA_REACHABLE_PREFIX_INPUT IANA_V4_CSV IANA_V6_CSV INPUT_PROVENANCE
+            INPUT_PROVENANCE_SHA IPVERSE_BGP_ARCHIVE KIRILL_INPUT KY_SERVICES_INPUT
+            KY_STANDARD_V4_INPUT KY_STANDARD_V6_INPUT LACNIC_STATS LOYALSOLDIER_BY_INPUT
+            LOYALSOLDIER_PRIVATE_INPUT LOYALSOLDIER_RU_INPUT OFFLINE_RIS OFFLINE_TOOLS OUTPUT_FILE
+            OUTPUT_SHA_FILE PROVENANCE_FILE QUALITY_REPORT REGIONAL_ORIGIN_PREFIXES RIPENCC_STATS
+            RIR_PREFIX_INPUT RIR_RUKZBY_PREFIX_INPUT RIR_RUKZBY_STATS RIR_STATS RU_ASN_REGISTRY
+            RU_PREFIX_INPUT SHARED_INFRASTRUCTURE_PREFIXES SOURCE_COUNTS SOURCE_FILE
+            TELEGRAM_OFFICIAL_INPUT V2FLY_INPUT V38_PINNED_IPRESOLVE_INPUT V38_PINNED_IP_INPUT
+            V38_PINNED_SUBNET_INPUT V41_BLOCKED_FILE V41_BLOCKED_PROVENANCE V41_BLOCKED_SHA
+            V41_MANIFEST V41_METRICS V41_OUTPUT_FILE V41_PREFIX_PROVENANCE V41_QUALITY_REPORT
+            V41_REVIEW_AS_OF W1ZARDZ_INPUT
+            PATH
+          )
+          for name in "${replay_vars[@]}"; do
+            printf '%s=%s\0' "$name" "${!name:?missing offline replay variable}" >> "$replay_env"
+          done
+          uid="$(id -u)"
+          gid="$(id -g)"
+          parent_netns="$(readlink /proc/self/ns/net)"
+          (
+            cd "$py_out"
+            sudo unshare --net -- setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+              /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh "$replay_env" "$uid" "$parent_netns"
+            ris_args=()
+            if [[ -f ris/riswhoisdump.IPv4.gz ]]; then ris_args+=(--ris-ipv4 ris/riswhoisdump.IPv4.gz); fi
+            if [[ -f ris/riswhoisdump.IPv6.gz ]]; then ris_args+=(--ris-ipv6 ris/riswhoisdump.IPv6.gz); fi
+            sudo unshare --net -- setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+              "$tools/geoip-direct-ru-by-kz-v37-builder" bgp-index \
+              --ipverse-archive "$IPVERSE_BGP_ARCHIVE" "${ris_args[@]}" \
+              --rir-ru-asns "$RU_ASN_REGISTRY" --rir-by-kz-asns "$BY_KZ_ASN_REGISTRY" \
+              --target-asns .github/data/v42-verified-service-overlay.tsv \
+              --company-asns "$COMPANY_ASN_REGISTRY" --global-asns .github/data/v41-global-infrastructure-asns.tsv \
+              --out-dir "$py_out/loo-bgp-index" --min-peers 5 --min-ris-ipv6-prefixlen 12
+          )
+          ref_sets="$RUNNER_TEMP/ab-reference-sets"
+          native_sets="$RUNNER_TEMP/ab-native-sets"
+          mkdir "$ref_sets" "$native_sets"
+          replay_sets=(
+            "$RU_PREFIX_INPUT" "$GLOBAL_BGP_PREFIX_INPUT" "$COMPANY_ASN_PREFIXES"
+            "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$REGIONAL_ORIGIN_PREFIXES"
+            "$RIR_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$IANA_PRIVATE_PREFIX_INPUT"
+            "$IANA_REACHABLE_PREFIX_INPUT" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT"
+            "$BLOCKED_IPRESOLVE_ONLY_INPUT"
+          )
+          for name in "${replay_sets[@]}"; do
+            cp -- "$py_out/$name" "$ref_sets/$name"
+            cp -- "$go_replay/$name" "$native_sets/$name"
+          done
+          "$tools/geoip-ctl" verify-golden --compare-intervals "$ref_sets" --out-dir "$native_sets" --json-summary \
+            > "$RUNNER_TEMP/replay-interval-ab-$SNAPSHOT_ID.json"
+          cat "$RUNNER_TEMP/replay-interval-ab-$SNAPSHOT_ID.json"
+          python3 - "$py_out/loo-bgp-index" "$go_replay/loo-bgp-index" "$RUNNER_TEMP/replay-index-ab-$SNAPSHOT_ID.json" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+
+          def inventory(root):
+              entries = sorted(root.iterdir())
+              if len(entries) != 13 or any(p.is_symlink() or not p.is_file() for p in entries):
+                  raise ValueError("incomplete BGP index inventory")
+              result = {}
+              for path in entries:
+                  with path.open("rb") as stream:
+                      result[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+              return result
+
+          expected, actual, output = map(Path, sys.argv[1:])
+          left, right = inventory(expected), inventory(actual)
+          changed = sorted(name for name in left.keys() | right.keys() if left.get(name) != right.get(name))
+          report = {"status": "FAIL" if changed else "PASS", "expected_files": len(left),
+                    "actual_files": len(right), "changed_files": changed}
+          output.write_text(json.dumps(report, sort_keys=True) + "\n", encoding="utf-8")
+          print(json.dumps(report, sort_keys=True))
+          if changed:
+              sys.exit(2)
+          PY
+          find "$restored" "$go_replay" "$AB_DATA" "$py_out/loo-bgp-index" -type f -print0 \
+            | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/ab-common-before.sha256"
           rm -f "$py_out/geoip_RU_v37_base.dat"
           (
             cd "$py_out"
@@ -1283,6 +1374,10 @@ jobs:
             cmp "$go1/$f" "$go2/$f"
           done
 
+          (cd "$go1" && sha256sum -c artifacts.sha256 && sha256sum artifacts.sha256 build-manifest.json geoip_RU_v41_manifest.json) \
+            > "$RUNNER_TEMP/build-double-run-$SNAPSHOT_ID.sha256"
+          echo "GO_DOUBLE_RUN: PASS files=11"
+
           # 5. Cross-check published release 8 files & PR #190 golden for Core snapshots
           if [[ "$SNAPSHOT_ID" != "47549538380.1" ]]; then
             for f in geoip_PRIVATE.srs geoip_PRIVATE.srs.sha256sum geoip_RU.dat geoip_RU.dat.sha256sum \
@@ -1303,11 +1398,23 @@ jobs:
               --out-dir "$go1"
           fi
 
+          for name in "${replay_sets[@]}"; do
+            cmp "$py_out/$name" "$ref_sets/$name"
+          done
+          find "$restored" "$go_replay" "$AB_DATA" "$py_out/loo-bgp-index" -type f -print0 \
+            | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/ab-common-after.sha256"
+          cmp "$RUNNER_TEMP/ab-common-before.sha256" "$RUNNER_TEMP/ab-common-after.sha256"
+          echo "AB_SHARED_INPUTS_IMMUTABLE: PASS"
+
       - name: Upload compact build parity A/B evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-parity-ab-${{ matrix.snapshot }}
-          path: ${{ runner.temp }}/build-parity-ab-${{ matrix.snapshot }}.json
-          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/build-parity-ab-${{ matrix.snapshot }}.json
+            ${{ runner.temp }}/replay-interval-ab-${{ matrix.snapshot }}.json
+            ${{ runner.temp }}/replay-index-ab-${{ matrix.snapshot }}.json
+            ${{ runner.temp }}/build-double-run-${{ matrix.snapshot }}.sha256
+          if-no-files-found: error
           retention-days: 14

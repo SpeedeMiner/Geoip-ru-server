@@ -653,7 +653,27 @@ jobs:
               py_ab="$RUNNER_TEMP/ab-python"
               rm -rf "$py_ab"
               mkdir -p "$py_ab"
-              /usr/bin/time -f "python policy wall=%e s peak=%M KiB" python3 .github/scripts/build_v42_policy.py \
+              PY_AB="$py_ab" V41_REVIEW_AS_OF="$as_of" /usr/bin/time -f "python policy wall=%e s peak=%M KiB" python3 -c '
+          import json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, ".github/scripts")
+          import build_v41_overlay as b
+          import build_v42_policy
+          from validate_v41_telegram import read_telegram_feed
+          from v41_corporate_priority import read_mandatory
+          stages = {}
+          def observe(values):
+              for name, prefixes in values.items():
+                  if name.startswith("P") or name == "mandatory":
+                      stages[name] = [str(n) for n in b.collapse(prefixes)]
+          rc = build_v42_policy.main(observe=observe)
+          if rc:
+              sys.exit(rc)
+          telegram = read_telegram_feed(Path(os.environ["TELEGRAM_OFFICIAL_INPUT"]))
+          mandatory = read_mandatory(Path(os.environ["BLOCKED_IP_EXACT_INPUT"]), telegram)
+          stages["mandatory"] = [str(n) for n in b.collapse(mandatory)]
+          (Path(os.environ["PY_AB"]) / "stages.json").write_text(json.dumps(stages, sort_keys=True) + "\n", encoding="utf-8")
+          ' \
                 --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
                 --base "$OUTPUT_FILE" \
                 --input-provenance "$INPUT_PROVENANCE" \
