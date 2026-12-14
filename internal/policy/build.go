@@ -25,6 +25,7 @@ type BuildOptions struct {
 	AsOf          string
 	Profile       string
 	StrictSHA256  bool
+	LockFile      string
 }
 
 // BuildSelfChecks records the fail-closed pre-emission invariant checks.
@@ -234,6 +235,30 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 	}
 	if _, err := time.Parse(time.DateOnly, asOf); err != nil {
 		return nil, &replay.ExitCodeError{Code: 1, Err: fmt.Errorf("invalid as-of date %q: %w", asOf, err)}
+	}
+
+	if opts.StrictSHA256 {
+		replayDir := opts.ReplayDir
+		if replayDir == "" {
+			return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("strict build requires verified replay directory")}
+		}
+		normDir := opts.NormalizedDir
+		if normDir == "" {
+			normDir = filepath.Join(replayDir, "normalized")
+		}
+		for _, pair := range [][2]string{
+			{bgpIndexDir, filepath.Join(replayDir, "loo-bgp-index")},
+			{normDir, filepath.Join(replayDir, "normalized")},
+		} {
+			actual, err1 := os.Stat(pair[0])
+			expected, err2 := os.Stat(pair[1])
+			if err1 != nil || err2 != nil || !os.SameFile(actual, expected) {
+				return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("strict build must use bound replay index and normalized directories")}
+			}
+		}
+		if err := replay.VerifyBuildReplay(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf); err != nil {
+			return nil, err
+		}
 	}
 
 	snapshot, err := BindSnapshotFromDir(opts.InputsDir, bgpIndexDir, dataDir, asOf, opts.ReplayDir)

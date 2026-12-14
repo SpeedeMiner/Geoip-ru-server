@@ -2,6 +2,7 @@ package replay
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -189,4 +190,36 @@ func TestAllTwelveSemanticRules(t *testing.T) {
 			t.Fatalf("missing exact provenance labels in:\n%s", string(exactBytes))
 		}
 	})
+}
+
+func TestIANAPython313MappedPrefixBytes(t *testing.T) {
+	dir := t.TempDir()
+	var v4, v6 strings.Builder
+	v4.WriteString("Address Block,Globally Reachable\n")
+	v6.WriteString("Address Block,Globally Reachable\n")
+	for i := 0; i < 19; i++ {
+		fmt.Fprintf(&v4, "192.0.2.%d/32,%t\n", i, i >= 15)
+	}
+	for i := 0; i < 15; i++ {
+		fmt.Fprintf(&v6, "2001:db8::%x/128,%t\n", i, i >= 9)
+	}
+	v6.WriteString("::ffff:0:0/96,false\n")
+	p4, p6 := filepath.Join(dir, "v4.csv"), filepath.Join(dir, "v6.csv")
+	priv, pub := filepath.Join(dir, "private.txt"), filepath.Join(dir, "public.txt")
+	for path, contents := range map[string]string{p4: v4.String(), p6: v6.String()} {
+		if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sp, _, err := BuildIANASpecialPrefixes(p4, p6, priv, pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "\n::ffff:0.0.0.0/96\n") || sp.V6.IsEmpty() {
+		t.Fatalf("mapped IPv6 lost or serialized differently from Python 3.13+: %s", raw)
+	}
 }

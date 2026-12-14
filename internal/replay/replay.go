@@ -44,6 +44,8 @@ type DigestsManifest struct {
 	VerifiedInputs int                    `json:"verified_inputs"`
 	Sets           map[string]DigestEntry `json:"sets"`
 	BGPIndexFiles  map[string]string      `json:"bgp_index_files,omitempty"`
+	BuildInputs    map[string]string      `json:"build_inputs,omitempty"`
+	BuildFiles     map[string]string      `json:"build_files,omitempty"`
 }
 
 func spaceDigestEntry(relPath, absPath string, sp ipset.Space) (DigestEntry, error) {
@@ -123,22 +125,18 @@ func Run(opts Options) (*DigestsManifest, error) {
 		return nil, errSyntax("invalid as-of date %q: %v", asOf, err)
 	}
 
-	required := []string{
-		"as-ip-blocks.tar.gz", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv",
-		"antifilter-ip.lst", "antifilter-subnet.lst",
-		"geoip_RU_v38_approved_blocked_baseline.txt",
-		"geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
-		"geoip_RU_v38_pinned_antifilter-subnet.lst",
-	}
-	for _, name := range rirNames {
-		required = append(required, rirFileNames[name])
-	}
-	if opts.ExtractNorm {
-		required = append(required, "loyalsoldier-private.dat")
-	}
+	required := requiredReplayInputs(opts.ExtractNorm)
 	verifiedCount, err := VerifyLockedInputs(opts.InputsDir, opts.LockFile, opts.StrictSHA256, required...)
 	if err != nil {
 		return nil, err
+	}
+
+	var buildInputs map[string]string
+	if opts.StrictSHA256 && opts.ExtractNorm {
+		buildInputs, err = buildInputBindings(opts.InputsDir, dataDir, opts.LockFile)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Copy company registries into outDir for downstream parity.
@@ -287,14 +285,20 @@ func Run(opts Options) (*DigestsManifest, error) {
 	// 6. Optional normalized extraction (for downstream parity)
 	if opts.ExtractNorm {
 		normOut := filepath.Join(opts.OutDir, "normalized")
-		_ = os.RemoveAll(normOut)
+		if err := os.RemoveAll(normOut); err != nil {
+			return nil, err
+		}
 		// Stage loyalsoldier-private.dat alongside generated IANA files if needed
 		if filepath.Clean(opts.InputsDir) != filepath.Clean(opts.OutDir) {
-			_ = copyFile(filepath.Join(opts.InputsDir, "loyalsoldier-private.dat"), filepath.Join(opts.OutDir, "loyalsoldier-private.dat"))
+			if err := copyFile(filepath.Join(opts.InputsDir, "loyalsoldier-private.dat"), filepath.Join(opts.OutDir, "loyalsoldier-private.dat")); err != nil {
+				return nil, err
+			}
 			for _, optName := range []string{"v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "hydra-geoip.dat", "w1zardz-ru-ipv4.txt", "antifilter-ipsum.lst"} {
 				src := filepath.Join(opts.InputsDir, optName)
 				if fileExists(src) {
-					_ = copyFile(src, filepath.Join(opts.OutDir, optName))
+					if err := copyFile(src, filepath.Join(opts.OutDir, optName)); err != nil {
+						return nil, err
+					}
 				}
 			}
 		}
@@ -361,6 +365,13 @@ func Run(opts Options) (*DigestsManifest, error) {
 		VerifiedInputs: verifiedCount,
 		Sets:           sets,
 		BGPIndexFiles:  indexHashes,
+	}
+	if opts.StrictSHA256 && opts.ExtractNorm {
+		manifest.BuildInputs = buildInputs
+		manifest.BuildFiles, err = buildReplayFiles(opts.OutDir, buildInputs)
+		if err != nil {
+			return nil, err
+		}
 	}
 	raw, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {

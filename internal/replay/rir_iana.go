@@ -383,7 +383,9 @@ func BuildIANASpecialPrefixes(v4CSV, v6CSV, privateOut, reachableOut string) (no
 	var privSB strings.Builder
 	privSB.WriteString("# IANA Special-Purpose entries where Globally Reachable=False\n")
 	for _, p := range allPriv {
-		privSB.WriteString(FormatPrefixPython(p) + "\n")
+		// Python 3.13+ renders mapped IPv6 with a dotted IPv4 suffix.
+		// Preserve IPv6 family and match normalized input bytes.
+		privSB.WriteString(p.String() + "\n")
 	}
 	if err := writeLF(privateOut, privSB.String()); err != nil {
 		return ipset.Space{}, ipset.Space{}, err
@@ -391,7 +393,7 @@ func BuildIANASpecialPrefixes(v4CSV, v6CSV, privateOut, reachableOut string) (no
 	var pubSB strings.Builder
 	pubSB.WriteString("# IANA Special-Purpose entries where Globally Reachable=True; carve-outs from broad special blocks\n")
 	for _, p := range allPub {
-		pubSB.WriteString(FormatPrefixPython(p) + "\n")
+		pubSB.WriteString(p.String() + "\n")
 	}
 	if err := writeLF(reachableOut, pubSB.String()); err != nil {
 		return ipset.Space{}, ipset.Space{}, err

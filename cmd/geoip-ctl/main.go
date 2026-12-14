@@ -344,6 +344,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	inputsDir := fs.String("inputs-dir", "", "raw locked inputs directory")
 	replayDir := fs.String("replay-dir", "", "optional prepared geoip-ctl replay directory")
+	lockFile := fs.String("lock-file", "", "optional explicit inputs.lock.json path (same as replay)")
 	dataDir := fs.String("data-dir", "", "repository .github/data directory (defaults to <inputs-dir>/.github/data)")
 	outDir := fs.String("out-dir", "", "output directory for client artifacts and manifests")
 	asOf := fs.String("as-of", "", "review UTC date YYYY-MM-DD")
@@ -387,6 +388,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 			InputsDir:    *inputsDir,
 			OutDir:       tmpReplay,
 			DataDir:      dataDirResolved,
+			LockFile:     *lockFile,
 			AsOf:         *asOf,
 			StrictSHA256: *strictSHA,
 			BuildIndex:   true,
@@ -416,6 +418,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		AsOf:          *asOf,
 		Profile:       *profile,
 		StrictSHA256:  *strictSHA,
+		LockFile:      *lockFile,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "build policy error: %v\n", err)

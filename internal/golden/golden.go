@@ -659,8 +659,8 @@ func VerifyArtifactsSHA256(shaPath, artifactsDir, expectedDatSHA256 string) (int
 			return 0, fmt.Errorf("artifacts.sha256 line %d: missing file %s: %w", i+1, name, err)
 		}
 		got := sha256Bytes(data)
-		if got != want {
-			return 0, fmt.Errorf("artifacts.sha256 mismatch for %s: got %s, want %s", name, got, want)
+		if got != want || len(data) == 0 {
+			return 0, fmt.Errorf("artifacts.sha256 mismatch or empty file for %s: got %s, want %s", name, got, want)
 		}
 		seen[name] = got
 	}
@@ -670,6 +670,13 @@ func VerifyArtifactsSHA256(shaPath, artifactsDir, expectedDatSHA256 string) (int
 	for _, name := range emit.ClientArtifactFiles {
 		if _, ok := seen[name]; !ok {
 			return len(seen), fmt.Errorf("artifacts.sha256 missing %s", name)
+		}
+		if strings.HasSuffix(name, ".sha256sum") {
+			binaryName := strings.TrimSuffix(name, ".sha256sum")
+			sidecar, err := os.ReadFile(filepath.Join(artifactsDir, name))
+			if err != nil || string(sidecar) != seen[binaryName]+"  "+binaryName+"\n" {
+				return len(seen), fmt.Errorf("invalid checksum sidecar %s", name)
+			}
 		}
 	}
 	if expectedDatSHA256 != "" {
@@ -696,10 +703,9 @@ func VerifyBuildManifest(manifestPath, artifactsDir, reportPath string) (int, er
 		return 0, fmt.Errorf("build-manifest.json contains CRLF line endings")
 	}
 	var doc struct {
-		Schema     string `json:"schema"`
-		SelfChecks struct {
-			AllPassed bool `json:"all_passed"`
-		} `json:"self_checks"`
+		Schema          string                 `json:"schema"`
+		SelfChecks      policy.BuildSelfChecks `json:"self_checks"`
+		ArtifactsSHA256 string                 `json:"artifacts_sha256"`
 		Artifacts map[string]struct {
 			Bytes  int    `json:"bytes"`
 			SHA256 string `json:"sha256"`
@@ -714,8 +720,20 @@ func VerifyBuildManifest(manifestPath, artifactsDir, reportPath string) (int, er
 	if doc.Schema != "v42-build-manifest-v1" {
 		return 0, fmt.Errorf("unsupported build-manifest schema %q", doc.Schema)
 	}
-	if !doc.SelfChecks.AllPassed {
-		return 0, fmt.Errorf("build-manifest self_checks.all_passed is false")
+	checks := doc.SelfChecks
+	if !checks.AllPassed || !checks.MandatoryNonEmpty || !checks.CoreCorporateNonEmpty ||
+		!checks.PrivateNonEmptyBothFam || !checks.FinalRUNonEmptyBothFam ||
+		!checks.FinalDisjointPrivate || !checks.FinalDisjointHardBlocks ||
+		!checks.FinalDisjointMandatory || !checks.FinalDisjointAdmission || !checks.StageDigestsMatchSummary {
+		return 0, fmt.Errorf("build-manifest missing or failed self-check")
+	}
+	shaPath := filepath.Join(artifactsDir, "artifacts.sha256")
+	shaRaw, err := os.ReadFile(shaPath)
+	if err != nil || sha256Bytes(shaRaw) != doc.ArtifactsSHA256 {
+		return 0, fmt.Errorf("build-manifest artifacts.sha256 binding mismatch")
+	}
+	if _, err := VerifyArtifactsSHA256(shaPath, artifactsDir, ""); err != nil {
+		return 0, err
 	}
 	if len(doc.Artifacts) != len(emit.ClientArtifactFiles) {
 		return 0, fmt.Errorf("build-manifest incomplete client artifact inventory")

@@ -279,6 +279,10 @@ func TestVerifyArtifactsSHA256AndBuildManifest(t *testing.T) {
 	var sums strings.Builder
 	for _, name := range emit.ClientArtifactFiles {
 		data := []byte(name)
+		if strings.HasSuffix(name, ".sha256sum") {
+			binaryName := strings.TrimSuffix(name, ".sha256sum")
+			data = []byte(artifacts[binaryName].SHA256 + "  " + binaryName + "\n")
+		}
 		digest := sha256Bytes(data)
 		if err := os.WriteFile(filepath.Join(dir, name), data, 0644); err != nil {
 			t.Fatal(err)
@@ -318,10 +322,16 @@ func TestVerifyArtifactsSHA256AndBuildManifest(t *testing.T) {
 		stages[name] = emit.StageManifestEntry{IntervalSHA256: strings.Repeat("a", 64)}
 	}
 	bm := emit.BuildManifest{
-		Schema:     "v42-build-manifest-v1",
-		Artifacts:  artifacts,
-		Stages:     stages,
-		SelfChecks: policy.BuildSelfChecks{AllPassed: true},
+		Schema:          "v42-build-manifest-v1",
+		Artifacts:       artifacts,
+		ArtifactsSHA256: sha256Bytes([]byte(sums.String())),
+		Stages:          stages,
+		SelfChecks: policy.BuildSelfChecks{
+			AllPassed: true, MandatoryNonEmpty: true, CoreCorporateNonEmpty: true,
+			PrivateNonEmptyBothFam: true, FinalRUNonEmptyBothFam: true, FinalDisjointPrivate: true,
+			FinalDisjointHardBlocks: true, FinalDisjointMandatory: true, FinalDisjointAdmission: true,
+			StageDigestsMatchSummary: true,
+		},
 	}
 	bmPath := filepath.Join(dir, "build-manifest.json")
 	repPath := filepath.Join(dir, "loo-report.json")
@@ -340,6 +350,19 @@ func TestVerifyArtifactsSHA256AndBuildManifest(t *testing.T) {
 	if checked, err := VerifyBuildManifest(bmPath, dir, repPath); err != nil || checked != 13 {
 		t.Fatalf("expected PASS checked=13, got checked=%d err=%v", checked, err)
 	}
+	validSHA := bm.ArtifactsSHA256
+	bm.ArtifactsSHA256 = strings.Repeat("0", 64)
+	writeJSON(bmPath, bm)
+	if _, err := VerifyBuildManifest(bmPath, dir, repPath); err == nil {
+		t.Fatal("accepted unbound checksum inventory")
+	}
+	bm.ArtifactsSHA256 = validSHA
+	bm.SelfChecks.FinalDisjointPrivate = false
+	writeJSON(bmPath, bm)
+	if _, err := VerifyBuildManifest(bmPath, dir, repPath); err == nil {
+		t.Fatal("accepted failed individual self-check")
+	}
+	bm.SelfChecks.FinalDisjointPrivate = true
 	delete(stages, "P02")
 	writeJSON(bmPath, bm)
 	if _, err := VerifyBuildManifest(bmPath, dir, repPath); err == nil {

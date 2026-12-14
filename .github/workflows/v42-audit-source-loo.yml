@@ -1149,10 +1149,9 @@ jobs:
             cp -a "$inputs/as-ip-blocks.tar.gz" "$restored/"
             git show "$source_sha:.github/data/geoip_RU_company_asns.tsv" > "$ab_data/geoip_RU_company_asns.tsv"
             git show "$source_sha:.github/data/geoip_RU_company_asn_policy.tsv" > "$ab_data/geoip_RU_company_asn_policy.tsv"
-            as_of="2026-12-08"
-          else
-            as_of="$(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].review_as_of' "$fixture")"
           fi
+          as_of="$(jq -er --arg id "$SNAPSHOT_ID" '.fixtures[$id].review_as_of' "$fixture")"
+          echo "A/B fixture=$SNAPSHOT_ID source=$source_sha as_of=$as_of"
           PYTHONPATH=.github/scripts python3 -c 'import sys; from pathlib import Path; from v41_riswhois import verify_bundle; p=Path(sys.argv[1]); verify_bundle(p/"v41-riswhois-inputs.tar.gz", p/"ris")' "$restored"
           echo "AB_AS_OF=$as_of" >> "$GITHUB_ENV"
           echo "AB_DATA=$ab_data" >> "$GITHUB_ENV"
@@ -1358,8 +1357,9 @@ jobs:
             --verify-parity-against "$py_out" --json-summary > "$RUNNER_TEMP/build-parity-ab-$SNAPSHOT_ID.json"
           cat "$RUNNER_TEMP/build-parity-ab-$SNAPSHOT_ID.json"
           # The compatibility manifest must bind the same normalized pre-overlay inputs.
-          cmp <(jq -cS '{pipeline_contract, normalized_manifest_sha256, pre_overlay_sha256}' "$py_out/geoip_RU_v41_manifest.json") \
-              <(jq -cS '{pipeline_contract, normalized_manifest_sha256, pre_overlay_sha256}' "$go1/geoip_RU_v41_manifest.json")
+          diff -u <(jq -cS '{pipeline_contract, normalized_manifest_sha256, pre_overlay_sha256}' "$py_out/geoip_RU_v41_manifest.json") \
+                  <(jq -cS '{pipeline_contract, normalized_manifest_sha256, pre_overlay_sha256}' "$go1/geoip_RU_v41_manifest.json")
+          echo "AB_NORMALIZED_BINDING: PASS"
 
           # 4. Go build Run 2 (double-run determinism check)
           TZ=UTC LC_ALL=C "$tools/geoip-ctl" build \
