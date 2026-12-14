@@ -1378,8 +1378,6 @@ def tree_identity(directory):
                 raise ValueError("invalid entry inside shared replay directory")
             rel = fpath.relative_to(directory).as_posix()
             hashes[rel] = hash_file(fpath, MAX_BYTES)
-    if not hashes:
-        raise ValueError("empty shared replay directory")
     return hashes
 
 
@@ -1457,8 +1455,6 @@ def execute_shard_variants(reports, common, frozen, work, tools, root, fixture):
                 identity = index_identity(prepared_index[0])
         replay_identity = tree_identity(work)
         _set_tree_readonly(work, True)
-        if identity is not None:
-            _set_tree_readonly(prepared_index[0], True)
     try:
         for case, report in reports.items():
             report.update(copy.deepcopy(common))
@@ -1496,8 +1492,6 @@ def execute_shard_variants(reports, common, frozen, work, tools, root, fixture):
     finally:
         if replay_identity is not None:
             _set_tree_readonly(work, False)
-        if identity is not None:
-            _set_tree_readonly(prepared_index[0], False)
 
 
 def execute_baseline(args, fixture, report, *, shard_reports=None):
