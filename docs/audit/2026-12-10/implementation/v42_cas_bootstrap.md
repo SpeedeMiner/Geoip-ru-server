@@ -1,5 +1,7 @@
 # CAS bootstrap — draft export review before #160
 
+**Implementation status (2026-12-14):** [#171](https://github.com/SpeedeMiner/Geoip-ru-server/pull/171). Merged 2026-12-13; the continuation instructions below describe historical acceptance, not an open Draft.
+
 Status: BLOCKED pending exact HEAD CI and final technical acceptance. Addresses F-027 historical transport and F-050 metrics; F-003 server-side mutability remains. No live conditional cache or F-044 change.
 
 ## Exact reviewed pin (pending final HEAD acceptance)

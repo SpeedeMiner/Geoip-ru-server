@@ -1,5 +1,7 @@
 # GeoIP v42 locked inputs CAS — implementation and acceptance handoff
 
+**Implementation status (2026-12-14):** [#167](https://github.com/SpeedeMiner/Geoip-ru-server/pull/167). Merged 2026-12-13; later CAS work #171/#173/#175/#178 extends this original scope. The Draft status and continuation instructions below are historical, not current policy.
+
 Status: DRAFT, not accepted. Addresses F-027 (exact historical transport only); related F-003/F-019/F-050; F-044 accepted risk remains unchanged. No finding is automatically closed.
 
 ## Intent and evidence

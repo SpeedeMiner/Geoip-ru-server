@@ -1,5 +1,7 @@
 # Волна 15A — добавить воспроизводимый runner матрицы A–L
 
+**Implementation status (2026-12-14):** [#159](https://github.com/SpeedeMiner/Geoip-ru-server/pull/159). Runner merged 2026-12-13; follow-up #172 remains Draft as of this checkpoint. Unchecked historical plan items do not imply production GO.
+
 > Для исполнения по шагам используйте `superpowers:executing-plans`, если навык доступен. Отмечайте выполненные проверки на текущем SHA.
 
 **Цель.** Превратить результаты аудита в повторяемую проверку Core на реальных снимках и выпускать компактное доказательство по каждому сценарию.

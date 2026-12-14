@@ -1,5 +1,7 @@
 # Wave 7A — HOLD failure clock and recovery CLI
 
+**Implementation status (2026-12-14):** [#152](https://github.com/SpeedeMiner/Geoip-ru-server/pull/152). Merged 2026-12-12; final exact-HEAD CI and fixed-input replay acceptance are recorded in the PR. The Draft/acceptance notes below are historical.
+
 Status: **Draft; expanded HOLD epoch implementation, acceptance pending**.
 Addresses F-036, F-049. Base `6c2f48dc03cfc25310119a72573f792812eec5df` (P7 #151 squash).
 Automatic production push 48952641490 completed successfully (build and
