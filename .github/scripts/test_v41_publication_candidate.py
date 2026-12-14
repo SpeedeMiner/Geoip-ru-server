@@ -150,8 +150,14 @@ name = Path(args[0]).name
 if name == "bundle_v41_registry_inputs.py" and "restore" in args:
     name += ":restore:" + Path(args[-1]).name
 if name == "validate_v41_source_health.py":
-    assert "--check-health" in args and "--report-only" not in args
-    assert args[args.index("--predecessor-release-sha") + 1] == os.environ["TEST_REF"]
+    assert ("--check-health" in args) != ("--bind-health" in args)
+    assert "--report-only" not in args
+    ref = args[args.index("--predecessor-release-sha") + 1]
+    assert ref in {os.environ["TEST_REF"], os.environ.get("TEST_NEXT_REF")}
+    if "--bind-health" in args and name != os.environ["TEST_FAIL_VALIDATOR"]:
+        policy = Path(args[args.index("--manifest") + 1])
+        assert policy.read_text() == "fixture\\n"
+        policy.write_text("bound " + ref + "\\n")
     for flag in ("--previous-manifest", "--previous-release-manifest", "--previous-origins", "--candidate-origins",
                  "--previous-rir", "--candidate-rir", "--previous-telegram", "--candidate-telegram",
                  "--previous-upstream-root", "--candidate-upstream-root"):
@@ -167,15 +173,30 @@ if name == os.environ["TEST_FAIL_VALIDATOR"]:
 ''')
         self.mock(bin_dir / "git", '''
 import os, sys
-remote = "https://github.com/example/geoip.git" if "PENDING_SHA" in os.environ else "origin"
+from pathlib import Path
+sequence = os.environ.get("TEST_TIPS")
+remote = "https://github.com/example/geoip.git" if "PENDING_SHA" in os.environ or sequence else "origin"
 if sys.argv[1:] == ["ls-remote", "--exit-code", remote, "refs/heads/release"]:
-    print(os.environ.get("TEST_TIP", os.environ["TEST_REF"]) + "\\trefs/heads/release")
+    tip = os.environ.get("TEST_TIP", os.environ["TEST_REF"])
+    if sequence:
+        state = Path(os.environ["TEST_TIP_STATE"])
+        index = int(state.read_text()) if state.exists() else 0
+        tip = sequence.split(",")[index]
+        state.write_text(str(index + 1))
+    print(tip + "\\trefs/heads/release")
 else:
-    tag_ref = "refs/tags/" + os.environ["TEST_TAG"]
+    tag = os.environ["TEST_TAG"]
+    sha = os.environ["TEST_TAG_SHA"]
+    if sequence:
+        index = int(Path(os.environ["TEST_TIP_STATE"]).read_text()) - 1
+        sha = sequence.split(",")[index]
+        if sha == os.environ["TEST_NEXT_REF"]:
+            tag = os.environ["TEST_NEXT_TAG"]
+    tag_ref = "refs/tags/" + tag
     assert sys.argv[1:] == ["ls-remote", "--exit-code", "--refs", remote, tag_ref]
-    if not os.environ["TEST_TAG_SHA"]:
+    if not sha:
         sys.exit(2)
-    print(os.environ["TEST_TAG_SHA"] + "\\t" + tag_ref)
+    print(sha + "\\t" + tag_ref)
 ''')
         self.mock(bin_dir / "curl", '''
 import os, pathlib, shutil, sys
@@ -184,6 +205,13 @@ url = args[args.index("-o") - 1]
 base = "https://raw.githubusercontent.com/example/geoip/" + os.environ["TEST_REF"] + "/"
 asset_url = ("https://github.com/example/geoip/releases/download/"
              + os.environ["TEST_TAG"] + "/")
+if os.environ.get("TEST_NEXT_REF"):
+    next_base = "https://raw.githubusercontent.com/example/geoip/" + os.environ["TEST_NEXT_REF"] + "/"
+    next_asset = "https://github.com/example/geoip/releases/download/" + os.environ["TEST_NEXT_TAG"] + "/"
+    if url == next_base + "geoip_RU_ipverse_snapshot_tag.txt":
+        pathlib.Path(args[args.index("-o") + 1]).write_text(os.environ["TEST_NEXT_TAG"] + "\\n")
+        sys.exit(0)
+    url = url.replace(next_base, base).replace(next_asset, asset_url)
 if url.startswith(asset_url):
     name = url[len(asset_url):]
     assert name in ("v41-upstream-inputs.tar.gz", "v41-registry-inputs.tar.gz",
@@ -264,6 +292,37 @@ shutil.copyfile(source, args[args.index("-o") + 1])
                                         env=self.env, text=True, capture_output=True, check=False, timeout=30)
                 self.assertEqual(result.returncode == 0, permitted, result.stderr)
                 self.assertFalse(self.github_env.exists())
+
+    def test_pr_bind_retries_only_predecessor_race_from_unbound_policy(self):
+        next_ref = "b" * 40
+        output = self.candidate.parent / "outputs"
+        state = self.candidate.parent / "tip-sequence"
+        self.env.update(GITHUB_EVENT_NAME="pull_request", GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1",
+                        GITHUB_OUTPUT=str(output), TEST_NEXT_REF=next_ref, TEST_NEXT_TAG="v41.4",
+                        TEST_TIP_STATE=str(state))
+        policy = self.candidate / self.env["V41_MANIFEST"]
+        for tips, failed_validator, expected_ref, calls in (
+            ([REF, REF], "", REF, 1),
+            ([REF, next_ref, next_ref, next_ref], "", next_ref, 2),
+            ([REF, next_ref, next_ref, REF], "", None, 2),
+            ([REF], "validate_v41_source_health.py", None, 1),
+        ):
+            with self.subTest(tips=tips, validator=failed_validator):
+                output.unlink(missing_ok=True)
+                state.unlink(missing_ok=True)
+                self.log.unlink(missing_ok=True)
+                policy.write_text("fixture\n")
+                self.env.update(TEST_TIPS=",".join(tips), TEST_FAIL_VALIDATOR=failed_validator)
+                result = subprocess.run(["bash", str(self.script), "--bind-health"], cwd=self.candidate,
+                                        env=self.env, text=True, capture_output=True, check=False, timeout=30)
+                self.assertEqual(result.returncode == 0, expected_ref is not None, result.stdout + result.stderr)
+                self.assertEqual(self.calls().count("validate_v41_source_health.py"), calls)
+                if expected_ref:
+                    self.assertIn(f"predecessor_release_sha={expected_ref}\n", output.read_text())
+                    self.assertEqual(policy.read_text(), f"bound {expected_ref}\n")
+                else:
+                    self.assertFalse(output.exists())
+                    self.assertEqual(policy.read_text(), "fixture\n")
 
     def test_v42_same_size_corrupt_raw_archive_blocks_publication(self):
         self.prepare_v42()

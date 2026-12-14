@@ -31,9 +31,16 @@ RU MRS publication can upgrade the exact legacy three-file CDN tree in place.
 
 After the Git update, both paths wait for GitHub Raw to serve all five files
 from the exact CDN commit. If that check fails, they skip the cache purge.
-The best-effort purge then attempts the five rolling URLs and checks the
-response paths and provider confirmations. Even if purge fails, a bounded
-public read-back independently compares what jsDelivr serves with the new bytes.
+All five rolling URLs are then read back before any purge. Normal publication
+purges only initially mismatching files whose blobs changed relative to the
+CAS-checked previous CDN tree. A resumed pending generation or explicit repair
+may purge an initially mismatching unchanged file, since the CDN ref may already
+contain the target bytes. Matching files are never purged by delivery.
+Each selected URL is purged at most once; responses must confirm the exact path
+and providers. Regardless of purge confirmation, only failed read-backs are
+retried after 5, 15, 30, 60 and 120 seconds (230 seconds total waiting).
+All five downloads must match before strict delivery succeeds; no pending
+generation is completed on a remaining mismatch.
 The Actions summary reports whether the origin or public CDN was unconfirmed
 and points to the GitHub Release fallback. Production links to the exact
 versioned snapshot published by that run. The standalone repair links to

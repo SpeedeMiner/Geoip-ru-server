@@ -360,13 +360,14 @@ elif args[:2] == ["release", "create"]:
     state.write_text("draft")
 elif args[:2] == ["release", "upload"]:
     assert state.read_text() == "draft" and "--clobber" not in args
-    path = pathlib.Path(args[3])
-    assert not (public / path.name).exists()
-    shutil.copyfile(path, public / path.name)
-    if path.name == "as-ip-blocks.tar.gz":
-        shutil.copyfile(path, os.environ["TEST_ASSET"])
-    elif path.name == "v41-registry-inputs.tar.gz":
-        shutil.copyfile(path, os.environ["TEST_REGISTRY_ASSET"])
+    for name in args[3:args.index("--repo")]:
+        path = pathlib.Path(name)
+        assert not (public / path.name).exists()
+        shutil.copyfile(path, public / path.name)
+        if path.name == "as-ip-blocks.tar.gz":
+            shutil.copyfile(path, os.environ["TEST_ASSET"])
+        elif path.name == "v41-registry-inputs.tar.gz":
+            shutil.copyfile(path, os.environ["TEST_REGISTRY_ASSET"])
 elif args[:2] == ["release", "edit"]:
     assert state.read_text() == "draft"
     state.write_text("published")
@@ -592,6 +593,19 @@ else:
         for i in matches[:-1]:
             self.assertNotRegex(steps[i], r"(?m)^\s+(if|continue-on-error):")
         self.assertIn("if: steps.rolling_state.outputs.verified != 'true'", steps[matches[-1]])
+
+    def test_publish_uses_explicit_aggregate_success_not_optional_pr_ancestors(self):
+        workflow = (SCRIPTS.parent / "workflows" / "geoip-v41.yml").read_text()
+        publish = workflow.split("\n  publish:\n", 1)[1].split("\n    steps:", 1)[0]
+        self.assertIn("needs: [changes, build]", publish)
+        self.assertIn("!cancelled() && needs.changes.result == 'success' && needs.build.result == 'success'", publish)
+        self.assertIn("github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", publish)
+        build = workflow.split("\n  build:\n", 1)[1].split("\n  tests:", 1)[0]
+        for gate in ("changes", "assemble", "candidate", "tests"):
+            self.assertIn(f"require_success {gate}", build)
+        self.assertIn('if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then', build)
+        for gate in ("pr-baseline", "pr-evidence", "offline-replay"):
+            self.assertIn(f"require_success {gate}", build)
 
     def test_rolling_write_probe_uses_inventory_not_public_redirect(self):
         workflow = (SCRIPTS.parent / "workflows/geoip-v41.yml").read_text()
