@@ -409,6 +409,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          V41_HTTP_CACHE_DIR: ${{ runner.temp }}/v41-http-metadata
         run: bash .github/scripts/download_v41_build_inputs.sh
 
       # Python keeps the existing independent parallel pair. Go must capture RIS first
@@ -1071,6 +1072,7 @@ jobs:
       contents: read
     outputs:
       artifact_id: ${{ steps.candidate_upload.outputs.artifact-id }}
+      archive_cache_key: ${{ steps.archive_scope.outputs.key }}
     defaults:
       run:
         working-directory: candidate
@@ -1097,12 +1099,42 @@ jobs:
           merge-multiple: true
           path: candidate
 
+      - name: Scope the immutable archive cache
+        id: archive_scope
+        working-directory: .
+        env:
+          CACHE_CONFIG_SHA: ${{ hashFiles('.github/data/**', '.github/scripts/v41_download_cache.py', '.github/scripts/bundle_v41_registry_inputs.py', '.github/scripts/validate_v41_source_health.py', '.github/scripts/geoip-v37-builder/go.*', '.github/scripts/install_v41_rule_compilers.sh') }}
+          CACHE_PLATFORM: ${{ runner.os }}-${{ runner.arch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="$(git ls-remote --exit-code origin refs/heads/release | cut -f1)"
+          [[ "$ref" =~ ^[0-9a-f]{40}$ && "$CACHE_CONFIG_SHA" =~ ^[0-9a-f]{64}$ ]]
+          scope="$(printf '%s\n' "$ref" "$CACHE_CONFIG_SHA" "$CACHE_PLATFORM" "$V42_PIPELINE_MODE" "$(python3 --version)" | sha256sum | cut -d' ' -f1)"
+          printf 'ref=%s\nkey=v41-immutable-archives-v1-%s\n' "$ref" "$scope" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the verified archive byte cache
+        id: archive_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/v41-archive-blobs
+          key: ${{ steps.archive_scope.outputs.key }}
+
       - name: Bind strict source health to the candidate policy
         id: strict_health
         shell: bash
         env:
           SNAPSHOT_VERSION: ${{ inputs.snapshot_version }}
+          V41_ARCHIVE_CACHE_DIR: ${{ runner.temp }}/v41-archive-blobs
         run: bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_publication_candidate.sh" --bind-health
+
+      - name: Save verified immutable archive bytes
+        if: steps.archive_cache.outputs.cache-hit != 'true' && steps.archive_scope.outputs.ref == steps.strict_health.outputs.predecessor_release_sha
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/v41-archive-blobs
+          key: ${{ steps.archive_scope.outputs.key }}
 
       - name: Bind validated files to this build
         shell: bash
@@ -1850,9 +1882,17 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/v41-publication-preflight
 
+      - name: Restore the verified archive byte cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/v41-archive-blobs
+          key: ${{ needs.candidate.outputs.archive_cache_key }}
+
       - name: Check publication staging from the actual candidate artifact (no writes)
         working-directory: ${{ runner.temp }}/v41-publication-preflight
         shell: bash
+        env:
+          V41_ARCHIVE_CACHE_DIR: ${{ runner.temp }}/v41-archive-blobs
         run: |
           set -euo pipefail
           bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_publication_candidate.sh" --check-health

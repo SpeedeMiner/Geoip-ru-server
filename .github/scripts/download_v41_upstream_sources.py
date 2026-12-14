@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Resolve published data upstream once per build, verify and record the exact bytes."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import ipaddress
 import json
@@ -11,6 +12,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
+from v41_download_cache import METADATA_CAP, conditional_metadata
 from v41_diagnostic_sources import HXEHEX_FILES, HXEHEX_REPO, STATUS, placeholder, advisory_group, advisory_url
 
 CAP = 64 * 1024 * 1024
@@ -71,11 +73,15 @@ class TransferError(RuntimeError):
         self.url = url
 
 
-def download(url, output, cap, *, metadata=False):
+def _transfer(url, output, cap, *, metadata=False, headers=(), header_path=None):
     cmd = ["curl", "--fail", "--location", "--silent", "--show-error",
            "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "20",
            "--max-time", "150", "--retry", "3", "--retry-all-errors",
            "--retry-max-time", "180", "--max-filesize", str(cap)]
+    if header_path is not None:
+        cmd += ["--dump-header", str(header_path), "--write-out", "%{http_code}"]
+    for name, value in headers:
+        cmd += ["--header", f"{name}: {value}"]
     token = os.environ.get("GH_TOKEN") if metadata else None
     if token:
         # Header via stdin, never printed or sent to the raw/asset origin.
@@ -83,9 +89,13 @@ def download(url, output, cap, *, metadata=False):
             raise ValueError("invalid GitHub API token format")
         cmd += ["--header", "@-"]
     try:
-        subprocess.run([*cmd, "--output", str(output), url],
+        result = subprocess.run([*cmd, "--output", str(output), url],
                        input=f"Authorization: Bearer {token}\n".encode() if token else None,
-                       check=True, timeout=240)
+                       check=True, timeout=240, stdout=subprocess.PIPE)
+        if header_path is not None:
+            status = int(result.stdout)
+            if status == 304:
+                return status
     except subprocess.CalledProcessError as exc:
         # Local write, invocation and TLS trust failures are not source outages.
         if exc.returncode in {5, 6, 7, 16, 18, 22, 28, 52, 55, 56, 92, 95, 96}:
@@ -95,6 +105,18 @@ def download(url, output, cap, *, metadata=False):
         raise TransferError(url)
     if output.stat().st_size > cap:
         raise ValueError(f"oversized response: {url}")
+    return int(result.stdout) if header_path is not None else None
+
+
+def download(url, output, cap, *, metadata=False):
+    _transfer(url, output, cap, metadata=metadata)
+
+
+def revalidate(url, output, headers):
+    header_path = output.with_suffix(".headers")
+    status = _transfer(url, output, METADATA_CAP, metadata=True, header_path=header_path,
+                       headers=[("Cache-Control", "no-cache"), *headers.items()])
+    return status, header_path.read_bytes()
 
 
 def resolve(group, get):
@@ -155,22 +177,31 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download, profile="le
         raise ValueError("empty upstream catalog")
     from v42_sources import select
     groups = select(groups, profile)
-    seen = set()
+    names = [name for group in groups for name in group["files"]]
+    if len(set(names)) != len(names) or any(not safe_path(name) or "/" in name for name in names):
+        raise ValueError("duplicate or invalid source filename")
+    seen = set(names)
     with TemporaryDirectory(dir=root) as directory:
         staging = Path(directory)
-        def get(url):
-            path = staging / "metadata.json"
-            transfer(url, path, 4 * 1024 * 1024, metadata=True)
-            return json.loads(path.read_bytes())
+        cache_dir = os.environ.get("V41_HTTP_CACHE_DIR")
 
-        rows = []
+        def fetch_group(task):
+            position, group = task
+            rows = []
 
-        def unavailable(name, url):
-            (staging / name).write_bytes(placeholder(url))
-            rows.append(f"ROLLING {name}\t{name}\t{url}\t-\t0\t{STATUS}\n")
-            print(f"::warning::{name}: diagnostic input unavailable, no routing change", flush=True)
+            def get(url):
+                path = staging / f"metadata-{position}.json"
+                if cache_dir and transfer is download:
+                    conditional_metadata(url, path, Path(cache_dir), revalidate)
+                else:
+                    transfer(url, path, METADATA_CAP, metadata=True)
+                return json.loads(path.read_bytes())
 
-        for group in groups:
+            def unavailable(name, url):
+                (staging / name).write_bytes(placeholder(url))
+                rows.append(f"ROLLING {name}\t{name}\t{url}\t-\t0\t{STATUS}\n")
+                print(f"::warning::{name}: diagnostic input unavailable, no routing change", flush=True)
+
             advisory = advisory_group(group)
             diagnostic = group == {"repository": HXEHEX_REPO, "branch": "main", "files": HXEHEX_FILES}
             # Resolve all paths together, so a metadata outage cannot mix commits
@@ -181,21 +212,14 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download, profile="le
                 if not advisory and (not diagnostic or not isinstance(exc, TransferError)):
                     raise
                 for name in group["files"]:
-                    if name in seen:
-                        raise ValueError(f"duplicate source: {name}") from exc
-                    seen.add(name)
                     unavailable(name, advisory_url(name) if advisory else exc.url)
-                continue
+                return rows
             for name, url, size, git_hash, release_hash in entries:
-                if name in seen:
-                    raise ValueError(f"duplicate source: {name}")
                 if advisory and type(size) is int and 0 <= size <= 100:
-                    seen.add(name)
                     unavailable(name, advisory_url(name))
                     continue
                 if type(size) is not int or not 0 < size <= CAP:
                     raise ValueError(f"duplicate or invalid source: {name}")
-                seen.add(name)
                 part = staging / name
                 try:
                     transfer(url, part, size)
@@ -226,6 +250,10 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download, profile="le
                     print(f"{name}: validated distinct CIDRs IPv4={count4}, IPv6={count6}", flush=True)
                 rows.append(f"ROLLING {name}\t{name}\t{url}\t{actual}\t{size}\tdownloaded\n")
                 print(f"{name}: {size} bytes sha256={actual} {url}", flush=True)
+            return rows
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            replies = list(pool.map(fetch_group, enumerate(groups)))
         # This independent upstream sidecar must match the DAT from the same release.
         if {"v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum"} <= seen:
             sidecar = (staging / "v2fly-geoip.dat.sha256sum").read_text(encoding="ascii").split()
@@ -235,7 +263,7 @@ def fetch(catalog, provenance, root=Path("."), *, transfer=download, profile="le
         for name in sorted(seen):
             (staging / name).replace(root / name)
         with provenance.open("a", encoding="utf-8") as out:
-            out.writelines(rows)
+            out.writelines(row for reply in replies for row in reply)
 
 
 if __name__ == "__main__":

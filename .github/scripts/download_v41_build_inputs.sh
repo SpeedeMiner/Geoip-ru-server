@@ -106,7 +106,7 @@ fi
 
 # Resolve each publisher once per run, verify the fetched bytes and record the exact refs.
 #
-# Independent downloads run concurrently (at most V41_DOWNLOAD_WORKERS, default 5).
+# Independent downloads run concurrently (at most V41_DOWNLOAD_WORKERS, default 8).
 # Every job keeps the exact retry/timeout/mirror/validation behaviour of the
 # sequential helpers above. Each job writes provenance rows to its own file, and the
 # rows are merged into INPUT_PROVENANCE strictly in the original queue order only
@@ -127,10 +127,14 @@ v41_queue_late() {
 }
 
 v41_run_phase() {
-  local phase="$1" stage="$2" limit="${V41_DOWNLOAD_WORKERS:-5}" i
+  local phase="$1" stage="$2" limit="${V41_DOWNLOAD_WORKERS:-8}" i
+  if [[ ! "$limit" =~ ^[1-9][0-9]*$ || limit -le 0 ]]; then
+    echo "::error::V41_DOWNLOAD_WORKERS must be a positive integer"
+    return 1
+  fi
   for i in "${!V41_JOB_CMDS[@]}"; do
     [[ "${V41_JOB_PHASE[$i]}" == "$phase" ]] || continue
-    while (( $(jobs -rp | wc -l) >= limit )); do sleep 0.2; done
+    while (( $(jobs -rp | wc -l) >= limit )); do wait -n || true; done
     (
       # set -e stays active here; the EXIT trap records the real exit status.
       trap 'echo "$?" > "$stage/$i.rc"' EXIT
@@ -259,7 +263,7 @@ v41_queue download_optional_file "RE-FILTER CANDIDATES" "$BLOCKED_REFILTER_INPUT
 
 stage_dir="$(mktemp -d)"
 trap 'rm -rf -- "$stage_dir"' EXIT
-echo "Running ${#V41_JOB_CMDS[@]} source downloads with up to ${V41_DOWNLOAD_WORKERS:-5} workers"
+echo "Running ${#V41_JOB_CMDS[@]} source downloads with up to ${V41_DOWNLOAD_WORKERS:-8} workers"
 v41_run_phase 1 "$stage_dir" || { echo "::error::At least one required source download failed"; exit 1; }
 v41_run_phase 2 "$stage_dir" || { echo "::error::At least one required source download failed"; exit 1; }
 # Deterministic provenance: original sequential order, regardless of completion order.
