@@ -304,8 +304,9 @@ def asset_map(metadata: dict, tag: str) -> dict:
     return result
 
 
-def verify_release_asset(repo: str, tag: str, path: Path, asset: dict) -> None:
-    expected = describe(path)
+def verify_release_asset(repo: str, tag: str, path: Path, asset: dict, *, expected=None) -> None:
+    if expected is None:
+        expected = describe(path)
     if asset.get("size") != expected["bytes"] or asset.get("state") not in {None, "uploaded"}:
         raise ValueError(f"release asset size or upload state mismatch: {path.name}")
     digest = asset.get("digest")
@@ -319,6 +320,34 @@ def verify_release_asset(repo: str, tag: str, path: Path, asset: dict) -> None:
                         "--pattern", path.name, "--dir", temp], check=True, timeout=300)
         if describe(Path(temp) / path.name, cap=expected["bytes"]) != expected:
             raise ValueError(f"release asset bytes mismatch: {path.name}")
+
+
+class SnapshotAssetVerifier:
+    """One local digest per immutable staged file; never cache a remote observation."""
+
+    def __init__(self, paths):
+        self.files = {}
+        for path in paths:
+            identity = self.identity(path)
+            expected = describe(path)
+            if self.identity(path) != identity or expected["bytes"] != identity[2]:
+                raise ValueError(f"local snapshot asset changed while hashing: {path.name}")
+            self.files[path] = (identity, expected)
+
+    @staticmethod
+    def identity(path):
+        info = path.stat()
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_mode)
+
+    def check(self, path):
+        identity, expected = self.files[path]
+        if self.identity(path) != identity:
+            raise ValueError(f"local snapshot asset changed: {path.name}")
+        return expected
+
+    def verify(self, repo, tag, path, asset):
+        verify_release_asset(repo, tag, path, asset, expected=self.check(path))
+        self.check(path)
 
 
 def observe_snapshot(read, ready, *, sleep, delays=(0, 2, 4, 8, 8, 8)):
@@ -346,6 +375,8 @@ def reconcile_snapshot(tag: str, paths: list[Path], *, read, create, upload, pub
             raise ValueError("invalid snapshot draft state")
         if set(assets) - set(expected):
             raise ValueError("unexpected existing snapshot asset")
+        if metadata["isDraft"] is False and set(assets) != set(expected):
+            raise ValueError("published snapshot inventory differs; refusing mutation")
         return assets
 
     def ready(metadata):
@@ -363,20 +394,24 @@ def reconcile_snapshot(tag: str, paths: list[Path], *, read, create, upload, pub
     existing = checked_assets(metadata)
     for name, asset in existing.items():
         verify(expected[name], asset)
-    for name, path in expected.items():
-        if name in existing:
-            continue
-        upload(path)
+    missing = [path for name, path in expected.items() if name not in existing]
+    if missing:
+        # One write attempt, even if the transport reports failure. A partial
+        # batch leaves the draft unpublished; the next invocation reconciles
+        # the freshly observed missing set without replacing any asset.
+        upload(missing)
 
-        def asset_ready(metadata, name=name):
+        def assets_ready(metadata):
             assets = checked_assets(metadata)
-            return name in assets and assets[name].get("state") in {None, "uploaded"}
+            return set(assets) == set(expected) and all(
+                asset.get("state") in {None, "uploaded"} for asset in assets.values()
+            )
 
-        metadata = observe_snapshot(read, asset_ready, sleep=sleep)
+        metadata = observe_snapshot(read, assets_ready, sleep=sleep)
         if metadata is None:
-            raise ValueError(f"snapshot asset write not observed: {name}")
-        existing = checked_assets(metadata)
-        verify(path, existing[name])
+            raise ValueError("snapshot asset write not observed: incomplete inventory")
+        for name, asset in checked_assets(metadata).items():
+            verify(expected[name], asset)
     # Final readback must be complete before exposing a draft.
     metadata = observe_snapshot(read, lambda view: set(checked_assets(view)) == set(expected), sleep=sleep)
     if metadata is None:
@@ -399,18 +434,69 @@ def reconcile_snapshot(tag: str, paths: list[Path], *, read, create, upload, pub
         verify(path, existing[name])
 
 
-def reconcile_snapshot_live(repo: str, tag: str, paths: list[Path]) -> None:
+def reconcile_snapshot_live(repo: str, tag: str, paths: list[Path], *,
+                            check_ref=lambda: None, sleep=time.sleep) -> None:
     if not REPO.fullmatch(repo):
         raise ValueError("invalid repository")
-    reconcile_snapshot(
-        tag, paths, read=lambda: release_view(repo, tag),
-        create=lambda: release_command(repo, "create", tag, "--verify-tag", "--latest=false", "--draft",
-                                       "--title", f"GeoIP v41 snapshot {tag}",
-                                       "--notes", "Validated snapshot. Existing assets are never replaced."),
-        upload=lambda path: release_command(repo, "upload", tag, str(path)),
-        publish=lambda: release_command(repo, "edit", tag, "--draft=false", "--latest=false"),
-        verify=lambda path, asset: verify_release_asset(repo, tag, path, asset),
-    )
+    expected = {path.name: path for path in paths}
+    if not valid_tag(tag) or not expected or len(expected) != len(paths):
+        raise ValueError("invalid snapshot inventory")
+    verifier = SnapshotAssetVerifier(paths)
+
+    def read():
+        view = release_view(repo, tag)
+        if view is not None:
+            assets = asset_map(view, tag)
+            if type(view.get("isDraft")) is not bool:
+                raise ValueError("invalid snapshot draft state")
+            if set(assets) - set(expected):
+                raise ValueError("unexpected existing snapshot asset")
+            if not view["isDraft"] and set(assets) != set(expected):
+                raise ValueError("published snapshot inventory differs; refusing mutation")
+        return view
+
+    def verify(path, asset):
+        verifier.verify(repo, tag, path, asset)
+
+    def before_write():
+        check_ref()
+        view = read()
+        if view is not None:
+            for name, asset in asset_map(view, tag).items():
+                verify(expected[name], asset)
+        return view
+
+    def create():
+        if before_write() is None:
+            release_command(repo, "create", tag, "--verify-tag", "--latest=false", "--draft",
+                            "--title", f"GeoIP v41 snapshot {tag}",
+                            "--notes", "Validated snapshot. Existing assets are never replaced.")
+
+    def upload(requested):
+        view = before_write()
+        if view is None:
+            raise ValueError("snapshot draft disappeared before upload")
+        assets = asset_map(view, tag)
+        missing = [path for path in requested if path.name not in assets]
+        if not missing:
+            return  # A concurrent successful upload is verified, never replaced.
+        if view["isDraft"] is not True:
+            raise ValueError("refusing to upload to a published snapshot")
+        for path in missing:
+            verifier.check(path)
+        release_command(repo, "upload", tag, *(str(path) for path in missing))
+
+    def publish():
+        view = before_write()
+        if view is None or set(asset_map(view, tag)) != set(expected):
+            raise ValueError("snapshot draft inventory differs before publication")
+        if view["isDraft"] is True:
+            release_command(repo, "edit", tag, "--draft=false", "--latest=false")
+
+    check_ref()
+    reconcile_snapshot(tag, paths, read=read, create=create, upload=upload,
+                       publish=publish, verify=verify, sleep=sleep)
+    check_ref()
 
 
 ROLLING_COMMON = (

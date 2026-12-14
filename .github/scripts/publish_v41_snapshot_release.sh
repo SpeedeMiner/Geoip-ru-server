@@ -40,14 +40,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
-from v41_publication_generation import (
-    asset_map, manifest_generation, reconcile_snapshot, release_command,
-    release_view, verify_release_asset,
-)
+from v41_publication_generation import manifest_generation, reconcile_snapshot_live
 
 repo, tag, sha, manifest = sys.argv[2:6]
 paths = [Path(name) for name in sys.argv[6:]]
-expected = {path.name: path for path in paths}
 ref = f"refs/tags/{tag}"
 
 
@@ -60,64 +56,9 @@ def check_ref():
         raise ValueError("snapshot tag differs from the staged commit")
 
 
-def read():
-    view = release_view(repo, tag)
-    if view is not None:
-        assets = asset_map(view, tag)
-        if type(view.get("isDraft")) is not bool:
-            raise ValueError("invalid snapshot draft state")
-        if set(assets) - set(expected):
-            raise ValueError("unexpected existing snapshot asset")
-        if not view["isDraft"] and set(assets) != set(expected):
-            raise ValueError("published snapshot inventory differs; refusing mutation")
-    return view
-
-
-def verify(path, asset):
-    verify_release_asset(repo, tag, path, asset)
-
-
-def before_write():
-    check_ref()
-    view = read()
-    if view is not None:
-        for name, asset in asset_map(view, tag).items():
-            verify(expected[name], asset)
-    return view
-
-
-def create():
-    if before_write() is None:
-        release_command(repo, "create", tag, "--verify-tag", "--latest=false", "--draft",
-                        "--title", f"GeoIP v41 snapshot {tag}",
-                        "--notes", "Validated snapshot. Existing assets are never replaced.")
-
-
-def upload(path):
-    view = before_write()
-    if view is None:
-        raise ValueError("snapshot draft disappeared before upload")
-    if path.name in asset_map(view, tag):
-        return  # A concurrent successful upload is verified, never replaced.
-    if view["isDraft"] is not True:
-        raise ValueError("refusing to upload to a published snapshot")
-    release_command(repo, "upload", tag, str(path))
-
-
-def publish():
-    view = before_write()
-    if view is None or set(asset_map(view, tag)) != set(expected):
-        raise ValueError("snapshot draft inventory differs before publication")
-    if view["isDraft"] is True:
-        release_command(repo, "edit", tag, "--draft=false", "--latest=false")
-
-
 try:
     manifest_generation(repo, sha, tag, Path(manifest).read_bytes())
-    check_ref()
-    reconcile_snapshot(tag, paths, read=read, create=create, upload=upload,
-                       publish=publish, verify=verify)
-    check_ref()
+    reconcile_snapshot_live(repo, tag, paths, check_ref=check_ref)
 except (ValueError, OSError, subprocess.SubprocessError) as exc:
     raise SystemExit(f"::error::Snapshot publication rejected: {exc}") from None
 PY

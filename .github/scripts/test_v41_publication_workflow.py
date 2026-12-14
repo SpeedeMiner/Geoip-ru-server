@@ -360,13 +360,14 @@ elif args[:2] == ["release", "create"]:
     state.write_text("draft")
 elif args[:2] == ["release", "upload"]:
     assert state.read_text() == "draft" and "--clobber" not in args
-    path = pathlib.Path(args[3])
-    assert not (public / path.name).exists()
-    shutil.copyfile(path, public / path.name)
-    if path.name == "as-ip-blocks.tar.gz":
-        shutil.copyfile(path, os.environ["TEST_ASSET"])
-    elif path.name == "v41-registry-inputs.tar.gz":
-        shutil.copyfile(path, os.environ["TEST_REGISTRY_ASSET"])
+    for name in args[3:args.index("--repo")]:
+        path = pathlib.Path(name)
+        assert not (public / path.name).exists()
+        shutil.copyfile(path, public / path.name)
+        if path.name == "as-ip-blocks.tar.gz":
+            shutil.copyfile(path, os.environ["TEST_ASSET"])
+        elif path.name == "v41-registry-inputs.tar.gz":
+            shutil.copyfile(path, os.environ["TEST_REGISTRY_ASSET"])
 elif args[:2] == ["release", "edit"]:
     assert state.read_text() == "draft"
     state.write_text("published")

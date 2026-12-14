@@ -6,6 +6,34 @@ case "$stage" in
   --bind-health|--check-health|publish) ;;
   *) exit 2 ;;
 esac
+# A PR can overlap an ordinary production promotion. Retry the complete bind
+# once, from the unbound candidate, only after an explicit predecessor race.
+# Publish and check-health must never rebind a previously authenticated policy.
+if [[ "$stage" == --bind-health && "${GITHUB_EVENT_NAME:-}" == pull_request &&
+      "${V41_BIND_HEALTH_ATTEMPT:-}" != 1 ]]; then
+  retry_dir="$(mktemp -d)"
+  trap 'rm -rf -- "$retry_dir"' EXIT
+  cp -- "$V41_MANIFEST" "$retry_dir/policy"
+  for attempt in 1 2; do
+    rm -f -- "$retry_dir/changed"
+    if V41_BIND_HEALTH_ATTEMPT=1 V41_BIND_HEALTH_RETRY_MARKER="$retry_dir/changed" \
+        bash "$0" "$stage"; then
+      exit 0
+    else
+      status=$?
+    fi
+    if [[ "$status" != 75 || ! -f "$retry_dir/changed" ]]; then
+      exit "$status"
+    fi
+    cp -- "$retry_dir/policy" "$V41_MANIFEST"
+    if [[ "$attempt" == 2 ]]; then
+      echo "::error::Release predecessor changed again during strict source health" >&2
+      exit 75
+    fi
+    echo "::warning::Release predecessor changed; repeating complete strict source health bind"
+  done
+  exit 1
+fi
 compiler_dir="$(mktemp -d)"
 trap 'rm -rf -- "$compiler_dir"' EXIT
 if [[ "$stage" == --check-health ]]; then
@@ -195,7 +223,18 @@ fi
   --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
   --previous-telegram "$compiler_dir/previous-upstream/telegram-official-cidrs.txt" \
   --candidate-telegram "$TELEGRAM_OFFICIAL_INPUT" "${raw_args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
-[[ "$(git ls-remote --exit-code "$remote" refs/heads/release | cut -f1)" == "$tip" ]]
+current_tip="$(git ls-remote --exit-code "$remote" refs/heads/release | cut -f1)"
+[[ "$current_tip" =~ ^[0-9a-f]{40}$ ]]
+if [[ "$current_tip" != "$tip" ]]; then
+  if [[ "$stage" == --bind-health && "${GITHUB_EVENT_NAME:-}" == pull_request &&
+        "${V41_BIND_HEALTH_ATTEMPT:-}" == 1 && -n "${V41_BIND_HEALTH_RETRY_MARKER:-}" ]]; then
+    echo "::warning::Release predecessor changed during strict source health: $tip -> $current_tip" >&2
+    touch -- "$V41_BIND_HEALTH_RETRY_MARKER"
+    exit 75
+  fi
+  echo "::error::Release predecessor changed during strict source health: $tip -> $current_tip" >&2
+  exit 1
+fi
 if [[ "$stage" == publish ]]; then
   printf 'PREVIOUS_RELEASE_SHA=%s\n' "$ref" >> "$GITHUB_ENV"
 elif [[ "$stage" == --bind-health ]]; then
