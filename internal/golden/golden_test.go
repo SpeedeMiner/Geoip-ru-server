@@ -269,3 +269,69 @@ func TestCompareIntervalDirsRegionalRIR(t *testing.T) {
 		t.Fatalf("expected regional RIR mismatch: %+v %v", comp, err)
 	}
 }
+
+func TestVerifyArtifactsSHA256AndBuildManifest(t *testing.T) {
+	dir := t.TempDir()
+	datBytes := []byte("dat-content")
+	srsBytes := []byte("srs-content")
+	datSHA := sha256Bytes(datBytes)
+	srsSHA := sha256Bytes(srsBytes)
+	if err := os.WriteFile(filepath.Join(dir, "geoip_RU.dat"), datBytes, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "geoip_RU.srs"), srsBytes, 0644); err != nil {
+		t.Fatal(err)
+	}
+	shaPath := filepath.Join(dir, "artifacts.sha256")
+	shaContent := datSHA + "  geoip_RU.dat\n" + srsSHA + "  geoip_RU.srs\n"
+	if err := os.WriteFile(shaPath, []byte(shaContent), 0644); err != nil {
+		t.Fatal(err)
+	}
+	n, err := VerifyArtifactsSHA256(shaPath, dir, datSHA)
+	if err != nil || n != 2 {
+		t.Fatalf("expected PASS n=2, got n=%d err=%v", n, err)
+	}
+	// Wrong expectedDatSHA256 must fail closed.
+	if _, err := VerifyArtifactsSHA256(shaPath, dir, strings.Repeat("0", 64)); err == nil {
+		t.Fatal("expected mismatch error for wrong dat SHA-256")
+	}
+	// Unsorted entries must fail closed.
+	unsorted := filepath.Join(dir, "unsorted.sha256")
+	if err := os.WriteFile(unsorted, []byte(srsSHA+"  geoip_RU.srs\n"+datSHA+"  geoip_RU.dat\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyArtifactsSHA256(unsorted, dir, ""); err == nil {
+		t.Fatal("expected unsorted error")
+	}
+	// Build manifest + report stage verification.
+	bmPath := filepath.Join(dir, "build-manifest.json")
+	bm := `{
+  "schema": "v42-build-manifest-v1",
+  "self_checks": {"all_passed": true},
+  "artifacts": {
+    "geoip_RU.dat": {"bytes": 11, "sha256": "` + datSHA + `"}
+  },
+  "stages": {
+    "P12": {"interval_sha256": "` + strings.Repeat("a", 64) + `"}
+  }
+}
+`
+	if err := os.WriteFile(bmPath, []byte(bm), 0644); err != nil {
+		t.Fatal(err)
+	}
+	repPath := filepath.Join(dir, "loo-report.json")
+	rep := `{"baseline":{"stages":{"P12":{"interval_sha256":"` + strings.Repeat("a", 64) + `"}}}}`
+	if err := os.WriteFile(repPath, []byte(rep), 0644); err != nil {
+		t.Fatal(err)
+	}
+	checked, err := VerifyBuildManifest(bmPath, dir, repPath)
+	if err != nil || checked != 1 {
+		t.Fatalf("expected PASS checked=1, got checked=%d err=%v", checked, err)
+	}
+	// Stage digest mismatch must fail closed.
+	badRep := filepath.Join(dir, "bad-loo.json")
+	_ = os.WriteFile(badRep, []byte(`{"baseline":{"stages":{"P12":{"interval_sha256":"`+strings.Repeat("b", 64)+`"}}}}`), 0644)
+	if _, err := VerifyBuildManifest(bmPath, dir, badRep); err == nil {
+		t.Fatal("expected stage digest mismatch error")
+	}
+}

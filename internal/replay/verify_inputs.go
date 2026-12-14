@@ -172,7 +172,7 @@ func verifyProvenanceTSV(inputsDir string, required ...string) (int, error) {
 		return 0, errIntegrity("empty input provenance %s", filepath.ToSlash(provPath))
 	}
 	header := strings.Split(lines[0], "\t")
-	fileCol, shaCol := -1, -1
+	fileCol, shaCol, sourceCol, statusCol := -1, -1, -1, -1
 	for i, h := range header {
 		switch strings.ToUpper(strings.TrimSpace(h)) {
 		case "FILE", "PATH", "LOCAL_FILE", "FILENAME":
@@ -183,10 +183,23 @@ func verifyProvenanceTSV(inputsDir string, required ...string) (int, error) {
 			if shaCol == -1 {
 				shaCol = i
 			}
+		case "SOURCE":
+			if sourceCol == -1 {
+				sourceCol = i
+			}
+		case "STATUS":
+			if statusCol == -1 {
+				statusCol = i
+			}
 		}
 	}
 	if fileCol == -1 || shaCol == -1 {
 		return 0, errIntegrity("input provenance %s missing required file or SHA256 column", filepath.ToSlash(provPath))
+	}
+	allowedUnavailable := map[string]bool{
+		"ANTIFILTER COMMUNITY CANDIDATES": true,
+		"RE-FILTER CANDIDATES":            true,
+		"ANTIFILTER IPRESOLVE LIST":       true,
 	}
 	checked := 0
 	verified := make(map[string]bool)
@@ -207,6 +220,14 @@ func verifyProvenanceTSV(inputsDir string, required ...string) (int, error) {
 		name := filepath.ToSlash(rawName)
 		if filepath.IsAbs(rawName) || strings.HasPrefix(name, "/") || strings.Contains(name, "..") || strings.ContainsRune(rawName, ':') {
 			return checked, errIntegrity("provenance %s line %d: unsafe relative path %q", filepath.ToSlash(provPath), lineNum, rawName)
+		}
+		if statusCol != -1 && sourceCol != -1 {
+			status := strings.ToLower(strings.TrimSpace(fields[statusCol]))
+			source := strings.ToUpper(strings.TrimSpace(fields[sourceCol]))
+			if status == "unavailable" && want == "-" && allowedUnavailable[source] {
+				// Optional advisory feed explicitly recorded as unavailable; do not mark verified.
+				continue
+			}
 		}
 		if !isValidSHA256Hex(want) {
 			return checked, errIntegrity("provenance %s line %d: invalid SHA-256 %q for %s", filepath.ToSlash(provPath), lineNum, want, name)

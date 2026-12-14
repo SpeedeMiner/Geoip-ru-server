@@ -125,8 +125,8 @@ func Run(opts Options) (*DigestsManifest, error) {
 
 	required := []string{
 		"as-ip-blocks.tar.gz", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv",
-		"antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-subnet.lst",
-		"antifilter-community.lst", "refilter-ipsum.lst", "geoip_RU_v38_approved_blocked_baseline.txt",
+		"antifilter-ip.lst", "antifilter-subnet.lst",
+		"geoip_RU_v38_approved_blocked_baseline.txt",
 		"geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
 		"geoip_RU_v38_pinned_antifilter-subnet.lst",
 	}
@@ -376,4 +376,103 @@ func Run(opts Options) (*DigestsManifest, error) {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
+}
+
+// WriteSHA256Sidecar writes `<64-hex>  <filename>\n` (strictly LF) for target in outDir.
+func WriteSHA256Sidecar(outDir, filename string) error {
+	target := filepath.Join(outDir, filename)
+	sum, _, err := SHA256File(target)
+	if err != nil {
+		return err
+	}
+	return writeFileLF(target+".sha256sum", []byte(fmt.Sprintf("%s  %s\n", sum, filename)))
+}
+
+// EmitProductionAliases copies/writes the legacy sidecar filenames expected by
+// validate_v41_base_artifacts.py from a completed replay output directory into outDir.
+func EmitProductionAliases(replayDir, inputsDir, outDir string) error {
+	if err := os.MkdirAll(outDir, 0755); err != nil {
+		return err
+	}
+	pairs := [][2]string{
+		{"geoip_RU_blocked_ip_review_candidates.tsv", "geoip_RU_blocked_review_candidates.tsv"},
+		{"geoip_RU_blocked_ip_stats.txt", "geoip_RU_blocked_source_stats.txt"},
+		{"geoip_RU_blocked_ip_checksums.sha256sum", "geoip_RU_blocked_sources.sha256"},
+	}
+	for _, p := range pairs {
+		src := filepath.Join(replayDir, p[0])
+		if fileExists(src) {
+			if err := copyFile(src, filepath.Join(outDir, p[1])); err != nil {
+				return err
+			}
+		}
+	}
+	// Copy core replay artifacts if outDir != replayDir.
+	if filepath.Clean(replayDir) != filepath.Clean(outDir) {
+		for _, name := range []string{
+			"geoip_RU_registered_asns.txt",
+			"geoip_BY_KZ_registered_asns.txt",
+			"geoip_RU_company_asns.txt",
+			"geoip_RU_company_asn_policy.tsv",
+			"geoip_RU_rir_registered_prefixes.txt",
+			"geoip_RU_rir_stats.txt",
+			"geoip_RU_BY_KZ_rir_registered_prefixes.tsv",
+			"geoip_RU_BY_KZ_rir_stats.txt",
+			"geoip_RU_iana_non_global_prefixes.txt",
+			"geoip_RU_iana_global_exceptions.txt",
+			"geoip_RU_BY_KZ_asn_bgp_prefixes.txt",
+			"geoip_RU_global_bgp_prefixes.txt",
+			"geoip_RU_BY_KZ_asn_manifest.txt",
+			"geoip_RU_company_asn_manifest.tsv",
+			"geoip_RU_BY_KZ_asn_stats.txt",
+			"geoip_RU_company_asn_bgp_prefixes.txt",
+			"geoip_RU_company_asn_core_bgp_prefixes.txt",
+			"geoip_RU_shared_infrastructure_bgp_prefixes.txt",
+			"geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt",
+			"geoip_RU_blocked_ip_exclusions.txt",
+			"geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
+			"geoip_RU_blocked_ipresolve_resolver_only.txt",
+		} {
+			src := filepath.Join(replayDir, name)
+			if fileExists(src) {
+				if err := copyFile(src, filepath.Join(outDir, name)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	// Write checksum sidecars required by validate_v41_base_artifacts.py and geoip-v41.yml.
+	for _, name := range []string{"geoip_RU_blocked_ip_exclusions.txt"} {
+		if fileExists(filepath.Join(outDir, name)) {
+			if err := WriteSHA256Sidecar(outDir, name); err != nil {
+				return err
+			}
+		}
+	}
+	compReg := filepath.Join(outDir, "geoip_RU_company_asns.txt")
+	compPol := filepath.Join(outDir, "geoip_RU_company_asn_policy.tsv")
+	if fileExists(compReg) && fileExists(compPol) {
+		h1, _, err := SHA256File(compReg)
+		if err != nil {
+			return err
+		}
+		h2, _, err := SHA256File(compPol)
+		if err != nil {
+			return err
+		}
+		body := fmt.Sprintf("%s  geoip_RU_company_asns.txt\n%s  geoip_RU_company_asn_policy.tsv\n", h1, h2)
+		if err := writeFileLF(filepath.Join(outDir, "geoip_RU_company_asn_registry.sha256sum"), []byte(body)); err != nil {
+			return err
+		}
+	}
+	if inputsDir != "" && fileExists(filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv")) {
+		provDst := filepath.Join(outDir, "geoip_RU_input_provenance.tsv")
+		if err := copyFile(filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv"), provDst); err != nil {
+			return err
+		}
+		if err := WriteSHA256Sidecar(outDir, "geoip_RU_input_provenance.tsv"); err != nil {
+			return err
+		}
+	}
+	return nil
 }

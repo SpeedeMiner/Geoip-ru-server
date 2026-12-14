@@ -10,6 +10,12 @@ on:
         type: choice
         options: [go, python]
         default: go
+      V42_BUILD_ENGINE:
+        description: Production policy and artifact builder (go default, python rollback, or python-vs-go-build-ab audit)
+        required: false
+        type: choice
+        options: [go, python, python-vs-go-build-ab]
+        default: go
       reviewed_geoip_sha256:
         description: SHA-256 of an independently reviewed candidate (only for relative delta overruns)
         required: false
@@ -184,6 +190,7 @@ jobs:
             [[ -z "$f" ]] && continue
             case "$f" in
               .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
+              internal/*|cmd/geoip-ctl/*|go.mod|go.sum|\
               .github/scripts/geoip-v37-builder/*|.github/scripts/*v41*|.github/scripts/*v42*|\
               .github/scripts/build_*|.github/scripts/audit_*|.github/scripts/validate_*|\
               .github/scripts/prepare_*|.github/scripts/download_*|.github/scripts/bundle_*|\
@@ -289,16 +296,26 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-${{ hashFiles('.github/scripts/geoip-v37-builder/**/*.go') }}
+          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go', '.github/scripts/geoip-v37-builder/**/*.go') }}
           restore-keys: |
-            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-
+            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-
 
       - name: Run Go formatting, vet, and unit tests
         # The required lint job already runs these for every pull request.
         if: github.event_name != 'pull_request'
-        working-directory: .github/scripts/geoip-v37-builder
         shell: bash
         run: |
+          set -euo pipefail
+          unformatted_root="$(gofmt -l internal cmd)"
+          if [[ -n "$unformatted_root" ]]; then
+            echo "Unformatted root Go files:"
+            printf '%s\n' "$unformatted_root"
+            exit 1
+          fi
+          GOTOOLCHAIN=local go mod verify
+          GOTOOLCHAIN=local go vet ./...
+          GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/... ./cmd/...
+          cd .github/scripts/geoip-v37-builder
           unformatted="$(gofmt -l .)"
           if [[ -n "$unformatted" ]]; then
             echo "Unformatted Go files:"
@@ -356,14 +373,19 @@ jobs:
       bgp_index_id: ${{ steps.bgp_index.outputs.artifact-id }}
     env:
       V42_BGP_INDEX_ENGINE: ${{ inputs.V42_BGP_INDEX_ENGINE || vars.V42_BGP_INDEX_ENGINE || 'go' }}
+      V42_BUILD_ENGINE: ${{ inputs.V42_BUILD_ENGINE || vars.V42_BUILD_ENGINE || 'go' }}
       V41_COMPILER_CACHE_DIR: /home/runner/.cache/v41-rule-compilers
     steps:
-      - name: Validate BGP index engine
+      - name: Validate BGP index and build engine
         shell: bash
         run: |
           case "$V42_BGP_INDEX_ENGINE" in
             go|python) ;;
             *) echo "::error::Invalid V42_BGP_INDEX_ENGINE: $V42_BGP_INDEX_ENGINE"; exit 1 ;;
+          esac
+          case "$V42_BUILD_ENGINE" in
+            go|python|python-vs-go-build-ab) ;;
+            *) echo "::error::Invalid V42_BUILD_ENGINE: $V42_BUILD_ENGINE"; exit 1 ;;
           esac
 
       - name: Checkout repository
@@ -395,9 +417,9 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-${{ hashFiles('.github/scripts/geoip-v37-builder/**/*.go') }}
+          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go', '.github/scripts/geoip-v37-builder/**/*.go') }}
           restore-keys: |
-            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-
+            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-
 
       - name: Validate critical-service evidence inventory
         shell: bash
@@ -460,6 +482,7 @@ jobs:
             cd .github/scripts/geoip-v37-builder
             GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
           )
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
           export V42_GEOIP_BUILDER=/tmp/geoip-direct-ru-by-kz-v37-builder
           printf '%s\n' "V42_GEOIP_BUILDER=$V42_GEOIP_BUILDER" >> "$GITHUB_ENV"
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
@@ -612,6 +635,82 @@ jobs:
               echo '::warning::Verified HOLD inputs unavailable; HOLD denied'
             fi
           fi
+          as_of="${V41_REVIEW_AS_OF:-$(date -u +%Y-%m-%d)}"
+          if [[ "$V42_PIPELINE_MODE" == v42 && "$V42_BUILD_ENGINE" != python ]]; then
+            compiler_dir="$RUNNER_TEMP/v41-compilers"
+            mkdir -p "$compiler_dir"
+            source .github/scripts/install_v41_rule_compilers.sh
+            install_v41_sing_box "$compiler_dir"
+            install_v41_mihomo "$compiler_dir"
+            go_replay="$RUNNER_TEMP/geoip-ctl-replay"
+            rm -rf "$go_replay"
+            mkdir -p "$go_replay"
+            hold_args=()
+            if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
+              hold_args+=(--hold-inputs-dir "$V42_HOLD_INPUTS")
+            fi
+            if [[ "$V42_BUILD_ENGINE" == python-vs-go-build-ab ]]; then
+              py_ab="$RUNNER_TEMP/ab-python"
+              rm -rf "$py_ab"
+              mkdir -p "$py_ab"
+              /usr/bin/time -f "python policy wall=%e s peak=%M KiB" python3 .github/scripts/build_v42_policy.py \
+                --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
+                --base "$OUTPUT_FILE" \
+                --input-provenance "$INPUT_PROVENANCE" \
+                --hydra "$HYDRA_INPUT" \
+                --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
+                --rir "$RIR_RUKZBY_PREFIX_INPUT" \
+                --kyoresuas-v4 "$KY_STANDARD_V4_INPUT" \
+                --kyoresuas-v6 "$KY_STANDARD_V6_INPUT" \
+                --kyoresuas-services "$KY_SERVICES_INPUT" \
+                --w1zardz "$W1ZARDZ_INPUT" \
+                --hxehex-ip "$HXEHEX_IP_INPUT" \
+                --escapingworm "$ESCAPINGWORM_OPERATOR_INPUT" \
+                --blocked-base "$BLOCKED_IP_INPUT" \
+                --blocked-exact "$BLOCKED_IP_EXACT_INPUT" \
+                --blocked-resolved "$BLOCKED_IPRESOLVE_ONLY_INPUT" \
+                --company-prefixes "$COMPANY_ASN_PREFIXES" \
+                --core-company-prefixes "$CORE_COMPANY_PREFIXES" \
+                --shared-infrastructure-prefixes "$SHARED_INFRASTRUCTURE_PREFIXES" \
+                --regional-origin-prefixes "$REGIONAL_ORIGIN_PREFIXES" \
+                --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
+                --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
+                --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
+                --temporary-retention "$RETENTION_TABLE" \
+                --ipsum "$BLOCKED_IPSUM_INPUT" \
+                --output "$py_ab/$V41_OUTPUT_FILE" \
+                --categories "$py_ab/$CATEGORY_FILE" \
+                --quality "$py_ab/$V41_QUALITY_REPORT" \
+                --metrics "$py_ab/$V41_METRICS" \
+                --prefix-provenance "$py_ab/$V41_PREFIX_PROVENANCE" \
+                --blocked-provenance "$py_ab/$V41_BLOCKED_PROVENANCE" \
+                --blocked-output "$py_ab/$V41_BLOCKED_FILE" \
+                --manifest "$py_ab/$V41_MANIFEST"
+              python3 .github/scripts/build_v41_srs.py --full "$py_ab/$V41_OUTPUT_FILE" --manifest "$py_ab/$V41_MANIFEST" --sing-box "$compiler_dir/sing-box"
+              python3 .github/scripts/build_v41_mrs.py --full "$py_ab/$V41_OUTPUT_FILE" --manifest "$py_ab/$V41_MANIFEST" --ru-srs "$py_ab/geoip_RU.srs" --mihomo "$compiler_dir/mihomo" --sing-box "$compiler_dir/sing-box" --output "$py_ab"
+              (cd "$py_ab" && sha256sum "$V41_OUTPUT_FILE" > "$V41_OUTPUT_FILE.sha256sum")
+              cp -a v41-global-geoip-exclusions.txt "$py_ab/"
+              parity_args=(--verify-parity-against "$py_ab")
+            else
+              parity_args=()
+            fi
+            TZ=UTC LC_ALL=C /usr/bin/time -f "go replay wall=%e s peak=%M KiB" /tmp/geoip-ctl replay \
+              --inputs-dir . --out-dir "$go_replay" \
+              --data-dir .github/data --as-of "$as_of" \
+              --strict-sha256=true --build-index=true --extract-normalized=true --json-summary
+            rm -rf "$RUNNER_TEMP/v42-bgp-index" normalized
+            cp -a "$go_replay/loo-bgp-index" "$RUNNER_TEMP/v42-bgp-index"
+            cp -a "$go_replay/normalized" ./normalized
+            TZ=UTC LC_ALL=C /usr/bin/time -f "go build wall=%e s peak=%M KiB" /tmp/geoip-ctl build \
+              --inputs-dir . --replay-dir "$go_replay" \
+              --data-dir .github/data --ris-dir "$RUNNER_TEMP/v41-riswhois" \
+              --out-dir . --as-of "$as_of" \
+              --sing-box "$compiler_dir/sing-box" \
+              --mihomo "$compiler_dir/mihomo" \
+              --mihomo-sha256 5b6644c487e5dffae86b0e0e9bb5cec445579a3a9d03977c09576fee2aeefc01 \
+              --size-metrics "$RUNNER_TEMP/v41-size-metrics.json" \
+              --emit-compat-reports=true "${hold_args[@]}" "${parity_args[@]}" --json-summary
+          else
           /usr/bin/time -f "policy wall=%e s peak=%M KiB" python3 .github/scripts/build_v42_policy.py \
             --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
             --base "$OUTPUT_FILE" \
@@ -645,6 +744,7 @@ jobs:
             --blocked-provenance "$V41_BLOCKED_PROVENANCE" \
             --blocked-output "$V41_BLOCKED_FILE" \
             --manifest "$V41_MANIFEST"
+          fi
 
           test -s "$V41_OUTPUT_FILE" || { echo "::error::v41 GeoIP protobuf was not created: $V41_OUTPUT_FILE"; exit 1; }
           rm -f "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA"
@@ -860,16 +960,27 @@ jobs:
           source .github/scripts/install_v41_rule_compilers.sh
           install_v41_sing_box "$compiler_dir"
           install_v41_mihomo "$compiler_dir"
-          python3 .github/scripts/build_v41_srs.py --sing-box "$compiler_dir/sing-box" \
-            --metrics "$RUNNER_TEMP/v41-size-metrics.json"
-          sha256sum -c geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum
-          "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/ru.json" geoip_RU.srs
-          "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/private.json" geoip_PRIVATE.srs
-          V41_TEST_MIHOMO="$compiler_dir/mihomo" V41_TEST_SING_BOX="$compiler_dir/sing-box" \
-            python3 -m unittest discover -s .github/scripts -p 'test_build_v41_mrs.py' -v
-          python3 .github/scripts/build_v41_mrs.py --mihomo "$compiler_dir/mihomo" \
-            --sing-box "$compiler_dir/sing-box" --output . --metrics "$RUNNER_TEMP/v41-size-metrics.json"
-          "$compiler_dir/mihomo" convert-ruleset ipcidr mrs geoip_RU.mrs "$compiler_dir/ru.mrs.txt"
+          if [[ "$V42_PIPELINE_MODE" == v42 && "$V42_BUILD_ENGINE" != python ]]; then
+            sha256sum -c geoip_RU.dat.sha256sum geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum geoip_RU.mrs.sha256sum
+            "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/ru.json" geoip_RU.srs
+            "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/private.json" geoip_PRIVATE.srs
+            V41_TEST_MIHOMO="$compiler_dir/mihomo" V41_TEST_SING_BOX="$compiler_dir/sing-box" \
+              python3 -m unittest discover -s .github/scripts -p 'test_build_v41_mrs.py' -v
+            python3 .github/scripts/build_v41_mrs.py --verify-only --mihomo "$compiler_dir/mihomo" \
+              --sing-box "$compiler_dir/sing-box" --output .
+            "$compiler_dir/mihomo" convert-ruleset ipcidr mrs geoip_RU.mrs "$compiler_dir/ru.mrs.txt"
+          else
+            python3 .github/scripts/build_v41_srs.py --sing-box "$compiler_dir/sing-box" \
+              --metrics "$RUNNER_TEMP/v41-size-metrics.json"
+            sha256sum -c geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum
+            "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/ru.json" geoip_RU.srs
+            "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/private.json" geoip_PRIVATE.srs
+            V41_TEST_MIHOMO="$compiler_dir/mihomo" V41_TEST_SING_BOX="$compiler_dir/sing-box" \
+              python3 -m unittest discover -s .github/scripts -p 'test_build_v41_mrs.py' -v
+            python3 .github/scripts/build_v41_mrs.py --mihomo "$compiler_dir/mihomo" \
+              --sing-box "$compiler_dir/sing-box" --output . --metrics "$RUNNER_TEMP/v41-size-metrics.json"
+            "$compiler_dir/mihomo" convert-ruleset ipcidr mrs geoip_RU.mrs "$compiler_dir/ru.mrs.txt"
+          fi
           python3 .github/scripts/validate_v41_routing_matrix.py --dat "$V41_OUTPUT_FILE" \
             --ru-srs-source "$compiler_dir/ru.json" --private-srs-source "$compiler_dir/private.json" \
             --ru-mrs-source "$compiler_dir/ru.mrs.txt" \

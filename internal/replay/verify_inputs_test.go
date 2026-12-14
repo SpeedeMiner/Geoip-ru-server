@@ -199,3 +199,41 @@ func TestVerifyLockedInputs_RequiredCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyLockedInputs_UnavailableOptionalAdvisoryRows(t *testing.T) {
+	dir := t.TempDir()
+	data := []byte("ok\n")
+	sum := sha256Hex(data)
+	if err := os.WriteFile(filepath.Join(dir, "req.txt"), data, 0644); err != nil {
+		t.Fatal(err)
+	}
+	tsv := "SOURCE\tLOCAL_FILE\tSHA256\tSTATUS\n" +
+		"REQUIRED\treq.txt\t" + sum + "\tdownloaded\n" +
+		"ANTIFILTER COMMUNITY CANDIDATES\tantifilter-community.lst\t-\tunavailable\n" +
+		"RE-FILTER CANDIDATES\trefilter-ipsum.lst\t-\tunavailable\n" +
+		"ANTIFILTER IPRESOLVE LIST\tantifilter-ipresolve.lst\t-\tunavailable\n"
+	if err := os.WriteFile(filepath.Join(dir, "geoip_RU_input_provenance.tsv"), []byte(tsv), 0644); err != nil {
+		t.Fatal(err)
+	}
+	n, err := VerifyLockedInputs(dir, "", true, "req.txt")
+	if err != nil || n != 1 {
+		t.Fatalf("expected optional unavailable rows skipped with n=1 err=nil, got n=%d err=%v", n, err)
+	}
+	// A required input marked unavailable MUST fail closed.
+	badTSV := "SOURCE\tLOCAL_FILE\tSHA256\tSTATUS\n" +
+		"REQUIRED\treq.txt\t-\tunavailable\n"
+	if err := os.WriteFile(filepath.Join(dir, "geoip_RU_input_provenance.tsv"), []byte(badTSV), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = VerifyLockedInputs(dir, "", true, "req.txt")
+	assertIntegrityExit2(t, err)
+	// An optional feed marked unavailable cannot satisfy a required dependency.
+	reqOptTSV := "SOURCE\tLOCAL_FILE\tSHA256\tSTATUS\n" +
+		"REQUIRED\treq.txt\t" + sum + "\tdownloaded\n" +
+		"ANTIFILTER COMMUNITY CANDIDATES\tantifilter-community.lst\t-\tunavailable\n"
+	if err := os.WriteFile(filepath.Join(dir, "geoip_RU_input_provenance.tsv"), []byte(reqOptTSV), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = VerifyLockedInputs(dir, "", true, "req.txt", "antifilter-community.lst")
+	assertIntegrityExit2(t, err)
+}
