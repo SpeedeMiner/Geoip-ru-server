@@ -1361,6 +1361,54 @@ def index_identity(index):
     return {path.name: hash_file(path, MAX_BYTES) for path in entries}
 
 
+def tree_identity(directory):
+    """Hash every regular file recursively by POSIX relative path; reject symlinks."""
+    if not directory.is_dir() or directory.is_symlink():
+        raise ValueError("invalid shared replay directory")
+    hashes = {}
+    for current, dirs, files in os.walk(directory, followlinks=False):
+        cur_path = Path(current)
+        for name in sorted(dirs):
+            dpath = cur_path / name
+            if dpath.is_symlink():
+                raise ValueError("symlink detected inside shared replay directory")
+        for name in sorted(files):
+            fpath = cur_path / name
+            if fpath.is_symlink() or not fpath.is_file():
+                raise ValueError("invalid entry inside shared replay directory")
+            rel = fpath.relative_to(directory).as_posix()
+            hashes[rel] = hash_file(fpath, MAX_BYTES)
+    return hashes
+
+
+def _set_tree_readonly(directory, readonly=True):
+    """Toggle write bits on Unix/Linux for read-only protection of reused replay trees."""
+    if os.name != "posix":
+        return
+    for current, dirs, files in os.walk(directory, topdown=not readonly, followlinks=False):
+        cur_path = Path(current)
+        for name in files:
+            fpath = cur_path / name
+            if fpath.is_symlink():
+                continue
+            mode = stat.S_IMODE(fpath.lstat().st_mode)
+            new_mode = (mode & ~0o222) if readonly else (mode | 0o200)
+            if new_mode != mode:
+                os.chmod(fpath, new_mode)
+        for name in dirs:
+            dpath = cur_path / name
+            if dpath.is_symlink():
+                continue
+            mode = stat.S_IMODE(dpath.lstat().st_mode)
+            new_mode = (mode & ~0o222) if readonly else (mode | 0o300)
+            if new_mode != mode:
+                os.chmod(dpath, new_mode)
+    root_mode = stat.S_IMODE(directory.lstat().st_mode)
+    new_root = (root_mode & ~0o222) if readonly else (root_mode | 0o300)
+    if new_root != root_mode:
+        os.chmod(directory, new_root)
+
+
 def shard_case_main(argv):
     """Fresh interpreter for a single case; only private metadata crosses the boundary."""
     request_path, response_path = map(Path, argv)
@@ -1398,39 +1446,52 @@ def execute_shard_variants(reports, common, frozen, work, tools, root, fixture):
     """Reuse one proven replay, never a mutable scenario workspace."""
     prepared_index = None
     identity = None
+    replay_identity = None
     resolver_cases = [case for case in reports if case in RESOLVER_CASES]
-    if common["status"] == "BASELINE_CLIENT_PARITY" and resolver_cases:
-        prepared_index = build_resolver_index(work, tools, root)
-        if prepared_index[1]["status"] == "MEASURED":
-            identity = index_identity(prepared_index[0])
-    for case, report in reports.items():
-        report.update(copy.deepcopy(common))
-        report["case"] = case
-        report["shared_baseline_cases"] = list(reports)
-        if identity is not None and index_identity(prepared_index[0]) != identity:
-            raise ValueError("shared BGP index changed before scenario")
-        try:
-            if common["status"] == "BASELINE_CLIENT_PARITY" and case != "baseline":
-                with tempfile.TemporaryDirectory(prefix="case-", dir=root) as tmp:
-                    case_root = Path(tmp)
-                    case_work = case_root / "baseline"
-                    shutil.copytree(work, case_work)
-                    if case in RESOLVER_CASES and identity is not None:
-                        report["shared_bgp_index_cases"] = resolver_cases
-                        report["shared_bgp_index_sha256"] = hashlib.sha256(
-                            json.dumps(identity, sort_keys=True).encode()).hexdigest()
-                    run_shard_case(case, report, frozen, case_work, tools, case_root, fixture,
-                                   prepared_index=prepared_index)
-                    if report["status"] not in {"BASELINE_CLIENT_PARITY", "requires_builder_hook",
-                                                "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}:
-                        raise ValueError("failed scenario: abort shard")
-            else:
-                execute_variant(case, report, frozen, work, tools, root, fixture)
-        finally:
-            # Check every case, including unrelated cases and exceptions. Never allow
-            # another case to consume a mutated index; cleanup happens before this check.
+    if common["status"] == "BASELINE_CLIENT_PARITY":
+        if resolver_cases:
+            prepared_index = build_resolver_index(work, tools, root)
+            if prepared_index[1]["status"] == "MEASURED":
+                identity = index_identity(prepared_index[0])
+        replay_identity = tree_identity(work)
+        _set_tree_readonly(work, True)
+    try:
+        for case, report in reports.items():
+            report.update(copy.deepcopy(common))
+            report["case"] = case
+            report["shared_baseline_cases"] = list(reports)
+            if replay_identity is not None and tree_identity(work) != replay_identity:
+                raise ValueError("shared replay directory changed before scenario")
             if identity is not None and index_identity(prepared_index[0]) != identity:
-                raise ValueError("shared BGP index changed after scenario")
+                raise ValueError("shared BGP index changed before scenario")
+            try:
+                if common["status"] == "BASELINE_CLIENT_PARITY" and case != "baseline":
+                    with tempfile.TemporaryDirectory(prefix="case-", dir=root) as tmp:
+                        case_root = Path(tmp)
+                        case_work = case_root / "baseline"
+                        shutil.copytree(work, case_work)
+                        _set_tree_readonly(case_work, False)
+                        if case in RESOLVER_CASES and identity is not None:
+                            report["shared_bgp_index_cases"] = resolver_cases
+                            report["shared_bgp_index_sha256"] = hashlib.sha256(
+                                json.dumps(identity, sort_keys=True).encode()).hexdigest()
+                        run_shard_case(case, report, frozen, case_work, tools, case_root, fixture,
+                                       prepared_index=prepared_index)
+                        if report["status"] not in {"BASELINE_CLIENT_PARITY", "requires_builder_hook",
+                                                    "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}:
+                            raise ValueError("failed scenario: abort shard")
+                else:
+                    execute_variant(case, report, frozen, work, tools, root, fixture)
+            finally:
+                # Check every case, including unrelated cases and exceptions. Never allow
+                # another case to consume a mutated replay directory or index.
+                if replay_identity is not None and tree_identity(work) != replay_identity:
+                    raise ValueError("shared replay directory changed after scenario")
+                if identity is not None and index_identity(prepared_index[0]) != identity:
+                    raise ValueError("shared BGP index changed after scenario")
+    finally:
+        if replay_identity is not None:
+            _set_tree_readonly(work, False)
 
 
 def execute_baseline(args, fixture, report, *, shard_reports=None):

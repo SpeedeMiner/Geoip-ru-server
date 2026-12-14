@@ -7,6 +7,10 @@ on:
       - .github/scripts/audit_v42_source_loo.py
       - .github/scripts/test_audit_v42_source_loo.py
       - testdata/golden/**
+      - go.mod
+      - go.sum
+      - internal/**
+      - cmd/geoip-ctl/**
       - .github/scripts/audit_v42_policy_shadow.py
       - .github/scripts/geoip-v37-builder/policy*.go
       - .github/scripts/audit_v42_wave15a.py
@@ -15,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       snapshot_tag:
-        description: Immutable v41 snapshot tag (empty uses Wave 0 baseline)
+        description: Immutable v41 snapshot tag (empty full-ab checks both pinned Core snapshots)
         required: false
         type: string
       review_as_of:
@@ -142,7 +146,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        snapshot: ${{ fromJSON(github.event_name == 'pull_request' && '["48506923416.1","49033687449.1"]' || '["48506923416.1"]') }}
+        snapshot: ${{ fromJSON((github.event_name == 'pull_request' || (inputs.mode == 'full-ab' && !inputs.snapshot_tag)) && '["48506923416.1","49033687449.1"]' || '["48506923416.1"]') }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -245,16 +249,19 @@ jobs:
             GOTOOLCHAIN=local go mod verify
             GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" .
           )
+          GOTOOLCHAIN=local go mod verify
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$OFFLINE_TOOLS/geoip-ctl" ./cmd/geoip-ctl
           source .github/scripts/install_v41_rule_compilers.sh
           install_v41_sing_box "$OFFLINE_TOOLS"
           install_v41_mihomo "$OFFLINE_TOOLS"
           (
             cd "$OFFLINE_TOOLS"
-            sha256sum geoip-direct-ru-by-kz-v37-builder sing-box mihomo > SHA256SUMS
+            sha256sum geoip-direct-ru-by-kz-v37-builder geoip-ctl sing-box mihomo > SHA256SUMS
             sha256sum -c SHA256SUMS
           )
 
       - name: Replay in separate network namespace and verify client parity
+        if: inputs.mode == 'full-ab'
         shell: bash
         run: |
           set -euo pipefail
@@ -297,8 +304,41 @@ jobs:
             sudo unshare --net -- setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
               /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh "$replay_env" "$uid" "$parent_netns"
           )
+          set +e
           python3 .github/scripts/verify_v41_snapshot_replay.py --manifest "$LOO_MANIFEST" --manifest-sha256 "$LOO_MANIFEST_SHA" compare-client --replay "$LOO_WORK"
-          printf '%s  %s\n' "$LOO_DAT_SHA" "$LOO_WORK/geoip_RU.dat" | sha256sum -c -
+          compare_client_rc=$?
+          if (( compare_client_rc == 0 )); then
+            printf '%s  %s\n' "$LOO_DAT_SHA" "$LOO_WORK/geoip_RU.dat" | sha256sum -c -
+            compare_client_rc=$?
+          fi
+          set -e
+          if (( compare_client_rc == 0 )); then
+            echo "LOO_CLIENT_PARITY_VERIFIED=1" >> "$GITHUB_ENV"
+          else
+            echo "LOO_CLIENT_PARITY_VERIFIED=0" >> "$GITHUB_ENV"
+            PYTHONPATH=.github/scripts python3 - "$RUNNER_TEMP/wave0-source-loo.json" "$compare_client_rc" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          from audit_v42_source_loo import build_execution_metadata
+          output, rc = Path(sys.argv[1]), int(sys.argv[2])
+          report = {
+              "status": "error",
+              "reason": "compare-client failed in full-ab mode",
+              "execution": build_execution_metadata(
+                  mode="full-ab",
+                  exit_code=rc,
+                  snapshot_tag=os.environ["LOO_SNAPSHOT"],
+                  release_sha=os.environ["LOO_RELEASE_SHA"],
+                  manifest_sha256=os.environ["LOO_MANIFEST_SHA"],
+                  run_id=os.environ["GITHUB_RUN_ID"],
+                  head_sha=os.environ["GITHUB_SHA"],
+                  compare_client_verified=False,
+              ),
+          }
+          output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+          PY
+            exit "$compare_client_rc"
+          fi
 
       - name: Test LOO diagnostic adapter
         shell: bash
@@ -307,6 +347,7 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_audit_v42_source_loo.py' -v
 
       - name: Build shared Go BGP index offline
+        if: inputs.mode == 'full-ab'
         shell: bash
         run: |
           set -euo pipefail
@@ -330,7 +371,154 @@ jobs:
             --company-asns "$COMPANY_ASN_REGISTRY" --global-asns .github/data/v41-global-infrastructure-asns.tsv \
             --out-dir "$LOO_WORK/loo-bgp-index" --min-peers 5 --min-ris-ipv6-prefixlen 12
 
-      - name: Run all source LOO scenarios offline
+      - name: Run geoip-ctl replay, audit-loo, and verify-golden offline
+        shell: bash
+        env:
+          LOO_MODE: ${{ inputs.mode || 'loo' }}
+        run: |
+          set -euo pipefail
+          if [[ "$LOO_MODE" == full-ab && "$LOO_SNAPSHOT" != geoip-v41-snapshot-48506923416.1 && "$LOO_SNAPSHOT" != geoip-v41-snapshot-49033687449.1 ]]; then
+            echo "Native replay golden comparison not measured for an unpinned snapshot; retain independent full-ab oracle."
+            exit 0
+          fi
+          native_report="$RUNNER_TEMP/wave0-source-loo.json"
+          if [[ "$LOO_MODE" == full-ab ]]; then
+            native_report="$RUNNER_TEMP/native-replay-loo.json"
+          fi
+          uid="$(id -u)"
+          gid="$(id -g)"
+          parent_netns="$(readlink /proc/self/ns/net)"
+          golden="$GITHUB_WORKSPACE/testdata/golden/${LOO_SNAPSHOT#geoip-v41-snapshot-}"
+          test -f "$golden/manifest.v1.json"
+          test -f "$golden/expected_loo.tsv"
+          go_replay_out="$RUNNER_TEMP/geoip-ctl-replay"
+          mkdir -p "$go_replay_out"
+          sudo unshare --net -- setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+            /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c '
+              set -euo pipefail
+              [[ "$(id -u)" != 0 && "$(id -u)" == "$1" && "$(readlink /proc/self/ns/net)" != "$2" ]]
+              shift 2
+              exec "$@"
+            ' ctl-replay "$uid" "$parent_netns" "$OFFLINE_TOOLS/geoip-ctl" replay \
+            --inputs-dir "$LOO_WORK" --out-dir "$go_replay_out" \
+            --data-dir "$LOO_WORK/.github/data" --as-of "$V41_REVIEW_AS_OF" \
+            --strict-sha256=true --json-summary
+          set +e
+          sudo unshare --mount --net --propagation private -- /bin/bash -c '
+            set -euo pipefail
+            root="$1"; outdir="$2"; uid="$3"; gid="$4"; parent_netns="$5"; shift 5
+            mount --bind "$root" "$root"
+            mount -o remount,bind,ro "$root"
+            mount --bind "$outdir" "$outdir"
+            mount -o remount,bind,ro "$outdir"
+            exec setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+              /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c '"'"'
+                set -euo pipefail
+                [[ "$(id -u)" != 0 && "$(id -u)" == "$1" && "$(readlink /proc/self/ns/net)" != "$2" ]]
+                shift 2
+                exec "$@"
+              '"'"' ctl-loo "$uid" "$parent_netns" "$@"
+          ' mount-ctl-loo "$LOO_WORK" "$go_replay_out" "$uid" "$gid" "$parent_netns" \
+            "$OFFLINE_TOOLS/geoip-ctl" audit-loo \
+            --inputs-dir "$LOO_WORK" --replay-dir "$go_replay_out" \
+            --bgp-index-dir "$go_replay_out/loo-bgp-index" \
+            --data-dir "$LOO_WORK/.github/data" --as-of "$V41_REVIEW_AS_OF" \
+            --workers 4 --timings --report-out "$RUNNER_TEMP/loo-report.json" --json-summary
+          loo_rc=$?
+          set -e
+          verify_rc=1
+          if (( loo_rc == 0 )); then
+            set +e
+            "$OFFLINE_TOOLS/geoip-ctl" verify-golden \
+              --golden-dir "$golden" --report "$RUNNER_TEMP/loo-report.json" \
+              --release-manifest "$LOO_MANIFEST" --json-summary > "$RUNNER_TEMP/verify-golden.json"
+            verify_rc=$?
+            set -e
+          fi
+          rc=$verify_rc
+          if (( loo_rc != 0 )); then rc=$loo_rc; fi
+          PYTHONPATH=.github/scripts python3 - "$RUNNER_TEMP/loo-report.json" "$native_report" "$rc" "$golden/manifest.v1.json" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          from audit_v42_source_loo import build_execution_metadata
+          raw, output, rc, golden_manifest = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
+          try:
+              inner = json.loads(raw.read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              inner = {}
+          report = {
+              "schema": "v42-source-loo-golden-v1",
+              "engine": "go-geoip-ctl",
+              "golden_status": "PASS" if rc == 0 else "FAIL",
+              "golden_snapshot": os.environ["LOO_SNAPSHOT"].removeprefix("geoip-v41-snapshot-"),
+              "report": inner,
+              "execution": build_execution_metadata(
+                  mode="loo",
+                  exit_code=rc,
+                  snapshot_tag=os.environ["LOO_SNAPSHOT"],
+                  release_sha=os.environ["LOO_RELEASE_SHA"],
+                  manifest_sha256=os.environ["LOO_MANIFEST_SHA"],
+                  run_id=os.environ["GITHUB_RUN_ID"],
+                  head_sha=os.environ["GITHUB_SHA"],
+                  golden_manifest_path=golden_manifest,
+              ),
+          }
+          output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+          PY
+          if (( rc != 0 )); then exit "$rc"; fi
+          if [[ "$LOO_MODE" == full-ab ]]; then
+            # The Python workspace also contains raw inputs and final clients.
+            # Stage only the independently produced replay outputs for SymDiff.
+            reference="$(mktemp -d "$RUNNER_TEMP/loo-reference.XXXXXX")"
+            trap 'rm -rf -- "$reference"' EXIT
+            replay_sets=(
+              "$RU_PREFIX_INPUT" "$GLOBAL_BGP_PREFIX_INPUT" "$COMPANY_ASN_PREFIXES"
+              "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$REGIONAL_ORIGIN_PREFIXES"
+              "$RIR_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$IANA_PRIVATE_PREFIX_INPUT"
+              "$IANA_REACHABLE_PREFIX_INPUT" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT"
+              "$BLOCKED_IPRESOLVE_ONLY_INPUT"
+            )
+            for name in "${replay_sets[@]}"; do
+              cp -- "$LOO_WORK/$name" "$reference/$name"
+            done
+            "$OFFLINE_TOOLS/geoip-ctl" verify-golden \
+              --compare-intervals "$reference" --out-dir "$go_replay_out" --json-summary \
+              > "$RUNNER_TEMP/replay-interval-comparison.json"
+            cat "$RUNNER_TEMP/replay-interval-comparison.json"
+            # Exact index bytes include origin/provenance and RIS metadata, not
+            # just prefix counts; no large index data is emitted or uploaded.
+            python3 - "$LOO_WORK/loo-bgp-index" "$go_replay_out/loo-bgp-index" "$RUNNER_TEMP/replay-index-comparison.json" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+
+          def inventory(root):
+              entries = sorted(root.iterdir())
+              if not entries or any(p.is_symlink() or not p.is_file() for p in entries):
+                  raise ValueError("invalid BGP index inventory")
+              result = {}
+              for path in entries:
+                  with path.open("rb") as stream:
+                      result[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+              return result
+
+          expected, actual, output = map(Path, sys.argv[1:])
+          left, right = inventory(expected), inventory(actual)
+          required = {"index-manifest.json", "global_bgp_prefixes.txt", "regional_asn_observations.jsonl",
+                      "global_asn_ipverse.jsonl", "ipverse_conflicts.tsv", "exact_moas.tsv",
+                      "global_asns.txt", "target_asns.txt", "ipv6_guard_ipverse_prefixes.txt"}
+          changed = sorted(name for name in left.keys() | right.keys() if left.get(name) != right.get(name))
+          missing = sorted(required - (left.keys() & right.keys()))
+          report = {"status": "FAIL" if changed or missing else "PASS", "expected_files": len(left),
+                    "actual_files": len(right), "changed_files": changed, "missing_required": missing}
+          output.write_text(json.dumps(report, sort_keys=True) + "\n", encoding="utf-8")
+          print(json.dumps(report, sort_keys=True))
+          if changed or missing:
+              sys.exit(2)
+          PY
+          fi
+
+      - name: Run all source LOO scenarios offline (full-ab Python oracle)
+        if: inputs.mode == 'full-ab'
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
@@ -372,24 +560,32 @@ jobs:
           rc=$?
           set -e
           echo "LOO exit code: $rc"
-          python3 - "$RUNNER_TEMP/loo-stdout.json" "$RUNNER_TEMP/wave0-source-loo.json" "$rc" <<'PY'
+          PYTHONPATH=.github/scripts python3 - "$RUNNER_TEMP/loo-stdout.json" "$RUNNER_TEMP/wave0-source-loo.json" "$rc" <<'PY'
           import json, os, sys
           from pathlib import Path
+          from audit_v42_source_loo import build_execution_metadata
           raw, output, rc = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
+          client_parity_ok = os.environ.get("LOO_CLIENT_PARITY_VERIFIED") == "1"
+          if not client_parity_ok:
+              rc = rc if rc != 0 else 2
           try:
               report = json.loads(raw.read_text())
               assert report["schema"] == os.environ["LOO_SCHEMA"]
           except (OSError, ValueError, KeyError, AssertionError, TypeError):
               report = {"status": "error", "reason": "LOO did not emit valid diagnostic JSON"}
-          report["execution"] = {
-              "exit_code": rc, "snapshot_tag": os.environ["LOO_SNAPSHOT"],
-              "release_sha": os.environ["LOO_RELEASE_SHA"],
-              "manifest_sha256": os.environ["LOO_MANIFEST_SHA"],
-              "client_parity": True, "network_namespace_required": True,
-              "run_id": os.environ["GITHUB_RUN_ID"], "head_sha": os.environ["GITHUB_SHA"],
-          }
+          report["execution"] = build_execution_metadata(
+              mode="full-ab",
+              exit_code=rc,
+              snapshot_tag=os.environ["LOO_SNAPSHOT"],
+              release_sha=os.environ["LOO_RELEASE_SHA"],
+              manifest_sha256=os.environ["LOO_MANIFEST_SHA"],
+              run_id=os.environ["GITHUB_RUN_ID"],
+              head_sha=os.environ["GITHUB_SHA"],
+              compare_client_verified=client_parity_ok,
+          )
           output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
           PY
+          if [[ "${LOO_CLIENT_PARITY_VERIFIED:-0}" != "1" ]]; then exit 2; fi
           if [[ "$rc" != 0 ]]; then exit "$rc"; fi
           python3 -c 'import json,os,sys; assert json.load(open(sys.argv[1]))["schema"] == os.environ["LOO_SCHEMA"]' "$RUNNER_TEMP/wave0-source-loo.json"
 
@@ -405,7 +601,9 @@ jobs:
           if data.get("schema") == "v42-source-loo-golden-v1":
               print("## Wave 0 Go-only source LOO")
               print("Golden comparison:", data.get("golden_status", "not passed"))
-              print("Exit code:", data.get("execution", {}).get("exit_code", "not run"))
+              execution = data.get("execution", {})
+              print("Exit code:", execution.get("exit_code", "not run"))
+              print("Client parity: not measured in Go-only mode (deferred to full-ab; historical ref:", execution.get("historical_client_parity_ref", "none"), ")")
               print("Wall seconds:", data.get("wall_seconds", "not measured"))
               print("Go process metrics:", data.get("performance", {}))
               print("Independent oracle: frozen A/B evidence, not a fresh Python run.")
@@ -424,7 +622,9 @@ jobs:
                                           row.get("global_guard", "—"), row.get("ipv6_guard", "—")]) + " |")
               sys.exit(0)
           print("## Wave 0 source LOO (address counts)")
-          print("Exit code:", data.get("execution", {}).get("exit_code", "not run"))
+          execution = data.get("execution", {})
+          print("Exit code:", execution.get("exit_code", "not run"))
+          print("Client parity:", execution.get("client_parity", "not measured"), f"({execution.get('client_parity_status', 'unknown')})")
           print("Raw-source isolation complete:", data.get("raw_source_isolation_complete", "not measured"))
           print()
           print("| Source | Plane | Status | Loss v4 | Loss v6 | Gain v4 | Gain v6 | PRIVATE parity | Guards active/fixed | Seconds | Peak RSS KiB |")
@@ -447,7 +647,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.snapshot == '48506923416.1' && 'wave0-source-loo' || format('wave0-source-loo-{0}', matrix.snapshot) }}
-          path: ${{ runner.temp }}/wave0-source-loo.json
+          path: |
+            ${{ runner.temp }}/wave0-source-loo.json
+            ${{ runner.temp }}/native-replay-loo.json
+            ${{ runner.temp }}/verify-golden.json
+            ${{ runner.temp }}/replay-interval-comparison.json
+            ${{ runner.temp }}/replay-index-comparison.json
           if-no-files-found: error
           retention-days: 14
 

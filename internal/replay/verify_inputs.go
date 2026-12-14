@@ -1,0 +1,236 @@
+package replay
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// ExitCodeError carries a deterministic geoip-ctl exit code:
+// 1 = I/O or input syntax, 2 = integrity/SHA-256/parity, 3 = drift/guard gate.
+type ExitCodeError struct {
+	Code int
+	Err  error
+}
+
+func (e *ExitCodeError) Error() string { return e.Err.Error() }
+func (e *ExitCodeError) Unwrap() error { return e.Err }
+
+func errSyntax(format string, args ...any) error {
+	return &ExitCodeError{Code: 1, Err: fmt.Errorf(format, args...)}
+}
+
+func errIntegrity(format string, args ...any) error {
+	return &ExitCodeError{Code: 2, Err: fmt.Errorf(format, args...)}
+}
+
+func errGuard(format string, args ...any) error {
+	return &ExitCodeError{Code: 3, Err: fmt.Errorf(format, args...)}
+}
+
+// SHA256File returns the lowercase hex SHA-256 digest of path.
+func SHA256File(path string) (string, int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+func isValidSHA256Hex(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+		if !isHex {
+			return false
+		}
+	}
+	return true
+}
+
+// VerifyLockedInputs validates all entries of inputs.lock.json (if present) or
+// explicit lockPath inside inputsDir, failing closed with exit code 2.
+func VerifyLockedInputs(inputsDir, lockPath string, strict bool, required ...string) (int, error) {
+	if lockPath == "" {
+		candidate := filepath.Join(inputsDir, "inputs.lock.json")
+		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
+			lockPath = candidate
+		}
+	}
+	if lockPath == "" {
+		if strict {
+			return verifyProvenanceTSV(inputsDir, required...)
+		}
+		return 0, nil
+	}
+	raw, err := os.ReadFile(lockPath)
+	if err != nil {
+		return 0, errIntegrity("failed to read lock file %s: %w", filepath.ToSlash(lockPath), err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return 0, errIntegrity("invalid lock JSON %s: %w", filepath.ToSlash(lockPath), err)
+	}
+	var entries map[string]any
+	if m, ok := doc["files"].(map[string]any); ok {
+		entries = m
+	} else if m, ok := doc["inputs"].(map[string]any); ok {
+		entries = m
+	} else if strict {
+		return 0, errIntegrity("lock file %s missing files/inputs mapping", filepath.ToSlash(lockPath))
+	}
+	checked := 0
+	verified := make(map[string]bool, len(entries))
+	keys := make([]string, 0, len(entries))
+	for rel := range entries {
+		keys = append(keys, rel)
+	}
+	sort.Strings(keys)
+	for _, rel := range keys {
+		spec := entries[rel]
+		normRel := filepath.ToSlash(rel)
+		if rel == "" || filepath.IsAbs(rel) || strings.HasPrefix(normRel, "/") || strings.Contains(normRel, "..") || strings.ContainsRune(rel, ':') {
+			return checked, errIntegrity("unsafe relative path in lock file: %s", normRel)
+		}
+		want := ""
+		switch v := spec.(type) {
+		case string:
+			want = strings.ToLower(strings.TrimSpace(v))
+		case map[string]any:
+			if s, ok := v["sha256"].(string); ok {
+				want = strings.ToLower(strings.TrimSpace(s))
+			}
+		}
+		if !isValidSHA256Hex(want) {
+			if strict {
+				return checked, errIntegrity("invalid or missing sha256 for %s in lock file", normRel)
+			}
+			continue
+		}
+		target := filepath.Join(inputsDir, filepath.FromSlash(normRel))
+		info, err := os.Stat(target)
+		if err != nil || !info.Mode().IsRegular() {
+			return checked, errIntegrity("missing or non-regular locked input %s", normRel)
+		}
+		got, _, err := SHA256File(target)
+		if err != nil {
+			return checked, errIntegrity("missing locked input %s: %w", normRel, err)
+		}
+		if got != want {
+			return checked, errIntegrity("SHA-256 mismatch for %s: got %s, want %s", normRel, got, want)
+		}
+		verified[filepath.ToSlash(filepath.Clean(normRel))] = true
+		checked++
+	}
+	if strict {
+		if err := requireVerifiedInputs(verified, required); err != nil {
+			return checked, err
+		}
+	}
+	if strict && checked == 0 {
+		return 0, errIntegrity("lock file %s verified 0 inputs", filepath.ToSlash(lockPath))
+	}
+	return checked, nil
+}
+
+func requireVerifiedInputs(verified map[string]bool, required []string) error {
+	for _, name := range required {
+		if !verified[name] {
+			return errIntegrity("required replay input is not bound by inventory: %s", name)
+		}
+	}
+	return nil
+}
+
+func verifyProvenanceTSV(inputsDir string, required ...string) (int, error) {
+	provPath := filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv")
+	raw, err := os.ReadFile(provPath)
+	if err != nil {
+		return 0, errIntegrity("missing or unreadable input provenance %s: %w", filepath.ToSlash(provPath), err)
+	}
+	content := strings.TrimPrefix(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\ufeff")
+	if strings.TrimSpace(content) == "" {
+		return 0, errIntegrity("empty input provenance %s", filepath.ToSlash(provPath))
+	}
+	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
+	if len(lines) == 0 {
+		return 0, errIntegrity("empty input provenance %s", filepath.ToSlash(provPath))
+	}
+	header := strings.Split(lines[0], "\t")
+	fileCol, shaCol := -1, -1
+	for i, h := range header {
+		switch strings.ToUpper(strings.TrimSpace(h)) {
+		case "FILE", "PATH", "LOCAL_FILE", "FILENAME":
+			if fileCol == -1 {
+				fileCol = i
+			}
+		case "SHA256":
+			if shaCol == -1 {
+				shaCol = i
+			}
+		}
+	}
+	if fileCol == -1 || shaCol == -1 {
+		return 0, errIntegrity("input provenance %s missing required file or SHA256 column", filepath.ToSlash(provPath))
+	}
+	checked := 0
+	verified := make(map[string]bool)
+	for i, line := range lines[1:] {
+		lineNum := i + 2
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) != len(header) || len(fields) <= fileCol || len(fields) <= shaCol {
+			return checked, errIntegrity("provenance %s line %d: malformed row (got %d columns, want %d)", filepath.ToSlash(provPath), lineNum, len(fields), len(header))
+		}
+		rawName := strings.TrimSpace(fields[fileCol])
+		want := strings.ToLower(strings.TrimSpace(fields[shaCol]))
+		if rawName == "" {
+			return checked, errIntegrity("provenance %s line %d: empty filename", filepath.ToSlash(provPath), lineNum)
+		}
+		name := filepath.ToSlash(rawName)
+		if filepath.IsAbs(rawName) || strings.HasPrefix(name, "/") || strings.Contains(name, "..") || strings.ContainsRune(rawName, ':') {
+			return checked, errIntegrity("provenance %s line %d: unsafe relative path %q", filepath.ToSlash(provPath), lineNum, rawName)
+		}
+		if !isValidSHA256Hex(want) {
+			return checked, errIntegrity("provenance %s line %d: invalid SHA-256 %q for %s", filepath.ToSlash(provPath), lineNum, want, name)
+		}
+		target := filepath.Join(inputsDir, filepath.FromSlash(name))
+		info, err := os.Stat(target)
+		if err != nil || !info.Mode().IsRegular() {
+			return checked, errIntegrity("provenance %s line %d: missing or non-regular file %s", filepath.ToSlash(provPath), lineNum, name)
+		}
+		got, _, err := SHA256File(target)
+		if err != nil {
+			return checked, errIntegrity("failed reading %s: %w", name, err)
+		}
+		if got != want {
+			return checked, errIntegrity("provenance SHA-256 mismatch for %s: got %s, want %s", name, got, want)
+		}
+		verified[filepath.ToSlash(filepath.Clean(name))] = true
+		checked++
+	}
+	if err := requireVerifiedInputs(verified, required); err != nil {
+		return checked, err
+	}
+	if checked == 0 {
+		return 0, errIntegrity("input provenance %s verified 0 entries (empty inventory)", filepath.ToSlash(provPath))
+	}
+	return checked, nil
+}

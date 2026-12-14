@@ -1203,6 +1203,54 @@ def main(argv=None):
                    for row in report["sources"].values()))
 
 
+def build_execution_metadata(
+    *,
+    mode: str,
+    exit_code: int,
+    snapshot_tag: str,
+    release_sha: str,
+    manifest_sha256: str,
+    run_id: str,
+    head_sha: str,
+    compare_client_verified: bool | None = None,
+    golden_manifest_path: Path | None = None,
+) -> dict:
+    meta = {
+        "exit_code": int(exit_code),
+        "snapshot_tag": snapshot_tag,
+        "release_sha": release_sha,
+        "manifest_sha256": manifest_sha256,
+        "network_namespace_required": True,
+        "run_id": run_id,
+        "head_sha": head_sha,
+    }
+    if mode == "full-ab":
+        verified = compare_client_verified is True
+        meta["client_parity"] = verified
+        meta["client_parity_status"] = "verified" if verified else "failed"
+        meta["client_parity_mode"] = "full_ab_compare_client"
+        return meta
+
+    snapshot_id = snapshot_tag.removeprefix("geoip-v41-snapshot-")
+    hist_ref = f"testdata/golden/{snapshot_id}/manifest.v1.json"
+    if golden_manifest_path is not None:
+        try:
+            gman = json.loads(Path(golden_manifest_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            gman = None
+        if isinstance(gman, dict):
+            gsnap = gman.get("snapshot_id") or snapshot_id
+            grun = gman.get("run_id")
+            hist_ref = f"testdata/golden/{gsnap}/manifest.v1.json"
+            if grun is not None:
+                hist_ref = f"{hist_ref}#run_id={grun}"
+    meta["client_parity"] = None
+    meta["client_parity_status"] = "not_measured_in_go_only"
+    meta["client_parity_mode"] = "deferred_to_full_ab"
+    meta["historical_client_parity_ref"] = hist_ref
+    return meta
+
+
 def emit(report, output):
     payload = json.dumps(report, sort_keys=True, indent=2) + "\n"
     if output is None:

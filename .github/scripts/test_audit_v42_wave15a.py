@@ -759,6 +759,22 @@ class ProfileAndMetricsTests(unittest.TestCase):
                               ({"lo": (0, 0)}, {"eth0": (0, 0)})):
             self.assertIsNone(transfer_delta(before, after))
 
+    def test_tree_identity_detects_replay_directory_mutation(self):
+        from audit_v42_wave15a import tree_identity
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sub = root / "nested"
+            sub.mkdir()
+            f = sub / "sample.txt"
+            f.write_text("alpha\n", encoding="utf-8")
+            before = tree_identity(root)
+            self.assertIn("nested/sample.txt", before)
+            self.assertEqual(tree_identity(root), before)
+            f.write_text("beta\n", encoding="utf-8")
+            self.assertNotEqual(tree_identity(root), before)
+            (root / "extra.txt").write_text("x\n", encoding="utf-8")
+            self.assertNotEqual(tree_identity(root), before)
+
 
 if __name__ == "__main__":
     unittest.main()

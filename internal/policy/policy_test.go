@@ -1,0 +1,328 @@
+package policy
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func policyTestSpace(prefixes ...string) policySpace {
+	var space policySpace
+	for _, prefix := range prefixes {
+		space = addPolicyPrefix(space, netip.MustParsePrefix(prefix))
+	}
+	return normalizePolicySpace(space)
+}
+
+func requirePolicySpace(t *testing.T, got policySpace, expected ...string) {
+	t.Helper()
+	want := policyTestSpace(expected...)
+	if diff := comparePolicySpace("test", "stage", got, want); len(diff) != 0 {
+		t.Fatalf("unexpected policy set: %+v", diff)
+	}
+}
+
+func TestPolicySpaceBoundaries(t *testing.T) {
+	full := policyTestSpace("0.0.0.0/1", "8000::/1").
+		union(policyTestSpace("128.0.0.0/1", "::/1", "255.255.255.255/32", "ffff::/16"))
+	requirePolicySpace(t, full, "0.0.0.0/0", "::/0")
+	summary := summarizePolicySpace(full)
+	if summary.IPv4 != "4294967296" || summary.IPv6 != "340282366920938463463374607431768211456" {
+		t.Fatalf("unexpected size: %+v", summary)
+	}
+	requirePolicySpace(t, full.intersect(policyTestSpace("0.0.0.0/32", "::/128", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128")),
+		"0.0.0.0/32", "::/128", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128")
+	gap := full.subtract(policyTestSpace("0.0.0.0/1", "255.255.255.255/32", "::/0"))
+	summary = summarizePolicySpace(gap)
+	if summary.IPv4 != "2147483647" || summary.IPv6 != "0" {
+		t.Fatalf("unexpected boundary subtraction: %+v", summary)
+	}
+	requirePolicySpace(t, gap.intersect(policyTestSpace("255.255.255.254/31")), "255.255.255.254/32")
+}
+
+func TestAuthoritativePolicyPrecedence(t *testing.T) {
+	inputs := policyInputs{
+		"private":                  policyTestSpace("192.0.2.64/26", "2001:db8::/126"),
+		"selected-regional":        policyTestSpace("192.0.2.0/24", "2001:db8::/124"),
+		"core-company":             policyTestSpace("192.0.2.0/25"),
+		"telegram":                 policyTestSpace("192.0.2.0/27"),
+		"reviewed-rkn":             policyTestSpace("192.0.2.32/27"),
+		"antifilter-subnet":        policyTestSpace("192.0.2.0/25"),
+		"static-override":          policyTestSpace("2001:db8::/125"),
+		"global-providers":         policyTestSpace("192.0.2.0/24", "2001:db8::/124"),
+		"global-origin-exceptions": policyTestSpace("192.0.2.128/26", "2001:db8::8/125"),
+		"ipv6-ris":                 policyTestSpace("2001:db8::9/128"),
+		"verified-hold":            policyTestSpace("192.0.2.192/26"),
+	}
+	base, err := computeAuthoritativePolicy(inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirePolicySpace(t, base.stages["P08"], "192.0.2.0/26")
+	requirePolicySpace(t, base.stages["P10"], "192.0.2.192/26")
+	requirePolicySpace(t, base.stages["P12"], "192.0.2.128/26", "2001:db8::4/126", "2001:db8::8/125")
+	changed, err := computeAuthoritativePolicy(inputs, map[string]bool{"telegram": true, "global-guard": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirePolicySpace(t, changed.stages["P12"], "192.0.2.0/27", "192.0.2.128/25", "2001:db8::4/126", "2001:db8::8/125")
+	requirePolicySpace(t, base.stages["P12"], "192.0.2.128/26", "2001:db8::4/126", "2001:db8::8/125")
+}
+
+func TestPolicyIPv6GuardWholeCIDRs(t *testing.T) {
+	routes := policyTestSpace("::/0")
+	got := unobservedPolicyIPv6(routes[1], policyTestSpace("::1/128")[1])
+	if len(got) != 0 {
+		t.Fatal("positive evidence must preserve the entire /0")
+	}
+	if got := unobservedPolicyIPv6(routes[1], nil).size(); got != "340282366920938463463374607431768211456" {
+		t.Fatalf("unexpected full-family removal: %s", got)
+	}
+	routes = policyTestSpace("2001:db8::/125", "2001:db8::8/126", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128")
+	got = unobservedPolicyIPv6(routes[1], policyTestSpace("2001:db8::b/128")[1])
+	requirePolicySpace(t, policySpace{nil, got}, "2001:db8::/125", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128")
+}
+
+func writePolicyTestFile(t *testing.T, name, payload string) []string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), name+".tsv")
+	if err := os.WriteFile(file, []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return []string{"--" + name, file, "--" + name + "-sha256", fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))}
+}
+
+func TestPolicyShadowCLI(t *testing.T) {
+	var fixture strings.Builder
+	evidence := map[string]string{"selected-core": "192.0.2.0/25", "core-company": "192.0.2.0/25",
+		"reviewed-rkn": "192.0.2.0/26", "ipv6-ris": "2001:db8::/64", "ipv6-rir": "2001:db8::/64",
+		"ipv6-ipverse": "2001:db8::/64"}
+	for _, operand := range policyOperands {
+		prefix := evidence[operand.name]
+		if prefix == "" {
+			prefix = "-"
+		}
+		fmt.Fprintf(&fixture, "%s\t%s\n", operand.name, prefix)
+	}
+	args := writePolicyTestFile(t, "inputs", fixture.String())
+	run := func(command string, args ...string) (policyReport, error) {
+		t.Helper()
+		var buffer bytes.Buffer
+		err := runPolicyShadowCLI(command, args, &buffer)
+		var report policyReport
+		if buffer.Len() != 0 {
+			if decode := json.Unmarshal(buffer.Bytes(), &report); decode != nil {
+				t.Fatal(decode)
+			}
+		}
+		return report, err
+	}
+	shadow, err := run("policy-shadow", args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := run("source-loo", append(slices.Clone(args), "--workers=1", "--case=core-origin,reviewed-rkn", "--case=ris-raw", "--case=reviewed-rkn")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := run("source-loo", append(slices.Clone(args), "--workers=4", "--case=reviewed-rkn", "--case=ris-raw", "--case=reviewed-rkn,core-origin")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Baseline.Stages["P12"] != shadow.Baseline.Stages["P12"] {
+		t.Fatal("subcommands disagree on baseline")
+	}
+	encodedA, _ := json.Marshal(a)
+	encodedB, _ := json.Marshal(b)
+	if !bytes.Equal(encodedA, encodedB) {
+		t.Fatal("scenario order or worker count changed report")
+	}
+	if a.Scenarios[2].Status != "not_implemented" || a.Scenarios[2].Deltas != nil {
+		t.Fatal("unimplemented raw case received a numeric delta")
+	}
+	bad := append([]string(nil), args...)
+	bad[3] = strings.Repeat("0", 64)
+	if _, err := run("policy-shadow", bad...); err == nil {
+		t.Fatal("invalid SHA-256 accepted")
+	}
+	if _, err := run("policy-shadow", writePolicyTestFile(t, "inputs", "private\t192.0.2.0/24\n")...); err == nil {
+		t.Fatal("missing required operand accepted")
+	}
+}
+
+func TestPolicyOracleRejectsEqualCountAtWrongAddresses(t *testing.T) {
+	goResult := policyTestSpace("192.0.2.0/26", "2001:db8::/64")
+	oracle := policyTestSpace("192.0.2.64/26", "2001:db8:0:1::/64")
+	diffs := comparePolicySpace("P12", "stage", goResult, oracle)
+	if len(diffs) != 1 || diffs[0].GoOnly != [2]string{"64", "18446744073709551616"} ||
+		diffs[0].PythonOnly != diffs[0].GoOnly {
+		t.Fatalf("expected equal-sized, nonzero bidirectional differences: %+v", diffs)
+	}
+}
+
+func TestPolicyRISOmissionRecomputesGuardSpecificity(t *testing.T) {
+	provider := netip.MustParsePrefix("2001:db8::/32")
+	nested := netip.MustParsePrefix("2001:db8:12::/48")
+	local := netip.MustParsePrefix("2001:db8::/40")
+	key := risKey{prefix: local, asn: 64500}
+	index := policyBGP{
+		providers:    []netip.Prefix{provider},
+		risProviders: []netip.Prefix{nested},
+		conflicts:    []risKey{key},
+		ris:          map[risKey]risPeerCount{key: {small: 4}},
+	}
+	_, with := index.guardInputs(true)
+	requirePolicySpace(t, with)
+	_, without := index.guardInputs(false)
+	requirePolicySpace(t, without, local.String())
+	index.ris[key] = risPeerCount{small: 5}
+	_, observed := index.guardInputs(true)
+	want := policyTestSpace(local.String()).subtract(policyTestSpace(nested.String()))
+	if difference := comparePolicySpace("P10", "RIS", observed, want); len(difference) != 0 {
+		t.Fatalf("more-specific provider route did not retain precedence: %+v", difference)
+	}
+}
+
+func TestPolicyBYOIPCannotOverrideMandatoryOrPrivate(t *testing.T) {
+	inputs := policyInputs{
+		"corporate-byoip":     policyTestSpace("8.8.8.0/24"),
+		"private":             policyTestSpace("8.8.8.0/26"),
+		"reviewed-rkn":        policyTestSpace("8.8.8.64/26"),
+		"antifilter-subnet":   policyTestSpace("8.8.8.0/24"),
+		"regional-exclusions": policyTestSpace("8.8.8.0/24"),
+	}
+	base, err := computeAuthoritativePolicy(inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirePolicySpace(t, base.stages["P12"], "8.8.8.128/25")
+	requirePolicySpace(t, base.stages["P08"], "8.8.8.64/26")
+}
+
+func TestPolicyHOLDExpiresAndRejectsRecoveredEpoch(t *testing.T) {
+	times := func(value string) time.Time {
+		t.Helper()
+		stamp, err := policyUTC(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stamp
+	}
+	first := times("2026-12-12T12:00:00Z")
+	scope := "8.8.8.0/24"
+	entry := policyHoldEntry{
+		Prefix: scope, First: first.Format(time.RFC3339), Checked: "2026-12-14T11:59:00Z",
+		Decision: "SOURCE_UNAVAILABLE", Status: "SOURCE_UNAVAILABLE",
+	}
+	limit := first.Add(48 * time.Hour)
+	if !policyHoldEpoch(entry, scope, first, limit) {
+		t.Fatal("verified transient failure should reach its exact 48-hour boundary")
+	}
+	if policyHoldEpoch(entry, scope, first, limit.Add(time.Second)) {
+		t.Fatal("later check extended an expired HOLD")
+	}
+	entry.Recovery = json.RawMessage(`{"scope_kind":"PREFIX","scope":"8.8.8.0/24","verified_at":"2026-12-12T12:00:00Z","confirmed_at":"2026-12-12T12:01:00Z","basis":"FIXED_INPUT_WITHOUT_RETENTION"}`)
+	if policyHoldEpoch(entry, scope, first, limit) {
+		t.Fatal("recovery failed to terminate the old failure epoch")
+	}
+	entry.First = "2026-12-13T12:00:00Z"
+	if !policyHoldEpoch(entry, scope, times(entry.First), limit) {
+		t.Fatal("a verified failure after recovery did not open a new epoch")
+	}
+	entry.Recovery = json.RawMessage("null")
+	if policyHoldEpoch(entry, scope, times(entry.First), limit) {
+		t.Fatal("malformed recovery marker authorized HOLD")
+	}
+}
+
+func TestPolicyEvidenceRejectsDuplicateFieldsAndPins(t *testing.T) {
+	var approval policyHoldApproval
+	if policyUniqueJSON([]byte(`{"mandatory_evidence":{"direct-purpose":1,"direct-purpose":2}}`), &approval) == nil {
+		t.Fatal("duplicate HOLD evidence accepted")
+	}
+	path := filepath.Join(t.TempDir(), "snapshot")
+	if err := os.WriteFile(path, []byte(`{"files":{},"as_of":"2026-12-14"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readPolicySnapshot(path, strings.Repeat("0", 64)); err == nil {
+		t.Fatal("snapshot digest mismatch accepted")
+	}
+}
+
+func TestPolicySnapshotAcceptsQuotesInUnquotedRegistryFields(t *testing.T) {
+	data := []byte("Address Block,Name,Globally Reachable\n192.0.2.0/24,Example \"documentation\" network,False\n")
+	file := filepath.Join(t.TempDir(), "iana.csv")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := policySnapshot{Files: map[string]policyInputFile{"iana-v4": {file, fmt.Sprintf("%x", sha256.Sum256(data))}}}
+	var read int
+	err := snapshot.table("iana-v4", ',', []string{"Address Block", "Globally Reachable"}, func(row []string) error {
+		read++
+		if row[0] != "192.0.2.0/24" || row[1] != "False" {
+			t.Fatalf("wrong selected IANA fields: %v", row)
+		}
+		return nil
+	})
+	if err != nil || read != 1 {
+		t.Fatalf("failed to read fixture shaped like retained IANA CSV: %d, %v", read, err)
+	}
+	data = []byte("ASN\tPOLICY_NOTE\nAS64500\tLiteral \"quote\" in the policy note\n")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot.Files["company-policy"] = policyInputFile{file, fmt.Sprintf("%x", sha256.Sum256(data))}
+	err = snapshot.table("company-policy", '\t', []string{"POLICY_NOTE"}, func(row []string) error {
+		if row[0] != "Literal \"quote\" in the policy note" {
+			t.Fatalf("wrong TSV value: %v", row)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPolicyRISIndexASSetRemainsGuardEvidence(t *testing.T) {
+	asn, err := parsePolicyRISOrigin("0")
+	if err != nil || asn != 0 {
+		t.Fatal("the RIS index AS_SET marker must be retained")
+	}
+	for _, invalid := range []string{"AS0", "00", "-1", "4294967296"} {
+		if _, err := parsePolicyRISOrigin(invalid); err == nil {
+			t.Fatalf("invalid index origin was accepted: %s", invalid)
+		}
+	}
+	provider := netip.MustParsePrefix("2001:db8::/32")
+	local := netip.MustParsePrefix("2001:db8::/48")
+	idx := policyBGP{
+		providers: []netip.Prefix{provider},
+		ris:       map[risKey]risPeerCount{{prefix: local, asn: asn}: {small: 5}},
+	}
+	_, protected := idx.guardInputs(true)
+	requirePolicySpace(t, protected, local.String())
+	_, absent := idx.guardInputs(false)
+	requirePolicySpace(t, absent)
+}
+
+func TestPolicyGoldenReadsExactHostLiterals(t *testing.T) {
+	data := []byte("address\tevidence_type\n8.8.8.8\tVERIFIED\n2001:4860::88\tVERIFIED\n2001:4860::/48\tSNAPSHOT_POLICY\n")
+	file := filepath.Join(t.TempDir(), "golden.tsv")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := policySnapshot{Files: map[string]policyInputFile{"golden": {file, fmt.Sprintf("%x", sha256.Sum256(data))}}}
+	protected, err := readPolicyGolden(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirePolicySpace(t, protected, "2001:4860::88/128")
+}

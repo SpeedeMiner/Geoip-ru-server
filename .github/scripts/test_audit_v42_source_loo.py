@@ -489,5 +489,96 @@ class FrozenLOOTests(unittest.TestCase):
                 loo.verify_loo_golden(report, sources, golden, metadata)
 
 
+class WorkflowExecutionMetadataTests(unittest.TestCase):
+    def test_go_only_never_claims_client_parity_true(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gman = Path(tmp) / "manifest.v1.json"
+            gman.write_text(json.dumps({
+                "snapshot_id": "48506923416.1",
+                "run_id": 49316883739,
+                "client_parity": True,
+            }), encoding="utf-8")
+            meta = loo.build_execution_metadata(
+                mode="loo",
+                exit_code=0,
+                snapshot_tag="geoip-v41-snapshot-48506923416.1",
+                release_sha="a" * 40,
+                manifest_sha256="b" * 64,
+                run_id="12345",
+                head_sha="c" * 40,
+                compare_client_verified=None,
+                golden_manifest_path=gman,
+            )
+            self.assertIsNone(meta["client_parity"])
+            self.assertIsNot(meta["client_parity"], True)
+            self.assertEqual(meta["client_parity_status"], "not_measured_in_go_only")
+            self.assertEqual(meta["client_parity_mode"], "deferred_to_full_ab")
+            self.assertEqual(
+                meta["historical_client_parity_ref"],
+                "testdata/golden/48506923416.1/manifest.v1.json#run_id=49316883739",
+            )
+
+    def test_full_ab_derives_client_parity_strictly(self):
+        ok_meta = loo.build_execution_metadata(
+            mode="full-ab",
+            exit_code=0,
+            snapshot_tag="geoip-v41-snapshot-48506923416.1",
+            release_sha="a" * 40,
+            manifest_sha256="b" * 64,
+            run_id="12345",
+            head_sha="c" * 40,
+            compare_client_verified=True,
+        )
+        self.assertIs(ok_meta["client_parity"], True)
+        self.assertEqual(ok_meta["client_parity_status"], "verified")
+        self.assertEqual(ok_meta["client_parity_mode"], "full_ab_compare_client")
+
+        for val in (False, None):
+            fail_meta = loo.build_execution_metadata(
+                mode="full-ab",
+                exit_code=2,
+                snapshot_tag="geoip-v41-snapshot-48506923416.1",
+                release_sha="a" * 40,
+                manifest_sha256="b" * 64,
+                run_id="12345",
+                head_sha="c" * 40,
+                compare_client_verified=val,
+            )
+            self.assertIs(fail_meta["client_parity"], False)
+            self.assertEqual(fail_meta["client_parity_status"], "failed")
+            self.assertEqual(fail_meta["client_parity_mode"], "full_ab_compare_client")
+
+    def test_workflow_yaml_go_only_does_not_hardcode_client_parity_true(self):
+        import yaml
+
+        wf_path = Path(__file__).resolve().parents[1] / "workflows" / "v42-audit-source-loo.yml"
+        wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+        steps = {s["name"]: s for s in wf["jobs"]["source-loo"]["steps"]}
+
+        go_only_run = steps["Run geoip-ctl replay, audit-loo, and verify-golden offline"]["run"]
+        self.assertNotIn('"client_parity": True', go_only_run)
+        self.assertIn("build_execution_metadata(", go_only_run)
+        self.assertIn('mode="loo"', go_only_run)
+        self.assertIn('--compare-intervals "$reference" --out-dir "$go_replay_out"', go_only_run)
+        self.assertIn('replay-index-comparison.json', go_only_run)
+        self.assertIn('if changed or missing:', go_only_run)
+        self.assertIn('native-replay-loo.json', go_only_run)
+        self.assertNotIn("if", steps["Run geoip-ctl replay, audit-loo, and verify-golden offline"])
+        artifacts = steps["Upload compact LOO evidence"]["with"]["path"]
+        for name in ("native-replay-loo.json", "verify-golden.json",
+                     "replay-interval-comparison.json", "replay-index-comparison.json"):
+            self.assertIn(name, artifacts)
+
+        replay_run = steps["Replay in separate network namespace and verify client parity"]["run"]
+        self.assertIn("LOO_CLIENT_PARITY_VERIFIED", replay_run)
+        self.assertIn("compare_client_rc", replay_run)
+
+        full_ab_run = steps["Run all source LOO scenarios offline (full-ab Python oracle)"]["run"]
+        self.assertNotIn('"client_parity": True', full_ab_run)
+        self.assertIn("LOO_CLIENT_PARITY_VERIFIED", full_ab_run)
+        self.assertIn("build_execution_metadata(", full_ab_run)
+        self.assertIn('mode="full-ab"', full_ab_run)
+
+
 if __name__ == "__main__":
     unittest.main()
