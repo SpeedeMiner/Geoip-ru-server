@@ -90,6 +90,8 @@ type bgpIndexManifest struct {
 	HasScope            bool                              `json:"has_scope"`
 	TargetASNsCount     int                               `json:"target_asns_count"`
 	GlobalASNsCount     int                               `json:"global_asns_count"`
+	ExactMOASSHA256     string                            `json:"exact_moas_sha256"`
+	ExactMOASError      string                            `json:"exact_moas_error,omitempty"`
 	IPverse             bgpIndexIPverseStats              `json:"ipverse"`
 	RIS                 map[string]bgpIndexRISFamilyStats `json:"ris"`
 }
@@ -847,6 +849,58 @@ func indexRISFamily(
 	return stats, retained, v6Strong, v6Weak, nil
 }
 
+// Exact MOAS includes global ASNs, normalized host bits and exact prefixes
+// outside the shadow scope. Shadow conflicts have different evidence rules.
+type exactMOAS struct {
+	first map[netip.Prefix]uint32
+	multi map[netip.Prefix]map[uint32]struct{}
+}
+
+func (m *exactMOAS) observe(prefix netip.Prefix, asn uint32) {
+	first, exists := m.first[prefix]
+	if !exists {
+		m.first[prefix] = asn
+	} else if first != asn {
+		origins := m.multi[prefix]
+		if origins == nil {
+			origins = map[uint32]struct{}{first: {}}
+			m.multi[prefix] = origins
+		}
+		origins[asn] = struct{}{}
+	}
+}
+
+func (m *exactMOAS) write(path string) (string, error) {
+	prefixes := make([]netip.Prefix, 0, len(m.multi))
+	for prefix := range m.multi {
+		prefixes = append(prefixes, prefix)
+	}
+	slices.SortFunc(prefixes, compareCanonicalPrefixes)
+	file, err := os.Create(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	digest := sha256.New()
+	out := bufio.NewWriter(io.MultiWriter(file, digest))
+	fmt.Fprintln(out, "cidr\tasn")
+	for _, prefix := range prefixes {
+		asns := make([]uint32, 0, len(m.multi[prefix]))
+		for asn := range m.multi[prefix] {
+			asns = append(asns, asn)
+		}
+		slices.Sort(asns)
+		text := formatCanonicalPrefix(prefix)
+		for _, asn := range asns {
+			fmt.Fprintf(out, "%s\t%d\n", text, asn)
+		}
+	}
+	if err := out.Flush(); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(digest.Sum(nil)), nil
+}
+
 func buildBGPIndex(cfg bgpIndexConfig) error {
 	if cfg.IPverseArchive == "" {
 		return errors.New("--ipverse-archive is required")
@@ -910,6 +964,8 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 	}
 
 	globalPrefixSet := make(map[netip.Prefix]struct{})
+	moas := exactMOAS{make(map[netip.Prefix]uint32), make(map[netip.Prefix]map[uint32]struct{})}
+	var moasError string
 	ipv6GuardTrie := newIPTrie()
 	guardSeenASNs := make(map[int64]struct{})
 	var regionalRecords []regionalASNObservation
@@ -950,6 +1006,9 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 			return fmt.Errorf("read ipverse member %s: %w", hdr.Name, readErr)
 		}
 		if !utf8.Valid(rawBytes) || !json.Valid(rawBytes) {
+			if endsSlashAgg {
+				moasError = "malformed ipverse JSON"
+			}
 			ipStats.MalformedJSON++
 			if endsSlashAgg {
 				setShadowErr("malformed ipverse json")
@@ -962,6 +1021,9 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 		trimmedDoc := bytes.TrimSpace(rawBytes)
 		if len(trimmedDoc) == 0 || trimmedDoc[0] != '{' {
 			ipStats.NonObjectJSON++
+			if endsSlashAgg {
+				moasError = "ipverse member is not an object"
+			}
 			if endsSlashAgg {
 				setShadowErr("ipverse member is not a JSON object")
 				setGuardErr("ipverse member is not a JSON object")
@@ -1059,6 +1121,11 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 			ipStats.InvalidPrefixes += v4List.nonStringCount + v6List.nonStringCount
 		}
 
+		indexMOAS := endsSlashAgg && hasValidU32ASN && hdr.Size > 0 && hdr.Size <= maxGuardMemberBytes
+		if endsSlashAgg && (!indexMOAS || v4List.nonStringCount+v6List.nonStringCount > 0) {
+			moasError = "invalid ipverse MOAS member"
+		}
+
 		var targetV4, targetV6 []netip.Prefix
 		rawTargetV4, rawTargetV6 := 0, 0
 		var globalV4, globalV6 []netip.Prefix
@@ -1069,6 +1136,9 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 		if v4List.isList {
 			for _, rawCIDR := range v4List.strings {
 				p, fam, hostBits, parseErr := parsePythonCIDR(rawCIDR)
+				if indexMOAS && parseErr == nil && fam == 4 {
+					moas.observe(p, asnU32)
+				}
 				if pyASNValid {
 					if parseErr != nil || fam != 4 || p.Bits() == 0 {
 						ipStats.InvalidPrefixes++
@@ -1117,6 +1187,9 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 		if v6List.isList {
 			for _, rawCIDR := range v6List.strings {
 				p, fam, hostBits, parseErr := parsePythonCIDR(rawCIDR)
+				if indexMOAS && parseErr == nil && fam == 6 {
+					moas.observe(p, asnU32)
+				}
 				if pyASNValid {
 					if parseErr != nil || fam != 6 || p.Bits() == 0 {
 						ipStats.InvalidPrefixes++
@@ -1357,7 +1430,13 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 		return err
 	}
 
+	moasSHA256, err := moas.write(filepath.Join(cfg.OutDir, "exact_moas.tsv"))
+	if err != nil {
+		return err
+	}
 	manifest := bgpIndexManifest{
+		ExactMOASSHA256:     moasSHA256,
+		ExactMOASError:      moasError,
 		Schema:              bgpIndexSchemaVersion,
 		MinPeers:            cfg.MinPeers,
 		MinRISIPv6PrefixLen: cfg.MinRISIPv6PrefixLen,

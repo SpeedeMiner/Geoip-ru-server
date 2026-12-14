@@ -101,7 +101,6 @@ python3 ../.github/scripts/validate_v41_priority_loss.py \
 fi
 previous_manifest="$RUNNER_TEMP/previous-source-health-manifest.json"
 previous_release_manifest="$RUNNER_TEMP/previous-source-health-release-manifest.json"
-previous_upstream="$RUNNER_TEMP/previous-source-health-upstream.tar.gz"
 curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
   --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
   "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU_v41_manifest.json" -o "$previous_manifest"
@@ -123,54 +122,15 @@ if ! previous_tag_sha="$(git ls-remote --exit-code --refs "$remote" "refs/tags/$
   echo "::error::Previous snapshot tag does not point to the exact release commit" >&2
   exit 1
 fi
-curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-  --connect-timeout 15 --max-time 90 --max-filesize 134217728 \
-  "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}/v41-upstream-inputs.tar.gz" -o "$previous_upstream"
-python3 - "$previous_release_manifest" "$previous_upstream" <<'PY'
-import hashlib
-import json
-import sys
-from pathlib import Path
-spec = json.loads(Path(sys.argv[1]).read_bytes())["assets"]["v41-upstream-inputs.tar.gz"]
-raw = Path(sys.argv[2]).read_bytes()
-if len(raw) != spec["bytes"] or hashlib.sha256(raw).hexdigest() != spec["sha256"]:
-    raise SystemExit("previous upstream archive does not match release manifest")
-PY
-python3 "$scripts"/bundle_v41_registry_inputs.py \
-  --upstream-catalog "$scripts"/../data/v41-upstream-sources.json restore \
-  "$previous_provenance" "$previous_upstream" "$compiler_dir/previous-upstream"
-python3 "$scripts"/bundle_v41_registry_inputs.py \
-  --upstream-catalog "$scripts"/../data/v41-upstream-sources.json restore \
-  "$INPUT_PROVENANCE" "$UPSTREAM_INPUTS_ARCHIVE" "$compiler_dir/candidate-upstream"
+archive_args=()
+if [[ "$V42_PIPELINE_MODE" == v42 ]]; then archive_args+=(--reduced); fi
+if [[ -n "${V41_ARCHIVE_CACHE_DIR:-}" ]]; then archive_args+=(--store "$V41_ARCHIVE_CACHE_DIR"); fi
+python3 "$scripts/v41_download_cache.py" "${archive_args[@]}" \
+  "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}" \
+  "$previous_release_manifest" "$compiler_dir" "$previous_provenance" "$INPUT_PROVENANCE" \
+  "$UPSTREAM_INPUTS_ARCHIVE" "$BLOCK_INPUTS_ARCHIVE" "$REGISTRY_INPUTS_ARCHIVE"
 raw_args=()
-archives=(v41-block-inputs.tar.gz)
 if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
-  archives+=(v41-registry-inputs.tar.gz as-ip-blocks.tar.gz v41-riswhois-inputs.tar.gz)
-fi
-for archive in "${archives[@]}"; do
-    curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-      --connect-timeout 15 --max-time 90 --max-filesize 134217728 \
-      "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}/${archive}" \
-      -o "$compiler_dir/$archive"
-done
-python3 - "$previous_release_manifest" "$compiler_dir" "${archives[@]}" <<'PY'
-import hashlib
-import json
-import sys
-from pathlib import Path
-assets = json.loads(Path(sys.argv[1]).read_bytes())["assets"]
-for name in sys.argv[3:]:
-    path = Path(sys.argv[2]) / name
-    with path.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    if path.stat().st_size != assets[name]["bytes"] or digest != assets[name]["sha256"]:
-        raise SystemExit("previous mandatory source archive does not match release manifest")
-PY
-if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
-  python3 "$scripts"/bundle_v41_registry_inputs.py restore \
-    "$previous_provenance" "$compiler_dir/v41-registry-inputs.tar.gz" "$compiler_dir/previous-registry"
-  python3 "$scripts"/bundle_v41_registry_inputs.py restore \
-    "$INPUT_PROVENANCE" "$REGISTRY_INPUTS_ARCHIVE" "$compiler_dir/candidate-registry"
   raw_args=(--previous-registry-root "$compiler_dir/previous-registry"
             --candidate-registry-root "$compiler_dir/candidate-registry"
             --previous-ipverse "$compiler_dir/as-ip-blocks.tar.gz"
@@ -178,10 +138,6 @@ if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
             --previous-ris-bundle "$compiler_dir/v41-riswhois-inputs.tar.gz"
             --candidate-ris-bundle v41-riswhois-inputs.tar.gz)
 fi
-python3 "$scripts"/bundle_v41_registry_inputs.py --block-inputs restore \
-    "$previous_provenance" "$compiler_dir/v41-block-inputs.tar.gz" "$compiler_dir/previous-block"
-python3 "$scripts"/bundle_v41_registry_inputs.py --block-inputs restore \
-    "$INPUT_PROVENANCE" "$BLOCK_INPUTS_ARCHIVE" "$compiler_dir/candidate-block"
 raw_args+=(--previous-block-root "$compiler_dir/previous-block" --candidate-block-root "$compiler_dir/candidate-block")
 if [[ "$stage" == --bind-health && "${GITHUB_EVENT_NAME:-}" == pull_request &&
       "${GITHUB_HEAD_REF:-}" == fix/v42-f043-role-aware-source-health && "$V42_PIPELINE_MODE" == v42 ]]; then
@@ -243,6 +199,7 @@ fi
 if [[ "$stage" == publish ]]; then
   printf 'PREVIOUS_RELEASE_SHA=%s\n' "$ref" >> "$GITHUB_ENV"
 elif [[ "$stage" == --bind-health ]]; then
+  printf 'predecessor_release_sha=%s\n' "$ref" >> "$GITHUB_OUTPUT"
   printf 'policy_sha256=%s\n' "$(sha256sum "$V41_MANIFEST" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 fi
 echo "F-043-v2 $stage PASS predecessor=$ref"

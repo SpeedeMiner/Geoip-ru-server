@@ -18,6 +18,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import audit_v41_direct_provenance as provider_audit
 import extract_ru_asn_prefixes_v41 as extractor
 import v41_global_infrastructure_shadow as shadow
 import v41_riswhois
@@ -647,6 +648,21 @@ def test_full_shadow_parity_go_equals_python(
                 f"origin_evidence mismatch (unscoped index) for active={active}, scoped={scoped}"
             )
 
+    selected = {"origin:AS64501": set(env["final"])}
+    expected_moas = {name: set(nets) for name, nets in selected.items()}
+    count = provider_audit.add_exact_moas_evidence(env["root"], expected_moas)
+    assert count > 0
+    for idx in (scoped_idx, unscoped_idx):
+        indexed = {name: set(nets) for name, nets in selected.items()}
+        assert provider_audit.add_exact_moas_evidence(env["root"], indexed, bgp_index_dir=idx) == count
+        assert indexed == expected_moas
+    moas_tsv = scoped_idx / "exact_moas.tsv"
+    original_moas = moas_tsv.read_bytes()
+    moas_tsv.write_bytes(original_moas[:-1])
+    with pytest.raises(ValueError, match="exact MOAS table SHA-256 mismatch"):
+        provider_audit.add_exact_moas_evidence(env["root"], selected, bgp_index_dir=scoped_idx)
+    moas_tsv.write_bytes(original_moas)
+
     # Compare the public reports on the pre-guard scope while binding the final DAT.
     # Stub the non-BGP attribution layers, which are shared by both engines.
     root, data = env["root"], env["data_dir"]
@@ -991,3 +1007,29 @@ def test_source_health_reports_match_python(go_builder_bin, tmp_path, monkeypatc
     v41_riswhois.run_builder(go_builder_bin, "source-health-inventory", request, tmp_path)
     assert json.loads((tmp_path / "health.json").read_bytes())["error"] == {
         "code": "MANDATORY_RAW_SEMANTIC_INVALID", "source": "as-ip-blocks.tar.gz"}
+
+
+def test_overlay_block_impact_parity(tmp_path, go_builder_bin):
+    from build_v41_overlay import intervals, write_blocked_metrics
+
+    def networks(*prefixes):
+        return {ipaddress.ip_network(prefix) for prefix in prefixes}
+
+    def family_ranges(nets):
+        return {v: intervals(nets, v) for v in (4, 6)}
+
+    masks = tuple(map(family_ranges, (
+        networks("0.0.0.0/0", "::/0"),
+        networks("0.0.0.0/32", "192.0.2.0/25", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"),
+        networks("192.0.2.64/26", "2001:db8::/32"),
+        networks("192.0.2.128/25", "::ffff:c000:200/120"),
+        networks("192.0.2.128/25", "2001:db8::/32", "::ffff:c000:200/120"),
+    )))
+    sources = (
+        ("hard", networks("0.0.0.0/0", "255.255.255.255/32", "::/0", "::/128"), False),
+        ("review", networks("192.0.2.0/24", "192.0.2.64/26", "::ffff:c000:200/120", "::/0"), True),
+    )
+    reference, accelerated = tmp_path / "reference.tsv", tmp_path / "accelerated.tsv"
+    write_blocked_metrics(reference, sources, masks)
+    write_blocked_metrics(accelerated, sources, masks, go_builder_bin)
+    assert accelerated.read_bytes() == reference.read_bytes()

@@ -21,7 +21,7 @@ from v41_direct_admission import CDN_KEY, cdn_networks, read_cdn
 from v41_reviewed_unreachable import read_reviewed as read_unreachable
 from v42_sources import RETIRED
 from validate_v41_telegram import read_telegram_feed
-from verify_v41_ipverse_archive import verify_archive
+from verify_v41_ipverse_archive import archive_record, verify_archive
 
 CAP = 16 * 1024 * 1024
 V42_SOURCE_PROFILES = {"v42-pruned", "v42-authoritative-core"}
@@ -243,11 +243,13 @@ def split_evidence(scope, layers):
         previous = point
 
 
-def read_layers(root, base, data, manifest, *, ris_dir=None):
+def read_layers(root, base, data, manifest, *, ris_dir=None, decoded_base=None):
     """Reconstruct the actual candidate union; preserve every selected MOAS label."""
     v42_profile = manifest.get("source_profile") in V42_SOURCE_PROFILES
     v42_core = manifest.get("source_profile") == "v42-authoritative-core"
-    layers = {'normalized-base': base['RU']} if isinstance(base, dict) else {'v37-base': b.parse_geoip_dat(base)['RU']}
+    if decoded_base is None:
+        decoded_base = base if isinstance(base, dict) else b.parse_geoip_dat(base)
+    layers = {'normalized-base' if isinstance(base, dict) else 'v37-base': decoded_base['RU']}
     rir, _ = b.parse_rir_tsv(root / 'geoip_RU_BY_KZ_rir_registered_prefixes.tsv')
     layers.update({'rir-'+cc: ns for cc, ns in rir.items()})
     for label, filename in [('corporate','geoip_RU_company_asn_bgp_prefixes.txt'),
@@ -322,11 +324,48 @@ def global_guard_layers(layers):
     return direct, independent
 
 
-def add_exact_moas_evidence(root, origins):
+def read_exact_moas_index(root, index_dir, selected):
+    manifest = json.loads((index_dir / 'index-manifest.json').read_bytes())
+    _, archive_sha, archive_size = archive_record(root / 'geoip_RU_input_provenance.tsv')
+    if (manifest.get('schema') != 'v42-bgp-index-v1'
+            or manifest['ipverse']['sha256'] != archive_sha or manifest['ipverse']['bytes'] != archive_size):
+        raise ValueError('BGP index does not bind the retained ipverse archive')
+    if manifest.get('exact_moas_error'):
+        raise ValueError(manifest['exact_moas_error'])
+    payload = (index_dir / 'exact_moas.tsv').read_bytes()
+    if digest(payload) != manifest.get('exact_moas_sha256'):
+        raise ValueError('exact MOAS table SHA-256 mismatch')
+
+    # Canonical text avoids allocating network objects for unrelated origins.
+    selected_by_cidr = {str(net): net for net in selected}
+    observed = {}
+    rows = iter(payload.decode('ascii').splitlines())
+    if next(rows, None) != 'cidr\tasn':
+        raise ValueError('invalid exact MOAS table header')
+    for row in rows:
+        cidr, asn = row.split('\t')
+        if cidr in selected_by_cidr:
+            observed.setdefault(selected_by_cidr[cidr], set()).add(int(asn))
+    return observed
+
+
+def add_exact_moas_evidence(root, origins, *, bgp_index_dir=None):
     # Retained ipverse only. Match exact selected prefixes, not covering routes.
     archive_path = root / 'as-ip-blocks.tar.gz'
     verify_archive(root / 'geoip_RU_input_provenance.tsv', archive_path)
     selected = b.union_networks(*(ns for label, ns in origins.items() if label.startswith('origin:')))
+    if bgp_index_dir is None:
+        observed = scan_exact_moas(archive_path, selected)
+    else:
+        observed = read_exact_moas_index(root, bgp_index_dir, selected)
+    for net, asns in observed.items():
+        if len(asns) > 1:
+            for asn in asns:
+                origins.setdefault(f'observed-exact-moas:AS{asn}', set()).add(net)
+    return sum(len(asns) > 1 for asns in observed.values())
+
+
+def scan_exact_moas(archive_path, selected):
     observed = {}
     with tarfile.open(archive_path, 'r|gz') as archive:
         for member in archive:
@@ -345,11 +384,8 @@ def add_exact_moas_evidence(root, origins):
                         continue
                     if net.version == version and net in selected:
                         observed.setdefault(net, set()).add(asn)
-    for net, asns in observed.items():
-        if len(asns) > 1:
-            for asn in asns:
-                origins.setdefault(f'observed-exact-moas:AS{asn}', set()).add(net)
-    return sum(len(asns) > 1 for asns in observed.values())
+    return observed
+
 
 
 def verified_effective_mask(root, layers, manifest):
@@ -493,34 +529,58 @@ def admission_masks(data, layers, manifest, root=None):
             b.subtract_networks(geographic, measured, core, byoip) | unreachable)
 
 
+def intersect_scoped(a, b_ranges):
+    """Use indexed lookups when one side is small relative to the other."""
+    if len(a) > len(b_ranges):
+        a, b_ranges = b_ranges, a
+    if len(a) * len(b_ranges).bit_length() < len(b_ranges):
+        return [piece for lo, hi in a for piece in b.intersect_one_range(lo, hi, b_ranges)]
+    return b.intersect(a, b_ranges)
+
+
 def build_report(previous, candidate, providers, layers, masks, origins=None, previous_providers=None,
                  *, no_hydra_masks=None):
-    reconstructed = b.subtract_networks(b.union_networks(*layers.values()), masks)
     final = b.parse_geoip_dat(candidate)['RU']
-    if any(b.intervals(reconstructed, v) != b.intervals(final, v) for v in (4, 6)):
-        raise ValueError('candidate layers/masks do not reconstruct final RU exactly')
-    no_hydra = b.subtract_networks(b.union_networks(*(ns for label, ns in layers.items()
-                                    if not label.startswith('hydra-'))),
-                                   masks if no_hydra_masks is None else no_hydra_masks)
-    hydra = b.union_networks(*(ns for label, ns in layers.items() if label.startswith('hydra-')))
-    regional = b.union_networks(*(ns for label, ns in layers.items()
-                                  if label.startswith('rir-') or label in {'corporate','selected-origins'}))
-    only = b.subtract_networks(final, no_hydra)
-    outside = b.subtract_networks(b.subtract_networks(hydra, masks), regional)
     before, _ = read_dat(previous)
     decoded, _ = read_dat(candidate)
-    if any(decoded['RU'][v] != b.intervals(final,v) for v in (4,6)):
-        raise ValueError('independent DAT reader disagrees with the audit decoder')
-    evidence_by_family = {
-        v: {**{name:b.intervals(ns,v) for name,ns in {**layers, **(origins or {})}.items()},
-            'hydra-only-counterfactual':b.intervals(only,v),
-            'hydra-outside-regional-corporate':b.intervals(outside,v)}
-        for v in (4,6)
-    }
-    known = b.union_networks(*(ns for _,ns in providers.values() if ns is not None))
-    providers = {**providers,
-        'routing:hydra-only': ({'scope':'Derived counterfactual: final RU minus the identical assembly without Hydra', 'owner':'routing-intent'}, only),
-        'routing:hydra-outside-regional-corporate': ({'scope':'Hydra admitted outside regional/corporate layers; other admission sources can exist', 'owner':'routing-intent'}, outside)}
+    evidence_by_family, hydra_report, known_overlap = {}, {}, {}
+    providers = {name: (spec, None if nets is None else {v: b.intervals(nets, v) for v in (4, 6)})
+                 for name, (spec, nets) in providers.items()}
+    hydra_only, hydra_outside = {}, {}
+    for version in (4, 6):
+        final_iv = b.intervals(final, version)
+        if decoded['RU'][version] != final_iv:
+            raise ValueError('independent DAT reader disagrees with the audit decoder')
+        layer_iv = {name: b.intervals(nets, version) for name, nets in layers.items()}
+        mask = b.intervals(masks, version)
+        reconstructed = b.subtract(b.normalize_interval_union(*layer_iv.values()), mask)
+        if reconstructed != final_iv:
+            raise ValueError('candidate layers/masks do not reconstruct final RU exactly')
+
+        hydra, independent, regional = [], [], []
+        for label, ranges in layer_iv.items():
+            (hydra if label.startswith('hydra-') else independent).append(ranges)
+            if label.startswith('rir-') or label in {'corporate', 'selected-origins'}:
+                regional.append(ranges)
+        without_mask = mask if no_hydra_masks is None else b.intervals(no_hydra_masks, version)
+        hydra_only[version] = b.subtract(
+            final_iv, b.subtract(b.normalize_interval_union(*independent), without_mask))
+        hydra_outside[version] = b.subtract(b.subtract(b.normalize_interval_union(*hydra), mask),
+                                            b.normalize_interval_union(*regional))
+        evidence_by_family[version] = {
+            **layer_iv, **{name: b.intervals(nets, version) for name, nets in (origins or {}).items()},
+            'hydra-only-counterfactual': hydra_only[version],
+            'hydra-outside-regional-corporate': hydra_outside[version],
+        }
+        hydra_report[str(version)] = {'only_counterfactual': measure(hydra_only[version]),
+                                      'outside_regional_corporate': measure(hydra_outside[version])}
+        known = b.normalize_interval_union(*(iv[version] for _, iv in providers.values() if iv is not None))
+        known_overlap[str(version)] = measure(intersect_scoped(final_iv, known))
+
+    providers.update({
+        'routing:hydra-only': ({'scope':'Derived counterfactual: final RU minus the identical assembly without Hydra', 'owner':'routing-intent'}, hydra_only),
+        'routing:hydra-outside-regional-corporate': ({'scope':'Hydra admitted outside regional/corporate layers; other admission sources can exist', 'owner':'routing-intent'}, hydra_outside),
+    })
     rows, summary = [], {}
     for provider, (spec, networks) in providers.items():
         info = {'scope': spec['scope'], 'owner': spec['owner'],
@@ -535,11 +595,11 @@ def build_report(previous, candidate, providers, layers, masks, origins=None, pr
             info['overlap'] = None
             continue
         for version in (4, 6):
-            net_iv = b.intervals(networks, version)
+            net_iv = networks[version]
             if advisory and not net_iv:
                 continue
-            old = b.intersect(before['RU'][version], net_iv)
-            new = b.intersect(b.intervals(final, version), net_iv)
+            old = intersect_scoped(before['RU'][version], net_iv)
+            new = intersect_scoped(decoded['RU'][version], net_iv)
             states = {'existing': b.intersect(old, new), 'new': b.subtract(new, old),
                       'removed': b.subtract(old, new)}
             info['families'][str(version)] = {'previous': measure(old), 'candidate': measure(new),
@@ -558,7 +618,7 @@ def build_report(previous, candidate, providers, layers, masks, origins=None, pr
                 if previous_networks is None:
                     family_stats['provider_snapshot_effect_on_previous_dat'] = None
                 else:
-                    old_scope = b.intersect(before['RU'][version], b.intervals(previous_networks,version))
+                    old_scope = intersect_scoped(before['RU'][version], b.intervals(previous_networks, version))
                     feed_added, feed_removed = b.subtract(old,old_scope), b.subtract(old_scope,old)
                     family_stats['provider_snapshot_effect_on_previous_dat'] = {
                         'added':measure(feed_added), 'removed':measure(feed_removed)}
@@ -567,10 +627,10 @@ def build_report(previous, candidate, providers, layers, masks, origins=None, pr
                 if not xs:
                     continue
                 evidence = {name: overlap for name, ranges in evidence_by_family[version].items()
-                            if (overlap := b.intersect(xs, ranges))}
+                            if (overlap := intersect_scoped(xs, ranges))}
                 for lo, hi, labels in split_evidence(xs, evidence):
-                    for net in sorted(b.networks_from_intervals([(lo, hi)], version),
-                                      key=lambda n: (int(n.network_address), n.prefixlen)):
+                    address = ipaddress.IPv4Address if version == 4 else ipaddress.IPv6Address
+                    for net in ipaddress.summarize_address_range(address(lo), address(hi)):
                         rows.append({'provider':provider, 'family':version, 'cidr':str(net),
                             'provider_name':spec['owner'], 'advisory_source':advisory or '',
                             'addresses':str(net.num_addresses), 'status':state,
@@ -578,9 +638,7 @@ def build_report(previous, candidate, providers, layers, masks, origins=None, pr
                             'evidence_time':'candidate_inputs_only' if state == 'removed' or state.startswith('provider-snapshot-') else 'candidate',
                             'proposal':'review'})
     return {'schema':1, 'mode':'report-only', 'providers':summary,
-        'known_provider_union_overlap':{str(v):measure(b.intersect(b.intervals(final,v),b.intervals(known,v))) for v in (4,6)},
-        'hydra':{str(v):{'only_counterfactual':measure(b.intervals(only,v)),
-                         'outside_regional_corporate':measure(b.intervals(outside,v))} for v in (4,6)},
+        'known_provider_union_overlap': known_overlap, 'hydra': hydra_report,
         'provider_totals_are_not_additive':True,
         'provenance_semantics':'Admission layers reconstruct final RU exactly; origin and base-input labels are raw evidence, not independent admission rules. Removed rows show candidate evidence only.',
         'rows':rows}
@@ -650,6 +708,7 @@ def main():
     choice.add_argument('--base', type=Path)
     choice.add_argument('--normalized', type=Path)
     p.add_argument('--ris-dir', type=Path)
+    p.add_argument('--bgp-index-dir', type=Path)
     p.add_argument('--data', type=Path, default=Path(__file__).resolve().parent.parent/'data')
     p.add_argument('--output', type=Path)
     p.add_argument('--summary', type=Path)
@@ -674,9 +733,11 @@ def main():
     manifest = verify_inputs(args.inputs, base, args.candidate, args.data)
     check_contract(manifest, contract(args.normalized, base) if args.normalized else
                    {'base_v37_sha256': digest(args.base.read_bytes())})
-    layers, origins = read_layers(args.inputs, base, args.data, manifest, ris_dir=args.ris_dir)
-    private = (base if args.normalized else b.parse_geoip_dat(base))['PRIVATE']
-    moas = add_exact_moas_evidence(args.inputs, origins)
+    decoded_base = base if args.normalized else b.parse_geoip_dat(base)
+    layers, origins = read_layers(args.inputs, base, args.data, manifest, ris_dir=args.ris_dir,
+                                  decoded_base=decoded_base)
+    private = decoded_base['PRIVATE']
+    moas = add_exact_moas_evidence(args.inputs, origins, bgp_index_dir=args.bgp_index_dir)
     effective = verified_effective_mask(args.inputs, layers, manifest)
     admission, without_hydra = admission_masks(args.data, layers, manifest, root=args.inputs)
     global_mask = set()
@@ -696,7 +757,7 @@ def main():
             direct, independent = global_guard_layers(layers)
             before = b.subtract_networks(b.union_networks(*layers.values()), private, effective | admission | global_mask)
             mask, record = compute(before, b.union_networks(*independent.values(), direct, exact, resolver, local_cloud),
-                                   args.inputs, args.ris_dir)
+                                   args.inputs, args.ris_dir, bgp_index_dir=args.bgp_index_dir)
             if record != manifest['unobserved_non_regional_ipv6_guard']:
                 raise ValueError('unobserved IPv6 guard mismatch')
             global_mask |= mask
