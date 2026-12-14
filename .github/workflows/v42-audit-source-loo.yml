@@ -5,6 +5,9 @@ on:
     paths:
       - .github/workflows/v42-audit-source-loo.yml
       - .github/scripts/audit_v42_source_loo.py
+      - .github/scripts/audit_v42_wave15a.py
+      - .github/scripts/test_audit_v42_wave15a.py
+      - docs/audit/2026-12-10/implementation/wave15a-fixtures.json
   workflow_dispatch:
     inputs:
       snapshot_tag:
@@ -15,6 +18,21 @@ on:
         description: Review date (empty uses verified snapshot policy date)
         required: false
         type: string
+
+      mode:
+        description: Wave 0 LOO or isolated Wave 15A profiling
+        type: choice
+        options: [loo, profile]
+        default: loo
+      profile_fixture:
+        description: Pinned Core fixture for profiling
+        type: choice
+        options: ['48506923416.1', '49033687449.1']
+        default: '49033687449.1'
+      profile_case:
+        description: One diagnostic case (for example A, F-raw, K-built-in)
+        type: string
+        default: A
 
 permissions:
   contents: read
@@ -116,11 +134,14 @@ env:
 
 jobs:
   source-loo:
+    if: github.event_name != 'workflow_dispatch' || inputs.mode != 'profile'
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - name: Checkout diagnostic source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
@@ -130,11 +151,12 @@ jobs:
         run: |
           printf '%s\n' '{"status":"incomplete","reason":"replay or LOO did not complete"}' > "$RUNNER_TEMP/wave0-source-loo.json"
 
-      - name: Setup pinned Go
-        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35
-        with:
-          go-version: "1.26.10"
-          cache: false
+      - name: Setup Go
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
 
       - name: Verify snapshot and restore immutable inputs
         shell: bash
@@ -375,9 +397,457 @@ jobs:
 
       - name: Upload compact LOO evidence
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wave0-source-loo
           path: ${{ runner.temp }}/wave0-source-loo.json
+          if-no-files-found: error
+          retention-days: 14
+
+
+  wave15a-unit:
+    permissions:
+      contents: read
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run focused regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/wave15a-venv"
+          "$RUNNER_TEMP/wave15a-venv/bin/python" -m pip install --quiet --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
+          "$RUNNER_TEMP/wave15a-venv/bin/python" -m pip check
+          "$RUNNER_TEMP/wave15a-venv/bin/python" -m pytest -q .github/scripts/test_audit_v42_source_loo.py .github/scripts/test_audit_v42_wave15a.py .github/scripts/test_verify_v41_snapshot_replay.py .github/scripts/test_v42_hold.py
+
+  wave15a-baseline:
+    permissions:
+      contents: read
+    if: github.event_name == 'pull_request'
+    needs: wave15a-unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - fixture: '48506923416.1'
+            case: 'baseline'
+          - fixture: '49033687449.1'
+            case: 'baseline'
+          - fixture: '47549538380.1'
+            case: 'baseline'
+          - fixture: '48506923416.1'
+            case: 'A'
+          - fixture: '48506923416.1'
+            case: 'B'
+          - fixture: '48506923416.1'
+            case: 'C'
+          - fixture: '48506923416.1'
+            case: 'D'
+          - fixture: '48506923416.1'
+            case: 'E'
+          - fixture: '49033687449.1'
+            case: 'A'
+          - fixture: '49033687449.1'
+            case: 'B'
+          - fixture: '49033687449.1'
+            case: 'C'
+          - fixture: '49033687449.1'
+            case: 'D'
+          - fixture: '49033687449.1'
+            case: 'E'
+          - fixture: '48506923416.1'
+            case: 'F-materialized'
+          - fixture: '48506923416.1'
+            case: 'F-raw'
+          - fixture: '48506923416.1'
+            case: 'F-alias'
+          - fixture: '48506923416.1'
+            case: 'F-no-alias'
+          - fixture: '49033687449.1'
+            case: 'F-materialized'
+          - fixture: '49033687449.1'
+            case: 'F-raw'
+          - fixture: '49033687449.1'
+            case: 'F-alias'
+          - fixture: '49033687449.1'
+            case: 'F-no-alias'
+          - fixture: '48506923416.1'
+            case: 'G'
+          - fixture: '48506923416.1'
+            case: 'H-by'
+          - fixture: '48506923416.1'
+            case: 'H-ru'
+          - fixture: '48506923416.1'
+            case: 'I-same-length'
+          - fixture: '48506923416.1'
+            case: 'I-truncation'
+          - fixture: '48506923416.1'
+            case: 'I-sidecar'
+          - fixture: '48506923416.1'
+            case: 'I-critical'
+          - fixture: '49033687449.1'
+            case: 'G'
+          - fixture: '49033687449.1'
+            case: 'H-by'
+          - fixture: '49033687449.1'
+            case: 'H-ru'
+          - fixture: '49033687449.1'
+            case: 'I-same-length'
+          - fixture: '49033687449.1'
+            case: 'I-truncation'
+          - fixture: '49033687449.1'
+            case: 'I-sidecar'
+          - fixture: '49033687449.1'
+            case: 'I-critical'
+          - fixture: '48506923416.1'
+            case: 'K-built-in'
+          - fixture: '48506923416.1'
+            case: 'K-iana-only'
+          - fixture: '48506923416.1'
+            case: 'L-ipverse-missing'
+          - fixture: '48506923416.1'
+            case: 'L-ris-loss'
+          - fixture: '48506923416.1'
+            case: 'L-fallback'
+          - fixture: '49033687449.1'
+            case: 'K-built-in'
+          - fixture: '49033687449.1'
+            case: 'K-iana-only'
+          - fixture: '49033687449.1'
+            case: 'L-ipverse-missing'
+          - fixture: '49033687449.1'
+            case: 'L-ris-loss'
+          - fixture: '49033687449.1'
+            case: 'L-fallback'
+          - fixture: '48506923416.1'
+            case: 'J'
+          - fixture: '49033687449.1'
+            case: 'J'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install pinned Go SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/wave15a-go"
+      - name: Fetch exact fixture and historical source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIXTURE_ID: ${{ matrix.fixture }}
+        run: |
+          set -euo pipefail
+          fixture=docs/audit/2026-12-10/implementation/wave15a-fixtures.json
+          tag="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].snapshot_tag' "$fixture")"
+          source_sha="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].source_sha' "$fixture")"
+          release_sha="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].release_sha' "$fixture")"
+          [[ "$tag" == "geoip-v41-snapshot-$FIXTURE_ID" ]]
+          [[ "$release_sha" =~ ^[0-9a-f]{40}$ && "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags origin "refs/tags/$tag"
+          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$release_sha" ]]
+          git fetch --no-tags origin "$source_sha"
+          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$source_sha" ]]
+          inputs="$RUNNER_TEMP/wave15a-inputs"
+          mkdir "$inputs" "$RUNNER_TEMP/wave15a-historical" "$RUNNER_TEMP/wave15a-tools"
+          patterns=(--pattern geoip_RU_v41_release_manifest.json)
+          while IFS= read -r name; do
+            [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]]
+            patterns+=(--pattern "$name")
+          done < <(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].assets | keys[]' "$fixture")
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$inputs" "${patterns[@]}"
+          git --no-replace-objects archive "$source_sha" .github | tar -x -C "$RUNNER_TEMP/wave15a-historical"
+          echo "WAVE15A_RELEASE_SHA=$release_sha" >> "$GITHUB_ENV"
+      - name: Build historical Go tool and install pinned compilers
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/wave15a-tools"
+          (
+            cd "$RUNNER_TEMP/wave15a-historical/.github/scripts/geoip-v37-builder"
+            GOTOOLCHAIN=local go mod verify
+            GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$tools/geoip-direct-ru-by-kz-v37-builder" .
+          )
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_sing_box "$tools"
+          install_v41_mihomo "$tools"
+      - name: Verify frozen baseline and selected raw omission in isolated namespace
+        shell: bash
+        env:
+          FIXTURE_ID: ${{ matrix.fixture }}
+          CASE_ID: ${{ matrix.case }}
+        run: |
+          set -euo pipefail
+          replay_env="$RUNNER_TEMP/wave15a-env"
+          replay_vars=(
+            V42_PIPELINE_MODE V42_BGP_INDEX_ENGINE NORMALIZED_DIR RETENTION_TABLE V41_ADVISORY_DUPES AFRINIC_STATS
+            APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT BLOCKED_CHECKSUMS_INPUT
+            BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT BLOCKED_IP_INPUT
+            BLOCKED_IP_RAW_INPUT BLOCKED_IP_SHA_FILE BLOCKED_REFILTER_INPUT BLOCKED_REVIEW_INPUT BLOCKED_STATS_INPUT BLOCKED_SUBNET_INPUT
+            BY_KZ_ASN_REGISTRY CATEGORY_AUDIT CATEGORY_FILE COMPANY_ASN_MANIFEST COMPANY_ASN_POLICY COMPANY_ASN_PREFIXES
+            COMPANY_ASN_REGISTRY CORE_COMPANY_PREFIXES DAVOYAN_INPUT DIGNE_INPUT ESCAPINGWORM_OPERATOR_INPUT GLOBAL_BGP_PREFIX_INPUT
+            GOLUKON_INPUT GRIMBIRD_INPUT HXEHEX_INPUT HXEHEX_IP_INPUT HYDRA_INPUT IANA_PRIVATE_PREFIX_INPUT
+            IANA_REACHABLE_PREFIX_INPUT IANA_V4_CSV IANA_V6_CSV INPUT_PROVENANCE INPUT_PROVENANCE_SHA IPVERSE_BGP_ARCHIVE
+            KIRILL_INPUT KY_SERVICES_INPUT KY_STANDARD_V4_INPUT KY_STANDARD_V6_INPUT LACNIC_STATS LOYALSOLDIER_BY_INPUT
+            LOYALSOLDIER_PRIVATE_INPUT LOYALSOLDIER_RU_INPUT OUTPUT_FILE OUTPUT_SHA_FILE PROVENANCE_FILE QUALITY_REPORT
+            REGIONAL_ORIGIN_PREFIXES RIPENCC_STATS RIR_PREFIX_INPUT RIR_RUKZBY_PREFIX_INPUT RIR_RUKZBY_STATS RIR_STATS
+            RU_ASN_REGISTRY RU_PREFIX_INPUT SHARED_INFRASTRUCTURE_PREFIXES SOURCE_COUNTS SOURCE_FILE TELEGRAM_OFFICIAL_INPUT
+            V2FLY_INPUT V38_PINNED_IPRESOLVE_INPUT V38_PINNED_IP_INPUT V38_PINNED_SUBNET_INPUT V41_BLOCKED_FILE V41_BLOCKED_PROVENANCE
+            V41_BLOCKED_SHA V41_MANIFEST V41_METRICS V41_OUTPUT_FILE V41_PREFIX_PROVENANCE V41_QUALITY_REPORT
+            W1ZARDZ_INPUT
+          )
+          for name in "${replay_vars[@]}"; do
+            printf '%s=%s\0' "$name" "${!name:?missing replay variable}" >> "$replay_env"
+          done
+          uid="$(id -u)"
+          gid="$(id -g)"
+          parent_netns="$(readlink /proc/self/ns/net)"
+          sudo unshare --mount --net --propagation private -- /bin/bash -c '
+            set -euo pipefail
+            inputs="$1"; source_repo="$2"; tools="$3"; uid="$4"; gid="$5"; shift 5
+            for root in "$inputs" "$source_repo" "$tools"; do
+              mount --bind "$root" "$root"
+              mount -o remount,bind,ro "$root"
+            done
+            exec setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+              /usr/bin/env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 python3 "$@"
+          ' wave15a "$RUNNER_TEMP/wave15a-inputs" "$PWD" "$RUNNER_TEMP/wave15a-tools" "$uid" "$gid" \
+            .github/scripts/audit_v42_wave15a.py \
+            --fixture docs/audit/2026-12-10/implementation/wave15a-fixtures.json \
+            --fixture-id "$FIXTURE_ID" --case "$CASE_ID" --out "$RUNNER_TEMP/wave15a-report" \
+            --inputs "$RUNNER_TEMP/wave15a-inputs" --source-repo "$PWD" \
+            --tools "$RUNNER_TEMP/wave15a-tools" --release-sha "$WAVE15A_RELEASE_SHA" \
+            --runner-uid "$uid" --parent-netns "$parent_netns" --env-file "$replay_env"
+      - name: Bind aggregate evidence to workflow identity
+        if: always()
+        shell: bash
+        env:
+          FIXTURE_ID: ${{ matrix.fixture }}
+          CASE_ID: ${{ matrix.case }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          out = Path(os.environ["RUNNER_TEMP"]) / "wave15a-report"
+          out.mkdir(exist_ok=True)
+          path = out / "report.json"
+          data = json.loads(path.read_text()) if path.exists() else {
+              "schema": "v42-wave15a-v1", "case": os.environ["CASE_ID"], "status": "NOT_RUN",
+              "reason": "baseline preflight or job prerequisite failed", "delta": None,
+          }
+          data["execution"] = {key: os.environ[key] for key in (
+              "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA", "PR_HEAD", "FIXTURE_ID", "CASE_ID")}
+          path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+          PY
+      - name: Retain compact baseline report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wave15a-${{ matrix.fixture }}-${{ matrix.case }}
+          path: ${{ runner.temp }}/wave15a-report/report.json
+          if-no-files-found: error
+          retention-days: 14
+
+
+  wave15a-aggregate:
+    if: always() && github.event_name == 'pull_request'
+    needs: wave15a-baseline
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wave15a-*
+          path: ${{ runner.temp }}/wave15a-reports
+          digest-mismatch: error
+      - name: Verify matrix completeness and report identity
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/audit_v42_wave15a.py --aggregate \
+            --fixture docs/audit/2026-12-10/implementation/wave15a-fixtures.json \
+            --reports "$RUNNER_TEMP/wave15a-reports" --out "$RUNNER_TEMP/wave15a-aggregate.json" \
+            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --head "$PR_HEAD"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: wave15a-aggregate
+          path: ${{ runner.temp }}/wave15a-aggregate.json
+          if-no-files-found: error
+          retention-days: 14
+
+
+  wave15a-profile:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'profile'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Validate single profile selection
+        shell: bash
+        env:
+          FIXTURE_ID: ${{ inputs.profile_fixture }}
+          CASE_ID: ${{ inputs.profile_case }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/audit_v42_wave15a.py --profile \
+            --fixture docs/audit/2026-12-10/implementation/wave15a-fixtures.json \
+            --fixture-id "$FIXTURE_ID" --case "$CASE_ID" > "$RUNNER_TEMP/wave15a-profile-plan.json"
+      - name: Install pinned Go SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/wave15a-go"
+      - name: Fetch exact fixture and historical source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIXTURE_ID: ${{ inputs.profile_fixture }}
+        run: |
+          set -euo pipefail
+          fixture=docs/audit/2026-12-10/implementation/wave15a-fixtures.json
+          tag="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].snapshot_tag' "$fixture")"
+          source_sha="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].source_sha' "$fixture")"
+          release_sha="$(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].release_sha' "$fixture")"
+          [[ "$tag" == "geoip-v41-snapshot-$FIXTURE_ID" ]]
+          [[ "$release_sha" =~ ^[0-9a-f]{40}$ && "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags origin "refs/tags/$tag"
+          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$release_sha" ]]
+          git fetch --no-tags origin "$source_sha"
+          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$source_sha" ]]
+          inputs="$RUNNER_TEMP/wave15a-inputs"
+          mkdir "$inputs" "$RUNNER_TEMP/wave15a-historical" "$RUNNER_TEMP/wave15a-tools"
+          patterns=(--pattern geoip_RU_v41_release_manifest.json)
+          while IFS= read -r name; do
+            [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]]
+            patterns+=(--pattern "$name")
+          done < <(jq -er --arg id "$FIXTURE_ID" '.fixtures[$id].assets | keys[]' "$fixture")
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$inputs" "${patterns[@]}"
+          git --no-replace-objects archive "$source_sha" .github | tar -x -C "$RUNNER_TEMP/wave15a-historical"
+          echo "WAVE15A_RELEASE_SHA=$release_sha" >> "$GITHUB_ENV"
+      - name: Build historical Go tool and install pinned compilers
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/wave15a-tools"
+          (
+            cd "$RUNNER_TEMP/wave15a-historical/.github/scripts/geoip-v37-builder"
+            GOTOOLCHAIN=local go mod verify
+            GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$tools/geoip-direct-ru-by-kz-v37-builder" .
+          )
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_sing_box "$tools"
+          install_v41_mihomo "$tools"
+      - name: Run three paired cold and warm repetitions serially
+        shell: bash
+        env:
+          FIXTURE_ID: ${{ inputs.profile_fixture }}
+          CASE_ID: ${{ inputs.profile_case }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          replay_env="$RUNNER_TEMP/wave15a-env"
+          replay_vars=(
+            V42_PIPELINE_MODE V42_BGP_INDEX_ENGINE NORMALIZED_DIR RETENTION_TABLE V41_ADVISORY_DUPES AFRINIC_STATS
+            APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT BLOCKED_CHECKSUMS_INPUT
+            BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT BLOCKED_IP_INPUT
+            BLOCKED_IP_RAW_INPUT BLOCKED_IP_SHA_FILE BLOCKED_REFILTER_INPUT BLOCKED_REVIEW_INPUT BLOCKED_STATS_INPUT BLOCKED_SUBNET_INPUT
+            BY_KZ_ASN_REGISTRY CATEGORY_AUDIT CATEGORY_FILE COMPANY_ASN_MANIFEST COMPANY_ASN_POLICY COMPANY_ASN_PREFIXES
+            COMPANY_ASN_REGISTRY CORE_COMPANY_PREFIXES DAVOYAN_INPUT DIGNE_INPUT ESCAPINGWORM_OPERATOR_INPUT GLOBAL_BGP_PREFIX_INPUT
+            GOLUKON_INPUT GRIMBIRD_INPUT HXEHEX_INPUT HXEHEX_IP_INPUT HYDRA_INPUT IANA_PRIVATE_PREFIX_INPUT
+            IANA_REACHABLE_PREFIX_INPUT IANA_V4_CSV IANA_V6_CSV INPUT_PROVENANCE INPUT_PROVENANCE_SHA IPVERSE_BGP_ARCHIVE
+            KIRILL_INPUT KY_SERVICES_INPUT KY_STANDARD_V4_INPUT KY_STANDARD_V6_INPUT LACNIC_STATS LOYALSOLDIER_BY_INPUT
+            LOYALSOLDIER_PRIVATE_INPUT LOYALSOLDIER_RU_INPUT OUTPUT_FILE OUTPUT_SHA_FILE PROVENANCE_FILE QUALITY_REPORT
+            REGIONAL_ORIGIN_PREFIXES RIPENCC_STATS RIR_PREFIX_INPUT RIR_RUKZBY_PREFIX_INPUT RIR_RUKZBY_STATS RIR_STATS
+            RU_ASN_REGISTRY RU_PREFIX_INPUT SHARED_INFRASTRUCTURE_PREFIXES SOURCE_COUNTS SOURCE_FILE TELEGRAM_OFFICIAL_INPUT
+            V2FLY_INPUT V38_PINNED_IPRESOLVE_INPUT V38_PINNED_IP_INPUT V38_PINNED_SUBNET_INPUT V41_BLOCKED_FILE V41_BLOCKED_PROVENANCE
+            V41_BLOCKED_SHA V41_MANIFEST V41_METRICS V41_OUTPUT_FILE V41_PREFIX_PROVENANCE V41_QUALITY_REPORT
+            W1ZARDZ_INPUT
+          )
+          for name in "${replay_vars[@]}"; do
+            printf '%s=%s\0' "$name" "${!name:?missing replay variable}" >> "$replay_env"
+          done
+          uid="$(id -u)"
+          gid="$(id -g)"
+          parent_netns="$(readlink /proc/self/ns/net)"
+          reports="$RUNNER_TEMP/wave15a-profile-runs"
+          mkdir "$reports"
+          failed=0
+          while IFS=$'\t' read -r directory case cache; do
+            profile_context="$(jq -cn --arg directory "$directory" --arg run "$GITHUB_RUN_ID" \
+              --arg attempt "$GITHUB_RUN_ATTEMPT" --arg head "$GITHUB_SHA" \
+              '{directory: $directory, run: $run, attempt: $attempt, head: $head}')"
+            if [[ "$cache" == cold ]]; then
+              # Dedicated GitHub-hosted runner only; never production. Fail closed
+              # if kernel cache eviction is unavailable. Warm follows immediately.
+              sync
+              printf '3\n' | sudo tee /proc/sys/vm/drop_caches > /dev/null
+            fi
+            set +e
+            sudo unshare --mount --net --propagation private -- /bin/bash -c '
+              set -euo pipefail
+              inputs="$1"; source_repo="$2"; tools="$3"; uid="$4"; gid="$5"; shift 5
+              for root in "$inputs" "$source_repo" "$tools"; do
+                mount --bind "$root" "$root"
+                mount -o remount,bind,ro "$root"
+              done
+              exec setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+                /usr/bin/env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 python3 "$@"
+            ' wave15a "$RUNNER_TEMP/wave15a-inputs" "$PWD" "$RUNNER_TEMP/wave15a-tools" "$uid" "$gid" \
+              .github/scripts/audit_v42_wave15a.py \
+              --fixture docs/audit/2026-12-10/implementation/wave15a-fixtures.json \
+              --fixture-id "$FIXTURE_ID" --case "$case" --out "$reports/$directory" \
+              --profile-context "$profile_context" \
+              --inputs "$RUNNER_TEMP/wave15a-inputs" --source-repo "$PWD" \
+              --tools "$RUNNER_TEMP/wave15a-tools" --release-sha "$WAVE15A_RELEASE_SHA" \
+              --runner-uid "$uid" --parent-netns "$parent_netns" --env-file "$replay_env"
+            rc=$?
+            set -e
+            if (( rc != 0 )); then failed=1; fi
+          done < <(jq -er '.[] | [.directory,.case,.cache] | @tsv' "$RUNNER_TEMP/wave15a-profile-plan.json")
+          exit "$failed"
+      - name: Summarize serial profile and reject incomplete runs
+        if: always()
+        shell: bash
+        env:
+          FIXTURE_ID: ${{ inputs.profile_fixture }}
+          CASE_ID: ${{ inputs.profile_case }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/audit_v42_wave15a.py --profile \
+            --fixture docs/audit/2026-12-10/implementation/wave15a-fixtures.json \
+            --fixture-id "$FIXTURE_ID" --case "$CASE_ID" \
+            --reports "$RUNNER_TEMP/wave15a-profile-runs" --out "$RUNNER_TEMP/wave15a-profile.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: wave15a-profile
+          path: ${{ runner.temp }}/wave15a-profile.json
           if-no-files-found: error
           retention-days: 14

@@ -201,6 +201,58 @@ class CdnPublicationTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
 
+class CdnPurgeSelectionTests(unittest.TestCase):
+    def invoke(self, *args):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            curl = root / "curl"
+            curl.write_text(f"#!{sys.executable}\n" + r'''
+import json
+from pathlib import Path
+import sys
+from urllib.parse import urlsplit
+url = urlsplit(sys.argv[-1])
+assert url.netloc == "purge.jsdelivr.net"
+with Path("calls").open("a") as stream:
+    print(url.path.rsplit("/", 1)[1], file=stream)
+print(json.dumps({"status": "finished", "paths": {
+    url.path: {"throttled": False, "providers": {"fixture": True}}}}))
+''')
+            curl.chmod(0o700)
+            result = subprocess.run(
+                ["bash", str(SCRIPTS / "purge_v41_jsdelivr.sh"), *args],
+                cwd=root, capture_output=True, text=True, check=False,
+                env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}",
+                     "GITHUB_REPOSITORY": "example/geoip", "GITHUB_STEP_SUMMARY": ""})
+            log = root / "calls"
+            return result, log.read_text().splitlines() if log.exists() else []
+
+    def test_selected_paths_and_legacy_full_refresh(self):
+        for args, expected in ((("--selected", FILES[0], FILES[4]), [FILES[0], FILES[4]]),
+                               ((), list(FILES))):
+            with self.subTest(args=args):
+                result, calls = self.invoke(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(calls, expected)
+
+    def test_invalid_empty_or_duplicate_selection_never_sends_http(self):
+        for args in (("--selected",), ("--selected", FILES[0], "../bad"),
+                     ("--selected", FILES[0], FILES[0]), (FILES[0],)):
+            with self.subTest(args=args):
+                result, calls = self.invoke(*args)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(calls, [])
+
+    def test_workflow_enables_targeted_unchanged_repair_for_all_publications(self):
+        workflow = (SCRIPTS.parent / "workflows" / "geoip-v41.yml").read_text()
+        normal = workflow.split("      - name: Purge jsDelivr compatibility URLs", 1)[1]
+        normal = normal.split("      - name: Mark publication generation VERIFIED", 1)[0]
+        self.assertIn('V41_CDN_REPAIR_UNCHANGED: "1"', normal)
+        repair = workflow.split("  repair-generation:", 1)[1]
+        self.assertIn("V41_CDN_REPAIR_UNCHANGED=1", repair)
+        self.assertIn("V41_CDN_REPAIR_UNCHANGED=1", (SCRIPTS / "repair_v41_cdn.sh").read_text())
+
+
 class CdnReadbackTests(unittest.TestCase):
     def invoke(self, *, mismatch=None, transient=False, raw_timeout=False, mode=None):
         with tempfile.TemporaryDirectory() as tmp:
@@ -308,11 +360,14 @@ class DeliveryStepTests(unittest.TestCase):
                 'exit "$GITHUB_STATUS"\n')
             (root / "publish_v41_cdn_branch.sh").write_text(
                 'echo publish >> "$CALLS"\nprintf "cdn_sha=%s\\n" "$TEST_SHA" >>"$GITHUB_OUTPUT"\n'
-                'exit "$PUBLISH_STATUS"\n')
+                ': > "$V41_CDN_CHANGED_FILE"\nexit "$PUBLISH_STATUS"\n')
             (root / "purge_v41_jsdelivr.sh").write_text('echo purge >> "$CALLS"\nexit "$PURGE_STATUS"\n')
             (root / "verify_v41_cdn_readback.sh").write_text(
                 'echo "${1:-missing-mode}" >> "$CALLS"\n[[ "$CDN_SHA" == "$TEST_SHA" ]] || exit 92\n'
-                'case "${1:-}" in pinned) exit "$PINNED_STATUS" ;; public) exit "$READBACK_STATUS" ;; *) exit 93 ;; esac\n')
+                'case "${1:-}" in pinned) exit "$PINNED_STATUS" ;; public-targeted) '
+                'if [[ "$PURGE_STATUS" == 0 ]]; then echo confirmed > "$2"; '
+                'else echo "not confirmed" > "$2"; echo "purge not confirmed"; fi; '
+                'exit "$READBACK_STATUS" ;; *) exit 93 ;; esac\n')
             calls, outputs, summary = root / "calls", root / "outputs", root / "summary"
             sha = "1" * 40
             result = subprocess.run(["bash", str(delivery)], text=True, capture_output=True,
@@ -331,7 +386,7 @@ class DeliveryStepTests(unittest.TestCase):
     def test_required_ref_write_and_independent_best_effort_cache_steps(self):
         res, calls, out, summary = self.invoke(purge_status=1, readback_status=1)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(calls, ["github", "publish", "pinned", "purge", "public"])
+        self.assertEqual(calls, ["github", "publish", "pinned", "public-targeted"])
         self.assertEqual(out, f"cdn_sha={'1' * 40}\ncdn_status=public_unconfirmed\n")
         self.assertIn("not confirmed", res.stdout)
         self.assertIn("public bytes not confirmed", summary)
@@ -345,13 +400,13 @@ class DeliveryStepTests(unittest.TestCase):
     def test_manual_repair_requires_cdn_bytes_but_not_a_purge_confirmation(self):
         res, calls, out, summary = self.invoke(purge_status=1, strict=True)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(calls, ["github", "publish", "pinned", "purge", "public"])
+        self.assertEqual(calls, ["github", "publish", "pinned", "public-targeted"])
         self.assertEqual(out, f"cdn_sha={'1' * 40}\ncdn_status=verified\n")
         self.assertIn("verified on jsDelivr", summary)
         self.assertIn("cache purge not confirmed", summary)
         failure, calls, out, summary = self.invoke(readback_status=1, strict=True)
         self.assertEqual(failure.returncode, 1)
-        self.assertEqual(calls, ["github", "publish", "pinned", "purge", "public"])
+        self.assertEqual(calls, ["github", "publish", "pinned", "public-targeted"])
         self.assertIn("is set, but public CDN bytes were not confirmed", failure.stdout)
         self.assertIsNone(out)
         self.assertIn("public bytes not confirmed", summary)

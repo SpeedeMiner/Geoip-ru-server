@@ -12,31 +12,33 @@ trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/binaries"
 bash "$scripts/verify_v41_cdn_github_release.sh" "$SNAPSHOT_SHA" "$tmp/binaries" "$fallback_tag"
 output="$tmp/output"
-# Publishing the branch is a required Git update.
-GITHUB_OUTPUT="$output" bash "$scripts/publish_v41_cdn_branch.sh"
+changed_file="$tmp/changed"
+# A verified origin can still have stale public caches on an unchanged ref.
+repair_unchanged="${V41_CDN_REPAIR_UNCHANGED:-1}"
+[[ "$repair_unchanged" == 0 || "$repair_unchanged" == 1 ]]
+# Publishing the branch is a required Git update; changed paths come from its
+# CAS-checked prior tree, not a second moving-ref lookup.
+GITHUB_OUTPUT="$output" V41_CDN_CHANGED_FILE="$changed_file" bash "$scripts/publish_v41_cdn_branch.sh"
+mapfile -t changed < "$changed_file"
 IFS= read -r result < "$output"
 [[ "$result" =~ ^cdn_sha=([0-9a-f]{40})$ ]]
 export CDN_SHA="${BASH_REMATCH[1]}"
 # Confirm the pushed commit reached GitHub's download edge before asking the
 # cache to repopulate. The public read-back still checks the branch alias.
 readback() {
-  (cd "$tmp/binaries" && bash "$scripts/verify_v41_cdn_readback.sh" "$1")
+  (cd "$tmp/binaries" && bash "$scripts/verify_v41_cdn_readback.sh" "$@")
 }
 strict="${V41_REQUIRE_CDN_READBACK:-0}"
 purge="skipped"
 status="origin_unconfirmed"
 if readback pinned; then
-  if bash "$scripts/purge_v41_jsdelivr.sh"; then
-    purge="confirmed"
-  else
-    purge="not confirmed"
-    echo "::warning::jsDelivr purge was not confirmed for all client files"
-  fi
-  if readback public; then
+  if readback public-targeted "$tmp/purge-status" "$repair_unchanged" "${changed[@]}"; then
     status="verified"
   else
     status="public_unconfirmed"
   fi
+  IFS= read -r purge < "$tmp/purge-status"
+  case "$purge" in skipped|confirmed|'not confirmed') ;; *) exit 1 ;; esac
 fi
 
 case "$status" in
