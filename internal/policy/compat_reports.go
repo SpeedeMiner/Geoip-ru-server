@@ -325,27 +325,72 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 
 	// 6. geoip_RU_v41_source_metrics.tsv, geoip_RU_v41_prefix_provenance.tsv, geoip_RU_v41_blocked_provenance.tsv
 	coreSp := res.inputs["core-company"].toIPSetSpace()
-	cloudSp := res.inputs["local-cloud"].toIPSetSpace()
 	regionalOriginsSp := res.inputs["regional-origins"].toIPSetSpace()
 	regionalResourcesSp := res.inputs["regional-resources"].toIPSetSpace()
 	overlaySp := res.inputs["service-overlay"].toIPSetSpace()
 	reviewedOpSp := res.inputs["reviewed-operator"].toIPSetSpace()
 
+	// Measure the exact materialized RIR inventory by country, retaining
+	// unique input CIDR counts independently of the union address space.
+	rirPrefixes := make(map[string]map[netip.Prefix]bool)
+	for _, row := range readTSVRecords(filepath.Join(opts.OutDir, "geoip_RU_BY_KZ_rir_registered_prefixes.tsv")) {
+		country := row["country"]
+		prefix, err := netip.ParsePrefix(row["prefix"])
+		if err != nil || prefix != prefix.Masked() || prefix.Bits() == 0 || (country != "RU" && country != "BY" && country != "KZ") {
+			return fmt.Errorf("invalid regional resource metric input")
+		}
+		if rirPrefixes[country] == nil {
+			rirPrefixes[country] = make(map[netip.Prefix]bool)
+		}
+		rirPrefixes[country][prefix] = true
+	}
+	allCompSp, allCompCnt, err := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_company_asn_bgp_prefixes.txt"))
+	if err != nil {
+		return fmt.Errorf("read corporate source metrics: %w", err)
+	}
 	metricsHeader := "ipv4_addresses\tipv4_already_in_v37\tipv4_new_after_policy\tipv6_addresses\tipv6_already_in_v37\tipv6_new_after_policy\tsource_id\tunique_cidrs\n"
 	var metricsBuf strings.Builder
 	metricsBuf.WriteString(metricsHeader)
+	baseSpace := res.Stages["P06"]
+	newSpace := res.RU.Subtract(baseSpace)
+	writeMetric := func(id string, sp ipset.Space, count int) {
+		already := sp.Intersect(baseSpace)
+		newOnly := sp.Intersect(newSpace)
+		fmt.Fprintf(&metricsBuf, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\n",
+			sp.V4.Count(), already.V4.Count(), newOnly.V4.Count(),
+			sp.V6.Count(), already.V6.Count(), newOnly.V6.Count(), id, count)
+	}
+	for _, country := range []string{"RU", "BY", "KZ"} {
+		prefixes := make([]netip.Prefix, 0, len(rirPrefixes[country]))
+		for prefix := range rirPrefixes[country] {
+			prefixes = append(prefixes, prefix)
+		}
+		if len(prefixes) == 0 {
+			return fmt.Errorf("missing regional resource metrics for %s", country)
+		}
+		sp, err := ipset.FromPrefixes(prefixes)
+		if err != nil {
+			return err
+		}
+		writeMetric("rir-"+country, sp, len(prefixes))
+	}
+	writeMetric("corporate-company-asn-origins", allCompSp, allCompCnt)
+	// Authoritative Core Hydra routing-intent sources are advisory-only:
+	// the measured admission sets are empty (raw evidence is reported separately).
+	writeMetric("hydra-direct", ipset.Space{}, 0)
+	writeMetric("hydra-whitelist", ipset.Space{}, 0)
 	for _, item := range []struct {
 		id string
 		sp ipset.Space
 	}{
-		{"corporate-company-asn-origins", coreSp.Union(cloudSp)},
 		{"rir-rukzby-selected-origin-protected", regionalOriginsSp},
 		{"rir-regional-resources", regionalResourcesSp},
 		{"reviewed-operator-prefixes", reviewedOpSp},
 		{"verified-service-overlay", overlaySp},
+		{"static-override", res.inputs["static-override"].toIPSetSpace()},
 	} {
 		v4c, v6c := countCIDRs(item.sp)
-		fmt.Fprintf(&metricsBuf, "%s\t0\t0\t%s\t0\t0\t%s\t%d\n", item.sp.V4.Count(), item.sp.V6.Count(), item.id, v4c+v6c)
+		writeMetric(item.id, item.sp, v4c+v6c)
 	}
 	if err := writeLF(filepath.Join(opts.OutDir, "geoip_RU_v41_source_metrics.tsv"), []byte(metricsBuf.String())); err != nil {
 		return err
@@ -396,7 +441,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	vsoRecords := readTSVRecords(filepath.Join(dataDir, "v42-verified-service-overlay.tsv"))
 	vsoPerASN, _ := computeOverlayPerASN(vsoRecords, opts.InputsDir, replayDir)
 
-	allCompSp, allCompCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_company_asn_bgp_prefixes.txt"))
 	coreFileSp, coreFileCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_company_asn_core_bgp_prefixes.txt"))
 	sharedFileSp, sharedFileCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_shared_infrastructure_bgp_prefixes.txt"))
 	_, blockedBaseCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt"))
@@ -659,6 +703,10 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"unique_prefixes": allCompCnt,
 			"address_space":   addrCountsMap(allCompSp),
 			"input_sha256":    fileSHA(opts.OutDir, "geoip_RU_company_asn_bgp_prefixes.txt"),
+		},
+		"regional_origin_prefixes": map[string]any{
+			"selected_origin_input_sha256": fileSHA(opts.OutDir, "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt"),
+			"protection":                   "resolver_only",
 		},
 		"corporate_core_prefixes": map[string]any{
 			"unique_prefixes": coreFileCnt,

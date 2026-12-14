@@ -513,11 +513,6 @@ func RunASNExtractionFromIndex(
 	ruSB.WriteString("# DIRECT prefixes selected from RIR-RU/BY/KZ or curated company BGP origins, plus explicit static Yandex DIRECT overrides.\n")
 	ruSB.WriteString("# ipverse countryCode is audit-only. [STATIC-DIRECT] marks a project-approved prefix pinned independently of the rolling BGP observation window.\n")
 	var compSB, coreSB, sharedSB, regSB strings.Builder
-	compSB.WriteString("# v41 company-ASN BGP prefixes (CORE_CORPORATE and SHARED_INFRA)\n")
-	coreSB.WriteString("# v41 CORE_CORPORATE company-ASN BGP prefixes\n")
-	sharedSB.WriteString("# v41 SHARED_INFRA company-ASN BGP prefixes\n")
-	regSB.WriteString("# v41.1 exact BGP prefixes with a curated corporate or RIR-RU/BY/KZ origin ASN\n")
-	regSB.WriteString("# Prefixes come from the same pinned ipverse archive-derived selected-origin input used by the v37 base build.\n")
 
 	var compList, coreList, sharedList, regList []netip.Prefix
 	for _, p := range selPrefixes {
@@ -580,16 +575,41 @@ func RunASNExtractionFromIndex(
 	if err := writeLF(ruPrefixesOut, ruSB.String()); err != nil {
 		return nil, err
 	}
-	if err := writeLF(companyOut, compSB.String()); err != nil {
+	selectedSHA, _, err := SHA256File(ruPrefixesOut)
+	if err != nil {
 		return nil, err
 	}
-	if err := writeLF(coreOut, coreSB.String()); err != nil {
+	companySHA, _, err := SHA256File(companyPath)
+	if err != nil {
 		return nil, err
 	}
-	if err := writeLF(sharedOut, sharedSB.String()); err != nil {
+	policySHA, _, err := SHA256File(policyPath)
+	if err != nil {
 		return nil, err
 	}
-	if err := writeLF(regionalOut, regSB.String()); err != nil {
+	ruSHA, _, err := SHA256File(rirRUPath)
+	if err != nil {
+		return nil, err
+	}
+	byKzSHA, _, err := SHA256File(rirBYKZPath)
+	if err != nil {
+		return nil, err
+	}
+	// Restore the provenance headers consumed by the independent priority gate.
+	companyBinding := fmt.Sprintf("# Exact selected-origin prefixes from the same pinned ipverse snapshot used by the base builder.\n# selected_origin_input_sha256=%s\n# company_registry_sha256=%s\n# exception_policy_sha256=%s\n", selectedSHA, companySHA, policySHA)
+	for _, output := range []struct {
+		path, title, rows string
+	}{
+		{companyOut, "all allowlisted company-ASN origin prefixes", compSB.String()},
+		{coreOut, "CORE_CORPORATE origin prefixes (protected from resolver-only blocks)", coreSB.String()},
+		{sharedOut, "SHARED_INFRA origin prefixes (protected from resolver-only blocks)", sharedSB.String()},
+	} {
+		if err := writeLF(output.path, "# v41 "+output.title+"\n"+companyBinding+output.rows); err != nil {
+			return nil, err
+		}
+	}
+	regionalBinding := fmt.Sprintf("# v41.1 exact BGP prefixes with a curated corporate or RIR-RU/BY/KZ origin ASN\n# Prefixes come from the same pinned ipverse archive-derived selected-origin input used by the v37 base build.\n# selected_origin_input_sha256=%s\n# company_asn_registry_sha256=%s\n# rir_ru_asn_registry_sha256=%s\n# rir_by_kz_asn_registry_sha256=%s\n", selectedSHA, companySHA, ruSHA, byKzSHA)
+	if err := writeLF(regionalOut, regionalBinding+regSB.String()); err != nil {
 		return nil, err
 	}
 
