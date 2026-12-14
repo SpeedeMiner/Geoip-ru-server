@@ -1033,18 +1033,9 @@ def aggregate_reports(directory, expected, run_id, attempt, pr_head):
                               for name, item in clients.items()))
             if not parity:
                 raise ValueError("baseline eight-file parity not established")
-            if key[1] == "baseline":
-                valid = status == "BASELINE_CLIENT_PARITY"
-            else:
-                valid = (report.get("baseline_status") == "BASELINE_CLIENT_PARITY"
-                         and report.get("cutover_gate") == "NO_GO"
-                         and status in {"requires_builder_hook", "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}
-                         and (status != "INTEGRITY_REJECTED" or key[1] in INTEGRITY_CASES)
-                         and report.get("delta_status") in {"NOT_MEASURED", "PARTIAL"})
-            if not valid:
-                raise ValueError("unaccepted diagnostic status")
+            verify_report_attempts(report, key[1], clients, fixture)
             rows[key] = status
-        except (OSError, ValueError, TypeError, KeyError) as exc:
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             errors.append({"artifact": path.parent.name, "error": str(exc)})
     missing = sorted(set(expected) - set(rows))
     return {"schema": "v42-wave15a-aggregate-v1",
@@ -1125,6 +1116,84 @@ def verify_profile_attempts(rows, expected_status):
         raise ValueError("profile attempt did not complete with the expected status")
 
 
+def verify_report_attempts(report, case, clients, fixture):
+    """Validate terminal evidence in both diagnostic aggregators."""
+    attempts = report["attempts"]
+    verify_profile_attempts(attempts, "BASELINE_CLIENT_PARITY")
+    baseline = attempts[-1]
+    if (baseline["exit_code"] != 0 or baseline["stage"] != "offline-replay"
+            or baseline.get("raw_inputs_unchanged") is not True
+            or baseline.get("client_assets") != clients
+            or not isinstance(baseline.get("guards"), dict)
+            or baseline["guards"] != report.get("guards")
+            or any(guard["status"] not in {"MATCH", "N/A_HISTORICAL"}
+                   for guard in baseline["guards"].values())):
+        raise ValueError("baseline attempt evidence mismatch")
+    status = report["status"]
+    if case == "baseline":
+        if (status != "BASELINE_CLIENT_PARITY" or report.get("variant_attempts")
+                or report["delta_status"] != "NOT_MEASURED" or report.get("delta") is not None):
+            raise ValueError("baseline report incomplete")
+        return
+    if report["baseline_status"] != "BASELINE_CLIENT_PARITY" or report["cutover_gate"] != "NO_GO":
+        raise ValueError("variant baseline or cutover mismatch")
+    if case in INTEGRITY_CASES:
+        allowed = {"INTEGRITY_REJECTED"}
+    elif case in RAW_OMISSIONS or case in TRANSPORT_CASES or case == "L-ipverse-missing":
+        allowed = {"requires_builder_hook"}
+    elif case in RESOLVER_CASES:
+        allowed = {"MEASURED_PARTIAL", "requires_builder_hook"}
+    else:
+        allowed = {"MEASURED_PARTIAL"}
+    if status not in allowed:
+        raise ValueError("unaccepted scenario status")
+    variants = report["variant_attempts"]
+    verify_profile_attempts(variants, status)
+    last = variants[-1]
+    zero_exit = status == "MEASURED_PARTIAL" or case in RESOLVER_CASES
+    if (last["exit_code"] == 0) != zero_exit:
+        raise ValueError("unexpected variant exit code")
+    delta = last.get("delta")
+    if (report.get("delta") != delta
+            or report["delta_status"] != ("PARTIAL" if delta is not None else "NOT_MEASURED")):
+        raise ValueError("variant delta mismatch")
+    if case in INTEGRITY_CASES:
+        name, mutation = INTEGRITY_CASES[case]
+        evidence = last["provenance"]
+        before = _identity(evidence["before"], MAX_BYTES)
+        after = _identity(evidence["after"], MAX_BYTES)
+        if (evidence["file"] != name or evidence["mutation"] != mutation
+                or before["sha256"] == after["sha256"]
+                or after["bytes"] != before["bytes"] - int(mutation == "truncate")
+                or delta is not None
+                or last["stage"] != ("upstream-downloader-local-transport" if case == "I-sidecar" else "reports")):
+            raise ValueError("integrity rejection evidence mismatch")
+        for key in ("baseline_provenance", "variant_provenance"):
+            _identity(evidence[key], MAX_PROVENANCE)
+    elif case in RAW_OMISSIONS:
+        if last["blocked_file"] not in RAW_OMISSIONS[case] or not last.get("provenance"):
+            raise ValueError("missing omission evidence")
+    elif case in RESOLVER_CASES:
+        index = report["index"]
+        verify_profile_measurement(index)
+        if (index["status"] != "MEASURED" or index["exit_code"] != 0
+                or last["stage"] != "loo-oracle"
+                or last.get("oracle_baseline_dat") != fixture["assets"]["geoip_RU.dat"]["sha256"]
+                or (status == "MEASURED_PARTIAL" and not last.get("oracle"))):
+            raise ValueError("resolver index or oracle evidence mismatch")
+    elif case in RESOLVER_PREP_CASES:
+        if not last.get("provenance") or not last.get("prepared_delta"):
+            raise ValueError("missing resolver preparation evidence")
+    elif case in TRANSPORT_CASES:
+        if last.get("private_path_control") is not True or last.get("actual_network_egress") is not False:
+            raise ValueError("missing local transport evidence")
+    elif case == "J":
+        if not last.get("observation") or last.get("production_ttl_gate_exercised") is not False:
+            raise ValueError("missing TTL diagnostic evidence")
+    elif case != "L-ipverse-missing" and not last.get("evidence"):
+        raise ValueError("missing partial measurement evidence")
+
+
 def profile_summary(root, fixture, case, execution):
     runs, errors = [], []
     execution = profile_execution(execution.get("run"), execution.get("attempt"), execution.get("head"))
@@ -1156,25 +1225,8 @@ def profile_summary(root, fixture, case, execution):
                 for name, item in clients.items()
             )):
                 raise ValueError("profile baseline client mismatch")
+            verify_report_attempts(report, entry["case"], clients, fixture)
             attempts = report["attempts"]
-            verify_profile_attempts(attempts, "BASELINE_CLIENT_PARITY")
-            if attempts[-1]["exit_code"] != 0:
-                raise ValueError("profile baseline exited nonzero")
-            if control:
-                if report["status"] != "BASELINE_CLIENT_PARITY" or report.get("variant_attempts"):
-                    raise ValueError("profile control incomplete")
-            else:
-                variant = report["variant_attempts"]
-                if (report["baseline_status"] != "BASELINE_CLIENT_PARITY"
-                        or report["cutover_gate"] != "NO_GO"
-                        or report["status"] not in {"requires_builder_hook", "MEASURED_PARTIAL", "INTEGRITY_REJECTED"}):
-                    raise ValueError("profile variant incomplete")
-                verify_profile_attempts(variant, report["status"])
-                if entry["case"] in RESOLVER_CASES:
-                    index = report["index"]
-                    verify_profile_measurement(index)
-                    if index["status"] != "MEASURED" or index["exit_code"] != 0:
-                        raise ValueError("profile index did not complete")
             # Keep attempts and per-stage timing, never raw inputs or derived CIDR files.
             runs.append({**entry, "status": report["status"], "baseline_attempts": attempts,
                          "execution": report["execution"],

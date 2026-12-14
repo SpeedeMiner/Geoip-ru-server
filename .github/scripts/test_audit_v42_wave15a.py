@@ -11,6 +11,15 @@ from v41_release_manifest import CORE, MANIFEST, RIS_SCHEMA, RIS_SNAPSHOT
 REGISTRY = Path(__file__).resolve().parents[2] / "docs/audit/2026-12-10/implementation/wave15a-fixtures.json"
 
 
+MEASUREMENT = {
+    "stage": "offline-replay", "exit_code": 0, "timeout_seconds": 300,
+    "wall_seconds": 1.0, "cpu_seconds": 0.5, "peak_rss_kib": 2048,
+    "disk_bytes": 256, "disk_before_bytes": 128, "disk_delta_bytes": 128,
+    "disk_input_block_ops": 0, "disk_output_block_ops": 2, "transfer_bytes": 0,
+    "disk_metric": "logical bytes", "memory_metric": "wait4 RSS", "transfer_metric": "RX+TX",
+}
+
+
 def identity(raw):
     return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
 
@@ -399,6 +408,10 @@ class StaleAndAggregateTests(unittest.TestCase):
             for name in CORE:
                 spec = {k: fixture["assets"][name][k] for k in ("bytes", "sha256")}
                 report["client_assets"][name] = {"match": True, "actual": spec, "expected": spec}
+            report["guards"] = {"P10": {"status": "MATCH"}, "P11": {"status": "MATCH"}}
+            report["attempts"] = [{**MEASUREMENT, "status": "BASELINE_CLIENT_PARITY",
+                                   "client_assets": report["client_assets"], "raw_inputs_unchanged": True,
+                                   "guards": report["guards"]}]
             report["execution"] = {"FIXTURE_ID": key[0], "CASE_ID": key[1],
                                    "GITHUB_RUN_ID": "12", "GITHUB_RUN_ATTEMPT": "1", "PR_HEAD": "a" * 40}
             (path / "report.json").write_text(json.dumps(report))
@@ -452,28 +465,25 @@ class ProfileAndMetricsTests(unittest.TestCase):
                 report["asset_bytes_verified"] = True
                 report["tool_digests"] = {name: identity(b"tool") for name in
                                           ("geoip-direct-ru-by-kz-v37-builder", "sing-box", "mihomo")}
-                profile_metrics = {
-                    "stage": "offline-replay", "exit_code": 0, "timeout_seconds": 300,
-                    "wall_seconds": 1.0, "cpu_seconds": 0.5, "peak_rss_kib": 2048,
-                    "disk_bytes": 256, "disk_before_bytes": 128, "disk_delta_bytes": 128,
-                    "disk_input_block_ops": 0, "disk_output_block_ops": 2, "transfer_bytes": 0,
-                    "disk_metric": "logical bytes", "memory_metric": "wait4 RSS", "transfer_metric": "RX+TX",
-                }
-                report["attempts"] = [{**profile_metrics, "status": "BASELINE_CLIENT_PARITY"}]
+                report["attempts"] = [{**MEASUREMENT, "status": "BASELINE_CLIENT_PARITY"}]
                 report["execution"] = {**execution, "directory": entry["directory"]}
                 report["isolation"] = {"non_root": True, "network_namespace": True,
                                        "read_only_inputs_source_tools": True}
                 report["guards"] = {"P10": {"status": "MATCH"}, "P11": {"status": "MATCH"}}
                 report["baseline_status"] = "BASELINE_CLIENT_PARITY"
                 if entry["arm"] == "variant":
-                    report["variant_attempts"] = [{**profile_metrics, "stage": "extract",
-                                                   "status": "requires_builder_hook", "exit_code": 1}]
+                    report["variant_attempts"] = [{**MEASUREMENT, "stage": "extract",
+                                                   "status": "requires_builder_hook", "exit_code": 1,
+                                                   "blocked_file": "v2fly-geoip.dat",
+                                                   "provenance": {"removed": {"v2fly-geoip.dat": identity(b"x")}}}]
                 report["cutover_gate"] = "NO_GO"
                 report["client_assets"] = {
                     name: {"match": True, "expected": {k: fixture["assets"][name][k] for k in ("bytes", "sha256")},
                            "actual": {k: fixture["assets"][name][k] for k in ("bytes", "sha256")}}
                     for name in CORE}
                 report["baseline_client_assets"] = report["client_assets"]
+                report["attempts"][0].update(client_assets=report["client_assets"],
+                                             raw_inputs_unchanged=True, guards=report["guards"])
                 (path / "report.json").write_text(json.dumps(report))
             complete = profile_summary(root, fixture, "A", execution)
             self.assertEqual(complete["status"], "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO")
@@ -507,6 +517,76 @@ class ProfileAndMetricsTests(unittest.TestCase):
                     row = {**original["variant_attempts"][0], key: bad}
                     variant.write_text(json.dumps({**original, "variant_attempts": [row]}))
                     self.assertEqual(profile_summary(root, fixture, "A", execution)["status"], "BLOCKED_PROFILE")
+
+    def test_integrity_report_fail_closed_in_both_aggregators(self):
+        from audit_v42_wave15a import aggregate_reports, baseline_result, profile_execution, profile_schedule, profile_summary
+        fixture_id, case = "49033687449.1", "I-critical"
+        fixture = load_fixture(REGISTRY, fixture_id)
+        execution = profile_execution("12", "1", "a" * 40)
+        clients = {}
+        for name in CORE:
+            spec = {k: fixture["assets"][name][k] for k in ("bytes", "sha256")}
+            clients[name] = {"match": True, "actual": spec, "expected": spec}
+        guards = {"P10": {"status": "MATCH"}, "P11": {"status": "MATCH"}}
+        baseline = {**MEASUREMENT, "status": "BASELINE_CLIENT_PARITY", "client_assets": clients,
+                    "raw_inputs_unchanged": True, "guards": guards}
+        rejection = {**MEASUREMENT, "stage": "reports", "status": "INTEGRITY_REJECTED", "exit_code": 1,
+                     "provenance": {"file": "loyalsoldier-private.dat", "mutation": "flip",
+                                    "before": identity(b"a"), "after": identity(b"b"),
+                                    "baseline_provenance": identity(b"p"), "variant_provenance": identity(b"q")}}
+        report = baseline_result(fixture, case)
+        report.update(status="INTEGRITY_REJECTED", baseline_status="BASELINE_CLIENT_PARITY",
+                      baseline_client_assets=clients, guards=guards, attempts=[baseline],
+                      variant_attempts=[rejection], cutover_gate="NO_GO", asset_bytes_verified=True,
+                      tool_digests={name: identity(b"tool") for name in
+                                    ("geoip-direct-ru-by-kz-v37-builder", "sing-box", "mihomo")})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / f"wave15a-{fixture_id}-{case}"
+            path.mkdir()
+            for entry in profile_schedule(case):
+                arm = root / entry["directory"]
+                arm.mkdir()
+                row = copy.deepcopy(report)
+                if entry["arm"] == "control":
+                    row.update(case="baseline", status="BASELINE_CLIENT_PARITY",
+                               client_assets=clients, variant_attempts=[])
+                row["execution"] = {**execution, "directory": entry["directory"]}
+                (arm / "report.json").write_text(json.dumps(row))
+            mutations = [
+                ({}, True),
+                ({"variant_attempts": [{**rejection, "status": "TIMEOUT"}]}, False),
+                ({"variant_attempts": []}, False),
+                ({"status": "MEASURED_PARTIAL",
+                  "variant_attempts": [{**rejection, "status": "MEASURED_PARTIAL", "exit_code": 0}]}, False),
+                ({"status": "requires_builder_hook",
+                  "variant_attempts": [{**rejection, "status": "requires_builder_hook"}]}, False),
+                ({"variant_attempts": [{**rejection, "exit_code": 0}]}, False),
+                ({"variant_attempts": [{**rejection, "exit_code": True}]}, False),
+                ({"variant_attempts": [{**rejection, "provenance": None}]}, False),
+                ({"variant_attempts": [rejection, rejection]}, False),
+                ({"variant_attempts": [{**rejection, "status": "TIMEOUT"},
+                                       {**rejection, "timeout_seconds": 600}]}, True),
+                ({"attempts": []}, False),
+                ({"attempts": [{**baseline, "status": "TIMEOUT"}]}, False),
+                ({"attempts": [{**baseline, "client_assets": None}]}, False),
+                ({"delta_status": "PARTIAL"}, False),
+            ]
+            for patch, accepted in mutations:
+                with self.subTest(patch=patch):
+                    row = {**report, **patch}
+                    correctness = {**row, "execution": {"FIXTURE_ID": fixture_id, "CASE_ID": case,
+                                   "GITHUB_RUN_ID": "12", "GITHUB_RUN_ATTEMPT": "1", "PR_HEAD": "a" * 40}}
+                    (path / "report.json").write_text(json.dumps(correctness))
+                    result = aggregate_reports(root, {(fixture_id, case): fixture}, "12", "1", "a" * 40)
+                    self.assertEqual(result["status"], "COMPLETE_DIAGNOSTIC_NO_GO" if accepted else "BLOCKED_INCOMPLETE")
+                    directory = "pair-1-variant-cold"
+                    row["execution"] = {**execution, "directory": directory}
+                    (root / directory / "report.json").write_text(json.dumps(row))
+                    profile = profile_summary(root, fixture, case, execution)
+                    self.assertEqual(profile["status"], "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO" if accepted else "BLOCKED_PROFILE")
+                    self.assertEqual(result["cutover_gate"], profile["cutover_gate"])
+                    self.assertEqual(result["cutover_gate"], "NO_GO")
 
     def test_profile_execution_rejects_unbound_identity(self):
         from audit_v42_wave15a import profile_execution
