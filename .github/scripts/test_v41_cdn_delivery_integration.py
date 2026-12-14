@@ -194,21 +194,36 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_bytes(data)
                          [f"cdn.jsdelivr.net {f}" for f in FILES])
         self.assertIn("cdn_status=verified", output)
 
-    def test_unchanged_stale_file_blocks_normal_publication_but_resume_repairs(self):
+    def test_unchanged_stale_file_is_repaired_during_normal_publication(self):
         self.assertEqual(self.invoke("ok")[0].returncode, 0)
         before = self.cdn()
-        run, calls, output, _ = self.invoke("stale-until-purge", V41_REQUIRE_CDN_READBACK="1")
-        self.assertNotEqual(run.returncode, 0)
-        self.assertFalse(any(line.startswith("purge.jsdelivr.net ") for line in calls))
-        self.assertEqual(calls.count("cdn.jsdelivr.net geoip_RU.srs"), 6)
-        self.assertEqual(output, "")
-        run, calls, output, _ = self.invoke(
-            "stale-until-purge", V41_REQUIRE_CDN_READBACK="1", V41_CDN_REPAIR_UNCHANGED="1")
+        for overrides in ({}, {"V41_CDN_REPAIR_UNCHANGED": "1"}):
+            with self.subTest(overrides=overrides):
+                run, calls, output, _ = self.invoke(
+                    "stale-until-purge", V41_REQUIRE_CDN_READBACK="1", **overrides)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                public = [line for line in calls if "jsdelivr.net " in line]
+                self.assertEqual(public, [f"cdn.jsdelivr.net {f}" for f in FILES] +
+                                 ["purge.jsdelivr.net geoip_RU.srs", "cdn.jsdelivr.net geoip_RU.srs"])
+                self.assertEqual(self.cdn(), before)
+                self.assertEqual(output, f"cdn_sha={before}\ncdn_status=verified\n")
+
+        run, calls, output, _ = self.invoke("ok", V41_REQUIRE_CDN_READBACK="1")
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertEqual([line for line in calls if line.startswith("purge.jsdelivr.net ")],
-                         ["purge.jsdelivr.net geoip_RU.srs"])
+        self.assertFalse(any(line.startswith("purge.jsdelivr.net ") for line in calls))
         self.assertEqual(self.cdn(), before)
         self.assertEqual(output, f"cdn_sha={before}\ncdn_status=verified\n")
+
+    def test_unchanged_persistent_mismatch_still_blocks_normal_publication(self):
+        self.assertEqual(self.invoke("ok")[0].returncode, 0)
+        before = self.cdn()
+        run, calls, output, _ = self.invoke("stale-cdn", V41_REQUIRE_CDN_READBACK="1")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual([line for line in calls if line.startswith("purge.jsdelivr.net ")],
+                         ["purge.jsdelivr.net geoip_RU.srs"])
+        self.assertEqual(calls.count("cdn.jsdelivr.net geoip_RU.srs"), 6)
+        self.assertEqual(output, "")
+        self.assertEqual(self.cdn(), before)
 
     def test_invalid_rolling_asset_never_creates_or_overwrites_cdn(self):
         blocked, calls, output, _ = self.invoke("bad-rolling")

@@ -518,7 +518,8 @@ class LockedInputsCASTest(unittest.TestCase):
         }, clear=True):
             cas.require_writer()
             with patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_run"}):
-                cas.require_writer()
+                with self.assertRaises(ValueError):
+                    cas.require_writer()
             with patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "pull_request"}):
                 with self.assertRaises(ValueError):
                     cas.require_writer()
@@ -533,7 +534,8 @@ class LockedInputsCASTest(unittest.TestCase):
 
         for name, data in self.payload.items():
             self.urls[f"{cas.PUBLIC}/{self.tag}/{name}"] = data
-        with (patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_run"}),
+        with (patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch",
+                                         "CAS_AUTOMATIC_SEED": "true"}),
               patch.object(cas, "require_writer"),
               patch.object(auto, "authorize_export", side_effect=ValueError("unknown source")) as authorize,
               patch.object(cas, "inventory") as inventory):
@@ -557,6 +559,93 @@ class LockedInputsCASTest(unittest.TestCase):
             with self.subTest(bad=bad[:60]), self.assertRaises(ValueError):
                 auto.publication_pin(bad)
 
+    def test_publication_evidence_retry_and_safe_failure(self):
+        import v42_cas_auto_seed as auto
+
+        path = "actions/jobs/789/logs"
+        candidate = ("2026-12-14T08:40:43.2580374Z PUBLICATION_GENERATION: CANDIDATE_VERIFIED "
+                     + " ".join(self.pin))
+        complete = ("2026-12-14T08:41:18.3042045Z PUBLICATION_GENERATION: VERIFIED "
+                    + " ".join(self.pin[:2]))
+        log = candidate + "\n" + complete + "\n"
+        failure = subprocess.CalledProcessError(1, ["gh"], stderr="untrusted response (HTTP 404)")
+        with (patch.object(cas, "gh", side_effect=[failure, candidate, log]) as gh,
+              patch.object(auto.time, "sleep") as sleep):
+            self.assertEqual(auto.read_evidence(path, auto.publication_pin, "publication job log"), self.pin)
+            self.assertEqual(gh.call_count, 3)
+            self.assertEqual(sleep.call_count, 2)
+            for call in gh.call_args_list:
+                self.assertEqual(call.args, ("api", f"repos/{cas.REPO}/{path}"))
+        with (patch.object(cas, "gh", side_effect=failure) as gh,
+              patch.object(auto.time, "sleep") as sleep,
+              self.assertRaisesRegex(auto.ResolutionFailure, "publication job log: CalledProcessError HTTP 404")):
+            auto.read_evidence(path, auto.publication_pin, "publication job log")
+        self.assertEqual(gh.call_count, 4)
+        self.assertEqual(sleep.call_count, 3)
+        for bad in (log + complete, candidate + "\n" + complete.replace(self.commit, "c" * 40)):
+            with (patch.object(cas, "gh", return_value=bad) as gh,
+                  patch.object(auto.time, "sleep") as sleep,
+                  self.assertRaises(auto.ResolutionFailure)):
+                auto.read_evidence(path, auto.publication_pin, "publication job log")
+            gh.assert_called_once()
+            sleep.assert_not_called()
+        with (patch.object(cas, "gh", side_effect=["not JSON", '{"id": 456}']) as gh,
+              patch.object(auto.time, "sleep") as sleep):
+            self.assertEqual(auto.api("actions/runs/456/attempts/2"), {"id": 456})
+            self.assertEqual(gh.call_count, 2)
+            sleep.assert_called_once_with(10)
+        with (patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}),
+              patch.object(auto, "resolve_dispatch", side_effect=failure),
+              self.assertRaisesRegex(SystemExit, r"^CAS publication resolution: BLOCKED \(CalledProcessError\)$")):
+            auto.main()
+
+    def test_job_log_https_redirect_without_forwarding_api_token(self):
+        from urllib.error import HTTPError
+        from urllib.request import Request
+
+        import v42_cas_auto_seed as auto
+
+        path = "actions/jobs/789/logs"
+        log = ("2026-12-14T09:08:00.1300287Z PUBLICATION_GENERATION: CANDIDATE_VERIFIED "
+               + " ".join(self.pin) + "\n"
+               + "2026-12-14T09:09:15.1725403Z PUBLICATION_GENERATION: VERIFIED "
+               + " ".join(self.pin[:2]) + "\n")
+        with (patch.dict(cas.os.environ, {"GH_TOKEN": "fixture-api-token"}),
+              patch.object(auto, "build_opener") as opener):
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = log.encode()
+            self.assertEqual(auto.download_job_log(path), log)
+            request = opener.return_value.open.call_args.args[0]
+            self.assertEqual(request.full_url, f"https://api.github.com/repos/{cas.REPO}/{path}")
+            self.assertEqual(request.get_header("Authorization"), "Bearer fixture-api-token")
+            handler = opener.call_args.args[0]
+            redirected = handler.redirect_request(
+                request, None, 302, "Found", {}, "https://logs.example.com/job?signature=fixture",
+            )
+            self.assertIsInstance(redirected, Request)
+            self.assertFalse(redirected.has_header("Authorization"))
+            self.assertNotIn("fixture-api-token", str(redirected.header_items()))
+            for url in ("http://logs.example.com/job", "https://user@logs.example.com/job",
+                        "https://logs.example.com:444/job"):
+                with self.assertRaises(auto.ResolutionFailure):
+                    handler.redirect_request(request, None, 302, "Found", {}, url)
+            opener.reset_mock()
+            with self.assertRaises(auto.ResolutionFailure):
+                auto.download_job_log("actions/jobs/789/logs?extra=true")
+            opener.assert_not_called()
+        failure = HTTPError("https://logs.example.com/?secret=fixture", 403, "denied", {}, None)
+        with (patch.object(auto, "download_job_log", side_effect=[failure, log]) as fetch,
+              patch.object(auto.time, "sleep") as sleep):
+            self.assertEqual(auto.read_evidence(path, auto.publication_pin, "publication job log",
+                                                fetch=fetch), self.pin)
+            self.assertEqual(fetch.call_count, 2)
+            sleep.assert_called_once_with(10)
+        with (patch.object(auto, "download_job_log", side_effect=failure) as fetch,
+              patch.object(auto.time, "sleep"),
+              self.assertRaisesRegex(auto.ResolutionFailure, r"^publication job log: HTTPError HTTP 403 after 4 reads$")):
+            auto.read_evidence(path, auto.publication_pin, "publication job log", fetch=fetch)
+
     def test_resolve_verified_attempt_and_resume(self):
         import v42_cas_auto_seed as auto
 
@@ -574,14 +663,14 @@ class LockedInputsCASTest(unittest.TestCase):
         with (patch.object(auto, "api", side_effect=lambda path: {
                 base: run, base + "/jobs?per_page=100": jobs, f"commits/{self.commit}": commit
               }[path]),
-              patch.object(cas, "gh", return_value="fixture") as gh,
+              patch.object(auto, "download_job_log", return_value="fixture") as fetch,
               patch.object(auto, "publication_pin", return_value=self.pin)):
             self.assertEqual(auto.resolve(run), self.pin)
-            gh.assert_called_once_with("api", f"repos/{cas.REPO}/actions/jobs/789/logs")
-            gh.reset_mock()
+            fetch.assert_called_once_with("actions/jobs/789/logs")
+            fetch.reset_mock()
             publish["conclusion"] = "skipped"
             self.assertIsNone(auto.resolve(run))
-            gh.assert_not_called()
+            fetch.assert_not_called()
             publish["conclusion"] = "success"
             publish["steps"][1]["conclusion"] = "skipped"
             with self.assertRaises(ValueError):
@@ -600,6 +689,46 @@ class LockedInputsCASTest(unittest.TestCase):
             with patch.object(auto, "api") as api, self.assertRaises(ValueError):
                 auto.resolve({**run, **change})
             api.assert_not_called()
+
+    def test_dispatch_pin_modes_and_completion_race(self):
+        import v42_cas_auto_seed as auto
+
+        empty = ("", "", "")
+        with patch.object(auto, "api") as api:
+            self.assertEqual(auto.resolve_dispatch("", "", self.pin), self.pin)
+            for run_id, attempt, pin in (
+                ("", "", empty), ("456", "", empty), ("", "2", empty),
+                ("046", "2", empty), ("456", "0", empty), ("456/attempts", "2", empty),
+                ("456", "2", self.pin), ("456", "2", (self.tag, "", "")),
+            ):
+                with self.subTest(run_id=run_id, attempt=attempt, pin=pin), self.assertRaises(ValueError):
+                    auto.resolve_dispatch(run_id, attempt, pin)
+            api.assert_not_called()
+
+        run = {"id": 456, "run_attempt": 2, "status": "completed", "conclusion": "success"}
+        pending = {**run, "status": "in_progress", "conclusion": None}
+        path = "actions/runs/456/attempts/2"
+        with (patch.object(auto, "api", side_effect=[pending, run]) as api,
+              patch.object(auto.time, "sleep") as sleep,
+              patch.object(auto, "resolve", return_value=self.pin) as resolve):
+            self.assertEqual(auto.resolve_dispatch("456", "2", empty), self.pin)
+            self.assertEqual([call.args for call in api.call_args_list], [(path,), (path,)])
+            sleep.assert_called_once_with(10)
+            resolve.assert_called_once_with(run)
+
+        for changed in ({**run, "id": 457}, {**run, "run_attempt": 3}):
+            with (patch.object(auto, "api", return_value=changed),
+                  patch.object(auto, "resolve") as resolve, self.assertRaises(ValueError)):
+                auto.resolve_dispatch("456", "2", empty)
+                resolve.assert_not_called()
+        with (patch.object(auto, "api", return_value={**run, "conclusion": "failure"}),
+              self.assertRaises(ValueError)):
+            auto.resolve_dispatch("456", "2", empty)
+        with (patch.object(auto, "api", return_value=pending) as api,
+              patch.object(auto.time, "sleep") as sleep, self.assertRaisesRegex(ValueError, "timeout")):
+            auto.resolve_dispatch("456", "2", empty)
+            self.assertEqual(api.call_count, 13)
+            self.assertEqual(sleep.call_count, 12)
 
     def test_public_export_accepts_new_catalog_source(self):
         import v42_cas_auto_seed as auto

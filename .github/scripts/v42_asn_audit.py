@@ -454,32 +454,39 @@ def _extract_ripe_handles(company_registry: dict[int, dict[str, str]]) -> dict[s
     return orgs
 
 
-def _resolve_group_handles_via_whois(
-    client: BoundedHttpClient,
-    company_registry: dict[int, dict[str, str]],
-    *,
-    start_cursor: int,
-    max_groups: int,
-) -> tuple[dict[str, set[str]], int, int, int, list[str]]:
-    """Resolve ORG/MNT handles from RIPEstat WHOIS for a rotated slice of corporate groups."""
+def _whois_seed_order(company_registry: dict[int, dict[str, str]]) -> list[int]:
+    """Interleave corporate groups without revisiting a seed before the roster wraps."""
     by_group: dict[str, list[int]] = {}
     for asn, row in sorted(company_registry.items()):
         by_group.setdefault(row["group"], []).append(asn)
-    sorted_groups = sorted(by_group.items())
-    total_groups = len(sorted_groups)
-    if total_groups == 0:
+    groups = [asns for _, asns in sorted(by_group.items())]
+    return [
+        asns[index]
+        for index in range(max(map(len, groups), default=0))
+        for asns in groups
+        if index < len(asns)
+    ]
+
+
+def _resolve_group_handles_via_whois(
+    client: BoundedHttpClient,
+    seeds: list[int],
+    *,
+    start_cursor: int,
+    max_seeds: int,
+) -> tuple[dict[int, set[str]], int, int, int, list[str]]:
+    """Resolve ORG/MNT handles from a bounded cyclic slice of distinct ASN seeds."""
+    total_seeds = len(seeds)
+    if total_seeds == 0:
         return {}, 0, 0, 0, []
 
-    cursor = start_cursor % total_groups
-    rotated = sorted_groups[cursor:] + sorted_groups[:cursor]
-    handles: dict[str, set[str]] = {}
+    cursor = start_cursor % total_seeds
+    rotated = seeds[cursor:] + seeds[:cursor]
+    observations: dict[int, set[str]] = {}
     errors: list[str] = []
-    queried_groups = 0
-    for group, asns in rotated:
-        if queried_groups >= max_groups:
-            break
-        queried_groups += 1
-        rep_asn = asns[0]
+    queried_seeds = 0
+    for rep_asn in rotated[:max_seeds]:
+        queried_seeds += 1
         url = f"https://stat.ripe.net/data/whois/data.json?resource=AS{rep_asn}"
         try:
             payload = client.get_json(url).get("data") or {}
@@ -491,11 +498,95 @@ def _resolve_group_handles_via_whois(
                 key = (attr.get("key") or "").lower()
                 val = (attr.get("value") or "").strip().upper()
                 if key == "org" and val.startswith("ORG-"):
-                    handles.setdefault(val, set()).add(group)
+                    observations.setdefault(rep_asn, set()).add(val)
                 elif key == "mnt-by" and val and not val.startswith(("RIPE-NCC-", "ARIN-", "APNIC-", "LACNIC-", "AFRINIC-")):
-                    handles.setdefault(val, set()).add(group)
-    next_cursor = (cursor + queried_groups) % total_groups
-    return handles, total_groups, cursor, next_cursor, errors
+                    observations.setdefault(rep_asn, set()).add(val)
+    next_cursor = (cursor + queried_seeds) % total_seeds
+    return observations, total_seeds, cursor, next_cursor, errors
+
+
+def _reconcile_whois_pending(
+    observations: dict[int, set[str]],
+    registry: dict[int, dict[str, str]],
+    pending: dict[str, dict[str, Any]],
+) -> dict[str, dict[str, str]]:
+    """Keep a handle while at least one of its ASN/group bindings survives."""
+    # String keys survive JSON round trips. Only a positive WHOIS observation
+    # replaces old evidence; outages and empty responses are inconclusive.
+    active = {str(asn): row["group"] for asn, row in registry.items()}
+    refreshed = {str(asn) for asn in observations}
+    sources: dict[str, dict[str, str]] = {}
+    for asn, identifiers in observations.items():
+        for handle in identifiers:
+            sources.setdefault(handle, {})[str(asn)] = active[str(asn)]
+    for handle, entry in pending.items():
+        for seed, group in entry.get("whois_seeds", {}).items():
+            if seed not in refreshed and active.get(seed) == group:
+                sources.setdefault(handle, {})[seed] = group
+    return sources
+
+
+def _await_legacy_whois_confirmation(
+    pending: dict[str, dict[str, Any]],
+    history: dict[str, dict[str, Any]],
+    registry: dict[int, dict[str, str]],
+    observations: dict[int, set[str]],
+    sources: dict[str, dict[str, str]],
+) -> set[str]:
+    """Old retries name groups, not seeds. Never use unverified members as evidence."""
+    waiting = set()
+    for handle, entry in pending.items():
+        if handle in sources or "whois_seeds" in entry:
+            continue
+        unchecked = entry.get("whois_unchecked")
+        remaining = {
+            str(asn): row["group"] for asn, row in registry.items()
+            if asn not in observations and row["group"] in (entry.get("groups") or [])
+            and (unchecked is None or unchecked.get(str(asn)) == row["group"])
+        }
+        if remaining:
+            waiting.add(handle)
+            if remaining != unchecked:
+                pending[handle] = history[handle] = {
+                    **entry, "whois_unchecked": remaining, "version": int(entry.get("version") or 0) + 1,
+                }
+    return waiting
+
+
+def _retire_unbound_handles(
+    pending: dict[str, dict[str, Any]],
+    history: dict[str, dict[str, Any]],
+    active: set[str],
+    now_iso: str,
+) -> None:
+    # Versioned markers prevent an older state from reviving obsolete work.
+    for handle in pending.keys() - active:
+        entry = pending.pop(handle)
+        history[handle] = {
+            "handle": handle, "status": "superseded", "updated_at": now_iso,
+            "version": int(entry.get("version") or 0) + 1,
+        }
+
+
+def _whois_inverse_queue(
+    resolved: dict[str, set[str]],
+    pending: dict[str, dict[str, Any]],
+    history: dict[str, dict[str, Any]],
+    max_queries: int,
+) -> list[tuple[str, set[str], bool]]:
+    """Reserve at most half the budget for unseen handles; give old work FIFO service."""
+    def order(handle: str) -> tuple[str, bool, str]:
+        entry = pending[handle]
+        # A failed attempt rejoins behind untried peers from the same run.
+        return str(entry.get("updated_at") or ""), entry["status"] == "retry", handle
+
+    available = {h for h in resolved if history.get(h, {}).get("status") != "permanently_skipped"}
+    new = sorted(available - history.keys())[:max_queries // 2]
+    items = [(h, resolved[h], False) for h in new]
+    for handle in sorted(pending.keys() & resolved.keys(), key=order):
+        items.append((handle, resolved[handle], True))
+    items.extend((h, resolved[h], False) for h in sorted(available - pending.keys() - set(new)))
+    return items
 
 
 def discover_candidate_asns(
@@ -534,6 +625,15 @@ def discover_candidate_asns(
                 prev_fingerprints[int(cand["asn"])] = cand["fingerprint"]
 
     handles = _extract_ripe_handles(company_registry)
+    inline_observations = {
+        asn: set(_extract_ripe_handles({asn: row}))
+        for asn, row in company_registry.items()
+    }
+    inline_observations = {asn: ids for asn, ids in inline_observations.items() if ids}
+    whois_seeds = _whois_seed_order({
+        asn: row for asn, row in company_registry.items() if asn not in inline_observations
+    })
+    inline_only = bool(handles) and not whois_seeds
     errors: list[str] = []
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
@@ -566,7 +666,9 @@ def discover_candidate_asns(
     known_units = set(str(u) for u in (state.get("known_discovery_units") or []))
     new_units_added: list[str] = []
 
-    if handles:
+    waiting: set[str] = set()
+    if inline_only:
+        _retire_unbound_handles(retry_queue, handle_states, set(handles), now_iso)
         sorted_handles = sorted(handles.items())
         handle_keys = [h for h, _ in sorted_handles]
         total_units = len(sorted_handles)
@@ -625,17 +727,36 @@ def discover_candidate_asns(
             query_items.append((handle, groups, False))
         next_cursor = start_cursor
     else:
+        seed_keys = [f"AS{asn}" for asn in whois_seeds]
+        unit_hash = "whois:" + hashlib.sha256(json.dumps(seed_keys).encode("utf-8")).hexdigest()[:16]
         raw_cursor = state.get("discovery_cursor")
-        if raw_cursor is None and previous_report:
+        if research_state_path is None or raw_cursor is None:
             raw_cursor = previous_discovery.get("next_cursor", 0)
+            cycle_gen = int(previous_discovery.get("whois_cycle_generation") or 0)
+            cursor_meta = previous_discovery.get("whois_cursor_meta") or {}
+        else:
+            cursor_meta = disc_meta
+        if cursor_meta.get("unit_list_hash") != unit_hash:
+            # Old group cursors have different units. Start a new ASN sweep;
+            # on roster edits resume at the surviving anchor, if any.
+            anchor = cursor_meta.get("anchor_id")
+            raw_cursor = seed_keys.index(anchor) if anchor in seed_keys else 0
         if not isinstance(raw_cursor, int) or raw_cursor < 0:
             raw_cursor = 0
         group_budget = max(1, max_queries // 2)
-        resolved_handles, total_units, start_cursor, next_cursor, whois_errors = _resolve_group_handles_via_whois(
-            client, company_registry, start_cursor=raw_cursor, max_groups=group_budget
+        observations, total_units, start_cursor, next_cursor, whois_errors = _resolve_group_handles_via_whois(
+            client, whois_seeds, start_cursor=raw_cursor, max_seeds=group_budget
         )
         errors.extend(whois_errors)
-        query_items = [(h, g, False) for h, g in sorted(resolved_handles.items())[:max_queries]]
+        observations.update(inline_observations)
+        whois_sources = _reconcile_whois_pending(observations, company_registry, retry_queue)
+        waiting = _await_legacy_whois_confirmation(
+            retry_queue, handle_states, company_registry, observations, whois_sources,
+        )
+        _retire_unbound_handles(retry_queue, handle_states, set(whois_sources) | waiting, now_iso)
+        query_items = _whois_inverse_queue(
+            {h: set(seeds.values()) for h, seeds in whois_sources.items()}, retry_queue, handle_states, max_queries,
+        )
 
     candidates_by_asn: dict[int, dict[str, Any]] = {}
     skipped_by_handle = {
@@ -667,7 +788,7 @@ def discover_candidate_asns(
                 "version": int(prev_hs.get("version") or 0) + 1,
                 "updated_at": now_iso,
             }
-            if not is_retry and handles and total_units > 0:
+            if not is_retry and inline_only and total_units > 0:
                 advanced_non_retry += 1
                 next_cursor = (start_cursor + advanced_non_retry) % total_units
                 state["discovery_cursor"] = next_cursor
@@ -683,14 +804,19 @@ def discover_candidate_asns(
                 "groups": sorted(groups),
                 "last_error": str(exc),
                 "failed_at": now_iso,
+                "queued_at": prev_hs.get("queued_at") or prev_hs.get("failed_at") or (
+                    prev_hs.get("updated_at") if handle in retry_queue else now_iso
+                ) or now_iso,
                 "status": "retry",
                 "attempts": int(prev_hs.get("attempts") or 0) + 1,
                 "version": int(prev_hs.get("version") or 0) + 1,
                 "updated_at": now_iso,
             }
+            if not inline_only:
+                retry_entry["whois_seeds"] = whois_sources[handle]
             retry_queue[handle] = retry_entry
             handle_states[handle] = retry_entry
-            if not is_retry and handles and total_units > 0:
+            if not is_retry and inline_only and total_units > 0:
                 advanced_non_retry += 1
                 next_cursor = (start_cursor + advanced_non_retry) % total_units
                 state["discovery_cursor"] = next_cursor
@@ -734,19 +860,41 @@ def discover_candidate_asns(
             entry["evidence_sources"].add(f"ripe-db:inverse-{attr}:{handle}")
             entry["discovery_reasons"].add(f"Shared RIPE {attr} handle {handle}")
 
-    if not handles and not budget_expired:
-        state["discovery_cursor"] = next_cursor
-    if handles and total_units > 0:
-        if advanced_non_retry > 0 and (start_cursor + advanced_non_retry) >= total_units:
+    if not inline_only:
+        # queried counts successes and source failures, not interrupted requests.
+        # Keep original queue age when a later WHOIS slice repeats a handle.
+        for handle, groups, _ in query_items[queried:]:
+            previous = handle_states.get(handle, {})
+            if handle in retry_queue and previous.get("whois_seeds") == whois_sources[handle]:
+                continue
+            deferred = {
+                **(retry_queue.get(handle) or {"handle": handle, "status": "deferred", "updated_at": now_iso}),
+                "groups": sorted(groups),
+                "whois_seeds": whois_sources[handle],
+                "queued_at": previous.get("queued_at") or (
+                    previous.get("updated_at") if handle in retry_queue else now_iso
+                ) or now_iso,
+                "version": int(previous.get("version") or 0) + 1,
+            }
+            deferred.pop("whois_unchecked", None)
+            handle_states[handle] = retry_queue[handle] = deferred
+        if budget_expired:
+            # Retry this slice: its inverse lookups were interrupted.
+            next_cursor = start_cursor
+        else:
+            state["discovery_cursor"] = next_cursor
+    if total_units > 0 and (inline_only or not budget_expired):
+        # Persist the sweep with its cursor so state sync keeps both together.
+        advanced = advanced_non_retry if inline_only else min(group_budget, total_units)
+        if start_cursor + advanced >= total_units:
             cycle_gen += 1
-        handle_keys_cur = [h for h, _ in sorted(handles.items())]
         state["discovery_cursor_meta"] = {
             "cycle_generation": cycle_gen,
             "index": next_cursor,
-            "anchor_id": handle_keys_cur[next_cursor] if handle_keys_cur else "",
-            "processed_count": processed_total + advanced_non_retry,
+            "anchor_id": handle_keys[next_cursor] if inline_only else seed_keys[next_cursor],
+            "processed_count": processed_total + advanced,
             "total_units": total_units,
-            "unit_list_hash": hashlib.sha256(json.dumps(handle_keys_cur).encode("utf-8")).hexdigest()[:16],
+            "unit_list_hash": unit_hash,
             "updated_at": now_iso,
             "state_version": int(state.get("state_version") or 0),
         }
@@ -870,7 +1018,23 @@ def discover_candidate_asns(
         "total_handles": total_units,
         "start_cursor": start_cursor,
         "next_cursor": next_cursor,
+        **({
+            "whois_cycle_generation": cycle_gen,
+            "whois_cursor_meta": {
+                "unit_list_hash": unit_hash,
+                "anchor_id": seed_keys[next_cursor] if seed_keys else "",
+            },
+            "whois_seed_count": len(whois_seeds),
+        } if not inline_only else {}),
         "queried_handles": queried,
+        "awaiting_whois_confirmation": len(waiting),
+        "deferred_handles": sum(item["status"] == "deferred" for item in retry_queue.values()),
+        "retry_handles_total": sum(item["status"] == "retry" for item in retry_queue.values()),
+        "handle_history_total": len(handle_states),
+        "oldest_pending_at": min(
+            (item.get("queued_at") or item.get("updated_at") or item.get("failed_at") or now_iso
+             for item in retry_queue.values()), default=None,
+        ),
         "skipped_handles": skipped_handles,
         "queued_total": len(state["candidates"]),
         "candidates_total": len(final_candidates),
@@ -1200,7 +1364,8 @@ def format_markdown(report: dict[str, Any]) -> str:
             if report.get("findings_lifecycle")
             else []
         ),
-        f"- **Discovery status**: `{disc['status']}` (queried={disc.get('queried_handles', 0)}/{disc.get('total_handles', 0)} from cursor {disc.get('start_cursor', 0)} -> {disc.get('next_cursor', 0)}, queued={disc.get('queued_total', disc.get('candidates_total', 0))}, researched={disc.get('candidates_total', 0)}, new_or_changed={disc.get('new_or_changed', 0)})",
+        f"- **Discovery status**: `{disc['status']}` (queried={disc.get('queried_handles', 0)}, cursor={disc.get('start_cursor', 0)} -> {disc.get('next_cursor', 0)}/{disc.get('total_handles', 0)}, queued={disc.get('queued_total', disc.get('candidates_total', 0))}, researched={disc.get('candidates_total', 0)}, new_or_changed={disc.get('new_or_changed', 0)})",
+        f"- **Inverse queue**: deferred={disc.get('deferred_handles', 0)}, retries={disc.get('retry_handles_total', 0)}, awaiting_confirmation={disc.get('awaiting_whois_confirmation', 0)}, history={disc.get('handle_history_total', 0)}, oldest_pending_at={disc.get('oldest_pending_at') or 'none'}",
         "",
     ]
     alert_rows = [item for item in mon["monitored_asns"] if item["findings"]]

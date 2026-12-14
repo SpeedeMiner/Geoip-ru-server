@@ -5,6 +5,11 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from bundle_v41_registry_inputs import BLOCK_MEMBERS, HEADER, MEMBERS, selected_members, verify
 from v41_release_manifest import MANIFEST, RIS_INPUTS, RIS_SCHEMA
@@ -21,13 +26,84 @@ STAMP = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z "
 
 
 
+class ResolutionFailure(ValueError):
+    """A safe diagnostic containing only static resolver labels."""
+
+
+class IncompletePublicationLog(ResolutionFailure):
+    """Actions may expose the completed job before its log is available."""
+
+
+def require(condition, reason):
+    if not condition:
+        raise ResolutionFailure(reason)
+
+
 def positive_id(value):
-    cas.require(type(value) is int and ID.fullmatch(str(value)), "invalid Actions identity")
+    require(type(value) is int and ID.fullmatch(str(value)), "invalid Actions identity")
     return value
 
 
+class JobLogRedirect(HTTPRedirectHandler):
+    """Follow GitHub's short-lived log download URL without API credentials."""
+
+    max_redirections = 3
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urlsplit(newurl)
+        require(target.scheme == "https" and target.hostname
+                and target.username is None and target.password is None
+                and target.port in (None, 443), "unsafe publication log redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download_job_log(path):
+    # The Actions job log endpoint returns a redirect to a signed download.
+    # Do not use gh's JSON API transport here, or forward the API token.
+    require(re.fullmatch(r"actions/jobs/[1-9][0-9]{0,19}/logs", path),
+            "invalid publication job log path")
+    request = Request(f"https://api.github.com/repos/{cas.REPO}/{path}", headers={
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "GeoIP-CAS",
+    })
+    request.add_unredirected_header("Authorization", f"Bearer {os.environ['GH_TOKEN']}")
+    limit = 32 * 1024**2
+    with build_opener(JobLogRedirect()).open(request, timeout=30) as response:
+        require(response.status == 200, "unexpected publication log response")
+        raw = response.read(limit + 1)
+    require(len(raw) <= limit, "oversized publication job log")
+    return raw.decode("utf-8")
+
+
+def read_evidence(path, decode, stage, fetch=None):
+    # Completed attempts and their logs are not necessarily readable at once.
+    # Retry transport/availability failures, never contradictory evidence.
+    for poll in range(4):
+        try:
+            raw = fetch(path) if fetch is not None else cas.gh("api", f"repos/{cas.REPO}/{path}")
+            return decode(raw)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, URLError, TimeoutError,
+                UnicodeError, json.JSONDecodeError, IncompletePublicationLog) as exc:
+            reason = type(exc).__name__
+            if isinstance(exc, HTTPError):
+                reason += f" HTTP {exc.code}"
+            elif isinstance(exc, subprocess.CalledProcessError):
+                # gh includes HTTP status in stderr. Retain only that code.
+                status = re.search(r"\bHTTP ([45][0-9]{2})\b", exc.stderr or "")
+                if status:
+                    reason += f" HTTP {status[1]}"
+            if poll == 3:
+                raise ResolutionFailure(f"{stage}: {reason} after 4 reads") from None
+            print(f"CAS evidence not ready: {stage} ({reason}); retry {poll + 1}/3")
+            time.sleep(10)
+
+
 def api(path):
-    return json.loads(cas.gh("api", f"repos/{cas.REPO}/{path}"))
+    stage = ("release commit metadata" if path.startswith("commits/")
+             else "production job inventory" if "/jobs?" in path
+             else "production attempt metadata")
+    return read_evidence(path, json.loads, stage)
 
 
 def publication_pin(log):
@@ -37,11 +113,16 @@ def publication_pin(log):
               if (m := candidate.fullmatch(line))]
     finished = [(i, m.groups()) for i, line in enumerate(log.splitlines())
                 if (m := complete.fullmatch(line))]
-    cas.require(len(staged) == len(finished) == 1, "missing or ambiguous publication markers")
+    require(len(staged) <= 1 and len(finished) <= 1, "ambiguous publication markers")
+    if not staged or not finished:
+        raise IncompletePublicationLog("missing publication markers")
     index, pin = staged[0]
     end, target = finished[0]
-    cas.validate_pin(*pin)
-    cas.require(index < end and pin[:2] == target, "publication marker identity mismatch")
+    try:
+        cas.validate_pin(*pin)
+    except ValueError:
+        raise ResolutionFailure("invalid publication marker pin") from None
+    require(index < end and pin[:2] == target, "publication marker identity mismatch")
     return pin
 
 
@@ -55,36 +136,58 @@ def eligible_run(run):
 
 
 def resolve(run):
-    cas.require(eligible_run(run), "untrusted or incomplete production run")
+    require(eligible_run(run), "untrusted or incomplete production run")
     run_id, attempt = positive_id(run["id"]), positive_id(run["run_attempt"])
     base = f"actions/runs/{run_id}/attempts/{attempt}"
     actual = api(base)
-    cas.require(eligible_run(actual) and actual.get("id") == run_id
+    require(eligible_run(actual) and actual.get("id") == run_id
                 and actual.get("run_attempt") == attempt
                 and actual.get("head_sha") == run.get("head_sha"), "production attempt changed")
     jobs = api(base + "/jobs?per_page=100")
-    cas.require(jobs["total_count"] == len(jobs["jobs"]), "incomplete production job inventory")
+    require(jobs["total_count"] == len(jobs["jobs"]), "incomplete production job inventory")
     publish = [job for job in jobs["jobs"] if job["name"] == "publish"]
-    cas.require(len(publish) == 1, "missing or ambiguous publication job")
+    require(len(publish) == 1, "missing or ambiguous publication job")
     job = publish[0]
     if job["conclusion"] == "skipped":
         return None
-    cas.require(job["status"] == "completed" and job["conclusion"] == "success",
+    require(job["status"] == "completed" and job["conclusion"] == "success",
                 "publication did not succeed")
     for step_name in (STAGE_STEP, COMPLETE_STEP):
         steps = [step for step in job["steps"] if step["name"] == step_name]
-        cas.require(len(steps) == 1 and steps[0]["conclusion"] == "success",
+        require(len(steps) == 1 and steps[0]["conclusion"] == "success",
                     "publication verification step did not succeed")
-    log = cas.gh("api", f"repos/{cas.REPO}/actions/jobs/{positive_id(job['id'])}/logs")
-    tag, commit, digest = publication_pin(log)
+    tag, commit, digest = read_evidence(
+        f"actions/jobs/{positive_id(job['id'])}/logs", publication_pin, "publication job log",
+        fetch=download_job_log,
+    )
     metadata = api(f"commits/{commit}")
     trailers = [line for line in metadata["commit"]["message"].splitlines()
                 if line.startswith("V41-Manifest-SHA256:")]
-    cas.require(metadata["sha"] == commit and trailers == [f"V41-Manifest-SHA256: {digest}"],
+    require(metadata["sha"] == commit and trailers == [f"V41-Manifest-SHA256: {digest}"],
                 "release commit manifest digest mismatch")
     # Do not resolve from latest/release. Resumed publication may belong to
     # another original build run; pinned_index independently checks that tag.
     return tag, commit, digest
+
+
+def resolve_dispatch(run_id, attempt, pin):
+    if not run_id and not attempt:
+        cas.validate_pin(*pin)
+        return pin
+    require(ID.fullmatch(run_id) and ID.fullmatch(attempt) and not any(pin),
+                "exact production run and attempt required without manual pins")
+    # Dispatch happens in the final production job, before Actions marks the
+    # originating workflow complete. Never substitute the latest attempt.
+    path = f"actions/runs/{run_id}/attempts/{attempt}"
+    for poll in range(13):
+        run = api(path)
+        require(run.get("id") == int(run_id) and run.get("run_attempt") == int(attempt),
+                    "production attempt changed")
+        if run.get("status") == "completed":
+            return resolve(run)
+        if poll < 12:
+            time.sleep(10)
+    raise ResolutionFailure("production attempt did not complete before CAS resolution timeout")
 
 
 def check_export_provenance(path, member_groups):
@@ -131,13 +234,11 @@ def authorize_export(index, staged, fetch=cas.public_fetch):
 
 def main():
     try:
-        if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
-            pin = tuple(os.environ[key] for key in ("SNAPSHOT_TAG", "RELEASE_COMMIT", "MANIFEST_SHA256"))
-            cas.validate_pin(*pin)
-        else:
-            cas.require(os.environ["GITHUB_EVENT_NAME"] == "workflow_run", "unexpected CAS trigger")
-            event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-            pin = resolve(event["workflow_run"])
+        require(os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch", "unexpected CAS trigger")
+        pin = resolve_dispatch(
+            os.environ.get("PRODUCTION_RUN_ID", ""), os.environ.get("PRODUCTION_RUN_ATTEMPT", ""),
+            tuple(os.environ.get(key, "") for key in ("SNAPSHOT_TAG", "RELEASE_COMMIT", "MANIFEST_SHA256")),
+        )
         with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as stream:
             if pin is None:
                 print("eligible=false", file=stream)
@@ -147,9 +248,11 @@ def main():
             for key, value in zip(("snapshot_tag", "release_commit", "manifest_sha256"), pin):
                 print(f"{key}={value}", file=stream)
         print("CAS publication pin: VERIFIED")
-    except Exception:
-        # API logs and input metadata may contain arbitrary text: never echo it.
-        raise SystemExit("CAS publication resolution: BLOCKED") from None
+    except ResolutionFailure as exc:
+        raise SystemExit(f"CAS publication resolution: BLOCKED ({exc})") from None
+    except Exception as exc:
+        # Never echo arbitrary API bodies, subprocess stderr or input values.
+        raise SystemExit(f"CAS publication resolution: BLOCKED ({type(exc).__name__})") from None
 
 
 if __name__ == "__main__":

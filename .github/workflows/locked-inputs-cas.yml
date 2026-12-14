@@ -2,23 +2,27 @@ name: GeoIP locked inputs CAS
 on:
   pull_request:
     branches: [main]
-  workflow_run:
-    workflows: ["Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41"]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       snapshot_tag:
         description: Exact approved versioned snapshot tag
-        required: true
+        required: false
         type: string
       release_commit:
         description: Independently pinned full release commit SHA
-        required: true
+        required: false
         type: string
       manifest_sha256:
         description: Independently pinned release manifest SHA-256
-        required: true
+        required: false
+        type: string
+      production_run_id:
+        description: Automatic mode only, exact production Actions run ID
+        required: false
+        type: string
+      production_run_attempt:
+        description: Automatic mode only, exact production Actions run attempt
+        required: false
         type: string
 
 permissions:
@@ -205,7 +209,7 @@ jobs:
         run: python3 head/.github/scripts/v42_cas_bootstrap_audit.py
 
   resolve:
-    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
+    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch'
     needs: regression
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -229,10 +233,12 @@ jobs:
           SNAPSHOT_TAG: ${{ inputs.snapshot_tag }}
           RELEASE_COMMIT: ${{ inputs.release_commit }}
           MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          PRODUCTION_RUN_ID: ${{ inputs.production_run_id }}
+          PRODUCTION_RUN_ATTEMPT: ${{ inputs.production_run_attempt }}
         run: python3 .github/scripts/v42_cas_auto_seed.py
 
   seed:
-    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) && needs.resolve.outputs.eligible == 'true'
+    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch' && needs.resolve.outputs.eligible == 'true'
     needs: resolve
     concurrency:
       group: locked-inputs-cas-writer
@@ -249,6 +255,7 @@ jobs:
       - name: Seed exact approved snapshot only
         env:
           GH_TOKEN: ${{ github.token }}
+          CAS_AUTOMATIC_SEED: ${{ inputs.production_run_id != '' }}
           SNAPSHOT_TAG: ${{ needs.resolve.outputs.snapshot_tag }}
           RELEASE_COMMIT: ${{ needs.resolve.outputs.release_commit }}
           MANIFEST_SHA256: ${{ needs.resolve.outputs.manifest_sha256 }}
@@ -258,7 +265,7 @@ jobs:
           python3 .github/scripts/v42_locked_inputs_cas.py seed --snapshot-tag="$SNAPSHOT_TAG" --release-commit="$RELEASE_COMMIT" --manifest-sha256="$MANIFEST_SHA256"
 
   verify:
-    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) && needs.resolve.outputs.eligible == 'true'
+    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch' && needs.resolve.outputs.eligible == 'true'
     needs: [resolve, seed]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
