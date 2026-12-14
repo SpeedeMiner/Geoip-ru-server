@@ -234,3 +234,28 @@ class CoreContractTest(unittest.TestCase):
         self.save()
         with self.assertRaisesRegex(ValueError, "PRIVATE reconciliation"):
             core_report(self.root, self.raw)
+
+
+    def test_shadow_pre_overlay_requires_pinned_hash_and_bidirectional_delta(self):
+        from types import SimpleNamespace
+        from v42_legacy_compat import contract, reconstruct_policy_inputs
+        from v42_reports import shadow_pre_overlay
+
+        core = self.reader()
+        old = SimpleNamespace(schema_version="v42-normalized-v1", root=self.root,
+                              index=core.index, private=core.private, load=core.load)
+        sidecars = {"single_pass": True, "advisory": True,
+                    "asn": {ipaddress.ip_network("198.51.100.0/24")},
+                    "rir": set(), "blocked": set(), "additions": set(), "exclusions": set()}
+        base, _, _, _ = reconstruct_policy_inputs({("private", "PRIVATE"): old.private()}, sidecars)
+        pinned = contract(old.root, base)["pre_overlay_sha256"]
+        result = shadow_pre_overlay(old, core, sidecars, pinned)
+        self.assertEqual(result["status"], "ZERO_DIFF_PRE_OVERLAY")
+        self.assertEqual(shadow_pre_overlay(old, core, sidecars, "0" * 64)["status"], "NO_GO")
+        before = old.private()
+        old.private = lambda: before
+        self.add_set("private", "PRIVATE", ["10.0.0.0/8", "192.0.2.0/25", "fc00::/7"])
+        self.save()
+        result = shadow_pre_overlay(old, self.reader(), sidecars, pinned)
+        self.assertEqual(result["status"], "NO_GO")
+        self.assertEqual(result["delta"]["PRIVATE"]["ipv4"], {"added": "128", "removed": "128", "net": "0"})

@@ -232,6 +232,49 @@ def discovery_report(raw_dir, provenance):
             "sources": rows}
 
 
+def shadow_pre_overlay(historical, core, sidecars, pinned_sha256):
+    """Compare only pre-overlay decisions, not downstream guard/client parity."""
+    from build_v41_overlay import interval_size, intervals, subtract
+    from v42_legacy_compat import contract, reconstruct_policy_inputs
+
+    if historical.schema_version != "v42-normalized-v1" or core.schema_version != "v42-core-v1":
+        raise ValueError("unexpected shadow comparison profiles")
+    if sidecars.get("single_pass") is not True:
+        raise ValueError("shadow comparison requires reduced admission")
+
+    def reconstruct(reader):
+        # Mirror the existing reduced loader's decision input selection.
+        sets = {("private", "PRIVATE"): reader.private()}
+        for key, row in reader.index.items():
+            role = classify(*key, advisory=sidecars["advisory"], reduced=True)
+            if role and role != "private":
+                validate_masks(row)
+                if role not in ("candidate", "advisory"):
+                    sets[key] = reader.load(*key)
+        base, _, _, stages = reconstruct_policy_inputs(sets, sidecars)
+        return base, stages
+
+    old, old_stages = reconstruct(historical)
+    new, new_stages = reconstruct(core)
+    old_hash = contract(historical.root, old)["pre_overlay_sha256"]
+    new_hash = contract(core.root, new)["pre_overlay_sha256"]
+    delta = {}
+    for name, a, b in [(label, old[label], new[label]) for label in ("RU", "PRIVATE")] + [
+        (key, old_stages[key], new_stages[key]) for key in ("P01", "P02", "P03", "P04", "P05", "P06")
+    ]:
+        delta[name] = {}
+        for v in (4, 6):
+            before, after = intervals(a, v), intervals(b, v)
+            added = interval_size(subtract(after, before))
+            removed = interval_size(subtract(before, after))
+            delta[name][f"ipv{v}"] = {"added": str(added), "removed": str(removed), "net": str(added - removed)}
+    zero = all(row["added"] == row["removed"] == "0" for families in delta.values() for row in families.values())
+    return {"status": "ZERO_DIFF_PRE_OVERLAY" if zero and old_hash == new_hash == pinned_sha256 else "NO_GO",
+            "pinned_pre_overlay_sha256": pinned_sha256, "historical_pre_overlay_sha256": old_hash,
+            "shadow_pre_overlay_sha256": new_hash, "delta": delta,
+            "scope": "pre-overlay only; P08-P11, protected final coverage and shadow client parity not measured"}
+
+
 if __name__ == "__main__":
     for key, data in reports(os.environ["NORMALIZED_DIR"]).items():
         Path(os.environ[key]).write_bytes(data)

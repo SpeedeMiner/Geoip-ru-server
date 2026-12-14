@@ -1272,6 +1272,70 @@ def profile_cli(argv):
     return int(report["status"] != "PROFILE_COMPLETE_DIAGNOSTIC_NO_GO")
 
 
+def execute_core_shadow(work, frozen, tools, root, fixture, published_policy, env):
+    """Only compare the normalization/pre-overlay stage of one pinned Core replay."""
+    from v42_geoip_admission import read_prefixes
+    from v42_normalized_inputs import CORE_FILES, NormalizedInputs
+    from v42_reports import core_report, shadow_pre_overlay
+    from v42_shared_infra import verify_inputs
+
+    raw = root / "shadow-core-raw"
+    raw.mkdir()
+    identities = {}
+    for name in CORE_FILES.values():
+        original = work / name
+        identity = hash_file(original, MAX_BYTES)
+        if name not in IANA_DERIVED and identity != hash_file(frozen / name, MAX_BYTES):
+            raise ValueError("shadow raw source differs from restored fixture")
+        shutil.copyfile(original, raw / name)
+        if hash_file(raw / name, MAX_BYTES) != identity:
+            raise ValueError("shadow raw copy mismatch")
+        identities[name] = identity
+    # IANA derived files come from the verified historical replay, not a live fetch.
+    for name in ("iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv"):
+        identities[name] = hash_file(frozen / name, MAX_BYTES)
+        if identities[name] != hash_file(work / name, MAX_BYTES):
+            raise ValueError("IANA registry changed during baseline replay")
+    if {p.name for p in raw.iterdir()} != set(CORE_FILES.values()):
+        raise ValueError("unexpected shadow raw inventory")
+    builder = tools / "wave15b-core-builder"
+    identity = hash_file(builder, MAX_BYTES)
+    normalized = root / "shadow-core-normalized"
+    subprocess.run([str(builder), "extract", str(raw), str(normalized)], cwd=raw,
+                   env={"PATH": "/usr/bin:/bin", "V42_EXTRACT_PROFILE": "core-v42"},
+                   check=True, timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    core_metrics = core_report(normalized, raw)
+    core = NormalizedInputs(normalized, raw_dir=raw)
+    historical = NormalizedInputs(work / env["NORMALIZED_DIR"])
+    # Independently bind the decision sidecars to the historical source/policy,
+    # not the current registry or a second live build.
+    evidence = verify_inputs(work, published_policy, data=work / ".github/data")
+    sidecars = {
+        "single_pass": True, "advisory": env["V41_ADVISORY_DUPES"] == "1",
+        "asn": evidence["admitted"], "rir": read_prefixes(work / env["RIR_PREFIX_INPUT"]),
+        "blocked": read_prefixes(work / env["BLOCKED_IP_INPUT"], blocked=True),
+        "additions": frozenset(), "exclusions": frozenset(),
+    }
+    result = shadow_pre_overlay(historical, core, sidecars, published_policy["pre_overlay_sha256"])
+    result.update(schema="v42-wave15b-core-shadow-v1", fixture=fixture["snapshot_tag"],
+                  source_sha=fixture["source_sha"], release_sha=fixture["release_sha"],
+                  release_manifest_sha256=fixture["release_manifest"]["sha256"],
+                  review_as_of=fixture["review_as_of"], raw_inputs=identities,
+                  shared_infra_binding=evidence["binding"],
+                  decision_sidecars={name: hash_file(work / env[name], MAX_BYTES)
+                                     for name in ("RIR_PREFIX_INPUT", "BLOCKED_IP_INPUT")},
+                  historical_manifest=hash_file(historical.root / "manifest.json", MAX_BYTES),
+                  shadow_manifest=hash_file(core.root / "manifest.json", MAX_BYTES),
+                  shadow_builder=identity, core_report=core_metrics,
+                  omitted_advisory_files=list(RAW_OMISSIONS["E"]),
+                  historical_client_parity=True, production_cutover="NO_GO")
+    if hash_file(builder, MAX_BYTES) != identity or any(
+        hash_file(raw / name, MAX_BYTES) != identities[name] for name in CORE_FILES.values()
+    ):
+        raise ValueError("shadow inputs or tool changed")
+    return result
+
+
 def execute_baseline(args, fixture, report):
     inputs, repo, tools, out = (p.resolve() for p in (
         args.inputs, args.source_repo, args.tools, args.out))
@@ -1399,6 +1463,14 @@ def execute_baseline(args, fixture, report):
                               delta_status="PARTIAL" if variant.get("delta") is not None else "NOT_MEASURED")
             else:
                 report.update(status="BLOCKED_BASELINE", reason="baseline client parity not proven")
+        if getattr(args, "shadow_core", False):
+            if (args.case != "baseline" or fixture["snapshot_tag"] != "geoip-v41-snapshot-49033687449.1"
+                    or report["status"] != "BASELINE_CLIENT_PARITY"):
+                raise ValueError("shadow requires the pinned historical baseline with eight-file parity")
+            work = root / f"attempt-{last['timeout_seconds']}"
+            report["core_shadow"] = execute_core_shadow(work, frozen, tools, root, fixture, published_policy, env)
+            if report["core_shadow"]["status"] != "ZERO_DIFF_PRE_OVERLAY":
+                report.update(status="NO_GO", reason="Core shadow pre-overlay mismatch")
         if any(hash_file(tools / name, MAX_BYTES) != spec for name, spec in tool_digests.items()):
             raise ValueError("offline tool bytes changed")
 
@@ -1418,7 +1490,11 @@ def main(argv=None):
     parser.add_argument("--parent-netns", required=True)
     parser.add_argument("--env-file", type=Path, required=True)
     parser.add_argument("--profile-context", type=json.loads)
+    parser.add_argument("--shadow-core", action="store_true")
     args = parser.parse_args(argv)
+    if args.shadow_core and (args.fixture_id != "49033687449.1" or args.case != "baseline"
+                             or args.profile_context is not None):
+        parser.error("Core shadow is restricted to the pinned correctness baseline")
     validate_output(args.out, (args.inputs, args.source_repo, args.tools))
     fixture = load_fixture(args.fixture, args.fixture_id)
     if args.case != "baseline" and fixture["role"] != "core-baseline":

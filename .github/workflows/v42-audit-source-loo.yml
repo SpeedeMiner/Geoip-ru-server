@@ -581,6 +581,14 @@ jobs:
           source .github/scripts/install_v41_rule_compilers.sh
           install_v41_sing_box "$tools"
           install_v41_mihomo "$tools"
+      - name: Build opt-in Core shadow extractor for pinned baseline
+        if: matrix.fixture == '49033687449.1' && matrix.case == 'baseline'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd .github/scripts/geoip-v37-builder
+          GOTOOLCHAIN=local go mod verify
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$RUNNER_TEMP/wave15a-tools/wave15b-core-builder" .
       - name: Verify frozen baseline and selected raw omission in isolated namespace
         shell: bash
         env:
@@ -612,6 +620,10 @@ jobs:
           uid="$(id -u)"
           gid="$(id -g)"
           parent_netns="$(readlink /proc/self/ns/net)"
+          shadow_args=()
+          if [[ "$FIXTURE_ID" == 49033687449.1 && "$CASE_ID" == baseline ]]; then
+            shadow_args+=(--shadow-core)
+          fi
           sudo unshare --mount --net --propagation private -- /bin/bash -c '
             set -euo pipefail
             inputs="$1"; source_repo="$2"; tools="$3"; uid="$4"; gid="$5"; shift 5
@@ -627,7 +639,7 @@ jobs:
             --fixture-id "$FIXTURE_ID" --case "$CASE_ID" --out "$RUNNER_TEMP/wave15a-report" \
             --inputs "$RUNNER_TEMP/wave15a-inputs" --source-repo "$PWD" \
             --tools "$RUNNER_TEMP/wave15a-tools" --release-sha "$WAVE15A_RELEASE_SHA" \
-            --runner-uid "$uid" --parent-netns "$parent_netns" --env-file "$replay_env"
+            --runner-uid "$uid" --parent-netns "$parent_netns" --env-file "$replay_env" "${shadow_args[@]}"
       - name: Bind aggregate evidence to workflow identity
         if: always()
         shell: bash

@@ -18,7 +18,7 @@
 
 - [x] Добавить тесты проекции `core-v42`, `discovery-v42`, `legacy/reference`, с точными allowlist и required source checks. Зафиксировать раздельные routing, availability, integrity и history roles. Отделить Loyalsoldier PRIVATE от RU/BY по файлам, сохранив pinned source identity PRIVATE. В Discovery v2fly DAT/checksum остаются атомарной парой.
 - [x] Реализовать shadow-выбор профиля в fetch/extract. Ввести нормализованный `v42-core-v1` с явным `source_profile`, точным списком Core ID, raw/input/set digests и полной PRIVATE. Добавить dispatch reader по версии, строгие keys/status/path/size/hash проверки. Для существующего `v42-normalized-v1` сохранить schema и поведение исторического reader.
-- [ ] Развести валидаторы core manifest и discovery diagnostics. В Core report обязательны метрики Core и reconciled totals. Discovery report хранит категории, исходные digests/bytes и typed availability. Запрещены фиктивные пустые DAT или `downloaded` placeholders.
+- [x] Развести валидаторы core manifest и discovery diagnostics. В Core report обязательны метрики Core и reconciled totals. Discovery report хранит категории, исходные digests/bytes и typed availability. Запрещены фиктивные пустые DAT или `downloaded` placeholders.
 - [ ] Подключить Core normalization только в диагностический shadow, проверить A/B на реальных raw-файлах. Оставить текущий publisher default до Wave 15D.
 
 ## Shadow extraction (явный opt-in)
@@ -38,6 +38,16 @@ Fetch `--profile discovery-v42` требует свежие outputs; при tran
 возвращает `discovery-unavailable` для группы без файлов. Ошибка integrity
 остаётся ошибкой. Эти отчёты не являются входом admission или HOLD.
 
+Shadow A/B подключён к существующему read-only Wave15A correctness workflow,
+только `49033687449.1 / baseline`. Historical replay должен сначала подтвердить
+все восемь client/checksum assets, затем текущий Core extractor получает отдельный
+каталог из трёх raw-файлов (без шести advisory). Report содержит raw/normalized/tool
+digests, pinned pre-overlay hash, двусторонний exact interval diff RU/PRIVATE и P01–P06.
+Нулевой net count без нулевых added/removed не принимается. Исторические P10/P11
+guard evidence сохраняются отдельно; этот эксперимент не запускает Core overlay
+или publication, не доказывает shadow P08–P11/final protected/client parity (15B.4).
+Результат сохраняется в `wave15a-49033687449.1-baseline/report.json` как `core_shadow`.
+ 
 ## Проверки и критерии готовности
 
 `python3 -m pytest -q .github/scripts/test_v42_normalized_inputs.py .github/scripts/test_download_v41_upstream_sources.py .github/scripts/test_v42_legacy_compat.py` и `(cd .github/scripts/geoip-v37-builder && go test -mod=readonly ./...)`. Проверить missing critical/raw hash/normalized hash, отсутствие обоих v2fly файлов, PRIVATE category и byte-identical исторический replay. Сохранить hash shadow pre-overlay и differential report. Полный release parity принимает 15B.4.
