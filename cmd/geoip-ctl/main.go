@@ -29,7 +29,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden|drift-gate|audit-wave|validate-evidence-json|restore-ris|restore-snapshot> [flags]")
 		return exitIOError
 	}
 	switch args[0] {
@@ -39,10 +39,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runBuild(args[1:], stdout, stderr)
 	case "audit-loo":
 		return runAuditLOO(args[1:], stdout, stderr)
+	case "restore-snapshot":
+		return runRestoreSnapshot(args[1:], stderr)
+	case "restore-ris":
+		return runRestoreRIS(args[1:], stderr)
+	case "validate-evidence-json":
+		return runValidateEvidenceJSON(args[1:], stderr)
+	case "audit-wave":
+		return runAuditWave(args[1:], stdout, stderr)
+	case "drift-gate":
+		return runDriftGate(args[1:], stdout, stderr)
 	case "verify-golden":
 		return runVerifyGolden(args[1:], stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "unknown subcommand %q (expected replay, build, audit-loo, or verify-golden)\n", args[0])
+		fmt.Fprintf(stderr, "unknown subcommand %q (expected replay, build, audit-loo, verify-golden, drift-gate, audit-wave, validate-evidence-json, restore-ris, or restore-snapshot)\n", args[0])
 		return exitIOError
 	}
 }

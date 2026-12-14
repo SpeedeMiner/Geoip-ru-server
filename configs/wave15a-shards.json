@@ -1,0 +1,34 @@
+[
+  [
+    "48506923416.1/input-integrity",
+    "48506923416.1/input-corruption"
+  ],
+  [
+    "48506923416.1/client-corruption",
+    "48506923416.1/missing-input"
+  ],
+  [
+    "48506923416.1/client-parity",
+    "48506923416.1/manifest-corruption"
+  ],
+  [
+    "48506923416.1/srs-parity",
+    "48506923416.1/golden-loo"
+  ],
+  [
+    "49033687449.1/input-integrity",
+    "49033687449.1/input-corruption"
+  ],
+  [
+    "49033687449.1/client-corruption",
+    "49033687449.1/missing-input"
+  ],
+  [
+    "49033687449.1/manifest-corruption",
+    "49033687449.1/srs-parity"
+  ],
+  [
+    "49033687449.1/client-parity",
+    "49033687449.1/golden-loo"
+  ]
+]
