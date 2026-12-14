@@ -45,7 +45,7 @@ def copy_verified(source, destination, size, digest):
             raise ValueError("SHA-256 or size mismatch")
 
 
-def acquire_archive(name, spec, url, destination, store):
+def acquire_archive(name, spec, url, destination, store, *, use_cas=False):
     """The pinned manifest supplies both bounds and content identity on every use."""
     size, digest = spec["bytes"], spec["sha256"]
     if type(size) is not int or not 0 < size <= ARCHIVE_CAP or not SHA256.fullmatch(digest):
@@ -60,13 +60,27 @@ def acquire_archive(name, spec, url, destination, store):
             copy_verified(obj, verified, size, digest)
         except FileNotFoundError:
             payload = stage / "download"
-            subprocess.run(
-                ["curl", "--fail", "--location", "--silent", "--show-error",
-                 "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "15",
-                 "--max-time", "90", "--max-filesize", str(size), url, "-o", str(payload)],
-                check=True,
-            )
-            copy_verified(payload, verified, size, digest)
+            if use_cas:
+                from v42_locked_inputs_cas import PUBLIC, TAG, object_name, public_fetch
+
+                try:
+                    if public_fetch(f"{PUBLIC}/{TAG}/{object_name(spec)}", payload, size, allow_missing=True):
+                        copy_verified(payload, verified, size, digest)
+                        print(f"CAS archive HIT: {name}", flush=True)
+                    else:
+                        print(f"CAS archive MISS: {name}", flush=True)
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    verified.unlink(missing_ok=True)
+                    print(f"CAS archive UNAVAILABLE_OR_INVALID: {name}; using pinned snapshot", flush=True)
+            if not verified.exists():
+                payload.unlink(missing_ok=True)
+                subprocess.run(
+                    ["curl", "--fail", "--location", "--silent", "--show-error",
+                     "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "15",
+                     "--max-time", "90", "--max-filesize", str(size), url, "-o", str(payload)],
+                    check=True,
+                )
+                copy_verified(payload, verified, size, digest)
             if obj is not None:
                 with TemporaryDirectory(dir=store) as staging:
                     blob = Path(staging) / "blob"
@@ -82,7 +96,7 @@ def acquire_archive(name, spec, url, destination, store):
 
 
 def restore_snapshot_archives(scripts, url, manifest, output, previous_provenance, candidate_provenance,
-                              candidate_upstream, candidate_block, candidate_registry, reduced, store=None):
+                              candidate_upstream, candidate_block, candidate_registry, reduced, store=None, use_cas=False):
     sizes = json.loads(manifest.read_bytes())["assets"]
     names = (UPSTREAM, BLOCK, REGISTRY, *RAW) if reduced else (UPSTREAM, BLOCK)
     paths = {name: output / name for name in names}
@@ -93,7 +107,7 @@ def restore_snapshot_archives(scripts, url, manifest, output, previous_provenanc
 
     def fetch(name):
         try:
-            acquire_archive(name, sizes[name], f"{url}/{name}", paths[name], store)
+            acquire_archive(name, sizes[name], f"{url}/{name}", paths[name], store, use_cas=use_cas)
         except (KeyError, TypeError, OSError, ValueError) as exc:
             label = "upstream archive" if name == UPSTREAM else "mandatory source archive"
             raise ValueError(f"previous {label} does not match release manifest: {name} ({exc})") from exc
@@ -202,6 +216,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--store", type=Path)
+    parser.add_argument("--cas", dest="use_cas", action="store_true", help="Try public CAS for pinned archive bytes")
     parser.add_argument("--reduced", action="store_true")
     parser.add_argument("url")
     for name in ("manifest", "output", "previous_provenance", "candidate_provenance",

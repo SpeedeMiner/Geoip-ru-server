@@ -152,7 +152,10 @@ if ! previous_tag_sha="$(git ls-remote --exit-code --refs "$remote" "refs/tags/$
 fi
 archive_args=()
 if [[ "$V42_PIPELINE_MODE" == v42 ]]; then archive_args+=(--reduced); fi
-if [[ -n "${V41_ARCHIVE_CACHE_DIR:-}" ]]; then archive_args+=(--store "$V41_ARCHIVE_CACHE_DIR"); fi
+if [[ -n "${V41_ARCHIVE_CACHE_DIR:-}" ]]; then
+  archive_args+=(--store "$V41_ARCHIVE_CACHE_DIR")
+  if [[ "$GITHUB_REPOSITORY" == SpeedeMiner/Geoip-ru-server ]]; then archive_args+=(--cas); fi
+fi
 python3 "$scripts/v41_download_cache.py" "${archive_args[@]}" \
   "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}" \
   "$previous_release_manifest" "$compiler_dir" "$previous_provenance" "$INPUT_PROVENANCE" \

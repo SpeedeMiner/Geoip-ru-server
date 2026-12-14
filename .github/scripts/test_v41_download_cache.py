@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -29,22 +30,68 @@ def test_snapshot_cache_deduplicates_content_but_checks_each_role(tmp_path, monk
 
     (store / spec["sha256"]).write_bytes(b"X" * len(payload))
     with pytest.raises(ValueError, match="invalid immutable archive cache object"):
-        acquire_archive("role2", spec, "https://example.org/two", tmp_path / "invalid", store)
+        acquire_archive("role2", spec, "https://example.org/two", tmp_path / "invalid", store, use_cas=True)
     assert not (tmp_path / "invalid").exists()
     assert len(calls) == 1
 
 
-def test_mismatched_download_sha_is_never_published(tmp_path, monkeypatch):
+@pytest.mark.parametrize("case", ["hit", "miss", "error", "timeout", "digest", "size"])
+def test_cas_only_on_local_miss_and_reuses_verified_bytes(tmp_path, monkeypatch, case):
     store = tmp_path / "cache"
     store.mkdir()
+    payload = b"pinned compressed bytes"
+    spec = {"bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+    source = "https://example.org/pinned/archive"
+    calls = []
+
+    def cas_fetch(url, target, cap, *, allow_missing):
+        assert url == ("https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/"
+                       f"locked-inputs-cas/sha256-{spec['sha256']}")
+        assert cap == len(payload) and allow_missing
+        calls.append("cas")
+        if case == "miss":
+            target.write_bytes(b"404")
+            return False
+        if case == "error":
+            raise subprocess.CalledProcessError(22, "curl")
+        if case == "timeout":
+            target.write_bytes(b"partial")
+            raise subprocess.TimeoutExpired("curl", 1)
+        target.write_bytes({"digest": b"X" * len(payload), "size": payload[:-1]}.get(case, payload))
+        return True
+
+    def curl(command, *, check):
+        assert check and command[-3] == source
+        calls.append("source")
+        Path(command[-1]).write_bytes(payload)
+
+    monkeypatch.setattr("v42_locked_inputs_cas.public_fetch", cas_fetch)
+    monkeypatch.setattr("v41_download_cache.subprocess.run", curl)
+    for name in ("first", "second"):
+        acquire_archive(name, spec, source, tmp_path / name, store, use_cas=True)
+        assert (tmp_path / name).read_bytes() == payload
+    assert calls == (["cas"] if case == "hit" else ["cas", "source"])
+    assert (store / spec["sha256"]).read_bytes() == payload
+
+
+@pytest.mark.parametrize("use_cas", [False, True])
+def test_mismatched_download_sha_is_never_published(tmp_path, monkeypatch, use_cas):
+    store = tmp_path / "cache"
+    store.mkdir()
+
+    def cas_fetch(url, target, cap, *, allow_missing):
+        assert use_cas
+        target.write_bytes(b"x")
+        return True
 
     def curl(command, *, check):
         Path(command[-1]).write_bytes(b"x")
 
+    monkeypatch.setattr("v42_locked_inputs_cas.public_fetch", cas_fetch)
     monkeypatch.setattr("v41_download_cache.subprocess.run", curl)
     with pytest.raises(ValueError, match="SHA-256"):
         acquire_archive("archive", {"bytes": 1, "sha256": "a" * 64}, "https://example.org/asset",
-                        tmp_path / "out", store)
+                        tmp_path / "out", store, use_cas=use_cas)
     assert not list(store.iterdir())
     assert not (tmp_path / "out").exists()
 
