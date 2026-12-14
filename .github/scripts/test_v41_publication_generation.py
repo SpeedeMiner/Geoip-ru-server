@@ -270,6 +270,52 @@ class SnapshotRecoveryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "local snapshot asset changed"):
                     verifier.verify("owner/repo", "v41.3", path, asset)
 
+    def test_local_hash_must_match_the_bound_manifest_before_remote_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "asset"
+            path.write_bytes(b"good")
+            expected = {path.name: describe(path)}
+            self.assertEqual(SnapshotAssetVerifier([path], expected).check(path), expected[path.name])
+            path.write_bytes(b"evil")
+            with (patch("v41_publication_generation.release_view") as read,
+                  patch("v41_publication_generation.release_command") as write):
+                with self.assertRaisesRegex(ValueError, "asset differs from manifest"):
+                    reconcile_snapshot_live("owner/repo", "v41.3", [path], expected_assets=expected)
+                read.assert_not_called()
+                write.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "inventory differs from manifest"):
+                SnapshotAssetVerifier([path], {})
+
+    def test_concurrent_existing_asset_change_during_batch_blocks_publication(self):
+        tag = "v41.3"
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / name for name in ("a", "b")]
+            for path in paths:
+                path.write_bytes(path.name.encode())
+
+            def asset(path):
+                return {"name": path.name, "size": 1, "state": "uploaded",
+                        "digest": "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()}
+
+            metadata = {"tagName": tag, "isDraft": True, "isPrerelease": False,
+                        "assets": [asset(paths[0])]}
+            writes = []
+
+            def command(repo, action, observed_tag, *args):
+                self.assertEqual((repo, observed_tag), ("owner/repo", tag))
+                writes.append(action)
+                self.assertEqual(action, "upload")
+                self.assertEqual(args, (str(paths[1]),))
+                metadata["assets"][0]["digest"] = "sha256:" + "0" * 64
+                metadata["assets"].append(asset(paths[1]))
+
+            with (patch("v41_publication_generation.release_view", side_effect=lambda *_: copy.deepcopy(metadata)),
+                  patch("v41_publication_generation.release_command", side_effect=command)):
+                with self.assertRaisesRegex(ValueError, "asset digest mismatch"):
+                    reconcile_snapshot_live("owner/repo", tag, paths, sleep=lambda _: None)
+            self.assertEqual(writes, ["upload"])
+            self.assertTrue(metadata["isDraft"])
+
     def test_pending_generation_binds_original_artifact_and_parent(self):
         repo = "example/geoip"
         sha, parent, source, tree = "a" * 40, "b" * 40, "c" * 40, "d" * 40

@@ -325,13 +325,17 @@ def verify_release_asset(repo: str, tag: str, path: Path, asset: dict, *, expect
 class SnapshotAssetVerifier:
     """One local digest per immutable staged file; never cache a remote observation."""
 
-    def __init__(self, paths):
+    def __init__(self, paths, expected_assets=None):
+        if expected_assets is not None and set(expected_assets) != {path.name for path in paths}:
+            raise ValueError("local snapshot inventory differs from manifest")
         self.files = {}
         for path in paths:
             identity = self.identity(path)
             expected = describe(path)
             if self.identity(path) != identity or expected["bytes"] != identity[2]:
                 raise ValueError(f"local snapshot asset changed while hashing: {path.name}")
+            if expected_assets is not None and expected != expected_assets[path.name]:
+                raise ValueError(f"local snapshot asset differs from manifest: {path.name}")
             self.files[path] = (identity, expected)
 
     @staticmethod
@@ -435,13 +439,13 @@ def reconcile_snapshot(tag: str, paths: list[Path], *, read, create, upload, pub
 
 
 def reconcile_snapshot_live(repo: str, tag: str, paths: list[Path], *,
-                            check_ref=lambda: None, sleep=time.sleep) -> None:
+                            check_ref=lambda: None, sleep=time.sleep, expected_assets=None) -> None:
     if not REPO.fullmatch(repo):
         raise ValueError("invalid repository")
     expected = {path.name: path for path in paths}
     if not valid_tag(tag) or not expected or len(expected) != len(paths):
         raise ValueError("invalid snapshot inventory")
-    verifier = SnapshotAssetVerifier(paths)
+    verifier = SnapshotAssetVerifier(paths, expected_assets)
 
     def read():
         view = release_view(repo, tag)

@@ -35,6 +35,7 @@ python3 "$(dirname "${BASH_SOURCE[0]}")/v41_release_manifest.py" verify . --mani
 # SNAPSHOT_SHA comes from the staging step, not the mutable release metadata.
 python3 - "$(dirname "${BASH_SOURCE[0]}")" "$GITHUB_REPOSITORY" "$SNAPSHOT_TAG" "$SNAPSHOT_SHA" "$RELEASE_MANIFEST" \
   "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_MANIFEST" "$V41_QUALITY_REPORT" "$IPVERSE_BGP_ARCHIVE" "$REGISTRY_INPUTS_ARCHIVE" "$UPSTREAM_INPUTS_ARCHIVE" "$BLOCK_INPUTS_ARCHIVE" "${ris_assets[@]}" "$RELEASE_MANIFEST" "$INPUT_PROVENANCE" "${V41_CLIENT_ASSETS[@]:2}" <<'PY'
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -57,8 +58,11 @@ def check_ref():
 
 
 try:
-    manifest_generation(repo, sha, tag, Path(manifest).read_bytes())
-    reconcile_snapshot_live(repo, tag, paths, check_ref=check_ref)
+    raw = Path(manifest).read_bytes()
+    generation = manifest_generation(repo, sha, tag, raw)
+    expected = dict(json.loads(raw)["assets"])
+    expected[Path(manifest).name] = {"bytes": len(raw), "sha256": generation.digest}
+    reconcile_snapshot_live(repo, tag, paths, check_ref=check_ref, expected_assets=expected)
 except (ValueError, OSError, subprocess.SubprocessError) as exc:
     raise SystemExit(f"::error::Snapshot publication rejected: {exc}") from None
 PY

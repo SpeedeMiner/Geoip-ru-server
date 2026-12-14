@@ -1806,6 +1806,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Checkout offline replay scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1842,6 +1843,212 @@ jobs:
             export V42_HOLD_INPUTS="$tools/v42-hold-inputs"
           fi
           bash .github/scripts/v41_snapshot_replay_gate.sh current "$RUNNER_TEMP/v41-candidate"
+
+      - name: Download pinned production fixture for PR 170 coverage acceptance
+        if: github.event.pull_request.number == 170 && github.head_ref == 'fix/v41-targeted-cdn-purge' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: 16697835810
+          run-id: 49164480883
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/v41-ac-production
+
+      - name: Method A - compare all actual input hashes before choosing replay
+        if: github.event.pull_request.number == 170 && github.head_ref == 'fix/v41-targeted-cdn-purge' && github.event.pull_request.head.repo.full_name == github.repository
+        id: publication_delta
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          production="$RUNNER_TEMP/v41-ac-production"
+          candidate="$RUNNER_TEMP/v41-candidate"
+          work="$RUNNER_TEMP/v41-ac"
+          mkdir "$work"
+          release=8245b4fe9dc145b0286de5686702f9dd825edae7
+          tag=geoip-v41-snapshot-49164480883.1
+          source_sha=120aea749fde7bc868fea485f479c70667145c5c
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release" --jq .object.sha)" == "$release" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" == "$release" ]]
+          printf '%s  %s\n' d1b487daf1c26203a8b58e2d6625ba5b77798924754579f163bb67531d4378a8 "$production/$RELEASE_MANIFEST" | sha256sum -c -
+          git fetch --no-tags --depth=1 origin "$source_sha" "$PR_HEAD"
+          [[ "$(git --no-replace-objects rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" == "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")" ]]
+          python3 - "$production" "$candidate" "$work" "$source_sha" <<'PY'
+          import csv, hashlib, os, sys
+          from pathlib import Path
+          sys.path.insert(0, ".github/scripts")
+          from v42_cas_acceptance import raw_feeds, CAP
+          from v42_locked_inputs_cas import hash_file
+          from verify_v41_snapshot_replay import load_manifest, restore_inputs, PROVENANCE
+          production, candidate, work = map(Path, sys.argv[1:4])
+
+          def inventory(snapshot, source, side):
+              path = snapshot / os.environ["RELEASE_MANIFEST"]
+              pin = hashlib.sha256(path.read_bytes()).hexdigest()
+              manifest = load_manifest(path, pin)
+              if manifest["source_commit"] != source or manifest["schema"] != 3:
+                  raise ValueError("wrong snapshot source or schema")
+              for name, spec in manifest["assets"].items():
+                  if hash_file(snapshot / name, CAP) != spec:
+                      raise ValueError("snapshot asset identity mismatch")
+              restored = work / side
+              restore_inputs(manifest, snapshot, Path.cwd(), restored)
+              records, complete = raw_feeds(restored)
+              seen = set()
+              with (snapshot / PROVENANCE).open(newline="") as stream:
+                  for row in csv.DictReader(stream, delimiter="\t"):
+                      name = row["LOCAL_FILE"]
+                      if Path(name).name != name or name in seen:
+                          raise ValueError("invalid or duplicate raw feed identity")
+                      seen.add(name)
+                      # A retired provenance-only file can still be in the
+                      # full candidate artifact rather than the reduced bundle.
+                      if name not in records:
+                          records[name] = hash_file(snapshot / name, CAP)
+                      if records[name] != {"bytes": int(row["BYTES"]), "sha256": row["SHA256"]}:
+                          raise ValueError("raw feed does not match provenance")
+              return records, complete, pin
+
+          old, old_complete, old_pin = inventory(production, sys.argv[4], "production-raw")
+          new, new_complete, new_pin = inventory(candidate, os.environ["GITHUB_SHA"], "candidate-raw")
+          keys = old.keys() | new.keys()
+          hashes = {key for key in keys if isinstance(old.get(key), dict) or isinstance(new.get(key), dict)}
+          changed = sum(old.get(key) != new.get(key) for key in hashes)
+          complete = old_complete and new_complete and old.keys() == new.keys()
+          equal = complete and old == new
+          method = "A" if equal else "C"
+          print(f"METHOD_A: hashes={len(hashes)} changed={changed} complete={complete} selected={method}")
+          print(f"METHOD_A_PIN: production={old_pin} candidate={new_pin}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"method={method}", file=out)
+          PY
+
+      - name: Checkout exact main for paired offline replay
+        if: steps.publication_delta.outputs.method == 'C'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: method-c-base
+          persist-credentials: false
+
+      - name: Prepare pinned Go SDK for independent base replay
+        if: steps.publication_delta.outputs.method == 'C'
+        shell: bash
+        run: |
+          set -euo pipefail
+          source method-c-base/.github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/method-c-go"
+
+      - name: Method C - replay exact main with the same verified candidate snapshot
+        if: steps.publication_delta.outputs.method == 'C'
+        timeout-minutes: 55
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/v41-ac-base"
+          tools="$RUNNER_TEMP/v41-offline-tools"
+          mkdir -p "$work/v41-offline-tools"
+          (
+            cd "$tools"
+            sha256sum -c SHA256SUMS
+          )
+          cp "$tools/sing-box" "$tools/mihomo" "$work/v41-offline-tools/"
+          cd method-c-base
+          [[ "$(git --no-replace-objects rev-parse HEAD)" == "$PR_BASE" ]]
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          (
+            cd .github/scripts/geoip-v37-builder
+            GOTOOLCHAIN=local go mod download
+            GOTOOLCHAIN=local go mod verify
+            GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go build -mod=readonly -buildvcs=false \
+              -o "$work/v41-offline-tools/geoip-direct-ru-by-kz-v37-builder" .
+          )
+          (
+            cd "$work/v41-offline-tools"
+            chmod u+x sing-box mihomo geoip-direct-ru-by-kz-v37-builder
+            sha256sum sing-box mihomo geoip-direct-ru-by-kz-v37-builder > SHA256SUMS
+          )
+          if [[ -f "$tools/v42-hold-inputs/context.json" ]]; then
+            export V42_HOLD_INPUTS="$tools/v42-hold-inputs"
+          fi
+          echo "METHOD_C_BASE: $PR_BASE; independently built base Go executable"
+          RUNNER_TEMP="$work" bash .github/scripts/v41_snapshot_replay_gate.sh current "$RUNNER_TEMP/v41-candidate"
+
+      - name: Verify exact IPv4 and IPv6 delta and HOLD on the accepted pair
+        if: steps.publication_delta.outputs.method != ''
+        shell: bash
+        env:
+          DELTA_METHOD: ${{ steps.publication_delta.outputs.method }}
+        run: |
+          set -euo pipefail
+          (
+            cd .github/scripts
+            python3 -m unittest -v test_v42_hold test_v42_wave7a_hold_state_contract
+          )
+          if [[ -f "$RUNNER_TEMP/v41-offline-tools/v42-hold-inputs/context.json" ]]; then
+            export V42_HOLD_INPUTS="$RUNNER_TEMP/v41-offline-tools/v42-hold-inputs"
+          fi
+          python3 - <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, ".github/scripts")
+          import build_v41_overlay as b
+          from v41_corporate_priority import read_mandatory
+          from validate_v41_telegram import read_telegram_feed
+          from v42_hold import verify_hold
+          temp = Path(os.environ["RUNNER_TEMP"])
+          method = os.environ["DELTA_METHOD"]
+          head = temp / "v41-full-offline"
+          if method == "A":
+              base = temp / "v41-ac-production"
+          elif method == "C":
+              base = temp / "v41-ac-base/v41-full-offline"
+              pin = hashlib.sha256((temp / "v41-candidate" / os.environ["RELEASE_MANIFEST"]).read_bytes()).hexdigest()
+              for result in (temp / "v41-offline-replay-result.json",
+                             temp / "v41-ac-base/v41-offline-replay-result.json"):
+                  report = json.loads(result.read_bytes())
+                  if not report["ok"] or report["manifest_sha256"] != pin:
+                      raise ValueError("paired replays do not bind the same verified snapshot")
+              print(f"METHOD_C_SNAPSHOT: {pin}")
+          else:
+              raise ValueError("invalid acceptance method")
+          outputs = [b.parse_geoip_dat(root / os.environ["V41_OUTPUT_FILE"]) for root in (base, head)]
+          for side, root, dat in zip(("BASE", "HEAD"), (base, head), outputs):
+              hard = read_mandatory(root / os.environ["BLOCKED_IP_EXACT_INPUT"],
+                                    read_telegram_feed(root / os.environ["TELEGRAM_OFFICIAL_INPUT"]))
+              effective = b.parse_blocked_base(root / os.environ["V41_BLOCKED_FILE"])
+              for family in (4, 6):
+                  ru = b.intervals(dat["RU"], family)
+                  private = b.interval_size(b.intersect(ru, b.intervals(dat["PRIVATE"], family)))
+                  mandatory = b.interval_size(b.intersect(ru, b.intervals(hard, family)))
+                  blocked = b.interval_size(b.intersect(ru, b.intervals(effective, family)))
+                  print(f"METHOD_{method}_{side}_IPv{family}: RU_PRIVATE={private} RU_MANDATORY={mandatory} RU_EFFECTIVE={blocked}")
+                  if private or mandatory or blocked:
+                      raise ValueError("publication invariant failed")
+              if side == "HEAD" or method == "C":
+                  policy = json.loads((root / os.environ["V41_MANIFEST"]).read_bytes())
+                  os.environ["V41_REVIEW_AS_OF"] = policy["review_as_of"]
+                  held = verify_hold(root / os.environ["RETENTION_TABLE"], policy, reduced=True)
+                  print(f"METHOD_{method}_{side}_HOLD: PASS authorized={len(held)}")
+          for category in ("RU", "PRIVATE"):
+              for family in (4, 6):
+                  old, new = (b.intervals(dat[category], family) for dat in outputs)
+                  added = b.interval_size(b.subtract(new, old))
+                  removed = b.interval_size(b.subtract(old, new))
+                  print(f"METHOD_{method}_DELTA {category} IPv{family}: added={added} removed={removed} net={added-removed}")
+                  if added or removed:
+                      raise ValueError("nonzero exact coverage delta")
+          for name in ("geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs"):
+              if (base / name).read_bytes() != (head / name).read_bytes():
+                  raise ValueError("client binary parity failed")
+          print(f"METHOD_{method}: PASS 4/4 client binaries identical")
+          PY
 
       - name: Retain full offline replay result
         if: always()
@@ -1900,7 +2107,9 @@ jobs:
 
   publish:
     needs: [changes, build]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # The build aggregator explicitly gates required jobs; PR-only ancestors
+    # legitimately skip on main. Do not inherit an implicit transitive success().
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.build.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
