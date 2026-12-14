@@ -36,6 +36,9 @@ func readPolicySnapshot(path, digest string) (policySnapshot, error) {
 		return policySnapshot{}, err
 	}
 	var snapshot policySnapshot
+	if err := policyUniqueJSON(data, &snapshot); err != nil {
+		return snapshot, err
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&snapshot); err != nil {

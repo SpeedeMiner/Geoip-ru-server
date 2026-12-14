@@ -432,6 +432,7 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 	}
 	start := time.Now()
 	var inputs policyInputs
+	var baselineDisabled map[string]bool
 	if *snapshotPath != "" {
 		snapshot, err := readPolicySnapshot(*snapshotPath, *snapshotSHA)
 		if err != nil {
@@ -442,10 +443,17 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
+		skipIPv6 := inputs["ipv6-ris"].empty()
+		if skipIPv6 {
+			baselineDisabled = map[string]bool{"unobserved-ipv6-guard": true}
+		}
 		for i, scenario := range cases {
 			if variant, ok := variants[scenario.name]; ok {
 				cases[i].status = variant.status
 				cases[i].counterfactual = variant
+			}
+			if skipIPv6 && !scenario.disabled["unobserved-ipv6-guard"] {
+				cases[i].counterfactual.skipIPv6 = true
 			}
 		}
 	} else {
@@ -466,13 +474,16 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 		oracleNS = time.Since(start).Nanoseconds()
 	}
 	start = time.Now()
-	base, err := computeAuthoritativePolicy(inputs, nil)
+	base, err := computeAuthoritativePolicy(inputs, baselineDisabled)
 	if err != nil {
 		return err
 	}
 	baselineNS := time.Since(start).Nanoseconds()
 	start = time.Now()
 	baseline := summarizePolicyRow("baseline", base, base, oracle)
+	if baselineDisabled["unobserved-ipv6-guard"] {
+		baseline.IPv6Guard = "skipped"
+	}
 	compareNS := time.Since(start).Nanoseconds()
 	report := policyReport{Schema: "v42-policy-shadow-materialized-v1", Status: "measured", InputsSHA256: strings.ToLower(*inputSHA), SnapshotSHA256: strings.ToLower(*snapshotSHA),
 		OracleSHA256: strings.ToLower(*oracleSHA), Baseline: baseline}

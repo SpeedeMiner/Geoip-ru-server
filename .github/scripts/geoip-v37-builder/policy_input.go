@@ -1,13 +1,14 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 	"google.golang.org/protobuf/proto"
@@ -106,27 +107,108 @@ func readPolicyPrivate(snapshot policySnapshot) (policySpace, map[string]policyC
 	return static.union(v4, v6).subtract(except4, except6), counterfactuals, nil
 }
 
-func policyColumnSpace(snapshot policySnapshot, name, column string, host bool) (policySpace, error) {
-	var set policySpace
-	err := snapshot.table(name, '\t', []string{column}, func(row []string) error {
-		var prefix netip.Prefix
-		var err error
-		if host {
-			addr, aerr := netip.ParseAddr(row[0])
-			if aerr != nil {
-				return aerr
+func policyRegionalCountry(value string) bool {
+	return value == "RU" || value == "BY" || value == "KZ"
+}
+
+var policyCountry = regexp.MustCompile(`^[A-Z]{2}$`)
+
+func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
+	today, _ := time.Parse(time.DateOnly, snapshot.AsOf)
+	isoDate := func(value string) bool {
+		d, err := time.Parse(time.DateOnly, value)
+		return err == nil && d.Format(time.DateOnly) == value
+	}
+	parse := func(key, name string, columns []string, validate func(netip.Prefix, []string) bool, rejectOverlap bool) error {
+		seen := make(map[netip.Prefix]bool)
+		var set policySpace
+		err := snapshot.table(name, '\t', columns, func(row []string) error {
+			var prefix netip.Prefix
+			if name == "cdn" {
+				addr, err := netip.ParseAddr(row[0])
+				if err != nil || addr.String() != row[0] {
+					return errors.New("invalid reviewed address")
+				}
+				prefix = netip.PrefixFrom(addr, addr.BitLen())
+			} else {
+				var err error
+				prefix, err = policyCIDR(row[0])
+				if err != nil || prefix.String() != row[0] {
+					return errors.New("invalid reviewed prefix")
+				}
 			}
-			prefix = netip.PrefixFrom(addr, addr.BitLen())
-		} else {
-			prefix, err = policyCIDR(row[0])
+			if prefix.Bits() == 0 || seen[prefix] || !validate(prefix, row) {
+				return errors.New("invalid or repeated reviewed registry row")
+			}
+			if rejectOverlap {
+				for other := range seen {
+					if prefix.Overlaps(other) {
+						return errors.New("overlapping reviewed registry rows")
+					}
+				}
+			}
+			seen[prefix] = true
+			set = addPolicyPrefix(set, prefix)
+			return nil
+		})
+		if err != nil {
+			return err
 		}
-		if err != nil || prefix.Bits() == 0 {
-			return errors.New("invalid registry prefix")
+		if name == "operators" && (len(seen) == 0 || len(seen) > 121) {
+			return errors.New("missing or oversized operator registry")
 		}
-		set = addPolicyPrefix(set, prefix)
+		inputs[key] = normalizePolicySpace(set)
 		return nil
-	})
-	return normalizePolicySpace(set), err
+	}
+	canonicalASN := func(value string) bool {
+		asn, err := parseASNToken(value)
+		return err == nil && fmt.Sprintf("AS%d", asn) == value
+	}
+	if err := parse("reviewed-operator", "operators", []string{"prefix", "country", "origin_asn"},
+		func(prefix netip.Prefix, row []string) bool {
+			minimum := 64
+			if prefix.Addr().Is4() {
+				minimum = 23
+			}
+			return prefix.Bits() >= minimum && validPolicyServiceRoute(prefix) &&
+				policyRegionalCountry(row[1]) && canonicalASN(row[2])
+		}, true); err != nil {
+		return err
+	}
+	if err := parse("corporate-byoip", "byoip", []string{"prefix", "company", "evidence_url", "checked_on", "review_after"},
+		func(_ netip.Prefix, row []string) bool {
+			ref, err := url.Parse(row[2])
+			return cleanPolicyField(row[1]) && err == nil && ref.Scheme == "https" && ref.Hostname() != "" &&
+				ref.User == nil && ref.Fragment == "" && isoDate(row[3]) && isoDate(row[4]) && row[4] >= row[3]
+		}, false); err != nil {
+		return err
+	}
+	if err := parse("reviewed-cdn", "cdn", []string{"address", "provider", "provider_evidence", "ru_asn", "ru_measurement", "verified_on", "review_after"},
+		func(prefix netip.Prefix, row []string) bool {
+			verified, verr := time.Parse(time.DateOnly, row[5])
+			after, aerr := time.Parse(time.DateOnly, row[6])
+			return validPolicyServiceRoute(prefix) && !policyReservedPrefix(prefix) && cleanPolicyField(row[1]) && canonicalASN(row[3]) &&
+				policyEvidenceURL(row[2]) && policyEvidenceURL(row[4]) && row[2] != row[4] &&
+				verr == nil && aerr == nil && !today.Before(verified) && !after.Before(today)
+		}, false); err != nil {
+		return err
+	}
+	if err := parse("regional-exclusions", "regional-exclusions", []string{"prefix", "delegated_country", "assignment_country", "origin_asn", "checked_on"},
+		func(prefix netip.Prefix, row []string) bool {
+			return prefix.Addr().Is4() && prefix.Bits() >= 16 && validPolicyServiceRoute(prefix) &&
+				policyRegionalCountry(row[1]) && policyCountry.MatchString(row[2]) && !policyRegionalCountry(row[2]) &&
+				canonicalASN(row[3]) && isoDate(row[4])
+		}, true); err != nil {
+		return err
+	}
+	return parse("ipv6-exclusions", "ipv6-exclusions", []string{"prefix", "assignment_country", "origin_asn", "basis", "checked_on", "rdap_url", "geofeed_url"},
+		func(prefix netip.Prefix, row []string) bool {
+			return prefix.Addr().Is6() && prefix.Bits() == 48 && validPolicyServiceRoute(prefix) && !policyReservedPrefix(prefix) &&
+				!policyWithin(netip.MustParsePrefix("fec0::/10"), prefix) &&
+				policyCountry.MatchString(row[1]) && !policyRegionalCountry(row[1]) && canonicalASN(row[2]) &&
+				row[3] == "selected_origin_ASN" && isoDate(row[4]) &&
+				row[5] == "https://rdap.db.ripe.net/ip/"+row[0] && policyEvidenceURL(row[6])
+		}, false)
 }
 
 func readPolicyBlocks(snapshot policySnapshot) (policyInputs, error) {
@@ -183,15 +265,43 @@ func validatePolicyFallback(snapshot policySnapshot, name string, minimum int, h
 	seen := make(map[netip.Prefix]bool)
 	total, invalid := 0, 0
 	err := snapshot.scan(name, func(line string) error {
-		if strings.TrimSpace(line) != "" && !strings.HasPrefix(strings.TrimSpace(line), "#") {
-			total++
+		line = strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
+		if line == "" || strings.HasPrefix(line, "#") {
+			return nil
 		}
-		prefix, present, err := textRecord(line, name)
-		if err != nil {
+		total++
+		line, _, _ = strings.Cut(line, "#")
+		line = strings.TrimSpace(line)
+		for _, marker := range []string{"IP-CIDR6,", "IP-CIDR,", "CIDR,"} {
+			if strings.HasPrefix(strings.ToUpper(line), marker) {
+				line = strings.TrimSpace(line[len(marker):])
+				break
+			}
+		}
+		tokens := strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' || r == ',' || r == ';' })
+		if len(tokens) == 0 {
+			return nil
+		}
+		token := strings.Trim(tokens[0], "[](){}\\\"'")
+		var prefix netip.Prefix
+		var err error
+		if strings.Contains(token, "/") {
+			prefix, err = policyCIDR(token)
+		} else {
+			var addr netip.Addr
+			addr, err = netip.ParseAddr(token)
+			if err == nil && addr.Zone() == "" {
+				prefix = netip.PrefixFrom(addr, addr.BitLen())
+			}
+		}
+		if err != nil || !prefix.IsValid() {
 			invalid++
 			return nil
 		}
-		if present && (!hostOnly || prefix.Bits() == prefix.Addr().BitLen()) {
+		if name == "historical-baseline" && !isApprovedBlockedPrefix(prefix) {
+			return errors.New("unapproved broad prefix in fallback")
+		}
+		if !hostOnly || prefix.Bits() == prefix.Addr().BitLen() {
 			seen[prefix] = true
 		}
 		return nil
@@ -229,23 +339,13 @@ func readPolicyGolden(snapshot policySnapshot) (policySpace, error) {
 
 func preparePolicySnapshot(snapshot policySnapshot) (policyInputs, map[string]policyCounterfactual, error) {
 	inputs := make(policyInputs)
-	// Offline LOO is isolated from live HOLD state. With no trusted context,
-	// both the shadow and the reference deny every HOLD admission.
-	data, err := readSmallPolicyFile(snapshot.Files["hold-policy"], 1<<20)
+	var err error
+	inputs["verified-hold"], err = loadPolicyHOLD(snapshot)
 	if err != nil {
 		return nil, nil, err
 	}
-	var hold struct {
-		Schema  int                        `json:"schema"`
-		Entries map[string]json.RawMessage `json:"entries"`
-	}
-	if err := json.Unmarshal(data, &hold); err != nil || hold.Schema != 1 || hold.Entries == nil {
-		return nil, nil, errors.New("invalid HOLD policy")
-	}
-	if err := snapshot.table("reviewed-unreachable", '\t',
-		[]string{"cidr", "kind", "evidence", "verified_on", "review_after"}, func(_ []string) error {
-			return errors.New("active unreachable evidence requires native review validation")
-		}); err != nil {
+	inputs["reviewed-unreachable"], err = readPolicyReviewedUnreachable(snapshot)
+	if err != nil {
 		return nil, nil, err
 	}
 	blocks, err := readPolicyBlocks(snapshot)
@@ -253,21 +353,8 @@ func preparePolicySnapshot(snapshot policySnapshot) (policyInputs, map[string]po
 		return nil, nil, err
 	}
 	maps.Copy(inputs, blocks)
-	for _, registry := range []struct {
-		key, file, column string
-		host              bool
-	}{
-		{"reviewed-operator", "operators", "prefix", false},
-		{"corporate-byoip", "byoip", "prefix", false},
-		{"reviewed-cdn", "cdn", "address", true},
-		{"regional-exclusions", "regional-exclusions", "prefix", false},
-		{"ipv6-exclusions", "ipv6-exclusions", "prefix", false},
-	} {
-		set, err := policyColumnSpace(snapshot, registry.file, registry.column, registry.host)
-		if err != nil {
-			return nil, nil, err
-		}
-		inputs[registry.key] = set
+	if err := readPolicyRegistries(snapshot, inputs); err != nil {
+		return nil, nil, err
 	}
 	private, variants, err := readPolicyPrivate(snapshot)
 	if err != nil {
@@ -315,7 +402,7 @@ func preparePolicySnapshot(snapshot policySnapshot) (policyInputs, map[string]po
 	if err != nil {
 		return nil, nil, err
 	}
-	if index.risIPv6.empty() || index.ipverseIPv6.empty() || inputs["ipv6-rir"].empty() {
+	if index.ipverseIPv6.empty() || inputs["ipv6-rir"].empty() {
 		return nil, nil, errors.New("baseline IPv6 evidence unavailable")
 	}
 	if missing {

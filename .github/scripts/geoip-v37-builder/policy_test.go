@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func policyTestSpace(prefixes ...string) policySpace {
@@ -164,5 +165,94 @@ func TestPolicyOracleRejectsEqualCountAtWrongAddresses(t *testing.T) {
 	if len(diffs) != 1 || diffs[0].GoOnly != [2]string{"64", "18446744073709551616"} ||
 		diffs[0].PythonOnly != diffs[0].GoOnly {
 		t.Fatalf("expected equal-sized, nonzero bidirectional differences: %+v", diffs)
+	}
+}
+
+func TestPolicyRISOmissionRecomputesGuardSpecificity(t *testing.T) {
+	provider := netip.MustParsePrefix("2001:db8::/32")
+	nested := netip.MustParsePrefix("2001:db8:12::/48")
+	local := netip.MustParsePrefix("2001:db8::/40")
+	key := risKey{prefix: local, asn: 64500}
+	index := policyBGP{
+		providers:    []netip.Prefix{provider},
+		risProviders: []netip.Prefix{nested},
+		conflicts:    []risKey{key},
+		ris:          map[risKey]risPeerCount{key: {small: 4}},
+	}
+	_, with := index.guardInputs(true)
+	requirePolicySpace(t, with)
+	_, without := index.guardInputs(false)
+	requirePolicySpace(t, without, local.String())
+	index.ris[key] = risPeerCount{small: 5}
+	_, observed := index.guardInputs(true)
+	want := policyTestSpace(local.String()).subtract(policyTestSpace(nested.String()))
+	if difference := comparePolicySpace("P10", "RIS", observed, want); len(difference) != 0 {
+		t.Fatalf("more-specific provider route did not retain precedence: %+v", difference)
+	}
+}
+
+func TestPolicyBYOIPCannotOverrideMandatoryOrPrivate(t *testing.T) {
+	inputs := policyInputs{
+		"corporate-byoip":     policyTestSpace("8.8.8.0/24"),
+		"private":             policyTestSpace("8.8.8.0/26"),
+		"reviewed-rkn":        policyTestSpace("8.8.8.64/26"),
+		"antifilter-subnet":   policyTestSpace("8.8.8.0/24"),
+		"regional-exclusions": policyTestSpace("8.8.8.0/24"),
+	}
+	base, err := computeAuthoritativePolicy(inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirePolicySpace(t, base.stages["P12"], "8.8.8.128/25")
+	requirePolicySpace(t, base.stages["P08"], "8.8.8.64/26")
+}
+
+func TestPolicyHOLDExpiresAndRejectsRecoveredEpoch(t *testing.T) {
+	times := func(value string) time.Time {
+		t.Helper()
+		stamp, err := policyUTC(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stamp
+	}
+	first := times("2026-12-12T12:00:00Z")
+	scope := "8.8.8.0/24"
+	entry := policyHoldEntry{
+		Prefix: scope, First: first.Format(time.RFC3339), Checked: "2026-12-14T11:59:00Z",
+		Decision: "SOURCE_UNAVAILABLE", Status: "SOURCE_UNAVAILABLE",
+	}
+	limit := first.Add(48 * time.Hour)
+	if !policyHoldEpoch(entry, scope, first, limit) {
+		t.Fatal("verified transient failure should reach its exact 48-hour boundary")
+	}
+	if policyHoldEpoch(entry, scope, first, limit.Add(time.Second)) {
+		t.Fatal("later check extended an expired HOLD")
+	}
+	entry.Recovery = json.RawMessage(`{"scope_kind":"PREFIX","scope":"8.8.8.0/24","verified_at":"2026-12-12T12:00:00Z","confirmed_at":"2026-12-12T12:01:00Z","basis":"FIXED_INPUT_WITHOUT_RETENTION"}`)
+	if policyHoldEpoch(entry, scope, first, limit) {
+		t.Fatal("recovery failed to terminate the old failure epoch")
+	}
+	entry.First = "2026-12-13T12:00:00Z"
+	if !policyHoldEpoch(entry, scope, times(entry.First), limit) {
+		t.Fatal("a verified failure after recovery did not open a new epoch")
+	}
+	entry.Recovery = json.RawMessage("null")
+	if policyHoldEpoch(entry, scope, times(entry.First), limit) {
+		t.Fatal("malformed recovery marker authorized HOLD")
+	}
+}
+
+func TestPolicyEvidenceRejectsDuplicateFieldsAndPins(t *testing.T) {
+	var approval policyHoldApproval
+	if policyUniqueJSON([]byte(`{"mandatory_evidence":{"direct-purpose":1,"direct-purpose":2}}`), &approval) == nil {
+		t.Fatal("duplicate HOLD evidence accepted")
+	}
+	path := filepath.Join(t.TempDir(), "snapshot")
+	if err := os.WriteFile(path, []byte(`{"files":{},"as_of":"2026-12-14"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readPolicySnapshot(path, strings.Repeat("0", 64)); err == nil {
+		t.Fatal("snapshot digest mismatch accepted")
 	}
 }

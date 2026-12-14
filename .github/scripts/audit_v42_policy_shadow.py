@@ -34,6 +34,7 @@ REGISTRIES = {
     "regional-exclusions": "v41-regional-admission-exclusions.tsv",
     "ipv6-exclusions": "v41-reviewed-ipv6-admission-exclusions.tsv",
     "reviewed-unreachable": "v41-reviewed-unreachable.tsv",
+    "retention": "v41-temporary-release-retention.tsv",
     "hold-policy": "v42-temporary-hold-policy.json",
     "golden": "v41-routing-fixtures.tsv",
 }

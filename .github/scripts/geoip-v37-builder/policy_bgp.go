@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type policyBGP struct {
@@ -332,21 +333,28 @@ func (index policyBGP) guardInputs(includeRIS bool) (policySpace, policySpace) {
 
 func (index policyBGP) serviceInputs(snapshot policySnapshot) (policySpace, policySpace, bool, error) {
 	exclude := make(map[uint32]policySpace)
-	err := snapshot.table("service-registry", '\t', []string{"asn", "excluded_prefixes"}, func(row []string) error {
+	err := snapshot.table("service-registry", '\t', []string{"asn", "service", "country", "reason", "reviewed_at", "source_evidence", "excluded_prefixes"}, func(row []string) error {
 		asn, err := parseASNToken(row[0])
-		if err != nil || index.global[asn] || !index.targets[asn] {
+		if err != nil || fmt.Sprintf("AS%d", asn) != row[0] || index.global[asn] || !index.targets[asn] {
 			return errors.New("unexpected service ASN")
 		}
 		if _, ok := exclude[asn]; ok {
 			return errors.New("duplicate service ASN")
 		}
+		if _, err := time.Parse(time.DateOnly, row[4]); err != nil || row[4] > snapshot.AsOf ||
+			!cleanPolicyField(row[1]) || !policyCountry.MatchString(row[2]) || policyRegionalCountry(row[2]) ||
+			!cleanPolicyField(row[3]) || !policyEvidenceURL(row[5]) {
+			return errors.New("invalid reviewed service registry evidence")
+		}
 		var set policySpace
-		if row[1] != "-" {
-			for _, token := range strings.Split(row[1], ",") {
+		seen := make(map[netip.Prefix]bool)
+		if row[6] != "-" {
+			for _, token := range strings.Split(row[6], ",") {
 				prefix, err := policyCIDR(strings.TrimSpace(token))
-				if err != nil {
-					return err
+				if err != nil || !validPolicyServiceRoute(prefix) || seen[prefix] {
+					return errors.New("invalid reviewed service exclusion")
 				}
+				seen[prefix] = true
 				set = addPolicyPrefix(set, prefix)
 			}
 		}
@@ -392,6 +400,5 @@ func validPolicyServiceRoute(prefix netip.Prefix) bool {
 	if prefix.Addr().Is4() {
 		minimum = 8
 	}
-	addr := prefix.Addr()
-	return prefix.Bits() >= minimum && addr.IsGlobalUnicast() && !addr.IsPrivate() && !addr.Is4In6()
+	return prefix.Bits() >= minimum && policyGlobalPrefix(prefix)
 }

@@ -1018,9 +1018,10 @@ def evaluate_with_shadow(root, sources, as_of, index, go_tool, expected_sha, wor
             for path in (result, private / "go-only.json"):
                 if path.is_file():
                     try:
+                        failed = read_state(path)
                         report["go_shadow"]["failed_rows"] = {
                             row["case"]: {key: row[key] for key in ("status", "error", "oracle_mismatches") if key in row}
-                            for row in [read_state(path)["baseline"], *read_state(path)["scenarios"]]
+                            for row in [failed["baseline"], *failed["scenarios"]]
                             if row["status"] in ("error", "oracle_mismatch")
                         }
                     except (KeyError, OSError, ValueError, TypeError):
@@ -1028,7 +1029,9 @@ def evaluate_with_shadow(root, sources, as_of, index, go_tool, expected_sha, wor
             return full, report
         got = {row["case"]: row["status"] for row in go["scenarios"]}
         want = {source: report["sources"][source]["status"] for source in sources}
-        guards_match = all(
+        baseline_guards = report["baseline"]["guard_status"]
+        guards_match = (go["baseline"]["ipv6_guard"] == baseline_guards["unobserved-ipv6-guard"]["status"]
+                        and go["baseline"]["global_guard"] == baseline_guards["global-guard"]["status"]) and all(
             row["global_guard"] == report["sources"][row["case"]]["guard_status"]["global-guard"]["status"]
             and row["ipv6_guard"] == report["sources"][row["case"]]["guard_status"]["unobserved-ipv6-guard"]["status"]
             for row in go["scenarios"] if row["case"] in reference_cases
