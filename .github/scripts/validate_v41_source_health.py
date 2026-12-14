@@ -4,9 +4,11 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import tarfile
+import tempfile
 from v41_diagnostic_sources import ADVISORY_DAT
 
 ADVISORY = frozenset(ADVISORY_DAT)
@@ -246,22 +248,30 @@ def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "
             removed = interval_size(subtract(before, after))
             old_records = sum(net.version == family for net in previous[name])
             new_records = sum(net.version == family for net in candidate[name])
-            reasons = []
-            if (added or removed) and new_records * 2 < old_records:
-                reasons.append("RECORD_COUNT_COLLAPSE")
-            if bool(old_count) != bool(new_count):
-                reasons.append("ADDRESS_FAMILY_CHANGED")
-            if added * 2 > old_count:
-                reasons.append("EXCESSIVE_EXPANSION")
-            if removed * 10 > old_count:
-                reasons.append("EXCESSIVE_LOSS")
-            if name in protected and removed:
-                reasons.append("PROTECTED_SEGMENT_LOST")
-            rows.append({"source": name, "family": family, "previous_addresses": str(old_count),
-                         "current_addresses": str(new_count), "added": str(added),
-                         "removed": str(removed), "previous_records": old_records,
-                         "current_records": new_records, "reasons": reasons, "needs_review": bool(reasons)})
+            rows.append(semantic_row(name, family, {
+                "previous_addresses": str(old_count), "current_addresses": str(new_count),
+                "added": str(added), "removed": str(removed),
+                "previous_records": old_records, "current_records": new_records,
+            }, protected))
     return rows
+
+
+def semantic_row(name, family, delta, protected):
+    old_count, new_count, added, removed = (
+        int(delta[key]) for key in ("previous_addresses", "current_addresses", "added", "removed"))
+    reasons = []
+    if (added or removed) and delta["current_records"] * 2 < delta["previous_records"]:
+        reasons.append("RECORD_COUNT_COLLAPSE")
+    if bool(old_count) != bool(new_count):
+        reasons.append("ADDRESS_FAMILY_CHANGED")
+    if added * 2 > old_count:
+        reasons.append("EXCESSIVE_EXPANSION")
+    if removed * 10 > old_count:
+        reasons.append("EXCESSIVE_LOSS")
+    if name in protected and removed:
+        reasons.append("PROTECTED_SEGMENT_LOST")
+    return {"source": name, "family": family, **delta, "reasons": reasons, "needs_review": bool(reasons)}
+
 
 
 def enforce_semantics(rows, report_only=False):
@@ -462,7 +472,7 @@ def strict_ipverse_inventory(path, **validation_options):
     return nets, assignments
 
 
-def full_raw_inventory(upstream, registry, block, ipverse, provenance):
+def full_raw_inventory(upstream, registry, block, ipverse, provenance, *, bulk=None):
     """Parse all active availability-mandatory sources; report aggregates only."""
     paths = {name: upstream / name for name in (*RAW_DAT, "v2fly-geoip.dat.sha256sum",
                                                  "w1zardz-ru-ipv4.txt", "telegram-official-cidrs.txt")}
@@ -477,16 +487,30 @@ def full_raw_inventory(upstream, registry, block, ipverse, provenance):
     for name, path in sorted(paths.items()):
         try:
             if name in RAW_DAT:
-                nets.update(strict_dat_inventory(path, RAW_DAT[name]))
+                if bulk is None:
+                    nets.update(strict_dat_inventory(path, RAW_DAT[name]))
+                else:
+                    bulk["dat"].append({"name": name, "path": str(path), "expected": sorted(RAW_DAT[name])})
             elif name in RAW_RIR:
-                groups, records[name] = strict_rir_inventory(path, RAW_RIR[name])
-                nets.update(groups)
+                if bulk is None:
+                    groups, records[name] = strict_rir_inventory(path, RAW_RIR[name])
+                    nets.update(groups)
+                else:
+                    bulk["rir"].append({"name": name, "path": str(path), "registry": RAW_RIR[name]})
             elif name in RAW_BLOCK:
-                nets[name] = host_inventory(path) if name == IP else strict_block_inventory(path)
+                if name == IP:
+                    nets[name] = host_inventory(path)
+                elif bulk is None:
+                    nets[name] = strict_block_inventory(path)
+                else:
+                    bulk["block"].append({"name": name, "path": str(path)})
             elif name.startswith("iana-"):
                 nets.update(strict_iana_inventory(path, 4 if "ipv4" in name else 6))
             elif name == "as-ip-blocks.tar.gz":
-                nets[name], records[name] = strict_ipverse_inventory(path)
+                if bulk is None:
+                    nets[name], records[name] = strict_ipverse_inventory(path)
+                else:
+                    bulk["ipverse"] = str(path)
             elif name == "telegram-official-cidrs.txt":
                 from validate_v41_telegram import read_telegram_feed
                 nets[name] = read_telegram_feed(path)
@@ -585,54 +609,73 @@ def compare_sentinels(previous, candidate, sentinels):
 def compare_raw_inventories(previous, candidate, *, sentinels=None):
     old, old_records = previous
     new, new_records = candidate
-    protected = {name for name in old if name.startswith("iana-") or
-                 name.startswith("geoip_RU_v38_") or name in {
-                     "loyalsoldier-private.dat:PRIVATE", "telegram-official-cidrs.txt"}}
+    protected = {name for name in old if protected_raw_source(name)}
     rows = compare_semantics(old, new, protected=protected)
     for row in rows:
         name, family = row["source"], row["family"]
-        if any(n.version == family and n.prefixlen < (8 if family == 4 else 16)
-               for n in new[name] - old[name]):
-            row["reasons"].append("NEW_OVERBROAD_PREFIX")
-            row["needs_review"] = True
-        if name.startswith("geoip_RU_v38_") and int(row["added"]):
-            row["reasons"].append("PINNED_SEGMENT_CHANGED")
-            row["needs_review"] = True
+        add_raw_reasons(row, any(n.version == family and n.prefixlen < (8 if family == 4 else 16)
+                                 for n in new[name] - old[name]))
     if sentinels is not None:
         rows.extend(compare_sentinels(old, new, sentinels))
-    if old_records.keys() != new_records.keys():
-        raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "record corpus", "record inventory mismatch")
-    for name in sorted(old_records):
-        before, after = old_records[name], new_records[name]
-        added, removed = len(after - before), len(before - after)
-        reasons = []
-        if not after or added * 2 > len(before) or removed * 10 > len(before):
-            reasons.append("RECORD_ASSIGNMENT_DRIFT")
-        rows.append({"source": name, "family": "record", "previous_records": len(before),
-                     "current_records": len(after), "added_records": added, "removed_records": removed,
-                     "reasons": reasons, "needs_review": bool(reasons)})
+    rows.extend(compare_record_inventories(old_records, new_records))
     return rows
+
+
+def protected_raw_source(name):
+    return name.startswith(("iana-", "geoip_RU_v38_")) or name in {
+        "loyalsoldier-private.dat:PRIVATE", "telegram-official-cidrs.txt"}
+
+
+def add_raw_reasons(row, has_new_broad):
+    if has_new_broad:
+        row["reasons"].append("NEW_OVERBROAD_PREFIX")
+    if row["source"].startswith("geoip_RU_v38_") and int(row["added"]):
+        row["reasons"].append("PINNED_SEGMENT_CHANGED")
+    row["needs_review"] = bool(row["reasons"])
+
+
+def record_row(name, previous, current, added, removed):
+    reasons = ["RECORD_ASSIGNMENT_DRIFT"] if not current or added * 2 > previous or removed * 10 > previous else []
+    return {"source": name, "family": "record", "previous_records": previous,
+            "current_records": current, "added_records": added, "removed_records": removed,
+            "reasons": reasons, "needs_review": bool(reasons)}
+
+
+def compare_record_inventories(previous, candidate):
+    if previous.keys() != candidate.keys():
+        raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "record corpus", "record inventory mismatch")
+    rows = []
+    for name in sorted(previous):
+        before, after = previous[name], candidate[name]
+        rows.append(record_row(name, len(before), len(after), len(after - before), len(before - after)))
+    return rows
+
+
+def bound_ris_inputs(bundle, policy, root):
+    from v41_riswhois import verify_bundle
+
+    guard = policy["global_infrastructure_guard"]
+    with bundle.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != guard["ris_inputs_sha256"]:
+            raise ValueError("RIS archive is not bound to policy")
+    meta = verify_bundle(bundle, root)
+    if meta["sources"] != guard["ris_sources"]:
+        raise ValueError("RIS source metadata differs from policy")
+    return meta["sources"]
 
 
 def ris_inventory(bundle, policy, *, minimum_rows=None):
     """Verify and parse available RIS evidence without changing optional RIS policy."""
-    import tempfile
     from v41_ipv6_evidence import MIN_RIS_PREFIXLEN
-    from v41_riswhois import MIN_PEERS, parse_dump, verify_bundle
+    from v41_riswhois import MIN_PEERS, parse_dump
 
     try:
-        guard = policy["global_infrastructure_guard"]
-        with bundle.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != guard["ris_inputs_sha256"]:
-                raise ValueError("RIS archive is not bound to policy")
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / "ris"
-            meta = verify_bundle(bundle, root)
-            if meta["sources"] != guard["ris_sources"]:
-                raise ValueError("RIS source metadata differs from policy")
+            sources = bound_ris_inputs(bundle, policy, root)
             result = {}
             for family in (4, 6):
-                row = meta["sources"][str(family)]
+                row = sources[str(family)]
                 if row["status"] == "unknown":
                     result[family] = None
                     continue
@@ -752,41 +795,173 @@ def compare_ris_inventory(previous, candidate, *, previous_assignments=None, can
     for family in (4, 6):
         old, new = previous[family], candidate[family]
         if old is None or new is None:
-            rows.append({"source": "RIS", "family": family,
-                         "semantic_status": "UNKNOWN", "previous_available": old is not None,
-                         "current_available": new is not None,
-                         "reasons": ["RIS_EVIDENCE_UNAVAILABLE"], "needs_review": False})
+            rows.append(ris_unknown(family, old is not None, new is not None))
             continue
         for label in ("strong", "weak", "broad"):
             before, after = intervals(old[label], family), intervals(new[label], family)
             baseline = interval_size(before)
             added = interval_size(subtract(after, before))
             removed = interval_size(subtract(before, after))
-            reasons, warnings = [], []
-            blocking = None
-            if label == "broad":
-                if family == 6:
-                    reasons, blocking, warnings = ipv6_broad_diagnostics(
-                        old, new, previous_assignments, candidate_assignments, global_guard_asns)
-                elif new[label] - old[label]:
-                    reasons.append("NEW_OVERBROAD_RIS_PREFIX")
-            else:
-                if added * 2 > baseline:
-                    reasons.append("EXCESSIVE_EXPANSION")
-                if removed * 10 > baseline:
-                    reasons.append("EXCESSIVE_LOSS")
-                if len(new[label]) * 2 < len(old[label]):
-                    reasons.append("RECORD_COUNT_COLLAPSE")
-            blocking = reasons if blocking is None else blocking
-            row = {"source": f"RIS:{label}", "family": family,
-                   "semantic_status": "FAIL" if blocking else "WARNING" if warnings else "CHECKED",
-                   "previous_records": len(old[label]), "current_records": len(new[label]),
-                   "added": str(added), "removed": str(removed),
-                   "reasons": reasons, "needs_review": bool(blocking)}
+            diagnostics = None
             if label == "broad" and family == 6:
-                row.update(blocking_reasons=blocking, warnings=warnings)
-            rows.append(row)
+                diagnostics = ipv6_broad_diagnostics(
+                    old, new, previous_assignments, candidate_assignments, global_guard_asns)
+            rows.append(ris_row(family, label, {
+                "previous_addresses": str(baseline), "added": str(added), "removed": str(removed),
+                "previous_records": len(old[label]), "current_records": len(new[label]),
+                "new_broad": bool(family == 4 and label == "broad" and new[label] - old[label]),
+            }, diagnostics))
     return rows
+
+
+def ris_unknown(family, previous, current):
+    return {"source": "RIS", "family": family, "semantic_status": "UNKNOWN",
+            "previous_available": previous, "current_available": current,
+            "reasons": ["RIS_EVIDENCE_UNAVAILABLE"], "needs_review": False}
+
+
+def ris_row(family, label, delta, diagnostics):
+    baseline, added, removed = (int(delta[key]) for key in ("previous_addresses", "added", "removed"))
+    reasons, warnings = [], []
+    if diagnostics is not None:
+        reasons, blocking, warnings = diagnostics
+    else:
+        if label == "broad":
+            if delta["new_broad"]:
+                reasons.append("NEW_OVERBROAD_RIS_PREFIX")
+        else:
+            if added * 2 > baseline:
+                reasons.append("EXCESSIVE_EXPANSION")
+            if removed * 10 > baseline:
+                reasons.append("EXCESSIVE_LOSS")
+            if delta["current_records"] * 2 < delta["previous_records"]:
+                reasons.append("RECORD_COUNT_COLLAPSE")
+        blocking = reasons
+    row = {"source": f"RIS:{label}", "family": family,
+           "semantic_status": "FAIL" if blocking else "WARNING" if warnings else "CHECKED",
+           **{key: delta[key] for key in ("previous_records", "current_records", "added", "removed")},
+           "reasons": reasons, "needs_review": bool(blocking)}
+    if diagnostics is not None:
+        row.update(blocking_reasons=blocking, warnings=warnings)
+    return row
+
+
+def write_semantic_inputs(path, derived, raw):
+    with path.open("w", encoding="ascii") as stream:
+        for scope, inventory in (("derived", derived), ("raw", raw)):
+            for name, prefixes in inventory.items():
+                if not prefixes:
+                    raise ValueError("empty semantic source")
+                stream.writelines(f"{scope}\t{name}\t{prefix}\n" for prefix in prefixes)
+
+
+def go_ris_inputs(bundle, policy, root):
+    try:
+        sources = bound_ris_inputs(bundle, policy, root)
+        inputs = []
+        for family in (4, 6):
+            row = sources[str(family)]
+            if row["status"] == "unknown":
+                inputs.append(None)
+                continue
+            counts = row["counts"]
+            if set(counts) != {"rows", "excluded", "low_visibility", "as_set"}:
+                raise ValueError("invalid RIS count schema")
+            inputs.append({"path": str(root / f"riswhoisdump.IPv{family}.gz"),
+                           "sha256": row["sha256"], "bytes": row["bytes"], "counts": counts})
+        return inputs
+    except (OSError, ValueError, KeyError, TypeError, EOFError, tarfile.TarError) as exc:
+        raise SourceHealthError("RIS_SEMANTIC_INVALID", "RIS", "invalid available RIS evidence") from exc
+
+
+def apply_go_metrics(result, records, guard_asns):
+    import ipaddress
+
+    data_fields = ("previous_addresses", "current_addresses", "added", "removed",
+                   "previous_records", "current_records")
+    inventories = []
+    for key in ("derived", "raw"):
+        semantic, sentinels = [], []
+        for item in result[key]:
+            name, family = item["source"], item["family"]
+            protected = ({"Telegram", "Loyalsoldier:PRIVATE"} if key == "derived" else
+                         {name} if protected_raw_source(name) else set())
+            row = semantic_row(name, family, {field: item[field] for field in data_fields}, protected)
+            if key == "raw":
+                add_raw_reasons(row, item["new_broad"])
+            semantic.append(row)
+            if item["has_sentinels"]:
+                lost = item["lost_sentinels"]
+                sentinels.append({"source": name, "family": family, "check": "sentinels",
+                                  "previous_controls": item["previous_sentinels"], "lost_controls": lost,
+                                  "reasons": ["PROTECTED_SENTINEL_LOST"] if lost else [], "needs_review": bool(lost)})
+        inventories.append((semantic, sentinels))
+    records.extend(record_row(name, **delta) for name, delta in result.get("records", {}).items())
+    assignments = result.get("assignments")
+    if assignments is not None:
+        records.append(record_row("as-ip-blocks.tar.gz", **assignments))
+    records.sort(key=lambda row: row["source"])
+
+    ris = []
+    for family, availability in zip((4, 6), result["ris"], strict=True):
+        previous, current = (availability[key] for key in ("previous_available", "current_available"))
+        if not (previous and current):
+            ris.append(ris_unknown(family, previous, current))
+            continue
+        for label, delta in zip(("strong", "weak", "broad"), availability["groups"], strict=True):
+            diagnostics = None
+            if family == 6 and label == "broad":
+                old, new = ({ipaddress.ip_network(net): {int(asn): peers for asn, peers in origins.items()}
+                             for net, origins in table.items()} for table in result["broad_origins"])
+                before, after = ({(row["asn"], ipaddress.ip_network(row["prefix"])) for row in matches or ()}
+                                 for matches in result["broad_assignments"])
+                diagnostics = ipv6_broad_diagnostics(
+                    {"broad": set(old), "broad_origins": old}, {"broad": set(new), "broad_origins": new},
+                    before, after, guard_asns)
+            ris.append(ris_row(family, label, delta, diagnostics))
+    return inventories[0], [*inventories[1][0], *inventories[1][1], *records], ris
+
+
+def compare_go_health(builder, derived, raw_inputs, ris_inputs, sentinels, guard_asns):
+    from v41_riswhois import run_builder
+
+    controls = {}
+    for address, role in sentinels.items():
+        controls.setdefault(role, []).append(str(address))
+    roles, snapshots, records, current_hosts = {}, [], [], None
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for i, (inventory, raw_args, (bundle, policy)) in enumerate(zip(derived, raw_inputs, ris_inputs, strict=True)):
+            spec = {"dat": [], "rir": [], "block": []}
+            raw, labels = full_raw_inventory(*raw_args, bulk=spec)
+            records.append(labels)
+            if i == 1:
+                current_hosts = raw[IP]
+            for name in {*inventory, *raw, "as-ip-blocks.tar.gz", *(entry["name"] for entry in spec["block"])}:
+                roles[name] = sorted(sentinel_roles(name))
+            for entry in spec["rir"]:
+                for status in ("allocated", "assigned", "legacy", "reserved", "available", "all"):
+                    name = f"{entry['name']}:{status}"
+                    roles[name] = sorted(sentinel_roles(name))
+            for entry in spec["dat"]:
+                # Only named role-matched categories participate in controls.
+                for category in entry["expected"]:
+                    name = f"{entry['name']}:{category}"
+                    roles[name] = sorted(sentinel_roles(name))
+            prefix_path = root / f"prefixes-{i}.tsv"
+            write_semantic_inputs(prefix_path, inventory, raw)
+            del raw
+            spec.update(prefixes=str(prefix_path), ris=go_ris_inputs(bundle, policy, root / f"ris-{i}"))
+            snapshots.append(spec)
+        run_builder(builder, "source-health-inventory", {"snapshots": snapshots, "sentinels": controls,
+                                                        "roles": roles}, root)
+        result = json.loads((root / "health.json").read_bytes())
+    if result.get("error"):
+        error = result["error"]
+        raise SourceHealthError(error["code"], error["source"], "invalid Go semantic inventory")
+    inventories = apply_go_metrics(result, compare_record_inventories(*records), guard_asns)
+    return (*inventories, current_hosts)
+
 
 
 def verify_previous_policy(policy_path, release_manifest_path, provenance):
@@ -1008,6 +1183,7 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--bind-health", action="store_true")
     action.add_argument("--check-health", action="store_true")
+    parser.add_argument("--builder", type=Path)
     args = parser.parse_args()
     if args.report_only and (args.bind_health or args.check_health):
         parser.error("strict health required")
@@ -1016,7 +1192,6 @@ def main():
     if (data.get("output_sha256") != candidate_sha
             or data.get("input_provenance_sha256") != hashlib.sha256(args.candidate.read_bytes()).hexdigest()):
         raise ValueError("candidate DAT and source provenance do not match manifest")
-    import os
     mode = os.environ.get("V42_PIPELINE_MODE")
     if not args.report_only:
         # Evaluate the mandatory host gate even for a rollback request against
@@ -1051,14 +1226,17 @@ def main():
         new = source_inventory(*semantic_paths[3:], data)
         old.update(upstream_inventory(args.previous_upstream_root, args.previous))
         new.update(upstream_inventory(args.candidate_upstream_root, args.candidate))
-        semantic = compare_semantics(old, new)
-        semantic.extend(compare_selected_origins(selected_origin_records(args.previous_origins),
-                                                 selected_origin_records(args.candidate_origins)))
+        builder = args.builder if mode == "v42" else None
+        origin_rows = compare_selected_origins(selected_origin_records(args.previous_origins),
+                                               selected_origin_records(args.candidate_origins))
+        if builder is None:
+            semantic = [*compare_semantics(old, new), *origin_rows]
         if not args.previous_block_root or not args.candidate_block_root:
             raise ValueError("missing block archives")
         before = block_digests(args.previous_block_root)
         after = block_digests(args.candidate_block_root)
         check_pins(before, after)
+
         if mode == "legacy":
             previous_blocks = legacy_block_inventory(args.previous_block_root, args.previous)
             current_blocks = legacy_block_inventory(args.candidate_block_root, args.candidate)
@@ -1072,24 +1250,33 @@ def main():
                                         "full raw semantic comparison requires all archives")
             sentinels = read_source_sentinels(Path(__file__).resolve().parent.parent /
                                               "data/v41-routing-fixtures.tsv", data)
-            semantic.extend(compare_sentinels(old, new, sentinels))
-            old_raw = full_raw_inventory(args.previous_upstream_root, *old_paths, args.previous)
-            new_raw = full_raw_inventory(args.candidate_upstream_root, *new_paths, args.candidate)
-            semantic.extend(compare_raw_inventories(old_raw, new_raw, sentinels=sentinels))
-            previous_assignments = broad_ipverse_assignments(old_raw)
-            candidate_assignments = broad_ipverse_assignments(new_raw)
-            current_hosts = new_raw[0][IP]
-            del old_raw, new_raw
+            raw_inputs = ((args.previous_upstream_root, *old_paths, args.previous),
+                          (args.candidate_upstream_root, *new_paths, args.candidate))
             if not args.previous_ris_bundle or not args.candidate_ris_bundle:
                 raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "RIS", "missing RIS bundle")
             from v41_global_infrastructure_guard import REGISTRY
+            guard_asns = load_global_guard_asns(REGISTRY)
+            if builder is not None:
+                (derived_rows, derived_sentinels), raw_rows, ris_rows, current_hosts = compare_go_health(
+                    builder, (old, new), raw_inputs,
+                    ((args.previous_ris_bundle, old_policy), (args.candidate_ris_bundle, data)),
+                    sentinels, guard_asns)
+                semantic = [*derived_rows, *origin_rows, *derived_sentinels, *raw_rows, *ris_rows]
+            else:
+                semantic.extend(compare_sentinels(old, new, sentinels))
+                old_raw, new_raw = (full_raw_inventory(*inputs) for inputs in raw_inputs)
+                semantic.extend(compare_raw_inventories(old_raw, new_raw, sentinels=sentinels))
+                previous_assignments = broad_ipverse_assignments(old_raw)
+                candidate_assignments = broad_ipverse_assignments(new_raw)
+                current_hosts = new_raw[0][IP]
+                del old_raw, new_raw
+                semantic.extend(compare_ris_inventory(
+                    ris_inventory(args.previous_ris_bundle, old_policy),
+                    ris_inventory(args.candidate_ris_bundle, data),
+                    previous_assignments=previous_assignments,
+                    candidate_assignments=candidate_assignments,
+                    global_guard_asns=guard_asns))
 
-            semantic.extend(compare_ris_inventory(
-                ris_inventory(args.previous_ris_bundle, old_policy),
-                ris_inventory(args.candidate_ris_bundle, data),
-                previous_assignments=previous_assignments,
-                candidate_assignments=candidate_assignments,
-                global_guard_asns=load_global_guard_asns(REGISTRY)))
         else:
             raise ValueError("unknown pipeline")
         healthy, tag = baseline(old_policy, before[IP], args.previous_tag, args.healthy_archive,

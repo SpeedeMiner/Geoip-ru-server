@@ -47,9 +47,28 @@ report() {
   fi
 }
 
+# No arguments preserves the explicit operator full-refresh command.
+# Validate the entire selected set before sending any request.
+selected=("${V41_CDN_FILES[@]}")
+if (( $# )); then
+  [[ "$1" == --selected && $# -gt 1 ]] || exit 2
+  shift
+  selected=()
+  for path in "$@"; do
+    allowed=0
+    for file in "${V41_CDN_FILES[@]}"; do
+      if [[ "$path" == "$file" ]]; then allowed=1; fi
+    done
+    [[ "$allowed" == 1 ]] || exit 2
+    for file in "${selected[@]}"; do
+      [[ "$path" != "$file" ]] || exit 2
+    done
+    selected+=("$path")
+  done
+fi
 failed=()
 success=0
-for path in "${V41_CDN_FILES[@]}"; do
+for path in "${selected[@]}"; do
   if purge_jsdelivr "$path"; then
     success=$((success + 1))
   else
@@ -60,7 +79,7 @@ done
 report ""
 report "### jsDelivr cache refresh"
 report ""
-report "Confirmed: $success/${#V41_CDN_FILES[@]}. Failed: ${#failed[@]}."
+report "Confirmed: $success/${#selected[@]}. Failed: ${#failed[@]}."
 if (( ${#failed[@]} )); then
   report ""
   for path in "${failed[@]}"; do

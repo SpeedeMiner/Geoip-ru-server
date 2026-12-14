@@ -25,7 +25,10 @@ def validate(workflows):
             or steps[1].get("run") != "bash .github/scripts/repair_v41_cdn.sh"):
         raise ValueError("Unexpected checkout or execution step in CDN repair")
     publish = production["jobs"]["publish"]
-    if publish.get("if") != "github.ref == 'refs/heads/main' && github.event_name != 'pull_request'":
+    expected = ("${{ !cancelled() && needs.changes.result == 'success' "
+                "&& needs.build.result == 'success' && github.ref == 'refs/heads/main' "
+                "&& github.event_name != 'pull_request' }}")
+    if publish.get("if") != expected or publish.get("needs") != ["changes", "build"]:
         raise ValueError("Production CDN delivery must remain fenced by the main publish job")
     steps = publish["steps"]
     ship = next(i for i, s in enumerate(steps) if s.get("name") == "Publish GitHub Release")

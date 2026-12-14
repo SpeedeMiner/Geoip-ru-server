@@ -38,7 +38,7 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p test_v42_locked_inputs_cas.py -v
 
   acceptance:
-    if: github.event_name == 'pull_request' && (github.head_ref == 'fix/v42-cas-public-transport' || github.head_ref == 'feat/v42-cas-auto-seed') && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/v42-cas-public-transport' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event.pull_request.head.repo.full_name == github.repository
     needs: regression
     runs-on: ubuntu-24.04
     timeout-minutes: 200
@@ -146,7 +146,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

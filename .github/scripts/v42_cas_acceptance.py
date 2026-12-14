@@ -299,23 +299,12 @@ print("CAS_REPLAY_INVARIANTS: PASS RU_PRIVATE=0 RU_HARD=0 HOLD_verified")
 
 
 def main():
-    global BASE, TAG, RELEASE, PIN
-    # The earlier bootstrap pin remains unchanged for historical audit users.
-    # Auto-seed acceptance uses a separately pinned successful production snapshot.
-    if os.environ["GITHUB_HEAD_REF"] == "feat/v42-cas-auto-seed":
-        BASE = "120aea749fde7bc868fea485f479c70667145c5c"
-        TAG = "geoip-v41-snapshot-49164480883.1"
-        RELEASE = "8245b4fe9dc145b0286de5686702f9dd825edae7"
-        PIN = "d1b487daf1c26203a8b58e2d6625ba5b77798924754579f163bb67531d4378a8"
     workspace = Path(os.environ["GITHUB_WORKSPACE"])
     work = Path(os.environ["RUNNER_TEMP"]) / "cas-acceptance"
     work.mkdir()
     head = os.environ["PR_HEAD"]
-    pr_base = os.environ["PR_BASE"]
-    cas.require(cas.COMMIT.fullmatch(pr_base) and cas.COMMIT.fullmatch(head), "invalid PR identity")
-    if os.environ["GITHUB_HEAD_REF"] != "feat/v42-cas-auto-seed":
-        cas.require(pr_base == BASE, "control snapshot no longer matches main")
-    for folder, expected in (("base", pr_base), ("head", head), ("merge", os.environ["GITHUB_SHA"])):
+    cas.require(os.environ["PR_BASE"] == BASE and cas.COMMIT.fullmatch(head), "control snapshot no longer matches main")
+    for folder, expected in (("base", BASE), ("head", head), ("merge", os.environ["GITHUB_SHA"])):
         actual = subprocess.check_output(["git", "--no-replace-objects", "-C", str(workspace / folder),
                                           "rev-parse", "HEAD"], text=True).strip()
         cas.require(actual == expected, "checkout commit mismatch")
@@ -330,7 +319,7 @@ def main():
     print(f"CAS_SERVICE_METADATA_READ: PASS exists={exists}", flush=True)
     production = historical_fixture(work)
     prod_manifest = load_manifest(production / MANIFEST, PIN)
-    cas.require(prod_manifest["source_commit"] == BASE, "snapshot source differs from independent pin")
+    cas.require(prod_manifest["source_commit"] == BASE, "snapshot source differs from main")
     live = work / "live"
     live_pin, live_manifest = extract_candidate(candidate_artifact(head, work, os.environ["GITHUB_HEAD_REF"]), live)
     os.environ.pop("GH_TOKEN", None)
@@ -345,11 +334,11 @@ def main():
     differences = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
     print(f"CAS_METHOD_A feeds={len(a)} candidate_feeds={len(b)} differences={len(differences)} "
           f"complete={complete_a and complete_b} candidate_manifest={live_pin}", flush=True)
-    if not differences and complete_a and complete_b and pr_base == BASE:
+    if not differences and complete_a and complete_b:
         delta(production, live)
         print("CAS_METHOD_A: PASS", flush=True)
         return
-    print("CAS_METHOD_A: DRIFT_OR_INCOMPLETE_OR_BASE_ADVANCED; use C, no live-to-live delta", flush=True)
+    print("CAS_METHOD_A: DRIFT_OR_INCOMPLETE; use C, no live-to-live delta", flush=True)
     base = replay(workspace / "base", workspace / "base", production, work, "BASE")
     candidate = replay(workspace / "head", workspace / "base", production, work, "HEAD")
     delta(base, candidate)

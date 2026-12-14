@@ -6,8 +6,11 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from v41_publication_generation import discover_pending, reconcile_snapshot
+from v41_publication_generation import (
+    SnapshotAssetVerifier, describe, discover_pending, reconcile_snapshot, reconcile_snapshot_live,
+)
 
 
 class SnapshotRecoveryTests(unittest.TestCase):
@@ -38,11 +41,12 @@ class SnapshotRecoveryTests(unittest.TestCase):
                         writes.append("create")
                         interrupted()
 
-                    def upload(path):
-                        self.assertNotIn(path.name, {a["name"] for a in metadata["assets"]})
-                        metadata["assets"].append({"name": path.name, "digest": hashlib.sha256(path.read_bytes()).hexdigest()})
-                        writes.append(path.name)
-                        interrupted()
+                    def upload(batch):
+                        for path in batch:
+                            self.assertNotIn(path.name, {a["name"] for a in metadata["assets"]})
+                            metadata["assets"].append({"name": path.name, "digest": hashlib.sha256(path.read_bytes()).hexdigest()})
+                            writes.append(path.name)
+                            interrupted()
 
                     def publish():
                         self.assertTrue(metadata["isDraft"])
@@ -72,7 +76,7 @@ class SnapshotRecoveryTests(unittest.TestCase):
                     "v41.3", [path],
                     read=lambda: {"tagName": "v41.3", "isDraft": True, "isPrerelease": False, "assets": [asset]},
                     create=lambda: writes.append("create"),
-                    upload=lambda p: writes.append(p.name),
+                    upload=lambda batch: writes.extend(p.name for p in batch),
                     publish=lambda: writes.append("publish"),
                     verify=lambda p, a: (_ for _ in ()).throw(ValueError("wrong digest")),
                 )
@@ -105,10 +109,10 @@ class SnapshotRecoveryTests(unittest.TestCase):
             mutate("create")
             actual = {"tagName": tag, "isDraft": True, "isPrerelease": False, "assets": []}
 
-        def upload(path):
+        def upload(batch):
             self.assertFalse(actual["assets"])
             mutate("upload")
-            actual["assets"].append({"name": path.name, "state": "uploaded"})
+            actual["assets"].extend({"name": path.name, "state": "uploaded"} for path in batch)
 
         def publish():
             self.assertTrue(actual["isDraft"])
@@ -161,6 +165,156 @@ class SnapshotRecoveryTests(unittest.TestCase):
                                publish=lambda: writes.append("publish"),
                                verify=lambda p, a: None, sleep=lambda _: None)
         self.assertEqual(writes, ["upload"])
+
+    def test_batch_partial_response_loss_resume_and_idempotence(self):
+        tag = "v41.3"
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / f"asset-{i}" for i in range(17)]
+            for path in paths:
+                path.write_bytes(path.name.encode())
+            metadata = {"tagName": tag, "isDraft": True, "isPrerelease": False, "assets": []}
+            batches = []
+            reads = []
+
+            def read(repo, observed_tag):
+                self.assertEqual((repo, observed_tag), ("owner/repo", tag))
+                reads.append(1)
+                return copy.deepcopy(metadata)
+
+            def command(repo, action, observed_tag, *args):
+                self.assertEqual((repo, observed_tag), ("owner/repo", tag))
+                if action == "upload":
+                    self.assertNotIn("--clobber", args)
+                    self.assertTrue(metadata["isDraft"])
+                    names = [Path(arg).name for arg in args]
+                    self.assertFalse(set(names) & {asset["name"] for asset in metadata["assets"]})
+                    batches.append(names)
+                    # First response is lost after a partial upload; the
+                    # second is unconfirmed too, but all remaining bytes arrive.
+                    uploaded = args[:7] if len(batches) == 1 else args
+                    metadata["assets"].extend(
+                        {"name": Path(arg).name, "size": Path(arg).stat().st_size,
+                         "digest": "sha256:" + hashlib.sha256(Path(arg).read_bytes()).hexdigest(),
+                         "state": "uploaded"} for arg in uploaded
+                    )
+                elif action == "edit":
+                    self.assertEqual(len(metadata["assets"]), len(paths))
+                    metadata["isDraft"] = False
+                else:
+                    self.fail(f"unexpected command {action}")
+
+            with (patch("v41_publication_generation.release_view", side_effect=read),
+                  patch("v41_publication_generation.release_command", side_effect=command)):
+                with self.assertRaisesRegex(ValueError, "incomplete inventory"):
+                    reconcile_snapshot_live("owner/repo", tag, paths, sleep=lambda _: None)
+                self.assertTrue(metadata["isDraft"])
+                self.assertEqual(len(batches), 1)
+                self.assertEqual(len(metadata["assets"]), 7)
+                reads.clear()
+                reconcile_snapshot_live("owner/repo", tag, paths, sleep=lambda _: None)
+                self.assertEqual(len(batches[1]), 10)
+                self.assertEqual(len(reads), 6)
+                self.assertFalse(metadata["isDraft"])
+                reconcile_snapshot_live("owner/repo", tag, paths, sleep=lambda _: None)
+                self.assertEqual(len(batches), 2)
+
+    def test_batch_ref_or_remote_change_stops_writes(self):
+        tag = "v41.3"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "asset"
+            path.write_bytes(b"good")
+            draft = {"tagName": tag, "isDraft": True, "isPrerelease": False, "assets": []}
+            published = dict(draft, isDraft=False)
+            for changed in (published, dict(draft, assets=[{"name": "foreign"}]),
+                            dict(draft, assets=[{"name": "asset", "size": 4, "digest": "sha256:bad"}])):
+                with self.subTest(changed=changed):
+                    with (patch("v41_publication_generation.release_view", side_effect=[draft, changed]),
+                          patch("v41_publication_generation.release_command") as command):
+                        with self.assertRaises(ValueError):
+                            reconcile_snapshot_live("owner/repo", tag, [path])
+                        command.assert_not_called()
+            with (patch("v41_publication_generation.release_view", return_value=draft),
+                  patch("v41_publication_generation.release_command") as command):
+                checks = iter([None, ValueError("ref moved")])
+
+                def check_ref():
+                    error = next(checks)
+                    if error:
+                        raise error
+
+                with self.assertRaisesRegex(ValueError, "ref moved"):
+                    reconcile_snapshot_live("owner/repo", tag, [path], check_ref=check_ref)
+                command.assert_not_called()
+
+    def test_snapshot_local_hash_once_and_remote_fallback_is_not_cached(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "asset"
+            path.write_bytes(b"good")
+            asset = {"name": path.name, "size": 4, "digest": "sha256:" + hashlib.sha256(b"good").hexdigest()}
+            remote = b"good"
+
+            def download(args, **kwargs):
+                (Path(args[args.index("--dir") + 1]) / path.name).write_bytes(remote)
+
+            with patch("v41_publication_generation.describe", wraps=describe) as hashed:
+                verifier = SnapshotAssetVerifier([path])
+                for _ in range(17):
+                    verifier.verify("owner/repo", "v41.3", path, asset)
+                self.assertEqual(hashed.call_count, 1)
+                with patch("v41_publication_generation.subprocess.run", side_effect=download):
+                    verifier.verify("owner/repo", "v41.3", path, dict(asset, digest=None))
+                    remote = b"evil"
+                    with self.assertRaisesRegex(ValueError, "asset bytes mismatch"):
+                        verifier.verify("owner/repo", "v41.3", path, dict(asset, digest=None))
+                path.write_bytes(b"evil")
+                with self.assertRaisesRegex(ValueError, "local snapshot asset changed"):
+                    verifier.verify("owner/repo", "v41.3", path, asset)
+
+    def test_local_hash_must_match_the_bound_manifest_before_remote_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "asset"
+            path.write_bytes(b"good")
+            expected = {path.name: describe(path)}
+            self.assertEqual(SnapshotAssetVerifier([path], expected).check(path), expected[path.name])
+            path.write_bytes(b"evil")
+            with (patch("v41_publication_generation.release_view") as read,
+                  patch("v41_publication_generation.release_command") as write):
+                with self.assertRaisesRegex(ValueError, "asset differs from manifest"):
+                    reconcile_snapshot_live("owner/repo", "v41.3", [path], expected_assets=expected)
+                read.assert_not_called()
+                write.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "inventory differs from manifest"):
+                SnapshotAssetVerifier([path], {})
+
+    def test_concurrent_existing_asset_change_during_batch_blocks_publication(self):
+        tag = "v41.3"
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / name for name in ("a", "b")]
+            for path in paths:
+                path.write_bytes(path.name.encode())
+
+            def asset(path):
+                return {"name": path.name, "size": 1, "state": "uploaded",
+                        "digest": "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()}
+
+            metadata = {"tagName": tag, "isDraft": True, "isPrerelease": False,
+                        "assets": [asset(paths[0])]}
+            writes = []
+
+            def command(repo, action, observed_tag, *args):
+                self.assertEqual((repo, observed_tag), ("owner/repo", tag))
+                writes.append(action)
+                self.assertEqual(action, "upload")
+                self.assertEqual(args, (str(paths[1]),))
+                metadata["assets"][0]["digest"] = "sha256:" + "0" * 64
+                metadata["assets"].append(asset(paths[1]))
+
+            with (patch("v41_publication_generation.release_view", side_effect=lambda *_: copy.deepcopy(metadata)),
+                  patch("v41_publication_generation.release_command", side_effect=command)):
+                with self.assertRaisesRegex(ValueError, "asset digest mismatch"):
+                    reconcile_snapshot_live("owner/repo", tag, paths, sleep=lambda _: None)
+            self.assertEqual(writes, ["upload"])
+            self.assertTrue(metadata["isDraft"])
 
     def test_pending_generation_binds_original_artifact_and_parent(self):
         repo = "example/geoip"

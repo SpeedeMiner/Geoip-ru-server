@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -89,6 +90,8 @@ type bgpIndexManifest struct {
 	HasScope            bool                              `json:"has_scope"`
 	TargetASNsCount     int                               `json:"target_asns_count"`
 	GlobalASNsCount     int                               `json:"global_asns_count"`
+	ExactMOASSHA256     string                            `json:"exact_moas_sha256"`
+	ExactMOASError      string                            `json:"exact_moas_error,omitempty"`
 	IPverse             bgpIndexIPverseStats              `json:"ipverse"`
 	RIS                 map[string]bgpIndexRISFamilyStats `json:"ris"`
 }
@@ -128,7 +131,7 @@ type risKey struct {
 type risRow struct {
 	prefix netip.Prefix
 	asn    uint32
-	peers  int64
+	peers  risPeerCount
 }
 
 type countingHashReader struct {
@@ -264,15 +267,30 @@ func parsePythonCIDR(raw string) (prefix netip.Prefix, family int, hostBitsSet b
 		}
 		return netip.PrefixFrom(addr, addr.BitLen()), fam, false, nil
 	}
-	if !isASCIIDigits(bitsPart) {
-		return netip.Prefix{}, 0, false, fmt.Errorf("invalid CIDR: %q", raw)
-	}
 	addr, addrErr := netip.ParseAddr(addrPart)
 	if addrErr != nil || addr.Zone() != "" {
 		return netip.Prefix{}, 0, false, fmt.Errorf("invalid CIDR: %q", raw)
 	}
 	bits, convErr := strconv.Atoi(bitsPart)
-	if convErr != nil || bits < 0 || bits > addr.BitLen() {
+	if !isASCIIDigits(bitsPart) && addr.Is4() {
+		mask, maskErr := netip.ParseAddr(bitsPart)
+		if maskErr == nil && mask.Is4() {
+			octets := mask.As4()
+			var width int
+			bits, width = net.IPMask(octets[:]).Size()
+			if width == 0 {
+				for i := range octets {
+					octets[i] = ^octets[i]
+				}
+				bits, width = net.IPMask(octets[:]).Size()
+			}
+			if width == 32 {
+				convErr = nil
+			}
+		}
+	}
+	if convErr != nil || bits < 0 || bits > addr.BitLen() ||
+		(!isASCIIDigits(bitsPart) && !strings.Contains(bitsPart, ".")) {
 		return netip.Prefix{}, 0, false, fmt.Errorf("invalid CIDR: %q", raw)
 	}
 	p := netip.PrefixFrom(addr, bits)
@@ -472,7 +490,7 @@ func isASCIIString(s string) bool {
 
 func isASCIIWhitespace(b byte) bool {
 	switch b {
-	case ' ', '\t', '\n', '\r', '\v', '\f':
+	case ' ', '\t', '\n', '\r', '\v', '\f', 0x1c, 0x1d, 0x1e, 0x1f:
 		return true
 	default:
 		return false
@@ -577,7 +595,182 @@ func decodePrefixFamily(raw json.RawMessage, exists bool) decodedFamilyList {
 	return out
 }
 
-func parseRISStream(
+// parseRISStream validates every row before applying any consumer's selection.
+func parseRISStream(path string, family, minPeers int, visit func(risRow)) (stats bgpIndexRISFamilyStats, err error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return stats, err
+	}
+	defer file.Close()
+
+	chr := &countingHashReader{r: file, h: sha256.New()}
+	gz, err := gzip.NewReader(chr)
+	if err != nil {
+		return stats, fmt.Errorf("open RIS IPv%d gzip %s: %w", family, path, err)
+	}
+	defer gz.Close()
+
+	scanner := bufio.NewScanner(gz)
+	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	scanner.Split(scanRISLine)
+	for scanner.Scan() {
+		rawLine := scanner.Text()
+		if !isASCIIString(rawLine) {
+			return stats, fmt.Errorf("non-ASCII byte in RIS IPv%d dump %s", family, path)
+		}
+		line := strings.TrimFunc(rawLine, func(r rune) bool { return isASCIIWhitespace(byte(r)) })
+		if line == "" || strings.HasPrefix(line, "%") || strings.HasPrefix(line, "#") {
+			continue
+		}
+		origin, prefixStr, peersStr, ok := rsplitWhitespace2(line)
+		if !ok {
+			return stats, fmt.Errorf("malformed RIS IPv%d row", family)
+		}
+		p, fam, hostBits, parseErr := parsePythonCIDR(prefixStr)
+		if parseErr != nil || hostBits {
+			return stats, fmt.Errorf("invalid or non-canonical RIS IPv%d prefix", family)
+		}
+		peers, peersErr := parseRISPeerCount(peersStr)
+		if peersErr != nil {
+			return stats, fmt.Errorf("invalid RIS peer count in IPv%d", family)
+		}
+		if fam != family || peers.small < 0 {
+			return stats, fmt.Errorf("invalid RIS family or peer count in IPv%d", family)
+		}
+		stats.Counts.Rows++
+		if p.Bits() == 0 || (family == 6 && isIPv4MappedIPv6(p)) {
+			stats.Counts.Excluded++
+			continue
+		}
+		token := strings.TrimPrefix(origin, "AS")
+		var asn uint32
+		if isASCIIDigits(token) {
+			if len(token) > 4300 {
+				return stats, fmt.Errorf("RIS origin is too long in IPv%d", family)
+			}
+			parsed, asnErr := parseASNToken(token)
+			if asnErr != nil {
+				stats.Counts.Excluded++
+				continue
+			}
+			asn = parsed
+		} else {
+			stats.Counts.ASSet++
+			asn = 0
+		}
+		if peers.small < int64(minPeers) {
+			stats.Counts.LowVisibility++
+		}
+		visit(risRow{prefix: p, asn: asn, peers: peers})
+	}
+	if err := scanner.Err(); err != nil {
+		return stats, fmt.Errorf("read RIS IPv%d gzip %s: %w", family, path, err)
+	}
+	if _, err := io.Copy(io.Discard, gz); err != nil {
+		return stats, fmt.Errorf("drain RIS IPv%d gzip %s: %w", family, path, err)
+	}
+	if err := gz.Close(); err != nil {
+		return stats, fmt.Errorf("close RIS IPv%d gzip %s: %w", family, path, err)
+	}
+	if _, err := io.Copy(io.Discard, chr); err != nil {
+		return stats, err
+	}
+	stats.Present = true
+	stats.Bytes = chr.bytes
+	stats.SHA256 = hex.EncodeToString(chr.h.Sum(nil))
+	return stats, nil
+}
+
+func scanRISLine(data []byte, atEOF bool) (int, []byte, error) {
+	if i := bytes.IndexAny(data, "\r\n"); i >= 0 {
+		n := i + 1
+		if data[i] == '\r' {
+			if n == len(data) && !atEOF {
+				return 0, nil, nil
+			}
+			if n < len(data) && data[n] == '\n' {
+				n++
+			}
+		}
+		return n, data[:i], nil
+	}
+	if atEOF && len(data) > 0 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
+}
+
+func withoutIntegerSeparators(token string) (string, error) {
+	if strings.Contains(token, "_") {
+		for i := range len(token) {
+			if token[i] == '_' && (i == 0 || i == len(token)-1 ||
+				!isASCIIDigits(token[i-1:i]) || !isASCIIDigits(token[i+1:i+2])) {
+				return "", errors.New("invalid integer separator")
+			}
+		}
+		token = strings.ReplaceAll(token, "_", "")
+	}
+	return token, nil
+}
+
+func parsePythonInt64(token string) (int64, error) {
+	token, err := withoutIntegerSeparators(token)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(token, 10, 64)
+}
+
+type risPeerCount struct {
+	small int64
+	wide  *string
+}
+
+func parseRISPeerCount(token string) (risPeerCount, error) {
+	token, err := withoutIntegerSeparators(token)
+	if err != nil {
+		return risPeerCount{}, err
+	}
+	// Preserve Python's decimal integer cap and exact counts beyond int64.
+	digits := strings.TrimPrefix(token, "+")
+	if len(strings.TrimPrefix(digits, "-")) > 4300 {
+		return risPeerCount{}, errors.New("RIS peer count is too long")
+	}
+	small, err := strconv.ParseInt(token, 10, 64)
+	if errors.Is(err, strconv.ErrRange) && isASCIIDigits(digits) {
+		wide := strings.TrimLeft(digits, "0")
+		return risPeerCount{small: small, wide: &wide}, nil
+	}
+	return risPeerCount{small: small}, err
+}
+
+func (p risPeerCount) String() string {
+	if p.wide != nil {
+		return *p.wide
+	}
+	return strconv.FormatInt(p.small, 10)
+}
+
+func (p risPeerCount) greater(other risPeerCount) bool {
+	switch {
+	case p.wide == nil:
+		return other.wide == nil && p.small > other.small
+	case other.wide == nil:
+		return true
+	case len(*p.wide) != len(*other.wide):
+		return len(*p.wide) > len(*other.wide)
+	default:
+		return *p.wide > *other.wide
+	}
+}
+
+func keepMaxPeers(table map[risKey]risPeerCount, key risKey, peers risPeerCount) {
+	if previous, found := table[key]; !found || peers.greater(previous) {
+		table[key] = peers
+	}
+}
+
+func indexRISFamily(
 	path string,
 	family int,
 	minPeers int,
@@ -592,96 +785,24 @@ func parseRISStream(
 	v6Weak []netip.Prefix,
 	err error,
 ) {
-	file, err := os.Open(path)
-	if err != nil {
-		return stats, nil, nil, nil, err
-	}
-	defer file.Close()
-
-	chr := &countingHashReader{r: file, h: sha256.New()}
-	gz, err := gzip.NewReader(chr)
-	if err != nil {
-		return stats, nil, nil, nil, fmt.Errorf("open RIS IPv%d gzip %s: %w", family, path, err)
-	}
-	defer gz.Close()
-
-	retainedMap := make(map[risKey]int64)
+	retainedMap := make(map[risKey]risPeerCount)
 	distinctPrefixes := make(map[netip.Prefix]struct{})
-	var v6AllOrigins map[risKey]int64
+	var v6AllOrigins map[risKey]risPeerCount
 	if family == 6 {
-		v6AllOrigins = make(map[risKey]int64)
+		v6AllOrigins = make(map[risKey]risPeerCount)
 	}
-
-	scanner := bufio.NewScanner(gz)
-	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	for scanner.Scan() {
-		rawLine := scanner.Text()
-		if !isASCIIString(rawLine) {
-			return stats, nil, nil, nil, fmt.Errorf("non-ASCII byte in RIS IPv%d dump %s", family, path)
-		}
-		line := strings.TrimSpace(rawLine)
-		if line == "" || strings.HasPrefix(line, "%") || strings.HasPrefix(line, "#") {
-			continue
-		}
-		origin, prefixStr, peersStr, ok := rsplitWhitespace2(line)
-		if !ok {
-			return stats, nil, nil, nil, fmt.Errorf("malformed RIS IPv%d row in %s: %q", family, path, line)
-		}
-		p, fam, hostBits, parseErr := parsePythonCIDR(prefixStr)
-		if parseErr != nil || hostBits {
-			return stats, nil, nil, nil, fmt.Errorf("invalid or non-canonical RIS IPv%d prefix in %s: %q", family, path, prefixStr)
-		}
-		peers, peersErr := strconv.ParseInt(peersStr, 10, 64)
-		if peersErr != nil {
-			return stats, nil, nil, nil, fmt.Errorf("invalid RIS peer count in %s: %q", path, peersStr)
-		}
-		if fam != family || peers < 0 {
-			return stats, nil, nil, nil, fmt.Errorf("invalid RIS family or peer count in %s: %q", path, line)
-		}
-		stats.Counts.Rows++
-		if p.Bits() == 0 || (family == 6 && isIPv4MappedIPv6(p)) {
-			stats.Counts.Excluded++
-			continue
-		}
-		token := strings.TrimPrefix(origin, "AS")
-		var asn uint32
-		if isASCIIDigits(token) {
-			asn64, asnErr := strconv.ParseUint(token, 10, 64)
-			if asnErr != nil || asn64 == 0 || asn64 > 4294967295 {
-				stats.Counts.Excluded++
-				continue
-			}
-			asn = uint32(asn64)
-		} else {
-			stats.Counts.ASSet++
-			asn = 0
-		}
-		if peers < int64(minPeers) {
-			stats.Counts.LowVisibility++
-		}
+	stats, err = parseRISStream(path, family, minPeers, func(row risRow) {
+		p, asn, peers := row.prefix, row.asn, row.peers
 		distinctPrefixes[p] = struct{}{}
 		key := risKey{prefix: p, asn: asn}
 		if family == 6 {
-			if prev, exists := v6AllOrigins[key]; !exists || peers > prev {
-				v6AllOrigins[key] = peers
-			}
+			keepMaxPeers(v6AllOrigins, key, peers)
 		}
 		if globalASNs[asn] || !hasScope || scopeTrie.overlaps(p) {
-			if prev, exists := retainedMap[key]; !exists || peers > prev {
-				retainedMap[key] = peers
-			}
+			keepMaxPeers(retainedMap, key, peers)
 		}
-	}
-	if err := scanner.Err(); err != nil {
-		return stats, nil, nil, nil, fmt.Errorf("read RIS IPv%d gzip %s: %w", family, path, err)
-	}
-	if _, err := io.Copy(io.Discard, gz); err != nil {
-		return stats, nil, nil, nil, fmt.Errorf("drain RIS IPv%d gzip %s: %w", family, path, err)
-	}
-	if err := gz.Close(); err != nil {
-		return stats, nil, nil, nil, fmt.Errorf("close RIS IPv%d gzip %s: %w", family, path, err)
-	}
-	if _, err := io.Copy(io.Discard, chr); err != nil {
+	})
+	if err != nil {
 		return stats, nil, nil, nil, err
 	}
 	if stats.Counts.Rows == 0 || len(distinctPrefixes) == 0 {
@@ -708,9 +829,9 @@ func parseRISStream(
 				ignoredSet[k.prefix] = struct{}{}
 				continue
 			}
-			if maxPeers >= int64(minPeers) {
+			if maxPeers.small >= int64(minPeers) {
 				strongTrie.insert(k.prefix)
-			} else if maxPeers > 0 {
+			} else if maxPeers.small > 0 {
 				weakTrie.insert(k.prefix)
 			}
 		}
@@ -723,12 +844,61 @@ func parseRISStream(
 		stats.IPv6GuardWeakCIDRs = len(v6Weak)
 	}
 
-	stats.Present = true
-	stats.Bytes = chr.bytes
-	stats.SHA256 = hex.EncodeToString(chr.h.Sum(nil))
 	stats.DistinctPrefixes = len(distinctPrefixes)
 	stats.RetainedRows = len(retained)
 	return stats, retained, v6Strong, v6Weak, nil
+}
+
+// Exact MOAS includes global ASNs, normalized host bits and exact prefixes
+// outside the shadow scope. Shadow conflicts have different evidence rules.
+type exactMOAS struct {
+	first map[netip.Prefix]uint32
+	multi map[netip.Prefix]map[uint32]struct{}
+}
+
+func (m *exactMOAS) observe(prefix netip.Prefix, asn uint32) {
+	first, exists := m.first[prefix]
+	if !exists {
+		m.first[prefix] = asn
+	} else if first != asn {
+		origins := m.multi[prefix]
+		if origins == nil {
+			origins = map[uint32]struct{}{first: {}}
+			m.multi[prefix] = origins
+		}
+		origins[asn] = struct{}{}
+	}
+}
+
+func (m *exactMOAS) write(path string) (string, error) {
+	prefixes := make([]netip.Prefix, 0, len(m.multi))
+	for prefix := range m.multi {
+		prefixes = append(prefixes, prefix)
+	}
+	slices.SortFunc(prefixes, compareCanonicalPrefixes)
+	file, err := os.Create(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	digest := sha256.New()
+	out := bufio.NewWriter(io.MultiWriter(file, digest))
+	fmt.Fprintln(out, "cidr\tasn")
+	for _, prefix := range prefixes {
+		asns := make([]uint32, 0, len(m.multi[prefix]))
+		for asn := range m.multi[prefix] {
+			asns = append(asns, asn)
+		}
+		slices.Sort(asns)
+		text := formatCanonicalPrefix(prefix)
+		for _, asn := range asns {
+			fmt.Fprintf(out, "%s\t%d\n", text, asn)
+		}
+	}
+	if err := out.Flush(); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 func buildBGPIndex(cfg bgpIndexConfig) error {
@@ -794,6 +964,8 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 	}
 
 	globalPrefixSet := make(map[netip.Prefix]struct{})
+	moas := exactMOAS{make(map[netip.Prefix]uint32), make(map[netip.Prefix]map[uint32]struct{})}
+	var moasError string
 	ipv6GuardTrie := newIPTrie()
 	guardSeenASNs := make(map[int64]struct{})
 	var regionalRecords []regionalASNObservation
@@ -834,6 +1006,9 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 			return fmt.Errorf("read ipverse member %s: %w", hdr.Name, readErr)
 		}
 		if !utf8.Valid(rawBytes) || !json.Valid(rawBytes) {
+			if endsSlashAgg {
+				moasError = "malformed ipverse JSON"
+			}
 			ipStats.MalformedJSON++
 			if endsSlashAgg {
 				setShadowErr("malformed ipverse json")
@@ -846,6 +1021,9 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 		trimmedDoc := bytes.TrimSpace(rawBytes)
 		if len(trimmedDoc) == 0 || trimmedDoc[0] != '{' {
 			ipStats.NonObjectJSON++
+			if endsSlashAgg {
+				moasError = "ipverse member is not an object"
+			}
 			if endsSlashAgg {
 				setShadowErr("ipverse member is not a JSON object")
 				setGuardErr("ipverse member is not a JSON object")
@@ -943,6 +1121,11 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 			ipStats.InvalidPrefixes += v4List.nonStringCount + v6List.nonStringCount
 		}
 
+		indexMOAS := endsSlashAgg && hasValidU32ASN && hdr.Size > 0 && hdr.Size <= maxGuardMemberBytes
+		if endsSlashAgg && (!indexMOAS || v4List.nonStringCount+v6List.nonStringCount > 0) {
+			moasError = "invalid ipverse MOAS member"
+		}
+
 		var targetV4, targetV6 []netip.Prefix
 		rawTargetV4, rawTargetV6 := 0, 0
 		var globalV4, globalV6 []netip.Prefix
@@ -953,6 +1136,9 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 		if v4List.isList {
 			for _, rawCIDR := range v4List.strings {
 				p, fam, hostBits, parseErr := parsePythonCIDR(rawCIDR)
+				if indexMOAS && parseErr == nil && fam == 4 {
+					moas.observe(p, asnU32)
+				}
 				if pyASNValid {
 					if parseErr != nil || fam != 4 || p.Bits() == 0 {
 						ipStats.InvalidPrefixes++
@@ -1001,6 +1187,9 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 		if v6List.isList {
 			for _, rawCIDR := range v6List.strings {
 				p, fam, hostBits, parseErr := parsePythonCIDR(rawCIDR)
+				if indexMOAS && parseErr == nil && fam == 6 {
+					moas.observe(p, asnU32)
+				}
 				if pyASNValid {
 					if parseErr != nil || fam != 6 || p.Bits() == 0 {
 						ipStats.InvalidPrefixes++
@@ -1126,24 +1315,25 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 	var risRowsV4, risRowsV6 []risRow
 	var risStrongV6, risWeakV6 []netip.Prefix
 
-	if strings.TrimSpace(cfg.RISIPv4) != "" {
-		st, rows, _, _, err := parseRISStream(cfg.RISIPv4, 4, cfg.MinPeers, cfg.MinRISIPv6PrefixLen, globalASNs, hasScope, scopeTrie)
-		if err != nil {
-			return err
-		}
-		risMeta["4"] = st
-		risRowsV4 = rows
+	paths := [2]string{cfg.RISIPv4, cfg.RISIPv6}
+	type indexResult struct {
+		stats        bgpIndexRISFamilyStats
+		rows         []risRow
+		strong, weak []netip.Prefix
 	}
-	if strings.TrimSpace(cfg.RISIPv6) != "" {
-		st, rows, strong, weak, err := parseRISStream(cfg.RISIPv6, 6, cfg.MinPeers, cfg.MinRISIPv6PrefixLen, globalASNs, hasScope, scopeTrie)
-		if err != nil {
-			return err
+	results, err := parallelPair(func(i int) (result indexResult, err error) {
+		if strings.TrimSpace(paths[i]) != "" {
+			result.stats, result.rows, result.strong, result.weak, err = indexRISFamily(
+				paths[i], 4+2*i, cfg.MinPeers, cfg.MinRISIPv6PrefixLen, globalASNs, hasScope, scopeTrie)
 		}
-		risMeta["6"] = st
-		risRowsV6 = rows
-		risStrongV6 = strong
-		risWeakV6 = weak
+		return result, err
+	})
+	if err != nil {
+		return err
 	}
+	risMeta["4"], risMeta["6"] = results[0].stats, results[1].stats
+	risRowsV4, risRowsV6 = results[0].rows, results[1].rows
+	risStrongV6, risWeakV6 = results[1].strong, results[1].weak
 
 	// Deterministic sorting for all index outputs.
 	globalPrefixes := make([]netip.Prefix, 0, len(globalPrefixSet))
@@ -1240,7 +1430,13 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 		return err
 	}
 
+	moasSHA256, err := moas.write(filepath.Join(cfg.OutDir, "exact_moas.tsv"))
+	if err != nil {
+		return err
+	}
 	manifest := bgpIndexManifest{
+		ExactMOASSHA256:     moasSHA256,
+		ExactMOASError:      moasError,
 		Schema:              bgpIndexSchemaVersion,
 		MinPeers:            cfg.MinPeers,
 		MinRISIPv6PrefixLen: cfg.MinRISIPv6PrefixLen,
@@ -1343,7 +1539,7 @@ func writeRISRoutesFile(path string, rows []risRow) error {
 		return err
 	}
 	for _, r := range rows {
-		if _, err := fmt.Fprintf(w, "%s\t%d\t%d\n", formatCanonicalPrefix(r.prefix), r.asn, r.peers); err != nil {
+		if _, err := fmt.Fprintf(w, "%s\t%d\t%s\n", formatCanonicalPrefix(r.prefix), r.asn, r.peers); err != nil {
 			return err
 		}
 	}
@@ -1380,4 +1576,88 @@ func runBGPIndexCLI(args []string) (int, error) {
 		return 1, err
 	}
 	return 0, nil
+}
+
+// ris-parse exchanges route data through private files. A single request can
+// contain both families, or one family when acquisition already runs workers.
+type risParseRequest struct {
+	Paths        [2]string `json:"paths"`
+	MinimumRows  [2]int    `json:"minimum_rows"`
+	ASNs         []uint32  `json:"asns"`
+	AllowEmpty   bool      `json:"allow_empty_selection"`
+	IPv6Coverage int       `json:"ipv6_minimum_prefixlen"`
+}
+
+func runRISParseCLI(args []string) error {
+	if len(args) != 2 {
+		return errors.New("ris-parse requires a request file and an output directory")
+	}
+	var req risParseRequest
+	data, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &req); err != nil {
+		return err
+	}
+	selected := make(map[uint32]bool, len(req.ASNs))
+	for _, asn := range req.ASNs {
+		selected[asn] = true
+	}
+	const minPeers = 5
+	results, err := parallelPair(func(i int) (bgpIndexRISFamilyStats, error) {
+		path, family := req.Paths[i], 4+2*i
+		var stats bgpIndexRISFamilyStats
+		if path == "" {
+			return stats, nil
+		}
+		if family == 6 && req.IPv6Coverage > 0 {
+			stats, _, strong, weak, err := indexRISFamily(path, 6, minPeers, req.IPv6Coverage, nil, false, nil)
+			if err == nil && stats.Counts.Rows < req.MinimumRows[i] {
+				err = errors.New("RIS dump unexpectedly small")
+			}
+			if err != nil {
+				return stats, err
+			}
+			if err := writePrefixListFile(filepath.Join(args[1], "strong.txt"), nil, strong); err != nil {
+				return stats, err
+			}
+			return stats, writePrefixListFile(filepath.Join(args[1], "weak.txt"), nil, weak)
+		}
+
+		retained := make(map[risKey]risPeerCount)
+		hasRoutes := false
+		stats, err := parseRISStream(path, family, minPeers, func(row risRow) {
+			hasRoutes = true
+			if req.ASNs == nil || selected[row.asn] {
+				keepMaxPeers(retained, risKey{row.prefix, row.asn}, row.peers)
+			}
+		})
+		if err != nil {
+			return stats, err
+		}
+		if stats.Counts.Rows < req.MinimumRows[i] || !hasRoutes || (!req.AllowEmpty && len(retained) == 0) {
+			return stats, errors.New("RIS dump unexpectedly small or empty")
+		}
+		rows := make([]risRow, 0, len(retained))
+		for key, peers := range retained {
+			rows = append(rows, risRow{key.prefix, key.asn, peers})
+		}
+		slices.SortFunc(rows, func(a, b risRow) int {
+			if c := compareCanonicalPrefixes(a.prefix, b.prefix); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.asn, b.asn)
+		})
+		stats.RetainedRows = len(rows)
+		return stats, writeRISRoutesFile(filepath.Join(args[1], fmt.Sprintf("ipv%d.tsv", family)), rows)
+	})
+	if err != nil {
+		return err
+	}
+	meta, err := json.Marshal(results)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(args[1], "ris.json"), meta, 0600)
 }
