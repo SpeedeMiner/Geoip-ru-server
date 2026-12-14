@@ -60,6 +60,34 @@ func TestRestoreRISContentsAndFailClosed(t *testing.T) {
 	if err := RestoreRIS(path, pin, out); err == nil {
 		t.Fatal("overwrote existing RIS restore")
 	}
+	var meta map[string]json.RawMessage
+	if err := json.Unmarshal(manifest, &meta); err != nil {
+		t.Fatal(err)
+	}
+	policy := filepath.Join(dir, "policy.json")
+	policyBytes, err := json.Marshal(map[string]any{"global_infrastructure_guard": map[string]any{
+		"ris_inputs_sha256": pin, "ris_sources": meta["sources"],
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(policy, policyBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RestorePolicyRIS(path, policy, filepath.Join(dir, "policy-verified")); err != nil {
+		t.Fatal(err)
+	}
+	policyBytes = bytes.Replace(policyBytes, []byte("unknown"), []byte("changed"), 1)
+	if err := os.WriteFile(policy, policyBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wrongPolicyOutput := filepath.Join(dir, "wrong-policy")
+	if err := RestorePolicyRIS(path, policy, wrongPolicyOutput); err == nil {
+		t.Fatal("accepted mismatched RIS source metadata")
+	}
+	if _, err := os.Stat(wrongPolicyOutput); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("restore exposed output after metadata mismatch: %v", err)
+	}
 	members["riswhoisdump.IPv4.gz"] = []byte("edited v4")
 	writeTestSnapshotBundle(t, path, members)
 	badPin, _, err := SHA256File(path)

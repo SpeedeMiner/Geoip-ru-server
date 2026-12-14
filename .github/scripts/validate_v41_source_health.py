@@ -885,9 +885,16 @@ def write_semantic_inputs(path, derived, raw):
                 stream.writelines(f"{scope}\t{name}\t{prefix}\n" for prefix in prefixes)
 
 
-def go_ris_inputs(bundle, policy, root):
+def go_ris_inputs(restorer, bundle, policy, root):
+    import subprocess
+
     try:
-        sources = bound_ris_inputs(bundle, policy, root)
+        policy_path = root.with_suffix(".json")
+        policy_path.write_text(json.dumps({"global_infrastructure_guard": policy["global_infrastructure_guard"]}),
+                               encoding="utf-8")
+        subprocess.run([restorer, "restore-ris", "--bundle", bundle, "--policy", policy_path, "--out-dir", root],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        sources = json.loads((root / "riswhois-manifest.json").read_bytes())["sources"]
         inputs = []
         for family in (4, 6):
             row = sources[str(family)]
@@ -900,11 +907,11 @@ def go_ris_inputs(bundle, policy, root):
             inputs.append({"path": str(root / f"riswhoisdump.IPv{family}.gz"),
                            "sha256": row["sha256"], "bytes": row["bytes"], "counts": counts})
         return inputs
-    except (OSError, ValueError, KeyError, TypeError, EOFError, tarfile.TarError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         raise SourceHealthError("RIS_SEMANTIC_INVALID", "RIS", "invalid available RIS evidence") from exc
 
 
-def compare_go_health(builder, derived, raw_inputs, ris_inputs, fixtures, fixtures_sha, guard_registry):
+def compare_go_health(builder, restorer, derived, raw_inputs, ris_inputs, fixtures, fixtures_sha, guard_registry):
     from v41_riswhois import run_builder
 
     snapshots, current_hosts = [], None
@@ -918,7 +925,7 @@ def compare_go_health(builder, derived, raw_inputs, ris_inputs, fixtures, fixtur
             prefix_path = root / f"prefixes-{i}.tsv"
             write_semantic_inputs(prefix_path, inventory, raw)
             del raw
-            spec.update(prefixes=str(prefix_path), ris=go_ris_inputs(bundle, policy, root / f"ris-{i}"))
+            spec.update(prefixes=str(prefix_path), ris=go_ris_inputs(restorer, bundle, policy, root / f"ris-{i}"))
             snapshots.append(spec)
         run_builder(builder, "source-health-inventory",
                     {"snapshots": snapshots, "sentinel_path": str(fixtures),
@@ -1177,6 +1184,7 @@ def main():
     action.add_argument("--bind-health", action="store_true")
     action.add_argument("--check-health", action="store_true")
     parser.add_argument("--builder", type=Path)
+    parser.add_argument("--ris-restorer", type=Path)
     args = parser.parse_args()
     if args.report_only and (args.bind_health or args.check_health):
         parser.error("strict health required")
@@ -1204,6 +1212,8 @@ def main():
     required = required_sources(mode)
     advisory = advisory_sources(mode)
     builder = args.builder if mode == "v42" else None
+    if builder is not None and args.ris_restorer is None:
+        parser.error("Go Source Health requires the native RIS restorer")
     if builder is not None and not args.report_only:
         rows = go_availability(builder, args.previous, args.candidate, required, advisory)
     else:
@@ -1252,7 +1262,7 @@ def main():
             from v41_global_infrastructure_guard import REGISTRY
             if builder is not None:
                 (derived_rows, derived_sentinels), raw_rows, ris_rows, current_hosts = compare_go_health(
-                    builder, (old, new), raw_inputs,
+                    builder, args.ris_restorer, (old, new), raw_inputs,
                     ((args.previous_ris_bundle, old_policy), (args.candidate_ris_bundle, data)),
                     fixtures, data["input_sha256"]["routing_fixtures"], REGISTRY)
                 semantic = [*derived_rows, *origin_rows, *derived_sentinels, *raw_rows, *ris_rows]

@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 )
 
 const risArchive = "v41-riswhois-inputs.tar.gz"
@@ -16,6 +18,25 @@ const risManifest = "riswhois-manifest.json"
 
 // RestoreRIS verifies a locally pinned release bundle before exposing offline inputs.
 func RestoreRIS(bundle, wantSHA, output string) error {
+	return restoreRIS(bundle, wantSHA, output, nil)
+}
+
+// RestorePolicyRIS additionally binds the RIS source metadata to the build policy.
+func RestorePolicyRIS(bundle, policy, output string) error {
+	raw, err := os.ReadFile(policy)
+	if err != nil {
+		return err
+	}
+	var build, guard map[string]json.RawMessage
+	var sha string
+	if json.Unmarshal(raw, &build) != nil || json.Unmarshal(build["global_infrastructure_guard"], &guard) != nil ||
+		json.Unmarshal(guard["ris_inputs_sha256"], &sha) != nil || len(guard["ris_sources"]) == 0 {
+		return errIntegrity("missing RIS policy source metadata")
+	}
+	return restoreRIS(bundle, sha, output, guard["ris_sources"])
+}
+
+func restoreRIS(bundle, wantSHA, output string, wantSources json.RawMessage) error {
 	if !isValidSHA256Hex(wantSHA) || output == "" {
 		return errSyntax("RIS bundle SHA-256 and output directory are required")
 	}
@@ -49,7 +70,7 @@ func RestoreRIS(bundle, wantSHA, output string) error {
 	if n != info.Size() || digest != wantSHA {
 		return errIntegrity("RIS bundle SHA-256 mismatch")
 	}
-	files, err := unpackRIS(staged, stage)
+	files, err := unpackRIS(staged, stage, wantSources)
 	if err != nil {
 		return errIntegrity("invalid RIS bundle: %v", err)
 	}
@@ -64,7 +85,19 @@ func RestoreRIS(bundle, wantSHA, output string) error {
 	return nil
 }
 
-func unpackRIS(bundle, stage string) ([]string, error) {
+func equalRISMetadata(left, right json.RawMessage) bool {
+	var values [2]any
+	for i, raw := range []json.RawMessage{left, right} {
+		decoder := json.NewDecoder(strings.NewReader(string(raw)))
+		decoder.UseNumber()
+		if err := decoder.Decode(&values[i]); err != nil {
+			return false
+		}
+	}
+	return reflect.DeepEqual(values[0], values[1])
+}
+
+func unpackRIS(bundle, stage string, wantSources json.RawMessage) ([]string, error) {
 	source, err := os.Open(bundle)
 	if err != nil {
 		return nil, err
@@ -127,6 +160,12 @@ func unpackRIS(bundle, stage string) ([]string, error) {
 	}
 	if meta.Schema != 1 || meta.MinimumPeers != 5 || len(meta.Sources) != 2 {
 		return nil, fmt.Errorf("invalid RIS manifest schema")
+	}
+	if len(wantSources) != 0 {
+		var manifest map[string]json.RawMessage
+		if json.Unmarshal(raw, &manifest) != nil || !equalRISMetadata(manifest["sources"], wantSources) {
+			return nil, errors.New("RIS source metadata differs from policy")
+		}
 	}
 	for _, family := range []string{"4", "6"} {
 		row := meta.Sources[family]

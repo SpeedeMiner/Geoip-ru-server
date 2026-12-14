@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 )
 
 type healthBaselineSpec struct {
@@ -37,6 +38,17 @@ func previousHealthBaseline(spec healthBaselineSpec) (item healthAdvisoryBaselin
 	refRaw, hadRef := spec.PreviousPolicy["predecessor_release_sha"]
 	if !hadHealth && !hadRef {
 		return healthAdvisoryBaseline{spec.PreviousObservedSHA, spec.PreviousObservedSHA, spec.PreviousTag}, false, nil
+	}
+	var record map[string]json.RawMessage
+	if !decodeExactHealthFields(priorRaw, &record, "contract", "pipeline_profile", "predecessor_release_sha",
+		"publication_allowed", "integrity_status", "routing_critical_status", "advisory_status",
+		"source_policies", "degraded_sources", "advisory_baselines") {
+		return healthAdvisoryBaseline{}, false, errors.New("invalid previous health field names")
+	}
+	var baselines map[string]json.RawMessage
+	if json.Unmarshal(record["advisory_baselines"], &baselines) != nil ||
+		!decodeExactHealthFields(baselines[healthHostSource], nil, "last_observed_sha256", "last_healthy_sha256", "last_healthy_snapshot") {
+		return healthAdvisoryBaseline{}, false, errors.New("invalid previous advisory baseline fields")
 	}
 	var ref string
 	var prior struct {
@@ -78,6 +90,11 @@ func previousHealthBaseline(spec healthBaselineSpec) (item healthAdvisoryBaselin
 	if prior.Advisory != "DEGRADED" || prior.Profile != "v42" || len(prior.Losses) != 1 || spec.HealthyArchive == "" {
 		return healthAdvisoryBaseline{}, false, errors.New("missing last healthy snapshot")
 	}
+	var losses []json.RawMessage
+	if json.Unmarshal(record["degraded_sources"], &losses) != nil || len(losses) != 1 ||
+		!decodeExactHealthFields(losses[0], nil, "source", "class", "family", "reason", "status", "negative_evidence_allowed", "blocking") {
+		return healthAdvisoryBaseline{}, false, errors.New("invalid previous degradation fields")
+	}
 	loss := prior.Losses[0]
 	if loss.Source != healthHostSource || loss.Class != "ADVISORY" || loss.Family != 4 ||
 		loss.Reason != "EXCESSIVE_LOSS" || loss.Status != "ADVISORY_SEMANTIC_DRIFT" ||
@@ -85,6 +102,29 @@ func previousHealthBaseline(spec healthBaselineSpec) (item healthAdvisoryBaselin
 		return healthAdvisoryBaseline{}, false, errors.New("invalid previous degradation evidence")
 	}
 	return item, true, nil
+}
+
+func decodeExactHealthFields(raw json.RawMessage, out *map[string]json.RawMessage, known ...string) bool {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return false
+	}
+	for _, name := range known {
+		if _, found := fields[name]; !found {
+			return false
+		}
+		for key := range fields {
+			// encoding/json matches struct tags case-insensitively. A differently
+			// cased field cannot substitute for or override the bound evidence.
+			if key != name && strings.EqualFold(key, name) {
+				return false
+			}
+		}
+	}
+	if out != nil {
+		*out = fields
+	}
+	return true
 }
 
 func priorHealthPoliciesMatch(profile string, policies map[string]map[string]string) bool {

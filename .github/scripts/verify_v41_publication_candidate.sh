@@ -223,8 +223,10 @@ raw_args+=(--candidate-tag "$candidate_tag" --previous-tag "$previous_tag" --pre
 health_command=(python3)
 if [[ "$V42_PIPELINE_MODE" == v42 && "${V42_SOURCE_HEALTH_ENGINE:-}" == go ]]; then
   builder="$compiler_dir/geoip-direct-ru-by-kz-v37-builder"
+  ris_restorer="$compiler_dir/geoip-ctl"
   (cd "$scripts/geoip-v37-builder" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$builder" .)
-  raw_args+=(--builder "$builder")
+  (cd "$scripts/../.." && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$ris_restorer" ./cmd/geoip-ctl)
+  raw_args+=(--builder "$builder" --ris-restorer "$ris_restorer")
   health_command=(/usr/bin/time -f "Source Health $stage wall=%e s peak=%M KiB" python3)
 fi
 "${health_command[@]}" "$scripts"/validate_v41_source_health.py \

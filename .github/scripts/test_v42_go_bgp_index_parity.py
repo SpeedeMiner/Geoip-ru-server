@@ -1115,6 +1115,13 @@ def test_source_health_baseline_matches_python(go_builder_bin, tmp_path):
             health.go_health_report(
                 go_builder_bin, first, "b" * 40, observed, digest, "v41.3", "v41.4",
                 integrity=True, previous_policy=policy, healthy_archive=invalid_archive, candidate_hosts=candidate)
+    misspelled = copy.deepcopy(policy)
+    misspelled["source_health"]["PUBLICATION_ALLOWED"] = misspelled["source_health"].pop("publication_allowed")
+    with pytest.raises(health.SourceHealthError):
+        health.go_health_report(
+            go_builder_bin, first, "b" * 40, observed, hashlib.sha256(candidate.read_bytes()).hexdigest(),
+            "v41.3", "v41.4", integrity=True, previous_policy=misspelled, healthy_archive=archive,
+            candidate_hosts=candidate)
     prior["advisory_baselines"][health.IP]["last_healthy_sha256"] = "0" * 64
     with pytest.raises(health.SourceHealthError):
         health.go_health_report(
