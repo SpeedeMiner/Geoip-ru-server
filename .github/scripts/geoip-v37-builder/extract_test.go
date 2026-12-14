@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/netip"
@@ -174,4 +175,139 @@ func TestFrozenNormalized(t *testing.T) {
 		}
 	}
 	t.Logf("PRIVATE %v, DAT categories %d, elapsed %s, bytes %d", normStats(got), categories, elapsed, size)
+}
+
+func TestCoreNormalized(t *testing.T) {
+	t.Setenv("V42_EXTRACT_PROFILE", "core-v42")
+	in := t.TempDir()
+	p := netip.MustParsePrefix
+	private := filepath.Join(in, normalizedFiles["loyalsoldier-private"])
+	if _, err := writeOutput([]netip.Prefix{p("11.0.0.0/8"), p("2001:db9::/32")}, nil, private); err != nil {
+		t.Fatal(err)
+	}
+	for id, data := range map[string]string{
+		"iana-non-global":        "12.0.0.0/8\n2001:db9::/32\n",
+		"iana-global-exceptions": "12.0.0.0/9\n2001:db9::/33\n",
+	} {
+		if err := os.WriteFile(filepath.Join(in, normalizedFiles[id]), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := filepath.Join(t.TempDir(), "core")
+	if err := extractNormalized(in, out); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Schema  string    `json:"schema_version"`
+		Profile string    `json:"source_profile"`
+		Inputs  []normRow `json:"inputs"`
+		Sets    []normRow `json:"sets"`
+	}
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Schema != "v42-core-v1" || manifest.Profile != "core-v42" ||
+		len(manifest.Inputs) != 3 || len(manifest.Sets) != 4 {
+		t.Fatal("wrong Core inventory")
+	}
+	for i, row := range manifest.Inputs {
+		id := coreNormalizedIDs[i]
+		raw, err := os.ReadFile(filepath.Join(in, normalizedFiles[id]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row["source_id"] != id || row["raw_path"] != normalizedFiles[id] ||
+			row["input_sha256"] != fmt.Sprintf("%x", sha256.Sum256(raw)) || row["input_bytes"] != float64(len(raw)) {
+			t.Fatal("wrong raw identity", id)
+		}
+	}
+	for _, row := range manifest.Sets {
+		raw, err := os.ReadFile(filepath.Join(out, row["path"].(string)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row["normalized_sha256"] != fmt.Sprintf("%x", sha256.Sum256(raw)) || row["normalized_bytes"] != float64(len(raw)) {
+			t.Fatal("wrong normalized identity")
+		}
+	}
+	want := newIPTrie()
+	insertBuiltInPrivate(want)
+	want.insert(p("11.0.0.0/8"))
+	want.insert(p("12.128.0.0/9"))
+	want.insert(p("2001:db9:8000::/33"))
+	want.compress()
+	expected := want.toPrefixes()
+	sortPrefixes(expected)
+	got := readNorm(t, filepath.Join(out, "private.cidr.gz"))
+	if !slices.Equal(expected, got) {
+		t.Fatal("Core PRIVATE mismatch")
+	}
+	// Physical absence of every advisory file (including both v2fly files) did
+	// not prevent Core extraction. Add legacy inputs and compare PRIVATE bytes.
+	for id, name := range normalizedFiles {
+		if slices.Contains(coreNormalizedIDs, id) {
+			continue
+		}
+		path := filepath.Join(in, name)
+		if strings.HasSuffix(name, ".dat") {
+			if _, err := writeOutput(nil, []netip.Prefix{p("13.0.0.0/8")}, path); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(path, []byte("13.0.0.0/8\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("V42_EXTRACT_PROFILE", "")
+	t.Setenv("V42_PIPELINE_MODE", "v42")
+	historical := filepath.Join(t.TempDir(), "historical")
+	if err := extractNormalized(in, historical); err != nil {
+		t.Fatal(err)
+	}
+	a, err := os.ReadFile(filepath.Join(out, "private.cidr.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(historical, "private.cidr.gz"))
+	if err != nil || !bytes.Equal(a, b) {
+		t.Fatal("historical PRIVATE byte mismatch", err)
+	}
+	t.Setenv("V42_EXTRACT_PROFILE", "core-v42")
+	for _, id := range coreNormalizedIDs {
+		path := filepath.Join(in, normalizedFiles[id])
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := extractNormalized(in, filepath.Join(t.TempDir(), "missing")); err == nil {
+			t.Fatal("accepted missing Core source", id)
+		}
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		priv []netip.Prefix
+		ru   []netip.Prefix
+	}{
+		{"missing PRIVATE", nil, []netip.Prefix{p("13.0.0.0/8")}},
+		{"single family", []netip.Prefix{p("11.0.0.0/8")}, nil},
+		{"unexpected category", []netip.Prefix{p("11.0.0.0/8"), p("2001:db9::/32")}, []netip.Prefix{p("13.0.0.0/8")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := writeOutput(tc.priv, tc.ru, private); err != nil {
+				t.Fatal(err)
+			}
+			if err := extractNormalized(in, filepath.Join(t.TempDir(), "invalid")); err == nil {
+				t.Fatal("accepted invalid Core PRIVATE")
+			}
+		})
+	}
 }

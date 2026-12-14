@@ -1,5 +1,6 @@
 import gzip
 import hashlib
+import ipaddress
 import json
 import tempfile
 import unittest
@@ -57,3 +58,137 @@ class ContractTest(unittest.TestCase):
         self.save()
         with self.assertRaises(ValueError):
             NormalizedInputs(self.root)
+
+
+class CoreContractTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name) / "normalized"
+        self.root.mkdir()
+        self.raw = Path(temp.name) / "raw"
+        self.raw.mkdir()
+        self.doc = {"schema_version": "v42-core-v1", "source_profile": "core-v42", "inputs": [], "sets": []}
+        for source, name, cat, lines in (
+            ("iana-global-exceptions", "geoip_RU_iana_global_exceptions.txt", "text", ["192.0.2.0/25"]),
+            ("iana-non-global", "geoip_RU_iana_non_global_prefixes.txt", "text", ["192.0.2.0/24"]),
+            ("loyalsoldier-private", "loyalsoldier-private.dat", "PRIVATE", ["10.0.0.0/8", "fc00::/7"]),
+            ("private", None, "PRIVATE", ["10.0.0.0/8", "192.0.2.128/25", "fc00::/7"]),
+        ):
+            data = ("\n".join(lines) + "\n").encode()
+            if name:
+                (self.raw / name).write_bytes(data)
+                self.doc["inputs"].append({
+                    "source_id": source, "raw_path": name, "input_bytes": len(data),
+                    "input_sha256": hashlib.sha256(data).hexdigest(), "status": "ok", "invalid": 0, "skipped": 0,
+                })
+            self.add_set(source, cat, lines)
+        self.save()
+
+    def add_set(self, source, cat, lines):
+        path = ("private.cidr.gz" if source == "private" else
+                f"{source}/c-{hashlib.sha256(cat.encode()).hexdigest()}.cidr.gz")
+        output = self.root / path
+        output.parent.mkdir(exist_ok=True)
+        data = gzip.compress(("\n".join(lines) + "\n").encode())
+        output.write_bytes(data)
+        nets = [ipaddress.ip_network(line) for line in lines]
+        stats = {}
+        minima = {}
+        for version, bits in ((4, 32), (6, 128)):
+            group = [n for n in nets if n.version == version]
+            stats[f"ipv{version}"] = {"cidrs": len(group), "addresses": str(sum(n.num_addresses for n in group))}
+            minima[f"min_bits_{bits}"] = min((n.prefixlen for n in group), default=bits + 1)
+        row = {"source_id": source, "raw_category": cat, "path": path, "normalized_bytes": len(data),
+               "normalized_sha256": hashlib.sha256(data).hexdigest(), "before": stats, "after": stats}
+        if source != "private":
+            row.update(minima)
+        self.doc["sets"] = [r for r in self.doc["sets"] if r["source_id"] != source] + [row]
+
+    def save(self):
+        (self.root / "manifest.json").write_text(json.dumps(self.doc), encoding="utf-8")
+
+    def reader(self):
+        return NormalizedInputs(self.root, raw_dir=self.raw)
+
+    def test_core_inventory_and_private(self):
+        reader = self.reader()
+        self.assertEqual(reader.schema_version, "v42-core-v1")
+        self.assertEqual(set(reader.index), {
+            ("iana-global-exceptions", "text"), ("iana-non-global", "text"),
+            ("loyalsoldier-private", "PRIVATE"), ("private", "PRIVATE"),
+        })
+        self.assertEqual(tuple(map(str, reader.private())), ("10.0.0.0/8", "192.0.2.128/25", "fc00::/7"))
+        with self.assertRaises(ValueError):
+            NormalizedInputs(self.root)
+
+    def test_raw_missing_same_size_corruption_and_size(self):
+        path = self.raw / "loyalsoldier-private.dat"
+        original = path.read_bytes()
+        path.write_bytes(b"x" * len(original))
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.reader()
+        path.write_bytes(original[:-1])
+        with self.assertRaises(ValueError):
+            self.reader()
+        path.unlink()
+        with self.assertRaises(ValueError):
+            self.reader()
+
+    def test_normalized_hash_verified_at_open_and_load(self):
+        reader = self.reader()
+        path = self.root / "private.cidr.gz"
+        original = path.read_bytes()
+        path.write_bytes(b"x" + original[1:])
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.reader()
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            reader.private()
+        path.write_bytes(original[:-1])
+        with self.assertRaises(ValueError):
+            self.reader()
+
+    def test_strict_manifest(self):
+        original = json.dumps(self.doc)
+        for change in (
+            lambda d: d.update(source_profile="discovery-v42"),
+            lambda d: d.update(extra=True),
+            lambda d: d["inputs"].pop(),
+            lambda d: d["inputs"].append(d["inputs"][0]),
+            lambda d: d["inputs"][0].update(source_id="hydra"),
+            lambda d: d["inputs"][0].update(raw_path="../other"),
+            lambda d: d["inputs"][0].update(input_bytes=True),
+            lambda d: d["inputs"][0].update(status="downloaded"),
+            lambda d: d["inputs"][0].update(invalid=1),
+            lambda d: d["sets"].pop(),
+            lambda d: d["sets"][0].update(path="../other"),
+            lambda d: d["sets"][0].update(normalized_bytes=True),
+            lambda d: d["sets"][0].update(extra=True),
+        ):
+            self.doc = json.loads(original)
+            change(self.doc)
+            self.save()
+            with self.subTest(doc=self.doc), self.assertRaises(ValueError):
+                self.reader()
+        (self.root / "manifest.json").write_text(original.replace('"source_profile":', '"source_profile": "x", "source_profile":', 1),
+                                                 encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.reader()
+
+    def test_core_requires_both_private_families_and_canonical_sets(self):
+        self.add_set("loyalsoldier-private", "PRIVATE", ["10.0.0.0/8"])
+        self.save()
+        with self.assertRaises(ValueError):
+            self.reader()
+        self.add_set("loyalsoldier-private", "PRIVATE", ["10.0.0.0/8", "10.0.0.0/9", "fc00::/7"])
+        self.save()
+        with self.assertRaises(ValueError):
+            self.reader()
+
+    def test_core_rejects_symlink_even_with_matching_digest(self):
+        path = self.raw / "loyalsoldier-private.dat"
+        target = self.raw / "copy.dat"
+        path.rename(target)
+        path.symlink_to(target)
+        with self.assertRaises(ValueError):
+            self.reader()

@@ -34,6 +34,9 @@ var normalizedFiles = map[string]string{
 	"iana-global-exceptions": "geoip_RU_iana_global_exceptions.txt",
 }
 
+// Only normalized GeoIP/PRIVATE inputs, not the separate RIR/BGP/policy inventory.
+var coreNormalizedIDs = []string{"iana-global-exceptions", "iana-non-global", "loyalsoldier-private"}
+
 type normRow map[string]any
 
 func normStats(p []netip.Prefix) normRow {
@@ -57,7 +60,7 @@ func normWrite(dir, name string, data []byte) error {
 	return os.WriteFile(path, data, 0644)
 }
 
-func normSet(dir, id, cat string, raw, canonical []netip.Prefix) (normRow, error) {
+func normSet(dir, id, cat string, raw, canonical []netip.Prefix, core bool) (normRow, error) {
 	name := "private.cidr.gz"
 	if id != "private" {
 		name = fmt.Sprintf("%s/c-%x.cidr.gz", id, sha256.Sum256([]byte(cat)))
@@ -74,12 +77,25 @@ func normSet(dir, id, cat string, raw, canonical []netip.Prefix) (normRow, error
 	if err := z.Close(); err != nil {
 		return nil, err
 	}
-	return normRow{"source_id": id, "raw_category": cat, "path": name,
+	row := normRow{"source_id": id, "raw_category": cat, "path": name,
 		"normalized_sha256": fmt.Sprintf("%x", sha256.Sum256(buf.Bytes())),
-		"before":            normStats(raw), "after": normStats(canonical)}, normWrite(dir, name, buf.Bytes())
+		"before":            normStats(raw), "after": normStats(canonical)}
+	if core {
+		row["normalized_bytes"] = buf.Len()
+	}
+	return row, normWrite(dir, name, buf.Bytes())
 }
 
-func normRead(path string) (map[string][]netip.Prefix, normRow, error) {
+func normRead(path string, core bool) (map[string][]netip.Prefix, normRow, error) {
+	if core {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, nil, fmt.Errorf("not an ordinary Core input: %s", path)
+		}
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, nil, err
@@ -131,12 +147,23 @@ func normRead(path string) (map[string][]netip.Prefix, normRow, error) {
 			return nil, nil, err
 		}
 	}
-	return groups, normRow{"input_sha256": fmt.Sprintf("%x", sha256.Sum256(data)),
-		"status": "ok", "skipped": skipped, "invalid": invalid}, nil
+	meta := normRow{"input_sha256": fmt.Sprintf("%x", sha256.Sum256(data)),
+		"status": "ok", "skipped": skipped, "invalid": invalid}
+	if core {
+		meta["raw_path"] = filepath.Base(path)
+		meta["input_bytes"] = len(data)
+	}
+	return groups, meta, nil
 }
 
-// extractNormalized takes the legacy input directory and a fresh output directory.
+// extractNormalized takes the input directory and a fresh output directory.
+// Core is explicitly opt-in for shadow extraction; the historical mode is unchanged.
 func extractNormalized(in, out string) error {
+	profile := os.Getenv("V42_EXTRACT_PROFILE")
+	if profile != "" && profile != "core-v42" {
+		return fmt.Errorf("unknown extraction profile %q", profile)
+	}
+	core := profile == "core-v42"
 	if err := os.Mkdir(out, 0755); err != nil {
 		return err
 	}
@@ -144,14 +171,18 @@ func extractNormalized(in, out string) error {
 	insertBuiltInPrivate(priv)
 	privateRaw := priv.toPrefixes()
 	var ids []string
-	for id := range normalizedFiles {
-		if os.Getenv("V42_PIPELINE_MODE") == "v42" {
-			switch id {
-			case "grimbird", "davoyan", "digne", "golukon", "kirill", "hxehex-whitelist":
-				continue
+	if core {
+		ids = append(ids, coreNormalizedIDs...)
+	} else {
+		for id := range normalizedFiles {
+			if os.Getenv("V42_PIPELINE_MODE") == "v42" {
+				switch id {
+				case "grimbird", "davoyan", "digne", "golukon", "kirill", "hxehex-whitelist":
+					continue
+				}
 			}
+			ids = append(ids, id)
 		}
-		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	var inputs, sets []normRow
@@ -172,9 +203,26 @@ func extractNormalized(in, out string) error {
 				continue
 			}
 		}
-		groups, meta, err := normRead(path)
+		groups, meta, err := normRead(path, core)
 		if err != nil {
 			return err
+		}
+		if core {
+			if meta["invalid"] != 0 || len(groups) != 1 {
+				return fmt.Errorf("invalid Core input %s", id)
+			}
+			if id == "loyalsoldier-private" {
+				v4, v6 := false, false
+				for _, prefix := range groups["PRIVATE"] {
+					v4 = v4 || prefix.Addr().Is4()
+					v6 = v6 || prefix.Addr().Is6()
+				}
+				if !v4 || !v6 {
+					return fmt.Errorf("missing Core PRIVATE category or address family")
+				}
+			} else if len(groups["text"]) == 0 {
+				return fmt.Errorf("empty Core IANA input %s", id)
+			}
 		}
 		meta["source_id"] = id
 		inputs = append(inputs, meta)
@@ -206,7 +254,7 @@ func extractNormalized(in, out string) error {
 				exceptions = trie
 			}
 			p := trie.toPrefixes()
-			row, err := normSet(out, id, cat, raw, p)
+			row, err := normSet(out, id, cat, raw, p, core)
 			if err != nil {
 				return err
 			}
@@ -234,7 +282,7 @@ func extractNormalized(in, out string) error {
 	}
 	priv.subtract(exceptions)
 	priv.compress()
-	row, err := normSet(out, "private", "PRIVATE", privateRaw, priv.toPrefixes())
+	row, err := normSet(out, "private", "PRIVATE", privateRaw, priv.toPrefixes(), core)
 	if err != nil {
 		return err
 	}
@@ -243,8 +291,13 @@ func extractNormalized(in, out string) error {
 			return err
 		}
 	}
-	data, err := json.MarshalIndent(normRow{"schema_version": "v42-normalized-v1",
-		"inputs": inputs, "sets": append(sets, row)}, "", "  ")
+	manifest := normRow{"schema_version": "v42-normalized-v1",
+		"inputs": inputs, "sets": append(sets, row)}
+	if core {
+		manifest["schema_version"] = "v42-core-v1"
+		manifest["source_profile"] = profile
+	}
+	data, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return err
 	}
