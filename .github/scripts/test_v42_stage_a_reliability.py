@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Barrier, Event
+from unittest.mock import patch
 
 from v42_asn_admission import plan_admission_batch
 from v42_asn_audit import BoundedHttpClient, discover_candidate_asns
@@ -17,6 +19,7 @@ from v42_asn_research import (
     AuditBudgetExpired,
     IntervalSet,
     SourceUnavailableError,
+    collect_asn_evidence,
     compute_exact_dat_coverage,
     evaluate_candidate,
     load_research_state,
@@ -204,6 +207,76 @@ class PersistentStateAndCheckpointTests(unittest.TestCase):
             self.assertIn("65801", saved["candidates"])
             self.assertEqual(saved["discovery_cursor"], 2)  # did NOT advance past ORG-C3-RIPE
             self.assertEqual([h["handle"] for h in saved["retry_handles"]], ["ORG-B2-RIPE"])
+
+    def test_parallel_research_commits_in_selection_order(self):
+        self._check_parallel_research(interrupt=False)
+
+    def test_parallel_research_budget_preserves_unprocessed_queue(self):
+        self._check_parallel_research(interrupt=True)
+
+    def _check_parallel_research(self, *, interrupt: bool):
+        asns = list(range(65100, 65106))
+        barrier = Barrier(4, timeout=10)
+        later_finished = Event()
+        client = BoundedHttpClient(
+            min_interval=0.0, max_retries=0, fetcher=lambda _url, _timeout: b'{"data": {}}',
+        )
+
+        def collect(asn, **kwargs):
+            self.assertIs(kwargs["client"], client)
+            if asn in asns[:4]:
+                barrier.wait()
+            if asn == asns[0]:
+                self.assertTrue(later_finished.wait(timeout=10))
+            if asn == asns[1]:
+                if interrupt:
+                    raise AuditBudgetExpired
+                raise SourceUnavailableError("fixture source unavailable")
+            evidence = collect_asn_evidence(asn, **kwargs)
+            if asn == asns[2]:
+                later_finished.set()
+            return evidence
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "state.json"
+            state = load_research_state(state_path)
+            for asn in asns:
+                state["candidates"][str(asn)] = {
+                    "asn": asn, "lifecycle_status": "NEW", "first_seen_at": "2026-12-10T00:00:00+00:00",
+                }
+            save_research_state(state_path, state)
+
+            checkpoints = []
+
+            def save(path, current):
+                save_research_state(path, current)
+                saved = load_research_state(path)
+                checkpoints.append((saved["research_cursor"], saved["research_cursor_meta"].get("processed_count", 0)))
+
+            with (
+                patch("v42_asn_audit.collect_asn_evidence", side_effect=collect),
+                patch("v42_asn_audit.save_research_state", side_effect=save),
+            ):
+                report = discover_candidate_asns(
+                    company_registry={}, overlay_registry={}, global_guard_asns=frozenset(),
+                    client=client, research_state_path=state_path,
+                    max_research=4 if interrupt else 6, checkpoint_interval=1,
+                )
+
+            saved = load_research_state(state_path)
+            completed = asns[:1] if interrupt else [asns[0], *asns[2:]]
+            self.assertEqual([row["asn"] for row in report["candidates"]], completed)
+            self.assertEqual(report["status"], "PARTIAL_BUDGET" if interrupt else "PARTIAL_SOURCE_UNAVAILABLE")
+            for asn in asns:
+                self.assertEqual("last_researched_at" in saved["candidates"][str(asn)], asn in completed)
+            count = 1 if interrupt else 6
+            self.assertEqual(saved["research_cursor"], count % len(asns))
+            self.assertEqual(saved["research_cursor_meta"]["processed_count"], count)
+            self.assertEqual(saved["research_cursor_meta"]["index"], count % len(asns))
+            self.assertEqual(saved["research_cursor_meta"]["anchor_id"], f"AS{asns[count % len(asns)]}")
+            self.assertEqual(saved["research_cursor_meta"]["cycle_generation"], 0 if interrupt else 1)
+            self.assertEqual(checkpoints, [(0, 0), *((i % len(asns), i) for i in range(1, count + 1)),
+                                           (count % len(asns), count)])
 
     def test_git_service_branch_sync_survives_cache_loss_and_merges_concurrent_updates(self):
         with tempfile.TemporaryDirectory() as tmp:

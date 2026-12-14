@@ -929,31 +929,59 @@ def discover_candidate_asns(
 
     final_candidates: list[dict[str, Any]] = []
     if not budget_expired and max_research > 0:
-        prev_research_cursor = int(state.get("research_cursor") or 0)
-        batch_asns = select_research_batch(state, max_items=max_research, now=now)
+        # Keep the original selection inputs until the ordered results are committed.
+        # Candidate entries below are replaced, not mutated in place.
+        selection_state = {**state, "candidates": state["candidates"].copy()}
+        batch_asns = select_research_batch(selection_state.copy(), max_items=max_research, now=now)
         processed_in_batch = 0
+        pool = ThreadPoolExecutor(max_workers=4)
+        remaining_asns = iter(batch_asns)
+        pending = {}
+
+        def submit_next() -> None:
+            asn = next(remaining_asns, None)
+            if asn is not None:
+                entry = selection_state["candidates"][str(asn)]
+                pending[asn] = pool.submit(
+                    collect_asn_evidence,
+                    asn,
+                    client=client,
+                    discovery_reasons=entry.get("discovery_reasons") or [],
+                    evidence_sources=entry.get("evidence_sources") or [],
+                    presumed_group=entry.get("presumed_group") or "",
+                )
+
+        def checkpoint_research() -> None:
+            if processed_in_batch:
+                progress = selection_state.copy()
+                select_research_batch(progress, max_items=processed_in_batch, now=now)
+                state["research_cursor"] = progress["research_cursor"]
+                state["research_cursor_meta"] = progress["research_cursor_meta"]
+            save_research_state(research_state_path, state)
+
         try:
+            for _ in range(4):
+                submit_next()
             for asn in batch_asns:
-                st_entry = state["candidates"].get(str(asn), {})
+                st_entry = dict(state["candidates"][str(asn)])
                 try:
-                    evidence = collect_asn_evidence(
-                        asn,
-                        client=client,
-                        discovery_reasons=st_entry.get("discovery_reasons") or [],
-                        evidence_sources=st_entry.get("evidence_sources") or [],
-                        presumed_group=st_entry.get("presumed_group") or "",
-                    )
+                    future = pending.pop(asn)
+                    done, _ = wait([future], timeout=client.remaining())
+                    if not done:
+                        raise AuditBudgetExpired
+                    evidence = future.result()
                 except AuditBudgetExpired:
                     budget_expired = True
-                    # Rewind research_cursor to not skip unresearched ASNs in batch_asns
-                    state["research_cursor"] = prev_research_cursor + processed_in_batch
+                    # Do not commit later, speculative results past an interrupted ASN.
                     break
                 except SourceUnavailableError as exc:
                     errors.append(str(exc))
                     processed_in_batch += 1
+                    if checkpoint_interval > 0 and processed_in_batch % checkpoint_interval == 0:
+                        checkpoint_research()
+                    submit_next()
                     continue
 
-                processed_in_batch += 1
                 errors.extend(evidence.get("errors") or [])
                 coverage = compute_exact_dat_coverage(
                     evidence.get("ipv4_prefixes") or [],
@@ -996,11 +1024,14 @@ def discover_candidate_asns(
                     "dedup_status": dedup_status,
                 }
                 final_candidates.append(candidate_row)
+                processed_in_batch += 1
 
                 if checkpoint_interval > 0 and processed_in_batch % checkpoint_interval == 0:
-                    save_research_state(research_state_path, state)
+                    checkpoint_research()
+                submit_next()
         finally:
-            save_research_state(research_state_path, state)
+            pool.shutdown(wait=False, cancel_futures=True)
+            checkpoint_research()
     else:
         save_research_state(research_state_path, state)
 
