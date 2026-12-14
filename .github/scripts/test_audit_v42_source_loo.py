@@ -118,12 +118,23 @@ class IsolationTests(unittest.TestCase):
             fixture(root)
             before = {p.name: p.read_bytes() for p in root.iterdir()}
             cwd, env, argv = Path.cwd(), dict(os.environ), list(sys.argv)
+            original_tempdir = tempfile.tempdir
+            private_paths = []
             parser = loo.b.parse_blocked_base
             mandatory = loo.priority.read_mandatory
 
             def fake_builder(*, observe):
                 self.assertNotEqual(Path.cwd(), root)
                 self.assertEqual(os.environ["V42_PIPELINE_MODE"], "v42")
+                self.assertEqual(Path(tempfile.gettempdir()), Path(os.environ["TMPDIR"]))
+                for key in ("HOME", "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
+                            "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
+                    directory = Path(os.environ[key])
+                    self.assertTrue(directory.is_dir())
+                    self.assertFalse(directory.is_relative_to(root))
+                    self.assertFalse((directory / "marker").exists())
+                    (directory / "marker").write_text("private")
+                    private_paths.append(directory)
                 self.assertEqual(loo.b.parse_blocked_base(Path(loo.EXACT)), nets("192.0.2.2/32"))
                 self.assertEqual(loo.b.parse_blocked_base(Path(loo.BLOCKED)),
                                  nets("192.0.2.2/32", "192.0.2.3/32"))
@@ -142,6 +153,9 @@ class IsolationTests(unittest.TestCase):
             self.assertEqual(before, {p.name: p.read_bytes() for p in root.iterdir()})
             self.assertEqual(Path.cwd(), cwd)
             self.assertEqual(dict(os.environ), env)
+            self.assertEqual(tempfile.tempdir, original_tempdir)
+            self.assertTrue(private_paths)
+            self.assertFalse(any(path.exists() for path in private_paths))
             self.assertEqual(sys.argv, argv)
             self.assertIs(loo.b.parse_blocked_base, parser)
             self.assertIs(loo.priority.read_mandatory, mandatory)
