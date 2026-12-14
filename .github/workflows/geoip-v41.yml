@@ -2096,7 +2096,7 @@ jobs:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
           V41_CDN_FALLBACK_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
           V41_REQUIRE_CDN_READBACK: "1"
-          V41_CDN_REPAIR_UNCHANGED: ${{ steps.publication_generation.outputs.pending_sha != '' && '1' || '0' }}
+          V41_CDN_REPAIR_UNCHANGED: "1"
         run: bash ../.github/scripts/deliver_v41_cdn.sh
 
       - name: Mark publication generation VERIFIED and clear pending ref

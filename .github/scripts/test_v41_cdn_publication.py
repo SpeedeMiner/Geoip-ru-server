@@ -243,13 +243,11 @@ print(json.dumps({"status": "finished", "paths": {
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(calls, [])
 
-    def test_workflow_only_enables_unchanged_repair_on_resume_or_explicit_repair(self):
+    def test_workflow_enables_targeted_unchanged_repair_for_all_publications(self):
         workflow = (SCRIPTS.parent / "workflows" / "geoip-v41.yml").read_text()
         normal = workflow.split("      - name: Purge jsDelivr compatibility URLs", 1)[1]
         normal = normal.split("      - name: Mark publication generation VERIFIED", 1)[0]
-        self.assertIn(
-            "V41_CDN_REPAIR_UNCHANGED: ${{ steps.publication_generation.outputs.pending_sha != '' && '1' || '0' }}",
-            normal)
+        self.assertIn('V41_CDN_REPAIR_UNCHANGED: "1"', normal)
         repair = workflow.split("  repair-generation:", 1)[1]
         self.assertIn("V41_CDN_REPAIR_UNCHANGED=1", repair)
         self.assertIn("V41_CDN_REPAIR_UNCHANGED=1", (SCRIPTS / "repair_v41_cdn.sh").read_text())
