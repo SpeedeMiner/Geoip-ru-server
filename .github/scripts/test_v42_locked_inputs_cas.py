@@ -559,6 +559,46 @@ class LockedInputsCASTest(unittest.TestCase):
             with self.subTest(bad=bad[:60]), self.assertRaises(ValueError):
                 auto.publication_pin(bad)
 
+    def test_publication_evidence_retry_and_safe_failure(self):
+        import v42_cas_auto_seed as auto
+
+        path = "actions/jobs/789/logs"
+        candidate = ("2026-12-14T08:40:43.2580374Z PUBLICATION_GENERATION: CANDIDATE_VERIFIED "
+                     + " ".join(self.pin))
+        complete = ("2026-12-14T08:41:18.3042045Z PUBLICATION_GENERATION: VERIFIED "
+                    + " ".join(self.pin[:2]))
+        log = candidate + "\n" + complete + "\n"
+        failure = subprocess.CalledProcessError(1, ["gh"], stderr="untrusted response (HTTP 404)")
+        with (patch.object(cas, "gh", side_effect=[failure, candidate, log]) as gh,
+              patch.object(auto.time, "sleep") as sleep):
+            self.assertEqual(auto.read_evidence(path, auto.publication_pin, "publication job log"), self.pin)
+            self.assertEqual(gh.call_count, 3)
+            self.assertEqual(sleep.call_count, 2)
+            for call in gh.call_args_list:
+                self.assertEqual(call.args, ("api", f"repos/{cas.REPO}/{path}"))
+        with (patch.object(cas, "gh", side_effect=failure) as gh,
+              patch.object(auto.time, "sleep") as sleep,
+              self.assertRaisesRegex(auto.ResolutionFailure, "publication job log: CalledProcessError HTTP 404")):
+            auto.read_evidence(path, auto.publication_pin, "publication job log")
+        self.assertEqual(gh.call_count, 4)
+        self.assertEqual(sleep.call_count, 3)
+        for bad in (log + complete, candidate + "\n" + complete.replace(self.commit, "c" * 40)):
+            with (patch.object(cas, "gh", return_value=bad) as gh,
+                  patch.object(auto.time, "sleep") as sleep,
+                  self.assertRaises(auto.ResolutionFailure)):
+                auto.read_evidence(path, auto.publication_pin, "publication job log")
+            gh.assert_called_once()
+            sleep.assert_not_called()
+        with (patch.object(cas, "gh", side_effect=["not JSON", '{"id": 456}']) as gh,
+              patch.object(auto.time, "sleep") as sleep):
+            self.assertEqual(auto.api("actions/runs/456/attempts/2"), {"id": 456})
+            self.assertEqual(gh.call_count, 2)
+            sleep.assert_called_once_with(10)
+        with (patch.dict(cas.os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}),
+              patch.object(auto, "resolve_dispatch", side_effect=failure),
+              self.assertRaisesRegex(SystemExit, r"^CAS publication resolution: BLOCKED \(CalledProcessError\)$")):
+            auto.main()
+
     def test_resolve_verified_attempt_and_resume(self):
         import v42_cas_auto_seed as auto
 
