@@ -393,7 +393,7 @@ func buildInputBindings(inputsDir, dataDir, lockPath string) (map[string]string,
 		if !ok || row.Status != "available" || row.Bytes <= 0 || !isValidSHA256Hex(row.SHA256) {
 			return nil, errIntegrity("invalid RIS status or digest for IPv%s", family)
 		}
-		key := "ris/"+name
+		key := "ris/" + name
 		if err := bindBuildFile(out, key, path); err != nil {
 			return nil, err
 		}
@@ -503,7 +503,7 @@ func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]st
 			return nil, errIntegrity("invalid normalized set path: %q", name)
 		}
 		seen[name] = true
-		key := "normalized/"+name
+		key := "normalized/" + name
 		if err := bindBuildFile(out, key, filepath.Join(normDir, filepath.FromSlash(name))); err != nil {
 			return nil, err
 		}

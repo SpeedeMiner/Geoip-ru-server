@@ -706,7 +706,7 @@ func VerifyBuildManifest(manifestPath, artifactsDir, reportPath string) (int, er
 		Schema          string                 `json:"schema"`
 		SelfChecks      policy.BuildSelfChecks `json:"self_checks"`
 		ArtifactsSHA256 string                 `json:"artifacts_sha256"`
-		Artifacts map[string]struct {
+		Artifacts       map[string]struct {
 			Bytes  int    `json:"bytes"`
 			SHA256 string `json:"sha256"`
 		} `json:"artifacts"`
