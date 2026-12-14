@@ -290,3 +290,25 @@ func TestPolicySnapshotAcceptsQuotesInUnquotedRegistryFields(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPolicyRISIndexASSetRemainsGuardEvidence(t *testing.T) {
+	asn, err := parsePolicyRISOrigin("0")
+	if err != nil || asn != 0 {
+		t.Fatal("the RIS index AS_SET marker must be retained")
+	}
+	for _, invalid := range []string{"AS0", "00", "-1", "4294967296"} {
+		if _, err := parsePolicyRISOrigin(invalid); err == nil {
+			t.Fatalf("invalid index origin was accepted: %s", invalid)
+		}
+	}
+	provider := netip.MustParsePrefix("2001:db8::/32")
+	local := netip.MustParsePrefix("2001:db8::/48")
+	idx := policyBGP{
+		providers: []netip.Prefix{provider},
+		ris:       map[risKey]risPeerCount{{prefix: local, asn: asn}: {small: 5}},
+	}
+	_, protected := idx.guardInputs(true)
+	requirePolicySpace(t, protected, local.String())
+	_, absent := idx.guardInputs(false)
+	requirePolicySpace(t, absent)
+}

@@ -152,9 +152,9 @@ func readPolicyBGP(snapshot policySnapshot) (policyBGP, error) {
 				return errors.New("invalid RIS row")
 			}
 			prefix, err := policyCIDR(row[0])
-			asn, aerr := parseASNToken(row[1])
+			asn, aerr := parsePolicyRISOrigin(row[1])
 			peers, perr := parseRISPeerCount(row[2])
-			if err != nil || aerr != nil || perr != nil || prefix.Addr().Is4() != (family == 4) {
+			if err != nil || aerr != nil || perr != nil || peers.small < 0 || prefix.Addr().Is4() != (family == 4) {
 				return errors.New("invalid indexed RIS observation")
 			}
 			if index.global[asn] {
@@ -213,6 +213,16 @@ func readPolicyBGP(snapshot policySnapshot) (policyBGP, error) {
 		index.risIPv6 = strong.union(weak)
 	}
 	return index, nil
+}
+
+// The existing index writes 0 for an AS_SET without a single origin.
+// Its visibility still contributes to the reference global guard.
+func parsePolicyRISOrigin(value string) (uint32, error) {
+	asn, err := strconv.ParseUint(value, 10, 32)
+	if err != nil || strconv.FormatUint(asn, 10) != value {
+		return 0, errors.New("invalid RIS index origin")
+	}
+	return uint32(asn), nil
 }
 
 func indexedPolicyPrefixes(v4, v6 []string) ([]netip.Prefix, error) {
