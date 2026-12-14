@@ -35,6 +35,7 @@ TOOL_PINS = {
 WRITE_SCOPES = {
     ("locked-inputs-cas.yml", "seed"): {"contents": "write"},
     ("geoip-v41.yml", "publish"): {"contents": "write", "actions": "read"},
+    ("geoip-v41.yml", "dispatch-cas"): {"actions": "write"},
     ("geoip-v41.yml", "repair-generation"): {"contents": "write", "actions": "read"},
     ("geoip-v41-cdn-repair.yml", "repair"): {"contents": "write"},
     ("v42-daily-maintenance.yml", "persist-managed-state"): {"contents": "write"},
@@ -66,18 +67,12 @@ def validate_workflow(name, source):
 
     if name == "locked-inputs-cas.yml":
         guard = ("github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' "
-                 "&& (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' "
-                 "&& github.event.workflow_run.conclusion == 'success' "
-                 "&& github.event.workflow_run.head_branch == 'main' "
-                 "&& github.event.workflow_run.head_repository.full_name == github.repository))")
+                 "&& github.event_name == 'workflow_dispatch'")
         writer_guard = guard + " && needs.resolve.outputs.eligible == 'true'"
         triggers = data.get("on", data.get(True))
         if (set(jobs) != {"regression", "resolve", "seed", "verify", "acceptance", "export-audit"}
-                or not isinstance(triggers, dict) or set(triggers) != {"pull_request", "workflow_dispatch", "workflow_run"}
+                or not isinstance(triggers, dict) or set(triggers) != {"pull_request", "workflow_dispatch"}
                 or triggers["pull_request"] != {"branches": ["main"]}
-                or triggers["workflow_run"] != {
-                    "workflows": ["Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41"],
-                    "types": ["completed"], "branches": ["main"]}
                 or jobs["resolve"].get("if") != guard
                 or jobs["resolve"].get("needs") != "regression"
                 or jobs["resolve"].get("permissions") != {"contents": "read", "actions": "read"}
@@ -191,6 +186,38 @@ class WorkflowTests(unittest.TestCase):
                 self.assertNotEqual(source, bad)
                 with self.assertRaises(ValueError):
                     validate_workflow(name, bad)
+
+    def test_cas_dispatch_boundary(self):
+        production = yaml.safe_load((WORKFLOWS / "geoip-v41.yml").read_text())["jobs"]
+        dispatch = production["dispatch-cas"]
+        self.assertEqual(dispatch["needs"], "publish")
+        self.assertEqual(dispatch["if"], (
+            "${{ !cancelled() && needs.publish.result == 'success' "
+            "&& needs.publish.outputs.generation_verified == 'true' && github.ref == 'refs/heads/main' "
+            "&& github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name != 'pull_request' }}"
+        ))
+        self.assertIs(dispatch["continue-on-error"], True)
+        self.assertEqual(dispatch["permissions"], {"actions": "write"})
+        self.assertEqual(production["publish"]["outputs"]["generation_verified"],
+                         "${{ steps.complete_generation.outcome == 'success' }}")
+        complete = next(s for s in production["publish"]["steps"] if s.get("id") == "complete_generation")
+        self.assertIn("publish_v41_git_refs.sh --complete", complete["run"])
+        step, = dispatch["steps"]
+        self.assertEqual(step["env"], {"GH_TOKEN": "${{ github.token }}"})
+        self.assertIn("actions/workflows/locked-inputs-cas.yml/dispatches", step["run"])
+        self.assertIn('-f ref=main', step["run"])
+        self.assertIn('inputs[production_run_id]=$GITHUB_RUN_ID', step["run"])
+        self.assertIn('inputs[production_run_attempt]=$GITHUB_RUN_ATTEMPT', step["run"])
+        cas = yaml.safe_load((WORKFLOWS / "locked-inputs-cas.yml").read_text())
+        inputs = cas.get("on", cas.get(True))["workflow_dispatch"]["inputs"]
+        self.assertEqual(set(inputs), {"snapshot_tag", "release_commit", "manifest_sha256",
+                                       "production_run_id", "production_run_attempt"})
+        self.assertTrue(all(v["required"] is False and v["type"] == "string" for v in inputs.values()))
+        resolve = cas["jobs"]["resolve"]["steps"][-1]["env"]
+        self.assertEqual(resolve["PRODUCTION_RUN_ID"], "${{ inputs.production_run_id }}")
+        self.assertEqual(resolve["PRODUCTION_RUN_ATTEMPT"], "${{ inputs.production_run_attempt }}")
+        self.assertEqual(cas["jobs"]["seed"]["steps"][-1]["env"]["CAS_AUTOMATIC_SEED"],
+                         "${{ inputs.production_run_id != '' }}")
 
     def test_release_archive_registry(self):
         source = INSTALLER.read_text(encoding="utf-8")

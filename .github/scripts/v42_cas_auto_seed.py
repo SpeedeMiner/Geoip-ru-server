@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 
 from bundle_v41_registry_inputs import BLOCK_MEMBERS, HEADER, MEMBERS, selected_members, verify
 from v41_release_manifest import MANIFEST, RIS_INPUTS, RIS_SCHEMA
@@ -87,6 +88,26 @@ def resolve(run):
     return tag, commit, digest
 
 
+def resolve_dispatch(run_id, attempt, pin):
+    if not run_id and not attempt:
+        cas.validate_pin(*pin)
+        return pin
+    cas.require(ID.fullmatch(run_id) and ID.fullmatch(attempt) and not any(pin),
+                "exact production run and attempt required without manual pins")
+    # Dispatch happens in the final production job, before Actions marks the
+    # originating workflow complete. Never substitute the latest attempt.
+    path = f"actions/runs/{run_id}/attempts/{attempt}"
+    for poll in range(13):
+        run = api(path)
+        cas.require(run.get("id") == int(run_id) and run.get("run_attempt") == int(attempt),
+                    "production attempt changed")
+        if run.get("status") == "completed":
+            return resolve(run)
+        if poll < 12:
+            time.sleep(10)
+    raise ValueError("production attempt did not complete before CAS resolution timeout")
+
+
 def check_export_provenance(path, member_groups):
     """Check the snapshot's own inventory, not a second CAS source allowlist."""
     names = (IPVERSE, *(name for group in member_groups for name in group))
@@ -131,13 +152,11 @@ def authorize_export(index, staged, fetch=cas.public_fetch):
 
 def main():
     try:
-        if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
-            pin = tuple(os.environ[key] for key in ("SNAPSHOT_TAG", "RELEASE_COMMIT", "MANIFEST_SHA256"))
-            cas.validate_pin(*pin)
-        else:
-            cas.require(os.environ["GITHUB_EVENT_NAME"] == "workflow_run", "unexpected CAS trigger")
-            event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-            pin = resolve(event["workflow_run"])
+        cas.require(os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch", "unexpected CAS trigger")
+        pin = resolve_dispatch(
+            os.environ.get("PRODUCTION_RUN_ID", ""), os.environ.get("PRODUCTION_RUN_ATTEMPT", ""),
+            tuple(os.environ.get(key, "") for key in ("SNAPSHOT_TAG", "RELEASE_COMMIT", "MANIFEST_SHA256")),
+        )
         with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as stream:
             if pin is None:
                 print("eligible=false", file=stream)

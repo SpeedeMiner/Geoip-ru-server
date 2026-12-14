@@ -1900,6 +1900,8 @@ jobs:
 
   publish:
     needs: [changes, build]
+    outputs:
+      generation_verified: ${{ steps.complete_generation.outcome == 'success' }}
     # The build aggregator explicitly gates required jobs; PR-only ancestors
     # legitimately skip on main. Do not inherit an implicit transitive success().
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.build.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
@@ -2100,6 +2102,7 @@ jobs:
         run: bash ../.github/scripts/deliver_v41_cdn.sh
 
       - name: Mark publication generation VERIFIED and clear pending ref
+        id: complete_generation
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -2158,6 +2161,30 @@ jobs:
           echo "v41 expanded RKN exclusions: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_blocked_ip_exclusions.txt"
           echo "Blocked feed stats: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_source_stats.txt"
           echo "Blocked source review candidates: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_review_candidates.tsv"
+
+  dispatch-cas:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.generation_verified == 'true' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch CAS for the exact verified production attempt
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/locked-inputs-cas.yml/dispatches" \
+              -f ref=main -f "inputs[production_run_id]=$GITHUB_RUN_ID" \
+              -f "inputs[production_run_attempt]=$GITHUB_RUN_ATTEMPT"; then
+            echo "::error::CAS dispatch failed for production $GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+            echo "CAS dispatch: FAILED ($GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "CAS dispatch: ACCEPTED ($GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT)" | tee -a "$GITHUB_STEP_SUMMARY"
 
   repair-generation:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.repair_identity || inputs.repair_nonce)
