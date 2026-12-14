@@ -13,7 +13,8 @@ mkdir "$tmp/binaries"
 bash "$scripts/verify_v41_cdn_github_release.sh" "$SNAPSHOT_SHA" "$tmp/binaries" "$fallback_tag"
 output="$tmp/output"
 changed_file="$tmp/changed"
-repair_unchanged="${V41_CDN_REPAIR_UNCHANGED:-0}"
+# A verified origin can still have stale public caches on an unchanged ref.
+repair_unchanged="${V41_CDN_REPAIR_UNCHANGED:-1}"
 [[ "$repair_unchanged" == 0 || "$repair_unchanged" == 1 ]]
 # Publishing the branch is a required Git update; changed paths come from its
 # CAS-checked prior tree, not a second moving-ref lookup.
