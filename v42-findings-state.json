@@ -2269,6 +2269,6 @@
   "incidents": [],
   "rules_version": "v42-findings-v2",
   "schema": "v42-findings-state-v1",
-  "state_version": 23,
-  "updated_at": "2026-12-13T19:53:41.844897+00:00"
+  "state_version": 25,
+  "updated_at": "2026-12-14T22:27:33.545881+00:00"
 }
