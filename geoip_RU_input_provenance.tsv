@@ -1,13 +1,13 @@
 SOURCE	LOCAL_FILE	FETCH_URL	SHA256	BYTES	STATUS
-ROLLING hydra-geoip.dat	hydra-geoip.dat	https://github.com/hydraponique/roscomvpn-geoip/releases/download/202612131730/geoip.dat	3bd4b50ef4793fee4a590042e513e715cb77511d8da09c18e443f768e25daddb	436132	downloaded
+ROLLING hydra-geoip.dat	hydra-geoip.dat	https://github.com/hydraponique/roscomvpn-geoip/releases/download/202612141900/geoip.dat	3bd4b50ef4793fee4a590042e513e715cb77511d8da09c18e443f768e25daddb	436132	downloaded
 ROLLING loyalsoldier-by.dat	loyalsoldier-by.dat	https://raw.githubusercontent.com/Loyalsoldier/geoip/188fad39574a1f2b200f99810cba4b599821fec2/dat/by.dat	7521753ad8194a588edcd9b23ecd8cd7f9e64ba2757295c5437c7b61d051e924	11347	downloaded
 ROLLING loyalsoldier-private.dat	loyalsoldier-private.dat	https://raw.githubusercontent.com/Loyalsoldier/geoip/188fad39574a1f2b200f99810cba4b599821fec2/dat/private.dat	4acc277c0425871bf1171a06302a60fec1d7ced5db204bb5b4090a5b6e0efe99	436	downloaded
 ROLLING loyalsoldier-ru.dat	loyalsoldier-ru.dat	https://raw.githubusercontent.com/Loyalsoldier/geoip/188fad39574a1f2b200f99810cba4b599821fec2/dat/ru.dat	df7acb8fbcfde60d47dd028a5ef8b9990974de2cbc6eb7631bc8eb761e9114ee	401150	downloaded
 ROLLING v2fly-geoip.dat	v2fly-geoip.dat	https://github.com/v2fly/geoip/releases/download/202612050636/geoip.dat	abfb82e23d03573848fd58c2504813a95ad409abec6e2b234f287a69bae54579	23429025	downloaded
 ROLLING v2fly-geoip.dat.sha256sum	v2fly-geoip.dat.sha256sum	https://github.com/v2fly/geoip/releases/download/202612050636/geoip.dat.sha256sum	d2c1b12463e0cbf14927fc827e0ce2d1afdbd74804e5f8534f6c2242d25d6e8f	76	downloaded
-ROLLING w1zardz-ru-ipv4.txt	w1zardz-ru-ipv4.txt	https://raw.githubusercontent.com/w1zardz/amnezia-vpn-russia-split-tunneling/7ac319b9728fc9189b65acacd36137ed2e08fdfb/dist/ru-direct-ipv4.txt	2ca29097e723a183e1afda5b0bb64cce24f4e55730ee30b9e108d9dd8ab66f7b	17459	downloaded
+ROLLING w1zardz-ru-ipv4.txt	w1zardz-ru-ipv4.txt	https://raw.githubusercontent.com/w1zardz/amnezia-vpn-russia-split-tunneling/93c5113cd9299fda770caace2b0c285e1774b798/dist/ru-direct-ipv4.txt	46a80984190c61480fdfc1b85e672f0d9a774af386889d156407311b6cd50fcc	17610	downloaded
 TELEGRAM OFFICIAL CIDRS	telegram-official-cidrs.txt	https://core.telegram.org/resources/cidr.txt	3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651	227	downloaded
-AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.apnic.net/pub/stats/afrinic/delegated-afrinic-latest	02a80d63b879d0ce9b7d1179ae7e430c3b7a6f275c79be3df5c728291800cfec	496101	downloaded
+AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest	02a80d63b879d0ce9b7d1179ae7e430c3b7a6f275c79be3df5c728291800cfec	496101	downloaded
 APNIC DELEGATED STATS	delegated-apnic-latest	https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest	471f7401ec13fd7612435b7958dfe05dee8e0f413f466540933bca5cddfc51b4	4372972	downloaded
 ARIN DELEGATED STATS	delegated-arin-extended-latest	https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest	90ea215f4db5b33cf7ee1d9d912d2b82a82c94fe20e8f0f144ca3936c6d727ed	12991635	downloaded
 LACNIC DELEGATED STATS	delegated-lacnic-latest	https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest	7010d2ae0c51d5a98eb76d4d48607c97872c66558e0c62e137448d62cc778ae2	4598803	downloaded
