@@ -24,6 +24,10 @@ on:
         description: Block-feed review digest printed by the failed publication count check
         required: false
         type: string
+      reviewed_semantic_drift_sha256:
+        description: Semantic-drift review digest printed by a failed strict source health check
+        required: false
+        type: string
       snapshot_version:
         description: Optional one-time release tag such as v41.3. Empty uses the run ID.
         required: false
@@ -1259,6 +1263,7 @@ jobs:
         shell: bash
         env:
           SNAPSHOT_VERSION: ${{ inputs.snapshot_version }}
+          REVIEWED_SEMANTIC_DRIFT_SHA: ${{ inputs.reviewed_semantic_drift_sha256 }}
           V41_ARCHIVE_CACHE_DIR: ${{ runner.temp }}/v41-archive-blobs
         run: bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_publication_candidate.sh" --bind-health
 
@@ -2028,6 +2033,7 @@ jobs:
         env:
           V41_ARCHIVE_CACHE_DIR: ${{ runner.temp }}/v41-archive-blobs
           V41_PREFLIGHT_PREDECESSOR_SHA: ${{ needs.candidate.outputs.predecessor_release_sha }}
+          REVIEWED_SEMANTIC_DRIFT_SHA: ${{ inputs.reviewed_semantic_drift_sha256 }}
         run: |
           set -euo pipefail
           bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_publication_candidate.sh" --check-health
@@ -2119,6 +2125,7 @@ jobs:
           PENDING_MODE: ${{ steps.publication_generation.outputs.pending_mode }}
           PENDING_ARTIFACT: ${{ steps.publication_generation.outputs.pending_artifact_id }}
           PENDING_RUN: ${{ steps.publication_generation.outputs.pending_run_id }}
+          REVIEWED_SEMANTIC_DRIFT_SHA: ${{ inputs.reviewed_semantic_drift_sha256 }}
         run: |
           set -euo pipefail
           [[ "$PENDING_PARENT" =~ ^[0-9a-f]{40}$ ]]
@@ -2137,6 +2144,7 @@ jobs:
           REVIEWED_SHA: ${{ inputs.reviewed_geoip_sha256 }}
           SNAPSHOT_VERSION: ${{ inputs.snapshot_version }}
           REVIEWED_BLOCK_FEEDS_SHA: ${{ inputs.reviewed_block_feeds_sha256 }}
+          REVIEWED_SEMANTIC_DRIFT_SHA: ${{ inputs.reviewed_semantic_drift_sha256 }}
         run: bash ../.github/scripts/verify_v41_publication_candidate.sh
 
       - name: Verify reviewed IPv6 admission in the downloaded candidate

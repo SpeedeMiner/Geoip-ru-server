@@ -980,6 +980,68 @@ IP = "antifilter-ip.lst"
 RESOLVER = "antifilter-ipresolve.lst"
 PINNED = frozenset(n for n in RAW_BLOCK if n.startswith("geoip_RU_v38_"))
 STATIC_TELEGRAM_SHA = "f13514771c014ed7d00703b8738e44947eb86247b60311f620f888d4db40564a"
+NON_RECOVERABLE_SEMANTIC_REASONS = frozenset({
+    "RECORD_COUNT_COLLAPSE",
+    "ADDRESS_FAMILY_CHANGED",
+    "NEW_OVERBROAD_PREFIX",
+    "PROTECTED_SEGMENT_LOST",
+    "PROTECTED_SENTINEL_LOST",
+    "PINNED_SEGMENT_CHANGED",
+    "PROTECTED_SEGMENT_CHANGED",
+})
+
+
+def canonical_blocking_rows(blocking_rows):
+    return sorted(
+        blocking_rows,
+        key=lambda row: (
+            str(row.get("source", "")),
+            str(row.get("family", "")),
+            str(row.get("check", "")),
+            str(row.get("baseline", "")),
+        ),
+    )
+
+
+def semantic_review_digest(predecessor_sha, provenance_sha, candidate_sha, blocking_rows):
+    if (not re.fullmatch("[0-9a-f]{40}", predecessor_sha or "")
+            or not re.fullmatch("[0-9a-f]{64}", provenance_sha or "")
+            or not re.fullmatch("[0-9a-f]{64}", candidate_sha or "")
+            or not blocking_rows):
+        raise ValueError("missing reviewed semantic drift identity")
+    rows_json = json.dumps(canonical_blocking_rows(blocking_rows), sort_keys=True, separators=(",", ":")).encode("utf-8")
+    rows_digest = hashlib.sha256(rows_json).hexdigest()
+    payload = {
+        "contract": "F-043-v2-reviewed-recovery",
+        "predecessor_release_sha": predecessor_sha,
+        "input_provenance_sha256": provenance_sha,
+        "candidate_sha256": candidate_sha,
+        "blocking_rows_digest": rows_digest,
+    }
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return digest, rows_digest
+
+
+def valid_reviewed_recovery(prior, policy):
+    rec = prior.get("reviewed_recovery")
+    if not isinstance(rec, dict):
+        return False
+    expected_keys = {
+        "status", "review_digest", "predecessor_release_sha",
+        "input_provenance_sha256", "candidate_sha256",
+        "blocking_rows_digest", "blocking_sources", "blocking_row_count",
+    }
+    if set(rec) != expected_keys:
+        return False
+    return (rec["status"] == "REVIEWED_SEMANTIC_DRIFT"
+            and rec["predecessor_release_sha"] == prior["predecessor_release_sha"]
+            and rec["input_provenance_sha256"] == policy.get("input_provenance_sha256")
+            and rec["candidate_sha256"] == policy.get("output_sha256")
+            and bool(re.fullmatch("[0-9a-f]{64}", str(rec["review_digest"])))
+            and bool(re.fullmatch("[0-9a-f]{64}", str(rec["blocking_rows_digest"])))
+            and isinstance(rec["blocking_sources"], list) and bool(rec["blocking_sources"])
+            and all(isinstance(s, str) and bool(s) for s in rec["blocking_sources"])
+            and type(rec["blocking_row_count"]) is int and rec["blocking_row_count"] > 0)
 
 
 def source_policy(name, mode):
@@ -1058,14 +1120,18 @@ def block_policies(mode):
     return {n: source_policy(n, mode) for n in sorted(enforced)}
 
 
-def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_tag, *, integrity=True):
+def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_tag, *,
+                  integrity=True, provenance_sha=None, candidate_sha=None,
+                  reviewed_semantic_drift_sha=None):
     from v41_publication_generation import valid_tag
     if (not re.fullmatch("[0-9a-f]{40}", ref or "") or not valid_tag(healthy_tag) or not valid_tag(current_tag)
             or not all(re.fullmatch("[0-9a-f]{64}", digest) for digest in (healthy, observed))):
         raise ValueError("missing snapshot identity")
     policies = block_policies(mode)
     losses = []
+    blocking_rows = []
     critical = True
+    recoverable_rows = True
     for row in semantic:
         role = source_policy(row["source"], mode)["routing_role"]
         if not row["needs_review"]:
@@ -1074,12 +1140,42 @@ def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_t
                 and int(row["removed"]) * 10 > int(row["previous_addresses"]) > 0):
             losses.append(row)
         else:
+            reasons = set(row.get("reasons") or ())
             if role == "ROUTING_CRITICAL":
                 critical = False
-            if role != "ROUTING_CRITICAL" or set(row["reasons"]) & {
+            if role != "ROUTING_CRITICAL" or reasons & {
                     "RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "NEW_OVERBROAD_PREFIX"}:
                 integrity = False
-    allowed = integrity and critical
+            if role != "ROUTING_CRITICAL" or not reasons or reasons & NON_RECOVERABLE_SEMANTIC_REASONS:
+                recoverable_rows = False
+            blocking_rows.append(row)
+    can_recover = (integrity and not critical and bool(blocking_rows) and recoverable_rows
+                   and bool(provenance_sha) and bool(candidate_sha))
+    review_digest, rows_digest = (
+        semantic_review_digest(ref, provenance_sha, candidate_sha, blocking_rows)
+        if can_recover else (None, None)
+    )
+    reviewed_recovery = None
+    if reviewed_semantic_drift_sha:
+        if not re.fullmatch("[0-9a-f]{64}", reviewed_semantic_drift_sha):
+            raise SourceHealthError("REVIEWED_SEMANTIC_DRIFT_MISMATCH", "comparison",
+                                    "invalid reviewed semantic drift digest")
+        if can_recover and reviewed_semantic_drift_sha == review_digest:
+            reviewed_recovery = {
+                "status": "REVIEWED_SEMANTIC_DRIFT",
+                "review_digest": review_digest,
+                "predecessor_release_sha": ref,
+                "input_provenance_sha256": provenance_sha,
+                "candidate_sha256": candidate_sha,
+                "blocking_rows_digest": rows_digest,
+                "blocking_sources": sorted({r["source"] for r in blocking_rows}),
+                "blocking_row_count": len(blocking_rows),
+            }
+        elif integrity and critical:
+            raise SourceHealthError("REVIEWED_SEMANTIC_DRIFT_MISMATCH", "comparison",
+                                    "unexpected reviewed semantic drift digest")
+    allowed = integrity and (critical or reviewed_recovery is not None)
+    routing_status = "PASS" if critical else ("REVIEWED_RECOVERY" if reviewed_recovery is not None else "FAIL")
     degraded = []
     if losses and allowed:
         worst = max(100 * int(r["removed"]) / int(r["previous_addresses"]) for r in losses)
@@ -1088,13 +1184,16 @@ def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_t
                          "status": "ADVISORY_SEMANTIC_DRIFT", "negative_evidence_allowed": False,
                          "blocking": False})
     advance = allowed and not losses
-    return {"contract": "F-043-v2", "pipeline_profile": mode, "predecessor_release_sha": ref,
-            "publication_allowed": allowed, "integrity_status": "PASS" if integrity else "FAIL",
-            "routing_critical_status": "PASS" if critical else "FAIL", "source_policies": policies,
-            "advisory_status": "DEGRADED" if degraded else "PASS", "degraded_sources": degraded,
-            "advisory_baselines": {IP: {"last_observed_sha256": observed,
-                                        "last_healthy_sha256": observed if advance else healthy,
-                                        "last_healthy_snapshot": current_tag if advance else healthy_tag}}}
+    report = {"contract": "F-043-v2", "pipeline_profile": mode, "predecessor_release_sha": ref,
+              "publication_allowed": allowed, "integrity_status": "PASS" if integrity else "FAIL",
+              "routing_critical_status": routing_status, "source_policies": policies,
+              "advisory_status": "DEGRADED" if degraded else "PASS", "degraded_sources": degraded,
+              "advisory_baselines": {IP: {"last_observed_sha256": observed,
+                                          "last_healthy_sha256": observed if advance else healthy,
+                                          "last_healthy_snapshot": current_tag if advance else healthy_tag}}}
+    if reviewed_recovery is not None:
+        report["reviewed_recovery"] = reviewed_recovery
+    return report
 
 
 def check_binding(policy, expected):
@@ -1111,9 +1210,14 @@ def baseline(policy, observed, previous_tag, archive, semantic, current):
     prior = policy["source_health"]
     item = prior["advisory_baselines"][IP]
     digest, tag = item["last_healthy_sha256"], item["last_healthy_snapshot"]
+    routing_status = prior.get("routing_critical_status")
+    routing_valid = (
+        (routing_status == "PASS" and "reviewed_recovery" not in prior)
+        or (routing_status == "REVIEWED_RECOVERY" and valid_reviewed_recovery(prior, policy))
+    )
     if (prior["contract"] != "F-043-v2" or prior["publication_allowed"] is not True
             or prior["predecessor_release_sha"] != policy["predecessor_release_sha"]
-            or prior["integrity_status"] != "PASS" or prior["routing_critical_status"] != "PASS"
+            or prior["integrity_status"] != "PASS" or not routing_valid
             or item["last_observed_sha256"] != observed or not valid_tag(tag)):
         raise ValueError("invalid previous health evidence")
     if (not re.fullmatch("[0-9a-f]{40}", prior["predecessor_release_sha"])
@@ -1180,6 +1284,7 @@ def main():
     parser.add_argument("--previous-tag")
     parser.add_argument("--candidate-tag")
     parser.add_argument("--healthy-archive", type=Path)
+    parser.add_argument("--reviewed-semantic-drift-sha256")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--bind-health", action="store_true")
     action.add_argument("--check-health", action="store_true")
@@ -1189,8 +1294,9 @@ def main():
         parser.error("strict health required")
     data = json.loads(args.manifest.read_text(encoding="utf-8"))
     candidate_sha = hashlib.sha256(args.dat.read_bytes()).hexdigest()
+    provenance_sha = hashlib.sha256(args.candidate.read_bytes()).hexdigest()
     if (data.get("output_sha256") != candidate_sha
-            or data.get("input_provenance_sha256") != hashlib.sha256(args.candidate.read_bytes()).hexdigest()):
+            or data.get("input_provenance_sha256") != provenance_sha):
         raise ValueError("candidate DAT and source provenance do not match manifest")
     mode = os.environ.get("V42_PIPELINE_MODE")
     if not args.report_only:
@@ -1281,8 +1387,11 @@ def main():
             raise ValueError("unknown pipeline")
         healthy, tag = baseline(old_policy, before[IP], args.previous_tag, args.healthy_archive,
                                 semantic, current_hosts)
+        integrity_ok = not any(r["required"] and r["needs_review"] for r in rows)
         report = health_report(mode, semantic, args.predecessor_release_sha, healthy, after[IP], tag,
-                               args.candidate_tag, integrity=not any(r["required"] and r["needs_review"] for r in rows))
+                               args.candidate_tag, integrity=integrity_ok,
+                               provenance_sha=provenance_sha, candidate_sha=candidate_sha,
+                               reviewed_semantic_drift_sha=args.reviewed_semantic_drift_sha256)
     needs_review = (not report["publication_allowed"] if report else
                     any(row["required"] and row["needs_review"] for row in rows))
     semantic_status = "NOT_CHECKED"
@@ -1291,21 +1400,34 @@ def main():
         has_warnings = any(row.get("warnings") for row in semantic)
         if needs_review:
             semantic_status = "FAIL"
+        elif report and report.get("reviewed_recovery"):
+            semantic_status = "REVIEWED_SEMANTIC_DRIFT"
         elif has_warnings:
             semantic_status = "CHECKED_WITH_WARNINGS_AND_UNKNOWN" if has_unknown else "CHECKED_WITH_WARNINGS"
         else:
             semantic_status = "CHECKED_WITH_UNKNOWN" if has_unknown else "CHECKED"
-    if report and report["degraded_sources"]:
+    if report and report["degraded_sources"] and not report.get("reviewed_recovery"):
         semantic_status = "ADVISORY_SEMANTIC_DRIFT"
-    print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
-                      "advisory_sources": len(advisory),
-                      "minimum": "50% of previous bytes; structural validation remains mandatory",
-                      "needs_review": needs_review, "sources": rows,
-                      "semantic_status": semantic_status,
-                      "semantic_sources": semantic, "source_health": report}), flush=True)
+    summary = {"candidate_sha256": candidate_sha, "required_sources": len(required),
+               "advisory_sources": len(advisory),
+               "minimum": "50% of previous bytes; structural validation remains mandatory",
+               "needs_review": needs_review, "sources": rows,
+               "semantic_status": semantic_status,
+               "semantic_sources": semantic, "source_health": report}
+    if report and not report["publication_allowed"] and report["integrity_status"] == "PASS":
+        blocking = [row for row in semantic if row["needs_review"]
+                    and source_policy(row["source"], mode)["routing_role"] == "ROUTING_CRITICAL"]
+        if blocking and all(row.get("reasons") and not (set(row["reasons"]) & NON_RECOVERABLE_SEMANTIC_REASONS)
+                            for row in blocking):
+            summary["semantic_review_digest"], _ = semantic_review_digest(
+                args.predecessor_release_sha, provenance_sha, candidate_sha, blocking)
+    print(json.dumps(summary), flush=True)
     enforce(rows, args.report_only)
     if not args.report_only:
         if not report["publication_allowed"]:
+            if args.reviewed_semantic_drift_sha256 and report["integrity_status"] == "PASS":
+                raise SourceHealthError("REVIEWED_SEMANTIC_DRIFT_MISMATCH", "comparison",
+                                        "reviewed semantic drift digest does not match blocking rows")
             enforce_semantics(semantic)
             raise ValueError("failed source health")
         if args.bind_health:

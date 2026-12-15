@@ -1131,3 +1131,244 @@ class RoleContract(unittest.TestCase):
                                              "b"*64, "c"*64, "v41.2", "v41.3")["publication_allowed"])
 
 
+class ReviewedSemanticDriftRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.ref = "74bfadfb7e992fbc47f61c2e25e56652c3a2fa79"
+        self.prov = "1" * 64
+        self.cand = "2" * 64
+        self.healthy = "3" * 64
+        self.observed = "4" * 64
+        self.origin_v4 = {
+            "source": "selected-origin-labels",
+            "family": 4,
+            "common_records": 21595,
+            "changed_records": 9,
+            "replaced_records": 2,
+            "reasons": ["ORIGIN_LABEL_REPLACED"],
+            "needs_review": True,
+        }
+        self.origin_v6 = {
+            "source": "selected-origin-labels",
+            "family": 6,
+            "common_records": 2166,
+            "changed_records": 1,
+            "replaced_records": 1,
+            "reasons": ["ORIGIN_LABEL_REPLACED"],
+            "needs_review": True,
+        }
+        self.lacnic = {
+            "source": "delegated-lacnic-latest:available",
+            "family": 4,
+            "previous_addresses": "2816",
+            "current_addresses": "5888",
+            "added": "4096",
+            "removed": "1024",
+            "previous_records": 5,
+            "current_records": 5,
+            "reasons": ["EXCESSIVE_EXPANSION", "EXCESSIVE_LOSS"],
+            "needs_review": True,
+        }
+        self.antifilter_degraded = {
+            "source": "antifilter-ip.lst",
+            "family": 4,
+            "previous_addresses": "36373",
+            "current_addresses": "35680",
+            "added": "11038",
+            "removed": "11731",
+            "previous_records": 36373,
+            "current_records": 35680,
+            "reasons": ["EXCESSIVE_LOSS"],
+            "needs_review": True,
+        }
+        self.blocking = [self.origin_v4, self.origin_v6, self.lacnic]
+
+    def test_blocks_without_confirmation_and_recovers_with_exact_digest(self):
+        rows = [*self.blocking, self.antifilter_degraded]
+        blocked = health.health_report(
+            "v42", rows, self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+            provenance_sha=self.prov, candidate_sha=self.cand,
+        )
+        self.assertFalse(blocked["publication_allowed"])
+        self.assertEqual(blocked["integrity_status"], "PASS")
+        self.assertEqual(blocked["routing_critical_status"], "FAIL")
+        self.assertNotIn("reviewed_recovery", blocked)
+
+        digest, rows_digest = health.semantic_review_digest(self.ref, self.prov, self.cand, self.blocking)
+        recovered = health.health_report(
+            "v42", rows, self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+            provenance_sha=self.prov, candidate_sha=self.cand,
+            reviewed_semantic_drift_sha=digest,
+        )
+        self.assertTrue(recovered["publication_allowed"])
+        self.assertEqual(recovered["integrity_status"], "PASS")
+        self.assertEqual(recovered["routing_critical_status"], "REVIEWED_RECOVERY")
+        self.assertEqual(recovered["advisory_status"], "DEGRADED")
+        self.assertEqual(recovered["advisory_baselines"][health.IP]["last_healthy_snapshot"], "v41.2")
+        self.assertEqual(recovered["reviewed_recovery"], {
+            "status": "REVIEWED_SEMANTIC_DRIFT",
+            "review_digest": digest,
+            "predecessor_release_sha": self.ref,
+            "input_provenance_sha256": self.prov,
+            "candidate_sha256": self.cand,
+            "blocking_rows_digest": rows_digest,
+            "blocking_sources": ["delegated-lacnic-latest:available", "selected-origin-labels"],
+            "blocking_row_count": 3,
+        })
+        # Diagnostic blocking rows remain untouched in place.
+        self.assertTrue(all(r["needs_review"] for r in self.blocking))
+        # Check binding verifies exact recovery report and rejects tampered report.
+        policy = {"predecessor_release_sha": self.ref, "source_health": recovered}
+        health.check_binding(policy, recovered)
+        tampered = dict(recovered, routing_critical_status="PASS")
+        with self.assertRaises(health.SourceHealthError):
+            health.check_binding({"predecessor_release_sha": self.ref, "source_health": tampered}, recovered)
+
+    def test_rejects_wrong_digest_changed_predecessor_inputs_candidate_or_new_row(self):
+        digest, _ = health.semantic_review_digest(self.ref, self.prov, self.cand, self.blocking)
+        # Wrong 64-hex digest.
+        bad = health.health_report(
+            "v42", self.blocking, self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+            provenance_sha=self.prov, candidate_sha=self.cand,
+            reviewed_semantic_drift_sha="f" * 64,
+        )
+        self.assertFalse(bad["publication_allowed"])
+        # Malformed digest raises fail-closed.
+        with self.assertRaises(health.SourceHealthError):
+            health.health_report(
+                "v42", self.blocking, self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+                provenance_sha=self.prov, candidate_sha=self.cand,
+                reviewed_semantic_drift_sha="not-a-sha256",
+            )
+        # Changed predecessor SHA.
+        changed_ref = health.health_report(
+            "v42", self.blocking, "b" * 40, self.healthy, self.observed, "v41.2", "v41.3",
+            provenance_sha=self.prov, candidate_sha=self.cand,
+            reviewed_semantic_drift_sha=digest,
+        )
+        self.assertFalse(changed_ref["publication_allowed"])
+        # Changed provenance SHA.
+        changed_prov = health.health_report(
+            "v42", self.blocking, self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+            provenance_sha="9" * 64, candidate_sha=self.cand,
+            reviewed_semantic_drift_sha=digest,
+        )
+        self.assertFalse(changed_prov["publication_allowed"])
+        # Changed candidate DAT SHA.
+        changed_cand = health.health_report(
+            "v42", self.blocking, self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+            provenance_sha=self.prov, candidate_sha="8" * 64,
+            reviewed_semantic_drift_sha=digest,
+        )
+        self.assertFalse(changed_cand["publication_allowed"])
+        # Additional unconfirmed blocking row.
+        extra_row = {
+            "source": "RIR:RU", "family": 4, "previous_addresses": "1000", "current_addresses": "800",
+            "added": "0", "removed": "200", "previous_records": 10, "current_records": 8,
+            "reasons": ["EXCESSIVE_LOSS"], "needs_review": True,
+        }
+        with_extra = health.health_report(
+            "v42", [*self.blocking, extra_row], self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+            provenance_sha=self.prov, candidate_sha=self.cand,
+            reviewed_semantic_drift_sha=digest,
+        )
+        self.assertFalse(with_extra["publication_allowed"])
+
+    def test_never_recovers_integrity_or_protected_failures(self):
+        digest, _ = health.semantic_review_digest(self.ref, self.prov, self.cand, self.blocking)
+        # Mandatory integrity=False (e.g. size loss / missing source).
+        bad_integrity = health.health_report(
+            "v42", self.blocking, self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+            integrity=False, provenance_sha=self.prov, candidate_sha=self.cand,
+            reviewed_semantic_drift_sha=digest,
+        )
+        self.assertFalse(bad_integrity["publication_allowed"])
+        self.assertEqual(bad_integrity["integrity_status"], "FAIL")
+
+        for reason in ("RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "NEW_OVERBROAD_PREFIX",
+                       "PROTECTED_SEGMENT_LOST", "PROTECTED_SENTINEL_LOST"):
+            row = {
+                "source": "Telegram", "family": 4, "previous_addresses": "100", "current_addresses": "90",
+                "added": "0", "removed": "10", "previous_records": 2, "current_records": 1,
+                "reasons": [reason], "needs_review": True,
+            }
+            forged_digest, _ = health.semantic_review_digest(self.ref, self.prov, self.cand, [row])
+            rep = health.health_report(
+                "v42", [row], self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+                provenance_sha=self.prov, candidate_sha=self.cand,
+                reviewed_semantic_drift_sha=forged_digest,
+            )
+            self.assertFalse(rep["publication_allowed"], f"{reason} must never be recoverable")
+            self.assertNotIn("reviewed_recovery", rep)
+
+    def test_normal_healthy_publication_unchanged_and_rejects_stale_review_digest(self):
+        clean_row = {
+            "source": "RIR:RU", "family": 4, "previous_addresses": "1000", "current_addresses": "1000",
+            "added": "0", "removed": "0", "previous_records": 10, "current_records": 10,
+            "reasons": [], "needs_review": False,
+        }
+        normal = health.health_report(
+            "v42", [clean_row], self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+            provenance_sha=self.prov, candidate_sha=self.cand,
+        )
+        self.assertTrue(normal["publication_allowed"])
+        self.assertEqual(normal["routing_critical_status"], "PASS")
+        self.assertNotIn("reviewed_recovery", normal)
+        with self.assertRaises(health.SourceHealthError):
+            health.health_report(
+                "v42", [clean_row], self.ref, self.healthy, self.observed, "v41.2", "v41.3",
+                provenance_sha=self.prov, candidate_sha=self.cand,
+                reviewed_semantic_drift_sha="a" * 64,
+            )
+
+    def test_baseline_accepts_valid_reviewed_recovery_predecessor_and_rejects_tampered(self):
+        digest, _ = health.semantic_review_digest(self.ref, self.prov, self.cand, self.blocking)
+        recovered = health.health_report(
+            "v42", self.blocking, self.ref, self.observed, self.observed, "v41.3", "v41.3",
+            provenance_sha=self.prov, candidate_sha=self.cand,
+            reviewed_semantic_drift_sha=digest,
+        )
+        policy = {
+            "predecessor_release_sha": self.ref,
+            "input_provenance_sha256": self.prov,
+            "output_sha256": self.cand,
+            "source_health": recovered,
+        }
+        h_sha, h_tag = health.baseline(policy, self.observed, "v41.3", None, [], set())
+        self.assertEqual((h_sha, h_tag), (self.observed, "v41.3"))
+
+        # Tampered candidate_sha256 inside reviewed_recovery fails closed.
+        bad_policy = json.loads(json.dumps(policy))
+        bad_policy["source_health"]["reviewed_recovery"]["candidate_sha256"] = "0" * 64
+        with self.assertRaises(ValueError):
+            health.baseline(bad_policy, self.observed, "v41.3", None, [], set())
+
+        # PASS with unexpected reviewed_recovery fails closed.
+        pass_with_rec = json.loads(json.dumps(policy))
+        pass_with_rec["source_health"]["routing_critical_status"] = "PASS"
+        with self.assertRaises(ValueError):
+            health.baseline(pass_with_rec, self.observed, "v41.3", None, [], set())
+
+        # Reviewed recovery is NOT treated as ordinary HEALTHY by allow_negative().
+        import v41_corporate_review_report as review_report
+        with TemporaryDirectory() as d:
+            p_path = Path(d) / "manifest.json"
+            f_path = Path(d) / "ip.lst"
+            raw_feed = b"1.2.3.4\n"
+            f_path.write_bytes(raw_feed)
+            feed_sha = sha256(raw_feed).hexdigest()
+            rec2 = health.health_report(
+                "v42", self.blocking, self.ref, feed_sha, feed_sha, "v41.3", "v41.3",
+                provenance_sha=self.prov, candidate_sha=self.cand,
+                reviewed_semantic_drift_sha=digest,
+            )
+            p_bytes = json.dumps({
+                "predecessor_release_sha": self.ref,
+                "input_provenance_sha256": self.prov,
+                "output_sha256": self.cand,
+                "source_health": rec2,
+            }).encode()
+            p_path.write_bytes(p_bytes)
+            self.assertFalse(review_report.allow_negative(p_path, sha256(p_bytes).hexdigest(), f_path))
+
+
+

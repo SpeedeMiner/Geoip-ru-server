@@ -220,6 +220,13 @@ PY
 )"
 fi
 raw_args+=(--candidate-tag "$candidate_tag" --previous-tag "$previous_tag" --predecessor-release-sha "$ref")
+if [[ -n "${REVIEWED_SEMANTIC_DRIFT_SHA:-}" ]]; then
+  if [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
+    echo "::error::Reviewed semantic drift recovery is not allowed on pull_request events" >&2
+    exit 1
+  fi
+  raw_args+=(--reviewed-semantic-drift-sha256 "$REVIEWED_SEMANTIC_DRIFT_SHA")
+fi
 health_command=(python3)
 if [[ "$V42_PIPELINE_MODE" == v42 && "${V42_SOURCE_HEALTH_ENGINE:-}" == go ]]; then
   builder="$compiler_dir/geoip-direct-ru-by-kz-v37-builder"
