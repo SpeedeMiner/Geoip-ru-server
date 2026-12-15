@@ -92,7 +92,7 @@ jobs:
           /tmp/geoip-ctl maint admission-pr reconcile \
             --repo "$GITHUB_REPOSITORY" \
             --output "$RUNNER_TEMP/v42-audit-out/reconcile.json"
-          timeout 25m /tmp/geoip-ctl maint asn-audit \
+          timeout 25m /tmp/geoip-ctl maint asn-audit --max-monitor 1 \
             --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --release-dir "$RUNNER_TEMP/v42-release" \
             --output "$RUNNER_TEMP/v42-audit-out/asn_audit.json" \

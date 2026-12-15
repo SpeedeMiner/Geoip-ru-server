@@ -118,6 +118,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 
 	case "asn-audit":
 		fs := flag.NewFlagSet("maint asn-audit", flag.ContinueOnError)
+		maxMonitor := fs.Int("max-monitor", 0, "maximum monitored ASNs (0 means all)")
 		fs.SetOutput(stderr)
 		state := fs.String("state", "", "")
 		relDir := fs.String("release-dir", "", "")
@@ -126,7 +127,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
-		if err := maint.RunASNAudit(*state, *relDir, *out, *sum); err != nil {
+		if err := maint.RunASNAudit(*state, *relDir, *out, *sum, *maxMonitor); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}

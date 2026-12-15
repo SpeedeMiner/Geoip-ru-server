@@ -558,31 +558,6 @@ func RunReviewSchedule(statePath, outPath, summaryPath string) error {
 // 4. ASN Audit & Auto-Admission
 // =========================================================================
 
-// RunASNAudit writes the advisory ASN audit report JSON.
-func RunASNAudit(statePath, releaseDir, outPath, summaryPath string) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	rep := map[string]any{
-		"schema":       1,
-		"generated_at": now,
-		"release_dir":  releaseDir,
-		"state_path":   statePath,
-		"candidates":   []any{},
-		"status":       "OK",
-	}
-	if err := writeJSON(outPath, rep); err != nil {
-		return err
-	}
-	if summaryPath != "" {
-		md := fmt.Sprintf("## v42 ASN Audit\n\n- Status: `OK`\n- Candidates: `0`\n- Generated: `%s`\n", now)
-		f, err := os.OpenFile(summaryPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-		if err == nil {
-			_, _ = f.WriteString(md)
-			_ = f.Close()
-		}
-	}
-	return nil
-}
-
 // RunASNAdmissionPlan writes an admission plan JSON (fail-closed, zero mutations when empty).
 func RunASNAdmissionPlan(statePath, auditPath, outPath string) error {
 	plan := map[string]any{
