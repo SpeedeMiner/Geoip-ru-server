@@ -161,12 +161,21 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.SetOutput(stderr)
 		relDir := fs.String("release-dir", "", "")
 		prev := fs.String("previous-report", "", "")
+		updateBaseline := fs.String("update-baseline", "", "")
+		domains := fs.String("domains", "", "")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
-		if err := maint.RunDNSBGPAudit(*relDir, *prev, *out, *sum); err != nil {
+		if err := maint.RunDNSBGPAuditWithOptions(maint.DNSBGPAuditOptions{
+			ReleaseDir:         *relDir,
+			PreviousPath:       *prev,
+			UpdateBaselinePath: *updateBaseline,
+			DomainsPath:        *domains,
+			OutPath:            *out,
+			SummaryPath:        *sum,
+		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}
@@ -176,9 +185,12 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("maint asn-audit", flag.ContinueOnError)
 		maxMonitor := fs.Int("max-monitor", 0, "maximum monitored ASNs (0 means all)")
 		fs.SetOutput(stderr)
-		state := fs.String("state", "", "")
+		state := fs.String("state", "", "managed ASN research state JSON")
+		findingsState := fs.String("findings-state", "", "managed findings state JSON")
 		progress := fs.String("research-progress", "", "isolated local ASN research progress file (no managed state sync)")
 		findings := fs.String("findings-progress", "", "isolated dry-run findings state copy (no managed state sync)")
+		prevReport := fs.String("previous-report", "", "previous ASN audit baseline JSON")
+		updateBaseline := fs.String("update-baseline", "", "path to persist updated asn_audit_prev.json baseline")
 		relDir := fs.String("release-dir", "", "")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
@@ -189,13 +201,14 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		dat := fs.String("dat", "", "")
 		hard := fs.String("hard-exclusions-exact", "", "")
 		offset := fs.Int("incremental-offset", 0, "")
+		maxDiscovery := fs.Int("max-discovery-queries", 20, "maximum RIPE DB inverse discovery queries")
 		limit := fs.Int("max-research", 50, "")
 		budget := fs.Int("budget-seconds", 1500, "")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
 		if *seeds != "" || len(rir) != 0 {
-			if *state != "" || *progress != "" || *findings != "" || *relDir != "" || *out != "" || *sum != "" || *maxMonitor != 0 {
+			if *state != "" || *findingsState != "" || *progress != "" || *findings != "" || *prevReport != "" || *updateBaseline != "" || *relDir != "" || *out != "" || *sum != "" || *maxMonitor != 0 {
 				fmt.Fprintln(stderr, "ERROR: incremental shadow is stdout-only and has no managed state")
 				return exitIOError
 			}
@@ -205,11 +218,27 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 			return exitOK
 		}
-		if *dat != "" || *hard != "" || *offset != 0 || *budget != 1500 || *data != ".github/data" {
+		if *dat != "" || *hard != "" || *offset != 0 {
 			fmt.Fprintln(stderr, "ERROR: incremental flags require an incremental seed source")
 			return exitIOError
 		}
-		if err := maint.RunASNAudit(*state, *relDir, *out, *sum, *progress, *maxMonitor, *limit, *findings); err != nil {
+		if err := maint.RunASNAuditWithOptions(maint.ASNAuditOptions{
+			StatePath:           *state,
+			FindingsStatePath:   *findingsState,
+			ResearchProgress:    *progress,
+			FindingsProgress:    *findings,
+			PreviousReportPath:  *prevReport,
+			UpdateBaselinePath:  *updateBaseline,
+			ReleaseDir:          *relDir,
+			DataDir:             *data,
+			OutPath:             *out,
+			SummaryPath:         *sum,
+			MaxMonitor:          *maxMonitor,
+			MaxDiscoveryQueries: *maxDiscovery,
+			SetMaxDiscovery:     true,
+			MaxResearch:         *limit,
+			BudgetSeconds:       *budget,
+		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}

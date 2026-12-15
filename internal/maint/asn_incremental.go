@@ -356,6 +356,13 @@ type researchCoverageMasks struct {
 }
 
 func loadResearchCoverage(releaseDir string, effective *ipset.Space) researchCoverageMasks {
+	return loadResearchCoverageFrom(releaseDir, ".github/data", effective)
+}
+
+func loadResearchCoverageFrom(releaseDir, dataDir string, effective *ipset.Space) researchCoverageMasks {
+	if dataDir == "" {
+		dataDir = ".github/data"
+	}
 	masks := researchCoverageMasks{errors: []string{}}
 	if releaseDir == "" {
 		masks.errors = append(masks.errors, "release inputs unavailable")
@@ -389,7 +396,6 @@ func loadResearchCoverage(releaseDir string, effective *ipset.Space) researchCov
 		masks.errors = append(masks.errors, "release data manifest size or SHA-256 mismatch")
 		return masks
 	}
-	dataDir := ".github/data"
 	mandatory, admission, err := gate.ReadASNResearchMasks(manifestPath, masks.datSHA, filepath.Join(releaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"), filepath.Join(dataDir, "v41-telegram-official-cidrs.txt"), filepath.Join(dataDir, "v41-regional-admission-exclusions.tsv"), filepath.Join(dataDir, "v41-reviewed-ipv6-admission-exclusions.tsv"))
 	if err != nil {
 		masks.errors = append(masks.errors, err.Error())

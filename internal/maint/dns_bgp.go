@@ -470,20 +470,47 @@ func loadAuditRUSpace(releaseDir string) (ipset.Space, error) {
 	return cats["RU"], nil
 }
 
+// DNSBGPAuditOptions configures advisory DNS/BGP audit execution and baseline persistence.
+type DNSBGPAuditOptions struct {
+	ReleaseDir         string
+	PreviousPath       string
+	UpdateBaselinePath string
+	DomainsPath        string // Defaults to ".github/data/v42-dns-audit-domains.tsv"
+	OutPath            string
+	SummaryPath        string
+	HTTPClient         *http.Client
+	Now                func() time.Time
+}
+
 // RunDNSBGPAudit evaluates actual DNS and BGP evidence against a verified
 // production DAT. Findings remain advisory and never mutate a registry.
 func RunDNSBGPAudit(releaseDir, previousPath, outPath, summaryPath string) error {
-	space, err := loadAuditRUSpace(releaseDir)
+	return RunDNSBGPAuditWithOptions(DNSBGPAuditOptions{
+		ReleaseDir:   releaseDir,
+		PreviousPath: previousPath,
+		OutPath:      outPath,
+		SummaryPath:  summaryPath,
+	})
+}
+
+// RunDNSBGPAuditWithOptions runs the DNS/BGP audit and optionally updates
+// the managed dns_bgp_audit_prev.json baseline without clobbering it on outage.
+func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
+	space, err := loadAuditRUSpace(opts.ReleaseDir)
 	if err != nil {
 		return err
 	}
-	domains, err := readControlDomains(".github/data/v42-dns-audit-domains.tsv")
+	domainsPath := opts.DomainsPath
+	if domainsPath == "" {
+		domainsPath = ".github/data/v42-dns-audit-domains.tsv"
+	}
+	domains, err := readControlDomains(domainsPath)
 	if err != nil {
 		return err
 	}
 	var previous []auditDomainRow
-	if previousPath != "" {
-		raw, err := os.ReadFile(previousPath)
+	if opts.PreviousPath != "" {
+		raw, err := os.ReadFile(opts.PreviousPath)
 		if err == nil {
 			var doc struct {
 				Domains []auditDomainRow `json:"domains"`
@@ -498,13 +525,25 @@ func RunDNSBGPAudit(releaseDir, previousPath, outPath, summaryPath string) error
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
-	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	report := buildDNSBGPAudit(domains, space, auditFetcher(ctx, client), previous, time.Now().UTC())
-	if err := writeJSON(outPath, report); err != nil {
+	client := opts.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	nowFn := opts.Now
+	if nowFn == nil {
+		nowFn = func() time.Time { return time.Now().UTC() }
+	}
+	report := buildDNSBGPAudit(domains, space, auditFetcher(ctx, client), previous, nowFn().UTC())
+	if err := writeJSON(opts.OutPath, report); err != nil {
 		return err
 	}
-	if summaryPath != "" {
-		f, err := os.OpenFile(summaryPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if opts.UpdateBaselinePath != "" && report["status"] != "SOURCE_UNAVAILABLE" {
+		if err := writeJSON(opts.UpdateBaselinePath, report); err != nil {
+			return err
+		}
+	}
+	if opts.SummaryPath != "" {
+		f, err := os.OpenFile(opts.SummaryPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 		if err != nil {
 			return err
 		}

@@ -321,68 +321,269 @@ func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards 
 	return map[string]any{"status": status, "total_targets": len(targets), "total_monitored": len(rows), "alerts": alerts, "source_unavailable": unavailable, "monitored_asns": rows}
 }
 
+// ASNAuditOptions configures advisory ASN monitoring, persistent discovery,
+// bounded research collection, findings reconciliation, and baseline updates.
+type ASNAuditOptions struct {
+	StatePath           string // Managed research state (v42-asn-research-state.json)
+	FindingsStatePath   string // Managed findings state (v42-findings-state.json)
+	ResearchProgress    string // Isolated local ASN research progress copy
+	FindingsProgress    string // Isolated local findings progress copy
+	PreviousReportPath  string // Previous asn_audit_prev.json (defaults to dir(StatePath)/asn_audit_prev.json)
+	UpdateBaselinePath  string // Optional path to update asn_audit_prev.json
+	ReleaseDir          string
+	DataDir             string // Defaults to ".github/data"
+	OutPath             string
+	SummaryPath         string
+	MaxMonitor          int
+	MaxDiscoveryQueries int // Defaults to 20 when SetMaxDiscoveryQueries is false and <= 0
+	SetMaxDiscovery     bool
+	MaxResearch         int
+	BudgetSeconds       int // Defaults to 1200 (20m) if <= 0
+	HTTPClient          *http.Client
+	Now                 func() time.Time
+}
+
 // RunASNAudit runs advisory monitoring, discovery and bounded research collection.
 func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath string, maxMonitor, maxResearch int, findingsPath ...string) error {
-	targets, guards, err := readASNMonitorTargets(".github/data")
+	opts := ASNAuditOptions{
+		StatePath:           statePath,
+		ResearchProgress:    progressPath,
+		ReleaseDir:          releaseDir,
+		OutPath:             outPath,
+		SummaryPath:         summaryPath,
+		MaxMonitor:          maxMonitor,
+		MaxDiscoveryQueries: 20,
+		MaxResearch:         maxResearch,
+	}
+	if len(findingsPath) > 0 {
+		opts.FindingsProgress = findingsPath[0]
+	}
+	return RunASNAuditWithOptions(opts)
+}
+
+func deriveASNAuditStatus(monitoring, discovery, research map[string]any) string {
+	monStatus, _ := monitoring["status"].(string)
+	discStatus, _ := discovery["status"].(string)
+	resStatus, _ := research["status"].(string)
+	switch {
+	case monStatus == "PARTIAL_BUDGET" || discStatus == "PARTIAL_BUDGET" || resStatus == "PARTIAL_BUDGET":
+		return "PARTIAL_BUDGET"
+	case monStatus == "SOURCE_UNAVAILABLE":
+		return "SOURCE_UNAVAILABLE"
+	case monStatus == "REVIEW_REQUIRED":
+		return "REVIEW_REQUIRED"
+	case monStatus == "PARTIAL_SOURCE_UNAVAILABLE" || discStatus == "SOURCE_UNAVAILABLE" || discStatus == "PARTIAL_SOURCE_UNAVAILABLE" || resStatus == "PARTIAL_SOURCE_UNAVAILABLE":
+		return "PARTIAL_SOURCE_UNAVAILABLE"
+	default:
+		return "PASS"
+	}
+}
+
+func updateASNAuditBaseline(baselinePath, previousPath string, report map[string]any) error {
+	if baselinePath == "" {
+		return nil
+	}
+	rawReport, err := json.Marshal(report)
 	if err != nil {
 		return err
 	}
-	if maxMonitor < 0 {
+	current, err := decodeStateJSON(rawReport)
+	if err != nil {
+		return err
+	}
+	previous := map[string]any{}
+	readSource := baselinePath
+	if _, err := os.Stat(readSource); os.IsNotExist(err) && previousPath != "" && previousPath != baselinePath {
+		readSource = previousPath
+	}
+	if existing, err := readJSONMap(readSource); err == nil {
+		previous = existing
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	if mon, ok := current["monitoring"].(map[string]any); ok && mon["status"] != "PARTIAL_BUDGET" {
+		priorMon, _ := previous["monitoring"].(map[string]any)
+		if priorMon == nil {
+			priorMon = previous
+		}
+		snapshots := map[string]map[string]any{}
+		if priorRows, ok := priorMon["monitored_asns"].([]any); ok {
+			for _, raw := range priorRows {
+				item, ok := raw.(map[string]any)
+				if !ok || item["snapshot"] == nil {
+					continue
+				}
+				key := fmt.Sprintf("%v|%v", item["asn"], item["layer"])
+				snapshots[key] = item
+			}
+		}
+		rows := []any{}
+		if curRows, ok := mon["monitored_asns"].([]any); ok {
+			for _, raw := range curRows {
+				item, ok := raw.(map[string]any)
+				if !ok {
+					continue
+				}
+				if item["snapshot"] != nil {
+					rows = append(rows, item)
+				} else if prior, exists := snapshots[fmt.Sprintf("%v|%v", item["asn"], item["layer"])]; exists {
+					rows = append(rows, prior)
+				}
+			}
+		}
+		if len(rows) > 0 {
+			previous["monitoring"] = map[string]any{"monitored_asns": rows}
+		}
+	}
+
+	if disc, ok := current["discovery"].(map[string]any); ok && disc["status"] == "PASS" {
+		candMap := map[string]map[string]any{}
+		if prevDisc, ok := previous["discovery"].(map[string]any); ok {
+			if prevCands, ok := prevDisc["candidates"].([]any); ok {
+				for _, raw := range prevCands {
+					if item, ok := raw.(map[string]any); ok && item["asn"] != nil {
+						candMap[fmt.Sprint(item["asn"])] = item
+					}
+				}
+			}
+		}
+		if curCands, ok := disc["candidates"].([]any); ok {
+			for _, raw := range curCands {
+				if item, ok := raw.(map[string]any); ok && item["asn"] != nil {
+					candMap[fmt.Sprint(item["asn"])] = item
+				}
+			}
+		}
+		keys := make([]string, 0, len(candMap))
+		for k := range candMap {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		mergedCands := make([]any, 0, len(keys))
+		for _, k := range keys {
+			mergedCands = append(mergedCands, candMap[k])
+		}
+		discCopy := cloneStateMap(disc)
+		discCopy["candidates"] = mergedCands
+		previous["discovery"] = discCopy
+	}
+
+	if len(previous) == 0 {
+		return nil
+	}
+	if gen, ok := current["generated_at"].(string); ok && gen != "" {
+		previous["generated_at"] = gen
+	}
+	return writeJSON(baselinePath, previous)
+}
+
+// RunASNAuditWithOptions executes the full advisory ASN monitoring, persistent
+// discovery, bounded research, findings lifecycle, and baseline update flow.
+func RunASNAuditWithOptions(opts ASNAuditOptions) error {
+	dataDir := opts.DataDir
+	if dataDir == "" {
+		dataDir = ".github/data"
+	}
+	targets, guards, err := readASNMonitorTargets(dataDir)
+	if err != nil {
+		return err
+	}
+	if opts.MaxMonitor < 0 {
 		return fmt.Errorf("invalid max-monitor")
 	}
-	if maxResearch < 0 {
+	if opts.MaxResearch < 0 {
 		return fmt.Errorf("invalid max-research")
 	}
+	maxDiscovery := opts.MaxDiscoveryQueries
+	if !opts.SetMaxDiscovery && maxDiscovery <= 0 {
+		maxDiscovery = 20
+	}
+	if maxDiscovery < 0 {
+		return fmt.Errorf("invalid max-discovery-queries")
+	}
+	if opts.FindingsStatePath != "" && opts.FindingsProgress != "" {
+		return fmt.Errorf("cannot combine --findings-state and --findings-progress")
+	}
+
 	var progress map[string]any
-	if progressPath != "" {
-		if err := researchProgressPath(progressPath, statePath, outPath, summaryPath); err != nil {
+	progressPath := ""
+	managedResearch := false
+	if opts.ResearchProgress != "" {
+		progressPath = opts.ResearchProgress
+		if err := researchProgressPath(progressPath, opts.StatePath, opts.OutPath, opts.SummaryPath); err != nil {
 			return err
 		}
 		progress, err = loadResearchProgress(progressPath)
 		if err != nil {
 			return err
 		}
+	} else if opts.StatePath != "" {
+		progressPath = opts.StatePath
+		managedResearch = true
+		progress, err = loadResearchProgress(progressPath)
+		if err != nil {
+			return err
+		}
 	}
+
 	var findings map[string]any
-	var findingPath string
-	if len(findingsPath) > 0 && findingsPath[0] != "" {
-		findingPath = findingsPath[0]
-		if err := researchProgressPath(findingPath, statePath, outPath, summaryPath, progressPath); err != nil {
+	findingPath := ""
+	managedFindings := false
+	if opts.FindingsProgress != "" {
+		findingPath = opts.FindingsProgress
+		if err := researchProgressPath(findingPath, opts.StatePath, opts.OutPath, opts.SummaryPath, progressPath); err != nil {
 			return err
 		}
 		findings, err = loadFindingsProgress(findingPath)
 		if err != nil {
 			return err
 		}
+	} else if opts.FindingsStatePath != "" {
+		findingPath = opts.FindingsStatePath
+		managedFindings = true
+		findings, err = loadFindingsProgress(findingPath)
+		if err != nil {
+			return err
+		}
 	}
+
 	allTargets := targets
-	if maxMonitor > 0 && maxMonitor < len(targets) {
-		targets = targets[:maxMonitor]
+	if opts.MaxMonitor > 0 && opts.MaxMonitor < len(targets) {
+		targets = targets[:opts.MaxMonitor]
+	}
+
+	prevPath := opts.PreviousReportPath
+	if prevPath == "" && opts.StatePath != "" {
+		prevPath = filepath.Join(filepath.Dir(opts.StatePath), "asn_audit_prev.json")
 	}
 	previous := map[uint32]*asnSnapshot{}
 	baselineStatus := "MISSING_OR_EXPIRED"
-	if raw, err := os.ReadFile(filepath.Join(filepath.Dir(statePath), "asn_audit_prev.json")); err == nil {
-		var doc struct {
-			Monitoring struct {
-				Rows []asnMonitorRow `json:"monitored_asns"`
-			} `json:"monitoring"`
-		}
-		if err := json.Unmarshal(raw, &doc); err != nil || doc.Monitoring.Rows == nil {
-			return fmt.Errorf("invalid previous ASN monitoring report")
-		}
-		for _, row := range doc.Monitoring.Rows {
-			if row.Snapshot != nil {
-				previous[row.ASN] = row.Snapshot
+	if prevPath != "" {
+		if raw, err := os.ReadFile(prevPath); err == nil {
+			var doc struct {
+				Monitoring struct {
+					Rows []asnMonitorRow `json:"monitored_asns"`
+				} `json:"monitoring"`
 			}
+			if err := json.Unmarshal(raw, &doc); err != nil || doc.Monitoring.Rows == nil {
+				return fmt.Errorf("invalid previous ASN monitoring report")
+			}
+			for _, row := range doc.Monitoring.Rows {
+				if row.Snapshot != nil {
+					previous[row.ASN] = row.Snapshot
+				}
+			}
+			baselineStatus = "FOUND"
+		} else if !os.IsNotExist(err) {
+			return err
 		}
-		baselineStatus = "FOUND"
-	} else if !os.IsNotExist(err) {
-		return err
 	}
+
 	var hard ipset.Space
 	hardStatus := "MISSING"
-	if releaseDir != "" {
-		prefixes, _, invalid, err := replay.ReadBlockedFeed(filepath.Join(releaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"))
+	if opts.ReleaseDir != "" {
+		prefixes, _, invalid, err := replay.ReadBlockedFeed(filepath.Join(opts.ReleaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"))
 		if err == nil {
 			if invalid != 0 || len(prefixes) == 0 {
 				return fmt.Errorf("invalid published effective exclusions")
@@ -396,15 +597,24 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath strin
 			return err
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
-	defer cancel()
-	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	fetch := auditFetcher(ctx, client)
-	now := time.Now().UTC()
-	discovery, err := discoverASNSeedsPage(ctx, allTargets, guards, fetch, 20, progressPath, progress, now)
-	if err != nil {
-		return err
+
+	budgetSec := opts.BudgetSeconds
+	if budgetSec <= 0 {
+		budgetSec = 20 * 60
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(budgetSec)*time.Second)
+	defer cancel()
+	client := opts.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	fetch := auditFetcher(ctx, client)
+	nowFn := opts.Now
+	if nowFn == nil {
+		nowFn = func() time.Time { return time.Now().UTC() }
+	}
+	now := nowFn().UTC()
+
 	monitoring := buildASNMonitoring(ctx, targets, guards, hard, previous, fetch)
 	known := map[uint32]bool{}
 	for _, target := range allTargets {
@@ -414,15 +624,16 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath strin
 	if hardStatus == "LOADED" {
 		effective = &hard
 	}
-	masks := loadResearchCoverage(releaseDir, effective)
+	masks := loadResearchCoverageFrom(opts.ReleaseDir, dataDir, effective)
 	monitoring["baseline_status"] = baselineStatus
 	monitoring["effective_exclusions_status"] = hardStatus
 	if hardStatus != "LOADED" && (monitoring["status"] == "PASS" || monitoring["status"] == "REVIEW_REQUIRED") {
 		monitoring["status"] = "PARTIAL_SOURCE_UNAVAILABLE"
 	}
+
 	var findingsSummary map[string]any
 	if findings != nil {
-		layers, layerErr := loadFindingLayers(releaseDir, ".github/data", masks)
+		layers, layerErr := loadFindingLayers(opts.ReleaseDir, dataDir, masks)
 		if layerErr != nil {
 			monitoring["findings_input_error"] = layerErr.Error()
 			if monitoring["status"] == "PASS" || monitoring["status"] == "REVIEW_REQUIRED" {
@@ -434,32 +645,65 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath strin
 			return err
 		}
 	}
-	var research map[string]any
-	lifecycle := "local progress disabled"
-	if progress == nil {
-		research = buildASNResearch(ctx, discovery, fetch, maxResearch, known, guards, masks)
-	} else {
-		research, err = runPersistentASNResearch(ctx, progressPath, progress, fetch, maxResearch, known, guards, masks, now)
+
+	discovery := map[string]any{"status": "PARTIAL_BUDGET", "candidates": []map[string]any{}, "automatic_admission": false, "production_registry_mutation": false}
+	if ctx.Err() == nil && monitoring["status"] != "PARTIAL_BUDGET" {
+		discovery, err = discoverASNSeedsPage(ctx, allTargets, guards, fetch, maxDiscovery, progressPath, progress, now)
 		if err != nil {
 			return err
 		}
-		lifecycle = "isolated local progress; no managed state writer"
 	}
-	report := map[string]any{"schema": "v42-asn-audit-v1", "generated_at": time.Now().UTC().Format(time.RFC3339), "baseline_status": baselineStatus, "monitoring": monitoring, "discovery": discovery, "research": research, "status": "INCOMPLETE_MIGRATION"}
+
+	var research map[string]any
+	lifecycle := "local progress disabled"
+	if progress == nil {
+		research = buildASNResearch(ctx, discovery, fetch, opts.MaxResearch, known, guards, masks)
+	} else {
+		research, err = runPersistentASNResearch(ctx, progressPath, progress, fetch, opts.MaxResearch, known, guards, masks, now)
+		if err != nil {
+			return err
+		}
+		if managedResearch {
+			lifecycle = "managed state (advisory-only)"
+		} else {
+			lifecycle = "isolated local progress; no managed state writer"
+		}
+	}
+
+	report := map[string]any{
+		"schema":                       "v42-asn-audit-v1",
+		"generated_at":                 nowFn().UTC().Format(time.RFC3339),
+		"baseline_status":              baselineStatus,
+		"monitoring":                   monitoring,
+		"discovery":                    discovery,
+		"research":                     research,
+		"status":                       deriveASNAuditStatus(monitoring, discovery, research),
+		"automatic_admission":          false,
+		"production_registry_mutation": false,
+	}
 	if findingsSummary != nil {
 		report["findings_lifecycle"] = findingsSummary
 	}
-	if err := writeJSON(outPath, report); err != nil {
+	if err := writeJSON(opts.OutPath, report); err != nil {
 		return err
 	}
-	if summaryPath != "" {
-		f, err := os.OpenFile(summaryPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if opts.UpdateBaselinePath != "" {
+		if err := updateASNAuditBaseline(opts.UpdateBaselinePath, prevPath, report); err != nil {
+			return err
+		}
+	}
+	if opts.SummaryPath != "" {
+		f, err := os.OpenFile(opts.SummaryPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 		if err != nil {
 			return err
 		}
 		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s\n- Research/classification: %s (%d/%d); coverage input errors: %d; %s\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"], research["status"], research["collected"], research["total_candidates"], len(masks.errors), lifecycle)
 		if err == nil && findingsSummary != nil {
-			_, err = fmt.Fprintf(f, "- Findings lifecycle: total=%d, new=%d, changed=%d, expected=%d, resolved=%d, policy violations=%d (isolated MANUAL_REVIEW)\n", findingsSummary["findings_total"], findingsSummary["new_findings"], findingsSummary["changed_findings"], findingsSummary["expected_findings"], findingsSummary["resolved_findings"], findingsSummary["policy_violations"])
+			findingsMode := "isolated MANUAL_REVIEW"
+			if managedFindings {
+				findingsMode = "managed state MANUAL_REVIEW"
+			}
+			_, err = fmt.Fprintf(f, "- Findings lifecycle: total=%d, new=%d, changed=%d, expected=%d, resolved=%d, policy violations=%d (%s)\n", findingsSummary["findings_total"], findingsSummary["new_findings"], findingsSummary["changed_findings"], findingsSummary["expected_findings"], findingsSummary["resolved_findings"], findingsSummary["policy_violations"], findingsMode)
 		}
 		closeErr := f.Close()
 		if err != nil {
