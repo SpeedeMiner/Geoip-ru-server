@@ -913,7 +913,7 @@ func ReconcileSnapshotLive(repo, tag, expectedSHA, manifestPath string, paths []
 	}
 	localAssets := make(map[string]replay.ReleaseAsset, len(paths))
 	for _, p := range paths {
-		desc, err := replay.DescribeAsset(p, 0)
+		desc, err := replay.DescribeAsset(p, replay.MaxAssetBytes)
 		if err != nil {
 			return err
 		}
@@ -1069,7 +1069,7 @@ func VerifyRollingInventory(repo, root, mode string) error {
 		if !ok {
 			return fmt.Errorf("rolling asset missing: %s", name)
 		}
-		desc, err := replay.DescribeAsset(p, 0)
+		desc, err := replay.DescribeAsset(p, replay.MaxAssetBytes)
 		if err != nil {
 			return err
 		}
