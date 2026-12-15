@@ -388,12 +388,9 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath strin
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	fetch := auditFetcher(ctx, client)
 	now := time.Now().UTC()
-	discovery := discoverASNSeeds(ctx, allTargets, guards, fetch, 20)
-	if progress != nil {
-		enqueueResearchCandidates(progress, discovery["candidates"].([]map[string]any), now)
-		if err := saveResearchProgress(progressPath, progress, now); err != nil {
-			return err
-		}
+	discovery, err := discoverASNSeedsPage(ctx, allTargets, guards, fetch, 20, progressPath, progress, now)
+	if err != nil {
+		return err
 	}
 	monitoring := buildASNMonitoring(ctx, targets, guards, hard, previous, fetch)
 	known := map[uint32]bool{}
@@ -447,11 +444,31 @@ var discoveryHandle = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]*$`)
 // discoverASNSeeds restores bounded RIPE inverse WHOIS discovery. These are
 // discovery signals only, never independent ownership or geographic evidence.
 func discoverASNSeeds(ctx context.Context, targets []asnMonitorTarget, guards map[uint32]bool, fetch auditJSONFetcher, limit int) map[string]any {
+	report, _ := discoverASNSeedsPage(ctx, targets, guards, fetch, limit, "", nil, time.Time{})
+	return report
+}
+
+func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guards map[uint32]bool, fetch auditJSONFetcher, limit int, progressPath string, progress map[string]any, now time.Time) (map[string]any, error) {
+	if limit < 0 {
+		return nil, fmt.Errorf("invalid discovery limit")
+	}
+	var history map[string]any
+	if progress != nil {
+		var err error
+		history, err = loadDiscoveryHistory(progress)
+		if err != nil {
+			return nil, err
+		}
+	}
 	known := map[uint32]bool{}
 	handles := map[string]map[string]bool{}
 	groups := map[string][]uint32{}
 	seedGroups := map[uint32]string{}
-	add := func(handle, group string) {
+	active := map[string]string{}
+	observations := map[string][]string{}
+	add := func(handle string, asn uint32, group string) {
+		seed := fmt.Sprint(asn)
+		observations[seed] = append(observations[seed], handle)
 		if handles[handle] == nil {
 			handles[handle] = map[string]bool{}
 		}
@@ -462,6 +479,7 @@ func discoverASNSeeds(ctx context.Context, targets []asnMonitorTarget, guards ma
 		if target.layer != "CORPORATE" {
 			continue
 		}
+		active[fmt.Sprint(target.asn)] = target.group
 		text := target.entity + " " + target.evidence
 		inline := append(discoveryORG.FindAllString(text, -1), discoveryMNT.FindAllString(text, -1)...)
 		if len(inline) == 0 {
@@ -469,7 +487,7 @@ func discoverASNSeeds(ctx context.Context, targets []asnMonitorTarget, guards ma
 			seedGroups[target.asn] = target.group
 		}
 		for _, handle := range inline {
-			add(strings.ToUpper(handle), target.group)
+			add(strings.ToUpper(handle), target.asn, target.group)
 		}
 	}
 	groupNames := make([]string, 0, len(groups))
@@ -492,16 +510,40 @@ func discoverASNSeeds(ctx context.Context, targets []asnMonitorTarget, guards ma
 			break
 		}
 	}
+	whois := len(seeds) != 0
+	units := []string{}
+	for _, asn := range seeds {
+		units = append(units, fmt.Sprintf("AS%d", asn))
+	}
+	if !whois {
+		for handle := range handles {
+			units = append(units, handle)
+		}
+		sort.Strings(units)
+	}
+	start, unitHash := 0, ""
+	seedLimit := limit
+	if progress != nil {
+		start, unitHash = discoveryCursor(progress, units, whois)
+		if limit > 0 {
+			seedLimit = max(1, limit/2)
+		}
+	}
+	startCursor := start
 	failures := []string{}
 	seedQueries := 0
-	for _, asn := range seeds[:min(limit, len(seeds))] {
+	for i := 0; i < min(seedLimit, len(seeds)); i++ {
+		asn := seeds[(start+i)%len(seeds)]
 		if ctx.Err() != nil {
 			break
 		}
-		seedQueries++
 		doc, err := fetch(fmt.Sprintf("https://stat.ripe.net/data/whois/data.json?resource=AS%d", asn))
 		data, _ := doc["data"].(map[string]any)
 		records, ok := data["records"].([]any)
+		if ctx.Err() != nil && (err != nil || doc["status"] != "ok" || !ok) {
+			break
+		}
+		seedQueries++
 		if err != nil || doc["status"] != "ok" || !ok {
 			failures = append(failures, fmt.Sprintf("AS%d WHOIS unavailable", asn))
 			continue
@@ -514,17 +556,29 @@ func discoverASNSeeds(ctx context.Context, targets []asnMonitorTarget, guards ma
 				value, _ := attr["value"].(string)
 				value = strings.ToUpper(strings.TrimSpace(value))
 				if strings.EqualFold(key, "org") && discoveryORG.FindString(value) == value && value != "" {
-					add(value, seedGroups[asn])
+					add(value, asn, seedGroups[asn])
 				} else if strings.EqualFold(key, "mnt-by") && value != "" {
 					generic := false
 					for _, prefix := range []string{"RIPE-NCC-", "ARIN-", "APNIC-", "LACNIC-", "AFRINIC-"} {
 						generic = generic || strings.HasPrefix(value, prefix)
 					}
 					if !generic && discoveryHandle.MatchString(value) {
-						add(value, seedGroups[asn])
+						add(value, asn, seedGroups[asn])
 					}
 				}
 			}
+		}
+	}
+	var fresh map[string]bool
+	if progress != nil {
+		handles, fresh = reconcileDiscoveryHandles(history, active, observations, now, whois)
+		if whois {
+			advanceDiscoveryCursor(progress, units, unitHash, start, seedQueries, seedQueries, now)
+		}
+		progress["known_discovery_units"] = units
+		syncDiscoveryHistory(progress, history)
+		if err := saveResearchProgress(progressPath, progress, now); err != nil {
+			return nil, err
 		}
 	}
 	type candidate struct {
@@ -532,6 +586,36 @@ func discoverASNSeeds(ctx context.Context, targets []asnMonitorTarget, guards ma
 		organization            string
 	}
 	found := map[uint32]*candidate{}
+	candidateRows := func() []map[string]any {
+		asns := make([]uint32, 0, len(found))
+		for asn := range found {
+			asns = append(asns, asn)
+		}
+		sort.Slice(asns, func(i, j int) bool { return asns[i] < asns[j] })
+		candidates := []map[string]any{}
+		for _, asn := range asns {
+			c := found[asn]
+			candidates = append(candidates, map[string]any{"asn": asn, "organization": c.organization, "presumed_group": strings.Join(sortedKeys(c.group), ", "), "discovery_sources": sortedKeys(c.sources), "discovery_reasons": sortedKeys(c.reasons), "evidence_status": "INSUFFICIENT", "automatic_admission": false})
+		}
+		return candidates
+	}
+	checkpoint := func(handle, status, failure string, wasRetry bool) error {
+		if progress == nil {
+			return nil
+		}
+		markDiscoveryHandle(history, handle, status, failure, now)
+		if !whois && !wasRetry {
+			index := sort.SearchStrings(units, handle)
+			traversed := (index-start+len(units))%len(units) + 1
+			advanceDiscoveryCursor(progress, units, unitHash, start, traversed, 1, now)
+			start = (index + 1) % len(units)
+		}
+		// A handle completion and all its discovered candidates share one
+		// atomic checkpoint; interruption cannot consume unpersisted work.
+		enqueueResearchCandidates(progress, candidateRows(), now)
+		syncDiscoveryHistory(progress, history)
+		return saveResearchProgress(progressPath, progress, now)
+	}
 	queries := 0
 	skipped := []string{}
 	handleNames := make([]string, 0, len(handles))
@@ -539,11 +623,14 @@ func discoverASNSeeds(ctx context.Context, targets []asnMonitorTarget, guards ma
 		handleNames = append(handleNames, handle)
 	}
 	sort.Strings(handleNames)
+	if progress != nil {
+		handleNames = discoveryHandleQueue(history, handles, fresh, units, start, limit, whois)
+	}
 	for _, handle := range handleNames[:min(limit, len(handleNames))] {
 		if ctx.Err() != nil {
 			break
 		}
-		queries++
+		wasRetry := progress != nil && history[handle].(map[string]any)["status"] == "retry"
 		attr := "mnt-by"
 		if strings.HasPrefix(handle, "ORG-") {
 			attr = "org"
@@ -552,12 +639,27 @@ func discoverASNSeeds(ctx context.Context, targets []asnMonitorTarget, guards ma
 		doc, err := fetch("https://rest.db.ripe.net/search.json?" + q.Encode())
 		objects, _ := doc["objects"].(map[string]any)
 		rows, ok := objects["object"].([]any)
+		if ctx.Err() != nil && (err != nil || !ok) {
+			break
+		}
+		queries++
 		if err != nil || !ok {
-			failures = append(failures, handle+" inverse WHOIS unavailable")
+			failure := handle + " inverse WHOIS unavailable"
+			failures = append(failures, failure)
+			if err := checkpoint(handle, "retry", failure, wasRetry); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		if len(rows) > 100 && attr == "mnt-by" {
 			skipped = append(skipped, handle)
+			if progress != nil {
+				entry := history[handle].(map[string]any)
+				entry["attr"], entry["count"] = attr, len(rows)
+			}
+			if err := checkpoint(handle, "permanently_skipped", "", wasRetry); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		for _, raw := range rows {
@@ -614,22 +716,57 @@ func discoverASNSeeds(ctx context.Context, targets []asnMonitorTarget, guards ma
 			c.sources["ripe-db:inverse-"+attr+":"+handle] = true
 			c.reasons["Shared RIPE "+attr+" handle "+handle] = true
 		}
+		if err := checkpoint(handle, "completed", "", wasRetry); err != nil {
+			return nil, err
+		}
 	}
-	asns := make([]uint32, 0, len(found))
-	for asn := range found {
-		asns = append(asns, asn)
-	}
-	sort.Slice(asns, func(i, j int) bool { return asns[i] < asns[j] })
-	candidates := []map[string]any{}
-	for _, asn := range asns {
-		c := found[asn]
-		candidates = append(candidates, map[string]any{"asn": asn, "organization": c.organization, "presumed_group": strings.Join(sortedKeys(c.group), ", "), "discovery_sources": sortedKeys(c.sources), "discovery_reasons": sortedKeys(c.reasons), "evidence_status": "INSUFFICIENT", "automatic_admission": false})
-	}
+	candidates := candidateRows()
 	status := "PARTIAL_MIGRATION"
+	if progress != nil {
+		status = "PASS"
+	}
 	if ctx.Err() != nil {
 		status = "PARTIAL_BUDGET"
 	} else if len(failures) != 0 && len(candidates) == 0 {
 		status = "SOURCE_UNAVAILABLE"
+	} else if len(failures) != 0 && progress != nil {
+		status = "PARTIAL_SOURCE_UNAVAILABLE"
 	}
-	return map[string]any{"status": status, "candidates": candidates, "errors": failures, "skipped_generic_handles": skipped, "whois_seed_queries": seedQueries, "whois_seed_total": len(seeds), "inverse_queries": queries, "inverse_total": len(handleNames), "automatic_admission": false, "production_registry_mutation": false}
+	report := map[string]any{"status": status, "candidates": candidates, "errors": failures, "skipped_generic_handles": skipped, "whois_seed_queries": seedQueries, "whois_seed_total": len(seeds), "inverse_queries": queries, "inverse_total": len(handleNames), "automatic_admission": false, "production_registry_mutation": false}
+	if progress != nil {
+		meta := progress["discovery_cursor_meta"].(map[string]any)
+		retry, deferred, waiting := 0, 0, 0
+		var oldest time.Time
+		for _, raw := range history {
+			entry := raw.(map[string]any)
+			switch entry["status"] {
+			case "retry":
+				retry++
+			case "deferred", "pending":
+				deferred++
+			}
+			if entry["whois_unchecked"] != nil {
+				waiting++
+			}
+			if discoveryPending(entry["status"]) {
+				t := researchTime(entry["queued_at"])
+				if !t.IsZero() && (oldest.IsZero() || t.Before(oldest)) {
+					oldest = t
+				}
+			}
+		}
+		report["total_handles"], report["start_cursor"], report["queried_handles"] = len(units), startCursor, queries
+		report["next_cursor"], report["discovery_cursor_meta"] = progress["discovery_cursor"], meta
+		report["retry_handles_total"], report["deferred_handles"], report["handle_history_total"] = retry, deferred, len(history)
+		report["awaiting_whois_confirmation"], report["skipped_handles"] = waiting, progress["skipped_handles"]
+		report["oldest_pending_at"] = nil
+		if !oldest.IsZero() {
+			report["oldest_pending_at"] = oldest.UTC().Format(time.RFC3339Nano)
+		}
+		report["queued_total"] = len(progress["candidates"].(map[string]any))
+		if whois {
+			report["whois_cycle_generation"], report["whois_cursor_meta"], report["whois_seed_count"] = meta["cycle_generation"], meta, len(seeds)
+		}
+	}
+	return report, nil
 }

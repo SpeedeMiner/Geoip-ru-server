@@ -66,8 +66,15 @@ jobs:
             --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
             --output "$RUNNER_TEMP/v42-quality-out/review_schedule.json" \
             --summary "$GITHUB_STEP_SUMMARY"
+          # Exercise persistent discovery/research on an isolated artifact copy.
+          # The managed state directory remains read-only; state_changed stays false.
+          research_progress="$RUNNER_TEMP/v42-quality-out/asn-research-progress.json"
+          if [[ -f "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" ]]; then
+            cp "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" "$research_progress"
+          fi
           timeout 25m /tmp/geoip-ctl maint asn-audit \
             --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+            --research-progress "$research_progress" \
             --release-dir "$RUNNER_TEMP/v42-release" \
             --output "$RUNNER_TEMP/v42-quality-out/asn_audit.json" \
             --summary "$GITHUB_STEP_SUMMARY"
