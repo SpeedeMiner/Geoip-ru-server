@@ -27,7 +27,7 @@ type Snapshot struct {
 type Options struct {
 	Previous, Candidate                                                               Snapshot
 	PreviousReleaseManifest, CandidateReleaseManifest, CandidateDAT, Builder, DataDir string
-	PreviousDAT                                                                      string
+	PreviousDAT                                                                       string
 	PreviousTag, CandidateTag, Predecessor, HealthyArchive, Mode                      string
 	NormalizedDir, BaseOrigins, BaseRIR, BaseBlocked                                  string
 }
