@@ -180,7 +180,7 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		"hydra_geoip":                           opts.HydraPath,
 		"antifilter_ipsum":                      opts.IpsumPath,
 		"w1zardz_direct":                        opts.W1zardzPath,
-		"w1zardz_gaming_exclusions":             filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.tsv"),
+		"w1zardz_gaming_exclusions":             filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt"),
 		"reviewed_corporate_byoip":              filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"),
 		"corporate_asn_policy":                  filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"),
 		"routing_fixtures":                      filepath.Join(dataDir, "v41-routing-fixtures.tsv"),
@@ -610,7 +610,7 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 			return err
 		}
 	}
-	if err := verifyHashMatch(inputSHA, "w1zardz_gaming_exclusions", filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.tsv")); err != nil {
+	if err := verifyHashMatch(inputSHA, "w1zardz_gaming_exclusions", filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt")); err != nil {
 		return err
 	}
 	if err := verifyHashMatch(inputSHA, "reviewed_corporate_byoip", filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv")); err != nil {

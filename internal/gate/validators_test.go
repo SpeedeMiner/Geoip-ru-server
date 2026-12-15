@@ -210,7 +210,7 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 	w1zPath := write("w1z.txt", "")
 	effPath := write("eff.txt", "")
 	qualPath := write("quality.txt", "initial report\n")
-	writeData("v41-w1zardz-gaming-exclusions.tsv", "prefix\n")
+	writeData("v41-w1zardz-gaming-exclusions.txt", "prefix\n")
 	writeData("v41-reviewed-corporate-byoip.tsv", "prefix\tcompany\treview_after\n")
 	writeData("geoip_RU_company_asn_policy.tsv", "ASN\tPOLICY_CLASS\nAS13238\tCORE_CORPORATE\n")
 	writeData("v41-routing-fixtures.tsv", strings.Join(routingFixtureHeader, "\t")+"\n")
@@ -239,7 +239,7 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 			"hydra_geoip": "`+mustSHA(hydraPath)+`",
 			"reviewed_operator_prefixes": "`+mustSHA(revOpPath)+`",
 			"w1zardz_direct": "`+mustSHA(w1zPath)+`",
-			"w1zardz_gaming_exclusions": "`+mustSHA(filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.tsv"))+`",
+			"w1zardz_gaming_exclusions": "`+mustSHA(filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt"))+`",
 			"reviewed_corporate_byoip": "`+mustSHA(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"))+`",
 			"corporate_asn_policy": "`+mustSHA(filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"))+`",
 			"routing_fixtures": "`+mustSHA(filepath.Join(dataDir, "v41-routing-fixtures.tsv"))+`",
@@ -297,7 +297,7 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 			"hydra_geoip": "`+mustSHA(hydraPath)+`",
 			"reviewed_operator_prefixes": "`+mustSHA(revOpPath)+`",
 			"w1zardz_direct": "`+mustSHA(w1zPath)+`",
-			"w1zardz_gaming_exclusions": "`+mustSHA(filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.tsv"))+`",
+			"w1zardz_gaming_exclusions": "`+mustSHA(filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt"))+`",
 			"reviewed_corporate_byoip": "`+mustSHA(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"))+`",
 			"corporate_asn_policy": "`+mustSHA(filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"))+`",
 			"routing_fixtures": "`+mustSHA(filepath.Join(dataDir, "v41-routing-fixtures.tsv"))+`",
