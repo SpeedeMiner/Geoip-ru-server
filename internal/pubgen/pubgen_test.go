@@ -4,6 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -109,5 +112,68 @@ func TestReconcileSnapshotIdempotent(t *testing.T) {
 	)
 	if err != nil || !created || uploaded != 1 || !published {
 		t.Fatalf("ReconcileSnapshot: err=%v created=%v uploaded=%d published=%v", err, created, uploaded, published)
+	}
+}
+
+func TestLivePublicationAssetVerification(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell for the offline gh fixture")
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(`#!/bin/sh
+case "$1:$2" in
+  api:repos/example/geoip/releases/tags/*) printf '%s\n' "$TEST_RELEASE" ;;
+  api:repos/example/geoip/releases/1/assets*) printf '%s\n' "$TEST_ASSETS" ;;
+  *) exit 1 ;;
+esac
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, tag := range []string{"v41.1", "latest-geoip-client-v41"} {
+		t.Run(tag, func(t *testing.T) {
+			root := t.TempDir()
+			paths := []string{"geoip_RU.dat"}
+			if tag == "latest-geoip-client-v41" {
+				var err error
+				paths, err = RollingPaths("v42")
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			payload := []byte("nonempty client asset")
+			sum := sha256.Sum256(payload)
+			var assets []map[string]any
+			for _, rel := range paths {
+				p := filepath.Join(root, rel)
+				if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, payload, 0600); err != nil {
+					t.Fatal(err)
+				}
+				assets = append(assets, map[string]any{"name": filepath.Base(p), "size": len(payload), "state": "uploaded", "digest": "sha256:" + hex.EncodeToString(sum[:])})
+			}
+			meta, _ := json.Marshal(map[string]any{"id": 1, "tag_name": tag, "draft": false, "prerelease": false})
+			inventory, _ := json.Marshal(assets)
+			t.Setenv("TEST_RELEASE", string(meta))
+			t.Setenv("TEST_ASSETS", string(inventory))
+			verify := func() error {
+				if tag == "latest-geoip-client-v41" {
+					return VerifyRollingInventory("example/geoip", root, "v42")
+				}
+				return ReconcileSnapshotLive("example/geoip", tag, "", "", []string{filepath.Join(root, paths[0])})
+			}
+			if err := verify(); err != nil {
+				t.Fatalf("valid nonempty assets rejected: %v", err)
+			}
+			payload[0] ^= 1
+			if err := os.WriteFile(filepath.Join(root, paths[0]), payload, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := verify(); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
+				t.Fatalf("expected digest mismatch, got %v", err)
+			}
+		})
 	}
 }
