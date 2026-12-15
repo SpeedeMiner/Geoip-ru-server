@@ -264,7 +264,7 @@ func buildReachabilityReview(raw, id string, now time.Time, pinLoader func() (ma
 		"as_of": now.UTC().Format(time.RFC3339Nano), "status": "SKIPPED", "reason": reason,
 		"routing_verdict": "UNKNOWN", "attested": false, "eligible_for_signed_quorum": false,
 		"target": nil, "snapshot": nil, "extended_globalping": "NOT_APPROVED", "sources": sources,
-		"history": map[string]any{"status": "SKIPPED", "artifacts": 0},
+		"history":      map[string]any{"status": "SKIPPED", "artifacts": 0},
 		"observations": observations, "auxiliary": auxiliary, "groups": []any{},
 		"confirmed_access_networks": 0, "recommendation": "Manual review only; no change to DIRECT/PROXY, HOLD or registries.",
 		"ooni_attribution": map[string]string{"name": "Open Observatory of Network Interference", "license": ooniLicense, "url": "https://github.com/ooni/license/blob/master/data/LICENSE.md"},
