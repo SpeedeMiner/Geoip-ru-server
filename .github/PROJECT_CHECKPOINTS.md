@@ -341,3 +341,24 @@ Use one concise record per completed stage:
   - Deleted **34** replaced 4I Python modules (remaining `.py/.pyi`: **152**, down from 186).
   - Preserved all `internal/ciguard` action pins, job permissions, and managed writer boundaries.
 - **Verification:** `gofmt -l internal cmd` clean; `go vet ./...` OK; `go test -mod=readonly -race -count=1 ./internal/... ./cmd/...` **17/17 packages PASS**.
+
+### 2026-12-15 — Stage 4J (Zero Python & Final Full Audit) — DONE
+
+- **Removals:**
+  - Deleted all remaining **152** `.py`/`.pyi` files and `.github/scripts/requirements-ci-tests.txt` (153 files total).
+  - Deleted unreferenced legacy `.github/scripts/replay_v41_offline.sh`.
+  - Deleted obsolete `.github/scripts/geoip-v37-builder/python_compat_test.go` (shelled out to deleted Python encoder).
+- **Workflow & CI guard:**
+  - Migrated `.github/workflows/geoip-v41-lint.yml` to pure Go + shell (removed venv/pip/Python compile/Ruff/unittest; retained Go SDK, cache, ShellCheck, actionlint check, root Go `gofmt`/`go mod verify`/`go vet`/`go test -race`, and `geoip-v37-builder` Go checks).
+  - Added `TestZeroPythonRepository` to `internal/ciguard/supply_chain_test.go` enforcing zero Python files, deps, and workflow/script calls.
+- **Final Zero Python Audit:**
+
+| Metric | Count |
+|---|---:|
+| Python files | 0 |
+| Python dependencies | 0 |
+| Python workflow calls | 0 |
+| Python runtime fallback | 0 |
+| Python test dependencies | 0 |
+
+- **Verification:** `gofmt -l internal cmd` clean; `go mod verify` OK (`all modules verified`); `go vet ./...` OK; `go test -mod=readonly -race -count=1 ./internal/... ./cmd/...` **17/17 packages PASS** (incl. `internal/ciguard` `TestZeroPythonRepository`, `internal/golden` 102/102, `internal/audit` Wave 15A 16/16); `geoip-v37-builder` `gofmt`/`go vet`/`go test -mod=readonly ./...` PASS (`0.276s`); `bash -n` OK **18/18** `.github/scripts/*.sh`; all workflows YAML-valid via `internal/ciguard`.

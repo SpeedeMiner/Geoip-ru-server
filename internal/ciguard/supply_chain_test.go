@@ -413,3 +413,50 @@ func TestManagedWriterBoundaries(t *testing.T) {
 		t.Fatal("v42-production-health.yml writer boundary mismatch")
 	}
 }
+
+func TestZeroPythonRepository(t *testing.T) {
+	root := repoRoot(t)
+	badExts := map[string]bool{".py": true, ".pyi": true}
+	badNames := map[string]bool{"pyproject.toml": true, "setup.py": true, "pipfile": true, "pipfile.lock": true}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		lower := strings.ToLower(d.Name())
+		if badExts[filepath.Ext(lower)] || badNames[lower] || (strings.HasPrefix(lower, "requirements") && strings.HasSuffix(lower, ".txt")) {
+			t.Errorf("forbidden Python file or dependency remains: %s", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pyCallRe := regexp.MustCompile(`(?i)\b(?:python3?|setup-python|pip\s+install|pytest|requirements-ci-tests\.txt|pyproject\.toml)\b`)
+	for _, glob := range []string{
+		filepath.Join(root, ".github", "workflows", "*.yml"),
+		filepath.Join(root, ".github", "scripts", "*.sh"),
+	} {
+		matches, err := filepath.Glob(glob)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range matches {
+			raw, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, line := range strings.Split(string(raw), "\n") {
+				if pyCallRe.MatchString(line) {
+					t.Errorf("%s:%d: forbidden Python reference: %s", filepath.Base(p), i+1, strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+}

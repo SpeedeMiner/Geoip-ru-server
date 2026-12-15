@@ -31,73 +31,24 @@ jobs:
           restore-keys: |
             v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-
 
-      - name: Cache hash-locked Python wheels
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/v41-pip-cache
-          key: v41-pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/requirements-ci-tests.txt') }}
-
-      - name: Install isolated hash-locked CI test dependencies
-        env:
-          PIP_CACHE_DIR: ${{ runner.temp }}/v41-pip-cache
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/ci-test-venv"
-          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
-            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
-          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip check
-          "$RUNNER_TEMP/ci-test-venv/bin/python" --version
-          echo "$RUNNER_TEMP/ci-test-venv/bin" >> "$GITHUB_PATH"
-
-      - name: Parse workflow YAML and compile v41/v42 Python sources
-        run: |
-          python3 - <<'PY'
-          import pathlib
-          import yaml
-          for workflow in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
-              with workflow.open(encoding="utf-8") as f:
-                  data=yaml.safe_load(f)
-              if not isinstance(data,dict) or "jobs" not in data:
-                  raise SystemExit(f"Invalid workflow mapping: {workflow}")
-              print("YAML OK",workflow,list(data["jobs"]))
-          for pattern in ("*v41*.py", "*v42*.py"):
-              for path in sorted(pathlib.Path(".github/scripts").glob(pattern)):
-                  compile(path.read_text(encoding="utf-8"),str(path),"exec")
-                  print("PYTHON OK",path)
-          PY
-
       - name: Run ShellCheck on active shell scripts
         run: |
           mapfile -t sh_scripts < <(find .github/scripts -maxdepth 1 -name '*.sh' ! -name 'v41_cdn_files.sh' | sort)
           shellcheck -S warning -x -P .github/scripts "${sh_scripts[@]}"
 
-      - name: Run Ruff safety and reliability checks
+      - name: Run actionlint and print toolchain versions
         shell: bash
         run: |
           set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          ruff_dir="$RUNNER_TEMP/v42-ruff"
-          mkdir -p "$ruff_dir"
-          install_v41_ruff "$ruff_dir"
-          export PATH="$ruff_dir:$PATH"
-          echo "$ruff_dir" >> "$GITHUB_PATH"
-          mapfile -t py_scripts < <(find .github/scripts -maxdepth 1 -name '*.py' ! -name 'test_*.py' ! -name '*v38*' ! -name '*v39*' | sort)
           printf 'Runner image: %s %s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
-          python3 --version
           go version
           shellcheck --version
-          ruff --version
           if command -v actionlint >/dev/null 2>&1; then
             actionlint -version
             actionlint
           else
-            echo "actionlint not preinstalled; YAML and static regression checks remain mandatory"
+            echo "actionlint not preinstalled; Go YAML and supply-chain regression checks remain mandatory"
           fi
-          ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 "${py_scripts[@]}"
-
-      - name: Offline supply-chain regression tests
-        run: python3 -m unittest discover -s .github/scripts -p test_v42_ci_supply_chain.py -v
 
       - name: Run root Go internal/cmd race tests and vet
         shell: bash
