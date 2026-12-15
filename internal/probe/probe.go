@@ -59,46 +59,6 @@ func BaseReport(adapter, status, reason string) map[string]any {
 	}
 }
 
-// RunReachabilityReview orchestrates advisory public reachability review and writes review.json, review.md, and optional history.json.
-func RunReachabilityReview(ctx context.Context, outDir, targetID string) error {
-	if err := os.MkdirAll(outDir, 0o700); err != nil {
-		return err
-	}
-	client := &http.Client{Timeout: httpTimeout}
-	chebPath := filepath.Join(outDir, "cheburcheck.json")
-	rknPath := filepath.Join(outDir, "rkn-test.json")
-	extPath := filepath.Join(outDir, "external.json")
-	gpPath := filepath.Join(outDir, "globalping.json")
-
-	_ = RunCheburcheck(ctx, client, targetID, false, chebPath)
-	_ = RunRKNTest(ctx, client, targetID, rknPath)
-	_ = RunExternalSources(ctx, client, targetID, extPath)
-	_ = RunGlobalping(ctx, client, targetID, gpPath)
-
-	review := map[string]any{
-		"schema":          1,
-		"role":            "advisory-review-only",
-		"generated_at":    time.Now().UTC().Format(time.RFC3339),
-		"target_id":       targetID,
-		"routing_verdict": "UNKNOWN",
-		"adapters": map[string]string{
-			"cheburcheck": "recorded",
-			"rkn_test":    "recorded",
-			"external":    "recorded",
-			"globalping":  "recorded",
-		},
-	}
-	if err := writeReportJSON(filepath.Join(outDir, "review.json"), review); err != nil {
-		return err
-	}
-	md := fmt.Sprintf("## v42 Public Reachability Review (advisory)\n\n- Generated: `%s`\n- Target ID: `%s`\n- Routing verdict: `UNKNOWN` (advisory only; no route changes)\n",
-		review["generated_at"], targetID)
-	if err := os.WriteFile(filepath.Join(outDir, "review.md"), []byte(md), 0o600); err != nil {
-		return err
-	}
-	return nil
-}
-
 // RunVPNGatePrepare validates inputs and writes a sanitized report (plus measure.json when approved).
 func RunVPNGatePrepare(workDir, reportPath string) error {
 	if err := os.MkdirAll(workDir, 0o700); err != nil {

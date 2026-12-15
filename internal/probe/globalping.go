@@ -580,15 +580,17 @@ func collectGlobalping(ctx context.Context, client *http.Client, raw, extended, 
 func RunGlobalping(ctx context.Context, client *http.Client, targetID, reportPath string) error {
 	ctx, cancel := context.WithTimeout(ctx, 210*time.Second)
 	defer cancel()
-	rep := collectGlobalping(ctx, publicProbeClient(client, 8*time.Second), os.Getenv("V42_APPROVED_PROBE_TARGETS"), os.Getenv("V42_APPROVED_GLOBALPING_SERVICE_TARGETS"), targetID, func(ctx context.Context) error {
-		timer := time.NewTimer(2 * time.Second)
-		defer timer.Stop()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-timer.C:
-			return nil
-		}
-	})
+	rep := collectGlobalping(ctx, publicProbeClient(client, 8*time.Second), os.Getenv("V42_APPROVED_PROBE_TARGETS"), os.Getenv("V42_APPROVED_GLOBALPING_SERVICE_TARGETS"), targetID, waitGlobalping)
 	return writeReportJSON(reportPath, rep)
+}
+
+func waitGlobalping(ctx context.Context) error {
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }

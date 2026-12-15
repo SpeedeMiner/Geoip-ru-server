@@ -434,7 +434,7 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 	}
 	return map[string]any{
 		"schema": "v42-dns-bgp-audit-v1", "generated_at": now.UTC().Format(time.RFC3339Nano), "baseline_status": baseline,
-		"note": "Control-domain sample only; not a global GeoIP accuracy claim. DOMAIN_POLICY and NO_AAAA are not counted as GeoIP FN.",
+		"note":   "Control-domain sample only; not a global GeoIP accuracy claim. DOMAIN_POLICY and NO_AAAA are not counted as GeoIP FN.",
 		"status": status, "metrics": map[string]any{"ipv4": v4, "ipv6": v6},
 		"deltas_vs_previous": deltas, "domains": rows, "findings": findings, "advisory_only": true,
 	}
