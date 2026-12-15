@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '30 4 * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Evaluate production health without dispatching recovery, alerting, or pushing state'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,9 +25,12 @@ jobs:
       actions: read
       issues: read
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
       status: ${{ steps.check.outputs.status }}
+      recovery_action: ${{ steps.check.outputs.recovery_action }}
+      snapshot_tag: ${{ steps.check.outputs.snapshot_tag }}
+      generation: ${{ steps.check.outputs.generation }}
       state_changed: ${{ steps.check.outputs.state_changed }}
     steps:
       - name: Checkout repository
@@ -52,15 +61,29 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           set -euo pipefail
+          extra_args=()
+          if [[ "$DRY_RUN" == "true" ]]; then
+            extra_args+=(--dry-run)
+          fi
           /tmp/geoip-ctl maint health check \
             --repo "$GITHUB_REPOSITORY" \
             --state "$RUNNER_TEMP/v42-state/v42-production-health-state.json" \
             --output "$RUNNER_TEMP/v42-health/health.json" \
-            --summary "$GITHUB_STEP_SUMMARY"
+            --md-out "$RUNNER_TEMP/v42-health/health.md" \
+            --issue-plan-out "$RUNNER_TEMP/v42-health/issue_plan.json" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            "${extra_args[@]}"
           status="$(jq -er '.status' "$RUNNER_TEMP/v42-health/health.json")"
+          recovery_action="$(jq -er '.recovery_action' "$RUNNER_TEMP/v42-health/health.json")"
+          snapshot_tag="$(jq -r '.snapshot_tag // ""' "$RUNNER_TEMP/v42-health/health.json")"
+          generation="$(jq -r '.generation // ""' "$RUNNER_TEMP/v42-health/health.json")"
           echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "recovery_action=$recovery_action" >> "$GITHUB_OUTPUT"
+          echo "snapshot_tag=$snapshot_tag" >> "$GITHUB_OUTPUT"
+          echo "generation=$generation" >> "$GITHUB_OUTPUT"
           state_changed="$(/tmp/geoip-ctl maint state-sync diff \
             --before-dir "$RUNNER_TEMP/v42-state-before" \
             --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed')"
@@ -70,12 +93,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-health-check-${{ github.run_id }}
-          path: ${{ runner.temp }}/v42-health/health.json
+          path: ${{ runner.temp }}/v42-health/
           if-no-files-found: error
           retention-days: 7
 
       - name: Upload health state artifact
-        if: steps.check.outputs.state_changed == 'true'
+        if: steps.check.outputs.state_changed == 'true' || steps.check.outputs.recovery_action != 'NONE'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-health-state-${{ github.run_id }}
@@ -85,10 +108,87 @@ jobs:
 
   recover-health:
     needs: health-check
-    if: github.ref == 'refs/heads/main' && needs.health-check.outputs.status != 'HEALTHY'
+    if: github.ref == 'refs/heads/main' && needs.health-check.outputs.recovery_action != 'NONE' && inputs.dry_run != true
     permissions:
       contents: read
       actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      status: ${{ steps.recover.outputs.status }}
+      state_changed: ${{ steps.recover.outputs.state_changed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go and build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+
+      - name: Download health check output
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-health-check-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-health
+
+      - name: Download health state artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-health-state-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state
+
+      - name: Revalidate and execute bounded recovery
+        id: recover
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-state-before"
+          cp -a "$RUNNER_TEMP/v42-state/." "$RUNNER_TEMP/v42-state-before/"
+          /tmp/geoip-ctl maint health recover \
+            --repo "$GITHUB_REPOSITORY" \
+            --health "$RUNNER_TEMP/v42-health/health.json" \
+            --state "$RUNNER_TEMP/v42-state/v42-production-health-state.json" \
+            --output "$RUNNER_TEMP/v42-health/health.json" \
+            --md-out "$RUNNER_TEMP/v42-health/health.md" \
+            --issue-plan-out "$RUNNER_TEMP/v42-health/issue_plan.json" \
+            --nonce "${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}" \
+            --summary "$GITHUB_STEP_SUMMARY"
+          status="$(jq -er '.status' "$RUNNER_TEMP/v42-health/health.json")"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          state_changed="$(/tmp/geoip-ctl maint state-sync diff \
+            --before-dir "$RUNNER_TEMP/v42-state-before" \
+            --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed')"
+          echo "state_changed=$state_changed" >> "$GITHUB_OUTPUT"
+
+      - name: Upload post-recovery health artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-health-post-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-health/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload post-recovery health state artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-health-state-post-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state/
+          if-no-files-found: error
+          retention-days: 7
+
+  alert-health:
+    needs: [health-check, recover-health]
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.health-check.result == 'success' && (needs.recover-health.result == 'success' || needs.recover-health.result == 'skipped') && inputs.dry_run != true }}
+    permissions:
+      contents: read
+      issues: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -105,58 +205,35 @@ jobs:
           install_v41_go_sdk "$RUNNER_TEMP/v42-go"
           GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
 
-      - name: Download health check output
+      - name: Download post-recovery health output
+        if: needs.recover-health.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-health-post-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-health
+
+      - name: Download initial health output
+        if: needs.recover-health.result != 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: v42-health-check-${{ github.run_id }}
           path: ${{ runner.temp }}/v42-health
 
-      - name: Classify failure and record recovery plan
+      - name: Reconcile production health alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          reason="$(jq -r '.reasons | join("; ")' "$RUNNER_TEMP/v42-health/health.json")"
-          class="$(/tmp/geoip-ctl maint health classify-failure --reason "$reason")"
-          echo "Recovery classification: $class" >> "$GITHUB_STEP_SUMMARY"
-
-  alert-health:
-    needs: health-check
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      issues: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Go and build geoip-ctl
-        shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
-
-      - name: Download health check output
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: v42-health-check-${{ github.run_id }}
-          path: ${{ runner.temp }}/v42-health
-
-      - name: Plan health alert issue action
-        run: |
-          set -euo pipefail
-          status="$(jq -er '.status' "$RUNNER_TEMP/v42-health/health.json")"
-          /tmp/geoip-ctl maint health plan-issue \
-            --status "$status" --output "$RUNNER_TEMP/v42-health/issue_plan.json"
-          jq -r '"Issue plan action=\(.action) status=\(.status)"' "$RUNNER_TEMP/v42-health/issue_plan.json" >> "$GITHUB_STEP_SUMMARY"
+          /tmp/geoip-ctl maint health alert \
+            --repo "$GITHUB_REPOSITORY" \
+            --health "$RUNNER_TEMP/v42-health/health.json" \
+            --md "$RUNNER_TEMP/v42-health/health.md" \
+            --issue-plan-out "$RUNNER_TEMP/v42-health/issue_plan.json" \
+            --summary "$GITHUB_STEP_SUMMARY"
 
   persist-health-state:
-    needs: health-check
-    if: github.ref == 'refs/heads/main' && needs.health-check.outputs.state_changed == 'true'
+    needs: [health-check, recover-health]
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.health-check.result == 'success' && (needs.recover-health.result == 'success' || needs.recover-health.result == 'skipped') && inputs.dry_run != true && (needs.health-check.outputs.state_changed == 'true' || needs.recover-health.outputs.state_changed == 'true') }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -175,7 +252,15 @@ jobs:
           install_v41_go_sdk "$RUNNER_TEMP/v42-go"
           GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
 
-      - name: Download health state artifact
+      - name: Download post-recovery health state artifact
+        if: needs.recover-health.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-health-state-post-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state
+
+      - name: Download initial health state artifact
+        if: needs.recover-health.result != 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: v42-health-state-${{ github.run_id }}

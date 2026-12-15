@@ -75,7 +75,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 
 	case "health":
 		if len(rest) == 0 {
-			fmt.Fprintln(stderr, "usage: geoip-ctl maint health <check|classify-failure|plan-issue> [flags]")
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint health <check|recover|alert|classify-failure|plan-issue> [flags]")
 			return exitIOError
 		}
 		op := rest[0]
@@ -83,8 +83,23 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.SetOutput(stderr)
 		repo := fs.String("repo", "", "")
 		state := fs.String("state", "", "")
+		healthPath := fs.String("health", "", "path to health.json report")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
+		mdOut := fs.String("md-out", "", "optional path to write health markdown report")
+		mdPath := fs.String("md", "", "optional path to existing health markdown report")
+		issuePlanOut := fs.String("issue-plan-out", "", "optional path to write alert issue plan JSON")
+		failedLog := fs.String("failed-log", "", "optional path to failed workflow run log excerpt")
+		openIssues := fs.String("open-issues-json", "", "optional path to open production-health issues JSON")
+		priorRetries := fs.Int("prior-retries", 0, "prior recovery attempts already executed")
+		readback := fs.Bool("readback", false, "verify parity readback after repair; fail non-zero if not HEALTHY")
+		expectedGen := fs.String("expected-generation", "", "expected generation token during readback")
+		recoveryRunID := fs.Int64("recovery-run-id", 0, "correlated recovery workflow run ID")
+		repairFailed := fs.Bool("repair-failed", false, "mark correlated repair as failed during readback")
+		nonce := fs.String("nonce", "", "unique repair dispatch nonce (<run_id>.<run_attempt>)")
+		workflow := fs.String("workflow", "geoip-v41.yml", "target production workflow for recovery dispatch")
+		ref := fs.String("ref", "main", "target git ref for recovery dispatch")
+		dryRun := fs.Bool("dry-run", false, "evaluate without mutating state, dispatching recovery, or modifying issues")
 		reason := fs.String("reason", "", "")
 		status := fs.String("status", "HEALTHY", "")
 		hasOpen := fs.Bool("has-open-issue", false, "")
@@ -94,7 +109,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if op != "check" || *repo != "" || *state != "" || *out != "" || *sum != "" || *reason != "" || *status != "HEALTHY" || *hasOpen || *issueNum != 0 {
+			if op != "check" || *repo != "" || *state != "" || *healthPath != "" || *out != "" || *sum != "" || *mdOut != "" || *mdPath != "" || *issuePlanOut != "" || *reason != "" || *status != "HEALTHY" || *hasOpen || *issueNum != 0 || *dryRun {
 				fmt.Fprintln(stderr, "ERROR: health --dry-run-fixture supports check only and cannot be combined with repo/state/output/summary or mutating flags")
 				return exitIOError
 			}
@@ -106,10 +121,61 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		}
 		switch op {
 		case "check":
-			if err := maint.RunHealthCheck(*repo, *state, *out, *sum); err != nil {
+			if err := maint.RunHealthCheckWithOptions(maint.HealthCheckOptions{
+				Repo:               *repo,
+				StatePath:          *state,
+				OutPath:            *out,
+				SummaryPath:        *sum,
+				MDOutPath:          *mdOut,
+				IssuePlanOutPath:   *issuePlanOut,
+				FailedLogPath:      *failedLog,
+				OpenIssuesPath:     *openIssues,
+				PriorRetries:       *priorRetries,
+				Readback:           *readback,
+				ExpectedGeneration: *expectedGen,
+				RecoveryRunID:      *recoveryRunID,
+				RepairFailed:       *repairFailed,
+				DryRun:             *dryRun,
+			}); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
+		case "recover":
+			res, err := maint.RunHealthRecover(maint.HealthRecoverOptions{
+				Repo:             *repo,
+				HealthPath:       *healthPath,
+				StatePath:        *state,
+				OutPath:          *out,
+				MDOutPath:        *mdOut,
+				IssuePlanOutPath: *issuePlanOut,
+				SummaryPath:      *sum,
+				FailedLogPath:    *failedLog,
+				Nonce:            *nonce,
+				Workflow:         *workflow,
+				Ref:              *ref,
+				DryRun:           *dryRun,
+			})
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			b, _ := json.MarshalIndent(res, "", "  ")
+			fmt.Fprintln(stdout, string(b))
+		case "alert":
+			res, err := maint.RunHealthAlert(maint.HealthAlertOptions{
+				Repo:             *repo,
+				HealthPath:       *healthPath,
+				MDPath:           *mdPath,
+				IssuePlanOutPath: *issuePlanOut,
+				SummaryPath:      *sum,
+				DryRun:           *dryRun,
+			})
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			b, _ := json.MarshalIndent(res, "", "  ")
+			fmt.Fprintln(stdout, string(b))
 		case "classify-failure":
 			fmt.Fprintln(stdout, maint.ClassifyFailure(*reason))
 		case "plan-issue":

@@ -130,6 +130,15 @@ func ClassifyProductionFailure(run *HealthWorkflowRun, jobs []HealthWorkflowJob,
 	case containsAny("corrupt", "invalid json", "malformed", "truncated", "invalid cidr", "parse error"):
 		res.FailureClass = "CORRUPTED_UPSTREAM_DATA"
 		res.CoarseClass = "integrity_mismatch"
+	case containsAny("input size", "oversize", "empty asset", "min_bytes", "max_bytes", "too small", "too large"):
+		res.FailureClass = "INVALID_INPUT_SIZE"
+		res.CoarseClass = "integrity_mismatch"
+	case sliceContains(res.FailedJobs, "publish") && !sliceContains(res.FailedJobs, "build"):
+		res.FailureClass = "RELEASE_OR_CDN_ERROR"
+		res.CoarseClass = "transient_upstream"
+	case containsAny("jsdelivr", "cdn", "gh release", "release upload"):
+		res.FailureClass = "RELEASE_OR_CDN_ERROR"
+		res.CoarseClass = "transient_upstream"
 	case containsAny("timeout", "timed out", "connection timed out", "read timed out", "etimedout"):
 		res.FailureClass = "NETWORK_TIMEOUT"
 		res.CoarseClass = "transient_upstream"
@@ -142,9 +151,6 @@ func ClassifyProductionFailure(run *HealthWorkflowRun, jobs []HealthWorkflowJob,
 		res.FailureClass = "UPSTREAM_TEMPORARY_UNAVAILABLE"
 		res.CoarseClass = "transient_upstream"
 		res.IsConfirmedTransient = true
-	case containsAny("jsdelivr", "cdn", "gh release", "release upload") || (sliceContains(res.FailedJobs, "publish") && !sliceContains(res.FailedJobs, "build")):
-		res.FailureClass = "RELEASE_OR_CDN_ERROR"
-		res.CoarseClass = "transient_upstream"
 	default:
 		res.FailureClass = "UNKNOWN_FAILURE"
 		res.CoarseClass = "unknown"
