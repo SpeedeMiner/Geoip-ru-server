@@ -16,7 +16,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -54,7 +53,6 @@ var (
 	}
 	bfdEffectiveChecksum = bfdLayerFiles["effective"] + ".sha256sum"
 	bfdTagRe             = regexp.MustCompile(`^(?:v41\.(?:0|[1-9][0-9]{0,5})|geoip-v41-snapshot-[0-9]{1,20}\.[0-9]{1,10})\n$`)
-	bfdStatsHeader       = []string{"SOURCE", "STATUS", "APPROVED_UNIQUE_PREFIXES", "INVALID_LINES"}
 )
 
 // BlockFeedDeltaOptions configures the advisory block-feed delta audit.
@@ -243,69 +241,12 @@ func bfdVerifyRaw(root string) (map[string][]byte, error) {
 	return feeds, nil
 }
 
-type bfdStatRow struct {
-	Status string
-	Count  int
-}
-
-func bfdReadStats(path string) (map[string]bfdStatRow, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	r := csv.NewReader(f)
-	r.Comma = '\t'
-	r.FieldsPerRecord = -1
-	header, err := r.Read()
-	if err != nil {
-		return nil, fmt.Errorf("unexpected block-feed stats header: %w", err)
-	}
-	if len(header) != len(bfdStatsHeader) {
-		return nil, errors.New("unexpected block-feed stats header")
-	}
-	for i := range bfdStatsHeader {
-		if header[i] != bfdStatsHeader[i] {
-			return nil, errors.New("unexpected block-feed stats header")
-		}
-	}
-	out := make(map[string]bfdStatRow, 3)
-	for {
-		rec, err := r.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		if len(rec) != 4 {
-			return nil, errors.New("malformed block-feed stats row")
-		}
-		name, status := rec[0], rec[1]
-		count, err1 := strconv.Atoi(rec[2])
-		invalid, err2 := strconv.Atoi(rec[3])
-		if err1 != nil || err2 != nil || count < 0 || invalid < 0 {
-			return nil, fmt.Errorf("invalid count in block-feed stats for %s", name)
-		}
-		if _, dup := out[name]; dup {
-			return nil, fmt.Errorf("duplicate block-feed stats row: %s", name)
-		}
-		out[name] = bfdStatRow{Status: status, Count: count}
-	}
-	for _, req := range bfdRequiredFeeds {
-		if _, ok := out[req]; !ok {
-			return nil, fmt.Errorf("missing block-feed stats row: %s", req)
-		}
-	}
-	return out, nil
-}
-
 func bfdIsHost(p netip.Prefix) bool {
 	return (p.Addr().Is4() && p.Bits() == 32) || (p.Addr().Is6() && p.Bits() == 128)
 }
 
 func bfdResolverIdentity(root string, feeds map[string][]byte, asOf string) (map[string]any, error) {
-	stats, err := bfdReadStats(filepath.Join(root, bfdStats))
+	stats, err := gate.ReadBlockFeedStats(filepath.Join(root, bfdStats))
 	if err != nil {
 		return nil, err
 	}
@@ -394,7 +335,7 @@ func bfdResolverIdentity(root string, feeds map[string][]byte, asOf string) (map
 		}, nil
 	}
 
-	if row["STATUS"] != "downloaded" || resStat.Count == 0 {
+	if row["STATUS"] != "downloaded" || resStat.Approved == 0 {
 		return nil, errors.New("AVAILABLE resolver stats without a downloaded feed")
 	}
 	unique := make(map[netip.Prefix]struct{}, len(nets))
@@ -414,7 +355,7 @@ func bfdResolverIdentity(root string, feeds map[string][]byte, asOf string) (map
 	if approved < bfdMinHostFeedApproved || invalid > maxInvalid {
 		return nil, fmt.Errorf("archived resolver feed not eligible as live: approved_unique_hosts=%d, invalid=%d/%d", approved, invalid, lines)
 	}
-	if resStat.Count != approved {
+	if resStat.Approved != approved {
 		return nil, errors.New("resolver stats disagree with archived host count")
 	}
 	var asOfVal any

@@ -39,7 +39,8 @@ type BlockFeedComparison struct {
 	Verdict   string `json:"verdict"`
 }
 
-func readBlockFeedStats(path string) (map[string]BlockFeedCount, error) {
+// ReadBlockFeedStats reads and validates the required live block-feed stats rows.
+func ReadBlockFeedStats(path string) (map[string]BlockFeedCount, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -145,11 +146,11 @@ func BlockFeedReviewDigest(statsPath string, feeds [3]string) (string, error) {
 
 // ValidateBlockFeedCounts compares candidate live block-feed counts against previous release stats.
 func ValidateBlockFeedCounts(previousPath, candidatePath string, feeds [3]string, prevProv, candProv, reviewedSHA string, stdout io.Writer) error {
-	prev, err := readBlockFeedStats(previousPath)
+	prev, err := ReadBlockFeedStats(previousPath)
 	if err != nil {
 		return fmt.Errorf("blocked-feed comparison: %w", err)
 	}
-	cand, err := readBlockFeedStats(candidatePath)
+	cand, err := ReadBlockFeedStats(candidatePath)
 	if err != nil {
 		return fmt.Errorf("blocked-feed comparison: %w", err)
 	}

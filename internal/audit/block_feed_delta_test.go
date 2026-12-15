@@ -151,11 +151,13 @@ func buildBFDFixtureDir(t *testing.T, dir string, opts bfdFixtureOpts) {
 		resCount = len(uniq)
 	}
 	statsContent := fmt.Sprintf(
-		"SOURCE\tSTATUS\tAPPROVED_UNIQUE_PREFIXES\tINVALID_LINES\n"+
-			"antifilter-ip.lst\tAVAILABLE\t1\t0\n"+
-			"antifilter-ipresolve.lst\t%s\t%d\t0\n"+
-			"antifilter-subnet.lst\tAVAILABLE\t1\t0\n",
-		opts.resolverStatus, resCount,
+		"SOURCE\tSTATUS\tDATA_LINES\tVALID_UNIQUE_PREFIXES\tAPPROVED_PREFIXES\tREVIEW_PREFIXES\tINVALID_LINES\n"+
+			"antifilter-ip.lst\tAVAILABLE\t1\t1\t1\t0\t0\n"+
+			"antifilter-ipresolve.lst\t%s\t%d\t%d\t%d\t0\t0\n"+
+			"antifilter-subnet.lst\tAVAILABLE\t1\t1\t1\t0\t0\n"+
+			"TOTAL_APPROVED_UNIQUE\t-\t-\t%d\t%d\t-\t-\n"+
+			"TOTAL_REVIEW_ROWS\t-\t-\t-\t0\t0\t-\n",
+		opts.resolverStatus, resCount, resCount, resCount, resCount+2, resCount+2,
 	)
 	if err := os.WriteFile(filepath.Join(dir, bfdStats), []byte(statsContent), 0o644); err != nil {
 		t.Fatal(err)
