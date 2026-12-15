@@ -221,8 +221,8 @@ func TestCompareOriginsAdmission(t *testing.T) {
 	old := originRecords{v4: {13238}, v6: {13238}}
 	dir := t.TempDir()
 	for name, content := range map[string]string{
-		"geoip_RU_company_asns.tsv": "ASN\tname\nAS200350\tcompany\n",
-		"v42-verified-service-overlay.tsv": "asn\tservice\nAS202614\tservice\n",
+		"geoip_RU_company_asns.tsv":          "ASN\tname\nAS200350\tcompany\n",
+		"v42-verified-service-overlay.tsv":   "asn\tservice\nAS202614\tservice\n",
 		"v41-reviewed-operator-prefixes.tsv": "country\tprefix\nRU\t192.0.2.128/25\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
