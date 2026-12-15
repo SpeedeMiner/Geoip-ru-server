@@ -182,7 +182,7 @@ jobs:
               .github/scripts/build_*|.github/scripts/audit_*|.github/scripts/validate_*|\
               .github/scripts/prepare_*|.github/scripts/download_*|.github/scripts/bundle_*|\
               .github/scripts/report_*|.github/scripts/verify_*|.github/scripts/check_*|\
-              .github/scripts/extract_*|.github/scripts/test_*.py|\
+              .github/scripts/extract_*|\
               .github/data/geoip_RU_company_*|.github/data/v41-*|.github/data/v42-verified-service-overlay.tsv|\
               geoip_RU_company_asns.txt|docs/GEOIP_RU_V41_POLICY.md|docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv|\
               docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md|docs/V41_EXECUTION_JOURNAL.md|docs/V41_ROLLING_RELEASE_NOTES.md)
@@ -290,9 +290,7 @@ jobs:
           restore-keys: |
             v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-
 
-      - name: Run Go formatting, vet, and unit tests
-        # The required lint job already runs these for every pull request.
-        if: github.event_name != 'pull_request'
+      - name: Run root Go internal/cmd race tests and vet
         shell: bash
         run: |
           set -euo pipefail
@@ -305,6 +303,13 @@ jobs:
           GOTOOLCHAIN=local go mod verify
           GOTOOLCHAIN=local go vet ./...
           GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/... ./cmd/...
+
+      - name: Run Go formatting, vet, and unit tests
+        # The required lint job already runs these for every pull request.
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
           cd .github/scripts/geoip-v37-builder
           unformatted="$(gofmt -l .)"
           if [[ -n "$unformatted" ]]; then
@@ -314,41 +319,6 @@ jobs:
           fi
           GOTOOLCHAIN=local go vet -mod=readonly ./...
           GOTOOLCHAIN=local go test -mod=readonly ./...
-
-      - name: Cache hash-locked Python wheels
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/v41-pip-cache
-          key: v41-pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/requirements-ci-tests.txt') }}
-
-      - name: Run independent Python tests
-        shell: bash
-        env:
-          PIP_CACHE_DIR: ${{ runner.temp }}/v41-pip-cache
-        run: |
-          # Full Python suite on pytest-xdist with hash-pinned tooling. The discovered unittest
-          # case count is the floor for the number of tests pytest must have executed.
-          python3 -m venv "$RUNNER_TEMP/pytest-venv"
-          "$RUNNER_TEMP/pytest-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
-            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
-          "$RUNNER_TEMP/pytest-venv/bin/python" -m pip check
-          "$RUNNER_TEMP/pytest-venv/bin/python" --version
-          unittest_total="$("$RUNNER_TEMP/pytest-venv/bin/python" -c "import unittest; print(unittest.defaultTestLoader.discover('.github/scripts', pattern='test_*.py').countTestCases())")"
-          "$RUNNER_TEMP/pytest-venv/bin/python" -m pytest .github/scripts -n auto -p no:cacheprovider -q -ra \
-            --junitxml="$RUNNER_TEMP/pytest-junit.xml"
-          python3 - "$RUNNER_TEMP/pytest-junit.xml" "$unittest_total" <<'PY'
-          import sys
-          import xml.etree.ElementTree as ET
-
-          root = ET.parse(sys.argv[1]).getroot()
-          suites = [root] if root.tag == "testsuite" else list(root)
-          total, bad, skipped = (sum(int(s.get(key, 0)) for s in suites) for key in ("tests", "failures", "skipped"))
-          errors = sum(int(s.get("errors", 0)) for s in suites)
-          expected = int(sys.argv[2])
-          print(f"PYTEST_XDIST_COVERAGE: pytest tests={total} skipped={skipped} failures={bad} errors={errors}; unittest discovered={expected}")
-          if bad or errors or total < expected or skipped > 6:
-              raise SystemExit("pytest did not execute the complete passing test suite within the existing skip count")
-          PY
 
   assemble:
     needs: changes
@@ -559,7 +529,7 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           cat "$OUTPUT_SHA_FILE"
 
-      # validate_v41_overlay.py (read-only) and validate_v41_release_gate.py are independent
+      # geoip-ctl validate overlay (read-only) and release-gate are independent
       # verifiers over the same immutable build outputs. The gate appends its section to the
       # quality report, which the overlay validator reads, so the gate works on a private copy
       # of the report; the copy (original + gate section, exactly what the in-place run used to
@@ -779,7 +749,7 @@ jobs:
       - name: IPv6 evidence (diagnostic only)
         continue-on-error: true
         run: |
-          python3 .github/scripts/v41_ipv6_evidence.py . "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" "$RUNNER_TEMP/evidence/current"
+          "$GEOIP_CTL" report ipv6-evidence --root . --ris-dump "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" --out "$RUNNER_TEMP/evidence/current"
 
       - name: Retain IPv6 evidence
         if: always()
@@ -1053,7 +1023,7 @@ jobs:
         shell: bash
         run: |
           predecessor="$(jq -er .predecessor_release_sha "$V41_MANIFEST")"
-          python3 "$GITHUB_WORKSPACE/.github/scripts/audit_v41_block_feed_delta.py" \
+          "$GEOIP_CTL" audit block-feed-delta \
             --repository "$GITHUB_REPOSITORY" --candidate . --previous-release "$predecessor" \
             --output "$RUNNER_TEMP/v41-block-feed-delta.json" --summary "$GITHUB_STEP_SUMMARY"
 
@@ -1104,7 +1074,10 @@ jobs:
         timeout-minutes: 7
         shell: bash
         run: |
-          python3 .github/scripts/audit_v41_direct_provenance.py \
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+          /tmp/geoip-ctl audit direct-provenance \
             --catalog .github/data/v41-audit-global-networks.json \
             --collect-snapshot "$RUNNER_TEMP/v41-pr-baseline/v41-provider-snapshot.json.gz"
 
@@ -1177,7 +1150,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 .github/scripts/report_v41_pr_delta.py \
+          "$GEOIP_CTL" report pr-delta \
             --candidate "$V41_OUTPUT_FILE" --reference "$RUNNER_TEMP/previous-geoip_RU.dat" \
             --reference-checksum "$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum" \
             --candidate-manifest "$V41_MANIFEST" \
@@ -1187,19 +1160,13 @@ jobs:
             --current-metrics "$V41_METRICS" --previous-metrics "$RUNNER_TEMP/previous-geoip_RU_v41_source_metrics.tsv" \
             --revision "$ADVISORY_RELEASE_SHA" --summary "$GITHUB_STEP_SUMMARY"
           # Log counts; the artifact retains exact prefixes.
-          python3 - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          data = json.loads((Path(os.environ["RUNNER_TEMP"]) / "v41-pr-direct-delta.json").read_text())
-          print(f"Exact DIRECT delta for candidate {data['candidate_dat_sha256']}")
-          for family in ("ipv4", "ipv6"):
-              for change in ("added", "removed"):
-                  scope = data["direct"][family][change]
-                  prefixes = scope["cidrs"]
-                  print(f"{family} {change}: {scope['addresses']} addresses, {len(prefixes)} CIDRs")
-          PY
+          jq -r '
+            "Exact DIRECT delta for candidate \(.candidate_dat_sha256)",
+            ("ipv4 added: \(.direct.ipv4.added.addresses) addresses, \(.direct.ipv4.added.cidrs | length) CIDRs"),
+            ("ipv4 removed: \(.direct.ipv4.removed.addresses) addresses, \(.direct.ipv4.removed.cidrs | length) CIDRs"),
+            ("ipv6 added: \(.direct.ipv6.added.addresses) addresses, \(.direct.ipv6.added.cidrs | length) CIDRs"),
+            ("ipv6 removed: \(.direct.ipv6.removed.addresses) addresses, \(.direct.ipv6.removed.cidrs | length) CIDRs")
+          ' "$RUNNER_TEMP/v41-pr-direct-delta.json"
           echo '### Priority ASN and country loss (input inventories)' >> "$GITHUB_STEP_SUMMARY"
           "$GEOIP_CTL" validate priority-loss --report-only \
             --candidate-dat "$V41_OUTPUT_FILE" --manifest "$V41_MANIFEST" --company-prefixes "$COMPANY_ASN_PREFIXES" \
@@ -1211,166 +1178,36 @@ jobs:
       - name: Trace removed IPv4 against selected source snapshots
         shell: bash
         run: |
-          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import hashlib
-          import ipaddress
-          import json
-          import os
-          from pathlib import Path
-
-          temp = Path(os.environ["RUNNER_TEMP"])
-          delta = json.loads((temp / "v41-pr-direct-delta.json").read_text())
-          removed = delta["direct"]["ipv4"]["removed"]["cidrs"]
-          print("Source-overlap diagnostics for candidate", delta["candidate_dat_sha256"])
-          if len(removed) > 50:
-              print("More than 50 removed CIDRs; use the artifacts for an offline review.")
-              raise SystemExit(0)
-          targets = [ipaddress.ip_network(value) for value in removed]
-          sources = [
-              ("release-selected-origins", temp / ("previous-" + os.environ["RU_PREFIX_INPUT"]), 0),
-              ("candidate-selected-origins", Path(os.environ["RU_PREFIX_INPUT"]), 0),
-              ("release-regional-rir", temp / ("previous-" + os.environ["RIR_RUKZBY_PREFIX_INPUT"]), 1),
-              ("candidate-regional-rir", Path(os.environ["RIR_RUKZBY_PREFIX_INPUT"]), 1),
-              ("candidate-effective-block", Path(os.environ["V41_BLOCKED_FILE"]), 0),
-          ]
-          for label, path, column in sources:
-              raw = path.read_bytes()
-              print(f"Source {label}: sha256={hashlib.sha256(raw).hexdigest()}")
-              matches = {str(target): [] for target in targets}
-              for line in raw.decode("utf-8").splitlines():
-                  if not line or line.startswith("#"):
-                      continue
-                  fields = line.split("\t") if column else line.split()
-                  if len(fields) <= column:
-                      continue
-                  try:
-                      net = ipaddress.ip_network(fields[column], strict=False)
-                  except ValueError:
-                      continue
-                  if net.version == 4:
-                      for target in targets:
-                          if net.overlaps(target):
-                              matches[str(target)].append(line)
-              for target, rows in matches.items():
-                  print(f"  {label} {target}: {len(rows)} overlapping rows")
-                  for row in rows[:20]:
-                      print("    " + row)
-                  if len(rows) > 20:
-                      print("    Additional rows omitted; see retained source snapshot.")
-          PY
+          "$GEOIP_CTL" report delta-trace \
+            --delta "$RUNNER_TEMP/v41-pr-direct-delta.json" --mode removed-v4 \
+            --source "release-selected-origins=$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" \
+            --source "candidate-selected-origins=${RU_PREFIX_INPUT}" \
+            --source "release-regional-rir=$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" \
+            --source "candidate-regional-rir=${RIR_RUKZBY_PREFIX_INPUT}" \
+            --source "candidate-effective-block=${V41_BLOCKED_FILE}" \
+            >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check changed prefixes in trusted source categories
         shell: bash
         run: |
-          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import hashlib
-          import ipaddress
-          import json
-          import os
-          from pathlib import Path
-          import sys
-
-          sys.path.insert(0, ".github/scripts")
-          from build_v41_overlay import parse_geoip_dat
-
-          delta = json.loads((Path(os.environ["RUNNER_TEMP"]) / "v41-pr-direct-delta.json").read_text())
-          changes = [(change, cidr) for family in ("ipv4", "ipv6") for change in ("added", "removed")
-                     for cidr in delta["direct"][family][change]["cidrs"]]
-          print("Trusted-source checks for candidate", delta["candidate_dat_sha256"])
-          if len(changes) > 50:
-              print("More than 50 changed CIDRs; use the source snapshots for offline review.")
-              raise SystemExit(0)
-          targets = [(change, ipaddress.ip_network(value)) for change, value in changes]
-          for label, env in (("hydra", "HYDRA_INPUT"), ("v2fly", "V2FLY_INPUT"),
-                             ("loyalsoldier-ru", "LOYALSOLDIER_RU_INPUT"),
-                             ("loyalsoldier-by", "LOYALSOLDIER_BY_INPUT")):
-              path = Path(os.environ[env])
-              print(f"Trusted source {label}: sha256={hashlib.sha256(path.read_bytes()).hexdigest()}")
-              matches = {(change, str(target)): [] for change, target in targets}
-              try:
-                  categories = parse_geoip_dat(path)
-              except (OSError, ValueError, TypeError) as error:
-                  print(f"  {label}: unavailable for category audit: {type(error).__name__}: {error}")
-                  continue
-              for category, prefixes in categories.items():
-                  for net in prefixes:
-                      for change, target in targets:
-                          if net.version == target.version and net.overlaps(target):
-                              matches[(change, str(target))].append((category, str(net)))
-              for (change, target), rows in matches.items():
-                  rows.sort()
-                  print(f"  {label} {change} {target}: {len(rows)} overlapping entries")
-                  for category, prefix in rows[:20]:
-                      print(f"    {category} {prefix}")
-                  if len(rows) > 20:
-                      print("    Additional entries omitted; see retained source snapshot.")
-          PY
+          "$GEOIP_CTL" report delta-trace \
+            --delta "$RUNNER_TEMP/v41-pr-direct-delta.json" --mode all \
+            --source "hydra=${HYDRA_INPUT}" \
+            --source "v2fly=${V2FLY_INPUT}" \
+            --source "loyalsoldier-ru=${LOYALSOLDIER_RU_INPUT}" \
+            --source "loyalsoldier-by=${LOYALSOLDIER_BY_INPUT}" \
+            >> "$GITHUB_STEP_SUMMARY"
 
       - name: Trace added DIRECT prefixes to candidate inputs
         shell: bash
         run: |
-          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import hashlib
-          import ipaddress
-          import json
-          import os
-          from pathlib import Path
-          import sys
-          sys.path.insert(0, ".github/scripts")
-          from build_v41_overlay import parse_geoip_dat
-
-          delta = json.loads((Path(os.environ["RUNNER_TEMP"]) / "v41-pr-direct-delta.json").read_text())
-          targets = [ipaddress.ip_network(cidr) for family in ("ipv4", "ipv6")
-                     for cidr in delta["direct"][family]["added"]["cidrs"]]
-          print("Added-prefix overlapping input diagnostics for candidate", delta["candidate_dat_sha256"])
-          if len(targets) > 50:
-              print("More than 50 added CIDRs; inspect retained inputs offline.")
-              raise SystemExit(0)
-          def show(label, digest, matches):
-              print(f"Added source {label}: sha256={digest}")
-              for target in targets:
-                  rows = sorted(matches[str(target)])
-                  print(f"  {label} {target}: {len(rows)} overlaps")
-                  for row in rows[:12]:
-                      print("    " + row)
-                  if len(rows) > 12:
-                      print("    Additional rows omitted; consult retained inputs.")
-          sources = [
-              ("selected-origins", Path(os.environ["RU_PREFIX_INPUT"]), 0),
-              ("regional-rir", Path(os.environ["RIR_RUKZBY_PREFIX_INPUT"]), 1),
-              ("static-overrides", Path(".github/data/v41-static-overrides.tsv"), 0),
-          ]
-          for label, path, column in sources:
-              raw = path.read_bytes()
-              matches = {str(target): [] for target in targets}
-              for line in raw.decode("utf-8").splitlines():
-                  if not line or line.startswith("#"):
-                      continue
-                  fields = line.split("\t") if label != "selected-origins" else line.split()
-                  if len(fields) <= column:
-                      continue
-                  try:
-                      net = ipaddress.ip_network(fields[column], strict=False)
-                  except ValueError:
-                      continue
-                  for target in targets:
-                      if net.version == target.version and net.overlaps(target):
-                          matches[str(target)].append(line)
-              show(label, hashlib.sha256(raw).hexdigest(), matches)
-          path = Path(os.environ["HYDRA_INPUT"])
-          raw = path.read_bytes()
-          matches = {str(target): [] for target in targets}
-          try:
-              categories = parse_geoip_dat(path)
-              for category in ("DIRECT", "WHITELIST"):
-                  for net in categories.get(category, ()):
-                      for target in targets:
-                          if net.version == target.version and net.overlaps(target):
-                              matches[str(target)].append(f"{category} {net}")
-              show("hydra-intent", hashlib.sha256(raw).hexdigest(), matches)
-          except (OSError, ValueError, TypeError) as error:
-              print(f"Added source hydra-intent unavailable: {type(error).__name__}: {error}")
-          PY
+          "$GEOIP_CTL" report delta-trace \
+            --delta "$RUNNER_TEMP/v41-pr-direct-delta.json" --mode added \
+            --source "selected-origins=${RU_PREFIX_INPUT}" \
+            --source "regional-rir=${RIR_RUKZBY_PREFIX_INPUT}" \
+            --source "static-overrides=.github/data/v41-static-overrides.tsv" \
+            --source "hydra-intent=${HYDRA_INPUT}" \
+            >> "$GITHUB_STEP_SUMMARY"
 
       - name: Retain exact pull request DIRECT delta
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1384,13 +1221,13 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: |
-          bgp_args=(--engine python)
+          bgp_args=()
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
-            bgp_args=(--engine go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
+            bgp_args=(--bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
           fi
           mkdir -p "$RUNNER_TEMP/v41-global-shadow/current"
           cp v41-hydra-direct-global-audit.{tsv,json} "$RUNNER_TEMP/v41-global-shadow/current/"
-          python3 .github/scripts/v41_global_infrastructure_shadow.py \
+          "$GEOIP_CTL" audit global-infra-shadow \
             --root . --data .github/data \
             --registry .github/data/v41-global-infrastructure-asns.tsv \
             --ris-dir "$RUNNER_TEMP/v41-riswhois" \
@@ -1409,8 +1246,8 @@ jobs:
       - name: Cross-check priority BGP origins (advisory)
         shell: bash
         run: |
-          if ! python3 .github/scripts/check_v41_bgp_observations.py \
-            --archive "$IPVERSE_BGP_ARCHIVE" --asns 12389 13238 25106 208795 6697 9198 35673 39433 51365 43601 43934 44288 62170 \
+          if ! "$GEOIP_CTL" audit bgp-observations \
+            --archive "$IPVERSE_BGP_ARCHIVE" --asns 12389,13238,25106,208795,6697,9198,35673,39433,51365,43601,43934,44288,62170 \
             --output "$RUNNER_TEMP/v41-bgp-crosscheck.json" --summary "$GITHUB_STEP_SUMMARY"; then
             echo '::warning::BGP cross-check failed; no routing changes were made.'
             echo 'BGP cross-check unavailable; inspect the job log.' >> "$GITHUB_STEP_SUMMARY"
@@ -1486,7 +1323,7 @@ jobs:
         continue-on-error: true
         shell: bash
         run: |
-          python3 .github/scripts/audit_v41_prefix_candidates.py \
+          "$GEOIP_CTL" audit prefix-candidates \
             --dat "$V41_OUTPUT_FILE" --candidates .github/data/v41-coverage-candidates.tsv \
             --provider-snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz" \
             --output "$RUNNER_TEMP/v41-prefix-candidates.json" --summary "$GITHUB_STEP_SUMMARY"
@@ -1532,7 +1369,7 @@ jobs:
           else
             echo "::warning::Pinned ASN baseline unavailable; no historical ASN coverage claim."
           fi
-          python3 .github/scripts/audit_v41_asn_regressions.py \
+          "$GEOIP_CTL" audit asn-regressions \
             --watchlist .github/data/v41-audit-priority-asns.tsv --candidate . \
             "${options[@]}" --output "$RUNNER_TEMP/v41-priority-asn.json" --summary "$GITHUB_STEP_SUMMARY"
 
@@ -1553,7 +1390,7 @@ jobs:
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
             bgp_args=(--bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
           fi
-          /usr/bin/time -f 'provider audit wall=%e s peak=%M KiB' python3 .github/scripts/audit_v41_direct_provenance.py \
+          /usr/bin/time -f 'provider audit wall=%e s peak=%M KiB' "$GEOIP_CTL" audit direct-provenance \
             "${bgp_args[@]}" \
             --snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz" \
             --previous "$RUNNER_TEMP/previous-geoip_RU.dat" \

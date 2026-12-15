@@ -1,0 +1,226 @@
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint"
+)
+
+func runMaint(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|review-schedule|dns-bgp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
+		return exitIOError
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "state-sync":
+		if len(rest) == 0 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint state-sync <pull|push> [flags]")
+			return exitIOError
+		}
+		mode := rest[0]
+		fs := flag.NewFlagSet("maint state-sync", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := maint.StateSyncOptions{Mode: mode}
+		fs.StringVar(&opts.Repo, "repo", "", "")
+		fs.StringVar(&opts.Branch, "branch", "v42-maintenance-state", "")
+		fs.StringVar(&opts.StateDir, "state-dir", "", "")
+		fs.StringVar(&opts.Workflow, "workflow", "", "")
+		fs.StringVar(&opts.Summary, "summary", "", "")
+		fs.BoolVar(&opts.DryRun, "dry-run", false, "")
+		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		if err := maint.RunStateSync(opts); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "health":
+		if len(rest) == 0 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint health <check|classify-failure|plan-issue> [flags]")
+			return exitIOError
+		}
+		op := rest[0]
+		fs := flag.NewFlagSet("maint health", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		repo := fs.String("repo", "", "")
+		state := fs.String("state", "", "")
+		out := fs.String("output", "", "")
+		sum := fs.String("summary", "", "")
+		reason := fs.String("reason", "", "")
+		status := fs.String("status", "HEALTHY", "")
+		hasOpen := fs.Bool("has-open-issue", false, "")
+		issueNum := fs.Int("issue-number", 0, "")
+		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		switch op {
+		case "check":
+			if err := maint.RunHealthCheck(*repo, *state, *out, *sum); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		case "classify-failure":
+			fmt.Fprintln(stdout, maint.ClassifyFailure(*reason))
+		case "plan-issue":
+			plan := maint.PlanIssueAction(*status, *hasOpen, *issueNum)
+			b, _ := json.MarshalIndent(plan, "", "  ")
+			if *out != "" {
+				if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
+					fmt.Fprintf(stderr, "ERROR: %v\n", err)
+					return exitIOError
+				}
+			} else {
+				fmt.Fprintln(stdout, string(b))
+			}
+		default:
+			fmt.Fprintf(stderr, "unknown health op %q\n", op)
+			return exitIOError
+		}
+		return exitOK
+
+	case "review-schedule":
+		fs := flag.NewFlagSet("maint review-schedule", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		state := fs.String("state", "", "")
+		out := fs.String("output", "", "")
+		sum := fs.String("summary", "", "")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if err := maint.RunReviewSchedule(*state, *out, *sum); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "dns-bgp-audit":
+		fs := flag.NewFlagSet("maint dns-bgp-audit", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		relDir := fs.String("release-dir", "", "")
+		out := fs.String("output", "", "")
+		sum := fs.String("summary", "", "")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if err := maint.RunDNSBGPAudit(*relDir, *out, *sum); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "asn-audit":
+		fs := flag.NewFlagSet("maint asn-audit", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		state := fs.String("state", "", "")
+		relDir := fs.String("release-dir", "", "")
+		out := fs.String("output", "", "")
+		sum := fs.String("summary", "", "")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if err := maint.RunASNAudit(*state, *relDir, *out, *sum); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "asn-admission":
+		if len(rest) == 0 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint asn-admission <plan|record-auth-blocked> [flags]")
+			return exitIOError
+		}
+		op := rest[0]
+		fs := flag.NewFlagSet("maint asn-admission", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		state := fs.String("state", "", "")
+		audit := fs.String("audit", "", "")
+		plan := fs.String("plan", "", "")
+		out := fs.String("output", "", "")
+		reason := fs.String("reason", "", "")
+		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		switch op {
+		case "plan":
+			if err := maint.RunASNAdmissionPlan(*state, *audit, *out); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		case "record-auth-blocked":
+			if err := maint.RecordAuthorizationBlocked(*state, *plan, *reason); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		default:
+			fmt.Fprintf(stderr, "unknown asn-admission op %q\n", op)
+			return exitIOError
+		}
+		return exitOK
+
+	case "actions":
+		if len(rest) == 0 || rest[0] != "from-reports" {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint actions from-reports [flags]")
+			return exitIOError
+		}
+		fs := flag.NewFlagSet("maint actions from-reports", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		state := fs.String("state", "", "")
+		asnAudit := fs.String("asn-audit", "", "")
+		review := fs.String("review", "", "")
+		out := fs.String("output", "", "")
+		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		if err := maint.RunMaintenanceActionsFromReports(*state, *asnAudit, *review, *out); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "admission-pr":
+		if len(rest) == 0 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint admission-pr <preflight|reconcile|reconcile-maintenance> [flags]")
+			return exitIOError
+		}
+		op := rest[0]
+		fs := flag.NewFlagSet("maint admission-pr", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		repo := fs.String("repo", "", "")
+		out := fs.String("output", "", "")
+		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		switch op {
+		case "preflight":
+			b, _ := json.MarshalIndent(maint.RunAdmissionPRPreflight(*repo), "", "  ")
+			if *out != "" {
+				if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
+					fmt.Fprintf(stderr, "ERROR: %v\n", err)
+					return exitIOError
+				}
+			} else {
+				fmt.Fprintln(stdout, string(b))
+			}
+		case "reconcile", "reconcile-maintenance":
+			if err := maint.RunAdmissionPRReconcile(op, *out); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		default:
+			fmt.Fprintf(stderr, "unknown admission-pr op %q\n", op)
+			return exitIOError
+		}
+		return exitOK
+
+	default:
+		fmt.Fprintf(stderr, "unknown maint subcommand %q\n", sub)
+		return exitIOError
+	}
+}

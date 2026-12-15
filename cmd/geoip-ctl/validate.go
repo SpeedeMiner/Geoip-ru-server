@@ -322,8 +322,20 @@ func runValidateReleaseGate(args []string, stdout, stderr io.Writer) int {
 func restArgs(a []string) []string { return a }
 
 func runReport(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] != "corporate-review" {
-		fmt.Fprintln(stderr, "usage: geoip-ctl report corporate-review [flags]")
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, "usage: geoip-ctl report <corporate-review|ipv6-evidence|pr-delta|delta-trace> [flags]")
+		return exitIOError
+	}
+	switch args[0] {
+	case "ipv6-evidence":
+		return runReportIPv6Evidence(args[1:], stderr)
+	case "pr-delta":
+		return runReportPRDelta(args[1:], stdout, stderr)
+	case "delta-trace":
+		return runReportDeltaTrace(args[1:], stdout, stderr)
+	case "corporate-review":
+	default:
+		fmt.Fprintf(stderr, "usage: geoip-ctl report <corporate-review|ipv6-evidence|pr-delta|delta-trace> [flags]\n")
 		return exitIOError
 	}
 	fs := flag.NewFlagSet("report corporate-review", flag.ContinueOnError)

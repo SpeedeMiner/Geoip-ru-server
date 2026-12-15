@@ -4,10 +4,9 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/scripts/v42_public_*.py'
-      - '.github/scripts/test_v42_public_*.py'
+      - 'internal/probe/**'
+      - 'cmd/geoip-ctl/**'
       - '.github/scripts/v41_vpn_*'
-      - '.github/scripts/test_v41_vpn_*'
       - '.github/workflows/v42-public-reachability-review.yml'
       - '.github/reachability/PUBLIC_MULTI_VANTAGE.md'
   schedule:
@@ -37,35 +36,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install isolated hash-locked CI test dependencies
+      - name: Setup Go and run offline probe and VPN regressions
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/ci-test-venv"
-          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
-            --require-hashes --no-deps --only-binary=:all: -r .github/scripts/requirements-ci-tests.txt
-          "$RUNNER_TEMP/ci-test-venv/bin/python" -m pip check
-          "$RUNNER_TEMP/ci-test-venv/bin/python" --version
-          echo "$RUNNER_TEMP/ci-test-venv/bin" >> "$GITHUB_PATH"
-
-      - name: Validate Python and workflow syntax
-        run: |
-          set -euo pipefail
-          python3 -m py_compile .github/scripts/v42_public_reachability_review.py .github/scripts/v42_public_review_history.py .github/scripts/test_v42_public_reachability_review.py
-          python3 -c 'import pathlib,yaml; d=yaml.safe_load(pathlib.Path(".github/workflows/v42-public-reachability-review.yml").read_text()); assert set(d["jobs"]) == {"offline-tests", "diagnose"}'
-      - name: Ruff safety checks
-        run: |
           source .github/scripts/install_v41_rule_compilers.sh
-          ruff_dir="$RUNNER_TEMP/v42-ruff"
-          mkdir -p "$ruff_dir"
-          install_v41_ruff "$ruff_dir"
-          export PATH="$ruff_dir:$PATH"
-          echo "$ruff_dir" >> "$GITHUB_PATH"
-          ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 .github/scripts/v42_public_reachability_review.py .github/scripts/v42_public_review_history.py .github/scripts/test_v42_public_reachability_review.py
-      - name: Offline orchestration, adapter and correlation regressions
-        run: python3 -m unittest discover -s .github/scripts -p 'test_v42_public_*.py' -v
-      - name: Offline VPN regressions
-        run: python3 -m unittest discover -s .github/scripts -p 'test_v41_vpn_*.py' -v
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/probe/... ./internal/ciguard/...
 
   diagnose:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
@@ -78,6 +55,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Setup Go and build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
       - name: Collect only approved public advisory evidence
         id: review
         env:
@@ -95,7 +79,7 @@ jobs:
           set -euo pipefail
           umask 077
           output="$RUNNER_TEMP/v42-public-review"
-          python3 -B .github/scripts/v42_public_reachability_review.py --output-dir "$output"
+          /tmp/geoip-ctl probe reachability-review --output-dir "$output" --target-id "$TARGET_ID"
           cat "$output/review.md" >> "$GITHUB_STEP_SUMMARY"
           if [[ -f "$output/history.json" ]]; then
             echo "history_ready=true" >> "$GITHUB_OUTPUT"
