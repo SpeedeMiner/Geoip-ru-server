@@ -209,3 +209,34 @@ func TestSourceHealthRISAggregationPreservesCoverage(t *testing.T) {
 		t.Fatalf("equivalent coverage incorrectly blocked: %+v", rows)
 	}
 }
+
+func TestRoutingOutcomePublication(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		rows      []healthPublicationRow
+		integrity bool
+		allowed   bool
+		status    string
+	}{
+		{"justified delta", nil, true, true, "PASS"},
+		{"unconfirmed", []healthPublicationRow{{Source: "routing-outcome:RU", NeedsReview: true, Reasons: []string{"UNCONFIRMED_DIRECT_EXPANSION"}}}, true, false, "PASS"},
+		{"protected loss", []healthPublicationRow{{Source: "routing-outcome:PRIVATE", NeedsReview: true, Reasons: []string{"PROTECTED_COVERAGE_LOST"}}}, true, false, "FAIL"},
+		{"hard exclusion", []healthPublicationRow{{Source: "routing-outcome:RU", NeedsReview: true, Reasons: []string{"MANDATORY_HARD_EXCLUSION_VIOLATED"}}}, true, false, "FAIL"},
+		{"unchanged outcome with corrupt source", []healthPublicationRow{{Source: "delegated-ripencc-latest:allocated", NeedsReview: true, Reasons: []string{"RECORD_COUNT_COLLAPSE", "EXCESSIVE_LOSS"}}}, true, false, "FAIL"},
+		{"unchanged outcome with failed integrity", nil, false, false, "FAIL"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := append([]healthPublicationRow{{Source: "routing-outcome:RU"}, {Source: "routing-outcome:PRIVATE"}}, tc.rows...)
+			report, err := assessHealthPublication(healthPublicationRequest{
+				Rows: rows, Predecessor: strings.Repeat("a", 40), HealthySHA: strings.Repeat("b", 64),
+				ObservedSHA: strings.Repeat("c", 64), HealthyTag: "v41.2", CandidateTag: "v41.3", IntegrityOK: tc.integrity,
+			})
+			if err != nil || report.PublicationAllowed != tc.allowed || report.Integrity != tc.status {
+				t.Fatalf("unexpected report: %+v, %v", report, err)
+			}
+			if len(tc.rows) != 0 && report.RoutingCritical != "FAIL" {
+				t.Fatalf("routing-critical deviation did not block: %+v", report)
+			}
+		})
+	}
+}

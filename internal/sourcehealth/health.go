@@ -395,6 +395,10 @@ func Run(opts Options, stdout io.Writer) error {
 		}
 		specs[i]["prefixes"], specs[i]["ris"] = tsv, ris
 	}
+	overlayExclusions, err := readOverlayExclusions(opts.DataDir)
+	if err != nil {
+		return err
+	}
 	var inventory struct {
 		Derived, Raw, Records, RIS []any
 		DerivedSentinels           []any           `json:"derived_sentinels"`
@@ -402,12 +406,17 @@ func Run(opts Options, stdout io.Writer) error {
 		RegionalASNRanges          [][2]uint64     `json:"regional_asn_ranges"`
 		GuardASNs                  map[uint32]bool `json:"guard_asns"`
 		FallbackPrefixes           []netip.Prefix  `json:"fallback_prefixes"`
+
+		RoutingExtra     []netip.Prefix          `json:"routing_extra"`
+		RoutingHard      []netip.Prefix          `json:"routing_hard"`
+		RoutingSentinels map[string][]netip.Addr `json:"routing_sentinels"`
 	}
 	if err := runWorker(opts.Builder, dir, "source-health-inventory", "health.json", map[string]any{
-		"snapshots":       specs,
-		"sentinel_path":   filepath.Join(opts.DataDir, "v41-routing-fixtures.tsv"),
-		"sentinel_sha256": candidate.InputSHA["routing_fixtures"],
-		"guard_path":      filepath.Join(opts.DataDir, "v41-global-infrastructure-asns.tsv"),
+		"snapshots":          specs,
+		"sentinel_path":      filepath.Join(opts.DataDir, "v41-routing-fixtures.tsv"),
+		"sentinel_sha256":    candidate.InputSHA["routing_fixtures"],
+		"guard_path":         filepath.Join(opts.DataDir, "v41-global-infrastructure-asns.tsv"),
+		"overlay_exclusions": overlayExclusions,
 	}, &inventory); err != nil {
 		return err
 	}
@@ -421,6 +430,11 @@ func Run(opts Options, stdout io.Writer) error {
 	}
 	rows := slices.Concat(inventory.Derived, originRows,
 		inventory.DerivedSentinels, inventory.Raw, inventory.RawSentinels, inventory.Records, inventory.RIS)
+	outcomeRows, err := routingOutcome(opts, origins[1], admission, inventory.RoutingExtra, inventory.RoutingHard, inventory.RoutingSentinels)
+	if err != nil {
+		return err
+	}
+	rows = append(rows, outcomeRows...)
 	before, _, err := replay.SHA256File(oldPaths[hostSource])
 	if err != nil {
 		return err

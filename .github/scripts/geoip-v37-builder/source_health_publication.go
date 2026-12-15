@@ -49,7 +49,7 @@ func healthRoutingRole(name string) (string, error) {
 		"kyoresuas-services.json", "delegated-afrinic-latest", "delegated-apnic-latest",
 		"delegated-arin-extended-latest", "delegated-lacnic-latest", "delegated-ripencc-latest",
 		"iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv", healthIPverseName,
-		"Telegram", "selected-origins", "selected-origin-labels", "RIS", "RIR", "W1ZARDZ", "Loyalsoldier":
+		"Telegram", "selected-origins", "selected-origin-labels", "RIS", "RIR", "W1ZARDZ", "Loyalsoldier", "routing-outcome":
 		return "ROUTING_CRITICAL", nil
 	default:
 		return "", &healthWorkerError{"UNKNOWN_SOURCE_CLASS", name}
@@ -146,7 +146,8 @@ func assessHealthPublication(req healthPublicationRequest) (healthPublicationRep
 			report.RoutingCritical = "FAIL"
 		}
 		if role != "ROUTING_CRITICAL" || slices.ContainsFunc(row.Reasons, func(reason string) bool {
-			return reason == "RECORD_COUNT_COLLAPSE" || reason == "ADDRESS_FAMILY_CHANGED" || reason == "NEW_OVERBROAD_PREFIX"
+			return reason == "RECORD_COUNT_COLLAPSE" || reason == "ADDRESS_FAMILY_CHANGED" || reason == "NEW_OVERBROAD_PREFIX" ||
+				reason == "MANDATORY_HARD_EXCLUSION_VIOLATED" || reason == "PROTECTED_COVERAGE_LOST"
 		}) {
 			report.Integrity = "FAIL"
 		}

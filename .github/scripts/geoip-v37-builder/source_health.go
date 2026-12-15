@@ -427,6 +427,8 @@ type sourceHealthRequest struct {
 	SentinelPath string                `json:"sentinel_path"`
 	SentinelSHA  string                `json:"sentinel_sha256"`
 	GuardPath    string                `json:"guard_path"`
+
+	OverlayExclusions map[uint32][]netip.Prefix `json:"overlay_exclusions"`
 }
 
 type healthSnapshot struct {
@@ -1059,6 +1061,10 @@ type sourceHealthResult struct {
 	FallbackPrefixes  []netip.Prefix      `json:"fallback_prefixes,omitempty"`
 	RIS               []any               `json:"ris"`
 	Error             *healthWorkerError  `json:"error,omitempty"`
+
+	RoutingExtra     []netip.Prefix          `json:"routing_extra,omitempty"`
+	RoutingHard      []netip.Prefix          `json:"routing_hard,omitempty"`
+	RoutingSentinels map[string][]netip.Addr `json:"routing_sentinels,omitempty"`
 }
 
 func extractRegionalASNRanges(rirRecords map[string]map[healthASNRange]struct{}) [][2]uint64 {
@@ -1173,12 +1179,32 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 				result.FallbackPrefixes = append(result.FallbackPrefixes, prefix)
 			}
 		}
-		slices.SortFunc(result.FallbackPrefixes, func(a, b netip.Prefix) int {
-			if c := a.Addr().Compare(b.Addr()); c != 0 {
-				return c
+		// Reuse the already validated candidate inputs; no second archive scan.
+		// Hydra and overlay prefixes are corroboration for the outcome check only.
+		for _, name := range []string{"Telegram", "Loyalsoldier:PRIVATE"} {
+			for prefix := range snapshots[1].inventory[0][name] {
+				result.RoutingHard = append(result.RoutingHard, prefix)
 			}
-			return cmp.Compare(a.Bits(), b.Bits())
-		})
+		}
+		for _, name := range []string{"hydra-geoip.dat:DIRECT", "hydra-geoip.dat:WHITELIST"} {
+			for prefix := range snapshots[1].inventory[1][name] {
+				result.RoutingExtra = append(result.RoutingExtra, prefix)
+			}
+		}
+		for _, assignment := range snapshots[1].assignments {
+			if excluded, ok := req.OverlayExclusions[assignment.asn]; ok && !slices.Contains(excluded, assignment.prefix) {
+				result.RoutingExtra = append(result.RoutingExtra, assignment.prefix)
+			}
+		}
+		result.RoutingSentinels = controls
+		for _, prefixes := range [][]netip.Prefix{result.FallbackPrefixes, result.RoutingExtra, result.RoutingHard} {
+			slices.SortFunc(prefixes, func(a, b netip.Prefix) int {
+				if c := a.Addr().Compare(b.Addr()); c != 0 {
+					return c
+				}
+				return cmp.Compare(a.Bits(), b.Bits())
+			})
+		}
 	}
 	evidence := compared[1].evidence
 	var assignments map[risKey]bool

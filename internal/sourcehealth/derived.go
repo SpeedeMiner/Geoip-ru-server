@@ -3,7 +3,6 @@ package sourcehealth
 import (
 	"bufio"
 	"bytes"
-	"crypto/sha256"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -190,6 +189,28 @@ func loadOriginAdmission(dataDir string, regional [][2]uint64, guard map[uint32]
 	return context, err
 }
 
+func (a *originAdmission) admissible(asns []uint32) bool {
+	if slices.ContainsFunc(asns, func(asn uint32) bool { return a.guard[asn] }) {
+		return false
+	}
+	return slices.ContainsFunc(asns, func(asn uint32) bool {
+		if a.curated[asn] {
+			return true
+		}
+		// Regional ranges are sorted and merged by the inventory worker.
+		_, found := slices.BinarySearchFunc(a.regional, uint64(asn), func(r [2]uint64, value uint64) int {
+			if r[1] < value {
+				return -1
+			}
+			if r[0] > value {
+				return 1
+			}
+			return 0
+		})
+		return found
+	})
+}
+
 func compareOrigins(old, current originRecords, admission *originAdmission) ([]any, error) {
 	rows := make([]any, 0, 2)
 	for _, family := range []int{4, 6} {
@@ -209,23 +230,7 @@ func compareOrigins(old, current originRecords, admission *originAdmission) ([]a
 			}
 			replaced++
 			if admission != nil {
-				guarded := slices.ContainsFunc(now, func(asn uint32) bool { return admission.guard[asn] })
-				if !guarded && slices.ContainsFunc(now, func(asn uint32) bool {
-					if admission.curated[asn] {
-						return true
-					}
-					// Regional ranges are sorted and merged by the inventory worker.
-					_, found := slices.BinarySearchFunc(admission.regional, uint64(asn), func(r [2]uint64, value uint64) int {
-						if r[1] < value {
-							return -1
-						}
-						if r[0] > value {
-							return 1
-						}
-						return 0
-					})
-					return found
-				}) {
+				if admission.admissible(now) {
 					continue
 				}
 				space, err := ipset.FromPrefixes([]netip.Prefix{prefix})
@@ -242,19 +247,10 @@ func compareOrigins(old, current originRecords, admission *originAdmission) ([]a
 		if err != nil {
 			return nil, err
 		}
-		digest := sha256.New()
-		fmt.Fprint(digest, "A\n")
-		for _, r := range space.V4.Ranges() {
-			fmt.Fprintf(digest, "%032x-%032x\n", r.Start, r.End)
-		}
-		for _, r := range space.V6.Ranges() {
-			fmt.Fprintf(digest, "%016x%016x-%016x%016x\n", r.Start.Hi, r.Start.Lo, r.End.Hi, r.End.Lo)
-		}
-		fmt.Fprint(digest, "R\n")
 		reasons := []string{}
 		row := map[string]any{"source": "selected-origin-labels", "family": family,
 			"common_records": common, "changed_records": changed, "replaced_records": replaced,
-			"affected_intervals_digest": fmt.Sprintf("%x", digest.Sum(nil)), "needs_review": len(affected) != 0}
+			"affected_intervals_digest": affectedIntervalsDigest(space, ipset.Space{}), "needs_review": len(affected) != 0}
 		if admission == nil {
 			if replaced != 0 {
 				reasons = append(reasons, "ORIGIN_LABEL_REPLACED")
