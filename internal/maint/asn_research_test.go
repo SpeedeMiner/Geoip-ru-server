@@ -173,3 +173,52 @@ func TestResearchClassification(t *testing.T) {
 		})
 	}
 }
+
+func TestResearchEvaluatorContract(t *testing.T) {
+	e := map[string]any{
+		"asn": uint32(64512), "org_name": "Limited Liability Company Example Bank, LLC",
+		"presumed_group": "Existing Group, Other Group",
+		"discovery_reasons": []string{"Shared RIPE org handle ORG-EXAMPLE-RIPE"},
+		"rpki_statuses": []string{"valid", "valid", "unknown"},
+		"ipv4_prefixes": []string{"192.0.2.0/24"},
+	}
+	got := evaluateResearchCandidate(e, nil, nil)
+	decision := got["decision_record"].(map[string]any)
+	checks := decision["evidence_checks"].(map[string]bool)
+	facts := decision["verified_facts"].(map[string]any)
+	if got["proposed_group"] != "Existing Group" || got["organization_relationship"] != "SAME_ORG" ||
+		got["registration_country"] != "UNKNOWN" || got["automatic_admission"] != false ||
+		got["evidence_status"] != "SOURCE_UNAVAILABLE" || checks["ownership_verified"] ||
+		checks["regional_verified"] || checks["infrastructure_purpose_verified"] ||
+		!checks["prefix_usage_verified"] || !checks["no_third_party_hosting_signals"] ||
+		decision["rules_version"] == "" || strings.Join(facts["rpki_statuses"].([]string), ",") != "unknown,valid" {
+		t.Fatalf("unexpected advisory record: %+v", got)
+	}
+	e["discovery_reasons"] = []string{"Shared RIPE mnt-by handle EXAMPLE-MNT"}
+	other := evaluateResearchCandidate(e, nil, nil)
+	if other["proposed_group"] != "Example Bank" || other["organization_relationship"] != "INDEPENDENT" ||
+		other["fingerprint"] != got["fingerprint"] {
+		t.Fatalf("discovery changed identity evidence/fingerprint: %+v", other)
+	}
+	e["ipv4_prefixes"] = []string{}
+	e["org_name"] = ""
+	unknown := evaluateResearchCandidate(e, nil, nil)
+	if unknown["proposed_group"] != "AS64512" || unknown["organization_relationship"] != "UNKNOWN" ||
+		unknown["decision_record"].(map[string]any)["evidence_checks"].(map[string]bool)["prefix_usage_verified"] ||
+		unknown["fingerprint"] == got["fingerprint"] {
+		t.Fatalf("unexpected empty record: %+v", unknown)
+	}
+	if got := normalizeResearchGroup(strings.Repeat("Б", 70), 64512); len([]rune(got)) != 64 {
+		t.Fatalf("group length = %d", len([]rune(got)))
+	}
+}
+
+func TestResearchFingerprintPythonParity(t *testing.T) {
+	// Fixed expected values from the pinned evaluator's json.dumps/sha256 algorithm.
+	if got := researchFingerprint(64512, "ООО «Банк» & Co", "RU", "UNKNOWN", "UNKNOWN", "EVIDENCE_INSUFFICIENT", nil, nil); got != "03b5e6e2289bf185" {
+		t.Fatal(got)
+	}
+	if got := researchFingerprint(64512, "Example Bank", "RU", "UNKNOWN", "UNKNOWN", "MANUAL_REVIEW", []string{}, nil); got != "44f7c1055a52540f" {
+		t.Fatal(got)
+	}
+}

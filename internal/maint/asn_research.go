@@ -1,13 +1,17 @@
 package maint
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 )
@@ -485,6 +489,9 @@ func buildASNResearch(ctx context.Context, discovery map[string]any, fetch audit
 			break
 		}
 		evidence := researchASN(ctx, candidate["asn"].(uint32), fetch)
+		// Preserve discovery context for grouping only; never add it to fresh claims or sources.
+		evidence["presumed_group"] = candidate["presumed_group"]
+		evidence["discovery_reasons"] = candidate["discovery_reasons"]
 		candidate["research_evidence"] = evidence
 		for key, value := range evaluateResearchCandidate(evidence, known, guards) {
 			candidate[key] = value
@@ -502,6 +509,10 @@ func buildASNResearch(ctx context.Context, discovery map[string]any, fetch audit
 			}
 		}
 		candidate["coverage"] = coverage
+		if coverage["zero_gain_protected_shift"] == true {
+			decision := candidate["decision_record"].(map[string]any)
+			decision["reasons"] = append(decision["reasons"].([]string), "Zero uncovered IP delta in current DAT; admission preserves future routing protection")
+		}
 		collected++
 		if len(evidence["mandatory_source_errors"].([]string)) != 0 {
 			unavailable++
@@ -658,7 +669,13 @@ func researchIndependence(e map[string]any) map[string]any {
 func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) map[string]any {
 	asn, _ := e["asn"].(uint32)
 	str := func(key string) string { v, _ := e[key].(string); return strings.TrimSpace(v) }
-	list := func(key string) []string { v, _ := e[key].([]string); return v }
+	list := func(key string) []string {
+		v, _ := e[key].([]string)
+		if v == nil {
+			return []string{}
+		}
+		return v
+	}
 	org, holder, name := str("org_name"), str("holder"), str("as_name")
 	best := org
 	if best == "" {
@@ -669,6 +686,22 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 	}
 	if best == "" {
 		best = fmt.Sprintf("AS%d", asn)
+	}
+	regCountry := str("registration_country")
+	if regCountry == "" {
+		regCountry = "UNKNOWN"
+	}
+	group, relationship := normalizeResearchGroup(best, asn), "INDEPENDENT"
+	if org == "" && holder == "" {
+		relationship = "UNKNOWN"
+	}
+	// SAME_ORG is a discovery hypothesis, not independent organization evidence.
+	for _, reason := range list("discovery_reasons") {
+		if str("presumed_group") != "" && (strings.Contains(reason, "inverse-org") || strings.Contains(strings.ToLower(reason), "org handle")) {
+			group = strings.TrimSpace(strings.SplitN(str("presumed_group"), ",", 2)[0])
+			relationship = "SAME_ORG"
+			break
+		}
 	}
 	independence := researchIndependence(e)
 	owner := independence["ownership"].(map[string]any)
@@ -848,5 +881,103 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 	if announcement == "INACTIVE" && class != "GLOBAL_GUARD_REJECT" && class != "ALREADY_ADMITTED" && class != "FOREIGN_REJECT" && class != "UNKNOWN" {
 		lifecycle = "INACTIVE_MONITORING"
 	}
-	return map[string]any{"asn": asn, "organization": best, "org_handle": str("org_handle"), "registration_country": str("registration_country"), "regional_affiliation": affiliation, "ownership_confidence": ownershipConf, "regional_confidence": regionalConf, "infrastructure_confidence": infraConf, "infrastructure_type": infra, "false_direct_risk": risk, "evidence_status": status, "announcement_status": announcement, "recommended_class": class, "lifecycle_status": lifecycle, "active_ipv4_prefixes": v4, "active_ipv6_prefixes": v6, "automatic_admission": false, "decision_record": map[string]any{"reasons": reasons, "sources": list("sources"), "source_independence": independence, "independent_families": families, "country_signals": e["country_signals"], "ownership_signals": e["ownership_signals"], "mandatory_source_errors": mandatory, "fetched_at": str("fetched_at"), "conflicts": conflicts, "missing_evidence": missing}}
+	if relationship == "SAME_ORG" {
+		reasons = append(reasons, "Discovery group is a hypothesis, not independent organization evidence")
+	}
+	prefixVerified := false
+	rpkiStatuses := map[string]bool{}
+	for _, value := range list("rpki_statuses") {
+		rpkiStatuses[value] = true
+		prefixVerified = prefixVerified || value == "valid"
+	}
+	for _, value := range list("prefix_countries") {
+		prefixVerified = prefixVerified || isRegional(value)
+	}
+	signals := func(key string) []map[string]string {
+		v, _ := e[key].([]map[string]string)
+		if v == nil {
+			return []map[string]string{}
+		}
+		return v
+	}
+	return map[string]any{
+		"asn": asn, "organization": best, "org_handle": str("org_handle"),
+		"proposed_group": group, "organization_relationship": relationship,
+		"registration_country": regCountry, "regional_affiliation": affiliation,
+		"ownership_confidence": ownershipConf, "regional_confidence": regionalConf,
+		"infrastructure_confidence": infraConf, "infrastructure_type": infra,
+		"false_direct_risk": risk, "evidence_status": status, "announcement_status": announcement,
+		"recommended_class": class, "lifecycle_status": lifecycle,
+		"active_ipv4_prefixes": v4, "active_ipv6_prefixes": v6, "automatic_admission": false,
+		"fingerprint": researchFingerprint(asn, best, regCountry, affiliation, class, lifecycle, v4, v6),
+		"decision_record": map[string]any{
+			"reasons": reasons, "sources": list("sources"), "source_independence": independence,
+			"independent_families": families, "country_signals": signals("country_signals"),
+			"ownership_signals": signals("ownership_signals"), "mandatory_source_errors": mandatory,
+			"fetched_at": str("fetched_at"), "conflicts": conflicts, "missing_evidence": missing,
+			"verified_facts": map[string]any{
+				"org_name": org, "holder": holder, "as_name": name, "peeringdb_type": pdb,
+				"rpki_statuses": sortedKeys(rpkiStatuses), "email_domains": list("email_domains"),
+			},
+			"evidence_checks": map[string]bool{
+				"ownership_verified":              ownershipConf == "HIGH",
+				"regional_verified":               regionalConf == "HIGH" && isRegional(affiliation),
+				"infrastructure_purpose_verified": infraConf == "HIGH" && infra != "UNKNOWN" && infra != "SHARED_CLOUD_UNVERIFIED",
+				"prefix_usage_verified":           len(v4)+len(v6) > 0 && prefixVerified,
+				"no_third_party_hosting_signals":    !(cdn || isp || cloud),
+			},
+			"rules_version": "v42-auto-research-v3-lineage-go-advisory",
+		},
+	}
+}
+
+func normalizeResearchGroup(org string, asn uint32) string {
+	cleaned := strings.Join(strings.Fields(org), " ")
+	if cleaned == "" {
+		return fmt.Sprintf("AS%d", asn)
+	}
+	for _, pattern := range []string{
+		`(?i)^(?:Limited Liability Company|Joint Stock Company|Closed Joint Stock Company|Public Joint Stock Company|State Corporation(?: Bank of Development)?|Non-state pension fund|Autonomous Non-Profit Organization|LLC|JSC|CJSC|PJSC|AO|PAO|OOO|ANO)\s+`,
+		`(?i),?\s+(?:LLC|JSC|CJSC|PJSC|LTD|INC|LLP|CO\.?)\.?$`,
+	} {
+		stripped := strings.Trim(regexp.MustCompile(pattern).ReplaceAllString(cleaned, ""), " \"'.,")
+		if len([]rune(stripped)) >= 3 {
+			cleaned = stripped
+		}
+	}
+	runes := []rune(cleaned)
+	return string(runes[:min(64, len(runes))])
+}
+
+// Match the pinned Python json.dumps(sort_keys=True) fingerprint wire format.
+// MANUAL_REVIEW intentionally fingerprints differently from AUTO_APPROVED.
+func researchFingerprint(asn uint32, org, regCountry, affiliation, class, lifecycle string, v4, v6 []string) string {
+	quote := func(value string) string {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		// Encoding a string into a bytes.Buffer cannot fail.
+		_ = enc.Encode(value)
+		var out strings.Builder
+		for _, r := range strings.TrimSuffix(buf.String(), "\n") {
+			if r < 0x7f {
+				out.WriteRune(r)
+			} else if r <= 0xffff {
+				fmt.Fprintf(&out, `\u%04x`, r)
+			} else {
+				hi, lo := utf16.EncodeRune(r)
+				fmt.Fprintf(&out, `\u%04x\u%04x`, hi, lo)
+			}
+		}
+		return out.String()
+	}
+	array := func(values []string) string {
+		parts := make([]string, len(values))
+		for i, value := range values {
+			parts[i] = quote(value)
+		}
+		return "[" + strings.Join(parts, ", ") + "]"
+	}
+	payload := fmt.Sprintf(`{"asn": %d, "lifecycle": %s, "org": %s, "rec_class": %s, "reg_country": %s, "regional_aff": %s, "v4": %s, "v6": %s}`, asn, quote(lifecycle), quote(org), quote(class), quote(regCountry), quote(affiliation), array(v4), array(v6))
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))[:16]
 }
