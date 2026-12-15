@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -396,8 +397,11 @@ func Run(opts Options, stdout io.Writer) error {
 	}
 	var inventory struct {
 		Derived, Raw, Records, RIS []any
-		DerivedSentinels           []any `json:"derived_sentinels"`
-		RawSentinels               []any `json:"raw_sentinels"`
+		DerivedSentinels           []any           `json:"derived_sentinels"`
+		RawSentinels               []any           `json:"raw_sentinels"`
+		RegionalASNRanges          [][2]uint64     `json:"regional_asn_ranges"`
+		GuardASNs                  map[uint32]bool `json:"guard_asns"`
+		FallbackPrefixes           []netip.Prefix  `json:"fallback_prefixes"`
 	}
 	if err := runWorker(opts.Builder, dir, "source-health-inventory", "health.json", map[string]any{
 		"snapshots":       specs,
@@ -407,7 +411,15 @@ func Run(opts Options, stdout io.Writer) error {
 	}, &inventory); err != nil {
 		return err
 	}
-	rows := slices.Concat(inventory.Derived, compareOrigins(origins[0], origins[1]),
+	admission, err := loadOriginAdmission(opts.DataDir, inventory.RegionalASNRanges, inventory.GuardASNs, inventory.FallbackPrefixes)
+	if err != nil {
+		return err
+	}
+	originRows, err := compareOrigins(origins[0], origins[1], admission)
+	if err != nil {
+		return err
+	}
+	rows := slices.Concat(inventory.Derived, originRows,
 		inventory.DerivedSentinels, inventory.Raw, inventory.RawSentinels, inventory.Records, inventory.RIS)
 	before, _, err := replay.SHA256File(oldPaths[hostSource])
 	if err != nil {

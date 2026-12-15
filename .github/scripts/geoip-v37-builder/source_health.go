@@ -1055,6 +1055,8 @@ type sourceHealthResult struct {
 	RawSentinels      []healthSentinelRow `json:"raw_sentinels"`
 	Records           []healthRecordRow   `json:"records"`
 	RegionalASNRanges [][2]uint64         `json:"regional_asn_ranges,omitempty"`
+	GuardASNs         map[uint32]bool     `json:"guard_asns,omitempty"`
+	FallbackPrefixes  []netip.Prefix      `json:"fallback_prefixes,omitempty"`
 	RIS               []any               `json:"ris"`
 	Error             *healthWorkerError  `json:"error,omitempty"`
 }
@@ -1164,6 +1166,20 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 		return result, &healthWorkerError{"RIS_SEMANTIC_INVALID", "RIS"}
 	}
 	guards := readHealthGuardASNs(req.GuardPath)
+	result.GuardASNs = guards
+	if req.Snapshots[1].Materialize {
+		for _, name := range []string{"RIR:RU", "RIR:BY", "RIR:KZ", "W1ZARDZ:IPv4"} {
+			for prefix := range snapshots[1].inventory[0][name] {
+				result.FallbackPrefixes = append(result.FallbackPrefixes, prefix)
+			}
+		}
+		slices.SortFunc(result.FallbackPrefixes, func(a, b netip.Prefix) int {
+			if c := a.Addr().Compare(b.Addr()); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.Bits(), b.Bits())
+		})
+	}
 	evidence := compared[1].evidence
 	var assignments map[risKey]bool
 	if req.Snapshots[0].IPverse != "" {

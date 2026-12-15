@@ -186,7 +186,10 @@ func TestCompareOriginsReplacedVsChanged(t *testing.T) {
 	// Non-disjoint ASN addition: changed=1, replaced=0, needs_review=false.
 	oldAdd := originRecords{v4: {64496}, v6: {64500}}
 	newAdd := originRecords{v4: {64496, 64497}, v6: {64500, 64501}}
-	rows := compareOrigins(oldAdd, newAdd)
+	rows, err := compareOrigins(oldAdd, newAdd, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(rows) != 2 {
 		t.Fatalf("expected 2 origin rows, got %d", len(rows))
 	}
@@ -199,13 +202,93 @@ func TestCompareOriginsReplacedVsChanged(t *testing.T) {
 
 	// Disjoint ASN replacement: replaced=1, needs_review=true, ORIGIN_LABEL_REPLACED.
 	newRep := originRecords{v4: {64499}, v6: {64509}}
-	rows = compareOrigins(oldAdd, newRep)
+	rows, err = compareOrigins(oldAdd, newRep, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, raw := range rows {
 		row := raw.(map[string]any)
 		reasons, _ := row["reasons"].([]string)
 		if row["replaced_records"] != 1 || row["needs_review"] != true || !slices.Equal(reasons, []string{"ORIGIN_LABEL_REPLACED"}) {
 			t.Fatalf("unexpected replacement row: %+v", row)
 		}
+	}
+}
+
+func TestCompareOriginsAdmission(t *testing.T) {
+	v4 := netip.MustParsePrefix("192.0.2.0/24")
+	v6 := netip.MustParsePrefix("2001:db8::/48")
+	old := originRecords{v4: {13238}, v6: {13238}}
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"geoip_RU_company_asns.tsv": "ASN\tname\nAS200350\tcompany\n",
+		"v42-verified-service-overlay.tsv": "asn\tservice\nAS202614\tservice\n",
+		"v41-reviewed-operator-prefixes.tsv": "country\tprefix\nRU\t192.0.2.128/25\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	context, err := loadOriginAdmission(dir, [][2]uint64{{64500, 64510}}, map[uint32]bool{16276: true}, []netip.Prefix{netip.MustParsePrefix("192.0.2.0/25")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	emptyDigest := fmt.Sprintf("%x", sha256.Sum256([]byte("A\nR\n")))
+	for _, tc := range []struct {
+		name string
+		v4   []uint32
+		v6   []uint32
+		fail bool
+	}{
+		{"curated and regional", []uint32{200350}, []uint32{64500}, false},
+		{"overlay and upper boundary", []uint32{202614}, []uint32{64510}, false},
+		{"fallback and foreign", []uint32{999999}, []uint32{999999}, true},
+		{"fallback and guard MOAS", []uint32{16276}, []uint32{16276, 64501}, true},
+		{"fallback and outside range", []uint32{999999}, []uint32{64511}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, err := compareOrigins(old, originRecords{v4: tc.v4, v6: tc.v6}, context)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, raw := range rows {
+				row := raw.(map[string]any)
+				failed := i == 1 && tc.fail
+				reason, confirmed, unconfirmed := "ORIGIN_LABEL_REPLACED", 1, 0
+				digest := emptyDigest
+				if failed {
+					reason, confirmed, unconfirmed = "ORIGIN_ADMISSION_LOST", 0, 1
+					digest = fmt.Sprintf("%x", sha256.Sum256([]byte("A\n20010db8000000000000000000000000-20010db80000ffffffffffffffffffff\nR\n")))
+				}
+				if row["needs_review"] != failed || row["admissible_replaced_records"] != confirmed ||
+					row["unconfirmed_replaced_records"] != unconfirmed || row["affected_intervals_digest"] != digest ||
+					!slices.Equal(row["reasons"].([]string), []string{reason}) {
+					t.Fatalf("unexpected admission row: %+v", row)
+				}
+				blocking := row["blocking_reasons"].([]string)
+				warnings := row["warnings"].([]map[string]any)
+				if failed && (!slices.Equal(blocking, []string{reason}) || len(warnings) != 0) ||
+					!failed && (len(blocking) != 0 || len(warnings) != 1 || warnings[0]["records"] != 1 || warnings[0]["reason_code"] != reason) {
+					t.Fatalf("unexpected reasons/warnings: %+v", row)
+				}
+			}
+		})
+	}
+	// A partial fallback must not confirm the whole prefix. Adjacent affected
+	// prefixes hash as one canonical interval, not as individual CIDRs.
+	context, err = loadOriginAdmission(t.TempDir(), nil, nil, []netip.Prefix{netip.MustParsePrefix("192.0.2.0/26")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := netip.MustParsePrefix("192.0.2.0/25"), netip.MustParsePrefix("192.0.2.128/25")
+	rows, err := compareOrigins(originRecords{a: {1}, b: {1}}, originRecords{a: {2}, b: {2}}, context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := rows[0].(map[string]any)
+	want := fmt.Sprintf("%x", sha256.Sum256([]byte("A\n000000000000000000000000c0000200-000000000000000000000000c00002ff\nR\n")))
+	if row["unconfirmed_replaced_records"] != 2 || row["affected_intervals_digest"] != want {
+		t.Fatalf("unexpected partial fallback row: %+v", row)
 	}
 }
 

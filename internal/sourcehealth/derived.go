@@ -3,6 +3,7 @@ package sourcehealth
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -10,12 +11,15 @@ import (
 	"maps"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 )
 
@@ -101,10 +105,96 @@ func readOrigins(path string, materialized bool) (originRecords, error) {
 	return records, nil
 }
 
-func compareOrigins(old, current originRecords) []any {
+type originAdmission struct {
+	regional [][2]uint64
+	curated  map[uint32]bool
+	guard    map[uint32]bool
+	fallback ipset.Space
+}
+
+// Use the same curated and reviewed admission inputs as the Python comparator.
+// The worker supplies the already validated RIR and W1ZARDZ prefix inventory.
+func loadOriginAdmission(dataDir string, regional [][2]uint64, guard map[uint32]bool, fallback []netip.Prefix) (*originAdmission, error) {
+	context := &originAdmission{regional: regional, curated: make(map[uint32]bool), guard: guard}
+	for _, name := range []string{"geoip_RU_company_asns.tsv", "v42-verified-service-overlay.tsv"} {
+		raw, err := os.ReadFile(filepath.Join(dataDir, name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range strings.Split(strings.TrimPrefix(string(raw), "\ufeff"), "\n") {
+			token, _, _ := strings.Cut(strings.TrimSpace(line), "\t")
+			token = strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(token)), "AS")
+			if len(token) == 0 || token[0] < '1' || token[0] > '9' {
+				continue
+			}
+			asn, err := strconv.ParseUint(token, 10, 32)
+			if err == nil {
+				context.curated[uint32(asn)] = true
+			}
+		}
+	}
+	for _, spec := range []struct{ name, column string }{
+		{"v41-reviewed-corporate-byoip.tsv", "prefix"},
+		{"v41-reviewed-operator-prefixes.tsv", "prefix"},
+		{"v41-static-overrides.tsv", "cidr"},
+		{"v41-reviewed-reachable-cdn.tsv", "address"},
+		{"v41-temporary-release-retention.tsv", "prefix"},
+	} {
+		raw, err := os.ReadFile(filepath.Join(dataDir, spec.name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		reader := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(raw, []byte("\ufeff"))))
+		reader.Comma, reader.FieldsPerRecord = '\t', -1
+		header, err := reader.Read()
+		if errors.Is(err, io.EOF) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		column := slices.Index(header, spec.column)
+		if column < 0 {
+			continue
+		}
+		for {
+			row, err := reader.Read()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return nil, err
+			}
+			if column >= len(row) {
+				continue
+			}
+			token := strings.TrimSpace(row[column])
+			if token == "" || strings.HasPrefix(token, "#") {
+				continue
+			}
+			prefix, err := readStrictPrefix(token)
+			if err != nil {
+				return nil, err
+			}
+			fallback = append(fallback, prefix)
+		}
+	}
+	var err error
+	context.fallback, err = ipset.FromPrefixes(fallback)
+	return context, err
+}
+
+func compareOrigins(old, current originRecords, admission *originAdmission) ([]any, error) {
 	rows := make([]any, 0, 2)
 	for _, family := range []int{4, 6} {
 		common, changed, replaced := 0, 0, 0
+		var affected []netip.Prefix
 		for prefix, previous := range old {
 			now, found := current[prefix]
 			if !found || prefix.Addr().Is4() != (family == 4) {
@@ -114,19 +204,83 @@ func compareOrigins(old, current originRecords) []any {
 			if !slices.Equal(previous, now) {
 				changed++
 			}
-			if !slices.ContainsFunc(previous, func(asn uint32) bool { return slices.Contains(now, asn) }) {
-				replaced++
+			if slices.ContainsFunc(previous, func(asn uint32) bool { return slices.Contains(now, asn) }) {
+				continue
+			}
+			replaced++
+			if admission != nil {
+				guarded := slices.ContainsFunc(now, func(asn uint32) bool { return admission.guard[asn] })
+				if !guarded && slices.ContainsFunc(now, func(asn uint32) bool {
+					if admission.curated[asn] {
+						return true
+					}
+					// Regional ranges are sorted and merged by the inventory worker.
+					_, found := slices.BinarySearchFunc(admission.regional, uint64(asn), func(r [2]uint64, value uint64) int {
+						if r[1] < value {
+							return -1
+						}
+						if r[0] > value {
+							return 1
+						}
+						return 0
+					})
+					return found
+				}) {
+					continue
+				}
+				space, err := ipset.FromPrefixes([]netip.Prefix{prefix})
+				if err != nil {
+					return nil, err
+				}
+				if space.Subtract(admission.fallback).IsEmpty() {
+					continue
+				}
+			}
+			affected = append(affected, prefix)
+		}
+		space, err := ipset.FromPrefixes(affected)
+		if err != nil {
+			return nil, err
+		}
+		digest := sha256.New()
+		fmt.Fprint(digest, "A\n")
+		for _, r := range space.V4.Ranges() {
+			fmt.Fprintf(digest, "%032x-%032x\n", r.Start, r.End)
+		}
+		for _, r := range space.V6.Ranges() {
+			fmt.Fprintf(digest, "%016x%016x-%016x%016x\n", r.Start.Hi, r.Start.Lo, r.End.Hi, r.End.Lo)
+		}
+		fmt.Fprint(digest, "R\n")
+		reasons := []string{}
+		row := map[string]any{"source": "selected-origin-labels", "family": family,
+			"common_records": common, "changed_records": changed, "replaced_records": replaced,
+			"affected_intervals_digest": fmt.Sprintf("%x", digest.Sum(nil)), "needs_review": len(affected) != 0}
+		if admission == nil {
+			if replaced != 0 {
+				reasons = append(reasons, "ORIGIN_LABEL_REPLACED")
+			}
+		} else {
+			confirmed := replaced - len(affected)
+			row["admissible_replaced_records"], row["unconfirmed_replaced_records"] = confirmed, len(affected)
+			blocking := []string{}
+			warnings := []map[string]any{}
+			if len(affected) != 0 {
+				reasons = append(reasons, "ORIGIN_ADMISSION_LOST")
+				blocking = append(blocking, reasons...)
+			} else if replaced != 0 {
+				reasons = append(reasons, "ORIGIN_LABEL_REPLACED")
+			}
+			if confirmed != 0 {
+				warnings = append(warnings, map[string]any{"reason_code": "ORIGIN_LABEL_REPLACED", "records": confirmed})
+			}
+			if replaced != 0 {
+				row["blocking_reasons"], row["warnings"] = blocking, warnings
 			}
 		}
-		reasons := []string{}
-		if replaced != 0 {
-			reasons = append(reasons, "ORIGIN_LABEL_REPLACED")
-		}
-		rows = append(rows, map[string]any{"source": "selected-origin-labels", "family": family,
-			"common_records": common, "changed_records": changed, "replaced_records": replaced,
-			"reasons": reasons, "needs_review": replaced != 0})
+		row["reasons"] = reasons
+		rows = append(rows, row)
 	}
-	return rows
+	return rows, nil
 }
 
 func readRegions(path string) (map[string][]netip.Prefix, error) {
