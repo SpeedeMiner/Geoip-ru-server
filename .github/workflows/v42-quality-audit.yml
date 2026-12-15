@@ -2,7 +2,7 @@ name: v42 Quality Audit (advisory)
 
 on:
   schedule:
-    - cron: '45 4 * * 1'
+    - cron: '17 3 * * 0'
   workflow_dispatch:
 
 permissions:
@@ -49,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           /tmp/geoip-ctl maint review-schedule \
-            --state "$RUNNER_TEMP/v42-state/v42-review-schedule-state.json" \
+            --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
             --output "$RUNNER_TEMP/v42-quality-out/review_schedule.json" \
             --summary "$GITHUB_STEP_SUMMARY"
           timeout 25m /tmp/geoip-ctl maint asn-audit \

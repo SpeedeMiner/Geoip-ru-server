@@ -2,7 +2,7 @@ name: v42 Daily Maintenance
 
 on:
   schedule:
-    - cron: '23 3 * * *'
+    - cron: '15 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -99,7 +99,7 @@ jobs:
             --output "$RUNNER_TEMP/v42-maint-out/asn_audit.json" \
             --summary "$GITHUB_STEP_SUMMARY"
           timeout 10m /tmp/geoip-ctl maint review-schedule \
-            --state "$RUNNER_TEMP/v42-state/v42-review-schedule-state.json" \
+            --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
             --output "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
             --summary "$GITHUB_STEP_SUMMARY"
           /tmp/geoip-ctl maint actions from-reports \

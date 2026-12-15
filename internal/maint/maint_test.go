@@ -4,25 +4,101 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
-func TestStateSyncPullLocalInit(t *testing.T) {
+func TestStateSyncDoesNotInventState(t *testing.T) {
 	dir := t.TempDir()
-	err := RunStateSync(StateSyncOptions{
-		Mode:     "pull",
-		StateDir: dir,
-	})
-	if err != nil {
+	if err := RunStateSync(StateSyncOptions{Mode: "pull", StateDir: dir}); err == nil {
+		t.Fatal("missing remote unexpectedly succeeded")
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("invented state: %v, %v", entries, err)
+	}
+}
+
+func TestCopyManagedStateStrict(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	name := StateFiles[0]
+	raw := []byte(`{"state_version":12,"candidates":{"123":{"lifecycle_status":"PUBLISHED"}}}`)
+	if err := os.WriteFile(filepath.Join(src, name), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range StateFiles {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			t.Fatalf("missing initialized state file %s: %v", name, err)
+	if err := copyManagedState(src, dst, StateFiles); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dst, name))
+	if err != nil || string(got) != string(raw) {
+		t.Fatalf("state not preserved: %s %v", got, err)
+	}
+	for _, invalid := range []string{"null", "[]", "{", ""} {
+		if err := os.WriteFile(filepath.Join(src, name), []byte(invalid), 0o600); err != nil {
+			t.Fatal(err)
 		}
+		if err := copyManagedState(src, dst, StateFiles); err == nil {
+			t.Fatalf("accepted corrupt state %q", invalid)
+		}
+		got, err := os.ReadFile(filepath.Join(dst, name))
+		if err != nil || string(got) != string(raw) {
+			t.Fatalf("corrupt source replaced valid state: %s %v", got, err)
+		}
+	}
+	if err := copyManagedState(src, filepath.Join(dst, "missing"), StateFiles); err == nil {
+		t.Fatal("expected copy failure")
+	}
+}
+
+func TestReviewScheduleDatesAndCorruption(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	for _, spec := range reviewSpecs {
+		columns := strings.Fields(spec.required)
+		row := make([]string, len(columns))
+		for i, col := range columns {
+			row[i] = "fixture"
+			if col == spec.dateCol {
+				row[i] = "2027-01-15"
+				if spec.dateCol == "checked_on" || spec.dateCol == "reviewed_at" {
+					row[i] = "2026-12-15"
+				}
+			}
+		}
+		data := strings.Join(columns, "\t") + "\n" + strings.Join(row, "\t") + "\n"
+		if err := os.WriteFile(filepath.Join(dir, spec.file), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := filepath.Join(dir, "v41-static-overrides.tsv")
+	header := "cidr\tasn\treason\tadded_date\treview_after\n"
+	row := "192.0.2.0/24\tAS123\tfixture\t2026-01-01\t"
+	if err := os.WriteFile(p, []byte(header+row+"2026-12-15\n"+row+"2026-12-29\n"+row+"2026-12-30\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := buildReviewSchedule(dir, "", now)
+	if err != nil || rep["status"] != "REVIEW_DUE" || rep["due_count"] != 2 {
+		t.Fatalf("unexpected schedule %v %v", rep, err)
+	}
+	due := rep["due_items"].([]reviewItem)
+	if due[0].Status != "OVERDUE" || due[1].Status != "DUE_SOON" || due[1].DaysDelta != 14 {
+		t.Fatalf("unexpected due queue %v", due)
+	}
+	if err := os.WriteFile(p, []byte(header+row+"invalid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rep, err = buildReviewSchedule(dir, "", now)
+	if err != nil || rep["status"] != "INCOMPLETE" {
+		t.Fatalf("corrupt registry not reported: %v %v", rep, err)
+	}
+	state := filepath.Join(dir, "state.json")
+	if err := os.WriteFile(state, []byte("null"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := buildReviewSchedule(dir, state, now); err == nil {
+		t.Fatal("corrupt review state accepted")
 	}
 }
 

@@ -2,7 +2,7 @@ name: v42 Production Health
 
 on:
   schedule:
-    - cron: '17 */2 * * *'
+    - cron: '30 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -53,7 +53,7 @@ jobs:
           set -euo pipefail
           /tmp/geoip-ctl maint health check \
             --repo "$GITHUB_REPOSITORY" \
-            --state "$RUNNER_TEMP/v42-state/v42-health-state.json" \
+            --state "$RUNNER_TEMP/v42-state/v42-production-health-state.json" \
             --output "$RUNNER_TEMP/v42-health/health.json" \
             --summary "$GITHUB_STEP_SUMMARY"
           status="$(jq -er '.status' "$RUNNER_TEMP/v42-health/health.json")"
@@ -66,7 +66,7 @@ jobs:
           name: v42-health-check-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/v42-health/health.json
-            ${{ runner.temp }}/v42-state/v42-health-state.json
+            ${{ runner.temp }}/v42-state/v42-production-health-state.json
           if-no-files-found: error
           retention-days: 7
 

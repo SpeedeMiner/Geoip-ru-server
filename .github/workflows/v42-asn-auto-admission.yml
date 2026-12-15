@@ -2,7 +2,7 @@ name: v42 ASN Auto-Admission
 
 on:
   schedule:
-    - cron: '11 5 * * 2,5'
+    - cron: '45 4 * * 0'
   workflow_dispatch:
 
 permissions:
