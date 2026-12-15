@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"cmp"
 	"compress/gzip"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -816,13 +818,14 @@ func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (re
 }
 
 type healthDelta struct {
-	PreviousAddresses string `json:"previous_addresses"`
-	CurrentAddresses  string `json:"current_addresses"`
-	Added             string `json:"added"`
-	Removed           string `json:"removed"`
-	PreviousRecords   int    `json:"previous_records"`
-	CurrentRecords    int    `json:"current_records"`
-	NewBroad          bool   `json:"new_broad"`
+	PreviousAddresses       string `json:"previous_addresses"`
+	CurrentAddresses        string `json:"current_addresses"`
+	Added                   string `json:"added"`
+	Removed                 string `json:"removed"`
+	AffectedIntervalsDigest string `json:"affected_intervals_digest"`
+	PreviousRecords         int    `json:"previous_records"`
+	CurrentRecords          int    `json:"current_records"`
+	NewBroad                bool   `json:"new_broad"`
 }
 
 type healthSourceDelta struct {
@@ -876,6 +879,35 @@ func inventoryIntervals(prefixes healthPrefixSet, is4 bool) (intervalSet, error)
 	return values, nil
 }
 
+func intervalDeltaDigest(added, removed intervalSet) string {
+	h := sha256.New()
+	var buf [66]byte
+	const hexDigits = "0123456789abcdef"
+	write128 := func(dst []byte, v address128) {
+		for i := 15; i >= 0; i-- {
+			dst[i] = hexDigits[v.hi&0xf]
+			v.hi >>= 4
+		}
+		for i := 31; i >= 16; i-- {
+			dst[i] = hexDigits[v.lo&0xf]
+			v.lo >>= 4
+		}
+	}
+	writeSet := func(tag byte, set intervalSet) {
+		h.Write([]byte{tag, '\n'})
+		for _, iv := range set {
+			write128(buf[0:32], iv.first)
+			buf[32] = '-'
+			write128(buf[33:65], iv.last)
+			buf[65] = '\n'
+			h.Write(buf[:])
+		}
+	}
+	writeSet('A', added)
+	writeSet('R', removed)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 func compareHealthPrefixes(old, new healthPrefixSet, is4 bool, minimum int) (healthDelta, intervalSet, intervalSet, error) {
 	var delta healthDelta
 	before, err := inventoryIntervals(old, is4)
@@ -889,7 +921,10 @@ func compareHealthPrefixes(old, new healthPrefixSet, is4 bool, minimum int) (hea
 	delta.PreviousRecords, delta.CurrentRecords = len(before), len(after)
 	before, after = mergeIntervals(before), mergeIntervals(after)
 	delta.PreviousAddresses, delta.CurrentAddresses = before.size(), after.size()
-	delta.Added, delta.Removed = after.subtract(before).size(), before.subtract(after).size()
+	addedSet := after.subtract(before)
+	removedSet := before.subtract(after)
+	delta.Added, delta.Removed = addedSet.size(), removedSet.size()
+	delta.AffectedIntervalsDigest = intervalDeltaDigest(addedSet, removedSet)
 	for prefix := range new {
 		if prefix.Addr().Is4() == is4 && prefix.Bits() < minimum {
 			if _, found := old[prefix]; !found {
@@ -1014,13 +1049,47 @@ type healthRISDelta struct {
 }
 
 type sourceHealthResult struct {
-	Derived          []healthCIDRRow     `json:"derived"`
-	DerivedSentinels []healthSentinelRow `json:"derived_sentinels"`
-	Raw              []healthCIDRRow     `json:"raw"`
-	RawSentinels     []healthSentinelRow `json:"raw_sentinels"`
-	Records          []healthRecordRow   `json:"records"`
-	RIS              []any               `json:"ris"`
-	Error            *healthWorkerError  `json:"error,omitempty"`
+	Derived           []healthCIDRRow     `json:"derived"`
+	DerivedSentinels  []healthSentinelRow `json:"derived_sentinels"`
+	Raw               []healthCIDRRow     `json:"raw"`
+	RawSentinels      []healthSentinelRow `json:"raw_sentinels"`
+	Records           []healthRecordRow   `json:"records"`
+	RegionalASNRanges [][2]uint64         `json:"regional_asn_ranges,omitempty"`
+	RIS               []any               `json:"ris"`
+	Error             *healthWorkerError  `json:"error,omitempty"`
+}
+
+func extractRegionalASNRanges(rirRecords map[string]map[healthASNRange]struct{}) [][2]uint64 {
+	var ranges [][2]uint64
+	for _, set := range rirRecords {
+		for rec := range set {
+			if (rec.country == "RU" || rec.country == "BY" || rec.country == "KZ") &&
+				(rec.status == "allocated" || rec.status == "assigned" || rec.status == "legacy") &&
+				rec.count > 0 {
+				ranges = append(ranges, [2]uint64{rec.first, rec.first + rec.count - 1})
+			}
+		}
+	}
+	if len(ranges) == 0 {
+		return nil
+	}
+	slices.SortFunc(ranges, func(a, b [2]uint64) int {
+		if c := cmp.Compare(a[0], b[0]); c != 0 {
+			return c
+		}
+		return cmp.Compare(a[1], b[1])
+	})
+	merged := ranges[:0]
+	for _, r := range ranges {
+		if len(merged) > 0 && r[0] <= merged[len(merged)-1][1]+1 {
+			if r[1] > merged[len(merged)-1][1] {
+				merged[len(merged)-1][1] = r[1]
+			}
+		} else {
+			merged = append(merged, r)
+		}
+	}
+	return merged
 }
 
 func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, minimumRows [2]int) (result sourceHealthResult, err error) {
@@ -1059,6 +1128,7 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 		records[healthIPverseName] = compareHealthAssignmentSets(snapshots[0].assignments, snapshots[1].assignments)
 	}
 	result.Records = assessHealthRecords(records)
+	result.RegionalASNRanges = extractRegionalASNRanges(snapshots[1].rirRecords)
 	type risComparison struct {
 		delta    healthRISDelta
 		evidence [2]map[risKey]risPeerCount

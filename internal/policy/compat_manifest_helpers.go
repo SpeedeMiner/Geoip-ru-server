@@ -461,6 +461,9 @@ func computeGlobalGuardProviders(dataDir, replayDir string, direct, whitelist, p
 	asnToProvs := make(map[int][]string)
 	provPrefixes := make(map[string][]netip.Prefix)
 	for _, r := range provRecs {
+		if strings.TrimSpace(r["POLICY"]) != "DENY_GEOIP_ONLY" {
+			continue
+		}
 		name := strings.TrimSpace(r["PROVIDER"])
 		tok := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(r["ASN"])), "AS")
 		asn, err := strconv.Atoi(tok)
@@ -473,30 +476,38 @@ func computeGlobalGuardProviders(dataDir, replayDir string, direct, whitelist, p
 		}
 	}
 
-	// Read global_asn_ipverse.jsonl
+	// Read global_asn_ipverse.jsonl (schema: {"asn": ..., "ipv4": [...], "ipv6": [...]})
 	if f, err := os.Open(filepath.Join(replayDir, "loo-bgp-index", "global_asn_ipverse.jsonl")); err == nil {
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 		for sc.Scan() {
-			var row struct {
-				ASN      int      `json:"asn"`
-				Prefixes []string `json:"prefixes"`
-			}
+			var row globalASNIPverseRecord
 			if json.Unmarshal(sc.Bytes(), &row) != nil {
 				continue
 			}
-			provs := asnToProvs[row.ASN]
+			provs := asnToProvs[int(row.ASN)]
 			if len(provs) == 0 {
 				continue
 			}
-			for _, ps := range row.Prefixes {
-				p, perr := netip.ParsePrefix(strings.TrimSpace(ps))
-				if perr != nil || !p.IsValid() {
-					continue
-				}
-				p = p.Masked()
-				for _, name := range provs {
-					provPrefixes[name] = append(provPrefixes[name], p)
+			for _, fam := range []struct {
+				prefixes []string
+				v6       bool
+			}{
+				{row.IPv4, false},
+				{row.IPv6, true},
+			} {
+				for _, ps := range fam.prefixes {
+					p, perr := netip.ParsePrefix(strings.TrimSpace(ps))
+					if perr != nil || !p.IsValid() || p.Bits() == 0 {
+						continue
+					}
+					if fam.v6 && p.Addr().Is6() && p.Bits() >= 96 && p.Addr().Is4In6() {
+						continue
+					}
+					p = p.Masked()
+					for _, name := range provs {
+						provPrefixes[name] = append(provPrefixes[name], p)
+					}
 				}
 			}
 		}
@@ -549,8 +560,8 @@ func computeGlobalGuardProviders(dataDir, replayDir string, direct, whitelist, p
 	}
 
 	marginal := mask.Intersect(direct)
-	// old = legacy \ (mask \ marginal); in Authoritative Core mask is empty so old == preGuardRU
-	old := preGuardRU
+	// old = legacy \ (mask \ marginal)
+	old := preGuardRU.Subtract(mask.Subtract(marginal))
 
 	names := make([]string, 0, len(provPrefixes))
 	var unionAll ipset.Space

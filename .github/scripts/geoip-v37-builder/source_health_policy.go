@@ -10,16 +10,17 @@ import (
 
 // These rows retain the F-043-v2 report fields used by the publication gate.
 type healthCIDRRow struct {
-	Source            string   `json:"source"`
-	Family            int      `json:"family"`
-	PreviousAddresses string   `json:"previous_addresses"`
-	CurrentAddresses  string   `json:"current_addresses"`
-	Added             string   `json:"added"`
-	Removed           string   `json:"removed"`
-	PreviousRecords   int      `json:"previous_records"`
-	CurrentRecords    int      `json:"current_records"`
-	Reasons           []string `json:"reasons"`
-	NeedsReview       bool     `json:"needs_review"`
+	Source                  string   `json:"source"`
+	Family                  int      `json:"family"`
+	PreviousAddresses       string   `json:"previous_addresses"`
+	CurrentAddresses        string   `json:"current_addresses"`
+	Added                   string   `json:"added"`
+	Removed                 string   `json:"removed"`
+	PreviousRecords         int      `json:"previous_records"`
+	CurrentRecords          int      `json:"current_records"`
+	Reasons                 []string `json:"reasons"`
+	NeedsReview             bool     `json:"needs_review"`
+	AffectedIntervalsDigest string   `json:"affected_intervals_digest"`
 }
 
 type healthSentinelRow struct {
@@ -85,6 +86,7 @@ func assessHealthCIDR(delta healthSourceDelta, raw bool) healthCIDRRow {
 		Source: name, Family: delta.Family,
 		PreviousAddresses: delta.PreviousAddresses, CurrentAddresses: delta.CurrentAddresses,
 		Added: delta.Added, Removed: delta.Removed,
+		AffectedIntervalsDigest: delta.AffectedIntervalsDigest,
 		PreviousRecords: delta.PreviousRecords, CurrentRecords: delta.CurrentRecords,
 		Reasons: reasons, NeedsReview: len(reasons) != 0,
 	}
@@ -139,15 +141,16 @@ type healthRISUnknownRow struct {
 }
 
 type healthRISRow struct {
-	Source          string   `json:"source"`
-	Family          int      `json:"family"`
-	SemanticStatus  string   `json:"semantic_status"`
-	PreviousRecords int      `json:"previous_records"`
-	CurrentRecords  int      `json:"current_records"`
-	Added           string   `json:"added"`
-	Removed         string   `json:"removed"`
-	Reasons         []string `json:"reasons"`
-	NeedsReview     bool     `json:"needs_review"`
+	Source                  string   `json:"source"`
+	Family                  int      `json:"family"`
+	SemanticStatus          string   `json:"semantic_status"`
+	PreviousRecords         int      `json:"previous_records"`
+	CurrentRecords          int      `json:"current_records"`
+	Added                   string   `json:"added"`
+	Removed                 string   `json:"removed"`
+	Reasons                 []string `json:"reasons"`
+	NeedsReview             bool     `json:"needs_review"`
+	AffectedIntervalsDigest string   `json:"affected_intervals_digest"`
 }
 
 type healthRISWarning struct {
@@ -176,6 +179,7 @@ func assessHealthRIS(family int, delta healthRISDelta, evidence [2]map[risKey]ri
 			Source: "RIS:" + label, Family: family, SemanticStatus: "CHECKED",
 			PreviousRecords: group.PreviousRecords, CurrentRecords: group.CurrentRecords,
 			Added: group.Added, Removed: group.Removed, Reasons: []string{},
+			AffectedIntervalsDigest: group.AffectedIntervalsDigest,
 		}
 		switch {
 		case label == "broad" && family == 6:
@@ -192,7 +196,7 @@ func assessHealthRIS(family int, delta healthRISDelta, evidence [2]map[risKey]ri
 			if scaledHealthCountAbove(group.Removed, 10, group.PreviousAddresses) {
 				row.Reasons = append(row.Reasons, "EXCESSIVE_LOSS")
 			}
-			if group.CurrentRecords*2 < group.PreviousRecords {
+			if (group.Added != "0" || group.Removed != "0" || group.CurrentRecords == 0) && group.CurrentRecords*2 < group.PreviousRecords {
 				row.Reasons = append(row.Reasons, "RECORD_COUNT_COLLAPSE")
 			}
 		}

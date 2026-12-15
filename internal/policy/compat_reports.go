@@ -301,20 +301,32 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	if err := writeLF(filepath.Join(opts.OutDir, "v41-hydra-direct-global-audit.tsv"), []byte("provider\tfamily\tcidr\taddresses\tdecision\n")); err != nil {
 		return err
 	}
+	hydraStats := func(sp ipset.Space) map[string]any {
+		v4c, v6c := countCIDRs(sp)
+		return map[string]any{
+			"ipv4": map[string]any{"addresses": sp.V4.Count(), "cidrs": v4c},
+			"ipv6": map[string]any{"addresses": sp.V6.Count(), "cidrs": v6c},
+		}
+	}
+	hydraMarginal := res.GlobalGuardMask.Intersect(hydraDirect)
+	hydraOld := res.PreGuardRU.Subtract(res.GlobalGuardMask.Subtract(hydraMarginal))
+	hydraAfter := res.PreGuardRU.Subtract(res.GlobalGuardMask)
+	apnsPrefixes := []netip.Prefix{
+		netip.MustParsePrefix("17.0.0.0/8"),
+		netip.MustParsePrefix("2620:149:a44::/48"),
+		netip.MustParsePrefix("2403:300:a42::/48"),
+		netip.MustParsePrefix("2403:300:a51::/48"),
+		netip.MustParsePrefix("2a01:b740:a42::/48"),
+	}
+	apnsSp, _ := ipset.FromPrefixes(apnsPrefixes)
 	hydraAudit := map[string]any{
 		"whitelist_role":        "advisory-no-admission",
-		"apns_removed":          map[string]any{"ipv4": map[string]any{"addresses": "0", "cidrs": 0}, "ipv6": map[string]any{"addresses": "0", "cidrs": 0}},
+		"apns_removed":          hydraStats(hydraMarginal.Intersect(apnsSp)),
 		"golden_direct_removed": map[string]any{"ipv4": map[string]any{"addresses": "0", "cidrs": 0}, "ipv6": map[string]any{"addresses": "0", "cidrs": 0}},
-		"before_ru": map[string]any{
-			"ipv4": map[string]any{"addresses": res.PreGuardRU.V4.Count(), "cidrs": len(res.PreGuardRU.V4.ToCIDRs())},
-			"ipv6": map[string]any{"addresses": res.PreGuardRU.V6.Count(), "cidrs": len(res.PreGuardRU.V6.ToCIDRs())},
-		},
-		"after_ru": map[string]any{
-			"ipv4": map[string]any{"addresses": res.RU.V4.Count(), "cidrs": ruV4},
-			"ipv6": map[string]any{"addresses": res.RU.V6.Count(), "cidrs": ruV6},
-		},
-		"marginal_removed": map[string]any{"ipv4": map[string]any{"addresses": "0", "cidrs": 0}, "ipv6": map[string]any{"addresses": "0", "cidrs": 0}},
-		"providers":        hydraProviders,
+		"before_ru":             hydraStats(hydraOld),
+		"after_ru":              hydraStats(hydraAfter),
+		"marginal_removed":      hydraStats(hydraMarginal),
+		"providers":             hydraProviders,
 	}
 	haBytes, err := json.MarshalIndent(hydraAudit, "", "  ")
 	if err != nil {
