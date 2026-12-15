@@ -85,13 +85,19 @@ func CoreASNs(policyPath string) ([]uint32, error) {
 	for i, h := range header {
 		switch h {
 		case "ASN":
+			if asnIdx >= 0 {
+				return nil, errors.New("duplicate ASN policy column")
+			}
 			asnIdx = i
-		case "POLICY_CLASS":
+		case "EXCEPTION_CLASS":
+			if classIdx >= 0 {
+				return nil, errors.New("duplicate EXCEPTION_CLASS policy column")
+			}
 			classIdx = i
 		}
 	}
 	if asnIdx < 0 || classIdx < 0 {
-		return nil, errors.New("company ASN policy missing ASN or POLICY_CLASS column")
+		return nil, errors.New("company ASN policy missing ASN or EXCEPTION_CLASS column")
 	}
 	seen := make(map[uint32]bool)
 	var out []uint32
@@ -106,16 +112,20 @@ func CoreASNs(policyPath string) ([]uint32, error) {
 		if row[classIdx] != "CORE_CORPORATE" {
 			continue
 		}
-		tok := strings.TrimPrefix(strings.TrimSpace(row[asnIdx]), "AS")
+		tok, ok := strings.CutPrefix(row[asnIdx], "AS")
 		v, perr := strconv.ParseUint(tok, 10, 32)
-		if perr != nil || v == 0 {
+		if !ok || perr != nil || v == 0 {
 			return nil, fmt.Errorf("invalid CORE ASN %q", row[asnIdx])
 		}
 		asn := uint32(v)
-		if !seen[asn] {
-			seen[asn] = true
-			out = append(out, asn)
+		if seen[asn] {
+			return nil, errors.New("duplicate core ASN selection")
 		}
+		seen[asn] = true
+		out = append(out, asn)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("empty core ASN selection")
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
 	return out, nil

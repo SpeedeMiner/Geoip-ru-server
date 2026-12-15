@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -110,5 +111,37 @@ func TestParseRISDumpAndCorporateReport(t *testing.T) {
 	}
 	if a13238["ipv6"].(map[string]any)["status"] != "UNKNOWN" {
 		t.Fatalf("expected AS13238 ipv6 UNKNOWN, got %+v", a13238["ipv6"])
+	}
+}
+
+func TestCoreASNsProductionHeader(t *testing.T) {
+	header := "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\n"
+	core := "AS200\tCORE_CORPORATE\tfixture\tnote\n"
+	shared := "AS100\tSHARED_INFRA\tfixture\tnote\n"
+	for _, tc := range []struct {
+		name    string
+		content string
+		want    []uint32
+	}{
+		{"production header", header + core + shared + "AS10\tCORE_CORPORATE\tfixture\tnote\n", []uint32{10, 200}},
+		{"wrong header", "ASN\tPOLICY_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\n" + core, nil},
+		{"duplicate", header + core + core, nil},
+		{"empty selection", header + shared, nil},
+		{"missing AS prefix", header + "200\tCORE_CORPORATE\tfixture\tnote\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "policy.tsv")
+			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := CoreASNs(path)
+			if tc.want == nil {
+				if err == nil {
+					t.Fatalf("expected rejection, got %v", got)
+				}
+			} else if err != nil || !slices.Equal(got, tc.want) {
+				t.Fatalf("CoreASNs = %v, %v; want %v", got, err, tc.want)
+			}
+		})
 	}
 }
