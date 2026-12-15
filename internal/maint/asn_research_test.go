@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestASNResearchCollection(t *testing.T) {
@@ -81,6 +83,30 @@ func TestASNResearchCollection(t *testing.T) {
 			}
 			if tc.name == "same-lineage" && summary["ownership"].(map[string]any)["effective_independent_count"] != 1 {
 				t.Fatalf("RIPE data counted twice: %+v", summary)
+			}
+			if tc.name == "corroborated" {
+				path := filepath.Join(t.TempDir(), "progress.json")
+				now := time.Now().UTC()
+				state, err := loadResearchProgress(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				enqueueResearchCandidates(state, []map[string]any{{"asn": uint32(64512)}}, now)
+				report, err := runPersistentASNResearch(context.Background(), path, state, fetch, 1, nil, nil, researchCoverageMasks{}, now)
+				if err != nil || report["collected"] != 1 {
+					t.Fatalf("persistent manual review: %v %v", report, err)
+				}
+				state, err = loadResearchProgress(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				entry := state["candidates"].(map[string]any)["64512"].(map[string]any)
+				if entry["lifecycle_status"] != "MANUAL_REVIEW" || entry["automatic_admission"] != false || entry["next_recheck_at"] != "" {
+					t.Fatalf("unexpected saved manual review: %v", entry)
+				}
+				if q, _ := researchQueue(state, time.Now().UTC()); len(q) != 0 {
+					t.Fatalf("fresh manual review prematurely queued: %v", q)
+				}
 			}
 		})
 	}

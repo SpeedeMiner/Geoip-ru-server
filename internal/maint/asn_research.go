@@ -489,6 +489,9 @@ func buildASNResearch(ctx context.Context, discovery map[string]any, fetch audit
 			break
 		}
 		evidence := researchASN(ctx, candidate["asn"].(uint32), fetch)
+		if ctx.Err() != nil {
+			break
+		}
 		// Preserve discovery context for grouping only; never add it to fresh claims or sources.
 		evidence["presumed_group"] = candidate["presumed_group"]
 		evidence["discovery_reasons"] = candidate["discovery_reasons"]

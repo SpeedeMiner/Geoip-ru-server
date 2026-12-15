@@ -321,7 +321,7 @@ func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards 
 }
 
 // RunASNAudit runs advisory monitoring, discovery and bounded research collection.
-func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor, maxResearch int) error {
+func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath string, maxMonitor, maxResearch int) error {
 	targets, guards, err := readASNMonitorTargets(".github/data")
 	if err != nil {
 		return err
@@ -331,6 +331,16 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor,
 	}
 	if maxResearch < 0 {
 		return fmt.Errorf("invalid max-research")
+	}
+	var progress map[string]any
+	if progressPath != "" {
+		if err := researchProgressPath(progressPath, statePath, outPath, summaryPath); err != nil {
+			return err
+		}
+		progress, err = loadResearchProgress(progressPath)
+		if err != nil {
+			return err
+		}
 	}
 	allTargets := targets
 	if maxMonitor > 0 && maxMonitor < len(targets) {
@@ -377,7 +387,14 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor,
 	defer cancel()
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	fetch := auditFetcher(ctx, client)
+	now := time.Now().UTC()
 	discovery := discoverASNSeeds(ctx, allTargets, guards, fetch, 20)
+	if progress != nil {
+		enqueueResearchCandidates(progress, discovery["candidates"].([]map[string]any), now)
+		if err := saveResearchProgress(progressPath, progress, now); err != nil {
+			return err
+		}
+	}
 	monitoring := buildASNMonitoring(ctx, targets, guards, hard, previous, fetch)
 	known := map[uint32]bool{}
 	for _, target := range allTargets {
@@ -388,7 +405,17 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor,
 		effective = &hard
 	}
 	masks := loadResearchCoverage(releaseDir, effective)
-	research := buildASNResearch(ctx, discovery, fetch, maxResearch, known, guards, masks)
+	var research map[string]any
+	lifecycle := "local progress disabled"
+	if progress == nil {
+		research = buildASNResearch(ctx, discovery, fetch, maxResearch, known, guards, masks)
+	} else {
+		research, err = runPersistentASNResearch(ctx, progressPath, progress, fetch, maxResearch, known, guards, masks, now)
+		if err != nil {
+			return err
+		}
+		lifecycle = "isolated local progress; no managed state writer"
+	}
 	monitoring["baseline_status"] = baselineStatus
 	monitoring["effective_exclusions_status"] = hardStatus
 	if hardStatus != "LOADED" && monitoring["status"] == "PASS" {
@@ -403,7 +430,7 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor,
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s\n- Research/classification: %s (%d/%d); coverage input errors: %d; lifecycle not migrated\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"], research["status"], research["collected"], research["total_candidates"], len(masks.errors))
+		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s\n- Research/classification: %s (%d/%d); coverage input errors: %d; %s\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"], research["status"], research["collected"], research["total_candidates"], len(masks.errors), lifecycle)
 		closeErr := f.Close()
 		if err != nil {
 			return err
