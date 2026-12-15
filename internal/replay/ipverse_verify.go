@@ -210,6 +210,19 @@ func ValidateIPverseArchive(archivePath string, minBytes, minRecords, maxExpande
 		if members > ipverseMaxMembers {
 			return errors.New("ipverse archive contains too many members")
 		}
+		// archive/tar exposes global PAX headers as metadata members, unlike
+		// Python tarfile. Git archive emits a global commit comment. Do not
+		// count it as an ASN record or accept global path/size overrides.
+		if hdr.Typeflag == tar.TypeXGlobalHeader {
+			for key := range hdr.PAXRecords {
+				switch key {
+				case "comment", "mtime", "atime", "ctime", "uid", "gid", "uname", "gname":
+				default:
+					return fmt.Errorf("unsupported ipverse global PAX field: %q", key)
+				}
+			}
+			continue
+		}
 		name := strings.TrimPrefix(hdr.Name, "./")
 		parts := strings.Split(strings.Trim(name, "/"), "/")
 		if name == "" || strings.HasPrefix(hdr.Name, "/") || slices.Contains(parts, "..") ||
