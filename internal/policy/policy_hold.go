@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -174,6 +175,11 @@ func policyHoldEvidence(approval policyHoldApproval, scope string, first, now ti
 }
 
 func loadPolicyHOLD(snapshot policySnapshot) (policySpace, error) {
+	space, _, err := evaluatePolicyHOLD(snapshot)
+	return space, err
+}
+
+func evaluatePolicyHOLD(snapshot policySnapshot) (policySpace, *HoldReport, error) {
 	var hold policySpace
 	retentions := make(map[string]string)
 	err := snapshot.table("retention", '\t', []string{"prefix", "previous_release", "review_on"}, func(row []string) error {
@@ -187,12 +193,12 @@ func loadPolicyHOLD(snapshot policySnapshot) (policySpace, error) {
 		return nil
 	})
 	if err != nil {
-		return hold, err
+		return hold, nil, err
 	}
 	file := snapshot.Files["hold-policy"]
 	data, err := readSmallPolicyFile(file, holdMaxBytes)
 	if err != nil {
-		return hold, err
+		return hold, nil, err
 	}
 	var policy struct {
 		Schema  int                        `json:"schema"`
@@ -200,42 +206,51 @@ func loadPolicyHOLD(snapshot policySnapshot) (policySpace, error) {
 	}
 	if policyUniqueJSON(data, &policy) != nil || strictHoldObject(data, &policy) != nil ||
 		policy.Schema != 1 || policy.Entries == nil || len(policy.Entries) > 25 {
-		return hold, errors.New("invalid HOLD policy")
+		return hold, nil, errors.New("invalid HOLD policy")
 	}
 	if len(policy.Entries) == 0 {
-		return hold, nil
+		return hold, nil, nil
+	}
+	report := &HoldReport{
+		Schema:       1,
+		PolicySHA256: sha256HexBytes(data),
+		Authorized:   []string{},
+		Denied:       map[string]string{},
+	}
+	denyAll := func(reason string) {
+		for scope := range policy.Entries {
+			report.Denied[scope] = reason
+		}
 	}
 	context, ok := snapshot.Files["hold-context"]
 	if !ok {
-		return hold, nil
+		denyAll("verified inputs unavailable")
+		return hold, report, nil
 	}
-	var bindings struct {
-		Now       string            `json:"effective_as_of"`
-		Previous  string            `json:"previous_release"`
-		StateRef  string            `json:"state_commit"`
-		StateSHA  string            `json:"state_sha256"`
-		Manifests map[string]string `json:"release_manifests"`
-		Published map[string]string `json:"published_at"`
-	}
+	var bindings HoldContext
 	data, err = readSmallPolicyFile(context, holdMaxBytes)
 	if err != nil || policyUniqueJSON(data, &bindings) != nil ||
-		!holdRef.MatchString(bindings.Previous) || !holdRef.MatchString(bindings.StateRef) ||
-		len(bindings.Manifests) > 26 || len(bindings.Published) != len(bindings.Manifests) {
-		return hold, nil
+		!holdRef.MatchString(bindings.PreviousRelease) || !holdRef.MatchString(bindings.StateCommit) ||
+		len(bindings.ReleaseManifests) > 26 || len(bindings.PublishedAt) != len(bindings.ReleaseManifests) {
+		denyAll("invalid verified context")
+		return hold, report, nil
 	}
-	now, err := policyUTC(bindings.Now)
-	priorPublished, perr := policyUTC(bindings.Published[bindings.Previous])
+	now, err := policyUTC(bindings.EffectiveAsOf)
+	priorPublished, perr := policyUTC(bindings.PublishedAt[bindings.PreviousRelease])
 	if err != nil || perr != nil || now.Format(time.DateOnly) != snapshot.AsOf || priorPublished.After(now) {
-		return hold, nil
+		denyAll("invalid verified context")
+		return hold, report, nil
 	}
-	for ref := range bindings.Manifests {
-		if _, ok := bindings.Published[ref]; !ok {
-			return hold, nil
+	for ref := range bindings.ReleaseManifests {
+		if _, ok := bindings.PublishedAt[ref]; !ok {
+			denyAll("invalid verified context")
+			return hold, report, nil
 		}
 	}
 	stateInput := snapshot.Files["hold-state"]
-	if stateInput.SHA256 != bindings.StateSHA {
-		return hold, nil
+	if stateInput.SHA256 != bindings.StateSHA256 {
+		denyAll("invalid verified context")
+		return hold, report, nil
 	}
 	data, err = readSmallPolicyFile(stateInput, holdMaxBytes)
 	var state struct {
@@ -243,34 +258,48 @@ func loadPolicyHOLD(snapshot policySnapshot) (policySpace, error) {
 		Entries map[string]policyHoldEntry `json:"entries"`
 	}
 	if err != nil || policyUniqueJSON(data, &state) != nil || state.Schema != "v42-review-state-v1" || state.Entries == nil {
-		return hold, nil
+		denyAll("invalid verified context")
+		return hold, report, nil
 	}
-	previous, err := readPolicyHoldRU(snapshot, bindings.Previous, bindings.Manifests[bindings.Previous])
+	previous, err := readPolicyHoldRU(snapshot, bindings.PreviousRelease, bindings.ReleaseManifests[bindings.PreviousRelease])
 	if err != nil {
-		return hold, nil
+		denyAll("invalid verified context")
+		return hold, report, nil
 	}
-	cache := map[string]policySpace{bindings.Previous: previous}
+	report.Context = &bindings
+	cache := map[string]policySpace{bindings.PreviousRelease: previous}
 	for scope, raw := range policy.Entries {
 		approvedRelease := retentions[scope]
 		if approvedRelease == "" {
+			report.Denied[scope] = "malformed or unverified approval"
 			continue
 		}
 		var approval policyHoldApproval
 		if strictHoldObject(raw, &approval) != nil || approval.Release != approvedRelease ||
-			!holdTag.MatchString(approval.Tag) || bindings.Manifests[approval.Release] != approval.Manifest {
+			!holdTag.MatchString(approval.Tag) || bindings.ReleaseManifests[approval.Release] != approval.Manifest {
+			report.Denied[scope] = "malformed or unverified approval"
 			continue
 		}
 		first, err := policyUTC(approval.First)
-		published, perr := policyUTC(bindings.Published[approval.Release])
-		if err != nil || perr != nil || published.After(first) ||
-			!policyHoldEpoch(state.Entries["v41-temporary-release-retention.tsv:"+scope], scope, first, now) ||
-			!policyHoldEvidence(approval, scope, first, now) {
+		published, perr := policyUTC(bindings.PublishedAt[approval.Release])
+		if err != nil || perr != nil || published.After(first) {
+			report.Denied[scope] = "malformed or unverified approval"
+			continue
+		}
+		entry := state.Entries["v41-temporary-release-retention.tsv:"+scope]
+		if !policyHoldEpoch(entry, scope, first, now) {
+			report.Denied[scope] = "first failure missing, changed, or not a transient failure"
+			continue
+		}
+		if !policyHoldEvidence(approval, scope, first, now) {
+			report.Denied[scope] = "mandatory evidence missing, stale, or out of scope"
 			continue
 		}
 		original, ok := cache[approval.Release]
 		if !ok {
 			original, err = readPolicyHoldRU(snapshot, approval.Release, approval.Manifest)
 			if err != nil {
+				report.Denied[scope] = "previous confirmed DIRECT does not contain the entire scope"
 				continue
 			}
 			cache[approval.Release] = original
@@ -279,9 +308,13 @@ func loadPolicyHOLD(snapshot policySnapshot) (policySpace, error) {
 		target := addPolicyPrefix(policySpace{}, net)
 		if target.subtract(previous).empty() && target.subtract(original).empty() {
 			hold = addPolicyPrefix(hold, net)
+			report.Authorized = append(report.Authorized, scope)
+		} else {
+			report.Denied[scope] = "previous confirmed DIRECT does not contain the entire scope"
 		}
 	}
-	return normalizePolicySpace(hold), nil
+	sort.Strings(report.Authorized)
+	return normalizePolicySpace(hold), report, nil
 }
 
 func readPolicyHoldRU(snapshot policySnapshot, ref, sha string) (policySpace, error) {

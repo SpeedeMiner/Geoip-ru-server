@@ -6,19 +6,15 @@ date-only rows have no authorization. No network access in the evaluator.
 """
 from __future__ import annotations
 
-import argparse
-from datetime import datetime, timedelta, timezone
 import hashlib
 import ipaddress
 import json
 import os
 from pathlib import Path
 import re
-import shutil
+from datetime import timedelta
 from tempfile import TemporaryDirectory
-from urllib.error import URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 
 POLICY = Path(__file__).resolve().parents[1] / "data/v42-temporary-hold-policy.json"
 STATE_FILE = "v42-review-state.json"
@@ -40,6 +36,8 @@ EVIDENCE_TTL = {
 
 
 def utc(raw):
+    from datetime import datetime
+
     if not isinstance(raw, str) or not re.fullmatch(
         r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)", raw
     ):
@@ -358,136 +356,3 @@ def verify_hold(registry, manifest, *, reduced):
     if manifest.get("temporary_hold") != expected:
         raise ValueError("HOLD approval/context provenance mismatch")
     return eligible
-
-
-def fetch(url, cap=MAX_BYTES):
-    request = Request(url, headers={"User-Agent": "Geoip-v42-HOLD", "Accept": "application/json"})
-    with urlopen(request, timeout=30) as response:
-        final = urlsplit(response.geturl())
-        if final.scheme != "https" or final.hostname not in {"api.github.com", "raw.githubusercontent.com"}:
-            raise ValueError("unexpected HOLD input redirect")
-        raw = response.read(cap + 1)
-    if len(raw) > cap:
-        raise ValueError("oversized downloaded HOLD input")
-    return raw
-
-
-def prepare(root, repository, *, policy_path=POLICY, replay_manifest=None):
-    """Capture trusted refs before live policy execution or pre-isolation replay.
-
-    No live refs are consulted during replay; the prior inputs are re-fetched
-    by their recorded immutable commits and verified against their digests.
-    """
-    approvals = policy_entries(policy_path)
-    if not approvals:
-        return
-    if repository != "SpeedeMiner/Geoip-ru-server":
-        raise ValueError("HOLD inputs must come from the canonical repository")
-    api = "https://api.github.com/repos/" + repository
-    raw_base = "https://raw.githubusercontent.com/" + repository
-    expected = None
-    if replay_manifest is not None:
-        record = decode(read_bytes(replay_manifest)).get("temporary_hold")
-        expected = record.get("context") if record else None
-        if expected is None:
-            return
-
-    def api_json(path):
-        return decode(fetch(api + path))
-
-    def ref_sha(path):
-        obj = api_json("/git/ref/" + path)["object"]
-        if obj["type"] == "tag":
-            obj = api_json("/git/tags/" + obj["sha"])["object"]
-        if obj["type"] != "commit" or not SHA.fullmatch(obj["sha"]):
-            raise ValueError("invalid GitHub commit ref")
-        return obj["sha"]
-
-    def snapshot_tag(manifest):
-        match = re.fullmatch(re.escape("https://github.com/" + repository + "/actions/runs/") + r"([0-9]+)",
-                             manifest["workflow_run"])
-        attempt = manifest["run_attempt"]
-        if match is None or type(attempt) is not int or attempt < 1:
-            raise ValueError("invalid published workflow identity")
-        return f"geoip-v41-snapshot-{match.group(1)}.{attempt}"
-
-    if expected is None:
-        now = datetime.now(timezone.utc).isoformat()
-        prior = ref_sha("heads/release")
-        state_ref = ref_sha("heads/" + STATE_REF)
-    else:
-        now = utc(expected["effective_as_of"]).isoformat()
-        prior, state_ref = expected["previous_release"], expected["state_commit"]
-    if not SHA.fullmatch(prior) or not SHA.fullmatch(state_ref):
-        raise ValueError("invalid pinned input ref")
-
-    initial_pins = {}
-    for approval in approvals.values():
-        initial = approval["previous_release"]
-        tag = approval["snapshot_tag"]
-        pin = approval["previous_manifest_sha256"]
-        if not SHA.fullmatch(initial) or not TAG.fullmatch(tag) or not DIGEST.fullmatch(pin):
-            raise ValueError("invalid approval release reference")
-        if initial in initial_pins and initial_pins[initial] != (tag, pin):
-            raise ValueError("conflicting initial release pins")
-        initial_pins[initial] = (tag, pin)
-    root.mkdir(parents=True, exist_ok=False)
-    try:
-        pins = {}
-        publication_times = {}
-        for ref in sorted({prior, *initial_pins}):
-            raw = fetch(f"{raw_base}/{ref}/{RELEASE_MANIFEST}", cap=16384)
-            manifest, spec = manifest_asset(raw)
-            tag = snapshot_tag(manifest)
-            pin = sha256(raw)
-            if ref in initial_pins and initial_pins[ref] != (tag, pin):
-                raise ValueError("approval does not bind a published snapshot")
-            if expected is None:
-                if ref_sha("tags/" + tag) != ref:
-                    raise ValueError("snapshot tag does not match release commit")
-                published = api_json("/releases/tags/" + tag)
-                if published.get("draft") is not False or published.get("tag_name") != tag:
-                    raise ValueError("snapshot is not published")
-                publication_times[ref] = utc(published["published_at"]).isoformat()
-            else:
-                if expected["release_manifests"].get(ref) != pin:
-                    raise ValueError("replay release manifest digest mismatch")
-                publication_times[ref] = utc(expected["published_at"][ref]).isoformat()
-            payload = fetch(f"{raw_base}/{ref}/{DAT}", cap=spec["bytes"])
-            if len(payload) != spec["bytes"] or sha256(payload) != spec["sha256"]:
-                raise ValueError("downloaded release DAT digest mismatch")
-            directory = root / ref
-            directory.mkdir()
-            (directory / RELEASE_MANIFEST).write_bytes(raw)
-            (directory / DAT).write_bytes(payload)
-            pins[ref] = pin
-        state = fetch(f"{raw_base}/{state_ref}/{STATE_FILE}")
-        context = {
-            "effective_as_of": now, "previous_release": prior, "state_commit": state_ref,
-            "state_sha256": sha256(state), "release_manifests": pins,
-            "published_at": publication_times,
-        }
-        if expected is not None and context != expected:
-            raise ValueError("replay HOLD context mismatch")
-        (root / STATE_FILE).write_bytes(state)
-        (root / "context.json").write_text(json.dumps(context, sort_keys=True) + "\n", encoding="utf-8")
-    except BaseException:
-        shutil.rmtree(root)
-        raise
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repository", required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--replay-policy-manifest", type=Path)
-    args = parser.parse_args()
-    try:
-        prepare(args.output, args.repository, replay_manifest=args.replay_policy_manifest)
-    except (OSError, URLError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        parser.exit(1, f"HOLD inputs unavailable: {exc}\n")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

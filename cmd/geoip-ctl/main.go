@@ -29,7 +29,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden|drift-gate|audit-wave|validate-evidence-json|restore-ris|restore-snapshot|cas|bundle|release-manifest> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden|drift-gate|audit-wave|validate-evidence-json|restore-ris|restore-snapshot|cas|bundle|release-manifest|hold> [flags]")
 		return exitIOError
 	}
 	switch args[0] {
@@ -59,8 +59,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runBundle(args[1:], stdout, stderr)
 	case "release-manifest":
 		return runReleaseManifest(args[1:], stdout, stderr)
+	case "hold":
+		return runHold(args[1:], stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "unknown subcommand %q (expected replay, build, audit-loo, verify-golden, drift-gate, audit-wave, validate-evidence-json, restore-ris, restore-snapshot, cas, bundle, or release-manifest)\n", args[0])
+		fmt.Fprintf(stderr, "unknown subcommand %q (expected replay, build, audit-loo, verify-golden, drift-gate, audit-wave, validate-evidence-json, restore-ris, restore-snapshot, cas, bundle, release-manifest, or hold)\n", args[0])
 		return exitIOError
 	}
 }

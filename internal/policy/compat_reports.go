@@ -774,6 +774,9 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"antifilter_ipsum":                      fileSHA(opts.InputsDir, "antifilter-ipsum.lst"),
 		},
 	}
+	if res.HoldReport != nil {
+		manifest["temporary_hold"] = res.HoldReport
+	}
 	manBytes, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return err

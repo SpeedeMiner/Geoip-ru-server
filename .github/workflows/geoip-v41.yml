@@ -543,10 +543,10 @@ jobs:
           # hard-mask processing. Both gates use the same immutable context.
           if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
             hold_inputs="$RUNNER_TEMP/v42-hold-inputs"
-            if python3 .github/scripts/v42_hold.py --repository "$GITHUB_REPOSITORY" --output "$hold_inputs"; then
+            if /tmp/geoip-ctl hold prepare --repository "$GITHUB_REPOSITORY" --output "$hold_inputs" --policy .github/data/v42-temporary-hold-policy.json; then
               if [[ -f "$hold_inputs/context.json" ]]; then
                 export V42_HOLD_INPUTS="$hold_inputs"
-                export V41_REVIEW_AS_OF="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["effective_as_of"][:10])' "$hold_inputs/context.json")"
+                export V41_REVIEW_AS_OF="$(jq -er '.effective_as_of[0:10]' "$hold_inputs/context.json")"
                 printf '%s\n' "V42_HOLD_INPUTS=$V42_HOLD_INPUTS" "V41_REVIEW_AS_OF=$V41_REVIEW_AS_OF" >> "$GITHUB_ENV"
               fi
             else
