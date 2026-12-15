@@ -19,7 +19,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 	switch sub {
 	case "state-sync":
 		if len(rest) == 0 {
-			fmt.Fprintln(stderr, "usage: geoip-ctl maint state-sync <pull|push|merge> [flags]")
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint state-sync <pull|push|merge|diff> [flags]")
 			return exitIOError
 		}
 		mode := rest[0]
@@ -32,12 +32,32 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.Workflow, "workflow", "", "")
 		fs.StringVar(&opts.Summary, "summary", "", "")
 		fs.BoolVar(&opts.DryRun, "dry-run", false, "")
+		fs.StringVar(&opts.SeedResearch, "seed-research", "", "")
+		fs.IntVar(&opts.MaxRetries, "max-retries", 5, "")
+		fs.BoolVar(&opts.AllowCorruptedRecovery, "allow-corrupted-recovery", false, "")
+		beforeDir := fs.String("before-dir", "", "")
+		afterDir := fs.String("after-dir", "", "")
 		fixture := fs.String("dry-run-fixture", "", "isolated state merge fixture JSON; stdout only")
 		if err := fs.Parse(rest[1:]); err != nil {
 			return exitIOError
 		}
+		if mode == "diff" {
+			if *beforeDir == "" || *afterDir == "" || *fixture != "" || opts.Repo != "" || opts.StateDir != "" || opts.Workflow != "" || opts.Summary != "" || opts.DryRun || opts.SeedResearch != "" || opts.AllowCorruptedRecovery {
+				fmt.Fprintln(stderr, "ERROR: state-sync diff requires --before-dir and --after-dir only")
+				return exitIOError
+			}
+			if err := maint.RunStateDiff(*beforeDir, *afterDir, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		if *beforeDir != "" || *afterDir != "" {
+			fmt.Fprintln(stderr, "ERROR: --before-dir and --after-dir are only supported with state-sync diff")
+			return exitIOError
+		}
 		if *fixture != "" || mode == "merge" {
-			if mode != "merge" || *fixture == "" || opts.Repo != "" || opts.StateDir != "" || opts.Workflow != "" || opts.Summary != "" || opts.DryRun || opts.Branch != "v42-maintenance-state" {
+			if mode != "merge" || *fixture == "" || opts.Repo != "" || opts.StateDir != "" || opts.Workflow != "" || opts.Summary != "" || opts.DryRun || opts.Branch != "v42-maintenance-state" || opts.SeedResearch != "" || opts.AllowCorruptedRecovery || opts.MaxRetries != 5 {
 				fmt.Fprintln(stderr, "ERROR: state-sync merge requires --dry-run-fixture only and cannot be combined with writer/repo/state-dir flags")
 				return exitIOError
 			}

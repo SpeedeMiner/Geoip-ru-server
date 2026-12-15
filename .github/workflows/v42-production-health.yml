@@ -42,10 +42,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/v42-state" "$RUNNER_TEMP/v42-health"
+          mkdir -p "$RUNNER_TEMP/v42-state" "$RUNNER_TEMP/v42-state-before" "$RUNNER_TEMP/v42-health"
           /tmp/geoip-ctl maint state-sync pull \
             --repo "$GITHUB_REPOSITORY" --branch v42-maintenance-state \
             --state-dir "$RUNNER_TEMP/v42-state" --workflow v42-production-health
+          cp -a "$RUNNER_TEMP/v42-state/." "$RUNNER_TEMP/v42-state-before/"
 
       - name: Run production health check
         id: check
@@ -60,15 +61,25 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY"
           status="$(jq -er '.status' "$RUNNER_TEMP/v42-health/health.json")"
           echo "status=$status" >> "$GITHUB_OUTPUT"
-          echo "state_changed=false" >> "$GITHUB_OUTPUT"
+          state_changed="$(/tmp/geoip-ctl maint state-sync diff \
+            --before-dir "$RUNNER_TEMP/v42-state-before" \
+            --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed')"
+          echo "state_changed=$state_changed" >> "$GITHUB_OUTPUT"
 
       - name: Upload health artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-health-check-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/v42-health/health.json
-            ${{ runner.temp }}/v42-state/v42-production-health-state.json
+          path: ${{ runner.temp }}/v42-health/health.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload health state artifact
+        if: steps.check.outputs.state_changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-health-state-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state/
           if-no-files-found: error
           retention-days: 7
 
@@ -167,7 +178,7 @@ jobs:
       - name: Download health state artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: v42-health-check-${{ github.run_id }}
+          name: v42-health-state-${{ github.run_id }}
           path: ${{ runner.temp }}/v42-state
 
       - name: Push managed health state

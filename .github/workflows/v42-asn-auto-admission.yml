@@ -76,10 +76,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/v42-state" "$RUNNER_TEMP/v42-audit-out" "$RUNNER_TEMP/v42-release"
+          mkdir -p "$RUNNER_TEMP/v42-state" "$RUNNER_TEMP/v42-state-before" "$RUNNER_TEMP/v42-audit-out" "$RUNNER_TEMP/v42-release"
           /tmp/geoip-ctl maint state-sync pull \
             --repo "$GITHUB_REPOSITORY" --branch v42-maintenance-state \
-            --state-dir "$RUNNER_TEMP/v42-state" --workflow v42-asn-auto-admission
+            --state-dir "$RUNNER_TEMP/v42-state" \
+            --seed-research .github/data/v42-asn-research-state.json \
+            --workflow v42-asn-auto-admission
+          cp -a "$RUNNER_TEMP/v42-state/." "$RUNNER_TEMP/v42-state-before/"
 
       - name: Reconcile, audit and plan ASN admission
         id: plan
@@ -113,15 +116,25 @@ jobs:
             has_changes=false
           fi
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
-          echo "state_changed=false" >> "$GITHUB_OUTPUT"
+          state_changed="$(/tmp/geoip-ctl maint state-sync diff \
+            --before-dir "$RUNNER_TEMP/v42-state-before" \
+            --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed')"
+          echo "state_changed=$state_changed" >> "$GITHUB_OUTPUT"
 
       - name: Upload admission artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-asn-auto-admission-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/v42-audit-out/
-            ${{ runner.temp }}/v42-state/
+          path: ${{ runner.temp }}/v42-audit-out/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload managed state artifact
+        if: steps.plan.outputs.state_changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-asn-auto-admission-state-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state/
           if-no-files-found: error
           retention-days: 14
 
@@ -173,7 +186,7 @@ jobs:
       - name: Download managed state
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: v42-asn-auto-admission-${{ github.run_id }}
+          name: v42-asn-auto-admission-state-${{ github.run_id }}
           path: ${{ runner.temp }}/v42-state
 
       - name: Push managed admission state

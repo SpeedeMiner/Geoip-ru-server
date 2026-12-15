@@ -208,3 +208,62 @@ func TestMaintStateSyncMergeFixtureCLI(t *testing.T) {
 		t.Fatalf("expected duplicate JSON key rejection")
 	}
 }
+
+func TestMaintStateSyncDiffAndDryRunCLI(t *testing.T) {
+	before := t.TempDir()
+	after := t.TempDir()
+	if err := os.WriteFile(filepath.Join(before, "v42-review-state.json"), []byte(`{"state_version":1,"entries":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(after, "v42-review-state.json"), []byte(`{"entries":{},"state_version":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Unmanaged files in after must be ignored.
+	if err := os.WriteFile(filepath.Join(after, "unrelated.json"), []byte(`{"a":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"maint", "state-sync", "diff", "--before-dir", before, "--after-dir", after}, &out, &errBuf); code != exitOK {
+		t.Fatalf("diff failed: code=%d stderr=%s", code, errBuf.String())
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil || doc["state_changed"] != false {
+		t.Fatalf("expected state_changed=false, got %s %v", out.String(), err)
+	}
+
+	// Mutating a managed state file yields state_changed=true.
+	if err := os.WriteFile(filepath.Join(after, "v42-review-state.json"), []byte(`{"entries":{"1.2.3.0/24":{"status":"OK"}},"state_version":2}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"maint", "state-sync", "diff", "--before-dir", before, "--after-dir", after}, &out, &errBuf); code != exitOK {
+		t.Fatalf("diff changed failed: code=%d stderr=%s", code, errBuf.String())
+	}
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil || doc["state_changed"] != true {
+		t.Fatalf("expected state_changed=true, got %s %v", out.String(), err)
+	}
+
+	// Dry-run push accepts valid state and rejects corrupt JSON.
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"maint", "state-sync", "push", "--repo", "SpeedeMiner/Geoip-ru-server", "--state-dir", after, "--dry-run"}, &out, &errBuf); code != exitOK {
+		t.Fatalf("dry-run push failed: code=%d stderr=%s", code, errBuf.String())
+	}
+
+	// Corrupt JSON fails closed in both diff and push --dry-run.
+	if err := os.WriteFile(filepath.Join(after, "v42-review-state.json"), []byte(`{"state_version":1,"state_version":2}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"maint", "state-sync", "diff", "--before-dir", before, "--after-dir", after}, &out, &errBuf); code == exitOK {
+		t.Fatalf("expected diff to reject corrupt JSON")
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"maint", "state-sync", "push", "--repo", "SpeedeMiner/Geoip-ru-server", "--state-dir", after, "--dry-run"}, &out, &errBuf); code == exitOK {
+		t.Fatalf("expected dry-run push to reject corrupt JSON")
+	}
+}

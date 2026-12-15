@@ -74,14 +74,40 @@ func decodeStateJSON(b []byte) (map[string]any, error) {
 
 // StateSyncOptions configures geoip-ctl maint state-sync pull|push.
 type StateSyncOptions struct {
-	Mode      string // pull | push
-	Repo      string
-	Branch    string
-	StateDir  string
-	Workflow  string
-	Summary   string
-	DryRun    bool
-	StateFile []string
+	Mode                   string // pull | push
+	Repo                   string
+	Branch                 string
+	StateDir               string
+	Workflow               string
+	Summary                string
+	DryRun                 bool
+	StateFile              []string
+	SeedResearch           string
+	MaxRetries             int
+	AllowCorruptedRecovery bool
+
+	// Test-only overrides (not exposed as production CLI flags).
+	RemoteURL    string
+	RetryDelay   time.Duration
+	NoRetryDelay bool
+	OnBeforePush func(attempt int)
+}
+
+// StateDiffResult reports whether any canonical managed state file changed.
+type StateDiffResult struct {
+	StateChanged bool     `json:"state_changed"`
+	ChangedFiles []string `json:"changed_files"`
+}
+
+func atomicWriteFile(dst string, data []byte, perm os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	tmp := dst + ".tmp"
+	if err := os.WriteFile(tmp, data, perm); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
 }
 
 // copyManagedState validates all available authoritative files before copying any.
@@ -96,7 +122,7 @@ func copyManagedState(srcDir, dstDir string, files []string) error {
 		if err != nil {
 			return fmt.Errorf("read state %s: %w", name, err)
 		}
-		if _, err := decodeStateJSON(b); err != nil {
+		if _, err := DecodeStateJSONStrict(b); err != nil {
 			return fmt.Errorf("corrupt state %s: %w", name, err)
 		}
 		staged[name] = b
@@ -114,7 +140,104 @@ func copyManagedState(srcDir, dstDir string, files []string) error {
 	return nil
 }
 
-// RunStateSync pulls or pushes managed JSON state files to/from the dedicated state branch.
+func recoverStateFromGitHistory(git func(...string) *exec.Cmd, repoDir, ref, relPath string, maxDepth int) map[string]any {
+	if maxDepth <= 0 {
+		maxDepth = 10
+	}
+	out, err := git("-C", repoDir, "log", fmt.Sprintf("-n%d", maxDepth), "--format=%H", ref, "--", relPath).Output()
+	if err != nil {
+		return nil
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		sha := strings.TrimSpace(line)
+		if sha == "" {
+			continue
+		}
+		raw, err := git("-C", repoDir, "show", sha+":"+relPath).Output()
+		if err != nil || len(bytes.TrimSpace(raw)) == 0 {
+			continue
+		}
+		if parsed, err := DecodeStateJSONStrict(raw); err == nil {
+			return parsed
+		}
+	}
+	return nil
+}
+
+func remoteBranchSHA(git func(...string) *exec.Cmd, remote, branch string) (string, bool, error) {
+	out, err := git("ls-remote", "--exit-code", "--heads", remote, "refs/heads/"+branch).Output()
+	if err == nil {
+		fields := strings.Fields(strings.TrimSpace(string(out)))
+		if len(fields) > 0 {
+			return fields[0], true, nil
+		}
+		return "", false, fmt.Errorf("cannot read authoritative state branch")
+	}
+	if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 2 {
+		return "", false, nil
+	}
+	return "", false, fmt.Errorf("cannot read authoritative state branch")
+}
+
+// RunStateDiff compares canonical managed state files between beforeDir and afterDir
+// and writes a deterministic JSON summary to stdout without mutating any files.
+func RunStateDiff(beforeDir, afterDir string, stdout io.Writer) error {
+	if beforeDir == "" || afterDir == "" {
+		return fmt.Errorf("--before-dir and --after-dir are required")
+	}
+	changed := []string{}
+	for _, name := range StateFiles {
+		var beforeData, afterData map[string]any
+		if b, err := os.ReadFile(filepath.Join(beforeDir, name)); err == nil {
+			beforeData, err = DecodeStateJSONStrict(b)
+			if err != nil {
+				return fmt.Errorf("invalid before state %s: %w", name, err)
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		if b, err := os.ReadFile(filepath.Join(afterDir, name)); err == nil {
+			afterData, err = DecodeStateJSONStrict(b)
+			if err != nil {
+				return fmt.Errorf("invalid after state %s: %w", name, err)
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		if afterData == nil {
+			continue
+		}
+		if beforeData == nil {
+			changed = append(changed, name)
+			continue
+		}
+		beforeFP, err := StateFingerprint(beforeData)
+		if err != nil {
+			return err
+		}
+		afterFP, err := StateFingerprint(afterData)
+		if err != nil {
+			return err
+		}
+		if beforeFP != afterFP {
+			changed = append(changed, name)
+		}
+	}
+	sort.Strings(changed)
+	res := StateDiffResult{
+		StateChanged: len(changed) > 0,
+		ChangedFiles: changed,
+	}
+	b, err := json.MarshalIndent(res, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = stdout.Write(append(b, '\n'))
+	return err
+}
+
+// RunStateSync pulls or pushes managed JSON state files to/from the dedicated state branch
+// using strict JSON validation, deterministic semantic merge, and optimistic CAS retries.
 func RunStateSync(opts StateSyncOptions) error {
 	if opts.Branch == "" {
 		opts.Branch = "v42-maintenance-state"
@@ -127,14 +250,7 @@ func RunStateSync(opts StateSyncOptions) error {
 		files = StateFiles
 	}
 	for _, name := range files {
-		found := false
-		for _, allowed := range StateFiles {
-			if name == allowed {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if !IsManagedStateFile(name) {
 			return fmt.Errorf("unexpected managed state file %q", name)
 		}
 	}
@@ -145,7 +261,7 @@ func RunStateSync(opts StateSyncOptions) error {
 		return err
 	}
 	token := strings.TrimSpace(os.Getenv("GH_TOKEN"))
-	if opts.Mode == "push" && !opts.DryRun && token == "" {
+	if opts.Mode == "push" && !opts.DryRun && opts.RemoteURL == "" && token == "" {
 		return fmt.Errorf("GH_TOKEN required for state push")
 	}
 	// Use the same per-command auth header as the previous state-sync workflow.
@@ -153,107 +269,336 @@ func RunStateSync(opts StateSyncOptions) error {
 	git := func(args ...string) *exec.Cmd {
 		cmd := exec.Command("git", args...)
 		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-		if token != "" {
+		if token != "" && opts.RemoteURL == "" {
 			auth := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
 			cmd.Env = append(cmd.Env, "GIT_CONFIG_PARAMETERS='http.https://github.com/.extraheader=AUTHORIZATION: basic "+auth+"'")
 		}
 		return cmd
 	}
-	if opts.Mode == "push" {
-		for _, name := range files {
-			_, err := readJSONMap(filepath.Join(opts.StateDir, name))
-			if err != nil && !os.IsNotExist(err) {
-				return fmt.Errorf("invalid local state %s: %w", name, err)
-			}
-		}
-		if opts.DryRun {
-			return nil
-		}
+	remote := opts.RemoteURL
+	if remote == "" {
+		remote = "https://github.com/" + opts.Repo + ".git"
 	}
-	tmp, err := os.MkdirTemp("", "v42-state-sync-*")
+
+	if opts.Mode == "pull" {
+		return runStateSyncPull(opts, files, remote, git)
+	}
+	return runStateSyncPush(opts, files, remote, git)
+}
+
+func runStateSyncPull(opts StateSyncOptions, files []string, remote string, git func(...string) *exec.Cmd) error {
+	_, remoteExists, err := remoteBranchSHA(git, remote, opts.Branch)
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
-	remote := "https://github.com/" + opts.Repo + ".git"
-	if err := git("clone", "--depth", "1", "--branch", opts.Branch, remote, tmp).Run(); err != nil {
-		// Only an explicit no-matching-ref result proves absence; auth and
-		// transport failures are not an empty state branch.
-		_, refErr := git("ls-remote", "--exit-code", "--heads", remote, "refs/heads/"+opts.Branch).Output()
-		exit, ok := refErr.(*exec.ExitError)
-		if !ok || exit.ExitCode() != 2 {
-			return fmt.Errorf("cannot read authoritative state branch")
-		}
-		if opts.Mode == "pull" {
-			return nil
-		}
-		if err := git("-C", tmp, "init", "-b", opts.Branch).Run(); err != nil {
-			return err
-		}
-		if err := git("-C", tmp, "remote", "add", "origin", remote).Run(); err != nil {
-			return err
-		}
-	}
-	if opts.Mode == "pull" {
-		return copyManagedState(tmp, opts.StateDir, files)
-	}
-
-	changed := false
-	for _, name := range files {
-		b, err := os.ReadFile(filepath.Join(opts.StateDir, name))
-		if os.IsNotExist(err) {
-			continue
-		}
+	if remoteExists {
+		tmp, err := os.MkdirTemp("", "v42-state-pull-*")
 		if err != nil {
 			return err
 		}
-		dst := filepath.Join(tmp, name)
-		old, err := os.ReadFile(dst)
-		if err != nil && !os.IsNotExist(err) {
-			return err
+		defer os.RemoveAll(tmp)
+		depth := "1"
+		if opts.AllowCorruptedRecovery {
+			depth = "10"
 		}
-		if err == nil {
-			if _, err := decodeStateJSON(old); err != nil {
-				return fmt.Errorf("invalid authoritative state %s: %w", name, err)
+		if err := git("clone", "--depth", depth, "--branch", opts.Branch, remote, tmp).Run(); err != nil {
+			return fmt.Errorf("cannot clone authoritative state branch: %w", err)
+		}
+		staged := make(map[string][]byte)
+		for _, name := range files {
+			src := filepath.Join(tmp, name)
+			b, err := os.ReadFile(src)
+			if os.IsNotExist(err) {
+				continue
 			}
+			if err != nil {
+				return fmt.Errorf("read state %s: %w", name, err)
+			}
+			if _, parseErr := DecodeStateJSONStrict(b); parseErr != nil {
+				_ = atomicWriteFile(filepath.Join(opts.StateDir, name+".corrupted.bak"), b, 0o600)
+				if opts.AllowCorruptedRecovery {
+					if recovered := recoverStateFromGitHistory(git, tmp, "HEAD", name, 10); recovered != nil {
+						canon, err := CanonicalStateBytes(recovered)
+						if err != nil {
+							return err
+						}
+						staged[name] = canon
+						continue
+					}
+				}
+				return fmt.Errorf("%w: corrupted authoritative state file %s: %v", ErrStateCorruption, name, parseErr)
+			}
+			staged[name] = b
 		}
-		if !bytes.Equal(old, b) {
-			if err := os.WriteFile(dst, b, 0o644); err != nil {
+		for name, b := range staged {
+			if err := atomicWriteFile(filepath.Join(opts.StateDir, name), b, 0o600); err != nil {
 				return err
 			}
-			changed = true
 		}
 	}
-	if !changed {
-		return nil
+
+	if opts.SeedResearch != "" {
+		researchDest := filepath.Join(opts.StateDir, "v42-asn-research-state.json")
+		if _, err := os.Stat(researchDest); os.IsNotExist(err) {
+			seedBytes, err := os.ReadFile(opts.SeedResearch)
+			if err == nil {
+				if _, parseErr := DecodeStateJSONStrict(seedBytes); parseErr != nil {
+					return fmt.Errorf("%w: corrupted seed research state %s: %v", ErrStateCorruption, opts.SeedResearch, parseErr)
+				}
+				if err := atomicWriteFile(researchDest, seedBytes, 0o600); err != nil {
+					return err
+				}
+			} else if !os.IsNotExist(err) {
+				return err
+			}
+		}
 	}
-	if err := git("-C", tmp, "config", "user.name", "github-actions[bot]").Run(); err != nil {
-		return err
-	}
-	if err := git("-C", tmp, "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com").Run(); err != nil {
-		return err
-	}
-	if err := git(append([]string{"-C", tmp, "add", "--"}, filesPresent(tmp, files)...)...).Run(); err != nil {
-		return err
-	}
-	msg := "chore(v42-state): sync managed state"
-	if opts.Workflow != "" {
-		msg += " (" + opts.Workflow + ")"
-	}
-	if err := git("-C", tmp, "commit", "-m", msg).Run(); err != nil {
-		return err
-	}
-	return git("-C", tmp, "push", "origin", "HEAD:refs/heads/"+opts.Branch).Run()
+	return nil
 }
 
-func filesPresent(dir string, files []string) []string {
-	var present []string
+func runStateSyncPush(opts StateSyncOptions, files []string, remote string, git func(...string) *exec.Cmd) error {
+	localCandidates := []string{}
 	for _, name := range files {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-			present = append(present, name)
+		if _, err := os.Stat(filepath.Join(opts.StateDir, name)); err == nil {
+			localCandidates = append(localCandidates, name)
 		}
 	}
-	return present
+	sort.Strings(localCandidates)
+	if len(localCandidates) == 0 {
+		return nil
+	}
+
+	validLocal := map[string]map[string]any{}
+	corruptedLocal := map[string]string{}
+	for _, name := range localCandidates {
+		b, err := os.ReadFile(filepath.Join(opts.StateDir, name))
+		if err != nil {
+			corruptedLocal[name] = err.Error()
+			continue
+		}
+		parsed, err := DecodeStateJSONStrict(b)
+		if err != nil {
+			corruptedLocal[name] = err.Error()
+		} else {
+			validLocal[name] = parsed
+		}
+	}
+	if opts.DryRun {
+		if len(corruptedLocal) > 0 {
+			return fmt.Errorf("%w: corrupted local state file(s): %v", ErrStateCorruption, sortedKeys(mapFromStringKeys(corruptedLocal)))
+		}
+		return nil
+	}
+	if len(corruptedLocal) > 0 && len(validLocal) == 0 {
+		return fmt.Errorf("%w: all local state files are corrupted", ErrStateCorruption)
+	}
+
+	maxRetries := opts.MaxRetries
+	if maxRetries <= 0 {
+		maxRetries = 5
+	}
+	retryDelay := opts.RetryDelay
+	if retryDelay == 0 && !opts.NoRetryDelay {
+		retryDelay = 200 * time.Millisecond
+	}
+
+	var lastErr string
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		pushed, err := attemptStateSyncPush(opts, remote, git, localCandidates, validLocal, corruptedLocal, attempt)
+		if err == nil {
+			if pushed {
+				return nil
+			}
+			// Pushed == false with nil err means either no changes (done) or retryable conflict.
+			return nil
+		}
+		if !isRetryablePushError(err) {
+			return err
+		}
+		lastErr = err.Error()
+		if retryDelay > 0 && attempt < maxRetries {
+			sleepDur := retryDelay * time.Duration(attempt)
+			if sleepDur > 2*time.Second {
+				sleepDur = 2 * time.Second
+			}
+			time.Sleep(sleepDur)
+		}
+	}
+	return fmt.Errorf("%w: failed to push persistent state after %d attempts: %s", ErrCASConflict, maxRetries, lastErr)
+}
+
+type retryablePushErr struct{ msg string }
+
+func (e retryablePushErr) Error() string { return e.msg }
+
+func isRetryablePushError(err error) bool {
+	_, ok := err.(retryablePushErr)
+	return ok
+}
+
+func attemptStateSyncPush(
+	opts StateSyncOptions,
+	remote string,
+	git func(...string) *exec.Cmd,
+	localCandidates []string,
+	validLocal map[string]map[string]any,
+	corruptedLocal map[string]string,
+	attempt int,
+) (bool, error) {
+	tmp, err := os.MkdirTemp("", "v42-state-push-*")
+	if err != nil {
+		return false, err
+	}
+	defer os.RemoveAll(tmp)
+
+	_, remoteExists, err := remoteBranchSHA(git, remote, opts.Branch)
+	if err != nil {
+		return false, err
+	}
+	if !remoteExists {
+		if len(corruptedLocal) > 0 {
+			return false, fmt.Errorf("%w: corrupted local state file(s) with no remote fallback", ErrStateCorruption)
+		}
+		if err := git("-C", tmp, "init", "-b", opts.Branch).Run(); err != nil {
+			return false, err
+		}
+		if err := git("-C", tmp, "remote", "add", "origin", remote).Run(); err != nil {
+			return false, err
+		}
+	} else {
+		depth := "1"
+		if opts.AllowCorruptedRecovery {
+			depth = "10"
+		}
+		if err := git("clone", "--depth", depth, "--branch", opts.Branch, remote, tmp).Run(); err != nil {
+			return false, retryablePushErr{msg: fmt.Sprintf("clone failed: %v", err)}
+		}
+	}
+
+	// If a local file was corrupted, verify remote has a valid copy so we preserve remote.
+	for cName := range corruptedLocal {
+		rBytes, err := os.ReadFile(filepath.Join(tmp, cName))
+		if err != nil {
+			return false, fmt.Errorf("%w: both local and remote are invalid for %s", ErrStateCorruption, cName)
+		}
+		if _, err := DecodeStateJSONStrict(rBytes); err != nil {
+			return false, fmt.Errorf("%w: both local and remote are invalid for %s", ErrStateCorruption, cName)
+		}
+	}
+
+	writtenFiles := []string{}
+	for _, name := range localCandidates {
+		localData, ok := validLocal[name]
+		if !ok {
+			continue
+		}
+		dst := filepath.Join(tmp, name)
+		oldBytes, err := os.ReadFile(dst)
+		if err != nil && !os.IsNotExist(err) {
+			return false, err
+		}
+		var merged map[string]any
+		if err == nil {
+			remoteData, parseErr := DecodeStateJSONStrict(oldBytes)
+			if parseErr != nil {
+				if opts.AllowCorruptedRecovery {
+					remoteData = recoverStateFromGitHistory(git, tmp, "HEAD", name, 10)
+				}
+				if remoteData == nil {
+					return false, fmt.Errorf("%w: corrupted remote state file %s: %v", ErrStateCorruption, name, parseErr)
+				}
+			}
+			rFP, err1 := StateFingerprint(remoteData)
+			lFP, err2 := StateFingerprint(localData)
+			if err1 == nil && err2 == nil && rFP == lFP {
+				// Identical to authoritative remote: do not rewrite or bump state_version.
+				continue
+			}
+			merged, err = MergeStateFile(name, remoteData, localData)
+			if err != nil {
+				return false, err
+			}
+			mSemFP, err1 := SemanticStateFingerprint(merged)
+			rSemFP, err2 := SemanticStateFingerprint(remoteData)
+			if err1 == nil && err2 == nil && mSemFP == rSemFP && stateInt(merged["state_version"]) == stateInt(remoteData["state_version"]) {
+				// Strictly stale local state: authoritative remote already supersedes it.
+				continue
+			}
+		} else {
+			merged = cloneStateMap(localData)
+		}
+		canon, err := CanonicalStateBytes(merged)
+		if err != nil {
+			return false, err
+		}
+		if err := atomicWriteFile(dst, canon, 0o644); err != nil {
+			return false, err
+		}
+		writtenFiles = append(writtenFiles, name)
+	}
+	if len(writtenFiles) == 0 {
+		return false, nil
+	}
+
+	if err := git(append([]string{"-C", tmp, "add", "--"}, writtenFiles...)...).Run(); err != nil {
+		return false, err
+	}
+	if err := git("-C", tmp, "diff", "--cached", "--quiet").Run(); err == nil {
+		return false, nil
+	}
+	if err := git("-C", tmp, "config", "user.name", "github-actions[bot]").Run(); err != nil {
+		return false, err
+	}
+	if err := git("-C", tmp, "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com").Run(); err != nil {
+		return false, err
+	}
+	msg := "chore(v42-state): sync managed state [skip ci]"
+	if opts.Workflow != "" {
+		msg = "chore(v42-state): sync managed state (" + opts.Workflow + ") [skip ci]"
+	}
+	if err := git("-C", tmp, "commit", "-m", msg).Run(); err != nil {
+		return false, err
+	}
+	shaOut, err := git("-C", tmp, "rev-parse", "HEAD").Output()
+	if err != nil {
+		return false, err
+	}
+	commitSHA := strings.TrimSpace(string(shaOut))
+
+	if opts.OnBeforePush != nil {
+		opts.OnBeforePush(attempt)
+	}
+
+	pushOut, pushErr := git("-C", tmp, "push", "origin", "HEAD:refs/heads/"+opts.Branch).CombinedOutput()
+	if pushErr != nil {
+		return false, retryablePushErr{msg: strings.TrimSpace(string(pushOut))}
+	}
+
+	confirmedSHA, _, err := remoteBranchSHA(git, remote, opts.Branch)
+	if err != nil {
+		return false, retryablePushErr{msg: err.Error()}
+	}
+	if confirmedSHA != "" && confirmedSHA != commitSHA {
+		// Verify our commit is an ancestor if a concurrent push landed milliseconds later.
+		if err := git("-C", tmp, "fetch", "origin", opts.Branch).Run(); err != nil {
+			return false, retryablePushErr{msg: fmt.Sprintf("remote SHA verification fetch failed: %v", err)}
+		}
+		if err := git("-C", tmp, "merge-base", "--is-ancestor", commitSHA, "FETCH_HEAD").Run(); err != nil {
+			return false, retryablePushErr{msg: fmt.Sprintf("remote SHA mismatch: expected %s, got %s", commitSHA, confirmedSHA)}
+		}
+	}
+
+	// Sync merged files back into local state dir so local checkpoint matches authoritative remote.
+	for _, name := range writtenFiles {
+		mergedBytes, err := os.ReadFile(filepath.Join(tmp, name))
+		if err != nil {
+			return false, err
+		}
+		if err := atomicWriteFile(filepath.Join(opts.StateDir, name), mergedBytes, 0o600); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // =========================================================================
