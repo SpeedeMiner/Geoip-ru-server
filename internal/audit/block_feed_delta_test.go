@@ -240,7 +240,7 @@ func buildBFDFixtureDir(t *testing.T, dir string, opts bfdFixtureOpts) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, bfdManifest), relBytes, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "geoip_RU_v41_release_manifest.json"), relBytes, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

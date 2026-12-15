@@ -28,7 +28,7 @@ import (
 
 const (
 	bfdProvenance          = "geoip_RU_input_provenance.tsv"
-	bfdManifest            = "geoip_RU_release_manifest.json"
+	bfdManifest            = replay.ReleaseManifestName
 	bfdArchive             = "v41-block-inputs.tar.gz"
 	bfdPolicy              = "geoip_RU_v41_manifest.json"
 	bfdDAT                 = "geoip_RU.dat"
