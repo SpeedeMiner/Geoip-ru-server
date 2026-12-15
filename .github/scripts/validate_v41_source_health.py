@@ -154,21 +154,151 @@ def selected_origin_records(path):
     return result
 
 
-def compare_selected_origins(previous, candidate):
-    """Detect wholesale label substitution even when prefix coverage is identical.
+def interval_delta_digest(added, removed):
+    """Canonical SHA-256 of sorted disjoint added and removed interval sets."""
+    digest = hashlib.sha256()
+    digest.update(b"A\n")
+    for start, end in added:
+        digest.update(f"{start:032x}-{end:032x}\n".encode("ascii"))
+    digest.update(b"R\n")
+    for start, end in removed:
+        digest.update(f"{start:032x}-{end:032x}\n".encode("ascii"))
+    return digest.hexdigest()
 
-    MOAS additions or removals retaining a common origin are reported, not blocked
-    by this check; their routing effects remain subject to the independent gates.
+
+def is_rir_non_allocation_pool(name):
+    return name.startswith("delegated-") and name.endswith((":available", ":reserved"))
+
+
+def extract_regional_asn_ranges(rir_records):
+    """Extract sorted merged (first, last) ASN ranges for RU/BY/KZ allocations."""
+    ranges = []
+    for records in rir_records.values():
+        for country, first, count, status in records:
+            if country in {"RU", "BY", "KZ"} and status in {"allocated", "assigned", "legacy"} and count > 0:
+                ranges.append((first, first + count - 1))
+    if not ranges:
+        return []
+    ranges.sort()
+    merged = [ranges[0]]
+    for first, last in ranges[1:]:
+        prev_first, prev_last = merged[-1]
+        if first <= prev_last + 1:
+            merged[-1] = (prev_first, max(prev_last, last))
+        else:
+            merged.append((first, last))
+    return merged
+
+
+def asn_in_ranges(asn, ranges):
+    from bisect import bisect_right
+
+    if not ranges:
+        return False
+    pos = bisect_right(ranges, (asn, 1 << 64)) - 1
+    return pos >= 0 and ranges[pos][0] <= asn <= ranges[pos][1]
+
+
+def load_curated_admissible_asns(data_dir=None):
+    """Load curated corporate and verified-service-overlay ASNs from repo data."""
+    root = Path(data_dir) if data_dir is not None else Path(__file__).resolve().parent.parent / "data"
+    asns = set()
+    for filename in ("geoip_RU_company_asns.tsv", "v42-verified-service-overlay.tsv"):
+        path = root / filename
+        if not path.is_file():
+            continue
+        for raw in path.read_text(encoding="utf-8-sig").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            token = line.split("\t", 1)[0].strip()
+            if token.upper() == "ASN":
+                continue
+            digits = token[2:] if token.upper().startswith("AS") else token
+            if re.fullmatch(r"[1-9][0-9]*", digits):
+                value = int(digits)
+                if 0 < value <= 4294967295:
+                    asns.add(value)
+    return frozenset(asns)
+
+
+def compare_selected_origins(previous, candidate, *, regional_asn_ranges=None, company_asns=None,
+                             global_guard_asns=None, fallback_admission_iv=None):
+    """Evaluate origin ASN replacements against confirmed admission basis.
+
+    MOAS additions or removals retaining a common origin are reported, not blocked.
+    When admissibility context (RIR regional ASNs / curated ASNs) is supplied,
+    origin ASN replacement that preserves a confirmed admissible basis is reported
+    as a non-blocking warning; replacement losing admission basis blocks.
+    Without admissibility context, replacement fails closed.
     """
+    from build_v41_overlay import intervals, subtract
+
+    has_context = regional_asn_ranges is not None or company_asns is not None
+    guard = global_guard_asns or frozenset()
+    curated = company_asns or frozenset()
+    ranges = regional_asn_ranges or ()
+
+    def asn_admissible(asn):
+        return asn not in guard and (asn in curated or asn_in_ranges(asn, ranges))
+
     rows = []
     for family in (4, 6):
         common = {net for net in previous.keys() & candidate.keys() if net.version == family}
         changed = sum(previous[net] != candidate[net] for net in common)
-        replaced = sum(not previous[net] & candidate[net] for net in common)
-        reasons = ["ORIGIN_LABEL_REPLACED"] if replaced else []
-        rows.append({"source": "selected-origin-labels", "family": family,
-                     "common_records": len(common), "changed_records": changed,
-                     "replaced_records": replaced, "reasons": reasons, "needs_review": bool(reasons)})
+        replaced_nets = {net for net in common if not (previous[net] & candidate[net])}
+        replaced = len(replaced_nets)
+        if not has_context:
+            reasons = ["ORIGIN_LABEL_REPLACED"] if replaced else []
+            affected_iv = intervals(replaced_nets, family) if replaced else []
+            rows.append({
+                "source": "selected-origin-labels", "family": family,
+                "common_records": len(common), "changed_records": changed,
+                "replaced_records": replaced,
+                "affected_intervals_digest": interval_delta_digest(affected_iv, []),
+                "reasons": reasons, "needs_review": bool(reasons),
+            })
+            continue
+
+        unconfirmed_nets = set()
+        for net in replaced_nets:
+            new_asns = candidate[net]
+            if any(asn in guard for asn in new_asns):
+                has_origin_basis = False
+            else:
+                has_origin_basis = any(asn_admissible(asn) for asn in new_asns)
+            if has_origin_basis:
+                continue
+            if fallback_admission_iv is not None and not subtract(intervals({net}, family), fallback_admission_iv[family]):
+                continue
+            unconfirmed_nets.add(net)
+
+        admissible_replaced = replaced - len(unconfirmed_nets)
+        if unconfirmed_nets:
+            reasons = ["ORIGIN_ADMISSION_LOST"]
+            blocking = list(reasons)
+            warnings = [{"reason_code": "ORIGIN_LABEL_REPLACED", "records": admissible_replaced}] if admissible_replaced else []
+            affected_iv = intervals(unconfirmed_nets, family)
+        elif replaced:
+            reasons = ["ORIGIN_LABEL_REPLACED"]
+            blocking = []
+            warnings = [{"reason_code": "ORIGIN_LABEL_REPLACED", "records": replaced}]
+            affected_iv = []
+        else:
+            reasons, blocking, warnings, affected_iv = [], [], [], []
+        row = {
+            "source": "selected-origin-labels", "family": family,
+            "common_records": len(common), "changed_records": changed,
+            "replaced_records": replaced,
+            "admissible_replaced_records": admissible_replaced,
+            "unconfirmed_replaced_records": len(unconfirmed_nets),
+            "affected_intervals_digest": interval_delta_digest(affected_iv, []),
+            "reasons": reasons, "needs_review": bool(blocking),
+        }
+        if warnings or replaced:
+            row["blocking_reasons"] = blocking
+            row["warnings"] = warnings
+        rows.append(row)
     return rows
 
 
@@ -244,16 +374,27 @@ def compare_semantics(previous, candidate, *, protected=frozenset({"Telegram", "
             before = intervals(previous[name], family)
             after = intervals(candidate[name], family)
             old_count, new_count = interval_size(before), interval_size(after)
-            added = interval_size(subtract(after, before))
-            removed = interval_size(subtract(before, after))
+            added_iv = subtract(after, before)
+            removed_iv = subtract(before, after)
+            added = interval_size(added_iv)
+            removed = interval_size(removed_iv)
             old_records = sum(net.version == family for net in previous[name])
             new_records = sum(net.version == family for net in candidate[name])
             rows.append(semantic_row(name, family, {
                 "previous_addresses": str(old_count), "current_addresses": str(new_count),
                 "added": str(added), "removed": str(removed),
+                "affected_intervals_digest": interval_delta_digest(added_iv, removed_iv),
                 "previous_records": old_records, "current_records": new_records,
             }, protected))
     return rows
+
+
+RIR_POOL_NON_BLOCKING_REASONS = frozenset({
+    "EXCESSIVE_EXPANSION",
+    "EXCESSIVE_LOSS",
+    "RECORD_COUNT_COLLAPSE",
+    "ADDRESS_FAMILY_CHANGED",
+})
 
 
 def semantic_row(name, family, delta, protected):
@@ -270,6 +411,14 @@ def semantic_row(name, family, delta, protected):
         reasons.append("EXCESSIVE_LOSS")
     if name in protected and removed:
         reasons.append("PROTECTED_SEGMENT_LOST")
+    if is_rir_non_allocation_pool(name):
+        blocking = [r for r in reasons if r not in RIR_POOL_NON_BLOCKING_REASONS]
+        warnings = [{"reason_code": r} for r in reasons if r not in blocking]
+        row = {"source": name, "family": family, **delta, "reasons": reasons, "needs_review": bool(blocking)}
+        if warnings:
+            row["blocking_reasons"] = blocking
+            row["warnings"] = warnings
+        return row
     return {"source": name, "family": family, **delta, "reasons": reasons, "needs_review": bool(reasons)}
 
 
@@ -627,11 +776,17 @@ def protected_raw_source(name):
 
 
 def add_raw_reasons(row, has_new_broad):
-    if has_new_broad:
+    if has_new_broad and not is_rir_non_allocation_pool(row["source"]):
         row["reasons"].append("NEW_OVERBROAD_PREFIX")
     if row["source"].startswith("geoip_RU_v38_") and int(row["added"]):
         row["reasons"].append("PINNED_SEGMENT_CHANGED")
-    row["needs_review"] = bool(row["reasons"])
+    if is_rir_non_allocation_pool(row["source"]):
+        blocking = [r for r in row["reasons"] if r not in RIR_POOL_NON_BLOCKING_REASONS]
+        if blocking or "blocking_reasons" in row:
+            row["blocking_reasons"] = blocking
+        row["needs_review"] = bool(blocking)
+    else:
+        row["needs_review"] = bool(row["reasons"])
 
 
 def record_row(name, previous, current, added, removed):
@@ -800,14 +955,17 @@ def compare_ris_inventory(previous, candidate, *, previous_assignments=None, can
         for label in ("strong", "weak", "broad"):
             before, after = intervals(old[label], family), intervals(new[label], family)
             baseline = interval_size(before)
-            added = interval_size(subtract(after, before))
-            removed = interval_size(subtract(before, after))
+            added_iv = subtract(after, before)
+            removed_iv = subtract(before, after)
+            added = interval_size(added_iv)
+            removed = interval_size(removed_iv)
             diagnostics = None
             if label == "broad" and family == 6:
                 diagnostics = ipv6_broad_diagnostics(
                     old, new, previous_assignments, candidate_assignments, global_guard_asns)
             rows.append(ris_row(family, label, {
                 "previous_addresses": str(baseline), "added": str(added), "removed": str(removed),
+                "affected_intervals_digest": interval_delta_digest(added_iv, removed_iv),
                 "previous_records": len(old[label]), "current_records": len(new[label]),
                 "new_broad": bool(family == 4 and label == "broad" and new[label] - old[label]),
             }, diagnostics))
@@ -834,13 +992,15 @@ def ris_row(family, label, delta, diagnostics):
                 reasons.append("EXCESSIVE_EXPANSION")
             if removed * 10 > baseline:
                 reasons.append("EXCESSIVE_LOSS")
-            if delta["current_records"] * 2 < delta["previous_records"]:
+            if (added or removed or not delta["current_records"]) and delta["current_records"] * 2 < delta["previous_records"]:
                 reasons.append("RECORD_COUNT_COLLAPSE")
         blocking = reasons
     row = {"source": f"RIS:{label}", "family": family,
            "semantic_status": "FAIL" if blocking else "WARNING" if warnings else "CHECKED",
            **{key: delta[key] for key in ("previous_records", "current_records", "added", "removed")},
            "reasons": reasons, "needs_review": bool(blocking)}
+    if "affected_intervals_digest" in delta:
+        row["affected_intervals_digest"] = delta["affected_intervals_digest"]
     if diagnostics is not None:
         row.update(blocking_reasons=blocking, warnings=warnings)
     return row
@@ -878,7 +1038,7 @@ def apply_go_metrics(result, records, guard_asns):
     import ipaddress
 
     data_fields = ("previous_addresses", "current_addresses", "added", "removed",
-                   "previous_records", "current_records")
+                   "affected_intervals_digest", "previous_records", "current_records")
     inventories = []
     for key in ("derived", "raw"):
         semantic, sentinels = [], []
@@ -960,7 +1120,265 @@ def compare_go_health(builder, derived, raw_inputs, ris_inputs, sentinels, guard
         error = result["error"]
         raise SourceHealthError(error["code"], error["source"], "invalid Go semantic inventory")
     inventories = apply_go_metrics(result, compare_record_inventories(*records), guard_asns)
-    return (*inventories, current_hosts)
+    regional_ranges = [tuple(pair) for pair in (result.get("regional_asn_ranges") or ())]
+    return (*inventories, current_hosts, regional_ranges)
+
+
+def verify_previous_dat(dat_path, release_manifest_path, old_policy):
+    raw = dat_path.read_bytes()
+    release = json.loads(release_manifest_path.read_bytes())
+    spec = release["assets"]["geoip_RU.dat"]
+    digest = hashlib.sha256(raw).hexdigest()
+    if len(raw) != spec["bytes"] or digest != spec["sha256"]:
+        raise SourceHealthError("INPUT_BINDING_MISMATCH", "previous-dat",
+                                "previous DAT does not match pinned release manifest")
+    if old_policy.get("output_sha256") and old_policy["output_sha256"] != digest:
+        raise SourceHealthError("INPUT_BINDING_MISMATCH", "previous-dat",
+                                "previous DAT does not match previous policy manifest")
+    return digest
+
+
+def load_reviewed_admission_nets(data_dir=None):
+    """Load reviewed repo-pinned admission prefix layers (BYOIP, operator, static, CDN, HOLD)."""
+    import ipaddress
+
+    root = Path(data_dir) if data_dir is not None else Path(__file__).resolve().parent.parent / "data"
+    nets = set()
+    specs = (
+        ("v41-reviewed-corporate-byoip.tsv", "prefix"),
+        ("v41-reviewed-operator-prefixes.tsv", "prefix"),
+        ("v41-static-overrides.tsv", "cidr"),
+        ("v41-reviewed-reachable-cdn.tsv", "address"),
+        ("v41-temporary-release-retention.tsv", "prefix"),
+    )
+    for filename, column in specs:
+        path = root / filename
+        if not path.is_file():
+            continue
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream, delimiter="\t")
+            if not reader.fieldnames or column not in reader.fieldnames:
+                continue
+            for row in reader:
+                token = (row.get(column) or "").strip()
+                if not token or token.startswith("#"):
+                    continue
+                nets.add(ipaddress.ip_network(token, strict=True))
+    return nets
+
+
+def load_verified_overlay_asns(data_dir=None):
+    """Load verified-service-overlay ASNs and their excluded prefixes."""
+    import ipaddress
+
+    root = Path(data_dir) if data_dir is not None else Path(__file__).resolve().parent.parent / "data"
+    path = root / "v42-verified-service-overlay.tsv"
+    asns = {}
+    if not path.is_file():
+        return asns
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if not reader.fieldnames or "asn" not in reader.fieldnames:
+            return asns
+        for row in reader:
+            token = (row.get("asn") or "").strip()
+            if not token or token.startswith("#"):
+                continue
+            digits = token[2:] if token.upper().startswith("AS") else token
+            if not re.fullmatch(r"[1-9][0-9]*", digits):
+                continue
+            excluded_raw = (row.get("excluded_prefixes") or "").strip()
+            excluded = set()
+            if excluded_raw and excluded_raw != "-":
+                for item in excluded_raw.split(","):
+                    item = item.strip()
+                    if item:
+                        excluded.add(ipaddress.ip_network(item, strict=True))
+            asns[int(digits)] = excluded
+    return asns
+
+
+def extract_ipverse_overlay_nets(ipverse_path, overlay_asns):
+    """Lazily extract prefixes for verified-service-overlay ASNs from bound ipverse archive."""
+    import ipaddress
+
+    if not ipverse_path or not overlay_asns:
+        return set()
+    targets = {f"/as/{asn}/aggregated.json": asn for asn in overlay_asns}
+    nets = set()
+    with tarfile.open(ipverse_path, "r:gz") as archive:
+        for member in archive:
+            if not member.isfile():
+                continue
+            matched_asn = None
+            for suffix, asn in targets.items():
+                if member.name.endswith(suffix):
+                    matched_asn = asn
+                    break
+            if matched_asn is None:
+                continue
+            obj = json.load(archive.extractfile(member))
+            excluded = overlay_asns[matched_asn]
+            for family in (4, 6):
+                for value in obj["prefixes"][f"ipv{family}"]:
+                    net = ipaddress.ip_network(value, strict=True)
+                    if net not in excluded:
+                        nets.add(net)
+    return nets
+
+
+def load_mandatory_hard_exclusions(candidate_telegram_nets, candidate_private_nets, *,
+                                   data_dir=None, include_confirmed_ip=True):
+    """Build mandatory hard exclusion sets per family (PRIVATE, Telegram, CONFIRMED_IP)."""
+    import ipaddress
+    from build_v41_overlay import intervals
+    from prepare_blocked_sources_v41 import TELEGRAM_PREFIXES, read_confirmed_ip_records
+
+    nets = set(candidate_telegram_nets) | set(candidate_private_nets)
+    nets.update(ipaddress.ip_network(p, strict=True) for p in TELEGRAM_PREFIXES)
+    if include_confirmed_ip:
+        root = Path(data_dir) if data_dir is not None else Path(__file__).resolve().parent.parent / "data"
+        reviewed_rkn = root / "v41-reviewed-rkn-ip-records.tsv"
+        if reviewed_rkn.is_file():
+            nets.update(ipaddress.ip_network(p, strict=True) for p in read_confirmed_ip_records(reviewed_rkn))
+    return {family: intervals(nets, family) for family in (4, 6)}
+
+
+def compare_routing_outcome(previous_dat, candidate_dat, *, admission_nets=None,
+                            mandatory_exclusions_iv=None, sentinels=None,
+                            lazy_admission_loader=None):
+    """Evaluate final routing outcome separately for IPv4 and IPv6.
+
+    Uses exact normalized intervals for RU and PRIVATE. Non-zero justified RU
+    deltas pass automatically; unconfirmed DIRECT expansion, protected coverage
+    loss, and mandatory hard exclusion violations block fail-closed.
+    """
+    from bisect import bisect_right
+    from build_v41_overlay import intersect, interval_size, intervals, parse_geoip_dat, subtract
+
+    prev_cats = parse_geoip_dat(previous_dat)
+    cand_cats = parse_geoip_dat(candidate_dat)
+    for label, cats in (("previous", prev_cats), ("candidate", cand_cats)):
+        if "RU" not in cats or "PRIVATE" not in cats or not cats["RU"] or not cats["PRIVATE"]:
+            raise SourceHealthError("MANDATORY_SOURCE_INVALID", f"{label}-dat",
+                                    f"missing RU or PRIVATE category in {label} DAT")
+
+    def covered(index, address):
+        value = int(address)
+        pos = bisect_right(index, (value, 1 << address.max_prefixlen)) - 1
+        return pos >= 0 and index[pos][0] <= value <= index[pos][1]
+
+    admission_iv = (
+        {family: intervals(admission_nets, family) for family in (4, 6)}
+        if admission_nets is not None else None
+    )
+    lazy_loaded = False
+    lazy_iv = None
+    rows = []
+
+    for family in (4, 6):
+        prev_ru = intervals(prev_cats["RU"], family)
+        cand_ru = intervals(cand_cats["RU"], family)
+        prev_priv = intervals(prev_cats["PRIVATE"], family)
+        cand_priv = intervals(cand_cats["PRIVATE"], family)
+
+        added_ru = subtract(cand_ru, prev_ru)
+        removed_ru = subtract(prev_ru, cand_ru)
+        added_priv = subtract(cand_priv, prev_priv)
+        removed_priv = subtract(prev_priv, cand_priv)
+
+        # Mandatory hard exclusions: PRIVATE must never overlap RU, plus supplied exclusions.
+        excl_iv = cand_priv
+        if mandatory_exclusions_iv is not None:
+            excl_iv = intervals(
+                set(cand_cats["PRIVATE"]), family
+            )
+            hard_overlap_priv = intersect(cand_ru, excl_iv)
+            hard_overlap_ext = intersect(cand_ru, mandatory_exclusions_iv[family])
+            # Union of overlaps via exact intervals
+            hard_overlap = hard_overlap_priv if not hard_overlap_ext else (
+                hard_overlap_ext if not hard_overlap_priv else
+                subtract(cand_ru, subtract(subtract(cand_ru, hard_overlap_priv), hard_overlap_ext))
+            )
+        else:
+            hard_overlap = intersect(cand_ru, excl_iv)
+
+        # Admission basis check for newly added RU intervals.
+        unconfirmed_added = []
+        if added_ru and admission_iv is not None:
+            unconfirmed_added = subtract(added_ru, admission_iv[family])
+            if unconfirmed_added and lazy_admission_loader is not None:
+                if not lazy_loaded:
+                    extra_nets = lazy_admission_loader()
+                    lazy_iv = {f: intervals(extra_nets, f) for f in (4, 6)}
+                    lazy_loaded = True
+                if lazy_iv is not None:
+                    unconfirmed_added = subtract(unconfirmed_added, lazy_iv[family])
+
+        # Sentinel checks on final routing outcome.
+        lost_direct = 0
+        leaked_proxy = 0
+        lost_private = 0
+        if sentinels:
+            for addr, role in sentinels.items():
+                if addr.version != family:
+                    continue
+                if role == "DIRECT" and covered(prev_ru, addr) and not covered(cand_ru, addr):
+                    lost_direct += 1
+                elif role == "PROXY" and covered(cand_ru, addr):
+                    leaked_proxy += 1
+                elif role == "PRIVATE" and not covered(cand_priv, addr):
+                    lost_private += 1
+
+        ru_reasons = []
+        if hard_overlap or leaked_proxy:
+            ru_reasons.append("MANDATORY_HARD_EXCLUSION_VIOLATED")
+        if lost_direct:
+            ru_reasons.append("PROTECTED_COVERAGE_LOST")
+        if unconfirmed_added:
+            ru_reasons.append("UNCONFIRMED_DIRECT_EXPANSION")
+        if bool(prev_ru) != bool(cand_ru):
+            ru_reasons.append("ADDRESS_FAMILY_CHANGED")
+
+        ru_digest = (
+            interval_delta_digest(unconfirmed_added, [])
+            if ru_reasons == ["UNCONFIRMED_DIRECT_EXPANSION"]
+            else interval_delta_digest(hard_overlap or added_ru, removed_ru)
+        )
+        rows.append({
+            "source": "routing-outcome:RU",
+            "family": family,
+            "previous_addresses": str(interval_size(prev_ru)),
+            "current_addresses": str(interval_size(cand_ru)),
+            "added": str(interval_size(added_ru)),
+            "removed": str(interval_size(removed_ru)),
+            "unconfirmed_added": str(interval_size(unconfirmed_added)),
+            "hard_exclusion_overlap": str(interval_size(hard_overlap)),
+            "lost_direct_sentinels": lost_direct,
+            "leaked_proxy_sentinels": leaked_proxy,
+            "affected_intervals_digest": ru_digest,
+            "reasons": ru_reasons,
+            "needs_review": bool(ru_reasons),
+        })
+
+        priv_reasons = []
+        if removed_priv or lost_private:
+            priv_reasons.append("PROTECTED_COVERAGE_LOST")
+        if bool(prev_priv) != bool(cand_priv):
+            priv_reasons.append("ADDRESS_FAMILY_CHANGED")
+        rows.append({
+            "source": "routing-outcome:PRIVATE",
+            "family": family,
+            "previous_addresses": str(interval_size(prev_priv)),
+            "current_addresses": str(interval_size(cand_priv)),
+            "added": str(interval_size(added_priv)),
+            "removed": str(interval_size(removed_priv)),
+            "lost_private_sentinels": lost_private,
+            "affected_intervals_digest": interval_delta_digest(added_priv, removed_priv),
+            "reasons": priv_reasons,
+            "needs_review": bool(priv_reasons),
+        })
+    return rows
 
 
 
@@ -980,11 +1398,95 @@ IP = "antifilter-ip.lst"
 RESOLVER = "antifilter-ipresolve.lst"
 PINNED = frozenset(n for n in RAW_BLOCK if n.startswith("geoip_RU_v38_"))
 STATIC_TELEGRAM_SHA = "f13514771c014ed7d00703b8738e44947eb86247b60311f620f888d4db40564a"
+NON_RECOVERABLE_SEMANTIC_REASONS = frozenset({
+    "RECORD_COUNT_COLLAPSE",
+    "ADDRESS_FAMILY_CHANGED",
+    "NEW_OVERBROAD_PREFIX",
+    "PROTECTED_SEGMENT_LOST",
+    "PROTECTED_SENTINEL_LOST",
+    "PINNED_SEGMENT_CHANGED",
+    "PROTECTED_SEGMENT_CHANGED",
+    "MANDATORY_HARD_EXCLUSION_VIOLATED",
+    "PROTECTED_COVERAGE_LOST",
+})
+
+
+def canonical_deviation(row):
+    """Canonical representation of a blocking semantic deviation, independent of unrelated inputs."""
+    item = {
+        "source": str(row.get("source", "")),
+        "family": row.get("family"),
+        "reasons": sorted(set(row.get("reasons") or ())),
+    }
+    for key in ("check", "baseline", "affected_intervals_digest"):
+        if row.get(key):
+            item[key] = row[key]
+    if row.get("family") == "record":
+        for key in ("previous_records", "current_records", "added_records", "removed_records"):
+            if key in row:
+                item[key] = row[key]
+    else:
+        for key in ("added", "removed", "unconfirmed_added", "hard_exclusion_overlap",
+                    "unconfirmed_replaced_records", "replaced_records",
+                    "lost_controls", "lost_direct_sentinels", "lost_private_sentinels",
+                    "leaked_proxy_sentinels"):
+            if key in row:
+                item[key] = row[key]
+    return item
+
+
+def canonical_blocking_rows(blocking_rows):
+    return sorted(
+        (canonical_deviation(row) for row in blocking_rows),
+        key=lambda row: (
+            str(row.get("source", "")),
+            str(row.get("family", "")),
+            str(row.get("check", "")),
+            str(row.get("baseline", "")),
+        ),
+    )
+
+
+def semantic_review_digest(predecessor_sha, blocking_rows):
+    """Bind semantic review confirmation to predecessor and canonical blocking deviations only."""
+    if not re.fullmatch("[0-9a-f]{40}", predecessor_sha or "") or not blocking_rows:
+        raise ValueError("missing reviewed semantic drift identity")
+    rows_json = json.dumps(canonical_blocking_rows(blocking_rows), sort_keys=True, separators=(",", ":")).encode("utf-8")
+    rows_digest = hashlib.sha256(rows_json).hexdigest()
+    payload = {
+        "contract": "F-043-v2-reviewed-recovery",
+        "predecessor_release_sha": predecessor_sha,
+        "blocking_rows_digest": rows_digest,
+    }
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return digest, rows_digest
+
+
+def valid_reviewed_recovery(prior, policy):
+    rec = prior.get("reviewed_recovery")
+    if not isinstance(rec, dict):
+        return False
+    expected_keys = {
+        "status", "review_digest", "predecessor_release_sha",
+        "input_provenance_sha256", "candidate_sha256",
+        "blocking_rows_digest", "blocking_sources", "blocking_row_count",
+    }
+    if set(rec) != expected_keys:
+        return False
+    return (rec["status"] == "REVIEWED_SEMANTIC_DRIFT"
+            and rec["predecessor_release_sha"] == prior["predecessor_release_sha"]
+            and rec["input_provenance_sha256"] == policy.get("input_provenance_sha256")
+            and rec["candidate_sha256"] == policy.get("output_sha256")
+            and bool(re.fullmatch("[0-9a-f]{64}", str(rec["review_digest"])))
+            and bool(re.fullmatch("[0-9a-f]{64}", str(rec["blocking_rows_digest"])))
+            and isinstance(rec["blocking_sources"], list) and bool(rec["blocking_sources"])
+            and all(isinstance(s, str) and bool(s) for s in rec["blocking_sources"])
+            and type(rec["blocking_row_count"]) is int and rec["blocking_row_count"] > 0)
 
 
 def source_policy(name, mode):
     extra = {"Telegram", "runetfreedom-static-telegram", "selected-origins", "selected-origin-labels",
-             "RIS", "RIR", "W1ZARDZ", "Loyalsoldier", RESOLVER}
+             "RIS", "RIR", "W1ZARDZ", "Loyalsoldier", "routing-outcome", RESOLVER}
     if (mode not in ("legacy", "v42") or name.split(":")[0] not in REQUIRED | extra
             or (mode == "v42" and name == RESOLVER)):
         raise SourceHealthError("UNKNOWN_SOURCE_CLASS", name, "unclassified source")
@@ -1058,14 +1560,18 @@ def block_policies(mode):
     return {n: source_policy(n, mode) for n in sorted(enforced)}
 
 
-def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_tag, *, integrity=True):
+def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_tag, *,
+                  integrity=True, provenance_sha=None, candidate_sha=None,
+                  reviewed_semantic_drift_sha=None):
     from v41_publication_generation import valid_tag
     if (not re.fullmatch("[0-9a-f]{40}", ref or "") or not valid_tag(healthy_tag) or not valid_tag(current_tag)
             or not all(re.fullmatch("[0-9a-f]{64}", digest) for digest in (healthy, observed))):
         raise ValueError("missing snapshot identity")
     policies = block_policies(mode)
     losses = []
+    blocking_rows = []
     critical = True
+    recoverable_rows = True
     for row in semantic:
         role = source_policy(row["source"], mode)["routing_role"]
         if not row["needs_review"]:
@@ -1074,12 +1580,43 @@ def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_t
                 and int(row["removed"]) * 10 > int(row["previous_addresses"]) > 0):
             losses.append(row)
         else:
+            reasons = set(row.get("reasons") or ())
             if role == "ROUTING_CRITICAL":
                 critical = False
-            if role != "ROUTING_CRITICAL" or set(row["reasons"]) & {
-                    "RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "NEW_OVERBROAD_PREFIX"}:
+            if role != "ROUTING_CRITICAL" or reasons & {
+                    "RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "NEW_OVERBROAD_PREFIX",
+                    "MANDATORY_HARD_EXCLUSION_VIOLATED", "PROTECTED_COVERAGE_LOST"}:
                 integrity = False
-    allowed = integrity and critical
+            if role != "ROUTING_CRITICAL" or not reasons or reasons & NON_RECOVERABLE_SEMANTIC_REASONS:
+                recoverable_rows = False
+            blocking_rows.append(row)
+    can_recover = (integrity and not critical and bool(blocking_rows) and recoverable_rows
+                   and bool(provenance_sha) and bool(candidate_sha))
+    review_digest, rows_digest = (
+        semantic_review_digest(ref, blocking_rows)
+        if can_recover else (None, None)
+    )
+    reviewed_recovery = None
+    if reviewed_semantic_drift_sha:
+        if not re.fullmatch("[0-9a-f]{64}", reviewed_semantic_drift_sha):
+            raise SourceHealthError("REVIEWED_SEMANTIC_DRIFT_MISMATCH", "comparison",
+                                    "invalid reviewed semantic drift digest")
+        if can_recover and reviewed_semantic_drift_sha == review_digest:
+            reviewed_recovery = {
+                "status": "REVIEWED_SEMANTIC_DRIFT",
+                "review_digest": review_digest,
+                "predecessor_release_sha": ref,
+                "input_provenance_sha256": provenance_sha,
+                "candidate_sha256": candidate_sha,
+                "blocking_rows_digest": rows_digest,
+                "blocking_sources": sorted({r["source"] for r in blocking_rows}),
+                "blocking_row_count": len(blocking_rows),
+            }
+        elif integrity and critical:
+            raise SourceHealthError("REVIEWED_SEMANTIC_DRIFT_MISMATCH", "comparison",
+                                    "unexpected reviewed semantic drift digest")
+    allowed = integrity and (critical or reviewed_recovery is not None)
+    routing_status = "PASS" if critical else ("REVIEWED_RECOVERY" if reviewed_recovery is not None else "FAIL")
     degraded = []
     if losses and allowed:
         worst = max(100 * int(r["removed"]) / int(r["previous_addresses"]) for r in losses)
@@ -1088,13 +1625,16 @@ def health_report(mode, semantic, ref, healthy, observed, healthy_tag, current_t
                          "status": "ADVISORY_SEMANTIC_DRIFT", "negative_evidence_allowed": False,
                          "blocking": False})
     advance = allowed and not losses
-    return {"contract": "F-043-v2", "pipeline_profile": mode, "predecessor_release_sha": ref,
-            "publication_allowed": allowed, "integrity_status": "PASS" if integrity else "FAIL",
-            "routing_critical_status": "PASS" if critical else "FAIL", "source_policies": policies,
-            "advisory_status": "DEGRADED" if degraded else "PASS", "degraded_sources": degraded,
-            "advisory_baselines": {IP: {"last_observed_sha256": observed,
-                                        "last_healthy_sha256": observed if advance else healthy,
-                                        "last_healthy_snapshot": current_tag if advance else healthy_tag}}}
+    report = {"contract": "F-043-v2", "pipeline_profile": mode, "predecessor_release_sha": ref,
+              "publication_allowed": allowed, "integrity_status": "PASS" if integrity else "FAIL",
+              "routing_critical_status": routing_status, "source_policies": policies,
+              "advisory_status": "DEGRADED" if degraded else "PASS", "degraded_sources": degraded,
+              "advisory_baselines": {IP: {"last_observed_sha256": observed,
+                                          "last_healthy_sha256": observed if advance else healthy,
+                                          "last_healthy_snapshot": current_tag if advance else healthy_tag}}}
+    if reviewed_recovery is not None:
+        report["reviewed_recovery"] = reviewed_recovery
+    return report
 
 
 def check_binding(policy, expected):
@@ -1111,9 +1651,14 @@ def baseline(policy, observed, previous_tag, archive, semantic, current):
     prior = policy["source_health"]
     item = prior["advisory_baselines"][IP]
     digest, tag = item["last_healthy_sha256"], item["last_healthy_snapshot"]
+    routing_status = prior.get("routing_critical_status")
+    routing_valid = (
+        (routing_status == "PASS" and "reviewed_recovery" not in prior)
+        or (routing_status == "REVIEWED_RECOVERY" and valid_reviewed_recovery(prior, policy))
+    )
     if (prior["contract"] != "F-043-v2" or prior["publication_allowed"] is not True
             or prior["predecessor_release_sha"] != policy["predecessor_release_sha"]
-            or prior["integrity_status"] != "PASS" or prior["routing_critical_status"] != "PASS"
+            or prior["integrity_status"] != "PASS" or not routing_valid
             or item["last_observed_sha256"] != observed or not valid_tag(tag)):
         raise ValueError("invalid previous health evidence")
     if (not re.fullmatch("[0-9a-f]{40}", prior["predecessor_release_sha"])
@@ -1165,6 +1710,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("previous", "candidate", "manifest", "dat"):
         parser.add_argument("--" + flag, type=Path, required=True)
+    parser.add_argument("--previous-dat", type=Path)
     parser.add_argument("--previous-manifest", type=Path)
     parser.add_argument("--previous-release-manifest", type=Path)
     parser.add_argument("--previous-upstream-root", type=Path)
@@ -1180,6 +1726,7 @@ def main():
     parser.add_argument("--previous-tag")
     parser.add_argument("--candidate-tag")
     parser.add_argument("--healthy-archive", type=Path)
+    parser.add_argument("--reviewed-semantic-drift-sha256")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--bind-health", action="store_true")
     action.add_argument("--check-health", action="store_true")
@@ -1189,8 +1736,9 @@ def main():
         parser.error("strict health required")
     data = json.loads(args.manifest.read_text(encoding="utf-8"))
     candidate_sha = hashlib.sha256(args.dat.read_bytes()).hexdigest()
+    provenance_sha = hashlib.sha256(args.candidate.read_bytes()).hexdigest()
     if (data.get("output_sha256") != candidate_sha
-            or data.get("input_provenance_sha256") != hashlib.sha256(args.candidate.read_bytes()).hexdigest()):
+            or data.get("input_provenance_sha256") != provenance_sha):
         raise ValueError("candidate DAT and source provenance do not match manifest")
     mode = os.environ.get("V42_PIPELINE_MODE")
     if not args.report_only:
@@ -1216,6 +1764,7 @@ def main():
                       args.candidate_origins, args.candidate_rir, args.candidate_telegram]
     report = None
     semantic = []
+    outcome_rows = []
     if (not args.report_only or any(semantic_paths) or args.previous_release_manifest
             or args.previous_upstream_root or args.candidate_upstream_root):
         if not all((*semantic_paths, args.previous_manifest, args.previous_release_manifest,
@@ -1227,22 +1776,25 @@ def main():
         old.update(upstream_inventory(args.previous_upstream_root, args.previous))
         new.update(upstream_inventory(args.candidate_upstream_root, args.candidate))
         builder = args.builder if mode == "v42" else None
-        origin_rows = compare_selected_origins(selected_origin_records(args.previous_origins),
-                                               selected_origin_records(args.candidate_origins))
-        if builder is None:
-            semantic = [*compare_semantics(old, new), *origin_rows]
+        prev_origins_map = selected_origin_records(args.previous_origins)
+        cand_origins_map = selected_origin_records(args.candidate_origins)
         if not args.previous_block_root or not args.candidate_block_root:
             raise ValueError("missing block archives")
         before = block_digests(args.previous_block_root)
         after = block_digests(args.candidate_block_root)
         check_pins(before, after)
+        outcome_rows = []
 
         if mode == "legacy":
+            origin_rows = compare_selected_origins(prev_origins_map, cand_origins_map)
+            semantic = [*compare_semantics(old, new), *origin_rows]
             previous_blocks = legacy_block_inventory(args.previous_block_root, args.previous)
             current_blocks = legacy_block_inventory(args.candidate_block_root, args.candidate)
             semantic.extend(compare_raw_inventories((previous_blocks, {}), (current_blocks, {})))
             current_hosts = current_blocks[IP]
         elif mode == "v42":
+            from build_v41_overlay import intervals as build_intervals
+
             old_paths = (args.previous_registry_root, args.previous_block_root, args.previous_ipverse)
             new_paths = (args.candidate_registry_root, args.candidate_block_root, args.candidate_ipverse)
             if not all((*old_paths, *new_paths)):
@@ -1256,15 +1808,41 @@ def main():
                 raise SourceHealthError("MANDATORY_INVENTORY_INCOMPLETE", "RIS", "missing RIS bundle")
             from v41_global_infrastructure_guard import REGISTRY
             guard_asns = load_global_guard_asns(REGISTRY)
+            company_asns = load_curated_admissible_asns()
+            reviewed_nets = load_reviewed_admission_nets()
+            fallback_nets = (
+                set().union(*(new[k] for k in ("RIR:RU", "RIR:BY", "RIR:KZ", "W1ZARDZ:IPv4") if k in new))
+                | reviewed_nets
+            )
+            fallback_iv = {family: build_intervals(fallback_nets, family) for family in (4, 6)}
             if builder is not None:
-                (derived_rows, derived_sentinels), raw_rows, ris_rows, current_hosts = compare_go_health(
+                (derived_rows, derived_sentinels), raw_rows, ris_rows, current_hosts, regional_ranges = compare_go_health(
                     builder, (old, new), raw_inputs,
                     ((args.previous_ris_bundle, old_policy), (args.candidate_ris_bundle, data)),
                     sentinels, guard_asns)
+                origin_rows = compare_selected_origins(
+                    prev_origins_map, cand_origins_map,
+                    regional_asn_ranges=regional_ranges,
+                    company_asns=company_asns,
+                    global_guard_asns=guard_asns,
+                    fallback_admission_iv=fallback_iv,
+                )
                 semantic = [*derived_rows, *origin_rows, *derived_sentinels, *raw_rows, *ris_rows]
             else:
-                semantic.extend(compare_sentinels(old, new, sentinels))
+                derived_rows = compare_semantics(old, new)
+                derived_sentinels = compare_sentinels(old, new, sentinels)
                 old_raw, new_raw = (full_raw_inventory(*inputs) for inputs in raw_inputs)
+                regional_ranges = extract_regional_asn_ranges(
+                    {k: v for k, v in new_raw[1].items() if k in RAW_RIR}
+                )
+                origin_rows = compare_selected_origins(
+                    prev_origins_map, cand_origins_map,
+                    regional_asn_ranges=regional_ranges,
+                    company_asns=company_asns,
+                    global_guard_asns=guard_asns,
+                    fallback_admission_iv=fallback_iv,
+                )
+                semantic = [*derived_rows, *origin_rows, *derived_sentinels]
                 semantic.extend(compare_raw_inventories(old_raw, new_raw, sentinels=sentinels))
                 previous_assignments = broad_ipverse_assignments(old_raw)
                 candidate_assignments = broad_ipverse_assignments(new_raw)
@@ -1276,13 +1854,48 @@ def main():
                     previous_assignments=previous_assignments,
                     candidate_assignments=candidate_assignments,
                     global_guard_asns=guard_asns))
+            if args.previous_dat is not None:
+                verify_previous_dat(args.previous_dat, args.previous_release_manifest, old_policy)
+                guard = guard_asns or frozenset()
+                admissible_origin_nets = {
+                    net for net, asns in cand_origins_map.items()
+                    if not any(asn in guard for asn in asns)
+                    and any(asn in company_asns or asn_in_ranges(asn, regional_ranges) for asn in asns)
+                }
+                admission_nets = fallback_nets | admissible_origin_nets
+                mandatory_exclusions_iv = load_mandatory_hard_exclusions(
+                    new["Telegram"], new["Loyalsoldier:PRIVATE"]
+                )
+
+                def _lazy_extra_admission():
+                    from build_v41_overlay import parse_geoip_dat
+                    extra = set()
+                    hydra_path = args.candidate_upstream_root / "hydra-geoip.dat"
+                    if hydra_path.is_file():
+                        hydra_cats = parse_geoip_dat(hydra_path)
+                        for cat in ("DIRECT", "WHITELIST"):
+                            extra.update(hydra_cats.get(cat, ()))
+                    extra.update(extract_ipverse_overlay_nets(args.candidate_ipverse, load_verified_overlay_asns()))
+                    return extra
+
+                outcome_rows = compare_routing_outcome(
+                    args.previous_dat, args.dat,
+                    admission_nets=admission_nets,
+                    mandatory_exclusions_iv=mandatory_exclusions_iv,
+                    sentinels=sentinels,
+                    lazy_admission_loader=_lazy_extra_admission,
+                )
+                semantic.extend(outcome_rows)
 
         else:
             raise ValueError("unknown pipeline")
         healthy, tag = baseline(old_policy, before[IP], args.previous_tag, args.healthy_archive,
                                 semantic, current_hosts)
+        integrity_ok = not any(r["required"] and r["needs_review"] for r in rows)
         report = health_report(mode, semantic, args.predecessor_release_sha, healthy, after[IP], tag,
-                               args.candidate_tag, integrity=not any(r["required"] and r["needs_review"] for r in rows))
+                               args.candidate_tag, integrity=integrity_ok,
+                               provenance_sha=provenance_sha, candidate_sha=candidate_sha,
+                               reviewed_semantic_drift_sha=args.reviewed_semantic_drift_sha256)
     needs_review = (not report["publication_allowed"] if report else
                     any(row["required"] and row["needs_review"] for row in rows))
     semantic_status = "NOT_CHECKED"
@@ -1291,21 +1904,36 @@ def main():
         has_warnings = any(row.get("warnings") for row in semantic)
         if needs_review:
             semantic_status = "FAIL"
+        elif report and report.get("reviewed_recovery"):
+            semantic_status = "REVIEWED_SEMANTIC_DRIFT"
         elif has_warnings:
             semantic_status = "CHECKED_WITH_WARNINGS_AND_UNKNOWN" if has_unknown else "CHECKED_WITH_WARNINGS"
         else:
             semantic_status = "CHECKED_WITH_UNKNOWN" if has_unknown else "CHECKED"
-    if report and report["degraded_sources"]:
+    if report and report["degraded_sources"] and not report.get("reviewed_recovery"):
         semantic_status = "ADVISORY_SEMANTIC_DRIFT"
-    print(json.dumps({"candidate_sha256": candidate_sha, "required_sources": len(required),
-                      "advisory_sources": len(advisory),
-                      "minimum": "50% of previous bytes; structural validation remains mandatory",
-                      "needs_review": needs_review, "sources": rows,
-                      "semantic_status": semantic_status,
-                      "semantic_sources": semantic, "source_health": report}), flush=True)
+    summary = {"candidate_sha256": candidate_sha, "required_sources": len(required),
+               "advisory_sources": len(advisory),
+               "minimum": "50% of previous bytes; structural validation remains mandatory",
+               "needs_review": needs_review, "sources": rows,
+               "semantic_status": semantic_status,
+               "semantic_sources": semantic, "source_health": report}
+    if outcome_rows:
+        summary["routing_outcome"] = outcome_rows
+    if report and not report["publication_allowed"] and report["integrity_status"] == "PASS":
+        blocking = [row for row in semantic if row["needs_review"]
+                    and source_policy(row["source"], mode)["routing_role"] == "ROUTING_CRITICAL"]
+        if blocking and all(row.get("reasons") and not (set(row["reasons"]) & NON_RECOVERABLE_SEMANTIC_REASONS)
+                            for row in blocking):
+            summary["semantic_review_digest"], _ = semantic_review_digest(
+                args.predecessor_release_sha, blocking)
+    print(json.dumps(summary), flush=True)
     enforce(rows, args.report_only)
     if not args.report_only:
         if not report["publication_allowed"]:
+            if args.reviewed_semantic_drift_sha256 and report["integrity_status"] == "PASS":
+                raise SourceHealthError("REVIEWED_SEMANTIC_DRIFT_MISMATCH", "comparison",
+                                        "reviewed semantic drift digest does not match blocking rows")
             enforce_semantics(semantic)
             raise ValueError("failed source health")
         if args.bind_health:

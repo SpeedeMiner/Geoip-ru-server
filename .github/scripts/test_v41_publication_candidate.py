@@ -160,7 +160,7 @@ if name == "validate_v41_source_health.py":
         policy = Path(args[args.index("--manifest") + 1])
         assert policy.read_text() == "fixture\\n"
         policy.write_text("bound " + ref + "\\n")
-    for flag in ("--previous-manifest", "--previous-release-manifest", "--previous-origins", "--candidate-origins",
+    for flag in ("--previous-dat", "--previous-manifest", "--previous-release-manifest", "--previous-origins", "--candidate-origins",
                  "--previous-rir", "--candidate-rir", "--previous-telegram", "--candidate-telegram",
                  "--previous-upstream-root", "--candidate-upstream-root"):
         assert flag in args, flag
