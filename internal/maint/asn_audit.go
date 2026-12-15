@@ -320,14 +320,17 @@ func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards 
 	return map[string]any{"status": status, "total_targets": len(targets), "total_monitored": len(rows), "alerts": alerts, "source_unavailable": unavailable, "monitored_asns": rows}
 }
 
-// RunASNAudit runs advisory monitoring and discovery; research and findings lifecycle are not yet accepted.
-func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor int) error {
+// RunASNAudit runs advisory monitoring, discovery and bounded research collection.
+func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor, maxResearch int) error {
 	targets, guards, err := readASNMonitorTargets(".github/data")
 	if err != nil {
 		return err
 	}
 	if maxMonitor < 0 {
 		return fmt.Errorf("invalid max-monitor")
+	}
+	if maxResearch < 0 {
+		return fmt.Errorf("invalid max-research")
 	}
 	allTargets := targets
 	if maxMonitor > 0 && maxMonitor < len(targets) {
@@ -376,12 +379,13 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor 
 	fetch := auditFetcher(ctx, client)
 	discovery := discoverASNSeeds(ctx, allTargets, guards, fetch, 20)
 	monitoring := buildASNMonitoring(ctx, targets, guards, hard, previous, fetch)
+	research := buildASNResearch(ctx, discovery, fetch, maxResearch)
 	monitoring["baseline_status"] = baselineStatus
 	monitoring["effective_exclusions_status"] = hardStatus
 	if hardStatus != "LOADED" && monitoring["status"] == "PASS" {
 		monitoring["status"] = "PARTIAL_SOURCE_UNAVAILABLE"
 	}
-	report := map[string]any{"schema": "v42-asn-audit-v1", "generated_at": time.Now().UTC().Format(time.RFC3339), "baseline_status": baselineStatus, "monitoring": monitoring, "discovery": discovery, "status": "INCOMPLETE_MIGRATION"}
+	report := map[string]any{"schema": "v42-asn-audit-v1", "generated_at": time.Now().UTC().Format(time.RFC3339), "baseline_status": baselineStatus, "monitoring": monitoring, "discovery": discovery, "research": research, "status": "INCOMPLETE_MIGRATION"}
 	if err := writeJSON(outPath, report); err != nil {
 		return err
 	}
@@ -390,7 +394,7 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor 
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s; candidate research and lifecycle not migrated\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"])
+		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s\n- Research collection: %s (%d/%d); classification and lifecycle not migrated\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"], research["status"], research["collected"], research["total_candidates"])
 		closeErr := f.Close()
 		if err != nil {
 			return err

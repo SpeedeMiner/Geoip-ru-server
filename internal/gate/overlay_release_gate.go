@@ -48,8 +48,7 @@ var (
 	hardSourceLabels = map[string]bool{
 		"antifilter-subnet.lst":        true,
 		"runetfreedom-static-telegram": true,
-		"reviewed-rkn-ip-records":      true,
-		"antifilter-ip.lst":            true,
+		"reviewed-rkn-ip-record":       true,
 	}
 	staticTelegramHard = []string{
 		"91.105.192.0/23", "91.108.4.0/22", "91.108.8.0/21", "91.108.16.0/21",
@@ -553,7 +552,7 @@ func verifyHardEvidence(byPrefix map[netip.Prefix]map[string]bool, subnetFeed, c
 		add(netip.MustParsePrefix(s), "runetfreedom-static-telegram")
 	}
 	for p := range confirmed {
-		add(p, "reviewed-rkn-ip-records")
+		add(p, "reviewed-rkn-ip-record")
 	}
 	if len(byPrefix) != len(expected) {
 		return errors.New("Hard sidecar does not match current explicit IP/subnet evidence")

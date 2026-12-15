@@ -147,11 +147,11 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 			return exitOK
 		}
-		if *dat != "" || *hard != "" || *offset != 0 || *limit != 50 || *budget != 1500 || *data != ".github/data" {
+		if *dat != "" || *hard != "" || *offset != 0 || *budget != 1500 || *data != ".github/data" {
 			fmt.Fprintln(stderr, "ERROR: incremental flags require an incremental seed source")
 			return exitIOError
 		}
-		if err := maint.RunASNAudit(*state, *relDir, *out, *sum, *maxMonitor); err != nil {
+		if err := maint.RunASNAudit(*state, *relDir, *out, *sum, *maxMonitor, *limit); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}

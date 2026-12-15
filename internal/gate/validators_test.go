@@ -356,3 +356,41 @@ func TestDirectAdmissionRoleContract(t *testing.T) {
 		t.Fatal("foreign admission manifest role differs from the pinned producer contract")
 	}
 }
+
+func TestReviewedHardEvidenceLabel(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	reviewed := write("reviewed.tsv", "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n192.0.2.7/32\tDIRECT_IP_OR_SUBNET\t2026-12-15\thttps://example.com/record\n2001:db8::7/128\tDIRECT_IP_OR_SUBNET\t2026-12-15\thttps://example.com/record\n")
+	subnet := write("subnet.lst", "198.51.100.0/24\n")
+	var hard strings.Builder
+	hard.WriteString("192.0.2.7/32 # sources=reviewed-rkn-ip-record\n2001:db8::7/128 # sources=reviewed-rkn-ip-record\n198.51.100.0/24 # sources=antifilter-subnet.lst\n")
+	for _, p := range staticTelegramHard {
+		hard.WriteString(p + " # sources=runetfreedom-static-telegram\n")
+	}
+	_, byPrefix, err := readHardSources(write("hard.txt", hard.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyHardEvidence(byPrefix, subnet, reviewed); err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []string{"reviewed-rkn-ip-records", "antifilter-ip.lst", "antifilter-ipresolve.lst"} {
+		if _, _, err := readHardSources(write("bad.txt", strings.ReplaceAll(hard.String(), "reviewed-rkn-ip-record", tag))); err == nil {
+			t.Fatalf("accepted unknown or non-IP evidence %s", tag)
+		}
+	}
+	_, byPrefix, err = readHardSources(write("wrong.txt", strings.ReplaceAll(hard.String(), "reviewed-rkn-ip-record", "antifilter-subnet.lst")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyHardEvidence(byPrefix, subnet, reviewed); err == nil {
+		t.Fatal("accepted false provenance")
+	}
+}

@@ -1,0 +1,505 @@
+package maint
+
+import (
+	"context"
+	"fmt"
+	"net/netip"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+)
+
+// researchASN collects fresh evidence only. Discovery labels never become claims.
+// The caller retains INSUFFICIENT and automatic_admission=false until classification.
+func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[string]any {
+	subject := fmt.Sprintf("AS%d", asn)
+	stamp := time.Now().UTC().Format(time.RFC3339)
+	sources := map[string]bool{}
+	errors, mandatory := []string{}, []string{}
+	regional, owner := []map[string]string{}, []map[string]string{}
+	names, countries := map[string]map[string]bool{}, map[string]map[string]bool{}
+	registrationCountry := ""
+	orgHandles := map[string]bool{}
+	prefixCountries := map[string]bool{}
+	claim := func(source, issuer, dataset, lineage, object, kind, value string) {
+		value = strings.Join(strings.Fields(value), " ")
+		if kind == "REGIONAL_AFFILIATION" {
+			value = researchCountry(value)
+			if value != "" && strings.HasPrefix(source, "ripestat:prefix-whois:") {
+				prefixCountries[value] = true
+			}
+			if value != "" && registrationCountry == "" && (source == "ripestat:rir-stats-country" || source == "rdap:ripe-autnum" || source == "ripestat:whois-as" || source == "ripestat:whois-org") {
+				registrationCountry = value
+			}
+		} else {
+			value = strings.ToLower(value)
+		}
+		if value == "" {
+			return
+		}
+		row := map[string]string{"source": source, "issuer": issuer, "dataset": dataset, "upstream_lineage": lineage, "source_family": lineage, "target": subject, "object_id": object, "observed_at": stamp, "claim_type": kind, "value": value}
+		groups := names
+		if kind == "REGIONAL_AFFILIATION" {
+			regional = append(regional, row)
+			groups = countries
+		} else {
+			owner = append(owner, row)
+		}
+		if groups[lineage] == nil {
+			groups[lineage] = map[string]bool{}
+		}
+		groups[lineage][value] = true
+	}
+	request := func(source, endpoint string, required bool) map[string]any {
+		if ctx.Err() != nil {
+			errors = append(errors, source+": budget expired")
+			if required {
+				mandatory = append(mandatory, source)
+			}
+			return nil
+		}
+		doc, err := fetch(endpoint)
+		if err == nil && doc != nil {
+			return doc
+		}
+		errors = append(errors, source+": unavailable")
+		if required {
+			mandatory = append(mandatory, source)
+		}
+		return nil
+	}
+	invalid := func(source string, required bool) {
+		errors = append(errors, source+": invalid or mismatched response")
+		if required {
+			mandatory = append(mandatory, source)
+		}
+	}
+	ripe := func(source, endpoint, resource string, required bool) map[string]any {
+		doc := request(source, "https://stat.ripe.net/data/"+endpoint+"/data.json?resource="+url.QueryEscape(resource), required)
+		if doc == nil {
+			return nil
+		}
+		data, ok := doc["data"].(map[string]any)
+		if doc["status"] != "ok" || !ok || !researchResource(data, resource) {
+			invalid(source, required)
+			return nil
+		}
+		return data
+	}
+	const registration = "RIR_REGISTRATION"
+	reg := func(source, issuer, dataset, object, kind, value string) {
+		claim(source, issuer, dataset, registration, object, kind, value)
+	}
+	str := func(m map[string]any, key string) string { v, _ := m[key].(string); return strings.TrimSpace(v) }
+	const geo = "REGIONAL_AFFILIATION"
+	const identity = "ORGANIZATION_IDENTITY"
+	holder, org, orgName, asName, pdbType, pdbName, pdbWebsite := "", "", "", "", "", "", ""
+	announced := false
+	v4, v6 := []string{}, []string{}
+	descr, domains, rpki, geofeeds := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	if data := ripe("ripestat:as-overview", "as-overview", subject, true); data != nil {
+		sources["ripestat:as-overview"] = true
+		holder = str(data, "holder")
+		announced, _ = data["announced"].(bool)
+		block, _ := data["block"].(map[string]any)
+		for _, country := range []string{str(data, "country"), str(block, "country")} {
+			reg("ripestat:as-overview", "RIR", "AS_OVERVIEW", subject, geo, country)
+		}
+	}
+	if data := ripe("ripestat:announced-prefixes", "announced-prefixes", subject, true); data != nil {
+		rows, ok := data["prefixes"].([]any)
+		p4, p6 := map[string]bool{}, map[string]bool{}
+		for _, raw := range rows {
+			row, _ := raw.(map[string]any)
+			p, err := bgpindex.ParseStrictPrefix(str(row, "prefix"))
+			if err != nil || p.Bits() == 0 {
+				ok = false
+				break
+			}
+			if p.Addr().Is4() {
+				p4[p.String()] = true
+			} else {
+				p6[p.String()] = true
+			}
+		}
+		if !ok {
+			invalid("ripestat:announced-prefixes", true)
+		} else {
+			sources["ripestat:announced-prefixes"] = true
+			v4, v6 = sortedKeys(p4), sortedKeys(p6)
+			announced = announced || len(v4)+len(v6) > 0
+		}
+	}
+	if data := ripe("ripestat:rir-stats-country", "rir-stats-country", subject, true); data != nil {
+		rows, ok := data["located_resources"].([]any)
+		if !ok {
+			invalid("ripestat:rir-stats-country", true)
+		} else {
+			sources["ripestat:rir-stats-country"] = true
+			for _, raw := range rows {
+				row, _ := raw.(map[string]any)
+				reg("ripestat:rir-stats-country", "RIR", "DELEGATED", subject, geo, str(row, "location"))
+			}
+		}
+	}
+	if data := request("rdap:ripe-autnum", fmt.Sprintf("https://rdap.db.ripe.net/autnum/%d", asn), false); data != nil {
+		first, ok := auditInt(data["startAutnum"])
+		last, ok2 := auditInt(data["endAutnum"])
+		if !ok || !ok2 || first != int64(asn) || last != int64(asn) {
+			invalid("rdap:ripe-autnum", false)
+		} else {
+			sources["rdap:ripe-autnum"] = true
+			asName = str(data, "name")
+			reg("rdap:ripe-autnum", "RIPE_NCC", "RDAP", subject, geo, str(data, "country"))
+			entities, _ := data["entities"].([]any)
+			for _, raw := range entities {
+				entity, _ := raw.(map[string]any)
+				handle := strings.ToUpper(str(entity, "handle"))
+				isOrg := discoveryORG.FindString(handle) == handle && handle != ""
+				registrant := false
+				roles, _ := entity["roles"].([]any)
+				for _, role := range roles {
+					registrant = registrant || role == "registrant"
+				}
+				if isOrg {
+					orgHandles[handle] = true
+					if org == "" {
+						org = handle
+					}
+				}
+				if !isOrg && (!registrant || strings.HasSuffix(handle, "-MNT")) {
+					continue
+				}
+				object := subject
+				if isOrg {
+					object = handle
+				}
+				card, _ := entity["vcardArray"].([]any)
+				if len(card) != 2 {
+					continue
+				}
+				props, _ := card[1].([]any)
+				for _, rawProp := range props {
+					prop, _ := rawProp.([]any)
+					if len(prop) < 4 {
+						continue
+					}
+					switch prop[0] {
+					case "fn":
+						value, _ := prop[3].(string)
+						if orgName == "" {
+							orgName = value
+						}
+						reg("rdap:ripe-autnum-org", "RIPE_NCC", "RDAP", object, identity, value)
+					case "adr":
+						params, _ := prop[1].(map[string]any)
+						parts := strings.Split(strings.ReplaceAll(str(params, "label"), "\n", ","), ",")
+						for i := len(parts) - 1; i >= 0; i-- {
+							if c := researchCountry(parts[i]); c != "" {
+								reg("rdap:ripe-autnum-org", "RIPE_NCC", "RDAP", object, geo, c)
+								break
+							}
+						}
+					case "email":
+						value, _ := prop[3].(string)
+						_, domain, ok := strings.Cut(value, "@")
+						domain = strings.ToLower(strings.TrimSpace(domain))
+						if ok && researchDomainCountry(domain) != "" {
+							domains[domain] = true
+							reg("rdap:email-domain:"+domain, "RIPE_NCC", "RDAP", domain, geo, researchDomainCountry(domain))
+						}
+					}
+				}
+			}
+		}
+	}
+	whois := func(source, object, key string, prefix bool) {
+		data := ripe(source, "whois", object, false)
+		if data == nil {
+			return
+		}
+		records, ok := data["records"].([]any)
+		if !ok {
+			invalid(source, false)
+			return
+		}
+		matched := false
+		for _, raw := range records {
+			attrs, _ := raw.([]any)
+			bound := false
+			for _, a := range attrs {
+				attr, _ := a.(map[string]any)
+				if prefix {
+					if researchPrefixWHOIS(str(attr, "key"), str(attr, "value"), object) {
+						bound = true
+					}
+				} else if strings.EqualFold(str(attr, "key"), key) && strings.EqualFold(str(attr, "value"), object) {
+					bound = true
+				}
+			}
+			if !bound {
+				continue
+			}
+			matched = true
+			for _, a := range attrs {
+				attr, _ := a.(map[string]any)
+				value := str(attr, "value")
+				switch strings.ToLower(str(attr, "key")) {
+				case "country":
+					reg(source, "RIR", "WHOIS", object, geo, value)
+				case "org-name":
+					if !prefix {
+						if orgName == "" {
+							orgName = value
+						}
+						reg(source, "RIR", "WHOIS", object, identity, value)
+					}
+				case "org":
+					if !prefix && value != "" && discoveryORG.FindString(value) == value {
+						value = strings.ToUpper(value)
+						orgHandles[value] = true
+						if org == "" {
+							org = value
+						}
+					}
+				case "as-name":
+					if !prefix && asName == "" {
+						asName = value
+					}
+				case "descr":
+					if !prefix && value != "" {
+						descr[value] = true
+					}
+				case "geofeed":
+					if prefix && value != "" {
+						geofeeds[value] = true
+					}
+				}
+			}
+		}
+		if !matched {
+			invalid(source, false)
+			return
+		}
+		if prefix {
+			sources["ripestat:prefix-whois"] = true
+		} else if key == "aut-num" {
+			sources["ripestat:whois"] = true
+		} else {
+			sources[source] = true
+		}
+	}
+	whois("ripestat:whois-as", subject, "aut-num", false)
+	if !sources["rdap:ripe-autnum"] && !sources["ripestat:whois"] {
+		mandatory = append(mandatory, "ripe_registration_both_unavailable")
+	}
+	if len(orgHandles) > 1 {
+		errors = append(errors, "conflicting registration organization handles")
+	}
+	if org != "" {
+		whois("ripestat:whois-org", org, "organisation", false)
+	}
+	if data := request("peeringdb:net", fmt.Sprintf("https://www.peeringdb.com/api/net?asn=%d", asn), false); data != nil {
+		rows, _ := data["data"].([]any)
+		for _, raw := range rows {
+			row, _ := raw.(map[string]any)
+			n, ok := auditInt(row["asn"])
+			if !ok || n != int64(asn) {
+				invalid("peeringdb:net", false)
+				continue
+			}
+			if !sources["peeringdb:net"] {
+				pdbType, pdbName, pdbWebsite = str(row, "info_type"), str(row, "name"), str(row, "website")
+			}
+			sources["peeringdb:net"] = true
+			claim("peeringdb:net", "PEERINGDB", "NET", "PEERINGDB", subject, identity, str(row, "name"))
+			claim("peeringdb:website", "PEERINGDB", "NET", "PEERINGDB", subject, geo, researchDomainCountry(str(row, "website")))
+		}
+	}
+	sample := v4
+	if len(sample) == 0 {
+		sample = v6
+	}
+	for _, p := range sample[:min(2, len(sample))] {
+		whois("ripestat:prefix-whois:"+p, p, "inet6num", true)
+		q := url.Values{"resource": {subject}, "prefix": {p}}
+		if doc := request("ripestat:rpki-validation", "https://stat.ripe.net/data/rpki-validation/data.json?"+q.Encode(), false); doc != nil {
+			data, _ := doc["data"].(map[string]any)
+			status := str(data, "status")
+			if doc["status"] == "ok" && researchResource(data, subject) && (str(data, "prefix") == "" || str(data, "prefix") == p) && status != "" {
+				sources["ripestat:rpki-validation"] = true
+				rpki[strings.ToLower(status)] = true
+			} else {
+				invalid("ripestat:rpki-validation", false)
+			}
+		}
+	}
+	families := map[string]bool{}
+	for s := range sources {
+		switch s {
+		case "peeringdb:net":
+			families["PEERINGDB"] = true
+		case "ripestat:announced-prefixes":
+			families["BGP_ROUTING"] = true
+		case "ripestat:rpki-validation":
+			families["RPKI"] = true
+		default:
+			families[registration] = true
+		}
+	}
+	if registrationCountry == "" {
+		registrationCountry = "UNKNOWN"
+	}
+	return map[string]any{"registration_country": registrationCountry, "org_handles": sortedKeys(orgHandles), "prefix_countries": sortedKeys(prefixCountries), "asn": asn, "fetched_at": stamp, "holder": holder, "announced": announced, "ipv4_prefixes": v4, "ipv6_prefixes": v6, "org_handle": org, "org_name": orgName, "as_name": asName, "descr": sortedKeys(descr), "email_domains": sortedKeys(domains), "geofeed_urls": sortedKeys(geofeeds), "peeringdb_type": pdbType, "peeringdb_name": pdbName, "peeringdb_website": pdbWebsite, "rpki_statuses": sortedKeys(rpki), "sources": sortedKeys(sources), "country_signals": regional, "ownership_signals": owner, "errors": errors, "mandatory_source_errors": mandatory, "source_independence": map[string]any{"independent_families": sortedKeys(families), "regional": researchClaimSummary(countries, regional), "ownership": researchClaimSummary(names, owner)}}
+}
+
+func researchCountry(raw string) string {
+	value := strings.ToUpper(strings.TrimSpace(raw))
+	switch value {
+	case "RUSSIAN FEDERATION", "RUSSIA":
+		return "RU"
+	case "BELARUS", "REPUBLIC OF BELARUS":
+		return "BY"
+	case "KAZAKHSTAN", "REPUBLIC OF KAZAKHSTAN":
+		return "KZ"
+	}
+	if len(value) == 2 && value[0] >= 'A' && value[0] <= 'Z' && value[1] >= 'A' && value[1] <= 'Z' && value != "XX" && value != "ZZ" {
+		return value
+	}
+	return ""
+}
+func researchDomainCountry(raw string) string {
+	if !strings.Contains(raw, "://") {
+		raw = "//" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || (u.Scheme != "" && u.Scheme != "https" && u.Scheme != "http") {
+		return ""
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	parts := strings.Split(host, ".")
+	if len(parts) < 2 {
+		return ""
+	}
+	for _, p := range parts {
+		if p == "" {
+			return ""
+		}
+		for _, r := range p {
+			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+				return ""
+			}
+		}
+	}
+	switch parts[len(parts)-1] {
+	case "ru":
+		return "RU"
+	case "by":
+		return "BY"
+	case "kz":
+		return "KZ"
+	}
+	return ""
+}
+func researchResourceExact(data map[string]any, resource string) bool {
+	value, ok := data["resource"].(string)
+	return ok && (strings.EqualFold(value, resource) || strings.EqualFold("AS"+value, resource))
+}
+func researchResource(data map[string]any, resource string) bool {
+	if data == nil {
+		return false
+	}
+	_, ok := data["resource"]
+	return !ok || researchResourceExact(data, resource)
+}
+func researchClaimSummary(groups map[string]map[string]bool, claims []map[string]string) map[string]any {
+	families, values, conflicts := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for lineage, group := range groups {
+		if len(group) > 1 {
+			conflicts[lineage] = true
+		} else {
+			families[lineage] = true
+		}
+		for v := range group {
+			values[v] = true
+		}
+	}
+	status := "UNKNOWN"
+	if len(conflicts) > 0 || len(values) > 1 {
+		status = "CONFLICT"
+	} else if len(families) >= 2 {
+		status = "CORROBORATED"
+	}
+	collapsed := []map[string]any{}
+	seen := map[string]bool{}
+	for i, c := range claims {
+		lineage := c["upstream_lineage"]
+		if seen[lineage] {
+			collapsed = append(collapsed, map[string]any{"index": i, "collapsed_reason": "SHARED_UPSTREAM_LINEAGE"})
+		}
+		seen[lineage] = true
+	}
+	return map[string]any{"valid_claims": claims, "collapsed_sources": collapsed, "raw_source_count": len(claims), "effective_independent_count": len(families), "independent_families": sortedKeys(families), "values": sortedKeys(values), "status": status, "conflicting_lineages": sortedKeys(conflicts)}
+}
+
+// Prefix WHOIS can legitimately return a covering network or an IPv4 range.
+// Do not borrow country attributes from unrelated organization/contact records.
+func researchPrefixWHOIS(key, value, object string) bool {
+	key = strings.ToLower(key)
+	if key != "inetnum" && key != "inet6num" {
+		return false
+	}
+	target, err := netip.ParsePrefix(object)
+	if err != nil {
+		return false
+	}
+	if p, err := netip.ParsePrefix(value); err == nil {
+		return p == p.Masked() && p.Addr().BitLen() == target.Addr().BitLen() && p.Bits() <= target.Bits() && p.Contains(target.Addr())
+	}
+	// A range may have non-CIDR endpoints. It must cover both ends of the target.
+	lo, hi, ok := strings.Cut(value, " - ")
+	if !ok || !target.Addr().Is4() || key != "inetnum" {
+		return false
+	}
+	first, e1 := netip.ParseAddr(strings.TrimSpace(lo))
+	last, e2 := netip.ParseAddr(strings.TrimSpace(hi))
+	if e1 != nil || e2 != nil || !first.Is4() || !last.Is4() {
+		return false
+	}
+	b := target.Addr().As4()
+	start := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+	end := start | uint32(0xffffffff>>target.Bits())
+	lastTarget := netip.AddrFrom4([4]byte{byte(end >> 24), byte(end >> 16), byte(end >> 8), byte(end)})
+	return first.Compare(target.Addr()) <= 0 && last.Compare(lastTarget) >= 0
+}
+
+// The first bounded page is deliberately stateless until 4I.1B.
+func buildASNResearch(ctx context.Context, discovery map[string]any, fetch auditJSONFetcher, limit int) map[string]any {
+	candidates := discovery["candidates"].([]map[string]any)
+	collected, unavailable := 0, 0
+	for _, candidate := range candidates[:min(limit, len(candidates))] {
+		if ctx.Err() != nil {
+			break
+		}
+		evidence := researchASN(ctx, candidate["asn"].(uint32), fetch)
+		candidate["research_evidence"] = evidence
+		collected++
+		if len(evidence["mandatory_source_errors"].([]string)) != 0 {
+			unavailable++
+		}
+	}
+	status := "COLLECTED"
+	switch {
+	case limit == 0:
+		status = "SKIPPED"
+	case ctx.Err() != nil:
+		status = "PARTIAL_BUDGET"
+	case collected < len(candidates):
+		status = "PARTIAL_LIMIT"
+	case unavailable > 0:
+		status = "PARTIAL_SOURCE_UNAVAILABLE"
+	}
+	return map[string]any{"status": status, "total_candidates": len(candidates), "collected": collected, "mandatory_source_unavailable": unavailable, "limit": limit, "automatic_admission": false}
+}
