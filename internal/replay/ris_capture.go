@@ -77,6 +77,9 @@ func CoreASNs(policyPath string) ([]uint32, error) {
 	}
 	r := csv.NewReader(strings.NewReader(string(raw)))
 	r.Comma = '\t'
+	// The registry permits literal quotes in unquoted company-group text,
+	// as did the previous Python TSV reader.
+	r.LazyQuotes = true
 	header, err := r.Read()
 	if err != nil {
 		return nil, err

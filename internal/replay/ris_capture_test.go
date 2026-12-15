@@ -124,6 +124,7 @@ func TestCoreASNsProductionHeader(t *testing.T) {
 		want    []uint32
 	}{
 		{"production header", header + core + shared + "AS10\tCORE_CORPORATE\tfixture\tnote\n", []uint32{10, 200}},
+		{"literal group quote", header + "AS10\tCORE_CORPORATE\tgroup \"quoted text\tnote\n", []uint32{10}},
 		{"wrong header", "ASN\tPOLICY_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\n" + core, nil},
 		{"duplicate", header + core + core, nil},
 		{"empty selection", header + shared, nil},
