@@ -38,7 +38,7 @@ jobs:
       - name: Preflight admission PR token
         id: preflight
         env:
-          AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
+          AUTO_ADMISSION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.AUTO_ADMISSION_TOKEN || '' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/v42-maint-out"
@@ -83,11 +83,15 @@ jobs:
 
       - name: Reconcile, audit and plan maintenance actions
         id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           /tmp/geoip-ctl maint admission-pr reconcile \
+            --repo "$GITHUB_REPOSITORY" \
             --output "$RUNNER_TEMP/v42-maint-out/reconcile.json"
           /tmp/geoip-ctl maint admission-pr reconcile-maintenance \
+            --repo "$GITHUB_REPOSITORY" \
             --output "$RUNNER_TEMP/v42-maint-out/reconcile_maintenance.json"
           timeout 10m /tmp/geoip-ctl maint asn-audit \
             --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
@@ -104,6 +108,10 @@ jobs:
             --review "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
             --output "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json"
           has_changes="$(jq -r '.has_changes' "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json")"
+          if [[ "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-maint-out/reconcile.json")" != "false" ]]; then
+            echo "::notice::Managed PR active; competing changes locked"
+            has_changes=false
+          fi
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
           echo "state_changed=false" >> "$GITHUB_OUTPUT"
 

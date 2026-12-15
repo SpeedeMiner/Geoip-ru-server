@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -389,31 +392,152 @@ func RunMaintenanceActionsFromReports(statePath, asnAuditPath, reviewPath, outPa
 // 6. Admission PR Preflight & Reconcile
 // =========================================================================
 
-// RunAdmissionPRPreflight checks AUTO_ADMISSION_TOKEN presence without leaking secrets.
-func RunAdmissionPRPreflight(repo string) map[string]any {
-	tok := strings.TrimSpace(os.Getenv("AUTO_ADMISSION_TOKEN"))
-	if tok == "" {
-		return map[string]any{
-			"repository": repo,
-			"token_ok":   false,
-			"reason":     "AUTO_ADMISSION_TOKEN not configured",
-		}
-	}
-	return map[string]any{
-		"repository": repo,
-		"token_ok":   true,
-		"reason":     "token present",
+// admissionGitHubClient never follows redirects carrying a writer credential.
+func admissionGitHubClient() *http.Client {
+	return &http.Client{
+		Timeout: 15 * time.Second,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
 }
 
-// RunAdmissionPRReconcile writes a reconcile status JSON indicating whether an active managed PR locks mutations.
-func RunAdmissionPRReconcile(mode, outPath string) error {
+func validAdmissionRepo(repo string) bool {
+	parts := strings.Split(repo, "/")
+	if len(parts) != 2 {
+		return false
+	}
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+		for _, ch := range part {
+			if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-", ch) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func admissionGitHubGET(client *http.Client, repo, suffix, token string, dest any) (int, error) {
+	if !validAdmissionRepo(repo) {
+		return 0, fmt.Errorf("invalid repository")
+	}
+	req, err := http.NewRequest(http.MethodGet, "https://api.github.com/repos/"+repo+suffix, nil)
+	if err != nil {
+		return 0, fmt.Errorf("invalid API request")
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("GitHub API unavailable")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, fmt.Errorf("GitHub API status %d", resp.StatusCode)
+	}
+	const maxBody = 4 * 1024 * 1024
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil || len(raw) > maxBody {
+		return resp.StatusCode, fmt.Errorf("GitHub API response unavailable or oversized")
+	}
+	if err := json.Unmarshal(raw, dest); err != nil {
+		return resp.StatusCode, fmt.Errorf("invalid GitHub API response")
+	}
+	return resp.StatusCode, nil
+}
+
+// RunAdmissionPRPreflight checks the actual repository push permission.
+func RunAdmissionPRPreflight(repo string) map[string]any {
+	return admissionPRPreflight(repo, strings.TrimSpace(os.Getenv("AUTO_ADMISSION_TOKEN")), admissionGitHubClient())
+}
+
+func admissionPRPreflight(repo, token string, client *http.Client) map[string]any {
 	doc := map[string]any{
+		"repository": repo,
+		"token_ok":   false,
+		"reason":     "missing_auto_admission_token",
+	}
+	if token == "" {
+		return doc
+	}
+	var meta struct {
+		Permissions struct {
+			Push bool `json:"push"`
+		} `json:"permissions"`
+	}
+	status, err := admissionGitHubGET(client, repo, "", token, &meta)
+	switch {
+	case status == http.StatusUnauthorized:
+		doc["reason"] = "token_expired_or_revoked_401"
+	case status == http.StatusForbidden:
+		doc["reason"] = "token_insufficient_permissions_403"
+	case err != nil && status == http.StatusOK:
+		doc["reason"] = "token_preflight_invalid_response"
+	case err != nil:
+		doc["reason"] = "token_preflight_api_error"
+	case !meta.Permissions.Push:
+		doc["reason"] = "token_insufficient_permissions_403"
+	default:
+		doc["token_ok"] = true
+		doc["reason"] = "ok"
+	}
+	return doc
+}
+
+// RunAdmissionPRReconcile checks open managed PRs in both writer branches.
+// Publication/state lifecycle reconciliation must also be completed before enabling writers.
+func RunAdmissionPRReconcile(mode, repo, outPath string) error {
+	doc, err := admissionPRLocks(mode, repo, strings.TrimSpace(os.Getenv("GH_TOKEN")), admissionGitHubClient())
+	if err != nil {
+		return err
+	}
+	return writeJSON(outPath, doc)
+}
+
+func admissionPRLocks(mode, repo, token string, client *http.Client) (map[string]any, error) {
+	if !validAdmissionRepo(repo) || token == "" {
+		return nil, fmt.Errorf("repository and read-only GH_TOKEN required for managed PR reconciliation")
+	}
+	if mode != "reconcile" && mode != "reconcile-maintenance" {
+		return nil, fmt.Errorf("unknown reconciliation mode")
+	}
+	owner, _, _ := strings.Cut(repo, "/")
+	numbers := []int{}
+	for _, branch := range []string{"auto/v42-asn-admission", "auto/v42-maintenance-actions"} {
+		var prs []struct {
+			Number int    `json:"number"`
+			State  string `json:"state"`
+			Head   struct {
+				Ref string `json:"ref"`
+			} `json:"head"`
+		}
+		suffix := "/pulls?state=open&per_page=100&head=" + url.QueryEscape(owner+":"+branch)
+		if _, err := admissionGitHubGET(client, repo, suffix, token, &prs); err != nil {
+			return nil, err
+		}
+		if prs == nil {
+			return nil, fmt.Errorf("invalid managed PR list")
+		}
+		for _, pr := range prs {
+			if pr.Number <= 0 || pr.State != "open" || pr.Head.Ref != branch {
+				return nil, fmt.Errorf("unexpected managed PR metadata")
+			}
+			numbers = append(numbers, pr.Number)
+		}
+	}
+	var number any
+	if len(numbers) > 0 {
+		number = numbers[0]
+	}
+	return map[string]any{
 		"schema":           1,
 		"mode":             mode,
 		"checked_at":       time.Now().UTC().Format(time.RFC3339),
-		"active_pr_locked": false,
-		"active_pr_number": nil,
-	}
-	return writeJSON(outPath, doc)
+		"active_pr_locked": len(numbers) > 0,
+		"active_pr_number": number,
+		"active_prs":       numbers,
+	}, nil
 }

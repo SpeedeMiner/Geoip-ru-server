@@ -209,7 +209,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stdout, string(b))
 			}
 		case "reconcile", "reconcile-maintenance":
-			if err := maint.RunAdmissionPRReconcile(op, *out); err != nil {
+			if err := maint.RunAdmissionPRReconcile(op, *repo, *out); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}

@@ -38,7 +38,7 @@ jobs:
       - name: Preflight admission PR token
         id: preflight
         env:
-          AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
+          AUTO_ADMISSION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.AUTO_ADMISSION_TOKEN || '' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/v42-audit-out"
@@ -84,11 +84,13 @@ jobs:
       - name: Reconcile, audit and plan ASN admission
         id: plan
         env:
+          GH_TOKEN: ${{ github.token }}
           TOKEN_OK: ${{ needs.admission-authorization.outputs.token_ok }}
           TOKEN_REASON: ${{ needs.admission-authorization.outputs.token_reason }}
         run: |
           set -euo pipefail
           /tmp/geoip-ctl maint admission-pr reconcile \
+            --repo "$GITHUB_REPOSITORY" \
             --output "$RUNNER_TEMP/v42-audit-out/reconcile.json"
           timeout 25m /tmp/geoip-ctl maint asn-audit \
             --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
@@ -106,6 +108,10 @@ jobs:
               --reason "$TOKEN_REASON"
           fi
           has_changes="$(jq -r '.has_changes' "$RUNNER_TEMP/v42-audit-out/admission_plan.json")"
+          if [[ "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-audit-out/reconcile.json")" != "false" ]]; then
+            echo "::notice::Managed PR active; competing changes locked"
+            has_changes=false
+          fi
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
           echo "state_changed=false" >> "$GITHUB_OUTPUT"
 
