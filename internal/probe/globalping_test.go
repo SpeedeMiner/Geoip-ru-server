@@ -110,7 +110,7 @@ func TestGlobalpingServiceValidation(t *testing.T) {
 	target := exactTarget{ID: "target", IP: "1.1.1.1", Prefix: "1.1.1.0/24", Domain: "example.com", Port: 443}
 	for _, tc := range []struct {
 		name, kind, raw, outcome string
-		fail                    bool
+		fail                     bool
 	}{
 		{"valid HTTPS", "HTTPS", `{"status":"finished","resolvedAddress":"1.1.1.1","statusCode":200,"tls":{"authorized":true,"protocol":"TLSv1.3","subject":{"alt":"DNS:example.com"}},"timings":{"tcp":1,"tls":2,"total":4,"firstByte":3},"headers":{},"truncated":false}`, "HTTP_RESPONSE_OBSERVED", false},
 		{"wrong certificate", "HTTPS", `{"status":"finished","resolvedAddress":"1.1.1.1","statusCode":200,"tls":{"authorized":true,"protocol":"TLSv1.3","subject":{"alt":"DNS:other.com"}},"timings":{"tcp":1,"tls":2,"total":4,"firstByte":3},"headers":{},"truncated":false}`, "CERTIFICATE_ERROR", false},

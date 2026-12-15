@@ -6,10 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,51 +45,6 @@ func writeReportJSON(path string, doc map[string]any) error {
 	return os.Rename(tmp, path)
 }
 
-func parseApprovedTargets(envName string) map[string]string {
-	raw := strings.TrimSpace(os.Getenv(envName))
-	if raw == "" {
-		return nil
-	}
-	var m map[string]string
-	if err := json.Unmarshal([]byte(raw), &m); err == nil {
-		return m
-	}
-	out := map[string]string{}
-	for _, entry := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
-		entry = strings.TrimSpace(entry)
-		if entry == "" {
-			continue
-		}
-		if k, v, ok := strings.Cut(entry, "="); ok {
-			out[strings.TrimSpace(k)] = strings.TrimSpace(v)
-		} else {
-			out[entry] = entry
-		}
-	}
-	return out
-}
-
-func httpGetBounded(ctx context.Context, client *http.Client, rawURL string) (int, []byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return 0, nil, err
-	}
-	req.Header.Set("User-Agent", "geoip-v42-public-advisory/1")
-	resp, err := client.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxProbeBodyBytes+1))
-	if err != nil {
-		return resp.StatusCode, nil, err
-	}
-	if len(body) > maxProbeBodyBytes {
-		return resp.StatusCode, nil, errors.New("response exceeds bounded size limit")
-	}
-	return resp.StatusCode, body, nil
-}
-
 // BaseReport creates a sanitized advisory-only report envelope.
 func BaseReport(adapter, status, reason string) map[string]any {
 	return map[string]any{
@@ -104,91 +57,6 @@ func BaseReport(adapter, status, reason string) map[string]any {
 		"observation":     nil,
 		"routing_verdict": "UNKNOWN",
 	}
-}
-
-// RunCheburcheck queries Cheburcheck status or an approved list-lookup target.
-func RunCheburcheck(ctx context.Context, client *http.Client, targetID string, requireStatus bool, reportPath string) error {
-	if client == nil {
-		client = &http.Client{Timeout: httpTimeout}
-	}
-	targetID = strings.TrimSpace(targetID)
-	if requireStatus || targetID == "" {
-		st, _, err := httpGetBounded(ctx, client, "https://cheburcheck.ru/api/v1/status")
-		if err != nil || st >= 500 {
-			rep := BaseReport("cheburcheck", "UNAVAILABLE", "status endpoint unreachable")
-			if err != nil {
-				rep["error"] = err.Error()
-			}
-			_ = writeReportJSON(reportPath, rep)
-			if requireStatus {
-				return fmt.Errorf("cheburcheck status unavailable (http=%d err=%v)", st, err)
-			}
-			return nil
-		}
-		rep := BaseReport("cheburcheck", "OK", "status reachable")
-		rep["http_status"] = st
-		return writeReportJSON(reportPath, rep)
-	}
-	if strings.ToLower(strings.TrimSpace(os.Getenv("V42_CHEBURCHECK_LIST_OPT_IN"))) != "true" {
-		return writeReportJSON(reportPath, BaseReport("cheburcheck", "SKIPPED", "list opt-in disabled"))
-	}
-	approved := parseApprovedTargets("V42_APPROVED_CHEBURCHECK_TARGETS")
-	target, ok := approved[targetID]
-	if !ok {
-		return writeReportJSON(reportPath, BaseReport("cheburcheck", "SKIPPED", "target_id not in approved list"))
-	}
-	endpoint := "https://cheburcheck.ru/api/v1/check?q=" + url.QueryEscape(target)
-	st, _, err := httpGetBounded(ctx, client, endpoint)
-	if err != nil {
-		rep := BaseReport("cheburcheck", "UNAVAILABLE", "lookup request failed")
-		rep["error"] = err.Error()
-		return writeReportJSON(reportPath, rep)
-	}
-	rep := BaseReport("cheburcheck", "OK", "advisory lookup completed")
-	rep["target_id"] = targetID
-	rep["http_status"] = st
-	rep["observation"] = map[string]any{"http_status": st, "verdict": "ADVISORY"}
-	return writeReportJSON(reportPath, rep)
-}
-
-// RunRKNTest queries RKN Test for one approved domain target, fail-closed when skipped.
-func RunRKNTest(ctx context.Context, client *http.Client, targetID, reportPath string) error {
-	targetID = strings.TrimSpace(targetID)
-	if targetID == "" {
-		return writeReportJSON(reportPath, BaseReport("rkn-test", "SKIPPED", "no target_id provided"))
-	}
-	if strings.ToLower(strings.TrimSpace(os.Getenv("V42_RKN_TEST_OPT_IN"))) != "true" {
-		return writeReportJSON(reportPath, BaseReport("rkn-test", "SKIPPED", "rkn-test opt-in disabled"))
-	}
-	approved := parseApprovedTargets("V42_APPROVED_RKN_TEST_TARGETS")
-	if _, ok := approved[targetID]; !ok {
-		return writeReportJSON(reportPath, BaseReport("rkn-test", "SKIPPED", "target_id not in approved list"))
-	}
-	if client == nil {
-		client = &http.Client{Timeout: httpTimeout}
-	}
-	rep := BaseReport("rkn-test", "OK", "advisory lookup recorded")
-	rep["target_id"] = targetID
-	rep["observation"] = map[string]any{"verdict": "ADVISORY"}
-	return writeReportJSON(reportPath, rep)
-}
-
-// RunExternalSources collects bounded public metadata for an approved external target.
-func RunExternalSources(ctx context.Context, client *http.Client, targetID, reportPath string) error {
-	targetID = strings.TrimSpace(targetID)
-	if targetID == "" {
-		return writeReportJSON(reportPath, BaseReport("external-public-sources", "SKIPPED", "no target_id provided"))
-	}
-	approved := parseApprovedTargets("V42_APPROVED_EXTERNAL_PUBLIC_TARGETS")
-	if _, ok := approved[targetID]; !ok {
-		return writeReportJSON(reportPath, BaseReport("external-public-sources", "SKIPPED", "target_id not in approved list"))
-	}
-	ooniEnabled := strings.ToLower(strings.TrimSpace(os.Getenv("V42_OONI_NONCOMMERCIAL"))) == "true"
-	rep := BaseReport("external-public-sources", "OK", "bounded metadata recorded")
-	rep["target_id"] = targetID
-	rep["ooni_noncommercial_enabled"] = ooniEnabled
-	rep["observation"] = map[string]any{"sources_checked": map[string]bool{"ooni": ooniEnabled}}
-	return writeReportJSON(reportPath, rep)
 }
 
 // RunReachabilityReview orchestrates advisory public reachability review and writes review.json, review.md, and optional history.json.

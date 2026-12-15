@@ -13,7 +13,7 @@ import (
 
 type gpServicePlan struct {
 	kind, scope, measurement, endpoint string
-	options                           map[string]any
+	options                            map[string]any
 }
 
 func gpServicePlans(t exactTarget) []gpServicePlan {
