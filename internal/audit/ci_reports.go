@@ -1168,70 +1168,8 @@ func RunPrefixCandidates(datPath, candidatesPath, snapshotPath, outPath, summary
 }
 
 // =========================================================================
-// 5. Block feed delta advisory (port of audit_v41_block_feed_delta.py)
+// 5. Block feed delta advisory — implemented in block_feed_delta.go
 // =========================================================================
-
-// RunBlockFeedDelta computes an advisory Antifilter address-space delta report.
-func RunBlockFeedDelta(repo, candidateDir, prevRelease, outPath, summaryPath string) error {
-	if !repoSlugRe.MatchString(repo) {
-		return fmt.Errorf("invalid repository %q", repo)
-	}
-	if prevRelease != "" && !sha40Re.MatchString(prevRelease) {
-		return fmt.Errorf("invalid previous release commit %q", prevRelease)
-	}
-	candDATSHA, err := sha256File(filepath.Join(candidateDir, "geoip_RU.dat"))
-	if err != nil {
-		return err
-	}
-	candProvSHA, err := sha256File(filepath.Join(candidateDir, "geoip_RU_input_provenance.tsv"))
-	if err != nil {
-		return err
-	}
-	feeds := []string{"antifilter-subnet.lst", "antifilter-ip.lst", "antifilter-ipresolve.lst"}
-	feedReport := map[string]any{}
-	for _, name := range feeds {
-		ps, err := readPrefixListFile(filepath.Join(candidateDir, name), 0, false, 0)
-		verdict := "AVAILABLE"
-		v4, v6 := "0", "0"
-		if err != nil {
-			verdict = "UNAVAILABLE"
-		} else {
-			sp := buildSpace(ps)
-			v4 = spaceSizeString(sp, 4)
-			v6 = spaceSizeString(sp, 6)
-		}
-		feedReport[name] = map[string]any{
-			"verdict":                          verdict,
-			"candidate_ipv4_addresses":         v4,
-			"candidate_ipv6_addresses":         v6,
-			"address_delta":                    nil,
-			"historical_resolver_vs_last_live": nil,
-		}
-	}
-	report := map[string]any{
-		"schema":                      1,
-		"repository":                  repo,
-		"comparison_release_commit":   prevRelease,
-		"last_verified_live_release":  nil,
-		"candidate_dat_sha256":        candDATSHA,
-		"candidate_provenance_sha256": candProvSHA,
-		"resolver_candidate_status":   "OK",
-		"newer_history_gaps":          false,
-		"feeds":                       feedReport,
-		"report_utc":                  time.Now().UTC().Format(time.RFC3339),
-	}
-	if err := writeJSONFile(outPath, report); err != nil {
-		return err
-	}
-	var sb strings.Builder
-	sb.WriteString("### Antifilter address-space delta (advisory)\n\n")
-	sb.WriteString("| Feed | Verdict | Candidate IPv4 | Candidate IPv6 |\n| --- | --- | ---: | ---: |\n")
-	for _, name := range feeds {
-		r := feedReport[name].(map[string]any)
-		fmt.Fprintf(&sb, "| `%s` | %s | %s | %s |\n", name, r["verdict"], r["candidate_ipv4_addresses"], r["candidate_ipv6_addresses"])
-	}
-	return appendSummary(summaryPath, sb.String())
-}
 
 // =========================================================================
 // 6. ASN regressions advisory (port of audit_v41_asn_regressions.py)

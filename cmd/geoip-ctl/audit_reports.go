@@ -28,16 +28,19 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 	case "block-feed-delta":
 		fs := flag.NewFlagSet("audit block-feed-delta", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		repo := fs.String("repository", "", "")
-		cand := fs.String("candidate", "", "")
-		prev := fs.String("previous-release", "", "")
-		out := fs.String("output", "", "")
-		sum := fs.String("summary", "", "")
+		opts := audit.BlockFeedDeltaOptions{Stdout: stdout}
+		fs.StringVar(&opts.Repository, "repository", "", "")
+		fs.StringVar(&opts.CandidateDir, "candidate", "", "")
+		fs.StringVar(&opts.PreviousRelease, "previous-release", "", "")
+		fs.StringVar(&opts.OutputPath, "output", "", "")
+		fs.StringVar(&opts.SummaryPath, "summary", "", "")
+		fs.StringVar(&opts.ArchiveCache, "archive-cache", "", "")
+		fs.IntVar(&opts.HistoryDepth, "history-depth", 6, "")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
-		if err := audit.RunBlockFeedDelta(*repo, *cand, *prev, *out, *sum); err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+		if err := audit.RunBlockFeedDeltaWithOptions(opts); err != nil {
+			fmt.Fprintf(stderr, "Unable to write block-feed report: %v\n", err)
 			return exitIOError
 		}
 		return exitOK

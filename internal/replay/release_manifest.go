@@ -281,6 +281,28 @@ func ParseAndValidateReleaseManifest(manifestPath, expectedSHA string, allowLega
 	return &m, nil
 }
 
+// VerifyReleaseManifestAssets checks a specific subset of asset names in dir against manifestPath.
+func VerifyReleaseManifestAssets(dir, manifestPath string, names []string, allowLegacy bool) (*ReleaseManifest, error) {
+	if err := RejectPrivateMRS(dir); err != nil {
+		return nil, err
+	}
+	m, err := ParseAndValidateReleaseManifest(manifestPath, "", allowLegacy)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		expected, ok := m.Assets[name]
+		if !ok || expected.Bytes <= 0 || expected.Bytes > MaxAssetBytes {
+			return nil, fmt.Errorf("invalid byte count for %s", name)
+		}
+		actual, derr := DescribeAsset(filepath.Join(dir, name), expected.Bytes)
+		if derr != nil || actual != expected {
+			return nil, fmt.Errorf("release asset mismatch: %s", name)
+		}
+	}
+	return m, nil
+}
+
 // VerifyReleaseManifest checks dir contents against manifestPath.
 func VerifyReleaseManifest(dir, manifestPath string, coreOnly, allowLegacy bool) (*ReleaseManifest, error) {
 	if err := RejectPrivateMRS(dir); err != nil {

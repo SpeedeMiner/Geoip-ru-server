@@ -2,47 +2,11 @@ package audit
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
-
-func TestReadSourceMetricsAndBlockFeedDelta(t *testing.T) {
-	dir := t.TempDir()
-	cand := filepath.Join(dir, "cand")
-	if err := os.MkdirAll(cand, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(cand, "geoip_RU.dat"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(cand, "geoip_RU_input_provenance.tsv"), []byte("h\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(cand, "antifilter-subnet.lst"), []byte("1.2.3.0/24\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(dir, "delta.json")
-	sum := filepath.Join(dir, "summary.md")
-	if err := RunBlockFeedDelta("SpeedeMiner/Geoip-ru-server", cand, strings.Repeat("a", 40), out, sum); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	feeds := doc["feeds"].(map[string]any)
-	sub := feeds["antifilter-subnet.lst"].(map[string]any)
-	if sub["candidate_ipv4_addresses"] != "256" {
-		t.Fatalf("got %v, want 256", sub["candidate_ipv4_addresses"])
-	}
-}
 
 func TestTraceDeltaOverlaps(t *testing.T) {
 	dir := t.TempDir()

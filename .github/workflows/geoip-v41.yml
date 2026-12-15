@@ -1027,8 +1027,13 @@ jobs:
         timeout-minutes: 7
         shell: bash
         run: |
+          set -euo pipefail
           predecessor="$(jq -er .predecessor_release_sha "$V41_MANIFEST")"
-          "$GEOIP_CTL" audit block-feed-delta \
+          geoip_ctl="/tmp/geoip-ctl"
+          if [[ ! -x "$geoip_ctl" ]]; then
+            (cd "$GITHUB_WORKSPACE" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
+          fi
+          "$geoip_ctl" audit block-feed-delta \
             --repository "$GITHUB_REPOSITORY" --candidate . --previous-release "$predecessor" \
             --output "$RUNNER_TEMP/v41-block-feed-delta.json" --summary "$GITHUB_STEP_SUMMARY"
 
