@@ -417,6 +417,7 @@ type healthSnapshotSpec struct {
 	V2FlyChecksum string              `json:"v2fly_checksum"`
 	Provenance    string              `json:"provenance"`
 	BoundPaths    map[string]string   `json:"bound_paths"`
+	Materialize   bool                `json:"materialize_upstream"`
 }
 
 type sourceHealthRequest struct {
@@ -742,6 +743,9 @@ func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (re
 			return result, &healthWorkerError{"MANDATORY_RAW_SEMANTIC_INVALID", name}
 		}
 		raw[name] = prefixes
+		if spec.Materialize {
+			derived["W1ZARDZ:IPv4"] = prefixes
+		}
 	}
 	if spec.V2FlyChecksum != "" {
 		const name = "v2fly-geoip.dat"
@@ -759,6 +763,18 @@ func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (re
 			raw[name] = prefixes
 		}
 	}
+	if spec.Materialize {
+		private := raw["loyalsoldier-private.dat:PRIVATE"]
+		var v4, v6 bool
+		for prefix := range private {
+			v4 = v4 || prefix.Addr().Is4()
+			v6 = v6 || !prefix.Addr().Is4()
+		}
+		if !v4 || !v6 {
+			return result, errors.New("Loyalsoldier PRIVATE requires both address families")
+		}
+		derived["Loyalsoldier:PRIVATE"] = private
+	}
 	result.rirRecords = make(map[string]map[healthASNRange]struct{})
 	for _, spec := range spec.RIR {
 		groups, asns, err := readHealthRIR(spec)
@@ -771,7 +787,17 @@ func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (re
 		}
 	}
 	for _, spec := range spec.Block {
-		prefixes, err := readHealthBlock(spec)
+		var prefixes healthPrefixSet
+		var err error
+		if spec.Name == healthHostSource {
+			raw, readErr := os.ReadFile(spec.Path)
+			if readErr != nil {
+				return result, &healthWorkerError{"MANDATORY_RAW_SEMANTIC_INVALID", spec.Name}
+			}
+			prefixes, err = parseHealthHostFeed(bytes.NewReader(raw))
+		} else {
+			prefixes, err = readHealthBlock(spec)
+		}
 		if err != nil {
 			return result, &healthWorkerError{"MANDATORY_RAW_SEMANTIC_INVALID", spec.Name}
 		}

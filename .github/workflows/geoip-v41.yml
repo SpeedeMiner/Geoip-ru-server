@@ -43,7 +43,6 @@ permissions:
 
 env:
   V42_BGP_INDEX_ENGINE: "go"
-  V42_SOURCE_HEALTH_ENGINE: go
   V42_PIPELINE_MODE: "v42"
   NORMALIZED_DIR: normalized
   RETENTION_TABLE: .github/data/v41-temporary-release-retention.tsv

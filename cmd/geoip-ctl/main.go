@@ -43,6 +43,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runRestoreSnapshot(args[1:], stderr)
 	case "restore-ris":
 		return runRestoreRIS(args[1:], stderr)
+	case "source-health":
+		return runSourceHealth(args[1:], stdout, stderr)
 	case "validate-evidence-json":
 		return runValidateEvidenceJSON(args[1:], stderr)
 	case "audit-wave":

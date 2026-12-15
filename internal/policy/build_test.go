@@ -105,7 +105,7 @@ func TestPreOverlaySHA256Python313(t *testing.T) {
 	ru := mustSpace(t, "8.8.8.0/24", "2001:4860::/32").toIPSetSpace()
 	// Python 3.13 ipaddress renders the mapped IPv6 network as ::ffff:0.0.0.0/96.
 	const want = "01fef5f5e48c895a93244e87a93b59f7eb42ac277ae8b56d816dcec5cd54f53f"
-	if got := computePreOverlaySHA256(private, ru); got != want {
+	if got := PreOverlaySHA256(private, ru); got != want {
 		t.Fatalf("pre-overlay SHA-256 = %s, want %s", got, want)
 	}
 }

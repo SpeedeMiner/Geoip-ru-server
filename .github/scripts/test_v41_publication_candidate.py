@@ -37,7 +37,7 @@ VALIDATORS = [
     "bundle_v41_registry_inputs.py:restore:candidate-upstream",
     "bundle_v41_registry_inputs.py:restore:previous-block",
     "bundle_v41_registry_inputs.py:restore:candidate-block",
-    "validate_v41_source_health.py",
+    "source-health",
 ]
 
 
@@ -50,6 +50,7 @@ class PublicationCandidateTests(unittest.TestCase):
         self.candidate.mkdir()
         scripts = root / ".github" / "scripts"
         scripts.mkdir(parents=True)
+        (scripts / "geoip-v37-builder").mkdir()
         shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
         shutil.copyfile(SCRIPT.with_name("v41_download_cache.py"), scripts / "v41_download_cache.py")
         self.script = scripts / SCRIPT.name
@@ -100,6 +101,9 @@ class PublicationCandidateTests(unittest.TestCase):
             "BLOCKED_IPRESOLVE_INPUT": "ipresolve.lst",
             "BLOCKED_SUBNET_INPUT": "subnet.lst",
             "RU_PREFIX_INPUT": "origins.txt",
+            "RIR_PREFIX_INPUT": "rir.tsv",
+            "BLOCKED_IP_INPUT": "blocked.txt",
+            "NORMALIZED_DIR": "normalized",
             "REGIONAL_ORIGIN_PREFIXES": "regional-origins.txt",
             "RIR_RUKZBY_PREFIX_INPUT": "rir.tsv",
             "COMPANY_ASN_PREFIXES": "company.txt",
@@ -149,7 +153,7 @@ if args[0] == "-" or Path(args[0]).name == "v41_download_cache.py":
 name = Path(args[0]).name
 if name == "bundle_v41_registry_inputs.py" and "restore" in args:
     name += ":restore:" + Path(args[-1]).name
-if name == "validate_v41_source_health.py":
+if name == "source-health":
     assert ("--check-health" in args) != ("--bind-health" in args)
     assert "--report-only" not in args
     ref = args[args.index("--predecessor-release-sha") + 1]
@@ -172,6 +176,24 @@ with open(os.environ["TEST_CALLS"], "a") as log:
     print(name, file=log)
 if name == os.environ["TEST_FAIL_VALIDATOR"]:
     sys.exit(19)
+''')
+        self.mock(bin_dir / "geoip-ctl", '''
+import os, sys
+assert sys.argv[1] == "source-health"
+if "--print-healthy-tag" in sys.argv:
+    sys.exit(0)
+os.execv(os.environ["REAL_PYTHON"], [os.environ["REAL_PYTHON"], os.environ["TEST_PYTHON_MOCK"], *sys.argv[1:]])
+''')
+        self.env["TEST_GEOIP_CTL"] = str(bin_dir / "geoip-ctl")
+        self.env["TEST_PYTHON_MOCK"] = str(bin_dir / "python3")
+        self.mock(bin_dir / "go", '''
+import os, shutil, sys
+from pathlib import Path
+args = sys.argv[1:]
+assert args[0] == "build"
+out = Path(args[args.index("-o") + 1])
+shutil.copyfile(os.environ["TEST_GEOIP_CTL"], out)
+out.chmod(0o700)
 ''')
         self.mock(bin_dir / "git", '''
 import os, sys
@@ -311,7 +333,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
             ([REF], "", REF, "", False, False),
             ([REF], "bad", REF, "", False, False),
             ([REF], REF, next_ref, "", False, False),
-            ([REF], REF, REF, "validate_v41_source_health.py", False, True),
+            ([REF], REF, REF, "source-health", False, True),
         ):
             with self.subTest(tips=tips, pin=pin, tag_sha=tag_sha, failure=failure):
                 state.unlink(missing_ok=True)
@@ -321,7 +343,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
                 result = subprocess.run(["bash", str(self.script), "--check-health"], cwd=self.candidate,
                                         env=self.env, text=True, capture_output=True, check=False, timeout=30)
                 self.assertEqual(result.returncode == 0, passed, result.stdout + result.stderr)
-                self.assertEqual("validate_v41_source_health.py" in self.calls(), checked)
+                self.assertEqual("source-health" in self.calls(), checked)
                 self.assertEqual(policy.read_bytes(), original)
                 self.assertFalse(self.github_env.exists())
                 if passed:
@@ -339,7 +361,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
             ([REF, REF], "", REF, 1),
             ([REF, next_ref, next_ref, next_ref], "", next_ref, 2),
             ([REF, next_ref, next_ref, REF], "", None, 2),
-            ([REF], "validate_v41_source_health.py", None, 1),
+            ([REF], "source-health", None, 1),
         ):
             with self.subTest(tips=tips, validator=failed_validator):
                 output.unlink(missing_ok=True)
@@ -350,7 +372,7 @@ shutil.copyfile(source, args[args.index("-o") + 1])
                 result = subprocess.run(["bash", str(self.script), "--bind-health"], cwd=self.candidate,
                                         env=self.env, text=True, capture_output=True, check=False, timeout=30)
                 self.assertEqual(result.returncode == 0, expected_ref is not None, result.stdout + result.stderr)
-                self.assertEqual(self.calls().count("validate_v41_source_health.py"), calls)
+                self.assertEqual(self.calls().count("source-health"), calls)
                 if expected_ref:
                     self.assertIn(f"predecessor_release_sha={expected_ref}\n", output.read_text())
                     self.assertEqual(policy.read_text(), f"bound {expected_ref}\n")
@@ -478,113 +500,6 @@ class BindingContract(unittest.TestCase):
                         dict(valid, source_health=dict(expected, advisory_status="PASS"))):
             with self.assertRaises(ValueError):
                 h.check_binding(invalid, expected)
-
-
-def feed_hashes(groups, ipverse, ris):
-    """Hash source bytes only. Compare uncompressed RIS payloads without tar metadata."""
-    import gzip
-    from hashlib import file_digest
-    from v41_riswhois import verify_bundle
-
-    result = {}
-    for folder in groups:
-        for path in folder.iterdir():
-            if path.name in result or not path.is_file():
-                raise ValueError("ambiguous input inventory")
-            with path.open("rb") as stream:
-                result[path.name] = file_digest(stream, "sha256").hexdigest()
-    with ipverse.open("rb") as stream:
-        result["as-ip-blocks.tar.gz"] = file_digest(stream, "sha256").hexdigest()
-    with tempfile.TemporaryDirectory() as folder:
-        dest = Path(folder) / "ris"
-        verify_bundle(ris, dest)
-        for path in dest.glob("riswhoisdump.*.gz"):
-            with gzip.open(path, "rb") as stream:
-                result[path.name] = file_digest(stream, "sha256").hexdigest()
-    return result
-
-
-def compare_feeds(label, old, new):
-    names = old.keys() | new.keys()
-    changed = [name for name in names if old.get(name) != new.get(name)]
-    ris = {"riswhoisdump.IPv4.gz", "riswhoisdump.IPv6.gz"}
-    print("F043_A", label, "files", len(names), "changed", len(changed),
-          "ris_pairs", len(ris & old.keys() & new.keys()), "ris_changed", len(ris.intersection(changed)), flush=True)
-
-
-def live_inputs(work):
-    before = feed_hashes([work / ("previous-" + group) for group in ("upstream", "registry", "block")],
-                         work / "as-ip-blocks.tar.gz", work / "v41-riswhois-inputs.tar.gz")
-    after = feed_hashes([work / ("candidate-" + group) for group in ("upstream", "registry", "block")],
-                        Path(os.environ["IPVERSE_BGP_ARCHIVE"]), Path("v41-riswhois-inputs.tar.gz"))
-    compare_feeds("live", before, after)
-
-
-def frozen_acceptance():
-    """F-043 branch-only Linux fixture. Never run downloads from unit tests."""
-    from v41_release_manifest import SNAPSHOT, verify
-    from validate_v41_source_health import IP, host_inventory
-
-    root = Path.cwd()
-    policy = os.environ["V41_MANIFEST"]
-    release = os.environ["RELEASE_MANIFEST"]
-    provenance = os.environ["INPUT_PROVENANCE"]
-    scripts = root / "HEAD/.github/scripts"
-    inputs = {}
-    for label in ("old", "blocked", "control"):
-        folder = root / label
-        verify(folder, folder / release, SNAPSHOT)
-        for kind, options in (("upstream", ["--upstream-catalog", scripts.parent / "data/v41-upstream-sources.json"]),
-                              ("registry", []), ("block", ["--block-inputs"])):
-            subprocess.run([sys.executable, scripts / "bundle_v41_registry_inputs.py", *options, "restore",
-                            folder / provenance, folder / f"v41-{kind}-inputs.tar.gz", folder / kind], check=True)
-        ip = folder / "block" / IP
-        count = len(host_inventory(ip))
-        digest = sha256(ip.read_bytes()).hexdigest()
-        assert (count, digest) == ((36373, "ae995f74a32908019c80632fcb9ade5da88b29574ef2c190ac32c44dbf9753af")
-                                   if label == "old" else
-                                   (32871, "0c3b34fb72dbde77e9be012a98433c8f7e30ff6cf928c9cfc0f20ea227399deb"))
-        print("F043_INPUT", label, count, digest, flush=True)
-        inputs[label] = feed_hashes([folder / name for name in ("upstream", "registry", "block")],
-                                    folder / "as-ip-blocks.tar.gz", folder / "v41-riswhois-inputs.tar.gz")
-
-    old = root / "old"
-    for label in ("blocked", "control"):
-        new = root / label
-        compare_feeds(label, inputs["old"], inputs[label])
-        args = ["--previous", old / provenance, "--candidate", new / provenance,
-                "--manifest", new / policy, "--dat", new / "geoip_RU.dat",
-                "--previous-manifest", old / policy, "--previous-release-manifest", old / release]
-        for side, folder in (("previous", old), ("candidate", new)):
-            for flag, path in (("upstream-root", "upstream"), ("registry-root", "registry"),
-                               ("block-root", "block"), ("ipverse", "as-ip-blocks.tar.gz"),
-                               ("ris-bundle", "v41-riswhois-inputs.tar.gz"),
-                               ("origins", os.environ["REGIONAL_ORIGIN_PREFIXES"]),
-                               ("rir", os.environ["RIR_RUKZBY_PREFIX_INPUT"]),
-                               ("telegram", "upstream/telegram-official-cidrs.txt")):
-                args.extend([f"--{side}-{flag}", folder / path])
-        for tree, mode in (("BASE", "v42"), ("HEAD", "legacy"), ("HEAD", "v42")):
-            extra = [] if tree == "BASE" else [
-                "--predecessor-release-sha", "f3be448adfa9573f9df912b2376bd5c6a3061962",
-                "--previous-tag", "geoip-v41-snapshot-48969993891.1",
-                "--candidate-tag", "geoip-v41-snapshot-" + json.loads((new / release).read_bytes())[
-                    "workflow_run"].split("/")[-1] + ".1"]
-            result = subprocess.run([sys.executable, root / tree / ".github/scripts/validate_v41_source_health.py",
-                                     *args, *extra], env=dict(os.environ, V42_PIPELINE_MODE=mode),
-                                    text=True, capture_output=True, check=False, cwd=new)
-            reports = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
-            failures = [r for doc in reports for r in doc.get("semantic_sources", []) if r["needs_review"]]
-            print("F043_CLI", label, tree, mode, result.returncode, failures,
-                  [doc.get("semantic_status") or doc.get("source_health") for doc in reports], flush=True)
-            assert len(failures) == 1 and failures[0]["source"] == IP and failures[0]["reasons"] == ["EXCESSIVE_LOSS"]
-            if tree == "HEAD" and mode == "v42":
-                health = reports[0]["source_health"]
-                print("F043_ADVISORY", label, health["degraded_sources"], flush=True)
-                assert result.returncode == 0 and health["publication_allowed"] is True
-                assert health["advisory_status"] == "DEGRADED"
-                assert health["degraded_sources"][0]["negative_evidence_allowed"] is False
-            else:
-                assert result.returncode == 1 and reports[-1]["source_health"]["reason_code"] == "MANDATORY_SEMANTIC_DRIFT"
 
 
 if __name__ == "__main__":

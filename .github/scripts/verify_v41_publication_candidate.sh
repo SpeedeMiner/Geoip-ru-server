@@ -181,23 +181,11 @@ if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
             --candidate-ris-bundle v41-riswhois-inputs.tar.gz)
 fi
 raw_args+=(--previous-block-root "$compiler_dir/previous-block" --candidate-block-root "$compiler_dir/candidate-block")
-if [[ "$stage" == --bind-health && "${GITHUB_EVENT_NAME:-}" == pull_request &&
-      "${GITHUB_HEAD_REF:-}" == fix/v42-f043-role-aware-source-health && "$V42_PIPELINE_MODE" == v42 ]]; then
-  PYTHONPATH="$scripts" python3 - "$compiler_dir" <<'PY'
-import sys
-from pathlib import Path
-from test_v41_publication_candidate import live_inputs
-live_inputs(Path(sys.argv[1]))
-PY
-fi
-healthy_tag="$(python3 - "$previous_manifest" <<'PY'
-import json, sys
-from pathlib import Path
-prior = json.loads(Path(sys.argv[1]).read_bytes()).get("source_health", {})
-if prior.get("advisory_status") == "DEGRADED":
-    print(prior["advisory_baselines"]["antifilter-ip.lst"]["last_healthy_snapshot"])
-PY
-)"
+builder="$compiler_dir/geoip-direct-ru-by-kz-v37-builder"
+geoip_ctl="$compiler_dir/geoip-ctl"
+(cd "$scripts/geoip-v37-builder" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$builder" .)
+(cd "$scripts/../.." && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
+healthy_tag="$("$geoip_ctl" source-health --print-healthy-tag --previous-manifest "$previous_manifest")"
 if [[ -n "$healthy_tag" ]]; then
   [[ "$healthy_tag" =~ ^(geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}|v41\.(0|[1-9][0-9]{0,5}))$ ]]
   curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
@@ -210,26 +198,13 @@ if [[ "$stage" == --bind-health ]]; then
   raw_args+=(--bind-health)
   candidate_tag="${SNAPSHOT_VERSION:-geoip-v41-snapshot-${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}}"
 else
-  raw_args+=(--check-health)
-  candidate_tag="$(python3 - "$RELEASE_MANIFEST" "${SNAPSHOT_VERSION:-}" <<'PY'
-import json, sys
-from pathlib import Path
-release = json.loads(Path(sys.argv[1]).read_bytes())
-print(sys.argv[2] or "geoip-v41-snapshot-{}.{}".format(release["workflow_run"].split("/")[-1], release["run_attempt"]))
-PY
-)"
+  raw_args+=(--check-health --release-manifest "$RELEASE_MANIFEST")
+  candidate_tag="${SNAPSHOT_VERSION:-}"
 fi
 raw_args+=(--candidate-tag "$candidate_tag" --previous-tag "$previous_tag" --predecessor-release-sha "$ref")
-health_command=(python3)
-if [[ "$V42_PIPELINE_MODE" == v42 && "${V42_SOURCE_HEALTH_ENGINE:-}" == go ]]; then
-  builder="$compiler_dir/geoip-direct-ru-by-kz-v37-builder"
-  ris_restorer="$compiler_dir/geoip-ctl"
-  (cd "$scripts/geoip-v37-builder" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$builder" .)
-  (cd "$scripts/../.." && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$ris_restorer" ./cmd/geoip-ctl)
-  raw_args+=(--builder "$builder" --ris-restorer "$ris_restorer")
-  health_command=(/usr/bin/time -f "Source Health $stage wall=%e s peak=%M KiB" python3)
-fi
-"${health_command[@]}" "$scripts"/validate_v41_source_health.py \
+/usr/bin/time -f "Source Health $stage wall=%e s peak=%M KiB" "$geoip_ctl" source-health \
+  --builder "$builder" --data-dir "$scripts/../data" --normalized "$(dirname "$V41_MANIFEST")/$NORMALIZED_DIR" \
+  --base-origins "$RU_PREFIX_INPUT" --base-rir "$RIR_PREFIX_INPUT" --base-blocked "$BLOCKED_IP_INPUT" \
   --previous "$previous_provenance" --candidate "$INPUT_PROVENANCE" --manifest "$V41_MANIFEST" \
   --dat "$V41_OUTPUT_FILE" --previous-manifest "$previous_manifest" \
   --previous-release-manifest "$previous_release_manifest" \
