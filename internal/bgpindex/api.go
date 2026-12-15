@@ -2,6 +2,8 @@ package bgpindex
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 )
@@ -36,6 +38,15 @@ type GlobalASNIPverseRecord = globalASNIPverseRecord
 
 // ParseASNToken parses an ASN token such as "AS12389" or "12389".
 func ParseASNToken(raw string) (uint32, error) { return parseASNToken(raw) }
+
+// ParseStrictPrefix parses the exact CIDR forms used in source inventories.
+func ParseStrictPrefix(raw string) (netip.Prefix, error) {
+	prefix, _, hostBits, err := parsePythonCIDR(raw)
+	if err == nil && hostBits {
+		err = fmt.Errorf("prefix has host bits: %q", raw)
+	}
+	return prefix, err
+}
 
 // BuiltInPrivatePrefixes returns the built-in local/reserved prefixes used by extract.go.
 func BuiltInPrivatePrefixes() []string {

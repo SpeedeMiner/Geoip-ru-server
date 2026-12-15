@@ -4,8 +4,8 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/scripts/v42_public_cheburcheck.py'
-      - '.github/scripts/test_v42_public_cheburcheck.py'
+      - 'internal/probe/**'
+      - 'cmd/geoip-ctl/**'
       - '.github/workflows/v42-public-cheburcheck.yml'
   workflow_dispatch:
     inputs:
@@ -27,19 +27,25 @@ jobs:
       contents: read
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Offline adapter tests
-        run: python3 -m unittest discover -s .github/scripts -p 'test_v42_public_cheburcheck.py' -v
+      - name: Setup Go and build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/probe/...
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
       - name: Live public API status smoke (no targets or credentials)
         run: |
           set -euo pipefail
           umask 077
           mkdir -m 700 "$RUNNER_TEMP/cheburcheck"
-          timeout --signal=TERM --kill-after=5s 25s python3 -B .github/scripts/v42_public_cheburcheck.py \
+          timeout --signal=TERM --kill-after=5s 25s /tmp/geoip-ctl probe cheburcheck \
             --require-status --report "$RUNNER_TEMP/cheburcheck/result.json"
           cat "$RUNNER_TEMP/cheburcheck/result.json"
       - name: Retain sanitized status only
@@ -55,11 +61,18 @@ jobs:
       contents: read
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Setup Go and build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
       - name: Approved list lookup only
         env:
           V42_APPROVED_CHEBURCHECK_TARGETS: ${{ vars.V42_APPROVED_CHEBURCHECK_TARGETS }}
@@ -69,7 +82,7 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir -m 700 "$RUNNER_TEMP/cheburcheck"
-          timeout --signal=TERM --kill-after=5s 25s python3 -B .github/scripts/v42_public_cheburcheck.py \
+          timeout --signal=TERM --kill-after=5s 25s /tmp/geoip-ctl probe cheburcheck \
             --target-id="$TARGET_ID" --report "$RUNNER_TEMP/cheburcheck/result.json"
       - name: Retain sanitized advisory only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

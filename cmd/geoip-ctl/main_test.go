@@ -150,3 +150,30 @@ func TestCLICompareIntervalsExitCode2(t *testing.T) {
 		t.Fatalf("expected diverging CIDRs in stderr, got: %s", stderr.String())
 	}
 }
+
+func TestSourceHealthReviewedDigestCLI(t *testing.T) {
+	valid := strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		name, event, mode, digest, reason string
+	}{
+		{"PR bind", "pull_request", "--bind-health", valid, "REVIEWED_SEMANTIC_DRIFT_MISMATCH"},
+		{"PR check", "pull_request", "--check-health", valid, "REVIEWED_SEMANTIC_DRIFT_MISMATCH"},
+		{"malformed", "workflow_dispatch", "--bind-health", "invalid", "REVIEWED_SEMANTIC_DRIFT_MISMATCH"},
+		{"uppercase", "workflow_dispatch", "--check-health", strings.ToUpper(valid), "REVIEWED_SEMANTIC_DRIFT_MISMATCH"},
+		{"valid format proceeds to input checks", "workflow_dispatch", "--check-health", valid, "MANDATORY_SOURCE_INVALID"},
+		{"no digest proceeds to input checks", "pull_request", "--bind-health", "", "MANDATORY_SOURCE_INVALID"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GITHUB_EVENT_NAME", tc.event)
+			var stdout, stderr bytes.Buffer
+			code := runSourceHealth([]string{tc.mode, "--reviewed-semantic-drift-sha256", tc.digest}, &stdout, &stderr)
+			if code != exitGuard || !strings.Contains(stdout.String(), tc.reason) {
+				t.Fatalf("expected guard failure %s, got %d: %s %s", tc.reason, code, stdout.String(), stderr.String())
+			}
+		})
+	}
+	var stdout, stderr bytes.Buffer
+	if code := runSourceHealth([]string{"--print-healthy-tag", "--reviewed-semantic-drift-sha256", valid}, &stdout, &stderr); code != exitIOError {
+		t.Fatalf("unexpected digest for tag lookup: exit %d", code)
+	}
+}

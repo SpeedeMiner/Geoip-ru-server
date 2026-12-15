@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -161,13 +162,108 @@ func TestStrictHealthDAT(t *testing.T) {
 	}
 }
 
+func TestSourceHealthRawBindingsAndParsers(t *testing.T) {
+	const iana = "iana-ipv4-special-registry.csv"
+	header := "Address Block,Name,RFC,Allocation Date,Termination Date,Source,Destination,Forwardable,Globally Reachable,Reserved-by-Protocol\n"
+	entries := "192.0.0.9/32 [1],Test,RFC,2026,,True,True,True,True [2],False\n" +
+		"192.0.0.0/24,Test,RFC,2026,,True,True,True,False,False\n"
+	data := []byte("\ufeff" + header + entries)
+	path := writeHealthTest(t, iana, data)
+	bindings := map[string]string{iana: path}
+	provenance := writeHealthTest(t, "provenance.tsv", []byte(fmt.Sprintf(
+		"SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\nfixture\t%s\thttps://example.test\t%x\t%d\tdownloaded\n",
+		iana, sha256.Sum256(data), len(data))))
+	if err := bindHealthRawInputs(provenance, bindings); err != nil {
+		t.Fatal(err)
+	}
+	groups, err := readHealthIANA(healthBlockSpec{iana, path}, 4)
+	if err != nil || len(groups[iana+":True"]) != 1 || len(groups[iana+":False"]) != 1 {
+		t.Fatalf("valid IANA buckets: %v, %v", groups, err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(data), "True [2]", "Fail [2]", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := bindHealthRawInputs(provenance, bindings); err == nil {
+		t.Fatal("same-length IANA mutation passed the SHA-256 binding")
+	}
+	if _, err := readHealthIANA(healthBlockSpec{iana, path}, 4); err == nil {
+		t.Fatal("invalid IANA reachability was accepted")
+	}
+	w1 := writeHealthTest(t, "w1.txt", []byte("IPSET,192.0.2.1,metadata\n# comment\n198.51.100.0/24\n"))
+	if got, err := readHealthW1ZARDZ(w1); err != nil || len(got) != 2 {
+		t.Fatalf("valid W1ZARDZ inventory: %v, %v", got, err)
+	}
+	w1 = writeHealthTest(t, "duplicate.txt", []byte("192.0.2.1\n192.0.2.1/32\n"))
+	if _, err := readHealthW1ZARDZ(w1); err == nil {
+		t.Fatal("duplicate W1ZARDZ host was accepted")
+	}
+	dat := writeHealthTest(t, "geoip.dat", data)
+	sidecar := writeHealthTest(t, "geoip.dat.sha256sum", []byte(fmt.Sprintf("%x  *geoip.dat\n", sha256.Sum256(data))))
+	if err := verifyHealthV2FlyChecksum(sidecar, dat); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyHealthV2FlyChecksum(sidecar, w1); err == nil {
+		t.Fatal("wrong V2Fly digest was accepted")
+	}
+}
+
+func TestStrictHealthRIRPools(t *testing.T) {
+	const name = "delegated-arin-extended-latest"
+	const header = "2|arin|1|5|20260101|20260101|+0000\n" +
+		"arin|*|asn|*|1|summary\narin|*|ipv4|*|2|summary\narin|*|ipv6|*|2|summary\n"
+	const records = "arin|US|asn|100|1|20260101|assigned\n" +
+		"arin|US|ipv4|192.0.2.0|256|20260101|assigned\n" +
+		"arin|US|ipv6|2001:db8::|48|20260101|assigned\n" +
+		"arin||ipv4|2.0.0.0|33554432|20260101|available\n" +
+		"arin||ipv6|2000::|12|20260101|reserved\n"
+	path := writeHealthTest(t, name, []byte(header+records))
+	spec := healthRIRSpec{Name: name, Path: path, Registry: "arin"}
+	groups, asns, err := readHealthRIR(spec)
+	if err != nil || len(asns) != 1 || len(groups[name+":available"]) != 1 || len(groups[name+":reserved"]) != 1 {
+		t.Fatalf("valid RIR pools rejected: %v", err)
+	}
+	for _, bad := range []string{
+		strings.Replace(header, "|1|5|", "|1|6|", 1) + records,
+		strings.Replace(header, "ipv4|*|2", "ipv4|*|1", 1) + records,
+		header + records + records,
+		header + strings.Replace(records, "2.0.0.0|33554432", "0.0.0.0|4294967296", 1),
+		header + strings.Replace(records, "|available", "|assigned", 1),
+		header + strings.Replace(records, "|reserved", "|unknown", 1),
+		header + strings.Replace(records, "2000::|12", "2000::1|12", 1),
+	} {
+		spec.Path = writeHealthTest(t, name, []byte(bad))
+		if _, _, err := readHealthRIR(spec); err == nil {
+			t.Fatal("invalid RIR pool inventory accepted")
+		}
+	}
+	spec.Path = path
+	data := []byte(header + records)
+	provenance := writeHealthTest(t, "provenance.tsv", []byte(fmt.Sprintf(
+		"SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\nfixture\t%s\thttps://example.test\t%x\t%d\tdownloaded\n",
+		name, sha256.Sum256(data), len(data))))
+	snapshot := healthSnapshotSpec{
+		Prefixes: writeHealthTest(t, "empty.tsv", nil), RIR: []healthRIRSpec{spec},
+		Provenance: provenance, BoundPaths: map[string]string{name: path},
+	}
+	if _, err := loadHealthSnapshot(snapshot, healthArchiveLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(data), "2.0.0.0", "4.0.0.0", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadHealthSnapshot(snapshot, healthArchiveLimits{}); err == nil {
+		t.Fatal("same-length RIR mutation passed the SHA-256 binding")
+	}
+}
+
 func TestSourceHealthConcurrentResult(t *testing.T) {
 	old := writeHealthTest(t, "old.tsv", []byte("derived\tTelegram\t192.0.2.0/24\nderived\tTelegram\t2001:db8::/32\n"))
 	new := writeHealthTest(t, "new.tsv", []byte("derived\tTelegram\t192.0.2.128/25\nderived\tTelegram\t2001:db8::/32\n"))
+	controls := []byte("address\texpected\n192.0.2.1\tPROXY\n192.0.2.129\tPROXY\n2001:db8::1\tPROXY\n198.51.100.1\tDIRECT\n10.0.0.1\tPRIVATE\n")
 	req := sourceHealthRequest{
-		Snapshots: [2]healthSnapshotSpec{{Prefixes: old}, {Prefixes: new}},
-		Sentinels: map[string][]string{"PROXY": {"192.0.2.1", "192.0.2.129", "2001:db8::1"}},
-		Roles:     map[string][]string{"Telegram": {"PROXY"}},
+		Snapshots:    [2]healthSnapshotSpec{{Prefixes: old}, {Prefixes: new}},
+		SentinelPath: writeHealthTest(t, "controls.tsv", controls),
+		SentinelSHA:  fmt.Sprintf("%x", sha256.Sum256(controls)),
 	}
 	var expected []byte
 	for range 5 {
@@ -176,10 +272,10 @@ func TestSourceHealthConcurrentResult(t *testing.T) {
 			t.Fatal(err)
 		}
 		row := result.Derived[0]
-		if row.Removed != "128" || row.LostSentinels != 1 || row.PreviousSentinels != 2 {
+		if row.Removed != "128" || result.DerivedSentinels[0].LostControls != 1 || result.DerivedSentinels[0].PreviousControls != 2 {
 			t.Fatalf("unexpected sentinel or coverage delta: %+v", row)
 		}
-		if result.Derived[1].Removed != "0" || result.RIS[0].PreviousAvailable || result.RIS[1].CurrentAvailable {
+		if result.Derived[1].Removed != "0" || result.RIS[0].(healthRISUnknownRow).PreviousAvailable || result.RIS[1].(healthRISUnknownRow).CurrentAvailable {
 			t.Fatal("IPv6 coverage changed or unavailable RIS reported as available")
 		}
 		actual, err := json.Marshal(result)
@@ -196,5 +292,10 @@ func TestSourceHealthConcurrentResult(t *testing.T) {
 	_, err := compareSourceHealth(req, healthArchiveLimits{}, [2]int{})
 	if failure, ok := err.(*healthWorkerError); !ok || failure.Source != healthIPverseName {
 		t.Fatal("failed workers did not return the first input error")
+	}
+	req.SentinelSHA = strings.Repeat("0", 64)
+	_, err = compareSourceHealth(req, healthArchiveLimits{}, [2]int{})
+	if failure, ok := err.(*healthWorkerError); !ok || failure.Code != "INPUT_BINDING_MISMATCH" {
+		t.Fatal("wrong routing fixture digest was accepted")
 	}
 }

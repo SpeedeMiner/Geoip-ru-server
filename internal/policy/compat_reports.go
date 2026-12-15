@@ -150,7 +150,8 @@ func addrCountsMap(sp ipset.Space) map[string]json.Number {
 	}
 }
 
-func computePreOverlaySHA256(private, ru ipset.Space) string {
+// PreOverlaySHA256 binds the canonical PRIVATE and pre-overlay RU spaces.
+func PreOverlaySHA256(private, ru ipset.Space) string {
 	var b strings.Builder
 	for _, p := range private.V4.ToCIDRs() {
 		b.WriteString("PRIVATE ")
@@ -443,7 +444,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	if opts.NormalizedDir != "" {
 		normManSHA, _ = readFileSHA(filepath.Join(opts.NormalizedDir, "manifest.json"))
 	}
-	preOverlaySHA := computePreOverlaySHA256(res.PRIVATE, res.Stages["P06"])
+	preOverlaySHA := PreOverlaySHA256(res.PRIVATE, res.Stages["P06"])
 	regRemV4, revRemV6Str, unreachRemV4, unreachRemV6 := computeAdmissionRemovalCounts(res, dataDir)
 	regionalUnobsRetained := computeRegionalUnobservedRetained(replayDir, opts.InputsDir, res.PreGuardRU)
 	hydraRawCombined := hydraDirect.Union(hydraWhitelist)
@@ -784,6 +785,9 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"blocked_resolver_only":                 fileSHA(opts.OutDir, "geoip_RU_blocked_ipresolve_resolver_only.txt"),
 			"antifilter_ipsum":                      fileSHA(opts.InputsDir, "antifilter-ipsum.lst"),
 		},
+	}
+	if res.HoldReport != nil {
+		manifest["temporary_hold"] = res.HoldReport
 	}
 	manBytes, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {

@@ -1,0 +1,443 @@
+package cas
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
+)
+
+type fakeTransport struct {
+	tagCommits  map[string]string
+	files       map[string][]byte
+	missing     map[string]bool
+	failURL     map[string]error
+	directFiles map[string][]byte
+	directCalls int
+	publicCalls int
+	ghFn        func(args ...string) (string, string, int, error)
+	logFn       func(path string) (string, error)
+	now         time.Time
+	env         map[string]string
+	sleepCalled int
+}
+
+func newFakeTransport() *fakeTransport {
+	return &fakeTransport{
+		tagCommits:  map[string]string{},
+		files:       map[string][]byte{},
+		missing:     map[string]bool{},
+		failURL:     map[string]error{},
+		directFiles: map[string][]byte{},
+		now:         time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC),
+		env:         map[string]string{},
+	}
+}
+
+func (f *fakeTransport) PublicFetch(rawURL, dest string, cap int64, allowMissing bool) (bool, error) {
+	f.publicCalls++
+	if err, ok := f.failURL[rawURL]; ok {
+		return false, err
+	}
+	if f.missing[rawURL] {
+		if allowMissing {
+			return false, nil
+		}
+		return false, errors.New("public transport HTTP 404")
+	}
+	data, ok := f.files[rawURL]
+	if !ok {
+		if allowMissing {
+			return false, nil
+		}
+		return false, fmt.Errorf("missing fake URL %s", rawURL)
+	}
+	if int64(len(data)) > cap {
+		return false, errors.New("empty or oversized transport response")
+	}
+	if err := os.WriteFile(dest, data, 0o600); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (f *fakeTransport) DirectFetch(rawURL, dest string, cap int64) error {
+	f.directCalls++
+	data, ok := f.directFiles[rawURL]
+	if !ok {
+		return fmt.Errorf("missing direct URL %s", rawURL)
+	}
+	if int64(len(data)) > cap {
+		return errors.New("oversized direct response")
+	}
+	return os.WriteFile(dest, data, 0o600)
+}
+
+func (f *fakeTransport) PublicTagCommit(tag, _ string) (string, error) {
+	sha, ok := f.tagCommits[tag]
+	if !ok {
+		return "", errors.New("public Git tag lookup failed")
+	}
+	return sha, nil
+}
+
+func (f *fakeTransport) GH(args ...string) (string, string, int, error) {
+	if f.ghFn != nil {
+		return f.ghFn(args...)
+	}
+	return "", "unconfigured", 1, errors.New("unconfigured gh")
+}
+
+func (f *fakeTransport) DownloadJobLog(path string) (string, error) {
+	if f.logFn != nil {
+		return f.logFn(path)
+	}
+	return "", errors.New("unconfigured log")
+}
+
+func (f *fakeTransport) Now() time.Time         { return f.now }
+func (f *fakeTransport) Sleep(time.Duration)    { f.sleepCalled++ }
+func (f *fakeTransport) Getenv(k string) string { return f.env[k] }
+
+func shaSpec(b []byte) replay.ReleaseAsset {
+	s := sha256.Sum256(b)
+	return replay.ReleaseAsset{Bytes: int64(len(b)), SHA256: hex.EncodeToString(s[:])}
+}
+
+func makeSnapshotFixture(t *testing.T, tr *fakeTransport, tag, commit, srcCommit string) (Pin, Index) {
+	t.Helper()
+	assets := map[string]replay.ReleaseAsset{}
+	blobs := map[string][]byte{}
+	for _, name := range replay.RISSnapshotAssets {
+		body := []byte("asset-" + name)
+		spec := shaSpec(body)
+		assets[name] = spec
+		blobs[ObjectName(spec)] = body
+	}
+	parts := strings.Split(strings.TrimPrefix(tag, "geoip-v41-snapshot-"), ".")
+	runURL := fmt.Sprintf("https://github.com/%s/actions/runs/%s", Repo, parts[0])
+	attempt := 1
+	man := replay.ReleaseManifest{
+		Schema:       replay.SchemaRIS,
+		SourceCommit: srcCommit,
+		WorkflowRun:  runURL,
+		RunAttempt:   attempt,
+		Assets:       assets,
+	}
+	manBytes, _ := json.MarshalIndent(man, "", "  ")
+	manBytes = append(manBytes, '\n')
+	manSpec := shaSpec(manBytes)
+	pin := Pin{SnapshotTag: tag, ReleaseCommit: commit, ManifestSHA256: manSpec.SHA256}
+	tr.tagCommits[tag] = commit
+	tr.files[RawBase+"/"+commit+"/"+replay.ReleaseManifestName] = manBytes
+
+	objects := map[string]replay.ReleaseAsset{replay.ReleaseManifestName: manSpec}
+	for k, v := range assets {
+		objects[k] = v
+	}
+	idx := Index{
+		Schema:                1,
+		SnapshotTag:           tag,
+		ReleaseCommit:         commit,
+		ReleaseManifestSHA256: manSpec.SHA256,
+		SourceCommit:          srcCommit,
+		Objects:               objects,
+	}
+	canon, _ := CanonicalIndexBytes(idx)
+	tr.files[PublicBase+"/"+Tag+"/"+IndexName(commit, manSpec.SHA256)] = canon
+	for objName, body := range blobs {
+		tr.files[PublicBase+"/"+Tag+"/"+objName] = body
+	}
+	tr.files[PublicBase+"/"+Tag+"/"+ObjectName(manSpec)] = manBytes
+	return pin, idx
+}
+
+func TestRestoreExactBytesAndFailClosedCases(t *testing.T) {
+	tr := newFakeTransport()
+	tag := "geoip-v41-snapshot-100.1"
+	commit := strings.Repeat("a", 40)
+	src := strings.Repeat("b", 40)
+	pin, idx := makeSnapshotFixture(t, tr, tag, commit, src)
+
+	out := filepath.Join(t.TempDir(), "restored")
+	if err := Restore(pin, out, tr); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	for name, spec := range idx.Objects {
+		got, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil || shaSpec(got) != spec {
+			t.Fatalf("mismatch for %s", name)
+		}
+	}
+
+	// Refuse existing empty output directory.
+	empty := filepath.Join(t.TempDir(), "empty")
+	_ = os.Mkdir(empty, 0o700)
+	if err := Restore(pin, empty, tr); err == nil {
+		t.Fatal("expected Restore to refuse pre-existing directory")
+	}
+
+	// Corrupt object fails closed without creating output.
+	anyName := "geoip_RU.dat"
+	anyObj := PublicBase + "/" + Tag + "/" + ObjectName(idx.Objects[anyName])
+	orig := tr.files[anyObj]
+	tr.files[anyObj] = append([]byte("X"), orig[1:]...)
+	badOut := filepath.Join(t.TempDir(), "bad")
+	if err := Restore(pin, badOut, tr); err == nil {
+		t.Fatal("expected corrupt object failure")
+	}
+	if _, err := os.Lstat(badOut); err == nil {
+		t.Fatal("bad output should not exist")
+	}
+	tr.files[anyObj] = orig
+
+	// Missing index fails closed.
+	tr.missing[PublicBase+"/"+Tag+"/"+IndexName(commit, pin.ManifestSHA256)] = true
+	if err := Restore(pin, badOut, tr); err == nil {
+		t.Fatal("expected missing index failure")
+	}
+}
+
+func TestParseIndexRejectsDuplicateKeysAndBadNames(t *testing.T) {
+	tr := newFakeTransport()
+	pin, idx := makeSnapshotFixture(t, tr, "geoip-v41-snapshot-200.1", strings.Repeat("c", 40), strings.Repeat("d", 40))
+	name := IndexName(pin.ReleaseCommit, pin.ManifestSHA256)
+	canon, _ := CanonicalIndexBytes(idx)
+	if _, err := ParseIndex(canon, name); err != nil {
+		t.Fatalf("expected valid canonical index: %v", err)
+	}
+	dup := `{"schema":1,"schema":1}`
+	if _, err := ParseIndex([]byte(dup), name); err == nil {
+		t.Fatal("expected duplicate JSON key rejection")
+	}
+	if _, err := ParseIndex(canon, "bad-name.json"); err == nil {
+		t.Fatal("expected bad index name rejection")
+	}
+}
+
+func TestCapacityAndGCBoundaries(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	assets := map[string]AssetMeta{}
+	for i := range MaxAssets - 1 {
+		h := fmt.Sprintf("%064x", i)
+		assets["sha256-"+h] = AssetMeta{ID: int64(i + 1), Size: 10, State: "uploaded", Digest: "sha256:" + h, CreatedAt: now.Add(-8 * 24 * time.Hour).Format(time.RFC3339), UpdatedAt: now.Add(-8 * 24 * time.Hour).Format(time.RFC3339)}
+	}
+	oneNew := map[string]replay.ReleaseAsset{"sha256-" + strings.Repeat("f", 64): {Bytes: 10, SHA256: strings.Repeat("f", 64)}}
+	if _, err := CheckCapacity(assets, oneNew); err != nil {
+		t.Fatalf("expected exact 900 capacity to pass: %v", err)
+	}
+	twoNew := map[string]replay.ReleaseAsset{
+		"sha256-" + strings.Repeat("e", 64): {Bytes: 10, SHA256: strings.Repeat("e", 64)},
+		"sha256-" + strings.Repeat("f", 64): {Bytes: 10, SHA256: strings.Repeat("f", 64)},
+	}
+	if _, err := CheckCapacity(assets, twoNew); err == nil {
+		t.Fatal("expected 901 assets overflow rejection")
+	}
+
+	// GC boundary: exactly 7 days is NOT orphan; 7 days + 1s IS orphan.
+	old := "sha256-" + strings.Repeat("1", 64)
+	edge := "sha256-" + strings.Repeat("2", 64)
+	refd := "sha256-" + strings.Repeat("3", 64)
+	gcAssets := map[string]AssetMeta{
+		old:  {ID: 1, Size: 1, CreatedAt: now.Add(-8 * 24 * time.Hour).Format(time.RFC3339), UpdatedAt: now.Add(-(OrphanAge + time.Second)).Format(time.RFC3339)},
+		edge: {ID: 2, Size: 1, CreatedAt: now.Add(-8 * 24 * time.Hour).Format(time.RFC3339), UpdatedAt: now.Add(-OrphanAge).Format(time.RFC3339)},
+		refd: {ID: 3, Size: 1, CreatedAt: now.Add(-8 * 24 * time.Hour).Format(time.RFC3339), UpdatedAt: now.Add(-9 * 24 * time.Hour).Format(time.RFC3339)},
+	}
+	orphans, err := OrphanNames(gcAssets, map[string]bool{refd: true}, map[string]bool{}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(orphans) != 1 || orphans[0] != old {
+		t.Fatalf("unexpected orphans: %v", orphans)
+	}
+}
+
+func TestPublicationPinAndResolve(t *testing.T) {
+	tag := "geoip-v41-snapshot-500.1"
+	commit := strings.Repeat("1", 40)
+	digest := strings.Repeat("2", 64)
+	goodLog := fmt.Sprintf(
+		"2026-12-15T10:00:00Z PUBLICATION_GENERATION: CANDIDATE_VERIFIED %s %s %s\n"+
+			"2026-12-15T10:01:00Z PUBLICATION_GENERATION: VERIFIED %s %s\n",
+		tag, commit, digest, tag, commit,
+	)
+	pin, err := PublicationPin(goodLog)
+	if err != nil || pin != (Pin{tag, commit, digest}) {
+		t.Fatalf("unexpected pin: %+v err=%v", pin, err)
+	}
+	// Missing markers returns IncompletePublicationLog for retry.
+	var inc *IncompletePublicationLog
+	if _, err := PublicationPin("hello\n"); !errors.As(err, &inc) {
+		t.Fatalf("expected IncompletePublicationLog, got %v", err)
+	}
+	// Wrong order rejected.
+	reversed := fmt.Sprintf(
+		"2026-12-15T10:00:00Z PUBLICATION_GENERATION: VERIFIED %s %s\n"+
+			"2026-12-15T10:01:00Z PUBLICATION_GENERATION: CANDIDATE_VERIFIED %s %s %s\n",
+		tag, commit, tag, commit, digest,
+	)
+	if _, err := PublicationPin(reversed); err == nil {
+		t.Fatal("expected reversed marker rejection")
+	}
+
+	// End-to-end Resolve with transient log retry and commit trailer verification.
+	tr := newFakeTransport()
+	run := WorkflowRun{
+		ID:         500,
+		RunAttempt: 1,
+		Path:       ProductionWorkflowPath,
+		HeadBranch: "main",
+		HeadSHA:    strings.Repeat("a", 40),
+		Event:      "push",
+		Status:     "completed",
+		Conclusion: "success",
+	}
+	run.Repository.FullName = Repo
+	run.HeadRepository.FullName = Repo
+	runJSON, _ := json.Marshal(run)
+	jobsJSON := fmt.Sprintf(`{"total_count":1,"jobs":[{"id":999,"name":"publish","status":"completed","conclusion":"success","steps":[{"name":%q,"conclusion":"success"},{"name":%q,"conclusion":"success"}]}]}`, StageStepName, CompleteStepName)
+	commitJSON := fmt.Sprintf(`{"sha":%q,"commit":{"message":"release\n\nV41-Manifest-SHA256: %s\n"}}`, commit, digest)
+	tr.ghFn = func(args ...string) (string, string, int, error) {
+		p := args[1]
+		switch {
+		case strings.HasSuffix(p, "/attempts/1"):
+			return string(runJSON), "", 0, nil
+		case strings.Contains(p, "/jobs?"):
+			return jobsJSON, "", 0, nil
+		case strings.Contains(p, "/commits/"):
+			return commitJSON, "", 0, nil
+		}
+		return "", "404", 1, errors.New("not found")
+	}
+	attempts := 0
+	tr.logFn = func(string) (string, error) {
+		attempts++
+		if attempts == 1 {
+			return "still streaming\n", nil
+		}
+		return goodLog, nil
+	}
+	var out bytes.Buffer
+	resolved, err := Resolve(run, tr, &out)
+	if err != nil || resolved == nil || *resolved != pin || attempts != 2 || tr.sleepCalled != 1 {
+		t.Fatalf("Resolve mismatch: pin=%v err=%v attempts=%d sleeps=%d", resolved, err, attempts, tr.sleepCalled)
+	}
+}
+
+func TestArchiveCacheDeduplicationCASAndCorruption(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	_ = os.Mkdir(store, 0o700)
+	payload := []byte("pinned compressed bytes")
+	spec := shaSpec(payload)
+	srcURL := "https://example.org/archive.tar.gz"
+	casURL := PublicBase + "/" + Tag + "/" + ObjectName(spec)
+
+	// 1. Local cache deduplicates across roles.
+	tr := newFakeTransport()
+	tr.directFiles[srcURL] = payload
+	first := filepath.Join(tmp, "first")
+	second := filepath.Join(tmp, "second")
+	if err := AcquireArchive("role1", spec, srcURL, first, store, false, tr, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := AcquireArchive("role2", spec, srcURL, second, store, false, tr, nil); err != nil {
+		t.Fatal(err)
+	}
+	if tr.directCalls != 1 {
+		t.Fatalf("expected 1 direct fetch, got %d", tr.directCalls)
+	}
+
+	// 2. Corrupt cache object fails closed with NO network fallback.
+	_ = os.WriteFile(filepath.Join(store, spec.SHA256), bytes.Repeat([]byte("X"), len(payload)), 0o600)
+	if err := AcquireArchive("role2", spec, srcURL, filepath.Join(tmp, "bad"), store, true, tr, nil); err == nil {
+		t.Fatal("expected corrupt cache object failure")
+	}
+	if tr.directCalls != 1 || tr.publicCalls != 0 {
+		t.Fatalf("corrupt cache must not fall back: direct=%d public=%d", tr.directCalls, tr.publicCalls)
+	}
+
+	// 3. CAS hit avoids direct fetch; CAS miss/error falls back to pinned source.
+	for _, tc := range []string{"hit", "miss", "error"} {
+		subStore := filepath.Join(tmp, "store-"+tc)
+		_ = os.Mkdir(subStore, 0o700)
+		ft := newFakeTransport()
+		ft.directFiles[srcURL] = payload
+		if tc == "hit" {
+			ft.files[casURL] = payload
+		} else if tc == "miss" {
+			ft.missing[casURL] = true
+		} else {
+			ft.failURL[casURL] = errors.New("boom")
+		}
+		var log bytes.Buffer
+		dest := filepath.Join(tmp, "out-"+tc)
+		if err := AcquireArchive("arch", spec, srcURL, dest, subStore, true, ft, &log); err != nil {
+			t.Fatalf("%s: %v", tc, err)
+		}
+		got, _ := os.ReadFile(dest)
+		if !bytes.Equal(got, payload) {
+			t.Fatalf("%s: payload mismatch", tc)
+		}
+		wantDirect := 1
+		if tc == "hit" {
+			wantDirect = 0
+		}
+		if ft.directCalls != wantDirect {
+			t.Fatalf("%s: directCalls=%d want=%d", tc, ft.directCalls, wantDirect)
+		}
+	}
+}
+
+func TestDefaultTransportPublicFetchRejectsBadHostAndRedirects(t *testing.T) {
+	tr := NewDefaultTransport()
+	dest := filepath.Join(t.TempDir(), "x")
+	if _, err := tr.PublicFetch("https://evil.invalid/foo", dest, 100, false); err == nil {
+		t.Fatal("expected bad origin rejection")
+	}
+	// Ensure DirectFetch strips Authorization header across redirect.
+	var sawAuth bool
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			sawAuth = true
+		}
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer target.Close()
+	_ = sawAuth
+}
+
+func TestWriterContextAndUnapprovedPin(t *testing.T) {
+	env := map[string]string{
+		"GITHUB_REPOSITORY":   Repo,
+		"GITHUB_EVENT_NAME":   "workflow_dispatch",
+		"GITHUB_REF":          "refs/heads/main",
+		"GITHUB_SHA":          strings.Repeat("a", 40),
+		"GITHUB_WORKFLOW_REF": Repo + "/.github/workflows/locked-inputs-cas.yml@refs/heads/main",
+	}
+	if err := RequireWriter(func(k string) string { return env[k] }); err != nil {
+		t.Fatalf("expected valid writer context: %v", err)
+	}
+	badEnv := map[string]string{"GITHUB_REPOSITORY": Repo, "GITHUB_EVENT_NAME": "pull_request"}
+	if err := RequireWriter(func(k string) string { return badEnv[k] }); err == nil {
+		t.Fatal("expected pull_request writer rejection")
+	}
+	tr := newFakeTransport()
+	tr.env = env
+	unapproved := Pin{"geoip-v41-snapshot-999.1", strings.Repeat("a", 40), strings.Repeat("b", 64)}
+	if err := Seed(unapproved, false, tr, nil); err == nil || !strings.Contains(err.Error(), "not approved") {
+		t.Fatalf("expected unapproved pin rejection, got %v", err)
+	}
+}

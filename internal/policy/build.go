@@ -58,6 +58,7 @@ type BuildResult struct {
 	Stages             map[string]ipset.Space
 	StageSummaries     map[string]SpaceSummary
 	SelfChecks         BuildSelfChecks
+	HoldReport         *HoldReport
 	inputs             policyInputs
 	rawStages          map[string]policySpace
 }
@@ -302,11 +303,21 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 		subtract(res.stages["P01"], res.stages["P08"], res.stages["P09"]).
 		toIPSetSpace()
 
+	pSnap := policySnapshot{AsOf: snapshot.AsOf, Files: make(map[string]policyInputFile, len(snapshot.Files))}
+	for k, v := range snapshot.Files {
+		pSnap.Files[k] = policyInputFile{Path: v.Path, SHA256: v.SHA256}
+	}
+	_, holdReport, holdErr := evaluatePolicyHOLD(pSnap)
+	if holdErr != nil {
+		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("evaluate hold report: %w", holdErr)}
+	}
+
 	return &BuildResult{
 		Profile:            "v42-authoritative-core",
 		AsOf:               asOf,
 		Snapshot:           snapshot,
 		SnapshotSHA256:     snapSHA,
+		HoldReport:         holdReport,
 		RU:                 spStages["P12"],
 		PRIVATE:            spStages["P01"],
 		EffectiveBlocked:   spStages["P08"],

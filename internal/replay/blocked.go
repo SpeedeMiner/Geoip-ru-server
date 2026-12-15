@@ -80,6 +80,21 @@ func isHostPrefix(p netip.Prefix) bool {
 	return p.Bits() == p.Addr().BitLen()
 }
 
+// SubnetAutoApproved matches prepare_blocked_sources_v41.py:121-124 (/16 IPv4, /112 IPv6).
+func SubnetAutoApproved(p netip.Prefix) bool {
+	return subnetAutoApproved(p)
+}
+
+// ReadBlockedFeed parses a blocked-source CIDR/host feed file.
+func ReadBlockedFeed(path string) (nets []netip.Prefix, dataLines, invalid int, err error) {
+	return readBlockedFeed(path)
+}
+
+// ReadConfirmedIPRecords loads v41-reviewed-rkn-ip-records.tsv.
+func ReadConfirmedIPRecords(path string) (map[netip.Prefix]bool, error) {
+	return readConfirmedIPRecords(path)
+}
+
 // subnetAutoApproved matches prepare_blocked_sources_v41.py:121-124 (/16 IPv4, /112 IPv6).
 func subnetAutoApproved(p netip.Prefix) bool {
 	if p.Addr().Is4() {
