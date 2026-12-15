@@ -250,29 +250,11 @@ func ValidateAntifilter(path, kind string, minRecords int) (valid, usable int, e
 
 // ValidateIANA checks an IANA special-purpose CSV registry for IPv4 (4) or IPv6 (6).
 func ValidateIANA(path string, family int) (nonGlobal, reachable int, err error) {
-	tmpDir, err := os.MkdirTemp("", "iana-validate-*")
+	priv, pub, err := replay.ReadIANARegistry(path, family)
 	if err != nil {
 		return 0, 0, err
 	}
-	defer os.RemoveAll(tmpDir)
-	// Reuse replay.BuildIANASpecialPrefixes by providing a minimal valid counterpart for the other family.
-	v4Path, v6Path := path, path
-	dummy := tmpDir + "/dummy.csv"
-	if family == 4 {
-		_ = os.WriteFile(dummy, []byte("Address Block,Name,RFC,Allocation Date,Termination Date,Source,Destination,Forwardable,Globally Reachable,Reserved-by-Protocol\n::1/128,Loopback,[RFC4291],2006-02,,True,True,False,False,False\n"), 0o644)
-		v6Path = dummy
-	} else {
-		_ = os.WriteFile(dummy, []byte("Address Block,Name,RFC,Allocation Date,Termination Date,Source,Destination,Forwardable,Globally Reachable,Reserved-by-Protocol\n127.0.0.0/8,Loopback,[RFC1122],1981-09,,True,True,False,False,False\n"), 0o644)
-		v4Path = dummy
-	}
-	ng, exc, err := replay.BuildIANASpecialPrefixes(v4Path, v6Path, tmpDir+"/priv.txt", tmpDir+"/pub.txt")
-	if err != nil {
-		return 0, 0, err
-	}
-	if family == 4 {
-		return len(ng.V4.ToCIDRs()), len(exc.V4.ToCIDRs()), nil
-	}
-	return len(ng.V6.ToCIDRs()), len(exc.V6.ToCIDRs()), nil
+	return len(priv), len(pub), nil
 }
 
 // ValidateTelegram validates an official Telegram CIDR file.

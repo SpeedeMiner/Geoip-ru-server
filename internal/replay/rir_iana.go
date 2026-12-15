@@ -284,94 +284,105 @@ func BuildRIRInventories(
 	return ruASNs, byKzASNs, ruRIRSpace, nil
 }
 
+// ReadIANARegistry parses and validates one IANA special-purpose registry.
+func ReadIANARegistry(path string, family int) ([]netip.Prefix, []netip.Prefix, error) {
+	var minPriv, minPub int
+	switch family {
+	case 4:
+		minPriv, minPub = 15, 4
+	case 6:
+		minPriv, minPub = 10, 6
+	default:
+		return nil, nil, errSyntax("invalid IANA family %d", family)
+	}
+	data, rerr := os.ReadFile(path)
+	if rerr != nil {
+		return nil, nil, rerr
+	}
+	data = bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})
+	r := csv.NewReader(bytes.NewReader(data))
+	r.LazyQuotes = true
+	header, herr := r.Read()
+	if herr != nil {
+		return nil, nil, errSyntax("invalid IANA CSV header in %s: %v", path, herr)
+	}
+	addrCol, reachCol := -1, -1
+	addrCount, reachCount := 0, 0
+	for i, col := range header {
+		switch col {
+		case "Address Block":
+			addrCol = i
+			addrCount++
+		case "Globally Reachable":
+			reachCol = i
+			reachCount++
+		}
+	}
+	if addrCount != 1 || reachCount != 1 {
+		return nil, nil, errSyntax("unexpected IANA CSV schema: %s", path)
+	}
+	privSet := make(map[netip.Prefix]bool)
+	pubSet := make(map[netip.Prefix]bool)
+	for {
+		rec, e := r.Read()
+		if e == io.EOF {
+			break
+		}
+		if e != nil {
+			return nil, nil, errSyntax("malformed IANA CSV record in %s: %v", path, e)
+		}
+		status := strings.ToLower(stripIANANotes(rec[reachCol]))
+		if status != "" && status != "n/a" && status != "true" && status != "false" {
+			return nil, nil, errSyntax("unknown IANA reachability %q in %s", status, path)
+		}
+		for _, part := range strings.Split(rec[addrCol], ",") {
+			token := stripIANANotes(part)
+			if !strings.Contains(token, "/") {
+				return nil, nil, errSyntax("missing prefix length in IANA CSV %s: %q", path, token)
+			}
+			p, perr := parsePrefixStringStrict(token)
+			if perr != nil || p.Bits() == 0 {
+				return nil, nil, errSyntax("invalid IPv%d CIDR %q in %s", family, token, path)
+			}
+			isFam := (family == 4 && p.Addr().Is4()) || (family == 6 && p.Addr().Is6())
+			if !isFam {
+				return nil, nil, errSyntax("wrong family CIDR %q in %s", token, path)
+			}
+			switch status {
+			case "true":
+				pubSet[p] = true
+			case "false":
+				privSet[p] = true
+			}
+		}
+	}
+	for p := range privSet {
+		if pubSet[p] {
+			return nil, nil, errSyntax("conflicting reachability for %s in %s", FormatPrefixPython(p), path)
+		}
+	}
+	if len(privSet) < minPriv || len(pubSet) < minPub {
+		return nil, nil, errGuard("unusually small IPv%d IANA registry: non-global=%d (min %d), global=%d (min %d)", family, len(privSet), minPriv, len(pubSet), minPub)
+	}
+	priv := make([]netip.Prefix, 0, len(privSet))
+	for p := range privSet {
+		priv = append(priv, p)
+	}
+	pub := make([]netip.Prefix, 0, len(pubSet))
+	for p := range pubSet {
+		pub = append(pub, p)
+	}
+	return priv, pub, nil
+}
+
 // BuildIANASpecialPrefixes ports build_v41_iana_special_prefixes.py.
 func BuildIANASpecialPrefixes(v4CSV, v6CSV, privateOut, reachableOut string) (nonGlobal, exceptions ipset.Space, err error) {
-	readRegistry := func(path string, family int, minPriv, minPub int) ([]netip.Prefix, []netip.Prefix, error) {
-		data, rerr := os.ReadFile(path)
-		if rerr != nil {
-			return nil, nil, rerr
-		}
-		data = bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})
-		r := csv.NewReader(bytes.NewReader(data))
-		r.LazyQuotes = true
-		header, herr := r.Read()
-		if herr != nil {
-			return nil, nil, errSyntax("invalid IANA CSV header in %s: %v", path, herr)
-		}
-		addrCol, reachCol := -1, -1
-		addrCount, reachCount := 0, 0
-		for i, col := range header {
-			switch col {
-			case "Address Block":
-				addrCol = i
-				addrCount++
-			case "Globally Reachable":
-				reachCol = i
-				reachCount++
-			}
-		}
-		if addrCount != 1 || reachCount != 1 {
-			return nil, nil, errSyntax("unexpected IANA CSV schema: %s", path)
-		}
-		privSet := make(map[netip.Prefix]bool)
-		pubSet := make(map[netip.Prefix]bool)
-		for {
-			rec, e := r.Read()
-			if e == io.EOF {
-				break
-			}
-			if e != nil {
-				return nil, nil, errSyntax("malformed IANA CSV record in %s: %v", path, e)
-			}
-			status := strings.ToLower(stripIANANotes(rec[reachCol]))
-			if status != "" && status != "n/a" && status != "true" && status != "false" {
-				return nil, nil, errSyntax("unknown IANA reachability %q in %s", status, path)
-			}
-			for _, part := range strings.Split(rec[addrCol], ",") {
-				token := stripIANANotes(part)
-				if !strings.Contains(token, "/") {
-					return nil, nil, errSyntax("missing prefix length in IANA CSV %s: %q", path, token)
-				}
-				p, perr := parsePrefixStringStrict(token)
-				if perr != nil || p.Bits() == 0 {
-					return nil, nil, errSyntax("invalid IPv%d CIDR %q in %s", family, token, path)
-				}
-				isFam := (family == 4 && p.Addr().Is4()) || (family == 6 && p.Addr().Is6())
-				if !isFam {
-					return nil, nil, errSyntax("wrong family CIDR %q in %s", token, path)
-				}
-				switch status {
-				case "true":
-					pubSet[p] = true
-				case "false":
-					privSet[p] = true
-				}
-			}
-		}
-		for p := range privSet {
-			if pubSet[p] {
-				return nil, nil, errSyntax("conflicting reachability for %s in %s", FormatPrefixPython(p), path)
-			}
-		}
-		if len(privSet) < minPriv || len(pubSet) < minPub {
-			return nil, nil, errGuard("unusually small IPv%d IANA registry: non-global=%d (min %d), global=%d (min %d)", family, len(privSet), minPriv, len(pubSet), minPub)
-		}
-		priv := make([]netip.Prefix, 0, len(privSet))
-		for p := range privSet {
-			priv = append(priv, p)
-		}
-		pub := make([]netip.Prefix, 0, len(pubSet))
-		for p := range pubSet {
-			pub = append(pub, p)
-		}
-		return priv, pub, nil
-	}
 
-	priv4, pub4, err := readRegistry(v4CSV, 4, 15, 4)
+	priv4, pub4, err := ReadIANARegistry(v4CSV, 4)
 	if err != nil {
 		return ipset.Space{}, ipset.Space{}, err
 	}
-	priv6, pub6, err := readRegistry(v6CSV, 6, 10, 6)
+	priv6, pub6, err := ReadIANARegistry(v6CSV, 6)
 	if err != nil {
 		return ipset.Space{}, ipset.Space{}, err
 	}

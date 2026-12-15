@@ -362,3 +362,9 @@ Use one concise record per completed stage:
 | Python test dependencies | 0 |
 
 - **Verification:** `gofmt -l internal cmd` clean; `go mod verify` OK (`all modules verified`); `go vet ./...` OK; `go test -mod=readonly -race -count=1 ./internal/... ./cmd/...` **17/17 packages PASS** (incl. `internal/ciguard` `TestZeroPythonRepository`, `internal/golden` 102/102, `internal/audit` Wave 15A 16/16); `geoip-v37-builder` `gofmt`/`go vet`/`go test -mod=readonly ./...` PASS (`0.276s`); `bash -n` OK **18/18** `.github/scripts/*.sh`; all workflows YAML-valid via `internal/ciguard`.
+
+### 2026-12-15 — PR #193 functional acceptance correction — BLOCKED
+
+- Prior HEAD `f928c93a7ce50beee040b355a5e0d608b6707129`: nine PR workflows success; Full Build failure (run 49487074713, assemble job 152344424072) because single-family IANA download validation fabricated the other family.
+- Reused the single-registry parser and unchanged 15/4 and 10/6 minimums; added CLI regressions for both families, malformed records and invalid family. New-head CI pending.
+- 4I is not functionally accepted: maintenance/discovery, managed PR and probe placeholders remain blocking. 4J zero-Python audit is not functional acceptance. Keep Draft; no production writes or merge.

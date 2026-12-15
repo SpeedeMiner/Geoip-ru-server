@@ -108,6 +108,12 @@ func runValidateDownload(args []string, stdout, stderr io.Writer) int {
 		return exitIOError
 	}
 	file := posArgs[0]
+	ianaSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "iana" {
+			ianaSet = true
+		}
+	})
 	var asOf time.Time
 	if *asOfStr != "" {
 		t, err := time.Parse(time.DateOnly, *asOfStr)
@@ -136,7 +142,7 @@ func runValidateDownload(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		fmt.Fprintf(stdout, "Antifilter %s: %d distinct valid records, %d usable under existing scope\n", *antifilter, valid, usable)
-	case *iana == 4 || *iana == 6:
+	case ianaSet:
 		priv, reach, err := upstream.ValidateIANA(file, *iana)
 		if err != nil {
 			fmt.Fprintf(stderr, "invalid upstream: %v\n", err)
