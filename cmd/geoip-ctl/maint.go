@@ -258,8 +258,20 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.SetOutput(stderr)
 		repo := fs.String("repo", "", "")
 		out := fs.String("output", "", "")
+		fixture := fs.String("dry-run-fixture", "", "isolated PR lifecycle fixture JSON; stdout only")
 		if err := fs.Parse(rest[1:]); err != nil {
 			return exitIOError
+		}
+		if *fixture != "" {
+			if (op != "reconcile" && op != "reconcile-maintenance") || *repo != "" || *out != "" {
+				fmt.Fprintln(stderr, "ERROR: admission-pr --dry-run-fixture supports reconcile/reconcile-maintenance only and cannot be combined with --repo or --output flags")
+				return exitIOError
+			}
+			if err := maint.RunPRLifecycleFixture(op, *fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
 		}
 		switch op {
 		case "preflight":
