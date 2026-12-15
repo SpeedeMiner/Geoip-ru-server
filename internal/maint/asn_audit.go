@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ type asnMonitorTarget struct {
 	asn                 uint32
 	layer, group, class string
 	country             string
+	entity, evidence    string
 	excluded            map[string]bool
 }
 
@@ -66,7 +68,7 @@ func readASNMonitorTargets(dataDir string) ([]asnMonitorTarget, map[uint32]bool,
 	}
 	var targets []asnMonitorTarget
 	for asn, row := range registry {
-		targets = append(targets, asnMonitorTarget{asn: asn, layer: "CORPORATE", group: row.Group, class: policy[asn].Class})
+		targets = append(targets, asnMonitorTarget{asn: asn, layer: "CORPORATE", group: row.Group, class: policy[asn].Class, entity: row.Entity, evidence: row.Evidence})
 	}
 	raw, err := os.ReadFile(filepath.Join(dataDir, "v42-verified-service-overlay.tsv"))
 	if err != nil {
@@ -318,7 +320,7 @@ func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards 
 	return map[string]any{"status": status, "total_targets": len(targets), "total_monitored": len(rows), "alerts": alerts, "source_unavailable": unavailable, "monitored_asns": rows}
 }
 
-// RunASNAudit runs advisory monitoring; discovery and findings lifecycle are not yet accepted.
+// RunASNAudit runs advisory monitoring and discovery; research and findings lifecycle are not yet accepted.
 func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor int) error {
 	targets, guards, err := readASNMonitorTargets(".github/data")
 	if err != nil {
@@ -327,6 +329,7 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor 
 	if maxMonitor < 0 {
 		return fmt.Errorf("invalid max-monitor")
 	}
+	allTargets := targets
 	if maxMonitor > 0 && maxMonitor < len(targets) {
 		targets = targets[:maxMonitor]
 	}
@@ -370,13 +373,15 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	monitoring := buildASNMonitoring(ctx, targets, guards, hard, previous, auditFetcher(ctx, client))
+	fetch := auditFetcher(ctx, client)
+	discovery := discoverASNSeeds(ctx, allTargets, guards, fetch, 20)
+	monitoring := buildASNMonitoring(ctx, targets, guards, hard, previous, fetch)
 	monitoring["baseline_status"] = baselineStatus
 	monitoring["effective_exclusions_status"] = hardStatus
 	if hardStatus != "LOADED" && monitoring["status"] == "PASS" {
 		monitoring["status"] = "PARTIAL_SOURCE_UNAVAILABLE"
 	}
-	report := map[string]any{"schema": "v42-asn-audit-v1", "generated_at": time.Now().UTC().Format(time.RFC3339), "baseline_status": baselineStatus, "monitoring": monitoring, "discovery": map[string]any{"status": "NOT_MIGRATED", "candidates": []any{}}, "status": "INCOMPLETE_MIGRATION"}
+	report := map[string]any{"schema": "v42-asn-audit-v1", "generated_at": time.Now().UTC().Format(time.RFC3339), "baseline_status": baselineStatus, "monitoring": monitoring, "discovery": discovery, "status": "INCOMPLETE_MIGRATION"}
 	if err := writeJSON(outPath, report); err != nil {
 		return err
 	}
@@ -385,7 +390,7 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor 
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery and lifecycle: not migrated\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus)
+		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s; candidate research and lifecycle not migrated\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"])
 		closeErr := f.Close()
 		if err != nil {
 			return err
@@ -393,4 +398,198 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor 
 		return closeErr
 	}
 	return nil
+}
+
+var discoveryORG = regexp.MustCompile(`(?i)\bORG-[A-Z0-9-]+-RIPE\b`)
+var discoveryMNT = regexp.MustCompile(`(?i)\b[A-Z0-9-]+-MNT\b`)
+var discoveryHandle = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]*$`)
+
+// discoverASNSeeds restores bounded RIPE inverse WHOIS discovery. These are
+// discovery signals only, never independent ownership or geographic evidence.
+func discoverASNSeeds(ctx context.Context, targets []asnMonitorTarget, guards map[uint32]bool, fetch auditJSONFetcher, limit int) map[string]any {
+	known := map[uint32]bool{}
+	handles := map[string]map[string]bool{}
+	groups := map[string][]uint32{}
+	seedGroups := map[uint32]string{}
+	add := func(handle, group string) {
+		if handles[handle] == nil {
+			handles[handle] = map[string]bool{}
+		}
+		handles[handle][group] = true
+	}
+	for _, target := range targets {
+		known[target.asn] = true
+		if target.layer != "CORPORATE" {
+			continue
+		}
+		text := target.entity + " " + target.evidence
+		inline := append(discoveryORG.FindAllString(text, -1), discoveryMNT.FindAllString(text, -1)...)
+		if len(inline) == 0 {
+			groups[target.group] = append(groups[target.group], target.asn)
+			seedGroups[target.asn] = target.group
+		}
+		for _, handle := range inline {
+			add(strings.ToUpper(handle), target.group)
+		}
+	}
+	groupNames := make([]string, 0, len(groups))
+	for group := range groups {
+		groupNames = append(groupNames, group)
+	}
+	sort.Strings(groupNames)
+	for _, group := range groupNames {
+		sort.Slice(groups[group], func(i, j int) bool { return groups[group][i] < groups[group][j] })
+	}
+	seeds := []uint32{}
+	for index := 0; ; index++ {
+		before := len(seeds)
+		for _, group := range groupNames {
+			if index < len(groups[group]) {
+				seeds = append(seeds, groups[group][index])
+			}
+		}
+		if len(seeds) == before {
+			break
+		}
+	}
+	failures := []string{}
+	seedQueries := 0
+	for _, asn := range seeds[:min(limit, len(seeds))] {
+		if ctx.Err() != nil {
+			break
+		}
+		seedQueries++
+		doc, err := fetch(fmt.Sprintf("https://stat.ripe.net/data/whois/data.json?resource=AS%d", asn))
+		data, _ := doc["data"].(map[string]any)
+		records, ok := data["records"].([]any)
+		if err != nil || doc["status"] != "ok" || !ok {
+			failures = append(failures, fmt.Sprintf("AS%d WHOIS unavailable", asn))
+			continue
+		}
+		for _, record := range records {
+			attrs, _ := record.([]any)
+			for _, raw := range attrs {
+				attr, _ := raw.(map[string]any)
+				key, _ := attr["key"].(string)
+				value, _ := attr["value"].(string)
+				value = strings.ToUpper(strings.TrimSpace(value))
+				if strings.EqualFold(key, "org") && discoveryORG.FindString(value) == value && value != "" {
+					add(value, seedGroups[asn])
+				} else if strings.EqualFold(key, "mnt-by") && value != "" {
+					generic := false
+					for _, prefix := range []string{"RIPE-NCC-", "ARIN-", "APNIC-", "LACNIC-", "AFRINIC-"} {
+						generic = generic || strings.HasPrefix(value, prefix)
+					}
+					if !generic && discoveryHandle.MatchString(value) {
+						add(value, seedGroups[asn])
+					}
+				}
+			}
+		}
+	}
+	type candidate struct {
+		group, sources, reasons map[string]bool
+		organization            string
+	}
+	found := map[uint32]*candidate{}
+	queries := 0
+	skipped := []string{}
+	handleNames := make([]string, 0, len(handles))
+	for handle := range handles {
+		handleNames = append(handleNames, handle)
+	}
+	sort.Strings(handleNames)
+	for _, handle := range handleNames[:min(limit, len(handleNames))] {
+		if ctx.Err() != nil {
+			break
+		}
+		queries++
+		attr := "mnt-by"
+		if strings.HasPrefix(handle, "ORG-") {
+			attr = "org"
+		}
+		q := url.Values{"inverse-attribute": {attr}, "type-filter": {"aut-num"}, "query-string": {handle}}
+		doc, err := fetch("https://rest.db.ripe.net/search.json?" + q.Encode())
+		objects, _ := doc["objects"].(map[string]any)
+		rows, ok := objects["object"].([]any)
+		if err != nil || !ok {
+			failures = append(failures, handle+" inverse WHOIS unavailable")
+			continue
+		}
+		if len(rows) > 100 && attr == "mnt-by" {
+			skipped = append(skipped, handle)
+			continue
+		}
+		for _, raw := range rows {
+			row, _ := raw.(map[string]any)
+			if row["type"] != "aut-num" {
+				continue
+			}
+			primary, _ := row["primary-key"].(map[string]any)
+			attrs, _ := primary["attribute"].([]any)
+			if len(attrs) != 1 {
+				continue
+			}
+			key, _ := attrs[0].(map[string]any)
+			value, _ := key["value"].(string)
+			if key["name"] != "aut-num" || !strings.HasPrefix(strings.ToUpper(value), "AS") {
+				continue
+			}
+			asn, err := bgpindex.ParseASNToken(strings.ToUpper(value))
+			if err != nil || asn == 0 || known[asn] || guards[asn] {
+				continue
+			}
+			attributes, _ := row["attributes"].(map[string]any)
+			items, _ := attributes["attribute"].([]any)
+			matched := false
+			name, descr := "", ""
+			for _, item := range items {
+				entry, _ := item.(map[string]any)
+				v, _ := entry["value"].(string)
+				switch entry["name"] {
+				case attr:
+					matched = matched || strings.EqualFold(v, handle)
+				case "as-name":
+					name = v
+				case "descr":
+					descr = v
+				}
+			}
+			if !matched {
+				continue
+			}
+			if found[asn] == nil {
+				found[asn] = &candidate{group: map[string]bool{}, sources: map[string]bool{}, reasons: map[string]bool{}}
+			}
+			c := found[asn]
+			if c.organization == "" {
+				c.organization = name
+				if name == "" {
+					c.organization = descr
+				}
+			}
+			for group := range handles[handle] {
+				c.group[group] = true
+			}
+			c.sources["ripe-db:inverse-"+attr+":"+handle] = true
+			c.reasons["Shared RIPE "+attr+" handle "+handle] = true
+		}
+	}
+	asns := make([]uint32, 0, len(found))
+	for asn := range found {
+		asns = append(asns, asn)
+	}
+	sort.Slice(asns, func(i, j int) bool { return asns[i] < asns[j] })
+	candidates := []map[string]any{}
+	for _, asn := range asns {
+		c := found[asn]
+		candidates = append(candidates, map[string]any{"asn": asn, "organization": c.organization, "presumed_group": strings.Join(sortedKeys(c.group), ", "), "discovery_sources": sortedKeys(c.sources), "discovery_reasons": sortedKeys(c.reasons), "evidence_status": "INSUFFICIENT", "automatic_admission": false})
+	}
+	status := "PARTIAL_MIGRATION"
+	if ctx.Err() != nil {
+		status = "PARTIAL_BUDGET"
+	} else if len(failures) != 0 && len(candidates) == 0 {
+		status = "SOURCE_UNAVAILABLE"
+	}
+	return map[string]any{"status": status, "candidates": candidates, "errors": failures, "skipped_generic_handles": skipped, "whois_seed_queries": seedQueries, "whois_seed_total": len(seeds), "inverse_queries": queries, "inverse_total": len(handleNames), "automatic_admission": false, "production_registry_mutation": false}
 }

@@ -23,7 +23,7 @@ import (
 
 const (
 	ReviewedIPv6RecordKey = "reviewed_ipv6_admission_exclusions"
-	DirectAdmissionRole   = "exact-foreign-admission-exclusion"
+	DirectAdmissionRole   = "exact-foreign-admission-review"
 )
 
 var (

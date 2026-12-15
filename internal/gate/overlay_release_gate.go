@@ -76,6 +76,33 @@ var (
 	}
 )
 
+// companyPrefixPartition checks exact BGP origin records, not interval overlap.
+// Different origins can legitimately announce nested prefixes.
+func companyPrefixPartition(all, core, shared []netip.Prefix) bool {
+	allSet := make(map[netip.Prefix]bool, len(all))
+	coreSet := make(map[netip.Prefix]bool, len(core))
+	for _, p := range all {
+		allSet[p] = true
+	}
+	for _, p := range core {
+		if !allSet[p] {
+			return false
+		}
+		coreSet[p] = true
+	}
+	union := make(map[netip.Prefix]bool, len(allSet))
+	for p := range coreSet {
+		union[p] = true
+	}
+	for _, p := range shared {
+		if !allSet[p] || coreSet[p] {
+			return false
+		}
+		union[p] = true
+	}
+	return len(union) == len(allSet)
+}
+
 // OverlayOptions configures ValidateOverlay.
 type OverlayOptions struct {
 	GlobalGuardRoot              string
@@ -251,10 +278,7 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	compAllSp, _ := ipset.FromPrefixes(compAllList)
-	compCoreSp, _ := ipset.FromPrefixes(compCoreList)
-	compSharedSp, _ := ipset.FromPrefixes(compSharedList)
-	if !compCoreSp.Intersect(compSharedSp).IsEmpty() || !compCoreSp.Union(compSharedSp).Equal(compAllSp) {
+	if !companyPrefixPartition(compAllList, compCoreList, compSharedList) {
 		return errors.New("Company core/shared masks are not a disjoint exact partition")
 	}
 

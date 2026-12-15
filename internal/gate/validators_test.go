@@ -337,3 +337,22 @@ func TestBaseCompanyManifestLiteralTSV(t *testing.T) {
 		}
 	}
 }
+
+func TestCompanyExactOriginPartition(t *testing.T) {
+	core := netip.MustParsePrefix("192.0.2.0/24")
+	shared := netip.MustParsePrefix("192.0.2.128/25")
+	v6 := netip.MustParsePrefix("2001:db8::/48")
+	all := []netip.Prefix{core, shared, v6}
+	if !companyPrefixPartition(all, []netip.Prefix{core}, []netip.Prefix{shared, v6}) {
+		t.Fatal("nested but distinct origin records must remain valid")
+	}
+	if companyPrefixPartition(all, []netip.Prefix{core, shared}, []netip.Prefix{shared, v6}) || companyPrefixPartition(all, []netip.Prefix{core}, []netip.Prefix{v6}) || companyPrefixPartition(all[:1], []netip.Prefix{core}, []netip.Prefix{shared}) {
+		t.Fatal("accepted duplicate class, missing record or unexpected record")
+	}
+}
+
+func TestDirectAdmissionRoleContract(t *testing.T) {
+	if DirectAdmissionRole != "exact-foreign-admission-review" {
+		t.Fatal("foreign admission manifest role differs from the pinned producer contract")
+	}
+}
