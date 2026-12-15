@@ -6864,6 +6864,8 @@ RU	137.22.158.0/24	ripencc	assigned
 RU	137.22.159.0/24	ripencc	assigned
 RU	137.44.128.0/19	ripencc	allocated
 RU	137.44.160.0/21	ripencc	allocated
+RU	137.44.192.0/20	ripencc	assigned
+RU	137.44.208.0/21	ripencc	assigned
 RU	137.44.228.0/22	ripencc	assigned
 RU	137.44.232.0/21	ripencc	assigned
 RU	137.44.240.0/20	ripencc	assigned
@@ -7159,7 +7161,7 @@ RU	168.113.212.0/23	ripencc	assigned
 RU	168.113.214.0/23	ripencc	allocated
 RU	168.113.232.0/21	ripencc	assigned
 RU	168.113.240.0/22	ripencc	allocated
-RU	168.113.244.0/22	ripencc	assigned
+RU	168.113.244.0/22	ripencc	allocated
 RU	168.113.248.0/23	ripencc	assigned
 RU	168.113.250.0/24	ripencc	assigned
 RU	168.113.251.0/24	ripencc	assigned
@@ -13732,7 +13734,6 @@ RU	2a09:9300::/29	ripencc	allocated
 RU	2a09:9440::/29	ripencc	allocated
 RU	2a09:9540::/29	ripencc	allocated
 RU	2a09:9b00::/29	ripencc	allocated
-RU	2a09:9f00::/29	ripencc	allocated
 RU	2a09:a200::/29	ripencc	allocated
 RU	2a09:a4c0::/29	ripencc	allocated
 RU	2a09:a500::/29	ripencc	allocated
@@ -14572,7 +14573,6 @@ RU	2a13:3880::/29	ripencc	allocated
 RU	2a13:3b80::/29	ripencc	allocated
 RU	2a13:3c80::/29	ripencc	allocated
 RU	2a13:3d80::/29	ripencc	allocated
-RU	2a13:4040::/29	ripencc	allocated
 RU	2a13:42c0::/29	ripencc	allocated
 RU	2a13:43c0::/29	ripencc	allocated
 RU	2a13:4fc0::/29	ripencc	allocated

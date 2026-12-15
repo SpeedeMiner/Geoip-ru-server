@@ -28,7 +28,7 @@ Unique global ipverse prefixes: 521667
 Raw global IPv4 prefix records: 427391
 Raw global IPv6 prefix records: 98351
 Company ASN ipverse countryCode distribution (audit only): BY=9, CH=1, KZ=9, RU=250, SK=1, TR=1, UNKNOWN=1
-RIR-RU ASN ipverse countryCode mismatches (audit only): UNKNOWN=258
+RIR-RU ASN ipverse countryCode mismatches (audit only): UNKNOWN=257
 RIR-BY/KZ ASN ipverse countryCode mismatches (audit only): UNKNOWN=8
 Invalid/default prefixes skipped: 0
 Non-canonical prefix rows normalized: 0
