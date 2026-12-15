@@ -1041,7 +1041,7 @@ jobs:
         id: archive_scope
         working-directory: .
         env:
-          CACHE_CONFIG_SHA: ${{ hashFiles('.github/data/**', '.github/scripts/v41_download_cache.py', '.github/scripts/bundle_v41_registry_inputs.py', '.github/scripts/validate_v41_source_health.py', '.github/scripts/geoip-v37-builder/go.*', '.github/scripts/install_v41_rule_compilers.sh') }}
+          CACHE_CONFIG_SHA: ${{ hashFiles('.github/data/**', '.github/scripts/v41_download_cache.py', '.github/scripts/bundle_v41_registry_inputs.py', 'internal/sourcehealth/**', 'cmd/geoip-ctl/source_health.go', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.*', '.github/scripts/install_v41_rule_compilers.sh') }}
           CACHE_PLATFORM: ${{ runner.os }}-${{ runner.arch }}
         shell: bash
         run: |

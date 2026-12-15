@@ -485,22 +485,5 @@ shutil.copyfile(source, args[args.index("-o") + 1])
                 self.assertFalse(self.github_env.exists())
 
 
-class BindingContract(unittest.TestCase):
-    def test_t17_t28_t30(self):
-        import validate_v41_source_health as h
-        ref = "a"*40
-        row = dict(source=h.IP, family=4, needs_review=True, reasons=["EXCESSIVE_LOSS"],
-                   removed="133", previous_addresses="1000")
-        expected = h.health_report("v42", [row], ref, "b"*64, "c"*64, "v41.2", "v41.3")
-        valid = dict(source_health=expected, predecessor_release_sha=ref)
-        h.check_binding(valid, expected)
-        for invalid in ({}, dict(valid, predecessor_release_sha="0"*40),
-                        dict(valid, source_health=dict(expected, degraded_sources=[])),
-                        dict(valid, source_health=dict(expected, publication_allowed=1)),
-                        dict(valid, source_health=dict(expected, advisory_status="PASS"))):
-            with self.assertRaises(ValueError):
-                h.check_binding(invalid, expected)
-
-
 if __name__ == "__main__":
     unittest.main()
