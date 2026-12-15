@@ -566,7 +566,10 @@ func collectGlobalping(ctx context.Context, client *http.Client, raw, extended, 
 		}
 		if extended != "" {
 			rep["tcp_status"] = status
-			return stop("UNKNOWN", "EXTENDED_MEASUREMENTS_NOT_IMPLEMENTED")
+			if status != "OBSERVED" {
+				return stop("UNKNOWN", "TCP_EVIDENCE_INCOMPLETE")
+			}
+			return gpCollectServices(ctx, client, rep, *target, locs, locations, wait)
 		}
 		return stop(status, "TCP_OBSERVATIONS")
 	}

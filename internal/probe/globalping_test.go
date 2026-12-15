@@ -105,3 +105,52 @@ func TestExactTargetInventoryRejectsSpecialSpace(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobalpingServiceValidation(t *testing.T) {
+	target := exactTarget{ID: "target", IP: "1.1.1.1", Prefix: "1.1.1.0/24", Domain: "example.com", Port: 443}
+	for _, tc := range []struct {
+		name, kind, raw, outcome string
+		fail                    bool
+	}{
+		{"valid HTTPS", "HTTPS", `{"status":"finished","resolvedAddress":"1.1.1.1","statusCode":200,"tls":{"authorized":true,"protocol":"TLSv1.3","subject":{"alt":"DNS:example.com"}},"timings":{"tcp":1,"tls":2,"total":4,"firstByte":3},"headers":{},"truncated":false}`, "HTTP_RESPONSE_OBSERVED", false},
+		{"wrong certificate", "HTTPS", `{"status":"finished","resolvedAddress":"1.1.1.1","statusCode":200,"tls":{"authorized":true,"protocol":"TLSv1.3","subject":{"alt":"DNS:other.com"}},"timings":{"tcp":1,"tls":2,"total":4,"firstByte":3},"headers":{},"truncated":false}`, "CERTIFICATE_ERROR", false},
+		{"DNS answer", "DNS_A", `{"status":"finished","statusCode":0,"resolver":"fixture","timings":{"total":1},"answers":[{"name":"example.com","type":"A","value":"1.1.1.1","class":"IN","ttl":1}]}`, "DNS_ANSWER", false},
+		{"wrong DNS family", "DNS_AAAA", `{"status":"finished","statusCode":0,"resolver":"fixture","timings":{"total":1},"answers":[{"name":"example.com","type":"AAAA","value":"1.1.1.1","class":"IN","ttl":1}]}`, "", true},
+		{"unrelated answer", "DNS_A", `{"status":"finished","statusCode":0,"resolver":"fixture","timings":{"total":1},"answers":[{"name":"other.com","type":"A","value":"1.1.1.1","class":"IN","ttl":1}]}`, "", true},
+		{"adapter error", "HTTPS", `{"status":"offline","failureSource":"internal"}`, "API_PROBE_ERROR", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v, err := probeJSON([]byte(tc.raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			row, err := gpServiceResult(v.(map[string]any), tc.kind, target)
+			if (err != nil) != tc.fail || (!tc.fail && row["outcome"] != tc.outcome) {
+				t.Fatalf("unexpected result: %v, %v", row, err)
+			}
+			if tc.name == "wrong certificate" && row["complete"] != false {
+				t.Fatal("certificate failure classified complete")
+			}
+		})
+	}
+	plans := gpServicePlans(target)
+	if gpServiceOptionsMatch(map[string]any{}, plans[0]) || gpServiceOptionsMatch(map[string]any{}, plans[2]) {
+		t.Fatal("missing non-default options accepted")
+	}
+	if !gpServiceOptionsMatch(map[string]any{}, plans[1]) {
+		t.Fatal("documented default DNS A options rejected")
+	}
+}
+
+func TestGlobalpingExtendedRequiresExactSecondApproval(t *testing.T) {
+	client := &http.Client{Transport: probeTransport(func(req *http.Request) (*http.Response, error) {
+		t.Fatalf("unexpected network request: %s", req.URL)
+		return nil, fmt.Errorf("unexpected request")
+	})}
+	for _, raw := range []string{"[]", strings.Replace(gpTargetFixture, "example.com", "other.com", 1)} {
+		rep := collectGlobalping(context.Background(), client, gpTargetFixture, raw, "target", func(context.Context) error { return nil })
+		if rep["status"] != "SKIPPED" || rep["reason"] != "NO_MATCHING_EXTENDED_APPROVAL" {
+			t.Fatalf("unexpected approval result: %v", rep)
+		}
+	}
+}
