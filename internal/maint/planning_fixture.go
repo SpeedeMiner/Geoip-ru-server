@@ -195,6 +195,9 @@ func RunPlanningFixture(mode, path string, stdout io.Writer) error {
 		for _, target := range keys {
 			rows, err := planningRows(dataDir, target)
 			if err != nil {
+				if os.IsNotExist(err) && target != companyPlanFile && target != policyPlanFile && target != overlayPlanFile {
+					continue
+				}
 				return err
 			}
 			registries[target] = rows
@@ -230,10 +233,6 @@ func RunPlanningFixture(mode, path string, stdout io.Writer) error {
 }
 
 const companyTXTPlanFile = "geoip_RU_company_asns.txt"
-
-func sanitizePlanningField(s string) string {
-	return strings.Join(strings.Fields(s), " ")
-}
 
 // Preserve the pinned Python append semantics, including original comments
 // and order. No registry bytes are written by a dry-run.
@@ -281,8 +280,8 @@ func planningAdmissionContents(before map[string]string, entries []map[string]an
 }
 
 func applyPlanningActions(target, original string, actions []map[string]any) (string, error) {
-	lines := strings.Split(strings.ReplaceAll(original, "\r\n", "\n"), "\n")
-	if len(lines) == 0 || lines[0] == "" {
+	lines := planningSplitLines(original, false)
+	if len(lines) == 0 || (target != companyPlanFile && planningPyStrip(lines[0]) == "") {
 		return "", fmt.Errorf("empty registry %s", target)
 	}
 	headers := []string{"asn", "group", "entity", "evidence"}
@@ -296,16 +295,19 @@ func applyPlanningActions(target, original string, actions []map[string]any) (st
 	}
 	rows := []map[string]any{}
 	for _, line := range lines {
-		if strings.TrimSpace(line) == "" {
+		if planningPyStrip(line) == "" {
 			continue
 		}
-		if target == companyPlanFile && strings.HasPrefix(strings.TrimSpace(line), "#") {
+		if target == companyPlanFile && strings.HasPrefix(planningPyLstrip(line), "#") {
 			prefix = append(prefix, line)
 			continue
 		}
 		fields := strings.Split(line, "\t")
-		if len(fields) != len(headers) {
+		if len(fields) > len(headers) {
 			return "", fmt.Errorf("invalid registry row in %s", target)
+		}
+		for len(fields) < len(headers) {
+			fields = append(fields, "")
 		}
 		row := map[string]any{}
 		for i, h := range headers {
@@ -319,6 +321,11 @@ func applyPlanningActions(target, original string, actions []map[string]any) (st
 		}
 		orig, _ := action["original_record"].(map[string]any)
 		prop, _ := action["proposed_record"].(map[string]any)
+		propCanon, err := planningCanonicalRecord(prop)
+		if err != nil {
+			return "", err
+		}
+		propAny := planningAnyRecord(propCanon)
 		id := planningRowID(target, orig)
 		found := false
 		for i, row := range rows {
@@ -330,8 +337,14 @@ func applyPlanningActions(target, original string, actions []map[string]any) (st
 				rows = append(rows[:i], rows[i+1:]...)
 			} else {
 				for _, h := range headers {
-					if value, ok := prop[h]; ok && value != nil {
-						if s := sanitizePlanningField(fmt.Sprint(value)); s != "" {
+					if value, ok := planningLookup(propAny, h); ok {
+						s := researchText(value)
+						if s != "" {
+							if strings.EqualFold(h, "asn") {
+								if norm := planningNormalizeASNText(s); norm != "" {
+									s = norm
+								}
+							}
 							row[h] = s
 						}
 					}
@@ -346,7 +359,11 @@ func applyPlanningActions(target, original string, actions []map[string]any) (st
 	for _, row := range rows {
 		fields := make([]string, len(headers))
 		for i, h := range headers {
-			fields[i] = sanitizePlanningField(researchText(row[h]))
+			s, err := planningScalar(row[h])
+			if err != nil {
+				return "", err
+			}
+			fields[i] = sanitizePlanningField(s)
 		}
 		prefix = append(prefix, strings.Join(fields, "\t"))
 	}
@@ -429,6 +446,18 @@ func validatePlanningRegistryContents(contents map[string]string, guards map[uin
 					return fmt.Errorf("invalid overlay exclusion %s", id)
 				}
 				seen[p] = true
+			}
+		}
+	}
+	if content, ok := contents[planningRoutingFile]; ok {
+		if _, err := planningParseRegistry(planningRoutingFile, content, now, false); err != nil {
+			return err
+		}
+	}
+	for _, name := range planningModeledFiles {
+		if content, ok := contents[name]; ok {
+			if _, err := planningParseRegistry(name, content, now, false); err != nil {
+				return err
 			}
 		}
 	}
@@ -523,6 +552,26 @@ func planningRegistryPreview(mode, dataDir, txtPath string, plan map[string]any,
 		}
 		before[name], after[name] = string(b), string(b)
 	}
+	for _, name := range planningModeledFiles {
+		if files[name] {
+			continue
+		}
+		path, err := planningFixturePath(dataDir, name)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
+		}
+		before[name], after[name] = string(b), string(b)
+	}
 	// Input sync is checked before any edit; maintenance cannot conceal an
 	// existing mismatch by overwriting the TXT copy.
 	company, err := planningRowsFromText(companyPlanFile, before[companyPlanFile])
@@ -581,247 +630,13 @@ func planningRegistryPreview(mode, dataDir, txtPath string, plan map[string]any,
 	coverage := map[string]any{"status": "NO_CHANGES"}
 	if len(touched) != 0 {
 		if mode == "admission" {
-			coverage = map[string]any{"status": "ADMISSION_POTENTIAL_ONLY", "added_v4_ips": plan["potential_direct_v4_ips"], "added_v6_ips": plan["potential_direct_v6_ips"]}
+			coverage, err = compareAdmissionCoverage(before, after, plan["selected_entries"].([]map[string]any), guards, maskRows, fixed, now)
 		} else {
-			coverage, err = comparePlanningCoverage(before, after, plan["selected_actions"].([]map[string]any), guards, maskRows, fixed)
-			if err != nil {
-				return nil, err
-			}
+			coverage, err = comparePlanningCoverage(before, after, plan["selected_actions"].([]map[string]any), guards, maskRows, fixed, now)
+		}
+		if err != nil {
+			return nil, err
 		}
 	}
 	return map[string]any{"fixture_only": true, "decision": "MANUAL_REVIEW", "has_preview_changes": len(touched) != 0, "batch_id": batchID, "evidence_fingerprint": fp, "touched_files": touched, "updated_contents": updated, "diffs": diffs, "content_sha256": digests, "fixed_input_comparison": coverage}, nil
-}
-
-/*
-Fixed coverage is an explicitly isolated interval model, not the production
-builder. Unchanged sources enter as independent operands. Any change outside
-the modeled registries stays unvalidated, never a production PASS.
-*/
-type planningFixedCoverage struct {
-	Origins        map[string][]string `json:"asn_prefixes"`
-	OtherDirect    []string            `json:"other_direct"`
-	OtherProtected []string            `json:"other_protected"`
-	BGPLossDirect  []string            `json:"bgp_loss_direct"`
-}
-
-func planningPrefixSpace(values []string) (ipset.Space, error) {
-	if values == nil {
-		return ipset.Space{}, fmt.Errorf("missing explicit fixed-input prefix list")
-	}
-	prefixes := []netip.Prefix{}
-	for _, value := range values {
-		p, err := netip.ParsePrefix(value)
-		if err != nil || p != p.Masked() || p.Bits() == 0 {
-			return ipset.Space{}, fmt.Errorf("invalid fixed-input prefix %q", value)
-		}
-		prefixes = append(prefixes, p)
-	}
-	return ipset.FromPrefixes(prefixes)
-}
-
-func planningStaticRetention(contents map[string]string) (ipset.Space, error) {
-	var combined ipset.Space
-	for _, target := range []string{"v41-static-overrides.tsv", "v41-temporary-release-retention.tsv"} {
-		content, exists := contents[target]
-		if !exists {
-			continue
-		}
-		rows, err := planningRowsFromText(target, content)
-		if err != nil {
-			return combined, err
-		}
-		field := "prefix"
-		if target == "v41-static-overrides.tsv" {
-			field = "cidr"
-			if strings.Split(content, "\n")[0] != "cidr\tasn\treason\tadded_date\treview_after" {
-				return combined, fmt.Errorf("invalid static override header")
-			}
-		}
-		values := []string{}
-		seen := map[string]bool{}
-		for _, row := range rows {
-			value := researchText(row[field])
-			if seen[value] {
-				return combined, fmt.Errorf("duplicate prefix in %s", target)
-			}
-			seen[value] = true
-			if target == "v41-static-overrides.tsv" {
-				added, e1 := time.Parse(time.DateOnly, researchText(row["added_date"]))
-				review, e2 := time.Parse(time.DateOnly, researchText(row["review_after"]))
-				asn, ok := planningASN(row["asn"])
-				if !ok || row["asn"] != fmt.Sprintf("AS%d", asn) || e1 != nil || e2 != nil || review.Before(added) || researchText(row["reason"]) == "" {
-					return combined, fmt.Errorf("invalid static override metadata")
-				}
-			}
-			values = append(values, value)
-		}
-		space, err := planningPrefixSpace(values)
-		if err != nil {
-			return combined, err
-		}
-		combined = combined.Union(space)
-	}
-	return combined, nil
-}
-
-func planningProtectedSpace(contents map[string]string, fixed *planningFixedCoverage, guards map[uint32]bool) (ipset.Space, error) {
-	var result ipset.Space
-	for _, target := range []string{policyPlanFile, overlayPlanFile} {
-		rows, err := planningRowsFromText(target, contents[target])
-		if err != nil {
-			return result, err
-		}
-		for id, row := range rows {
-			asn, ok := planningASN(row["asn"])
-			if !ok {
-				return result, fmt.Errorf("invalid protected ASN")
-			}
-			if guards[asn] {
-				continue
-			}
-			if target == policyPlanFile && row["policy_class"] != "CORE_CORPORATE" && !strings.Contains(researchText(row["note"]), "LOCAL_CLOUD") {
-				continue
-			}
-			space, err := planningPrefixSpace(fixed.Origins[id])
-			if err != nil {
-				return result, fmt.Errorf("missing or invalid fixed origins for %s: %w", id, err)
-			}
-			if target == overlayPlanFile && row["excluded_prefixes"] != "-" {
-				raw := strings.Split(researchText(row["excluded_prefixes"]), ",")
-				for i := range raw {
-					raw[i] = strings.TrimSpace(raw[i])
-				}
-				excluded, err := planningPrefixSpace(raw)
-				if err != nil {
-					return result, err
-				}
-				space = space.Subtract(excluded)
-			}
-			result = result.Union(space)
-		}
-	}
-	return result, nil
-}
-
-func comparePlanningCoverage(before, after map[string]string, actions []map[string]any, guards map[uint32]bool, maskRows map[string][]string, fixed *planningFixedCoverage) (map[string]any, error) {
-	// Do not infer a production eligibility change from a registry row alone.
-	names := make([]string, 0, len(after))
-	for name := range after {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	unsupported := []string{}
-	modeledChange := false
-	for _, name := range names {
-		if before[name] == after[name] {
-			continue
-		}
-		switch name {
-		case companyPlanFile, companyTXTPlanFile, policyPlanFile, overlayPlanFile, "v41-static-overrides.tsv", "v41-temporary-release-retention.tsv":
-			modeledChange = true
-		default:
-			unsupported = append(unsupported, name)
-		}
-	}
-	if !modeledChange && len(unsupported) != 0 {
-		return map[string]any{"status": "UNVALIDATED", "reason": "registry_not_modeled", "targets": unsupported}, nil
-	}
-	if fixed == nil {
-		return nil, fmt.Errorf("maintenance preview requires explicit fixed_coverage")
-	}
-	masks, err := planningFixtureMasks(maskRows)
-	if err != nil {
-		return nil, err
-	}
-	denied := masks.private.Union(*masks.mandatory).Union(*masks.effective).Union(*masks.admission)
-	otherDirect, err := planningPrefixSpace(fixed.OtherDirect)
-	if err != nil {
-		return nil, err
-	}
-	otherProtected, err := planningPrefixSpace(fixed.OtherProtected)
-	if err != nil {
-		return nil, err
-	}
-	oldProtected, err := planningProtectedSpace(before, fixed, guards)
-	if err != nil {
-		return nil, err
-	}
-	newProtected, err := planningProtectedSpace(after, fixed, guards)
-	if err != nil {
-		return nil, err
-	}
-	oldStatic, err := planningStaticRetention(before)
-	if err != nil {
-		return nil, err
-	}
-	newStatic, err := planningStaticRetention(after)
-	if err != nil {
-		return nil, err
-	}
-	oldProtectedRaw := oldProtected.Union(otherProtected)
-	oldProtected = oldProtectedRaw.Subtract(denied)
-	newProtected = newProtected.Union(otherProtected).Subtract(denied)
-	oldDirect := otherDirect.Union(oldProtected).Union(oldStatic).Subtract(denied)
-	newDirect := otherDirect.Union(newProtected).Union(newStatic).Subtract(denied)
-	if !oldDirect.Equal(*masks.ru) {
-		return nil, fmt.Errorf("fixed-input baseline does not reproduce fixture RU coverage")
-	}
-	for _, action := range actions {
-		target := researchText(action["target_file"])
-		if action["action_type"] != "REMOVE_STALE_RULE" {
-			continue
-		}
-		switch target {
-		case companyPlanFile, policyPlanFile, overlayPlanFile:
-			// A mandatory partial overlap never authorizes removing the whole ASN.
-			orig, _ := action["original_record"].(map[string]any)
-			asn, ok := planningASN(orig["asn"])
-			if !ok {
-				return nil, fmt.Errorf("missing ASN for removal")
-			}
-			if guards[asn] {
-				continue
-			}
-			id := fmt.Sprintf("AS%d", asn)
-			raw, err := planningPrefixSpace(fixed.Origins[id])
-			if err != nil {
-				return nil, err
-			}
-			if !raw.Intersect(*masks.mandatory).IsEmpty() && !raw.Subtract(masks.private.Union(*masks.mandatory)).Intersect(oldProtectedRaw).IsEmpty() {
-				return nil, fmt.Errorf("partial hard overlap requires interval correction, not whole-ASN removal: %s", id)
-			}
-		case "v41-static-overrides.tsv":
-			withoutBGP, err := planningPrefixSpace(fixed.BGPLossDirect)
-			if err != nil {
-				return nil, err
-			}
-			orig, _ := action["original_record"].(map[string]any)
-			removed, err := planningPrefixSpace([]string{researchText(orig["cidr"])})
-			if err != nil {
-				return nil, err
-			}
-			staticOnly, err := planningStaticRetention(map[string]string{"v41-static-overrides.tsv": after["v41-static-overrides.tsv"]})
-			if err != nil {
-				return nil, err
-			}
-			if !removed.Subtract(denied).Subtract(withoutBGP.Union(staticOnly)).IsEmpty() {
-				return nil, fmt.Errorf("fixed-input BGP-loss resilience not demonstrated")
-			}
-		}
-	}
-	added, removed := newDirect.Diff(oldDirect)
-	lost := oldProtected.Subtract(newDirect)
-	if !added.IsEmpty() || !lost.IsEmpty() {
-		return nil, fmt.Errorf("unsupported DIRECT expansion or loss of protected fixture coverage (added v4/v6=%s/%s; lost v4/v6=%s/%s)", added.V4.Count(), added.V6.Count(), lost.V4.Count(), lost.V6.Count())
-	}
-	result := map[string]any{
-		"status": "FIXTURE_INTERVAL_CHECK", "production_parity": false,
-		"added_v4_ips": added.V4.Count(), "added_v6_ips": added.V6.Count(),
-		"removed_v4_ips": removed.V4.Count(), "removed_v6_ips": removed.V6.Count(),
-		"protected_lost_v4_ips": lost.V4.Count(), "protected_lost_v6_ips": lost.V6.Count(),
-	}
-	if len(unsupported) != 0 {
-		result["status"], result["reason"], result["targets"] = "UNVALIDATED", "registry_not_modeled", unsupported
-	}
-	return result, nil
 }

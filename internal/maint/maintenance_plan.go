@@ -71,13 +71,20 @@ func planningASN(v any) (uint32, bool) {
 	return uint32(n), err == nil && n > 0
 }
 
+// Mirrors the pinned _row_identity: case-insensitive columns, stripped values
+// and canonical ASN spelling. A missing key part means no identity.
 func planningRowID(target string, row map[string]any) string {
 	parts := []string{}
 	for _, key := range strings.Fields(planningRowKeys[target]) {
-		s := strings.TrimSpace(researchText(row[key]))
+		value, _ := planningLookup(row, key)
+		s, err := planningScalar(value)
+		if err != nil {
+			return ""
+		}
+		s = planningPyStrip(s)
 		if key == "asn" {
-			if n, ok := planningASN(row[key]); ok {
-				s = fmt.Sprintf("AS%d", n)
+			if n := planningNormalizeASNText(s); n != "" {
+				s = n
 			}
 		}
 		if s == "" {
@@ -104,9 +111,12 @@ func planningRowsFromText(target, content string) (map[string]map[string]any, er
 	if planningRowKeys[target] == "" {
 		return nil, fmt.Errorf("invalid target")
 	}
-	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
+	lines := planningSplitLines(content, false)
 	headers := []string{"asn", "group", "entity", "evidence"}
 	if target != companyPlanFile {
+		if len(lines) == 0 {
+			return nil, fmt.Errorf("empty registry %s", target)
+		}
 		headers, lines = strings.Split(lines[0], "\t"), lines[1:]
 	}
 	if target == policyPlanFile {
@@ -117,12 +127,17 @@ func planningRowsFromText(target, content string) (map[string]map[string]any, er
 	}
 	out := map[string]map[string]any{}
 	for _, line := range lines {
-		if strings.TrimSpace(line) == "" || (target == companyPlanFile && strings.HasPrefix(strings.TrimSpace(line), "#")) {
+		if planningPyStrip(line) == "" || (target == companyPlanFile && strings.HasPrefix(planningPyLstrip(line), "#")) {
 			continue
 		}
 		fields := strings.Split(line, "\t")
-		if len(fields) != len(headers) {
+		// Short legacy rows are padded like Python; surplus cells would be dropped
+		// silently by Python, so they are refused here instead.
+		if len(fields) > len(headers) {
 			return nil, fmt.Errorf("invalid registry row in %s", target)
+		}
+		for len(fields) < len(headers) {
+			fields = append(fields, "")
 		}
 		row := map[string]any{}
 		for i, h := range headers {
@@ -150,24 +165,31 @@ func findingsPlanningActions(state map[string]any, registries map[string]map[str
 			continue
 		}
 		id := fmt.Sprintf("AS%d", asn)
-		add := func(kind, target string, original, proposed map[string]any) {
-			out = append(out, map[string]any{"action_type": kind, "target_file": target, "source": "findings", "source_key": key, "subject_asn": asn, "original_record": original, "proposed_record": proposed, "reason": f["resolution"], "rules_version": planningRules, "evidence_fingerprint": f["evidence_fingerprint"], "evidence_fetched_at": f["last_researched"]})
+		add := func(kind, target, reason string, original, proposed map[string]any) {
+			out = append(out, map[string]any{"action_type": kind, "target_file": target, "source": "findings", "source_key": key, "subject_asn": asn, "original_record": original, "proposed_record": proposed, "reason": reason, "rules_version": planningRules, "evidence_fingerprint": researchText(f["evidence_fingerprint"]), "evidence_fetched_at": f["last_researched"]})
 		}
 		switch f["recommended_action"] {
 		case "RECLASSIFY_SHARED_INFRA":
 			row := registries[policyPlanFile][id]
 			if row != nil && row["policy_class"] != "SHARED_INFRA" {
-				add("RECLASSIFY_POLICY_CLASS", policyPlanFile, row, map[string]any{"asn": id, "policy_class": "SHARED_INFRA", "group": row["group"], "note": sharedPlanNote})
+				reason := researchText(f["resolution"])
+				if reason == "" {
+					reason = "Confirmed mixed/shared hosting evidence"
+				}
+				add("RECLASSIFY_POLICY_CLASS", policyPlanFile, reason, row, map[string]any{"asn": id, "policy_class": "SHARED_INFRA", "group": row["group"], "note": sharedPlanNote})
 			}
 		case "OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP":
+			// The pinned Python edits only company and overlay rows; the policy row
+			// is removed too so that company/policy membership stays equal.
 			for _, target := range []string{companyPlanFile, policyPlanFile, overlayPlanFile} {
 				if row := registries[target][id]; row != nil {
-					add("REMOVE_STALE_RULE", target, row, map[string]any{})
+					label := map[string]string{companyPlanFile: "", policyPlanFile: "policy ", overlayPlanFile: "overlay "}[target]
+					add("REMOVE_STALE_RULE", target, fmt.Sprintf("Remove %sAS%d due to %s", label, asn, f["recommended_action"]), row, map[string]any{})
 				}
 			}
 		case "OPEN_CORRECTIVE_PR_AND_BLOCK_PUBLICATION":
 			// A partial hard overlap is not authority to remove an entire protected ASN.
-			add("INTERVAL_CORRECTION_REQUIRES_REVIEW", "", nil, nil)
+			add("INTERVAL_CORRECTION_REQUIRES_REVIEW", "", researchText(f["resolution"]), nil, nil)
 		}
 	}
 	return out
@@ -189,13 +211,92 @@ func maintenanceTargetAllowed(kind, target string) bool {
 	case "RENEW_REVIEW_DATE":
 		return target != companyPlanFile && target != policyPlanFile
 	case "ADJUST_STATIC_OVERRIDE":
-		return target == "v41-static-overrides.tsv"
+		return target == planningStaticFile
 	case "UPDATE_VERIFIED_PREFIXES":
-		return target != companyPlanFile && target != policyPlanFile && target != overlayPlanFile && target != "v41-static-overrides.tsv"
+		return target != companyPlanFile && target != policyPlanFile && target != overlayPlanFile && target != planningStaticFile
 	case "REMOVE_STALE_RULE":
 		return true
 	}
 	return false
+}
+
+// The pinned freshness rule: 14 days of age, 300 seconds of clock skew.
+func maintenanceFresh(stamp any, now time.Time) string {
+	t := researchTime(stamp)
+	switch {
+	case t.IsZero():
+		return "missing_evidence_timestamp"
+	case t.After(now.Add(5 * time.Minute)):
+		return "future_evidence_timestamp"
+	case now.Sub(t) > 14*24*time.Hour:
+		return "stale_evidence_timestamp"
+	}
+	return ""
+}
+
+func planningTruthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case string:
+		return x != ""
+	case float64:
+		return x != 0
+	case int:
+		return x != 0
+	case []any:
+		return len(x) != 0
+	case map[string]any:
+		return len(x) != 0
+	}
+	return true
+}
+
+// maintenanceNormalizeAction applies the build_maintenance_action defaults that
+// the pinned Python applies to every review-report item. No evidence timestamp
+// is ever invented: a missing timestamp stays missing and is rejected.
+func maintenanceNormalizeAction(raw map[string]any) map[string]any {
+	a := map[string]any{}
+	for k, v := range raw {
+		a[k] = v
+	}
+	if n, ok := planningASN(a["subject_asn"]); ok {
+		a["subject_asn"] = n
+	}
+	for _, key := range []string{"original_record", "proposed_record"} {
+		switch record := a[key].(type) {
+		case nil:
+			a[key] = map[string]any{}
+		case map[string]any:
+			if record == nil {
+				a[key] = map[string]any{}
+			}
+		default:
+			a["invalid_record_shape"] = true
+		}
+	}
+	if researchText(a["rules_version"]) == "" {
+		a["rules_version"] = planningRules
+	}
+	if researchText(a["source"]) == "" {
+		a["source"] = "review_schedule"
+	}
+	if _, ok := a["constraints"]; !ok {
+		a["constraints"] = []string{}
+	}
+	a["requires_fixed_input_comparison"] = planningTruthy(a["requires_fixed_input_comparison"])
+	if !planningTruthy(a["mandatory_checks"]) {
+		a["mandatory_checks"] = []string{"build", "publish-preflight"}
+	}
+	if _, ok := a["mandatory_check_results"].(map[string]any); !ok {
+		a["mandatory_check_results"] = map[string]any{}
+	}
+	if researchText(a["evidence_fingerprint"]) == "" {
+		a["evidence_fingerprint"] = maintenanceActionFingerprint(a)
+	}
+	return a
 }
 
 func validateMaintenanceReview(a map[string]any, rows map[string]map[string]any, guards map[uint32]bool, now time.Time) string {
@@ -203,21 +304,30 @@ func validateMaintenanceReview(a map[string]any, rows map[string]map[string]any,
 	if kind == "INTERVAL_CORRECTION_REQUIRES_REVIEW" {
 		return "interval_correction_requires_review"
 	}
+	if !planningActionTypes[kind] {
+		return "unsupported_action_type:" + kind
+	}
+	if planningImmutableFiles[target] {
+		return "protected_immutable_file:" + target
+	}
 	if !maintenanceTargetAllowed(kind, target) {
-		return "disallowed_target_or_action"
+		return "disallowed_target_for_" + kind + ":" + target
+	}
+	if a["invalid_record_shape"] == true {
+		return "invalid_record_shape"
 	}
 	for _, keyword := range []string{"weaken_global_guard", "disable_global_guard", "allow_as714", "remove_as714", "weaken_telegram", "weaken_private", "disable_hard_policy_gate", "disable_unobserved_ipv6_guard"} {
 		if strings.Contains(strings.ToLower(researchText(a["reason"])), keyword) {
 			return "forbidden_protection_weakening"
 		}
 	}
-	if a["rules_version"] != planningRules && a["rules_version"] != pinnedPlanningRules {
-		return "rules_version_mismatch"
+	if version := researchText(a["rules_version"]); version != planningRules && version != pinnedPlanningRules {
+		return "rules_version_mismatch:" + version
 	}
 	if strings.TrimSpace(researchText(a["evidence_fingerprint"])) == "" {
 		return "missing_evidence_fingerprint"
 	}
-	if reason := planningFresh(a["evidence_fetched_at"], now); reason != "" {
+	if reason := maintenanceFresh(a["evidence_fetched_at"], now); reason != "" {
 		return reason
 	}
 	orig, _ := a["original_record"].(map[string]any)
@@ -232,54 +342,95 @@ func validateMaintenanceReview(a map[string]any, rows map[string]map[string]any,
 				return "invalid_subject_asn"
 			}
 			if guards[asn] && kind != "REMOVE_STALE_RULE" {
-				return "global_guard_forbidden"
+				return fmt.Sprintf("global_guard_forbidden:AS%d", asn)
 			}
 			if subject, ok := planningASN(a["subject_asn"]); ok && subject != asn {
 				return "subject_asn_mismatch"
 			}
 		}
 	}
+	if rows == nil {
+		return "missing_target_file:" + target
+	}
 	if kind == "ADD_ASN" {
 		// No maintenance report can substitute for the independent admission review.
 		return "requires_admission_review"
 	}
-	id := planningRowID(target, orig)
-	row := rows[id]
-	if id == "" || row == nil {
-		return "target_row_not_found"
-	}
-	for key, value := range orig {
-		if current, ok := row[key]; !ok || fmt.Sprint(current) != fmt.Sprint(value) {
-			return "stale_original_record"
-		}
+	origCanon, err1 := planningCanonicalRecord(orig)
+	propCanon, err2 := planningCanonicalRecord(prop)
+	if err1 != nil || err2 != nil {
+		return "non_scalar_record_value"
 	}
 	switch kind {
 	case "RECLASSIFY_POLICY_CLASS", "ADD_LOCAL_CLOUD", "REMOVE_LOCAL_CLOUD":
-		class := researchText(prop["policy_class"])
-		note := researchText(prop["note"])
+		class, note := researchText(prop["policy_class"]), researchText(prop["note"])
 		if class != "CORE_CORPORATE" && class != "SHARED_INFRA" {
-			return "invalid_policy_class"
+			return "invalid_policy_class:" + class
 		}
-		if kind == "ADD_LOCAL_CLOUD" && (class != "SHARED_INFRA" || !strings.Contains(note, "LOCAL_CLOUD")) {
+		if kind == "ADD_LOCAL_CLOUD" && !strings.Contains(note, "LOCAL_CLOUD") {
 			return "missing_local_cloud_marker"
 		}
 		if kind == "REMOVE_LOCAL_CLOUD" && strings.Contains(note, "LOCAL_CLOUD") {
 			return "local_cloud_marker_still_present"
 		}
 	case "REMOVE_STALE_RULE":
-		if target == "v41-static-overrides.tsv" || target == "v41-temporary-release-retention.tsv" {
+		if len(orig) == 0 {
+			return "missing_original_record_for_removal"
+		}
+		if target == planningStaticFile || target == planningRetentionFile {
+			// Supplied flags are necessary only; the fixed-input comparison
+			// recomputes the verdict and never trusts them.
 			checks, _ := a["mandatory_check_results"].(map[string]any)
-			if a["requires_fixed_input_comparison"] != true || checks["fixed_input_comparison"] != "PASS" {
+			if a["requires_fixed_input_comparison"] != true {
+				return "missing_fixed_input_comparison_flag"
+			}
+			if checks["fixed_input_comparison"] != "PASS" {
 				return "fixed_input_comparison_not_passed"
 			}
-			if target == "v41-static-overrides.tsv" && checks["bgp_loss_resilient"] != "PASS" {
+			if target == planningStaticFile && checks["bgp_loss_resilient"] != "PASS" {
 				return "bgp_loss_resilience_not_confirmed"
 			}
 		}
-	default:
+	case "RENEW_REVIEW_DATE":
 		if len(prop) == 0 {
-			return "missing_proposed_record"
+			return "missing_proposed_record_for_renewal"
 		}
+	}
+	id := planningRowID(target, orig)
+	row := rows[id]
+	if id == "" || row == nil {
+		return "target_row_not_found"
+	}
+	current, err := planningCanonicalRecord(row)
+	if err != nil {
+		return "stale_original_record"
+	}
+	for key, value := range origCanon {
+		have, ok := planningLookup(planningAnyRecord(current), key)
+		if !ok || (strings.EqualFold(key, "asn") && planningNormalizeASNText(value) != planningNormalizeASNText(fmt.Sprint(have))) ||
+			(!strings.EqualFold(key, "asn") && fmt.Sprint(have) != value) {
+			return "stale_original_record"
+		}
+	}
+	if kind == "RENEW_REVIEW_DATE" {
+		identity := strings.Fields(planningRowKeys[target])
+		if spec, ok := planningRegistrySpecs[target]; ok && spec.coverage != "" {
+			identity = append(identity, spec.coverage)
+		}
+		if target == planningStaticFile {
+			identity = append(identity, "cidr")
+		}
+		for _, col := range identity {
+			if want, ok := planningLookup(planningAnyRecord(propCanon), col); ok && fmt.Sprint(want) != "" {
+				have, _ := planningLookup(planningAnyRecord(current), col)
+				if fmt.Sprint(have) != fmt.Sprint(want) && !(strings.EqualFold(col, "asn") && planningNormalizeASNText(fmt.Sprint(have)) == planningNormalizeASNText(fmt.Sprint(want))) {
+					return "renewal_changes_row_identity_or_coverage"
+				}
+			}
+		}
+	}
+	if kind != "REMOVE_STALE_RULE" && kind != "RECLASSIFY_POLICY_CLASS" && kind != "ADD_LOCAL_CLOUD" && kind != "REMOVE_LOCAL_CLOUD" && len(prop) == 0 {
+		return "missing_proposed_record"
 	}
 	return ""
 }
@@ -316,24 +467,82 @@ func maintenanceBatchFingerprint(actions []map[string]any) string {
 	return planningASCIIHash(payload)
 }
 
-func maintenanceConflict(group []map[string]any) bool {
-	for i, a := range group {
-		for _, b := range group[i+1:] {
-			ak, bk := a["action_type"], b["action_type"]
-			ap, _ := a["proposed_record"].(map[string]any)
-			bp, _ := b["proposed_record"].(map[string]any)
-			if a["subject_asn"] == nil || (a["target_file"] == b["target_file"] && (ak == "REMOVE_STALE_RULE" || bk == "REMOVE_STALE_RULE")) {
-				return true
-			}
-			if (ak == "ADD_LOCAL_CLOUD" && (bk == "REMOVE_LOCAL_CLOUD" || (bk == "RECLASSIFY_POLICY_CLASS" && bp["policy_class"] == "CORE_CORPORATE"))) || (bk == "ADD_LOCAL_CLOUD" && (ak == "REMOVE_LOCAL_CLOUD" || (ak == "RECLASSIFY_POLICY_CLASS" && ap["policy_class"] == "CORE_CORPORATE"))) {
-				return true
-			}
-			if (ak == "RECLASSIFY_POLICY_CLASS" && bk == ak && ap["policy_class"] != bp["policy_class"]) || (ak == "UPDATE_CORPORATE_GROUP" && bk == ak && ap["group"] != bp["group"]) {
-				return true
-			}
+// Python repr() of a sorted list of strings, as embedded in conflict reasons.
+func planningPyList(values map[string]bool) string {
+	keys := make([]string, 0, len(values))
+	for v := range values {
+		keys = append(keys, v)
+	}
+	sort.Strings(keys)
+	for i, v := range keys {
+		keys[i] = "'" + strings.NewReplacer(`\`, `\\`, "'", `\'`).Replace(v) + "'"
+	}
+	return "[" + strings.Join(keys, ", ") + "]"
+}
+
+// maintenanceConflictReasons mirrors resolve_asn_action_conflicts for one group
+// (same subject ASN, or the same non-ASN target row).
+func maintenanceConflictReasons(group []map[string]any) []string {
+	if len(group) < 2 {
+		return nil
+	}
+	if _, ok := planningASN(group[0]["subject_asn"]); !ok {
+		target := researchText(group[0]["target_file"])
+		orig, _ := group[0]["original_record"].(map[string]any)
+		if len(orig) == 0 {
+			orig, _ = group[0]["proposed_record"].(map[string]any)
+		}
+		return []string{fmt.Sprintf("conflicting_non_asn_actions_on_%s:%s", target, planningRowID(target, orig))}
+	}
+	reasons := []string{}
+	types := map[string]bool{}
+	reclasses, groups := map[string]bool{}, map[string]bool{}
+	byTarget := map[string][]string{}
+	coreReclass := false
+	for _, a := range group {
+		kind := researchText(a["action_type"])
+		types[kind] = true
+		prop, _ := a["proposed_record"].(map[string]any)
+		switch kind {
+		case "RECLASSIFY_POLICY_CLASS":
+			class, _ := planningScalar(prop["policy_class"])
+			reclasses[class] = true
+			coreReclass = coreReclass || prop["policy_class"] == "CORE_CORPORATE"
+		case "UPDATE_CORPORATE_GROUP":
+			value, _ := planningScalar(prop["group"])
+			groups[value] = true
+		}
+		target := researchText(a["target_file"])
+		byTarget[target] = append(byTarget[target], kind)
+	}
+	if types["ADD_LOCAL_CLOUD"] && types["REMOVE_LOCAL_CLOUD"] {
+		reasons = append(reasons, "contradictory_local_cloud_add_and_remove")
+	}
+	if types["ADD_LOCAL_CLOUD"] && coreReclass {
+		reasons = append(reasons, "local_cloud_conflicts_with_core_corporate")
+	}
+	if len(reclasses) > 1 {
+		reasons = append(reasons, "conflicting_reclassifications:"+planningPyList(reclasses))
+	}
+	if len(groups) > 1 {
+		reasons = append(reasons, "conflicting_corporate_groups:"+planningPyList(groups))
+	}
+	targets := make([]string, 0, len(byTarget))
+	for target := range byTarget {
+		targets = append(targets, target)
+	}
+	sort.Strings(targets)
+	for _, target := range targets {
+		kinds := byTarget[target]
+		removes := false
+		for _, kind := range kinds {
+			removes = removes || kind == "REMOVE_STALE_RULE"
+		}
+		if removes && len(kinds) > 1 {
+			reasons = append(reasons, "remove_conflicts_with_other_edits_on_"+target)
 		}
 	}
-	return false
+	return reasons
 }
 
 func planMaintenanceReview(actions []map[string]any, registries map[string]map[string]map[string]any, guards map[uint32]bool, blockers []string, now time.Time) map[string]any {
@@ -341,13 +550,7 @@ func planMaintenanceReview(actions []map[string]any, registries map[string]map[s
 	seen := map[string]string{}
 	collisions := map[string]bool{}
 	for _, raw := range actions {
-		a := map[string]any{}
-		for k, v := range raw {
-			a[k] = v
-		}
-		if n, ok := planningASN(a["subject_asn"]); ok {
-			a["subject_asn"] = n
-		}
+		a := maintenanceNormalizeAction(raw)
 		id, fp := maintenanceActionID(a), maintenanceActionFingerprint(a)
 		if prev, ok := seen[id]; ok && prev != fp {
 			collisions[id] = true
@@ -356,16 +559,12 @@ func planMaintenanceReview(actions []map[string]any, registries map[string]map[s
 	}
 	seen = map[string]string{}
 	selected, blocked, deferred := []map[string]any{}, []map[string]any{}, []map[string]any{}
-	ordered := append([]map[string]any{}, actions...)
+	ordered := make([]map[string]any, 0, len(actions))
+	for _, raw := range actions {
+		ordered = append(ordered, maintenanceNormalizeAction(raw))
+	}
 	sort.Slice(ordered, func(i, j int) bool { return planningHash(ordered[i]) < planningHash(ordered[j]) })
-	for _, raw := range ordered {
-		a := map[string]any{}
-		for k, v := range raw {
-			a[k] = v
-		}
-		if n, ok := planningASN(a["subject_asn"]); ok {
-			a["subject_asn"] = n
-		}
+	for _, a := range ordered {
 		id := maintenanceActionID(a)
 		fp := maintenanceActionFingerprint(a)
 		if seen[id+":"+fp] != "" {
@@ -375,13 +574,9 @@ func planMaintenanceReview(actions []map[string]any, registries map[string]map[s
 		a["action_id"], a["automatic_admission"], a["decision"] = id, false, "MANUAL_REVIEW"
 		a["canonical_action_fingerprint"] = maintenanceActionFingerprint(a)
 		target := researchText(a["target_file"])
-		rows := registries[target]
-		reason := validateMaintenanceReview(a, rows, guards, now)
+		reason := validateMaintenanceReview(a, registries[target], guards, now)
 		if collisions[id] {
 			reason = "conflicting_action_identity"
-		}
-		if rows == nil && reason == "" {
-			reason = "missing_target_file"
 		}
 		if reason != "" {
 			a["execution_status"], a["rejection_reason"] = "REJECTED_POLICY", reason
@@ -405,21 +600,28 @@ func planMaintenanceReview(actions []map[string]any, registries map[string]map[s
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	conflicts := []string{}
+	conflicts, details := []string{}, []map[string]any{}
 	for _, key := range keys {
 		group := groups[key]
 		sort.Slice(group, func(i, j int) bool {
 			a, b := group[i], group[j]
 			return fmt.Sprint(a["target_file"], ":", a["action_type"], ":", a["action_id"]) < fmt.Sprint(b["target_file"], ":", b["action_type"], ":", b["action_id"])
 		})
-		conflict := maintenanceConflict(group)
-		if conflict {
+		reasons := maintenanceConflictReasons(group)
+		if len(reasons) > 0 {
 			conflicts = append(conflicts, key)
+			ids := []string{}
+			for _, a := range group {
+				ids = append(ids, researchText(a["action_id"]))
+			}
+			details = append(details, map[string]any{"group": key, "reason": strings.Join(reasons, "; "), "action_ids": ids})
 		}
 		for _, a := range group {
 			switch {
-			case conflict:
+			case len(reasons) > 0:
 				a["execution_status"] = "CONFLICT_BLOCKED"
+				constraints, _ := a["constraints"].([]string)
+				a["constraints"] = append(append([]string{}, constraints...), "conflict:"+strings.Join(reasons, "; "))
 				blocked = append(blocked, a)
 			case len(blockers) > 0 || len(selected) >= 25:
 				a["execution_status"] = "DEFERRED"
@@ -437,7 +639,7 @@ func planMaintenanceReview(actions []map[string]any, registries map[string]map[s
 	if len(selected) > 0 {
 		fp = maintenanceBatchFingerprint(selected)
 	}
-	return map[string]any{"has_changes": false, "automatic_admission": false, "decision": "MANUAL_REVIEW", "mode": "isolated-dry-run", "selected_actions": selected, "blocked_actions": blocked, "deferred": deferred, "conflicts": conflicts, "blockers": blockers, "review_fingerprint": fp}
+	return map[string]any{"has_changes": false, "automatic_admission": false, "decision": "MANUAL_REVIEW", "mode": "isolated-dry-run", "selected_actions": selected, "blocked_actions": blocked, "deferred": deferred, "conflicts": conflicts, "conflict_details": details, "blockers": blockers, "review_fingerprint": fp}
 }
 
 func selectDueReviewItems(items []reviewItem, now time.Time) ([]reviewItem, []map[string]any) {
