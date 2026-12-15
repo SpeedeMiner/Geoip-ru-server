@@ -29,9 +29,27 @@ const (
 )
 
 var (
-	ipverseASNRe   = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
-	ipverseCountRe = regexp.MustCompile(`^[0-9]{1,8}$`)
+	ipverseASNRe     = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
+	ipverseCountRe   = regexp.MustCompile(`^[0-9]{1,8}$`)
+	ipverseSnapTagRe = regexp.MustCompile(`^(?:v41\.(?:0|[1-9][0-9]{0,5})|geoip-v41-snapshot-[0-9]{1,20}\.[0-9]{1,10})\n$`)
 )
+
+// ReadSnapshotTagFile validates geoip_RU_ipverse_snapshot_tag.txt (<=256 bytes, exact snapshot tag + LF).
+func ReadSnapshotTagFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	buf, err := io.ReadAll(io.LimitReader(f, 257))
+	if err != nil {
+		return "", err
+	}
+	if len(buf) > 256 || !ipverseSnapTagRe.Match(buf) {
+		return "", errors.New("invalid snapshot archive tag in release commit")
+	}
+	return strings.TrimSuffix(string(buf), "\n"), nil
+}
 
 // IPverseProvenanceRecord extracts the single downloaded as-ip-blocks.tar.gz row from provenance TSV.
 func IPverseProvenanceRecord(provenancePath string) (fetchURL, digest string, size int64, err error) {

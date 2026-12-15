@@ -29,7 +29,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden|drift-gate|audit-wave|validate-evidence-json|restore-ris|restore-snapshot|cas|bundle|release-manifest|hold> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden|drift-gate|audit-wave|validate-evidence-json|restore-ris|restore-snapshot|cas|bundle|release-manifest|hold|ipverse-verify|ris|rulesets|fetch|validate|report|pubgen|client-dns> [flags]")
 		return exitIOError
 	}
 	switch args[0] {
@@ -61,8 +61,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runReleaseManifest(args[1:], stdout, stderr)
 	case "hold":
 		return runHold(args[1:], stdout, stderr)
+	case "ipverse-verify":
+		return runIPverseVerify(args[1:], stdout, stderr)
+	case "ris":
+		return runRIS(args[1:], stdout, stderr)
+	case "rulesets":
+		return runRulesets(args[1:], stdout, stderr)
+	case "fetch":
+		return runFetch(args[1:], stdout, stderr)
+	case "validate":
+		return runValidate(args[1:], stdout, stderr)
+	case "report":
+		return runReport(args[1:], stdout, stderr)
+	case "pubgen":
+		return runPubgen(args[1:], stdout, stderr)
+	case "client-dns":
+		return runClientDNS(args[1:], stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "unknown subcommand %q (expected replay, build, audit-loo, verify-golden, drift-gate, audit-wave, validate-evidence-json, restore-ris, restore-snapshot, cas, bundle, release-manifest, or hold)\n", args[0])
+		fmt.Fprintf(stderr, "unknown subcommand %q\n", args[0])
 		return exitIOError
 	}
 }

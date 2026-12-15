@@ -1,0 +1,314 @@
+package gate
+
+import (
+	"bytes"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+)
+
+func writeTestDAT(t *testing.T, path string, privCIDRs, ruCIDRs []string) {
+	t.Helper()
+	var privP, ruP []netip.Prefix
+	for _, s := range privCIDRs {
+		privP = append(privP, netip.MustParsePrefix(s))
+	}
+	for _, s := range ruCIDRs {
+		ruP = append(ruP, netip.MustParsePrefix(s))
+	}
+	priv, err := ipset.FromPrefixes(privP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ru, err := ipset.FromPrefixes(ruP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := emit.EncodeDAT(priv, ru)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReadStrictDATAndPublicationBounds(t *testing.T) {
+	dir := t.TempDir()
+	ref := filepath.Join(dir, "ref.dat")
+	cand := filepath.Join(dir, "cand.dat")
+	writeTestDAT(t, ref, []string{"10.0.0.0/8"}, []string{"77.88.8.0/24", "2a02:6b8::/32"})
+	writeTestDAT(t, cand, []string{"10.0.0.0/8"}, []string{"77.88.8.0/24", "2a02:6b8::/32"})
+
+	var out bytes.Buffer
+	rep, err := ValidatePublicationBounds(cand, ref, "", true, &out)
+	if err != nil || rep.NeedsReview || rep.PrivateChanged {
+		t.Fatalf("unexpected bounds result: rep=%+v err=%v", rep, err)
+	}
+
+	// Changing PRIVATE must trigger review and fail without matching reviewed SHA.
+	privCand := filepath.Join(dir, "priv_cand.dat")
+	writeTestDAT(t, privCand, []string{"10.0.0.0/8", "192.168.0.0/16"}, []string{"77.88.8.0/24", "2a02:6b8::/32"})
+	rep2, err := ValidatePublicationBounds(privCand, ref, "", true, nil)
+	if err == nil || !rep2.PrivateChanged || !rep2.NeedsReview {
+		t.Fatalf("expected failure on PRIVATE change: rep=%+v err=%v", rep2, err)
+	}
+	// Exact reviewed SHA permits it.
+	if _, err := ValidatePublicationBounds(privCand, ref, rep2.CandidateSHA256, true, nil); err != nil {
+		t.Fatalf("expected reviewed SHA to pass: %v", err)
+	}
+}
+
+func TestValidateTelegram(t *testing.T) {
+	dir := t.TempDir()
+	feed := filepath.Join(dir, "tg.txt")
+	_ = os.WriteFile(feed, []byte("149.154.160.0/20\n2001:67c:4e8::/48\n"), 0o644)
+	goodDAT := filepath.Join(dir, "good.dat")
+	badDAT := filepath.Join(dir, "bad.dat")
+	writeTestDAT(t, goodDAT, []string{"10.0.0.0/8"}, []string{"77.88.8.0/24", "2a02:6b8::/32"})
+	writeTestDAT(t, badDAT, []string{"10.0.0.0/8"}, []string{"149.154.160.0/24", "2a02:6b8::/32"})
+
+	n, err := ValidateTelegram(goodDAT, feed)
+	if err != nil || n != 2 {
+		t.Fatalf("expected PASS (2), got n=%d err=%v", n, err)
+	}
+	if _, err := ValidateTelegram(badDAT, feed); err == nil {
+		t.Fatal("expected RU intersection with Telegram to fail")
+	}
+}
+
+func TestValidateBlockFeedCounts(t *testing.T) {
+	dir := t.TempDir()
+	hdr := strings.Join(blockFeedHeader, "\t") + "\n"
+	prev := filepath.Join(dir, "prev.tsv")
+	cand := filepath.Join(dir, "cand.tsv")
+	abrupt := filepath.Join(dir, "abrupt.tsv")
+	_ = os.WriteFile(prev, []byte(hdr+
+		"antifilter-ip.lst\tAVAILABLE\t100\t100\t100\t0\t0\n"+
+		"antifilter-ipresolve.lst\tAVAILABLE\t50\t50\t50\t0\t0\n"+
+		"antifilter-subnet.lst\tAVAILABLE\t40\t40\t40\t0\t0\n"), 0o644)
+	_ = os.WriteFile(cand, []byte(hdr+
+		"antifilter-ip.lst\tAVAILABLE\t110\t110\t110\t0\t0\n"+
+		"antifilter-ipresolve.lst\tEMPTY_FALLBACK_V38_PINNED_BASELINE\t0\t0\t0\t0\t0\n"+
+		"antifilter-subnet.lst\tAVAILABLE\t42\t42\t42\t0\t0\n"), 0o644)
+	_ = os.WriteFile(abrupt, []byte(hdr+
+		"antifilter-ip.lst\tAVAILABLE\t10\t10\t10\t0\t0\n"+
+		"antifilter-ipresolve.lst\tAVAILABLE\t50\t50\t50\t0\t0\n"+
+		"antifilter-subnet.lst\tAVAILABLE\t40\t40\t40\t0\t0\n"), 0o644)
+	f1, f2, f3 := filepath.Join(dir, "f1"), filepath.Join(dir, "f2"), filepath.Join(dir, "f3")
+	for _, f := range []string{f1, f2, f3} {
+		_ = os.WriteFile(f, []byte("x"), 0o644)
+	}
+	var out bytes.Buffer
+	if err := ValidateBlockFeedCounts(prev, cand, [3]string{f1, f2, f3}, "", "", "", &out); err != nil {
+		t.Fatalf("expected valid block feed counts: %v", err)
+	}
+	if err := ValidateBlockFeedCounts(prev, abrupt, [3]string{f1, f2, f3}, "", "", "", nil); err == nil {
+		t.Fatal("expected abrupt change failure")
+	}
+	sha, err := BlockFeedReviewDigest(abrupt, [3]string{f1, f2, f3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateBlockFeedCounts(prev, abrupt, [3]string{f1, f2, f3}, "", "", sha, nil); err != nil {
+		t.Fatalf("expected reviewed SHA to pass: %v", err)
+	}
+}
+
+func TestReadReviewedIPv6Admission(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "v6.tsv")
+	hdr := strings.Join(reviewedIPv6Header, "\t") + "\n"
+	goodRow := "2001:470:1234::/48\tAS6939\tUS\tselected_origin_ASN\t2026-01-01\thttps://rdap.db.ripe.net/ip/2001:470:1234::/48\thttps://example.com/geofeed.csv\n"
+	_ = os.WriteFile(p, []byte(hdr+goodRow), 0o644)
+	pfxs, rows, err := ReadReviewedIPv6Admission(p)
+	if err != nil || len(pfxs) != 1 || len(rows) != 1 {
+		t.Fatalf("expected 1 valid /48, got pfxs=%v err=%v", pfxs, err)
+	}
+	// /32 must be rejected.
+	badRow := "2001:470::/32\tAS6939\tUS\tselected_origin_ASN\t2026-01-01\thttps://rdap.db.ripe.net/ip/2001:470::/32\thttps://example.com/geofeed.csv\n"
+	_ = os.WriteFile(p, []byte(hdr+badRow), 0o644)
+	if _, _, err := ReadReviewedIPv6Admission(p); err == nil {
+		t.Fatal("expected /32 to be rejected")
+	}
+}
+
+func TestReadRoutingFixturesAndMatrix(t *testing.T) {
+	dir := t.TempDir()
+	dat := filepath.Join(dir, "geoip_RU.dat")
+	ruSRS := filepath.Join(dir, "ru.json")
+	privSRS := filepath.Join(dir, "priv.json")
+	fix := filepath.Join(dir, "fixtures.tsv")
+	tg := filepath.Join(dir, "tg.txt")
+	_ = os.WriteFile(tg, []byte("149.154.160.0/20\n2001:67c:4e8::/48\n"), 0o644)
+	writeTestDAT(t, dat, []string{"10.0.0.0/8"}, []string{"77.88.8.0/24", "2a02:6b8::/32"})
+	_ = os.WriteFile(ruSRS, []byte(`{"version":1,"rules":[{"ip_cidr":["77.88.8.0/24","2a02:6b8::/32"]}]}`), 0o644)
+	_ = os.WriteFile(privSRS, []byte(`{"version":1,"rules":[{"ip_cidr":["10.0.0.0/8"]}]}`), 0o644)
+	_ = os.WriteFile(fix, []byte(strings.Join(routingFixtureHeader, "\t")+"\n"+
+		"yandex\t77.88.8.8\tDIRECT\tOFFICIAL_SERVICE_IP\thttps://yandex.ru\t2026-01-01\t2027-01-01\n"+
+		"telegram\t149.154.167.50\tPROXY\tTELEGRAM_POLICY_EXCLUSION\thttps://core.telegram.org/resources/cidr.txt\t2026-01-01\t2027-01-01\n"), 0o644)
+	if _, err := ReadRoutingFixtures(fix, tg, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), nil); err != nil {
+		t.Fatalf("ReadRoutingFixtures: %v", err)
+	}
+	var out bytes.Buffer
+	if err := ValidateRoutingMatrix(dat, ruSRS, privSRS, "", fix, tg, "", &out); err != nil {
+		t.Fatalf("ValidateRoutingMatrix: %v", err)
+	}
+	if !strings.Contains(out.String(), "Routing fixtures: PASS (2 addresses)") {
+		t.Fatalf("unexpected matrix output: %s", out.String())
+	}
+}
+
+func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T) {
+	dir := t.TempDir()
+	dataDir := filepath.Join(dir, "data")
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	writeData := func(name, content string) string {
+		p := filepath.Join(dataDir, name)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	// Build minimal valid inputs
+	datPath := filepath.Join(dir, "geoip_RU.dat")
+	writeTestDAT(t, datPath, []string{"10.0.0.0/8"}, []string{"77.88.8.0/24", "198.51.100.0/24", "2a02:6b8::/32"})
+	tgPath := write("tg.txt", "149.154.160.0/20\n2001:67c:4e8::/48\n")
+	// 198.51.100.0/24 is in antifilter-subnet.lst and leaked into RU without being in CORE/BYOIP/LOCAL_CLOUD
+	subnetPath := write("subnet.lst", "198.51.100.0/24\n")
+	confirmedPath := writeData("v41-reviewed-rkn-ip-records.tsv", "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n")
+	var hardBuf strings.Builder
+	hardBuf.WriteString("198.51.100.0/24 # sources=antifilter-subnet.lst\n")
+	for _, s := range staticTelegramHard {
+		hardBuf.WriteString(s + " # sources=runetfreedom-static-telegram\n")
+	}
+	hardPath := write("hard.txt", hardBuf.String())
+	corePath := write("core.txt", "77.88.8.0/24\n")
+	sharedPath := write("shared.txt", "")
+	rirPath := write("rir.tsv", "country\tprefix\nRU\t77.88.8.0/24\n")
+	regOrigPath := write("reg_orig.txt", "")
+	regAdmPath := writeData("v41-regional-admission-exclusions.tsv", "prefix\treason\n")
+	v6AdmPath := writeData("v41-reviewed-ipv6-admission-exclusions.tsv", strings.Join(reviewedIPv6Header, "\t")+"\n")
+	revOpPath := write("rev_op.txt", "")
+	hydraPath := write("hydra.dat", "dummy")
+	w1zPath := write("w1z.txt", "")
+	effPath := write("eff.txt", "")
+	qualPath := write("quality.txt", "initial report\n")
+	writeData("v41-w1zardz-gaming-exclusions.tsv", "prefix\n")
+	writeData("v41-reviewed-corporate-byoip.tsv", "prefix\tcompany\treview_after\n")
+	writeData("geoip_RU_company_asn_policy.tsv", "ASN\tPOLICY_CLASS\nAS13238\tCORE_CORPORATE\n")
+	writeData("v41-routing-fixtures.tsv", strings.Join(routingFixtureHeader, "\t")+"\n")
+	ovPath := writeData("v42-verified-service-overlay.tsv", "prefix\n")
+
+	mustSHA := func(p string) string {
+		s, err := shaFileHex(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	manPath := write("manifest.json", `{
+		"schema": 2,
+		"output_sha256": "`+mustSHA(datPath)+`",
+		"telegram_official": {"input_sha256": "`+mustSHA(tgPath)+`"},
+		"regional_admission_exclusions": {"role": "`+DirectAdmissionRole+`", "records": []},
+		"reviewed_ipv6_admission_exclusions": {"role": "`+DirectAdmissionRole+`", "records": []},
+		"input_sha256": {
+			"blocked_exact_and_legacy": "`+mustSHA(hardPath)+`",
+			"corporate_core_prefixes": "`+mustSHA(corePath)+`",
+			"shared_infrastructure_prefixes": "`+mustSHA(sharedPath)+`",
+			"regional_rir_inventory": "`+mustSHA(rirPath)+`",
+			"regional_origin_prefixes": "`+mustSHA(regOrigPath)+`",
+			"regional_admission_exclusions": "`+mustSHA(regAdmPath)+`",
+			"hydra_geoip": "`+mustSHA(hydraPath)+`",
+			"reviewed_operator_prefixes": "`+mustSHA(revOpPath)+`",
+			"w1zardz_direct": "`+mustSHA(w1zPath)+`",
+			"w1zardz_gaming_exclusions": "`+mustSHA(filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.tsv"))+`",
+			"reviewed_corporate_byoip": "`+mustSHA(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"))+`",
+			"corporate_asn_policy": "`+mustSHA(filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"))+`",
+			"routing_fixtures": "`+mustSHA(filepath.Join(dataDir, "v41-routing-fixtures.tsv"))+`",
+			"verified_service_overlay": "`+mustSHA(ovPath)+`"
+		}
+	}`)
+
+	opts := ReleaseGateOptions{
+		NormalizedDir:                dir,
+		GeoIPPath:                    datPath,
+		HydraPath:                    hydraPath,
+		ManifestPath:                 manPath,
+		QualityPath:                  qualPath,
+		HardPath:                     hardPath,
+		TelegramFeedPath:             tgPath,
+		CurrentSubnetFeedPath:        subnetPath,
+		ConfirmedIPRecordsPath:       confirmedPath,
+		RegionalAdmissionPath:        regAdmPath,
+		ReviewedIPv6AdmissionPath:    v6AdmPath,
+		ReviewedOperatorPrefixesPath: revOpPath,
+		EffectiveBlockedPath:         effPath,
+		CorePath:                     corePath,
+		SharedPath:                   sharedPath,
+		RegionalOriginPrefixesPath:   regOrigPath,
+		RIRPath:                      rirPath,
+		W1zardzPath:                  w1zPath,
+		VerifiedServiceOverlayPath:   ovPath,
+		DataDir:                      dataDir,
+	}
+	err := ValidateReleaseGate(opts, nil)
+	if err == nil || !strings.Contains(err.Error(), "unprotected hard-block leak") {
+		t.Fatalf("expected unprotected hard-block leak error, got: %v", err)
+	}
+
+	// Duplicate marker rejection when leak is fixed (remove 198.51.100.0/24 from RU)
+	writeTestDAT(t, datPath, []string{"10.0.0.0/8"}, []string{"77.88.8.0/24", "2a02:6b8::/32"})
+	updatedMan, _ := os.ReadFile(manPath)
+	oldSHA, _ := shaFileHex(filepath.Join(dir, "geoip_RU.dat"))
+	_ = oldSHA
+	// Rebuild manifest with new DAT SHA
+	write("manifest.json", strings.ReplaceAll(string(updatedMan), mustSHA(datPath), mustSHA(datPath)))
+	man2 := write("manifest2.json", `{
+		"schema": 2,
+		"output_sha256": "`+mustSHA(datPath)+`",
+		"telegram_official": {"input_sha256": "`+mustSHA(tgPath)+`"},
+		"regional_admission_exclusions": {"role": "`+DirectAdmissionRole+`", "records": []},
+		"reviewed_ipv6_admission_exclusions": {"role": "`+DirectAdmissionRole+`", "records": []},
+		"input_sha256": {
+			"blocked_exact_and_legacy": "`+mustSHA(hardPath)+`",
+			"corporate_core_prefixes": "`+mustSHA(corePath)+`",
+			"shared_infrastructure_prefixes": "`+mustSHA(sharedPath)+`",
+			"regional_rir_inventory": "`+mustSHA(rirPath)+`",
+			"regional_origin_prefixes": "`+mustSHA(regOrigPath)+`",
+			"regional_admission_exclusions": "`+mustSHA(regAdmPath)+`",
+			"hydra_geoip": "`+mustSHA(hydraPath)+`",
+			"reviewed_operator_prefixes": "`+mustSHA(revOpPath)+`",
+			"w1zardz_direct": "`+mustSHA(w1zPath)+`",
+			"w1zardz_gaming_exclusions": "`+mustSHA(filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.tsv"))+`",
+			"reviewed_corporate_byoip": "`+mustSHA(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"))+`",
+			"corporate_asn_policy": "`+mustSHA(filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"))+`",
+			"routing_fixtures": "`+mustSHA(filepath.Join(dataDir, "v41-routing-fixtures.tsv"))+`",
+			"verified_service_overlay": "`+mustSHA(ovPath)+`"
+		}
+	}`)
+	opts.ManifestPath = man2
+	if err := ValidateReleaseGate(opts, nil); err != nil {
+		t.Fatalf("expected clean release gate pass, got: %v", err)
+	}
+	if err := ValidateReleaseGate(opts, nil); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("expected duplicate marker rejection, got: %v", err)
+	}
+}
