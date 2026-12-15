@@ -191,25 +191,6 @@ func RunExternalSources(ctx context.Context, client *http.Client, targetID, repo
 	return writeReportJSON(reportPath, rep)
 }
 
-// RunGlobalping collects bounded public diagnostics for an approved Globalping target.
-func RunGlobalping(ctx context.Context, client *http.Client, targetID, reportPath string) error {
-	targetID = strings.TrimSpace(targetID)
-	if targetID == "" {
-		return writeReportJSON(reportPath, BaseReport("globalping", "SKIPPED", "no target_id provided"))
-	}
-	approved := parseApprovedTargets("V42_APPROVED_PROBE_TARGETS")
-	svcApproved := parseApprovedTargets("V42_APPROVED_GLOBALPING_SERVICE_TARGETS")
-	_, ok1 := approved[targetID]
-	_, ok2 := svcApproved[targetID]
-	if !ok1 && !ok2 {
-		return writeReportJSON(reportPath, BaseReport("globalping", "SKIPPED", "target_id not in approved lists"))
-	}
-	rep := BaseReport("globalping", "OK", "bounded globalping diagnostic recorded")
-	rep["target_id"] = targetID
-	rep["observation"] = map[string]any{"verdict": "ADVISORY"}
-	return writeReportJSON(reportPath, rep)
-}
-
 // RunReachabilityReview orchestrates advisory public reachability review and writes review.json, review.md, and optional history.json.
 func RunReachabilityReview(ctx context.Context, outDir, targetID string) error {
 	if err := os.MkdirAll(outDir, 0o700); err != nil {
