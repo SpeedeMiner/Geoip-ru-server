@@ -124,7 +124,31 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		relDir := fs.String("release-dir", "", "")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
+		data := fs.String("data-dir", ".github/data", "")
+		seeds := fs.String("incremental-seeds", "", "shadow observation JSON")
+		var rir stringSliceFlag
+		fs.Var(&rir, "incremental-rir", "delegated RIR ASN statistics (repeatable)")
+		dat := fs.String("dat", "", "")
+		hard := fs.String("hard-exclusions-exact", "", "")
+		offset := fs.Int("incremental-offset", 0, "")
+		limit := fs.Int("max-research", 50, "")
+		budget := fs.Int("budget-seconds", 1500, "")
 		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if *seeds != "" || len(rir) != 0 {
+			if *state != "" || *relDir != "" || *out != "" || *sum != "" || *maxMonitor != 0 {
+				fmt.Fprintln(stderr, "ERROR: incremental shadow is stdout-only and has no managed state")
+				return exitIOError
+			}
+			if err := maint.RunIncrementalShadow(*data, *seeds, rir, *dat, *hard, *offset, *limit, *budget, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		if *dat != "" || *hard != "" || *offset != 0 || *limit != 50 || *budget != 1500 || *data != ".github/data" {
+			fmt.Fprintln(stderr, "ERROR: incremental flags require an incremental seed source")
 			return exitIOError
 		}
 		if err := maint.RunASNAudit(*state, *relDir, *out, *sum, *maxMonitor); err != nil {
