@@ -207,14 +207,15 @@ elif cmd == "cas" and args and args[0] == "restore-archives":
             sys.stderr.write(f"ERROR: previous {label} does not match release manifest: {aname}\\n")
             sys.exit(1)
     kinds = ["upstream", "block"] + (["registry"] if reduced else [])
+    failed = False
     for kind in kinds:
         for side in ("previous", "candidate"):
             logname = f"bundle_v41_registry_inputs.py:restore:{side}-{kind}"
             with open(os.environ["TEST_CALLS"], "a") as log:
                 print(logname, file=log)
             if logname == os.environ["TEST_FAIL_VALIDATOR"]:
-                sys.exit(19)
-    sys.exit(0)
+                failed = True
+    sys.exit(19 if failed else 0)
 else:
     raise AssertionError(f"unexpected geoip-ctl invocation: {sys.argv}")
 with open(os.environ["TEST_CALLS"], "a") as log:
