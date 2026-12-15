@@ -766,6 +766,8 @@ func DiagnoseCDNPlanes(repo, commit string, hosts []string, releaseCommit, versi
 	edgeRes := make(map[string]map[string]map[string]any, len(hosts))
 	for _, h := range hosts {
 		edgeRes[h] = make(map[string]map[string]any, len(CDNFiles))
+	}
+	for _, h := range hosts {
 		for _, name := range CDNFiles {
 			wg.Add(1)
 			go func(h, name string) {
