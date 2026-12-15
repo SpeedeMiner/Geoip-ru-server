@@ -97,7 +97,14 @@ func planningRows(dataDir, target string) (map[string]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	lines := strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
+	return planningRowsFromText(target, string(b))
+}
+
+func planningRowsFromText(target, content string) (map[string]map[string]any, error) {
+	if planningRowKeys[target] == "" {
+		return nil, fmt.Errorf("invalid target")
+	}
+	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
 	headers := []string{"asn", "group", "entity", "evidence"}
 	if target != companyPlanFile {
 		headers, lines = strings.Split(lines[0], "\t"), lines[1:]
@@ -277,8 +284,36 @@ func validateMaintenanceReview(a map[string]any, rows map[string]map[string]any,
 	return ""
 }
 
+func maintenanceActionFingerprint(a map[string]any) string {
+	record := func(key string) map[string]any {
+		r, _ := a[key].(map[string]any)
+		if r == nil {
+			return map[string]any{}
+		}
+		return r
+	}
+	return planningHash(map[string]any{
+		"action_type": researchText(a["action_type"]), "target_file": researchText(a["target_file"]),
+		"subject_asn": a["subject_asn"], "original_record": record("original_record"),
+		"proposed_record": record("proposed_record"), "reason": researchText(a["reason"]),
+		"rules_version": researchText(a["rules_version"]),
+	})
+}
+
 func maintenanceActionID(a map[string]any) string {
-	return "act-" + planningHash(map[string]any{"action_type": a["action_type"], "target_file": a["target_file"], "source_key": a["source_key"], "subject_asn": a["subject_asn"], "evidence_fingerprint": a["evidence_fingerprint"], "original_record": a["original_record"], "proposed_record": a["proposed_record"]})[:12]
+	return "act-" + planningASCIIHash(map[string]any{
+		"action_type": researchText(a["action_type"]), "target_file": researchText(a["target_file"]),
+		"source_key": researchText(a["source_key"]), "subject_asn": a["subject_asn"],
+		"evidence_fingerprint": researchText(a["evidence_fingerprint"]),
+	})[:12]
+}
+
+func maintenanceBatchFingerprint(actions []map[string]any) string {
+	payload := []map[string]any{}
+	for _, a := range actions {
+		payload = append(payload, map[string]any{"action_id": a["action_id"], "fp": a["evidence_fingerprint"]})
+	}
+	return planningASCIIHash(payload)
 }
 
 func maintenanceConflict(group []map[string]any) bool {
@@ -303,7 +338,23 @@ func maintenanceConflict(group []map[string]any) bool {
 
 func planMaintenanceReview(actions []map[string]any, registries map[string]map[string]map[string]any, guards map[uint32]bool, blockers []string, now time.Time) map[string]any {
 	groups := map[string][]map[string]any{}
-	seen := map[string]bool{}
+	seen := map[string]string{}
+	collisions := map[string]bool{}
+	for _, raw := range actions {
+		a := map[string]any{}
+		for k, v := range raw {
+			a[k] = v
+		}
+		if n, ok := planningASN(a["subject_asn"]); ok {
+			a["subject_asn"] = n
+		}
+		id, fp := maintenanceActionID(a), maintenanceActionFingerprint(a)
+		if prev, ok := seen[id]; ok && prev != fp {
+			collisions[id] = true
+		}
+		seen[id] = fp
+	}
+	seen = map[string]string{}
 	selected, blocked, deferred := []map[string]any{}, []map[string]any{}, []map[string]any{}
 	ordered := append([]map[string]any{}, actions...)
 	sort.Slice(ordered, func(i, j int) bool { return planningHash(ordered[i]) < planningHash(ordered[j]) })
@@ -316,14 +367,19 @@ func planMaintenanceReview(actions []map[string]any, registries map[string]map[s
 			a["subject_asn"] = n
 		}
 		id := maintenanceActionID(a)
-		if seen[id] {
+		fp := maintenanceActionFingerprint(a)
+		if seen[id+":"+fp] != "" {
 			continue
 		}
-		seen[id] = true
+		seen[id+":"+fp] = fp
 		a["action_id"], a["automatic_admission"], a["decision"] = id, false, "MANUAL_REVIEW"
+		a["canonical_action_fingerprint"] = maintenanceActionFingerprint(a)
 		target := researchText(a["target_file"])
 		rows := registries[target]
 		reason := validateMaintenanceReview(a, rows, guards, now)
+		if collisions[id] {
+			reason = "conflicting_action_identity"
+		}
 		if rows == nil && reason == "" {
 			reason = "missing_target_file"
 		}
@@ -379,7 +435,7 @@ func planMaintenanceReview(actions []map[string]any, registries map[string]map[s
 	})
 	fp := ""
 	if len(selected) > 0 {
-		fp = planningHash(selected)
+		fp = maintenanceBatchFingerprint(selected)
 	}
 	return map[string]any{"has_changes": false, "automatic_admission": false, "decision": "MANUAL_REVIEW", "mode": "isolated-dry-run", "selected_actions": selected, "blocked_actions": blocked, "deferred": deferred, "conflicts": conflicts, "blockers": blockers, "review_fingerprint": fp}
 }

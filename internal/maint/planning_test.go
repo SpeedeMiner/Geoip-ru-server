@@ -133,3 +133,117 @@ func TestPlanningLocksAndAuthorization(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestPinnedPlanningFingerprints(t *testing.T) {
+	a := map[string]any{
+		"action_type": "UPDATE_CORPORATE_GROUP", "target_file": companyPlanFile,
+		"subject_asn": uint32(64512), "source_key": "ключ",
+		"original_record": map[string]any{"asn": "AS64512", "group": "Старый"},
+		"proposed_record": map[string]any{"group": "Новый"},
+		"reason":          "Проверка", "rules_version": "v42-maintenance-v1",
+	}
+	fp := maintenanceActionFingerprint(a)
+	if fp != "188964f217a6770c1526b991081abd1245708da669a9adb3b4516ebd455c85f9" {
+		t.Fatal(fp)
+	}
+	a["evidence_fingerprint"] = fp
+	id := maintenanceActionID(a)
+	if id != "act-1806b63b902f" {
+		t.Fatal(id)
+	}
+	a["action_id"] = id
+	if got := maintenanceBatchFingerprint([]map[string]any{a}); got != "b3e79eda9da80c444365a22325afce339de6537524fa747c4089bc23b2477c11" {
+		t.Fatal(got)
+	}
+	entry := map[string]any{
+		"asn": uint32(64512), "recommended_class": "CORE_CORPORATE",
+		"organization": "Банк", "proposed_group": "Банк",
+		"active_ipv4_prefixes": []string{"192.0.2.0/24"},
+		"decision_record": map[string]any{
+			"rules_version": planningRules, "fetched_at": "2026-12-15T08:00:00Z",
+			"sources": []string{"b", "a"}, "country_signals": []map[string]string{{"value": "RU"}},
+			"ownership_signals": []map[string]string{{"value": "Банк"}},
+		},
+	}
+	if got := admissionEvidenceFingerprint([]map[string]any{entry}); got != "7e2ecd6fd50e1c37243513629931bfc74adbec1d2bd005893c48d24031b2f949" {
+		t.Fatal(got)
+	}
+}
+
+func TestPlanningRegistryTransforms(t *testing.T) {
+	before := map[string]string{
+		companyPlanFile:    "# companies\nAS64512\tExample\tExample Bank\thttps://example.org\n",
+		companyTXTPlanFile: "# companies\nAS64512\tExample\tExample Bank\thttps://example.org\n",
+		policyPlanFile:     "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\nAS64512\tCORE_CORPORATE\tExample\tDedicated\n",
+		overlayPlanFile:    "asn\tservice\tcountry\treason\treviewed_at\tsource_evidence\texcluded_prefixes\nAS64514\tExample CDN\tUS\tverified\t2026-12-15\thttps://example.org/evidence\t-\n",
+	}
+	entry := map[string]any{"asn": uint32(64513), "proposed_group": " New\tGroup ", "organization": " New\nOrg ", "recommended_class": "LOCAL_CLOUD", "decision_record": map[string]any{"sources": []string{"rdap:ripe-autnum"}}}
+	after := planningAdmissionContents(before, []map[string]any{entry})
+	after[overlayPlanFile] = before[overlayPlanFile]
+	if !strings.HasSuffix(after[companyPlanFile], "AS64513\tNew Group\tNew Org\thttps://rdap.db.ripe.net/autnum/64513\n") || after[companyPlanFile] != after[companyTXTPlanFile] || !strings.Contains(after[policyPlanFile], "SHARED_INFRA\tNew Group\t"+sharedPlanNote+"; LOCAL_CLOUD") {
+		t.Fatal(after)
+	}
+	if err := validatePlanningRegistryContents(after, nil, time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePlanningRegistryContents(after, map[uint32]bool{64513: true}, time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC)); err == nil {
+		t.Fatal("accepted forbidden ASN")
+	}
+	action := map[string]any{"action_type": "UPDATE_CORPORATE_GROUP", "original_record": map[string]any{"asn": "AS64512"}, "proposed_record": map[string]any{"group": "Changed"}}
+	got, err := applyPlanningActions(companyPlanFile, before[companyPlanFile], []map[string]any{action})
+	if err != nil || got != "# companies\nAS64512\tChanged\tExample Bank\thttps://example.org\n" {
+		t.Fatalf("%q %v", got, err)
+	}
+	after[companyPlanFile], after[companyTXTPlanFile] = got, got
+	if err := validatePlanningRegistryContents(after, nil, time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC)); err == nil {
+		t.Fatal("accepted inconsistent company/policy")
+	}
+	if diff := planningUnifiedDiff(companyPlanFile, before[companyPlanFile], got); !strings.Contains(diff, "-AS64512\tExample\t") || !strings.Contains(diff, "+AS64512\tChanged\t") {
+		t.Fatal(diff)
+	}
+	action["action_type"] = "ADD_ASN"
+	if _, err := applyPlanningActions(companyPlanFile, before[companyPlanFile], []map[string]any{action}); err == nil {
+		t.Fatal("maintenance bypassed admission")
+	}
+}
+
+func TestFixedPlanningCoverage(t *testing.T) {
+	before := map[string]string{
+		companyPlanFile: "AS64512\tBank\tBank\thttps://example.org\n",
+		policyPlanFile:  "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\nAS64512\tCORE_CORPORATE\tBank\tDedicated\n",
+		overlayPlanFile: "asn\tservice\tcountry\treason\treviewed_at\tsource_evidence\texcluded_prefixes\nAS64514\tCDN\tUS\tverified\t2026-12-15\thttps://example.org/evidence\t-\n",
+	}
+	after := map[string]string{}
+	for k, v := range before {
+		after[k] = v
+	}
+	fixed := &planningFixedCoverage{
+		Origins:     map[string][]string{"AS64512": {"192.0.2.0/24", "2001:db8::/120"}, "AS64514": {"198.51.100.0/24"}},
+		OtherDirect: []string{}, OtherProtected: []string{}, BGPLossDirect: []string{},
+	}
+	masks := map[string][]string{
+		"ru":      {"192.0.2.128/25", "2001:db8::80/121", "198.51.100.0/24"},
+		"private": {}, "effective": {}, "mandatory": {"192.0.2.0/25", "2001:db8::/121"}, "admission": {},
+	}
+	after[policyPlanFile] = strings.ReplaceAll(before[policyPlanFile], "Bank", "Bank Group")
+	if got, err := comparePlanningCoverage(before, after, nil, nil, masks, fixed); err != nil || got["protected_lost_v4_ips"] != "0" || got["protected_lost_v6_ips"] != "0" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	after[policyPlanFile] = strings.Split(before[policyPlanFile], "\n")[0] + "\n"
+	actions := []map[string]any{{"action_type": "REMOVE_STALE_RULE", "target_file": policyPlanFile, "original_record": map[string]any{"asn": "AS64512"}}}
+	if _, err := comparePlanningCoverage(before, after, actions, nil, masks, fixed); err == nil || !strings.Contains(err.Error(), "partial hard overlap") {
+		t.Fatalf("whole-ASN removal was not rejected: %v", err)
+	}
+	after["v41-reviewed-unreachable.tsv"] = "synthetic changed row"
+	if _, err := comparePlanningCoverage(before, after, actions, nil, masks, fixed); err == nil || !strings.Contains(err.Error(), "partial hard overlap") {
+		t.Fatalf("unmodeled registry bypassed protected removal check: %v", err)
+	}
+	delete(after, "v41-reviewed-unreachable.tsv")
+	if _, err := comparePlanningCoverage(before, after, nil, nil, masks, fixed); err == nil || !strings.Contains(err.Error(), "loss of protected") {
+		t.Fatalf("protected loss was not rejected: %v", err)
+	}
+	masks["ru"] = []string{}
+	if _, err := comparePlanningCoverage(before, after, nil, nil, masks, fixed); err == nil || !strings.Contains(err.Error(), "baseline") {
+		t.Fatalf("unbound baseline accepted: %v", err)
+	}
+}

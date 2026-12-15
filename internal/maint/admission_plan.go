@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
@@ -28,14 +30,104 @@ func planningDecode[T any](v any) (T, error) {
 	return out, err
 }
 
-func planningHash(v any) string {
+// Python uses compact UTF-8 for evidence fingerprints and spaced ASCII JSON
+// for maintenance action IDs, batch fingerprints and signal ordering.
+func planningJSON(v any, ascii bool) string {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
 		panic(err) // Internal JSON-compatible plan fields only.
 	}
-	return fmt.Sprintf("%x", sha256.Sum256(bytes.TrimSuffix(b.Bytes(), []byte{'\n'})))
+	raw := strings.TrimSuffix(b.String(), "\n")
+	var out strings.Builder
+	inString := false
+	for i := 0; i < len(raw); {
+		if inString && raw[i] == '\\' {
+			// Go escapes these two Unicode separators even with EscapeHTML off.
+			if !ascii && strings.HasPrefix(raw[i:], `\u2028`) {
+				out.WriteRune('\u2028')
+				i += 6
+				continue
+			}
+			if !ascii && strings.HasPrefix(raw[i:], `\u2029`) {
+				out.WriteRune('\u2029')
+				i += 6
+				continue
+			}
+			out.WriteString(raw[i : i+2])
+			i += 2
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(raw[i:])
+		i += n
+		switch {
+		case r == '"':
+			inString = !inString
+			out.WriteRune(r)
+		case ascii && r >= 0x7f && r <= 0xffff:
+			fmt.Fprintf(&out, "\\u%04x", r)
+		case ascii && r > 0xffff:
+			hi, lo := utf16.EncodeRune(r)
+			fmt.Fprintf(&out, "\\u%04x\\u%04x", hi, lo)
+		default:
+			out.WriteRune(r)
+			if ascii && !inString && (r == ':' || r == ',') {
+				out.WriteByte(' ')
+			}
+		}
+	}
+	return out.String()
+}
+
+func planningHash(v any) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(planningJSON(v, false))))
+}
+
+func planningASCIIHash(v any) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(planningJSON(v, true))))
+}
+
+func admissionEvidenceFingerprint(entries []map[string]any) string {
+	ordered := append([]map[string]any{}, entries...)
+	sort.Slice(ordered, func(i, j int) bool {
+		a, _ := planningASN(ordered[i]["asn"])
+		b, _ := planningASN(ordered[j]["asn"])
+		return a < b
+	})
+	payload := []map[string]any{}
+	for _, entry := range ordered {
+		dec, _ := entry["decision_record"].(map[string]any)
+		asn, _ := planningASN(entry["asn"])
+		stamp := researchText(dec["fetched_at"])
+		if stamp == "" {
+			stamp = researchText(entry["last_researched_at"])
+		}
+		sortedStrings := func(v any) []string {
+			values, _ := planningDecode[[]string](v)
+			values = append([]string{}, values...)
+			sort.Strings(values)
+			return values
+		}
+		sortedSignals := func(v any) []map[string]string {
+			values, _ := planningDecode[[]map[string]string](v)
+			values = append([]map[string]string{}, values...)
+			sort.SliceStable(values, func(i, j int) bool {
+				return planningJSON(values[i], true) < planningJSON(values[j], true)
+			})
+			return values
+		}
+		payload = append(payload, map[string]any{
+			"asn": asn, "recommended_class": researchText(entry["recommended_class"]),
+			"proposed_group": researchText(entry["proposed_group"]), "organization": researchText(entry["organization"]),
+			"rules_version": researchText(dec["rules_version"]), "fetched_at": stamp,
+			"sources": sortedStrings(dec["sources"]), "country_signals": sortedSignals(dec["country_signals"]),
+			"ownership_signals":    sortedSignals(dec["ownership_signals"]),
+			"active_ipv4_prefixes": sortedStrings(entry["active_ipv4_prefixes"]),
+			"active_ipv6_prefixes": sortedStrings(entry["active_ipv6_prefixes"]),
+		})
+	}
+	return planningHash(payload)
 }
 
 func planningFresh(stamp any, now time.Time) string {
@@ -177,6 +269,7 @@ func planAdmissionReview(state map[string]any, known, guards map[uint32]bool, ma
 	sort.Slice(asns, func(i, j int) bool { return asns[i] < asns[j] })
 	selected := []uint32{}
 	entries, deferred := []map[string]any{}, []map[string]any{}
+	evidenceEntries := []map[string]any{}
 	var batchV4, batchProtected, batchUnits uint64
 	batchV6Prefixes := 0
 	var proposed ipset.Space
@@ -234,6 +327,7 @@ func planAdmissionReview(state map[string]any, known, guards map[uint32]bool, ma
 		}
 		selected = append(selected, asn)
 		entries = append(entries, row)
+		evidenceEntries = append(evidenceEntries, entry)
 		batchV4 += v4
 		batchProtected += protected
 		batchUnits += units
@@ -245,7 +339,7 @@ func planAdmissionReview(state map[string]any, known, guards map[uint32]bool, ma
 	}
 	fp := ""
 	if len(entries) > 0 {
-		fp = planningHash(entries)
+		fp = admissionEvidenceFingerprint(evidenceEntries)
 	}
 	return map[string]any{
 		"has_changes": false, "automatic_admission": false, "decision": "MANUAL_REVIEW", "mode": "isolated-dry-run",
