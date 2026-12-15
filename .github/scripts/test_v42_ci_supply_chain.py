@@ -70,25 +70,13 @@ def validate_workflow(name, source):
                  "&& github.event_name == 'workflow_dispatch'")
         writer_guard = guard + " && needs.resolve.outputs.eligible == 'true'"
         triggers = data.get("on", data.get(True))
-        if (set(jobs) != {"regression", "resolve", "seed", "verify", "acceptance", "export-audit"}
+        if (set(jobs) != {"regression", "resolve", "seed", "verify"}
                 or not isinstance(triggers, dict) or set(triggers) != {"pull_request", "workflow_dispatch"}
                 or triggers["pull_request"] != {"branches": ["main"]}
                 or jobs["resolve"].get("if") != guard
                 or jobs["resolve"].get("needs") != "regression"
                 or jobs["resolve"].get("permissions") != {"contents": "read", "actions": "read"}
                 or jobs["seed"].get("if") != writer_guard or jobs["verify"].get("if") != writer_guard
-                or jobs["acceptance"].get("if") != (
-                    "github.event_name == 'pull_request' && github.head_ref == 'fix/v42-cas-public-transport' "
-                    "&& github.repository == 'SpeedeMiner/Geoip-ru-server' "
-                    "&& github.event.pull_request.head.repo.full_name == github.repository")
-                or jobs["acceptance"].get("permissions") != {"contents": "read", "actions": "read"}
-                or jobs["acceptance"].get("needs") != "regression"
-                or jobs["export-audit"].get("if") != (
-                    "github.event_name == 'pull_request' && github.head_ref == 'chore/v42-cas-bootstrap' "
-                    "&& github.repository == 'SpeedeMiner/Geoip-ru-server' "
-                    "&& github.event.pull_request.head.repo.full_name == github.repository")
-                or jobs["export-audit"].get("permissions") != {"contents": "read"}
-                or jobs["export-audit"].get("needs") != "regression"
                 or jobs["seed"].get("needs") != "resolve" or jobs["verify"].get("needs") != ["resolve", "seed"]
                 or jobs["seed"].get("concurrency") != {
                     "group": "locked-inputs-cas-writer", "cancel-in-progress": False}

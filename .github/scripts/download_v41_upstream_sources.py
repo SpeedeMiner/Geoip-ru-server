@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Resolve published data upstream once per build, verify and record the exact bytes."""
 import argparse
+import base64
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import ipaddress
@@ -8,12 +9,99 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 from tempfile import TemporaryDirectory
+import time
 from urllib.parse import quote
 
-from v41_download_cache import METADATA_CAP, conditional_metadata
 from v41_diagnostic_sources import HXEHEX_FILES, HXEHEX_REPO, STATUS, placeholder, advisory_group, advisory_url
+
+METADATA_CAP = 4 << 20
+MAX_VALIDATOR_AGE = 15 * 60
+
+
+def _regular_file(path):
+    stream = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+        stream.close()
+        raise ValueError("invalid cache file type")
+    return stream
+
+
+def _valid_header(value):
+    return isinstance(value, str) and 0 < len(value) <= 1024 and all(" " <= char <= "~" for char in value)
+
+
+def _response_headers(raw):
+    headers = {}
+    for line in raw.splitlines():
+        if line.startswith(b"HTTP/"):
+            headers.clear()
+        elif b":" in line:
+            name, value = line.decode("latin-1").split(":", 1)
+            headers[name.lower()] = value.strip()
+    return headers
+
+
+def _load_http_record(path):
+    try:
+        with _regular_file(path) as stream:
+            raw = stream.read(2 * METADATA_CAP)
+    except FileNotFoundError:
+        return None
+    doc = json.loads(raw)
+    body = base64.b64decode(doc["body"], validate=True)
+    if (not 0 < len(body) <= METADATA_CAP or hashlib.sha256(body).hexdigest() != doc["sha256"]
+            or not isinstance(json.loads(body), dict)):
+        raise ValueError("invalid cached upstream metadata")
+    validators = doc["validators"]
+    if not validators or any(name not in ("etag", "last-modified") or not _valid_header(value)
+                             for name, value in validators.items()):
+        raise ValueError("invalid cached HTTP validators")
+    return doc["fetched_at"], validators, body
+
+
+def conditional_metadata(url, output, cache_dir, transfer, *, clock=time.time):
+    """Use a private, URL/auth-scoped validator record only after an HTTPS response."""
+    cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = cache_dir.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("HTTP metadata cache must be private to the build user")
+    token_scope = hashlib.sha256(os.environ.get("GH_TOKEN", "").encode()).hexdigest()
+    key = hashlib.sha256(f"v41-http-metadata-v1\0{token_scope}\0{url}".encode()).hexdigest()
+    record_path = cache_dir / key
+    record = _load_http_record(record_path)
+    now = clock()
+    validators = {}
+    if record is not None and 0 <= now - record[0] <= MAX_VALIDATOR_AGE:
+        validators = record[1]
+    conditional = {"If-None-Match": validators["etag"]} if "etag" in validators else (
+        {"If-Modified-Since": validators["last-modified"]} if "last-modified" in validators else {})
+    status, raw_headers = transfer(url, output, conditional)
+    headers = _response_headers(raw_headers)
+    if status == 304:
+        if (not conditional or not 0 <= clock() - record[0] <= MAX_VALIDATOR_AGE
+                or any(headers.get(key, value) != value for key, value in validators.items())
+                or "no-store" in headers.get("cache-control", "").lower()):
+            raise ValueError("unverified or stale HTTP 304 for upstream metadata")
+        output.write_bytes(record[2])
+        return
+    if status != 200:
+        raise ValueError("unexpected HTTP status for upstream metadata")
+    body = output.read_bytes()
+    if not isinstance(json.loads(body), dict):
+        raise ValueError("invalid upstream metadata object")
+    fresh = {name: headers[name] for name in ("etag", "last-modified") if _valid_header(headers.get(name))}
+    if not fresh or "no-store" in headers.get("cache-control", "").lower():
+        record_path.unlink(missing_ok=True)
+        return
+    document = {"fetched_at": now, "validators": fresh, "body": base64.b64encode(body).decode("ascii"),
+                "sha256": hashlib.sha256(body).hexdigest()}
+    with TemporaryDirectory(dir=cache_dir) as directory:
+        part = Path(directory) / "record"
+        part.write_text(json.dumps(document), encoding="ascii")
+        part.replace(record_path)
 
 CAP = 64 * 1024 * 1024
 PART = re.compile(r"[A-Za-z0-9_.-]+")

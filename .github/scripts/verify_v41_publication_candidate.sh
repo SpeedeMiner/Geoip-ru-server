@@ -36,17 +36,22 @@ if [[ "$stage" == --bind-health && "${GITHUB_EVENT_NAME:-}" == pull_request &&
 fi
 compiler_dir="$(mktemp -d)"
 trap 'rm -rf -- "$compiler_dir"' EXIT
+geoip_ctl="${GEOIP_CTL:-$compiler_dir/geoip-ctl}"
+if [[ ! -x "$geoip_ctl" ]]; then
+  geoip_ctl="$compiler_dir/geoip-ctl"
+  (cd "$scripts/../.." && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
+fi
 if [[ "$stage" == --check-health ]]; then
-  python3 "$scripts/v41_release_manifest.py" verify . --manifest "$RELEASE_MANIFEST"
+  "$geoip_ctl" release-manifest verify . --manifest "$RELEASE_MANIFEST"
 elif [[ "$stage" == publish ]]; then
 sha256sum -c "$OUTPUT_SHA_FILE"
 sha256sum -c geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum
 python3 ../.github/scripts/build_v41_srs.py
 sha256sum -c "$V41_BLOCKED_SHA"
 sha256sum -c "$BLOCK_INPUTS_SHA"
-python3 ../.github/scripts/bundle_v41_registry_inputs.py --block-inputs verify \
+"$geoip_ctl" bundle --block-inputs verify \
   "$INPUT_PROVENANCE" "$BLOCK_INPUTS_ARCHIVE"
-python3 ../.github/scripts/v41_release_manifest.py verify . --manifest "$RELEASE_MANIFEST"
+"$geoip_ctl" release-manifest verify . --manifest "$RELEASE_MANIFEST"
 source ../.github/scripts/install_v41_rule_compilers.sh
 install_v41_sing_box "$compiler_dir"
 install_v41_mihomo "$compiler_dir"
@@ -54,12 +59,12 @@ python3 ../.github/scripts/build_v41_mrs.py --verify-only \
   --full "$V41_OUTPUT_FILE" --manifest "$V41_MANIFEST" --output . \
   --sing-box "$compiler_dir/sing-box" --mihomo "$compiler_dir/mihomo"
 sha256sum -c "$REGISTRY_INPUTS_SHA"
-python3 ../.github/scripts/bundle_v41_registry_inputs.py verify \
+"$geoip_ctl" bundle verify \
   "$INPUT_PROVENANCE" "$REGISTRY_INPUTS_ARCHIVE"
 python3 ../.github/scripts/verify_v41_ipverse_archive.py \
   --provenance "$INPUT_PROVENANCE" --archive "$IPVERSE_BGP_ARCHIVE"
 sha256sum -c "$UPSTREAM_INPUTS_SHA"
-python3 ../.github/scripts/bundle_v41_registry_inputs.py \
+"$geoip_ctl" bundle \
   --upstream-catalog ../.github/data/v41-upstream-sources.json verify \
   "$INPUT_PROVENANCE" "$UPSTREAM_INPUTS_ARCHIVE"
 python3 ../.github/scripts/validate_v41_telegram.py --geoip "$V41_OUTPUT_FILE" --official-feed "$TELEGRAM_OFFICIAL_INPUT"
@@ -167,10 +172,16 @@ if [[ -n "${V41_ARCHIVE_CACHE_DIR:-}" ]]; then
   archive_args+=(--store "$V41_ARCHIVE_CACHE_DIR")
   if [[ "$GITHUB_REPOSITORY" == SpeedeMiner/Geoip-ru-server ]]; then archive_args+=(--cas); fi
 fi
-python3 "$scripts/v41_download_cache.py" "${archive_args[@]}" \
-  "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}" \
-  "$previous_release_manifest" "$compiler_dir" "$previous_provenance" "$INPUT_PROVENANCE" \
-  "$UPSTREAM_INPUTS_ARCHIVE" "$BLOCK_INPUTS_ARCHIVE" "$REGISTRY_INPUTS_ARCHIVE"
+"$geoip_ctl" cas restore-archives "${archive_args[@]}" \
+  --catalog "$scripts/../data/v41-upstream-sources.json" \
+  --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}" \
+  --manifest "$previous_release_manifest" \
+  --output "$compiler_dir" \
+  --previous-provenance "$previous_provenance" \
+  --candidate-provenance "$INPUT_PROVENANCE" \
+  --candidate-upstream "$UPSTREAM_INPUTS_ARCHIVE" \
+  --candidate-block "$BLOCK_INPUTS_ARCHIVE" \
+  --candidate-registry "$REGISTRY_INPUTS_ARCHIVE"
 raw_args=()
 if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
   raw_args=(--previous-registry-root "$compiler_dir/previous-registry"
@@ -182,9 +193,7 @@ if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
 fi
 raw_args+=(--previous-block-root "$compiler_dir/previous-block" --candidate-block-root "$compiler_dir/candidate-block")
 builder="$compiler_dir/geoip-direct-ru-by-kz-v37-builder"
-geoip_ctl="$compiler_dir/geoip-ctl"
 (cd "$scripts/geoip-v37-builder" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$builder" .)
-(cd "$scripts/../.." && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
 healthy_tag="$("$geoip_ctl" source-health --print-healthy-tag --previous-manifest "$previous_manifest")"
 if [[ -n "$healthy_tag" ]]; then
   [[ "$healthy_tag" =~ ^(geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}|v41\.(0|[1-9][0-9]{0,5}))$ ]]

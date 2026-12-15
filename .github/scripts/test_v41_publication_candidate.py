@@ -52,7 +52,6 @@ class PublicationCandidateTests(unittest.TestCase):
         scripts.mkdir(parents=True)
         (scripts / "geoip-v37-builder").mkdir()
         shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
-        shutil.copyfile(SCRIPT.with_name("v41_download_cache.py"), scripts / "v41_download_cache.py")
         self.script = scripts / SCRIPT.name
         (scripts / "install_v41_rule_compilers.sh").write_text(
             'install_v41_sing_box() { touch "$1/sing-box"; }\n'
@@ -148,11 +147,9 @@ class PublicationCandidateTests(unittest.TestCase):
 import os, sys
 from pathlib import Path
 args = sys.argv[1:]
-if args[0] == "-" or Path(args[0]).name == "v41_download_cache.py":
+if args[0] == "-":
     os.execv(os.environ["REAL_PYTHON"], [os.environ["REAL_PYTHON"], *args])
 name = Path(args[0]).name
-if name == "bundle_v41_registry_inputs.py" and "restore" in args:
-    name += ":restore:" + Path(args[-1]).name
 if name == "source-health":
     assert ("--check-health" in args) != ("--bind-health" in args)
     assert "--report-only" not in args
@@ -178,11 +175,52 @@ if name == os.environ["TEST_FAIL_VALIDATOR"]:
     sys.exit(19)
 ''')
         self.mock(bin_dir / "geoip-ctl", '''
-import os, sys
-assert sys.argv[1] == "source-health"
-if "--print-healthy-tag" in sys.argv:
+import hashlib, json, os, subprocess, sys
+from pathlib import Path
+cmd = sys.argv[1]
+args = sys.argv[2:]
+if cmd == "source-health":
+    if "--print-healthy-tag" in args:
+        sys.exit(0)
+    os.execv(os.environ["REAL_PYTHON"], [os.environ["REAL_PYTHON"], os.environ["TEST_PYTHON_MOCK"], *sys.argv[1:]])
+if cmd == "bundle":
+    name = "bundle_v41_registry_inputs.py"
+elif cmd == "release-manifest":
+    name = "v41_release_manifest.py"
+elif cmd == "cas" and args and args[0] == "restore-archives":
+    url = args[args.index("--url") + 1]
+    manifest = json.loads(Path(args[args.index("--manifest") + 1]).read_text())["assets"]
+    output = Path(args[args.index("--output") + 1])
+    reduced = "--reduced" in args
+    names = ["v41-upstream-inputs.tar.gz", "v41-block-inputs.tar.gz"]
+    if reduced:
+        names += ["v41-registry-inputs.tar.gz", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz"]
+    for aname in names:
+        dest = output / aname
+        res = subprocess.run(["curl", "-o", str(dest), url + "/" + aname], check=False)
+        if res.returncode != 0:
+            sys.exit(res.returncode)
+        data = dest.read_bytes()
+        spec = manifest[aname]
+        if len(data) != spec["bytes"] or hashlib.sha256(data).hexdigest() != spec["sha256"]:
+            label = "upstream archive" if aname == "v41-upstream-inputs.tar.gz" else "mandatory source archive"
+            sys.stderr.write(f"ERROR: previous {label} does not match release manifest: {aname}\\n")
+            sys.exit(1)
+    kinds = ["upstream", "block"] + (["registry"] if reduced else [])
+    for kind in kinds:
+        for side in ("previous", "candidate"):
+            logname = f"bundle_v41_registry_inputs.py:restore:{side}-{kind}"
+            with open(os.environ["TEST_CALLS"], "a") as log:
+                print(logname, file=log)
+            if logname == os.environ["TEST_FAIL_VALIDATOR"]:
+                sys.exit(19)
     sys.exit(0)
-os.execv(os.environ["REAL_PYTHON"], [os.environ["REAL_PYTHON"], os.environ["TEST_PYTHON_MOCK"], *sys.argv[1:]])
+else:
+    raise AssertionError(f"unexpected geoip-ctl invocation: {sys.argv}")
+with open(os.environ["TEST_CALLS"], "a") as log:
+    print(name, file=log)
+if name == os.environ["TEST_FAIL_VALIDATOR"]:
+    sys.exit(19)
 ''')
         self.env["TEST_GEOIP_CTL"] = str(bin_dir / "geoip-ctl")
         self.env["TEST_PYTHON_MOCK"] = str(bin_dir / "python3")

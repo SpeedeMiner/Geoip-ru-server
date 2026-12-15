@@ -801,9 +801,9 @@ class OrderContract(unittest.TestCase):
     def test_t30_binding_before_finalization_and_staging(self):
         workflow = (SCRIPTS.parent / "workflows/geoip-v41.yml").read_text()
         candidate = workflow.split("  candidate:\n", 1)[1].split("  pr-baseline:\n", 1)[0]
-        self.assertLess(candidate.index("--bind-health"), candidate.index("v41_release_manifest.py"))
+        self.assertLess(candidate.index("--bind-health"), candidate.index("release-manifest create"))
         self.assertLess(candidate.index("--bind-health"), candidate.index("v41_corporate_review_report.py"))
-        self.assertLess(candidate.index("v41_release_manifest.py"), candidate.index("Upload v41 validated build artifact"))
+        self.assertLess(candidate.index("release-manifest create"), candidate.index("Upload v41 validated build artifact"))
         staging = workflow.split("  publish-preflight:", 1)[1].split("  publish:", 1)[0]
         self.assertLess(staging.index("--check-health"), staging.index("--check-only"))
         self.assertNotIn("--report-only", (SCRIPTS / "verify_v41_publication_candidate.sh").read_text())
