@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -38,6 +40,77 @@ func TestSourceHealthThresholds(t *testing.T) {
 		if row.NeedsReview != (row.Source != "boundary") {
 			t.Fatalf("wrong record drift decision for %s: %+v", row.Source, row)
 		}
+	}
+}
+
+func TestSourceHealthRIRPoolPolicy(t *testing.T) {
+	const name = "delegated-arin-extended-latest:"
+	for _, status := range []string{"available", "reserved", "allocated", "assigned", "legacy", "all"} {
+		t.Run(status, func(t *testing.T) {
+			pool := status == "available" || status == "reserved"
+			for _, delta := range []healthDelta{
+				{PreviousAddresses: "100", CurrentAddresses: "0", Added: "0", Removed: "100", PreviousRecords: 4},
+				{PreviousAddresses: "0", CurrentAddresses: "100", Added: "100", Removed: "0", CurrentRecords: 1, NewBroad: true},
+			} {
+				row := assessHealthCIDR(healthSourceDelta{Source: name + status, Family: 4, healthDelta: delta}, true)
+				want := []string{"RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "EXCESSIVE_LOSS"}
+				if delta.NewBroad {
+					want = []string{"ADDRESS_FAMILY_CHANGED", "EXCESSIVE_EXPANSION"}
+					if !pool {
+						want = append(want, "NEW_OVERBROAD_PREFIX")
+					}
+				}
+				if !slices.Equal(row.Reasons, want) || row.NeedsReview == pool {
+					t.Fatalf("unexpected RIR verdict: %+v", row)
+				}
+				data, err := json.Marshal(row)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var fields map[string]json.RawMessage
+				if err := json.Unmarshal(data, &fields); err != nil {
+					t.Fatal(err)
+				}
+				if pool {
+					if string(fields["blocking_reasons"]) != "[]" || len(row.Warnings) != len(want) {
+						t.Fatalf("missing non-blocking diagnostics: %s", data)
+					}
+					for i, warning := range row.Warnings {
+						if warning.ReasonCode != want[i] {
+							t.Fatalf("unexpected warning: %+v", warning)
+						}
+					}
+				} else if fields["blocking_reasons"] != nil || fields["warnings"] != nil {
+					t.Fatalf("non-pool diagnostics changed: %s", data)
+				}
+				var publicationRow healthPublicationRow
+				if err := json.Unmarshal(data, &publicationRow); err != nil {
+					t.Fatal(err)
+				}
+				req := healthPublicationRequest{
+					Rows: []healthPublicationRow{publicationRow}, IntegrityOK: true,
+					Predecessor: strings.Repeat("a", 40), HealthySHA: strings.Repeat("b", 64), ObservedSHA: strings.Repeat("c", 64),
+					HealthyTag: "geoip-v41-snapshot-1.1", CandidateTag: "geoip-v41-snapshot-2.1",
+				}
+				report, err := assessHealthPublication(req)
+				if err != nil || report.PublicationAllowed != pool {
+					t.Fatalf("unexpected publication verdict: %+v, %v", report, err)
+				}
+				if pool {
+					req.IntegrityOK = false
+					report, err = assessHealthPublication(req)
+					if err != nil || report.PublicationAllowed {
+						t.Fatalf("integrity failure accepted: %+v, %v", report, err)
+					}
+					req.IntegrityOK = true
+					req.Rows = append(req.Rows, healthPublicationRow{Source: name + status, Family: json.RawMessage("4"), Reasons: []string{"PROTECTED_SENTINEL_LOST"}, NeedsReview: true})
+					report, err = assessHealthPublication(req)
+					if err != nil || report.PublicationAllowed {
+						t.Fatalf("protected sentinel loss accepted: %+v, %v", report, err)
+					}
+				}
+			}
+		})
 	}
 }
 
@@ -89,6 +162,25 @@ func TestSourceHealthIntervalDigest(t *testing.T) {
 	if delta.AffectedIntervalsDigest != "6ecd841600bd83c8954e1652b1ddc9374ad89a5212a0d9a5ea8f1a108e606d2c" {
 		t.Fatalf("unexpected canonical interval digest %s", delta.AffectedIntervalsDigest)
 	}
+	split := healthPrefixSet{
+		netip.MustParsePrefix("192.0.2.128/25"): {},
+		netip.MustParsePrefix("192.0.2.0/25"):   {},
+	}
+	aggregated := healthPrefixSet{prefix: {}}
+	for range 5 {
+		partitioned, _, _, err := compareHealthPrefixes(nil, split, true, 8)
+		if err != nil || partitioned.AffectedIntervalsDigest != delta.AffectedIntervalsDigest {
+			t.Fatalf("equivalent partition changed added digest: %+v, %v", partitioned, err)
+		}
+		removed, _, _, err := compareHealthPrefixes(aggregated, nil, true, 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		partitioned, _, _, err = compareHealthPrefixes(split, nil, true, 8)
+		if err != nil || partitioned.AffectedIntervalsDigest != removed.AffectedIntervalsDigest {
+			t.Fatalf("equivalent partition changed removed digest: %+v, %v", partitioned, err)
+		}
+	}
 	if got := intervalDeltaDigest(nil, nil); got != "60b5dfee0e3d6a32c4d58af3826bfee7c18868c22d630cdb4127a7998c049738" {
 		t.Fatalf("unexpected empty interval digest %s", got)
 	}
@@ -101,6 +193,7 @@ func TestSourceHealthRegionalASNRanges(t *testing.T) {
 			{"BY", "assigned", 103, 2}:  {},
 			{"KZ", "legacy", 200, 1}:    {},
 			{"RU", "reserved", 105, 2}:  {},
+			{"RU", "available", 107, 2}: {},
 			{"US", "allocated", 300, 1}: {},
 		},
 	}

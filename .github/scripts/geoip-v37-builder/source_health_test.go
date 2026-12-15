@@ -207,6 +207,55 @@ func TestSourceHealthRawBindingsAndParsers(t *testing.T) {
 	}
 }
 
+func TestStrictHealthRIRPools(t *testing.T) {
+	const name = "delegated-arin-extended-latest"
+	const header = "2|arin|1|5|20260101|20260101|+0000\n" +
+		"arin|*|asn|*|1|summary\narin|*|ipv4|*|2|summary\narin|*|ipv6|*|2|summary\n"
+	const records = "arin|US|asn|100|1|20260101|assigned\n" +
+		"arin|US|ipv4|192.0.2.0|256|20260101|assigned\n" +
+		"arin|US|ipv6|2001:db8::|48|20260101|assigned\n" +
+		"arin||ipv4|2.0.0.0|33554432|20260101|available\n" +
+		"arin||ipv6|2000::|12|20260101|reserved\n"
+	path := writeHealthTest(t, name, []byte(header+records))
+	spec := healthRIRSpec{Name: name, Path: path, Registry: "arin"}
+	groups, asns, err := readHealthRIR(spec)
+	if err != nil || len(asns) != 1 || len(groups[name+":available"]) != 1 || len(groups[name+":reserved"]) != 1 {
+		t.Fatalf("valid RIR pools rejected: %v", err)
+	}
+	for _, bad := range []string{
+		strings.Replace(header, "|1|5|", "|1|6|", 1) + records,
+		strings.Replace(header, "ipv4|*|2", "ipv4|*|1", 1) + records,
+		header + records + records,
+		header + strings.Replace(records, "2.0.0.0|33554432", "0.0.0.0|4294967296", 1),
+		header + strings.Replace(records, "|available", "|assigned", 1),
+		header + strings.Replace(records, "|reserved", "|unknown", 1),
+		header + strings.Replace(records, "2000::|12", "2000::1|12", 1),
+	} {
+		spec.Path = writeHealthTest(t, name, []byte(bad))
+		if _, _, err := readHealthRIR(spec); err == nil {
+			t.Fatal("invalid RIR pool inventory accepted")
+		}
+	}
+	spec.Path = path
+	data := []byte(header + records)
+	provenance := writeHealthTest(t, "provenance.tsv", []byte(fmt.Sprintf(
+		"SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\nfixture\t%s\thttps://example.test\t%x\t%d\tdownloaded\n",
+		name, sha256.Sum256(data), len(data))))
+	snapshot := healthSnapshotSpec{
+		Prefixes: writeHealthTest(t, "empty.tsv", nil), RIR: []healthRIRSpec{spec},
+		Provenance: provenance, BoundPaths: map[string]string{name: path},
+	}
+	if _, err := loadHealthSnapshot(snapshot, healthArchiveLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(data), "2.0.0.0", "4.0.0.0", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadHealthSnapshot(snapshot, healthArchiveLimits{}); err == nil {
+		t.Fatal("same-length RIR mutation passed the SHA-256 binding")
+	}
+}
+
 func TestSourceHealthConcurrentResult(t *testing.T) {
 	old := writeHealthTest(t, "old.tsv", []byte("derived\tTelegram\t192.0.2.0/24\nderived\tTelegram\t2001:db8::/32\n"))
 	new := writeHealthTest(t, "new.tsv", []byte("derived\tTelegram\t192.0.2.128/25\nderived\tTelegram\t2001:db8::/32\n"))

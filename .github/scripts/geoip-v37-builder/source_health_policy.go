@@ -21,6 +21,13 @@ type healthCIDRRow struct {
 	Reasons                 []string `json:"reasons"`
 	NeedsReview             bool     `json:"needs_review"`
 	AffectedIntervalsDigest string   `json:"affected_intervals_digest"`
+
+	BlockingReasons *[]string           `json:"blocking_reasons,omitempty"`
+	Warnings        []healthCIDRWarning `json:"warnings,omitempty"`
+}
+
+type healthCIDRWarning struct {
+	ReasonCode string `json:"reason_code"`
 }
 
 type healthSentinelRow struct {
@@ -59,6 +66,8 @@ func assessHealthCIDR(delta healthSourceDelta, raw bool) healthCIDRRow {
 		protected = pinned || strings.HasPrefix(name, "iana-") ||
 			name == "loyalsoldier-private.dat:PRIVATE" || name == "telegram-official-cidrs.txt"
 	}
+	pool := strings.HasPrefix(name, "delegated-") &&
+		(strings.HasSuffix(name, ":available") || strings.HasSuffix(name, ":reserved"))
 	added, removed := delta.Added != "0", delta.Removed != "0"
 	reasons := []string{}
 	if (added || removed) && delta.CurrentRecords*2 < delta.PreviousRecords {
@@ -76,13 +85,13 @@ func assessHealthCIDR(delta healthSourceDelta, raw bool) healthCIDRRow {
 	if protected && removed {
 		reasons = append(reasons, "PROTECTED_SEGMENT_LOST")
 	}
-	if raw && delta.NewBroad {
+	if raw && delta.NewBroad && !pool {
 		reasons = append(reasons, "NEW_OVERBROAD_PREFIX")
 	}
 	if pinned && added {
 		reasons = append(reasons, "PINNED_SEGMENT_CHANGED")
 	}
-	return healthCIDRRow{
+	row := healthCIDRRow{
 		Source: name, Family: delta.Family,
 		PreviousAddresses: delta.PreviousAddresses, CurrentAddresses: delta.CurrentAddresses,
 		Added: delta.Added, Removed: delta.Removed,
@@ -90,6 +99,22 @@ func assessHealthCIDR(delta healthSourceDelta, raw bool) healthCIDRRow {
 		PreviousRecords:         delta.PreviousRecords, CurrentRecords: delta.CurrentRecords,
 		Reasons: reasons, NeedsReview: len(reasons) != 0,
 	}
+	if pool {
+		blocking := []string{}
+		for _, reason := range reasons {
+			switch reason {
+			case "EXCESSIVE_EXPANSION", "EXCESSIVE_LOSS", "RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED":
+				row.Warnings = append(row.Warnings, healthCIDRWarning{ReasonCode: reason})
+			default:
+				blocking = append(blocking, reason)
+			}
+		}
+		if len(row.Warnings) != 0 || len(blocking) != 0 {
+			row.BlockingReasons = &blocking
+		}
+		row.NeedsReview = len(blocking) != 0
+	}
+	return row
 }
 
 func assessHealthInventory(deltas []healthSourceDelta, raw bool) ([]healthCIDRRow, []healthSentinelRow) {
