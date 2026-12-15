@@ -31,6 +31,8 @@ type Options struct {
 	PreviousDAT                                                                       string
 	PreviousTag, CandidateTag, Predecessor, HealthyArchive, Mode                      string
 	NormalizedDir, BaseOrigins, BaseRIR, BaseBlocked                                  string
+
+	ReviewedSemanticDriftSHA string
 }
 
 type buildPolicy struct {
@@ -448,8 +450,9 @@ func Run(opts Options, stdout io.Writer) error {
 		return err
 	}
 	var decision struct {
-		Report   json.RawMessage
-		Baseline struct {
+		Report       json.RawMessage
+		ReviewDigest string `json:"semantic_review_digest"`
+		Baseline     struct {
 			Recovered []int
 			Rows      []any
 		}
@@ -457,6 +460,8 @@ func Run(opts Options, stdout io.Writer) error {
 	if err := runWorker(opts.Builder, dir, "source-health-publication", "health-publication.json", map[string]any{
 		"semantic_sources": rows, "predecessor_release_sha": opts.Predecessor, "observed_sha256": after,
 		"candidate_snapshot": tag, "integrity_ok": integrity,
+		"input_provenance_sha256": candidate.ProvenanceSHA, "candidate_sha256": candidate.OutputSHA,
+		"reviewed_semantic_drift_sha256": opts.ReviewedSemanticDriftSHA,
 		"baseline": map[string]any{"previous_policy": previousDoc, "previous_observed_sha256": before,
 			"previous_snapshot": opts.PreviousTag, "healthy_archive": opts.HealthyArchive, "candidate_hosts": newPaths[hostSource]},
 	}, &decision); err != nil {
@@ -471,25 +476,38 @@ func Run(opts Options, stdout io.Writer) error {
 	}
 	rows = append(rows, decision.Baseline.Rows...)
 	var verdict struct {
-		Allowed  bool              `json:"publication_allowed"`
-		Degraded []json.RawMessage `json:"degraded_sources"`
+		Allowed   bool              `json:"publication_allowed"`
+		Degraded  []json.RawMessage `json:"degraded_sources"`
+		Routing   string            `json:"routing_critical_status"`
+		Integrity string            `json:"integrity_status"`
 	}
 	if err := json.Unmarshal(decision.Report, &verdict); err != nil {
 		return err
 	}
-	if err := json.NewEncoder(stdout).Encode(map[string]any{
+	status := semanticStatus(rows, verdict.Allowed, len(verdict.Degraded) != 0)
+	if verdict.Routing == "REVIEWED_RECOVERY" {
+		status = "REVIEWED_SEMANTIC_DRIFT"
+	}
+	summary := map[string]any{
 		"candidate_sha256": candidate.OutputSHA, "required_sources": len(required), "advisory_sources": 0,
 		"minimum":      "50% of previous bytes; structural validation remains mandatory",
 		"needs_review": !verdict.Allowed, "sources": availability.Rows,
-		"semantic_status":  semanticStatus(rows, verdict.Allowed, len(verdict.Degraded) != 0),
+		"semantic_status":  status,
 		"semantic_sources": rows, "source_health": decision.Report,
-	}); err != nil {
+	}
+	if !verdict.Allowed && decision.ReviewDigest != "" {
+		summary["semantic_review_digest"] = decision.ReviewDigest
+	}
+	if err := json.NewEncoder(stdout).Encode(summary); err != nil {
 		return err
 	}
 	if !integrity {
 		return failure("MANDATORY_SIZE_LOSS", "provenance")
 	}
 	if !verdict.Allowed {
+		if opts.ReviewedSemanticDriftSHA != "" && verdict.Integrity == "PASS" {
+			return failure("REVIEWED_SEMANTIC_DRIFT_MISMATCH", "comparison")
+		}
 		return failure("MANDATORY_SEMANTIC_DRIFT", "comparison")
 	}
 	return writeBinding(opts.Candidate.Manifest, opts.Mode, opts.Predecessor, doc, decision.Report)

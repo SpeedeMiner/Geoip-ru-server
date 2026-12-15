@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -238,5 +239,178 @@ func TestRoutingOutcomePublication(t *testing.T) {
 				t.Fatalf("routing-critical deviation did not block: %+v", report)
 			}
 		})
+	}
+}
+
+func TestSemanticReviewedRecovery(t *testing.T) {
+	t.Setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+	var rows []healthPublicationRow
+	if err := json.Unmarshal([]byte(`[
+		{"source":"selected-origin-labels","family":6,"reasons":["ORIGIN_ADMISSION_LOST"],"needs_review":true,"unconfirmed_replaced_records":1,"affected_intervals_digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+		{"source":"routing-outcome:RU","family":4,"reasons":["UNCONFIRMED_DIRECT_EXPANSION"],"needs_review":true,"added":"256","removed":"0","unconfirmed_added":"256","affected_intervals_digest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+		{"source":"antifilter-ip.lst","family":4,"reasons":["EXCESSIVE_LOSS"],"needs_review":true,"previous_addresses":"100","removed":"20"}
+	]`), &rows); err != nil {
+		t.Fatal(err)
+	}
+	req := healthPublicationRequest{
+		Rows: rows, Predecessor: strings.Repeat("a", 40), HealthySHA: strings.Repeat("b", 64),
+		ObservedSHA: strings.Repeat("c", 64), HealthyTag: "v41.2", CandidateTag: "v41.3", IntegrityOK: true,
+		ProvenanceSHA: strings.Repeat("d", 64), CandidateSHA: strings.Repeat("e", 64),
+	}
+	blocked, err := assessHealthPublication(req)
+	if err != nil || blocked.PublicationAllowed || blocked.Integrity != "PASS" || blocked.RoutingCritical != "FAIL" || !healthSHA256.MatchString(blocked.ReviewDigest) {
+		t.Fatalf("unexpected blocked report: %+v, %v", blocked, err)
+	}
+	// Cross-language vector from the archived Python canonical_deviation contract.
+	if blocked.ReviewDigest != "5b95b0f50feadb1f5776da2d4fd90f8734d3981a2c2191a059cca5297f690eac" {
+		t.Fatalf("digest differs from Python: %s", blocked.ReviewDigest)
+	}
+	req.ReviewedDigest = blocked.ReviewDigest
+	req.ProvenanceSHA, req.CandidateSHA = strings.Repeat("8", 64), strings.Repeat("9", 64)
+	slices.Reverse(req.Rows)
+	recovered, err := assessHealthPublication(req)
+	rec := recovered.ReviewedRecovery
+	if err != nil || !recovered.PublicationAllowed || recovered.RoutingCritical != "REVIEWED_RECOVERY" ||
+		recovered.Advisory != "DEGRADED" || rec == nil || rec.BlockingCount != 2 ||
+		rec.ProvenanceSHA != req.ProvenanceSHA || rec.CandidateSHA != req.CandidateSHA || rec.Predecessor != req.Predecessor ||
+		rec.RowsDigest != "cf99192daf9a25d9e5d48a62cac08309e0f536408397b6ca3681ab03127682e1" ||
+		!slices.Equal(rec.BlockingSources, []string{"routing-outcome:RU", "selected-origin-labels"}) {
+		t.Fatalf("unexpected recovery: %+v, %v", recovered, err)
+	}
+	for _, row := range req.Rows {
+		if !row.NeedsReview {
+			t.Fatal("recovery mutated diagnostic rows")
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*healthPublicationRequest)
+	}{
+		{"wrong digest", func(r *healthPublicationRequest) { r.ReviewedDigest = strings.Repeat("f", 64) }},
+		{"predecessor", func(r *healthPublicationRequest) { r.Predecessor = strings.Repeat("b", 40) }},
+		{"integrity", func(r *healthPublicationRequest) { r.IntegrityOK = false }},
+		{"missing binding", func(r *healthPublicationRequest) { r.CandidateSHA = "" }},
+		{"additional deviation", func(r *healthPublicationRequest) { r.Rows = append(r.Rows, r.Rows[1]) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			changed := req
+			tc.change(&changed)
+			got, err := assessHealthPublication(changed)
+			if err != nil || got.PublicationAllowed || got.ReviewedRecovery != nil {
+				t.Fatalf("unexpected recovery: %+v, %v", got, err)
+			}
+		})
+	}
+	// Same counts, different affected intervals must require a different review.
+	changed := req
+	changed.Rows = slices.Clone(req.Rows)
+	changed.Rows[1].fields = maps.Clone(changed.Rows[1].fields)
+	changed.Rows[1].fields["affected_intervals_digest"] = json.RawMessage(`"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"`)
+	got, err := assessHealthPublication(changed)
+	if err != nil || got.PublicationAllowed || got.ReviewDigest == req.ReviewedDigest {
+		t.Fatalf("changed interval deviation accepted: %+v, %v", got, err)
+	}
+	for _, reason := range []string{"RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "NEW_OVERBROAD_PREFIX",
+		"PROTECTED_SEGMENT_LOST", "PROTECTED_SENTINEL_LOST", "PINNED_SEGMENT_CHANGED",
+		"PROTECTED_SEGMENT_CHANGED", "MANDATORY_HARD_EXCLUSION_VIOLATED", "PROTECTED_COVERAGE_LOST"} {
+		row := healthPublicationRow{Source: "Telegram", Family: json.RawMessage("4"), NeedsReview: true, Reasons: []string{reason}}
+		forged := req
+		forged.Rows = []healthPublicationRow{row}
+		forged.ReviewedDigest, _, err = semanticHealthReviewDigest(forged.Predecessor, forged.Rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := assessHealthPublication(forged)
+		if err != nil || got.PublicationAllowed || got.ReviewedRecovery != nil || got.ReviewDigest != "" {
+			t.Fatalf("%s: unexpected recovery %+v, %v", reason, got, err)
+		}
+	}
+	for _, row := range []healthPublicationRow{
+		{Source: "Telegram", Family: json.RawMessage("4"), NeedsReview: true},
+		{Source: healthHostSource, Family: json.RawMessage("4"), NeedsReview: true, Reasons: []string{"EXCESSIVE_EXPANSION"}},
+		{Source: "geoip_RU_v38_pinned_antifilter-ip.lst", Family: json.RawMessage("4"), NeedsReview: true, Reasons: []string{"EXCESSIVE_LOSS"}},
+	} {
+		bad := req
+		bad.Rows = append(slices.Clone(req.Rows), row)
+		got, err := assessHealthPublication(bad)
+		if err != nil || got.PublicationAllowed || got.ReviewDigest != "" {
+			t.Fatalf("non-reviewable deviation accepted: %+v, %v", got, err)
+		}
+	}
+	clean := req
+	clean.Rows = []healthPublicationRow{{Source: "Telegram"}}
+	if _, err := assessHealthPublication(clean); err == nil {
+		t.Fatal("stale confirmation accepted")
+	}
+	bad := req
+	bad.ReviewedDigest = "bad"
+	if _, err := assessHealthPublication(bad); err == nil {
+		t.Fatal("malformed confirmation accepted")
+	}
+	t.Setenv("GITHUB_EVENT_NAME", "pull_request")
+	if _, err := assessHealthPublication(req); err == nil {
+		t.Fatal("reviewed recovery accepted on pull_request")
+	}
+}
+
+func TestReviewedRecoveryPredecessor(t *testing.T) {
+	t.Setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+	var row healthPublicationRow
+	if err := json.Unmarshal([]byte(`{"source":"selected-origin-labels","family":4,"reasons":["ORIGIN_ADMISSION_LOST"],"needs_review":true,"unconfirmed_replaced_records":1}`), &row); err != nil {
+		t.Fatal(err)
+	}
+	req := healthPublicationRequest{
+		Rows: []healthPublicationRow{row}, Predecessor: strings.Repeat("a", 40),
+		HealthySHA: strings.Repeat("b", 64), ObservedSHA: strings.Repeat("b", 64),
+		HealthyTag: "v41.2", CandidateTag: "v41.3", IntegrityOK: true,
+		ProvenanceSHA: strings.Repeat("c", 64), CandidateSHA: strings.Repeat("d", 64),
+	}
+	var err error
+	req.ReviewedDigest, _, err = semanticHealthReviewDigest(req.Predecessor, req.Rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := assessHealthPublication(req)
+	if err != nil || report.ReviewedRecovery == nil {
+		t.Fatalf("missing recovery: %+v, %v", report, err)
+	}
+	spec := healthBaselineSpec{PreviousObservedSHA: req.ObservedSHA, PreviousTag: req.CandidateTag}
+	setPolicy := func(report healthPublicationReport) {
+		t.Helper()
+		data, err := json.Marshal(map[string]any{
+			"predecessor_release_sha": req.Predecessor, "input_provenance_sha256": req.ProvenanceSHA,
+			"output_sha256": req.CandidateSHA, "source_health": report,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(data, &spec.PreviousPolicy); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setPolicy(report)
+	if item, degraded, err := previousHealthBaseline(spec); err != nil || degraded || item.HealthyTag != req.CandidateTag {
+		t.Fatalf("valid recovery rejected: %+v, %v, %v", item, degraded, err)
+	}
+	for _, mutate := range []func(*healthReviewedRecovery){
+		func(r *healthReviewedRecovery) { r.CandidateSHA = strings.Repeat("0", 64) },
+		func(r *healthReviewedRecovery) { r.ProvenanceSHA = strings.Repeat("0", 64) },
+		func(r *healthReviewedRecovery) { r.Predecessor = strings.Repeat("0", 40) },
+		func(r *healthReviewedRecovery) { r.RowsDigest = strings.Repeat("0", 64) },
+		func(r *healthReviewedRecovery) { r.BlockingCount = 0 },
+	} {
+		bad := report
+		rec := *report.ReviewedRecovery
+		mutate(&rec)
+		bad.ReviewedRecovery = &rec
+		setPolicy(bad)
+		if _, _, err := previousHealthBaseline(spec); err == nil {
+			t.Fatal("tampered recovery accepted")
+		}
+	}
+	report.RoutingCritical = "PASS"
+	setPolicy(report)
+	if _, _, err := previousHealthBaseline(spec); err == nil {
+		t.Fatal("PASS with recovery accepted")
 	}
 }

@@ -75,8 +75,11 @@ func previousHealthBaseline(spec healthBaselineSpec) (item healthAdvisoryBaselin
 		return healthAdvisoryBaseline{}, false, errors.New("invalid previous health evidence")
 	}
 	item = prior.Baselines[healthHostSource]
+	rawRecovery, hasRecovery := record["reviewed_recovery"]
+	routingValid := prior.RoutingCritical == "PASS" && !hasRecovery ||
+		prior.RoutingCritical == "REVIEWED_RECOVERY" && validPreviousHealthRecovery(rawRecovery, ref, spec.PreviousPolicy)
 	if prior.Contract != "F-043-v2" || !prior.PublicationAllowed || prior.Predecessor != ref ||
-		!healthReleaseRef.MatchString(ref) || prior.Integrity != "PASS" || prior.RoutingCritical != "PASS" ||
+		!healthReleaseRef.MatchString(ref) || prior.Integrity != "PASS" || !routingValid ||
 		item.ObservedSHA != spec.PreviousObservedSHA || !healthSnapshotTag.MatchString(item.HealthyTag) ||
 		!priorHealthPoliciesMatch(prior.Profile, prior.Policies) {
 		return healthAdvisoryBaseline{}, false, errors.New("invalid previous health evidence")
@@ -102,6 +105,27 @@ func previousHealthBaseline(spec healthBaselineSpec) (item healthAdvisoryBaselin
 		return healthAdvisoryBaseline{}, false, errors.New("invalid previous degradation evidence")
 	}
 	return item, true, nil
+}
+
+func validPreviousHealthRecovery(raw json.RawMessage, ref string, policy map[string]json.RawMessage) bool {
+	var fields map[string]json.RawMessage
+	if !decodeExactHealthFields(raw, &fields, "status", "review_digest", "predecessor_release_sha",
+		"input_provenance_sha256", "candidate_sha256", "blocking_rows_digest", "blocking_sources", "blocking_row_count") || len(fields) != 8 {
+		return false
+	}
+	var rec healthReviewedRecovery
+	var provenance, candidate string
+	if json.Unmarshal(raw, &rec) != nil ||
+		json.Unmarshal(policy["input_provenance_sha256"], &provenance) != nil ||
+		json.Unmarshal(policy["output_sha256"], &candidate) != nil {
+		return false
+	}
+	return rec.Status == "REVIEWED_SEMANTIC_DRIFT" && rec.Predecessor == ref &&
+		healthSHA256.MatchString(provenance) && rec.ProvenanceSHA == provenance &&
+		healthSHA256.MatchString(candidate) && rec.CandidateSHA == candidate &&
+		healthSHA256.MatchString(rec.RowsDigest) && rec.ReviewDigest == healthReviewDigest(ref, rec.RowsDigest) &&
+		rec.BlockingCount > 0 && len(rec.BlockingSources) != 0 &&
+		!slices.Contains(rec.BlockingSources, "")
 }
 
 func decodeExactHealthFields(raw json.RawMessage, out *map[string]json.RawMessage, known ...string) bool {
