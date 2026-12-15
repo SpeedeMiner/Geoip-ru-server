@@ -69,8 +69,20 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		status := fs.String("status", "HEALTHY", "")
 		hasOpen := fs.Bool("has-open-issue", false, "")
 		issueNum := fs.Int("issue-number", 0, "")
+		fixture := fs.String("dry-run-fixture", "", "isolated production health fixture JSON; stdout only")
 		if err := fs.Parse(rest[1:]); err != nil {
 			return exitIOError
+		}
+		if *fixture != "" {
+			if op != "check" || *repo != "" || *state != "" || *out != "" || *sum != "" || *reason != "" || *status != "HEALTHY" || *hasOpen || *issueNum != 0 {
+				fmt.Fprintln(stderr, "ERROR: health --dry-run-fixture supports check only and cannot be combined with repo/state/output/summary or mutating flags")
+				return exitIOError
+			}
+			if err := maint.RunProductionHealthFixture(*fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
 		}
 		switch op {
 		case "check":
@@ -103,8 +115,20 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		state := fs.String("state", "", "")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
+		fixture := fs.String("dry-run-fixture", "", "isolated review & deep findings fixture JSON; stdout only")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
+		}
+		if *fixture != "" {
+			if *state != "" || *out != "" || *sum != "" {
+				fmt.Fprintln(stderr, "ERROR: review-schedule --dry-run-fixture is stdout-only and cannot be combined with --state, --output, or --summary")
+				return exitIOError
+			}
+			if err := maint.RunReviewFindingsFixture(*fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
 		}
 		if err := maint.RunReviewSchedule(*state, *out, *sum); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
