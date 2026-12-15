@@ -90,15 +90,43 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 
 	case "vpn-gate":
 		if len(rest) == 0 {
-			fmt.Fprintln(stderr, "usage: geoip-ctl probe vpn-gate <prepare|measure> --work <dir> --report <file>")
+			fmt.Fprintln(stderr, "usage: geoip-ctl probe vpn-gate <prepare|measure> --work <dir> --report <file> | --dry-run-fixture <file>")
 			return exitIOError
+		}
+		if rest[0] == "--dry-run-fixture" || (len(rest[0]) > 0 && rest[0][0] == '-') {
+			fs := flag.NewFlagSet("probe vpn-gate", flag.ContinueOnError)
+			fs.SetOutput(stderr)
+			dryRunFixture := fs.String("dry-run-fixture", "", "isolated stdout-only fixture path")
+			work := fs.String("work", "", "")
+			report := fs.String("report", "", "")
+			if err := fs.Parse(rest); err != nil {
+				return exitIOError
+			}
+			if *dryRunFixture == "" {
+				fmt.Fprintln(stderr, "ERROR: --dry-run-fixture requires a fixture path")
+				return exitIOError
+			}
+			if *work != "" || *report != "" || fs.NArg() > 0 {
+				fmt.Fprintln(stderr, "ERROR: --dry-run-fixture cannot be combined with live/mutating flags (--work, --report) or sub-modes")
+				return exitIOError
+			}
+			if err := probe.RunVPNGateDryRunFixture(*dryRunFixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
 		}
 		mode := rest[0]
 		fs := flag.NewFlagSet("probe vpn-gate", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		work := fs.String("work", "", "")
 		report := fs.String("report", "", "")
+		dryRunFixture := fs.String("dry-run-fixture", "", "")
 		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		if *dryRunFixture != "" {
+			fmt.Fprintln(stderr, "ERROR: --dry-run-fixture cannot be combined with live sub-mode "+mode)
 			return exitIOError
 		}
 		var err error
@@ -118,6 +146,23 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 		return exitOK
 
 	case "vpn-watchdog-preflight":
+		fs := flag.NewFlagSet("probe vpn-watchdog-preflight", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		dryRunFixture := fs.String("dry-run-fixture", "", "isolated stdout-only fixture path")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if fs.NArg() > 0 {
+			fmt.Fprintln(stderr, "ERROR: unexpected positional arguments for vpn-watchdog-preflight")
+			return exitIOError
+		}
+		if *dryRunFixture != "" {
+			if err := probe.RunVPNWatchdogPreflightDryRunFixture(*dryRunFixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
 		if err := probe.RunVPNWatchdogPreflight(ctx); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
