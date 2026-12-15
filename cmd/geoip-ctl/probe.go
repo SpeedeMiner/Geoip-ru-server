@@ -79,8 +79,24 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 		fs.SetOutput(stderr)
 		outDir := fs.String("output-dir", "", "")
 		target := fs.String("target-id", "", "")
+		dryRunFixture := fs.String("dry-run-fixture", "", "isolated stdout-only fixture path")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
+		}
+		if fs.NArg() > 0 {
+			fmt.Fprintln(stderr, "ERROR: unexpected positional arguments for reachability-review")
+			return exitIOError
+		}
+		if *dryRunFixture != "" {
+			if *outDir != "" || *target != "" {
+				fmt.Fprintln(stderr, "ERROR: --dry-run-fixture cannot be combined with live/mutating flags (--output-dir, --target-id)")
+				return exitIOError
+			}
+			if err := probe.RunReachabilityReviewDryRunFixture(*dryRunFixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
 		}
 		if err := probe.RunReachabilityReview(ctx, *outDir, *target); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
