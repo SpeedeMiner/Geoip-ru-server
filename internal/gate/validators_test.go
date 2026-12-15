@@ -312,3 +312,28 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 		t.Fatalf("expected duplicate marker rejection, got: %v", err)
 	}
 }
+
+func TestBaseCompanyManifestLiteralTSV(t *testing.T) {
+	var lines []string
+	lines = append(lines, strings.Join(baseCompanyHeader, "\t"))
+	for i := 0; i < 19; i++ {
+		asn := baseRequiredASNs[i%len(baseRequiredASNs)]
+		group := baseRequiredGroups[i%len(baseRequiredGroups)]
+		lines = append(lines, strings.Join([]string{asn, group, `LLC "Example"`, `"literal note"`, "yes", "RU", "1", "0", "yes", "no"}, "\t"))
+	}
+	valid := strings.Join(lines, "\r\n") + "\r\n\r\n"
+	if count, err := validateBaseCompanyRows([]byte(valid)); err != nil || count != 19 {
+		t.Fatalf("literal TSV: count=%d err=%v", count, err)
+	}
+	for _, bad := range []string{
+		strings.Replace(valid, "ASN\t", "WRONG\t", 1),
+		strings.Join(lines[:19], "\n"),
+		strings.ReplaceAll(valid, "AS207304", "AS64512"),
+		strings.Replace(valid, "AS208795", "AS208398", 1),
+		strings.ReplaceAll(valid, "Selectel", "Unknown"),
+	} {
+		if _, err := validateBaseCompanyRows([]byte(bad)); err == nil {
+			t.Fatal("invalid company manifest accepted")
+		}
+	}
+}

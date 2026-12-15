@@ -336,45 +336,9 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	if err != nil {
 		return err
 	}
-	cr := csv.NewReader(strings.NewReader(string(compRaw)))
-	cr.Comma = '\t'
-	cr.FieldsPerRecord = -1
-	compHeader, err := cr.Read()
-	if err != nil || !slices.Equal(compHeader, baseCompanyHeader) {
-		return errors.New("Company ASN manifest has an unexpected schema")
-	}
-	compRows := 0
-	compByASN := map[string]bool{}
-	compGroups := map[string]bool{}
-	for {
-		row, rerr := cr.Read()
-		if errors.Is(rerr, io.EOF) {
-			break
-		}
-		if rerr != nil {
-			return rerr
-		}
-		if len(row) == len(baseCompanyHeader) {
-			compByASN[row[0]] = true
-			compGroups[row[1]] = true
-		}
-		compRows++
-	}
-	if compRows < 19 {
-		return fmt.Errorf("Company ASN manifest unexpectedly small: %d entries", compRows)
-	}
-	for _, a := range baseRequiredASNs {
-		if !compByASN[a] {
-			return fmt.Errorf("Required Yandex regional origin ASN is missing: %s", a)
-		}
-	}
-	if compByASN["AS208398"] {
-		return errors.New("Transit ASN AS208398 must not be imported wholesale as a company origin")
-	}
-	for _, g := range baseRequiredGroups {
-		if !compGroups[g] {
-			return fmt.Errorf("Company ASN allowlist is missing required group: %s", g)
-		}
+	compRows, err := validateBaseCompanyRows(compRaw)
+	if err != nil {
+		return err
 	}
 
 	// Quality report checks
@@ -417,4 +381,43 @@ func verifyUnavailablePlaceholder(name, source, fetchURL, digest, size string) e
 		return fmt.Errorf("diagnostic placeholder mismatch: %s", name)
 	}
 	return nil
+}
+
+func validateBaseCompanyRows(raw []byte) (int, error) {
+	// The legacy producer writes literal tab-separated fields, not CSV quoting.
+	var rows [][]string
+	for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+		if strings.TrimSpace(line) != "" {
+			rows = append(rows, strings.Split(line, "\t"))
+		}
+	}
+	if len(rows) == 0 || !slices.Equal(rows[0], baseCompanyHeader) {
+		return 0, errors.New("Company ASN manifest has an unexpected schema")
+	}
+	compRows := len(rows) - 1
+	compByASN := map[string]bool{}
+	compGroups := map[string]bool{}
+	for _, row := range rows[1:] {
+		if len(row) == len(baseCompanyHeader) {
+			compByASN[row[0]] = true
+			compGroups[row[1]] = true
+		}
+	}
+	if compRows < 19 {
+		return 0, fmt.Errorf("Company ASN manifest unexpectedly small: %d entries", compRows)
+	}
+	for _, a := range baseRequiredASNs {
+		if !compByASN[a] {
+			return 0, fmt.Errorf("Required Yandex regional origin ASN is missing: %s", a)
+		}
+	}
+	if compByASN["AS208398"] {
+		return 0, errors.New("Transit ASN AS208398 must not be imported wholesale as a company origin")
+	}
+	for _, g := range baseRequiredGroups {
+		if !compGroups[g] {
+			return 0, fmt.Errorf("Company ASN allowlist is missing required group: %s", g)
+		}
+	}
+	return compRows, nil
 }
