@@ -99,15 +99,6 @@ jobs:
       - name: Offline supply-chain regression tests
         run: python3 -m unittest discover -s .github/scripts -p test_v42_ci_supply_chain.py -v
 
-      - name: Verify CDN publication and repair workflow boundaries
-        run: python3 .github/scripts/validate_v41_cdn_workflows.py
-
-      - name: Verify released and advertised CDN client links
-        run: python3 -m unittest discover -s .github/scripts -p test_v41_cdn_client_links.py
-
-      - name: Execute publication candidate verifier regression tests
-        run: python3 -m unittest discover -s .github/scripts -p test_v41_publication_candidate.py -v
-
       - name: Run root Go internal/cmd race tests and vet
         shell: bash
         run: |

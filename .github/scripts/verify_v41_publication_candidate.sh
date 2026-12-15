@@ -46,7 +46,7 @@ if [[ "$stage" == --check-health ]]; then
 elif [[ "$stage" == publish ]]; then
 sha256sum -c "$OUTPUT_SHA_FILE"
 sha256sum -c geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum
-python3 ../.github/scripts/build_v41_srs.py
+"$geoip_ctl" rulesets verify-dat --full "$V41_OUTPUT_FILE" --manifest "$V41_MANIFEST"
 sha256sum -c "$V41_BLOCKED_SHA"
 sha256sum -c "$BLOCK_INPUTS_SHA"
 "$geoip_ctl" bundle --block-inputs verify \
@@ -55,26 +55,25 @@ sha256sum -c "$BLOCK_INPUTS_SHA"
 source ../.github/scripts/install_v41_rule_compilers.sh
 install_v41_sing_box "$compiler_dir"
 install_v41_mihomo "$compiler_dir"
-python3 ../.github/scripts/build_v41_mrs.py --verify-only \
+"$geoip_ctl" rulesets verify-mrs --verify-only \
   --full "$V41_OUTPUT_FILE" --manifest "$V41_MANIFEST" --output . \
   --sing-box "$compiler_dir/sing-box" --mihomo "$compiler_dir/mihomo"
 sha256sum -c "$REGISTRY_INPUTS_SHA"
 "$geoip_ctl" bundle verify \
   "$INPUT_PROVENANCE" "$REGISTRY_INPUTS_ARCHIVE"
-python3 ../.github/scripts/verify_v41_ipverse_archive.py \
+"$geoip_ctl" ipverse-verify \
   --provenance "$INPUT_PROVENANCE" --archive "$IPVERSE_BGP_ARCHIVE"
 sha256sum -c "$UPSTREAM_INPUTS_SHA"
 "$geoip_ctl" bundle \
   --upstream-catalog ../.github/data/v41-upstream-sources.json verify \
   "$INPUT_PROVENANCE" "$UPSTREAM_INPUTS_ARCHIVE"
-python3 ../.github/scripts/validate_v41_telegram.py --geoip "$V41_OUTPUT_FILE" --official-feed "$TELEGRAM_OFFICIAL_INPUT"
+"$geoip_ctl" validate telegram --geoip "$V41_OUTPUT_FILE" --official-feed "$TELEGRAM_OFFICIAL_INPUT"
 grep -q '^PRE_PUBLICATION_V41_HARD_POLICY_GATE$' "$V41_QUALITY_REPORT"
 grep -q '^GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS$' "$V41_QUALITY_REPORT"
-python3 - "$RELEASE_MANIFEST" <<'PY'
-import json, sys
-if json.load(open(sys.argv[1]))["schema"] != 3:
-    raise SystemExit("production publication requires the RIS-bound schema 3")
-PY
+jq -e '.schema == 3' "$RELEASE_MANIFEST" >/dev/null || {
+  echo "::error::production publication requires the RIS-bound schema 3" >&2
+  exit 1
+}
 fi
 remote=origin
 if [[ "$stage" != publish ]]; then remote="https://github.com/${GITHUB_REPOSITORY}.git"; fi
@@ -113,7 +112,7 @@ else
   echo "::warning::Previous release input provenance unavailable; required-source health check will fail closed."
 fi
 if [[ "$stage" == publish ]]; then
-python3 ../.github/scripts/validate_v41_block_feed_counts.py \
+"$geoip_ctl" validate block-feed-counts \
   --previous "$previous_block_stats" --candidate "$BLOCKED_STATS_INPUT" \
   --feeds "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" \
   "${feed_provenance[@]}" --reviewed-sha256 "${REVIEWED_BLOCK_FEEDS_SHA:-}" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -126,7 +125,7 @@ curl --fail --location --silent --show-error --proto '=https' --proto-redir '=ht
 expected="$(awk 'NR==1 {print $1}' "$RUNNER_TEMP/previous-geoip.sha")"
 [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
 printf '%s  %s\n' "$expected" "$RUNNER_TEMP/previous-geoip.dat" | sha256sum -c -
-python3 ../.github/scripts/validate_v41_publication_bounds.py \
+"$geoip_ctl" validate publication-bounds \
   --candidate "$V41_OUTPUT_FILE" --reference "$RUNNER_TEMP/previous-geoip.dat" \
   --reviewed-sha256 "$REVIEWED_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
 fi
@@ -136,7 +135,7 @@ for name in "$RU_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$REGIONAL_ORIGIN_PREF
     "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/${name}" -o "$RUNNER_TEMP/previous-${name}"
 done
 if [[ "$stage" == publish ]]; then
-python3 ../.github/scripts/validate_v41_priority_loss.py \
+"$geoip_ctl" validate priority-loss \
   --candidate-dat "$V41_OUTPUT_FILE" --priority-asns ../.github/data/v41-priority-asns.txt \
   --manifest "$V41_MANIFEST" --company-prefixes "$COMPANY_ASN_PREFIXES" \
   --previous-origins "$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" --candidate-origins "$RU_PREFIX_INPUT" \

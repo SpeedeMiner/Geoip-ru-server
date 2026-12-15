@@ -106,6 +106,7 @@ install_v41_go_sdk() {
     echo "ERROR: unexpected Go SDK version" >&2
     return 1
   fi
+  export PATH="$root/bin:$PATH" GOROOT="$root" GOTOOLCHAIN=local
   printf '%s\n' "$root/bin" >> "$GITHUB_PATH"
   printf 'GOROOT=%s\nGOTOOLCHAIN=local\n' "$root" >> "$GITHUB_ENV"
 }

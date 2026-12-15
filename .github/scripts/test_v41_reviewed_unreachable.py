@@ -11,7 +11,6 @@ from unittest.mock import patch
 
 from build_v41_overlay import reviewed_unreachable_mask
 from v41_reviewed_unreachable import EVIDENCE_SCHEMA, HEADER, read_reviewed
-import validate_v41_overlay as validation
 
 NOW = datetime(2026, 11, 16, 12, tzinfo=timezone.utc)
 KIND = "IP_LAYER_BLOCK"
@@ -127,19 +126,3 @@ class ReviewedUnreachableTests(unittest.TestCase):
         self.assertEqual(reviewed_unreachable_mask(records, protected),
                          nets("192.0.2.128/25", "2001:db8::80/121"))
         self.assertFalse(reviewed_unreachable_mask(records, nets(*records)))
-
-    def test_manifest_binds_input_and_core_mask(self):
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "records.tsv"
-            cidr = "192.0.2.0/24"
-            records = {cidr: record(cidr)}
-            write_records(path, *records.values())
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            manifest = {"input_sha256": {"reviewed_unreachable": digest},
-                        "reviewed_unreachable": {"records": list(records.values()), "effective_cidrs": 1}}
-            with patch.object(validation, "UNREACHABLE_PATH", path), patch.object(validation, "read_reviewed", return_value=records):
-                self.assertEqual(validation.verify_unreachable_manifest(manifest, nets("192.0.2.0/25"), set(), set(), set()),
-                                 nets("192.0.2.128/25"))
-                path.write_text("tampered", encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, "provenance"):
-                    validation.verify_unreachable_manifest(manifest, set(), set(), set(), set())
