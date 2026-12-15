@@ -4,6 +4,27 @@ on:
   schedule:
     - cron: '45 4 * * 0'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Evaluate and plan without creating PRs or persisting state"
+        required: false
+        type: boolean
+        default: false
+      max_discovery_queries:
+        description: "Max RIPE DB inverse queries per run"
+        required: false
+        type: string
+        default: "20"
+      max_research:
+        description: "Max candidates to research per run"
+        required: false
+        type: string
+        default: "50"
+      max_batch_asns:
+        description: "Max ASNs to admit in a single automated PR (capped at 25)"
+        required: false
+        type: string
+        default: "25"
 
 permissions:
   contents: read
@@ -53,7 +74,7 @@ jobs:
       contents: read
       pull-requests: read
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     outputs:
       has_changes: ${{ steps.plan.outputs.has_changes }}
       state_changed: ${{ steps.plan.outputs.state_changed }}
@@ -61,6 +82,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Go and build geoip-ctl
@@ -84,41 +106,132 @@ jobs:
             --workflow v42-asn-auto-admission
           cp -a "$RUNNER_TEMP/v42-state/." "$RUNNER_TEMP/v42-state-before/"
 
+      - name: Fetch latest published release inputs
+        id: release_check
+        shell: bash
+        run: |
+          set -euo pipefail
+          rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
+          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${rel_sha}"
+          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_blocked_ip_exact_and_legacy_hard.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
+            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+              --connect-timeout 10 --max-time 30 --retry 2 \
+              "$base/$name" -o "$RUNNER_TEMP/v42-release/$name"
+          done
+          expected_sha="$(jq -er '.assets["geoip_RU.dat"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
+          actual_sha="$(sha256sum "$RUNNER_TEMP/v42-release/geoip_RU.dat" | awk '{print $1}')"
+          if [[ "$actual_sha" != "$expected_sha" ]]; then
+            echo "::error::geoip_RU.dat SHA-256 mismatch: $actual_sha != $expected_sha"
+            exit 1
+          fi
+          echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
+
       - name: Reconcile, audit and plan ASN admission
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           TOKEN_OK: ${{ needs.admission-authorization.outputs.token_ok }}
           TOKEN_REASON: ${{ needs.admission-authorization.outputs.token_reason }}
+          RELEASE_CONFIRMED: ${{ steps.release_check.outputs.release_confirmed }}
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          MAX_DISCOVERY_QUERIES: ${{ inputs.max_discovery_queries || '20' }}
+          MAX_RESEARCH: ${{ inputs.max_research || '50' }}
+          MAX_BATCH_ASNS: ${{ inputs.max_batch_asns || '25' }}
         run: |
           set -euo pipefail
+          if (( MAX_BATCH_ASNS > 25 )); then
+            echo "::warning::Clamping max_batch_asns from $MAX_BATCH_ASNS to 25"
+            MAX_BATCH_ASNS=25
+          fi
+
+          reconcile_flags=(
+            --repo "$GITHUB_REPOSITORY"
+            --main-sha "$GITHUB_SHA"
+            --manifest-json "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json"
+            --token-error "$TOKEN_REASON"
+          )
+          if [[ "$RELEASE_CONFIRMED" == "true" ]]; then
+            reconcile_flags+=(--release-confirmed)
+          fi
+          if [[ "$TOKEN_OK" == "true" ]]; then
+            reconcile_flags+=(--has-valid-token)
+          fi
+          if [[ "$DRY_RUN" == "true" ]]; then
+            reconcile_flags+=(--dry-run)
+          fi
+
           /tmp/geoip-ctl maint admission-pr reconcile \
-            --repo "$GITHUB_REPOSITORY" \
+            "${reconcile_flags[@]}" \
+            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --output "$RUNNER_TEMP/v42-audit-out/reconcile.json"
-          timeout 25m /tmp/geoip-ctl maint asn-audit --max-monitor 1 \
-            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
-            --release-dir "$RUNNER_TEMP/v42-release" \
-            --output "$RUNNER_TEMP/v42-audit-out/asn_audit.json" \
+          /tmp/geoip-ctl maint admission-pr reconcile-maintenance \
+            --repo "$GITHUB_REPOSITORY" \
+            --output "$RUNNER_TEMP/v42-audit-out/reconcile_maintenance.json"
+
+          audit_flags=(
+            --max-monitor 1
+            --max-discovery-queries "$MAX_DISCOVERY_QUERIES"
+            --max-research "$MAX_RESEARCH"
+            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json"
+            --release-dir "$RUNNER_TEMP/v42-release"
+            --output "$RUNNER_TEMP/v42-audit-out/asn_audit.json"
             --summary "$GITHUB_STEP_SUMMARY"
-          /tmp/geoip-ctl maint asn-admission plan \
-            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
-            --audit "$RUNNER_TEMP/v42-audit-out/asn_audit.json" \
+          )
+          if [[ "$DRY_RUN" == "true" ]]; then
+            audit_flags+=(--dry-run)
+          fi
+
+          rc=0
+          timeout 25m /tmp/geoip-ctl maint asn-audit "${audit_flags[@]}" || rc=$?
+          if [[ "$rc" == 124 ]]; then
+            echo "::warning::ASN research reached 25 minutes; preserving checkpoint"
+          elif [[ "$rc" != 0 ]]; then
+            exit "$rc"
+          fi
+
+          active_locked="false"
+          if [[ "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-audit-out/reconcile.json")" != "false" || "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-audit-out/reconcile_maintenance.json")" != "false" ]]; then
+            echo "::notice::Managed PR active; competing changes locked"
+            active_locked="true"
+          fi
+
+          plan_flags=(
+            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json"
+            --audit "$RUNNER_TEMP/v42-audit-out/asn_audit.json"
+            --release-dir "$RUNNER_TEMP/v42-release"
+            --base-sha "$GITHUB_SHA"
+            --max-batch-asns "$MAX_BATCH_ASNS"
             --output "$RUNNER_TEMP/v42-audit-out/admission_plan.json"
-          if [[ "$TOKEN_OK" != "true" ]]; then
+          )
+          if [[ "$DRY_RUN" == "true" || "$TOKEN_OK" != "true" || "$active_locked" == "true" ]]; then
+            plan_flags+=(--dry-run)
+          fi
+          /tmp/geoip-ctl maint asn-admission plan "${plan_flags[@]}"
+
+          has_changes="$(jq -r '.has_changes' "$RUNNER_TEMP/v42-audit-out/admission_plan.json")"
+          if [[ "$has_changes" == "true" && "$DRY_RUN" != "true" && "$TOKEN_OK" != "true" ]]; then
             /tmp/geoip-ctl maint asn-admission record-auth-blocked \
               --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
               --plan "$RUNNER_TEMP/v42-audit-out/admission_plan.json" \
               --reason "$TOKEN_REASON"
           fi
-          has_changes="$(jq -r '.has_changes' "$RUNNER_TEMP/v42-audit-out/admission_plan.json")"
-          if [[ "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-audit-out/reconcile.json")" != "false" ]]; then
-            echo "::notice::Managed PR active; competing changes locked"
+          if [[ "$active_locked" == "true" || "$DRY_RUN" == "true" ]]; then
             has_changes=false
           fi
+
+          if [[ "$has_changes" == "true" && "$TOKEN_OK" == "true" ]]; then
+            source .github/scripts/install_v41_rule_compilers.sh
+            install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+            GOTOOLCHAIN=local go test -count=1 ./internal/maint ./cmd/geoip-ctl ./internal/ciguard
+          fi
+
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
           state_changed="$(/tmp/geoip-ctl maint state-sync diff \
             --before-dir "$RUNNER_TEMP/v42-state-before" \
             --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed')"
+          if [[ "$DRY_RUN" == "true" ]]; then
+            state_changed=false
+          fi
           echo "state_changed=$state_changed" >> "$GITHUB_OUTPUT"
 
       - name: Upload admission artifacts
@@ -130,7 +243,7 @@ jobs:
           retention-days: 14
 
       - name: Upload managed state artifact
-        if: steps.plan.outputs.state_changed == 'true'
+        if: (steps.plan.outputs.state_changed == 'true' || steps.plan.outputs.has_changes == 'true') && inputs.dry_run != true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-asn-auto-admission-state-${{ github.run_id }}
@@ -140,16 +253,27 @@ jobs:
 
   publish-managed-pr:
     needs: [admission-authorization, asn-auto-admission]
-    if: github.ref == 'refs/heads/main' && needs.admission-authorization.outputs.token_ok == 'true' && needs.asn-auto-admission.outputs.has_changes == 'true'
+    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.admission-authorization.outputs.token_ok == 'true' && needs.asn-auto-admission.outputs.has_changes == 'true'
     permissions:
       contents: read
+    outputs:
+      state_updated: ${{ steps.publish.outputs.state_updated }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Setup Go and build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
 
       - name: Download admission plan
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -157,14 +281,45 @@ jobs:
           name: v42-asn-auto-admission-${{ github.run_id }}
           path: ${{ runner.temp }}/v42-audit-out
 
-      - name: Summarize pending managed admission PR
+      - name: Download managed state
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-asn-auto-admission-state-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state
+
+      - name: Publish managed admission PR
+        id: publish
+        shell: bash
+        env:
+          AUTO_ADMISSION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.AUTO_ADMISSION_TOKEN || '' }}
         run: |
-          jq -r '"Admission plan has_changes=\(.has_changes) actions=\(.actions | length)"' \
-            "$RUNNER_TEMP/v42-audit-out/admission_plan.json" >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          rc=0
+          /tmp/geoip-ctl maint admission-pr publish \
+            --repo "$GITHUB_REPOSITORY" \
+            --repo-dir . \
+            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+            --plan "$RUNNER_TEMP/v42-audit-out/admission_plan.json" \
+            --output "$RUNNER_TEMP/v42-audit-out/publish_pr.json" || rc=$?
+          if [[ -f "$RUNNER_TEMP/v42-audit-out/publish_pr.json" ]]; then
+            jq -r '"Admission PR status=\(.status) action=\(.action // "") pr=\(.pr_number // 0) reason=\(.reason // "")"' \
+              "$RUNNER_TEMP/v42-audit-out/publish_pr.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "state_updated=true" >> "$GITHUB_OUTPUT"
+          exit "$rc"
+
+      - name: Upload post-publish managed state
+        if: always() && !cancelled() && steps.publish.outputs.state_updated == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-asn-auto-admission-state-post-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state/
+          if-no-files-found: error
+          retention-days: 14
 
   persist-managed-state:
-    needs: asn-auto-admission
-    if: github.ref == 'refs/heads/main' && needs.asn-auto-admission.outputs.state_changed == 'true'
+    needs: [asn-auto-admission, publish-managed-pr]
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.asn-auto-admission.result == 'success' && (needs.asn-auto-admission.outputs.state_changed == 'true' || needs.publish-managed-pr.outputs.state_updated == 'true')
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -183,7 +338,15 @@ jobs:
           install_v41_go_sdk "$RUNNER_TEMP/v42-go"
           GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
 
+      - name: Download post-publish managed state
+        if: needs.publish-managed-pr.outputs.state_updated == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-asn-auto-admission-state-post-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state
+
       - name: Download managed state
+        if: needs.publish-managed-pr.outputs.state_updated != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: v42-asn-auto-admission-state-${{ github.run_id }}

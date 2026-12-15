@@ -296,17 +296,26 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		op := rest[0]
 		fs := flag.NewFlagSet("maint asn-admission", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		state := fs.String("state", "", "")
-		audit := fs.String("audit", "", "")
-		plan := fs.String("plan", "", "")
+		state := fs.String("state", "", "managed ASN research state JSON")
+		audit := fs.String("audit", "", "ASN audit report JSON")
+		plan := fs.String("plan", "", "admission or maintenance plan JSON")
+		dataDir := fs.String("data-dir", ".github/data", "data directory containing registries")
+		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
+		releaseDir := fs.String("release-dir", "", "optional release directory for exact coverage recomputation")
+		baseSHA := fs.String("base-sha", "", "base commit SHA for plan metadata")
+		branch := fs.String("branch", maint.ManagedAdmissionBranch, "managed admission branch name")
+		maxBatchASNs := fs.Int("max-batch-asns", maint.DefaultMaxAdmissionBatchASNs, "maximum ASNs per admission batch (1..25)")
+		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
+		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
+		kind := fs.String("kind", "admission", "state kind for record-auth-blocked (admission|maintenance)")
 		fixture := fs.String("dry-run-fixture", "", "isolated planning fixture JSON; stdout only")
-		out := fs.String("output", "", "")
-		reason := fs.String("reason", "", "")
+		out := fs.String("output", "", "output admission plan JSON path")
+		reason := fs.String("reason", "", "authorization failure reason")
 		if err := fs.Parse(rest[1:]); err != nil {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if op != "plan" || *state != "" || *audit != "" || *plan != "" || *out != "" || *reason != "" {
+			if op != "plan" || *state != "" || *audit != "" || *plan != "" || *out != "" || *reason != "" || *baseSHA != "" || *asOf != "" || *dryRun {
 				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
 				return exitIOError
 			}
@@ -316,14 +325,33 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 			return exitOK
 		}
+		setMaxBatch := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "max-batch-asns" {
+				setMaxBatch = true
+			}
+		})
 		switch op {
 		case "plan":
-			if err := maint.RunASNAdmissionPlan(*state, *audit, *out); err != nil {
+			if err := maint.RunASNAdmissionPlanWithOptions(maint.ASNAdmissionPlanOptions{
+				StatePath:       *state,
+				AuditPath:       *audit,
+				DataDir:         *dataDir,
+				CompanyTXTPath:  *companyTXT,
+				ReleaseDir:      *releaseDir,
+				BaseSHA:         *baseSHA,
+				Branch:          *branch,
+				MaxBatchASNs:    *maxBatchASNs,
+				SetMaxBatchASNs: setMaxBatch,
+				AsOf:            *asOf,
+				DryRun:          *dryRun,
+				OutPath:         *out,
+			}); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
 		case "record-auth-blocked":
-			if err := maint.RecordAuthorizationBlocked(*state, *plan, *reason); err != nil {
+			if err := maint.RecordAuthorizationBlockedWithKind(*kind, *state, *plan, *reason); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
@@ -393,21 +421,35 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 
 	case "admission-pr":
 		if len(rest) == 0 {
-			fmt.Fprintln(stderr, "usage: geoip-ctl maint admission-pr <preflight|reconcile|reconcile-maintenance> [flags]")
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint admission-pr <preflight|reconcile|reconcile-maintenance|publish|publish-maintenance> [flags]")
 			return exitIOError
 		}
 		op := rest[0]
 		fs := flag.NewFlagSet("maint admission-pr", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		repo := fs.String("repo", "", "")
-		out := fs.String("output", "", "")
+		repo := fs.String("repo", "", "GitHub repository owner/name")
+		repoDir := fs.String("repo-dir", ".", "local git repository checkout directory")
+		dataDir := fs.String("data-dir", ".github/data", "data directory containing registries")
+		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
+		state := fs.String("state", "", "managed state JSON path")
+		plan := fs.String("plan", "", "admission or maintenance plan JSON path")
+		branch := fs.String("branch", "", "managed branch name override")
+		prsJSON := fs.String("prs-json", "", "optional local PR snapshot JSON for reconciliation")
+		mainSHA := fs.String("main-sha", "", "current main branch SHA")
+		manifestJSON := fs.String("manifest-json", "", "optional published release manifest JSON")
+		releaseConfirmed := fs.Bool("release-confirmed", false, "whether published release manifest was verified")
+		snapshotTag := fs.String("snapshot-tag", "", "latest published release snapshot tag")
+		hasValidToken := fs.Bool("has-valid-token", false, "whether AUTO_ADMISSION_TOKEN preflight succeeded")
+		tokenError := fs.String("token-error", "", "token preflight error reason")
+		dryRun := fs.Bool("dry-run", false, "evaluate without pushing or mutating state")
+		out := fs.String("output", "", "output result JSON path")
 		fixture := fs.String("dry-run-fixture", "", "isolated PR lifecycle fixture JSON; stdout only")
 		if err := fs.Parse(rest[1:]); err != nil {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if (op != "reconcile" && op != "reconcile-maintenance") || *repo != "" || *out != "" {
-				fmt.Fprintln(stderr, "ERROR: admission-pr --dry-run-fixture supports reconcile/reconcile-maintenance only and cannot be combined with --repo or --output flags")
+			if (op != "reconcile" && op != "reconcile-maintenance") || *repo != "" || *out != "" || *state != "" || *plan != "" {
+				fmt.Fprintln(stderr, "ERROR: admission-pr --dry-run-fixture supports reconcile/reconcile-maintenance only and cannot be combined with --repo, --state, --plan or --output flags")
 				return exitIOError
 			}
 			if err := maint.RunPRLifecycleFixture(op, *fixture, stdout); err != nil {
@@ -428,8 +470,53 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stdout, string(b))
 			}
 		case "reconcile", "reconcile-maintenance":
-			if err := maint.RunAdmissionPRReconcile(op, *repo, *out); err != nil {
+			if err := maint.RunAdmissionPRReconcileWithOptions(maint.ManagedPRReconcileOptions{
+				Mode:             op,
+				Repo:             *repo,
+				StatePath:        *state,
+				PRsJSONPath:      *prsJSON,
+				MainSHA:          *mainSHA,
+				DataDir:          *dataDir,
+				ManifestPath:     *manifestJSON,
+				ReleaseConfirmed: *releaseConfirmed,
+				SnapshotTag:      *snapshotTag,
+				HasValidToken:    *hasValidToken,
+				TokenError:       *tokenError,
+				DryRun:           *dryRun,
+				OutPath:          *out,
+				RepoDir:          *repoDir,
+			}); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		case "publish", "publish-maintenance":
+			kind := "admission"
+			if op == "publish-maintenance" {
+				kind = "maintenance"
+			}
+			res, err := maint.RunManagedPRPublish(maint.ManagedPRPublishOptions{
+				Kind:           kind,
+				Repo:           *repo,
+				RepoDir:        *repoDir,
+				DataDir:        *dataDir,
+				CompanyTXTPath: *companyTXT,
+				StatePath:      *state,
+				PlanPath:       *plan,
+				Branch:         *branch,
+				OutPath:        *out,
+				DryRun:         *dryRun,
+			})
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			b, _ := json.MarshalIndent(res, "", "  ")
+			fmt.Fprintln(stdout, string(b))
+			switch res.Status {
+			case "PR_CREATED", "BLOCKED_AUTHORIZATION", "LOCKED", "NO_CHANGES", "COOLDOWN_ACTIVE", "DRY_RUN":
+				return exitOK
+			default:
+				fmt.Fprintf(stderr, "ERROR: managed PR publish ended with status=%s reason=%s\n", res.Status, res.Reason)
 				return exitIOError
 			}
 		default:

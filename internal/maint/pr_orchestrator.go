@@ -1,8 +1,17 @@
 package maint
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -630,4 +639,1007 @@ func (t *InMemoryPRTransport) UpdatePR(req UpdatePRRequest) (ManagedPR, error) {
 	pr.EvidenceHash = req.EvidenceHash
 	t.PRs[req.PRNumber] = pr
 	return pr, nil
+}
+
+// =========================================================================
+// Live GitHub REST PR Transport (strict no-redirect writer credential boundary)
+// =========================================================================
+
+// GitHubPRTransport implements PRTransport over GitHub REST API v3 using a
+// non-redirecting HTTP client so writer tokens never leak across redirects.
+type GitHubPRTransport struct {
+	APIBaseURL string
+	Token      string
+	HTTPClient *http.Client
+}
+
+// NewGitHubPRTransport creates a GitHub REST PRTransport with a non-redirecting client.
+func NewGitHubPRTransport(token, apiBaseURL string) *GitHubPRTransport {
+	base := strings.TrimRight(strings.TrimSpace(apiBaseURL), "/")
+	if base == "" {
+		base = "https://api.github.com"
+	}
+	return &GitHubPRTransport{
+		APIBaseURL: base,
+		Token:      strings.TrimSpace(token),
+		HTTPClient: admissionGitHubClient(),
+	}
+}
+
+func (t *GitHubPRTransport) client() *http.Client {
+	if t.HTTPClient != nil {
+		return t.HTTPClient
+	}
+	return admissionGitHubClient()
+}
+
+func (t *GitHubPRTransport) apiBase() string {
+	base := strings.TrimRight(strings.TrimSpace(t.APIBaseURL), "/")
+	if base == "" {
+		return "https://api.github.com"
+	}
+	return base
+}
+
+func (t *GitHubPRTransport) doJSON(method, repo, suffix string, reqBody any, dest any) (int, error) {
+	if !validAdmissionRepo(repo) {
+		return 0, &PRAPIError{StatusCode: 400, Message: "invalid repository"}
+	}
+	var bodyReader io.Reader
+	if reqBody != nil {
+		raw, err := json.Marshal(reqBody)
+		if err != nil {
+			return 0, err
+		}
+		bodyReader = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, t.apiBase()+"/repos/"+repo+suffix, bodyReader)
+	if err != nil {
+		return 0, fmt.Errorf("invalid API request")
+	}
+	if t.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+t.Token)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	if reqBody != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := t.client().Do(req)
+	if err != nil {
+		return 0, &PRAPIError{StatusCode: 0, Message: "github api connection error: " + err.Error()}
+	}
+	defer resp.Body.Close()
+
+	const maxBody = 4 * 1024 * 1024
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil || len(raw) > maxBody {
+		return resp.StatusCode, &PRAPIError{StatusCode: resp.StatusCode, Message: "github api response unavailable or oversized"}
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		msg := fmt.Sprintf("http status %d", resp.StatusCode)
+		var errDoc struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(raw, &errDoc) == nil && strings.TrimSpace(errDoc.Message) != "" {
+			msg = strings.TrimSpace(errDoc.Message)
+		}
+		return resp.StatusCode, &PRAPIError{StatusCode: resp.StatusCode, Message: msg}
+	}
+	if dest != nil && len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, dest); err != nil {
+			return resp.StatusCode, &PRAPIError{StatusCode: resp.StatusCode, Message: "invalid github api response"}
+		}
+	}
+	return resp.StatusCode, nil
+}
+
+type ghRESTPull struct {
+	Number         int    `json:"number"`
+	HTMLURL        string `json:"html_url"`
+	URL            string `json:"url"`
+	State          string `json:"state"`
+	Body           string `json:"body"`
+	MergeCommitSHA string `json:"merge_commit_sha"`
+	ClosedAt       string `json:"closed_at"`
+	MergedAt       string `json:"merged_at"`
+	UpdatedAt      string `json:"updated_at"`
+	AutoMerge      any    `json:"auto_merge"`
+	User           struct {
+		Login string `json:"login"`
+	} `json:"user"`
+	Head struct {
+		Ref string `json:"ref"`
+		SHA string `json:"sha"`
+	} `json:"head"`
+	Base struct {
+		Ref string `json:"ref"`
+		SHA string `json:"sha"`
+	} `json:"base"`
+}
+
+func extractEvidenceHashFromBody(body string) string {
+	for _, line := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, `"evidence_fingerprint":`) {
+			val := strings.TrimSpace(strings.TrimPrefix(trimmed, `"evidence_fingerprint":`))
+			val = strings.Trim(val, `", `)
+			if len(val) == 64 {
+				return val
+			}
+		}
+	}
+	return ""
+}
+
+func (t *GitHubPRTransport) fetchCheckRuns(repo, headSHA string) []PRCheckRun {
+	if !IsValidSHA40(headSHA) {
+		return nil
+	}
+	var doc struct {
+		CheckRuns []struct {
+			Name       string `json:"name"`
+			Status     string `json:"status"`
+			Conclusion string `json:"conclusion"`
+			HeadSHA    string `json:"head_sha"`
+		} `json:"check_runs"`
+	}
+	if _, err := t.doJSON(http.MethodGet, repo, "/commits/"+headSHA+"/check-runs?per_page=100", nil, &doc); err != nil {
+		return nil
+	}
+	out := make([]PRCheckRun, 0, len(doc.CheckRuns))
+	for _, cr := range doc.CheckRuns {
+		out = append(out, PRCheckRun{
+			Name:       cr.Name,
+			Status:     cr.Status,
+			Conclusion: cr.Conclusion,
+			HeadSHA:    cr.HeadSHA,
+		})
+	}
+	return out
+}
+
+func (t *GitHubPRTransport) mapRESTPull(repo string, p ghRESTPull, includeChecks bool) ManagedPR {
+	st := strings.ToUpper(strings.TrimSpace(p.State))
+	if strings.TrimSpace(p.MergedAt) != "" {
+		st = "MERGED"
+	}
+	prURL := p.HTMLURL
+	if prURL == "" {
+		prURL = p.URL
+	}
+	m := ManagedPR{
+		Number:           p.Number,
+		URL:              prURL,
+		State:            st,
+		HeadRefName:      p.Head.Ref,
+		HeadRefOid:       p.Head.SHA,
+		BaseRefOid:       p.Base.SHA,
+		MergeCommitOid:   p.MergeCommitSHA,
+		AuthorLogin:      p.User.Login,
+		AutoMergeRequest: p.AutoMerge != nil,
+		Body:             p.Body,
+		EvidenceHash:     extractEvidenceHashFromBody(p.Body),
+		ClosedAt:         p.ClosedAt,
+		MergedAt:         p.MergedAt,
+		UpdatedAt:        p.UpdatedAt,
+	}
+	if includeChecks && st == "OPEN" && p.Head.SHA != "" {
+		m.StatusCheckRollup = t.fetchCheckRuns(repo, p.Head.SHA)
+	}
+	return m
+}
+
+// PreflightToken checks repository push permission via GitHub REST API.
+func (t *GitHubPRTransport) PreflightToken(repo string) (TokenPreflightResult, error) {
+	if t.Token == "" {
+		return TokenPreflightResult{TokenOK: false, Reason: "missing_auto_admission_token"}, nil
+	}
+	var meta struct {
+		Permissions struct {
+			Push bool `json:"push"`
+		} `json:"permissions"`
+	}
+	if _, err := t.doJSON(http.MethodGet, repo, "", nil, &meta); err != nil {
+		return TokenPreflightResult{}, err
+	}
+	if !meta.Permissions.Push {
+		return TokenPreflightResult{TokenOK: false, Reason: "token_insufficient_permissions_403"}, nil
+	}
+	return TokenPreflightResult{TokenOK: true, Reason: "ok"}, nil
+}
+
+// ListAllManagedPRs lists PRs for the given branch with the specified state filter ("open" or "all").
+func (t *GitHubPRTransport) ListAllManagedPRs(repo, branch, stateFilter string) ([]ManagedPR, error) {
+	if stateFilter == "" {
+		stateFilter = "open"
+	}
+	owner, _, _ := strings.Cut(repo, "/")
+	suffix := "/pulls?state=" + url.QueryEscape(stateFilter) + "&per_page=100&head=" + url.QueryEscape(owner+":"+branch)
+	var raw []ghRESTPull
+	if _, err := t.doJSON(http.MethodGet, repo, suffix, nil, &raw); err != nil {
+		return nil, err
+	}
+	out := make([]ManagedPR, 0, len(raw))
+	for _, p := range raw {
+		if p.Number <= 0 {
+			continue
+		}
+		out = append(out, t.mapRESTPull(repo, p, true))
+	}
+	return out, nil
+}
+
+// ListManagedPRs lists open PRs for the given managed branch.
+func (t *GitHubPRTransport) ListManagedPRs(repo, branch string) ([]ManagedPR, error) {
+	return t.ListAllManagedPRs(repo, branch, "open")
+}
+
+// CreatePR opens a new managed PR via GitHub REST API.
+func (t *GitHubPRTransport) CreatePR(req CreatePRRequest) (ManagedPR, error) {
+	base := req.BaseBranch
+	if base == "" {
+		base = "main"
+	}
+	payload := map[string]any{
+		"title": req.Title,
+		"body":  req.Body,
+		"head":  req.HeadBranch,
+		"base":  base,
+	}
+	var created ghRESTPull
+	if _, err := t.doJSON(http.MethodPost, req.Repo, "/pulls", payload, &created); err != nil {
+		return ManagedPR{}, err
+	}
+	m := t.mapRESTPull(req.Repo, created, false)
+	if m.EvidenceHash == "" {
+		m.EvidenceHash = req.EvidenceHash
+	}
+	return m, nil
+}
+
+// UpdatePR updates an existing managed PR's body via GitHub REST API.
+func (t *GitHubPRTransport) UpdatePR(req UpdatePRRequest) (ManagedPR, error) {
+	payload := map[string]any{
+		"body": req.Body,
+	}
+	var updated ghRESTPull
+	if _, err := t.doJSON(http.MethodPatch, req.Repo, fmt.Sprintf("/pulls/%d", req.PRNumber), payload, &updated); err != nil {
+		return ManagedPR{}, err
+	}
+	m := t.mapRESTPull(req.Repo, updated, false)
+	if m.EvidenceHash == "" {
+		m.EvidenceHash = req.EvidenceHash
+	}
+	return m, nil
+}
+
+// =========================================================================
+// End-to-End Managed PR Publish & Reconcile (Git + GitHub API + State)
+// =========================================================================
+
+// ManagedPRPublishOptions configures RunManagedPRPublish.
+type ManagedPRPublishOptions struct {
+	Kind           string // "admission" or "maintenance"
+	Repo           string
+	RepoDir        string
+	DataDir        string
+	CompanyTXTPath string
+	StatePath      string
+	PlanPath       string
+	Branch         string
+	OutPath        string
+	DryRun         bool
+	Token          string
+	APIBaseURL     string
+	RemoteURL      string // Test-only override for bare git repo
+	Transport      PRTransport
+	Now            func() time.Time
+}
+
+func buildAdmissionPRBody(plan map[string]any, batchID string) string {
+	asns := toIntSlice(plan["selected_asns"])
+	asnLabels := make([]string, 0, len(asns))
+	for _, a := range asns {
+		asnLabels = append(asnLabels, fmt.Sprintf("AS%d", a))
+	}
+	payload := map[string]any{
+		"batch_id":               batchID,
+		"evidence_fingerprint":   researchText(plan["evidence_fingerprint"]),
+		"base_sha":               researchText(plan["base_sha"]),
+		"selected_asns":          asns,
+		"admission_classes":      plan["admission_classes"],
+		"batch_uncovered_v4_ips": plan["batch_uncovered_v4_ips"],
+		"batch_v6_prefixes":      plan["batch_v6_prefixes"],
+	}
+	b, _ := json.MarshalIndent(payload, "", "  ")
+	lines := []string{
+		"Automated GeoIP v42 ASN admission batch.",
+		"",
+		fmt.Sprintf("- **Batch ID**: `%s`", batchID),
+		fmt.Sprintf("- **Base SHA**: `%s`", researchText(plan["base_sha"])),
+		fmt.Sprintf("- **Evidence Fingerprint**: `%s`", researchText(plan["evidence_fingerprint"])),
+		fmt.Sprintf("- **Selected ASNs**: %s", strings.Join(asnLabels, ", ")),
+		"",
+		"```json",
+		string(b),
+		"```",
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func buildMaintenancePRBody(plan map[string]any, batchID string) string {
+	touched := toStringSlice(plan["touched_files"])
+	touchedLabels := make([]string, 0, len(touched))
+	for _, f := range touched {
+		touchedLabels = append(touchedLabels, "`"+f+"`")
+	}
+	actionIDs := toStringSlice(plan["selected_action_ids"])
+	actionTypes := []string{}
+	if rawActs, ok := plan["selected_actions"].([]any); ok {
+		for _, raw := range rawActs {
+			if m, ok := raw.(map[string]any); ok {
+				actionTypes = append(actionTypes, researchText(m["action_type"]))
+			}
+		}
+	}
+	payload := map[string]any{
+		"batch_id":             batchID,
+		"evidence_fingerprint": researchText(plan["evidence_fingerprint"]),
+		"rules_version":        researchText(plan["rules_version"]),
+		"base_sha":             researchText(plan["base_sha"]),
+		"touched_files":        touched,
+		"action_ids":           actionIDs,
+		"action_types":         actionTypes,
+	}
+	b, _ := json.MarshalIndent(payload, "", "  ")
+	lines := []string{
+		"Automated GeoIP v42 maintenance & review-schedule corrective action batch.",
+		"",
+		fmt.Sprintf("- **Batch ID**: `%s`", batchID),
+		fmt.Sprintf("- **Base SHA**: `%s`", researchText(plan["base_sha"])),
+		fmt.Sprintf("- **Evidence Fingerprint**: `%s`", researchText(plan["evidence_fingerprint"])),
+		fmt.Sprintf("- **Touched Files**: %s", strings.Join(touchedLabels, ", ")),
+		"",
+		"```json",
+		string(b),
+		"```",
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func resolveManagedPlanTargets(kind string, plan map[string]any) (map[string]string, []string, error) {
+	rawUpdated, ok := plan["updated_contents"].(map[string]any)
+	if !ok || len(rawUpdated) == 0 {
+		return nil, nil, fmt.Errorf("plan has no updated_contents")
+	}
+	if kind == "maintenance" {
+		for _, field := range []string{"selected_actions", "actions"} {
+			if list, ok := plan[field].([]any); ok {
+				for _, item := range list {
+					if m, ok := item.(map[string]any); ok && researchText(m["action_type"]) == "ADD_ASN" {
+						return nil, nil, fmt.Errorf("maintenance PR strictly forbids ADD_ASN")
+					}
+				}
+			}
+		}
+	}
+	allowedAdmission := map[string]bool{
+		companyPlanFile:    true,
+		companyTXTPlanFile: true,
+		policyPlanFile:     true,
+	}
+	targets := make(map[string]string, len(rawUpdated))
+	relPaths := make([]string, 0, len(rawUpdated))
+	for name, val := range rawUpdated {
+		if strings.Contains(name, "/") || strings.Contains(name, `\`) || strings.Contains(name, "..") {
+			return nil, nil, fmt.Errorf("invalid plan target filename %q", name)
+		}
+		text, ok := val.(string)
+		if !ok {
+			return nil, nil, fmt.Errorf("plan updated_contents[%q] must be string", name)
+		}
+		if kind == "admission" {
+			if !allowedAdmission[name] {
+				return nil, nil, fmt.Errorf("disallowed admission target file %q", name)
+			}
+		} else {
+			if planningImmutableFiles[name] || !planningCoverageFiles[name] {
+				return nil, nil, fmt.Errorf("disallowed maintenance target file %q", name)
+			}
+		}
+		rel := ".github/data/" + name
+		if name == companyTXTPlanFile {
+			rel = companyTXTPlanFile
+		}
+		targets[rel] = text
+		relPaths = append(relPaths, rel)
+	}
+	sort.Strings(relPaths)
+	return targets, relPaths, nil
+}
+
+func ensureManagedBatchRecord(state map[string]any, kind string, plan map[string]any, batchID, branch string, now time.Time) {
+	nowISO := now.UTC().Format(time.RFC3339)
+	if kind == "maintenance" {
+		batches := ensureMap(state, "batches")
+		if _, exists := batches[batchID]; exists {
+			return
+		}
+		actionIDs := []any{}
+		for _, id := range toStringSlice(plan["selected_action_ids"]) {
+			actionIDs = append(actionIDs, id)
+		}
+		touched := []any{}
+		for _, f := range toStringSlice(plan["touched_files"]) {
+			touched = append(touched, f)
+		}
+		batches[batchID] = map[string]any{
+			"batch_id":             batchID,
+			"action_ids":           actionIDs,
+			"touched_files":        touched,
+			"branch":               branch,
+			"pr_number":            nil,
+			"pr_url":               "",
+			"head_sha":             "",
+			"base_sha":             researchText(plan["base_sha"]),
+			"evidence_fingerprint": researchText(plan["evidence_fingerprint"]),
+			"status":               "PLANNED",
+			"error_reasons":        []any{},
+			"created_at":           nowISO,
+			"updated_at":           nowISO,
+		}
+		return
+	}
+	batches := ensureMap(state, "admission_batches")
+	if _, exists := batches[batchID]; exists {
+		return
+	}
+	asns := toIntSlice(plan["selected_asns"])
+	asnsAny := make([]any, len(asns))
+	for i, a := range asns {
+		asnsAny[i] = a
+	}
+	batches[batchID] = map[string]any{
+		"batch_id":               batchID,
+		"asns":                   asnsAny,
+		"branch":                 branch,
+		"pr_number":              nil,
+		"pr_url":                 "",
+		"head_sha":               "",
+		"base_sha":               researchText(plan["base_sha"]),
+		"evidence_fingerprint":   researchText(plan["evidence_fingerprint"]),
+		"created_at":             nowISO,
+		"updated_at":             nowISO,
+		"status":                 "ADMISSION_PLANNED",
+		"ci_status":              "NOT_STARTED",
+		"ci_checks":              map[string]any{},
+		"auto_merge_enabled":     false,
+		"merge_sha":              "",
+		"publication_status":     "NOT_STARTED",
+		"published_snapshot_tag": "",
+		"published_at":           "",
+		"error_reasons":          []any{},
+		"next_check_at":          now.UTC().Add(6 * time.Hour).Format(time.RFC3339),
+	}
+}
+
+// RunManagedPRPublish applies a validated admission or maintenance plan onto
+// its dedicated managed branch, pushes with --force-with-lease, creates or
+// updates the managed PR via GitHub API, and persists the updated state.
+func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, error) {
+	now := time.Now().UTC()
+	if opts.Now != nil {
+		now = opts.Now().UTC()
+	}
+	kind := opts.Kind
+	if kind != "maintenance" {
+		kind = "admission"
+	}
+	branch := opts.Branch
+	if branch == "" {
+		if kind == "maintenance" {
+			branch = ManagedMaintenanceBranch
+		} else {
+			branch = ManagedAdmissionBranch
+		}
+	}
+	if !validAdmissionRepo(opts.Repo) {
+		return SyncManagedPRResult{}, fmt.Errorf("valid --repo is required")
+	}
+	if opts.PlanPath == "" || opts.StatePath == "" {
+		return SyncManagedPRResult{}, fmt.Errorf("--plan and --state are required")
+	}
+	repoDir := opts.RepoDir
+	if repoDir == "" {
+		repoDir = "."
+	}
+
+	plan, err := readJSONMap(opts.PlanPath)
+	if err != nil {
+		return SyncManagedPRResult{}, fmt.Errorf("read plan: %w", err)
+	}
+	batchID := researchText(plan["batch_id"])
+	res := SyncManagedPRResult{BatchID: batchID}
+
+	var state map[string]any
+	if kind == "maintenance" {
+		state, err = loadMaintenanceActionsState(opts.StatePath)
+	} else {
+		state, err = loadAdmissionResearchState(opts.StatePath)
+	}
+	if err != nil {
+		return res, err
+	}
+	stateBefore, err := json.Marshal(state)
+	if err != nil {
+		return res, err
+	}
+	saveState := func() error {
+		if opts.DryRun {
+			return nil
+		}
+		_, sErr := persistStateIfChanged(opts.StatePath, state, stateBefore, now)
+		return sErr
+	}
+	finish := func(r SyncManagedPRResult) (SyncManagedPRResult, error) {
+		if sErr := saveState(); sErr != nil {
+			return r, sErr
+		}
+		if opts.OutPath != "" {
+			if wErr := writeJSON(opts.OutPath, r); wErr != nil {
+				return r, wErr
+			}
+		}
+		return r, nil
+	}
+
+	if plan["has_changes"] != true {
+		res.Status = "NO_CHANGES"
+		res.Action = "noop_empty_plan"
+		res.Reason = "empty_plan"
+		return finish(res)
+	}
+	targets, relPaths, err := resolveManagedPlanTargets(kind, plan)
+	if err != nil {
+		return res, err
+	}
+	if batchID == "" {
+		return res, fmt.Errorf("plan missing batch_id")
+	}
+	fp := researchText(plan["evidence_fingerprint"])
+	ensureManagedBatchRecord(state, kind, plan, batchID, branch, now)
+
+	rollback := func(reason string, isAuth bool) {
+		if kind == "maintenance" {
+			RollbackUncreatedMaintenancePR(state, batchID, reason, isAuth, now)
+		} else {
+			RollbackUncreatedAdmissionPR(state, batchID, reason, isAuth, DefaultMaxEvidenceAgeDays, now)
+		}
+	}
+
+	token := strings.TrimSpace(opts.Token)
+	if token == "" {
+		token = strings.TrimSpace(os.Getenv("AUTO_ADMISSION_TOKEN"))
+	}
+	transport := opts.Transport
+	if transport == nil {
+		if token == "" {
+			if kind == "maintenance" {
+				RecordMaintenanceAuthBlocked(state, batchID, plan, "missing_auto_admission_token", now)
+			} else {
+				RecordAdmissionAuthBlocked(state, batchID, plan, "missing_auto_admission_token", now)
+			}
+			res.Status = "BLOCKED_AUTHORIZATION"
+			res.Reason = "missing_auto_admission_token"
+			return finish(res)
+		}
+		transport = NewGitHubPRTransport(token, opts.APIBaseURL)
+	}
+
+	// 1. Preflight writer token before touching git or remote.
+	pf, pfAttempts, err := retryTransient(DefaultMaxPRRetries, func() (TokenPreflightResult, error) {
+		return transport.PreflightToken(opts.Repo)
+	})
+	res.Attempts += pfAttempts
+	if err != nil {
+		class, reason := classifyErr(err)
+		isAuth := class == PRAPIErrorAuth
+		rollback(reason, isAuth)
+		if isAuth {
+			res.Status = "BLOCKED_AUTHORIZATION"
+		} else {
+			res.Status = "PREFLIGHT_FAILED"
+		}
+		res.Reason = reason
+		return finish(res)
+	}
+	if !pf.TokenOK {
+		reason := pf.Reason
+		if reason == "" {
+			reason = "missing_auto_admission_token"
+		}
+		rollback(reason, true)
+		res.Status = "BLOCKED_AUTHORIZATION"
+		res.Reason = reason
+		return finish(res)
+	}
+
+	// 2. Check open managed PR safety & closed-PR cooldown before mutating git.
+	openPRs, listAttempts, err := retryTransient(DefaultMaxPRRetries, func() ([]ManagedPR, error) {
+		return transport.ListManagedPRs(opts.Repo, branch)
+	})
+	res.Attempts += listAttempts
+	if err != nil {
+		class, reason := classifyErr(err)
+		isAuth := class == PRAPIErrorAuth
+		rollback(reason, isAuth)
+		if isAuth {
+			res.Status = "BLOCKED_AUTHORIZATION"
+		} else {
+			res.Status = "PR_LIST_FAILED"
+		}
+		res.Reason = reason
+		return finish(res)
+	}
+	prevHead := findPreviousBranchHeadSHA(state, kind, branch)
+	if safe, reason := CheckManagedBranchSafety(openPRs, branch, prevHead, "", nil); !safe {
+		res.Status = "LOCKED"
+		res.Reason = reason
+		return finish(res)
+	}
+	if len(openPRs) == 0 {
+		if active, until := ClosedPRCooldownActive(state, kind, fp, now); active {
+			res.Status = "COOLDOWN_ACTIVE"
+			res.Action = "skipped_closed_pr_cooldown"
+			res.Reason = "closed_without_merge_cooldown_active"
+			res.CooldownUntil = until
+			return finish(res)
+		}
+	}
+
+	if opts.DryRun {
+		res.Status = "DRY_RUN"
+		res.Action = "dry_run_validated"
+		res.Reason = "ok"
+		return finish(res)
+	}
+
+	// 3. Isolated git operations using per-command auth header (never persisted in .git/config).
+	remote := opts.RemoteURL
+	if remote == "" {
+		remote = "https://github.com/" + opts.Repo + ".git"
+	}
+	git := func(args ...string) *exec.Cmd {
+		full := append([]string{"-C", repoDir}, args...)
+		cmd := exec.Command("git", full...)
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+		if token != "" && opts.RemoteURL == "" {
+			auth := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
+			cmd.Env = append(cmd.Env, "GIT_CONFIG_PARAMETERS='http.https://github.com/.extraheader=AUTHORIZATION: basic "+auth+"'")
+		}
+		return cmd
+	}
+	runGit := func(args ...string) (string, error) {
+		out, gErr := git(args...).CombinedOutput()
+		return strings.TrimSpace(string(out)), gErr
+	}
+
+	if out, gErr := runGit("fetch", remote, "main"); gErr != nil {
+		class, authReason := ClassifyPRAPIError(0, out)
+		isAuth := class == PRAPIErrorAuth
+		reason := "git_fetch_failed"
+		if isAuth {
+			reason = authReason
+		}
+		rollback(reason, isAuth)
+		if isAuth {
+			res.Status = "BLOCKED_AUTHORIZATION"
+		} else {
+			res.Status = "FETCH_FAILED"
+		}
+		res.Reason = reason
+		return finish(res)
+	}
+	freshBaseSHA, gErr := runGit("rev-parse", "FETCH_HEAD")
+	if gErr != nil || !IsValidSHA40(freshBaseSHA) {
+		rollback("git_base_sha_unavailable", false)
+		res.Status = "FETCH_FAILED"
+		res.Reason = "git_base_sha_unavailable"
+		return finish(res)
+	}
+	planBaseSHA := strings.TrimSpace(researchText(plan["base_sha"]))
+	if planBaseSHA != "" && planBaseSHA != freshBaseSHA {
+		rollback("base_sha_changed", false)
+		res.Status = "BASE_SHA_CHANGED"
+		res.Reason = "base_sha_changed"
+		return finish(res)
+	}
+
+	if _, gErr := runGit("checkout", "-B", branch, freshBaseSHA); gErr != nil {
+		rollback("git_checkout_failed", false)
+		res.Status = "CHECKOUT_FAILED"
+		res.Reason = "git_checkout_failed"
+		return finish(res)
+	}
+
+	for _, rel := range relPaths {
+		dst := filepath.Join(repoDir, filepath.FromSlash(rel))
+		if wErr := atomicWriteFile(dst, []byte(targets[rel]), 0o644); wErr != nil {
+			rollback("registry_write_failed", false)
+			res.Status = "WRITE_FAILED"
+			res.Reason = "registry_write_failed"
+			return finish(res)
+		}
+	}
+
+	if kind == "admission" {
+		// Post-write invariant: company TSV and TXT must match byte-for-byte and contain zero global guard ASNs.
+		tsvBytes, err1 := os.ReadFile(filepath.Join(repoDir, ".github", "data", companyPlanFile))
+		txtBytes, err2 := os.ReadFile(filepath.Join(repoDir, companyTXTPlanFile))
+		if err1 != nil || err2 != nil || !bytes.Equal(tsvBytes, txtBytes) {
+			rollback("company_registry_sync_mismatch", false)
+			res.Status = "VALIDATION_FAILED"
+			res.Reason = "company_registry_sync_mismatch"
+			return finish(res)
+		}
+		if _, _, err := readASNMonitorTargets(filepath.Join(repoDir, ".github", "data")); err != nil {
+			rollback("post_write_registry_validation_failed", false)
+			res.Status = "VALIDATION_FAILED"
+			res.Reason = "post_write_registry_validation_failed"
+			return finish(res)
+		}
+		_ = RecordAdmissionValidationOutcome(state, batchID, true, "", now)
+	} else {
+		_ = RecordMaintenanceValidationOutcome(state, batchID, true, "", now)
+	}
+
+	addArgs := append([]string{"add", "--"}, relPaths...)
+	if _, gErr := runGit(addArgs...); gErr != nil {
+		rollback("git_add_failed", false)
+		res.Status = "COMMIT_FAILED"
+		res.Reason = "git_add_failed"
+		return finish(res)
+	}
+	if _, diffErr := runGit("diff", "--cached", "--quiet"); diffErr == nil {
+		rollback("no_staged_changes", false)
+		res.Status = "NO_CHANGES"
+		res.Reason = "no_staged_changes"
+		return finish(res)
+	}
+
+	commitMsg := "feat(v42): automated corporate ASN admission"
+	prTitle := "feat(v42): automated ASN admission"
+	prBody := ""
+	if kind == "maintenance" {
+		commitMsg = "chore(v42): automated maintenance and review action"
+		prTitle = "chore(v42): automated maintenance & review schedule update"
+		prBody = buildMaintenancePRBody(plan, batchID)
+	} else {
+		prBody = buildAdmissionPRBody(plan, batchID)
+	}
+
+	if _, gErr := runGit(
+		"-c", "user.name=github-actions[bot]",
+		"-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+		"commit", "-m", commitMsg,
+	); gErr != nil {
+		rollback("git_commit_failed", false)
+		res.Status = "COMMIT_FAILED"
+		res.Reason = "git_commit_failed"
+		return finish(res)
+	}
+	headSHA, gErr := runGit("rev-parse", "HEAD")
+	if gErr != nil || !IsValidSHA40(headSHA) {
+		rollback("git_head_sha_unavailable", false)
+		res.Status = "COMMIT_FAILED"
+		res.Reason = "git_head_sha_unavailable"
+		return finish(res)
+	}
+
+	remoteSHA, remoteExists, lsErr := remoteBranchSHA(git, remote, branch)
+	if lsErr != nil {
+		rollback("git_ls_remote_failed", false)
+		res.Status = "PUSH_FAILED"
+		res.Reason = "git_ls_remote_failed"
+		return finish(res)
+	}
+	var pushArgs []string
+	if remoteExists && remoteSHA != "" {
+		pushArgs = []string{"push", fmt.Sprintf("--force-with-lease=refs/heads/%s:%s", branch, remoteSHA), remote, "HEAD:refs/heads/" + branch}
+	} else {
+		pushArgs = []string{"push", remote, "HEAD:refs/heads/" + branch}
+	}
+	if out, gErr := runGit(pushArgs...); gErr != nil {
+		class, authReason := ClassifyPRAPIError(0, out)
+		isAuth := class == PRAPIErrorAuth
+		reason := "git_push_failed"
+		if isAuth {
+			reason = authReason
+		}
+		rollback(reason, isAuth)
+		if isAuth {
+			res.Status = "BLOCKED_AUTHORIZATION"
+		} else {
+			res.Status = "PUSH_FAILED"
+		}
+		res.Reason = reason
+		return finish(res)
+	}
+
+	// 4. Create or update managed PR via SyncManagedPR.
+	// ExpectedPrevHeadSHA is set to headSHA because we already verified prevHead
+	// before pushing and the remote managed branch now points at headSHA.
+	syncRes := SyncManagedPR(state, transport, SyncManagedPROptions{
+		Kind:                kind,
+		Repo:                opts.Repo,
+		Branch:              branch,
+		BatchID:             batchID,
+		HeadSHA:             headSHA,
+		BaseSHA:             freshBaseSHA,
+		ExpectedPrevHeadSHA: headSHA,
+		Title:               prTitle,
+		Body:                prBody,
+		EvidenceFingerprint: fp,
+		AutoMergeEnabled:    false,
+		MaxRetries:          DefaultMaxPRRetries,
+		MaxEvidenceAgeDays:  DefaultMaxEvidenceAgeDays,
+		Now:                 now,
+	})
+	syncRes.Attempts += res.Attempts
+	return finish(syncRes)
+}
+
+// ManagedPRReconcileOptions configures RunAdmissionPRReconcileWithOptions.
+type ManagedPRReconcileOptions struct {
+	Mode             string // "reconcile" or "reconcile-maintenance"
+	Repo             string
+	StatePath        string
+	PRsJSONPath      string
+	MainSHA          string
+	DataDir          string
+	ManifestPath     string
+	ReleaseConfirmed bool
+	SnapshotTag      string
+	HasValidToken    bool
+	TokenError       string
+	DryRun           bool
+	OutPath          string
+	Token            string
+	APIBaseURL       string
+	RepoDir          string
+	Now              func() time.Time
+}
+
+// RunAdmissionPRReconcileWithOptions reconciles managed admission or maintenance
+// PR state against GitHub PR snapshots and published release state. When StatePath
+// is empty, it falls back to read-only branch lock inspection.
+func RunAdmissionPRReconcileWithOptions(opts ManagedPRReconcileOptions) error {
+	if opts.StatePath == "" {
+		return RunAdmissionPRReconcile(opts.Mode, opts.Repo, opts.OutPath)
+	}
+	if opts.Mode != "reconcile" && opts.Mode != "reconcile-maintenance" {
+		return fmt.Errorf("unknown reconciliation mode %q", opts.Mode)
+	}
+	now := time.Now().UTC()
+	if opts.Now != nil {
+		now = opts.Now().UTC()
+	}
+	branch := ManagedAdmissionBranch
+	if opts.Mode == "reconcile-maintenance" {
+		branch = ManagedMaintenanceBranch
+	}
+
+	var prs []ManagedPR
+	if opts.PRsJSONPath != "" {
+		raw, err := os.ReadFile(opts.PRsJSONPath)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				return fmt.Errorf("read prs-json: %w", err)
+			}
+		} else if len(bytes.TrimSpace(raw)) > 0 {
+			if err := json.Unmarshal(raw, &prs); err != nil {
+				return fmt.Errorf("parse prs-json: %w", err)
+			}
+		}
+	} else {
+		token := strings.TrimSpace(opts.Token)
+		if token == "" {
+			token = strings.TrimSpace(os.Getenv("GH_TOKEN"))
+		}
+		if !validAdmissionRepo(opts.Repo) || token == "" {
+			return fmt.Errorf("repository and read-only GH_TOKEN required for managed PR reconciliation")
+		}
+		tr := NewGitHubPRTransport(token, opts.APIBaseURL)
+		fetched, err := tr.ListAllManagedPRs(opts.Repo, branch, "all")
+		if err != nil {
+			return err
+		}
+		prs = fetched
+	}
+
+	var manifest map[string]any
+	if opts.ManifestPath != "" {
+		if m, err := readJSONMap(opts.ManifestPath); err == nil {
+			manifest = m
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("read manifest: %w", err)
+		}
+	}
+
+	repoDir := opts.RepoDir
+	if repoDir == "" {
+		repoDir = "."
+	}
+	isAnc := func(ancestor, descendant string) bool {
+		if !IsValidSHA40(ancestor) || !IsValidSHA40(descendant) {
+			return false
+		}
+		cmd := exec.Command("git", "-C", repoDir, "merge-base", "--is-ancestor", ancestor, descendant)
+		return cmd.Run() == nil
+	}
+
+	if opts.Mode == "reconcile" {
+		state, err := loadAdmissionResearchState(opts.StatePath)
+		if err != nil {
+			return err
+		}
+		before, err := json.Marshal(state)
+		if err != nil {
+			return err
+		}
+		knownMain := map[int]bool{}
+		dataDir := opts.DataDir
+		if dataDir == "" {
+			dataDir = ".github/data"
+		}
+		if targets, _, tErr := readASNMonitorTargets(dataDir); tErr == nil {
+			for _, t := range targets {
+				knownMain[int(t.asn)] = true
+			}
+		}
+		res := ReconcileAdmissionState(state, AdmissionReconcileInput{
+			GitHubPRs:                 prs,
+			CurrentMainSHA:            opts.MainSHA,
+			KnownMainASNs:             knownMain,
+			PublishedManifest:         manifest,
+			PublishedReleaseConfirmed: opts.ReleaseConfirmed,
+			PublishedSnapshotTag:      opts.SnapshotTag,
+			IsAncestor:                isAnc,
+			HasValidToken:             opts.HasValidToken,
+			TokenError:                opts.TokenError,
+			Now:                       now,
+		})
+		if res.Mutated && !opts.DryRun {
+			if _, err := persistStateIfChanged(opts.StatePath, state, before, now); err != nil {
+				return err
+			}
+		}
+		return writeJSON(opts.OutPath, res)
+	}
+
+	state, err := loadMaintenanceActionsState(opts.StatePath)
+	if err != nil {
+		return err
+	}
+	before, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	res := ReconcileMaintenanceState(state, MaintenanceReconcileInput{
+		GitHubPRs:                 prs,
+		CurrentMainSHA:            opts.MainSHA,
+		PublishedManifest:         manifest,
+		PublishedReleaseConfirmed: opts.ReleaseConfirmed,
+		IsAncestor:                isAnc,
+		HasValidToken:             opts.HasValidToken,
+		TokenError:                opts.TokenError,
+		Now:                       now,
+	})
+	if res.Mutated && !opts.DryRun {
+		if _, err := persistStateIfChanged(opts.StatePath, state, before, now); err != nil {
+			return err
+		}
+	}
+	return writeJSON(opts.OutPath, res)
 }

@@ -895,35 +895,62 @@ func RunReviewSchedule(statePath, outPath, summaryPath string) error {
 // 4. ASN Audit & Auto-Admission
 // =========================================================================
 
-// RunASNAdmissionPlan writes an admission plan JSON (fail-closed, zero mutations when empty).
+// RunASNAdmissionPlan builds an admission plan JSON from managed research state and audit report.
 func RunASNAdmissionPlan(statePath, auditPath, outPath string) error {
-	plan := map[string]any{
-		"schema":       1,
-		"generated_at": time.Now().UTC().Format(time.RFC3339),
-		"state_path":   statePath,
-		"audit_path":   auditPath,
-		"has_changes":  false,
-		"batch_id":     nil,
-		"actions":      []any{},
+	return RunASNAdmissionPlanWithOptions(ASNAdmissionPlanOptions{
+		StatePath: statePath,
+		AuditPath: auditPath,
+		OutPath:   outPath,
+	})
+}
+
+// RecordAuthorizationBlockedWithKind annotates admission or maintenance state when AUTO_ADMISSION_TOKEN is unavailable.
+func RecordAuthorizationBlockedWithKind(kind, statePath, planPath, reason string) error {
+	if statePath == "" {
+		return fmt.Errorf("--state is required")
 	}
-	return writeJSON(outPath, plan)
+	var (
+		st  map[string]any
+		err error
+	)
+	if kind == "maintenance" {
+		st, err = loadMaintenanceActionsState(statePath)
+	} else {
+		st, err = loadAdmissionResearchState(statePath)
+	}
+	if err != nil {
+		return err
+	}
+	before, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	var plan map[string]any
+	if planPath != "" {
+		plan, err = readJSONMap(planPath)
+		if err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("read plan %s: %w", planPath, err)
+		}
+	}
+	now := time.Now().UTC()
+	batchID := ""
+	if plan != nil {
+		batchID = researchText(plan["batch_id"])
+	}
+	if kind == "maintenance" {
+		RecordMaintenanceAuthBlocked(st, batchID, plan, reason, now)
+	} else {
+		RecordAdmissionAuthBlocked(st, batchID, plan, reason, now)
+	}
+	st["authorization_blocked"] = true
+	st["authorization_reason"] = reason
+	_, err = persistStateIfChanged(statePath, st, before, now)
+	return err
 }
 
 // RecordAuthorizationBlocked annotates research state when AUTO_ADMISSION_TOKEN is unavailable.
 func RecordAuthorizationBlocked(statePath, planPath, reason string) error {
-	st, err := readJSONMap(statePath)
-	if os.IsNotExist(err) {
-		st = map[string]any{"schema": "v42-asn-research-state-v1"}
-	} else if err != nil {
-		return err
-	}
-	st["authorization_blocked"] = true
-	st["authorization_reason"] = reason
-	st["updated_at"] = time.Now().UTC().Format(time.RFC3339)
-	if planPath != "" {
-		st["last_plan_path"] = planPath
-	}
-	return writeJSON(statePath, st)
+	return RecordAuthorizationBlockedWithKind("admission", statePath, planPath, reason)
 }
 
 // =========================================================================
