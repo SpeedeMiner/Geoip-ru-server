@@ -44,6 +44,19 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --branch v42-maintenance-state \
             --state-dir "$RUNNER_TEMP/v42-state" --workflow v42-quality-audit
 
+      - name: Fetch immutable release DAT and manifest (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rel_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release" --jq '.object.sha')"
+          [[ "$rel_sha" =~ ^[0-9a-f]{40}$ ]]
+          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --connect-timeout 10 --max-time 60 --max-filesize 134217728 \
+              "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$rel_sha/$name" -o "$RUNNER_TEMP/v42-release/$name"
+          done
+
       - name: Run review schedule, ASN audit and DNS/BGP audit
         id: audit
         run: |
@@ -58,6 +71,7 @@ jobs:
             --output "$RUNNER_TEMP/v42-quality-out/asn_audit.json" \
             --summary "$GITHUB_STEP_SUMMARY"
           /tmp/geoip-ctl maint dns-bgp-audit \
+            --previous-report "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json" \
             --release-dir "$RUNNER_TEMP/v42-release" \
             --output "$RUNNER_TEMP/v42-quality-out/dns_bgp_audit.json" \
             --summary "$GITHUB_STEP_SUMMARY"

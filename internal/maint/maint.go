@@ -554,30 +554,6 @@ func RunReviewSchedule(statePath, outPath, summaryPath string) error {
 	return nil
 }
 
-// RunDNSBGPAudit writes the advisory DNS/BGP cross-check report JSON.
-func RunDNSBGPAudit(releaseDir, outPath, summaryPath string) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	rep := map[string]any{
-		"schema":       1,
-		"generated_at": now,
-		"release_dir":  releaseDir,
-		"status":       "OK",
-		"findings":     []any{},
-	}
-	if err := writeJSON(outPath, rep); err != nil {
-		return err
-	}
-	if summaryPath != "" {
-		md := fmt.Sprintf("## v42 DNS/BGP Audit\n\n- Status: `OK`\n- Generated: `%s`\n", now)
-		f, err := os.OpenFile(summaryPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-		if err == nil {
-			_, _ = f.WriteString(md)
-			_ = f.Close()
-		}
-	}
-	return nil
-}
-
 // =========================================================================
 // 4. ASN Audit & Auto-Admission
 // =========================================================================

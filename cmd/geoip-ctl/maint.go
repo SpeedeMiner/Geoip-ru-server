@@ -104,12 +104,13 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("maint dns-bgp-audit", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		relDir := fs.String("release-dir", "", "")
+		prev := fs.String("previous-report", "", "")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
-		if err := maint.RunDNSBGPAudit(*relDir, *out, *sum); err != nil {
+		if err := maint.RunDNSBGPAudit(*relDir, *prev, *out, *sum); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}
