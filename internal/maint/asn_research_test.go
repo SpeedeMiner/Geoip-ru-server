@@ -177,10 +177,10 @@ func TestResearchClassification(t *testing.T) {
 func TestResearchEvaluatorContract(t *testing.T) {
 	e := map[string]any{
 		"asn": uint32(64512), "org_name": "Limited Liability Company Example Bank, LLC",
-		"presumed_group": "Existing Group, Other Group",
+		"presumed_group":    "Existing Group, Other Group",
 		"discovery_reasons": []string{"Shared RIPE org handle ORG-EXAMPLE-RIPE"},
-		"rpki_statuses": []string{"valid", "valid", "unknown"},
-		"ipv4_prefixes": []string{"192.0.2.0/24"},
+		"rpki_statuses":     []string{"valid", "valid", "unknown"},
+		"ipv4_prefixes":     []string{"192.0.2.0/24"},
 	}
 	got := evaluateResearchCandidate(e, nil, nil)
 	decision := got["decision_record"].(map[string]any)

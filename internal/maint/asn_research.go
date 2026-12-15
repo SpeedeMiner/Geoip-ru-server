@@ -924,7 +924,7 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 				"regional_verified":               regionalConf == "HIGH" && isRegional(affiliation),
 				"infrastructure_purpose_verified": infraConf == "HIGH" && infra != "UNKNOWN" && infra != "SHARED_CLOUD_UNVERIFIED",
 				"prefix_usage_verified":           len(v4)+len(v6) > 0 && prefixVerified,
-				"no_third_party_hosting_signals":    !(cdn || isp || cloud),
+				"no_third_party_hosting_signals":  !(cdn || isp || cloud),
 			},
 			"rules_version": "v42-auto-research-v3-lineage-go-advisory",
 		},
