@@ -4,6 +4,27 @@ on:
   schedule:
     - cron: '15 5 * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Evaluate due tasks without creating PRs or persisting state"
+        required: false
+        type: boolean
+        default: false
+      as_of:
+        description: "Optional YYYY-MM-DD override for review schedule inspection"
+        required: false
+        type: string
+        default: ""
+      max_due_items:
+        description: "Max due findings to recheck per daily run"
+        required: false
+        type: string
+        default: "20"
+      max_review_items:
+        description: "Max due review-schedule entries to investigate per daily run"
+        required: false
+        type: string
+        default: "25"
 
 permissions:
   contents: read
@@ -84,41 +105,102 @@ jobs:
             --workflow v42-daily-maintenance
           cp -a "$RUNNER_TEMP/v42-state/." "$RUNNER_TEMP/v42-state-before/"
 
-      - name: Reconcile, audit and plan maintenance actions
+      - name: Fetch latest published release inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
+          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${rel_sha}"
+          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_blocked_ip_exact_and_legacy_hard.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
+            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+              --connect-timeout 10 --max-time 30 --retry 2 \
+              "$base/$name" -o "$RUNNER_TEMP/v42-release/$name"
+          done
+          expected_sha="$(jq -er '.assets["geoip_RU.dat"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
+          actual_sha="$(sha256sum "$RUNNER_TEMP/v42-release/geoip_RU.dat" | awk '{print $1}')"
+          if [[ "$actual_sha" != "$expected_sha" ]]; then
+            echo "::error::geoip_RU.dat SHA-256 mismatch: $actual_sha != $expected_sha"
+            exit 1
+          fi
+
+      - name: Reconcile, recheck due findings, investigate reviews and plan maintenance actions
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          AS_OF: ${{ inputs.as_of || '' }}
+          MAX_DUE_ITEMS: ${{ inputs.max_due_items || '20' }}
+          MAX_REVIEW_ITEMS: ${{ inputs.max_review_items || '25' }}
         run: |
           set -euo pipefail
+          common_flags=()
+          if [[ "$DRY_RUN" == "true" ]]; then
+            common_flags+=(--dry-run)
+          fi
+          if [[ -n "$AS_OF" ]]; then
+            common_flags+=(--as-of "$AS_OF")
+          fi
+
           /tmp/geoip-ctl maint admission-pr reconcile \
             --repo "$GITHUB_REPOSITORY" \
             --output "$RUNNER_TEMP/v42-maint-out/reconcile.json"
           /tmp/geoip-ctl maint admission-pr reconcile-maintenance \
             --repo "$GITHUB_REPOSITORY" \
             --output "$RUNNER_TEMP/v42-maint-out/reconcile_maintenance.json"
+
+          rc=0
           timeout 10m /tmp/geoip-ctl maint asn-audit \
+            --due-recheck \
+            --max-due-items "$MAX_DUE_ITEMS" \
+            --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
             --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --release-dir "$RUNNER_TEMP/v42-release" \
-            --output "$RUNNER_TEMP/v42-maint-out/asn_audit.json" \
-            --summary "$GITHUB_STEP_SUMMARY"
+            --output "$RUNNER_TEMP/v42-maint-out/due_recheck.json" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            "${common_flags[@]}" || rc=$?
+          if [[ "$rc" == 124 ]]; then
+            echo "::warning::Due findings recheck reached 10 minutes; preserving checkpoint"
+          elif [[ "$rc" != 0 ]]; then
+            exit "$rc"
+          fi
+
           timeout 10m /tmp/geoip-ctl maint review-schedule \
+            --investigate \
+            --due-only \
+            --max-items "$MAX_REVIEW_ITEMS" \
             --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
+            --research-state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+            --release-dir "$RUNNER_TEMP/v42-release" \
             --output "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
-            --summary "$GITHUB_STEP_SUMMARY"
+            --actions-out "$RUNNER_TEMP/v42-maint-out/proposed_actions.json" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            "${common_flags[@]}"
+
           /tmp/geoip-ctl maint actions from-reports \
             --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
-            --asn-audit "$RUNNER_TEMP/v42-maint-out/asn_audit.json" \
+            --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
+            --asn-audit "$RUNNER_TEMP/v42-maint-out/due_recheck.json" \
             --review "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
-            --output "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json"
+            --base-sha "$GITHUB_SHA" \
+            --output "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \
+            "${common_flags[@]}"
+
           has_changes="$(jq -r '.has_changes' "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json")"
-          if [[ "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-maint-out/reconcile.json")" != "false" ]]; then
+          if [[ "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-maint-out/reconcile.json")" != "false" || "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-maint-out/reconcile_maintenance.json")" != "false" ]]; then
             echo "::notice::Managed PR active; competing changes locked"
             has_changes=false
           fi
+          if [[ "$DRY_RUN" == "true" ]]; then
+            has_changes=false
+          fi
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
+
           state_changed="$(/tmp/geoip-ctl maint state-sync diff \
             --before-dir "$RUNNER_TEMP/v42-state-before" \
             --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed')"
+          if [[ "$DRY_RUN" == "true" ]]; then
+            state_changed=false
+          fi
           echo "state_changed=$state_changed" >> "$GITHUB_OUTPUT"
 
       - name: Upload maintenance artifacts
@@ -130,7 +212,7 @@ jobs:
           retention-days: 14
 
       - name: Upload managed state artifact
-        if: steps.plan.outputs.state_changed == 'true'
+        if: steps.plan.outputs.state_changed == 'true' && inputs.dry_run != true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-daily-maintenance-state-${{ github.run_id }}
@@ -140,7 +222,7 @@ jobs:
 
   publish-managed-pr:
     needs: [admission-authorization, daily-maintenance]
-    if: github.ref == 'refs/heads/main' && needs.admission-authorization.outputs.token_ok == 'true' && needs.daily-maintenance.outputs.has_changes == 'true'
+    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.admission-authorization.outputs.token_ok == 'true' && needs.daily-maintenance.outputs.has_changes == 'true'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -159,12 +241,12 @@ jobs:
 
       - name: Summarize pending managed maintenance PR
         run: |
-          jq -r '"Maintenance plan has_changes=\(.has_changes) actions=\(.actions | length)"' \
+          jq -r '"Maintenance plan has_changes=\(.has_changes) batch_id=\(.batch_id) actions=\(.actions | length) blocked=\(.blocked_count)"' \
             "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" >> "$GITHUB_STEP_SUMMARY"
 
   persist-managed-state:
     needs: daily-maintenance
-    if: github.ref == 'refs/heads/main' && needs.daily-maintenance.outputs.state_changed == 'true'
+    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.daily-maintenance.outputs.state_changed == 'true'
     permissions:
       contents: write
     runs-on: ubuntu-latest

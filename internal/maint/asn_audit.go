@@ -339,6 +339,11 @@ type ASNAuditOptions struct {
 	SetMaxDiscovery     bool
 	MaxResearch         int
 	BudgetSeconds       int // Defaults to 1200 (20m) if <= 0
+	DueRecheck          bool
+	MaxDueItems         int
+	SetMaxDueItems      bool
+	AsOf                string
+	DryRun              bool
 	HTTPClient          *http.Client
 	Now                 func() time.Time
 }
@@ -481,6 +486,9 @@ func updateASNAuditBaseline(baselinePath, previousPath string, report map[string
 // RunASNAuditWithOptions executes the full advisory ASN monitoring, persistent
 // discovery, bounded research, findings lifecycle, and baseline update flow.
 func RunASNAuditWithOptions(opts ASNAuditOptions) error {
+	if opts.DueRecheck {
+		return runASNDueRecheck(opts)
+	}
 	dataDir := opts.DataDir
 	if dataDir == "" {
 		dataDir = ".github/data"

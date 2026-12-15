@@ -671,14 +671,15 @@ var reviewSpecs = []reviewSpec{
 }
 
 type reviewItem struct {
-	File          string `json:"file"`
-	Entry         string `json:"entry"`
-	DateField     string `json:"date_field"`
-	Date          string `json:"date"`
-	Status        string `json:"status"`
-	AdvisoryOnly  bool   `json:"advisory_only"`
-	DaysDelta     int    `json:"days_delta"`
-	Investigation any    `json:"last_investigation"`
+	File          string            `json:"file"`
+	Entry         string            `json:"entry"`
+	DateField     string            `json:"date_field"`
+	Date          string            `json:"date"`
+	Status        string            `json:"status"`
+	AdvisoryOnly  bool              `json:"advisory_only"`
+	DaysDelta     int               `json:"days_delta"`
+	Investigation any               `json:"last_investigation"`
+	Row           map[string]string `json:"-"`
 }
 
 func reviewDateStatus(date, today time.Time, checked bool) string {
@@ -759,10 +760,17 @@ func readReviewRegistry(path string, spec reviewSpec, today time.Time, entries m
 		if prev, ok := previous.(map[string]any); ok && spec.file == "v41-legacy-retention.tsv" && prev["status"] == "HISTORICAL_REVIEW_COMPLETED" {
 			status = "HISTORICAL_COMPLETED"
 		}
+		rowMap := make(map[string]string, len(header))
+		for col, idx := range columns {
+			if idx < len(row) {
+				rowMap[col] = row[idx]
+			}
+		}
 		items = append(items, reviewItem{
 			File: spec.file, Entry: label, DateField: spec.dateCol,
 			Date: date.Format(time.DateOnly), Status: status, AdvisoryOnly: spec.advisory,
 			DaysDelta: int(date.Sub(today).Hours() / 24), Investigation: previous,
+			Row: rowMap,
 		})
 		count++
 	}
@@ -876,27 +884,11 @@ func buildReviewSchedule(dataDir, statePath string, now time.Time) (map[string]a
 
 // RunReviewSchedule reads the ten dated registries and reports actual due items.
 func RunReviewSchedule(statePath, outPath, summaryPath string) error {
-	rep, err := buildReviewSchedule(".github/data", statePath, time.Now().UTC())
-	if err != nil {
-		return err
-	}
-	if err := writeJSON(outPath, rep); err != nil {
-		return err
-	}
-	if summaryPath != "" {
-		md := fmt.Sprintf("## v42 Review Schedule\n\n- As of: `%s`\n- Due items: `%d`\n- Status: `%s` (date inspection only)\n", rep["as_of"], rep["due_count"], rep["status"])
-		f, err := os.OpenFile(summaryPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-		if err != nil {
-			return err
-		}
-		_, err = f.WriteString(md)
-		closeErr := f.Close()
-		if err != nil {
-			return err
-		}
-		return closeErr
-	}
-	return nil
+	return RunReviewScheduleWithOptions(ReviewScheduleOptions{
+		StatePath:   statePath,
+		OutPath:     outPath,
+		SummaryPath: summaryPath,
+	})
 }
 
 // =========================================================================
@@ -940,17 +932,12 @@ func RecordAuthorizationBlocked(statePath, planPath, reason string) error {
 
 // RunMaintenanceActionsFromReports builds a maintenance plan JSON from audit/review reports.
 func RunMaintenanceActionsFromReports(statePath, asnAuditPath, reviewPath, outPath string) error {
-	plan := map[string]any{
-		"schema":         1,
-		"generated_at":   time.Now().UTC().Format(time.RFC3339),
-		"state_path":     statePath,
-		"asn_audit_path": asnAuditPath,
-		"review_path":    reviewPath,
-		"has_changes":    false,
-		"batch_id":       nil,
-		"actions":        []any{},
-	}
-	return writeJSON(outPath, plan)
+	return RunMaintenanceActionsFromReportsWithOptions(MaintenanceActionsOptions{
+		StatePath:    statePath,
+		ASNAuditPath: asnAuditPath,
+		ReviewPath:   reviewPath,
+		OutPath:      outPath,
+	})
 }
 
 // =========================================================================

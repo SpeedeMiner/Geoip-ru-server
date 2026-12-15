@@ -132,7 +132,16 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 	case "review-schedule":
 		fs := flag.NewFlagSet("maint review-schedule", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		state := fs.String("state", "", "")
+		state := fs.String("state", "", "managed review state JSON (v42-review-state.json)")
+		researchState := fs.String("research-state", "", "optional managed ASN research state JSON")
+		relDir := fs.String("release-dir", "", "optional release directory containing geoip_RU.dat")
+		dataDir := fs.String("data-dir", ".github/data", "data directory containing dated registries")
+		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
+		maxItems := fs.Int("max-items", 25, "maximum due review items to investigate per run")
+		investigate := fs.Bool("investigate", false, "perform bounded due review investigations and emit proposed actions")
+		dueOnly := fs.Bool("due-only", false, "mark report as due-only daily maintenance pass")
+		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
+		actionsOut := fs.String("actions-out", "", "optional path to write proposed maintenance actions JSON")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
 		fixture := fs.String("dry-run-fixture", "", "isolated review & deep findings fixture JSON; stdout only")
@@ -140,8 +149,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if *state != "" || *out != "" || *sum != "" {
-				fmt.Fprintln(stderr, "ERROR: review-schedule --dry-run-fixture is stdout-only and cannot be combined with --state, --output, or --summary")
+			if *state != "" || *researchState != "" || *relDir != "" || *asOf != "" || *investigate || *dueOnly || *dryRun || *actionsOut != "" || *out != "" || *sum != "" {
+				fmt.Fprintln(stderr, "ERROR: review-schedule --dry-run-fixture is stdout-only and cannot be combined with state, output, or investigation flags")
 				return exitIOError
 			}
 			if err := maint.RunReviewFindingsFixture(*fixture, stdout); err != nil {
@@ -150,7 +159,27 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 			return exitOK
 		}
-		if err := maint.RunReviewSchedule(*state, *out, *sum); err != nil {
+		setMaxItems := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "max-items" {
+				setMaxItems = true
+			}
+		})
+		if err := maint.RunReviewScheduleWithOptions(maint.ReviewScheduleOptions{
+			DataDir:           *dataDir,
+			StatePath:         *state,
+			ResearchStatePath: *researchState,
+			ReleaseDir:        *relDir,
+			OutPath:           *out,
+			SummaryPath:       *sum,
+			ActionsOutPath:    *actionsOut,
+			AsOf:              *asOf,
+			MaxItems:          *maxItems,
+			SetMaxItems:       setMaxItems,
+			Investigate:       *investigate,
+			DueOnly:           *dueOnly,
+			DryRun:            *dryRun,
+		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}
@@ -204,11 +233,15 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		maxDiscovery := fs.Int("max-discovery-queries", 20, "maximum RIPE DB inverse discovery queries")
 		limit := fs.Int("max-research", 50, "")
 		budget := fs.Int("budget-seconds", 1500, "")
+		dueRecheck := fs.Bool("due-recheck", false, "run bounded due findings/BGP recheck only")
+		maxDueItems := fs.Int("max-due-items", 20, "maximum due findings to recheck per run")
+		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
+		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
 		if *seeds != "" || len(rir) != 0 {
-			if *state != "" || *findingsState != "" || *progress != "" || *findings != "" || *prevReport != "" || *updateBaseline != "" || *relDir != "" || *out != "" || *sum != "" || *maxMonitor != 0 {
+			if *state != "" || *findingsState != "" || *progress != "" || *findings != "" || *prevReport != "" || *updateBaseline != "" || *relDir != "" || *out != "" || *sum != "" || *maxMonitor != 0 || *dueRecheck {
 				fmt.Fprintln(stderr, "ERROR: incremental shadow is stdout-only and has no managed state")
 				return exitIOError
 			}
@@ -222,6 +255,12 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "ERROR: incremental flags require an incremental seed source")
 			return exitIOError
 		}
+		setMaxDue := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "max-due-items" {
+				setMaxDue = true
+			}
+		})
 		if err := maint.RunASNAuditWithOptions(maint.ASNAuditOptions{
 			StatePath:           *state,
 			FindingsStatePath:   *findingsState,
@@ -238,6 +277,11 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			SetMaxDiscovery:     true,
 			MaxResearch:         *limit,
 			BudgetSeconds:       *budget,
+			DueRecheck:          *dueRecheck,
+			MaxDueItems:         *maxDueItems,
+			SetMaxDueItems:      setMaxDue,
+			AsOf:                *asOf,
+			DryRun:              *dryRun,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
@@ -296,16 +340,23 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		}
 		fs := flag.NewFlagSet("maint actions from-reports", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		state := fs.String("state", "", "")
-		asnAudit := fs.String("asn-audit", "", "")
+		state := fs.String("state", "", "managed maintenance actions state JSON")
+		findingsState := fs.String("findings-state", "", "managed findings state JSON")
+		asnAudit := fs.String("asn-audit", "", "ASN audit or due recheck report JSON")
 		fixture := fs.String("dry-run-fixture", "", "isolated planning fixture JSON; stdout only")
-		review := fs.String("review", "", "")
-		out := fs.String("output", "", "")
+		review := fs.String("review", "", "review schedule report JSON")
+		dataDir := fs.String("data-dir", ".github/data", "data directory containing registries")
+		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
+		baseSHA := fs.String("base-sha", "", "base commit SHA for plan metadata")
+		maxActions := fs.Int("max-actions", 25, "maximum actions per planned batch (capped at 25)")
+		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
+		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
+		out := fs.String("output", "", "output maintenance plan JSON path")
 		if err := fs.Parse(rest[1:]); err != nil {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if *state != "" || *asnAudit != "" || *review != "" || *out != "" {
+			if *state != "" || *findingsState != "" || *asnAudit != "" || *review != "" || *baseSHA != "" || *asOf != "" || *dryRun || *out != "" {
 				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
 				return exitIOError
 			}
@@ -315,7 +366,26 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 			return exitOK
 		}
-		if err := maint.RunMaintenanceActionsFromReports(*state, *asnAudit, *review, *out); err != nil {
+		setMaxActions := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "max-actions" {
+				setMaxActions = true
+			}
+		})
+		if err := maint.RunMaintenanceActionsFromReportsWithOptions(maint.MaintenanceActionsOptions{
+			StatePath:         *state,
+			FindingsStatePath: *findingsState,
+			ASNAuditPath:      *asnAudit,
+			ReviewPath:        *review,
+			DataDir:           *dataDir,
+			CompanyTXTPath:    *companyTXT,
+			BaseSHA:           *baseSHA,
+			MaxActions:        *maxActions,
+			SetMaxActions:     setMaxActions,
+			AsOf:              *asOf,
+			DryRun:            *dryRun,
+			OutPath:           *out,
+		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}
