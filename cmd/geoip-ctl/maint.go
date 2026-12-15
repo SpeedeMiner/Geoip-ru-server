@@ -19,7 +19,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 	switch sub {
 	case "state-sync":
 		if len(rest) == 0 {
-			fmt.Fprintln(stderr, "usage: geoip-ctl maint state-sync <pull|push> [flags]")
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint state-sync <pull|push|merge> [flags]")
 			return exitIOError
 		}
 		mode := rest[0]
@@ -32,8 +32,20 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.Workflow, "workflow", "", "")
 		fs.StringVar(&opts.Summary, "summary", "", "")
 		fs.BoolVar(&opts.DryRun, "dry-run", false, "")
+		fixture := fs.String("dry-run-fixture", "", "isolated state merge fixture JSON; stdout only")
 		if err := fs.Parse(rest[1:]); err != nil {
 			return exitIOError
+		}
+		if *fixture != "" || mode == "merge" {
+			if mode != "merge" || *fixture == "" || opts.Repo != "" || opts.StateDir != "" || opts.Workflow != "" || opts.Summary != "" || opts.DryRun || opts.Branch != "v42-maintenance-state" {
+				fmt.Fprintln(stderr, "ERROR: state-sync merge requires --dry-run-fixture only and cannot be combined with writer/repo/state-dir flags")
+				return exitIOError
+			}
+			if err := maint.RunStateMergeFixture(*fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
 		}
 		if err := maint.RunStateSync(opts); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
