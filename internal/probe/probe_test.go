@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -83,25 +82,31 @@ func TestExternalAndGlobalpingSkipUnknownTargets(t *testing.T) {
 	}
 }
 
-func TestVPNGatePrepareAndMarkFailure(t *testing.T) {
+func TestVPNGatePrepareSkipAndMarkFailure(t *testing.T) {
 	dir := t.TempDir()
 	work := filepath.Join(dir, "work")
 	rep := filepath.Join(dir, "res.json")
 
-	t.Setenv("V41_RELEASE_COMMIT", strings.Repeat("a", 40))
-	t.Setenv("V41_MANIFEST_SHA256", strings.Repeat("b", 64))
-	t.Setenv("V41_TARGETS_JSON", `["1.1.1.1"]`)
+	t.Setenv("V42_APPROVED_PROBE_TARGETS", "")
+	t.Setenv("V41_TARGETS_JSON", "")
 	if err := RunVPNGatePrepare(work, rep); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(work, "measure.json")); err != nil {
-		t.Fatal("expected measure.json")
-	}
-	if err := MarkVPNFailure(rep); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(rep)
 	var doc map[string]any
+	_ = json.Unmarshal(b, &doc)
+	if doc["status"] != "SKIPPED" || doc["reason"] != "NO_APPROVED_TARGETS" {
+		t.Fatalf("unexpected skip doc: %v", doc)
+	}
+	if _, err := os.Stat(filepath.Join(work, "measure.json")); !os.IsNotExist(err) {
+		t.Fatal("measure.json must not exist when skipped")
+	}
+
+	if err := MarkVPNFailure(rep); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(rep)
+	doc = nil
 	_ = json.Unmarshal(b, &doc)
 	if doc["status"] != "UNKNOWN" || doc["reason"] != "NAMESPACE_OR_WATCHDOG_FAILED" {
 		t.Fatalf("unexpected failure doc: %v", doc)
@@ -111,16 +116,16 @@ func TestVPNGatePrepareAndMarkFailure(t *testing.T) {
 func TestVPNGateRejectsPrivateIP(t *testing.T) {
 	dir := t.TempDir()
 	rep := filepath.Join(dir, "res.json")
-	t.Setenv("V41_RELEASE_COMMIT", strings.Repeat("a", 40))
-	t.Setenv("V41_MANIFEST_SHA256", strings.Repeat("b", 64))
-	t.Setenv("V41_TARGETS_JSON", `["10.0.0.1"]`)
-	if err := RunVPNGatePrepare(filepath.Join(dir, "work"), rep); err != nil {
-		t.Fatal(err)
+	privTarget := `[{"id":"priv","ip":"10.0.0.1","prefix":"10.0.0.0/24","port":443}]`
+	t.Setenv("V42_APPROVED_PROBE_TARGETS", privTarget)
+	t.Setenv("V41_TARGETS_JSON", privTarget)
+	if err := RunVPNGatePrepare(filepath.Join(dir, "work"), rep); err == nil {
+		t.Fatal("expected error for private IP target")
 	}
 	b, _ := os.ReadFile(rep)
 	var doc map[string]any
 	_ = json.Unmarshal(b, &doc)
-	if doc["status"] != "REJECTED" {
-		t.Fatalf("expected REJECTED, got %v", doc["status"])
+	if doc["status"] != "UNKNOWN" || doc["reason"] != "PREPARE_ERROR" {
+		t.Fatalf("expected PREPARE_ERROR report, got %v", doc)
 	}
 }

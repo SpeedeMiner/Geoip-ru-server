@@ -6,12 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strings"
 	"time"
 )
 
@@ -58,51 +56,15 @@ func BaseReport(adapter, status, reason string) map[string]any {
 	}
 }
 
-// RunVPNGatePrepare validates inputs and writes a sanitized report (plus measure.json when approved).
+// RunVPNGatePrepare validates targets, verifies the pinned immutable release snapshot,
+// discovers bounded public OpenVPN profiles, and writes workDir/measure.json when ready.
 func RunVPNGatePrepare(workDir, reportPath string) error {
-	if err := os.MkdirAll(workDir, 0o700); err != nil {
-		return err
-	}
-	relCommit := strings.TrimSpace(os.Getenv("V41_RELEASE_COMMIT"))
-	manSHA := strings.TrimSpace(os.Getenv("V41_MANIFEST_SHA256"))
-	targetsJSON := strings.TrimSpace(os.Getenv("V41_TARGETS_JSON"))
-
-	if !sha40Re.MatchString(relCommit) {
-		return writeReportJSON(reportPath, BaseReport("vpn-gate", "REJECTED", "invalid release_commit SHA"))
-	}
-	if !sha64Re.MatchString(manSHA) {
-		return writeReportJSON(reportPath, BaseReport("vpn-gate", "REJECTED", "invalid manifest_sha256"))
-	}
-	var endpoints []string
-	if err := json.Unmarshal([]byte(targetsJSON), &endpoints); err != nil || len(endpoints) == 0 || len(endpoints) > 6 {
-		return writeReportJSON(reportPath, BaseReport("vpn-gate", "REJECTED", "targets_json must be 1-6 public IPv4 endpoints"))
-	}
-	for _, ep := range endpoints {
-		addr, err := netip.ParseAddr(strings.TrimSpace(ep))
-		if err != nil || !addr.Is4() || addr.IsPrivate() || addr.IsLoopback() || addr.IsMulticast() || addr.IsLinkLocalUnicast() {
-			return writeReportJSON(reportPath, BaseReport("vpn-gate", "REJECTED", "endpoint must be public IPv4: "+ep))
-		}
-	}
-	rep := BaseReport("vpn-gate", "PREPARED", "targets validated")
-	rep["release_commit"] = relCommit
-	rep["manifest_sha256"] = manSHA
-	rep["endpoint_count"] = len(endpoints)
-	if err := writeReportJSON(filepath.Join(workDir, "measure.json"), rep); err != nil {
-		return err
-	}
-	return writeReportJSON(reportPath, rep)
+	return RunVPNGatePrepareWithDeps(context.Background(), workDir, reportPath, nil)
 }
 
-// RunVPNGateMeasure executes the bounded measurement step inside a disposable netns.
+// RunVPNGateMeasure executes bounded isolated VPN exact-target measurements inside a disposable netns.
 func RunVPNGateMeasure(workDir, reportPath string) error {
-	measurePath := filepath.Join(workDir, "measure.json")
-	if _, err := os.Stat(measurePath); err != nil {
-		return writeReportJSON(reportPath, BaseReport("vpn-gate", "UNKNOWN", "missing measure.json"))
-	}
-	rep := BaseReport("vpn-gate", "UNKNOWN", "no verified tunnel attempt completed")
-	rep["distinct_reported_exit_asns"] = []string{}
-	rep["attempts"] = []any{}
-	return writeReportJSON(reportPath, rep)
+	return RunVPNGateMeasureWithDeps(context.Background(), workDir, reportPath, nil)
 }
 
 // RunVPNWatchdogPreflight checks that GNU timeout terminates a hung child cleanly.
