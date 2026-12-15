@@ -170,10 +170,22 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		state := fs.String("state", "", "")
 		audit := fs.String("audit", "", "")
 		plan := fs.String("plan", "", "")
+		fixture := fs.String("dry-run-fixture", "", "isolated planning fixture JSON; stdout only")
 		out := fs.String("output", "", "")
 		reason := fs.String("reason", "", "")
 		if err := fs.Parse(rest[1:]); err != nil {
 			return exitIOError
+		}
+		if *fixture != "" {
+			if op != "plan" || *state != "" || *audit != "" || *plan != "" || *out != "" || *reason != "" {
+				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
+				return exitIOError
+			}
+			if err := maint.RunPlanningFixture("admission", *fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
 		}
 		switch op {
 		case "plan":
@@ -201,10 +213,22 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.SetOutput(stderr)
 		state := fs.String("state", "", "")
 		asnAudit := fs.String("asn-audit", "", "")
+		fixture := fs.String("dry-run-fixture", "", "isolated planning fixture JSON; stdout only")
 		review := fs.String("review", "", "")
 		out := fs.String("output", "", "")
 		if err := fs.Parse(rest[1:]); err != nil {
 			return exitIOError
+		}
+		if *fixture != "" {
+			if *state != "" || *asnAudit != "" || *review != "" || *out != "" {
+				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
+				return exitIOError
+			}
+			if err := maint.RunPlanningFixture("maintenance", *fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
 		}
 		if err := maint.RunMaintenanceActionsFromReports(*state, *asnAudit, *review, *out); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
