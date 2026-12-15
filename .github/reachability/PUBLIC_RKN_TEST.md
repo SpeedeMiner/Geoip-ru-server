@@ -70,8 +70,7 @@ closed. Private reported IPs rejected.
 
 ## Verification
 
-    python3 -m py_compile .github/scripts/v42_public_rkn_test.py .github/scripts/test_v42_public_rkn_test.py
-    python3 -m unittest discover -s .github/scripts -p 'test_v42_public_rkn_test.py' -v
+    go test ./internal/probe/... -v
 
 Real API check requires an approved target and explicit activation; offline
 tests use synthetic documented-shaped responses. No measured coverage delta

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -20,7 +21,7 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -147,6 +148,117 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		}
 		if err := audit.RunASNRegressions(*wl, *cand, *prev, *prevRel, *out, *sum); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "ground-truth":
+		fs := flag.NewFlagSet("audit ground-truth", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := audit.GroundTruthOptions{}
+		fs.StringVar(&opts.Panel, "panel", "", "")
+		fs.BoolVar(&opts.ValidatePanel, "validate-panel", false, "")
+		fs.StringVar(&opts.Candidate, "candidate", "", "")
+		fs.StringVar(&opts.CandidatePrivate, "candidate-private", "", "")
+		fs.StringVar(&opts.Baseline, "baseline", "", "")
+		fs.StringVar(&opts.BaselinePrivate, "baseline-private", "", "")
+		fs.BoolVar(&opts.FailOnRegression, "fail-on-regression", false, "")
+		fs.StringVar(&opts.JSONOut, "json-out", "", "")
+		fs.StringVar(&opts.MDOut, "md-out", "", "")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		_, err := audit.RunGroundTruth(opts, stdout)
+		if errors.Is(err, audit.ErrGroundTruthGateFailed) {
+			return exitIntegrity
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "geosite-compat":
+		fs := flag.NewFlagSet("audit geosite-compat", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := audit.GeositeCompatOptions{}
+		var hardCIDRs stringSliceFlag
+		fs.StringVar(&opts.AsOf, "as-of", "", "")
+		fs.StringVar(&opts.RollingTag, "rolling-tag", "", "")
+		fs.StringVar(&opts.GeositeTag, "geosite-tag", "", "")
+		fs.StringVar(&opts.Contract, "contract", "", "")
+		fs.StringVar(&opts.Artifacts, "artifacts", "", "")
+		fs.StringVar(&opts.Manifest, "manifest", "", "")
+		fs.StringVar(&opts.GeoIPReadme, "geoip-readme", "", "")
+		fs.StringVar(&opts.GeositeReadme, "geosite-readme", "", "")
+		fs.StringVar(&opts.Panel, "panel", "", "")
+		fs.Var(&hardCIDRs, "hard-cidrs", "")
+		fs.StringVar(&opts.SingBox, "sing-box", "", "")
+		fs.StringVar(&opts.Mihomo, "mihomo", "", "")
+		fs.StringVar(&opts.RUSRSJSON, "ru-srs-json", "", "")
+		fs.StringVar(&opts.PrivateSRSJSON, "private-srs-json", "", "")
+		fs.StringVar(&opts.RUMRSCIDRs, "ru-mrs-cidrs", "", "")
+		fs.StringVar(&opts.JSONOut, "json-out", "", "")
+		fs.StringVar(&opts.MDOut, "md-out", "", "")
+		fs.BoolVar(&opts.FailOnBreaking, "fail-on-breaking", false, "")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		opts.HardCIDRs = hardCIDRs
+		_, err := audit.RunGeositeCompat(opts)
+		if errors.Is(err, audit.ErrGeositeUnbound) {
+			return exitIntegrity
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "compaction":
+		fs := flag.NewFlagSet("audit compaction", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := audit.CompactionOptions{}
+		fs.StringVar(&opts.Snapshot, "snapshot", "", "")
+		fs.StringVar(&opts.Restored, "restored", "", "")
+		fs.StringVar(&opts.Providers, "providers", "", "")
+		fs.StringVar(&opts.DataDir, "data-dir", "", "")
+		fs.IntVar(&opts.Limit, "limit", 15, "")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if opts.Limit < 1 {
+			fmt.Fprintln(stderr, "ERROR: --limit must be positive")
+			return exitIOError
+		}
+		if _, err := audit.RunCompactionAudit(opts, stdout); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "cdn-public":
+		fs := flag.NewFlagSet("audit cdn-public", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := audit.CDNPublicOptions{}
+		fs.StringVar(&opts.Repo, "repo", "SpeedeMiner/Geoip-ru-server", "")
+		fs.StringVar(&opts.CDNSHA, "cdn-sha", "", "")
+		fs.StringVar(&opts.ReleaseSHA, "release-sha", "", "")
+		fs.BoolVar(&opts.Edges, "edges", false, "")
+		fs.BoolVar(&opts.CompareRelease, "compare-release", false, "")
+		fs.BoolVar(&opts.VerifySnapshot, "verify-snapshot", false, "")
+		fs.StringVar(&opts.SnapshotTag, "snapshot-tag", "", "")
+		fs.BoolVar(&opts.FallbackOnly, "fallback-only", false, "")
+		fs.BoolVar(&opts.HistoricalSnapshot, "historical-snapshot", false, "")
+		fs.BoolVar(&opts.VerifyGitTree, "verify-git-tree", false, "")
+		fs.BoolVar(&opts.DiagnosePlanes, "diagnose-planes", false, "")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if _, err := audit.RunCDNPublic(opts, stdout); err != nil {
+			if !errors.Is(err, audit.ErrCDNPlanesFailed) {
+				fmt.Fprintf(stderr, "GeoIP CDN audit failed: %v\n", err)
+			}
 			return exitIOError
 		}
 		return exitOK
