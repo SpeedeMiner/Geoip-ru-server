@@ -106,8 +106,70 @@ func TestASNResearchBoundaries(t *testing.T) {
 func TestASNResearchBoundedPage(t *testing.T) {
 	candidates := []map[string]any{{"asn": uint32(64512), "automatic_admission": false, "evidence_status": "INSUFFICIENT"}, {"asn": uint32(64513), "automatic_admission": false, "evidence_status": "INSUFFICIENT"}}
 	calls := 0
-	r := buildASNResearch(context.Background(), map[string]any{"candidates": candidates}, func(string) (map[string]any, error) { calls++; return nil, fmt.Errorf("offline") }, 1)
-	if r["status"] != "PARTIAL_LIMIT" || r["collected"] != 1 || r["mandatory_source_unavailable"] != 1 || calls != 6 || candidates[0]["research_evidence"] == nil || candidates[1]["research_evidence"] != nil || candidates[0]["automatic_admission"] != false || candidates[0]["evidence_status"] != "INSUFFICIENT" {
+	r := buildASNResearch(context.Background(), map[string]any{"candidates": candidates}, func(string) (map[string]any, error) { calls++; return nil, fmt.Errorf("offline") }, 1, nil, nil, researchCoverageMasks{})
+	if r["status"] != "PARTIAL_LIMIT" || r["collected"] != 1 || r["mandatory_source_unavailable"] != 1 || calls != 6 || candidates[0]["research_evidence"] == nil || candidates[1]["research_evidence"] != nil || candidates[0]["automatic_admission"] != false || candidates[0]["evidence_status"] != "SOURCE_UNAVAILABLE" {
 		t.Fatalf("unexpected bounded page: %+v, calls=%d", r, calls)
+	}
+}
+
+func TestResearchClassification(t *testing.T) {
+	const stamp = "2026-12-15T08:00:00Z"
+	for _, tc := range []struct {
+		name, org, pdb, country, mode, wantClass, wantStatus string
+	}{
+		{"corporate", "Example Bank", "Enterprise", "RU", "", "CORE_CORPORATE", "SUFFICIENT"},
+		{"generic legal form", "Example LLC", "", "RU", "", "UNKNOWN", "SUFFICIENT"},
+		{"global guard", "Example Bank", "Enterprise", "RU", "guard", "GLOBAL_GUARD_REJECT", "SUFFICIENT"},
+		{"already admitted", "Example Bank", "Enterprise", "RU", "known", "ALREADY_ADMITTED", "SUFFICIENT"},
+		{"foreign", "Example Bank", "Enterprise", "US", "", "FOREIGN_REJECT", "SUFFICIENT"},
+		{"conflict", "Example Bank", "Enterprise", "RU", "conflict", "UNKNOWN", "CONFLICTING"},
+		{"registration mirrors", "Example Bank", "Enterprise", "RU", "mirror", "UNKNOWN", "INSUFFICIENT"},
+		{"forged lineage", "Example Bank", "Enterprise", "RU", "forged", "UNKNOWN", "INSUFFICIENT"},
+		{"wrong object", "Example Bank", "Enterprise", "RU", "object", "UNKNOWN", "INSUFFICIENT"},
+		{"wrong time", "Example Bank", "Enterprise", "RU", "time", "UNKNOWN", "INSUFFICIENT"},
+		{"routing not identity", "Example Bank", "Enterprise", "RU", "routing", "UNKNOWN", "INSUFFICIENT"},
+		{"mandatory failure", "Example Bank", "Enterprise", "RU", "mandatory", "CORE_CORPORATE", "INSUFFICIENT"},
+		{"hosting", "Example Hosting", "", "RU", "", "SHARED_INFRA", "SUFFICIENT"},
+		{"CDN", "Example CDN", "Content", "RU", "", "SHARED_INFRA", "SUFFICIENT"},
+		{"ISP", "Example Telecom", "NSP", "KZ", "", "SHARED_INFRA", "SUFFICIENT"},
+		{"bare cloud", "Example Cloud", "", "RU", "", "SHARED_INFRA", "SUFFICIENT"},
+		{"verified cloud", "Selectel Cloud", "Content", "RU", "", "LOCAL_CLOUD", "SUFFICIENT"},
+		{"unavailable", "", "", "", "unavailable", "UNKNOWN", "SOURCE_UNAVAILABLE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			claim := func(source, issuer, dataset, family, kind, value string) map[string]string {
+				return map[string]string{"source": source, "issuer": issuer, "dataset": dataset, "upstream_lineage": family, "source_family": family, "target": "AS64512", "object_id": "AS64512", "observed_at": stamp, "claim_type": kind, "value": value}
+			}
+			owner := []map[string]string{claim("rdap:ripe-autnum", "RIPE_NCC", "RDAP", "RIR_REGISTRATION", "ORGANIZATION_IDENTITY", strings.ToLower(tc.org)), claim("peeringdb:net", "PEERINGDB", "NET", "PEERINGDB", "ORGANIZATION_IDENTITY", strings.ToLower(tc.org))}
+			geo := []map[string]string{claim("ripestat:rir-stats-country", "RIR", "DELEGATED", "RIR_REGISTRATION", "REGIONAL_AFFILIATION", tc.country), claim("peeringdb:website", "PEERINGDB", "NET", "PEERINGDB", "REGIONAL_AFFILIATION", tc.country)}
+			sources := []string{"rdap:ripe-autnum", "ripestat:rir-stats-country", "ripestat:as-overview", "ripestat:announced-prefixes", "ripestat:whois", "peeringdb:net", "ripestat:rpki-validation"}
+			mandatory := []string{}
+			switch tc.mode {
+			case "conflict":
+				owner[1]["value"] = "other bank"
+			case "mirror":
+				owner[1] = claim("ripestat:whois-as", "RIR", "WHOIS", "RIR_REGISTRATION", "ORGANIZATION_IDENTITY", strings.ToLower(tc.org))
+				geo[1] = claim("ripestat:whois-as", "RIR", "WHOIS", "RIR_REGISTRATION", "REGIONAL_AFFILIATION", tc.country)
+			case "forged":
+				owner[1]["upstream_lineage"] = "FORGED"
+			case "object":
+				owner[1]["object_id"] = "AS64513"
+			case "time":
+				owner[1]["observed_at"] = "2026-12-14T08:00:00Z"
+			case "routing":
+				owner[1] = claim("ripestat:rpki-validation", "RPKI", "ROV", "RPKI", "ORGANIZATION_IDENTITY", strings.ToLower(tc.org))
+			case "mandatory":
+				mandatory = []string{"ripestat:announced-prefixes"}
+			case "unavailable":
+				sources = nil
+				owner = nil
+				geo = nil
+			}
+			e := map[string]any{"asn": uint32(64512), "org_name": tc.org, "holder": tc.org, "peeringdb_type": tc.pdb, "org_handle": "ORG-EXAMPLE-RIPE", "sources": sources, "fetched_at": stamp, "ownership_signals": owner, "country_signals": geo, "ipv4_prefixes": []string{"192.0.2.0/24"}, "mandatory_source_errors": mandatory, "source_independence": map[string]any{"effective_independent_count": 999}}
+			got := evaluateResearchCandidate(e, map[uint32]bool{64512: tc.mode == "known" || tc.mode == "guard"}, map[uint32]bool{64512: tc.mode == "guard"})
+			if got["recommended_class"] != tc.wantClass || got["evidence_status"] != tc.wantStatus || got["automatic_admission"] != false {
+				t.Fatalf("unexpected classification: %+v", got)
+			}
+		})
 	}
 }

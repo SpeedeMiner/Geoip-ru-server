@@ -440,26 +440,34 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 	}
 }
 
-func loadAuditRUSpace(releaseDir string) (ipset.Space, error) {
+func loadAuditDATSpaces(releaseDir string) (map[string]ipset.Space, *replay.ReleaseManifest, error) {
 	manifest, err := replay.ParseAndValidateReleaseManifest(filepath.Join(releaseDir, replay.ReleaseManifestName), "", false)
 	if err != nil {
-		return ipset.Space{}, err
+		return nil, nil, err
 	}
 	path := filepath.Join(releaseDir, "geoip_RU.dat")
 	want := manifest.Assets["geoip_RU.dat"]
 	asset, err := replay.DescribeAsset(path, want.Bytes)
 	if err != nil || asset != want {
-		return ipset.Space{}, fmt.Errorf("release DAT size or SHA-256 mismatch")
+		return nil, nil, fmt.Errorf("release DAT size or SHA-256 mismatch")
 	}
 	cats, digest, err := gate.ReadStrictDAT(path)
 	if err != nil || digest != want.SHA256 {
-		return ipset.Space{}, fmt.Errorf("invalid or unbound release DAT")
+		return nil, nil, fmt.Errorf("invalid or unbound release DAT")
 	}
 	ru, ok := cats["RU"]
 	if !ok || ru.IsEmpty() {
-		return ipset.Space{}, fmt.Errorf("release DAT lacks RU coverage")
+		return nil, nil, fmt.Errorf("release DAT lacks RU coverage")
 	}
-	return ru, nil
+	return cats, manifest, nil
+}
+
+func loadAuditRUSpace(releaseDir string) (ipset.Space, error) {
+	cats, _, err := loadAuditDATSpaces(releaseDir)
+	if err != nil {
+		return ipset.Space{}, err
+	}
+	return cats["RU"], nil
 }
 
 // RunDNSBGPAudit evaluates actual DNS and BGP evidence against a verified

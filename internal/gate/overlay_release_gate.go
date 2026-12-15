@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -934,40 +935,33 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 }
 
 func readLocalCloudPrefixes(policyPath, regionalOriginsPath string) (ipset.Space, error) {
-	raw, err := os.ReadFile(policyPath)
+	registry, err := replay.ReadCompanyASNRegistry(filepath.Join(filepath.Dir(policyPath), "geoip_RU_company_asns.tsv"), nil, 1)
 	if err != nil {
 		return ipset.Space{}, err
 	}
-	r := csv.NewReader(strings.NewReader(string(raw)))
-	r.Comma = '\t'
-	hdr, err := r.Read()
+	policies, err := replay.ReadCompanyASNPolicy(policyPath, registry, nil)
 	if err != nil {
 		return ipset.Space{}, err
-	}
-	asnIdx, classIdx := slicesIndex(hdr, "ASN"), slicesIndex(hdr, "POLICY_CLASS")
-	if asnIdx < 0 || classIdx < 0 {
-		return ipset.Space{}, errors.New("company ASN policy missing ASN or POLICY_CLASS column")
 	}
 	lcASNs := map[string]bool{}
-	for {
-		rec, rerr := r.Read()
-		if errors.Is(rerr, io.EOF) {
-			break
+	for asn, row := range policies {
+		if row.Class != "SHARED_INFRA" {
+			continue
 		}
-		if rerr != nil {
-			return ipset.Space{}, rerr
-		}
-		if rec[classIdx] == "LOCAL_CLOUD" {
-			lcASNs[strings.TrimSpace(rec[asnIdx])] = true
+		for _, note := range strings.Split(row.Note, "; ") {
+			if note == "LOCAL_CLOUD" {
+				lcASNs[fmt.Sprintf("AS%d", asn)] = true
+			}
 		}
 	}
-	if len(lcASNs) == 0 || regionalOriginsPath == "" {
-		return ipset.Space{}, nil
+	if len(lcASNs) == 0 {
+		return ipset.Space{}, errors.New("no LOCAL_CLOUD entries in policy")
 	}
 	origRaw, err := os.ReadFile(regionalOriginsPath)
 	if err != nil {
 		return ipset.Space{}, err
 	}
+	originASN := regexp.MustCompile(`\bAS[0-9]+\b`)
 	var prefixes []netip.Prefix
 	for _, line := range strings.Split(strings.ReplaceAll(string(origRaw), "\r\n", "\n"), "\n") {
 		line = strings.TrimSpace(line)
@@ -975,12 +969,13 @@ func readLocalCloudPrefixes(policyPath, regionalOriginsPath string) (ipset.Space
 			continue
 		}
 		pfxStr, comment, ok := strings.Cut(line, "#")
-		if !ok {
-			continue
+		asns := originASN.FindAllString(comment, -1)
+		if !ok || len(asns) == 0 {
+			return ipset.Space{}, errors.New("selected-origin record missing ASN provenance")
 		}
 		matched := false
-		for _, tok := range strings.Fields(strings.ReplaceAll(comment, ",", " ")) {
-			if lcASNs[tok] {
+		for _, asn := range asns {
+			if lcASNs[asn] {
 				matched = true
 				break
 			}
@@ -995,4 +990,77 @@ func readLocalCloudPrefixes(policyPath, regionalOriginsPath string) (ipset.Space
 		prefixes = append(prefixes, p)
 	}
 	return ipset.FromPrefixes(prefixes)
+}
+
+// ReadASNResearchMasks reconstructs advisory exclusion masks from the already
+// release-bound data manifest using the production validators' parsers.
+func ReadASNResearchMasks(manifestPath, datSHA, hardPath, telegramPath, regionalPath, ipv6Path string) (ipset.Space, ipset.Space, error) {
+	var zero ipset.Space
+	raw, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return zero, zero, err
+	}
+	var man struct {
+		Schema    int               `json:"schema"`
+		OutputSHA string            `json:"output_sha256"`
+		InputSHA  map[string]string `json:"input_sha256"`
+		Telegram  struct {
+			SHA string `json:"input_sha256"`
+		} `json:"telegram_official"`
+		Regional struct {
+			Role    string          `json:"role"`
+			Records json.RawMessage `json:"records"`
+		} `json:"regional_admission_exclusions"`
+		IPv6 struct {
+			Role    string          `json:"role"`
+			Records json.RawMessage `json:"records"`
+		} `json:"reviewed_ipv6_admission_exclusions"`
+	}
+	if err := json.Unmarshal(raw, &man); err != nil || man.Schema != 2 || datSHA == "" || man.OutputSHA != datSHA {
+		return zero, zero, errors.New("research data manifest does not bind DAT")
+	}
+	if err := verifyHashMatch(man.InputSHA, "blocked_exact_and_legacy", hardPath); err != nil {
+		return zero, zero, err
+	}
+	tgSHA, err := shaFileHex(telegramPath)
+	if err != nil || tgSHA != man.Telegram.SHA {
+		return zero, zero, errors.New("research Telegram snapshot hash mismatch")
+	}
+	telegram, err := policy.ReadOfficialTelegram(telegramPath)
+	if err != nil {
+		return zero, zero, err
+	}
+	rows, _, err := readHardSources(hardPath)
+	if err != nil {
+		return zero, zero, err
+	}
+	mandatory := append([]netip.Prefix{}, telegram...)
+	for _, row := range rows {
+		for _, tag := range row.Tags {
+			if tag == "reviewed-rkn-ip-record" || tag == "runetfreedom-static-telegram" {
+				mandatory = append(mandatory, row.Prefix)
+				break
+			}
+		}
+	}
+	if err := verifyHashMatch(man.InputSHA, "regional_admission_exclusions", regionalPath); err != nil {
+		return zero, zero, err
+	}
+	regional, regRows, err := readFirstColumnTSVPrefixes(regionalPath)
+	if err != nil {
+		return zero, zero, err
+	}
+	v6, v6Rows, err := ReadReviewedIPv6Admission(ipv6Path)
+	if err != nil {
+		return zero, zero, err
+	}
+	if man.Regional.Role != DirectAdmissionRole || man.IPv6.Role != DirectAdmissionRole || !manifestRecordsEqual(man.Regional.Records, regRows) || !manifestRecordsEqual(man.IPv6.Records, v6Rows) {
+		return zero, zero, errors.New("research foreign admission provenance mismatch")
+	}
+	hard, err := ipset.FromPrefixes(mandatory)
+	if err != nil {
+		return zero, zero, err
+	}
+	admission, err := ipset.FromPrefixes(append(regional, v6...))
+	return hard, admission, err
 }

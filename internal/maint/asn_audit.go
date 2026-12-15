@@ -379,7 +379,16 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor,
 	fetch := auditFetcher(ctx, client)
 	discovery := discoverASNSeeds(ctx, allTargets, guards, fetch, 20)
 	monitoring := buildASNMonitoring(ctx, targets, guards, hard, previous, fetch)
-	research := buildASNResearch(ctx, discovery, fetch, maxResearch)
+	known := map[uint32]bool{}
+	for _, target := range allTargets {
+		known[target.asn] = true
+	}
+	var effective *ipset.Space
+	if hardStatus == "LOADED" {
+		effective = &hard
+	}
+	masks := loadResearchCoverage(releaseDir, effective)
+	research := buildASNResearch(ctx, discovery, fetch, maxResearch, known, guards, masks)
 	monitoring["baseline_status"] = baselineStatus
 	monitoring["effective_exclusions_status"] = hardStatus
 	if hardStatus != "LOADED" && monitoring["status"] == "PASS" {
@@ -394,7 +403,7 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath string, maxMonitor,
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s\n- Research collection: %s (%d/%d); classification and lifecycle not migrated\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"], research["status"], research["collected"], research["total_candidates"])
+		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s\n- Research/classification: %s (%d/%d); coverage input errors: %d; lifecycle not migrated\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"], research["status"], research["collected"], research["total_candidates"], len(masks.errors))
 		closeErr := f.Close()
 		if err != nil {
 			return err

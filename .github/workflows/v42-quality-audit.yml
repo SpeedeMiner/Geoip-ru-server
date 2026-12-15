@@ -51,7 +51,7 @@ jobs:
           set -euo pipefail
           rel_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release" --jq '.object.sha')"
           [[ "$rel_sha" =~ ^[0-9a-f]{40}$ ]]
-          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum; do
+          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_manifest.json geoip_RU_blocked_ip_exact_and_legacy_hard.txt geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum; do
             curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
               --connect-timeout 10 --max-time 60 --max-filesize 134217728 \
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$rel_sha/$name" -o "$RUNNER_TEMP/v42-release/$name"

@@ -64,3 +64,44 @@ func TestIncrementalRIRSeedBoundsAndCursor(t *testing.T) {
 		t.Fatalf("incorrect partial cursor: %v %v %v", rows, next, errors)
 	}
 }
+
+func TestExactResearchCoverage(t *testing.T) {
+	space := func(rows ...string) *ipset.Space {
+		t.Helper()
+		var prefixes []netip.Prefix
+		for _, row := range rows {
+			prefixes = append(prefixes, netip.MustParsePrefix(row))
+		}
+		s, err := ipset.FromPrefixes(prefixes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &s
+	}
+	masks := researchCoverageMasks{
+		ru:        space("192.0.2.0/26", "2001:db8::/122"),
+		private:   space("192.0.2.64/26", "2001:db8::40/122"),
+		effective: space("192.0.2.128/26", "2001:db8::80/122"),
+		mandatory: space("192.0.2.96/27", "192.0.2.128/27", "2001:db8::60/123", "2001:db8::80/123"),
+		admission: space("192.0.2.192/27", "2001:db8::c0/123"),
+	}
+	v4 := []string{"192.0.2.0/24", "192.0.2.0/25", "192.0.2.0/24", "192.0.2.0/26"}
+	v6 := []string{"2001:db8::/120", "2001:db8::/121", "2001:db8::/122"}
+	got, err := computeExactResearchCoverage(v4, v6, masks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]any{"coverage_status": "EXACT", "announced_v4_cidrs": 3, "announced_v6_cidrs": 3, "fully_covered_prefixes": 2, "partially_covered_prefixes": 4, "uncovered_prefixes": 0, "announced_v4_ips": json.Number("256"), "announced_v6_ips": "256", "covered_v4_ips": json.Number("64"), "covered_v6_ips": "64", "uncovered_v4_ips": json.Number("192"), "uncovered_v6_ips": "192", "private_overlap_v4_ips": json.Number("64"), "mandatory_hard_overlap_v6_ips": "64", "potentially_admissible_v4_ips": json.Number("32"), "potentially_admissible_v6_ips": "32"} {
+		if got[key] != want {
+			t.Errorf("%s: got %v, want %v", key, got[key], want)
+		}
+	}
+	masks.mandatory = nil
+	got, err = computeExactResearchCoverage(v4, v6, masks)
+	if err != nil || got["coverage_status"] != "PARTIAL_INPUTS" || got["potentially_admissible_v4_ips"] != nil || got["mandatory_hard_overlap_v6_ips"] != nil || got["covered_v6_ips"] != "64" {
+		t.Fatalf("missing mask treated as empty: %v, %v", got, err)
+	}
+	if _, err := computeExactResearchCoverage([]string{"2001:db8::/120"}, nil, masks); err == nil {
+		t.Fatal("wrong-family announcement accepted")
+	}
+}

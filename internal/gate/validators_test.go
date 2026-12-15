@@ -212,7 +212,8 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 	qualPath := write("quality.txt", "initial report\n")
 	writeData("v41-w1zardz-gaming-exclusions.txt", "prefix\n")
 	writeData("v41-reviewed-corporate-byoip.tsv", "prefix\tcompany\treview_after\n")
-	writeData("geoip_RU_company_asn_policy.tsv", "ASN\tPOLICY_CLASS\nAS13238\tCORE_CORPORATE\n")
+	writeData("geoip_RU_company_asns.tsv", "AS13238\tYandex\tExample Bank\thttps://example.com/core\nAS200350\tYandex\tExample Cloud\thttps://example.com/cloud\n")
+	writeData("geoip_RU_company_asn_policy.tsv", "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\nAS13238\tCORE_CORPORATE\tYandex\tDedicated\nAS200350\tSHARED_INFRA\tYandex\tShared; LOCAL_CLOUD\n")
 	writeData("v41-routing-fixtures.tsv", strings.Join(routingFixtureHeader, "\t")+"\n")
 	ovPath := writeData("v42-verified-service-overlay.tsv", "prefix\n")
 
@@ -246,6 +247,15 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 			"verified_service_overlay": "`+mustSHA(ovPath)+`"
 		}
 	}`)
+
+	mandatory, admission, maskErr := ReadASNResearchMasks(manPath, mustSHA(datPath), hardPath, tgPath, regAdmPath, v6AdmPath)
+	subnet, _ := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")})
+	if maskErr != nil || mandatory.IsEmpty() || !mandatory.Intersect(subnet).IsEmpty() || !admission.IsEmpty() {
+		t.Fatalf("unexpected research masks: %v", maskErr)
+	}
+	if _, _, err := ReadASNResearchMasks(manPath, "wrong-digest", hardPath, tgPath, regAdmPath, v6AdmPath); err == nil {
+		t.Fatal("unbound data manifest accepted")
+	}
 
 	opts := ReleaseGateOptions{
 		NormalizedDir:                dir,
@@ -392,5 +402,28 @@ func TestReviewedHardEvidenceLabel(t *testing.T) {
 	}
 	if err := verifyHardEvidence(byPrefix, subnet, reviewed); err == nil {
 		t.Fatal("accepted false provenance")
+	}
+}
+
+func TestLocalCloudPolicyContract(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	write("geoip_RU_company_asns.tsv", "AS64512\tCloud\tCloud Co\thttps://example.com/a\nAS64513\tOther\tOther Co\thttps://example.com/b\nAS64514\tCore\tCore Co\thttps://example.com/c\n")
+	policyPath := write("geoip_RU_company_asn_policy.tsv", "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\nAS64512\tSHARED_INFRA\tCloud\tShared; LOCAL_CLOUD\nAS64513\tSHARED_INFRA\tOther\tNot LOCAL_CLOUD\nAS64514\tCORE_CORPORATE\tCore\tLOCAL_CLOUD\n")
+	origins := write("origins.txt", "192.0.2.0/25 # origins=AS64512,AS64513\n198.51.100.0/24 # AS64513\n203.0.113.0/24 # AS64514\n2001:db8::/48 # (AS64512)\n")
+	space, err := readLocalCloudPrefixes(policyPath, origins)
+	if err != nil || space.V4.Count() != "128" || space.V6.Count() != "1208925819614629174706176" {
+		t.Fatalf("unexpected LOCAL_CLOUD coverage: %v, %v", space, err)
+	}
+	origins = write("origins.txt", "192.0.2.0/25 # no origin\n")
+	if _, err := readLocalCloudPrefixes(policyPath, origins); err == nil {
+		t.Fatal("missing origin provenance accepted")
 	}
 }

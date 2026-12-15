@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 )
 
 // researchASN collects fresh evidence only. Discovery labels never become claims.
-// The caller retains INSUFFICIENT and automatic_admission=false until classification.
+// Classification revalidates claims separately from collection.
 func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[string]any {
 	subject := fmt.Sprintf("AS%d", asn)
 	stamp := time.Now().UTC().Format(time.RFC3339)
@@ -476,7 +477,7 @@ func researchPrefixWHOIS(key, value, object string) bool {
 }
 
 // The first bounded page is deliberately stateless until 4I.1B.
-func buildASNResearch(ctx context.Context, discovery map[string]any, fetch auditJSONFetcher, limit int) map[string]any {
+func buildASNResearch(ctx context.Context, discovery map[string]any, fetch auditJSONFetcher, limit int, known, guards map[uint32]bool, masks researchCoverageMasks) map[string]any {
 	candidates := discovery["candidates"].([]map[string]any)
 	collected, unavailable := 0, 0
 	for _, candidate := range candidates[:min(limit, len(candidates))] {
@@ -485,6 +486,22 @@ func buildASNResearch(ctx context.Context, discovery map[string]any, fetch audit
 		}
 		evidence := researchASN(ctx, candidate["asn"].(uint32), fetch)
 		candidate["research_evidence"] = evidence
+		for key, value := range evaluateResearchCandidate(evidence, known, guards) {
+			candidate[key] = value
+		}
+		coverage := map[string]any{"coverage_status": "SOURCE_UNAVAILABLE", "dat_sha256": masks.datSHA}
+		for _, source := range evidence["sources"].([]string) {
+			if source == "ripestat:announced-prefixes" {
+				exact, err := computeExactResearchCoverage(evidence["ipv4_prefixes"].([]string), evidence["ipv6_prefixes"].([]string), masks)
+				if err != nil {
+					coverage = map[string]any{"coverage_status": "INVALID_ANNOUNCEMENTS", "error": err.Error()}
+				} else {
+					coverage = exact
+				}
+				break
+			}
+		}
+		candidate["coverage"] = coverage
 		collected++
 		if len(evidence["mandatory_source_errors"].([]string)) != 0 {
 			unavailable++
@@ -501,5 +518,335 @@ func buildASNResearch(ctx context.Context, discovery map[string]any, fetch audit
 	case unavailable > 0:
 		status = "PARTIAL_SOURCE_UNAVAILABLE"
 	}
-	return map[string]any{"status": status, "total_candidates": len(candidates), "collected": collected, "mandatory_source_unavailable": unavailable, "limit": limit, "automatic_admission": false}
+	return map[string]any{"status": status, "total_candidates": len(candidates), "collected": collected, "mandatory_source_unavailable": unavailable, "limit": limit, "coverage_input_errors": masks.errors, "dat_sha256": masks.datSHA, "automatic_admission": false}
+}
+
+// Recompute source taxonomy and claim quorum from individual records, never a saved count.
+func researchSourceSpec(source string) (issuer, dataset, family, endpoint, kind string) {
+	endpoint = source
+	switch {
+	case strings.HasPrefix(source, "ripestat:prefix-whois:"):
+		suffix := strings.TrimPrefix(source, "ripestat:prefix-whois:")
+		p, err := netip.ParsePrefix(suffix)
+		if err != nil || p != p.Masked() || p.String() != suffix {
+			return "", "", "", "", ""
+		}
+		return "RIR", "WHOIS", "RIR_REGISTRATION", "ripestat:prefix-whois", "REGIONAL_AFFILIATION"
+	case strings.HasPrefix(source, "rdap:email-domain:"):
+		if !regexp.MustCompile(`^[a-z0-9.-]{1,253}$`).MatchString(strings.TrimPrefix(source, "rdap:email-domain:")) {
+			return "", "", "", "", ""
+		}
+		return "RIPE_NCC", "RDAP", "RIR_REGISTRATION", "rdap:ripe-autnum", "REGIONAL_AFFILIATION"
+	}
+	switch source {
+	case "ripestat:as-overview":
+		return "RIR", "AS_OVERVIEW", "RIR_REGISTRATION", endpoint, "REGIONAL_AFFILIATION"
+	case "ripestat:rir-stats-country", "rir:delegated":
+		return "RIR", "DELEGATED", "RIR_REGISTRATION", endpoint, "REGIONAL_AFFILIATION"
+	case "nro:delegated":
+		return "RIR", "DELEGATED_MIRROR", "RIR_REGISTRATION", endpoint, "REGIONAL_AFFILIATION"
+	case "ripestat:whois", "ripestat:whois-as":
+		return "RIR", "WHOIS", "RIR_REGISTRATION", "ripestat:whois", "BOTH"
+	case "ripestat:whois-org":
+		return "RIR", "WHOIS", "RIR_REGISTRATION", endpoint, "BOTH"
+	case "ripestat:prefix-whois":
+		return "RIR", "WHOIS", "RIR_REGISTRATION", endpoint, ""
+	case "rdap:ripe-autnum", "rdap:ripe-autnum-org":
+		return "RIPE_NCC", "RDAP", "RIR_REGISTRATION", "rdap:ripe-autnum", "BOTH"
+	case "ripe-db:organisation":
+		return "RIPE_NCC", "WHOIS", "RIR_REGISTRATION", endpoint, "BOTH"
+	case "rdap:email-domain":
+		return "RIPE_NCC", "RDAP", "RIR_REGISTRATION", "rdap:ripe-autnum", ""
+	case "peeringdb:net":
+		return "PEERINGDB", "NET", "PEERINGDB", endpoint, "ORGANIZATION_IDENTITY"
+	case "peeringdb:website":
+		return "PEERINGDB", "NET", "PEERINGDB", "peeringdb:net", "REGIONAL_AFFILIATION"
+	case "ripestat:announced-prefixes", "ripestat:routing-status", "ripestat:prefix-overview", "ripe-ris:prefixes", "routeviews:prefixes", "ipverse:asn-prefixes":
+		return "", "", "BGP_ROUTING", endpoint, ""
+	case "ripestat:rpki-validation":
+		return "", "", "RPKI", endpoint, ""
+	default:
+		return "", "", "", "", ""
+	}
+}
+
+func revalidateResearchClaims(e map[string]any, key, kind string) map[string]any {
+	asn, _ := e["asn"].(uint32)
+	subject := fmt.Sprintf("AS%d", asn)
+	stamp, _ := e["fetched_at"].(string)
+	_, stampErr := time.Parse(time.RFC3339Nano, stamp)
+	sources := map[string]bool{}
+	sourceList, _ := e["sources"].([]string)
+	for _, source := range sourceList {
+		sources[source] = true
+	}
+	prefixes := map[string]bool{}
+	for _, field := range []string{"ipv4_prefixes", "ipv6_prefixes"} {
+		ps, _ := e[field].([]string)
+		for _, p := range ps {
+			prefixes[p] = true
+		}
+	}
+	records, _ := e[key].([]map[string]string)
+	valid := []map[string]string{}
+	groups := map[string]map[string]bool{}
+	collapsed := []map[string]any{}
+	for i, row := range records {
+		source, obj, value := row["source"], row["object_id"], row["value"]
+		issuer, dataset, family, endpoint, supports := researchSourceSpec(source)
+		objectOK := obj == subject
+		switch {
+		case strings.HasPrefix(source, "ripestat:prefix-whois:"):
+			objectOK = obj == strings.TrimPrefix(source, "ripestat:prefix-whois:") && prefixes[obj]
+		case strings.HasPrefix(source, "rdap:email-domain:"):
+			objectOK = obj == strings.TrimPrefix(source, "rdap:email-domain:")
+		case source == "ripestat:whois-org" || source == "rdap:ripe-autnum-org" || source == "ripe-db:organisation":
+			objectOK = objectOK || regexp.MustCompile(`^ORG-[A-Z0-9-]+$`).MatchString(obj)
+		}
+		valueOK := value != "" && value == strings.ToLower(strings.Join(strings.Fields(value), " "))
+		if kind == "REGIONAL_AFFILIATION" {
+			valueOK = len(value) == 2 && value[0] >= 'A' && value[0] <= 'Z' && value[1] >= 'A' && value[1] <= 'Z' && value != "XX" && value != "ZZ"
+		}
+		if asn == 0 || stampErr != nil || len(stamp) > 64 || !sources[endpoint] || (supports != kind && supports != "BOTH") || !objectOK || len(obj) > 253 || !valueOK || row["target"] != subject || row["observed_at"] != stamp || row["claim_type"] != kind || row["issuer"] != issuer || row["dataset"] != dataset || row["upstream_lineage"] != family || row["source_family"] != family {
+			collapsed = append(collapsed, map[string]any{"index": i, "collapsed_reason": "MISSING_PROVENANCE"})
+			continue
+		}
+		if groups[family] == nil {
+			groups[family] = map[string]bool{}
+		} else {
+			collapsed = append(collapsed, map[string]any{"index": i, "collapsed_reason": "SHARED_UPSTREAM_LINEAGE"})
+		}
+		groups[family][value] = true
+		valid = append(valid, row)
+	}
+	result := researchClaimSummary(groups, valid)
+	result["raw_source_count"] = len(records)
+	result["collapsed_sources"] = collapsed
+	return result
+}
+
+func researchIndependence(e map[string]any) map[string]any {
+	sources, _ := e["sources"].([]string)
+	stamp, _ := e["fetched_at"].(string)
+	_, err := time.Parse(time.RFC3339Nano, stamp)
+	asn, _ := e["asn"].(uint32)
+	families := map[string]bool{}
+	collapsed := []map[string]any{}
+	for i, source := range sources {
+		_, _, family, _, _ := researchSourceSpec(source)
+		reason := ""
+		switch {
+		case err != nil || len(stamp) > 64 || asn == 0:
+			reason = "MISSING_PROVENANCE"
+		case strings.HasPrefix(source, "ripe-db:inverse-org") || strings.HasPrefix(source, "ripe-db:inverse-mnt-by") || strings.HasPrefix(source, "ipverse:asn-info"):
+			reason = "DISCOVERY_ONLY"
+		case family == "":
+			reason = "MISSING_PROVENANCE"
+		case families[family]:
+			reason = "SHARED_UPSTREAM_LINEAGE"
+		default:
+			families[family] = true
+		}
+		if reason != "" {
+			collapsed = append(collapsed, map[string]any{"index": i, "collapsed_reason": reason})
+		}
+	}
+	return map[string]any{"raw_source_count": len(sources), "effective_independent_count": len(families), "independent_families": sortedKeys(families), "collapsed_sources": collapsed, "ownership": revalidateResearchClaims(e, "ownership_signals", "ORGANIZATION_IDENTITY"), "regional": revalidateResearchClaims(e, "country_signals", "REGIONAL_AFFILIATION")}
+}
+
+// Recommendations are advisory even when all original research checks pass.
+func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) map[string]any {
+	asn, _ := e["asn"].(uint32)
+	str := func(key string) string { v, _ := e[key].(string); return strings.TrimSpace(v) }
+	list := func(key string) []string { v, _ := e[key].([]string); return v }
+	org, holder, name := str("org_name"), str("holder"), str("as_name")
+	best := org
+	if best == "" {
+		best = holder
+	}
+	if best == "" {
+		best = name
+	}
+	if best == "" {
+		best = fmt.Sprintf("AS%d", asn)
+	}
+	independence := researchIndependence(e)
+	owner := independence["ownership"].(map[string]any)
+	regional := independence["regional"].(map[string]any)
+	families := independence["independent_families"].([]string)
+	ownershipConf, regionalConf, affiliation := "UNKNOWN", "UNKNOWN", "UNKNOWN"
+	missing, conflicts, reasons := []string{}, []string{}, []string{}
+	ov := owner["values"].([]string)
+	switch {
+	case owner["status"] == "CONFLICT":
+		conflicts = append(conflicts, "CONFLICT: organization identity lineages disagree")
+	case org != "" && holder != "" && owner["status"] == "CORROBORATED" && len(ov) == 1 && ov[0] == strings.ToLower(strings.Join(strings.Fields(org), " ")):
+		ownershipConf = "HIGH"
+	case org != "" || holder != "" || name != "":
+		ownershipConf = "MEDIUM"
+		missing = append(missing, "independent_organization_identity")
+		if org == "" {
+			missing = append(missing, "confirmed_organization_name")
+		}
+	default:
+		missing = append(missing, "confirmed_organization_name")
+	}
+	rv := regional["values"].([]string)
+	isRegional := func(s string) bool { return s == "RU" || s == "BY" || s == "KZ" }
+	switch {
+	case regional["status"] == "CONFLICT":
+		affiliation, regionalConf = "MIXED", "LOW"
+		conflicts = append(conflicts, "CONFLICT: regional affiliation lineages disagree")
+	case len(rv) == 1 && isRegional(rv[0]):
+		affiliation, regionalConf = rv[0], "LOW"
+		for _, f := range regional["independent_families"].([]string) {
+			if f == "RIR_REGISTRATION" {
+				regionalConf = "MEDIUM"
+			}
+		}
+		if regional["status"] == "CORROBORATED" {
+			regionalConf = "HIGH"
+		}
+	case len(rv) > 0:
+		affiliation, regionalConf = "FOREIGN", "MEDIUM"
+		if regional["status"] == "CORROBORATED" {
+			regionalConf = "HIGH"
+		}
+	default:
+		missing = append(missing, "regional_country_signals")
+	}
+	blob := strings.ToLower(strings.Join(append([]string{holder, org, name, str("peeringdb_name")}, list("descr")...), " "))
+	pdb := str("peeringdb_type")
+	contains := func(keys string, word bool) bool {
+		for _, k := range strings.Split(keys, "|") {
+			if word {
+				if regexp.MustCompile(`\b` + regexp.QuoteMeta(k) + `\b`).MatchString(blob) {
+					return true
+				}
+			} else if strings.Contains(blob, k) {
+				return true
+			}
+		}
+		return false
+	}
+	cdn := contains("cdn|content delivery|edge network|akamai|cloudflare|fastly", true)
+	isp := contains("hosting|vps|vds|colocation|datacenter|data center|dedicated|isp|telecom|telecommunication|broadband|transit|carrier|backbone|retn|retnet|retnnet|globalone|globalonebel|ddos-guard|birzha|server", true) || pdb == "Cable/DSL/ISP" || pdb == "NSP"
+	cloud := contains("cloud|cloudstack|yandex.cloud|selectel|vk cloud|o2 cloud|cognitive cloud", false)
+	corp := contains("bank|broker|capital|pension|university|polytech|institute|academy|arena|developer|consulting|technologies|media|novosti|tv|cdek|croc|aquaphor|biovitrum|philip morris|exchange|marketplace|bureau|state corporation", false) || pdb == "Enterprise" || pdb == "Educational/Research" || pdb == "Non-Profit"
+	pdbFamily := false
+	for _, f := range families {
+		pdbFamily = pdbFamily || f == "PEERINGDB"
+	}
+	cloudOK := ownershipConf == "HIGH" && regionalConf == "HIGH" && (contains("yandex.cloud|selectel|vk cloud|sbercloud|cloud.ru|mcs.mail.ru", false) || ((pdb == "Enterprise" || pdb == "Content") && (str("peeringdb_name") != "" || str("peeringdb_website") != "") && pdbFamily && len(families) >= 3))
+	infra, infraConf := "UNKNOWN", "UNKNOWN"
+	switch {
+	case cdn && !corp:
+		infra = "CDN"
+		infraConf = "MEDIUM"
+		if pdb != "" || (org != "" && holder != "") {
+			infraConf = "HIGH"
+		}
+	case isp && !corp:
+		infra = "HOSTING"
+		if contains("isp|telecom|telecommunication|broadband|birzha|retn|retnet|retnnet|globalone|globalonebel|carrier|transit|backbone", false) {
+			infra = "ISP"
+		}
+		infraConf = "MEDIUM"
+		if pdb != "" || (org != "" && holder != "") {
+			infraConf = "HIGH"
+		}
+	case cloud && !corp:
+		if cloudOK {
+			infra, infraConf = "CLOUD", "MEDIUM"
+			if pdb != "" || (org != "" && str("org_handle") != "") {
+				infraConf = "HIGH"
+			}
+		} else {
+			infra, infraConf = "SHARED_CLOUD_UNVERIFIED", "LOW"
+			missing = append(missing, "independent_local_cloud_corroboration")
+		}
+	case corp && ownershipConf == "HIGH":
+		infra, infraConf = "CORPORATE", "HIGH"
+	default:
+		missing = append(missing, "confirmed_infrastructure_purpose")
+	}
+	mandatory := append([]string{}, list("mandatory_source_errors")...)
+	for _, err := range list("errors") {
+		if strings.Contains(err, "as-overview") || strings.Contains(err, "announced-prefixes") || strings.Contains(err, "rir-stats-country") {
+			mandatory = append(mandatory, err)
+		}
+	}
+	status := "INSUFFICIENT"
+	switch {
+	case len(conflicts) > 0:
+		status = "CONFLICTING"
+	case len(list("sources")) == 0:
+		status = "SOURCE_UNAVAILABLE"
+	case len(mandatory) > 0:
+		missing = append(missing, "mandatory_source_error")
+	case ownershipConf == "HIGH" && regionalConf == "HIGH" && len(families) >= 2:
+		status = "SUFFICIENT"
+	default:
+		if len(families) < 2 {
+			missing = append(missing, "fewer_than_two_independent_source_families")
+		}
+		if regionalConf != "HIGH" {
+			missing = append(missing, "high_confidence_regional_affiliation")
+		}
+	}
+	v4, v6 := list("ipv4_prefixes"), list("ipv6_prefixes")
+	announcement := "UNKNOWN"
+	if len(v4)+len(v6) > 0 {
+		announcement = "ACTIVE"
+	} else {
+		for _, s := range list("sources") {
+			if s == "ripestat:announced-prefixes" {
+				announcement = "INACTIVE"
+			}
+		}
+	}
+	class, risk, lifecycle := "UNKNOWN", "UNKNOWN", "EVIDENCE_INSUFFICIENT"
+	if status == "SOURCE_UNAVAILABLE" {
+		lifecycle = "SOURCE_UNAVAILABLE"
+	} else if status == "CONFLICTING" {
+		lifecycle = "EVIDENCE_CONFLICTING"
+	}
+	switch {
+	case guards[asn]:
+		class, risk, lifecycle = "GLOBAL_GUARD_REJECT", "HIGH", "REJECTED_POLICY"
+		reasons = append(reasons, "Global Infrastructure Guard")
+	case known[asn]:
+		class, risk, lifecycle = "ALREADY_ADMITTED", "LOW", "ADMITTED"
+		reasons = append(reasons, "Existing production registry")
+	case affiliation == "FOREIGN":
+		class, risk, lifecycle = "FOREIGN_REJECT", "HIGH", "REJECTED_POLICY"
+		reasons = append(reasons, "Foreign regional affiliation")
+	case infra == "CDN" || infra == "HOSTING" || infra == "ISP":
+		class, risk = "SHARED_INFRA", "HIGH"
+		if isRegional(affiliation) {
+			risk = "MEDIUM"
+		}
+		if status == "SUFFICIENT" && isRegional(affiliation) && announcement == "ACTIVE" {
+			lifecycle = "MANUAL_REVIEW"
+		}
+	case infra == "CLOUD" || infra == "SHARED_CLOUD_UNVERIFIED":
+		class = "SHARED_INFRA"
+		if isRegional(affiliation) {
+			risk = "MEDIUM"
+		}
+		if infra == "CLOUD" && isRegional(affiliation) && status == "SUFFICIENT" && announcement == "ACTIVE" && infraConf == "HIGH" {
+			class, risk, lifecycle = "LOCAL_CLOUD", "LOW", "MANUAL_REVIEW"
+		}
+	case infra == "CORPORATE":
+		class = "CORE_CORPORATE"
+		if status == "SUFFICIENT" && isRegional(affiliation) && announcement == "ACTIVE" {
+			risk, lifecycle = "LOW", "MANUAL_REVIEW"
+		} else if status == "CONFLICTING" {
+			risk = "MEDIUM"
+		}
+	}
+	if announcement == "INACTIVE" && class != "GLOBAL_GUARD_REJECT" && class != "ALREADY_ADMITTED" && class != "FOREIGN_REJECT" && class != "UNKNOWN" {
+		lifecycle = "INACTIVE_MONITORING"
+	}
+	return map[string]any{"asn": asn, "organization": best, "org_handle": str("org_handle"), "registration_country": str("registration_country"), "regional_affiliation": affiliation, "ownership_confidence": ownershipConf, "regional_confidence": regionalConf, "infrastructure_confidence": infraConf, "infrastructure_type": infra, "false_direct_risk": risk, "evidence_status": status, "announcement_status": announcement, "recommended_class": class, "lifecycle_status": lifecycle, "active_ipv4_prefixes": v4, "active_ipv6_prefixes": v6, "automatic_admission": false, "decision_record": map[string]any{"reasons": reasons, "sources": list("sources"), "source_independence": independence, "independent_families": families, "country_signals": e["country_signals"], "ownership_signals": e["ownership_signals"], "mandatory_source_errors": mandatory, "fetched_at": str("fetched_at"), "conflicts": conflicts, "missing_evidence": missing}}
 }
