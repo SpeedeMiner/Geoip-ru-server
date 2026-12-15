@@ -323,6 +323,10 @@ func Run(opts Options, stdout io.Writer) error {
 	if opts.Mode != "bind" && opts.Mode != "check" {
 		return errors.New("source health needs bind or check mode")
 	}
+	if digest := opts.ReviewedSemanticDriftSHA; digest != "" &&
+		(os.Getenv("GITHUB_EVENT_NAME") == "pull_request" || len(digest) != 64 || strings.Trim(digest, "0123456789abcdef") != "") {
+		return failure("REVIEWED_SEMANTIC_DRIFT_MISMATCH", "comparison")
+	}
 	candidate, doc, err := loadPolicy(opts.Candidate.Manifest, opts.Candidate.Provenance)
 	if err != nil {
 		return err

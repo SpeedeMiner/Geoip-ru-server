@@ -320,3 +320,60 @@ func TestVerifyPreviousReleaseDAT(t *testing.T) {
 		t.Fatal("missing predecessor DAT was not rejected")
 	}
 }
+
+func TestReviewedRecoveryPublicationBinding(t *testing.T) {
+	ref := strings.Repeat("a", 40)
+	recovery := map[string]any{
+		"status":                  "REVIEWED_SEMANTIC_DRIFT",
+		"review_digest":           strings.Repeat("b", 64),
+		"predecessor_release_sha": ref,
+		"input_provenance_sha256": strings.Repeat("c", 64),
+		"candidate_sha256":        strings.Repeat("d", 64),
+		"blocking_rows_digest":    strings.Repeat("e", 64),
+		"blocking_sources":        []string{"selected-origin-labels"},
+		"blocking_row_count":      1,
+	}
+	report := map[string]any{
+		"contract":                "F-043-v2",
+		"publication_allowed":     true,
+		"integrity_status":        "PASS",
+		"routing_critical_status": "REVIEWED_RECOVERY",
+		"predecessor_release_sha": ref,
+		"reviewed_recovery":       recovery,
+	}
+	encode := func() json.RawMessage {
+		t.Helper()
+		raw, err := json.Marshal(report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	path := filepath.Join(t.TempDir(), "policy.json")
+	doc := map[string]json.RawMessage{}
+	if err := writeBinding(path, "bind", ref, doc, encode()); err != nil {
+		t.Fatal(err)
+	}
+	var bound map[string]json.RawMessage
+	if err := readJSON(path, &bound); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeBinding(path, "check", ref, bound, encode()); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"review_digest", "predecessor_release_sha", "input_provenance_sha256", "candidate_sha256", "blocking_rows_digest"} {
+		t.Run(field, func(t *testing.T) {
+			original := recovery[field]
+			recovery[field] = strings.Repeat("0", len(original.(string)))
+			defer func() { recovery[field] = original }()
+			if err := writeBinding(path, "check", ref, bound, encode()); err == nil {
+				t.Fatal("changed reviewed identity accepted")
+			}
+		})
+	}
+	delete(report, "reviewed_recovery")
+	report["routing_critical_status"] = "PASS"
+	if err := writeBinding(path, "check", ref, bound, encode()); err == nil {
+		t.Fatal("missing reviewed recovery accepted")
+	}
+}

@@ -6,6 +6,10 @@ case "$stage" in
   --bind-health|--check-health|publish) ;;
   *) exit 2 ;;
 esac
+if [[ "${GITHUB_EVENT_NAME:-}" == pull_request && -n "${REVIEWED_SEMANTIC_DRIFT_SHA:-}" ]]; then
+  echo "::error::Reviewed semantic drift recovery is not allowed on pull_request events" >&2
+  exit 1
+fi
 # A PR can overlap an ordinary production promotion. Retry the complete bind
 # once, from the unbound candidate, only after an explicit predecessor race.
 # Publish and check-health must never rebind a previously authenticated policy.
@@ -210,6 +214,9 @@ else
   candidate_tag="${SNAPSHOT_VERSION:-}"
 fi
 raw_args+=(--candidate-tag "$candidate_tag" --previous-tag "$previous_tag" --predecessor-release-sha "$ref")
+if [[ -n "${REVIEWED_SEMANTIC_DRIFT_SHA:-}" ]]; then
+  raw_args+=(--reviewed-semantic-drift-sha256 "$REVIEWED_SEMANTIC_DRIFT_SHA")
+fi
 /usr/bin/time -f "Source Health $stage wall=%e s peak=%M KiB" "$geoip_ctl" source-health \
   --builder "$builder" --data-dir "$scripts/../data" --normalized "$(dirname "$V41_MANIFEST")/$NORMALIZED_DIR" \
   --base-origins "$RU_PREFIX_INPUT" --base-rir "$RIR_PREFIX_INPUT" --base-blocked "$BLOCKED_IP_INPUT" \

@@ -42,6 +42,7 @@ func runSourceHealth(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&opts.CandidateTag, "candidate-tag", "", "candidate snapshot tag")
 	fs.StringVar(&opts.Predecessor, "predecessor-release-sha", "", "bound predecessor release SHA")
 	fs.StringVar(&opts.HealthyArchive, "healthy-archive", "", "bound last healthy archive, if degraded")
+	fs.StringVar(&opts.ReviewedSemanticDriftSHA, "reviewed-semantic-drift-sha256", "", "review digest for recoverable semantic drift")
 	bind := fs.Bool("bind-health", false, "bind the allowed decision into an unbound policy")
 	check := fs.Bool("check-health", false, "verify the previously bound decision")
 	healthyTag := fs.Bool("print-healthy-tag", false, "print the degraded predecessor's last healthy tag")
@@ -49,6 +50,10 @@ func runSourceHealth(args []string, stdout, stderr io.Writer) int {
 		return exitIOError
 	}
 	if *healthyTag && !*bind && !*check {
+		if opts.ReviewedSemanticDriftSHA != "" {
+			fmt.Fprintln(stderr, "review digest requires bind-health or check-health")
+			return exitIOError
+		}
 		tag, err := sourcehealth.HealthyTag(opts.Previous.Manifest)
 		if err != nil {
 			return exitIntegrity
