@@ -122,6 +122,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.SetOutput(stderr)
 		state := fs.String("state", "", "")
 		progress := fs.String("research-progress", "", "isolated local ASN research progress file (no managed state sync)")
+		findings := fs.String("findings-progress", "", "isolated dry-run findings state copy (no managed state sync)")
 		relDir := fs.String("release-dir", "", "")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
@@ -138,7 +139,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *seeds != "" || len(rir) != 0 {
-			if *state != "" || *progress != "" || *relDir != "" || *out != "" || *sum != "" || *maxMonitor != 0 {
+			if *state != "" || *progress != "" || *findings != "" || *relDir != "" || *out != "" || *sum != "" || *maxMonitor != 0 {
 				fmt.Fprintln(stderr, "ERROR: incremental shadow is stdout-only and has no managed state")
 				return exitIOError
 			}
@@ -152,7 +153,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "ERROR: incremental flags require an incremental seed source")
 			return exitIOError
 		}
-		if err := maint.RunASNAudit(*state, *relDir, *out, *sum, *progress, *maxMonitor, *limit); err != nil {
+		if err := maint.RunASNAudit(*state, *relDir, *out, *sum, *progress, *maxMonitor, *limit, *findings); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}

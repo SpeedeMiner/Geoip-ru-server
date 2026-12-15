@@ -72,9 +72,14 @@ jobs:
           if [[ -f "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" ]]; then
             cp "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" "$research_progress"
           fi
+          findings_progress="$RUNNER_TEMP/v42-quality-out/findings-progress.json"
+          if [[ -f "$RUNNER_TEMP/v42-state/v42-findings-state.json" ]]; then
+            cp "$RUNNER_TEMP/v42-state/v42-findings-state.json" "$findings_progress"
+          fi
           timeout 25m /tmp/geoip-ctl maint asn-audit \
             --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --research-progress "$research_progress" \
+            --findings-progress "$findings_progress" \
             --release-dir "$RUNNER_TEMP/v42-release" \
             --output "$RUNNER_TEMP/v42-quality-out/asn_audit.json" \
             --summary "$GITHUB_STEP_SUMMARY"

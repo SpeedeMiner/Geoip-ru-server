@@ -24,6 +24,7 @@ type asnMonitorTarget struct {
 	layer, group, class string
 	country             string
 	entity, evidence    string
+	note                string
 	excluded            map[string]bool
 }
 
@@ -68,7 +69,7 @@ func readASNMonitorTargets(dataDir string) ([]asnMonitorTarget, map[uint32]bool,
 	}
 	var targets []asnMonitorTarget
 	for asn, row := range registry {
-		targets = append(targets, asnMonitorTarget{asn: asn, layer: "CORPORATE", group: row.Group, class: policy[asn].Class, entity: row.Entity, evidence: row.Evidence})
+		targets = append(targets, asnMonitorTarget{asn: asn, layer: "CORPORATE", group: row.Group, class: policy[asn].Class, note: policy[asn].Note, entity: row.Entity, evidence: row.Evidence})
 	}
 	raw, err := os.ReadFile(filepath.Join(dataDir, "v42-verified-service-overlay.tsv"))
 	if err != nil {
@@ -321,7 +322,7 @@ func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards 
 }
 
 // RunASNAudit runs advisory monitoring, discovery and bounded research collection.
-func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath string, maxMonitor, maxResearch int) error {
+func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath string, maxMonitor, maxResearch int, findingsPath ...string) error {
 	targets, guards, err := readASNMonitorTargets(".github/data")
 	if err != nil {
 		return err
@@ -338,6 +339,18 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath strin
 			return err
 		}
 		progress, err = loadResearchProgress(progressPath)
+		if err != nil {
+			return err
+		}
+	}
+	var findings map[string]any
+	var findingPath string
+	if len(findingsPath) > 0 && findingsPath[0] != "" {
+		findingPath = findingsPath[0]
+		if err := researchProgressPath(findingPath, statePath, outPath, summaryPath, progressPath); err != nil {
+			return err
+		}
+		findings, err = loadFindingsProgress(findingPath)
 		if err != nil {
 			return err
 		}
@@ -402,6 +415,25 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath strin
 		effective = &hard
 	}
 	masks := loadResearchCoverage(releaseDir, effective)
+	monitoring["baseline_status"] = baselineStatus
+	monitoring["effective_exclusions_status"] = hardStatus
+	if hardStatus != "LOADED" && (monitoring["status"] == "PASS" || monitoring["status"] == "REVIEW_REQUIRED") {
+		monitoring["status"] = "PARTIAL_SOURCE_UNAVAILABLE"
+	}
+	var findingsSummary map[string]any
+	if findings != nil {
+		layers, layerErr := loadFindingLayers(releaseDir, ".github/data", masks)
+		if layerErr != nil {
+			monitoring["findings_input_error"] = layerErr.Error()
+			if monitoring["status"] == "PASS" || monitoring["status"] == "REVIEW_REQUIRED" {
+				monitoring["status"] = "PARTIAL_SOURCE_UNAVAILABLE"
+			}
+		}
+		findingsSummary, err = reconcileFindings(ctx, findingPath, findings, monitoring, allTargets, guards, previous, masks, layers, 20, now)
+		if err != nil {
+			return err
+		}
+	}
 	var research map[string]any
 	lifecycle := "local progress disabled"
 	if progress == nil {
@@ -413,12 +445,10 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath strin
 		}
 		lifecycle = "isolated local progress; no managed state writer"
 	}
-	monitoring["baseline_status"] = baselineStatus
-	monitoring["effective_exclusions_status"] = hardStatus
-	if hardStatus != "LOADED" && monitoring["status"] == "PASS" {
-		monitoring["status"] = "PARTIAL_SOURCE_UNAVAILABLE"
-	}
 	report := map[string]any{"schema": "v42-asn-audit-v1", "generated_at": time.Now().UTC().Format(time.RFC3339), "baseline_status": baselineStatus, "monitoring": monitoring, "discovery": discovery, "research": research, "status": "INCOMPLETE_MIGRATION"}
+	if findingsSummary != nil {
+		report["findings_lifecycle"] = findingsSummary
+	}
 	if err := writeJSON(outPath, report); err != nil {
 		return err
 	}
@@ -428,6 +458,9 @@ func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath strin
 			return err
 		}
 		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s\n- Research/classification: %s (%d/%d); coverage input errors: %d; %s\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"], research["status"], research["collected"], research["total_candidates"], len(masks.errors), lifecycle)
+		if err == nil && findingsSummary != nil {
+			_, err = fmt.Fprintf(f, "- Findings lifecycle: total=%d, new=%d, changed=%d, expected=%d, resolved=%d, policy violations=%d (isolated MANUAL_REVIEW)\n", findingsSummary["findings_total"], findingsSummary["new_findings"], findingsSummary["changed_findings"], findingsSummary["expected_findings"], findingsSummary["resolved_findings"], findingsSummary["policy_violations"])
+		}
 		closeErr := f.Close()
 		if err != nil {
 			return err
