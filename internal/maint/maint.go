@@ -15,8 +15,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/SpeedeMiner/Geoip-ru-server/internal/pubgen"
 )
 
 // StateFiles is the canonical 7-file managed state set synced on v42-maintenance-state.
@@ -303,38 +301,6 @@ func PlanIssueAction(status string, hasOpenIssue bool, issueNum int) map[string]
 		"issue_number": num,
 		"status":       status,
 	}
-}
-
-// RunHealthCheck executes a bounded production-health check report.
-func RunHealthCheck(repo, statePath, outPath, summaryPath string) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	status := "HEALTHY"
-	reasons := []string{}
-	if !pubgen.ValidTag("v41-snapshot-20261215") {
-		status = "DEGRADED"
-		reasons = append(reasons, "pubgen tag validator anomaly")
-	}
-	rep := map[string]any{
-		"schema":       1,
-		"repository":   repo,
-		"checked_at":   now,
-		"status":       status,
-		"reasons":      reasons,
-		"state_path":   statePath,
-		"advisory_tag": "production-health",
-	}
-	if err := writeJSON(outPath, rep); err != nil {
-		return err
-	}
-	if summaryPath != "" {
-		md := fmt.Sprintf("## v42 Production Health\n\n- Status: `%s`\n- Checked: `%s`\n", status, now)
-		f, err := os.OpenFile(summaryPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-		if err == nil {
-			_, _ = f.WriteString(md)
-			_ = f.Close()
-		}
-	}
-	return nil
 }
 
 // =========================================================================

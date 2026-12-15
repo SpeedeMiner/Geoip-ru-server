@@ -49,6 +49,8 @@ jobs:
 
       - name: Run production health check
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           /tmp/geoip-ctl maint health check \
