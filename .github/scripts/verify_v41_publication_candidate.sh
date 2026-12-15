@@ -111,11 +111,6 @@ if curl --fail --location --silent --show-error --proto '=https' --proto-redir '
 else
   echo "::warning::Previous release input provenance unavailable; required-source health check will fail closed."
 fi
-if [[ "$stage" == publish ]]; then
-"$geoip_ctl" validate block-feed-counts \
-  --previous "$previous_block_stats" --candidate "$BLOCKED_STATS_INPUT" \
-  --feeds "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" \
-  "${feed_provenance[@]}" --reviewed-sha256 "${REVIEWED_BLOCK_FEEDS_SHA:-}" | tee -a "$GITHUB_STEP_SUMMARY"
 curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
   --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
   "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU.dat" -o "$RUNNER_TEMP/previous-geoip.dat"
@@ -125,6 +120,11 @@ curl --fail --location --silent --show-error --proto '=https' --proto-redir '=ht
 expected="$(awk 'NR==1 {print $1}' "$RUNNER_TEMP/previous-geoip.sha")"
 [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
 printf '%s  %s\n' "$expected" "$RUNNER_TEMP/previous-geoip.dat" | sha256sum -c -
+if [[ "$stage" == publish ]]; then
+"$geoip_ctl" validate block-feed-counts \
+  --previous "$previous_block_stats" --candidate "$BLOCKED_STATS_INPUT" \
+  --feeds "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" \
+  "${feed_provenance[@]}" --reviewed-sha256 "${REVIEWED_BLOCK_FEEDS_SHA:-}" | tee -a "$GITHUB_STEP_SUMMARY"
 "$geoip_ctl" validate publication-bounds \
   --candidate "$V41_OUTPUT_FILE" --reference "$RUNNER_TEMP/previous-geoip.dat" \
   --reviewed-sha256 "$REVIEWED_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -214,7 +214,7 @@ raw_args+=(--candidate-tag "$candidate_tag" --previous-tag "$previous_tag" --pre
   --builder "$builder" --data-dir "$scripts/../data" --normalized "$(dirname "$V41_MANIFEST")/$NORMALIZED_DIR" \
   --base-origins "$RU_PREFIX_INPUT" --base-rir "$RIR_PREFIX_INPUT" --base-blocked "$BLOCKED_IP_INPUT" \
   --previous "$previous_provenance" --candidate "$INPUT_PROVENANCE" --manifest "$V41_MANIFEST" \
-  --dat "$V41_OUTPUT_FILE" --previous-manifest "$previous_manifest" \
+  --dat "$V41_OUTPUT_FILE" --previous-dat "$RUNNER_TEMP/previous-geoip.dat" --previous-manifest "$previous_manifest" \
   --previous-release-manifest "$previous_release_manifest" \
   --previous-upstream-root "$compiler_dir/previous-upstream" \
   --candidate-upstream-root "$compiler_dir/candidate-upstream" \

@@ -28,6 +28,7 @@ func runSourceHealth(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&side.input.Telegram, side.name+"-telegram", "", "official Telegram feed")
 	}
 	fs.StringVar(&opts.CandidateDAT, "dat", "", "candidate DAT")
+	fs.StringVar(&opts.PreviousDAT, "previous-dat", "", "bound predecessor DAT")
 	fs.StringVar(&opts.Candidate.Manifest, "manifest", "", "candidate policy manifest")
 	fs.StringVar(&opts.PreviousReleaseManifest, "previous-release-manifest", "", "bound predecessor release manifest")
 	fs.StringVar(&opts.CandidateReleaseManifest, "release-manifest", "", "candidate release manifest")

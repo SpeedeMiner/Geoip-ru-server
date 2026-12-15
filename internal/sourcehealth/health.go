@@ -27,6 +27,7 @@ type Snapshot struct {
 type Options struct {
 	Previous, Candidate                                                               Snapshot
 	PreviousReleaseManifest, CandidateReleaseManifest, CandidateDAT, Builder, DataDir string
+	PreviousDAT                                                                      string
 	PreviousTag, CandidateTag, Predecessor, HealthyArchive, Mode                      string
 	NormalizedDir, BaseOrigins, BaseRIR, BaseBlocked                                  string
 }
@@ -96,7 +97,7 @@ func loadPolicy(path, provenance string) (buildPolicy, map[string]json.RawMessag
 	return policy, document, verifyDigest(provenance, policy.ProvenanceSHA)
 }
 
-func verifyPreviousRelease(manifest, releasePath string) error {
+func verifyPreviousRelease(manifest, releasePath, dat string) error {
 	var release struct {
 		Assets map[string]struct {
 			Bytes int64  `json:"bytes"`
@@ -110,6 +111,11 @@ func verifyPreviousRelease(manifest, releasePath string) error {
 	digest, size, err := replay.SHA256File(manifest)
 	if err != nil || size != want.Bytes || digest != want.SHA {
 		return errors.New("predecessor policy does not match bound release")
+	}
+	want = release.Assets["geoip_RU.dat"]
+	digest, size, err = replay.SHA256File(dat)
+	if err != nil || size != want.Bytes || digest != want.SHA {
+		return failure("INPUT_BINDING_MISMATCH", "previous-dat")
 	}
 	return nil
 }
@@ -327,12 +333,15 @@ func Run(opts Options, stdout io.Writer) error {
 	if err := verifyProfile(opts, candidate); err != nil {
 		return err
 	}
-	if err := verifyPreviousRelease(opts.Previous.Manifest, opts.PreviousReleaseManifest); err != nil {
+	if err := verifyPreviousRelease(opts.Previous.Manifest, opts.PreviousReleaseManifest, opts.PreviousDAT); err != nil {
 		return err
 	}
 	previous, previousDoc, err := loadPolicy(opts.Previous.Manifest, opts.Previous.Provenance)
 	if err != nil {
 		return err
+	}
+	if previous.OutputSHA != "" && verifyDigest(opts.PreviousDAT, previous.OutputSHA) != nil {
+		return failure("INPUT_BINDING_MISMATCH", "previous-dat")
 	}
 	oldSpec, oldPaths := snapshotSpec(opts.Previous)
 	newSpec, newPaths := snapshotSpec(opts.Candidate)

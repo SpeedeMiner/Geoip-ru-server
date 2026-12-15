@@ -2,8 +2,10 @@ package sourcehealth
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -204,5 +206,34 @@ func TestCompareOriginsReplacedVsChanged(t *testing.T) {
 		if row["replaced_records"] != 1 || row["needs_review"] != true || !slices.Equal(reasons, []string{"ORIGIN_LABEL_REPLACED"}) {
 			t.Fatalf("unexpected replacement row: %+v", row)
 		}
+	}
+}
+
+func TestVerifyPreviousReleaseDAT(t *testing.T) {
+	dir := t.TempDir()
+	manifest, dat, release := filepath.Join(dir, "policy.json"), filepath.Join(dir, "geoip.dat"), filepath.Join(dir, "release.json")
+	policyBytes, datBytes := []byte("{}"), []byte("fixture DAT")
+	for path, data := range map[string][]byte{
+		manifest: policyBytes,
+		dat:      datBytes,
+		release: []byte(fmt.Sprintf(`{"assets":{"geoip_RU_v41_manifest.json":{"bytes":%d,"sha256":"%x"},"geoip_RU.dat":{"bytes":%d,"sha256":"%x"}}}`,
+			len(policyBytes), sha256.Sum256(policyBytes), len(datBytes), sha256.Sum256(datBytes))),
+	} {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := verifyPreviousRelease(manifest, release, dat); err != nil {
+		t.Fatalf("valid predecessor rejected: %v", err)
+	}
+	if err := os.WriteFile(dat, []byte("fixture BAD"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var bound *boundError
+	if err := verifyPreviousRelease(manifest, release, dat); !errors.As(err, &bound) || bound.Code != "INPUT_BINDING_MISMATCH" || bound.Source != "previous-dat" {
+		t.Fatalf("tampered predecessor DAT was not rejected: %v", err)
+	}
+	if err := verifyPreviousRelease(manifest, release, filepath.Join(dir, "missing.dat")); err == nil {
+		t.Fatal("missing predecessor DAT was not rejected")
 	}
 }

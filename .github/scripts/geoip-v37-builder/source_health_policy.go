@@ -87,7 +87,7 @@ func assessHealthCIDR(delta healthSourceDelta, raw bool) healthCIDRRow {
 		PreviousAddresses: delta.PreviousAddresses, CurrentAddresses: delta.CurrentAddresses,
 		Added: delta.Added, Removed: delta.Removed,
 		AffectedIntervalsDigest: delta.AffectedIntervalsDigest,
-		PreviousRecords: delta.PreviousRecords, CurrentRecords: delta.CurrentRecords,
+		PreviousRecords:         delta.PreviousRecords, CurrentRecords: delta.CurrentRecords,
 		Reasons: reasons, NeedsReview: len(reasons) != 0,
 	}
 }
