@@ -33,7 +33,7 @@ Publication candidate восстанавливает bundles и сравнива
 
 ## Проверки и критерии готовности
 
-`python3 -m pytest -q .github/scripts/test_verify_v41_snapshot_replay.py .github/scripts/test_v41_release_manifest.py .github/scripts/test_v41_publication_candidate.py .github/scripts/test_v41_publication_workflow.py .github/scripts/test_v41_reviewed_ipv6_admission.py .github/scripts/test_build_v41_srs.py .github/scripts/test_build_v41_mrs.py`. Offline replay минимум legacy + historical v42 + Core. A–J на закреплённых снимках с нулевой двусторонней дельтой, 4 binaries + 4 sidecars byte parity, hard/guards и restore/staging проходят.
+`python3 -m pytest -q .github/scripts/test_verify_v41_snapshot_replay.py .github/scripts/test_v41_release_manifest.py .github/scripts/test_v41_publication_candidate.py .github/scripts/test_v41_publication_workflow.py .github/scripts/test_v41_reviewed_ipv6_admission.py .github/scripts/test_build_v41_srs.py .github/scripts/test_build_v41_mrs.py`. Offline replay минимум legacy + historical v42 + Core на подходящих поддерживаемых снимках. Принятую приёмку Core A–E (#160/#161, решение владельца 16.12.2026) использовать как evidence, не повторять. Собственные generation/restore/staging проверки (включая C/E/G для фактического caller) и F–J в объёме #163 выполняются на закреплённых входах с нулевой двусторонней дельтой, 4 binaries + 4 sidecars byte parity, hard/guards и restore/staging проходят.
 
 ## Общие ограничения
 
