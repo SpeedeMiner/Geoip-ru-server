@@ -111,6 +111,13 @@ func TestGlobalGuardIndependentOfHydraAttribution(t *testing.T) {
 		requirePolicySpace(t, result.stages["P10"], "192.0.2.64/26", "192.0.2.208/28", "192.0.2.224/27", "2001:db8::40/122", "2001:db8::d0/124", "2001:db8::e0/123")
 		requirePolicySpace(t, result.stages["P11"])
 		requirePolicySpace(t, result.stages["P12"], "192.0.2.0/26", "192.0.2.128/27", "2001:db8::/122", "2001:db8::80/123")
+		pre := result.stages["P05"].union(result.stages["P07"]).
+			subtract(result.stages["P01"], result.stages["P08"], result.stages["P09"]).toIPSetSpace()
+		masks := reconstructCoreGuardMasks(inputs, pre)
+		added, removed := masks.P10.Diff(result.stages["P10"].toIPSetSpace())
+		if !added.IsEmpty() || !removed.IsEmpty() || masks.P11Status != "APPLIED" || !masks.P11.IsEmpty() {
+			t.Fatal("independent guard differs from the exact nonempty P10 fixture")
+		}
 		return result
 	}
 	baseline := build() // No Hydra file exists during the policy computation.
@@ -172,4 +179,30 @@ func TestGlobalGuardIndependentOfHydraAttribution(t *testing.T) {
 		t.Fatal(err)
 	}
 	build()
+}
+
+func TestReconstructCoreGuardMasksIPv6(t *testing.T) {
+	pre := policyTestSpace("2001:db8::/124").toIPSetSpace()
+	inputs := policyInputs{
+		"global-providers": policyTestSpace("2001:db8::/126"),
+		"ipv6-ris":         policyTestSpace("2001:db8::4/128"),
+	}
+	masks := reconstructCoreGuardMasks(inputs, pre)
+	for name, pair := range map[string][2]ipset.Space{
+		"P10": {masks.P10, policyTestSpace("2001:db8::/126").toIPSetSpace()},
+		"P11": {masks.P11, policyTestSpace("2001:db8::8/125").toIPSetSpace()},
+	} {
+		added, removed := pair[0].Diff(pair[1])
+		if !added.IsEmpty() || !removed.IsEmpty() {
+			t.Fatalf("%s exact mask mismatch", name)
+		}
+	}
+	if masks.P11Status != "APPLIED" {
+		t.Fatal("healthy IPv6 evidence did not apply P11")
+	}
+	delete(inputs, "ipv6-ris")
+	masks = reconstructCoreGuardMasks(inputs, pre)
+	if masks.P11Status != "SKIPPED" || !masks.P11.IsEmpty() {
+		t.Fatal("missing RIS was not visible as SKIPPED")
+	}
 }

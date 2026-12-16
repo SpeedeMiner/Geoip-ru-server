@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -115,11 +116,8 @@ func checkCoreGuardOutput(man map[string]json.RawMessage, pre, final, sidecar ip
 	}
 	if json.Unmarshal(man["global_infrastructure_guard"], &p10) != nil ||
 		p10.MaskSHA256 != policy.CoreGuardMaskSHA256(masks.P10) ||
-		p10.RemovedAddresses["ipv4"] != masks.P10.V4.Count() ||
-		p10.RemovedAddresses["ipv6"] != masks.P10.V6.Count() ||
-		len(p10.RemovedCIDRs) != 2 ||
-		p10.RemovedCIDRs["ipv4"] != len(masks.P10.V4.ToCIDRs()) ||
-		p10.RemovedCIDRs["ipv6"] != len(masks.P10.V6.ToCIDRs()) ||
+		!maps.Equal(p10.RemovedAddresses, map[string]string{"ipv4": masks.P10.V4.Count(), "ipv6": masks.P10.V6.Count()}) ||
+		!maps.Equal(p10.RemovedCIDRs, map[string]int{"ipv4": len(masks.P10.V4.ToCIDRs()), "ipv6": len(masks.P10.V6.ToCIDRs())}) ||
 		!sameGuardSpace(sidecar, masks.P10) {
 		return errors.New("Core P10 exact mask mismatch")
 	}
@@ -127,7 +125,7 @@ func checkCoreGuardOutput(man map[string]json.RawMessage, pre, final, sidecar ip
 		StatusCode       string `json:"status_code"`
 		MaskSHA256       string `json:"mask_sha256"`
 		RemovedAddresses string `json:"removed_addresses"`
-		RemovedCIDRs     int    `json:"removed_cidrs"`
+		RemovedCIDRs     *int   `json:"removed_cidrs"`
 	}
 	if json.Unmarshal(man["unobserved_non_regional_ipv6_guard"], &p11) != nil {
 		return errors.New("missing Core P11 guard record")
@@ -137,7 +135,7 @@ func checkCoreGuardOutput(man map[string]json.RawMessage, pre, final, sidecar ip
 	}
 	if p11.MaskSHA256 != policy.CoreGuardMaskSHA256(masks.P11) ||
 		p11.RemovedAddresses != masks.P11.V6.Count() ||
-		p11.RemovedCIDRs != len(masks.P11.V6.ToCIDRs()) {
+		p11.RemovedCIDRs == nil || *p11.RemovedCIDRs != len(masks.P11.V6.ToCIDRs()) {
 		return errors.New("Core P11 exact mask mismatch")
 	}
 	if !sameGuardSpace(pre.Subtract(masks.P10).Subtract(masks.P11), final) {

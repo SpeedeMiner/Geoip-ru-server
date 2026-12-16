@@ -85,6 +85,9 @@ func verifyLockedInputsSelected(inputsDir, lockPath string, strict bool, selecte
 	}
 	if lockPath == "" {
 		if strict {
+			if selected == nil {
+				return verifyProvenanceTSV(inputsDir, required...)
+			}
 			return verifyProvenanceTSVSelected(inputsDir, selected, required...)
 		}
 		return 0, nil
