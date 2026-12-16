@@ -299,6 +299,7 @@ func prepareIsolatedCoreRaw(inputsDir, replayDir, dstDir string) (map[string]str
 // emission. It is not a complete staging candidate or four-client parity.
 type ShadowCandidateEvidence struct {
 	DAT                       emit.ArtifactDigest `json:"dat"`
+	DATByteParity             bool                `json:"dat_byte_parity"`
 	OverlayManifestSHA256     string              `json:"overlay_manifest_sha256"`
 	ReviewedAdmissionVerified bool                `json:"reviewed_admission_verified"`
 }
@@ -343,6 +344,13 @@ func emitCoreShadowCandidate(opts CoreShadowOptions, shadow *policy.BuildResult,
 	if err != nil {
 		return nil, err
 	}
+	refSHA, _, err := replay.SHA256File(filepath.Join(opts.ReferenceDir, dat.Name))
+	if err != nil {
+		return nil, err
+	}
+	if dat.SHA256 != refSHA {
+		return nil, &replay.ExitCodeError{Code: 3, Err: fmt.Errorf("Core shadow DAT differs from pinned reference")}
+	}
 	if err := policy.EmitCompatReports(shadow, policy.CompatReportOptions{
 		OutDir:        out,
 		InputsDir:     inputs,
@@ -377,6 +385,7 @@ func emitCoreShadowCandidate(opts CoreShadowOptions, shadow *policy.BuildResult,
 	}
 	return &ShadowCandidateEvidence{
 		DAT:                       dat,
+		DATByteParity:             true,
 		OverlayManifestSHA256:     digest,
 		ReviewedAdmissionVerified: true,
 	}, nil

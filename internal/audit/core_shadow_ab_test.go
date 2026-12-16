@@ -172,3 +172,42 @@ func TestCompareShadowGuardsRequiresPositiveFixture(t *testing.T) {
 		t.Fatalf("both guards skipped must not qualify: %+v, %v", report, err)
 	}
 }
+
+func TestPrepareCoreCompatInputsExcludesDiscovery(t *testing.T) {
+	src := t.TempDir()
+	for _, name := range []string{
+		"geoip_RU_input_provenance.tsv", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz",
+		"telegram-official-cidrs.txt", "delegated-afrinic-latest", "delegated-apnic-latest",
+		"delegated-arin-extended-latest", "delegated-lacnic-latest", "delegated-ripencc-latest",
+		"hydra-geoip.dat", "w1zardz-ru-ipv4.txt", "v2fly-geoip.dat",
+	} {
+		if err := os.WriteFile(filepath.Join(src, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(src, "ris"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(t.TempDir(), "compat")
+	if err := prepareCoreCompatInputs(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range omittedDiscoveryFiles {
+		if _, err := os.Lstat(filepath.Join(dst, name)); !os.IsNotExist(err) {
+			t.Fatalf("Discovery input present: %s", name)
+		}
+	}
+	body, err := os.ReadFile(filepath.Join(dst, "as-ip-blocks.tar.gz"))
+	if err != nil || string(body) != "as-ip-blocks.tar.gz" {
+		t.Fatalf("critical archive unavailable: %q, %v", body, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dst, "antifilter-ipsum.lst")); !os.IsNotExist(err) {
+		t.Fatalf("absent optional input should remain absent: %v", err)
+	}
+	if err := os.Remove(filepath.Join(src, "v41-riswhois-inputs.tar.gz")); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareCoreCompatInputs(src, filepath.Join(t.TempDir(), "missing-ris")); err == nil {
+		t.Fatal("missing critical RIS archive accepted")
+	}
+}
