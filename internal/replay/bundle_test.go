@@ -262,3 +262,31 @@ func TestCoreBlockBundleRoundTripAndIntegrity(t *testing.T) {
 		t.Fatal("missing subnet accepted")
 	}
 }
+
+func TestBlockBundleScopeForPolicy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "policy.json")
+	for _, tc := range []struct {
+		raw  string
+		want BundleScope
+	}{
+		{`{}`, BundleScopeBlock},
+		{`{"core_blocks":false}`, BundleScopeBlock},
+		{`{"core_blocks":true}`, BundleScopeCoreBlock},
+		{`{"core_blocks":null}`, ""},
+		{`{"core_blocks":"true"}`, ""},
+		{`null`, ""},
+	} {
+		if err := os.WriteFile(path, []byte(tc.raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		spec := ReleaseAsset{Bytes: int64(len(tc.raw)), SHA256: snapshotHash([]byte(tc.raw))}
+		got, err := BlockBundleScopeForPolicy(path, spec)
+		if got != tc.want || (err != nil) != (tc.want == "") {
+			t.Fatalf("%s: got %q, %v; want %q", tc.raw, got, err, tc.want)
+		}
+		spec.SHA256 = strings.Repeat("0", 64)
+		if _, err := BlockBundleScopeForPolicy(path, spec); err == nil {
+			t.Fatal("accepted unbound block profile")
+		}
+	}
+}

@@ -161,6 +161,29 @@ func ParseUpstreamCatalogMembers(raw []byte) ([]string, error) {
 	return members, nil
 }
 
+// BlockBundleScopeForPolicy selects the archive profile from release-bound policy bytes.
+func BlockBundleScopeForPolicy(path string, expected ReleaseAsset) (BundleScope, error) {
+	raw, err := readFileBounded(path, MaxAssetBytes)
+	if err != nil {
+		return "", err
+	}
+	if int64(len(raw)) != expected.Bytes || snapshotHash(raw) != expected.SHA256 {
+		return "", errors.New("block profile policy does not match release manifest")
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return "", errors.New("invalid block profile policy")
+	}
+	switch string(doc["core_blocks"]) {
+	case "", "false":
+		return BundleScopeBlock, nil
+	case "true":
+		return BundleScopeCoreBlock, nil
+	default:
+		return "", errors.New("invalid core_blocks policy marker")
+	}
+}
+
 // ResolveBundleMembers returns the ordered member list for a bundle scope.
 func ResolveBundleMembers(scope BundleScope, catalogPath string) ([]string, bool, error) {
 	switch scope {
