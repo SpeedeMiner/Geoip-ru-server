@@ -100,7 +100,7 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY"
           state_changed="$(/tmp/geoip-ctl maint state-sync diff \
             --before-dir "$RUNNER_TEMP/v42-state-before" \
-            --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed')"
+            --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed | booleans | tostring')"
           echo "state_changed=$state_changed" >> "$GITHUB_OUTPUT"
 
       - name: Upload quality audit reports
