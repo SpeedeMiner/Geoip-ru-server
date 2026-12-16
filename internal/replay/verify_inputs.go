@@ -77,6 +77,10 @@ func VerifyLockedInputs(inputsDir, lockPath string, strict bool, required ...str
 // A non-nil selection limits the physical reads to the named inventory entries.
 // The historical verifier always passes nil and still verifies the full inventory.
 func verifyLockedInputsSelected(inputsDir, lockPath string, strict bool, selected map[string]bool, required ...string) (int, error) {
+	return verifyLockedInputsProfile(inputsDir, lockPath, strict, selected, false, required...)
+}
+
+func verifyLockedInputsProfile(inputsDir, lockPath string, strict bool, selected map[string]bool, coreBlocks bool, required ...string) (int, error) {
 	if lockPath == "" {
 		candidate := filepath.Join(inputsDir, "inputs.lock.json")
 		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
@@ -85,10 +89,7 @@ func verifyLockedInputsSelected(inputsDir, lockPath string, strict bool, selecte
 	}
 	if lockPath == "" {
 		if strict {
-			if selected == nil {
-				return verifyProvenanceTSV(inputsDir, required...)
-			}
-			return verifyProvenanceTSVSelected(inputsDir, selected, required...)
+			return verifyProvenanceTSVProfile(inputsDir, selected, coreBlocks, required...)
 		}
 		return 0, nil
 	}
@@ -121,7 +122,7 @@ func verifyLockedInputsSelected(inputsDir, lockPath string, strict bool, selecte
 		if rel == "" || filepath.IsAbs(rel) || strings.HasPrefix(normRel, "/") || strings.Contains(normRel, "..") || strings.ContainsRune(rel, ':') {
 			return checked, errIntegrity("unsafe relative path in lock file: %s", normRel)
 		}
-		if selected != nil && !selected[normRel] {
+		if (selected != nil && !selected[normRel]) || (coreBlocks && blockAdvisoryInput(normRel)) {
 			continue
 		}
 		want := ""
@@ -179,6 +180,10 @@ func verifyProvenanceTSV(inputsDir string, required ...string) (int, error) {
 }
 
 func verifyProvenanceTSVSelected(inputsDir string, selected map[string]bool, required ...string) (int, error) {
+	return verifyProvenanceTSVProfile(inputsDir, selected, false, required...)
+}
+
+func verifyProvenanceTSVProfile(inputsDir string, selected map[string]bool, coreBlocks bool, required ...string) (int, error) {
 	provPath := filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv")
 	raw, err := os.ReadFile(provPath)
 	if err != nil {
@@ -242,7 +247,7 @@ func verifyProvenanceTSVSelected(inputsDir string, selected map[string]bool, req
 		if filepath.IsAbs(rawName) || strings.HasPrefix(name, "/") || strings.Contains(name, "..") || strings.ContainsRune(rawName, ':') {
 			return checked, errIntegrity("provenance %s line %d: unsafe relative path %q", filepath.ToSlash(provPath), lineNum, rawName)
 		}
-		if selected != nil && !selected[name] {
+		if (selected != nil && !selected[name]) || (coreBlocks && blockAdvisoryInput(name)) {
 			continue
 		}
 		if statusCol != -1 && sourceCol != -1 {
@@ -278,6 +283,37 @@ func verifyProvenanceTSVSelected(inputsDir string, selected map[string]bool, req
 		return 0, errIntegrity("input provenance %s verified 0 entries (empty inventory)", filepath.ToSlash(provPath))
 	}
 	return checked, nil
+}
+
+// blockAdvisoryInput names only the block feeds excluded from Core preparation.
+// Other inventory entries retain their existing verification requirements.
+func blockAdvisoryInput(name string) bool {
+	switch name {
+	case "antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-ipsum.lst",
+		"antifilter-community.lst", "refilter-ipsum.lst",
+		"geoip_RU_v38_approved_blocked_baseline.txt",
+		"geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
+		"geoip_RU_v38_pinned_antifilter-subnet.lst":
+		return true
+	}
+	return false
+}
+
+func replayRequiredInputs(extractNorm, coreBlocks bool) []string {
+	required := requiredReplayInputs(extractNorm)
+	if !coreBlocks {
+		return required
+	}
+	out := required[:0]
+	for _, name := range required {
+		if !blockAdvisoryInput(name) {
+			out = append(out, name)
+		}
+	}
+	if !extractNorm {
+		out = append(out, "telegram-official-cidrs.txt")
+	}
+	return out
 }
 
 func requiredReplayInputs(extractNorm bool) []string {
@@ -351,6 +387,10 @@ func bindBuildFile(dst map[string]string, key, path string) error {
 // Bind the verified lock/provenance, replay-affecting registries and restored RIS
 // members. A RIS family explicitly declared unknown must have no restored bytes.
 func buildInputBindings(inputsDir, dataDir, lockPath string) (map[string]string, error) {
+	return buildInputBindingsProfile(inputsDir, dataDir, lockPath, false)
+}
+
+func buildInputBindingsProfile(inputsDir, dataDir, lockPath string, coreBlocks bool) (map[string]string, error) {
 	out := make(map[string]string)
 	if lockPath == "" {
 		lockPath = filepath.Join(inputsDir, "inputs.lock.json")
@@ -368,6 +408,9 @@ func buildInputBindings(inputsDir, dataDir, lockPath string) (map[string]string,
 	}
 	// Bind optional feed bytes or absence as well, including unavailable placeholders.
 	for _, name := range []string{"antifilter-ipresolve.lst", "antifilter-community.lst", "refilter-ipsum.lst", "antifilter-ipsum.lst"} {
+		if coreBlocks {
+			continue
+		}
 		path := filepath.Join(inputsDir, name)
 		if _, err := os.Lstat(path); os.IsNotExist(err) {
 			continue
@@ -630,6 +673,12 @@ func bindNormalizedFiles(out map[string]string, normDir, coreRawDir string) erro
 // VerifyBuildReplay revalidates the supplied replay before policy execution. Its
 // manifest is a local integrity binding, not a signature or a replacement for CAS.
 func VerifyBuildReplay(inputsDir, dataDir, replayDir, lockPath, asOf string) error {
+	return VerifyBuildReplayProfile(inputsDir, dataDir, replayDir, lockPath, asOf, false)
+}
+
+// VerifyBuildReplayProfile requires the caller to select the same prep profile
+// that generated the replay. Historical callers cannot accept a Core-only replay.
+func VerifyBuildReplayProfile(inputsDir, dataDir, replayDir, lockPath, asOf string, coreBlocks bool) error {
 	raw, err := os.ReadFile(filepath.Join(replayDir, "replay-digests.json"))
 	if err != nil {
 		return errIntegrity("missing replay digest manifest: %v", err)
@@ -639,11 +688,14 @@ func VerifyBuildReplay(inputsDir, dataDir, replayDir, lockPath, asOf string) err
 		!manifest.StrictSHA256 || manifest.AsOf != asOf || manifest.VerifiedInputs <= 0 {
 		return errIntegrity("invalid, non-strict or stale replay digest manifest")
 	}
-	n, err := VerifyLockedInputs(inputsDir, lockPath, true, requiredReplayInputs(true)...)
+	if manifest.CoreBlocks != coreBlocks {
+		return errIntegrity("replay blocked-source profile mismatch")
+	}
+	n, err := verifyLockedInputsProfile(inputsDir, lockPath, true, nil, coreBlocks, replayRequiredInputs(true, coreBlocks)...)
 	if err != nil {
 		return err
 	}
-	inputs, err := buildInputBindings(inputsDir, dataDir, lockPath)
+	inputs, err := buildInputBindingsProfile(inputsDir, dataDir, lockPath, coreBlocks)
 	if err != nil {
 		return err
 	}

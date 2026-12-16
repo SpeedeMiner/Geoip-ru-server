@@ -23,6 +23,7 @@ type Options struct {
 	StrictSHA256 bool
 	BuildIndex   bool
 	ExtractNorm  bool
+	CoreBlocks   bool
 }
 
 // DigestEntry records canonical interval digests for a single replay output set.
@@ -41,6 +42,7 @@ type DigestsManifest struct {
 	Schema         string                 `json:"schema"`
 	AsOf           string                 `json:"as_of"`
 	StrictSHA256   bool                   `json:"strict_sha256"`
+	CoreBlocks     bool                   `json:"core_blocks,omitempty"`
 	VerifiedInputs int                    `json:"verified_inputs"`
 	Sets           map[string]DigestEntry `json:"sets"`
 	BGPIndexFiles  map[string]string      `json:"bgp_index_files,omitempty"`
@@ -125,15 +127,18 @@ func Run(opts Options) (*DigestsManifest, error) {
 		return nil, errSyntax("invalid as-of date %q: %v", asOf, err)
 	}
 
-	required := requiredReplayInputs(opts.ExtractNorm)
-	verifiedCount, err := VerifyLockedInputs(opts.InputsDir, opts.LockFile, opts.StrictSHA256, required...)
+	if opts.CoreBlocks && !opts.StrictSHA256 {
+		return nil, errIntegrity("Core blocked prep requires strict input verification")
+	}
+	required := replayRequiredInputs(opts.ExtractNorm, opts.CoreBlocks)
+	verifiedCount, err := verifyLockedInputsProfile(opts.InputsDir, opts.LockFile, opts.StrictSHA256, nil, opts.CoreBlocks, required...)
 	if err != nil {
 		return nil, err
 	}
 
 	var buildInputs map[string]string
 	if opts.StrictSHA256 && opts.ExtractNorm {
-		buildInputs, err = buildInputBindings(opts.InputsDir, dataDir, opts.LockFile)
+		buildInputs, err = buildInputBindingsProfile(opts.InputsDir, dataDir, opts.LockFile, opts.CoreBlocks)
 		if err != nil {
 			return nil, err
 		}
@@ -249,7 +254,7 @@ func Run(opts Options) (*DigestsManifest, error) {
 	histIP := filepath.Join(opts.InputsDir, "geoip_RU_v38_pinned_antifilter-ip.lst")
 	histRes := filepath.Join(opts.InputsDir, "geoip_RU_v38_pinned_antifilter-ipresolve.lst")
 	histSub := filepath.Join(opts.InputsDir, "geoip_RU_v38_pinned_antifilter-subnet.lst")
-	if !fileExists(histIP) || !fileExists(histRes) || !fileExists(histSub) {
+	if opts.CoreBlocks || !fileExists(histIP) || !fileExists(histRes) || !fileExists(histSub) {
 		histIP, histRes, histSub = "", "", ""
 	}
 	confirmedPath := filepath.Join(dataDir, "v41-reviewed-rkn-ip-records.tsv")
@@ -261,6 +266,7 @@ func Run(opts Options) (*DigestsManifest, error) {
 	}
 
 	blockedRes, err := PrepareBlockedSources(BlockedConfig{
+		CoreOnly:               opts.CoreBlocks,
 		IPListPath:             filepath.Join(opts.InputsDir, "antifilter-ip.lst"),
 		ConfirmedIPRecordsPath: confirmedPath,
 		IPResolvePath:          filepath.Join(opts.InputsDir, "antifilter-ipresolve.lst"),
@@ -294,6 +300,9 @@ func Run(opts Options) (*DigestsManifest, error) {
 				return nil, err
 			}
 			for _, optName := range []string{"v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "hydra-geoip.dat", "w1zardz-ru-ipv4.txt", "antifilter-ipsum.lst"} {
+				if opts.CoreBlocks && blockAdvisoryInput(optName) {
+					continue
+				}
 				src := filepath.Join(opts.InputsDir, optName)
 				if fileExists(src) {
 					if err := copyFile(src, filepath.Join(opts.OutDir, optName)); err != nil {
@@ -362,6 +371,7 @@ func Run(opts Options) (*DigestsManifest, error) {
 		Schema:         "v42-replay-digests-v1",
 		AsOf:           asOf,
 		StrictSHA256:   opts.StrictSHA256,
+		CoreBlocks:     opts.CoreBlocks,
 		VerifiedInputs: verifiedCount,
 		Sets:           sets,
 		BGPIndexFiles:  indexHashes,

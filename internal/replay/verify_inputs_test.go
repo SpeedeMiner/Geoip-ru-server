@@ -371,11 +371,71 @@ func TestVerifyBuildReplayBindings(t *testing.T) {
 	if err := os.Remove(filepath.Join(inputs, "ris", "riswhoisdump.IPv6.gz")); err != nil {
 		t.Fatal(err)
 	}
+	// Core block replay excludes only the advisory block inventory. A missing
+	// advisory file or corrupt advisory bytes must not be read; historical
+	// verification still requires the original files and digests.
+	for _, name := range requiredReplayInputs(true) {
+		if blockAdvisoryInput(name) {
+			if err := os.Remove(filepath.Join(inputs, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write(inputs, "antifilter-ipresolve.lst", "invalid advisory bytes")
+	manifest.CoreBlocks = true
+	manifest.VerifiedInputs = len(replayRequiredInputs(true, true))
+	manifest.BuildInputs, err = buildInputBindingsProfile(inputs, data, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storeManifest()
+	verifyCoreBlocks := func() error {
+		return VerifyBuildReplayProfile(inputs, data, replayDir, "", "2026-12-10", true)
+	}
+	if err := verifyCoreBlocks(); err != nil {
+		t.Fatalf("Core block replay read advisory inputs: %v", err)
+	}
+	assertIntegrityExit2(t, verify())
+	for _, name := range []string{"antifilter-subnet.lst", "telegram-official-cidrs.txt", "loyalsoldier-private.dat"} {
+		// Same size, different bytes must still fail the digest check.
+		write(inputs, name, strings.Repeat("x", len(name)))
+		assertIntegrityExit2(t, verifyCoreBlocks())
+		if err := os.Remove(filepath.Join(inputs, name)); err != nil {
+			t.Fatal(err)
+		}
+		assertIntegrityExit2(t, verifyCoreBlocks())
+		write(inputs, name, name)
+	}
+	write(data, "v41-reviewed-rkn-ip-records.tsv", "changed")
+	assertIntegrityExit2(t, verifyCoreBlocks())
+	write(data, "v41-reviewed-rkn-ip-records.tsv", "v41-reviewed-rkn-ip-records.tsv")
+	assertIntegrityExit2(t, VerifyBuildReplayProfile(inputs, data, replayDir, "", "2026-12-11", true))
 	delete(manifest.Sets, "rir_ru")
 	storeManifest()
+	assertIntegrityExit2(t, verifyCoreBlocks())
 	assertIntegrityExit2(t, verify())
 	if err := os.Remove(filepath.Join(replayDir, "replay-digests.json")); err != nil {
 		t.Fatal(err)
 	}
 	assertIntegrityExit2(t, verify())
+}
+
+func TestCoreBlockReplayLockSelection(t *testing.T) {
+	dir := t.TempDir()
+	subnet := "203.0.113.0/24\n"
+	if err := os.WriteFile(filepath.Join(dir, "antifilter-subnet.lst"), []byte(subnet), 0600); err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(dir, "inputs.lock.json")
+	raw := `{"files":{"antifilter-subnet.lst":"` + sha256Hex([]byte(subnet)) + `","antifilter-ip.lst":"` + strings.Repeat("0", 64) + `"}}`
+	if err := os.WriteFile(lock, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := verifyLockedInputsProfile(dir, lock, true, nil, true, "antifilter-subnet.lst"); err != nil || n != 1 {
+		t.Fatalf("Core lock verification: n=%d err=%v", n, err)
+	}
+	_, err := VerifyLockedInputs(dir, lock, true, "antifilter-subnet.lst")
+	assertIntegrityExit2(t, err)
+	_, err = verifyLockedInputsProfile(dir, lock, true, nil, true, "telegram-official-cidrs.txt")
+	assertIntegrityExit2(t, err)
 }
