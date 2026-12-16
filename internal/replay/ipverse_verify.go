@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 )
 
 const (
@@ -23,7 +25,7 @@ const (
 	IPverseMinBytes           = 5_000_000
 	IPverseMaxBytes           = 64 << 20
 	IPverseMinRecords         = 10_000
-	IPverseDefaultMaxExpanded = 1 << 30
+	IPverseDefaultMaxExpanded = bgpindex.IPverseMaxExpandedBytes
 	ipverseMaxMembers         = 1_000_000
 	ipverseMaxRecordBytes     = 16 << 20
 )
