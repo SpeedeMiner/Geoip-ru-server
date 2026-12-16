@@ -1,7 +1,7 @@
 {
   "inputs": [
     {
-      "input_sha256": "25f1f20328930c41ddae56215e5dd0e5843a99c4dda3bfd45f2db125bcb54faa",
+      "input_sha256": "5ea2f636fd1769e98de87306196ab9006b68d1e6b4ba8872a9415a0d4f396343",
       "invalid": 0,
       "skipped": 0,
       "source_id": "hydra",
@@ -50,7 +50,7 @@
       "status": "ok"
     },
     {
-      "input_sha256": "2513c148e79baf2e88b0460935b3ae44b07379c4c39128f7cab0f6d4e9d456ad",
+      "input_sha256": "f70f25a71df365ff5a609727cf7b0ea3c0426ee0ba9b282c70111d36a9f8ddf3",
       "invalid": 0,
       "skipped": 0,
       "source_id": "w1zardz-ru",
@@ -62,27 +62,27 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "49270884",
-          "cidrs": 36698
+          "addresses": "49270628",
+          "cidrs": 36697
         },
         "ipv6": {
-          "addresses": "2847605430048405157970666586112",
-          "cidrs": 94
+          "addresses": "2847604221122585543341491879936",
+          "cidrs": 93
         }
       },
       "before": {
         "ipv4": {
-          "addresses": "49270884",
-          "cidrs": 36698
+          "addresses": "49270628",
+          "cidrs": 36697
         },
         "ipv6": {
-          "addresses": "2847605430048405157970666586112",
-          "cidrs": 94
+          "addresses": "2847604221122585543341491879936",
+          "cidrs": 93
         }
       },
       "min_bits_128": 29,
       "min_bits_32": 13,
-      "normalized_sha256": "24f88def05af27da57a491dbca51d0c7da7d90587d07b42045045b8aa8c5813c",
+      "normalized_sha256": "3f47a3b1088edf3fb234fc3a7ace9293e7cb9d60ea707d50717a5600f2869a28",
       "path": "hydra/c-5b196d41da99d8a63f73aa39ecf3b65ff89a57c19589e29b21e49d661ae68d87.cidr.gz",
       "raw_category": "DIRECT",
       "source_id": "hydra"
@@ -7370,8 +7370,8 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "891043",
-          "cidrs": 1062
+          "addresses": "891045",
+          "cidrs": 1064
         },
         "ipv6": {
           "addresses": "0",
@@ -7380,8 +7380,8 @@
       },
       "before": {
         "ipv4": {
-          "addresses": "891043",
-          "cidrs": 1062
+          "addresses": "891045",
+          "cidrs": 1064
         },
         "ipv6": {
           "addresses": "0",
@@ -7390,7 +7390,7 @@
       },
       "min_bits_128": 129,
       "min_bits_32": 16,
-      "normalized_sha256": "ac9f498483727d26e08577379c4633cccac52cb535e71a41652e2257ef1d0f3d",
+      "normalized_sha256": "f7e50250033328cdf7c075398eb10cc57da56a023eaf3c85d79182f6c83d39d6",
       "path": "w1zardz-ru/c-982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1.cidr.gz",
       "raw_category": "text",
       "source_id": "w1zardz-ru"
