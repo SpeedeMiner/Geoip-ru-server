@@ -105,6 +105,15 @@ func BindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, replayOut
 	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, false, replayOutDir...)
 }
 
+// BindCoreBlockSnapshotFromDir binds only the routing-critical blocked sources
+// from an already verified Core block replay.
+func BindCoreBlockSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayOutDir string) (Snapshot, error) {
+	if replayOutDir == "" {
+		return Snapshot{}, fmt.Errorf("Core blocked-source snapshot requires bound replay output")
+	}
+	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, true, replayOutDir)
+}
+
 // Historical snapshots retain all five advisory bindings; a Core blocked-source
 // build must not stat, hash or parse those files.
 func blockAdvisoryBinding(key string) bool {

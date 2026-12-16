@@ -113,13 +113,18 @@ func CoreGuardMaskSHA256(space ipset.Space) string {
 // ReconstructCoreGuardMasks re-reads the bound snapshot and applies the guard
 // algebra to the pre-guard RU. The verified HOLD set is not an exemption.
 func ReconstructCoreGuardMasks(snapshot Snapshot, preGuard ipset.Space) (CoreGuardMasks, error) {
+	return ReconstructCoreGuardMasksProfile(snapshot, preGuard, false)
+}
+
+// ReconstructCoreGuardMasksProfile uses the verified replay's blocked-source profile.
+func ReconstructCoreGuardMasksProfile(snapshot Snapshot, preGuard ipset.Space, coreBlocks bool) (CoreGuardMasks, error) {
 	if _, ok := snapshot.Files["ris4"]; !ok {
 		return CoreGuardMasks{}, fmt.Errorf("Core P10 RIS IPv4 status UNKNOWN")
 	}
 	if _, ok := snapshot.Files["ris6"]; !ok {
 		return CoreGuardMasks{}, fmt.Errorf("Core P10/P11 RIS IPv6 status UNKNOWN")
 	}
-	inputs, _, err := preparePolicySnapshot(snapshot)
+	inputs, _, err := preparePolicySnapshotProfile(snapshot, coreBlocks)
 	if err != nil {
 		return CoreGuardMasks{}, err
 	}

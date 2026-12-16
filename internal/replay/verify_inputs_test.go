@@ -402,20 +402,31 @@ func TestVerifyBuildReplayBindings(t *testing.T) {
 		t.Fatalf("Core block replay read advisory inputs: %v", err)
 	}
 	assertIntegrityExit2(t, verify())
+	if coreBlocks, err := VerifiedCoreGuardReplayProfile(inputs, data, replayDir, "2026-12-10"); err != nil || !coreBlocks {
+		t.Fatalf("Core guard failed to verify isolated block replay: profile=%v err=%v", coreBlocks, err)
+	}
 	for _, name := range []string{"antifilter-subnet.lst", "telegram-official-cidrs.txt", "loyalsoldier-private.dat"} {
 		// Same size, different bytes must still fail the digest check.
 		write(inputs, name, strings.Repeat("x", len(name)))
 		assertIntegrityExit2(t, verifyCoreBlocks())
+		assertIntegrityExit2(t, verifyCore())
 		if err := os.Remove(filepath.Join(inputs, name)); err != nil {
 			t.Fatal(err)
 		}
 		assertIntegrityExit2(t, verifyCoreBlocks())
+		assertIntegrityExit2(t, verifyCore())
 		write(inputs, name, name)
 	}
 	write(data, "v41-reviewed-rkn-ip-records.tsv", "changed")
 	assertIntegrityExit2(t, verifyCoreBlocks())
+	assertIntegrityExit2(t, verifyCore())
 	write(data, "v41-reviewed-rkn-ip-records.tsv", "v41-reviewed-rkn-ip-records.tsv")
 	assertIntegrityExit2(t, VerifyBuildReplayProfile(inputs, data, replayDir, "", "2026-12-11", true))
+	assertIntegrityExit2(t, VerifyCoreGuardReplay(inputs, data, replayDir, "2026-12-11"))
+	hard := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
+	write(replayDir, hard, "tampered")
+	assertIntegrityExit2(t, verifyCore())
+	write(replayDir, hard, hard)
 	delete(manifest.Sets, "rir_ru")
 	storeManifest()
 	assertIntegrityExit2(t, verifyCoreBlocks())

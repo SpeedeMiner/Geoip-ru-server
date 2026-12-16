@@ -557,48 +557,58 @@ func bindReplayIndexFiles(out map[string]string, replayDir string, inputs map[st
 // hashes the Hydra/W1ZARDZ DAT/text inputs. The replay manifest is an integrity
 // binding, not a signature; callers must select the trusted replay generation.
 func VerifyCoreGuardReplay(inputsDir, dataDir, replayDir, asOf string) error {
+	_, err := VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf)
+	return err
+}
+
+// VerifiedCoreGuardReplayProfile returns the blocked-source profile only after
+// verifying the selected replay's routing-critical inputs and derived evidence.
+func VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf string) (bool, error) {
 	raw, err := os.ReadFile(filepath.Join(replayDir, "replay-digests.json"))
 	if err != nil {
-		return errIntegrity("missing replay digest manifest: %v", err)
+		return false, errIntegrity("missing replay digest manifest: %v", err)
 	}
 	var manifest DigestsManifest
 	if err := json.Unmarshal(raw, &manifest); err != nil || manifest.Schema != "v42-replay-digests-v1" ||
 		!manifest.StrictSHA256 || manifest.AsOf != asOf || manifest.VerifiedInputs <= 0 {
-		return errIntegrity("invalid, non-strict or stale Core guard replay digest manifest")
+		return false, errIntegrity("invalid, non-strict or stale Core guard replay digest manifest")
 	}
-	required := append(requiredReplayInputs(false), "loyalsoldier-private.dat", "telegram-official-cidrs.txt")
+	required := append(replayRequiredInputs(false, manifest.CoreBlocks), "loyalsoldier-private.dat")
+	if !manifest.CoreBlocks {
+		required = append(required, "telegram-official-cidrs.txt")
+	}
 	selected := make(map[string]bool, len(required))
 	for _, name := range required {
 		selected[name] = true
 	}
-	if _, err := verifyLockedInputsSelected(inputsDir, "", true, selected, required...); err != nil {
-		return err
+	if _, err := verifyLockedInputsProfile(inputsDir, "", true, selected, manifest.CoreBlocks, required...); err != nil {
+		return false, err
 	}
-	inputs, err := buildInputBindings(inputsDir, dataDir, "")
+	inputs, err := buildInputBindingsProfile(inputsDir, dataDir, "", manifest.CoreBlocks)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !maps.Equal(inputs, manifest.BuildInputs) {
-		return errIntegrity("Core guard replay input binding mismatch")
+		return false, errIntegrity("Core guard replay input binding mismatch")
 	}
 	index := make(map[string]string)
 	if err := bindReplayIndexFiles(index, replayDir, inputs); err != nil {
-		return err
+		return false, err
 	}
 	if !maps.Equal(index, manifest.BGPIndexFiles) {
-		return errIntegrity("Core guard BGP index binding mismatch")
+		return false, errIntegrity("Core guard BGP index binding mismatch")
 	}
 	for name, digest := range index {
 		if manifest.BuildFiles[name] != digest {
-			return errIntegrity("Core guard BGP output binding mismatch: %s", name)
+			return false, errIntegrity("Core guard BGP output binding mismatch: %s", name)
 		}
 	}
 	hard := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
 	digest, _, err := SHA256File(filepath.Join(replayDir, hard))
 	if err != nil || manifest.BuildFiles[hard] != digest {
-		return errIntegrity("Core guard hard evidence binding mismatch")
+		return false, errIntegrity("Core guard hard evidence binding mismatch")
 	}
-	return nil
+	return manifest.CoreBlocks, nil
 }
 
 // ReadDiagnosticNormalized binds normalized files for a read-only diagnostic.
