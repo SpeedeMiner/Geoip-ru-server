@@ -23,6 +23,13 @@ as_of="$(jq -er '.review_as_of | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))' "
 
 "$tools/geoip-ctl" restore-snapshot --inputs-dir "$candidate" --out-dir "$restored" \
   --release-manifest "$manifest" --release-manifest-sha256 "$manifest_sha" --source-sha "$(git rev-parse HEAD)"
+# RestoreSnapshot has already verified the policy marker against the pinned release manifest.
+block_profile="$(jq -er 'if type != "object" then error("invalid policy")
+    elif has("core_blocks") then
+      if .core_blocks == true then "core" elif .core_blocks == false then "historical" else error("invalid core_blocks") end
+    else "historical" end' "$candidate/geoip_RU_v41_manifest.json")"
+block_args=()
+if [[ "$block_profile" == core ]]; then block_args=(--core-blocks); fi
 mkdir "$replay" "$artifacts"
 uid="$(id -u)"
 gid="$(id -g)"
@@ -48,14 +55,14 @@ offline() {
 }
 offline 4 "$candidate" "$restored" "$tools" "$PWD" "$tools/geoip-ctl" replay \
   --inputs-dir "$restored" --data-dir "$PWD/.github/data" --out-dir "$replay" \
-  --as-of "$as_of" --strict-sha256 --build-index --extract-normalized --json-summary
+  --as-of "$as_of" --strict-sha256 --build-index --extract-normalized "${block_args[@]}" --json-summary
 hold_args=()
 if [[ -f "$tools/v42-hold-inputs/context.json" ]]; then
   hold_args=(--hold-inputs-dir "$tools/v42-hold-inputs")
 fi
 offline 5 "$candidate" "$restored" "$tools" "$PWD" "$replay" "$tools/geoip-ctl" build \
   --inputs-dir "$restored" --replay-dir "$replay" --data-dir "$PWD/.github/data" \
-  --ris-dir "$restored/ris" --out-dir "$artifacts" --as-of "$as_of" --strict-sha256 --emit-compat-reports \
+  --ris-dir "$restored/ris" --out-dir "$artifacts" --as-of "$as_of" --strict-sha256 --emit-compat-reports "${block_args[@]}" \
   --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
   --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 "${hold_args[@]}" --json-summary
 offline 6 "$candidate" "$restored" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" drift-gate \
