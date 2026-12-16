@@ -127,8 +127,8 @@ func Run(opts Options) (*DigestsManifest, error) {
 		return nil, errSyntax("invalid as-of date %q: %v", asOf, err)
 	}
 
-	if opts.CoreBlocks && !opts.StrictSHA256 {
-		return nil, errIntegrity("Core blocked prep requires strict input verification")
+	if opts.CoreBlocks && (!opts.StrictSHA256 || !opts.ExtractNorm) {
+		return nil, errIntegrity("Core blocked prep requires strict input verification and normalized extraction")
 	}
 	required := replayRequiredInputs(opts.ExtractNorm, opts.CoreBlocks)
 	verifiedCount, err := verifyLockedInputsProfile(opts.InputsDir, opts.LockFile, opts.StrictSHA256, nil, opts.CoreBlocks, required...)

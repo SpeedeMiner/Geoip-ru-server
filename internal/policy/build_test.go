@@ -1,10 +1,10 @@
 package policy
 
 import (
-	"os"
-	"path/filepath"
 	"errors"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"

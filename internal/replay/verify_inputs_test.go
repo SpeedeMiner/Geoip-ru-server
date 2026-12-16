@@ -371,6 +371,12 @@ func TestVerifyBuildReplayBindings(t *testing.T) {
 	if err := os.Remove(filepath.Join(inputs, "ris", "riswhoisdump.IPv6.gz")); err != nil {
 		t.Fatal(err)
 	}
+	// Historical verification must still reject an incomplete set inventory.
+	originalSet := manifest.Sets["rir_ru"]
+	delete(manifest.Sets, "rir_ru")
+	storeManifest()
+	assertIntegrityExit2(t, verify())
+	manifest.Sets["rir_ru"] = originalSet
 	// Core block replay excludes only the advisory block inventory. A missing
 	// advisory file or corrupt advisory bytes must not be read; historical
 	// verification still requires the original files and digests.
@@ -438,4 +444,22 @@ func TestCoreBlockReplayLockSelection(t *testing.T) {
 	assertIntegrityExit2(t, err)
 	_, err = verifyLockedInputsProfile(dir, lock, true, nil, true, "telegram-official-cidrs.txt")
 	assertIntegrityExit2(t, err)
+	raw = strings.TrimSuffix(raw, "}}") + `,"unrelated.txt":"` + strings.Repeat("0", 64) + `"}}`
+	if err := os.WriteFile(lock, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = verifyLockedInputsProfile(dir, lock, true, nil, true, "antifilter-subnet.lst")
+	assertIntegrityExit2(t, err)
+}
+
+func TestCoreBlockReplayRequiresBuildBindings(t *testing.T) {
+	opts := Options{InputsDir: t.TempDir(), OutDir: t.TempDir(), AsOf: "2026-12-10", CoreBlocks: true}
+	_, err := Run(opts)
+	assertIntegrityExit2(t, err)
+	opts.StrictSHA256 = true
+	_, err = Run(opts)
+	assertIntegrityExit2(t, err)
+	if !strings.Contains(err.Error(), "normalized") {
+		t.Fatalf("expected rejection before reading inputs: %v", err)
+	}
 }

@@ -116,7 +116,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
 	buildIndex := fs.Bool("build-index", true, "build immutable BGP index inside <out-dir>/loo-bgp-index (always rebuilt in strict mode)")
 	extractNorm := fs.Bool("extract-normalized", false, "also run normalized extraction into <out-dir>/normalized")
-	coreBlocks := fs.Bool("core-blocks", false, "prepare only routing-critical blocked sources (strict replay)")
+	coreBlocks := fs.Bool("core-blocks", false, "prepare only routing-critical blocked sources (requires strict replay and normalized extraction)")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
 	}
