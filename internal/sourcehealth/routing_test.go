@@ -1,6 +1,7 @@
 package sourcehealth
 
 import (
+	"encoding/json"
 	"net/netip"
 	"slices"
 	"testing"
@@ -82,4 +83,99 @@ func TestCompareRoutingOutcome(t *testing.T) {
 		rows := compareRoutingOutcome(old, now, ipset.Space{}, ipset.Space{}, nil)
 		check(rows, 2, map[string]any{"removed": "1208925819614629174706176"}, "ADDRESS_FAMILY_CHANGED")
 	})
+}
+
+func TestWeakRISLossWithUnchangedRouting(t *testing.T) {
+	space := func(prefixes ...string) ipset.Space {
+		t.Helper()
+		var parsed []netip.Prefix
+		for _, prefix := range prefixes {
+			parsed = append(parsed, netip.MustParsePrefix(prefix))
+		}
+		result, err := ipset.FromPrefixes(parsed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	ru := space("192.0.2.0/24", "2001:db8::/48")
+	private := space("10.0.0.0/8", "fc00::/7")
+	old := map[string]ipset.Space{"RU": ru, "PRIVATE": private}
+	unchanged := func() []any {
+		return compareRoutingOutcome(old, old, ipset.Space{}, ipset.Space{}, nil)
+	}
+	for _, tc := range []struct {
+		name               string
+		change             func(map[string]any)
+		outcome            func() []any
+		integrity, warning bool
+	}{
+		{name: "large aggregate loss, identical coverage", integrity: true, warning: true},
+		{name: "failed integrity"},
+		{name: "IPv4 weak", integrity: true, change: func(row map[string]any) { row["family"] = float64(4) }},
+		{name: "strong", integrity: true, change: func(row map[string]any) { row["source"] = "RIS:strong" }},
+		{name: "broad", integrity: true, change: func(row map[string]any) { row["source"] = "RIS:broad" }},
+		{name: "expansion", integrity: true, change: func(row map[string]any) { row["reasons"] = []any{"EXCESSIVE_EXPANSION"} }},
+		{name: "record collapse", integrity: true, change: func(row map[string]any) { row["reasons"] = []any{"EXCESSIVE_LOSS", "RECORD_COUNT_COLLAPSE"} }},
+		{name: "incomplete outcome", integrity: true, outcome: func() []any { return unchanged()[:3] }},
+		{name: "duplicate outcome", integrity: true, outcome: func() []any { rows := unchanged(); rows[3] = rows[2]; return rows }},
+		{name: "equal net but changed IPv6 intervals", integrity: true, outcome: func() []any {
+			extra := space("2001:db8:1::/48")
+			now := map[string]ipset.Space{"RU": space("192.0.2.0/24").Union(extra), "PRIVATE": private}
+			return compareRoutingOutcome(old, now, extra, ipset.Space{}, nil)
+		}},
+		{name: "justified IPv4 expansion", integrity: true, outcome: func() []any {
+			extra := space("198.51.100.0/24")
+			now := map[string]ipset.Space{"RU": ru.Union(extra), "PRIVATE": private}
+			return compareRoutingOutcome(old, now, extra, ipset.Space{}, nil)
+		}},
+		{name: "private loss", integrity: true, outcome: func() []any {
+			now := map[string]ipset.Space{"RU": ru, "PRIVATE": private.Subtract(space("fc00::/8"))}
+			return compareRoutingOutcome(old, now, ipset.Space{}, ipset.Space{}, nil)
+		}},
+		{name: "unchanged coverage with hard overlap", integrity: true, outcome: func() []any {
+			return compareRoutingOutcome(old, old, ipset.Space{}, space("2001:db8::/48"), nil)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Shape and exact counts from the failed PR runs 49783856545 and 49781861405.
+			var row map[string]any
+			if err := json.Unmarshal([]byte(`{"source":"RIS:weak","family":6,"semantic_status":"FAIL","previous_records":37211,"current_records":37217,"added":"2403065268414995535514579238912","removed":"5193170417452062377689729502019584","reasons":["EXCESSIVE_LOSS"],"needs_review":true}`), &row); err != nil {
+				t.Fatal(err)
+			}
+			if tc.change != nil {
+				tc.change(row)
+			}
+			before, err := json.Marshal(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			outcome := unchanged()
+			if tc.outcome != nil {
+				outcome = tc.outcome()
+			}
+			rows := []any{row}
+			warnUnchangedWeakRISLoss(tc.integrity, rows, outcome)
+			if !tc.warning {
+				after, err := json.Marshal(row)
+				if err != nil || string(before) != string(after) {
+					t.Fatalf("blocking evidence changed: %s, %v", after, err)
+				}
+				return
+			}
+			if row["needs_review"] != false || row["semantic_status"] != "WARNING" ||
+				row["removed"] != "5193170417452062377689729502019584" ||
+				semanticStatus(rows, true, false) != "CHECKED_WITH_WARNINGS" {
+				t.Fatalf("unexpected warning: %+v", row)
+			}
+			warnings := row["warnings"].([]any)
+			if len(warnings) != 1 {
+				t.Fatalf("lost warning evidence: %+v", warnings)
+			}
+			warning := warnings[0].(map[string]any)
+			if warning["reason_code"] != "EXCESSIVE_LOSS" || warning["basis"] != "UNCHANGED_ROUTING_OUTCOME" {
+				t.Fatalf("lost warning evidence: %+v", warnings)
+			}
+		})
+	}
 }

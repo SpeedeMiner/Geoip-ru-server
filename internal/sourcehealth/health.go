@@ -434,13 +434,13 @@ func Run(opts Options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rows := slices.Concat(inventory.Derived, originRows,
-		inventory.DerivedSentinels, inventory.Raw, inventory.RawSentinels, inventory.Records, inventory.RIS)
 	outcomeRows, err := routingOutcome(opts, origins[1], admission, inventory.RoutingExtra, inventory.RoutingHard, inventory.RoutingSentinels)
 	if err != nil {
 		return err
 	}
-	rows = append(rows, outcomeRows...)
+	warnUnchangedWeakRISLoss(integrity, inventory.RIS, outcomeRows)
+	rows := slices.Concat(inventory.Derived, originRows,
+		inventory.DerivedSentinels, inventory.Raw, inventory.RawSentinels, inventory.Records, inventory.RIS, outcomeRows)
 	before, _, err := replay.SHA256File(oldPaths[hostSource])
 	if err != nil {
 		return err
