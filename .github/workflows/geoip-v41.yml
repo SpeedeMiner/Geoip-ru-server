@@ -466,7 +466,7 @@ jobs:
               --out-dir . --as-of "$as_of" \
               --sing-box "$compiler_dir/sing-box" \
               --mihomo "$compiler_dir/mihomo" \
-              --mihomo-sha256 5b6644c487e5dffae86b0e0e9bb5cec445579a3a9d03977c09576fee2aeefc01 \
+              --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 \
               --size-metrics "$RUNNER_TEMP/v41-size-metrics.json" \
               --emit-compat-reports=true "${hold_args[@]}" --json-summary
           test -s "$V41_OUTPUT_FILE" || { echo "::error::v41 GeoIP protobuf was not created: $V41_OUTPUT_FILE"; exit 1; }
@@ -724,7 +724,7 @@ jobs:
           source .github/scripts/install_v41_rule_compilers.sh
           v41_fetch_pinned_tool sing-box "$assets/sing-box.tar.gz"
           v41_fetch_pinned_tool xray "$assets/xray.zip"
-          tar -xOzf "$assets/sing-box.tar.gz" sing-box-1.13.12-linux-amd64/sing-box > "$assets/sing-box"
+          tar -xOzf "$assets/sing-box.tar.gz" sing-box-1.14.9-linux-amd64/sing-box > "$assets/sing-box"
           unzip -p "$assets/xray.zip" xray > "$assets/xray"
           chmod 0755 "$assets/sing-box" "$assets/xray"
           sudo unshare --net bash -eu -c '

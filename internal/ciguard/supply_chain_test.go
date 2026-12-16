@@ -25,8 +25,8 @@ var (
 	}
 
 	toolPins = map[string]string{
-		"sing-box": "1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4",
-		"mihomo":   "2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06",
+		"sing-box": "24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33",
+		"mihomo":   "798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f",
 		"xray":     "8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40",
 		"ruff":     "94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3",
 		"go-sdk":   "e671dcb75494e54486d2d0f25923432f74eaa5f6cbe6d916d4a7a3b6c4f6bfd9",
