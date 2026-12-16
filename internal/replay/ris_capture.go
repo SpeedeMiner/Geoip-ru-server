@@ -598,7 +598,7 @@ func CaptureRIS(opts CaptureRISOptions, stdout io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(tmpVerify)
-	if _, err := unpackRIS(bundlePath, tmpVerify, nil); err != nil {
+	if _, err := unpackRIS(bundlePath, tmpVerify, nil, risBundleMaxExpanded); err != nil {
 		return fmt.Errorf("RIS bundle self-verification failed: %w", err)
 	}
 
