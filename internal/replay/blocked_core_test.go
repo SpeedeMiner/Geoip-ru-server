@@ -59,12 +59,23 @@ func TestCoreBlockedPrep(t *testing.T) {
 		t.Fatal("historical prep accepted missing advisory inventory")
 	}
 	cfg.CoreOnly = true
+	// Production defaults must not impose the historical advisory host floor.
+	cfg.MinAccepted = 0
 	core, err := PrepareBlockedSources(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if read(cfg.ExactApprovedOut) != legacyExact {
 		t.Fatal("Core exact prep differs from historical exact prep")
+	}
+	added, removed := core.ApprovedSpace.Diff(core.ExactSpace)
+	if !added.IsEmpty() || !removed.IsEmpty() {
+		t.Fatal("Core approved union differs from exact mandatory/subnet inputs")
+	}
+	for _, label := range []string{"antifilter-subnet.lst", "reviewed-rkn-ip-record", "runetfreedom-static-telegram"} {
+		if !strings.Contains(legacyExact, "sources="+label) {
+			t.Fatalf("missing exact provenance %s", label)
+		}
 	}
 	if !core.ResolvedSpace.V4.IsEmpty() || !core.ResolvedSpace.V6.IsEmpty() ||
 		core.ApprovedSpace.V4.ContainsAddr(netip.MustParseAddr("198.51.100.2")) ||
@@ -89,6 +100,14 @@ func TestCoreBlockedPrep(t *testing.T) {
 		narrow.ExactSpace.V4.ContainsAddr(netip.MustParseAddr("203.0.113.1")) ||
 		narrow.ExactSpace.V6.ContainsAddr(netip.MustParseAddr("2001:db8:1::1")) {
 		t.Fatal("bounded subnet disappearance did not affect exact coverage in both AF")
+	}
+	added, removed = narrow.ExactSpace.Diff(core.ExactSpace)
+	if !added.IsEmpty() || removed.V4.Count() != "128" || removed.V6.Count() != "32768" {
+		t.Fatalf("unexpected bounded subnet delta: added=%v removed IPv4=%s IPv6=%s", added.IsEmpty(), removed.V4.Count(), removed.V6.Count())
+	}
+	write("subnet.lst", "10.0.0.0/8\n2001:db8:2::/111\n")
+	if _, err := PrepareBlockedSources(cfg); err == nil {
+		t.Fatal("Core accepted subnet feed without bounded entries")
 	}
 	for _, path := range []string{cfg.SubnetPath, cfg.ConfirmedIPRecordsPath} {
 		if err := os.Remove(path); err != nil {

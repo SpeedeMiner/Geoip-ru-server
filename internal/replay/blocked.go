@@ -219,7 +219,12 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 	}
 	minAcc := cfg.MinAccepted
 	if minAcc == 0 {
+		// The historical floor includes thousands of advisory host records.
+		// Core instead requires a nonempty bounded subnet feed below.
 		minAcc = 1000
+		if cfg.CoreOnly {
+			minAcc = 1
+		}
 	}
 	minHist := cfg.MinHistorical
 	if minHist == 0 {

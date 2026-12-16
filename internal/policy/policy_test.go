@@ -361,3 +361,33 @@ func TestReviewedCDNRejectsScopedIPv6(t *testing.T) {
 		})
 	}
 }
+
+func TestCoreP08SubnetDisappearanceWithUnchangedRU(t *testing.T) {
+	inputs := policyInputs{
+		"selected-regional": policyTestSpace("198.51.100.0/24", "2001:db8:1::/48"),
+		"ipv6-rir":          policyTestSpace("2001:db8:1::/48"),
+		"antifilter-subnet": policyTestSpace("203.0.113.0/24", "2001:db8:2::/112"),
+		"core-company":      policyTestSpace("203.0.113.0/26", "2001:db8:2::/114"),
+		"corporate-byoip":   policyTestSpace("203.0.113.64/26", "2001:db8:2::4000/114"),
+		"local-cloud":       policyTestSpace("203.0.113.128/26", "2001:db8:2::8000/114"),
+		"reviewed-rkn":      policyTestSpace("203.0.113.0/27", "2001:db8:2::/115"),
+		"telegram":          policyTestSpace("203.0.113.64/27", "2001:db8:2::4000/115"),
+	}
+	before, err := computeAuthoritativePolicy(inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := computeAuthoritativePolicy(inputs, map[string]bool{"antifilter-subnet": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirePolicySpace(t, before.stages["P08"], "203.0.113.0/27", "203.0.113.64/27", "203.0.113.192/26",
+		"2001:db8:2::/115", "2001:db8:2::4000/115", "2001:db8:2::c000/114")
+	requirePolicySpace(t, after.stages["P08"], "203.0.113.0/27", "203.0.113.64/27",
+		"2001:db8:2::/115", "2001:db8:2::4000/115")
+	for _, stage := range []string{"P01", "P09", "P10", "P11", "P12", "mandatory"} {
+		if diff := comparePolicySpace("test", stage, before.stages[stage], after.stages[stage]); len(diff) != 0 {
+			t.Fatalf("subnet omission unexpectedly changed %s: %+v", stage, diff)
+		}
+	}
+}
