@@ -6,11 +6,23 @@ source_dir="$(pwd -P)"
 dest="$(mktemp -d)"
 trap 'rm -rf -- "$dest"' EXIT
 stage_files() {
+  local profile
+  local -a historical_block_files=()
+  # The caller verifies the policy against the candidate release manifest.
+  profile="$(jq -er 'if type != "object" then error("invalid policy")
+    elif has("core_blocks") then
+      if .core_blocks == true then "core" elif .core_blocks == false then "historical" else error("invalid core_blocks") end
+    else "historical" end' "$source_dir/$V41_MANIFEST")"
+  case "$profile" in
+    core) [[ "${V42_PIPELINE_MODE:-v42}" == v42 ]] ;;
+    historical) historical_block_files=("$BLOCKED_BASELINE_INPUT" "$BLOCKED_IPSUM_INPUT") ;;
+    *) return 1 ;;
+  esac
   for file in \
     "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" \
     "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$V41_QUALITY_REPORT" "$QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_BLOCKED_SHA" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$REGIONAL_ORIGIN_PREFIXES" "$COMPANY_ASN_REGISTRY" "geoip_RU_company_asn_registry.sha256sum" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$ASN_STATS" \
     "$RU_PREFIX_INPUT" "$RU_ASN_REGISTRY" "$BY_KZ_ASN_REGISTRY" "$RIR_PREFIX_INPUT" "$RIR_STATS" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS" "$GLOBAL_BGP_PREFIX_INPUT" \
-    "$BLOCKED_IP_INPUT" "$BLOCKED_IP_SHA_FILE" "$BLOCKED_BASELINE_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$W1ZARDZ_INPUT" "$BLOCKED_IPSUM_INPUT" "$REGISTRY_INPUTS_SHA" "$UPSTREAM_INPUTS_SHA" "$BLOCK_INPUTS_SHA" "$RELEASE_MANIFEST"; do
+    "$BLOCKED_IP_INPUT" "$BLOCKED_IP_SHA_FILE" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$W1ZARDZ_INPUT" "${historical_block_files[@]}" "$REGISTRY_INPUTS_SHA" "$UPSTREAM_INPUTS_SHA" "$BLOCK_INPUTS_SHA" "$RELEASE_MANIFEST"; do
     cp "$source_dir/$file" "$dest/$(basename "$file")"
   done
   # Copy the remaining client assets (the DAT pair was copied above).
