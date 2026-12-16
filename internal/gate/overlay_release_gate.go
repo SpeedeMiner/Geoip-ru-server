@@ -846,6 +846,13 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 		return errors.New("LOCAL_CLOUD coverage missing after mandatory exceptions")
 	}
 
+	// The new Core contract must reconstruct both masks before claiming PASS.
+	// Historical paths retain their existing guard verification.
+	if coreProfile {
+		if err := VerifyCoreGlobalGuard(opts.GlobalGuardRoot, dataDir, opts.BGPIndexDir, opts.NormalizedDir, opts.ManifestPath, opts.GeoIPPath); err != nil {
+			return err
+		}
+	}
 	// Verify global guard manifest presence if requested
 	if opts.GlobalGuardRoot != "" {
 		var guard map[string]json.RawMessage

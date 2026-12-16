@@ -302,6 +302,7 @@ type ShadowCandidateEvidence struct {
 	DATByteParity             bool                `json:"dat_byte_parity"`
 	OverlayManifestSHA256     string              `json:"overlay_manifest_sha256"`
 	ReviewedAdmissionVerified bool                `json:"reviewed_admission_verified"`
+	GlobalGuardVerified       bool                `json:"global_guard_verified"`
 }
 
 // prepareCoreCompatInputs exposes only the inputs needed by compatibility
@@ -379,6 +380,9 @@ func emitCoreShadowCandidate(opts CoreShadowOptions, shadow *policy.BuildResult,
 	}); err != nil {
 		return nil, fmt.Errorf("Core reviewed admission gate: %w", err)
 	}
+	if err := gate.VerifyCoreGlobalGuard(opts.InputsDir, opts.DataDir, filepath.Join(opts.ReplayDir, "loo-bgp-index"), normDir, manifest, filepath.Join(out, dat.Name)); err != nil {
+		return nil, fmt.Errorf("Core independent global guard gate: %w", err)
+	}
 	digest, _, err := replay.SHA256File(manifest)
 	if err != nil {
 		return nil, err
@@ -388,6 +392,7 @@ func emitCoreShadowCandidate(opts CoreShadowOptions, shadow *policy.BuildResult,
 		DATByteParity:             true,
 		OverlayManifestSHA256:     digest,
 		ReviewedAdmissionVerified: true,
+		GlobalGuardVerified:       true,
 	}, nil
 }
 
