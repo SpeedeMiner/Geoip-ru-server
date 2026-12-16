@@ -16,9 +16,11 @@
 
 ## Задачи
 
-- [x] Добавить тесты проекции `core-v42`, `discovery-v42`, `legacy/reference`, с точными allowlist и required source checks. Зафиксировать раздельные routing, availability, integrity и history roles. Отделить Loyalsoldier PRIVATE от RU/BY по файлам, сохранив pinned source identity PRIVATE. В Discovery v2fly DAT/checksum остаются атомарной парой.
-- [x] Реализовать shadow-выбор профиля в fetch/extract. Ввести нормализованный `v42-core-v1` с явным `source_profile`, точным списком Core ID, raw/input/set digests и полной PRIVATE. Добавить dispatch reader по версии, строгие keys/status/path/size/hash проверки. Для существующего `v42-normalized-v1` сохранить schema и поведение исторического reader.
-- [x] Развести валидаторы core manifest и discovery diagnostics. В Core report обязательны метрики Core и reconciled totals. Discovery report хранит категории, исходные digests/bytes и typed availability. Запрещены фиктивные пустые DAT или `downloaded` placeholders.
+После Go cutover (#193) прежние три пункта реализованы и проверены на историческом HEAD `27cadb9dbd928d9381d9edaca3f85de99123cff0`, но удалённые Python-компоненты не восстанавливаются. Отметки ниже относятся к нативной Go-реализации. Исторические коммиты сохранены в ancestry; доказательства в описании PR не переносятся автоматически на новый HEAD.
+
+- [ ] Добавить тесты проекции `core-v42`, `discovery-v42`, `legacy/reference`, с точными allowlist и required source checks. Зафиксировать раздельные routing, availability, integrity и history roles. Отделить Loyalsoldier PRIVATE от RU/BY по файлам, сохранив pinned source identity PRIVATE. В Discovery v2fly DAT/checksum остаются атомарной парой.
+- [ ] Реализовать shadow-выбор профиля в fetch/extract. Ввести нормализованный `v42-core-v1` с явным `source_profile`, точным списком Core ID, raw/input/set digests и полной PRIVATE. Добавить dispatch reader по версии, строгие keys/status/path/size/hash проверки. Для существующего `v42-normalized-v1` сохранить schema и поведение исторического reader.
+- [ ] Развести валидаторы core manifest и discovery diagnostics. В Core report обязательны метрики Core и reconciled totals. Discovery report хранит категории, исходные digests/bytes и typed availability. Запрещены фиктивные пустые DAT или `downloaded` placeholders.
 - [ ] Подключить Core normalization только в диагностический shadow, проверить A/B на реальных raw-файлах. Оставить текущий publisher default до Wave 15D.
 
 ## Shadow extraction (явный opt-in)

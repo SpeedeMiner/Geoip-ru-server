@@ -5,9 +5,10 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/v41-client-dns-validation.yml"
-      - ".github/scripts/check_v41_client_dns_local.py"
+      - "internal/clientdns/**"
+      - "cmd/geoip-ctl/client_dns.go"
       - ".github/data/v41-routing-fixtures.tsv"
-      - ".github/scripts/validate_v41_routing_matrix.py"
+      - "internal/gate/routing_matrix.go"
 
 permissions:
   contents: read
@@ -27,6 +28,30 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Setup Go
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+
+      - name: Cache Go modules and build outputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
+          restore-keys: |
+            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-
+
+      - name: Build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+          chmod 0755 /tmp/geoip-ctl
 
       - name: Download checksum-pinned client binaries and published v41 fixture
         shell: bash
@@ -51,7 +76,7 @@ jobs:
           5efe8417044f3c1a760279e7dfd42dccffeffe6615d3c481813612de6ec8fcdc  geoip_RU.srs
           b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4  geoip_PRIVATE.srs
           SUMS
-          tar -xOzf sing-box.tar.gz sing-box-1.13.12-linux-amd64/sing-box > sing-box
+          tar -xOzf sing-box.tar.gz sing-box-1.14.9-linux-amd64/sing-box > sing-box
           unzip -p xray.zip xray > xray
           chmod 0755 sing-box xray
 
@@ -61,9 +86,8 @@ jobs:
           set -euo pipefail
           sudo unshare --net bash -eu -c '
             ip link set dev lo up
-            exec runuser -u "$1" -- python3 "$2" --assets "$3" --output "$4"
-          ' _ "$(id -un)" "$GITHUB_WORKSPACE/.github/scripts/check_v41_client_dns_local.py" \
-              "$RUNNER_TEMP/v41-client-assets" "$RUNNER_TEMP/v41-client-dns-results.json"
+            exec runuser -u "$1" -- /tmp/geoip-ctl client-dns --assets "$2" --output "$3"
+          ' _ "$(id -un)" "$RUNNER_TEMP/v41-client-assets" "$RUNNER_TEMP/v41-client-dns-results.json"
 
       - name: Upload verified route evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

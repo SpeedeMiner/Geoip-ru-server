@@ -458,6 +458,9 @@ func textRecord(record, path string) (netip.Prefix, bool, error) {
 			return prefix, true, nil
 		}
 		if addr, parseErr := netip.ParseAddr(field); parseErr == nil {
+			if addr.Zone() != "" {
+				return netip.Prefix{}, false, fmt.Errorf("scoped IPv6 address in %s: %s", path, field)
+			}
 			return netip.PrefixFrom(addr, addr.BitLen()).Masked(), true, nil
 		}
 	}
@@ -585,7 +588,7 @@ func loadApprovedBlockedPrefixes(trie *ipTrie, path string) (int, error) {
 				return count, fmt.Errorf("non-canonical block prefix in %s: %s", path, value)
 			}
 			prefix = parsed
-		} else if addr, addrErr := netip.ParseAddr(value); addrErr == nil {
+		} else if addr, addrErr := netip.ParseAddr(value); addrErr == nil && addr.Zone() == "" {
 			prefix = netip.PrefixFrom(addr, addr.BitLen()).Masked()
 		} else {
 			return count, fmt.Errorf("invalid blocked prefix at line %d: %q", lineNo, value)
@@ -1021,6 +1024,9 @@ func readExactPrefixSet(path string) (map[string]struct{}, error) {
 				break
 			}
 			if addr, parseErr := netip.ParseAddr(field); parseErr == nil {
+				if addr.Zone() != "" {
+					return nil, fmt.Errorf("scoped IPv6 address in %s: %s", path, field)
+				}
 				result[netip.PrefixFrom(addr, addr.BitLen()).Masked().String()] = struct{}{}
 				break
 			}
@@ -1078,6 +1084,13 @@ func additionalVotes(additional map[string]*ipTrie, advisory bool) (*ipTrie, map
 }
 
 func main() {
+	if len(os.Args) >= 2 && (os.Args[1] == "policy-shadow" || os.Args[1] == "source-loo") {
+		if err := runPolicyShadowCLI(os.Args[1], os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "overlay-block-impact" {
 		if err := runOverlayImpactCLI(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -1088,6 +1101,20 @@ func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "source-health-inventory" {
 		if err := runSourceHealthCLI(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "source health inventory could not be computed")
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "source-health-publication" {
+		if err := runHealthPublicationCLI(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "source health publication decision could not be computed")
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "source-health-availability" {
+		if err := runHealthAvailabilityCLI(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "source health availability could not be computed")
 			os.Exit(1)
 		}
 		return

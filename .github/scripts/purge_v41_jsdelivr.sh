@@ -19,19 +19,11 @@ purge_jsdelivr() {
     printf '::warning::jsDelivr purge request failed for %s (curl %s)\n' "$path" "$code"
     return 1
   fi
-  if ! python3 -c '
-import json, sys
-try:
-    result = json.load(sys.stdin)
-    info = result["paths"][sys.argv[1]]
-    providers = info["providers"]
-    if (result["status"] != "finished" or info["throttled"] is not False
-        or not isinstance(providers, dict) or not providers
-        or not all(value is True for value in providers.values())):
-        sys.exit(1)
-except (KeyError, TypeError, ValueError):
-    sys.exit(1)
-' "$key" <<< "$response"; then
+  if ! jq -e --arg key "$key" '
+    .status == "finished" and
+    .paths[$key].throttled == false and
+    (.paths[$key].providers | type == "object" and length > 0 and all(.[]; . == true))
+  ' >/dev/null <<< "$response"; then
     printf '::warning::jsDelivr did not confirm purge for %s\n' "$path"
     return 1
   fi
