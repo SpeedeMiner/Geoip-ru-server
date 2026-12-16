@@ -13,4 +13,5 @@ snapshot="$(git ls-remote --exit-code --refs "$origin" refs/heads/release | cut 
 [[ "$snapshot" =~ ^[0-9a-f]{40}$ ]]
 
 # Only a CDN ref and its caches may be written by this workflow.
-SNAPSHOT_SHA="$snapshot" V41_REQUIRE_CDN_READBACK=1 bash "$scripts/deliver_v41_cdn.sh"
+SNAPSHOT_SHA="$snapshot" V41_REQUIRE_CDN_READBACK=1 V41_CDN_REPAIR_UNCHANGED=1 \
+  bash "$scripts/deliver_v41_cdn.sh"

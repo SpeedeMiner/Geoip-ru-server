@@ -1,0 +1,9 @@
+# Repository work log
+
+For every substantive task in this repository (including work by coding agents):
+
+- Start with [.github/PROJECT_CHECKPOINTS.md](.github/PROJECT_CHECKPOINTS.md); verify current GitHub refs, PR state and applicable [audit findings](docs/audit/2026-12-10/FINDINGS.tsv). Historical records are evidence, not current authorization.
+- Keep a compact durable checkpoint in the same PR: UTC date, F-ID or N/A, risk, base/tested HEAD, result, CI/run/artifact links when applicable, coverage impact or N/A/BLOCKED, remaining blockers and next step. Update only affected current-state/F-ID rows and append the stage record; preserve prior records. Do not copy large logs or raw feeds. A single record may cover related stages; do not add a separate document for each small fix.
+- If explicit task scope forbids editing the checkpoint file, put the same checkpoint in the existing PR description/comment and reconcile the central log in the next authorized documentation update. Read-only requests remain read-only. Record post-commit CI and post-merge/publish results in the PR description/comment, then reconcile on the next authorized checkpoint update; do not create commits solely to chase a changing HEAD or CI run. Distinguish historical tested HEAD, current HEAD, merged SHA and production SHA; do not transfer PASS to changed code.
+- Keep the current-state block and affected implementation status accurate. Preserve the dated audit and historical measurements; merge is not proof of complete F-ID closure. Use PASS only with evidence, N/A with reason, BLOCKED with missing evidence; leave unverified findings explicitly unverified.
+- Update active policy/architecture/operational documentation only when corresponding behavior changes. No new CI gate, direct main/release/cdn write, merge, publication or extra workflow run is authorized by this rule; respect task scope and existing acceptance/authorization requirements.

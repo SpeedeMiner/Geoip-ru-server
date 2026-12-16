@@ -4,11 +4,15 @@ set -euo pipefail
 [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
 [[ "$SNAPSHOT_TAG" =~ ^(v41\.(0|[1-9][0-9]{0,5})|geoip-v41-snapshot-[0-9]{1,20}\.[0-9]{1,10})$ ]]
 [[ "$SNAPSHOT_SHA" =~ ^[0-9a-f]{40}$ && "$PREVIOUS_RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
-scripts="$(dirname "${BASH_SOURCE[0]}")"
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$scripts/v41_cdn_files.sh"
-verify="$scripts/verify_v41_ipverse_archive.py"
 dest="$(mktemp -d)"
 trap 'rm -rf -- "$dest"' EXIT
+geoip_ctl="${GEOIP_CTL:-$dest/geoip-ctl}"
+if [[ ! -x "$geoip_ctl" ]]; then
+  geoip_ctl="$dest/geoip-ctl"
+  (cd "$scripts/../.." && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
+fi
 AUTH_B64="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
 echo "::add-mask::$AUTH_B64"
 auth=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}")
@@ -26,14 +30,14 @@ current="$(git -C "$dest" rev-parse refs/remotes/origin/release)"
 
 git -C "$dest" show "$SNAPSHOT_SHA:geoip_RU_ipverse_snapshot_tag.txt" > "$dest/marker"
 git -C "$dest" show "$SNAPSHOT_SHA:geoip_RU_input_provenance.tsv" > "$dest/provenance.tsv"
-[[ "$(python3 "$verify" --provenance "$dest/provenance.tsv" --snapshot-tag-file "$dest/marker")" == "$SNAPSHOT_TAG" ]]
+[[ "$("$geoip_ctl" ipverse-verify --provenance "$dest/provenance.tsv" --snapshot-tag-file "$dest/marker")" == "$SNAPSHOT_TAG" ]]
 
 # Check the actual published download, not the local candidate or the upstream URL.
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
   --retry 3 --retry-all-errors --connect-timeout 15 --max-time 90 --max-filesize 67108864 \
   --output "$dest/as-ip-blocks.tar.gz" \
   "https://github.com/$GITHUB_REPOSITORY/releases/download/$SNAPSHOT_TAG/as-ip-blocks.tar.gz"
-python3 "$verify" --provenance "$dest/provenance.tsv" --archive "$dest/as-ip-blocks.tar.gz"
+"$geoip_ctl" ipverse-verify --provenance "$dest/provenance.tsv" --archive "$dest/as-ip-blocks.tar.gz"
 
 git -C "$dest" show "$SNAPSHOT_SHA:geoip_RU_v41_registry_inputs.sha256sum" > "$dest/registry.sha256"
 IFS= read -r registry_checksum < "$dest/registry.sha256"
@@ -45,7 +49,7 @@ curl --fail --silent --show-error --location --proto '=https' --proto-redir '=ht
   --output "$dest/v41-registry-inputs.tar.gz" \
   "https://github.com/$GITHUB_REPOSITORY/releases/download/$SNAPSHOT_TAG/v41-registry-inputs.tar.gz"
 printf '%s  %s\n' "$registry_sha" "$dest/v41-registry-inputs.tar.gz" | sha256sum -c -
-python3 "$scripts/bundle_v41_registry_inputs.py" verify \
+"$geoip_ctl" bundle verify \
   "$dest/provenance.tsv" "$dest/v41-registry-inputs.tar.gz"
 
 git -C "$dest" show "$SNAPSHOT_SHA:geoip_RU_v41_upstream_inputs.sha256sum" > "$dest/upstream.sha256"
@@ -57,7 +61,7 @@ curl --fail --silent --show-error --location --proto '=https' --proto-redir '=ht
   --output "$dest/v41-upstream-inputs.tar.gz" \
   "https://github.com/$GITHUB_REPOSITORY/releases/download/$SNAPSHOT_TAG/v41-upstream-inputs.tar.gz"
 printf '%s  %s\n' "$upstream_sha" "$dest/v41-upstream-inputs.tar.gz" | sha256sum -c -
-python3 "$scripts/bundle_v41_registry_inputs.py" \
+"$geoip_ctl" bundle \
   --upstream-catalog "$scripts/../data/v41-upstream-sources.json" verify \
   "$dest/provenance.tsv" "$dest/v41-upstream-inputs.tar.gz"
 
@@ -70,12 +74,12 @@ curl --fail --silent --show-error --location --proto '=https' --proto-redir '=ht
   --output "$dest/v41-block-inputs.tar.gz" \
   "https://github.com/$GITHUB_REPOSITORY/releases/download/$SNAPSHOT_TAG/v41-block-inputs.tar.gz"
 printf '%s  %s\n' "$block_sha" "$dest/v41-block-inputs.tar.gz" | sha256sum -c -
-python3 "$scripts/bundle_v41_registry_inputs.py" --block-inputs verify \
+"$geoip_ctl" bundle --block-inputs verify \
   "$dest/provenance.tsv" "$dest/v41-block-inputs.tar.gz"
 
 # Compare the actual public release files against the manifest in the staged Git tree.
 git -C "$dest" show "$SNAPSHOT_SHA:geoip_RU_v41_release_manifest.json" > "$dest/staged-manifest.json"
-if python3 -c 'import json,sys;sys.exit(json.load(open(sys.argv[1]))["schema"] != 3)' "$dest/staged-manifest.json"; then
+if jq -e '.schema == 3' "$dest/staged-manifest.json" >/dev/null; then
 # The RIS dump bundle is a snapshot asset only, never a Git tree member.
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
   --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 --max-filesize 134217728 \
@@ -90,7 +94,7 @@ for name in "${V41_CLIENT_ASSETS[@]}" geoip_RU_v41_manifest.json \
     "https://github.com/$GITHUB_REPOSITORY/releases/download/$SNAPSHOT_TAG/$name"
 done
 cmp "$dest/staged-manifest.json" "$dest/geoip_RU_v41_release_manifest.json"
-python3 "$scripts/v41_release_manifest.py" verify "$dest" --manifest "$dest/staged-manifest.json"
+"$geoip_ctl" release-manifest verify "$dest" --manifest "$dest/staged-manifest.json"
 
 # Require the exact checked parent to still be current when the server updates
 # the ref. The direct-parent check above guarantees this is a fast-forward.

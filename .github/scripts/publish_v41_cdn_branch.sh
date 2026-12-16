@@ -90,4 +90,20 @@ else
 fi
 [[ "$(remote_git ls-remote --exit-code --refs origin "$cdn_ref" | cut -f1)" == "$commit" ]]
 [[ "$(current_release)" == "$SNAPSHOT_SHA" ]]
+# Optional internal handoff: compare the exact old and new checked trees.
+# A root publication or legacy-to-current upgrade treats missing paths as new.
+if [[ -n "${V41_CDN_CHANGED_FILE:-}" ]]; then
+  : > "$V41_CDN_CHANGED_FILE"
+  for file in "${V41_CDN_FILES[@]}"; do
+    old_blob=""
+    if [[ -n "$previous" ]]; then
+      old_blob="$(git -C "$tmp" ls-tree --format='%(objectname)' "$previous" -- "$file")"
+    fi
+    new_blob="$(git -C "$tmp" ls-tree --format='%(objectname)' "$tree" -- "$file")"
+    [[ "$new_blob" =~ ^[0-9a-f]{40}$ ]]
+    if [[ "$old_blob" != "$new_blob" ]]; then
+      printf '%s\n' "$file" >> "$V41_CDN_CHANGED_FILE"
+    fi
+  done
+fi
 printf 'cdn_sha=%s\n' "$commit" >> "$GITHUB_OUTPUT"

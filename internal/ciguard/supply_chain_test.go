@@ -1,0 +1,508 @@
+package ciguard
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+	"testing"
+)
+
+var (
+	actionPins = map[string][2]string{
+		"actions/checkout":            {"3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"},
+		"actions/cache":               {"55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"},
+		"actions/cache/restore":       {"55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"},
+		"actions/cache/save":          {"55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"},
+		"actions/upload-artifact":     {"cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7.0.2"},
+		"actions/download-artifact":   {"9000827ccba6bdab643e8b6fd33ac0654aef8333", "v8.0.2"},
+		"softprops/action-gh-release": {"76df9a0d4636bcedaa4271df5a97749b18adabf5", "v3.0.6"},
+	}
+
+	toolPins = map[string]string{
+		"sing-box": "24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33",
+		"mihomo":   "798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f",
+		"xray":     "8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40",
+		"ruff":     "94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3",
+		"go-sdk":   "b3cbd93ba8afb94dbbfe6dbccb531b8c222e787b966d951aa8f74a2eaeb17a08",
+	}
+
+	writeScopes = map[string]map[string]string{
+		"locked-inputs-cas.yml/seed":                       {"contents": "write"},
+		"geoip-v41.yml/publish":                            {"contents": "write", "actions": "read"},
+		"geoip-v41.yml/dispatch-cas":                       {"actions": "write"},
+		"geoip-v41.yml/repair-generation":                  {"contents": "write", "actions": "read"},
+		"geoip-v41-cdn-repair.yml/repair":                  {"contents": "write"},
+		"v42-daily-maintenance.yml/persist-managed-state":  {"contents": "write"},
+		"v42-asn-auto-admission.yml/persist-managed-state": {"contents": "write"},
+		"v42-production-health.yml/recover-health":         {"contents": "read", "actions": "write"},
+		"v42-production-health.yml/alert-health":           {"contents": "read", "issues": "write"},
+		"v42-production-health.yml/persist-health-state":   {"contents": "write"},
+		"v42-quality-audit.yml/persist-quality-state":      {"contents": "write"},
+	}
+
+	sha1HexRe   = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	pipInstRe   = regexp.MustCompile(`\bpip\s+install\b`)
+	uncheckedRe = regexp.MustCompile(`\bgo\s+install\b.*@latest\b|\bcurl\b.*\|\s*(?:sudo\s+)?(?:ba)?sh\b`)
+	toolPinRe   = regexp.MustCompile(`(?m)^\s+([a-z-]+)\) v41_fetch_compiler '(https://[^']+)' "\$archive" '([0-9a-f]{64})' ;;$`)
+)
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Clean(filepath.Join(wd, "..", ".."))
+}
+
+func validateWorkflow(name, src string) error {
+	wf, err := ParseWorkflow(name, src)
+	if err != nil {
+		return err
+	}
+	if !wf.HasPerms || !(len(wf.Permissions) == 0 || (len(wf.Permissions) == 1 && wf.Permissions["contents"] == "read")) {
+		return fmt.Errorf("%s: non-minimal or missing workflow permissions: %v", name, wf.Permissions)
+	}
+	for jName, job := range wf.Jobs {
+		if !job.HasPerms {
+			return fmt.Errorf("%s/%s: missing explicit job permissions", name, jName)
+		}
+		for _, v := range job.Permissions {
+			if v != "none" && v != "read" && v != "write" {
+				return fmt.Errorf("%s/%s: invalid permission value %q", name, jName, v)
+			}
+		}
+		key := name + "/" + jName
+		if want, ok := writeScopes[key]; ok {
+			if !maps.Equal(job.Permissions, want) {
+				return fmt.Errorf("%s: unexpected writer scopes: got %v want %v", key, job.Permissions, want)
+			}
+		} else {
+			for _, v := range job.Permissions {
+				if v == "write" {
+					return fmt.Errorf("%s: unexpected write permission: %v", key, job.Permissions)
+				}
+			}
+		}
+	}
+
+	if name == "locked-inputs-cas.yml" {
+		guard := "github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch'"
+		writerGuard := guard + " && needs.resolve.outputs.eligible == 'true'"
+		if len(wf.Jobs) != 4 || wf.Jobs["regression"] == nil || wf.Jobs["resolve"] == nil || wf.Jobs["seed"] == nil || wf.Jobs["verify"] == nil {
+			return fmt.Errorf("CAS workflow must isolate the trusted service writer")
+		}
+		if wf.Jobs["resolve"].If != guard || wf.Jobs["seed"].If != writerGuard || wf.Jobs["verify"].If != writerGuard {
+			return fmt.Errorf("CAS workflow must isolate the trusted service writer")
+		}
+		if !maps.Equal(wf.Jobs["resolve"].Permissions, map[string]string{"contents": "read", "actions": "read"}) ||
+			!maps.Equal(wf.Jobs["regression"].Permissions, map[string]string{"contents": "read"}) ||
+			!maps.Equal(wf.Jobs["verify"].Permissions, map[string]string{"contents": "read"}) {
+			return fmt.Errorf("CAS workflow must isolate the trusted service writer")
+		}
+		if wf.Jobs["seed"].Concurrency["group"] != "locked-inputs-cas-writer" || wf.Jobs["seed"].Concurrency["cancel-in-progress"] != false {
+			return fmt.Errorf("CAS workflow must isolate the trusted service writer")
+		}
+		for _, j := range wf.Jobs {
+			for _, s := range j.Steps {
+				if strings.HasPrefix(s.Uses, "actions/checkout@") && s.With["persist-credentials"] != "false" {
+					return fmt.Errorf("CAS checkout must not persist credentials")
+				}
+			}
+		}
+	}
+
+	for _, ref := range wf.UsesRefs {
+		if strings.HasPrefix(ref.Value, "./") {
+			continue
+		}
+		idx := strings.LastIndexByte(ref.Value, '@')
+		if idx < 0 {
+			return fmt.Errorf("%s:%d: unpinned action %s", name, ref.Line, ref.Value)
+		}
+		action, sha := ref.Value[:idx], ref.Value[idx+1:]
+		if !sha1HexRe.MatchString(sha) {
+			return fmt.Errorf("%s:%d: unpinned action %s", name, ref.Line, ref.Value)
+		}
+		pin, ok := actionPins[action]
+		if !ok || pin[0] != sha {
+			return fmt.Errorf("%s:%d: unreviewed action %s", name, ref.Line, ref.Value)
+		}
+		wantComment := "# " + pin[1]
+		if ref.Comment != wantComment {
+			return fmt.Errorf("%s:%d: missing or incorrect version comment for %s (got %q, want %q)", name, ref.Line, ref.Value, ref.Comment, wantComment)
+		}
+	}
+
+	for _, j := range wf.Jobs {
+		for _, s := range j.Steps {
+			if strings.Contains(s.Run, "--system-site-packages") {
+				return fmt.Errorf("%s: non-isolated venv", name)
+			}
+			joined := strings.ReplaceAll(s.Run, "\\\n", " ")
+			for _, line := range strings.Split(joined, "\n") {
+				if pipInstRe.MatchString(line) &&
+					!(strings.Contains(line, "--require-hashes") && strings.Contains(line, "--no-deps") && strings.Contains(line, "--only-binary=:all:")) {
+					return fmt.Errorf("%s: unlocked pip install", name)
+				}
+				if uncheckedRe.MatchString(line) {
+					return fmt.Errorf("%s: unchecked executable installer", name)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func TestAllWorkflowsSupplyChain(t *testing.T) {
+	root := repoRoot(t)
+	paths, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no workflow files found: %v", err)
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := validateWorkflow(filepath.Base(p), string(raw)); err != nil {
+			t.Errorf("%v", err)
+		}
+	}
+}
+
+func TestNegativeWorkflowCases(t *testing.T) {
+	good := "permissions: {}\njobs:\n  test:\n    permissions: {contents: read}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+	if err := validateWorkflow("fixture.yml", good); err != nil {
+		t.Fatalf("valid fixture failed: %v", err)
+	}
+	bads := []string{
+		strings.Replace(good, "permissions: {}", "permissions: {contents: write}", 1),
+		strings.Replace(good, "    permissions: {contents: read}\n", "", 1),
+		strings.Replace(good, "contents: read", "contents: write", 1),
+		strings.Replace(good, actionPins["actions/checkout"][0], "v7", 1),
+		strings.Replace(good, "# v7.0.1", "", 1),
+		strings.Replace(good, "# v7.0.1", "# v4.0.0", 1),
+		good + "      - run: pip install ruff\n",
+		good + "      - run: python -m venv --system-site-packages env\n",
+	}
+	for i, bad := range bads {
+		if err := validateWorkflow("fixture.yml", bad); err == nil {
+			t.Errorf("case %d: expected error for bad workflow", i)
+		}
+	}
+}
+
+func TestCASWriterGuard(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "locked-inputs-cas.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	if err := validateWorkflow("locked-inputs-cas.yml", src); err != nil {
+		t.Fatal(err)
+	}
+	for _, repl := range [][2]string{
+		{"github.event_name == 'workflow_dispatch'", "true"},
+		{"github.ref == 'refs/heads/main'", "true"},
+		{"github.repository == 'SpeedeMiner/Geoip-ru-server'", "true"},
+		{"cancel-in-progress: false", "cancel-in-progress: true"},
+		{"persist-credentials: false", "persist-credentials: true"},
+		{"contents: read", "contents: write"},
+	} {
+		bad := strings.Replace(src, repl[0], repl[1], 1)
+		if bad == src {
+			t.Fatalf("mutation %q did not change source", repl[0])
+		}
+		if err := validateWorkflow("locked-inputs-cas.yml", bad); err == nil {
+			t.Errorf("expected CAS guard rejection for mutation %q", repl[0])
+		}
+	}
+}
+
+func TestCASDispatchBoundary(t *testing.T) {
+	root := repoRoot(t)
+	prodRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, err := ParseWorkflow("geoip-v41.yml", string(prodRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dispatch := wf.Jobs["dispatch-cas"]
+	if dispatch == nil {
+		t.Fatal("missing dispatch-cas job")
+	}
+	wantIf := "${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.generation_verified == 'true' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name != 'pull_request' }}"
+	if dispatch.If != wantIf || !dispatch.ContinueErr || !maps.Equal(dispatch.Permissions, map[string]string{"actions": "write"}) {
+		t.Fatalf("unexpected dispatch-cas boundary: if=%q continue=%v perms=%v", dispatch.If, dispatch.ContinueErr, dispatch.Permissions)
+	}
+	if wf.Jobs["publish"].Outputs["generation_verified"] != "${{ steps.complete_generation.outcome == 'success' }}" {
+		t.Fatal("publish generation_verified output mismatch")
+	}
+}
+
+func TestReleaseArchiveRegistry(t *testing.T) {
+	root := repoRoot(t)
+	installer := filepath.Join(root, ".github", "scripts", "install_v41_rule_compilers.sh")
+	raw, err := os.ReadFile(installer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	matches := toolPinRe.FindAllStringSubmatch(string(raw), -1)
+	if len(matches) != len(toolPins) {
+		t.Fatalf("expected %d tool pins, got %d", len(toolPins), len(matches))
+	}
+	got := map[string]string{}
+	for _, m := range matches {
+		if !strings.Contains(m[2], "/releases/download/") || strings.Contains(m[2], "/latest/") {
+			t.Errorf("tool %s URL not pinned to immutable release: %s", m[1], m[2])
+		}
+		got[m[1]] = m[3]
+	}
+	if !maps.Equal(got, toolPins) {
+		t.Fatalf("tool pins mismatch: got %v want %v", got, toolPins)
+	}
+	if runtime.GOOS != "windows" {
+		if out, err := exec.Command("bash", "-n", installer).CombinedOutput(); err != nil {
+			t.Fatalf("bash -n %s failed: %v: %s", installer, err, string(out))
+		}
+	}
+}
+
+func TestCDNWorkflowsOrderingAndReleaseNotes(t *testing.T) {
+	root := repoRoot(t)
+	prodRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41-cdn-repair.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prod, err := ParseWorkflow("geoip-v41.yml", string(prodRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := ParseWorkflow("geoip-v41-cdn-repair.yml", string(repRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Concurrency["group"] != prod.Concurrency["group"] ||
+		rep.Concurrency["queue"] != "max" ||
+		rep.Concurrency["cancel-in-progress"] != false {
+		t.Fatalf("CDN repair and production must share a non-replacing queue: prod=%v rep=%v", prod.Concurrency, rep.Concurrency)
+	}
+	if len(rep.Triggers) != 1 || rep.Triggers[0] != "workflow_dispatch" || len(rep.Jobs) != 1 {
+		t.Fatalf("CDN repair must be a manual-only job: triggers=%v jobs=%d", rep.Triggers, len(rep.Jobs))
+	}
+	rJob := rep.Jobs["repair"]
+	if rJob == nil || rJob.If != "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'" ||
+		!maps.Equal(rJob.Permissions, map[string]string{"contents": "write"}) ||
+		!maps.Equal(rep.Permissions, map[string]string{"contents": "read"}) {
+		t.Fatal("CDN repair write permissions are not limited to the main job")
+	}
+	pub := prod.Jobs["publish"]
+	shipIdx, cdnIdx := -1, -1
+	var rollingIdxs []int
+	for i, s := range pub.Steps {
+		if s.Name == "Publish GitHub Release" {
+			shipIdx = i
+		}
+		if s.ID == "cdn_ref" {
+			cdnIdx = i
+		}
+		if strings.HasSuffix(strings.TrimSpace(s.Run), "/verify_v41_rolling_release.sh") {
+			rollingIdxs = append(rollingIdxs, i)
+		}
+	}
+	if shipIdx < 0 || cdnIdx <= shipIdx || pub.Steps[cdnIdx].ContinueErr ||
+		strings.TrimSpace(pub.Steps[cdnIdx].Run) != "bash ../.github/scripts/deliver_v41_cdn.sh" {
+		t.Fatalf("CDN delivery ordering invalid: ship=%d cdn=%d", shipIdx, cdnIdx)
+	}
+	for _, rIdx := range rollingIdxs {
+		if rIdx <= shipIdx || rIdx >= cdnIdx {
+			t.Fatalf("Full rolling release read-back (%d) must occur between ship (%d) and cdn (%d)", rIdx, shipIdx, cdnIdx)
+		}
+	}
+	if pub.Steps[cdnIdx].Env["SNAPSHOT_SHA"] != "${{ steps.snapshot_ref.outputs.snapshot_sha }}" ||
+		pub.Steps[cdnIdx].Env["V41_CDN_FALLBACK_TAG"] != "${{ steps.snapshot_ref.outputs.snapshot }}" {
+		t.Fatal("Production CDN must verify exact snapshot SHA and versioned fallback")
+	}
+
+	// Verify docs/V41_ROLLING_RELEASE_NOTES.md hides nothing and advertises only V41_CDN_FILES.
+	cdnFilesRaw, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "v41_cdn_files.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	notesRaw, err := os.ReadFile(filepath.Join(root, "docs", "V41_ROLLING_RELEASE_NOTES.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`https://cdn\.jsdelivr\.net/gh/SpeedeMiner/Geoip-ru-server@cdn/([A-Za-z0-9_.-]+)`).FindAllStringSubmatch(string(notesRaw), -1) {
+		if !strings.Contains(string(cdnFilesRaw), m[1]) {
+			t.Errorf("release notes advertises non-CDN file %q", m[1])
+		}
+	}
+}
+
+func TestManagedWriterBoundaries(t *testing.T) {
+	root := repoRoot(t)
+	for _, tc := range []struct {
+		wf      string
+		compute string
+	}{
+		{"v42-asn-auto-admission.yml", "asn-auto-admission"},
+		{"v42-daily-maintenance.yml", "daily-maintenance"},
+	} {
+		raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", tc.wf))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wf, err := ParseWorkflow(tc.wf, string(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(wf.Jobs[tc.compute].Permissions, map[string]string{"contents": "read", "pull-requests": "read"}) {
+			t.Errorf("%s/%s: unexpected permissions %v", tc.wf, tc.compute, wf.Jobs[tc.compute].Permissions)
+		}
+		if !maps.Equal(wf.Jobs["publish-managed-pr"].Permissions, map[string]string{"contents": "read"}) {
+			t.Errorf("%s/publish-managed-pr: unexpected permissions", tc.wf)
+		}
+		if !maps.Equal(wf.Jobs["persist-managed-state"].Permissions, map[string]string{"contents": "write"}) {
+			t.Errorf("%s/persist-managed-state: unexpected permissions", tc.wf)
+		}
+	}
+
+	// Quality audit writer boundary
+	qRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "v42-quality-audit.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	qwf, err := ParseWorkflow("v42-quality-audit.yml", string(qRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(qwf.Jobs["quality-audit"].Permissions, map[string]string{"contents": "read"}) ||
+		!maps.Equal(qwf.Jobs["persist-quality-state"].Permissions, map[string]string{"contents": "write"}) {
+		t.Fatal("v42-quality-audit.yml writer boundary mismatch")
+	}
+
+	// Production health writer boundary
+	hRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "v42-production-health.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hwf, err := ParseWorkflow("v42-production-health.yml", string(hRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(hwf.Jobs["health-check"].Permissions, map[string]string{"contents": "read", "actions": "read", "issues": "read"}) ||
+		!maps.Equal(hwf.Jobs["recover-health"].Permissions, map[string]string{"contents": "read", "actions": "write"}) ||
+		!maps.Equal(hwf.Jobs["alert-health"].Permissions, map[string]string{"contents": "read", "issues": "write"}) ||
+		!maps.Equal(hwf.Jobs["persist-health-state"].Permissions, map[string]string{"contents": "write"}) {
+		t.Fatal("v42-production-health.yml writer boundary mismatch")
+	}
+}
+
+func TestZeroPythonRepository(t *testing.T) {
+	root := repoRoot(t)
+	badExts := map[string]bool{".py": true, ".pyi": true}
+	badNames := map[string]bool{"pyproject.toml": true, "setup.py": true, "pipfile": true, "pipfile.lock": true}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		lower := strings.ToLower(d.Name())
+		if badExts[filepath.Ext(lower)] || badNames[lower] || (strings.HasPrefix(lower, "requirements") && strings.HasSuffix(lower, ".txt")) {
+			t.Errorf("forbidden Python file or dependency remains: %s", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pyCallRe := regexp.MustCompile(`(?i)\b(?:python3?|setup-python|pip\s+install|pytest|requirements-ci-tests\.txt|pyproject\.toml)\b`)
+	for _, glob := range []string{
+		filepath.Join(root, ".github", "workflows", "*.yml"),
+		filepath.Join(root, ".github", "scripts", "*.sh"),
+	} {
+		matches, err := filepath.Glob(glob)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range matches {
+			raw, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, line := range strings.Split(string(raw), "\n") {
+				if pyCallRe.MatchString(line) {
+					t.Errorf("%s:%d: forbidden Python reference: %s", filepath.Base(p), i+1, strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+}
+
+func TestLatestCompilerDiscovery(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires bash and jq")
+	}
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("requires jq")
+	}
+	installer := filepath.Join(repoRoot(t), ".github", "scripts", "install_v41_rule_compilers.sh")
+	digest := "sha256:" + strings.Repeat("a", 64)
+	for _, tool := range []struct{ name, repo, asset string }{
+		{"sing-box", "SagerNet/sing-box", "sing-box-2.3.4-linux-amd64.tar.gz"},
+		{"mihomo", "MetaCubeX/mihomo", "mihomo-linux-amd64-compatible-v2.3.4.gz"},
+	} {
+		url := "https://github.com/" + tool.repo + "/releases/download/v2.3.4/" + tool.asset
+		asset := fmt.Sprintf(`{"name":%q,"digest":%q,"browser_download_url":%q}`, tool.asset, digest, url)
+		good := `{"tag_name":"v2.3.4","draft":false,"prerelease":false,"assets":[` + asset + `]}`
+		for _, tc := range []struct {
+			name, response string
+			valid          bool
+		}{
+			{"stable", good, true},
+			{"prerelease", strings.Replace(good, `"prerelease":false`, `"prerelease":true`, 1), false},
+			{"draft", strings.Replace(good, `"draft":false`, `"draft":true`, 1), false},
+			{"wrong tag", strings.Replace(good, `"tag_name":"v2.3.4"`, `"tag_name":"v2.3.4-rc.1"`, 1), false},
+			{"missing digest", strings.Replace(good, digest, "", 1), false},
+			{"wrong asset", strings.Replace(good, tool.asset, "other.gz", 1), false},
+			{"duplicate asset", strings.Replace(good, asset, asset+","+asset, 1), false},
+			{"wrong URL", strings.Replace(good, url, "https://example.com/file", 1), false},
+			{"invalid JSON", "not JSON", false},
+		} {
+			t.Run(tool.name+"/"+tc.name, func(t *testing.T) {
+				cmd := exec.Command("bash", "-c", `source "$1"; response="$3"; endpoint="$4"; curl() { [[ "${@: -1}" == "$endpoint" ]] || return 1; printf '%s' "$response"; }; v41_latest_compiler "$2"`, "bash", installer, tool.name, tc.response, "https://api.github.com/repos/"+tool.repo+"/releases/latest")
+				out, err := cmd.CombinedOutput()
+				if tc.valid {
+					want := strings.Join([]string{tool.name, "v2.3.4", digest, url}, "\t")
+					if err != nil || strings.TrimSpace(string(out)) != want {
+						t.Fatalf("discovery: %v, %s", err, out)
+					}
+				} else if err == nil {
+					t.Fatalf("accepted invalid release: %s", out)
+				}
+			})
+		}
+	}
+}

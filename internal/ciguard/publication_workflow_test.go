@@ -1,0 +1,172 @@
+package ciguard
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestOrderContractT30(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := string(raw)
+	_, rest, ok := strings.Cut(wf, "  candidate:\n")
+	if !ok {
+		t.Fatal("missing candidate job")
+	}
+	candidate, _, ok := strings.Cut(rest, "  pr-baseline:\n")
+	if !ok {
+		t.Fatal("missing pr-baseline job")
+	}
+	bindIdx := strings.Index(candidate, "--bind-health")
+	manIdx := strings.Index(candidate, "release-manifest create")
+	revIdx := strings.Index(candidate, "report corporate-review")
+	if revIdx < 0 {
+		revIdx = strings.Index(candidate, "v41_corporate_review_report.py")
+	}
+	uploadIdx := strings.Index(candidate, "Upload v41 validated build artifact")
+	if bindIdx < 0 || manIdx <= bindIdx || revIdx <= bindIdx || uploadIdx <= manIdx {
+		t.Fatalf("T30 ordering violated: bind=%d man=%d rev=%d upload=%d", bindIdx, manIdx, revIdx, uploadIdx)
+	}
+
+	_, pRest, ok := strings.Cut(wf, "  publish-preflight:")
+	if !ok {
+		t.Fatal("missing publish-preflight job")
+	}
+	staging, _, ok := strings.Cut(pRest, "  publish:")
+	if !ok {
+		t.Fatal("missing publish job")
+	}
+	if strings.Index(staging, "--check-health") >= strings.Index(staging, "--check-only") {
+		t.Fatal("staging must run --check-health before --check-only")
+	}
+	candScript, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "verify_v41_publication_candidate.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(candScript), "--report-only") {
+		t.Fatal("verify_v41_publication_candidate.sh must never pass --report-only")
+	}
+}
+
+func TestPublishStepOrderingAndAggregateGates(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := string(raw)
+	_, pubRest, _ := strings.Cut(wf, "\n  publish:\n")
+	steps := strings.Split(pubRest, "\n      - name: ")
+	names := []string{
+		"publish_v41_git_refs.sh",
+		"publish_v41_snapshot_release.sh",
+		"promote_v41_release.sh",
+		"tag_name: latest-geoip-client-v41",
+	}
+	prev := -1
+	for i, name := range names {
+		idx := -1
+		for j, s := range steps {
+			if strings.Contains(s, name) {
+				idx = j
+				break
+			}
+		}
+		if idx <= prev {
+			t.Fatalf("publish step %q out of order: idx=%d prev=%d", name, idx, prev)
+		}
+		if i < len(names)-1 {
+			if regexp.MustCompile(`(?m)^\s+(if|continue-on-error):`).MatchString(steps[idx]) {
+				t.Fatalf("critical publish step %q must not have if/continue-on-error", name)
+			}
+		} else if !strings.Contains(steps[idx], "if: steps.rolling_state.outputs.verified != 'true'") {
+			t.Fatal("rolling release publish step must be gated by rolling_state.outputs.verified != 'true'")
+		}
+		prev = idx
+	}
+
+	_, buildRest, _ := strings.Cut(wf, "\n  build:\n")
+	build, _, _ := strings.Cut(buildRest, "\n  tests:")
+	for _, gate := range []string{"changes", "assemble", "candidate", "tests", "pr-baseline", "pr-evidence", "offline-replay"} {
+		if !strings.Contains(build, "require_success "+gate) {
+			t.Errorf("build job missing require_success %s", gate)
+		}
+	}
+}
+
+func TestRollingWriteProbeAndNonForceTagPush(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := string(raw)
+	_, probeRest, _ := strings.Cut(wf, "      - name: Check whether rolling assets already match the generation")
+	probe, _, _ := strings.Cut(probeRest, "      - name: Publish GitHub Release")
+	if !strings.Contains(probe, "verify-rolling-inventory") || strings.Contains(probe, "verify_v41_rolling_release.sh") || !strings.Contains(probe, "refs/heads/release") {
+		t.Fatal("rolling write probe must use verify-rolling-inventory, not public redirect")
+	}
+	gitRefs, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "publish_v41_git_refs.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(gitRefs), `--force-with-lease="$tag_ref`) || strings.Contains(string(gitRefs), "push --force ") {
+		t.Fatal("snapshot tag push must never force-update")
+	}
+	if !strings.Contains(string(gitRefs), `refspecs+=("$target:$tag_ref")`) || !strings.Contains(string(gitRefs), `leases=(--force-with-lease="$pending_ref:")`) {
+		t.Fatal("publish_v41_git_refs.sh missing atomic non-force tag refspec or pending lease")
+	}
+	promote, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "promote_v41_release.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(promote), `--force-with-lease="refs/heads/release:$PREVIOUS_RELEASE_SHA"`) {
+		t.Fatal("promote_v41_release.sh missing release branch CAS lease")
+	}
+}
+
+func TestHistoricalAuditNoBranchSwitches(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wfText := string(raw)
+	for _, tok := range []string{"github.head_ref", "GITHUB_HEAD_REF", "post72-replay", "publication607-replay"} {
+		if strings.Contains(wfText, tok) {
+			t.Errorf("geoip-v41.yml must not contain %q", tok)
+		}
+	}
+	wf, err := ParseWorkflow("geoip-v41.yml", wfText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{
+		"Build DIRECT GeoIP with Go v42",
+		"Validate pipeline inputs and DIRECT protobuf",
+		"Validate overlay and enforce current-build v41 hard/DIRECT policy before release publication (parallel)",
+		"Verify final DIRECT against the full official Telegram feed",
+		"Verify absolute publication bounds independently",
+		"Compile and verify sing-box and RU-only mihomo rule-sets from the Full DAT",
+	} {
+		found := false
+		for _, s := range wf.Jobs["assemble"].Steps {
+			if s.Name == name {
+				found = true
+				if s.ContinueErr {
+					t.Errorf("required assemble step %q must not have continue-on-error", name)
+				}
+				break
+			}
+		}
+		if !found {
+			t.Errorf("missing required assemble step %q", name)
+		}
+	}
+}

@@ -2,11 +2,11 @@
 
 Документ описывает контур автономного сопровождения GeoIP v42:
 - **Production Build & Publication** ([`geoip-v41.yml`](../.github/workflows/geoip-v41.yml));
-- **Production Health Monitor** ([`v42-production-health.yml`](../.github/workflows/v42-production-health.yml), [`v42_production_health.py`](../.github/scripts/v42_production_health.py));
-- **Daily Due Maintenance Cycle** ([`v42-daily-maintenance.yml`](../.github/workflows/v42-daily-maintenance.yml), [`v42_maintenance_actions.py`](../.github/scripts/v42_maintenance_actions.py));
-- **Weekly Quality & ASN Audit** ([`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml), [`v42_asn_audit.py`](../.github/scripts/v42_asn_audit.py), [`v42_findings.py`](../.github/scripts/v42_findings.py), [`v42_review_schedule.py`](../.github/scripts/v42_review_schedule.py));
-- **Automated ASN Research & Admission** ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml), [`v42_asn_research.py`](../.github/scripts/v42_asn_research.py), [`v42_asn_admission.py`](../.github/scripts/v42_asn_admission.py), [`v42_admission_pr.py`](../.github/scripts/v42_admission_pr.py));
-- **Единое постоянное состояние** на служебной ветке `v42-maintenance-state` ([`v42_state_sync.py`](../.github/scripts/v42_state_sync.py)).
+- **Production Health Monitor** ([`v42-production-health.yml`](../.github/workflows/v42-production-health.yml), `geoip-ctl maint health` / [`internal/maint/health.go`](../internal/maint/health.go));
+- **Daily Due Maintenance Cycle** ([`v42-daily-maintenance.yml`](../.github/workflows/v42-daily-maintenance.yml), `geoip-ctl maint daily` / [`internal/maint/daily_maintenance.go`](../internal/maint/daily_maintenance.go));
+- **Weekly Quality & ASN Audit** ([`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml), `geoip-ctl maint quality-audit` / [`internal/maint/asn_audit.go`](../internal/maint/asn_audit.go), [`internal/maint/findings.go`](../internal/maint/findings.go));
+- **Automated ASN Research & Admission** ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml), `geoip-ctl maint admission` / [`internal/maint/asn_research.go`](../internal/maint/asn_research.go), [`internal/maint/admission_plan.go`](../internal/maint/admission_plan.go), [`internal/maint/pr_orchestrator.go`](../internal/maint/pr_orchestrator.go));
+- **Единое постоянное состояние** на служебной ветке `v42-maintenance-state` ([`internal/maint/state_merge.go`](../internal/maint/state_merge.go)).
 
 Контуры сопровождения изолированы от ежедневной production-сборки (`geoip-v41.yml`), но все изменения реестров защищены локальными pre-PR проверками и обязательными CI-проверками ветки `main`.
 
@@ -51,7 +51,7 @@ flowchart TD
 
 ## 3. Постоянное состояние (`v42-maintenance-state`) и бюджеты
 
-[`v42_state_sync.py`](../.github/scripts/v42_state_sync.py) хранит 7 JSON-файлов на изолированной ветке `v42-maintenance-state` (`pull_state` / `push_state` с оптимистичной конкурентностью fetch -> semantic merge -> push с 3 попытками и восстановлением повреждённого JSON из git-истории):
+[`internal/maint/state_merge.go`](../internal/maint/state_merge.go) хранит 7 JSON-файлов на изолированной ветке `v42-maintenance-state` (`pull_state` / `push_state` с оптимистичной конкурентностью fetch -> semantic merge -> push с 3 попытками и восстановлением повреждённого JSON из git-истории):
 
 1. `v42-asn-research-state.json` — кандидаты, `discovery_cursor`, `research_cursor` + `cycle_generation`, `retry_handles` + `completed_handles` (завершённые не возвращаются в очередь), `admission_batches`.
 2. `v42-findings-state.json` — постоянные предупреждения (`v42-findings-v2`).
@@ -110,7 +110,7 @@ stateDiagram-v2
 
 ## 6. Автоматический Review Schedule (10 реестров) и Corrective Actions
 
-[`v42_review_schedule.py`](../.github/scripts/v42_review_schedule.py) содержит индивидуальные обработчики (`REGISTRY_INVESTIGATORS`) для всех 10 датированных реестров из `DATE_SPECS`:
+[`internal/maint/review_investigate.go`](../internal/maint/review_investigate.go) содержит индивидуальные обработчики для всех 10 датированных реестров из `DATE_SPECS`:
 1. `v41-legacy-retention.tsv` (`review_on`, `2026-12-17`) — 6 исторических префиксов; фиксируются как `HISTORICAL_REVIEW_COMPLETED` в `v42-review-state.json` без изменения TSV и без повторного шума.
 2. `v41-temporary-release-retention.tsv` (`review_on`)
 3. `v41-static-overrides.tsv` (`review_after`) — в том числе Yandex Turkey `AS212066` (`2027-02-16`, `DUE_SOON` за 14 дней с `2027-02-02`, поддерживает `--as-of` для проверки без правки дат). Решения: `RETAIN_AND_RENEW`, `REDUNDANT_OVERRIDE`, `EVIDENCE_INSUFFICIENT`, `OWNERSHIP_CHANGED`.
@@ -124,13 +124,13 @@ stateDiagram-v2
 
 При ошибке источника или недостатке данных (`EVIDENCE_INSUFFICIENT`, `SOURCE_UNAVAILABLE`) правило не удаляется, а планируется на повтор по backoff `1 -> 3 -> 7 -> 14` дней.
 
-[`v42_maintenance_actions.py`](../.github/scripts/v42_maintenance_actions.py) преобразует подтверждённые findings и результаты review schedule в безопасный batch (лимит 25 действий) для ветки `auto/v42-maintenance-actions`.
+[`internal/maint/maintenance_plan.go`](../internal/maint/maintenance_plan.go) преобразует подтверждённые findings и результаты review schedule в безопасный batch (лимит 25 действий) для ветки `auto/v42-maintenance-actions`.
 - Поддерживаемые типы (`MAINTENANCE_ACTION_TYPES`): `ADD_ASN`, `ADD_LOCAL_CLOUD`, `ADJUST_STATIC_OVERRIDE`, `RECLASSIFY_POLICY_CLASS`, `REMOVE_LOCAL_CLOUD`, `REMOVE_STALE_RULE`, `RENEW_REVIEW_DATE`, `UPDATE_CORPORATE_GROUP`, `UPDATE_OVERLAY_EXCLUSIONS`, `UPDATE_VERIFIED_PREFIXES`.
 - **Неизменяемые файлы (`PROTECTED_IMMUTABLE_FILES`):** `v41-global-infrastructure-asns.tsv`, `v41-legacy-retention.tsv`, `v41-reviewed-rkn-ip-records.tsv` никогда не модифицируются автоматически.
 
 ## 7. Production Health: условия retry, остановки и проверки 5 файлов
 
-[`v42_production_health.py`](../.github/scripts/v42_production_health.py) проверяет:
+[`internal/maint/health.go`](../internal/maint/health.go) проверяет:
 - свежесть scheduled-сборки (`<= 30ч`) и rolling-релиза (`<= 30ч` по минимальному `updatedAt` всех 5 активов);
 - статус и логи последнего `geoip-v41.yml` (`build` и `publish` jobs);
 - SHA-256 всех **5 клиентских файлов** (`geoip_RU.dat`, `geoip_RU.srs`, `geoip_PRIVATE.srs`, `geoip_RU.mrs`, `geoip_RU.mrs.sha256sum`) в `geoip_RU_v41_release_manifest.json`, ветках `release` и `cdn`, GitHub Rolling Release, версионированном Snapshot Release и на `cdn.jsdelivr.net/@cdn` (при ошибке источника статус `SOURCE_UNAVAILABLE`, а не `HEALTHY`).
