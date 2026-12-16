@@ -49,6 +49,22 @@ func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (boo
 	if _, exists := man["hydra_routing_intent"]; exists {
 		return false, errors.New("Hydra attribution in Core overlay")
 	}
+	if _, exists := man["cdn_direct_admission"]; exists {
+		return false, errors.New("legacy CDN admission in Core overlay")
+	}
+	var guard map[string]json.RawMessage
+	if raw, exists := man["global_infrastructure_guard"]; exists {
+		if err := json.Unmarshal(raw, &guard); err != nil {
+			return false, err
+		}
+		var mode string
+		if json.Unmarshal(guard["mode"], &mode) != nil || mode != "DENY_GEOIP_ONLY" {
+			return false, errors.New("mixed Core global guard mode")
+		}
+		if _, exists := guard["hydra_direct_audit"]; exists {
+			return false, errors.New("Hydra attribution in Core global guard")
+		}
+	}
 	var services map[string]json.RawMessage
 	if raw, exists := man["service_sources"]; exists {
 		if err := json.Unmarshal(raw, &services); err != nil {

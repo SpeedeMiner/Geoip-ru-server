@@ -365,7 +365,10 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	}
 	corpSp, _ := ipset.FromPrefixes(append(compCoreList, byoipList...))
 	geoSp, _ := ipset.FromPrefixes(append(regList, v6Prefixes...))
-	cdnSp, _ := extractCDNPrefixes(man)
+	cdnSp, err := reviewedCDNForProfile(man, dataDir, coreProfile)
+	if coreProfile && err != nil {
+		return err
+	}
 	admSp := geoSp.Subtract(cdnSp.Union(corpSp))
 	if !ru.Intersect(admSp).IsEmpty() {
 		return errors.New("DIRECT intersects reviewed foreign admission exclusion")
@@ -746,6 +749,12 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 		return errors.New("Missing exact foreign admission policy")
 	}
 
+	if coreProfile {
+		if err := verifyHashMatch(inputSHA, ReviewedIPv6RecordKey, opts.ReviewedIPv6AdmissionPath); err != nil {
+			return err
+		}
+	}
+
 	// Reconstruct and verify exact hard sidecar evidence
 	hardRows, hardByPrefix, err := readHardSources(opts.HardPath)
 	if err != nil {
@@ -784,12 +793,15 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	cdnSp, err := extractCDNPrefixes(man)
+	cdnSp, err := reviewedCDNForProfile(man, dataDir, coreProfile)
 	if err != nil {
 		return err
 	}
 	geoSp, _ := ipset.FromPrefixes(append(regPrefixes, v6Prefixes...))
 	admSp := geoSp.Subtract(cdnSp.Union(corporateSp))
+	if coreProfile && !ru.Intersect(admSp).IsEmpty() {
+		return errors.New("DIRECT intersects reviewed foreign admission exclusion")
+	}
 
 	// Hard-block leak check: mandatory hard = rows with tags != {"antifilter-subnet.lst"} | telegram
 	var hardPrefixes, mandatoryList []netip.Prefix
