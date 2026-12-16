@@ -25,6 +25,10 @@ import (
 )
 
 const (
+	// Per-family expanded RIS limits leave headroom above the observed ~1.3M IPv4 rows.
+	RISMaxExpandedBytes = 256 << 20
+	RISMaxRecords       = 4_000_000
+
 	bgpIndexSchemaVersion = "v42-bgp-index-v1"
 	maxIPverseMemberRead  = 32 * 1024 * 1024
 	maxShadowMemberBytes  = 10 * 1024 * 1024
@@ -597,6 +601,10 @@ func decodePrefixFamily(raw json.RawMessage, exists bool) decodedFamilyList {
 
 // parseRISStream validates every row before applying any consumer's selection.
 func parseRISStream(path string, family, minPeers int, visit func(risRow)) (stats bgpIndexRISFamilyStats, err error) {
+	return parseRISStreamBounded(path, family, minPeers, RISMaxExpandedBytes, RISMaxRecords, visit)
+}
+
+func parseRISStreamBounded(path string, family, minPeers int, maxBytes int64, maxRecords int, visit func(risRow)) (stats bgpIndexRISFamilyStats, err error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return stats, err
@@ -610,10 +618,11 @@ func parseRISStream(path string, family, minPeers int, visit func(risRow)) (stat
 	}
 	defer gz.Close()
 
-	scanner := bufio.NewScanner(gz)
+	limited := &io.LimitedReader{R: gz, N: maxBytes + 1}
+	scanner := bufio.NewScanner(limited)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	scanner.Split(scanRISLine)
-	for scanner.Scan() {
+	for scanner.Scan() && limited.N > 0 {
 		rawLine := scanner.Text()
 		if !isASCIIString(rawLine) {
 			return stats, fmt.Errorf("non-ASCII byte in RIS IPv%d dump %s", family, path)
@@ -621,6 +630,9 @@ func parseRISStream(path string, family, minPeers int, visit func(risRow)) (stat
 		line := strings.TrimFunc(rawLine, func(r rune) bool { return isASCIIWhitespace(byte(r)) })
 		if line == "" || strings.HasPrefix(line, "%") || strings.HasPrefix(line, "#") {
 			continue
+		}
+		if stats.Counts.Rows >= maxRecords {
+			return stats, fmt.Errorf("RIS IPv%d record limit exceeded", family)
 		}
 		origin, prefixStr, peersStr, ok := rsplitWhitespace2(line)
 		if !ok {
@@ -663,11 +675,17 @@ func parseRISStream(path string, family, minPeers int, visit func(risRow)) (stat
 		}
 		visit(risRow{prefix: p, asn: asn, peers: peers})
 	}
+	if limited.N == 0 {
+		return stats, fmt.Errorf("RIS IPv%d expanded size exceeds limit", family)
+	}
 	if err := scanner.Err(); err != nil {
 		return stats, fmt.Errorf("read RIS IPv%d gzip %s: %w", family, path, err)
 	}
-	if _, err := io.Copy(io.Discard, gz); err != nil {
+	if _, err := io.Copy(io.Discard, limited); err != nil {
 		return stats, fmt.Errorf("drain RIS IPv%d gzip %s: %w", family, path, err)
+	}
+	if limited.N == 0 {
+		return stats, fmt.Errorf("RIS IPv%d expanded size exceeds limit", family)
 	}
 	if err := gz.Close(); err != nil {
 		return stats, fmt.Errorf("close RIS IPv%d gzip %s: %w", family, path, err)

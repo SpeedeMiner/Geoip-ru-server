@@ -19,15 +19,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
 const (
-	RISMinPeers = 5
-	RISMaxBytes = 256 << 20
-	// Per-family expanded limits leave headroom above the observed ~1.3M IPv4 rows.
-	RISMaxExpandedBytes = 256 << 20
-	RISMaxRecords       = 4_000_000
+	RISMinPeers         = 5
+	RISMaxBytes         = 256 << 20
+	RISMaxExpandedBytes = bgpindex.RISMaxExpandedBytes
+	RISMaxRecords       = bgpindex.RISMaxRecords
 	RISDefaultMinRows4  = 100_000
 	RISDefaultMinRows6  = 10_000
 )
