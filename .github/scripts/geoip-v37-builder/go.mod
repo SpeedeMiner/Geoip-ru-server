@@ -1,6 +1,6 @@
 module geoip-v37-builder
 
-go 1.26.10
+go 1.26.12
 
 require (
 	github.com/v2fly/v2ray-core/v5 v5.56.0

@@ -57,7 +57,7 @@ v41_fetch_pinned_tool() {
     mihomo) v41_fetch_compiler 'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-compatible-v1.19.35.gz' "$archive" '798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f' ;;
     xray) v41_fetch_compiler 'https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-linux-64.zip' "$archive" '8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40' ;;
     ruff) v41_fetch_compiler 'https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-x86_64-unknown-linux-gnu.tar.gz' "$archive" '94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3' ;;
-    go-sdk) v41_fetch_compiler 'https://github.com/actions/go-versions/releases/download/1.26.10-39437851726/go-1.26.10-linux-x64.tar.gz' "$archive" 'e671dcb75494e54486d2d0f25923432f74eaa5f6cbe6d916d4a7a3b6c4f6bfd9' ;;
+    go-sdk) v41_fetch_compiler 'https://github.com/actions/go-versions/releases/download/1.26.12-48338781608/go-1.26.12-linux-x64.tar.gz' "$archive" 'b3cbd93ba8afb94dbbfe6dbccb531b8c222e787b966d951aa8f74a2eaeb17a08' ;;
     *) rm -f -- "$archive"; echo "ERROR: no pinned tool: $tool" >&2; return 1 ;;
   esac
 }
@@ -86,7 +86,7 @@ install_v41_ruff() {
 # The official actions/go-versions archive is independently digest-locked.
 # Do not execute the bundled setup script or use the runner toolcache.
 install_v41_go_sdk() {
-  local dest="$1" archive="$1/go-1.26.10-linux-x64.tar.gz" root
+  local dest="$1" archive="$1/go-1.26.12-linux-x64.tar.gz" root
   mkdir -p -- "$dest" || return
   v41_fetch_pinned_tool go-sdk "$archive" || return
   root="$(mktemp -d "$dest/sdk.XXXXXX")" || return
@@ -102,7 +102,7 @@ install_v41_go_sdk() {
     echo "ERROR: unexpected Go SDK archive layout" >&2
     return 1
   fi
-  if [[ "$(GOROOT="$root" GOTOOLCHAIN=local "$root/bin/go" version)" != "go version go1.26.10 linux/amd64" ]]; then
+  if [[ "$(GOROOT="$root" GOTOOLCHAIN=local "$root/bin/go" version)" != "go version go1.26.12 linux/amd64" ]]; then
     echo "ERROR: unexpected Go SDK version" >&2
     return 1
   fi
