@@ -6,7 +6,7 @@
 
 **Контекст.** [F-017](../FINDINGS.tsv#L18), [Wave 7C](wave7c_loo_raw_isolation.md) и [контрольный снимок](https://github.com/SpeedeMiner/Geoip-ru-server/releases/tag/geoip-v41-snapshot-49033687449.1).
 
-Guard сейчас читает Hydra и сверяет provenance в reduced-режиме. Одиночные Hydra/W1ZARDZ LOO не изменили маски. На актуальном снимке снятие RIS изменило RU и перевело IPv6 Guard в SKIPPED — необходим отдельный положительный контроль.
+Guard сейчас читает Hydra и сверяет provenance в reduced-режиме. Одиночные Hydra/W1ZARDZ LOO не изменили маски. На актуальном снимке снятие RIS изменило RU и перевело IPv6 Guard в SKIPPED; обязательные critical inputs и APPLIED guards сохраняются.
 
 **Зависимости.** Волна 15B.1. Ссылки находятся в теле PR.
 
@@ -24,13 +24,13 @@ Guard сейчас читает Hydra и сверяет provenance в reduced-р
 - [x] Сделать CLI `v41_reviewed_ipv6_admission.py` профильным. Для **нового** Core-поколения выбирать ветку по явно поддержанной и связанной с manifest версии контракта (#160/#163). Разрешить вызов без `--hydra` и не открывать, не хешировать и не разбирать этот файл, не требовать `input_sha256.hydra_geoip` и не добавлять исключения Hydra. Для legacy и прежнего v42-контракта сохранить обязательный `--hydra`, SHA-256 и parse; legacy сохраняет исключения DIRECT/WHITELIST, прежний reduced — только CDN/CORE/BYOIP. Не выводить профиль из наличия файла. Смешанный или неподдержанный профиль отклонять. Сохранить привязку DAT, таблиц IPv4/IPv6, CDN, CORE и BYOIP и exact foreign admission disjointness. Добавить CLI regression tests на Core без файла/аргумента, missing и tampered Hydra в исторических профилях, смешанный профиль и отказ при регрессии reviewed exclusions даже без Hydra. Publish caller меняется в #163.
 
 - [x] Проверить порядок PRIVATE→P08/P09→P10→P11, protected eligible sets, даты reviewed policy и HOLD вне independent guard mask. Сохранить правила `UNKNOWN/SKIPPED` как видимые результаты, не принимать их в равенстве со здоровым baseline.
-- [ ] Выполнить C–E на runner #159 с отдельным legacy-контролем `47549538380.1` и реальным Core/reduced контролем, где eligible BYOIP > 0 и exact P10 непуста. Для legacy воспроизвести published P10 и штатный pinned Hydra audit, для Core проверить exact P10 и protected BYOIP до и после удаления Hydra. При отсутствии совместного реального контроля приложить отдельно доступные результаты, оставить `BLOCKED_NO_VERIFIED_POSITIVE_FIXTURE` и не закрывать приёмку. Unit-тесты проверяют алгоритм, но не заменяют production fixture. Приложить обе AF deltas, guard statuses и четыре client SHA.
+- [x] Приёмка C–E по согласованному 16.12.2026 критерию: закреплённый Core A/B с exact P01–P12, RU/PRIVATE и protected coverage parity по IPv4/IPv6, 8/8 client/checksum byte parity; непустые P10/P11, protected eligible BYOIP, MOAS/HOLD и critical input failures покрыты synthetic regression. Exact HEAD `4d5a543db267d9a14c62ac3c5fad1999125c1167` — 9/9 CI SUCCESS, [Core artifact](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/49864826135/artifacts/17031900585).
 
-Реализационные пункты отмечены по CI HEAD `5caaaf3ec26d67f7ccf751149bb6b11c76c746cb` и проверенному pinned artifact `17028757524`: `global_guard_verified=true`, reviewed gate, exact P07–P12/mandatory/BYOIP ZERO DIFF. Это не приёмка C–E; positive fixture и legacy-контроль остаются обязательными.
+Приёмка #161 закрыта владельцем 16.12.2026. Для #162–166 использовать принятые Core evidence и synthetic regressions; не возобновлять завершённую приёмку #161. Совместимость исторических профилей, реальные staging/generation checks #163, production gates и диагностика Wave 15C сохраняются.
 
 ## Проверки и критерии готовности
 
-`python3 -m pytest -q .github/scripts/test_v41_hydra_coverage.py .github/scripts/test_v41_w1zardz_gaming_policy.py .github/scripts/test_v41_global_infrastructure_shadow.py .github/scripts/test_v41_unobserved_ipv6_guard.py .github/scripts/test_validate_v41_release_gate.py .github/scripts/test_v41_reviewed_ipv6_admission.py`. У C–E ноль в обе стороны по обеим AF, P10/P11 applied, legacy restore/client parity. Ошибка независимого критичного guard input блокирует кандидат.
+`python3 -m pytest -q .github/scripts/test_v41_hydra_coverage.py .github/scripts/test_v41_w1zardz_gaming_policy.py .github/scripts/test_v41_global_infrastructure_shadow.py .github/scripts/test_v41_unobserved_ipv6_guard.py .github/scripts/test_validate_v41_release_gate.py .github/scripts/test_v41_reviewed_ipv6_admission.py`. У C–E ноль в обе стороны по обеим AF, P10/P11 applied, Core restore/client parity; совместимость исторических профилей проверяется в собственном scope #163. Ошибка независимого критичного guard input блокирует кандидат.
 
 ## Общие ограничения
 
