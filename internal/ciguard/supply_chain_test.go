@@ -460,3 +460,49 @@ func TestZeroPythonRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestLatestCompilerDiscovery(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires bash and jq")
+	}
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("requires jq")
+	}
+	installer := filepath.Join(repoRoot(t), ".github", "scripts", "install_v41_rule_compilers.sh")
+	digest := "sha256:" + strings.Repeat("a", 64)
+	for _, tool := range []struct{ name, repo, asset string }{
+		{"sing-box", "SagerNet/sing-box", "sing-box-2.3.4-linux-amd64.tar.gz"},
+		{"mihomo", "MetaCubeX/mihomo", "mihomo-linux-amd64-compatible-v2.3.4.gz"},
+	} {
+		url := "https://github.com/" + tool.repo + "/releases/download/v2.3.4/" + tool.asset
+		asset := fmt.Sprintf(`{"name":%q,"digest":%q,"browser_download_url":%q}`, tool.asset, digest, url)
+		good := `{"tag_name":"v2.3.4","draft":false,"prerelease":false,"assets":[` + asset + `]}`
+		for _, tc := range []struct {
+			name, response string
+			valid          bool
+		}{
+			{"stable", good, true},
+			{"prerelease", strings.Replace(good, `"prerelease":false`, `"prerelease":true`, 1), false},
+			{"draft", strings.Replace(good, `"draft":false`, `"draft":true`, 1), false},
+			{"wrong tag", strings.Replace(good, `"tag_name":"v2.3.4"`, `"tag_name":"v2.3.4-rc.1"`, 1), false},
+			{"missing digest", strings.Replace(good, digest, "", 1), false},
+			{"wrong asset", strings.Replace(good, tool.asset, "other.gz", 1), false},
+			{"duplicate asset", strings.Replace(good, asset, asset+","+asset, 1), false},
+			{"wrong URL", strings.Replace(good, url, "https://example.com/file", 1), false},
+			{"invalid JSON", "not JSON", false},
+		} {
+			t.Run(tool.name+"/"+tc.name, func(t *testing.T) {
+				cmd := exec.Command("bash", "-c", `source "$1"; response="$3"; endpoint="$4"; curl() { [[ "${@: -1}" == "$endpoint" ]] || return 1; printf '%s' "$response"; }; v41_latest_compiler "$2"`, "bash", installer, tool.name, tc.response, "https://api.github.com/repos/"+tool.repo+"/releases/latest")
+				out, err := cmd.CombinedOutput()
+				if tc.valid {
+					want := strings.Join([]string{tool.name, "v2.3.4", digest, url}, "\t")
+					if err != nil || strings.TrimSpace(string(out)) != want {
+						t.Fatalf("discovery: %v, %s", err, out)
+					}
+				} else if err == nil {
+					t.Fatalf("accepted invalid release: %s", out)
+				}
+			})
+		}
+	}
+}

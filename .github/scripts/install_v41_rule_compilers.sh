@@ -110,3 +110,33 @@ install_v41_go_sdk() {
   printf '%s\n' "$root/bin" >> "$GITHUB_PATH"
   printf 'GOROOT=%s\nGOTOOLCHAIN=local\n' "$root" >> "$GITHUB_ENV"
 }
+
+# Discovery only: report the latest stable official asset without changing pins.
+# Usage: bash .github/scripts/install_v41_rule_compilers.sh --latest
+v41_latest_compiler() {
+  local tool="$1" repo release
+  case "$tool" in
+    sing-box) repo=SagerNet/sing-box ;;
+    mihomo) repo=MetaCubeX/mihomo ;;
+    *) return 1 ;;
+  esac
+  release="$(curl --fail --silent --show-error --proto '=https' \
+    --connect-timeout 10 --max-time 30 --max-filesize 4194304 \
+    --header 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/$repo/releases/latest")" || return
+  jq -er --arg tool "$tool" --arg repo "$repo" '
+    select(.draft == false and .prerelease == false)
+    | .tag_name as $tag
+    | select($tag | type == "string" and test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+    | (if $tool == "sing-box" then "sing-box-" + ($tag | ltrimstr("v")) + "-linux-amd64.tar.gz"
+       else "mihomo-linux-amd64-compatible-" + $tag + ".gz" end) as $name
+    | .assets | map(select(.name == $name)) | select(length == 1) | .[0]
+    | select(.digest | type == "string" and test("^sha256:[0-9a-f]{64}$"))
+    | select(.browser_download_url == ("https://github.com/" + $repo + "/releases/download/" + $tag + "/" + $name))
+    | [$tool, $tag, .digest, .browser_download_url] | @tsv
+  ' <<< "$release"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" && "${1:-}" == --latest ]]; then
+  v41_latest_compiler sing-box && v41_latest_compiler mihomo
+fi
