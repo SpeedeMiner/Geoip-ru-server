@@ -1,5 +1,22 @@
 {
-  "active_incident": null,
+  "active_incident": {
+    "cdn_repair_count": 0,
+    "failed_jobs": [],
+    "failed_steps": [],
+    "failure_class": "SOURCE_UNAVAILABLE",
+    "fingerprint": "dc936825ac100ae9",
+    "generation": "",
+    "head_sha": "",
+    "initial_run_id": null,
+    "last_recovery_action": "NONE",
+    "last_state_hash": "505e6743cc28",
+    "latest_run_id": null,
+    "opened_at": "2026-12-16T00:37:31Z",
+    "recovery_run_id": null,
+    "retry_count": 0,
+    "status": "SOURCE_UNAVAILABLE",
+    "updated_at": "2026-12-16T00:37:31Z"
+  },
   "history": [],
   "last_healthy_release": {
     "expected_hashes": {
@@ -14,6 +31,6 @@
     "verified_at": "2026-12-14T21:22:39.570863+00:00"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 14,
-  "updated_at": "2026-12-14T21:22:39.570871+00:00"
+  "state_version": 15,
+  "updated_at": "2026-12-16T00:37:31Z"
 }
