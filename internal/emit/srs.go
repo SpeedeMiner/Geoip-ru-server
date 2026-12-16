@@ -139,6 +139,16 @@ func DecodeSRSv1(data []byte) (ipset.Space, error) {
 			r6 = append(r6, ipset.Range128{Start: lo, End: hi})
 		}
 	}
+	// Only a single non-inverted IP-CIDR rule is supported. An inverted
+	// rule has the opposite coverage even if its stored ranges are identical.
+	end, err := r.ReadByte()
+	if err != nil || end != 0xff {
+		return ipset.Space{}, fmt.Errorf("invalid SRS rule terminator")
+	}
+	invert, err := r.ReadByte()
+	if err != nil || invert != 0x00 || r.Len() != 0 {
+		return ipset.Space{}, fmt.Errorf("invalid or inverted SRS rule end")
+	}
 	s4, err := ipset.FromRanges32(r4)
 	if err != nil {
 		return ipset.Space{}, err

@@ -2,8 +2,10 @@ package emit
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -231,5 +233,56 @@ func TestVerifyParityAgainst_PassAndOneBitFail(t *testing.T) {
 	}
 	if repBad.SymDiffIPv4 == 0 {
 		t.Fatalf("expected non-zero SymDiffIPv4, got %+v", repBad)
+	}
+}
+
+func TestDecodeSRSv1RejectsInvalidRuleEnd(t *testing.T) {
+	space := makeTestSpace(t, "192.0.2.0/24", "2001:db8::/48")
+	encoded, err := EncodeSRSv1(space)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zlib.NewReader(bytes.NewReader(encoded[len(srsMagic):]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := io.ReadAll(zr)
+	if err := errors.Join(err, zr.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(plain[len(plain)-2:], []byte{0xff, 0x00}) {
+		t.Fatal("unexpected canonical rule end")
+	}
+	for _, tc := range []struct {
+		name  string
+		end   []byte
+		valid bool
+	}{
+		{"canonical", []byte{0xff, 0x00}, true},
+		{"inverted", []byte{0xff, 0x01}, false},
+		{"missing terminator", nil, false},
+		{"missing invert", []byte{0xff}, false},
+		{"wrong terminator", []byte{0x06, 0x00}, false},
+		{"extra rule data", []byte{0xff, 0x00, 0x01}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var raw bytes.Buffer
+			raw.Write(srsMagic)
+			zw := zlib.NewWriter(&raw)
+			if _, err := zw.Write(append(bytes.Clone(plain[:len(plain)-2]), tc.end...)); err != nil {
+				t.Fatal(err)
+			}
+			if err := zw.Close(); err != nil {
+				t.Fatal(err)
+			}
+			got, err := DecodeSRSv1(raw.Bytes())
+			if tc.valid {
+				if err != nil || !got.Equal(space) {
+					t.Fatalf("canonical rule: %v", err)
+				}
+			} else if err == nil {
+				t.Fatal("accepted invalid or inverted SRS rule")
+			}
+		})
 	}
 }
