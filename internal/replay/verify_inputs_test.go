@@ -331,6 +331,20 @@ func TestVerifyBuildReplayBindings(t *testing.T) {
 		t.Fatalf("valid bound replay: %v", err)
 	}
 	assertIntegrityExit2(t, VerifyBuildReplay(inputs, data, replayDir, "", "2026-12-11"))
+	verifyCore := func() error { return VerifyCoreGuardReplay(inputs, data, replayDir, "2026-12-10") }
+	for _, name := range []string{"hydra-geoip.dat", "w1zardz-ru-ipv4.txt"} {
+		if err := os.Remove(filepath.Join(inputs, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := verifyCore(); err != nil {
+		t.Fatalf("Core guard requires Discovery inputs: %v", err)
+	}
+	assertIntegrityExit2(t, verify())
+	for _, name := range []string{"hydra-geoip.dat", "w1zardz-ru-ipv4.txt"} {
+		write(inputs, name, name)
+	}
+	assertIntegrityExit2(t, VerifyCoreGuardReplay(inputs, data, replayDir, "2026-12-11"))
 	for _, tc := range []struct {
 		root, name, original string
 	}{
@@ -346,10 +360,14 @@ func TestVerifyBuildReplayBindings(t *testing.T) {
 	} {
 		write(tc.root, tc.name, "tampered")
 		assertIntegrityExit2(t, verify())
+		if tc.name != "normalized/private.cidr.gz" {
+			assertIntegrityExit2(t, verifyCore())
+		}
 		write(tc.root, tc.name, tc.original)
 	}
 	write(inputs, "ris/riswhoisdump.IPv6.gz", "unexpected")
 	assertIntegrityExit2(t, verify())
+	assertIntegrityExit2(t, verifyCore())
 	if err := os.Remove(filepath.Join(inputs, "ris", "riswhoisdump.IPv6.gz")); err != nil {
 		t.Fatal(err)
 	}
