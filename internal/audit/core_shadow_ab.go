@@ -37,6 +37,8 @@ type CoreShadowOptions struct {
 	ReleaseManifestSHA256 string
 	AsOf                  string
 	ToolPath              string
+	SingBoxPath           string
+	MihomoPath            string
 	PinnedPreOverlaySHA   string
 }
 
@@ -295,14 +297,17 @@ func prepareIsolatedCoreRaw(inputsDir, replayDir, dstDir string) (map[string]str
 	return identities, nil
 }
 
-// ShadowCandidateEvidence describes only the isolated native diagnostic
-// emission. It is not a complete staging candidate or four-client parity.
+// ShadowCandidateEvidence describes isolated native diagnostic emission and
+// pinned client parity, not a complete staging generation or C–E acceptance.
 type ShadowCandidateEvidence struct {
-	DAT                       emit.ArtifactDigest `json:"dat"`
-	DATByteParity             bool                `json:"dat_byte_parity"`
-	OverlayManifestSHA256     string              `json:"overlay_manifest_sha256"`
-	ReviewedAdmissionVerified bool                `json:"reviewed_admission_verified"`
-	GlobalGuardVerified       bool                `json:"global_guard_verified"`
+	DAT                       emit.ArtifactDigest            `json:"dat"`
+	DATByteParity             bool                           `json:"dat_byte_parity"`
+	OverlayManifestSHA256     string                         `json:"overlay_manifest_sha256"`
+	ReviewedAdmissionVerified bool                           `json:"reviewed_admission_verified"`
+	GlobalGuardVerified       bool                           `json:"global_guard_verified"`
+	ClientArtifacts           map[string]emit.ArtifactDigest `json:"client_artifacts"`
+	ClientByteParity          bool                           `json:"client_byte_parity"`
+	CompilerSHA256            map[string]string              `json:"compiler_sha256"`
 }
 
 // prepareCoreCompatInputs exposes only the inputs needed by compatibility
@@ -341,17 +346,39 @@ func emitCoreShadowCandidate(opts CoreShadowOptions, shadow *policy.BuildResult,
 		return nil, fmt.Errorf("isolate Core compat inputs: %w", err)
 	}
 	out := filepath.Join(work, "shadow-candidate")
-	dat, _, err := emit.WriteDAT(out, shadow.PRIVATE, shadow.RU)
+	compilers := map[string]string{"sing-box": opts.SingBoxPath, "mihomo": opts.MihomoPath}
+	compilerSHA := make(map[string]string, len(compilers))
+	for name, path := range compilers {
+		sha, _, err := replay.SHA256File(path)
+		if err != nil {
+			return nil, integrityErr("hash Core shadow compiler %s: %v", name, err)
+		}
+		compilerSHA[name] = sha
+	}
+	build, err := emit.EmitAll(shadow, emit.EmitOptions{
+		OutDir:               out,
+		SingBoxPath:          opts.SingBoxPath,
+		MihomoPath:           opts.MihomoPath,
+		ExpectedMihomoSHA256: emit.PinnedMihomoLinuxSHA256,
+	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("emit Core shadow clients: %w", err)
 	}
-	refSHA, _, err := replay.SHA256File(filepath.Join(opts.ReferenceDir, dat.Name))
-	if err != nil {
-		return nil, err
+	if _, err := gate.Check(gate.Options{
+		Candidate:      out,
+		Reference:      opts.ReferenceDir,
+		Manifest:       opts.ReleaseManifest,
+		ManifestSHA256: opts.ReleaseManifestSHA256,
+	}); err != nil {
+		return nil, fmt.Errorf("Core shadow 8-file client parity failed: %w", err)
 	}
-	if dat.SHA256 != refSHA {
-		return nil, &replay.ExitCodeError{Code: 3, Err: fmt.Errorf("Core shadow DAT differs from pinned reference")}
+	for name, path := range compilers {
+		sha, _, err := replay.SHA256File(path)
+		if err != nil || sha != compilerSHA[name] {
+			return nil, integrityErr("Core shadow compiler changed during execution: %s", name)
+		}
 	}
+	dat := build.Artifacts["geoip_RU.dat"]
 	if err := policy.EmitCompatReports(shadow, policy.CompatReportOptions{
 		OutDir:        out,
 		InputsDir:     inputs,
@@ -393,6 +420,9 @@ func emitCoreShadowCandidate(opts CoreShadowOptions, shadow *policy.BuildResult,
 		OverlayManifestSHA256:     digest,
 		ReviewedAdmissionVerified: true,
 		GlobalGuardVerified:       true,
+		ClientArtifacts:           build.Artifacts,
+		ClientByteParity:          true,
+		CompilerSHA256:            compilerSHA,
 	}, nil
 }
 
@@ -412,6 +442,10 @@ func RunCoreShadowAB(opts CoreShadowOptions) (*CoreShadowReport, error) {
 		opts.ArtifactsDir == "" || opts.ReferenceDir == "" || opts.ReleaseManifest == "" ||
 		opts.ReleaseManifestSHA256 == "" || opts.AsOf == "" {
 		return nil, integrityErr("core-shadow requires inputs, replay, data, artifacts, reference, release-manifest, release-manifest-sha256, and as-of")
+	}
+
+	if opts.SingBoxPath == "" || opts.MihomoPath == "" {
+		return nil, integrityErr("core-shadow requires pinned sing-box and mihomo compilers")
 	}
 
 	var toolSHA string

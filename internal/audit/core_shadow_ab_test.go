@@ -211,3 +211,23 @@ func TestPrepareCoreCompatInputsExcludesDiscovery(t *testing.T) {
 		t.Fatal("missing critical RIS archive accepted")
 	}
 }
+
+func TestCoreShadowRequiresClientCompilers(t *testing.T) {
+	for _, paths := range [][2]string{{"", "mihomo"}, {"sing-box", ""}, {"", ""}} {
+		opts := CoreShadowOptions{
+			InputsDir:             "inputs",
+			ReplayDir:             "replay",
+			DataDir:               "data",
+			ArtifactsDir:          "artifacts",
+			ReferenceDir:          "reference",
+			ReleaseManifest:       "manifest",
+			ReleaseManifestSHA256: "digest",
+			AsOf:                  "2026-12-12",
+			SingBoxPath:           paths[0],
+			MihomoPath:            paths[1],
+		}
+		if report, err := RunCoreShadowAB(opts); report != nil || err == nil || !strings.Contains(err.Error(), "requires pinned sing-box and mihomo") {
+			t.Fatalf("missing compiler accepted: report=%v err=%v", report, err)
+		}
+	}
+}
