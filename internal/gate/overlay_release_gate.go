@@ -199,6 +199,17 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		return err
 	}
 
+	// The block profile is independent of the normalized DAT catalog.
+	var coreBlocks bool
+	if raw, ok := man["core_blocks"]; ok {
+		if json.Unmarshal(raw, &coreBlocks) != nil || !coreBlocks || !reduced {
+			return errors.New("invalid Core blocked-source profile")
+		}
+		if _, exists := inputSHA["antifilter_ipsum"]; exists {
+			return errors.New("advisory ipsum binding in Core block profile")
+		}
+	}
+
 	// Verify required manifest input hashes
 	for key, path := range map[string]string{
 		"corporate_company_asn_origin_prefixes": opts.CompanyAllPath,
@@ -217,6 +228,9 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		"corporate_asn_policy":                  filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"),
 		"routing_fixtures":                      filepath.Join(dataDir, "v41-routing-fixtures.tsv"),
 	} {
+		if coreBlocks && key == "antifilter_ipsum" {
+			continue
+		}
 		if coreProfile && (key == "hydra_geoip" || key == "w1zardz_direct" || key == "w1zardz_gaming_exclusions") {
 			continue
 		}
@@ -306,6 +320,9 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	bUnionSp, _ := ipset.FromPrefixes(bUnionList)
 	bExactSp, _ := ipset.FromPrefixes(bExactList)
 	bResSp, _ := ipset.FromPrefixes(bResList)
+	if coreBlocks && (!bResSp.IsEmpty() || !bUnionSp.Equal(bExactSp)) {
+		return errors.New("Core approved blocks must equal exact evidence without resolver entries")
+	}
 	if !bUnionSp.Equal(bExactSp.Union(bResSp)) {
 		return errors.New("Approved blocked address-space union differs from exact + resolver sidecars")
 	}
@@ -316,6 +333,9 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		return errors.New("missing manifest safety flags")
 	}
 	for k, want := range requiredSafetyFlags {
+		if coreBlocks && k == "legacy_v38_reclassification_preserves_approved_union" {
+			want = false
+		}
 		got, ok := safety[k].(bool)
 		if !ok || got != want {
 			return fmt.Errorf("Missing or incorrect v41 policy safety flag: %s=%v", k, safety[k])

@@ -46,6 +46,7 @@ type BuildSelfChecks struct {
 // BuildResult contains the verified 13-stage Authoritative Core policy output.
 type BuildResult struct {
 	Profile            string
+	CoreBlocks         bool
 	AsOf               string
 	Snapshot           Snapshot
 	SnapshotSHA256     string
@@ -318,6 +319,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 
 	return &BuildResult{
 		Profile:            "v42-authoritative-core",
+		CoreBlocks:         opts.CoreBlocks,
 		AsOf:               asOf,
 		Snapshot:           snapshot,
 		SnapshotSHA256:     snapSHA,

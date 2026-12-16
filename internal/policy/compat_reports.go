@@ -425,7 +425,12 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	preOverlaySHA := PreOverlaySHA256(res.PRIVATE, res.Stages["P06"])
 	regRemV4, revRemV6Str, unreachRemV4, unreachRemV6 := computeAdmissionRemovalCounts(res, dataDir)
 	regionalUnobsRetained := computeRegionalUnobservedRetained(replayDir, opts.InputsDir, res.PreGuardRU)
-	ipsumStats := computeIpsumStats(filepath.Join(opts.InputsDir, "antifilter-ipsum.lst"))
+	ipsumStats := map[string]any{"status": "UNAVAILABLE", "role": "diagnostic-only"}
+	ipsumSHA := ""
+	if !res.CoreBlocks {
+		ipsumStats = computeIpsumStats(filepath.Join(opts.InputsDir, "antifilter-ipsum.lst"))
+		ipsumSHA = fileSHA(opts.InputsDir, "antifilter-ipsum.lst")
+	}
 	vsoRecords := readTSVRecords(filepath.Join(dataDir, "v42-verified-service-overlay.tsv"))
 	vsoPerASN, _ := computeOverlayPerASN(vsoRecords, opts.InputsDir, replayDir)
 
@@ -537,6 +542,12 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	}
 
 	// 9. geoip_RU_quality_report.txt
+	ipsumReport := "Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 0"
+	blockBaseReport := fmt.Sprintf("Original v37 approved blocked CIDRs: %d", blockedBaseCnt)
+	if res.CoreBlocks {
+		ipsumReport = "Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)"
+		blockBaseReport = fmt.Sprintf("Current Core approved blocked CIDRs: %d", blockedBaseCnt)
+	}
 	qualLines := []string{
 		"GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions",
 		"Generated UTC: " + genUTC,
@@ -558,11 +569,11 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		"PRIVATE IPv6 addresses: " + res.PRIVATE.V6.Count(),
 		"",
 		"RKN BLOCKS AND CORPORATE COMPANY-ASN EXCEPTION",
-		fmt.Sprintf("Original v37 approved blocked CIDRs: %d", blockedBaseCnt),
+		blockBaseReport,
 		fmt.Sprintf("Effective v41 blocked CIDRs after class-aware exceptions: %d", effV4C+effV6C),
 		fmt.Sprintf("All company origin prefixes: %d; IPv4 addresses=%s; IPv6 addresses=%s", allCompCnt, allCompSp.V4.Count(), allCompSp.V6.Count()),
 		fmt.Sprintf("CORE_CORPORATE origin prefixes: %d; SHARED_INFRA origin prefixes: %d", coreFileCnt, sharedFileCnt),
-		"Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 0",
+		ipsumReport,
 		"",
 		"SHA-256 output: " + opts.DatSHA256,
 		"UNOBSERVED_NON_REGIONAL_IPV6_GUARD: " + string(unobsJSON),
@@ -699,7 +710,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"resolver_only_unique":                              blockedResCnt,
 			"v41_effective_after_class_aware_exceptions_unique": effV4C + effV6C,
 			"ipsum_auto_carved":                                 false,
-			"ipsum_sha256":                                      fileSHA(opts.InputsDir, "antifilter-ipsum.lst"),
+			"ipsum_sha256":                                      ipsumSHA,
 		},
 		"final_v41_address_space":            addrCountsMap(res.RU),
 		"base_v37_address_space":             addrCountsMap(res.Stages["P05"]),
@@ -716,7 +727,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"confirmed_ip_subnet_precedes_all_direct_exceptions":             true,
 			"official_telegram_precedes_all_direct_exceptions":               true,
 			"shared_infrastructure_prefixes_exempt_from_resolver_layer_only": false,
-			"legacy_v38_reclassification_preserves_approved_union":           true,
+			"legacy_v38_reclassification_preserves_approved_union":           !res.CoreBlocks,
 			"rir_rukzby_selected_origin_resolver_protected":                  true,
 			"all_direct_protection_masks_are_resolver_only":                  false,
 			"private_precedence_over_all_exceptions":                         true,
@@ -742,8 +753,12 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"regional_origin_prefixes":              fileSHA(opts.OutDir, "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt"),
 			"blocked_exact_and_legacy":              fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"),
 			"blocked_resolver_only":                 fileSHA(opts.OutDir, "geoip_RU_blocked_ipresolve_resolver_only.txt"),
-			"antifilter_ipsum":                      fileSHA(opts.InputsDir, "antifilter-ipsum.lst"),
+			"antifilter_ipsum":                      ipsumSHA,
 		},
+	}
+	if res.CoreBlocks {
+		manifest["core_blocks"] = true
+		delete(manifest["input_sha256"].(map[string]string), "antifilter_ipsum")
 	}
 	if core {
 		manifest["pipeline_contract"] = "v42-core-v1"
