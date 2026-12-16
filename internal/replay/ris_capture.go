@@ -19,14 +19,17 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
 const (
-	RISMinPeers        = 5
-	RISMaxBytes        = 256 << 20
-	RISDefaultMinRows4 = 100_000
-	RISDefaultMinRows6 = 10_000
+	RISMinPeers         = 5
+	RISMaxBytes         = 256 << 20
+	RISMaxExpandedBytes = bgpindex.RISMaxExpandedBytes
+	RISMaxRecords       = bgpindex.RISMaxRecords
+	RISDefaultMinRows4  = 100_000
+	RISDefaultMinRows6  = 10_000
 )
 
 var (
@@ -136,6 +139,10 @@ func CoreASNs(policyPath string) ([]uint32, error) {
 
 // ParseRISDump streams a gzip RISwhois dump and retains selected origins (or all if asns == nil).
 func ParseRISDump(path string, family int, minRows int, asns map[uint32]bool) (RISRoutes, RISCounts, error) {
+	return parseRISDump(path, family, minRows, asns, RISMaxExpandedBytes, RISMaxRecords)
+}
+
+func parseRISDump(path string, family, minRows int, asns map[uint32]bool, maxBytes int64, maxRecords int) (RISRoutes, RISCounts, error) {
 	if family != 4 && family != 6 {
 		return nil, RISCounts{}, fmt.Errorf("invalid RIS family %d", family)
 	}
@@ -159,12 +166,16 @@ func ParseRISDump(path string, family int, minRows int, asns map[uint32]bool) (R
 
 	routes := make(RISRoutes)
 	var counts RISCounts
-	sc := bufio.NewScanner(gz)
+	limited := &io.LimitedReader{R: gz, N: maxBytes + 1}
+	sc := bufio.NewScanner(limited)
 	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" || strings.HasPrefix(line, "%") || strings.HasPrefix(line, "#") {
 			continue
+		}
+		if counts.Rows >= maxRecords {
+			return nil, RISCounts{}, errors.New("RIS record limit exceeded")
 		}
 		fields := strings.Fields(line)
 		if len(fields) < 3 {
@@ -218,6 +229,9 @@ func ParseRISDump(path string, family int, minRows int, asns map[uint32]bool) (R
 		if peers > seen[asn] {
 			seen[asn] = peers
 		}
+	}
+	if limited.N == 0 {
+		return nil, RISCounts{}, errors.New("RIS expanded size exceeds limit")
 	}
 	if err := sc.Err(); err != nil {
 		return nil, RISCounts{}, err
@@ -584,7 +598,7 @@ func CaptureRIS(opts CaptureRISOptions, stdout io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(tmpVerify)
-	if _, err := unpackRIS(bundlePath, tmpVerify, nil); err != nil {
+	if _, err := unpackRIS(bundlePath, tmpVerify, nil, risBundleMaxExpanded); err != nil {
 		return fmt.Errorf("RIS bundle self-verification failed: %w", err)
 	}
 
