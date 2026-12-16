@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -142,6 +143,52 @@ func TestCoreASNsProductionHeader(t *testing.T) {
 				}
 			} else if err != nil || !slices.Equal(got, tc.want) {
 				t.Fatalf("CoreASNs = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseRISDumpBudgets(t *testing.T) {
+	const row = "13238\t77.88.8.0/24\t10\n"
+	const dump = "% header\n\n" + row + "# trailer\n"
+	for _, tc := range []struct {
+		name       string
+		data       string
+		maxBytes   int64
+		maxRecords int
+		corrupt    bool
+		wantErr    string
+		wantRows   int
+	}{
+		{"valid", dump, 100, 2, false, "", 1},
+		{"exact bytes and records", dump, int64(len(dump)), 1, false, "", 1},
+		{"expanded overflow in comment", dump, int64(len(dump) - 1), 2, false, "expanded size", 0},
+		{"record boundary", row + row, 100, 2, false, "", 2},
+		{"record overflow", row + row, 100, 1, false, "record limit", 0},
+		{"checksum at byte boundary", dump, int64(len(dump)), 1, true, "checksum", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "ris.gz")
+			writeGzipFile(t, path, tc.data)
+			if tc.corrupt {
+				raw, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				raw[len(raw)-8] ^= 1
+				if err := os.WriteFile(path, raw, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			routes, counts, err := parseRISDump(path, 4, 1, nil, tc.maxBytes, tc.maxRecords)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || routes != nil || counts != (RISCounts{}) {
+					t.Fatalf("want %q and no partial result; got %v, %+v, %v", tc.wantErr, routes, counts, err)
+				}
+				return
+			}
+			if err != nil || counts.Rows != tc.wantRows || routes[netip.MustParsePrefix("77.88.8.0/24")][13238] != 10 {
+				t.Fatalf("unexpected result: %v, %+v, %v", routes, counts, err)
 			}
 		})
 	}
