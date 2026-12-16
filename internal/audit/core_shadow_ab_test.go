@@ -118,3 +118,57 @@ func TestPrepareIsolatedCoreRawExcludesAdvisory(t *testing.T) {
 		}
 	}
 }
+
+func TestCompareShadowGuardsRequiresPositiveFixture(t *testing.T) {
+	byoip := mustSpace(t, "192.0.2.0/26", "2001:db8::/122")
+	deny := mustSpace(t, "192.0.2.64/26", "2001:db8::40/122")
+	newEvidence := func() policy.CoreGuardEvidence {
+		return policy.CoreGuardEvidence{
+			Stages: map[string]ipset.Space{
+				"P07": {}, "P08": {}, "P09": {}, "P10": deny,
+				"P11": {}, "P12": byoip, "mandatory": {},
+			},
+			EligibleBYOIP: byoip,
+			P11Status:     "APPLIED",
+		}
+	}
+	hist, shadow := newEvidence(), newEvidence()
+	report, err := compareShadowGuards(hist, shadow)
+	if err != nil || report.Status != "ZERO_DIFF_GUARDS_DIAGNOSTIC_ONLY" {
+		t.Fatalf("positive synthetic comparison: %+v, %v", report, err)
+	}
+	shadow.Stages["P10"] = mustSpace(t, "192.0.2.128/26", "2001:db8::80/122")
+	report, err = compareShadowGuards(hist, shadow)
+	if err == nil || report.Deltas["P10"].IPv4.NetAddresses != "0" ||
+		report.Deltas["P10"].IPv4.AddedAddresses != "64" ||
+		report.Deltas["P10"].IPv6.RemovedAddresses != "64" {
+		t.Fatalf("same-size shifted mask must fail: %+v, %v", report, err)
+	}
+	hist, shadow = newEvidence(), newEvidence()
+	shadow.Stages["P12"] = ipset.Space{}
+	if _, err := compareShadowGuards(hist, shadow); err == nil {
+		t.Fatal("missing protected BYOIP accepted")
+	}
+	hist, shadow = newEvidence(), newEvidence()
+	hist.Stages["P10"], shadow.Stages["P10"] = ipset.Space{}, ipset.Space{}
+	report, err = compareShadowGuards(hist, shadow)
+	if err != nil || report.Status != "BLOCKED_NO_VERIFIED_POSITIVE_FIXTURE" {
+		t.Fatalf("empty P10 must not qualify: %+v, %v", report, err)
+	}
+	hist, shadow = newEvidence(), newEvidence()
+	hist.EligibleBYOIP, shadow.EligibleBYOIP = ipset.Space{}, ipset.Space{}
+	report, err = compareShadowGuards(hist, shadow)
+	if err != nil || report.Status != "BLOCKED_NO_VERIFIED_POSITIVE_FIXTURE" {
+		t.Fatalf("empty BYOIP must not qualify: %+v, %v", report, err)
+	}
+	hist, shadow = newEvidence(), newEvidence()
+	shadow.P11Status = "SKIPPED"
+	if _, err := compareShadowGuards(hist, shadow); err == nil {
+		t.Fatal("SKIPPED P11 equals applied baseline")
+	}
+	hist.P11Status = "SKIPPED"
+	report, err = compareShadowGuards(hist, shadow)
+	if err != nil || report.Status != "BLOCKED_GUARD_NOT_APPLIED" {
+		t.Fatalf("both guards skipped must not qualify: %+v, %v", report, err)
+	}
+}
