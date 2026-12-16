@@ -151,6 +151,16 @@ jobs:
           "$tools/geoip-ctl" drift-gate --candidate "$artifacts" --same-input-reference "$inputs" \
             --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" --release-manifest-sha256 "$MANIFEST_SHA256" \
             > "$evidence/client-parity.json"
+          if [[ "$SNAPSHOT_ID" == "49033687449.1" ]]; then
+            offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit core-shadow \
+              --snapshot-id "$SNAPSHOT_ID" --inputs-dir "$restored" --replay-dir "$replay" \
+              --data-dir "$PWD/.github/data" --artifacts-dir "$artifacts" --reference-dir "$inputs" \
+              --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" \
+              --release-manifest-sha256 "$MANIFEST_SHA256" --as-of "$REVIEW_AS_OF" \
+              --tool-path "$tools/geoip-ctl" \
+              --pinned-pre-overlay-sha256 c427036feb8999c9fe46e95381976e2e482992d1305e307e5cb8dad94542dfbf \
+              --output "$evidence/core-shadow-ab.json" > /dev/null
+          fi
           jq -n --arg id "$SNAPSHOT_ID" --arg reference "$inputs" --arg candidate "$artifacts" \
             --arg inputs "$restored" --arg loo "$evidence/native-replay-loo.json" --arg index "$replay/loo-bgp-index" \
             '{($id): {reference: $reference, candidate: $candidate, inputs: $inputs, loo_report: $loo, index: $index}}' \

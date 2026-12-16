@@ -1,0 +1,120 @@
+package audit
+
+import (
+	"errors"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
+)
+
+func mustSpace(t *testing.T, cidrs ...string) ipset.Space {
+	t.Helper()
+	prefixes := make([]netip.Prefix, 0, len(cidrs))
+	for _, c := range cidrs {
+		prefixes = append(prefixes, netip.MustParsePrefix(c))
+	}
+	sp, err := ipset.FromPrefixes(prefixes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sp
+}
+
+func TestCompareShadowPreOverlayZeroDiffAndRejections(t *testing.T) {
+	priv := mustSpace(t, "10.0.0.0/8", "fc00::/7")
+	selected := mustSpace(t, "5.188.0.0/16", "10.0.0.0/8", "2a02:6b8::/32", "fc00::/7")
+	base := selected.Subtract(priv)
+	pinned := policy.PreOverlaySHA256(priv, base)
+
+	hist := map[string]ipset.Space{
+		"P01": priv, "P02": {}, "P03": {}, "P04": selected, "P05": base, "P06": base,
+	}
+	shadowSame := map[string]ipset.Space{
+		"P01": priv, "P02": {}, "P03": {}, "P04": selected, "P05": base, "P06": base,
+	}
+
+	comp, err := CompareShadowPreOverlay(hist, shadowSame, pinned)
+	if err != nil || !comp.ZeroDiff || comp.Status != "ZERO_DIFF_PRE_OVERLAY" {
+		t.Fatalf("expected ZERO_DIFF_PRE_OVERLAY, got %+v, err=%v", comp, err)
+	}
+	for _, key := range []string{"RU", "PRIVATE", "P01", "P02", "P03", "P04", "P05", "P06"} {
+		d := comp.Deltas[key]
+		if d.IPv4.AddedAddresses != "0" || d.IPv4.RemovedAddresses != "0" || d.IPv6.AddedAddresses != "0" || d.IPv6.RemovedAddresses != "0" {
+			t.Fatalf("expected zero delta for %s, got %+v", key, d)
+		}
+	}
+
+	// Reject pinned pre-overlay SHA-256 mismatch even when shadow == historical.
+	_, err = CompareShadowPreOverlay(hist, shadowSame, strings.Repeat("0", 64))
+	assertIntegrityCode2(t, err)
+
+	// Reject equal-size shifted PRIVATE intervals (net == 0, but added > 0 and removed > 0).
+	shiftedPriv := mustSpace(t, "11.0.0.0/8", "fd00::/7")
+	shiftedBase := selected.Subtract(shiftedPriv)
+	shadowShifted := map[string]ipset.Space{
+		"P01": shiftedPriv, "P02": {}, "P03": {}, "P04": selected, "P05": shiftedBase, "P06": shiftedBase,
+	}
+	compShifted, err := CompareShadowPreOverlay(hist, shadowShifted, "")
+	if err == nil {
+		t.Fatal("expected mismatch for equal-size shifted PRIVATE intervals")
+	}
+	var ec *replay.ExitCodeError
+	if !errors.As(err, &ec) || ec.Code != 3 {
+		t.Fatalf("expected ExitCodeError(3), got %v", err)
+	}
+	if compShifted.Deltas["PRIVATE"].IPv4.NetAddresses != "0" || compShifted.Deltas["PRIVATE"].IPv4.AddedAddresses == "0" || compShifted.Deltas["PRIVATE"].IPv4.RemovedAddresses == "0" {
+		t.Fatalf("expected zero net with non-zero added/removed for shifted PRIVATE, got %+v", compShifted.Deltas["PRIVATE"])
+	}
+}
+
+func TestPrepareIsolatedCoreRawExcludesAdvisory(t *testing.T) {
+	inputsDir := t.TempDir()
+	replayDir := t.TempDir()
+	for name, body := range map[string]string{
+		"loyalsoldier-private.dat":       "priv",
+		"iana-ipv4-special-registry.csv": "v4csv",
+		"iana-ipv6-special-registry.csv": "v6csv",
+		"v2fly-geoip.dat":                "advisory-v2fly",
+		"v2fly-geoip.dat.sha256sum":      "advisory-sum",
+		"hydra-geoip.dat":                "advisory-hydra",
+		"loyalsoldier-ru.dat":            "advisory-ru",
+		"loyalsoldier-by.dat":            "advisory-by",
+		"w1zardz-ru-ipv4.txt":            "advisory-w1z",
+	} {
+		if err := os.WriteFile(filepath.Join(inputsDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, body := range map[string]string{
+		"geoip_RU_iana_non_global_prefixes.txt": "192.0.0.0/24\n",
+		"geoip_RU_iana_global_exceptions.txt":   "192.0.0.9/32\n",
+	} {
+		if err := os.WriteFile(filepath.Join(replayDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	dstDir := filepath.Join(t.TempDir(), "shadow-raw")
+	identities, err := prepareIsolatedCoreRaw(inputsDir, replayDir, dstDir)
+	if err != nil {
+		t.Fatalf("prepareIsolatedCoreRaw failed: %v", err)
+	}
+	if len(identities) != 5 {
+		t.Fatalf("expected 5 raw input identities, got %d", len(identities))
+	}
+	entries, err := os.ReadDir(dstDir)
+	if err != nil || len(entries) != 3 {
+		t.Fatalf("expected exactly 3 files in isolated Core raw dir, got %d (%v)", len(entries), err)
+	}
+	for _, adv := range omittedDiscoveryFiles {
+		if _, err := os.Lstat(filepath.Join(dstDir, adv)); !os.IsNotExist(err) {
+			t.Fatalf("advisory file %s must not exist in isolated Core raw dir", adv)
+		}
+	}
+}
