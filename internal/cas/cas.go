@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
@@ -106,8 +107,8 @@ type Transport interface {
 
 // DefaultTransport implements Transport using pure-Go net/http and git/gh CLIs.
 type DefaultTransport struct {
-	HTTPRequests  int
-	GitRefLookups int
+	HTTPRequests  atomic.Int64
+	GitRefLookups atomic.Int64
 }
 
 // NewDefaultTransport returns a production Transport.
@@ -135,7 +136,7 @@ func (t *DefaultTransport) PublicFetch(rawURL, dest string, cap int64, allowMiss
 		if err != nil || u.Scheme != "https" || !allowedPublicHosts[u.Host] || u.Fragment != "" || u.User != nil {
 			return false, errors.New("unexpected transport host")
 		}
-		t.HTTPRequests++
+		t.HTTPRequests.Add(1)
 		req, err := http.NewRequest(http.MethodGet, cur, nil)
 		if err != nil {
 			return false, err
@@ -236,7 +237,7 @@ func (t *DefaultTransport) PublicTagCommit(tag, workDir string) (string, error) 
 		return "", errors.New("invalid snapshot tag")
 	}
 	ref := "refs/tags/" + tag
-	t.GitRefLookups++
+	t.GitRefLookups.Add(1)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git",

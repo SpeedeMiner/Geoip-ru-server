@@ -458,6 +458,9 @@ func textRecord(record, path string) (netip.Prefix, bool, error) {
 			return prefix, true, nil
 		}
 		if addr, parseErr := netip.ParseAddr(field); parseErr == nil {
+			if addr.Zone() != "" {
+				return netip.Prefix{}, false, fmt.Errorf("scoped IPv6 address in %s: %s", path, field)
+			}
 			return netip.PrefixFrom(addr, addr.BitLen()).Masked(), true, nil
 		}
 	}
@@ -585,7 +588,7 @@ func loadApprovedBlockedPrefixes(trie *ipTrie, path string) (int, error) {
 				return count, fmt.Errorf("non-canonical block prefix in %s: %s", path, value)
 			}
 			prefix = parsed
-		} else if addr, addrErr := netip.ParseAddr(value); addrErr == nil {
+		} else if addr, addrErr := netip.ParseAddr(value); addrErr == nil && addr.Zone() == "" {
 			prefix = netip.PrefixFrom(addr, addr.BitLen()).Masked()
 		} else {
 			return count, fmt.Errorf("invalid blocked prefix at line %d: %q", lineNo, value)
@@ -1021,6 +1024,9 @@ func readExactPrefixSet(path string) (map[string]struct{}, error) {
 				break
 			}
 			if addr, parseErr := netip.ParseAddr(field); parseErr == nil {
+				if addr.Zone() != "" {
+					return nil, fmt.Errorf("scoped IPv6 address in %s: %s", path, field)
+				}
 				result[netip.PrefixFrom(addr, addr.BitLen()).Masked().String()] = struct{}{}
 				break
 			}

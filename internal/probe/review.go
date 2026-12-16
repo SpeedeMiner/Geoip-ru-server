@@ -908,11 +908,12 @@ func summarizeReviewGroup(g GroupCorrelationResult) map[string]any {
 }
 
 func buildReachabilityReview(raw, id string, now time.Time, pinLoader func() (map[string]string, error), collect reviewCollector) map[string]any {
-	rep, _ := buildReachabilityReviewWithHistory(raw, id, now, pinLoader, collect, nil)
+	rep, _ := buildReachabilityReviewWithHistory(raw, id, func() time.Time { return now }, pinLoader, collect, nil)
 	return rep
 }
 
-func buildReachabilityReviewWithHistory(raw, id string, now time.Time, pinLoader func() (map[string]string, error), collect reviewCollector, historyLoader reviewHistoryLoader) (map[string]any, map[string]any) {
+func buildReachabilityReviewWithHistory(raw, id string, clock func() time.Time, pinLoader func() (map[string]string, error), collect reviewCollector, historyLoader reviewHistoryLoader) (map[string]any, map[string]any) {
+	now := clock().UTC()
 	target, reason := selectReviewTarget(raw, id, now)
 	sources := map[string]map[string]any{}
 	for _, name := range reviewSources {
@@ -1022,6 +1023,10 @@ func buildReachabilityReviewWithHistory(raw, id string, now time.Time, pinLoader
 			gpRowsCount = len(rows)
 		}
 	}
+
+	// Assess freshness after live collection, not against the start of the review.
+	now = clock().UTC()
+	rep["as_of"] = now.Format(time.RFC3339Nano)
 
 	var savedHistory map[string]any
 	if gpRowsCount > 0 && gpDoc != nil {
@@ -1164,7 +1169,7 @@ func RunReachabilityReview(ctx context.Context, outDir, targetID string) error {
 		}
 		return loadGitHubReviewHistory(ctx, pubgen.DefaultAPI, nil, target, pin, extended, now)
 	}
-	rep, savedHistory := buildReachabilityReviewWithHistory(os.Getenv("V42_APPROVED_PROBE_TARGETS"), targetID, time.Now().UTC(), pinLoader, func(name string, target exactTarget, extended bool, path string) error {
+	rep, savedHistory := buildReachabilityReviewWithHistory(os.Getenv("V42_APPROVED_PROBE_TARGETS"), targetID, time.Now, pinLoader, func(name string, target exactTarget, extended bool, path string) error {
 		switch name {
 		case "GLOBALPING":
 			raw, err := json.Marshal([]exactTarget{target})

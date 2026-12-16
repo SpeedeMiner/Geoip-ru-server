@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -439,5 +440,38 @@ func TestWriterContextAndUnapprovedPin(t *testing.T) {
 	unapproved := Pin{"geoip-v41-snapshot-999.1", strings.Repeat("a", 40), strings.Repeat("b", 64)}
 	if err := Seed(unapproved, false, tr, nil); err == nil || !strings.Contains(err.Error(), "not approved") {
 		t.Fatalf("expected unapproved pin rejection, got %v", err)
+	}
+}
+
+type publicFetchTestTransport struct{}
+
+func (publicFetchTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("archive")), Header: make(http.Header), Request: req}, nil
+}
+
+func TestDefaultTransportConcurrentPublicFetch(t *testing.T) {
+	old := http.DefaultTransport
+	http.DefaultTransport = publicFetchTestTransport{}
+	t.Cleanup(func() { http.DefaultTransport = old })
+	tr := NewDefaultTransport()
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			path := filepath.Join(dir, fmt.Sprint(i))
+			found, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", path, 7, false)
+			if err != nil || !found {
+				t.Errorf("public fetch: found=%v err=%v", found, err)
+				return
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil || string(raw) != "archive" {
+				t.Errorf("archive bytes: %q, %v", raw, err)
+			}
+		})
+	}
+	wg.Wait()
+	if got := tr.HTTPRequests.Load(); got != 8 {
+		t.Fatalf("public requests: got %d, want 8", got)
 	}
 }

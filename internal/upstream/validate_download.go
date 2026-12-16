@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
@@ -33,8 +34,6 @@ var (
 		"verified_date", "evidence_url", "source_scope", "routing_hint",
 	}
 	hostDomainRe = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
-	rirCountries = map[string]bool{"RU": true, "BY": true, "KZ": true}
-	rirStatuses  = map[string]bool{"allocated": true, "assigned": true}
 )
 
 // ValidateNotErrorPage rejects empty or HTML/XML responses.
@@ -129,27 +128,28 @@ func ValidateRIR(path, registry string, minRecords int, asOf time.Time) (int, er
 			return 0, fmt.Errorf("%s:%d: malformed resource record", path, i+1)
 		}
 		counts[kind]++
-		if rirCountries[strings.ToUpper(fields[1])] && (kind == "ipv4" || kind == "ipv6") && rirStatuses[strings.ToLower(fields[6])] {
+		// Source health consumes all RIR pools, not just regional allocations.
+		switch kind {
+		case "ipv4":
 			addr, aerr := netip.ParseAddr(fields[3])
-			if aerr != nil {
-				return 0, fmt.Errorf("%s:%d: invalid regional %s resource", path, i+1, kind)
+			cnt, cerr := strconv.ParseUint(fields[4], 10, 64)
+			if aerr != nil || !addr.Is4() || cerr != nil || cnt == 0 || cnt >= 1<<32 {
+				return 0, fmt.Errorf("%s:%d: invalid IPv4 resource", path, i+1)
 			}
-			if kind == "ipv4" {
-				cnt, cerr := strconv.ParseUint(fields[4], 10, 64)
-				if !addr.Is4() || cerr != nil || cnt == 0 {
-					return 0, fmt.Errorf("%s:%d: invalid regional ipv4 resource", path, i+1)
-				}
-			} else {
-				plen, perr := strconv.Atoi(fields[4])
-				if !addr.Is6() || perr != nil || plen <= 0 || plen > 128 {
-					return 0, fmt.Errorf("%s:%d: invalid regional ipv6 resource", path, i+1)
-				}
+			a := addr.As4()
+			if uint64(binary.BigEndian.Uint32(a[:]))+cnt > 1<<32 {
+				return 0, fmt.Errorf("%s:%d: invalid IPv4 range", path, i+1)
 			}
-		}
-		if kind == "asn" {
+		case "ipv6":
+			p, err := netip.ParsePrefix(fields[3] + "/" + fields[4])
+			if err != nil || !p.Addr().Is6() || p.Bits() == 0 || p != p.Masked() {
+				return 0, fmt.Errorf("%s:%d: invalid IPv6 resource", path, i+1)
+			}
+		case "asn":
+			first, ferr := strconv.ParseUint(fields[3], 10, 32)
 			v, verr := strconv.Atoi(fields[4])
-			if !isDigits(fields[4]) || verr != nil || v <= 0 {
-				return 0, fmt.Errorf("%s:%d: invalid ASN range size", path, i+1)
+			if ferr != nil || !isDigits(fields[4]) || verr != nil || v <= 0 || uint64(v) > 1<<32-first {
+				return 0, fmt.Errorf("%s:%d: invalid ASN range", path, i+1)
 			}
 			asnUnits += v
 		}

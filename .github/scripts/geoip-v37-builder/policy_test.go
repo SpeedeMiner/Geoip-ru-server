@@ -326,3 +326,38 @@ func TestPolicyGoldenReadsExactHostLiterals(t *testing.T) {
 	}
 	requirePolicySpace(t, protected, "2001:4860::88/128")
 }
+
+func TestReviewedCDNRejectsScopedIPv6(t *testing.T) {
+	for _, address := range []string{"2001:4860::88", "2001:4860::88%eth0", "2001:4860::88%eth0/64"} {
+		t.Run(address, func(t *testing.T) {
+			dir := t.TempDir()
+			snapshot := policySnapshot{AsOf: "2026-12-16", Files: make(map[string]policyInputFile)}
+			for name, content := range map[string]string{
+				"operators":           "prefix\tcountry\torigin_asn\n8.8.8.0/24\tRU\tAS123\n",
+				"byoip":               "prefix\tcompany\tevidence_url\tchecked_on\treview_after\n",
+				"cdn":                 "address\tprovider\tprovider_evidence\tru_asn\tru_measurement\tverified_on\treview_after\n" + address + "\tprovider\thttps://example.com/evidence\tAS123\thttps://example.com/measurement\t2026-12-15\t2026-12-17\n",
+				"regional-exclusions": "prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on\n",
+				"ipv6-exclusions":     "prefix\tassignment_country\torigin_asn\tbasis\tchecked_on\trdap_url\tgeofeed_url\n",
+			} {
+				path := filepath.Join(dir, name)
+				data := []byte(content)
+				if err := os.WriteFile(path, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+				snapshot.Files[name] = policyInputFile{path, fmt.Sprintf("%x", sha256.Sum256(data))}
+			}
+			inputs := make(policyInputs)
+			err := readPolicyRegistries(snapshot, inputs)
+			if strings.Contains(address, "%") {
+				if err == nil || !strings.Contains(err.Error(), "invalid reviewed address") {
+					t.Fatalf("expected scoped address rejection, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			requirePolicySpace(t, inputs["reviewed-cdn"], "2001:4860::88/128")
+		})
+	}
+}
