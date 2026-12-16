@@ -26,6 +26,8 @@ type RestoreArchivesOptions struct {
 	StoreDir            string
 	UseCAS              bool
 	Reduced             bool
+	PreviousCoreBlocks  bool
+	CandidateCoreBlocks bool
 	CatalogPath         string
 	BaseURL             string
 	ManifestPath        string
@@ -249,11 +251,18 @@ func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
 		provenance string
 		archive    string
 	}
+	previousBlockScope, candidateBlockScope := replay.BundleScopeBlock, replay.BundleScopeBlock
+	if opts.PreviousCoreBlocks {
+		previousBlockScope = replay.BundleScopeCoreBlock
+	}
+	if opts.CandidateCoreBlocks {
+		candidateBlockScope = replay.BundleScopeCoreBlock
+	}
 	jobs := []restoreJob{
 		{replay.BundleScopeUpstream, "previous", opts.PreviousProvenance, paths[UpstreamArchive]},
 		{replay.BundleScopeUpstream, "candidate", opts.CandidateProvenance, opts.CandidateUpstream},
-		{replay.BundleScopeBlock, "previous", opts.PreviousProvenance, paths[BlockArchive]},
-		{replay.BundleScopeBlock, "candidate", opts.CandidateProvenance, opts.CandidateBlock},
+		{previousBlockScope, "previous", opts.PreviousProvenance, paths[BlockArchive]},
+		{candidateBlockScope, "candidate", opts.CandidateProvenance, opts.CandidateBlock},
 	}
 	if opts.Reduced {
 		jobs = append(jobs,
@@ -267,7 +276,11 @@ func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			outSub := filepath.Join(opts.OutputDir, j.side+"-"+string(j.scope))
+			scopeDir := string(j.scope)
+			if j.scope == replay.BundleScopeCoreBlock {
+				scopeDir = string(replay.BundleScopeBlock)
+			}
+			outSub := filepath.Join(opts.OutputDir, j.side+"-"+scopeDir)
 			if _, rerr := replay.RestoreBundle(j.provenance, j.archive, outSub, j.scope, opts.CatalogPath); rerr != nil {
 				mu.Lock()
 				if firstErr == nil {

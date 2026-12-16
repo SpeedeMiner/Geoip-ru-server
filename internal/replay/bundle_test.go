@@ -211,3 +211,54 @@ func TestBundleNegativeCases(t *testing.T) {
 		t.Fatal("expected path traversal member rejection")
 	}
 }
+
+func TestCoreBlockBundleRoundTripAndIntegrity(t *testing.T) {
+	tmp := t.TempDir()
+	const subnet = "antifilter-subnet.lst"
+	prov, src := writeBundleFixture(t, tmp, []string{subnet})
+	arch := filepath.Join(tmp, "core.tar.gz")
+	if _, err := CreateBundle(prov, src, arch, BundleScopeCoreBlock, ""); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(tmp, "restored")
+	if _, err := RestoreBundle(prov, arch, out, BundleScopeCoreBlock, ""); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(out)
+	if err != nil || len(entries) != 1 || entries[0].Name() != subnet {
+		t.Fatalf("unexpected Core members: %v, %v", entries, err)
+	}
+	want, err := os.ReadFile(filepath.Join(src, subnet))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(out, subnet))
+	if err != nil || !bytes.Equal(want, got) {
+		t.Fatalf("subnet mismatch: %v", err)
+	}
+	if _, err := VerifyBundle(prov, arch, BundleScopeBlock, ""); err == nil {
+		t.Fatal("historical verification accepted reduced archive")
+	}
+	legacyDir := t.TempDir()
+	legacyProv, legacySrc := writeBundleFixture(t, legacyDir, BlockBundleMembers)
+	legacyArch := filepath.Join(legacyDir, "legacy.tar.gz")
+	if _, err := CreateBundle(legacyProv, legacySrc, legacyArch, BundleScopeBlock, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyBundle(legacyProv, legacyArch, BundleScopeCoreBlock, ""); err == nil {
+		t.Fatal("Core verification accepted historical archive")
+	}
+	want[0] ^= 1
+	if err := os.WriteFile(filepath.Join(src, subnet), want, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateBundle(prov, src, filepath.Join(tmp, "changed.tar.gz"), BundleScopeCoreBlock, ""); err == nil {
+		t.Fatal("same-size subnet corruption accepted")
+	}
+	if err := os.Remove(filepath.Join(src, subnet)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateBundle(prov, src, filepath.Join(tmp, "missing.tar.gz"), BundleScopeCoreBlock, ""); err == nil {
+		t.Fatal("missing subnet accepted")
+	}
+}

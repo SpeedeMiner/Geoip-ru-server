@@ -26,9 +26,10 @@ import (
 type BundleScope string
 
 const (
-	BundleScopeRegistry BundleScope = "registry"
-	BundleScopeUpstream BundleScope = "upstream"
-	BundleScopeBlock    BundleScope = "block"
+	BundleScopeRegistry  BundleScope = "registry"
+	BundleScopeUpstream  BundleScope = "upstream"
+	BundleScopeBlock     BundleScope = "block"
+	BundleScopeCoreBlock BundleScope = "core-block"
 )
 
 const (
@@ -167,6 +168,9 @@ func ResolveBundleMembers(scope BundleScope, catalogPath string) ([]string, bool
 		return slices.Clone(RegistryBundleMembers), false, nil
 	case BundleScopeBlock:
 		return slices.Clone(BlockBundleMembers), true, nil
+	case BundleScopeCoreBlock:
+		// No historical aliases or optional placeholders in the Core archive.
+		return []string{"antifilter-subnet.lst"}, false, nil
 	case BundleScopeUpstream:
 		if catalogPath == "" {
 			return nil, false, errors.New("upstream catalog path is required")
