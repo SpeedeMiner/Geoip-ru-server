@@ -72,7 +72,12 @@ if [[ "${1:-}" == --complete ]]; then
 fi
 
 [[ $# == 0 && "$V41_CANDIDATE_ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ ]]
-scripts="$(dirname "${BASH_SOURCE[0]}")"
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+geoip_ctl="${GEOIP_CTL:-$dest/geoip-ctl}"
+if [[ ! -x "$geoip_ctl" ]]; then
+  geoip_ctl="$dest/geoip-ctl"
+  (cd "$scripts/../.." && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
+fi
 pending="$(remote_sha "$pending_ref")"
 current="$(remote_sha "$release_ref")"
 [[ "$current" =~ ^[0-9a-f]{40}$ ]]
@@ -90,7 +95,7 @@ if [[ -n "$pending" ]]; then
 elif [[ -n "$requested" ]]; then
   [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$requested" =~ ^v41\.(0|[1-9][0-9]{0,5})$ ]]
 fi
-identity="$(python3 "$scripts/v41_publication_generation.py" candidate-tag "$GITHUB_REPOSITORY" "$RELEASE_MANIFEST" "$requested")"
+identity="$("$geoip_ctl" pubgen candidate-tag "$GITHUB_REPOSITORY" "$RELEASE_MANIFEST" "$requested")"
 IFS=: read -r snapshot run_id attempt source_sha manifest_digest <<< "$identity"
 [[ "$run_id" == "${V41_CANDIDATE_RUN_ID:-$GITHUB_RUN_ID}" ]]
 tag_ref="refs/tags/$snapshot"

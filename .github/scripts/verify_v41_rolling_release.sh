@@ -3,10 +3,15 @@ set -euo pipefail
 [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
 [[ "$SNAPSHOT_SHA" =~ ^[0-9a-f]{40}$ ]]
 file=geoip_RU_v41_release_manifest.json
-scripts="$(dirname "${BASH_SOURCE[0]}")"
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$scripts/v41_cdn_files.sh"
 dest="$(mktemp -d)"
 trap 'rm -rf -- "$dest"' EXIT
+geoip_ctl="${GEOIP_CTL:-$dest/geoip-ctl}"
+if [[ ! -x "$geoip_ctl" ]]; then
+  geoip_ctl="$dest/geoip-ctl"
+  (cd "$scripts/../.." && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
+fi
 
 readback() {
   local url="$1" dir="$2" name
@@ -23,7 +28,7 @@ readback() {
   for name in "${V41_CLIENT_ASSETS[@]}"; do
     download "$name" || return
   done
-  python3 "$scripts/v41_release_manifest.py" verify "$dir" --manifest "$file" --core-only
+  "$geoip_ctl" release-manifest verify "$dir" --manifest "$file" --core-only
 }
 
 branch_uri="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SNAPSHOT_SHA"
@@ -43,7 +48,7 @@ for delay in 0 5 15 30 60 120 120; do
   if (( delay )); then sleep "$delay"; fi
   if readback "$rolling_uri" "$dest/rolling" &&
      { [[ "${V41_VERIFY_ALL_ROLLING_ASSETS:-0}" != 1 ]] ||
-       python3 "$scripts/v41_publication_generation.py" verify-rolling-inventory \
+       "$geoip_ctl" pubgen verify-rolling-inventory \
          "$GITHUB_REPOSITORY" . "${V42_PIPELINE_MODE:-v42}"; }; then
     [[ "$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/release | cut -f1)" == "$SNAPSHOT_SHA" ]]
     echo "Public rolling client files and checksums match release commit $SNAPSHOT_SHA"
