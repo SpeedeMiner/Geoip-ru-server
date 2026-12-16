@@ -51,7 +51,7 @@ func readHealthSentinels(path, digest string) (map[string][]netip.Addr, error) {
 		}
 		address, err := netip.ParseAddr(row[addressColumn])
 		role := row[roleColumn]
-		if err != nil || (role != "DIRECT" && role != "PROXY" && role != "PRIVATE") {
+		if err != nil || address.Zone() != "" || (role != "DIRECT" && role != "PROXY" && role != "PRIVATE") {
 			return nil, errors.New("invalid source sentinel")
 		}
 		if previous, found := seen[address]; found {

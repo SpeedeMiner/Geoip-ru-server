@@ -126,7 +126,7 @@ func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
 			var prefix netip.Prefix
 			if name == "cdn" {
 				addr, err := netip.ParseAddr(row[0])
-				if err != nil || addr.String() != row[0] {
+				if err != nil || addr.Zone() != "" || addr.String() != row[0] {
 					return errors.New("invalid reviewed address")
 				}
 				prefix = netip.PrefixFrom(addr, addr.BitLen())

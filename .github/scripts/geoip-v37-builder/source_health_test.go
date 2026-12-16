@@ -299,3 +299,21 @@ func TestSourceHealthConcurrentResult(t *testing.T) {
 		t.Fatal("wrong routing fixture digest was accepted")
 	}
 }
+
+func TestHealthSentinelsRejectScopedIPv6(t *testing.T) {
+	for _, address := range []string{"2001:4860::88", "2001:4860::88%eth0", "2001:4860::88%eth0/64"} {
+		t.Run(address, func(t *testing.T) {
+			data := []byte("address\texpected\n" + address + "\tDIRECT\n8.8.8.8\tPROXY\n10.0.0.1\tPRIVATE\n")
+			controls, err := readHealthSentinels(writeHealthTest(t, "controls.tsv", data), fmt.Sprintf("%x", sha256.Sum256(data)))
+			if strings.Contains(address, "%") {
+				if err == nil {
+					t.Fatal("accepted scoped sentinel")
+				}
+				return
+			}
+			if err != nil || len(controls["DIRECT"]) != 1 || controls["DIRECT"][0].String() != address {
+				t.Fatalf("unexpected valid sentinel result: %v, %v", controls, err)
+			}
+		})
+	}
+}
