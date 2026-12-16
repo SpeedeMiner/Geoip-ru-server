@@ -194,6 +194,11 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	var inputSHA map[string]string
 	_ = json.Unmarshal(man["input_sha256"], &inputSHA)
 
+	coreProfile, err := coreGuardProfile(man, opts.NormalizedDir)
+	if err != nil {
+		return err
+	}
+
 	// Verify required manifest input hashes
 	for key, path := range map[string]string{
 		"corporate_company_asn_origin_prefixes": opts.CompanyAllPath,
@@ -212,6 +217,9 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		"corporate_asn_policy":                  filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"),
 		"routing_fixtures":                      filepath.Join(dataDir, "v41-routing-fixtures.tsv"),
 	} {
+		if coreProfile && (key == "hydra_geoip" || key == "w1zardz_direct" || key == "w1zardz_gaming_exclusions") {
+			continue
+		}
 		if err := verifyHashMatch(inputSHA, key, path); err != nil {
 			return err
 		}
@@ -607,6 +615,10 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	if err := json.Unmarshal(man["input_sha256"], &inputSHA); err != nil || inputSHA == nil {
 		return errors.New("missing manifest input SHA-256 mapping")
 	}
+	coreProfile, err := coreGuardProfile(man, opts.NormalizedDir)
+	if err != nil {
+		return err
+	}
 	fieldPaths := map[string]string{
 		"hard":                          opts.HardPath,
 		"core":                          opts.CorePath,
@@ -624,6 +636,9 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 		"escapingworm":                  opts.EscapingwormPath,
 	}
 	for field, key := range releaseGateSourceKeys {
+		if coreProfile && (key == "hydra_geoip" || key == "w1zardz_direct") {
+			continue
+		}
 		if reduced && retiredServiceKeys[key] {
 			if _, exists := inputSHA[key]; exists {
 				return errors.New("retired source in v42 manifest")
@@ -634,8 +649,10 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 			return err
 		}
 	}
-	if err := verifyHashMatch(inputSHA, "w1zardz_gaming_exclusions", filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt")); err != nil {
-		return err
+	if !coreProfile {
+		if err := verifyHashMatch(inputSHA, "w1zardz_gaming_exclusions", filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt")); err != nil {
+			return err
+		}
 	}
 	if err := verifyHashMatch(inputSHA, "reviewed_corporate_byoip", filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv")); err != nil {
 		return err

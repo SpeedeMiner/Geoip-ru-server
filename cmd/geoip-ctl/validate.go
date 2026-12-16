@@ -119,6 +119,7 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("validate reviewed-ipv6", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		opts := gate.ReviewedIPv6Options{}
+		fs.StringVar(&opts.NormalizedDir, "normalized", "", "bound normalized directory for v42-core-v1")
 		fs.StringVar(&opts.TablePath, "table", "", "")
 		fs.StringVar(&opts.RegionalTablePath, "regional-table", "", "")
 		fs.StringVar(&opts.CorePath, "core", "", "")

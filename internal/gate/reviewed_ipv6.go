@@ -142,6 +142,7 @@ type ReviewedIPv6Options struct {
 	ManifestPath      string
 	GeoIPPath         string
 	BYOIPPath         string
+	NormalizedDir     string
 }
 
 func readCIDRList(path string, allowHosts bool) ([]netip.Prefix, error) {
@@ -287,6 +288,10 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 	var outSHA, sourceProfile string
 	_ = json.Unmarshal(man["output_sha256"], &outSHA)
 	_ = json.Unmarshal(man["source_profile"], &sourceProfile)
+	core, err := coreGuardProfile(man, opts.NormalizedDir)
+	if err != nil {
+		return 0, 0, err
+	}
 
 	v6Prefixes, v6Rows, err := ReadReviewedIPv6Admission(opts.TablePath)
 	if err != nil {
@@ -350,12 +355,28 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 		return 0, 0, errors.New("Reviewed IPv4 admission provenance mismatch")
 	}
 
-	hydraSHA, err := shaFileHex(opts.HydraPath)
-	if err != nil {
-		return 0, 0, err
-	}
-	if inputSHA["hydra_geoip"] != hydraSHA {
-		return 0, 0, errors.New("Hydra input SHA-256 mismatch")
+	var hydraExempt ipset.Space
+	if !core {
+		hydraSHA, err := shaFileHex(opts.HydraPath)
+		if err != nil {
+			return 0, 0, err
+		}
+		if inputSHA["hydra_geoip"] != hydraSHA {
+			return 0, 0, errors.New("Hydra input SHA-256 mismatch")
+		}
+		hydraRaw, err := os.ReadFile(opts.HydraPath)
+		if err != nil {
+			return 0, 0, err
+		}
+		hcats, err := emit.DecodeDAT(hydraRaw)
+		if err != nil {
+			return 0, 0, fmt.Errorf("invalid Hydra DAT: %w", err)
+		}
+		if sourceProfile != "v42-authoritative-core" {
+			for _, key := range []string{"DIRECT", "WHITELIST"} {
+				hydraExempt = hydraExempt.Union(hcats[key])
+			}
+		}
 	}
 	byoipSHA, err := shaFileHex(byoipPath)
 	if err != nil {
@@ -392,20 +413,7 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 	if err != nil {
 		return 0, 0, err
 	}
-	exempt := coreSp.Union(cdnSp)
-	if sourceProfile != "v42-authoritative-core" {
-		hydraRaw, herr := os.ReadFile(opts.HydraPath)
-		if herr == nil {
-			hcats, derr := emit.DecodeDAT(hydraRaw)
-			if derr == nil {
-				for _, k := range []string{"DIRECT", "WHITELIST"} {
-					if sp, ok := hcats[k]; ok {
-						exempt = exempt.Union(sp)
-					}
-				}
-			}
-		}
-	}
+	exempt := coreSp.Union(cdnSp).Union(hydraExempt)
 	mustExclude := geoSp.Subtract(exempt)
 	if !ru.Intersect(mustExclude).IsEmpty() {
 		return 0, 0, errors.New("DIRECT intersects reviewed foreign admission exclusion")
