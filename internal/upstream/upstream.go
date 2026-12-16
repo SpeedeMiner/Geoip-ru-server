@@ -177,8 +177,11 @@ type ResolvedEntry struct {
 	ReleaseHash string
 }
 
-// SelectProfile filters catalog groups according to profile (legacy, v42, reference).
+// SelectProfile filters catalog groups, preserving historical profiles.
 func SelectProfile(groups []CatalogGroup, profile string) ([]CatalogGroup, error) {
+	if profile == CoreProfile || profile == DiscoveryProfile {
+		return selectShadowProfile(groups, profile)
+	}
 	if profile == "legacy" {
 		return groups, nil
 	}
@@ -704,6 +707,18 @@ func Fetch(opts FetchOptions) error {
 	if err := json.Unmarshal(raw, &groups); err != nil || len(groups) == 0 {
 		return errors.New("empty upstream catalog")
 	}
+	shadow := opts.Profile == CoreProfile || opts.Profile == DiscoveryProfile
+	discovery := opts.Profile == DiscoveryProfile
+	if shadow {
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&groups); err != nil {
+			return err
+		}
+		if err := requireFreshShadow(opts.RootDir, opts.ProvenancePath); err != nil {
+			return err
+		}
+	}
 	groups, err = SelectProfile(groups, opts.Profile)
 	if err != nil {
 		return err
@@ -774,12 +789,33 @@ func Fetch(opts FetchOptions) error {
 				logf("::warning::%s: diagnostic input unavailable, no routing change", name)
 			}
 
+			discoveryUnavailable := func(te *TransferError) groupResult {
+				rows := make([]string, 0, len(group.Files))
+				names := make([]string, 0, len(group.Files))
+				for name := range group.Files {
+					names = append(names, name)
+					if err := os.Remove(filepath.Join(staging, name)); err != nil && !os.IsNotExist(err) {
+						return groupResult{err: err}
+					}
+				}
+				sort.Strings(names)
+				for _, name := range names {
+					rows = append(rows, fmt.Sprintf("ROLLING %s\t%s\t%s\t-\t0\t%s\n", name, name, te.URL, DiscoveryUnavailableStatus))
+					logf("::warning::%s: discovery input unavailable, no routing change", name)
+				}
+				return groupResult{rows: rows}
+			}
+
 			advisory := isAdvisoryGroup(group)
 			diagnostic := isHxehexDiagnosticGroup(group)
 			entries, rerr := Resolve(group, get)
 			if rerr != nil {
 				var te *TransferError
 				isTE := errors.As(rerr, &te)
+				if discovery && isTE {
+					results[position] = discoveryUnavailable(te)
+					return
+				}
 				if !advisory && (!diagnostic || !isTE) {
 					results[position] = groupResult{err: rerr}
 					return
@@ -809,6 +845,10 @@ func Fetch(opts FetchOptions) error {
 				part := filepath.Join(staging, e.Local)
 				if terr := transfer(e.URL, part, e.Size, false); terr != nil {
 					var te *TransferError
+					if discovery && errors.As(terr, &te) {
+						results[position] = discoveryUnavailable(te)
+						return
+					}
 					if errors.As(terr, &te) && (diagnostic || advisory) {
 						u := e.URL
 						if advisory {
@@ -878,6 +918,18 @@ func Fetch(opts FetchOptions) error {
 		}
 	}
 
+	if discovery {
+		for name := range seen {
+			if _, err := os.Lstat(filepath.Join(staging, name)); os.IsNotExist(err) {
+				delete(seen, name)
+			} else if err != nil {
+				return err
+			}
+		}
+		if seen["v2fly-geoip.dat"] != seen["v2fly-geoip.dat.sha256sum"] {
+			return errors.New("incomplete v2fly discovery pair")
+		}
+	}
 	if seen["v2fly-geoip.dat"] && seen["v2fly-geoip.dat.sha256sum"] {
 		sidecarRaw, err := os.ReadFile(filepath.Join(staging, "v2fly-geoip.dat.sha256sum"))
 		if err != nil {
@@ -909,6 +961,9 @@ func Fetch(opts FetchOptions) error {
 		return err
 	}
 	var buf bytes.Buffer
+	if shadow {
+		buf.WriteString("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n")
+	}
 	for _, r := range results {
 		for _, row := range r.rows {
 			buf.WriteString(row)

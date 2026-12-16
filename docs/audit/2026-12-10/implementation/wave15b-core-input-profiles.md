@@ -18,12 +18,16 @@
 
 После Go cutover (#193) прежние три пункта реализованы и проверены на историческом HEAD `27cadb9dbd928d9381d9edaca3f85de99123cff0`, но удалённые Python-компоненты не восстанавливаются. Отметки ниже относятся к нативной Go-реализации. Исторические коммиты сохранены в ancestry; доказательства в описании PR не переносятся автоматически на новый HEAD.
 
-- [ ] Добавить тесты проекции `core-v42`, `discovery-v42`, `legacy/reference`, с точными allowlist и required source checks. Зафиксировать раздельные routing, availability, integrity и history roles. Отделить Loyalsoldier PRIVATE от RU/BY по файлам, сохранив pinned source identity PRIVATE. В Discovery v2fly DAT/checksum остаются атомарной парой.
+- [x] Добавить тесты проекции `core-v42`, `discovery-v42`, `legacy/reference`, с точными allowlist и required source checks. Зафиксировать раздельные routing, availability, integrity и history roles. Отделить Loyalsoldier PRIVATE от RU/BY по файлам, сохранив pinned source identity PRIVATE. В Discovery v2fly DAT/checksum остаются атомарной парой.
 - [ ] Реализовать shadow-выбор профиля в fetch/extract. Ввести нормализованный `v42-core-v1` с явным `source_profile`, точным списком Core ID, raw/input/set digests и полной PRIVATE. Добавить dispatch reader по версии, строгие keys/status/path/size/hash проверки. Для существующего `v42-normalized-v1` сохранить schema и поведение исторического reader.
 - [ ] Развести валидаторы core manifest и discovery diagnostics. В Core report обязательны метрики Core и reconciled totals. Discovery report хранит категории, исходные digests/bytes и typed availability. Запрещены фиктивные пустые DAT или `downloaded` placeholders.
 - [ ] Подключить Core normalization только в диагностический shadow, проверить A/B на реальных raw-файлах. Оставить текущий publisher default до Wave 15D.
 
-## Shadow extraction (явный opt-in)
+## Native Go: первый шаг
+
+`geoip-ctl fetch upstream --profile core-v42|discovery-v42` проецирует rolling catalog через `internal/upstream`. Legacy/reference/v42 сохранены. Новые профили требуют свежего output/provenance. Discovery transport failure записывается как `discovery-unavailable` для всей группы без placeholder, v2fly DAT/checksum сохраняются парой, integrity errors не подавляются. Локальные тесты проекции и fetch, включая RED/GREEN, пройдены; exact-HEAD CI ещё обязателен.
+
+## Shadow extraction (историческая реализация, нативный перенос pending)
 
 В свежем диагностическом каталоге: fetch с `--profile core-v42`, сохранить идентичность
 закреплённых IANA-файлов и Loyalsoldier PRIVATE; затем `V42_EXTRACT_PROFILE=core-v42 <builder> extract <raw-dir> <fresh-output-dir>`.
@@ -51,6 +55,8 @@ guard evidence сохраняются отдельно; этот экспери�
 Результат сохраняется в `wave15a-49033687449.1-baseline/report.json` как `core_shadow`.
  
 ## Проверки и критерии готовности
+
+Для нативной версии: `gofmt`, `go vet ./...`, `go test -mod=readonly ./...`, `go test -mod=readonly -race ./...` и пассивный PR CI точного HEAD. Портировать проверки исторического контракта в текущие Go-пакеты; закреплённый replay и ZERO DIFF остаются обязательными. Исторические команды ниже — для предыдущего HEAD, не для восстановления Python.
 
 `python3 -m pytest -q .github/scripts/test_v42_normalized_inputs.py .github/scripts/test_download_v41_upstream_sources.py .github/scripts/test_v42_legacy_compat.py` и `(cd .github/scripts/geoip-v37-builder && go test -mod=readonly ./...)`. Проверить missing critical/raw hash/normalized hash, отсутствие обоих v2fly файлов, PRIVATE category и byte-identical исторический replay. Сохранить hash shadow pre-overlay и differential report. Полный release parity принимает 15B.4.
 
