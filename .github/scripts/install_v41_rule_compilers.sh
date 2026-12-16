@@ -53,8 +53,8 @@ v41_fetch_pinned_tool() {
     return 1
   fi
   case "$tool" in
-    sing-box) v41_fetch_compiler 'https://github.com/SagerNet/sing-box/releases/download/v1.13.12/sing-box-1.13.12-linux-amd64.tar.gz' "$archive" '1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4' ;;
-    mihomo) v41_fetch_compiler 'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-compatible-v1.19.34.gz' "$archive" '2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06' ;;
+    sing-box) v41_fetch_compiler 'https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-linux-amd64.tar.gz' "$archive" '24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33' ;;
+    mihomo) v41_fetch_compiler 'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-compatible-v1.19.35.gz' "$archive" '798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f' ;;
     xray) v41_fetch_compiler 'https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-linux-64.zip' "$archive" '8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40' ;;
     ruff) v41_fetch_compiler 'https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-x86_64-unknown-linux-gnu.tar.gz' "$archive" '94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3' ;;
     go-sdk) v41_fetch_compiler 'https://github.com/actions/go-versions/releases/download/1.26.10-39437851726/go-1.26.10-linux-x64.tar.gz' "$archive" 'e671dcb75494e54486d2d0f25923432f74eaa5f6cbe6d916d4a7a3b6c4f6bfd9' ;;
@@ -63,14 +63,14 @@ v41_fetch_pinned_tool() {
 }
 
 install_v41_sing_box() {
-  local dest="$1" archive=sing-box-1.13.12-linux-amd64.tar.gz
+  local dest="$1" archive=sing-box-1.14.9-linux-amd64.tar.gz
   v41_fetch_pinned_tool sing-box "$dest/$archive" || return
-  tar -xOzf "$dest/$archive" sing-box-1.13.12-linux-amd64/sing-box > "$dest/sing-box" || return
+  tar -xOzf "$dest/$archive" sing-box-1.14.9-linux-amd64/sing-box > "$dest/sing-box" || return
   chmod 0755 "$dest/sing-box"
 }
 
 install_v41_mihomo() {
-  local dest="$1" archive=mihomo-linux-amd64-compatible-v1.19.34.gz
+  local dest="$1" archive=mihomo-linux-amd64-compatible-v1.19.35.gz
   v41_fetch_pinned_tool mihomo "$dest/$archive" || return
   gzip -dc "$dest/$archive" > "$dest/mihomo" || return
   chmod 0755 "$dest/mihomo"
@@ -110,3 +110,33 @@ install_v41_go_sdk() {
   printf '%s\n' "$root/bin" >> "$GITHUB_PATH"
   printf 'GOROOT=%s\nGOTOOLCHAIN=local\n' "$root" >> "$GITHUB_ENV"
 }
+
+# Discovery only: report the latest stable official asset without changing pins.
+# Usage: bash .github/scripts/install_v41_rule_compilers.sh --latest
+v41_latest_compiler() {
+  local tool="$1" repo release
+  case "$tool" in
+    sing-box) repo=SagerNet/sing-box ;;
+    mihomo) repo=MetaCubeX/mihomo ;;
+    *) return 1 ;;
+  esac
+  release="$(curl --fail --silent --show-error --proto '=https' \
+    --connect-timeout 10 --max-time 30 --max-filesize 4194304 \
+    --header 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/$repo/releases/latest")" || return
+  jq -er --arg tool "$tool" --arg repo "$repo" '
+    select(.draft == false and .prerelease == false)
+    | .tag_name as $tag
+    | select($tag | type == "string" and test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+    | (if $tool == "sing-box" then "sing-box-" + ($tag | ltrimstr("v")) + "-linux-amd64.tar.gz"
+       else "mihomo-linux-amd64-compatible-" + $tag + ".gz" end) as $name
+    | .assets | map(select(.name == $name)) | select(length == 1) | .[0]
+    | select(.digest | type == "string" and test("^sha256:[0-9a-f]{64}$"))
+    | select(.browser_download_url == ("https://github.com/" + $repo + "/releases/download/" + $tag + "/" + $name))
+    | [$tool, $tag, .digest, .browser_download_url] | @tsv
+  ' <<< "$release"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" && "${1:-}" == --latest ]]; then
+  v41_latest_compiler sing-box && v41_latest_compiler mihomo
+fi

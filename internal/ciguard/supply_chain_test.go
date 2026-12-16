@@ -25,8 +25,8 @@ var (
 	}
 
 	toolPins = map[string]string{
-		"sing-box": "1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4",
-		"mihomo":   "2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06",
+		"sing-box": "24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33",
+		"mihomo":   "798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f",
 		"xray":     "8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40",
 		"ruff":     "94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3",
 		"go-sdk":   "e671dcb75494e54486d2d0f25923432f74eaa5f6cbe6d916d4a7a3b6c4f6bfd9",
@@ -457,6 +457,52 @@ func TestZeroPythonRepository(t *testing.T) {
 					t.Errorf("%s:%d: forbidden Python reference: %s", filepath.Base(p), i+1, strings.TrimSpace(line))
 				}
 			}
+		}
+	}
+}
+
+func TestLatestCompilerDiscovery(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires bash and jq")
+	}
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("requires jq")
+	}
+	installer := filepath.Join(repoRoot(t), ".github", "scripts", "install_v41_rule_compilers.sh")
+	digest := "sha256:" + strings.Repeat("a", 64)
+	for _, tool := range []struct{ name, repo, asset string }{
+		{"sing-box", "SagerNet/sing-box", "sing-box-2.3.4-linux-amd64.tar.gz"},
+		{"mihomo", "MetaCubeX/mihomo", "mihomo-linux-amd64-compatible-v2.3.4.gz"},
+	} {
+		url := "https://github.com/" + tool.repo + "/releases/download/v2.3.4/" + tool.asset
+		asset := fmt.Sprintf(`{"name":%q,"digest":%q,"browser_download_url":%q}`, tool.asset, digest, url)
+		good := `{"tag_name":"v2.3.4","draft":false,"prerelease":false,"assets":[` + asset + `]}`
+		for _, tc := range []struct {
+			name, response string
+			valid          bool
+		}{
+			{"stable", good, true},
+			{"prerelease", strings.Replace(good, `"prerelease":false`, `"prerelease":true`, 1), false},
+			{"draft", strings.Replace(good, `"draft":false`, `"draft":true`, 1), false},
+			{"wrong tag", strings.Replace(good, `"tag_name":"v2.3.4"`, `"tag_name":"v2.3.4-rc.1"`, 1), false},
+			{"missing digest", strings.Replace(good, digest, "", 1), false},
+			{"wrong asset", strings.Replace(good, tool.asset, "other.gz", 1), false},
+			{"duplicate asset", strings.Replace(good, asset, asset+","+asset, 1), false},
+			{"wrong URL", strings.Replace(good, url, "https://example.com/file", 1), false},
+			{"invalid JSON", "not JSON", false},
+		} {
+			t.Run(tool.name+"/"+tc.name, func(t *testing.T) {
+				cmd := exec.Command("bash", "-c", `source "$1"; response="$3"; endpoint="$4"; curl() { [[ "${@: -1}" == "$endpoint" ]] || return 1; printf '%s' "$response"; }; v41_latest_compiler "$2"`, "bash", installer, tool.name, tc.response, "https://api.github.com/repos/"+tool.repo+"/releases/latest")
+				out, err := cmd.CombinedOutput()
+				if tc.valid {
+					want := strings.Join([]string{tool.name, "v2.3.4", digest, url}, "\t")
+					if err != nil || strings.TrimSpace(string(out)) != want {
+						t.Fatalf("discovery: %v, %s", err, out)
+					}
+				} else if err == nil {
+					t.Fatalf("accepted invalid release: %s", out)
+				}
+			})
 		}
 	}
 }

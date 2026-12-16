@@ -132,7 +132,7 @@ jobs:
               --inputs-dir "$restored" --replay-dir "$replay" --data-dir "$PWD/.github/data" --ris-dir "$restored/ris" \
               --as-of "$REVIEW_AS_OF" --out-dir "$target" --strict-sha256 --emit-compat-reports \
               --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
-              --mihomo-sha256 5b6644c487e5dffae86b0e0e9bb5cec445579a3a9d03977c09576fee2aeefc01 --json-summary \
+              --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 --json-summary \
               > "$evidence/build-${target##*/}.json"
           done
           for name in geoip_PRIVATE.srs geoip_PRIVATE.srs.sha256sum geoip_RU.dat geoip_RU.dat.sha256sum \

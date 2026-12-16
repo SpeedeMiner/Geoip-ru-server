@@ -76,7 +76,7 @@ jobs:
           5efe8417044f3c1a760279e7dfd42dccffeffe6615d3c481813612de6ec8fcdc  geoip_RU.srs
           b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4  geoip_PRIVATE.srs
           SUMS
-          tar -xOzf sing-box.tar.gz sing-box-1.13.12-linux-amd64/sing-box > sing-box
+          tar -xOzf sing-box.tar.gz sing-box-1.14.9-linux-amd64/sing-box > sing-box
           unzip -p xray.zip xray > xray
           chmod 0755 sing-box xray
 

@@ -16,8 +16,8 @@ import (
 const (
 	// MihomoRUFile is the sole allowed MRS artifact (geoip_PRIVATE.mrs is forbidden).
 	MihomoRUFile = "geoip_RU.mrs"
-	// PinnedMihomoLinuxSHA256 is the official MetaCubeX v1.19.34 linux-amd64-compatible digest.
-	PinnedMihomoLinuxSHA256 = "5b6644c487e5dffae86b0e0e9bb5cec445579a3a9d03977c09576fee2aeefc01"
+	// PinnedMihomoLinuxSHA256 is the official MetaCubeX v1.19.35 linux-amd64-compatible digest.
+	PinnedMihomoLinuxSHA256 = "ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4"
 )
 
 var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
