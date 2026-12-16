@@ -414,3 +414,38 @@ func TestReviewedRecoveryPredecessor(t *testing.T) {
 		t.Fatal("PASS with recovery accepted")
 	}
 }
+
+
+func TestCoreBlockHealthPublication(t *testing.T) {
+	req := healthPublicationRequest{
+		CoreBlocks: true, IntegrityOK: true,
+		Predecessor: strings.Repeat("a", 40), CandidateTag: "v41.3",
+		Rows: []healthPublicationRow{{Source: "antifilter-subnet.lst", Family: json.RawMessage("4")}},
+	}
+	check := func(allowed bool, integrity string) {
+		t.Helper()
+		report, err := assessHealthPublication(req)
+		if err != nil || report.PublicationAllowed != allowed || report.Integrity != integrity ||
+			report.Advisory != "UNAVAILABLE" || len(report.Baselines) != 0 || len(report.Losses) != 0 {
+			t.Fatalf("unexpected Core health report: %+v, %v", report, err)
+		}
+		if _, ok := report.Policies[healthHostSource]; ok {
+			t.Fatal("advisory source included in Core source policies")
+		}
+	}
+	check(true, "PASS")
+	req.Rows = append(req.Rows, healthPublicationRow{Source: healthHostSource, NeedsReview: true, Reasons: []string{"RECORD_COUNT_COLLAPSE"}},
+		healthPublicationRow{Source: "geoip_RU_v38_pinned_antifilter-ip.lst", NeedsReview: true, Reasons: []string{"PINNED_SEGMENT_CHANGED"}})
+	check(true, "PASS")
+	req.IntegrityOK = false
+	check(false, "FAIL")
+	req.IntegrityOK = true
+	req.Rows[0].NeedsReview = true
+	req.Rows[0].Reasons = []string{"RECORD_COUNT_COLLAPSE"}
+	check(false, "FAIL")
+	req.Rows[0].NeedsReview = false
+	req.CoreBlocks = false
+	if _, err := assessHealthPublication(req); err == nil {
+		t.Fatal("historical decision accepted missing baseline identity")
+	}
+}

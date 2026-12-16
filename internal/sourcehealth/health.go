@@ -39,6 +39,7 @@ type buildPolicy struct {
 	OutputSHA       string            `json:"output_sha256"`
 	ProvenanceSHA   string            `json:"input_provenance_sha256"`
 	Profile         string            `json:"source_profile"`
+	CoreBlocks      bool              `json:"core_blocks,omitempty"`
 	Pipeline        string            `json:"pipeline_contract"`
 	Reduced         *bool             `json:"reduced"`
 	PreOverlay      string            `json:"pre_overlay_sha256"`
@@ -142,7 +143,7 @@ var rirSources = map[string]string{
 	"delegated-arin-extended-latest": "arin", "delegated-lacnic-latest": "lacnic", "delegated-ripencc-latest": "ripencc",
 }
 
-func snapshotSpec(input Snapshot) (map[string]any, map[string]string) {
+func snapshotSpec(input Snapshot, coreBlocks bool) (map[string]any, map[string]string) {
 	paths := make(map[string]string)
 	add := func(root, name string) map[string]any {
 		path := filepath.Join(root, name)
@@ -160,7 +161,11 @@ func snapshotSpec(input Snapshot) (map[string]any, map[string]string) {
 		row["registry"] = registry
 		rir = append(rir, row)
 	}
-	for _, name := range append([]string{hostSource, "antifilter-subnet.lst"}, pinnedBlocks...) {
+	blockNames := []string{"antifilter-subnet.lst"}
+	if !coreBlocks {
+		blockNames = append([]string{hostSource, "antifilter-subnet.lst"}, pinnedBlocks...)
+	}
+	for _, name := range blockNames {
 		block = append(block, add(input.Block, name))
 	}
 	for _, name := range []string{"iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv"} {
@@ -177,10 +182,13 @@ func snapshotSpec(input Snapshot) (map[string]any, map[string]string) {
 	}, paths
 }
 
-func verifyPins(before, after map[string]string) error {
+func verifyPins(before, after map[string]string, coreBlocks bool) error {
 	static := strings.Join(slices.Sorted(slices.Values(replay.TelegramPrefixes)), "\n")
 	if fmt.Sprintf("%x", sha256.Sum256([]byte(static))) != "f13514771c014ed7d00703b8738e44947eb86247b60311f620f888d4db40564a" {
 		return failure("PROTECTED_SEGMENT_CHANGED", "runetfreedom-static-telegram")
+	}
+	if coreBlocks {
+		return nil
 	}
 	for _, name := range pinnedBlocks {
 		old, _, err := replay.SHA256File(before[name])
@@ -350,8 +358,11 @@ func Run(opts Options, stdout io.Writer) error {
 	if previous.OutputSHA != "" && verifyDigest(opts.PreviousDAT, previous.OutputSHA) != nil {
 		return failure("INPUT_BINDING_MISMATCH", "previous-dat")
 	}
-	oldSpec, oldPaths := snapshotSpec(opts.Previous)
-	newSpec, newPaths := snapshotSpec(opts.Candidate)
+	// Compare both generations under the candidate block contract. A historical
+	// predecessor supplies the same critical subnet without its advisory bytes.
+	// The historical path still verifies all of its original inputs.
+	oldSpec, oldPaths := snapshotSpec(opts.Previous, candidate.CoreBlocks)
+	newSpec, newPaths := snapshotSpec(opts.Candidate, candidate.CoreBlocks)
 	dir, err := os.MkdirTemp("", "v42-source-health-")
 	if err != nil {
 		return err
@@ -380,7 +391,7 @@ func Run(opts Options, stdout io.Writer) error {
 		}
 		integrity = integrity && !(row.Required && row.Review)
 	}
-	if err := verifyPins(oldPaths, newPaths); err != nil {
+	if err := verifyPins(oldPaths, newPaths, candidate.CoreBlocks); err != nil {
 		return err
 	}
 	var origins [2]originRecords
@@ -441,13 +452,16 @@ func Run(opts Options, stdout io.Writer) error {
 	warnUnchangedWeakRISLoss(integrity, inventory.RIS, outcomeRows)
 	rows := slices.Concat(inventory.Derived, originRows,
 		inventory.DerivedSentinels, inventory.Raw, inventory.RawSentinels, inventory.Records, inventory.RIS, outcomeRows)
-	before, _, err := replay.SHA256File(oldPaths[hostSource])
-	if err != nil {
-		return err
-	}
-	after, _, err := replay.SHA256File(newPaths[hostSource])
-	if err != nil {
-		return err
+	var before, after string
+	if !candidate.CoreBlocks {
+		before, _, err = replay.SHA256File(oldPaths[hostSource])
+		if err != nil {
+			return err
+		}
+		after, _, err = replay.SHA256File(newPaths[hostSource])
+		if err != nil {
+			return err
+		}
 	}
 	tag, err := candidateTag(opts)
 	if err != nil {
@@ -463,7 +477,7 @@ func Run(opts Options, stdout io.Writer) error {
 	}
 	if err := runWorker(opts.Builder, dir, "source-health-publication", "health-publication.json", map[string]any{
 		"semantic_sources": rows, "predecessor_release_sha": opts.Predecessor, "observed_sha256": after,
-		"candidate_snapshot": tag, "integrity_ok": integrity,
+		"candidate_snapshot": tag, "integrity_ok": integrity, "core_blocks": candidate.CoreBlocks,
 		"input_provenance_sha256": candidate.ProvenanceSHA, "candidate_sha256": candidate.OutputSHA,
 		"reviewed_semantic_drift_sha256": opts.ReviewedSemanticDriftSHA,
 		"baseline": map[string]any{"previous_policy": previousDoc, "previous_observed_sha256": before,
