@@ -128,6 +128,8 @@ type mockHealthServer struct {
 	manifestRaw    []byte
 	cdnStale       bool
 	latestRunFail  bool
+	runAttempt     int
+	jobsStatus     int
 	latestFailLog  string
 	authStateJSON  []byte
 	dispatches     []map[string]any
@@ -183,6 +185,7 @@ func newMockHealthServer(t *testing.T, now time.Time) (*mockHealthServer, *httpt
 		manifestRaw:   manifestRaw,
 		repairRunID:   999,
 		repairSuccess: true,
+		runAttempt:    1,
 		nextIssueNum:  10,
 	}
 
@@ -263,7 +266,7 @@ func newMockHealthServer(t *testing.T, now time.Time) (*mockHealthServer, *httpt
 						"event":       "schedule",
 						"status":      "completed",
 						"conclusion":  conclusion,
-						"run_attempt": float64(1),
+						"run_attempt": float64(m.runAttempt),
 						"head_sha":    m.sourceSHA,
 						"created_at":  m.now.Add(-1 * time.Hour).Format(time.RFC3339),
 					},
@@ -301,6 +304,10 @@ func newMockHealthServer(t *testing.T, now time.Time) (*mockHealthServer, *httpt
 			return
 
 		case r.Method == http.MethodGet && suffix == "/actions/runs/123/jobs":
+			if m.jobsStatus != 0 {
+				w.WriteHeader(m.jobsStatus)
+				return
+			}
 			jobs := []any{}
 			if m.latestRunFail {
 				jobs = append(jobs, map[string]any{
@@ -687,6 +694,39 @@ func TestProductionHealthE2ERetryBuildAndAlertLifecycle(t *testing.T) {
 	rep, _ := readJSONMap(healthJSON)
 	if rep["status"] != "RETRY_PENDING" || rep["recovery_action"] != "RETRY_BUILD" || rep["notify_owner"] != false {
 		t.Fatalf("expected RETRY_PENDING + RETRY_BUILD + notify_owner=false, got %v", rep)
+	}
+
+	// A stale report must not authorize another attempt of the same run, and
+	// missing live jobs must not allow a transient log to authorize dispatch.
+	for _, tc := range []struct {
+		name                string
+		attempt, jobsStatus int
+	}{
+		{"changed attempt", 2, 0},
+		{"jobs unavailable", 1, http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mock.mu.Lock()
+			mock.runAttempt, mock.jobsStatus = tc.attempt, tc.jobsStatus
+			mock.mu.Unlock()
+			defer func() {
+				mock.mu.Lock()
+				mock.runAttempt, mock.jobsStatus = 1, 0
+				mock.dispatches = nil
+				mock.mu.Unlock()
+			}()
+			res, err := RunHealthRecover(HealthRecoverOptions{
+				Repo: mock.repo, HealthPath: healthJSON, StatePath: statePath,
+				APIBaseURL: srv.URL, HTTPClient: srv.Client(), Token: "test-token",
+				FailedLogFetcher: func(int64) string { return mock.latestFailLog },
+			})
+			mock.mu.Lock()
+			dispatches := len(mock.dispatches)
+			mock.mu.Unlock()
+			if err == nil || res.Dispatched || dispatches != 0 {
+				t.Fatalf("unsafe retry authorized: %+v err=%v dispatches=%d", res, err, dispatches)
+			}
+		})
 	}
 
 	// 2. Recover dispatches RETRY_BUILD.

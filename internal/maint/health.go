@@ -1665,11 +1665,18 @@ func RunHealthRecover(opts HealthRecoverOptions) (HealthRecoverResult, error) {
 		if gotHeadSHA == "" {
 			gotHeadSHA = healthString(latest, "headSha")
 		}
-		if gotRunID != wantRunID || gotHeadSHA != wantHeadSHA || !strings.EqualFold(healthString(latest, "conclusion"), "failure") {
+		wantAttempt := healthInt64(info["run_attempt"])
+		gotAttempt := healthInt64(latest["run_attempt"])
+		if gotAttempt <= 0 {
+			gotAttempt = healthInt64(latest["attempt"])
+		}
+		if gotRunID != wantRunID || gotHeadSHA != wantHeadSHA || wantAttempt <= 0 || gotAttempt != wantAttempt || !strings.EqualFold(healthString(latest, "conclusion"), "failure") {
 			return res, fmt.Errorf("live production failure changed: retry refused")
 		}
 		var jobsDoc map[string]any
-		_, _ = healthGitHubRequest(client, opts.APIBaseURL, http.MethodGet, opts.Repo, fmt.Sprintf("/actions/runs/%d/jobs", wantRunID), token, nil, &jobsDoc)
+		if _, err := healthGitHubRequest(client, opts.APIBaseURL, http.MethodGet, opts.Repo, fmt.Sprintf("/actions/runs/%d/jobs", wantRunID), token, nil, &jobsDoc); err != nil {
+			return res, fmt.Errorf("live failed workflow jobs unavailable: %w", err)
+		}
 		failedLog := ""
 		if opts.FailedLogPath != "" {
 			if raw, rErr := os.ReadFile(opts.FailedLogPath); rErr == nil {
