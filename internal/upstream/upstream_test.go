@@ -214,3 +214,38 @@ func TestDiagnosticAdvisoryUnavailable(t *testing.T) {
 		t.Fatalf("unexpected placeholder: %q", string(ph))
 	}
 }
+
+func TestValidateRIRRejectsInvalidResourceRanges(t *testing.T) {
+	const header = "2|ripencc|1|3|20261216|20261216|+0000\n" +
+		"ripencc|*|asn|*|1|summary\nripencc|*|ipv4|*|1|summary\nripencc|*|ipv6|*|1|summary\n"
+	const records = "ripencc|RU|asn|4294967295|1|20261216|assigned\n" +
+		"ripencc|RU|ipv4|255.255.255.0|256|20261216|allocated\n" +
+		"ripencc|RU|ipv6|2001:db8::|32|20261216|allocated\n"
+	for _, tc := range []struct {
+		name, old, replacement string
+		valid                  bool
+	}{
+		{"last IPv4 and ASN", "", "", true},
+		{"IPv4 overflows", "255.255.255.0|256", "255.255.255.0|257", false},
+		{"IPv4 excessive count", "255.255.255.0|256", "255.255.255.0|18446744073709551615", false},
+		{"IPv4 default", "255.255.255.0|256", "0.0.0.0|4294967296", false},
+		{"nonregional IPv4 overflow", "RU|ipv4|255.255.255.0|256", "DE|ipv4|255.255.255.0|257", false},
+		{"invalid legacy IPv4", "RU|ipv4|255.255.255.0|256|20261216|allocated", "RU|ipv4|invalid|256|20261216|legacy", false},
+		{"IPv6 host bits", "2001:db8::|32", "2001:db8::1|32", false},
+		{"IPv6 zone", "2001:db8::|32", "2001:db8::%eth0|32", false},
+		{"nonregional IPv6 host bits", "RU|ipv6|2001:db8::|32", "DE|ipv6|2001:db8::1|32", false},
+		{"ASN overflow", "4294967295|1", "4294967295|2", false},
+		{"ASN reserved zero", "RU|asn|4294967295|1|20261216|assigned", "|asn|0|1|20261216|reserved", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "delegated")
+			if err := os.WriteFile(path, []byte(header+strings.Replace(records, tc.old, tc.replacement, 1)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			n, err := ValidateRIR(path, "ripencc", 3, time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC))
+			if tc.valid && (err != nil || n != 3) || !tc.valid && err == nil {
+				t.Fatalf("ValidateRIR = %d, %v; valid=%t", n, err, tc.valid)
+			}
+		})
+	}
+}
