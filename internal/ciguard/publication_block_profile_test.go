@@ -30,11 +30,12 @@ func TestPublicationStagingBlockProfiles(t *testing.T) {
 	`)
 	for _, tc := range []struct {
 		name, policy, mode, missing string
-		historical, want           bool
+		historical, want            bool
 	}{
 		{"core", `{"core_blocks":true}`, "v42", "", false, true},
 		{"historical", `{}`, "v42", "", true, true},
 		{"explicit historical", `{"core_blocks":false}`, "v42", "", true, true},
+		{"legacy historical", `{}`, "legacy", "", true, true},
 		{"historical missing advisory", `{}`, "v42", "", false, false},
 		{"core missing hard", `{"core_blocks":true}`, "v42", "BLOCKED_IP_EXACT_INPUT", false, false},
 		{"core missing normalized manifest", `{"core_blocks":true}`, "v42", "normalized/manifest.json", false, false},
@@ -66,6 +67,12 @@ func TestPublicationStagingBlockProfiles(t *testing.T) {
 					body = tc.policy
 				}
 				write(name, body)
+			}
+			for _, name := range []string{"PROVENANCE_FILE", "KY_STANDARD_V4_INPUT", "KY_STANDARD_V6_INPUT", "KY_SERVICES_INPUT", "HXEHEX_IP_INPUT", "ESCAPINGWORM_OPERATOR_INPUT"} {
+				cmd.Env = append(cmd.Env, name+"="+name)
+				if tc.mode == "legacy" {
+					write(name, "fixture")
+				}
 			}
 			for _, name := range []string{"BLOCKED_BASELINE_INPUT", "BLOCKED_IPSUM_INPUT"} {
 				cmd.Env = append(cmd.Env, name+"="+name)
