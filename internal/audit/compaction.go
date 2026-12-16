@@ -156,6 +156,9 @@ func readDelegatedRegionalASNs(root string) (map[uint32]map[string]bool, error) 
 	}
 	sort.Strings(matches)
 	res := make(map[uint32]map[string]bool)
+	// Bound total expansion work, including overlapping and repeated ranges.
+	const maxASNExpansion = 100000
+	var expanded uint64
 	for _, p := range matches {
 		f, err := os.Open(p)
 		if err != nil {
@@ -168,10 +171,17 @@ func readDelegatedRegionalASNs(root string) (map[uint32]map[string]bool, error) 
 				(fields[6] == "allocated" || fields[6] == "assigned" || fields[6] == "legacy") {
 				first, err1 := strconv.ParseUint(fields[3], 10, 32)
 				count, err2 := strconv.ParseUint(fields[4], 10, 32)
-				if err1 != nil || err2 != nil {
-					continue
+				if err1 != nil || err2 != nil || first == 0 || count == 0 || first+count-1 > 4294967295 {
+					f.Close()
+					return nil, fmt.Errorf("invalid delegated ASN range in %s", p)
 				}
-				for n := uint32(first); n < uint32(first+count); n++ {
+				if count > maxASNExpansion-expanded {
+					f.Close()
+					return nil, fmt.Errorf("delegated ASN expansion limit exceeded in %s", p)
+				}
+				expanded += count
+				for value := first; value < first+count; value++ {
+					n := uint32(value)
 					if res[n] == nil {
 						res[n] = make(map[string]bool)
 					}
@@ -180,6 +190,9 @@ func readDelegatedRegionalASNs(root string) (map[uint32]map[string]bool, error) 
 			}
 		}
 		f.Close()
+		if err := sc.Err(); err != nil {
+			return nil, fmt.Errorf("read delegated ASNs from %s: %w", p, err)
+		}
 	}
 	if len(res) == 0 {
 		return nil, fmt.Errorf("no regional RIR ASN records in restored inputs")
