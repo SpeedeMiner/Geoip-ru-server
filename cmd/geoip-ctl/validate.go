@@ -43,6 +43,10 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
+		if fs.NArg() != 0 {
+			fmt.Fprintln(stderr, "ERROR: unexpected positional arguments")
+			return exitIOError
+		}
 		n, err := gate.ValidateTelegram(*geoip, *feed)
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
