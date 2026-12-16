@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
@@ -80,26 +81,27 @@ type ShadowGuardComparison struct {
 
 // CoreShadowReport is the compact diagnostic A/B report emitted for Wave 15B.
 type CoreShadowReport struct {
-	Schema                  string                 `json:"schema"`
-	Status                  string                 `json:"status"`
-	SnapshotID              string                 `json:"snapshot_id"`
-	ReviewAsOf              string                 `json:"review_as_of"`
-	ReleaseManifestSHA256   string                 `json:"release_manifest_sha256"`
-	HistoricalClientParity  bool                   `json:"historical_client_parity"`
-	RawInputs               map[string]string      `json:"raw_inputs"`
-	OmittedAdvisoryFiles    []string               `json:"omitted_advisory_files"`
-	HistoricalManifestSHA   string                 `json:"historical_manifest_sha256"`
-	ShadowManifestSHA       string                 `json:"shadow_manifest_sha256"`
-	ToolSHA256              string                 `json:"tool_sha256,omitempty"`
-	PinnedPreOverlaySHA256  string                 `json:"pinned_pre_overlay_sha256"`
-	HistoricalPreOverlaySHA string                 `json:"historical_pre_overlay_sha256"`
-	ShadowPreOverlaySHA     string                 `json:"shadow_pre_overlay_sha256"`
-	HistoricalP10SHA256     string                 `json:"historical_p10_sha256"`
-	HistoricalP11SHA256     string                 `json:"historical_p11_sha256"`
-	Deltas                  map[string]StageDelta  `json:"deltas"`
-	CoreReport              *CoreReport            `json:"core_report"`
-	GuardComparison         *ShadowGuardComparison `json:"guard_comparison"`
-	ProductionCutover       string                 `json:"production_cutover"`
+	Schema                  string                   `json:"schema"`
+	Status                  string                   `json:"status"`
+	SnapshotID              string                   `json:"snapshot_id"`
+	ReviewAsOf              string                   `json:"review_as_of"`
+	ReleaseManifestSHA256   string                   `json:"release_manifest_sha256"`
+	HistoricalClientParity  bool                     `json:"historical_client_parity"`
+	RawInputs               map[string]string        `json:"raw_inputs"`
+	OmittedAdvisoryFiles    []string                 `json:"omitted_advisory_files"`
+	HistoricalManifestSHA   string                   `json:"historical_manifest_sha256"`
+	ShadowManifestSHA       string                   `json:"shadow_manifest_sha256"`
+	ToolSHA256              string                   `json:"tool_sha256,omitempty"`
+	PinnedPreOverlaySHA256  string                   `json:"pinned_pre_overlay_sha256"`
+	HistoricalPreOverlaySHA string                   `json:"historical_pre_overlay_sha256"`
+	ShadowPreOverlaySHA     string                   `json:"shadow_pre_overlay_sha256"`
+	HistoricalP10SHA256     string                   `json:"historical_p10_sha256"`
+	HistoricalP11SHA256     string                   `json:"historical_p11_sha256"`
+	Deltas                  map[string]StageDelta    `json:"deltas"`
+	CoreReport              *CoreReport              `json:"core_report"`
+	GuardComparison         *ShadowGuardComparison   `json:"guard_comparison"`
+	ShadowCandidate         *ShadowCandidateEvidence `json:"shadow_candidate,omitempty"`
+	ProductionCutover       string                   `json:"production_cutover"`
 }
 
 func computeSpaceDelta(hist, shadow ipset.Space) (StageDelta, bool) {
@@ -293,6 +295,93 @@ func prepareIsolatedCoreRaw(inputsDir, replayDir, dstDir string) (map[string]str
 	return identities, nil
 }
 
+// ShadowCandidateEvidence describes only the isolated native diagnostic
+// emission. It is not a complete staging candidate or four-client parity.
+type ShadowCandidateEvidence struct {
+	DAT                       emit.ArtifactDigest `json:"dat"`
+	OverlayManifestSHA256     string              `json:"overlay_manifest_sha256"`
+	ReviewedAdmissionVerified bool                `json:"reviewed_admission_verified"`
+}
+
+// prepareCoreCompatInputs exposes only the inputs needed by compatibility
+// reports. The large pinned archives are not copied, and advisory DATs and
+// W1ZARDZ files are physically absent from this diagnostic directory.
+func prepareCoreCompatInputs(src, dst string) error {
+	if err := os.Mkdir(dst, 0o755); err != nil {
+		return err
+	}
+	for _, name := range []string{
+		"geoip_RU_input_provenance.tsv", "as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz",
+		"telegram-official-cidrs.txt", "ris",
+		"delegated-afrinic-latest", "delegated-apnic-latest", "delegated-arin-extended-latest",
+		"delegated-lacnic-latest", "delegated-ripencc-latest", "antifilter-ipsum.lst",
+	} {
+		path, err := filepath.Abs(filepath.Join(src, name))
+		if err != nil {
+			return err
+		}
+		if _, err := os.Stat(path); err != nil {
+			if name == "antifilter-ipsum.lst" && os.IsNotExist(err) {
+				continue
+			}
+			return err
+		}
+		if err := os.Symlink(path, filepath.Join(dst, name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func emitCoreShadowCandidate(opts CoreShadowOptions, shadow *policy.BuildResult, work, rawDir, normDir string) (*ShadowCandidateEvidence, error) {
+	inputs := filepath.Join(work, "shadow-compat-inputs")
+	if err := prepareCoreCompatInputs(opts.InputsDir, inputs); err != nil {
+		return nil, fmt.Errorf("isolate Core compat inputs: %w", err)
+	}
+	out := filepath.Join(work, "shadow-candidate")
+	dat, _, err := emit.WriteDAT(out, shadow.PRIVATE, shadow.RU)
+	if err != nil {
+		return nil, err
+	}
+	if err := policy.EmitCompatReports(shadow, policy.CompatReportOptions{
+		OutDir:        out,
+		InputsDir:     inputs,
+		ReplayDir:     opts.ReplayDir,
+		DataDir:       opts.DataDir,
+		NormalizedDir: normDir,
+		CoreRawDir:    rawDir,
+		DatSHA256:     dat.SHA256,
+		DatBytes:      dat.Bytes,
+	}); err != nil {
+		return nil, fmt.Errorf("emit Core compat reports: %w", err)
+	}
+	for _, name := range []string{"v41-hydra-direct-global-audit.tsv", "v41-hydra-direct-global-audit.json"} {
+		if _, err := os.Lstat(filepath.Join(out, name)); !os.IsNotExist(err) {
+			return nil, integrityErr("unexpected Hydra attribution in Core candidate: %s", name)
+		}
+	}
+	manifest := filepath.Join(out, "geoip_RU_v41_manifest.json")
+	if _, _, err := gate.VerifyReviewedIPv6Candidate(gate.ReviewedIPv6Options{
+		TablePath:         filepath.Join(opts.DataDir, "v41-reviewed-ipv6-admission-exclusions.tsv"),
+		RegionalTablePath: filepath.Join(opts.DataDir, "v41-regional-admission-exclusions.tsv"),
+		CorePath:          filepath.Join(out, "geoip_RU_company_asn_core_bgp_prefixes.txt"),
+		ManifestPath:      manifest,
+		GeoIPPath:         filepath.Join(out, dat.Name),
+		NormalizedDir:     normDir,
+	}); err != nil {
+		return nil, fmt.Errorf("Core reviewed admission gate: %w", err)
+	}
+	digest, _, err := replay.SHA256File(manifest)
+	if err != nil {
+		return nil, err
+	}
+	return &ShadowCandidateEvidence{
+		DAT:                       dat,
+		OverlayManifestSHA256:     digest,
+		ReviewedAdmissionVerified: true,
+	}, nil
+}
+
 // RunCoreShadowAB executes the read-only pinned Core shadow A/B experiment:
 //  1. Confirms 8/8 historical client/checksum byte parity via gate.Check.
 //  2. Runs the strict historical Authoritative Core policy build.
@@ -393,7 +482,13 @@ func RunCoreShadowAB(opts CoreShadowOptions) (*CoreShadowReport, error) {
 		return nil, fmt.Errorf("Core shadow native policy: %w", err)
 	}
 	comp, compErr := CompareShadowPreOverlay(histRes.Stages, shadow.Stages, opts.PinnedPreOverlaySHA)
-	guardComparison, guardErr := compareShadowGuards(histRes.GuardEvidence(), shadow)
+	guardComparison, guardErr := compareShadowGuards(histRes.GuardEvidence(), shadow.GuardEvidence())
+
+	var candidate *ShadowCandidateEvidence
+	var candidateErr error
+	if compErr == nil && guardErr == nil {
+		candidate, candidateErr = emitCoreShadowCandidate(opts, shadow, work, shadowRawDir, shadowNormDir)
+	}
 
 	// Re-verify inputs and tool did not mutate during execution.
 	if opts.ToolPath != "" {
@@ -429,10 +524,14 @@ func RunCoreShadowAB(opts CoreShadowOptions) (*CoreShadowReport, error) {
 		Deltas:                  comp.Deltas,
 		CoreReport:              coreRep,
 		GuardComparison:         guardComparison,
+		ShadowCandidate:         candidate,
 		ProductionCutover:       "NO_GO",
 	}
 	if compErr != nil {
 		return report, compErr
 	}
-	return report, guardErr
+	if guardErr != nil {
+		return report, guardErr
+	}
+	return report, candidateErr
 }
