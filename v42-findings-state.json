@@ -959,43 +959,67 @@
     },
     "AS213952:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 213952,
-      "attempts": 2,
+      "attempts": 3,
+      "automatic_admission": false,
       "corrective_action_status": "NONE",
+      "decision": "MANUAL_REVIEW",
       "evidence": "AS213952 currently announces 0 prefixes in RIPEstat",
-      "evidence_fingerprint": "abc7694f13386802",
+      "evidence_fingerprint": "f247f45b861692fd",
       "evidence_snapshot": {
-        "holder": "YACLOUDII Yandex.Telecom LLC",
-        "org_handle": "ORG-YCTL2-RIPE",
-        "org_name": "Yandex.Telecom LLC",
-        "prev_prefixes_checked": [],
-        "registration_country": "RU",
-        "routing_status": {
-          "active": false,
-          "data_call_status": "supported",
-          "last_seen": "",
-          "query_starttime": "",
-          "ris_peers_seeing": 0,
-          "v4_prefixes": 0,
-          "v6_prefixes": 0
-        },
-        "sources": [
-          "rdap:ripe-autnum",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview",
-          "ripestat:rir-stats-country",
-          "ripestat:whois"
-        ]
+        "asn": 213952,
+        "evidence_fingerprint": "541a45c330c45b09",
+        "sub_status": "INACTIVE_MONITORING",
+        "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
       },
       "fingerprint": "21c2fe7e9ea98e82",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
+      "history": [
+        {
+          "attempts": 2,
+          "changed_at": "2026-12-16T01:06:37.154483857+00:00",
+          "evidence": "AS213952 currently announces 0 prefixes in RIPEstat",
+          "evidence_fingerprint": "abc7694f13386802",
+          "evidence_snapshot": {
+            "holder": "YACLOUDII Yandex.Telecom LLC",
+            "org_handle": "ORG-YCTL2-RIPE",
+            "org_name": "Yandex.Telecom LLC",
+            "prev_prefixes_checked": [],
+            "registration_country": "RU",
+            "routing_status": {
+              "active": false,
+              "data_call_status": "supported",
+              "last_seen": "",
+              "query_starttime": "",
+              "ris_peers_seeing": 0,
+              "v4_prefixes": 0,
+              "v6_prefixes": 0
+            },
+            "sources": [
+              "rdap:ripe-autnum",
+              "ripestat:announced-prefixes",
+              "ripestat:as-overview",
+              "ripestat:rir-stats-country",
+              "ripestat:whois"
+            ]
+          },
+          "fingerprint": "21c2fe7e9ea98e82",
+          "last_researched": "2026-12-08T17:35:39.631723+00:00",
+          "last_seen": "2026-12-13T17:46:08.620030+00:00",
+          "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+          "policy_fingerprint": "88cc02d268a870d3",
+          "resolution": "ASN registration preserved (holder=YACLOUDII Yandex.Telecom LLC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+          "status": "RECHECK_PENDING",
+          "sub_status": "INACTIVE_MONITORING"
+        }
+      ],
       "key": "AS213952:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_researched": "2026-12-16T01:06:37.154483857+00:00",
       "last_seen": "2026-12-13T17:46:08.620030+00:00",
-      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "next_recheck": "2027-01-15T01:06:37.154483857+00:00",
       "policy_fingerprint": "88cc02d268a870d3",
       "pr_number": null,
       "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
-      "resolution": "ASN registration preserved (holder=YACLOUDII Yandex.Telecom LLC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "resolution": "ASN registration preserved (holder=YACLOUDII Yandex.Telecom LLC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 30d",
       "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
@@ -1106,43 +1130,67 @@
     },
     "AS215109:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 215109,
-      "attempts": 2,
+      "attempts": 3,
+      "automatic_admission": false,
       "corrective_action_status": "NONE",
+      "decision": "MANUAL_REVIEW",
       "evidence": "AS215109 currently announces 0 prefixes in RIPEstat",
-      "evidence_fingerprint": "e813a3815c2e350a",
+      "evidence_fingerprint": "19afb2089cc14cb2",
       "evidence_snapshot": {
-        "holder": "YANDEX-COM YANDEX LLC",
-        "org_handle": "ORG-YA1-RIPE",
-        "org_name": "YANDEX LLC",
-        "prev_prefixes_checked": [],
-        "registration_country": "RU",
-        "routing_status": {
-          "active": false,
-          "data_call_status": "supported",
-          "last_seen": "",
-          "query_starttime": "",
-          "ris_peers_seeing": 0,
-          "v4_prefixes": 0,
-          "v6_prefixes": 0
-        },
-        "sources": [
-          "rdap:ripe-autnum",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview",
-          "ripestat:rir-stats-country",
-          "ripestat:whois"
-        ]
+        "asn": 215109,
+        "evidence_fingerprint": "c9125462f8031bef",
+        "sub_status": "INACTIVE_MONITORING",
+        "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
       },
       "fingerprint": "f38ad3863401f1df",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
+      "history": [
+        {
+          "attempts": 2,
+          "changed_at": "2026-12-16T01:06:37.154483857+00:00",
+          "evidence": "AS215109 currently announces 0 prefixes in RIPEstat",
+          "evidence_fingerprint": "e813a3815c2e350a",
+          "evidence_snapshot": {
+            "holder": "YANDEX-COM YANDEX LLC",
+            "org_handle": "ORG-YA1-RIPE",
+            "org_name": "YANDEX LLC",
+            "prev_prefixes_checked": [],
+            "registration_country": "RU",
+            "routing_status": {
+              "active": false,
+              "data_call_status": "supported",
+              "last_seen": "",
+              "query_starttime": "",
+              "ris_peers_seeing": 0,
+              "v4_prefixes": 0,
+              "v6_prefixes": 0
+            },
+            "sources": [
+              "rdap:ripe-autnum",
+              "ripestat:announced-prefixes",
+              "ripestat:as-overview",
+              "ripestat:rir-stats-country",
+              "ripestat:whois"
+            ]
+          },
+          "fingerprint": "f38ad3863401f1df",
+          "last_researched": "2026-12-08T17:35:39.631723+00:00",
+          "last_seen": "2026-12-13T17:46:08.620030+00:00",
+          "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+          "policy_fingerprint": "8aa51664cca456f3",
+          "resolution": "ASN registration preserved (holder=YANDEX-COM YANDEX LLC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+          "status": "RECHECK_PENDING",
+          "sub_status": "INACTIVE_MONITORING"
+        }
+      ],
       "key": "AS215109:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_researched": "2026-12-16T01:06:37.154483857+00:00",
       "last_seen": "2026-12-13T17:46:08.620030+00:00",
-      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "next_recheck": "2027-01-15T01:06:37.154483857+00:00",
       "policy_fingerprint": "8aa51664cca456f3",
       "pr_number": null,
       "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
-      "resolution": "ASN registration preserved (holder=YANDEX-COM YANDEX LLC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "resolution": "ASN registration preserved (holder=YANDEX-COM YANDEX LLC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 30d",
       "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
@@ -1525,43 +1573,67 @@
     },
     "AS47595:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 47595,
-      "attempts": 2,
+      "attempts": 3,
+      "automatic_admission": false,
       "corrective_action_status": "NONE",
+      "decision": "MANUAL_REVIEW",
       "evidence": "AS47595 currently announces 0 prefixes in RIPEstat",
-      "evidence_fingerprint": "5170b8287dbba101",
+      "evidence_fingerprint": "54f96b49202d6eca",
       "evidence_snapshot": {
-        "holder": "ZAO-RU-NIC-AS JSC \"RU-CENTER\"",
-        "org_handle": "ORG-JR15-RIPE",
-        "org_name": "JSC \"RU-CENTER\"",
-        "prev_prefixes_checked": [],
-        "registration_country": "RU",
-        "routing_status": {
-          "active": false,
-          "data_call_status": "supported",
-          "last_seen": "2023-09-05T16:00:00",
-          "query_starttime": "",
-          "ris_peers_seeing": 0,
-          "v4_prefixes": 0,
-          "v6_prefixes": 0
-        },
-        "sources": [
-          "rdap:ripe-autnum",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview",
-          "ripestat:rir-stats-country",
-          "ripestat:whois"
-        ]
+        "asn": 47595,
+        "evidence_fingerprint": "0030c9d86e078048",
+        "sub_status": "INACTIVE_MONITORING",
+        "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
       },
       "fingerprint": "5fa64699857f52b2",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
+      "history": [
+        {
+          "attempts": 2,
+          "changed_at": "2026-12-16T01:06:37.154483857+00:00",
+          "evidence": "AS47595 currently announces 0 prefixes in RIPEstat",
+          "evidence_fingerprint": "5170b8287dbba101",
+          "evidence_snapshot": {
+            "holder": "ZAO-RU-NIC-AS JSC \"RU-CENTER\"",
+            "org_handle": "ORG-JR15-RIPE",
+            "org_name": "JSC \"RU-CENTER\"",
+            "prev_prefixes_checked": [],
+            "registration_country": "RU",
+            "routing_status": {
+              "active": false,
+              "data_call_status": "supported",
+              "last_seen": "2023-09-05T16:00:00",
+              "query_starttime": "",
+              "ris_peers_seeing": 0,
+              "v4_prefixes": 0,
+              "v6_prefixes": 0
+            },
+            "sources": [
+              "rdap:ripe-autnum",
+              "ripestat:announced-prefixes",
+              "ripestat:as-overview",
+              "ripestat:rir-stats-country",
+              "ripestat:whois"
+            ]
+          },
+          "fingerprint": "5fa64699857f52b2",
+          "last_researched": "2026-12-08T17:35:39.631723+00:00",
+          "last_seen": "2026-12-13T17:46:08.620030+00:00",
+          "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+          "policy_fingerprint": "01f6afba1cd2b602",
+          "resolution": "ASN registration preserved (holder=ZAO-RU-NIC-AS JSC \"RU-CENTER\"); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+          "status": "RECHECK_PENDING",
+          "sub_status": "INACTIVE_MONITORING"
+        }
+      ],
       "key": "AS47595:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_researched": "2026-12-16T01:06:37.154483857+00:00",
       "last_seen": "2026-12-13T17:46:08.620030+00:00",
-      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "next_recheck": "2027-01-15T01:06:37.154483857+00:00",
       "policy_fingerprint": "01f6afba1cd2b602",
       "pr_number": null,
       "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
-      "resolution": "ASN registration preserved (holder=ZAO-RU-NIC-AS JSC \"RU-CENTER\"); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "resolution": "ASN registration preserved (holder=ZAO-RU-NIC-AS JSC \"RU-CENTER\"); 0 announcements observed (INACTIVE_MONITORING); next recheck in 30d",
       "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
@@ -1671,43 +1743,67 @@
     },
     "AS49053:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 49053,
-      "attempts": 2,
+      "attempts": 3,
+      "automatic_admission": false,
       "corrective_action_status": "NONE",
+      "decision": "MANUAL_REVIEW",
       "evidence": "AS49053 currently announces 0 prefixes in RIPEstat",
-      "evidence_fingerprint": "a82babd1cdfb31f2",
+      "evidence_fingerprint": "a0848b74ec8eb83b",
       "evidence_snapshot": {
-        "holder": "AS_WB-TECH LLC Wildberries",
-        "org_handle": "ORG-LW30-RIPE",
-        "org_name": "LLC Wildberries",
-        "prev_prefixes_checked": [],
-        "registration_country": "RU",
-        "routing_status": {
-          "active": false,
-          "data_call_status": "supported",
-          "last_seen": "2026-11-09T00:00:00",
-          "query_starttime": "",
-          "ris_peers_seeing": 0,
-          "v4_prefixes": 0,
-          "v6_prefixes": 0
-        },
-        "sources": [
-          "rdap:ripe-autnum",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview",
-          "ripestat:rir-stats-country",
-          "ripestat:whois"
-        ]
+        "asn": 49053,
+        "evidence_fingerprint": "5a0685d6bf93401b",
+        "sub_status": "INACTIVE_MONITORING",
+        "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
       },
       "fingerprint": "9664b690defa744f",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
+      "history": [
+        {
+          "attempts": 2,
+          "changed_at": "2026-12-16T01:06:37.154483857+00:00",
+          "evidence": "AS49053 currently announces 0 prefixes in RIPEstat",
+          "evidence_fingerprint": "a82babd1cdfb31f2",
+          "evidence_snapshot": {
+            "holder": "AS_WB-TECH LLC Wildberries",
+            "org_handle": "ORG-LW30-RIPE",
+            "org_name": "LLC Wildberries",
+            "prev_prefixes_checked": [],
+            "registration_country": "RU",
+            "routing_status": {
+              "active": false,
+              "data_call_status": "supported",
+              "last_seen": "2026-11-09T00:00:00",
+              "query_starttime": "",
+              "ris_peers_seeing": 0,
+              "v4_prefixes": 0,
+              "v6_prefixes": 0
+            },
+            "sources": [
+              "rdap:ripe-autnum",
+              "ripestat:announced-prefixes",
+              "ripestat:as-overview",
+              "ripestat:rir-stats-country",
+              "ripestat:whois"
+            ]
+          },
+          "fingerprint": "9664b690defa744f",
+          "last_researched": "2026-12-08T17:35:39.631723+00:00",
+          "last_seen": "2026-12-13T17:46:08.620030+00:00",
+          "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+          "policy_fingerprint": "3a2c2b6a60cc7f8d",
+          "resolution": "ASN registration preserved (holder=AS_WB-TECH LLC Wildberries); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+          "status": "RECHECK_PENDING",
+          "sub_status": "INACTIVE_MONITORING"
+        }
+      ],
       "key": "AS49053:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_researched": "2026-12-16T01:06:37.154483857+00:00",
       "last_seen": "2026-12-13T17:46:08.620030+00:00",
-      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "next_recheck": "2027-01-15T01:06:37.154483857+00:00",
       "policy_fingerprint": "3a2c2b6a60cc7f8d",
       "pr_number": null,
       "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
-      "resolution": "ASN registration preserved (holder=AS_WB-TECH LLC Wildberries); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "resolution": "ASN registration preserved (holder=AS_WB-TECH LLC Wildberries); 0 announcements observed (INACTIVE_MONITORING); next recheck in 30d",
       "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
@@ -1996,43 +2092,67 @@
     },
     "AS58112:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 58112,
-      "attempts": 2,
+      "attempts": 3,
+      "automatic_admission": false,
       "corrective_action_status": "NONE",
+      "decision": "MANUAL_REVIEW",
       "evidence": "AS58112 currently announces 0 prefixes in RIPEstat",
-      "evidence_fingerprint": "cd39f6ec09c7e71c",
+      "evidence_fingerprint": "43817663320d7ce9",
       "evidence_snapshot": {
-        "holder": "Sber-BAL-VDI Sberbank of Russia PJSC",
-        "org_handle": "ORG-SORP1-RIPE",
-        "org_name": "Sberbank of Russia PJSC",
-        "prev_prefixes_checked": [],
-        "registration_country": "RU",
-        "routing_status": {
-          "active": false,
-          "data_call_status": "supported",
-          "last_seen": "2021-12-01T08:00:00",
-          "query_starttime": "",
-          "ris_peers_seeing": 0,
-          "v4_prefixes": 0,
-          "v6_prefixes": 0
-        },
-        "sources": [
-          "rdap:ripe-autnum",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview",
-          "ripestat:rir-stats-country",
-          "ripestat:whois"
-        ]
+        "asn": 58112,
+        "evidence_fingerprint": "0bf09749360b695d",
+        "sub_status": "INACTIVE_MONITORING",
+        "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
       },
       "fingerprint": "3da001cf73ca3c7d",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
+      "history": [
+        {
+          "attempts": 2,
+          "changed_at": "2026-12-16T01:06:37.154483857+00:00",
+          "evidence": "AS58112 currently announces 0 prefixes in RIPEstat",
+          "evidence_fingerprint": "cd39f6ec09c7e71c",
+          "evidence_snapshot": {
+            "holder": "Sber-BAL-VDI Sberbank of Russia PJSC",
+            "org_handle": "ORG-SORP1-RIPE",
+            "org_name": "Sberbank of Russia PJSC",
+            "prev_prefixes_checked": [],
+            "registration_country": "RU",
+            "routing_status": {
+              "active": false,
+              "data_call_status": "supported",
+              "last_seen": "2021-12-01T08:00:00",
+              "query_starttime": "",
+              "ris_peers_seeing": 0,
+              "v4_prefixes": 0,
+              "v6_prefixes": 0
+            },
+            "sources": [
+              "rdap:ripe-autnum",
+              "ripestat:announced-prefixes",
+              "ripestat:as-overview",
+              "ripestat:rir-stats-country",
+              "ripestat:whois"
+            ]
+          },
+          "fingerprint": "3da001cf73ca3c7d",
+          "last_researched": "2026-12-08T17:35:39.631723+00:00",
+          "last_seen": "2026-12-13T17:46:08.620030+00:00",
+          "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+          "policy_fingerprint": "72537e6b7fed887d",
+          "resolution": "ASN registration preserved (holder=Sber-BAL-VDI Sberbank of Russia PJSC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+          "status": "RECHECK_PENDING",
+          "sub_status": "INACTIVE_MONITORING"
+        }
+      ],
       "key": "AS58112:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_researched": "2026-12-16T01:06:37.154483857+00:00",
       "last_seen": "2026-12-13T17:46:08.620030+00:00",
-      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "next_recheck": "2027-01-15T01:06:37.154483857+00:00",
       "policy_fingerprint": "72537e6b7fed887d",
       "pr_number": null,
       "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
-      "resolution": "ASN registration preserved (holder=Sber-BAL-VDI Sberbank of Russia PJSC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "resolution": "ASN registration preserved (holder=Sber-BAL-VDI Sberbank of Russia PJSC); 0 announcements observed (INACTIVE_MONITORING); next recheck in 30d",
       "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
@@ -2092,43 +2212,67 @@
     },
     "AS59840:BGP_ANNOUNCEMENTS_DISAPPEARED": {
       "asn": 59840,
-      "attempts": 2,
+      "attempts": 3,
+      "automatic_admission": false,
       "corrective_action_status": "NONE",
+      "decision": "MANUAL_REVIEW",
       "evidence": "AS59840 currently announces 0 prefixes in RIPEstat",
-      "evidence_fingerprint": "a25ead551764dfdd",
+      "evidence_fingerprint": "605f30e928ae4575",
       "evidence_snapshot": {
-        "holder": "BALTBANK-AS JSC \"Alfa-Bank\"",
-        "org_handle": "ORG-AMR1-RIPE",
-        "org_name": "JSC \"Alfa-Bank\"",
-        "prev_prefixes_checked": [],
-        "registration_country": "RU",
-        "routing_status": {
-          "active": false,
-          "data_call_status": "supported",
-          "last_seen": "2026-11-10T08:00:00",
-          "query_starttime": "",
-          "ris_peers_seeing": 0,
-          "v4_prefixes": 0,
-          "v6_prefixes": 0
-        },
-        "sources": [
-          "rdap:ripe-autnum",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview",
-          "ripestat:rir-stats-country",
-          "ripestat:whois"
-        ]
+        "asn": 59840,
+        "evidence_fingerprint": "2627c5394ba6fe92",
+        "sub_status": "INACTIVE_MONITORING",
+        "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
       },
       "fingerprint": "98b19f49aabdd4ed",
       "first_seen": "2026-12-08T14:42:29.350899+00:00",
+      "history": [
+        {
+          "attempts": 2,
+          "changed_at": "2026-12-16T01:06:37.154483857+00:00",
+          "evidence": "AS59840 currently announces 0 prefixes in RIPEstat",
+          "evidence_fingerprint": "a25ead551764dfdd",
+          "evidence_snapshot": {
+            "holder": "BALTBANK-AS JSC \"Alfa-Bank\"",
+            "org_handle": "ORG-AMR1-RIPE",
+            "org_name": "JSC \"Alfa-Bank\"",
+            "prev_prefixes_checked": [],
+            "registration_country": "RU",
+            "routing_status": {
+              "active": false,
+              "data_call_status": "supported",
+              "last_seen": "2026-11-10T08:00:00",
+              "query_starttime": "",
+              "ris_peers_seeing": 0,
+              "v4_prefixes": 0,
+              "v6_prefixes": 0
+            },
+            "sources": [
+              "rdap:ripe-autnum",
+              "ripestat:announced-prefixes",
+              "ripestat:as-overview",
+              "ripestat:rir-stats-country",
+              "ripestat:whois"
+            ]
+          },
+          "fingerprint": "98b19f49aabdd4ed",
+          "last_researched": "2026-12-08T17:35:39.631723+00:00",
+          "last_seen": "2026-12-13T17:46:08.620030+00:00",
+          "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+          "policy_fingerprint": "2de45aa6113a6914",
+          "resolution": "ASN registration preserved (holder=BALTBANK-AS JSC \"Alfa-Bank\"); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+          "status": "RECHECK_PENDING",
+          "sub_status": "INACTIVE_MONITORING"
+        }
+      ],
       "key": "AS59840:BGP_ANNOUNCEMENTS_DISAPPEARED",
-      "last_researched": "2026-12-08T17:35:39.631723+00:00",
+      "last_researched": "2026-12-16T01:06:37.154483857+00:00",
       "last_seen": "2026-12-13T17:46:08.620030+00:00",
-      "next_recheck": "2026-12-15T17:35:39.631723+00:00",
+      "next_recheck": "2027-01-15T01:06:37.154483857+00:00",
       "policy_fingerprint": "2de45aa6113a6914",
       "pr_number": null,
       "recommended_action": "RETAIN_REGISTRY_AND_RECHECK",
-      "resolution": "ASN registration preserved (holder=BALTBANK-AS JSC \"Alfa-Bank\"); 0 announcements observed (INACTIVE_MONITORING); next recheck in 7d",
+      "resolution": "ASN registration preserved (holder=BALTBANK-AS JSC \"Alfa-Bank\"); 0 announcements observed (INACTIVE_MONITORING); next recheck in 30d",
       "rules_version": "v42-findings-v2",
       "severity": "MEDIUM",
       "status": "RECHECK_PENDING",
@@ -2269,6 +2413,6 @@
   "incidents": [],
   "rules_version": "v42-findings-v2",
   "schema": "v42-findings-state-v1",
-  "state_version": 25,
-  "updated_at": "2026-12-14T22:27:33.545881+00:00"
+  "state_version": 27,
+  "updated_at": "2026-12-16T01:06:37.154483857+00:00"
 }
