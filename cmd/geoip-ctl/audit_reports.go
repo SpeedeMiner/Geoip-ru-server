@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 type stringSliceFlag []string
@@ -21,11 +22,27 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
+	case "normalized":
+		fs := flag.NewFlagSet("audit normalized", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		norm := fs.String("normalized", "", "normalized directory")
+		raw := fs.String("core-raw", "", "isolated Core raw directory (required for v42-core-v1)")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || *norm == "" {
+			return exitIOError
+		}
+		files, err := replay.ReadDiagnosticNormalized(*norm, *raw)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return mapErrCode(err)
+		}
+		writeJSONSummary(stdout, files)
+		return exitOK
+
 	case "block-feed-delta":
 		fs := flag.NewFlagSet("audit block-feed-delta", flag.ContinueOnError)
 		fs.SetOutput(stderr)

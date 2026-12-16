@@ -19,13 +19,15 @@
 После Go cutover (#193) прежние три пункта реализованы и проверены на историческом HEAD `27cadb9dbd928d9381d9edaca3f85de99123cff0`, но удалённые Python-компоненты не восстанавливаются. Отметки ниже относятся к нативной Go-реализации. Исторические коммиты сохранены в ancestry; доказательства в описании PR не переносятся автоматически на новый HEAD.
 
 - [x] Добавить тесты проекции `core-v42`, `discovery-v42`, `legacy/reference`, с точными allowlist и required source checks. Зафиксировать раздельные routing, availability, integrity и history roles. Отделить Loyalsoldier PRIVATE от RU/BY по файлам, сохранив pinned source identity PRIVATE. В Discovery v2fly DAT/checksum остаются атомарной парой.
-- [ ] Реализовать shadow-выбор профиля в fetch/extract. Ввести нормализованный `v42-core-v1` с явным `source_profile`, точным списком Core ID, raw/input/set digests и полной PRIVATE. Добавить dispatch reader по версии, строгие keys/status/path/size/hash проверки. Для существующего `v42-normalized-v1` сохранить schema и поведение исторического reader.
+- [x] Реализовать shadow-выбор профиля в fetch/extract. Ввести нормализованный `v42-core-v1` с явным `source_profile`, точным списком Core ID, raw/input/set digests и полной PRIVATE. Добавить dispatch reader по версии, строгие keys/status/path/size/hash проверки. Для существующего `v42-normalized-v1` сохранить schema и поведение исторического reader.
 - [ ] Развести валидаторы core manifest и discovery diagnostics. В Core report обязательны метрики Core и reconciled totals. Discovery report хранит категории, исходные digests/bytes и typed availability. Запрещены фиктивные пустые DAT или `downloaded` placeholders.
 - [ ] Подключить Core normalization только в диагностический shadow, проверить A/B на реальных raw-файлах. Оставить текущий publisher default до Wave 15D.
 
 ## Native Go: первый шаг
 
 `geoip-ctl fetch upstream --profile core-v42|discovery-v42` проецирует rolling catalog через `internal/upstream`. Legacy/reference/v42 сохранены. Новые профили требуют свежего output/provenance. Discovery transport failure записывается как `discovery-unavailable` для всей группы без placeholder, v2fly DAT/checksum сохраняются парой, integrity errors не подавляются. Локальные тесты проекции и fetch, включая RED/GREEN, пройдены; exact-HEAD CI ещё обязателен.
+
+Native reader: `geoip-ctl audit normalized --normalized <dir> [--core-raw <isolated-raw-dir>]` проверяет schema и digest bindings; Core требует raw-каталог и строгий verifier, production binding по-прежнему принимает только историческую схему. Пункт 2 реализован и локально проверен; exact-HEAD CI и pinned shadow A/B остаются обязательными.
 
 ## Shadow extraction (историческая реализация, нативный перенос pending)
 

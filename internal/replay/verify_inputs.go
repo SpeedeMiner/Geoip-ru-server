@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 )
 
 // ExitCodeError carries a deterministic geoip-ctl exit code:
@@ -474,15 +476,31 @@ func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]st
 			return nil, err
 		}
 	}
-	normDir := filepath.Join(replayDir, "normalized")
+	if err := bindNormalizedFiles(out, filepath.Join(replayDir, "normalized"), ""); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ReadDiagnosticNormalized binds normalized files for a read-only diagnostic.
+// Core requires its isolated raw directory; production never enables this path.
+func ReadDiagnosticNormalized(normDir, coreRawDir string) (map[string]string, error) {
+	out := make(map[string]string)
+	if err := bindNormalizedFiles(out, normDir, coreRawDir); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func bindNormalizedFiles(out map[string]string, normDir, coreRawDir string) error {
 	for _, name := range []string{"manifest.json", "source-counts.tsv", "category-audit.tsv", "private.cidr.gz"} {
 		if err := bindBuildFile(out, "normalized/"+name, filepath.Join(normDir, name)); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	raw, err := os.ReadFile(filepath.Join(normDir, "manifest.json"))
 	if err != nil {
-		return nil, errIntegrity("read normalized manifest: %v", err)
+		return errIntegrity("read normalized manifest: %v", err)
 	}
 	var norm struct {
 		Schema string `json:"schema_version"`
@@ -491,8 +509,24 @@ func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]st
 			SHA256 string `json:"normalized_sha256"`
 		} `json:"sets"`
 	}
-	if err := json.Unmarshal(raw, &norm); err != nil || norm.Schema != "v42-normalized-v1" || len(norm.Sets) == 0 {
-		return nil, errIntegrity("invalid normalized manifest")
+	if err := json.Unmarshal(raw, &norm); err != nil || len(norm.Sets) == 0 {
+		return errIntegrity("invalid normalized manifest")
+	}
+	switch norm.Schema {
+	case "v42-normalized-v1":
+		// Historical path retains the existing checks and representation.
+		if coreRawDir != "" {
+			return errIntegrity("expected Core normalized manifest")
+		}
+	case "v42-core-v1":
+		if coreRawDir == "" {
+			return errIntegrity("Core normalized manifest is diagnostic-only and requires isolated raw inputs")
+		}
+		if err := bgpindex.VerifyCoreNormalized(coreRawDir, normDir); err != nil {
+			return errIntegrity("verify Core normalized manifest: %v", err)
+		}
+	default:
+		return errIntegrity("invalid normalized manifest")
 	}
 	seen := make(map[string]bool)
 	for _, entry := range norm.Sets {
@@ -500,21 +534,21 @@ func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]st
 		if name == "" || strings.ContainsAny(name, "\\:") || filepath.IsAbs(name) ||
 			filepath.ToSlash(filepath.Clean(name)) != name || strings.HasPrefix(name, "../") ||
 			!strings.HasSuffix(name, ".cidr.gz") || seen[name] {
-			return nil, errIntegrity("invalid normalized set path: %q", name)
+			return errIntegrity("invalid normalized set path: %q", name)
 		}
 		seen[name] = true
 		key := "normalized/" + name
 		if err := bindBuildFile(out, key, filepath.Join(normDir, filepath.FromSlash(name))); err != nil {
-			return nil, err
+			return err
 		}
 		if out[key] != entry.SHA256 {
-			return nil, errIntegrity("normalized set digest mismatch: %s", name)
+			return errIntegrity("normalized set digest mismatch: %s", name)
 		}
 	}
 	if !seen["private.cidr.gz"] {
-		return nil, errIntegrity("normalized PRIVATE set missing")
+		return errIntegrity("normalized PRIVATE set missing")
 	}
-	return out, nil
+	return nil
 }
 
 // VerifyBuildReplay revalidates the supplied replay before policy execution. Its
