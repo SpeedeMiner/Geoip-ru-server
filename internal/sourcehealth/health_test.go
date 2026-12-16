@@ -378,7 +378,6 @@ func TestReviewedRecoveryPublicationBinding(t *testing.T) {
 	}
 }
 
-
 func TestCoreBlockHealthInventory(t *testing.T) {
 	input := Snapshot{Upstream: "/upstream", Registry: "/registry", Block: "/block", IPverse: "/ipverse"}
 	_, historical := snapshotSpec(input, false)

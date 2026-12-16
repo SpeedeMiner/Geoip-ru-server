@@ -415,7 +415,6 @@ func TestReviewedRecoveryPredecessor(t *testing.T) {
 	}
 }
 
-
 func TestCoreBlockHealthPublication(t *testing.T) {
 	req := healthPublicationRequest{
 		CoreBlocks: true, IntegrityOK: true,
