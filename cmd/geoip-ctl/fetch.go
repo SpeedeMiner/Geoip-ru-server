@@ -22,7 +22,7 @@ func runFetch(args []string, stdout, stderr io.Writer) int {
 		catalog := fs.String("catalog", "", "path to v41-upstream-sources.json")
 		prov := fs.String("provenance", "", "path to geoip_RU_input_provenance.tsv")
 		root := fs.String("root", ".", "destination directory")
-		profile := fs.String("profile", "legacy", "profile (legacy, v42, reference)")
+		profile := fs.String("profile", "legacy", "profile (legacy, v42, reference, core-v42, discovery-v42)")
 		if err := fs.Parse(args[1:]); err != nil {
 			return exitIOError
 		}

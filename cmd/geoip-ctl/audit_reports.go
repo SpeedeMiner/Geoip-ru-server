@@ -1,14 +1,17 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 type stringSliceFlag []string
@@ -21,11 +24,117 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-report|core-shadow|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
+	case "normalized":
+		fs := flag.NewFlagSet("audit normalized", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		norm := fs.String("normalized", "", "normalized directory")
+		raw := fs.String("core-raw", "", "isolated Core raw directory (required for v42-core-v1)")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || *norm == "" {
+			return exitIOError
+		}
+		files, err := replay.ReadDiagnosticNormalized(*norm, *raw)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return mapErrCode(err)
+		}
+		writeJSONSummary(stdout, files)
+		return exitOK
+
+	case "core-report":
+		fs := flag.NewFlagSet("audit core-report", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		norm := fs.String("normalized", "", "Core normalized directory (v42-core-v1)")
+		raw := fs.String("core-raw", "", "isolated 3-file Core raw directory")
+		out := fs.String("output", "", "optional JSON output file")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || *norm == "" || *raw == "" {
+			return exitIOError
+		}
+		rep, err := audit.BuildCoreReport(*norm, *raw)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return mapErrCode(err)
+		}
+		if *out != "" {
+			data, err := json.MarshalIndent(rep, "", "  ")
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		}
+		writeJSONSummary(stdout, rep)
+		return exitOK
+
+	case "discovery-report":
+		fs := flag.NewFlagSet("audit discovery-report", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		raw := fs.String("raw-dir", "", "isolated Discovery raw directory")
+		prov := fs.String("provenance", "", "Discovery provenance TSV")
+		out := fs.String("output", "", "optional JSON output file")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || *raw == "" || *prov == "" {
+			return exitIOError
+		}
+		rep, err := audit.BuildDiscoveryReport(*raw, *prov)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return mapErrCode(err)
+		}
+		if *out != "" {
+			data, err := json.MarshalIndent(rep, "", "  ")
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		}
+		writeJSONSummary(stdout, rep)
+		return exitOK
+
+	case "core-shadow":
+		fs := flag.NewFlagSet("audit core-shadow", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := audit.CoreShadowOptions{}
+		out := fs.String("output", "", "optional JSON output file")
+		fs.StringVar(&opts.SnapshotID, "snapshot-id", "", "pinned snapshot ID")
+		fs.StringVar(&opts.InputsDir, "inputs-dir", "", "restored locked inputs directory")
+		fs.StringVar(&opts.ReplayDir, "replay-dir", "", "verified historical replay directory")
+		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "repository .github/data directory")
+		fs.StringVar(&opts.ArtifactsDir, "artifacts-dir", "", "candidate client artifacts directory")
+		fs.StringVar(&opts.ReferenceDir, "reference-dir", "", "pinned release reference directory")
+		fs.StringVar(&opts.ReleaseManifest, "release-manifest", "", "pinned release manifest path")
+		fs.StringVar(&opts.ReleaseManifestSHA256, "release-manifest-sha256", "", "pinned release manifest SHA-256")
+		fs.StringVar(&opts.AsOf, "as-of", "", "review UTC date YYYY-MM-DD")
+		fs.StringVar(&opts.ToolPath, "tool-path", "", "optional geoip-ctl binary path for digest binding")
+		fs.StringVar(&opts.PinnedPreOverlaySHA, "pinned-pre-overlay-sha256", "", "pinned pre-overlay SHA-256")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
+			return exitIOError
+		}
+		rep, err := audit.RunCoreShadowAB(opts)
+		if rep != nil && *out != "" {
+			if data, merr := json.MarshalIndent(rep, "", "  "); merr == nil {
+				_ = os.WriteFile(*out, append(data, '\n'), 0o644)
+			}
+		}
+		if rep != nil {
+			writeJSONSummary(stdout, rep)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return mapErrCode(err)
+		}
+		return exitOK
+
 	case "block-feed-delta":
 		fs := flag.NewFlagSet("audit block-feed-delta", flag.ContinueOnError)
 		fs.SetOutput(stderr)
