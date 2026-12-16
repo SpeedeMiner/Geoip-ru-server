@@ -116,6 +116,8 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.ReleaseManifestSHA256, "release-manifest-sha256", "", "pinned release manifest SHA-256")
 		fs.StringVar(&opts.AsOf, "as-of", "", "review UTC date YYYY-MM-DD")
 		fs.StringVar(&opts.ToolPath, "tool-path", "", "optional geoip-ctl binary path for digest binding")
+		fs.StringVar(&opts.SingBoxPath, "sing-box", "", "pinned sing-box compiler path")
+		fs.StringVar(&opts.MihomoPath, "mihomo", "", "pinned mihomo compiler path")
 		fs.StringVar(&opts.PinnedPreOverlaySHA, "pinned-pre-overlay-sha256", "", "pinned pre-overlay SHA-256")
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
 			return exitIOError

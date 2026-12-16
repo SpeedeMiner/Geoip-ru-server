@@ -142,6 +142,7 @@ type ReviewedIPv6Options struct {
 	ManifestPath      string
 	GeoIPPath         string
 	BYOIPPath         string
+	NormalizedDir     string
 }
 
 func readCIDRList(path string, allowHosts bool) ([]netip.Prefix, error) {
@@ -228,6 +229,72 @@ func manifestRecordsEqual(raw json.RawMessage, expected []map[string]string) boo
 	return reflect.DeepEqual(got, expected)
 }
 
+// reviewedCDNForProfile preserves the historical interpretation and verifies the
+// authoritative reviewed CDN registry directly for a new Core candidate.
+func reviewedCDNForProfile(man map[string]json.RawMessage, dataDir string, core bool) (ipset.Space, error) {
+	if !core {
+		return extractCDNPrefixes(man)
+	}
+	var inputs map[string]string
+	var asOf string
+	if json.Unmarshal(man["input_sha256"], &inputs) != nil || json.Unmarshal(man["review_as_of"], &asOf) != nil {
+		return ipset.Space{}, errors.New("missing Core reviewed CDN provenance")
+	}
+	today, err := time.Parse(time.DateOnly, asOf)
+	if err != nil {
+		return ipset.Space{}, err
+	}
+	path := filepath.Join(dataDir, "v41-reviewed-reachable-cdn.tsv")
+	if err := verifyHashMatch(inputs, "reviewed_reachable_cdn", path); err != nil {
+		return ipset.Space{}, err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ipset.Space{}, err
+	}
+	r := csv.NewReader(strings.NewReader(string(raw)))
+	r.Comma = '\t'
+	header, err := r.Read()
+	if err != nil || !slices.Equal(header, []string{"address", "provider", "provider_evidence", "ru_asn", "ru_measurement", "verified_on", "review_after"}) {
+		return ipset.Space{}, errors.New("invalid reviewed CDN header")
+	}
+	var rows []map[string]string
+	var prefixes []netip.Prefix
+	seen := map[netip.Addr]bool{}
+	for {
+		rec, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil || len(rec) != len(header) {
+			return ipset.Space{}, errors.New("invalid reviewed CDN row")
+		}
+		addr, addrErr := netip.ParseAddr(rec[0])
+		verified, vErr := time.Parse(time.DateOnly, rec[5])
+		expires, eErr := time.Parse(time.DateOnly, rec[6])
+		if addrErr != nil || addr.Zone() != "" || addr.String() != rec[0] || !addr.IsGlobalUnicast() || addr.IsPrivate() ||
+			seen[addr] || strings.TrimSpace(rec[1]) == "" || !isHTTPSReference(rec[2]) ||
+			!asnTokenExactRe.MatchString(rec[3]) || !isHTTPSReference(rec[4]) || rec[2] == rec[4] ||
+			vErr != nil || eErr != nil || today.Before(verified) || today.After(expires) {
+			return ipset.Space{}, errors.New("invalid or expired reviewed CDN evidence")
+		}
+		seen[addr] = true
+		row := make(map[string]string, len(header))
+		for i, key := range header {
+			row[key] = rec[i]
+		}
+		rows = append(rows, row)
+		prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	var section struct {
+		Records json.RawMessage `json:"records"`
+	}
+	if json.Unmarshal(man["reviewed_reachable_cdn"], &section) != nil || !manifestRecordsEqual(section.Records, rows) {
+		return ipset.Space{}, errors.New("reviewed CDN records provenance mismatch")
+	}
+	return ipset.FromPrefixes(prefixes)
+}
+
 func extractCDNPrefixes(man map[string]json.RawMessage) (ipset.Space, error) {
 	var section map[string]json.RawMessage
 	if err := json.Unmarshal(man["cdn_direct_admission"], &section); err != nil {
@@ -287,6 +354,10 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 	var outSHA, sourceProfile string
 	_ = json.Unmarshal(man["output_sha256"], &outSHA)
 	_ = json.Unmarshal(man["source_profile"], &sourceProfile)
+	core, err := coreGuardProfile(man, opts.NormalizedDir)
+	if err != nil {
+		return 0, 0, err
+	}
 
 	v6Prefixes, v6Rows, err := ReadReviewedIPv6Admission(opts.TablePath)
 	if err != nil {
@@ -350,12 +421,28 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 		return 0, 0, errors.New("Reviewed IPv4 admission provenance mismatch")
 	}
 
-	hydraSHA, err := shaFileHex(opts.HydraPath)
-	if err != nil {
-		return 0, 0, err
-	}
-	if inputSHA["hydra_geoip"] != hydraSHA {
-		return 0, 0, errors.New("Hydra input SHA-256 mismatch")
+	var hydraExempt ipset.Space
+	if !core {
+		hydraSHA, err := shaFileHex(opts.HydraPath)
+		if err != nil {
+			return 0, 0, err
+		}
+		if inputSHA["hydra_geoip"] != hydraSHA {
+			return 0, 0, errors.New("Hydra input SHA-256 mismatch")
+		}
+		hydraRaw, err := os.ReadFile(opts.HydraPath)
+		if err != nil {
+			return 0, 0, err
+		}
+		hcats, err := emit.DecodeDAT(hydraRaw)
+		if err != nil {
+			return 0, 0, fmt.Errorf("invalid Hydra DAT: %w", err)
+		}
+		if sourceProfile != "v42-authoritative-core" {
+			for _, key := range []string{"DIRECT", "WHITELIST"} {
+				hydraExempt = hydraExempt.Union(hcats[key])
+			}
+		}
 	}
 	byoipSHA, err := shaFileHex(byoipPath)
 	if err != nil {
@@ -384,7 +471,7 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 	if err != nil {
 		return 0, 0, err
 	}
-	cdnSp, err := extractCDNPrefixes(man)
+	cdnSp, err := reviewedCDNForProfile(man, filepath.Dir(opts.TablePath), core)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -392,20 +479,7 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 	if err != nil {
 		return 0, 0, err
 	}
-	exempt := coreSp.Union(cdnSp)
-	if sourceProfile != "v42-authoritative-core" {
-		hydraRaw, herr := os.ReadFile(opts.HydraPath)
-		if herr == nil {
-			hcats, derr := emit.DecodeDAT(hydraRaw)
-			if derr == nil {
-				for _, k := range []string{"DIRECT", "WHITELIST"} {
-					if sp, ok := hcats[k]; ok {
-						exempt = exempt.Union(sp)
-					}
-				}
-			}
-		}
-	}
+	exempt := coreSp.Union(cdnSp).Union(hydraExempt)
 	mustExclude := geoSp.Subtract(exempt)
 	if !ru.Intersect(mustExclude).IsEmpty() {
 		return 0, 0, errors.New("DIRECT intersects reviewed foreign admission exclusion")

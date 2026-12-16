@@ -71,6 +71,12 @@ func isValidSHA256Hex(s string) bool {
 // VerifyLockedInputs validates all entries of inputs.lock.json (if present) or
 // explicit lockPath inside inputsDir, failing closed with exit code 2.
 func VerifyLockedInputs(inputsDir, lockPath string, strict bool, required ...string) (int, error) {
+	return verifyLockedInputsSelected(inputsDir, lockPath, strict, nil, required...)
+}
+
+// A non-nil selection limits the physical reads to the named inventory entries.
+// The historical verifier always passes nil and still verifies the full inventory.
+func verifyLockedInputsSelected(inputsDir, lockPath string, strict bool, selected map[string]bool, required ...string) (int, error) {
 	if lockPath == "" {
 		candidate := filepath.Join(inputsDir, "inputs.lock.json")
 		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
@@ -79,7 +85,10 @@ func VerifyLockedInputs(inputsDir, lockPath string, strict bool, required ...str
 	}
 	if lockPath == "" {
 		if strict {
-			return verifyProvenanceTSV(inputsDir, required...)
+			if selected == nil {
+				return verifyProvenanceTSV(inputsDir, required...)
+			}
+			return verifyProvenanceTSVSelected(inputsDir, selected, required...)
 		}
 		return 0, nil
 	}
@@ -111,6 +120,9 @@ func VerifyLockedInputs(inputsDir, lockPath string, strict bool, required ...str
 		normRel := filepath.ToSlash(rel)
 		if rel == "" || filepath.IsAbs(rel) || strings.HasPrefix(normRel, "/") || strings.Contains(normRel, "..") || strings.ContainsRune(rel, ':') {
 			return checked, errIntegrity("unsafe relative path in lock file: %s", normRel)
+		}
+		if selected != nil && !selected[normRel] {
+			continue
 		}
 		want := ""
 		switch v := spec.(type) {
@@ -163,6 +175,10 @@ func requireVerifiedInputs(verified map[string]bool, required []string) error {
 }
 
 func verifyProvenanceTSV(inputsDir string, required ...string) (int, error) {
+	return verifyProvenanceTSVSelected(inputsDir, nil, required...)
+}
+
+func verifyProvenanceTSVSelected(inputsDir string, selected map[string]bool, required ...string) (int, error) {
 	provPath := filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv")
 	raw, err := os.ReadFile(provPath)
 	if err != nil {
@@ -225,6 +241,9 @@ func verifyProvenanceTSV(inputsDir string, required ...string) (int, error) {
 		name := filepath.ToSlash(rawName)
 		if filepath.IsAbs(rawName) || strings.HasPrefix(name, "/") || strings.Contains(name, "..") || strings.ContainsRune(rawName, ':') {
 			return checked, errIntegrity("provenance %s line %d: unsafe relative path %q", filepath.ToSlash(provPath), lineNum, rawName)
+		}
+		if selected != nil && !selected[name] {
+			continue
 		}
 		if statusCol != -1 && sourceCol != -1 {
 			status := strings.ToLower(strings.TrimSpace(fields[statusCol]))
@@ -457,6 +476,16 @@ func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]st
 			return nil, err
 		}
 	}
+	if err := bindReplayIndexFiles(out, replayDir, inputs); err != nil {
+		return nil, err
+	}
+	if err := bindNormalizedFiles(out, filepath.Join(replayDir, "normalized"), ""); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func bindReplayIndexFiles(out map[string]string, replayDir string, inputs map[string]string) error {
 	indexFiles := []string{"index-manifest.json", "global_bgp_prefixes.txt", "regional_asn_observations.jsonl",
 		"global_asn_ipverse.jsonl", "ipverse_conflicts.tsv", "exact_moas.tsv",
 		"global_asns.txt", "target_asns.txt", "ipv6_guard_ipverse_prefixes.txt"}
@@ -469,17 +498,64 @@ func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]st
 	indexDir := filepath.Join(replayDir, "loo-bgp-index")
 	entries, err := os.ReadDir(indexDir)
 	if err != nil || len(entries) != len(indexFiles) {
-		return nil, errIntegrity("incomplete or unexpected BGP index inventory")
+		return errIntegrity("incomplete or unexpected BGP index inventory")
 	}
 	for _, name := range indexFiles {
 		if err := bindBuildFile(out, "loo-bgp-index/"+name, filepath.Join(indexDir, name)); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	if err := bindNormalizedFiles(out, filepath.Join(replayDir, "normalized"), ""); err != nil {
-		return nil, err
+	return nil
+}
+
+// VerifyCoreGuardReplay revalidates the authoritative raw inputs, provider
+// registry, RIS bundle and index against a strict, externally selected replay.
+// Unlike VerifyBuildReplay, it never reads the historical normalized sets or
+// hashes the Hydra/W1ZARDZ DAT/text inputs. The replay manifest is an integrity
+// binding, not a signature; callers must select the trusted replay generation.
+func VerifyCoreGuardReplay(inputsDir, dataDir, replayDir, asOf string) error {
+	raw, err := os.ReadFile(filepath.Join(replayDir, "replay-digests.json"))
+	if err != nil {
+		return errIntegrity("missing replay digest manifest: %v", err)
 	}
-	return out, nil
+	var manifest DigestsManifest
+	if err := json.Unmarshal(raw, &manifest); err != nil || manifest.Schema != "v42-replay-digests-v1" ||
+		!manifest.StrictSHA256 || manifest.AsOf != asOf || manifest.VerifiedInputs <= 0 {
+		return errIntegrity("invalid, non-strict or stale Core guard replay digest manifest")
+	}
+	required := append(requiredReplayInputs(false), "loyalsoldier-private.dat", "telegram-official-cidrs.txt")
+	selected := make(map[string]bool, len(required))
+	for _, name := range required {
+		selected[name] = true
+	}
+	if _, err := verifyLockedInputsSelected(inputsDir, "", true, selected, required...); err != nil {
+		return err
+	}
+	inputs, err := buildInputBindings(inputsDir, dataDir, "")
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(inputs, manifest.BuildInputs) {
+		return errIntegrity("Core guard replay input binding mismatch")
+	}
+	index := make(map[string]string)
+	if err := bindReplayIndexFiles(index, replayDir, inputs); err != nil {
+		return err
+	}
+	if !maps.Equal(index, manifest.BGPIndexFiles) {
+		return errIntegrity("Core guard BGP index binding mismatch")
+	}
+	for name, digest := range index {
+		if manifest.BuildFiles[name] != digest {
+			return errIntegrity("Core guard BGP output binding mismatch: %s", name)
+		}
+	}
+	hard := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
+	digest, _, err := SHA256File(filepath.Join(replayDir, hard))
+	if err != nil || manifest.BuildFiles[hard] != digest {
+		return errIntegrity("Core guard hard evidence binding mismatch")
+	}
+	return nil
 }
 
 // ReadDiagnosticNormalized binds normalized files for a read-only diagnostic.

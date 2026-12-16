@@ -331,21 +331,43 @@ func TestVerifyBuildReplayBindings(t *testing.T) {
 		t.Fatalf("valid bound replay: %v", err)
 	}
 	assertIntegrityExit2(t, VerifyBuildReplay(inputs, data, replayDir, "", "2026-12-11"))
+	verifyCore := func() error { return VerifyCoreGuardReplay(inputs, data, replayDir, "2026-12-10") }
+	for _, name := range []string{"hydra-geoip.dat", "w1zardz-ru-ipv4.txt"} {
+		if err := os.Remove(filepath.Join(inputs, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := verifyCore(); err != nil {
+		t.Fatalf("Core guard requires Discovery inputs: %v", err)
+	}
+	assertIntegrityExit2(t, verify())
+	for _, name := range []string{"hydra-geoip.dat", "w1zardz-ru-ipv4.txt"} {
+		write(inputs, name, name)
+	}
+	assertIntegrityExit2(t, VerifyCoreGuardReplay(inputs, data, replayDir, "2026-12-11"))
 	for _, tc := range []struct {
 		root, name, original string
 	}{
 		{inputs, "telegram-official-cidrs.txt", "telegram-official-cidrs.txt"},
 		{data, buildRegistryFiles[0], buildRegistryFiles[0]},
+		{data, "v41-global-infrastructure-asns.tsv", "v41-global-infrastructure-asns.tsv"},
+		{inputs, "as-ip-blocks.tar.gz", "as-ip-blocks.tar.gz"},
+		{replayDir, "loo-bgp-index/global_asn_ipverse.jsonl", "global_asn_ipverse.jsonl"},
+		{replayDir, "loo-bgp-index/ipverse_conflicts.tsv", "ipverse_conflicts.tsv"},
 		{replayDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt", "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"},
 		{replayDir, "loo-bgp-index/exact_moas.tsv", "exact_moas.tsv"},
 		{replayDir, "normalized/private.cidr.gz", "private"},
 	} {
 		write(tc.root, tc.name, "tampered")
 		assertIntegrityExit2(t, verify())
+		if tc.name != "normalized/private.cidr.gz" {
+			assertIntegrityExit2(t, verifyCore())
+		}
 		write(tc.root, tc.name, tc.original)
 	}
 	write(inputs, "ris/riswhoisdump.IPv6.gz", "unexpected")
 	assertIntegrityExit2(t, verify())
+	assertIntegrityExit2(t, verifyCore())
 	if err := os.Remove(filepath.Join(inputs, "ris", "riswhoisdump.IPv6.gz")); err != nil {
 		t.Fatal(err)
 	}
