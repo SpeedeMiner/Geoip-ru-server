@@ -251,7 +251,7 @@ func runVerifyGolden(args []string, stdout, stderr io.Writer) int {
 	workers := fs.Int("workers", 4, "unused unified flag")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 mismatch")
 	jsonSummary := fs.Bool("json-summary", false, "emit JSON summary to stdout")
-	if err := fs.Parse(args); err != nil {
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return exitIOError
 	}
 	_ = workers
@@ -261,6 +261,10 @@ func runVerifyGolden(args []string, stdout, stderr io.Writer) int {
 		return exitIOError
 	}
 	if *goldenDir == "" {
+		if *releaseManifest != "" || *artifactsSHA != "" || *buildManifest != "" {
+			fmt.Fprintln(stderr, "verify-golden manifest checks require --golden-dir and --report")
+			return exitIOError
+		}
 		if *compareIntervals == "" {
 			fmt.Fprintln(stderr, "verify-golden requires --golden-dir and --report (or --compare-intervals)")
 			return exitIOError
@@ -328,20 +332,8 @@ func runVerifyGolden(args []string, stdout, stderr io.Writer) int {
 		CompareIntervals:   *compareIntervals,
 		ActualIntervalsDir: actual,
 	})
-	if *jsonSummary {
-		writeJSONSummary(stdout, res)
-	} else if err != nil {
-		fmt.Fprintf(stderr, "VERIFY-GOLDEN FAIL: %v\n", err)
-	} else if res.ComparedFiles > 0 {
-		fmt.Fprintf(stdout, "VERIFY-GOLDEN PASS snapshot=%s rows=%d compared_files=%d ipv4_ranges_compared=%d ipv6_ranges_compared=%d symdiff_ipv4=%d symdiff_ipv6=%d\n",
-			res.SnapshotID, res.CheckedRows, res.ComparedFiles, res.IPv4RangesCompared, res.IPv6RangesCompared, res.SymDiffIPv4, res.SymDiffIPv6)
-	} else {
-		fmt.Fprintf(stdout, "VERIFY-GOLDEN PASS snapshot=%s rows=%d\n", res.SnapshotID, res.CheckedRows)
-	}
-	if err != nil {
-		return exitIntegrity
-	}
-	if *artifactsSHA != "" || *buildManifest != "" {
+	var checkedFiles, checkedStages int
+	if err == nil && (*artifactsSHA != "" || *buildManifest != "") {
 		artDir := actual
 		if artDir == "" {
 			if *artifactsSHA != "" {
@@ -358,26 +350,44 @@ func runVerifyGolden(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		if *artifactsSHA != "" {
-			checked, aerr := golden.VerifyArtifactsSHA256(*artifactsSHA, artDir, expectedDat)
-			if aerr != nil {
-				fmt.Fprintf(stderr, "VERIFY-GOLDEN artifacts.sha256 FAIL: %v\n", aerr)
-				return exitIntegrity
-			}
-			if !*jsonSummary {
-				fmt.Fprintf(stdout, "VERIFY-ARTIFACTS-SHA256 PASS files=%d\n", checked)
+			checkedFiles, err = golden.VerifyArtifactsSHA256(*artifactsSHA, artDir, expectedDat)
+			if err != nil {
+				err = fmt.Errorf("artifacts.sha256: %w", err)
 			}
 		}
-		if *buildManifest != "" {
-			checkedStages, berr := golden.VerifyBuildManifest(*buildManifest, artDir, *reportPath)
-			if berr != nil {
-				fmt.Fprintf(stderr, "VERIFY-GOLDEN build-manifest FAIL: %v\n", berr)
-				return exitIntegrity
-			}
-			if !*jsonSummary {
-				fmt.Fprintf(stdout, "VERIFY-BUILD-MANIFEST PASS stages=%d\n", checkedStages)
+		if err == nil && *buildManifest != "" {
+			checkedStages, err = golden.VerifyBuildManifest(*buildManifest, artDir, *reportPath)
+			if err != nil {
+				err = fmt.Errorf("build-manifest: %w", err)
 			}
 		}
 	}
+	if err != nil {
+		res.Status = "FAIL"
+		res.Reason = err.Error()
+	}
+	if *jsonSummary {
+		writeJSONSummary(stdout, res)
+	} else if err != nil {
+		fmt.Fprintf(stderr, "VERIFY-GOLDEN FAIL: %v\n", err)
+	} else if res.ComparedFiles > 0 {
+		fmt.Fprintf(stdout, "VERIFY-GOLDEN PASS snapshot=%s rows=%d compared_files=%d ipv4_ranges_compared=%d ipv6_ranges_compared=%d symdiff_ipv4=%d symdiff_ipv6=%d\n",
+			res.SnapshotID, res.CheckedRows, res.ComparedFiles, res.IPv4RangesCompared, res.IPv6RangesCompared, res.SymDiffIPv4, res.SymDiffIPv6)
+	} else {
+		fmt.Fprintf(stdout, "VERIFY-GOLDEN PASS snapshot=%s rows=%d\n", res.SnapshotID, res.CheckedRows)
+	}
+	if err != nil {
+		return exitIntegrity
+	}
+	if !*jsonSummary {
+		if *artifactsSHA != "" {
+			fmt.Fprintf(stdout, "VERIFY-ARTIFACTS-SHA256 PASS files=%d\n", checkedFiles)
+		}
+		if *buildManifest != "" {
+			fmt.Fprintf(stdout, "VERIFY-BUILD-MANIFEST PASS stages=%d\n", checkedStages)
+		}
+	}
+
 	return exitOK
 }
 

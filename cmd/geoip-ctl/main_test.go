@@ -42,6 +42,27 @@ func TestCLISubcommandsAndExitCodes(t *testing.T) {
 		t.Fatalf("expected exit 0, got %d stderr=%s", code, stderr.String())
 	}
 
+	for _, flag := range []string{"--artifacts-sha256", "--build-manifest"} {
+		for _, jsonMode := range []bool{false, true} {
+			stdout.Reset()
+			stderr.Reset()
+			args := []string{"verify-golden", "--golden-dir", gdir, "--report", rep, flag, filepath.Join(dir, "missing")}
+			if jsonMode {
+				args = append(args, "--json-summary")
+			}
+			code := run(args, &stdout, &stderr)
+			if code != exitIntegrity || strings.Contains(stdout.String(), "PASS") {
+				t.Errorf("%s json=%v: code=%d stdout=%s stderr=%s", flag, jsonMode, code, stdout.String(), stderr.String())
+			}
+			if jsonMode {
+				var result golden.VerifyResult
+				if err := json.Unmarshal(stdout.Bytes(), &result); err != nil || result.Status != "FAIL" || result.Reason == "" {
+					t.Errorf("expected JSON FAIL with reason: %+v err=%v", result, err)
+				}
+			}
+		}
+	}
+
 	// Tampered TSV -> exit 2
 	_ = os.WriteFile(filepath.Join(gdir, "expected_loo.tsv"), []byte("bad"), 0644)
 	stdout.Reset()
@@ -117,6 +138,19 @@ func TestCLICompareIntervalsExitCode2(t *testing.T) {
 		}
 	}
 
+	for _, flag := range []string{"--release-manifest", "--artifacts-sha256", "--build-manifest"} {
+		stdout.Reset()
+		stderr.Reset()
+		if code := run([]string{"verify-golden", "--compare-intervals", exp, "--out-dir", act, flag, "missing"}, &stdout, &stderr); code != exitIOError || strings.Contains(stdout.String(), "PASS") {
+			t.Errorf("interval-only mode silently ignored %s: code=%d stdout=%s", flag, code, stdout.String())
+		}
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"verify-golden", "--compare-intervals", exp, "--out-dir", act}, &stdout, &stderr); code != exitOK {
+		t.Fatalf("valid interval-only verification failed: %d %s", code, stderr.String())
+	}
+
 	// Missing required file in both dirs -> exit 2
 	_ = os.Remove(filepath.Join(exp, golden.RequiredIntervalFiles[0]))
 	_ = os.Remove(filepath.Join(act, golden.RequiredIntervalFiles[0]))
@@ -175,5 +209,21 @@ func TestSourceHealthReviewedDigestCLI(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := runSourceHealth([]string{"--print-healthy-tag", "--reviewed-semantic-drift-sha256", valid}, &stdout, &stderr); code != exitIOError {
 		t.Fatalf("unexpected digest for tag lookup: exit %d", code)
+	}
+}
+
+func TestValidateTelegramRejectsTrailingArguments(t *testing.T) {
+	feed := filepath.Join(t.TempDir(), "telegram.txt")
+	if err := os.WriteFile(feed, []byte("149.154.160.0/20\n2001:67c:4e8::/48\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"validate", "telegram", "--official-feed", feed}, &stdout, &stderr); code != exitOK {
+		t.Fatalf("feed-only check failed: %d %s", code, stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"validate", "telegram", "--official-feed", feed, "unexpected", "--geoip", "missing.dat"}, &stdout, &stderr); code != exitIOError || strings.Contains(stdout.String(), "PASS") {
+		t.Fatalf("DAT check silently skipped: %d %s", code, stdout.String())
 	}
 }

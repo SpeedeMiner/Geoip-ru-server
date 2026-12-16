@@ -79,6 +79,9 @@ func readPolicyPrivate(snapshot policySnapshot) (policySpace, map[string]policyC
 		if normalizeName(entry.CountryCode) != "private" {
 			continue
 		}
+		if entry.InverseMatch {
+			return private, nil, errors.New("inverse Loyalsoldier PRIVATE is unsupported")
+		}
 		for _, cidr := range entry.Cidr {
 			prefix, ok := cidrPrefix(cidr)
 			if !ok {
@@ -126,7 +129,7 @@ func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
 			var prefix netip.Prefix
 			if name == "cdn" {
 				addr, err := netip.ParseAddr(row[0])
-				if err != nil || addr.String() != row[0] {
+				if err != nil || addr.Zone() != "" || addr.String() != row[0] {
 					return errors.New("invalid reviewed address")
 				}
 				prefix = netip.PrefixFrom(addr, addr.BitLen())

@@ -216,6 +216,9 @@ func textRecord(record, path string) (netip.Prefix, bool, error) {
 			return prefix, true, nil
 		}
 		if addr, parseErr := netip.ParseAddr(field); parseErr == nil {
+			if addr.Zone() != "" {
+				return netip.Prefix{}, false, fmt.Errorf("scoped IPv6 address in %s: %s", path, field)
+			}
 			return netip.PrefixFrom(addr, addr.BitLen()).Masked(), true, nil
 		}
 	}
