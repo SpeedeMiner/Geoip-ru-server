@@ -1,10 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 
@@ -22,7 +24,7 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-report|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -41,6 +43,62 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 			return mapErrCode(err)
 		}
 		writeJSONSummary(stdout, files)
+		return exitOK
+
+	case "core-report":
+		fs := flag.NewFlagSet("audit core-report", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		norm := fs.String("normalized", "", "Core normalized directory (v42-core-v1)")
+		raw := fs.String("core-raw", "", "isolated 3-file Core raw directory")
+		out := fs.String("output", "", "optional JSON output file")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || *norm == "" || *raw == "" {
+			return exitIOError
+		}
+		rep, err := audit.BuildCoreReport(*norm, *raw)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return mapErrCode(err)
+		}
+		if *out != "" {
+			data, err := json.MarshalIndent(rep, "", "  ")
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		}
+		writeJSONSummary(stdout, rep)
+		return exitOK
+
+	case "discovery-report":
+		fs := flag.NewFlagSet("audit discovery-report", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		raw := fs.String("raw-dir", "", "isolated Discovery raw directory")
+		prov := fs.String("provenance", "", "Discovery provenance TSV")
+		out := fs.String("output", "", "optional JSON output file")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || *raw == "" || *prov == "" {
+			return exitIOError
+		}
+		rep, err := audit.BuildDiscoveryReport(*raw, *prov)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return mapErrCode(err)
+		}
+		if *out != "" {
+			data, err := json.MarshalIndent(rep, "", "  ")
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		}
+		writeJSONSummary(stdout, rep)
 		return exitOK
 
 	case "block-feed-delta":
