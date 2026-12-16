@@ -43,6 +43,9 @@ var (
 )
 
 type BlockedConfig struct {
+	// CoreOnly prepares routing-critical inputs without reading advisory feeds.
+	// The default retains the historical replay contract.
+	CoreOnly               bool
 	IPListPath             string
 	ConfirmedIPRecordsPath string
 	IPResolvePath          string
@@ -204,7 +207,7 @@ func readConfirmedIPRecords(path string) (map[netip.Prefix]bool, error) {
 	return result, nil
 }
 
-// PrepareBlockedSources ports prepare_blocked_sources_v41.py with 1-to-1 semantics.
+// PrepareBlockedSources retains historical prep semantics unless CoreOnly is set.
 func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 	minHost := cfg.MinHostApproved
 	if minHost == 0 {
@@ -223,8 +226,11 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 		minHist = 1000
 	}
 
-	hasHist := cfg.HistoricalIPListPath != "" || cfg.HistoricalIPResPath != "" || cfg.HistoricalSubnetPath != ""
-	allHist := cfg.HistoricalIPListPath != "" && cfg.HistoricalIPResPath != "" && cfg.HistoricalSubnetPath != ""
+	if cfg.CoreOnly && cfg.ConfirmedIPRecordsPath == "" {
+		return nil, errGuard("Core blocked prep requires reviewed direct IP registry")
+	}
+	hasHist := !cfg.CoreOnly && (cfg.HistoricalIPListPath != "" || cfg.HistoricalIPResPath != "" || cfg.HistoricalSubnetPath != "")
+	allHist := !cfg.CoreOnly && cfg.HistoricalIPListPath != "" && cfg.HistoricalIPResPath != "" && cfg.HistoricalSubnetPath != ""
 	if hasHist && !allHist {
 		return nil, errSyntax("historical baseline attribution needs all three pinned v38 feed snapshots")
 	}
@@ -244,6 +250,9 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 		"community-antifilter-community.lst": cfg.CommunityPath,
 		"re-filter-ipsum.lst":                cfg.RefilterPath,
 		"v38-approved-baseline":              cfg.BaselinePath,
+	}
+	if cfg.CoreOnly {
+		sourceOrder = []string{"antifilter-subnet.lst"}
 	}
 	if allHist {
 		sourceOrder = append(sourceOrder, "v38-historical-ip.lst", "v38-historical-ipresolve.lst", "v38-historical-subnet.lst")
@@ -328,7 +337,7 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 	}
 
 	// Rule 9: v38-approved-baseline -> accepted + resolved_accepted (advisory)
-	{
+	if !cfg.CoreOnly {
 		src := "v38-approved-baseline"
 		nets, lines, invalid, err := readBlockedFeed(sourcePaths[src])
 		if err != nil {
@@ -367,7 +376,12 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 	}
 
 	// Rules 9 & 10: antifilter-ip.lst & antifilter-ipresolve.lst (empty ipresolve fallback)
-	for _, src := range []string{"antifilter-ip.lst", "antifilter-ipresolve.lst"} {
+	var hostSources, reviewSources []string
+	if !cfg.CoreOnly {
+		hostSources = []string{"antifilter-ip.lst", "antifilter-ipresolve.lst"}
+		reviewSources = []string{"community-antifilter-community.lst", "re-filter-ipsum.lst"}
+	}
+	for _, src := range hostSources {
 		nets, lines, invalid, err := readBlockedFeed(sourcePaths[src])
 		if err != nil {
 			return nil, err
@@ -456,7 +470,7 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 	}
 
 	// Rule 11: Community & Re-filter are strictly review-only
-	for _, src := range []string{"community-antifilter-community.lst", "re-filter-ipsum.lst"} {
+	for _, src := range reviewSources {
 		nets, lines, invalid, err := readBlockedFeed(sourcePaths[src])
 		if err != nil {
 			return nil, err
@@ -503,7 +517,13 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 		return ipset.FromPrefixes(list)
 	}
 
-	accSpace, err := writePrefixSet(cfg.ApprovedOut, "# v41 approved blocked destinations: union of exact/legacy and current resolver candidates.", accepted)
+	approvedHeader := "# v41 approved blocked destinations: union of exact/legacy and current resolver candidates."
+	resolvedHeader := "# v41 advisory layer: DNS-derived and unverified historical records, not direct registry IP evidence."
+	if cfg.CoreOnly {
+		approvedHeader = "# v41 approved blocked destinations: current Core inputs only."
+		resolvedHeader = "# v41 advisory layer: unavailable in Core prep; not negative evidence."
+	}
+	accSpace, err := writePrefixSet(cfg.ApprovedOut, approvedHeader, accepted)
 	if err != nil {
 		return nil, err
 	}
@@ -511,7 +531,7 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 	if err != nil {
 		return nil, err
 	}
-	resSpace, err := writePrefixSet(cfg.ResolvedApprovedOut, "# v41 advisory layer: DNS-derived and unverified historical records, not direct registry IP evidence.", resolvedAccepted)
+	resSpace, err := writePrefixSet(cfg.ResolvedApprovedOut, resolvedHeader, resolvedAccepted)
 	if err != nil {
 		return nil, err
 	}
