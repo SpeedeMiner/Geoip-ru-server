@@ -228,7 +228,7 @@ jobs:
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
           state_changed="$(/tmp/geoip-ctl maint state-sync diff \
             --before-dir "$RUNNER_TEMP/v42-state-before" \
-            --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed')"
+            --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed | booleans | tostring')"
           if [[ "$DRY_RUN" == "true" ]]; then
             state_changed=false
           fi
