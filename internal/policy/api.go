@@ -102,6 +102,20 @@ func hashRegularFile(path string) (string, error) {
 // BindSnapshotFromDir binds and hashes all replay, registry, and BGP index inputs
 // directly in Go (mirroring audit_v42_policy_shadow.bind_snapshot).
 func BindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, replayOutDir ...string) (Snapshot, error) {
+	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, false, replayOutDir...)
+}
+
+// Historical snapshots retain all five advisory bindings; a Core blocked-source
+// build must not stat, hash or parse those files.
+func blockAdvisoryBinding(key string) bool {
+	switch key {
+	case "historical-baseline", "historical-dns", "historical-resolver", "historical-subnet", "current-dns":
+		return true
+	}
+	return false
+}
+
+func bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks bool, replayOutDir ...string) (Snapshot, error) {
 	if _, err := time.Parse(time.DateOnly, asOf); err != nil {
 		return Snapshot{}, fmt.Errorf("invalid as-of date %q: %w", asOf, err)
 	}
@@ -122,10 +136,15 @@ func BindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, replayOut
 		return nil
 	}
 	for k, name := range replayFileBindings {
+		if coreBlocks && blockAdvisoryBinding(k) {
+			continue
+		}
 		path := filepath.Join(replayDir, name)
 		if k == "hard-blocks" && derivedDir != "" {
 			cand := filepath.Join(derivedDir, name)
-			if info, err := os.Stat(cand); err == nil && info.Mode().IsRegular() {
+			if coreBlocks {
+				path = cand
+			} else if info, err := os.Stat(cand); err == nil && info.Mode().IsRegular() {
 				path = cand
 			}
 		}

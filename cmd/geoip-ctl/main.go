@@ -411,6 +411,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	mihomoSHA := fs.String("mihomo-sha256", "", "optional expected SHA-256 of mihomo binary")
 	skipMRS := fs.Bool("skip-mrs", false, "skip geoip_RU.mrs emission (unit tests only)")
 	emitCompat := fs.Bool("emit-compat-reports", true, "emit downstream compatibility reports and geoip_RU_v41_manifest.json")
+	coreBlocks := fs.Bool("core-blocks", false, "build from strict Core blocked-source prep (without compatibility reports)")
 	sizeMetrics := fs.String("size-metrics", "", "optional output path for v41-size-metrics.json")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	workers := fs.Int("workers", 4, "worker count (reserved)")
@@ -422,6 +423,10 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	_ = workers
 	if *inputsDir == "" || *outDir == "" {
 		fmt.Fprintln(stderr, "build error: --inputs-dir and --out-dir are required")
+		return exitIOError
+	}
+	if *coreBlocks && *emitCompat {
+		fmt.Fprintln(stderr, "build error: Core blocked-source build currently requires --emit-compat-reports=false")
 		return exitIOError
 	}
 	start := time.Now()
@@ -447,6 +452,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 			StrictSHA256: *strictSHA,
 			BuildIndex:   true,
 			ExtractNorm:  true,
+			CoreBlocks:   *coreBlocks,
 		}); err != nil {
 			fmt.Fprintf(stderr, "build replay error: %v\n", err)
 			return mapErrCode(err)
@@ -473,6 +479,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		Profile:       *profile,
 		StrictSHA256:  *strictSHA,
 		LockFile:      *lockFile,
+		CoreBlocks:    *coreBlocks,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "build policy error: %v\n", err)

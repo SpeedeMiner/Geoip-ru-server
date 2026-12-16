@@ -347,6 +347,10 @@ func readPolicyGolden(snapshot policySnapshot) (policySpace, error) {
 }
 
 func preparePolicySnapshot(snapshot policySnapshot) (policyInputs, map[string]policyCounterfactual, error) {
+	return preparePolicySnapshotProfile(snapshot, false)
+}
+
+func preparePolicySnapshotProfile(snapshot policySnapshot, coreBlocks bool) (policyInputs, map[string]policyCounterfactual, error) {
 	inputs := make(policyInputs)
 	var err error
 	inputs["verified-hold"], err = loadPolicyHOLD(snapshot)
@@ -423,21 +427,22 @@ func preparePolicySnapshot(snapshot policySnapshot) (policyInputs, map[string]po
 			"global-origin-exceptions": exceptions, "ipv6-ris": {},
 		}}
 	}
-	for _, file := range []struct {
-		name    string
-		minimum int
-		hosts   bool
-	}{
-		{"historical-baseline", 1000, false}, {"historical-dns", 1000, true},
-		{"historical-resolver", 1000, true}, {"historical-subnet", 1, false},
-		{"current-dns", 1000, true},
-	} {
-		if err := validatePolicyFallback(snapshot, file.name, file.minimum, file.hosts); err != nil {
-			return nil, nil, err
+	if !coreBlocks {
+		for _, file := range []struct {
+			name    string
+			minimum int
+			hosts   bool
+		}{
+			{"historical-baseline", 1000, false}, {"historical-dns", 1000, true},
+			{"historical-resolver", 1000, true}, {"historical-subnet", 1, false},
+			{"current-dns", 1000, true},
+		} {
+			if err := validatePolicyFallback(snapshot, file.name, file.minimum, file.hosts); err != nil {
+				return nil, nil, err
+			}
 		}
+		// Historical replay retains the fallback evidence and LOO contract.
+		variants["antifilter-ipresolve-raw"] = policyCounterfactual{status: "measured"}
 	}
-	// Empty current ipresolve selects the retained v38 evidence. Both feeds
-	// are advisory in Authoritative Core, so neither changes the active masks.
-	variants["antifilter-ipresolve-raw"] = policyCounterfactual{status: "measured"}
 	return inputs, variants, nil
 }

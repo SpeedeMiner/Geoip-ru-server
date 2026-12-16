@@ -1,6 +1,8 @@
 package policy
 
 import (
+	"os"
+	"path/filepath"
 	"errors"
 	"net/netip"
 	"testing"
@@ -107,5 +109,52 @@ func TestPreOverlaySHA256Python313(t *testing.T) {
 	const want = "01fef5f5e48c895a93244e87a93b59f7eb42ac277ae8b56d816dcec5cd54f53f"
 	if got := PreOverlaySHA256(private, ru); got != want {
 		t.Fatalf("pre-overlay SHA-256 = %s, want %s", got, want)
+	}
+}
+
+func TestCoreBlockSnapshotBinding(t *testing.T) {
+	raw, index, data, derived := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	write := func(root, name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for key, name := range replayFileBindings {
+		if blockAdvisoryBinding(key) {
+			continue
+		}
+		if key == "hard-blocks" {
+			write(derived, name)
+			continue
+		}
+		write(raw, name)
+	}
+	for _, name := range registryFileBindings {
+		write(data, name)
+	}
+	for _, name := range indexFileBindings {
+		write(index, name)
+	}
+	snap, err := bindSnapshotFromDir(raw, index, data, "2026-12-10", true, derived)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key := range replayFileBindings {
+		_, present := snap.Files[key]
+		if present == blockAdvisoryBinding(key) {
+			t.Fatalf("incorrect Core snapshot binding for %s", key)
+		}
+	}
+	if _, err := BindSnapshotFromDir(raw, index, data, "2026-12-10", derived); err == nil {
+		t.Fatal("historical snapshot accepted missing advisory bindings")
+	}
+	hard := replayFileBindings["hard-blocks"]
+	if err := os.Remove(filepath.Join(derived, hard)); err != nil {
+		t.Fatal(err)
+	}
+	write(raw, hard)
+	if _, err := bindSnapshotFromDir(raw, index, data, "2026-12-10", true, derived); err == nil {
+		t.Fatal("Core snapshot accepted unbound fallback hard evidence")
 	}
 }
