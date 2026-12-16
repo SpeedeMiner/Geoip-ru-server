@@ -29,6 +29,9 @@ const (
 	RISMaxExpandedBytes = 256 << 20
 	RISMaxRecords       = 4_000_000
 
+	// IPverseMaxExpandedBytes is the shared whole-archive expanded size budget.
+	IPverseMaxExpandedBytes = 1 << 30
+
 	bgpIndexSchemaVersion = "v42-bgp-index-v1"
 	maxIPverseMemberRead  = 32 * 1024 * 1024
 	maxShadowMemberBytes  = 10 * 1024 * 1024
@@ -920,6 +923,10 @@ func (m *exactMOAS) write(path string) (string, error) {
 }
 
 func buildBGPIndex(cfg bgpIndexConfig) error {
+	return buildBGPIndexBounded(cfg, IPverseMaxExpandedBytes)
+}
+
+func buildBGPIndexBounded(cfg bgpIndexConfig, maxExpanded int64) error {
 	if cfg.IPverseArchive == "" {
 		return errors.New("--ipverse-archive is required")
 	}
@@ -967,7 +974,8 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 	}
 	defer gz.Close()
 
-	tr := tar.NewReader(gz)
+	limited := &io.LimitedReader{R: gz, N: maxExpanded + 1}
+	tr := tar.NewReader(limited)
 
 	var ipStats bgpIndexIPverseStats
 	setShadowErr := func(msg string) {
@@ -993,6 +1001,9 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 	memberOrder := 0
 	for {
 		hdr, nextErr := tr.Next()
+		if limited.N == 0 {
+			return errors.New("ipverse expanded size exceeds limit")
+		}
 		if errors.Is(nextErr, io.EOF) {
 			break
 		}
@@ -1020,6 +1031,9 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 		}
 
 		rawBytes, readErr := io.ReadAll(tr)
+		if limited.N == 0 {
+			return errors.New("ipverse expanded size exceeds limit")
+		}
 		if readErr != nil {
 			return fmt.Errorf("read ipverse member %s: %w", hdr.Name, readErr)
 		}
@@ -1306,8 +1320,11 @@ func buildBGPIndex(cfg bgpIndexConfig) error {
 		}
 	}
 
-	if _, err := io.Copy(io.Discard, gz); err != nil {
+	if _, err := io.Copy(io.Discard, limited); err != nil {
 		return fmt.Errorf("drain ipverse gzip: %w", err)
+	}
+	if limited.N == 0 {
+		return errors.New("ipverse expanded size exceeds limit")
 	}
 	if err := gz.Close(); err != nil {
 		return fmt.Errorf("close ipverse gzip: %w", err)
