@@ -105,6 +105,15 @@ func TestReviewP6CorrelationLevelsAndTTL48h(t *testing.T) {
 		}
 	}
 
+	// Start before the current measurement, as in a live adapter run.
+	clockCalls := 0
+	clock := func() time.Time {
+		clockCalls++
+		if clockCalls == 1 {
+			return now.Add(-10 * time.Minute)
+		}
+		return now
+	}
 	// Prior history 8h earlier -> repeat window -> L3 + CORROBORATED_PUBLIC_EVIDENCE
 	historyLoader := func(target exactTarget, p map[string]string, ext bool, asOf time.Time) ([]map[string]any, string, error) {
 		return []map[string]any{
@@ -122,9 +131,12 @@ func TestReviewP6CorrelationLevelsAndTTL48h(t *testing.T) {
 		}, "AVAILABLE", nil
 	}
 
-	rep, saved := buildReachabilityReviewWithHistory(gpTargetFixture, "target", now, pin, collect, historyLoader)
+	rep, saved := buildReachabilityReviewWithHistory(gpTargetFixture, "target", clock, pin, collect, historyLoader)
 	if rep["status"] != "CORROBORATED_PUBLIC_EVIDENCE" || rep["reason"] != "PUBLIC_EVIDENCE_ONLY" {
 		t.Fatalf("expected CORROBORATED_PUBLIC_EVIDENCE, got status=%v reason=%v groups=%+v", rep["status"], rep["reason"], rep["groups"])
+	}
+	if rep["as_of"] != now.Format(time.RFC3339Nano) {
+		t.Fatalf("expected post-collection as_of, got %v", rep["as_of"])
 	}
 	if rep["routing_verdict"] != "UNKNOWN" || rep["attested"] != false || rep["eligible_for_signed_quorum"] != false {
 		t.Fatalf("advisory-only invariant violated: %v", rep)
@@ -175,7 +187,7 @@ func TestReviewP6CorrelationLevelsAndTTL48h(t *testing.T) {
 			},
 		})
 	}
-	staleRep, _ := buildReachabilityReviewWithHistory(gpTargetFixture, "target", now, pin, staleCollect, nil)
+	staleRep, _ := buildReachabilityReviewWithHistory(gpTargetFixture, "target", func() time.Time { return now }, pin, staleCollect, nil)
 	if staleRep["status"] == "CORROBORATED_PUBLIC_EVIDENCE" {
 		t.Fatalf("stale >48h evidence must not corroborate: %+v", staleRep)
 	}
@@ -214,7 +226,7 @@ func TestReviewUnavailableNeverNegativeEvidence(t *testing.T) {
 			},
 		})
 	}
-	rep, _ := buildReachabilityReviewWithHistory(gpTargetFixture, "target", now, pin, collect, nil)
+	rep, _ := buildReachabilityReviewWithHistory(gpTargetFixture, "target", func() time.Time { return now }, pin, collect, nil)
 	if rep["status"] == "CORROBORATED_PUBLIC_EVIDENCE" {
 		t.Fatalf("UNAVAILABLE/TIMEOUT must never corroborate as negative evidence: %+v", rep)
 	}
