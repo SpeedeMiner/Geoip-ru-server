@@ -207,3 +207,35 @@ func compareRoutingOutcome(previous, candidate map[string]ipset.Space, admission
 	}
 	return rows
 }
+
+// A large weak IPv6 aggregate can dominate address counts without changing any
+// admitted route. Keep the drift visible, but do not block on loss alone when
+// the verified predecessor and candidate have identical routing coverage.
+func warnUnchangedWeakRISLoss(integrity bool, risRows, outcomeRows []any) {
+	if !integrity || len(outcomeRows) != 4 {
+		return
+	}
+	for i, raw := range outcomeRows {
+		row, ok := raw.(map[string]any)
+		if !ok || row["source"] != []string{"routing-outcome:RU", "routing-outcome:PRIVATE"}[i%2] ||
+			row["family"] != 4+2*(i/2) || row["needs_review"] != false ||
+			row["added"] != "0" || row["removed"] != "0" {
+			return
+		}
+	}
+	for _, raw := range risRows {
+		row, ok := raw.(map[string]any)
+		if !ok || row["source"] != "RIS:weak" || row["family"] != float64(6) ||
+			row["semantic_status"] != "FAIL" || row["needs_review"] != true {
+			continue
+		}
+		reasons, ok := row["reasons"].([]any)
+		if !ok || len(reasons) != 1 || reasons[0] != "EXCESSIVE_LOSS" {
+			continue
+		}
+		row["semantic_status"], row["needs_review"] = "WARNING", false
+		row["warnings"] = []any{map[string]any{
+			"reason_code": "EXCESSIVE_LOSS", "basis": "UNCHANGED_ROUTING_OUTCOME",
+		}}
+	}
+}

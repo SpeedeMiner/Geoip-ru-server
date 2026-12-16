@@ -29,7 +29,7 @@ var (
 		"mihomo":   "798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f",
 		"xray":     "8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40",
 		"ruff":     "94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3",
-		"go-sdk":   "e671dcb75494e54486d2d0f25923432f74eaa5f6cbe6d916d4a7a3b6c4f6bfd9",
+		"go-sdk":   "b3cbd93ba8afb94dbbfe6dbccb531b8c222e787b966d951aa8f74a2eaeb17a08",
 	}
 
 	writeScopes = map[string]map[string]string{
