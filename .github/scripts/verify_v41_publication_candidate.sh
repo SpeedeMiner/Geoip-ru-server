@@ -139,10 +139,6 @@ expected="$(awk 'NR==1 {print $1}' "$RUNNER_TEMP/previous-geoip.sha")"
 [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
 printf '%s  %s\n' "$expected" "$RUNNER_TEMP/previous-geoip.dat" | sha256sum -c -
 if [[ "$stage" == publish ]]; then
-"$geoip_ctl" validate block-feed-counts \
-  --previous "$previous_block_stats" --candidate "$BLOCKED_STATS_INPUT" \
-  "${count_profile[@]}" \
-  "${feed_provenance[@]}" --reviewed-sha256 "${REVIEWED_BLOCK_FEEDS_SHA:-}" | tee -a "$GITHUB_STEP_SUMMARY"
 "$geoip_ctl" validate publication-bounds \
   --candidate "$V41_OUTPUT_FILE" --reference "$RUNNER_TEMP/previous-geoip.dat" \
   --reviewed-sha256 "$REVIEWED_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -190,6 +186,47 @@ previous_policy_bytes="$(jq -er '.assets["geoip_RU_v41_manifest.json"].bytes | s
 [[ "$(wc -c < "$previous_manifest")" -eq "$previous_policy_bytes" ]]
 printf '%s  %s\n' "$previous_policy_sha" "$previous_manifest" | sha256sum -c -
 previous_block_profile="$(block_profile "$previous_manifest")"
+historical_args=()
+baseline_policy="$previous_manifest"
+if [[ "$previous_block_profile" == core && "$candidate_block_profile" == historical ]]; then
+  historical_ref="$(jq -er '.block_diagnostic_state.historical_release_sha | select(test("^[0-9a-f]{40}$"))' "$previous_manifest")"
+  historical_tag="$(jq -er '.block_diagnostic_state.historical_snapshot | select(test("^(geoip-v41-snapshot-[1-9][0-9]{0,19}\\.[1-9][0-9]{0,9}|v41\\.(0|[1-9][0-9]{0,5}))$"))' "$previous_manifest")"
+  historical_sha="$(jq -er '.block_diagnostic_state.historical_policy_sha256 | select(test("^[0-9a-f]{64}$"))' "$previous_manifest")"
+  [[ "$(git ls-remote --exit-code --refs "$remote" "refs/tags/$historical_tag" | cut -f1)" == "$historical_ref" ]]
+  for name in geoip_RU_v41_manifest.json geoip_RU_v41_release_manifest.json geoip_RU_input_provenance.tsv; do
+    curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+      --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
+      "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${historical_ref}/${name}" -o "$compiler_dir/historical-$name"
+  done
+  baseline_policy="$compiler_dir/historical-geoip_RU_v41_manifest.json"
+  printf '%s  %s\n' "$historical_sha" "$baseline_policy" | sha256sum -c -
+  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+    --connect-timeout 15 --max-time 90 --max-filesize 134217728 \
+    "https://github.com/${GITHUB_REPOSITORY}/releases/download/${historical_tag}/v41-block-inputs.tar.gz" \
+    -o "$compiler_dir/historical-block.tar.gz"
+  historical_args=(--historical-policy "$baseline_policy"
+    --historical-release-manifest "$compiler_dir/historical-geoip_RU_v41_release_manifest.json"
+    --historical-provenance "$compiler_dir/historical-geoip_RU_input_provenance.tsv"
+    --historical-block-archive "$compiler_dir/historical-block.tar.gz")
+  if [[ "$stage" == publish ]]; then
+    curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+      --connect-timeout 15 --max-time 90 --max-filesize 65536 \
+      "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${historical_ref}/geoip_RU_blocked_source_stats.txt" \
+      -o "$compiler_dir/historical-block-stats.tsv"
+    # Keep the actual predecessor subnet count; only omitted host/resolver
+    # counts come from the historical comparison generation.
+    awk -F '\t' 'FNR==1 { if (NR==1) { header=$0; print } else if ($0!=header) exit 1; next }
+      NR==FNR { if ($1=="antifilter-subnet.lst") print; next }
+      $1!="antifilter-subnet.lst" { print }' "$previous_block_stats" "$compiler_dir/historical-block-stats.tsv" > "$compiler_dir/comparison-block-stats.tsv"
+    previous_block_stats="$compiler_dir/comparison-block-stats.tsv"
+  fi
+fi
+if [[ "$stage" == publish ]]; then
+  "$geoip_ctl" validate block-feed-counts \
+    --previous "$previous_block_stats" --candidate "$BLOCKED_STATS_INPUT" \
+    "${count_profile[@]}" \
+    "${feed_provenance[@]}" --reviewed-sha256 "${REVIEWED_BLOCK_FEEDS_SHA:-}" | tee -a "$GITHUB_STEP_SUMMARY"
+fi
 if [[ "$previous_block_profile" == core ]]; then archive_args+=(--previous-core-blocks); fi
 if [[ "$candidate_block_profile" == core ]]; then archive_args+=(--candidate-core-blocks); fi
 if [[ -n "${V41_ARCHIVE_CACHE_DIR:-}" ]]; then
@@ -220,7 +257,7 @@ builder="$compiler_dir/geoip-direct-ru-by-kz-v37-builder"
 (cd "$scripts/geoip-v37-builder" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$builder" .)
 healthy_tag=""
 if [[ "$candidate_block_profile" != core ]]; then
-  healthy_tag="$("$geoip_ctl" source-health --print-healthy-tag --previous-manifest "$previous_manifest")"
+  healthy_tag="$("$geoip_ctl" source-health --print-healthy-tag --previous-manifest "$baseline_policy")"
 fi
 if [[ -n "$healthy_tag" ]]; then
   [[ "$healthy_tag" =~ ^(geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}|v41\.(0|[1-9][0-9]{0,5}))$ ]]
@@ -237,7 +274,7 @@ else
   raw_args+=(--check-health --release-manifest "$RELEASE_MANIFEST")
   candidate_tag="${SNAPSHOT_VERSION:-}"
 fi
-raw_args+=(--candidate-tag "$candidate_tag" --previous-tag "$previous_tag" --predecessor-release-sha "$ref")
+raw_args+=("${historical_args[@]}" --candidate-tag "$candidate_tag" --previous-tag "$previous_tag" --predecessor-release-sha "$ref")
 if [[ -n "${REVIEWED_SEMANTIC_DRIFT_SHA:-}" ]]; then
   raw_args+=(--reviewed-semantic-drift-sha256 "$REVIEWED_SEMANTIC_DRIFT_SHA")
 fi

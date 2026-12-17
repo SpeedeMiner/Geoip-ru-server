@@ -33,6 +33,7 @@ type Options struct {
 	NormalizedDir, BaseOrigins, BaseRIR, BaseBlocked                                  string
 
 	ReviewedSemanticDriftSHA string
+	HistoricalBlocks         HistoricalBlockInputs
 }
 
 type buildPolicy struct {
@@ -368,12 +369,29 @@ func Run(opts Options, stdout io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
+	baselineDoc, baselineTag := previousDoc, opts.PreviousTag
+	comparisonProvenance := opts.Previous.Provenance
+	if previous.CoreBlocks && !candidate.CoreBlocks {
+		var root string
+		baselineDoc, baselineTag, root, comparisonProvenance, err = recoverHistoricalBlocks(opts.HistoricalBlocks, previousDoc, opts.Previous.Provenance, dir)
+		if err != nil {
+			return err
+		}
+		for _, row := range oldSpec["block"].([]map[string]any) {
+			name := row["name"].(string)
+			if name == hostSource || slices.Contains(pinnedBlocks, name) {
+				oldPaths[name] = filepath.Join(root, name)
+				row["path"] = oldPaths[name]
+			}
+		}
+		oldSpec["provenance"] = comparisonProvenance
+	}
 	var availability struct {
 		Rows []json.RawMessage `json:"rows"`
 	}
 	required := slices.Sorted(maps.Keys(newPaths))
 	if err := runWorker(opts.Builder, dir, "source-health-availability", "health-availability.json", map[string]any{
-		"previous": opts.Previous.Provenance, "candidate": opts.Candidate.Provenance, "required": required, "advisory": []string{},
+		"previous": comparisonProvenance, "candidate": opts.Candidate.Provenance, "required": required, "advisory": []string{},
 	}, &availability); err != nil {
 		return err
 	}
@@ -480,8 +498,8 @@ func Run(opts Options, stdout io.Writer) error {
 		"candidate_snapshot": tag, "integrity_ok": integrity, "core_blocks": candidate.CoreBlocks,
 		"input_provenance_sha256": candidate.ProvenanceSHA, "candidate_sha256": candidate.OutputSHA,
 		"reviewed_semantic_drift_sha256": opts.ReviewedSemanticDriftSHA,
-		"baseline": map[string]any{"previous_policy": previousDoc, "previous_observed_sha256": before,
-			"previous_snapshot": opts.PreviousTag, "healthy_archive": opts.HealthyArchive, "candidate_hosts": newPaths[hostSource]},
+		"baseline": map[string]any{"previous_policy": baselineDoc, "previous_observed_sha256": before,
+			"previous_snapshot": baselineTag, "healthy_archive": opts.HealthyArchive, "candidate_hosts": newPaths[hostSource]},
 	}, &decision); err != nil {
 		return err
 	}
