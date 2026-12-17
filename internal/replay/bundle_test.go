@@ -382,6 +382,18 @@ func TestCoreUpstreamBundleRoundTrip(t *testing.T) {
 	if _, err := VerifyBundle(prov, archive, BundleScopeCoreUpstream, catalog); err == nil {
 		t.Fatal("Core verifier accepted wrong PRIVATE catalog identity")
 	}
+	for _, invalid := range []string{
+		`[]`,
+		`[{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat","unknown.dat":"dat/unknown.dat"}}]`,
+		`[{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat"}},{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat"}}]`,
+	} {
+		if err := os.WriteFile(catalog, []byte(invalid), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := VerifyBundle(prov, archive, BundleScopeCoreUpstream, catalog); err == nil {
+			t.Fatal("Core verifier accepted invalid catalog")
+		}
+	}
 }
 
 func TestUpstreamBundleScopeForPolicy(t *testing.T) {

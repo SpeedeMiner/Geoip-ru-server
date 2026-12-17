@@ -101,12 +101,36 @@ func runBundle(args []string, stdout, stderr io.Writer) int {
 
 func runReleaseManifest(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 2 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl release-manifest <create|verify> <directory> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl release-manifest <create|verify|upstream-scope> <directory> [flags]")
 		return exitIOError
 	}
 	mode := args[0]
 	dir := args[1]
 	switch mode {
+	case "upstream-scope":
+		fs := flag.NewFlagSet("release-manifest upstream-scope", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		manifest := fs.String("manifest", "", "path to verified release manifest JSON")
+		policy := fs.String("policy", filepath.Join(dir, "geoip_RU_v41_manifest.json"), "path to release-bound policy")
+		if err := fs.Parse(args[2:]); err != nil || fs.NArg() != 0 || *manifest == "" {
+			return exitIOError
+		}
+		m, err := replay.ParseAndValidateReleaseManifest(*manifest, "", true)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIntegrity
+		}
+		scope, err := replay.UpstreamBundleScopeForPolicy(*policy, m.Assets["geoip_RU_v41_manifest.json"])
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIntegrity
+		}
+		if scope == replay.BundleScopeCoreUpstream && m.Schema != replay.SchemaRIS {
+			fmt.Fprintln(stderr, "ERROR: Core upstream requires RIS-bound schema 3")
+			return exitIntegrity
+		}
+		fmt.Fprintln(stdout, scope)
+		return exitOK
 	case "create":
 		fs := flag.NewFlagSet("release-manifest create", flag.ContinueOnError)
 		fs.SetOutput(stderr)

@@ -20,8 +20,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/SpeedeMiner/Geoip-ru-server/internal/upstream"
 )
 
 // BundleScope selects which provenance member set a bundle covers.
@@ -250,26 +248,37 @@ func ResolveBundleMembers(scope BundleScope, catalogPath string) ([]string, bool
 		if err != nil {
 			return nil, false, err
 		}
-		var groups []upstream.CatalogGroup
-		if err := json.Unmarshal(raw, &groups); err != nil {
-			return nil, false, err
-		}
-		selected, err := upstream.SelectProfile(groups, upstream.CoreProfile)
+		// Keep replay below the acquisition package in the dependency graph.
+		// The only selected catalog member is the pinned PRIVATE identity;
+		// historical and retired names may occur in the source catalog, not
+		// in the Core provenance or archive.
+		names, err := ParseUpstreamCatalogMembers(raw)
 		if err != nil {
 			return nil, false, err
 		}
-		var names []string
-		for _, group := range selected {
-			for name := range group.Files {
-				names = append(names, name)
+		for _, name := range names {
+			if !slices.Contains(snapshotMembers["v41-upstream-inputs.tar.gz"], name) && !retiredUpstreamSet[name] {
+				return nil, false, fmt.Errorf("unknown Core catalog member: %s", name)
 			}
 		}
-		names = append(names, "telegram-official-cidrs.txt")
-		sort.Strings(names)
-		if !slices.Equal(names, coreUpstreamMembers()) {
-			return nil, false, errors.New("unsupported Core upstream catalog inventory")
+		var groups []struct {
+			Repo    string            `json:"repository"`
+			Branch  string            `json:"branch"`
+			Release string            `json:"release"`
+			Files   map[string]string `json:"files"`
 		}
-		return names, false, nil
+		if err := json.Unmarshal(raw, &groups); err != nil {
+			return nil, false, err
+		}
+		for _, group := range groups {
+			if path, ok := group.Files["loyalsoldier-private.dat"]; ok {
+				if group.Repo != "Loyalsoldier/geoip" || group.Branch != "release" || group.Release != "" || path != "dat/private.dat" {
+					return nil, false, errors.New("unexpected PRIVATE catalog identity")
+				}
+				return coreUpstreamMembers(), false, nil
+			}
+		}
+		return nil, false, errors.New("missing PRIVATE catalog member")
 	case BundleScopeUpstream:
 		if catalogPath == "" {
 			return nil, false, errors.New("upstream catalog path is required")
