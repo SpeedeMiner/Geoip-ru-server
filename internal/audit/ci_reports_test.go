@@ -48,3 +48,44 @@ func TestReadGlobalASNRegistryAndWatchlist(t *testing.T) {
 		t.Fatalf("unexpected watchlist: %v", wl)
 	}
 }
+
+func TestReadSourceMetricsCoreUpstream(t *testing.T) {
+	const header = "source_id\tunique_cidrs\tipv4_addresses\tipv6_addresses\n"
+	const required = "rir-RU\t1\t2\t3\nrir-BY\t1\t2\t3\nrir-KZ\t1\t2\t3\ncorporate-company-asn-origins\t1\t2\t3\n"
+	const hydra = "hydra-direct\t1\t2\t3\nhydra-whitelist\t1\t2\t3\n"
+	for _, tc := range []struct {
+		name string
+		rows string
+		core bool
+		want string
+	}{
+		{"historical", required + hydra, false, ""},
+		{"core", required, true, ""},
+		{"historical-missing-hydra", required, false, "missing source metrics: hydra-direct"},
+		{"historical-missing-whitelist", required + "hydra-direct\t1\t2\t3\n", false, "missing source metrics: hydra-whitelist"},
+		{"core-missing-rir", strings.TrimPrefix(required, "rir-RU\t1\t2\t3\n"), true, "missing source metrics: rir-RU"},
+		{"core-duplicate", required + "rir-RU\t1\t2\t3\n", true, "duplicate source: rir-RU"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "metrics.tsv")
+			if err := os.WriteFile(path, []byte(header+tc.rows), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := readSourceMetrics(path, tc.core)
+			if tc.want != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("expected %q, got %v", tc.want, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.core {
+				if _, ok := rows["hydra-direct"]; ok {
+					t.Fatal("missing advisory must not be represented as zero coverage")
+				}
+			}
+		})
+	}
+}
