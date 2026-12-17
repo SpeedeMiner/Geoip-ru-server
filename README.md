@@ -42,7 +42,7 @@ sha256sum -c geoip_RU.dat.sha256sum geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha
 `PRIVATE` имеет приоритет над `RU`. Telegram и другие жёсткие исключения проверяются отдельно. Правила и пороги задаются кодом и реестрами сборки.
 
 - **Hard Policy Gate:** 0/0 потерь защищённых адресов.
-- **Global Infrastructure Guard:** контроль `v41-global-infrastructure-asns.tsv` и запрет `AS714` через единый [`v41_global_guard.py`](.github/scripts/v41_global_guard.py) (для корпоративного реестра и Verified Service Overlay).
+- **Global Infrastructure Guard:** контроль `v41-global-infrastructure-asns.tsv` и запрет `AS714` через единый Go-пакет [`internal/policy`](internal/policy/) (для корпоративного реестра и Verified Service Overlay).
 - **Golden Routing Fixtures:** 36 сценариев и 88 клиентских маршрутов.
 - **Telegram protection**, инвариант `PRIVATE` (228 байт) и publication bounds без override.
 
@@ -115,27 +115,30 @@ rules:
 
 ## 5. Сборка, контроль качества и CLI
 
-[Production workflow](.github/workflows/geoip-v41.yml) (`45 3 * * *` UTC) по умолчанию использует v42: Go extractor нормализует входы, после чего Python применяет политику. Имена v41 сохранены для совместимости публикации и offline replay. Сборка выполняет проверки политики, клиентских маршрутов и предпубликационную проверку; публикация выполняется отдельной стадией. Ежедневный [Production Health workflow](.github/workflows/v42-production-health.yml) (`30 4 * * *` UTC) контролирует актуальность релиза и SHA-256 всех 5 клиентских файлов на GitHub Release, ветках `release`/`cdn` и `cdn.jsdelivr.net/@cdn` с ограниченным 1x автовосстановлением. Ежедневный [Daily Due Maintenance workflow](.github/workflows/v42-daily-maintenance.yml) (`15 5 * * *` UTC) выполняет due-перепроверку предупреждений, due-review 10 реестров и планирование корректирующих PR. Еженедельный (`17 3 * * 0` UTC) аудит качества (мониторинг 281 ASN, lifecycle предупреждений, поиск кандидатов по ORG/MNT, выборочный DNS/BGP Recall & Precision по 47 доменам, полный review schedule) вынесен в [Quality Audit workflow](.github/workflows/v42-quality-audit.yml), а еженедельный (`45 4 * * 0` UTC) автоматический допуск ASN — в [Auto-Admission workflow](.github/workflows/v42-asn-auto-admission.yml) ([документация](docs/V42_QUALITY_AUTOMATION.md)).
+[Production workflow](.github/workflows/geoip-v41.yml) (`45 3 * * *` UTC) полностью работает на Go (`geoip-ctl`): нормализует входы, применяет политику v42, собирает DAT/SRS/MRS и выполняет все проверки без Python. Имена v41 сохранены для совместимости публикации и offline replay. Сборка выполняет проверки политики, клиентских маршрутов и предпубликационную проверку; публикация выполняется отдельной стадией. Ежедневный [Production Health workflow](.github/workflows/v42-production-health.yml) (`30 4 * * *` UTC) контролирует актуальность релиза и SHA-256 всех 5 клиентских файлов на GitHub Release, ветках `release`/`cdn` и `cdn.jsdelivr.net/@cdn` с ограниченным 1x автовосстановлением. Ежедневный [Daily Due Maintenance workflow](.github/workflows/v42-daily-maintenance.yml) (`15 5 * * *` UTC) выполняет due-перепроверку предупреждений, due-review 10 реестров и планирование корректирующих PR. Еженедельный (`17 3 * * 0` UTC) аудит качества (мониторинг 281 ASN, lifecycle предупреждений, поиск кандидатов по ORG/MNT, выборочный DNS/BGP Recall & Precision по 47 доменам, полный review schedule) вынесен в [Quality Audit workflow](.github/workflows/v42-quality-audit.yml), а еженедельный (`45 4 * * 0` UTC) автоматический допуск ASN — в [Auto-Admission workflow](.github/workflows/v42-asn-auto-admission.yml) ([документация](docs/V42_QUALITY_AUTOMATION.md)).
 
-[Сборщик MRS](.github/scripts/build_v41_mrs.py) использует официальный mihomo с закреплённым SHA-256. В сборке и перед публикацией он сверяет восстановленные IPv4- и IPv6-интервалы RU с DAT и декомпилированным RU SRS. Отчёт размеров включает MRS и его контрольную сумму.
+[Сборщик MRS](internal/emit/mrs.go) (`geoip-ctl rulesets mrs`) использует официальный mihomo с закреплённым SHA-256. В сборке и перед публикацией он сверяет восстановленные IPv4- и IPv6-интервалы RU с DAT и декомпилированным RU SRS. Отчёт размеров включает MRS и его контрольную сумму.
 
 | Утилита | Запуск и результат |
 | --- | --- |
 | [Предпубликационная проверка](.github/scripts/verify_v41_publication_candidate.sh) | В CI запускается как `bash ../.github/scripts/verify_v41_publication_candidate.sh` из `candidate/` с переменными workflow. CLI-флагов у обёртки нет. Проверяет манифест, SHA-256, архивы, Telegram, пороги и входы против закреплённого `release`. Ничего не публикует. |
-| [Пороги публикации](.github/scripts/validate_v41_publication_bounds.py) | `python3 .github/scripts/validate_v41_publication_bounds.py --candidate "$CANDIDATE_DAT" --reference "$RELEASE_DAT"`. Убедитесь, что эталонный DAT совпадает со своим SHA-256. |
-| [Точная дельта DIRECT](.github/scripts/report_v41_pr_delta.py) | `--candidate`, `--reference`, `--reference-checksum`, `--candidate-manifest`, `--reviewed-ipv6`, `--current-metrics`, `--previous-metrics`, `--revision`, `--summary`, `--exact-output`. `--revision` — полный SHA эталонного release. Отчёт разделяет добавления и удаления по семействам и фиксирует изменения `PRIVATE`. |
-| [Обзор покрытия по ASN](.github/scripts/audit_v41_asn_regressions.py) | `--watchlist`, `--candidate`, `--output`. Для сравнения с прошлым снимком используются `--previous` и `--previous-release`. Отчёт различает наблюдаемые анонсы, выбранный origin и фактическую потерю DIRECT. |
-| [Проверка jsDelivr](.github/scripts/audit_v41_cdn_public.py) | `python3 .github/scripts/audit_v41_cdn_public.py --diagnose-planes --edges --verify-snapshot`. Сверяет каталоги по закреплённому SHA и по rolling-ветке, фактические байты CDN и файлы GitHub Release, включая версионированный снимок. При расхождении возвращает ненулевой код. Не публикует и не сбрасывает кеш. |
+| [Пороги публикации](internal/gate/pub_bounds.go) | `geoip-ctl validate pub-bounds --candidate "$CANDIDATE_DAT" --reference "$RELEASE_DAT"`. Убедитесь, что эталонный DAT совпадает со своим SHA-256. |
+| [Точная дельта DIRECT](internal/audit/ci_reports.go) | `geoip-ctl report pr-delta --candidate ... --reference ... --reference-checksum ... --candidate-manifest ... --reviewed-ipv6 ... --current-metrics ... --previous-metrics ... --revision ... --summary ... --exact-output ...`. `--revision` — полный SHA эталонного release. Отчёт разделяет добавления и удаления по семействам и фиксирует изменения `PRIVATE`. |
+| [Обзор покрытия по ASN](internal/audit/ci_reports.go) | `geoip-ctl audit asn-regressions --watchlist ... --candidate ... --output ...`. Для сравнения с прошлым снимком используются `--previous` и `--previous-release`. Отчёт различает наблюдаемые анонсы, выбранный origin и фактическую потерю DIRECT. |
+| [Проверка jsDelivr](internal/audit/cdn_public.go) | `geoip-ctl audit cdn-public --diagnose-planes --edges --verify-snapshot`. Сверяет каталоги по закреплённому SHA и по rolling-ветке, фактические байты CDN и файлы GitHub Release, включая версионированный снимок. При расхождении возвращает ненулевой код. Не публикует и не сбрасывает кеш. |
+| [Ground Truth sentinels (F-048)](internal/audit/ground_truth.go) | `geoip-ctl audit ground-truth --panel .github/eval/v42-ground-truth-panel.tsv --candidate "$CANDIDATE_DAT"`. Офлайн-оценка IP-only policy sentinels и парный regression gate (`--baseline`, `--fail-on-regression`). |
+| [Geosite compatibility (F-020)](internal/audit/geosite_compat.go) | `geoip-ctl audit geosite-compat --as-of ... --rolling-tag ... --geosite-tag ... --contract ... --artifacts ... --manifest ... --panel ... --hard-cidrs ... --json-out ... --md-out ...`. Контрактный аудит совместимости GeoIP/Geosite. |
+| [IPv4 compaction audit](internal/audit/compaction.go) | `geoip-ctl audit compaction --snapshot ... --restored ...`. Read-only аудит фрагментации IPv4 и кандидатов уплотнения по закреплённому снимку. |
 
 **Offline-сверка.** Возьмите манифест `geoip_RU_v41_release_manifest.json` из закреплённого релизного коммита и независимо проверьте его SHA-256. `INPUTS` должен содержать `as-ip-blocks.tar.gz`, `v41-registry-inputs.tar.gz`, `v41-upstream-inputs.tar.gz`, `v41-block-inputs.tar.gz` и `geoip_RU_input_provenance.tsv` из того же снимка. `SOURCE_REPO` — локальный репозиторий с исходным коммитом из манифеста. `WORK` — новый каталог вне обоих входных каталогов.
 
 ```bash
-python3 .github/scripts/verify_v41_snapshot_replay.py \
+geoip-ctl restore-snapshot \
   --manifest "$MANIFEST" --manifest-sha256 "$MANIFEST_SHA256" \
   restore-inputs --inputs "$INPUTS" --source-repo "$SOURCE_REPO" --output "$WORK"
 
 # После отдельной локальной сборки из восстановленных входов:
-python3 .github/scripts/verify_v41_snapshot_replay.py \
+geoip-ctl restore-snapshot \
   --manifest "$MANIFEST" --manifest-sha256 "$MANIFEST_SHA256" \
   compare-client --replay "$WORK"
 ```

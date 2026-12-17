@@ -4,8 +4,8 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/scripts/v42_public_reachability_sources.py'
-      - '.github/scripts/test_v42_public_reachability_sources.py'
+      - 'internal/probe/**'
+      - 'cmd/geoip-ctl/**'
       - '.github/workflows/v42-external-public-reachability.yml'
       - '.github/reachability/PUBLIC_EVIDENCE_SOURCES.md'
   workflow_dispatch:
@@ -24,26 +24,40 @@ concurrency:
 
 jobs:
   tests:
+    permissions:
+      contents: read
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Python syntax
-        run: python3 -m py_compile .github/scripts/v42_public_reachability_sources.py .github/scripts/test_v42_public_reachability_sources.py
-      - name: Offline adapter tests (no API requests)
-        run: python3 -m unittest discover -s .github/scripts -p 'test_v42_public_reachability_sources.py' -v
+      - name: Setup Go and run offline adapter tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/probe/...
 
   diagnose:
+    permissions:
+      contents: read
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Setup Go and build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
       - name: Read bounded existing public metadata
         env:
           V42_APPROVED_EXTERNAL_PUBLIC_TARGETS: ${{ vars.V42_APPROVED_EXTERNAL_PUBLIC_TARGETS }}
@@ -53,10 +67,10 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir -m 700 "$RUNNER_TEMP/v42-external-public"
-          timeout --signal=TERM --kill-after=5s 60s python3 -B .github/scripts/v42_public_reachability_sources.py \
+          timeout --signal=TERM --kill-after=5s 60s /tmp/geoip-ctl probe external-sources \
             --target-id="$TARGET_ID" --report "$RUNNER_TEMP/v42-external-public/result.json"
       - name: Upload sanitized licensed diagnostic only
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-external-public-${{ github.run_id }}
           path: ${{ runner.temp }}/v42-external-public/result.json

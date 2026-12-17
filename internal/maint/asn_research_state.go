@@ -1,0 +1,310 @@
+package maint
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"time"
+)
+
+// Research progress is an explicit local checkpoint, never a managed-state writer.
+// Keep the pinned state fields and preserve unrelated legacy data in isolated copies.
+const researchStateSchema = "v42-asn-research-state-v1"
+
+func researchProgressPath(path string, others ...string) error {
+	for _, name := range StateFiles {
+		if filepath.Base(path) == name {
+			return fmt.Errorf("research progress must not use a managed-state filename")
+		}
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	for _, other := range others {
+		if other == "" {
+			continue
+		}
+		p, err := filepath.Abs(other)
+		if err != nil {
+			return err
+		}
+		if p == abs {
+			return fmt.Errorf("research progress must have a separate path")
+		}
+	}
+	return nil
+}
+
+func researchCounter(v any) (int, error) {
+	if v == nil {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(fmt.Sprint(v))
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("invalid research counter %v", v)
+	}
+	return n, nil
+}
+
+func researchText(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+func researchTime(v any) time.Time {
+	s := researchText(v)
+	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		return t
+	}
+	// The pinned Python reader treats a legacy naive timestamp as UTC.
+	t, _ := time.Parse("2006-01-02T15:04:05", s)
+	return t
+}
+
+func researchStrings(values ...any) []string {
+	set := map[string]bool{}
+	for _, value := range values {
+		switch items := value.(type) {
+		case []string:
+			for _, s := range items {
+				if s != "" {
+					set[s] = true
+				}
+			}
+		case []any:
+			for _, item := range items {
+				if s := researchText(item); s != "" {
+					set[s] = true
+				}
+			}
+		}
+	}
+	return sortedKeys(set)
+}
+
+func loadResearchProgress(path string) (map[string]any, error) {
+	state, err := readJSONMap(path)
+	if os.IsNotExist(err) {
+		state = map[string]any{"schema": researchStateSchema, "rules_version": "v42-auto-research-v3-lineage-go-advisory", "state_version": 0, "research_cursor": 0, "candidates": map[string]any{}}
+	} else if err != nil {
+		return nil, err
+	}
+	if state["schema"] != researchStateSchema {
+		return nil, fmt.Errorf("invalid research state schema")
+	}
+	candidates, ok := state["candidates"].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid research candidates")
+	}
+	for _, key := range []string{"research_cursor_meta", "admission_batches"} {
+		if state[key] == nil {
+			state[key] = map[string]any{}
+		}
+		if _, ok := state[key].(map[string]any); !ok {
+			return nil, fmt.Errorf("invalid research state %s", key)
+		}
+	}
+	meta := state["research_cursor_meta"].(map[string]any)
+	for _, v := range []any{state["research_cursor"], state["state_version"], meta["cycle_generation"], meta["processed_count"]} {
+		if _, err := researchCounter(v); err != nil {
+			return nil, err
+		}
+	}
+	for key, raw := range candidates {
+		asn, err := strconv.ParseUint(key, 10, 32)
+		entry, ok := raw.(map[string]any)
+		if err != nil || asn == 0 || strconv.FormatUint(asn, 10) != key || !ok || entry == nil || (entry["asn"] != nil && fmt.Sprint(entry["asn"]) != key) {
+			return nil, fmt.Errorf("invalid research candidate %q", key)
+		}
+		if _, err := researchCounter(entry["recheck_attempts"]); err != nil {
+			return nil, err
+		}
+		// A legacy approval is not an advisory decision and must be researched again.
+		if entry["lifecycle_status"] == "AUTO_APPROVED" {
+			entry["lifecycle_status"] = "RESEARCH_PENDING"
+			entry["next_recheck_at"] = ""
+		}
+		entry["automatic_admission"] = false
+	}
+	for _, key := range []string{"state_version", "research_cursor"} {
+		if state[key] == nil {
+			state[key] = 0
+		}
+	}
+	state["rules_version"] = "v42-auto-research-v3-lineage-go-advisory"
+	state["automatic_admission"] = false
+	return state, nil
+}
+
+func saveResearchProgress(path string, state map[string]any, now time.Time) error {
+	state["updated_at"] = now.UTC().Format(time.RFC3339Nano)
+	return writeJSON(path, state)
+}
+
+func enqueueResearchCandidates(state map[string]any, rows []map[string]any, now time.Time) {
+	candidates := state["candidates"].(map[string]any)
+	for _, row := range rows {
+		asn := row["asn"].(uint32)
+		key := strconv.FormatUint(uint64(asn), 10)
+		entry, ok := candidates[key].(map[string]any)
+		if !ok {
+			entry = map[string]any{"asn": asn, "lifecycle_status": "NEW", "first_seen_at": now.UTC().Format(time.RFC3339Nano), "organization": row["organization"], "presumed_group": row["presumed_group"], "recheck_attempts": 0}
+			candidates[key] = entry
+		}
+		entry["evidence_sources"] = researchStrings(entry["evidence_sources"], row["discovery_sources"])
+		entry["discovery_reasons"] = researchStrings(entry["discovery_reasons"], row["discovery_reasons"])
+		entry["automatic_admission"] = false
+	}
+}
+
+func researchEvidenceFresh(entry map[string]any, now time.Time) bool {
+	decision, _ := entry["decision_record"].(map[string]any)
+	stamp := decision["fetched_at"]
+	if researchText(stamp) == "" {
+		stamp = entry["last_researched_at"]
+	}
+	observed := researchTime(stamp)
+	return !observed.IsZero() && !observed.After(now) && !observed.Before(now.AddDate(0, 0, -14))
+}
+
+func researchBackoff(attempts int, now time.Time) string {
+	days := [...]int{1, 3, 7, 14, 30}
+	return now.UTC().AddDate(0, 0, days[min(max(attempts, 0), len(days)-1)]).Format(time.RFC3339Nano)
+}
+
+func researchQueue(state map[string]any, now time.Time) ([]uint32, int) {
+	type item struct {
+		asn      uint32
+		priority int
+		stamp    time.Time
+	}
+	items := []item{}
+	batches := state["admission_batches"].(map[string]any)
+	for key, raw := range state["candidates"].(map[string]any) {
+		entry := raw.(map[string]any)
+		status := researchText(entry["lifecycle_status"])
+		priority, stamp := 1, researchTime(entry["last_researched_at"])
+		next := researchTime(entry["next_recheck_at"])
+		switch status {
+		case "ADMITTED", "PUBLICATION_PENDING", "PUBLISHED", "REJECTED_POLICY":
+			continue
+		case "", "NEW", "RESEARCH_PENDING", "RECHECK_PENDING":
+			priority, stamp = 0, researchTime(entry["first_seen_at"])
+		case "PR_PENDING", "PR_CREATED", "CI_PENDING", "CI_FAILED", "MERGE_PENDING", "ADMISSION_PLANNED", "VALIDATION_PENDING", "VALIDATION_FAILED", "BLOCKED_AUTHORIZATION":
+			batchID := researchText(entry["admission_batch_id"])
+			batch, _ := batches[batchID].(map[string]any)
+			if batchID != "" && batch != nil && next.After(now) && researchEvidenceFresh(entry, now) {
+				continue
+			}
+		case "MANUAL_REVIEW":
+			if researchEvidenceFresh(entry, now) {
+				continue
+			}
+		default:
+			if next.After(now) {
+				continue
+			}
+		}
+		asn, _ := strconv.ParseUint(key, 10, 32)
+		items = append(items, item{uint32(asn), priority, stamp})
+	}
+	sort.Slice(items, func(i, j int) bool {
+		a, b := items[i], items[j]
+		if a.priority != b.priority {
+			return a.priority < b.priority
+		}
+		if !a.stamp.Equal(b.stamp) {
+			return a.stamp.Before(b.stamp)
+		}
+		return a.asn < b.asn
+	})
+	queue := make([]uint32, len(items))
+	for i, item := range items {
+		queue[i] = item.asn
+	}
+	if len(queue) == 0 {
+		return queue, 0
+	}
+	cursor, _ := researchCounter(state["research_cursor"])
+	anchor := researchText(state["research_cursor_meta"].(map[string]any)["anchor_id"])
+	for i, asn := range queue {
+		if anchor == fmt.Sprintf("AS%d", asn) {
+			return queue, i
+		}
+	}
+	return queue, cursor % len(queue)
+}
+
+func runPersistentASNResearch(ctx context.Context, path string, state map[string]any, fetch auditJSONFetcher, limit int, known, guards map[uint32]bool, masks researchCoverageMasks, now time.Time) (map[string]any, error) {
+	queue, start := researchQueue(state, now)
+	entries := state["candidates"].(map[string]any)
+	meta := state["research_cursor_meta"].(map[string]any)
+	generation, _ := researchCounter(meta["cycle_generation"])
+	processed, _ := researchCounter(meta["processed_count"])
+	rows := []map[string]any{}
+	unavailable := 0
+	for i := 0; i < min(limit, len(queue)); i++ {
+		if ctx.Err() != nil {
+			break
+		}
+		index := (start + i) % len(queue)
+		asn := queue[index]
+		entry := entries[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+		row := map[string]any{"asn": asn, "organization": entry["organization"], "presumed_group": entry["presumed_group"], "discovery_sources": researchStrings(entry["evidence_sources"]), "discovery_reasons": researchStrings(entry["discovery_reasons"]), "automatic_admission": false}
+		page := buildASNResearch(ctx, map[string]any{"candidates": []map[string]any{row}}, fetch, 1, known, guards, masks)
+		if page["collected"] != 1 {
+			break // An interrupted collection does not consume its queue position.
+		}
+		unavailable += page["mandatory_source_unavailable"].(int)
+		previous := researchText(entry["fingerprint"])
+		attempts, _ := researchCounter(entry["recheck_attempts"])
+		entry["next_recheck_at"] = ""
+		switch row["lifecycle_status"] {
+		case "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "SOURCE_UNAVAILABLE", "INACTIVE_MONITORING", "VALIDATION_FAILED":
+			entry["next_recheck_at"] = researchBackoff(attempts, now)
+			attempts++
+		}
+		for k, v := range row {
+			if k != "research_evidence" {
+				entry[k] = v
+			}
+		}
+		entry["last_researched_at"] = now.UTC().Format(time.RFC3339Nano)
+		entry["recheck_attempts"] = attempts
+		row["dedup_status"] = "NEW"
+		if previous != "" {
+			row["dedup_status"] = "CHANGED"
+			if previous == row["fingerprint"] {
+				row["dedup_status"] = "UNCHANGED"
+			}
+		}
+		row["manual_review_required"] = true
+		rows = append(rows, row)
+		next := (index + 1) % len(queue)
+		if next == 0 {
+			generation++
+		}
+		processed++
+		state["research_cursor"] = next
+		state["research_cursor_meta"] = map[string]any{"cycle_generation": generation, "index": next, "anchor_id": fmt.Sprintf("AS%d", queue[next]), "processed_count": processed, "total_units": len(queue), "updated_at": now.UTC().Format(time.RFC3339Nano), "state_version": state["state_version"]}
+		if err := saveResearchProgress(path, state, now); err != nil {
+			return nil, err
+		}
+	}
+	status := "COLLECTED"
+	switch {
+	case limit == 0:
+		status = "SKIPPED"
+	case ctx.Err() != nil:
+		status = "PARTIAL_BUDGET"
+	case len(rows) < len(queue):
+		status = "PARTIAL_LIMIT"
+	case unavailable > 0:
+		status = "PARTIAL_SOURCE_UNAVAILABLE"
+	}
+	return map[string]any{"status": status, "total_candidates": len(queue), "queued_total": len(entries), "collected": len(rows), "mandatory_source_unavailable": unavailable, "limit": limit, "coverage_input_errors": masks.errors, "dat_sha256": masks.datSHA, "automatic_admission": false, "candidates": rows, "research_cursor": state["research_cursor"], "research_cursor_meta": state["research_cursor_meta"]}, nil
+}

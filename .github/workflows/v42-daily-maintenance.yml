@@ -1,8 +1,8 @@
-name: GeoIP v42 Daily Due Maintenance Cycle
+name: v42 Daily Maintenance
 
 on:
   schedule:
-    - cron: "15 5 * * *"
+    - cron: '15 5 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -27,44 +27,86 @@ on:
         default: "25"
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
-  group: geoip-v42-daily-maintenance
+  group: v42-daily-maintenance
   cancel-in-progress: false
 
 jobs:
-  daily-maintenance:
+  admission-authorization:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
+    outputs:
+      token_ok: ${{ steps.preflight.outputs.token_ok }}
+      token_reason: ${{ steps.preflight.outputs.token_reason }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go and build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+
+      - name: Preflight admission PR token
+        id: preflight
+        env:
+          AUTO_ADMISSION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.AUTO_ADMISSION_TOKEN || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-maint-out"
+          /tmp/geoip-ctl maint admission-pr preflight \
+            --repo "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/v42-maint-out/auth_preflight.json"
+          echo "token_ok=$(jq -r '.token_ok' "$RUNNER_TEMP/v42-maint-out/auth_preflight.json")" >> "$GITHUB_OUTPUT"
+          echo "token_reason=$(jq -r '.reason' "$RUNNER_TEMP/v42-maint-out/auth_preflight.json")" >> "$GITHUB_OUTPUT"
+
+  daily-maintenance:
+    needs: admission-authorization
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      has_changes: ${{ steps.plan.outputs.has_changes }}
+      state_changed: ${{ steps.plan.outputs.state_changed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Python dependencies
-        run: |
-          python3 -m pip install --quiet -r .github/scripts/requirements-ci-tests.txt
-          python3 -m pip install --quiet ruff==0.17.6
-
-      - name: Pull authoritative persistent state
+      - name: Setup Go and build geoip-ctl
         shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+
+      - name: Pull managed state
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/v42-state" "$RUNNER_TEMP/v42-release" "$RUNNER_TEMP/v42-maint-out" "$RUNNER_TEMP/v42-maint-cache"
-          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'" \
-            python3 .github/scripts/v42_state_sync.py pull \
-              --repo-dir . \
-              --state-dir "$RUNNER_TEMP/v42-state" \
-              --seed-research .github/data/v42-asn-research-state.json
+          mkdir -p "$RUNNER_TEMP/v42-state" "$RUNNER_TEMP/v42-state-before" "$RUNNER_TEMP/v42-maint-out" "$RUNNER_TEMP/v42-release"
+          /tmp/geoip-ctl maint state-sync pull \
+            --repo "$GITHUB_REPOSITORY" --branch v42-maintenance-state \
+            --state-dir "$RUNNER_TEMP/v42-state" \
+            --seed-research .github/data/v42-asn-research-state.json \
+            --workflow v42-daily-maintenance
+          cp -a "$RUNNER_TEMP/v42-state/." "$RUNNER_TEMP/v42-state-before/"
 
-      - name: Fetch latest published release inputs and verify manifest SHA-256
+      - name: Fetch latest published release inputs
         id: release_check
         shell: bash
         run: |
@@ -76,196 +118,252 @@ jobs:
               --connect-timeout 10 --max-time 30 --retry 2 \
               "$base/$name" -o "$RUNNER_TEMP/v42-release/$name"
           done
-          python3 - "$RUNNER_TEMP/v42-release" <<'PY'
-          import hashlib, json, pathlib, sys
-          root = pathlib.Path(sys.argv[1])
-          manifest = json.loads((root / "geoip_RU_v41_release_manifest.json").read_text(encoding="utf-8"))
-          expected_sha = manifest["assets"]["geoip_RU.dat"]["sha256"]
-          actual_sha = hashlib.sha256((root / "geoip_RU.dat").read_bytes()).hexdigest()
-          if actual_sha != expected_sha:
-              raise SystemExit(f"geoip_RU.dat SHA-256 mismatch: {actual_sha} != {expected_sha}")
-          PY
+          expected_sha="$(jq -er '.assets["geoip_RU.dat"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
+          actual_sha="$(sha256sum "$RUNNER_TEMP/v42-release/geoip_RU.dat" | awk '{print $1}')"
+          if [[ "$actual_sha" != "$expected_sha" ]]; then
+            echo "::error::geoip_RU.dat SHA-256 mismatch: $actual_sha != $expected_sha"
+            exit 1
+          fi
           echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
-          echo "release_sha=$rel_sha" >> "$GITHUB_OUTPUT"
-          manifest_sha="$(sha256sum "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json" | cut -d' ' -f1)"
-          echo "manifest_sha256=$manifest_sha" >> "$GITHUB_OUTPUT"
 
-      - name: Preflight AUTO_ADMISSION_TOKEN
-        id: auth_preflight
-        shell: bash
-        env:
-          AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/v42_admission_pr.py preflight --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/v42-maint-out/auth_preflight.json"
-          token_ok="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-maint-out/auth_preflight.json'))['token_ok'] else 'false')")"
-          token_reason="$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/v42-maint-out/auth_preflight.json'))['reason'])")"
-          echo "token_ok=$token_ok" >> "$GITHUB_OUTPUT"
-          echo "token_reason=$token_reason" >> "$GITHUB_OUTPUT"
-
-      - name: Reconcile unfinished admission and maintenance PRs
-        id: reconcile
-        shell: bash
+      - name: Reconcile, recheck due findings, investigate reviews and plan maintenance actions
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          TOKEN_OK: ${{ steps.auth_preflight.outputs.token_ok }}
-          TOKEN_REASON: ${{ steps.auth_preflight.outputs.token_reason }}
+          TOKEN_OK: ${{ needs.admission-authorization.outputs.token_ok }}
+          TOKEN_REASON: ${{ needs.admission-authorization.outputs.token_reason }}
           RELEASE_CONFIRMED: ${{ steps.release_check.outputs.release_confirmed }}
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          AS_OF: ${{ inputs.as_of || '' }}
+          MAX_DUE_ITEMS: ${{ inputs.max_due_items || '20' }}
+          MAX_REVIEW_ITEMS: ${{ inputs.max_review_items || '25' }}
         run: |
           set -euo pipefail
-          git fetch origin main
-          main_sha="$(git rev-parse origin/main)"
-          echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"
-          gh pr list --state all --head "auto/v42-asn-admission" --limit 10 \
-            --json number,state,headRefName,headRefOid,baseRefOid,mergeCommit,autoMergeRequest,statusCheckRollup,author,url \
-            > "$RUNNER_TEMP/v42-maint-out/admission_prs.json" || echo "[]" > "$RUNNER_TEMP/v42-maint-out/admission_prs.json"
-          gh pr list --state all --head "auto/v42-maintenance-actions" --limit 10 \
-            --json number,state,headRefName,headRefOid,baseRefOid,mergeCommit,autoMergeRequest,statusCheckRollup,author,url \
-            > "$RUNNER_TEMP/v42-maint-out/maintenance_prs.json" || echo "[]" > "$RUNNER_TEMP/v42-maint-out/maintenance_prs.json"
-          snap_tag="$(gh release list --limit 10 --json tagName --jq '[.[] | select(.tagName | startswith("geoip-v41-snapshot-"))][0].tagName // ""' || echo "")"
-          extra_flags=()
+          common_flags=()
+          if [[ "$DRY_RUN" == "true" ]]; then
+            common_flags+=(--dry-run)
+          fi
+          if [[ -n "$AS_OF" ]]; then
+            common_flags+=(--as-of "$AS_OF")
+          fi
+
+          reconcile_flags=(
+            --repo "$GITHUB_REPOSITORY"
+            --main-sha "$GITHUB_SHA"
+            --manifest-json "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json"
+            --token-error "$TOKEN_REASON"
+          )
           if [[ "$RELEASE_CONFIRMED" == "true" ]]; then
-            extra_flags+=(--release-confirmed)
+            reconcile_flags+=(--release-confirmed)
           fi
           if [[ "$TOKEN_OK" == "true" ]]; then
-            extra_flags+=(--has-valid-token)
+            reconcile_flags+=(--has-valid-token)
           fi
-          python3 .github/scripts/v42_admission_pr.py reconcile \
-            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
-            --prs-json "$RUNNER_TEMP/v42-maint-out/admission_prs.json" \
-            --main-sha "$main_sha" \
-            --manifest-json "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json" \
-            --snapshot-tag "$snap_tag" \
-            --token-error "$TOKEN_REASON" \
-            --out "$RUNNER_TEMP/v42-maint-out/reconcile_admission.json" \
-            "${extra_flags[@]}"
-          python3 .github/scripts/v42_admission_pr.py reconcile-maintenance \
-            --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
-            --prs-json "$RUNNER_TEMP/v42-maint-out/maintenance_prs.json" \
-            --main-sha "$main_sha" \
-            --manifest-json "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json" \
-            --token-error "$TOKEN_REASON" \
-            --out "$RUNNER_TEMP/v42-maint-out/reconcile_maintenance.json" \
-            "${extra_flags[@]}"
-          locked="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-maint-out/reconcile_maintenance.json'))['active_pr_locked'] else 'false')")"
-          echo "active_pr_locked=$locked" >> "$GITHUB_OUTPUT"
+          if [[ "$DRY_RUN" == "true" ]]; then
+            reconcile_flags+=(--dry-run)
+          fi
 
-      - name: Run bounded due findings and BGP recheck
-        shell: bash
-        env:
-          MAX_DUE_ITEMS: ${{ inputs.max_due_items || '20' }}
-        run: |
-          set -euo pipefail
+          /tmp/geoip-ctl maint admission-pr reconcile \
+            "${reconcile_flags[@]}" \
+            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+            --output "$RUNNER_TEMP/v42-maint-out/reconcile.json"
+          /tmp/geoip-ctl maint admission-pr reconcile-maintenance \
+            "${reconcile_flags[@]}" \
+            --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
+            --output "$RUNNER_TEMP/v42-maint-out/reconcile_maintenance.json"
+
           rc=0
-          timeout 10m python3 .github/scripts/v42_asn_audit.py \
+          timeout 10m /tmp/geoip-ctl maint asn-audit \
             --due-recheck \
             --max-due-items "$MAX_DUE_ITEMS" \
             --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
-            --research-state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
-            --cache-dir "$RUNNER_TEMP/v42-maint-cache/asn" \
-            --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" \
-            --hard-exclusions "$RUNNER_TEMP/v42-release/geoip_RU_v41_blocked_ip_exclusions.txt" \
-            --hard-exclusions-exact "$RUNNER_TEMP/v42-release/geoip_RU_blocked_ip_exact_and_legacy_hard.txt" \
-            --admission-exclusions ".github/data/v41-regional-admission-exclusions.tsv" \
-            --ru-prefixes "$RUNNER_TEMP/v42-release/geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt" \
-            --json-out "$RUNNER_TEMP/v42-maint-out/due_recheck.json" \
-            --md-out "$RUNNER_TEMP/v42-maint-out/due_recheck.md" || rc=$?
+            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+            --release-dir "$RUNNER_TEMP/v42-release" \
+            --output "$RUNNER_TEMP/v42-maint-out/due_recheck.json" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            "${common_flags[@]}" || rc=$?
           if [[ "$rc" == 124 ]]; then
             echo "::warning::Due findings recheck reached 10 minutes; preserving checkpoint"
           elif [[ "$rc" != 0 ]]; then
             exit "$rc"
           fi
 
-      - name: Run bounded due-review schedule audit
-        shell: bash
-        env:
-          AS_OF: ${{ inputs.as_of || '' }}
-          MAX_REVIEW_ITEMS: ${{ inputs.max_review_items || '25' }}
-          V42_RF_EVIDENCE_KEYS: ${{ github.ref == 'refs/heads/main' && secrets.V42_RF_EVIDENCE_KEYS || '' }}
-          V42_RF_EVIDENCE_INBOX: ${{ vars.V42_RF_EVIDENCE_INBOX }}
-          V42_APPROVED_PROBE_TARGETS: ${{ vars.V42_APPROVED_PROBE_TARGETS }}
-          RF_RELEASE_SHA: ${{ steps.release_check.outputs.release_sha }}
-          RF_MANIFEST_SHA: ${{ steps.release_check.outputs.manifest_sha256 }}
-        run: |
-          set -euo pipefail
-          extra_args=()
-          if [[ -n "$AS_OF" ]]; then
-            extra_args+=(--as-of "$AS_OF")
-          fi
-          timeout 10m python3 .github/scripts/v42_review_schedule.py \
+          timeout 10m /tmp/geoip-ctl maint review-schedule \
+            --investigate \
             --due-only \
-            --rf-release-sha "$RF_RELEASE_SHA" \
-            --rf-manifest-sha256 "$RF_MANIFEST_SHA" \
-            --max-investigations "$MAX_REVIEW_ITEMS" \
-            --budget-seconds 540 \
-            --review-state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
+            --max-items "$MAX_REVIEW_ITEMS" \
+            --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
             --research-state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
-            --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" \
-            --cache-dir "$RUNNER_TEMP/v42-maint-cache/review" \
-            --json-out "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
-            --md-out "$RUNNER_TEMP/v42-maint-out/review_schedule.md" \
+            --release-dir "$RUNNER_TEMP/v42-release" \
+            --output "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
             --actions-out "$RUNNER_TEMP/v42-maint-out/proposed_actions.json" \
-            "${extra_args[@]}"
+            --summary "$GITHUB_STEP_SUMMARY" \
+            "${common_flags[@]}"
 
-      - name: Plan corrective maintenance batch
-        id: plan_maintenance
-        shell: bash
-        env:
-          MAIN_SHA: ${{ steps.reconcile.outputs.main_sha }}
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/v42_maintenance_actions.py from-reports \
+          /tmp/geoip-ctl maint actions from-reports \
+            --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
             --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
-            --review-report "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
-            --maintenance-state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
-            --base-sha "$MAIN_SHA" \
-            --plan-out "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json"
-          has_changes="$(python3 -c "import json; print('true' if json.load(open('$RUNNER_TEMP/v42-maint-out/maintenance_plan.json'))['has_changes'] else 'false')")"
+            --asn-audit "$RUNNER_TEMP/v42-maint-out/due_recheck.json" \
+            --review "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
+            --base-sha "$GITHUB_SHA" \
+            --output "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \
+            "${common_flags[@]}"
+
+          has_changes="$(jq -r '.has_changes' "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json")"
+          if [[ "$has_changes" == "true" && "$DRY_RUN" != "true" && "$TOKEN_OK" != "true" ]]; then
+            /tmp/geoip-ctl maint asn-admission record-auth-blocked \
+              --kind maintenance \
+              --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
+              --plan "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \
+              --reason "$TOKEN_REASON"
+          fi
+          if [[ "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-maint-out/reconcile.json")" != "false" || "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-maint-out/reconcile_maintenance.json")" != "false" ]]; then
+            echo "::notice::Managed PR active; competing changes locked"
+            has_changes=false
+          fi
+          if [[ "$DRY_RUN" == "true" ]]; then
+            has_changes=false
+          fi
+
+          if [[ "$has_changes" == "true" && "$TOKEN_OK" == "true" ]]; then
+            source .github/scripts/install_v41_rule_compilers.sh
+            install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+            GOTOOLCHAIN=local go test -count=1 ./internal/maint ./cmd/geoip-ctl ./internal/ciguard
+          fi
+
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
 
-      - name: Run local pre-PR validation gates
-        if: steps.plan_maintenance.outputs.has_changes == 'true' && inputs.dry_run != true && steps.auth_preflight.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true'
+          state_changed="$(/tmp/geoip-ctl maint state-sync diff \
+            --before-dir "$RUNNER_TEMP/v42-state-before" \
+            --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed | booleans | tostring')"
+          if [[ "$DRY_RUN" == "true" ]]; then
+            state_changed=false
+          fi
+          echo "state_changed=$state_changed" >> "$GITHUB_OUTPUT"
+
+      - name: Upload maintenance artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-daily-maintenance-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-maint-out/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload managed state artifact
+        if: (steps.plan.outputs.state_changed == 'true' || steps.plan.outputs.has_changes == 'true') && inputs.dry_run != true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-daily-maintenance-state-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-managed-pr:
+    needs: [admission-authorization, daily-maintenance]
+    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.admission-authorization.outputs.token_ok == 'true' && needs.daily-maintenance.outputs.has_changes == 'true'
+    permissions:
+      contents: read
+    outputs:
+      state_updated: ${{ steps.publish.outputs.state_updated }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Go and build geoip-ctl
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pytest -q .github/scripts/test_v42_pr_c_maintenance_and_review.py .github/scripts/test_v42_stage_c_review_schedule.py .github/scripts/test_v42_policy.py
-          mapfile -t py_scripts < <(find .github/scripts -maxdepth 1 -name '*.py' ! -name 'test_*.py' ! -name '*v38*' ! -name '*v39*' | sort)
-          ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 "${py_scripts[@]}"
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
 
-      - name: Publish corrective maintenance PR
-        if: steps.plan_maintenance.outputs.has_changes == 'true' && inputs.dry_run != true && steps.auth_preflight.outputs.token_ok == 'true' && steps.reconcile.outputs.active_pr_locked != 'true'
+      - name: Download maintenance plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-daily-maintenance-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-maint-out
+
+      - name: Download managed state
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-daily-maintenance-state-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state
+
+      - name: Publish managed maintenance PR
+        id: publish
         shell: bash
         env:
-          AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
+          AUTO_ADMISSION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.AUTO_ADMISSION_TOKEN || '' }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/v42_admission_pr.py publish-maintenance-pr \
+          rc=0
+          /tmp/geoip-ctl maint admission-pr publish-maintenance \
             --repo "$GITHUB_REPOSITORY" \
             --repo-dir . \
             --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
-            --plan-json "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \
-            --branch "auto/v42-maintenance-actions" \
-            --force-with-lease \
-            --match-head-commit
+            --plan "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \
+            --output "$RUNNER_TEMP/v42-maint-out/publish_pr.json" || rc=$?
+          if [[ -f "$RUNNER_TEMP/v42-maint-out/publish_pr.json" ]]; then
+            jq -r '"Maintenance PR status=\(.status) action=\(.action // "") pr=\(.pr_number // 0) reason=\(.reason // "")"' \
+              "$RUNNER_TEMP/v42-maint-out/publish_pr.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "state_updated=true" >> "$GITHUB_OUTPUT"
+          exit "$rc"
 
-      - name: Persist authoritative maintenance state
-        if: always() && inputs.dry_run != true
+      - name: Upload post-publish managed state
+        if: always() && !cancelled() && steps.publish.outputs.state_updated == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-daily-maintenance-state-post-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state/
+          if-no-files-found: error
+          retention-days: 14
+
+  persist-managed-state:
+    needs: [daily-maintenance, publish-managed-pr]
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.daily-maintenance.result == 'success' && (needs.daily-maintenance.outputs.state_changed == 'true' || needs.publish-managed-pr.outputs.state_updated == 'true')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go and build geoip-ctl
         shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+
+      - name: Download post-publish managed state
+        if: needs.publish-managed-pr.outputs.state_updated == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-daily-maintenance-state-post-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state
+
+      - name: Download managed state
+        if: needs.publish-managed-pr.outputs.state_updated != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-daily-maintenance-state-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-state
+
+      - name: Push managed maintenance state
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          GIT_CONFIG_PARAMETERS="'http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}'" \
-            python3 .github/scripts/v42_state_sync.py push \
-              --repo-dir . \
-              --state-dir "$RUNNER_TEMP/v42-state" \
-              --message "chore(v42): sync persistent state from daily maintenance [skip ci]"
-
-      - name: Upload daily maintenance reports
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: v42-daily-maintenance-reports
-          path: ${{ runner.temp }}/v42-maint-out/
-          retention-days: 30
+          /tmp/geoip-ctl maint state-sync push \
+            --repo "$GITHUB_REPOSITORY" --branch v42-maintenance-state \
+            --state-dir "$RUNNER_TEMP/v42-state" --workflow v42-daily-maintenance

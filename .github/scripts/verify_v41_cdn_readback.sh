@@ -6,9 +6,18 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/v41_cdn_files.sh"
 
 mode="${1:-all}"
+changed=()
 case "$mode" in
-  all|pinned|public) ;;
-  *) echo "Expected all, pinned or public read-back mode" >&2; exit 2 ;;
+  all|pinned|public) [[ $# -le 1 ]] || exit 2 ;;
+  public-targeted)
+    [[ $# -ge 3 && ( "$3" == 0 || "$3" == 1 ) ]] || exit 2
+    purge_status="$2"
+    repair_unchanged="$3"
+    shift 3
+    changed=("$@")
+    printf 'skipped\n' > "$purge_status"
+    ;;
+  *) echo "Expected all, pinned, public or public-targeted read-back mode" >&2; exit 2 ;;
 esac
 
 tmp="$(mktemp -d)"
@@ -35,11 +44,10 @@ probe() {
 }
 
 # One shared retry schedule per phase. Successfully verified files leave the
-# pending queue immediately. No purge here: it belongs to the caller.
+# pending queue immediately. Targeted delivery uses the first failure set.
 verify_pending() {
   local base="$1" phase="$2" delay file
   shift 2
-  pending=("${V41_CDN_FILES[@]}")
   local next=()
   for delay in "$@"; do
     if (( delay )); then sleep "$delay"; fi
@@ -57,7 +65,7 @@ verify_pending() {
   return 1
 }
 
-if [[ "$mode" != public ]]; then
+if [[ "$mode" == all || "$mode" == pinned ]]; then
   # The immutable raw origin retains its short, strict per-file retry.
   for file in "${V41_CDN_FILES[@]}"; do
     confirmed=0
@@ -77,7 +85,37 @@ if [[ "$mode" != public ]]; then
   [[ "$mode" != pinned ]] || exit 0
 fi
 
-if ! verify_pending "$cdn" public 0 5 15 30 60 120; then
+pending=("${V41_CDN_FILES[@]}")
+if [[ "$mode" == public-targeted ]]; then
+  if verify_pending "$cdn" public 0; then
+    exit 0
+  fi
+  targets=()
+  for file in "${pending[@]}"; do
+    if [[ "$repair_unchanged" == 1 ]]; then
+      targets+=("$file")
+    else
+      for changed_file in "${changed[@]}"; do
+        if [[ "$file" == "$changed_file" ]]; then
+          targets+=("$file")
+          break
+        fi
+      done
+    fi
+  done
+  if (( ${#targets[@]} )); then
+    if bash "$(dirname "${BASH_SOURCE[0]}")/purge_v41_jsdelivr.sh" --selected "${targets[@]}"; then
+      printf 'confirmed\n' > "$purge_status"
+    else
+      printf 'not confirmed\n' > "$purge_status"
+      echo "::warning::jsDelivr targeted purge not confirmed"
+    fi
+  fi
+  delays=(5 15 30 60 120)
+else
+  delays=(0 5 15 30 60 120)
+fi
+if ! verify_pending "$cdn" public "${delays[@]}"; then
   for file in "${pending[@]}"; do
     echo "::warning::jsDelivr bytes not confirmed: $file. Use GitHub Release."
   done

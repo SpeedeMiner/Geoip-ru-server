@@ -5,55 +5,86 @@ on:
       - feature/geoip-direct-rukzby-v41-integration
   pull_request:
     branches: [main]
+
+permissions: {}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Setup Go
-        # v7.0.0; pin the action implementation to an immutable commit.
-        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version: "1.26.10"
-          cache-dependency-path: .github/scripts/geoip-v37-builder/go.sum
-      - name: Parse workflow YAML and compile v41/v42 Python sources
+          fetch-depth: 2
+      - name: Archive PR source for development
+        id: source_archive
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        shell: bash
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          python3 - <<'PY'
-          import pathlib
-          import yaml
-          workflow=pathlib.Path(".github/workflows/geoip-v41.yml")
-          with workflow.open(encoding="utf-8") as f:
-              data=yaml.safe_load(f)
-          if not isinstance(data,dict) or "jobs" not in data:
-              raise SystemExit("Invalid workflow mapping")
-          for pattern in ("*v41*.py", "*v42*.py"):
-              for path in sorted(pathlib.Path(".github/scripts").glob(pattern)):
-                  compile(path.read_text(encoding="utf-8"),str(path),"exec")
-                  print("PYTHON OK",path)
-          print("YAML OK",list(data.keys()), "jobs",list(data["jobs"]))
-          PY
+          git archive --format=tar.gz \
+            --output="${RUNNER_TEMP}/geoip-source.tar.gz" \
+            "$HEAD_SHA"
+      - name: Upload PR source archive
+        if: steps.source_archive.outcome == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geoip-source-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/geoip-source.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+      - name: Setup Go
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+      - name: Cache Go modules and build outputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go', '.github/scripts/geoip-v37-builder/**/*.go') }}
+          restore-keys: |
+            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-
 
       - name: Run ShellCheck on active shell scripts
         run: |
-          mapfile -t sh_scripts < <(find .github/scripts -maxdepth 1 -name '*.sh' ! -name 'install_v41_rule_compilers.sh' ! -name 'v41_cdn_files.sh' | sort)
+          mapfile -t sh_scripts < <(find .github/scripts -maxdepth 1 -name '*.sh' ! -name 'v41_cdn_files.sh' | sort)
           shellcheck -S warning -x -P .github/scripts "${sh_scripts[@]}"
 
-      - name: Run Ruff safety and reliability checks
+      - name: Run actionlint and print toolchain versions
+        shell: bash
         run: |
-          python3 -m pip install --quiet ruff==0.17.6
-          mapfile -t py_scripts < <(find .github/scripts -maxdepth 1 -name '*.py' ! -name 'test_*.py' ! -name '*v38*' ! -name '*v39*' | sort)
-          ruff check --select E722,F401,F541,B008,B023,B904,SIM115,PLW1510 "${py_scripts[@]}"
+          set -euo pipefail
+          printf 'Runner image: %s %s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+          go version
+          shellcheck --version
+          if command -v actionlint >/dev/null 2>&1; then
+            actionlint -version
+            actionlint
+          else
+            echo "actionlint not preinstalled; Go YAML and supply-chain regression checks remain mandatory"
+          fi
 
-      - name: Verify CDN publication and repair workflow boundaries
-        run: python3 .github/scripts/validate_v41_cdn_workflows.py
-
-      - name: Verify released and advertised CDN client links
-        run: python3 -m unittest discover -s .github/scripts -p test_v41_cdn_client_links.py
-
-      - name: Execute publication candidate verifier regression tests
-        run: python3 -m unittest discover -s .github/scripts -p test_v41_publication_candidate.py -v
+      - name: Run root Go internal/cmd race tests and vet
+        shell: bash
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l internal cmd)"
+          if [[ -n "$unformatted" ]]; then
+            echo "Unformatted Go files:"
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+          GOTOOLCHAIN=local go mod verify
+          GOTOOLCHAIN=local go vet ./...
+          GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/... ./cmd/...
 
       - name: Run Go formatting, vet, and unit tests
         shell: bash

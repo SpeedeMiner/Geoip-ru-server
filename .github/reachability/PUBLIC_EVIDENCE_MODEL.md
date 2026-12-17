@@ -7,7 +7,7 @@ No workflow, source collector, registry, builder or publication changes.
 
 ## Offline use
 
-    python3 .github/scripts/v42_public_evidence_correlation.py \
+    geoip-ctl probe review \
       --as-of 2026-12-12T12:00:00+00:00 \
       --json /tmp/public-evidence.json --markdown /tmp/public-evidence.md \
       /tmp/globalping-result.json /tmp/vpn-result.json /tmp/ooni-result.json
@@ -103,8 +103,7 @@ requests, credentials, production workflows or publish artifacts.
 
 ## Verification / rollback
 
-    python3 -m py_compile .github/scripts/v42_public_evidence_correlation.py .github/scripts/test_v42_public_evidence_correlation.py
-    python3 -m unittest discover -s .github/scripts -p 'test_v42_public_evidence_correlation.py' -v
+    go test ./internal/probe/... -v
 
 Full Build must run the discovered regression tests, replay isolation and
 publication staging preflight; coverage delta must follow A/B/C before merge.
