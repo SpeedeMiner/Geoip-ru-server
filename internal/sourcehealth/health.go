@@ -528,6 +528,22 @@ func Run(opts Options, stdout io.Writer) error {
 		}
 		return failure("MANDATORY_SEMANTIC_DRIFT", "comparison")
 	}
+	if candidate.CoreBlocks {
+		// The predecessor policy was authenticated by verifyPreviousRelease.
+		// Read its already verified digest from the release binding; no advisory IO.
+		var release struct {
+			Assets map[string]struct {
+				SHA string `json:"sha256"`
+			} `json:"assets"`
+		}
+		if err := readJSON(opts.PreviousReleaseManifest, &release); err != nil {
+			return err
+		}
+		state := carryBlockDiagnosticState(previous.CoreBlocks, previousDoc, opts.Predecessor, opts.PreviousTag, release.Assets["geoip_RU_v41_manifest.json"].SHA)
+		if err := bindBlockDiagnosticState(opts.Mode, doc, state); err != nil {
+			return err
+		}
+	}
 	return writeBinding(opts.Candidate.Manifest, opts.Mode, opts.Predecessor, doc, decision.Report)
 }
 
