@@ -74,8 +74,6 @@ curl --fail --silent --show-error --location --proto '=https' --proto-redir '=ht
   --output "$dest/v41-block-inputs.tar.gz" \
   "https://github.com/$GITHUB_REPOSITORY/releases/download/$SNAPSHOT_TAG/v41-block-inputs.tar.gz"
 printf '%s  %s\n' "$block_sha" "$dest/v41-block-inputs.tar.gz" | sha256sum -c -
-"$geoip_ctl" bundle --block-inputs verify \
-  "$dest/provenance.tsv" "$dest/v41-block-inputs.tar.gz"
 
 # Compare the actual public release files against the manifest in the staged Git tree.
 git -C "$dest" show "$SNAPSHOT_SHA:geoip_RU_v41_release_manifest.json" > "$dest/staged-manifest.json"
@@ -95,6 +93,15 @@ for name in "${V41_CLIENT_ASSETS[@]}" geoip_RU_v41_manifest.json \
 done
 cmp "$dest/staged-manifest.json" "$dest/geoip_RU_v41_release_manifest.json"
 "$geoip_ctl" release-manifest verify "$dest" --manifest "$dest/staged-manifest.json"
+# Select the archive inventory only after authenticating the released policy.
+block_profile="$(jq -er 'if type != "object" then error("invalid policy")
+    elif has("core_blocks") then
+      if .core_blocks == true then "core" elif .core_blocks == false then "historical" else error("invalid core_blocks") end
+    else "historical" end' "$dest/geoip_RU_v41_manifest.json")"
+bundle_profile=(--block-inputs)
+if [[ "$block_profile" == core ]]; then bundle_profile=(--core-block-inputs); fi
+"$geoip_ctl" bundle "${bundle_profile[@]}" verify \
+  "$dest/provenance.tsv" "$dest/v41-block-inputs.tar.gz"
 
 # Require the exact checked parent to still be current when the server updates
 # the ref. The direct-parent check above guarantees this is a fast-forward.

@@ -41,6 +41,10 @@ type BlockFeedComparison struct {
 
 // ReadBlockFeedStats reads and validates the required live block-feed stats rows.
 func ReadBlockFeedStats(path string) (map[string]BlockFeedCount, error) {
+	return readBlockFeedStats(path, blockFeedRequired)
+}
+
+func readBlockFeedStats(path string, required []string) (map[string]BlockFeedCount, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -61,7 +65,7 @@ func ReadBlockFeedStats(path string) (map[string]BlockFeedCount, error) {
 			return nil, rerr
 		}
 		name := row[0]
-		if !slices.Contains(blockFeedRequired, name) {
+		if !slices.Contains(required, name) {
 			continue
 		}
 		if _, dup := counts[name]; dup {
@@ -86,13 +90,13 @@ func ReadBlockFeedStats(path string) (map[string]BlockFeedCount, error) {
 		}
 		counts[name] = BlockFeedCount{Status: status, Approved: approved}
 	}
-	if len(counts) != len(blockFeedRequired) {
+	if len(counts) != len(required) {
 		return nil, fmt.Errorf("%s: missing blocked-feed stats rows", path)
 	}
 	return counts, nil
 }
 
-func readBlockFeedHashes(path string) (map[string]string, error) {
+func readBlockFeedHashes(path string, required []string) (map[string]string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -113,7 +117,7 @@ func readBlockFeedHashes(path string) (map[string]string, error) {
 			return nil, rerr
 		}
 		name := row[1]
-		if !slices.Contains(blockFeedRequired, name) {
+		if !slices.Contains(required, name) {
 			continue
 		}
 		if _, dup := out[name]; dup {
@@ -146,18 +150,54 @@ func BlockFeedReviewDigest(statsPath string, feeds [3]string) (string, error) {
 
 // ValidateBlockFeedCounts compares candidate live block-feed counts against previous release stats.
 func ValidateBlockFeedCounts(previousPath, candidatePath string, feeds [3]string, prevProv, candProv, reviewedSHA string, stdout io.Writer) error {
-	prev, err := ReadBlockFeedStats(previousPath)
+	return validateBlockFeedCounts(previousPath, candidatePath, blockFeedRequired, prevProv, candProv, reviewedSHA, stdout, func() (string, error) {
+		return BlockFeedReviewDigest(candidatePath, feeds)
+	})
+}
+
+// CoreBlockFeedReviewDigest binds a review to only the critical subnet feed and
+// its candidate stats. Historical review digests retain their original schema.
+func CoreBlockFeedReviewDigest(statsPath, subnetPath string) (string, error) {
+	h := sha256.New()
+	_, _ = h.Write([]byte("geoip-v42-core-block-feed-review-v1\n"))
+	for _, item := range [][2]string{{"stats", statsPath}, {"antifilter-subnet.lst", subnetPath}} {
+		sha, err := shaFileHex(item[1])
+		if err != nil {
+			return "", err
+		}
+		_, _ = fmt.Fprintf(h, "%s %s\n", item[0], sha)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// ValidateCoreBlockFeedCounts compares the mandatory subnet row in either a
+// historical or a Core stats file, without reading advisory feed files.
+func ValidateCoreBlockFeedCounts(previousPath, candidatePath, subnetPath, prevProv, candProv, reviewedSHA string, stdout io.Writer) error {
+	digest, err := CoreBlockFeedReviewDigest(candidatePath, subnetPath)
+	if err != nil {
+		return fmt.Errorf("unable to digest Core block inputs: %w", err)
+	}
+	return validateBlockFeedCounts(previousPath, candidatePath, []string{"antifilter-subnet.lst"}, prevProv, candProv, reviewedSHA, stdout, func() (string, error) {
+		return digest, nil
+	})
+}
+
+func validateBlockFeedCounts(previousPath, candidatePath string, required []string, prevProv, candProv, reviewedSHA string, stdout io.Writer, reviewDigest func() (string, error)) error {
+	prev, err := readBlockFeedStats(previousPath, required)
 	if err != nil {
 		return fmt.Errorf("blocked-feed comparison: %w", err)
 	}
-	cand, err := ReadBlockFeedStats(candidatePath)
+	cand, err := readBlockFeedStats(candidatePath, required)
 	if err != nil {
 		return fmt.Errorf("blocked-feed comparison: %w", err)
 	}
 	var results []BlockFeedComparison
 	var unusual []string
-	for _, name := range blockFeedRequired {
+	for _, name := range required {
 		oldC, newC := prev[name], cand[name]
+		if len(required) == 1 && newC.Approved == 0 {
+			return errors.New("Core subnet feed has no approved prefixes")
+		}
 		verdict := "ok"
 		switch {
 		case newC.Status == blockFeedFallback:
@@ -188,8 +228,8 @@ func ValidateBlockFeedCounts(previousPath, candidatePath string, feeds [3]string
 		}
 	}
 	if prevProv != "" && candProv != "" {
-		oldH, e1 := readBlockFeedHashes(prevProv)
-		newH, e2 := readBlockFeedHashes(candProv)
+		oldH, e1 := readBlockFeedHashes(prevProv, required)
+		newH, e2 := readBlockFeedHashes(candProv, required)
 		if e1 != nil || e2 != nil {
 			if stdout != nil {
 				_, _ = io.WriteString(stdout, "::warning::Feed content comparison unavailable (missing or invalid provenance)\n")
@@ -214,7 +254,7 @@ func ValidateBlockFeedCounts(previousPath, candidatePath string, feeds [3]string
 		}
 	}
 	if len(unusual) > 0 {
-		sha, err := BlockFeedReviewDigest(candidatePath, feeds)
+		sha, err := reviewDigest()
 		if err != nil {
 			return fmt.Errorf("unable to digest review inputs: %w", err)
 		}

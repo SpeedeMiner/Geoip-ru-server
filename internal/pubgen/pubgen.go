@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -155,6 +156,33 @@ func RollingPaths(mode string) ([]string, error) {
 	default:
 		return nil, errors.New("invalid rolling inventory mode")
 	}
+}
+
+// RollingPathsForCandidate selects the inventory from the release-bound policy,
+// not from the presence or absence of advisory files.
+func RollingPathsForCandidate(root, mode string) ([]string, error) {
+	paths, err := RollingPaths(mode)
+	if err != nil {
+		return nil, err
+	}
+	manifest, err := replay.ParseAndValidateReleaseManifest(filepath.Join(root, ManifestName), "", true)
+	if err != nil {
+		return nil, err
+	}
+	const policyName = "geoip_RU_v41_manifest.json"
+	scope, err := replay.BlockBundleScopeForPolicy(filepath.Join(root, policyName), manifest.Assets[policyName])
+	if err != nil {
+		return nil, err
+	}
+	if scope == replay.BundleScopeCoreBlock {
+		if mode != "v42" || manifest.Schema != replay.SchemaRIS {
+			return nil, errors.New("Core block inventory requires v42 RIS snapshot")
+		}
+		paths = slices.DeleteFunc(paths, func(name string) bool {
+			return name != "antifilter-subnet.lst" && slices.Contains(replay.BlockBundleMembers, name)
+		})
+	}
+	return paths, nil
 }
 
 // ManifestGeneration parses and validates release manifest bytes against repo, sha, and tag.
@@ -1058,7 +1086,7 @@ func VerifyRollingInventory(repo, root, mode string) error {
 	if err != nil {
 		return err
 	}
-	paths, err := RollingPaths(mode)
+	paths, err := RollingPathsForCandidate(root, mode)
 	if err != nil {
 		return err
 	}

@@ -210,12 +210,15 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		actionsOut := fs.String("actions-out", "", "optional path to write proposed maintenance actions JSON")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
+		evidence := fs.String("fixed-input-evidence", "", "trusted independent no-retention replay evidence JSON")
+		evidenceSHA := fs.String("fixed-input-evidence-sha256", "", "independently trusted evidence SHA-256")
+		evidenceDAT := fs.String("fixed-input-without-retention-dat", "", "verified no-retention replay DAT")
 		fixture := fs.String("dry-run-fixture", "", "isolated review & deep findings fixture JSON; stdout only")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if *state != "" || *researchState != "" || *relDir != "" || *asOf != "" || *investigate || *dueOnly || *dryRun || *actionsOut != "" || *out != "" || *sum != "" {
+			if *state != "" || *researchState != "" || *relDir != "" || *asOf != "" || *investigate || *dueOnly || *dryRun || *actionsOut != "" || *out != "" || *sum != "" || *evidence != "" || *evidenceSHA != "" || *evidenceDAT != "" {
 				fmt.Fprintln(stderr, "ERROR: review-schedule --dry-run-fixture is stdout-only and cannot be combined with state, output, or investigation flags")
 				return exitIOError
 			}
@@ -232,19 +235,22 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 		})
 		if err := maint.RunReviewScheduleWithOptions(maint.ReviewScheduleOptions{
-			DataDir:           *dataDir,
-			StatePath:         *state,
-			ResearchStatePath: *researchState,
-			ReleaseDir:        *relDir,
-			OutPath:           *out,
-			SummaryPath:       *sum,
-			ActionsOutPath:    *actionsOut,
-			AsOf:              *asOf,
-			MaxItems:          *maxItems,
-			SetMaxItems:       setMaxItems,
-			Investigate:       *investigate,
-			DueOnly:           *dueOnly,
-			DryRun:            *dryRun,
+			FixedInputEvidence:    *evidence,
+			FixedInputEvidenceSHA: *evidenceSHA,
+			FixedInputDAT:         *evidenceDAT,
+			DataDir:               *dataDir,
+			StatePath:             *state,
+			ResearchStatePath:     *researchState,
+			ReleaseDir:            *relDir,
+			OutPath:               *out,
+			SummaryPath:           *sum,
+			ActionsOutPath:        *actionsOut,
+			AsOf:                  *asOf,
+			MaxItems:              *maxItems,
+			SetMaxItems:           setMaxItems,
+			Investigate:           *investigate,
+			DueOnly:               *dueOnly,
+			DryRun:                *dryRun,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError

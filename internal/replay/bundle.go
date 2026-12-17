@@ -26,9 +26,10 @@ import (
 type BundleScope string
 
 const (
-	BundleScopeRegistry BundleScope = "registry"
-	BundleScopeUpstream BundleScope = "upstream"
-	BundleScopeBlock    BundleScope = "block"
+	BundleScopeRegistry  BundleScope = "registry"
+	BundleScopeUpstream  BundleScope = "upstream"
+	BundleScopeBlock     BundleScope = "block"
+	BundleScopeCoreBlock BundleScope = "core-block"
 )
 
 const (
@@ -160,6 +161,29 @@ func ParseUpstreamCatalogMembers(raw []byte) ([]string, error) {
 	return members, nil
 }
 
+// BlockBundleScopeForPolicy selects the archive profile from release-bound policy bytes.
+func BlockBundleScopeForPolicy(path string, expected ReleaseAsset) (BundleScope, error) {
+	raw, err := readFileBounded(path, MaxAssetBytes)
+	if err != nil {
+		return "", err
+	}
+	if int64(len(raw)) != expected.Bytes || snapshotHash(raw) != expected.SHA256 {
+		return "", errors.New("block profile policy does not match release manifest")
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return "", errors.New("invalid block profile policy")
+	}
+	switch string(doc["core_blocks"]) {
+	case "", "false":
+		return BundleScopeBlock, nil
+	case "true":
+		return BundleScopeCoreBlock, nil
+	default:
+		return "", errors.New("invalid core_blocks policy marker")
+	}
+}
+
 // ResolveBundleMembers returns the ordered member list for a bundle scope.
 func ResolveBundleMembers(scope BundleScope, catalogPath string) ([]string, bool, error) {
 	switch scope {
@@ -167,6 +191,9 @@ func ResolveBundleMembers(scope BundleScope, catalogPath string) ([]string, bool
 		return slices.Clone(RegistryBundleMembers), false, nil
 	case BundleScopeBlock:
 		return slices.Clone(BlockBundleMembers), true, nil
+	case BundleScopeCoreBlock:
+		// No historical aliases or optional placeholders in the Core archive.
+		return []string{"antifilter-subnet.lst"}, false, nil
 	case BundleScopeUpstream:
 		if catalogPath == "" {
 			return nil, false, errors.New("upstream catalog path is required")
@@ -562,6 +589,16 @@ func VerifyBundle(provenancePath, archivePath string, scope BundleScope, catalog
 // RestoreBundle verifies every byte of archivePath before creating outDir and
 // writing extracted member files. Never modifies a pre-existing outDir.
 func RestoreBundle(provenancePath, archivePath, outDir string, scope BundleScope, catalogPath string) (*BundleResult, error) {
+	return restoreBundle(provenancePath, archivePath, outDir, scope, catalogPath, false)
+}
+
+// RestoreHistoricalBlockSubnet verifies the original historical archive but
+// materializes only the mandatory subnet needed by a Core successor.
+func RestoreHistoricalBlockSubnet(provenancePath, archivePath, outDir string) (*BundleResult, error) {
+	return restoreBundle(provenancePath, archivePath, outDir, BundleScopeBlock, "", true)
+}
+
+func restoreBundle(provenancePath, archivePath, outDir string, scope BundleScope, catalogPath string, subnetOnly bool) (*BundleResult, error) {
 	baseMembers, isBlock, err := ResolveBundleMembers(scope, catalogPath)
 	if err != nil {
 		return nil, err
@@ -573,6 +610,13 @@ func RestoreBundle(provenancePath, archivePath, outDir string, scope BundleScope
 	res, files, err := checkedBundleMembers(provenancePath, archivePath, baseMembers, isBlock, true)
 	if err != nil {
 		return nil, err
+	}
+	if subnetOnly {
+		const subnet = "antifilter-subnet.lst"
+		if len(files[subnet]) == 0 {
+			return nil, errors.New("historical archive missing mandatory subnet")
+		}
+		selected = []string{subnet}
 	}
 	if err := os.Mkdir(outDir, 0o755); err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package maint
 
 import (
 	"fmt"
+	"net/netip"
 	"sort"
 	"strings"
 	"time"
@@ -162,7 +163,7 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 
 	probe := req.Probe
 	// Strict invariant: unavailable/timeout/error source is never negative evidence.
-	if IsUnavailableSource(probe.SourceStatus) {
+	if IsUnavailableSource(probe.SourceStatus) && req.File != "v41-temporary-release-retention.tsv" {
 		res.Decision = "INCONCLUSIVE"
 		res.Status = "SOURCE_UNAVAILABLE"
 		res.SafeAction = "RETAIN_AND_RECHECK"
@@ -193,15 +194,26 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 		if scope == "" {
 			scope = req.Entry
 		}
+		prefix, parseErr := netip.ParsePrefix(scope)
+		validScope := parseErr == nil && prefix == prefix.Masked() && prefix.Addr().Is4() && prefix.Bits() == 24
 		var recovery map[string]any
-		if probe.RecoveryEvidence != nil {
+		if validScope && !req.AdvisoryOnly && !probe.GlobalGuardOverlap && probe.SourceStatus == "AVAILABLE" {
 			recovery = RecoveryClaim(scope, probe.RecoveryEvidence, nowUTC)
 		}
-		diag, err := RetentionFailureDiagnostics(probe.PreviousHoldState, nowUTC, probe.ConfirmedRetentionFailure, recovery, scope)
+		confirmed := probe.ConfirmedRetentionFailure && probe.SourceStatus == "SOURCE_UNAVAILABLE" && !req.AdvisoryOnly && validScope
+		diag, err := RetentionFailureDiagnostics(probe.PreviousHoldState, nowUTC, confirmed, recovery, scope)
 		if err != nil {
 			return ReviewInvestigationResult{}, err
 		}
 		res.HoldDiagnostics = diag
+		if probe.SourceStatus == "INVALID_EVIDENCE" || !validScope {
+			res.Decision = "EVIDENCE_INSUFFICIENT"
+			res.Status = "EVIDENCE_INSUFFICIENT"
+			res.SafeAction = "RETAIN_AND_RECHECK"
+			res.Note = "Invalid scope-bound source evidence; HOLD fails closed"
+			res.EvidenceFingerprint = computeReviewResultFingerprint(res)
+			return res, nil
+		}
 		holdState, _ := diag["hold_failure_state"].(string)
 		switch holdState {
 		case "FAILURE_WINDOW_EXPIRED":
@@ -210,8 +222,12 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 			res.SafeAction = "MANUAL_REVIEW_RETENTION_EXPIRY"
 			res.Note = "Temporary retention HOLD >48h expired without recovery; manual review required (no auto-delete)"
 		case "FAILURE_WINDOW_OPEN":
-			res.Decision = "HOLD_ACTIVE"
-			res.Status = "DEFERRED"
+			res.Decision = "NEEDS_RECHECK"
+			res.Status = "NEEDS_RECHECK"
+			if confirmed {
+				res.Decision = "SOURCE_UNAVAILABLE"
+				res.Status = "SOURCE_UNAVAILABLE"
+			}
 			res.SafeAction = "RETAIN_WITHIN_HOLD_WINDOW"
 			res.RecommendedNextReview = today.AddDate(0, 0, 1).Format(time.DateOnly)
 			res.Note = "Temporary retention within non-renewable 48h HOLD window"
@@ -221,7 +237,8 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 			res.SafeAction = "RETAIN_AND_RECHECK"
 			res.Note = "Invalid or future-skewed HOLD anchor; failing closed without deletion"
 		default:
-			if recovery != nil {
+			accepted, _ := diag["hold_recovery"].(map[string]any)
+			if recovery != nil && accepted["verified_at"] == recovery["verified_at"] && accepted["confirmed_at"] == recovery["confirmed_at"] {
 				res.Decision = "RECOVERY_CONFIRMED"
 				res.Status = "CONFIRMED"
 				res.SafeAction = "MANUAL_REVIEW_RETENTION_RELEASE"

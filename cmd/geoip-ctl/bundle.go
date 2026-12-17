@@ -13,12 +13,14 @@ import (
 
 func runBundle(args []string, stdout, stderr io.Writer) int {
 	var upstreamCatalog string
-	var blockInputs bool
+	var blockInputs, coreBlockInputs bool
 	var positional []string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--block-inputs":
 			blockInputs = true
+		case "--core-block-inputs":
+			coreBlockInputs = true
 		case "--upstream-catalog":
 			if i+1 >= len(args) {
 				fmt.Fprintln(stderr, "registry bundle rejected: --upstream-catalog requires a path")
@@ -30,16 +32,18 @@ func runBundle(args []string, stdout, stderr io.Writer) int {
 			positional = append(positional, args[i])
 		}
 	}
-	if upstreamCatalog != "" && blockInputs {
-		fmt.Fprintln(stderr, "registry bundle rejected: --upstream-catalog and --block-inputs are mutually exclusive")
+	if (upstreamCatalog != "" && (blockInputs || coreBlockInputs)) || (blockInputs && coreBlockInputs) {
+		fmt.Fprintln(stderr, "registry bundle rejected: bundle scopes are mutually exclusive")
 		return exitIntegrity
 	}
 	if len(positional) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl bundle [--upstream-catalog PATH | --block-inputs] <create|verify|restore> ...")
+		fmt.Fprintln(stderr, "usage: geoip-ctl bundle [--upstream-catalog PATH | --block-inputs | --core-block-inputs] <create|verify|restore> ...")
 		return exitIntegrity
 	}
 	scope := replay.BundleScopeRegistry
-	if blockInputs {
+	if coreBlockInputs {
+		scope = replay.BundleScopeCoreBlock
+	} else if blockInputs {
 		scope = replay.BundleScopeBlock
 	} else if upstreamCatalog != "" {
 		scope = replay.BundleScopeUpstream

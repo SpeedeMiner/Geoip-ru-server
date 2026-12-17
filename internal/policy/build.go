@@ -26,6 +26,7 @@ type BuildOptions struct {
 	Profile       string
 	StrictSHA256  bool
 	LockFile      string
+	CoreBlocks    bool
 }
 
 // BuildSelfChecks records the fail-closed pre-emission invariant checks.
@@ -45,6 +46,7 @@ type BuildSelfChecks struct {
 // BuildResult contains the verified 13-stage Authoritative Core policy output.
 type BuildResult struct {
 	Profile            string
+	CoreBlocks         bool
 	AsOf               string
 	Snapshot           Snapshot
 	SnapshotSHA256     string
@@ -238,6 +240,9 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 		return nil, &replay.ExitCodeError{Code: 1, Err: fmt.Errorf("invalid as-of date %q: %w", asOf, err)}
 	}
 
+	if opts.CoreBlocks && !opts.StrictSHA256 {
+		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("Core blocked-source build requires strict replay")}
+	}
 	if opts.StrictSHA256 {
 		replayDir := opts.ReplayDir
 		if replayDir == "" {
@@ -257,12 +262,12 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 				return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("strict build must use bound replay index and normalized directories")}
 			}
 		}
-		if err := replay.VerifyBuildReplay(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf); err != nil {
+		if err := replay.VerifyBuildReplayProfile(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks); err != nil {
 			return nil, err
 		}
 	}
 
-	snapshot, err := BindSnapshotFromDir(opts.InputsDir, bgpIndexDir, dataDir, asOf, opts.ReplayDir)
+	snapshot, err := bindSnapshotFromDir(opts.InputsDir, bgpIndexDir, dataDir, asOf, opts.CoreBlocks, opts.ReplayDir)
 	if err != nil {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("bind snapshot: %w", err)}
 	}
@@ -280,7 +285,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 	}
 	snapSHA := sha256HexBytes(append(rawSnap, '\n'))
 
-	inputs, _, err := preparePolicySnapshot(snapshot)
+	inputs, _, err := preparePolicySnapshotProfile(snapshot, opts.CoreBlocks)
 	if err != nil {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("prepare policy snapshot: %w", err)}
 	}
@@ -314,6 +319,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 
 	return &BuildResult{
 		Profile:            "v42-authoritative-core",
+		CoreBlocks:         opts.CoreBlocks,
 		AsOf:               asOf,
 		Snapshot:           snapshot,
 		SnapshotSHA256:     snapSHA,
