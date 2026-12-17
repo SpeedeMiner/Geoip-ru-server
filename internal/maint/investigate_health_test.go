@@ -107,7 +107,7 @@ func TestReviewScheduleCorrelationAndInvestigators(t *testing.T) {
 			Date:         "2026-12-10",
 			AdvisoryOnly: false,
 			Probe: ReviewProbeEvidence{
-				SourceStatus:              "AVAILABLE",
+				SourceStatus:              "SOURCE_UNAVAILABLE",
 				ConfirmedRetentionFailure: true,
 				PreviousHoldState: map[string]any{
 					"prefix":          "192.0.2.0/24",
