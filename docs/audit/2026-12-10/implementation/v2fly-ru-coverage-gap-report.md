@@ -14,6 +14,8 @@
 
 **Ближайший приоритет #213:** использовать уже подготовленные 8438 disjoint rows, B17–B21 group triage и закреплённые evidence без нового массового RIB/RPKI/RIR/Atlas сбора. Начать с региональных ISP и новых точных префиксов известных операторов, где отсутствует лишь одно существенное подтверждение. Перепроверить актуальное покрытие main/release перед R2, чтобы не повторять уже принятый #214 и другие admission. 54 ранее подтверждённых pairs (+86528 IPv4 / 0 IPv6 на исследовательском snapshot) сохранить; не считать всё это новым покрытием текущего release. При достаточных доказательствах формировать следующую связанную группу Tier 1 для отдельного R2 PR без ожидания завершения всех остаточных исследований. Windows collector, полная классификация UNKNOWN, полный RIB join и дополнительные активные измерения — необязательны для закрытия R0; использовать только если они решают конкретный значимый пробел. При отсутствии новых доказательств завершить R0 на основании точного учёта, существующего подтверждённого результата, явно задокументированных остаточных UNKNOWN/Tier 2 и зелёного exact-HEAD CI. Не продолжать новые волны только ради количества проверок.
 
+**Актуальный результат §5.18:** 33 пары уже опубликованы (#214), 30 точных пар (+18688 IPv4 / 0 IPv6) подготовлены к отдельному R2; 9 из них новые AS197287. Исторические расчёты A−B сохраняются, текущий release сверён по digest. Остаточные UNKNOWN не блокируют R0.
+
 ## 1. Закреплённые входы
 
 - main `4ae43a383c19b4c4b34511c24977d87fbb47d157`, release `484c3fddbf5b18816e450baa2314fa2287934494`. [PR #212](https://github.com/SpeedeMiner/Geoip-ru-server/pull/212) merged, [post-merge push 50058012879](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50058012879) SUCCESS, exact source HEAD; snapshot [geoip-v41-snapshot-50058012879.1](https://github.com/SpeedeMiner/Geoip-ru-server/releases/tag/geoip-v41-snapshot-50058012879.1), опубликован 13:02:25 UTC, tag -> release SHA выше. [Release manifest](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_v41_release_manifest.json), SHA-256 `bd709b32f948702a1704e2d769580cf3a4e1bf824f2b2ae9cb17bbd4e45610ba` по API и release commit. DAT совпадает с принятым кандидатом #212, включая +43 008 IPv4, 0 IPv6; результаты #211/#212 не переисследованы.
@@ -44,12 +46,12 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | Остаток после P ∪ H | 808883 | 258262959165988636467172464394240 |
 | Покрытие v2fly после P ∪ H, % | 98.259755 | 74.913622 |
 | Прочие обоснованные исключения (глобальные сети, не mandatory) | 38784 | 0 |
-| Tier 1 | 86528 | 0 |
-| Tier 2 | 534224 | 92948912881695362126395421491200 |
+| Tier 1 | 88832 | 0 |
+| Tier 2 | 531920 | 92948912881695362126395421491200 |
 | Tier 3 (включает mandatory) | 38811 | 0 |
 | UNKNOWN | 149347 | 165314046284293274340777042903040 |
-| Потенциальное покрытие после Tier 1, % | 98.445855 | 74.913622 |
-| После Tier 1 и P ∪ H, % | 98.445913 | 74.913622 |
+| Потенциальное покрытие после Tier 1, % | 98.450812 | 74.913622 |
+| После Tier 1 и P ∪ H, % | 98.450869 | 74.913622 |
 
 Нормализованные CIDR (не метрика равенства):
 
@@ -76,11 +78,11 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | FOREIGN_ORIGIN | 0 | 0 |
 | STALE_OR_UNANNOUNCED | 71168 | 2535301200456458802993406410752 |
 | V2FLY_GEOLOCATION_ERROR | 0 | 0 |
-| POLICY_GAP | 86528 | 0 |
-| REVIEW_REQUIRED | 463056 | 90413611681238903323402015080448 |
+| POLICY_GAP | 88832 | 0 |
+| REVIEW_REQUIRED | 460752 | 90413611681238903323402015080448 |
 | UNKNOWN | 149347 | 165314046284293274340777042903040 |
 
-[Полный TSV](v2fly-ru-coverage-gap.tsv): 1784 IPv4 и 6654 IPv6 непересекающихся строк (CIDR могут быть дополнительно разбиты по доказательству, origin или признаку). Повторно нормализованный union TSV равен A − B в обоих направлениях, sum(length rows) = union(length), попарные пересечения 0. Tier 1 ∩ B/P/H = 0/0, Tier 1 − (A − B) = 0/0. Проверка не по строкам и не только по количеству адресов. UNKNOWN остаётся учтённой категорией, а не доказанным PROXY.
+[Полный TSV](v2fly-ru-coverage-gap.tsv): 1791 IPv4 и 6654 IPv6 непересекающихся строк (CIDR могут быть дополнительно разбиты по доказательству, origin или признаку). Повторно нормализованный union TSV равен A − B в обоих направлениях, sum(length rows) = union(length), попарные пересечения 0. Tier 1 ∩ B/P/H = 0/0, Tier 1 − (A − B) = 0/0. Проверка не по строкам и не только по количеству адресов. UNKNOWN остаётся учтённой категорией, а не доказанным PROXY.
 
 Всесетевой scan: остаток после P/H не пересекает S, Q и G (точные региональные IPv4 и reviewed IPv6 exclusions) в обоих AF; пересечение с reviewed operator registry до удаления H — 1 IPv4, уже обязательное исключение. Отсутствие в S/Q объясняет отсутствие обычного regional/RIR admission, но не устанавливает индивидуальную первопричину для каждого UNKNOWN. BGP90 покрывает 588624 IPv4 / 90413614099090542552660364492800 IPv6 из остатка; без наблюдения 220259 / 167849345066898093914512099901440. В остаточном UNKNOWN с наблюдением 1024 / 2417851639229258349412352, без наблюдения 148323 / 165314043866441635111518693490688. Неанонсируемые в текущем RIS (порог 10 full-feed peers) и RouteViews крупные проверенные участки отнесены к STALE_OR_UNANNOUNCED только при отсутствии в BGP90; это Tier 2, не доказанное зарубежное назначение. Где историческая видимость конфликтует с текущей — REVIEW_REQUIRED.
 
@@ -1107,6 +1109,60 @@ All 32 queried/observed route scopes intersect 29 existing Tier 2 rows, annotate
 
 TSV сохранён byte-for-byte, blob `b0cb82eb7414fabbf8026272bd372d892dd08d92`: 8438 rows, BigInt canonical lengths и pairwise disjointness проверены обе AF, counts 54/4706/36/3642 и все tier totals совпали. Exact A−B union, prior Tier 1 evidence и B/P/H disjointness наследуются от принятого неизменного TSV, не повторный DAT decode. Фактическая production delta 0/0. На момент §5.17 целевой сборщик не запущен; CI HEAD `8b9f997b90824a0b5a181eb40721c30e3c244f48` впоследствии завершился 4/4 success. Согласно ускоренному режиму выше, запуск сборщика опционален; новый HEAD требует штатной приёмки. Не повторять широкие сборы и не запускать новые ручные волны.
 
+## 5.18. Практическая переоценка и второй пакет R2 (18.12.2026, R0)
+
+**Текущая база:** main [`59dc7820ee10f58c276d788799b86554505656d8`](https://github.com/SpeedeMiner/Geoip-ru-server/commit/59dc7820ee10f58c276d788799b86554505656d8), release [`8d800e0c5721958c334d2b18fb07b63b432ded86`](https://github.com/SpeedeMiner/Geoip-ru-server/tree/8d800e0c5721958c334d2b18fb07b63b432ded86), [manifest](https://github.com/SpeedeMiner/Geoip-ru-server/blob/8d800e0c5721958c334d2b18fb07b63b432ded86/geoip_RU_v41_release_manifest.json), [push 50148393636](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50148393636) success. DAT SHA-256 `c1100243b297a08872ddc1c09cb1c6fea8a6b9a20b21c00ff17eba23ccea1f23` **в точности совпадает** с принятым R2 candidate [#214](https://github.com/SpeedeMiner/Geoip-ru-server/pull/214). В #214 доказано интервальное равенство нового RU старому B плюс ровно 33 утверждённые пары (+70144/−0 IPv4, +0/−0 IPv6), PRIVATE неизменён; это позволяет использовать доказанную дельту без повторного декодирования DAT. Проверен актуальный реестр (213 записей): все 33 пары #214 присутствуют. H blob `3909e220cefc728c83f04d8febb6fb3964231194` и checksum прежние; проверены пересечения всех 30 оставшихся кандидатов с текущим H, 16 IPv4 regional admission exclusions и всеми 213 reviewed operator records: 0. P и интервальная принадлежность к старому A−B наследуются от доказанной неизменной PRIVATE и прежней разметки. Не строгий новый locked-input A/B: используется идентичность DAT digest из manifest и принятого candidate, не новое хеширование бинарника. Новые фиды не загружались.
+
+**Новые Tier 1 — AS197287 DonSatTV, +2304 IPv4 / 0 IPv6.** Ранее §5.4 оставлял два residual intervals Tier 2 из-за ROV NotFound, UA RIR и недостаточного подтверждения регионального маршрута. Переиспользованы RIS 17.12 08:00 UTC (323/323 для /24 и /21), RouteViews exact aggregate и каждый из восьми /24 (195 entries), B17 dual-project same-pair union без отмеченного differing origin, exact WHOIS DSTV-NET RU для обоих assignment scopes, RIR UA. [Официальный сайт](https://donsat.tv/) подтверждает именно ООО ЦСКТВ «ДОНСАТТВ ПЛЮС», услуги Интернет/ТВ и офис в Донецке (ул. Петровского, 109), телефон Phoenix. [HE ASN](https://bgp.he.net/AS197287) связывает тот же holder ORG-DSTV1-RIPE с точными двумя блоками и восемью more-specific, [IP2Location ASN](https://www.ip2location.com/as197287) показывает AS44539 Redi LLC как единственный upstream и отсутствие downstreams; [ipctl](https://ipctl.io/as/197287) также показывает один наблюдаемый upstream. [HE 78.31.176.0/24](https://bgp.he.net/net/78.31.176.0/24), [178.213.107.0/24](https://bgp.he.net/net/178.213.107.0/24), [178.213.109.119](https://bgp.he.net/ip/178.213.109.119) и ранее проверенный /24 .110 содержат операторские PTR; [IPinfo ASN](https://ipinfo.io/AS197287) показывает пример 17.15 ms из Москвы к .110.193 (дата измерения не установлена). Не экстраполируем один IP: основание для всех девяти /24 — два точных assignment scopes к одному локальному ISP, однозначные actual routes, профиль оператора, региональный upstream и отсутствие наблюдаемого конфликта. Это routing-policy review, не утверждение о суверенитете или RIR стране; применён существующий прецедент [regional Tier 1 #211/#212](https://github.com/SpeedeMiner/Geoip-ru-server/blob/59dc7820ee10f58c276d788799b86554505656d8/docs/audit/2026-12-10/implementation/regional-origin-donbas-zaporizhzhia-kherson-report.md), где AS44539 и ROV NotFound при достоверном assignment/operator evidence уже использованы (VNET AS34786). NotFound сохраняется, не приравнивается к Valid. Нет собственного нового измерения и нет гарантии reachability всех адресов. Использованы именно девять наблюдаемых /24, не синтетическое деление для обхода ROA/validator; широкое /21 не требуется. Класс: exact reviewed operator prefixes (Authoritative Core), отдельный R2 с проверкой guards и actual delta. Не добавлять весь ASN через company/selected origin.
+
+### Готовая очередь второго R2 — только net-new относительно release выше
+
+33 прежних Tier 1 уже FULL (AS42065 30 / 66560; AS48573 3 / 3584); повторно не добавлять. Остальные 21 ранее доказанные пары из §4.3–4.5 (+16384) и девять новых AS197287 (+2304) образуют пакет из 30 строк. В TSV B23=PRODUCTION_FULL/NET_NEW привязаны к конкретному release, не меняют историческое A−B и не означают вечное состояние покрытия. Все строки ниже имеют class reviewed operator prefixes; доказательства предыдущих 21 не повторяются. Для семи широких IPv4 pairs нужны индивидуальные исключения из текущего /23 ограничения в обоих validators (не делить синтетически); cap уже снят в актуальной policy. Новые /24 AS197287 подходят существующему ограничению. R2 PR должен сохранить country/origin/точные scope, не менять generic threshold, проверить actual interval delta, masks/PRIVATE, protected coverage, gates и parity; для leases проверить актуальность. Это подготовленная review-очередь, не разрешение на merge.
+
+| CIDR | Origin | IPv4 | Evidence |
+|---|---|---:|---|
+| 2.153.248.0/24 | AS31500 | 256 | §4.3–4.5 (previous Tier 1) |
+| 5.63.128.0/21 | AS49813 | 2048 | §4.3–4.5 (previous Tier 1) |
+| 45.8.211.0/24 | AS209641 | 256 | §4.3–4.5 (previous Tier 1) |
+| 45.133.247.0/24 | AS209641 | 256 | §4.3–4.5 (previous Tier 1) |
+| 46.243.7.0/24 | AS209641 | 256 | §4.3–4.5 (previous Tier 1) |
+| 62.128.100.0/23 | AS3327 | 512 | §4.3–4.5 (previous Tier 1) |
+| 72.56.144.0/22 | AS209641 | 1024 | §4.3–4.5 (previous Tier 1) |
+| 72.56.152.0/22 | AS209641 | 1024 | §4.3–4.5 (previous Tier 1) |
+| 78.31.176.0/24 | AS197287 | 256 | §5.18 DON_SAT_B23 |
+| 91.217.80.0/24 | AS209641 | 256 | §4.3–4.5 (previous Tier 1) |
+| 94.142.138.0/24 | AS209641 | 256 | §4.3–4.5 (previous Tier 1) |
+| 94.143.40.0/21 | AS48573 | 2048 | §4.3–4.5 (previous Tier 1) |
+| 94.232.248.0/24 | AS209641 | 256 | §4.3–4.5 (previous Tier 1) |
+| 95.81.76.0/24 | AS209641 | 256 | §4.3–4.5 (previous Tier 1) |
+| 95.81.115.0/24 | AS209641 | 256 | §4.3–4.5 (previous Tier 1) |
+| 95.215.136.0/23 | AS48573 | 512 | §4.3–4.5 (previous Tier 1) |
+| 109.239.128.0/24 | AS31500 | 256 | §4.3–4.5 (previous Tier 1) |
+| 178.213.104.0/24 | AS197287 | 256 | §5.18 DON_SAT_B23 |
+| 178.213.105.0/24 | AS197287 | 256 | §5.18 DON_SAT_B23 |
+| 178.213.106.0/24 | AS197287 | 256 | §5.18 DON_SAT_B23 |
+| 178.213.107.0/24 | AS197287 | 256 | §5.18 DON_SAT_B23 |
+| 178.213.108.0/24 | AS197287 | 256 | §5.18 DON_SAT_B23 |
+| 178.213.109.0/24 | AS197287 | 256 | §5.18 DON_SAT_B23 |
+| 178.213.110.0/24 | AS197287 | 256 | §5.18 DON_SAT_B23 |
+| 178.213.111.0/24 | AS197287 | 256 | §5.18 DON_SAT_B23 |
+| 194.67.196.0/22 | AS209641 | 1024 | §4.3–4.5 (previous Tier 1) |
+| 194.67.202.0/24 | AS209641 | 256 | §4.3–4.5 (previous Tier 1) |
+| 194.67.203.0/24 | AS209641 | 256 | §4.3–4.5 (previous Tier 1) |
+| 194.67.204.0/22 | AS209641 | 1024 | §4.3–4.5 (previous Tier 1) |
+| 194.67.208.0/20 | AS209641 | 4096 | §4.3–4.5 (previous Tier 1) |
+| **Total** | **30 exact pairs** | **18688** | IPv6 0 |
+
+Potential added IPv4 +18688, removed 0 (proposal only; current published B+33 unchanged), IPv6 +0/−0. Historical research Tier 1 now 63 exact pairs / +88832 IPv4 / 0 IPv6 vs original B. Original-v2fly recall after all 63: 98.450812% / 74.913622%. Current #214 recall relative to original A (45672091+70144)/46481001 = 98.410607%. No new production delta in this R0.
+
+### Remaining targeted decisions, no further broad collection
+
+- AS42065 `2a02:1e1::/32`: exact ETELECOM-IPv6 assignment + Valid BGP and already proven regional ISP, [official home](https://etelecom.ru/) and [business](https://b2b.etelecom.ru/) scope confirmed. Under accelerated methodology this is a strong next IPv6 lead; however [official subscriber setup](https://spb.etelecom.ru/equipment) specifies IPv4 DHCP and gives no scoped IPv6 service statement. Current reviewed-operator validator minimum IPv6 /64, so /32 cannot enter this packet; no synthetic /64s or generic widening. Keep Tier 2 until a scoped operational confirmation and explicit exact R2 exception (not a universal traceroute requirement). Potential original gap 79228162514264337593543950336 IPv6, not counted as confirmed. AS31500 `2a03:5f80::/46` remains Tier 2: mixed transit, archive evidence and [PeeringDB](https://www.peeringdb.com/asn/42065) regional IX addresses are outside that /46, minimum /64 likewise applies.
+- AS2118 Relcom shared hosting (NotFound is not automatic disqualification but exact tenant/service remains material), AS31500 transit, AS209641 IHOR lease/customer residual, AS41983 Kaspersky exact corporate service scope, AS141180 Huawei Cloud regional node, AS203273 NetCrafters all retain previous decisions. No class expansion from company label/one endpoint. AS31500 `2.153.249.0/24` known Invalid length unchanged.
+- Group screening of strong B17/B19 claim leads: [AS50867 HOSTKEY](https://bgp.he.net/AS50867), [AS58065 Orion/PacketExchange](https://bgp.he.net/AS58065), [AS199524 Gcore](https://robtex.com/en/as-numbers/AS199524), [AS57578 Misaka](https://www.peeringdb.com/asn/57578), [AS198308 TipTopNet](https://asnbase.com/AS198308), [AS206134 Nekobyte](https://bgp.he.net/AS206134), [AS210550](https://bgp.tools/as/210550), [AS56440 adidas](https://bgp.he.net/AS56440), [AS203020 HostRoyale](https://bgp.he.net/AS203020), [AS57169 EDIS](https://bgp.he.net/AS57169), [AS43317 Veesp](https://bgp.he.net/AS43317) do not establish homogeneous regional-access ISP scope. Leave existing Tier 2 rather than promote on RU assignment flags; no foreign or hard-exclusion conclusions. B19 flags OR across actual routes, do not prove exact scope for carved rows. Targeted public sources read, no new RIB/RPKI/Atlas bulk collection. No further high-confidence scope from this pass; do not block R0 on unresolved UNKNOWN.
+
+**Accounting:** 8445 rows (1791 IPv4 / 6654 IPv6), 63 Tier 1 / 4704 Tier 2 / 36 Tier 3 / 3642 UNKNOWN. Only two AS197287 former Tier 2 rows changed classification (one /21 replaced by eight actual /24); all other original fields preserved, old Tier 1 annotated production reconciliation only. BigInt normalized interval union before/after identical for both AF, pairwise disjointness, address lengths, net-new packet mask/registry intersections PASS. Actual R0 delta 0/0. Previous HEAD `62438750ac2446bcefe6c6f1fda72b6fcf790cbe` all four PR workflows success; new exact HEAD CI required. No production, policy, registry, guards, workflow or v41 changes.
+
 ## 6. Evidence keys и воспроизводимость
 
 В TSV `RIS:<prefix>` = https://stat.ripe.net/data/routing-status/data.json?resource=<prefix> ; `RV:<prefix>` = https://api.routeviews.org/prefix/<prefix> ; `RIR:<prefix>` = https://stat.ripe.net/data/rir-stats-country/data.json?resource=<prefix> ; `ROV:<prefix>` = https://stat.ripe.net/data/rpki-validation/data.json?resource=<origin_asn>&prefix=<prefix> ; `ASN:<n>` = https://stat.ripe.net/data/as-overview/data.json?resource=AS<n> ; `ANN:<n>` = https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS<n>&starttime=2026-12-17T08:00:00&endtime=2026-12-17T08:00:00 . Для exact primary route и parent evidence значения scope в TSV указаны явно. Для 95.161.95/96/100/102/104/125/127 exact origin подтверждён ANN:42065 и RIS parent (95.161.94.0/23 или 95.161.96.0/19), RV exact; запись RIS:<prefix> для этих строк — ссылка для повторной проверки exact, а не утверждение о выполненном отдельном exact RIS запросе. WHOIS: https://stat.ripe.net/data/whois/data.json?resource=<prefix>. RIR result_time 2026-12-15; query date 2026-12-17. GNM/GNM6/IHOR/MIX/AWS/ZEN — §4–5. BGP90 [global union](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_global_bgp_prefixes.txt), S [selected origins](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_BY_KZ_asn_bgp_prefixes.txt), Q [RIR](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_BY_KZ_rir_registered_prefixes.tsv), P = DAT PRIVATE, H = effective mask, R [reviewed direct IP](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/.github/data/v41-reviewed-rkn-ip-records.tsv), T [Telegram](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/.github/data/v41-telegram-official-cidrs.txt), G [IPv4](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/.github/data/v41-regional-admission-exclusions.tsv)/[IPv6](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/.github/data/v41-reviewed-ipv6-admission-exclusions.tsv). ROV/ASN evidence follows actual route, not a claim that an arbitrary carved subprefix has its own ROA.
@@ -1205,5 +1261,5 @@ for f in (4,6):
 
 - PASS: snapshot binding/actual full DAT SHA, exact A/B/P/H interval accounting, complete disjoint TSV partition including UNKNOWN, Tier 1 exact origin/RPKI, local geofeed, operator/assignment and independent prefix measurements as detailed in §4.1–4.3, no P/H overlaps, R0 scope. H checksum sidecar and blob pinned; exact bytes independently verifiable with snippet. No production changes; no new workflow/gate/runner dependency, no repeat production build. Published #212 gates PASS, not substituted for this PR's CI.
 - Live research is **partial**: 149347 IPv4 / 165314046284293274340777042903040 IPv6 remain UNKNOWN; additional Tier 2 requires live prefix-level review. No assertion that unknown addresses are foreign, stale or unusable. No complete global RIB or downstream RIR assignment join (sampled RIB/VRP/NRO join in §5.12–5.13; regional archive triage in §5.14; actual traceroute and targeted historical corroboration in §5.15–5.16, residual locality and tenant purpose still pending), no independent per-prefix field verification for every residual interval, no active RF reachability; RouteViews peer timestamps and RIS collector filters differ. Official power-servers geofeed inaccessible. Data sources and timestamps can drift; this is not locked-input A/B across different dates. Prior #211/#212 accepted evidence reused.
-- No merge authorization. CI exact new PR HEAD to be checked; Draft until acceptance. Future R2 only for reviewed exact pairs after owner approval and production gates; never auto-admit v2fly.
+- No merge authorization. CI exact new PR HEAD to be checked; Draft until exact-HEAD CI acceptance; residual UNKNOWN/Tier 2 are not blockers. Future R2 only for reviewed exact pairs after owner approval and production gates; never auto-admit v2fly.
 
