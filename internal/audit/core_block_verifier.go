@@ -359,7 +359,7 @@ func fetchCoreBlockInputs(opts CoreBlockABOptions, work, inputs, asOf string) (m
 	}
 	rows := strings.Split(strings.TrimSpace(string(raw)), "\n")
 	upstreamNames := []string{"hydra-geoip.dat", "loyalsoldier-by.dat", "loyalsoldier-private.dat", "loyalsoldier-ru.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum", "w1zardz-ru-ipv4.txt"}
-	criticalNames := []string{"telegram-official-cidrs.txt", "delegated-afrinic-latest", "delegated-apnic-latest", "delegated-arin-extended-latest", "delegated-lacnic-extended-latest", "delegated-ripencc-latest", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv", "as-ip-blocks.tar.gz", "antifilter-subnet.lst"}
+	criticalNames := []string{"telegram-official-cidrs.txt", "delegated-afrinic-latest", "delegated-apnic-latest", "delegated-arin-extended-latest", "delegated-lacnic-latest", "delegated-ripencc-latest", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv", "as-ip-blocks.tar.gz", "antifilter-subnet.lst"}
 	if len(rows) != 1+len(upstreamNames)+len(criticalNames) {
 		return report, integrityErr("unexpected pinned Core fetch provenance inventory")
 	}
@@ -429,7 +429,7 @@ fi`,
 		"INPUT_PROVENANCE=" + provenance, "INPUT_PROVENANCE_SHA=provenance.sha256",
 		"TELEGRAM_OFFICIAL_INPUT=telegram-official-cidrs.txt", "BLOCKED_SUBNET_INPUT=antifilter-subnet.lst",
 		"AFRINIC_STATS=delegated-afrinic-latest", "APNIC_STATS=delegated-apnic-latest", "ARIN_STATS=delegated-arin-extended-latest",
-		"LACNIC_STATS=delegated-lacnic-extended-latest", "RIPENCC_STATS=delegated-ripencc-latest",
+		"LACNIC_STATS=delegated-lacnic-latest", "RIPENCC_STATS=delegated-ripencc-latest",
 		"IANA_V4_CSV=iana-ipv4-special-registry.csv", "IANA_V6_CSV=iana-ipv6-special-registry.csv", "IPVERSE_BGP_ARCHIVE=as-ip-blocks.tar.gz",
 		"HYDRA_INPUT=hydra-geoip.dat", "V2FLY_INPUT=v2fly-geoip.dat", "V2FLY_SHA_INPUT=v2fly-geoip.dat.sha256sum",
 		"LOYALSOLDIER_RU_INPUT=loyalsoldier-ru.dat", "LOYALSOLDIER_BY_INPUT=loyalsoldier-by.dat",
