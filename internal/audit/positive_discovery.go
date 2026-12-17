@@ -23,14 +23,15 @@ import (
 // persistence, network, admission or HOLD entry point. Its public JSON is counts
 // only. Exact observations are transient and are not authorization to export rows.
 type PositiveDiscoveryOptions struct {
-	GeoIPInputDir, GeoIPInputSHA256 string
-	GeoIPPrivateReview bool
 	ReleaseDir, ReleaseManifestSHA256, DataDir    string
 	RawDir, Provenance, ProvenanceSHA256          string
 	ObservedAt                                    string
 	RISDir, RISIPv4SHA256, RISIPv6SHA256          string
 	RISObservedAt, EffectivePath, EffectiveSHA256 string
 	ReviewEvidence, ReviewEvidenceSHA256          string
+
+	GeoIPInputDir, GeoIPInputSHA256 string
+	GeoIPPrivateReview              bool
 }
 
 type discoveryCounts struct {
@@ -61,7 +62,6 @@ type discoverySourceMetrics struct {
 }
 
 type PositiveDiscoveryReport struct {
-	AdditionalGeoIP *geoIPDiscoveryReport `json:"additional_geoip,omitempty"`
 	Schema                         string                            `json:"schema"`
 	ReviewOnly                     bool                              `json:"review_only"`
 	Complete                       bool                              `json:"source_set_complete"`
@@ -86,6 +86,8 @@ type PositiveDiscoveryReport struct {
 	Tier1Status                    string                            `json:"tier1_status"`
 	Tier3Status                    string                            `json:"tier3_status"`
 	Cost                           string                            `json:"acquisition_cost"`
+
+	AdditionalGeoIP *geoIPDiscoveryReport `json:"additional_geoip,omitempty"`
 }
 
 // DiscoveryObservation and DiscoveryCandidate are transient review data. The

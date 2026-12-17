@@ -17,6 +17,10 @@ func TestGeoIPCountryParsers(t *testing.T) {
 	if err != nil || s["RU"].V4.Count() != "4" || s["BY"].V4.Count() != "256" || s["KZ"].V6.Count() != "3" || s["UNKNOWN"].V6.Count() != "256" {
 		t.Fatalf("incorrect DB-IP range conversion: %v", err)
 	}
+	boundary, err := parseDBIPCountry([]byte("0.0.0.0,255.255.255.255,RU\n::,ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff,KZ\n"))
+	if err != nil || boundary["RU"].V4.Count() != "4294967296" || boundary["KZ"].V6.Count() != "340282366920938463463374607431768211456" {
+		t.Fatal("inclusive address-space boundary lost")
+	}
 	for _, invalid := range []string{"", "198.18.0.0,198.18.0.1,RU\n", db + "198.18.0.3,198.18.0.4,KZ\n", db + "2001:db8::3,2001:db8::1,RU\n", db + "198.18.0.0,2001:db8::1,RU\n", db + "garbage,garbage,US\n"} {
 		if _, err := parseDBIPCountry([]byte(invalid)); err == nil {
 			t.Fatal("invalid DB-IP accepted")
@@ -50,8 +54,8 @@ func TestGeoIPDiscoveryPinnedAggregate(t *testing.T) {
 	}
 	files := map[string][]byte{"dbip-country-lite.csv.gz": buf.Bytes(),
 		"GeoLite2-Country-Locations-en.csv": []byte("geoname_id,locale_code,country_iso_code\n1,en,RU\n2,en,KZ\n"),
-		"GeoLite2-Country-Blocks-IPv4.csv": []byte("network,geoname_id,registered_country_geoname_id,represented_country_geoname_id\n198.18.0.128/25,1,,\n"),
-		"GeoLite2-Country-Blocks-IPv6.csv": []byte("network,geoname_id,registered_country_geoname_id,represented_country_geoname_id\n2001:db8::/121,2,,\n")}
+		"GeoLite2-Country-Blocks-IPv4.csv":  []byte("network,geoname_id,registered_country_geoname_id,represented_country_geoname_id\n198.18.0.128/25,1,,\n"),
+		"GeoLite2-Country-Blocks-IPv6.csv":  []byte("network,geoname_id,registered_country_geoname_id,represented_country_geoname_id\n2001:db8::/121,2,,\n")}
 	pins := map[string]geoIPPin{}
 	for file, raw := range files {
 		name := "maxmind"
