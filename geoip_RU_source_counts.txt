@@ -6,4 +6,4 @@ loyalsoldier	1	25492	0	0
 loyalsoldier-by	1	731	0	0
 loyalsoldier-private	1	28	0	0
 v2fly	253	1393556	0	0
-w1zardz-ru	1	1064	0	0
+w1zardz-ru	1	1069	0	0

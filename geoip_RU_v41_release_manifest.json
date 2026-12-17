@@ -37,36 +37,36 @@
       "sha256": "ea369243685c6c748c47a12dc6b573aa1978b261358e0a69dad43744b92dd410"
     },
     "geoip_RU_input_provenance.tsv": {
-      "bytes": 5719,
-      "sha256": "7996e8aa461501403dea970cfe3cac241be64b0c451df728b074171d41757d25"
+      "bytes": 5717,
+      "sha256": "cddbf4af71fd8d9c10904ca3f2ab1d328188e1f78360f74456b697c96a1baca4"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 4411,
       "sha256": "ab87cb538b00affac9d8926b39e7a7b7d385ecf92883aa79b0ea87ef46e45b2c"
     },
     "geoip_RU_v41_manifest.json": {
-      "bytes": 41850,
-      "sha256": "24e9bf0c69553d9d8542ba643e36601e81b06136e0779f346f0ce52fc041ec1a"
+      "bytes": 41852,
+      "sha256": "0556963f4b06da7b26dbf891b70ee81e691ec816a2239dd5d83ad09ca86433df"
     },
     "v41-block-inputs.tar.gz": {
       "bytes": 1433048,
-      "sha256": "3fb8c91698306612509d465c57a4031848a3ae44e8c68a5733b01e3335e3b4b7"
+      "sha256": "e3e5fb3dc46aa85cebc0503a835c62d75badbc2ead1841535b0f15508312ba6d"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 4981395,
-      "sha256": "562658743b434115a6d0be74d3cfce0bc2d5e6db1d244755357f7eccdf9bce15"
+      "bytes": 4981394,
+      "sha256": "3477ba819119c27682d98ba2714cbe2f0cc0892cb86034d1d1d6160c59aab3a5"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 7028503,
-      "sha256": "755d41554153480fa73f0a2494fc98d4ae2a8b5541ec9ddf0cae5f1b946e87df"
+      "bytes": 7030908,
+      "sha256": "65f474879592cbef7f496dbe9a571cc2fcd1ac2757f1493045be6f859972cf51"
     },
     "v41-upstream-inputs.tar.gz": {
-      "bytes": 4981959,
-      "sha256": "59f52519a524188deb61bdb3e4a754a2b7ed3db4a1b67bdd7a0b6f58168dfa27"
+      "bytes": 4981981,
+      "sha256": "fac81bb4fea356d05ae77f6302e563e2d35dec138245c1a0f7ae2794b5ec3398"
     }
   },
   "run_attempt": 1,
   "schema": 3,
   "source_commit": "85eda47f32ff9caa6d8c921624a5a58da03c949f",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50027979402"
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50032682436"
 }
