@@ -16,3 +16,17 @@
 
 ## Общая процедура (для всех четырёх PR)
 Перед реализацией проверить текущие main/HEAD, зависимости, behind_by и F-ID; синхронизировать свою ветку один раз при начале работы, без force и без повторных rebase ради изменения base. Использовать GitHub MCP, atomic Git Data commits, expected_sha, штатный PR CI точного HEAD. Локальные target tests только при доступной среде; не разворачивать заново Go и архивы. Не ждать CI polling. Сохранять принятые доказательства с SHA/run ссылками; повторять только изменённый путь, обязательные CI/gates и требуемую R2 приёмку. Scope, blockers, PASS/Ready фиксировать в PR; merge только по разрешению. Production v42, клиентский контракт v41, RU∩PRIVATE=0, RU∩mandatory=0, точная AF parity DAT/SRS/MRS, PRIVATE DAT=SRS, HOLD≤48ч без продления и приоритет hard/PRIVATE неизменны.
+
+
+## Wave 15C.1 — offline positive gap implementation
+
+Addresses F-017/F-022/F-025/F-028 (partial, not closure of all audit findings). R0: existing production workflow, admission, HOLD, registries and client artifacts untouched. #214 already recovered 70,144 IPv4; that admission is not repeated.
+
+- [x] Shared exact AF interval arithmetic using ipset; eight allowlisted category slots (v2fly RU/BY/KZ, Loyalsoldier RU/BY, Hydra DIRECT/WHITELIST, W1ZARDZ). Missing or corrupt slots UNKNOWN; combined and source-exclusive results are partial when any slot is unavailable. v2fly checksum pair verified; release manifest, DAT and mandatory masks bound to pinned inputs.
+- [x] Offline scoped RIS route index input with independent file digest, most-specific clipping, deduplicated origin set, MOAS UNKNOWN, exact in-memory prefix/source attribution; known ASNs are not filtered. All positive-feed lineages remain unresolved, never independent locality claims.
+- [x] Aggregate-only CLI `geoip-ctl audit discovery-gaps`; no network, output path, state write, credentials or workflow changes. Exact observations/candidates deliberately excluded from JSON. No new license/export authorization; no restricted/live datasets added.
+- [x] Fixture tests of Hydra and v2fly paths, IPv4/IPv6, partial masks, duplicates, unique/union, UNKNOWN, MOAS and aggregate export. Execution pending exact-HEAD CI.
+- [ ] Prefix-level locality/ROV evidence verification and Tier 1/Tier 3 classification for eligible leads (not the same as excluded P/H intervals); integrate with existing maint review state and due recheck only after exact evidence/lineage/export authorization. Currently unambiguous BGP leads are Tier 2, other leads UNKNOWN. No automatic approval or confirmed gain.
+- [ ] Real pinned snapshot run, source license/lineage review before any row export, validated source yield and actual acquisition cost; NOT_MEASURED until measured. Regular execution via #165, not here.
+
+Offline invocation: use the existing restored, independently verified release DAT/data manifest/hard input, same-generation registry inputs, upstream raw directory and provenance TSV pinned by SHA-256, and capture time. Optional RIS inputs are existing scoped `ris_routes_v4.tsv` / `ris_routes_v6.tsv` and independent digests; without them all eligible leads are UNKNOWN. The CLI reports aggregate metrics only. Fixture reproduction: `go test ./internal/audit -run TestPositiveDiscovery -v`. No live adapters, no new workflow. Full MVP acceptance pending.
