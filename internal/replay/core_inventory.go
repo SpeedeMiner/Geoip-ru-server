@@ -113,7 +113,7 @@ func bindCoreNormalizedRaw(out, inputs map[string]string, dir string) error {
 		}
 		want := out[name]
 		if name == "loyalsoldier-private.dat" {
-			want = inputs["raw/" + name]
+			want = inputs["raw/"+name]
 		}
 		if want == "" || out[key] != want {
 			return errIntegrity("Core normalized raw binding mismatch: %s", name)

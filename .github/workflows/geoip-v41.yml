@@ -422,6 +422,8 @@ jobs:
       - name: Build DIRECT GeoIP with Go v42
         env:
           V42_OVERLAY_INTERVAL_ENGINE: go
+          GH_TOKEN: ${{ github.token }}
+          V41_HTTP_CACHE_DIR: ${{ runner.temp }}/v41-http-metadata
         shell: bash
         run: |
           set -euo pipefail
@@ -463,6 +465,10 @@ jobs:
             historical) upstream_required=("$HYDRA_INPUT") ;;
             *) exit 1 ;;
           esac
+          ab_args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+            ab_args=(--historical-upstream-ab)
+          fi
           hold_args=()
           if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
               hold_args+=(--hold-inputs-dir "$V42_HOLD_INPUTS")
@@ -485,7 +491,7 @@ jobs:
               --mihomo "$compiler_dir/mihomo" \
               --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 \
               --size-metrics "$RUNNER_TEMP/v41-size-metrics.json" \
-              --emit-compat-reports=true "${block_args[@]}" "${hold_args[@]}" --json-summary
+              --emit-compat-reports=true "${block_args[@]}" "${hold_args[@]}" "${ab_args[@]}" --json-summary
           test -s "$V41_OUTPUT_FILE" || { echo "::error::v41 GeoIP protobuf was not created: $V41_OUTPUT_FILE"; exit 1; }
           rm -f "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA"
           sha256sum "$V41_OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
