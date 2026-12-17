@@ -24,7 +24,7 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-report|core-shadow|core-block-ab|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-report|discovery-gaps|core-shadow|core-block-ab|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -99,6 +99,36 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		writeJSONSummary(stdout, rep)
+		return exitOK
+
+	case "discovery-gaps":
+		fs := flag.NewFlagSet("audit discovery-gaps", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		opts := audit.PositiveDiscoveryOptions{}
+		fs.StringVar(&opts.ReleaseDir, "release-dir", "", "pinned release and restored hard input directory")
+		fs.StringVar(&opts.ReleaseManifestSHA256, "release-manifest-sha256", "", "independent release manifest digest")
+		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "release-bound registry inputs")
+		fs.StringVar(&opts.RawDir, "raw-dir", "", "pinned positive upstream inputs")
+		fs.StringVar(&opts.Provenance, "provenance", "", "pinned upstream provenance TSV")
+		fs.StringVar(&opts.ProvenanceSHA256, "provenance-sha256", "", "independent provenance digest")
+		fs.StringVar(&opts.ObservedAt, "observed-at", "", "capture time (RFC3339)")
+		fs.StringVar(&opts.RISDir, "ris-dir", "", "optional scoped BGP index directory")
+		fs.StringVar(&opts.RISIPv4SHA256, "ris-ipv4-sha256", "", "pinned IPv4 BGP index digest")
+		fs.StringVar(&opts.RISIPv6SHA256, "ris-ipv6-sha256", "", "pinned IPv6 BGP index digest")
+		fs.StringVar(&opts.RISObservedAt, "ris-observed-at", "", "independent BGP capture time (RFC3339)")
+		fs.StringVar(&opts.EffectivePath, "effective-exclusions", "", "optional same-generation effective exclusions")
+		fs.StringVar(&opts.EffectiveSHA256, "effective-exclusions-sha256", "", "independent effective exclusions digest")
+		fs.StringVar(&opts.ReviewEvidence, "review-evidence", "", "optional pinned locally reviewed exact-prefix evidence JSON")
+		fs.StringVar(&opts.ReviewEvidenceSHA256, "review-evidence-sha256", "", "independent review evidence digest")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || opts.ReleaseDir == "" || opts.RawDir == "" || opts.Provenance == "" {
+			return exitIOError
+		}
+		rep, err := audit.BuildPositiveDiscovery(opts)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return mapErrCode(err)
+		}
+		writeJSONSummary(stdout, rep.PositiveDiscoveryReport)
 		return exitOK
 
 	case "core-shadow":
