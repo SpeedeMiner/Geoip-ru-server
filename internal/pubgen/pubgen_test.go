@@ -7,9 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 func TestValidTagAndManifestGeneration(t *testing.T) {
@@ -115,6 +118,85 @@ func TestReconcileSnapshotIdempotent(t *testing.T) {
 	}
 }
 
+func rollingPolicyFixture(t *testing.T, root, policy string, schema int) []byte {
+	t.Helper()
+	policyName := "geoip_RU_v41_manifest.json"
+	if err := os.WriteFile(filepath.Join(root, policyName), []byte(policy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	names, err := replay.ExpectedInventory(schema, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assets := make(map[string]replay.ReleaseAsset)
+	for _, name := range names {
+		assets[name] = replay.ReleaseAsset{Bytes: 1, SHA256: strings.Repeat("a", 64)}
+	}
+	sum := sha256.Sum256([]byte(policy))
+	assets[policyName] = replay.ReleaseAsset{Bytes: int64(len(policy)), SHA256: hex.EncodeToString(sum[:])}
+	body, err := json.Marshal(replay.ReleaseManifest{Schema: schema, Assets: assets})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ManifestName), body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+func TestRollingPathsForCandidate(t *testing.T) {
+	for _, tc := range []struct {
+		name, policy, mode string
+		schema             int
+		core, want         bool
+	}{
+		{"historical", `{}`, "v42", replay.SchemaRIS, false, true},
+		{"explicit historical", `{"core_blocks":false}`, "v42", replay.SchemaRIS, false, true},
+		{"legacy", `{}`, "legacy", replay.SchemaV2, false, true},
+		{"core", `{"core_blocks":true}`, "v42", replay.SchemaRIS, true, true},
+		{"core legacy mismatch", `{"core_blocks":true}`, "legacy", replay.SchemaRIS, false, false},
+		{"core schema mismatch", `{"core_blocks":true}`, "v42", replay.SchemaV2, false, false},
+		{"invalid marker", `{"core_blocks":"true"}`, "v42", replay.SchemaRIS, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			rollingPolicyFixture(t, root, tc.policy, tc.schema)
+			got, err := RollingPathsForCandidate(root, tc.mode)
+			if (err == nil) != tc.want {
+				t.Fatalf("want success=%v: %v", tc.want, err)
+			}
+			if !tc.want {
+				return
+			}
+			want, err := RollingPaths(tc.mode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.core {
+				for _, name := range replay.BlockBundleMembers {
+					if name != "antifilter-subnet.lst" {
+						want = slices.DeleteFunc(want, func(p string) bool { return p == name })
+					}
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("rolling inventory mismatch: %v", got)
+			}
+			for _, name := range append(slices.Clone(replay.CoreAssets), "antifilter-subnet.lst") {
+				if !slices.Contains(got, name) {
+					t.Fatalf("missing mandatory asset %s", name)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(root, "geoip_RU_v41_manifest.json"), []byte("tampered"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := RollingPathsForCandidate(root, tc.mode); err == nil {
+				t.Fatal("unbound policy accepted")
+			}
+		})
+	}
+}
+
 func TestLivePublicationAssetVerification(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("requires a POSIX shell for the offline gh fixture")
@@ -153,6 +235,20 @@ esac
 					t.Fatal(err)
 				}
 				assets = append(assets, map[string]any{"name": filepath.Base(p), "size": len(payload), "state": "uploaded", "digest": "sha256:" + hex.EncodeToString(sum[:])})
+			}
+			if tag == "latest-geoip-client-v41" {
+				rollingPolicyFixture(t, root, `{}`, replay.SchemaRIS)
+				for _, asset := range assets {
+					name := asset["name"].(string)
+					if name != ManifestName && name != "geoip_RU_v41_manifest.json" {
+						continue
+					}
+					desc, err := replay.DescribeAsset(filepath.Join(root, name), replay.MaxAssetBytes)
+					if err != nil {
+						t.Fatal(err)
+					}
+					asset["size"], asset["digest"] = desc.Bytes, "sha256:"+desc.SHA256
+				}
 			}
 			meta, _ := json.Marshal(map[string]any{"id": 1, "tag_name": tag, "draft": false, "prerelease": false})
 			inventory, _ := json.Marshal(assets)

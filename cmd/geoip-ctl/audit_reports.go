@@ -24,7 +24,7 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-report|core-shadow|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-report|core-shadow|core-block-ab|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -128,6 +128,34 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 				_ = os.WriteFile(*out, append(data, '\n'), 0o644)
 			}
 		}
+		if rep != nil {
+			writeJSONSummary(stdout, rep)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return mapErrCode(err)
+		}
+		return exitOK
+
+	case "core-block-ab":
+		fs := flag.NewFlagSet("audit core-block-ab", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := audit.CoreBlockABOptions{}
+		fs.StringVar(&opts.SnapshotDir, "snapshot-dir", "", "authenticated historical snapshot assets")
+		fs.StringVar(&opts.ManifestSHA, "release-manifest-sha256", "", "pinned release manifest SHA-256")
+		fs.StringVar(&opts.SourceSHA, "source-sha", "", "pinned snapshot source commit")
+		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "common registry directory")
+		fs.StringVar(&opts.ToolPath, "tool-path", "", "geoip-ctl binary path")
+		fs.StringVar(&opts.SingBox, "sing-box", "", "pinned sing-box binary")
+		fs.StringVar(&opts.Mihomo, "mihomo", "", "pinned mihomo binary")
+		fs.StringVar(&opts.Worker, "source-health-worker", "", "native F-043 worker for historical recovery regression")
+		fs.StringVar(&opts.HistoricalRef, "historical-release-sha", "", "pinned historical release commit")
+		fs.StringVar(&opts.HistoricalTag, "historical-tag", "", "pinned historical snapshot tag")
+		fs.StringVar(&opts.HealthyArchive, "healthy-archive", "", "pinned historical last-healthy block archive")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
+			return exitIOError
+		}
+		rep, err := audit.RunCoreBlockAB(opts)
 		if rep != nil {
 			writeJSONSummary(stdout, rep)
 		}

@@ -377,3 +377,29 @@ func TestReviewedRecoveryPublicationBinding(t *testing.T) {
 		t.Fatal("missing reviewed recovery accepted")
 	}
 }
+
+func TestCoreBlockHealthInventory(t *testing.T) {
+	input := Snapshot{Upstream: "/upstream", Registry: "/registry", Block: "/block", IPverse: "/ipverse"}
+	_, historical := snapshotSpec(input, false)
+	spec, core := snapshotSpec(input, true)
+	for _, name := range append([]string{hostSource}, pinnedBlocks...) {
+		if historical[name] == "" || core[name] != "" {
+			t.Fatalf("incorrect health inventory for %s", name)
+		}
+	}
+	for _, name := range []string{"antifilter-subnet.lst", telegramSource, "loyalsoldier-private.dat", "as-ip-blocks.tar.gz"} {
+		if core[name] == "" || core[name] != historical[name] {
+			t.Fatalf("missing critical input %s", name)
+		}
+	}
+	block := spec["block"].([]map[string]any)
+	if len(block) != 1 || block[0]["name"] != "antifilter-subnet.lst" {
+		t.Fatalf("unexpected Core block inventory: %v", block)
+	}
+	if err := verifyPins(core, core, true); err != nil {
+		t.Fatalf("Core pin verification read historical sources: %v", err)
+	}
+	if err := verifyPins(core, core, false); err == nil {
+		t.Fatal("historical verification accepted missing pins")
+	}
+}

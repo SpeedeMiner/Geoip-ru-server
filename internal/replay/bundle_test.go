@@ -211,3 +211,121 @@ func TestBundleNegativeCases(t *testing.T) {
 		t.Fatal("expected path traversal member rejection")
 	}
 }
+
+func TestCoreBlockBundleRoundTripAndIntegrity(t *testing.T) {
+	tmp := t.TempDir()
+	const subnet = "antifilter-subnet.lst"
+	prov, src := writeBundleFixture(t, tmp, []string{subnet})
+	arch := filepath.Join(tmp, "core.tar.gz")
+	if _, err := CreateBundle(prov, src, arch, BundleScopeCoreBlock, ""); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(tmp, "restored")
+	if _, err := RestoreBundle(prov, arch, out, BundleScopeCoreBlock, ""); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(out)
+	if err != nil || len(entries) != 1 || entries[0].Name() != subnet {
+		t.Fatalf("unexpected Core members: %v, %v", entries, err)
+	}
+	want, err := os.ReadFile(filepath.Join(src, subnet))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(out, subnet))
+	if err != nil || !bytes.Equal(want, got) {
+		t.Fatalf("subnet mismatch: %v", err)
+	}
+	if _, err := VerifyBundle(prov, arch, BundleScopeBlock, ""); err == nil {
+		t.Fatal("historical verification accepted reduced archive")
+	}
+	legacyDir := t.TempDir()
+	legacyProv, legacySrc := writeBundleFixture(t, legacyDir, BlockBundleMembers)
+	legacyArch := filepath.Join(legacyDir, "legacy.tar.gz")
+	if _, err := CreateBundle(legacyProv, legacySrc, legacyArch, BundleScopeBlock, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyBundle(legacyProv, legacyArch, BundleScopeCoreBlock, ""); err == nil {
+		t.Fatal("Core verification accepted historical archive")
+	}
+	projected := filepath.Join(legacyDir, "projected")
+	if _, err := RestoreHistoricalBlockSubnet(legacyProv, legacyArch, projected); err != nil {
+		t.Fatal(err)
+	}
+	entries, err = os.ReadDir(projected)
+	if err != nil || len(entries) != 1 || entries[0].Name() != subnet {
+		t.Fatalf("unexpected historical projection: %v, %v", entries, err)
+	}
+	legacyWant, err := os.ReadFile(filepath.Join(legacySrc, subnet))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = os.ReadFile(filepath.Join(projected, subnet))
+	if err != nil || !bytes.Equal(legacyWant, got) {
+		t.Fatalf("projected subnet mismatch: %v", err)
+	}
+	if _, err := RestoreHistoricalBlockSubnet(legacyProv, legacyArch, projected); err == nil {
+		t.Fatal("historical projection overwrote existing directory")
+	}
+	if _, err := RestoreHistoricalBlockSubnet(prov, arch, filepath.Join(tmp, "wrong-profile")); err == nil {
+		t.Fatal("historical projection accepted Core archive")
+	}
+	// The transition must not waive the authenticated historical envelope.
+	corrupt, err := os.ReadFile(legacyArch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corrupt[len(corrupt)-8] ^= 1
+	badArchive := filepath.Join(legacyDir, "corrupt.tar.gz")
+	if err := os.WriteFile(badArchive, corrupt, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	badOut := filepath.Join(legacyDir, "corrupt-projection")
+	if _, err := RestoreHistoricalBlockSubnet(legacyProv, badArchive, badOut); err == nil {
+		t.Fatal("historical projection accepted corrupt archive")
+	}
+	if _, err := os.Stat(badOut); !os.IsNotExist(err) {
+		t.Fatalf("corrupt archive created output: %v", err)
+	}
+	want[0] ^= 1
+	if err := os.WriteFile(filepath.Join(src, subnet), want, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateBundle(prov, src, filepath.Join(tmp, "changed.tar.gz"), BundleScopeCoreBlock, ""); err == nil {
+		t.Fatal("same-size subnet corruption accepted")
+	}
+	if err := os.Remove(filepath.Join(src, subnet)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateBundle(prov, src, filepath.Join(tmp, "missing.tar.gz"), BundleScopeCoreBlock, ""); err == nil {
+		t.Fatal("missing subnet accepted")
+	}
+}
+
+func TestBlockBundleScopeForPolicy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "policy.json")
+	for _, tc := range []struct {
+		raw  string
+		want BundleScope
+	}{
+		{`{}`, BundleScopeBlock},
+		{`{"core_blocks":false}`, BundleScopeBlock},
+		{`{"core_blocks":true}`, BundleScopeCoreBlock},
+		{`{"core_blocks":null}`, ""},
+		{`{"core_blocks":"true"}`, ""},
+		{`null`, ""},
+	} {
+		if err := os.WriteFile(path, []byte(tc.raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		spec := ReleaseAsset{Bytes: int64(len(tc.raw)), SHA256: snapshotHash([]byte(tc.raw))}
+		got, err := BlockBundleScopeForPolicy(path, spec)
+		if got != tc.want || (err != nil) != (tc.want == "") {
+			t.Fatalf("%s: got %q, %v; want %q", tc.raw, got, err, tc.want)
+		}
+		spec.SHA256 = strings.Repeat("0", 64)
+		if _, err := BlockBundleScopeForPolicy(path, spec); err == nil {
+			t.Fatal("accepted unbound block profile")
+		}
+	}
+}

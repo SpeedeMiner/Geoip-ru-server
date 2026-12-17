@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -519,22 +522,25 @@ func runASNDueRecheck(opts ASNAuditOptions) error {
 
 // ReviewScheduleOptions configures geoip-ctl maint review-schedule.
 type ReviewScheduleOptions struct {
-	DataDir           string
-	StatePath         string
-	ResearchStatePath string
-	ReleaseDir        string
-	OutPath           string
-	SummaryPath       string
-	ActionsOutPath    string
-	AsOf              string
-	MaxItems          int
-	SetMaxItems       bool
-	Investigate       bool
-	DueOnly           bool
-	DryRun            bool
-	BudgetSeconds     int
-	HTTPClient        *http.Client
-	Now               func() time.Time
+	FixedInputEvidence    string
+	FixedInputEvidenceSHA string
+	FixedInputDAT         string
+	DataDir               string
+	StatePath             string
+	ResearchStatePath     string
+	ReleaseDir            string
+	OutPath               string
+	SummaryPath           string
+	ActionsOutPath        string
+	AsOf                  string
+	MaxItems              int
+	SetMaxItems           bool
+	Investigate           bool
+	DueOnly               bool
+	DryRun                bool
+	BudgetSeconds         int
+	HTTPClient            *http.Client
+	Now                   func() time.Time
 }
 
 func loadReviewStateDoc(path string) (map[string]any, error) {
@@ -616,7 +622,52 @@ func checkAddressMatchesDAT(address, expected string, datSpace *ipset.Space) *bo
 	return &matches
 }
 
-func gatherReviewProbe(item reviewItem, prev map[string]any, fetch auditJSONFetcher, guards, companyASNs map[uint32]bool, datSpace *ipset.Space) ReviewInvestigationRequest {
+// scopedRetentionHealth distinguishes a transient failure from malformed or
+// substituted evidence. Only the former can start an approved HOLD epoch.
+func scopedRetentionHealth(ctx context.Context, client *http.Client, scope string) (string, bool) {
+	ctxReq, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	endpoint := "https://stat.ripe.net/data/prefix-overview/data.json?" + url.Values{"resource": {scope}}.Encode()
+	req, err := http.NewRequestWithContext(ctxReq, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return "INVALID_EVIDENCE", false
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "Geoip-ru-server-v42-audit/1.0")
+	noRedirect := *client
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := noRedirect.Do(req)
+	if err != nil {
+		var netErr net.Error
+		if ctx.Err() == nil && errors.As(err, &netErr) && netErr.Timeout() {
+			return "SOURCE_UNAVAILABLE", true
+		}
+		return "INVALID_EVIDENCE", false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusGatewayTimeout {
+		return "SOURCE_UNAVAILABLE", true
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "INVALID_EVIDENCE", false
+	}
+	const limit = 4 * 1024 * 1024
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || len(raw) > limit {
+		return "INVALID_EVIDENCE", false
+	}
+	doc, err := DecodeStateJSONStrict(raw)
+	data, ok := doc["data"].(map[string]any)
+	if err != nil || doc["status"] != "ok" || !ok || data["resource"] != scope {
+		return "INVALID_EVIDENCE", false
+	}
+	if _, ok := data["asns"].([]any); !ok {
+		return "INVALID_EVIDENCE", false
+	}
+	return "AVAILABLE", false
+}
+
+func gatherReviewProbe(ctx context.Context, client *http.Client, item reviewItem, prev map[string]any, fetch auditJSONFetcher, guards, companyASNs map[uint32]bool, datSpace *ipset.Space) ReviewInvestigationRequest {
 	row := item.Row
 	req := ReviewInvestigationRequest{
 		File:         item.File,
@@ -643,6 +694,13 @@ func gatherReviewProbe(item reviewItem, prev map[string]any, fetch auditJSONFetc
 		}
 	case "v41-temporary-release-retention.tsv":
 		req.Probe.PreviousHoldState = prev
+		// Only a failed lookup made for this exact, canonical /24 is a
+		// qualifying transient failure. Publication-wide or advisory health
+		// never supplies an individual retention failure.
+		req.Probe.SourceStatus = "INVALID_EVIDENCE"
+		if p, err := netip.ParsePrefix(req.Prefix); err == nil && p == p.Masked() && p.Addr().Is4() && p.Bits() == 24 && !item.AdvisoryOnly && client != nil {
+			req.Probe.SourceStatus, req.Probe.ConfirmedRetentionFailure = scopedRetentionHealth(ctx, client, req.Prefix)
+		}
 	case "v41-routing-fixtures.tsv":
 		req.Probe.RoutingFixtureMatchesDAT = checkAddressMatchesDAT(row["address"], row["expected"], datSpace)
 		if req.Probe.RoutingFixtureMatchesDAT == nil {
@@ -789,6 +847,7 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 	rep["max_items"] = maxItems
 
 	if opts.Investigate {
+		recovery := loadFixedInputRecovery(opts.FixedInputEvidence, opts.FixedInputEvidenceSHA, opts.FixedInputDAT)
 		reviewState, err := loadReviewStateDoc(opts.StatePath)
 		if err != nil {
 			return err
@@ -858,7 +917,10 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 			}
 			entryKey := item.File + ":" + item.Entry
 			prev, _ := stateEntries[entryKey].(map[string]any)
-			req := gatherReviewProbe(item, prev, fetch, guards, companyASNs, datSpace)
+			req := gatherReviewProbe(ctx, client, item, prev, fetch, guards, companyASNs, datSpace)
+			if item.File == "v41-temporary-release-retention.tsv" && !item.AdvisoryOnly {
+				req.Probe.RecoveryEvidence = recovery[req.Prefix]
+			}
 			res, err := InvestigateReviewEntry(req, now)
 			if err != nil {
 				return err
@@ -895,8 +957,11 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 				enqueueMigratedOrigins(research, res.NewOriginASNs, companyASNs, guards, "review_schedule:"+entryKey, now)
 			}
 			if len(res.HoldDiagnostics) > 0 {
+				if item.File == "v41-temporary-release-retention.tsv" {
+					recorded["prefix"] = req.Prefix
+				}
 				recorded["hold_diagnostics"] = res.HoldDiagnostics
-				for _, hk := range []string{"first_failed_at", "hold_deadline", "hold_failure_state"} {
+				for _, hk := range []string{"first_failed_at", "hold_deadline", "hold_failure_state", "hold_recovery", "effective_as_of"} {
 					if v, ok := res.HoldDiagnostics[hk]; ok {
 						recorded[hk] = v
 					}

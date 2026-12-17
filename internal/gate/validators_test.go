@@ -121,6 +121,63 @@ func TestValidateBlockFeedCounts(t *testing.T) {
 	}
 }
 
+func TestValidateCoreBlockFeedCounts(t *testing.T) {
+	dir := t.TempDir()
+	header := strings.Join(blockFeedHeader, "\t") + "\n"
+	write := func(name, body string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	prev := write("prev.tsv", header+
+		"antifilter-ip.lst\tAVAILABLE\t100\t100\t100\t0\t0\n"+
+		"antifilter-ipresolve.lst\tAVAILABLE\t50\t50\t50\t0\t0\n"+
+		"antifilter-subnet.lst\tAVAILABLE\t40\t40\t40\t0\t0\n")
+	subnet := write("subnet.lst", "203.0.113.0/24\n")
+	cand := write("cand.tsv", header+"antifilter-subnet.lst\tAVAILABLE\t42\t42\t42\t0\t0\n")
+	check := func(review string) error {
+		return ValidateCoreBlockFeedCounts(prev, cand, subnet, "", "", review, nil)
+	}
+	if err := check(""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadBlockFeedStats(cand); err == nil {
+		t.Fatal("historical reader accepted missing historical rows")
+	}
+	write("cand.tsv", header)
+	if err := check(""); err == nil {
+		t.Fatal("missing subnet row accepted")
+	}
+	write("cand.tsv", header+"antifilter-subnet.lst\tAVAILABLE\t0\t0\t0\t0\t0\n")
+	if err := check(""); err == nil {
+		t.Fatal("empty subnet row accepted")
+	}
+	write("cand.tsv", header+"antifilter-subnet.lst\tAVAILABLE\t10\t10\t10\t0\t0\n")
+	if err := check(""); err == nil {
+		t.Fatal("unreviewed abrupt subnet change accepted")
+	}
+	digest, err := CoreBlockFeedReviewDigest(cand, subnet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := check(digest); err != nil {
+		t.Fatal(err)
+	}
+	write("subnet.lst", "203.0.114.0/24\n")
+	if err := check(digest); err == nil {
+		t.Fatal("stale review digest accepted")
+	}
+	if err := os.Remove(subnet); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(digest); err == nil {
+		t.Fatal("missing critical feed accepted")
+	}
+}
+
 func TestReadReviewedIPv6Admission(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "v6.tsv")

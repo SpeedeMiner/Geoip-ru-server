@@ -125,3 +125,33 @@ func TestRestoreSnapshotRejectsCorruptManifestBeforeOutput(t *testing.T) {
 		t.Fatalf("restore exposed output after manifest corruption: %v", err)
 	}
 }
+
+func TestSnapshotCoreProvenanceInventory(t *testing.T) {
+	names := []string{upstreamArchive}
+	for archive, members := range snapshotMembers {
+		if archive == "v41-block-inputs.tar.gz" {
+			members = []string{"antifilter-subnet.lst"}
+		}
+		names = append(names, members...)
+	}
+	prov, _ := writeBundleFixture(t, t.TempDir(), names)
+	raw, err := os.ReadFile(prov)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, alias, err := snapshotProvenance(raw, BundleScopeCoreBlock)
+	if err != nil || alias || len(rows) != len(names) {
+		t.Fatalf("Core inventory: %d, %v, %v", len(rows), alias, err)
+	}
+	if _, _, err := snapshotProvenance(raw, BundleScopeBlock); err == nil {
+		t.Fatal("historical profile accepted reduced inventory")
+	}
+	prov, _ = writeBundleFixture(t, t.TempDir(), append(names, liveResolver))
+	raw, err = os.ReadFile(prov)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := snapshotProvenance(raw, BundleScopeCoreBlock); err == nil {
+		t.Fatal("Core snapshot accepted historical resolver row")
+	}
+}
