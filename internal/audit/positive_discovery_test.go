@@ -33,9 +33,9 @@ func positiveFixtureSpace(t *testing.T, raw ...string) ipset.Space {
 func TestPositiveDiscoveryPinnedFixture(t *testing.T) {
 	dir := t.TempDir()
 	dat := makeTestDAT(t, map[string][]string{
-		"DIRECT": {"198.18.0.0/24", "198.18.0.128/25", "2000::/3"},
+		"DIRECT":    {"198.18.0.0/24", "198.18.0.128/25", "2000::/3"},
 		"WHITELIST": {"198.18.0.128/25"},
-		"PRIVATE": {"192.0.2.0/24"},
+		"PRIVATE":   {"192.0.2.0/24"},
 	})
 	name := "hydra-geoip.dat"
 	if err := os.WriteFile(filepath.Join(dir, name), dat, 0600); err != nil {
