@@ -1,7 +1,7 @@
 {
   "inputs": [
     {
-      "input_sha256": "5ea2f636fd1769e98de87306196ab9006b68d1e6b4ba8872a9415a0d4f396343",
+      "input_sha256": "9cd7a0c32c6ddb7cade3741e350cf5aa154f4febb5fc62e386c1e1d0913c0cb8",
       "invalid": 0,
       "skipped": 0,
       "source_id": "hydra",
@@ -22,14 +22,14 @@
       "status": "ok"
     },
     {
-      "input_sha256": "df7acb8fbcfde60d47dd028a5ef8b9990974de2cbc6eb7631bc8eb761e9114ee",
+      "input_sha256": "4af741833666a58ed8b876ca0befad637c8ceee6371433cb27ef1f76eaf81931",
       "invalid": 0,
       "skipped": 0,
       "source_id": "loyalsoldier",
       "status": "ok"
     },
     {
-      "input_sha256": "7521753ad8194a588edcd9b23ecd8cd7f9e64ba2757295c5437c7b61d051e924",
+      "input_sha256": "5508c608ee90804157863632f4aa12e125b48911de7bcdbf18669f2c65f9777b",
       "invalid": 0,
       "skipped": 0,
       "source_id": "loyalsoldier-by",
@@ -62,27 +62,27 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "49270628",
-          "cidrs": 36697
+          "addresses": "49271682",
+          "cidrs": 36671
         },
         "ipv6": {
-          "addresses": "2847604221122585543341491879936",
-          "cidrs": 93
+          "addresses": "2847605430048405157970666586112",
+          "cidrs": 94
         }
       },
       "before": {
         "ipv4": {
-          "addresses": "49270628",
-          "cidrs": 36697
+          "addresses": "49271682",
+          "cidrs": 36671
         },
         "ipv6": {
-          "addresses": "2847604221122585543341491879936",
-          "cidrs": 93
+          "addresses": "2847605430048405157970666586112",
+          "cidrs": 94
         }
       },
       "min_bits_128": 29,
       "min_bits_32": 13,
-      "normalized_sha256": "3f47a3b1088edf3fb234fc3a7ace9293e7cb9d60ea707d50717a5600f2869a28",
+      "normalized_sha256": "f39ba06b8211d740f8879317c9ceaa35b3758c7d6d254f87aef6e7905307f286",
       "path": "hydra/c-5b196d41da99d8a63f73aa39ecf3b65ff89a57c19589e29b21e49d661ae68d87.cidr.gz",
       "raw_category": "DIRECT",
       "source_id": "hydra"
@@ -202,27 +202,27 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "45890861",
-          "cidrs": 13272
+          "addresses": "45918252",
+          "cidrs": 13267
         },
         "ipv6": {
-          "addresses": "872518390962537614649456498573312",
-          "cidrs": 12201
+          "addresses": "872448753208550353165105898717184",
+          "cidrs": 12225
         }
       },
       "before": {
         "ipv4": {
-          "addresses": "45890861",
-          "cidrs": 13272
+          "addresses": "45918252",
+          "cidrs": 13267
         },
         "ipv6": {
-          "addresses": "872518390962537614649456498573312",
-          "cidrs": 12201
+          "addresses": "872448753208550353165105898717184",
+          "cidrs": 12225
         }
       },
       "min_bits_128": 29,
       "min_bits_32": 13,
-      "normalized_sha256": "2027d5368fc382615491d7c662802f1885520ac8e92aa6da244d48afd846d1ad",
+      "normalized_sha256": "27a6cb02c1d8ebb6393b00a99b2eb32dbd607ca0ed22784905cc32f659f0780a",
       "path": "loyalsoldier/c-f37e3358243de943a440832306e7fc074f1b2762c2fee812e8953cbd6b129a36.cidr.gz",
       "raw_category": "RU",
       "source_id": "loyalsoldier"
@@ -230,8 +230,8 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "1888148",
-          "cidrs": 408
+          "addresses": "1888149",
+          "cidrs": 401
         },
         "ipv6": {
           "addresses": "12762216973905755163349349302272",
@@ -240,8 +240,8 @@
       },
       "before": {
         "ipv4": {
-          "addresses": "1888148",
-          "cidrs": 408
+          "addresses": "1888149",
+          "cidrs": 401
         },
         "ipv6": {
           "addresses": "12762216973905755163349349302272",
@@ -250,7 +250,7 @@
       },
       "min_bits_128": 29,
       "min_bits_32": 13,
-      "normalized_sha256": "ecce27850517855d5a6b043c09369bfc8a018e092e32945bfb9a3b2599983aa2",
+      "normalized_sha256": "0e4ab2aa5b305c06941230283507b7eb2ea7cb41341c6489ce65ee427d8c2b70",
       "path": "loyalsoldier-by/c-60547bd9ab11c5459a6fffa441ed70d662c73f05c37822da5f3a653f95a9d2a4.cidr.gz",
       "raw_category": "BY",
       "source_id": "loyalsoldier-by"

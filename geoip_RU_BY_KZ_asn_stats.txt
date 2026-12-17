@@ -1,24 +1,24 @@
-Generated UTC: 2026-12-16T00:00:00Z
-ipverse aggregated.json files: 97707
-RIR delegated-stats registered RU ASNs: 5783
+Generated UTC: 2026-12-17T00:00:00Z
+ipverse aggregated.json files: 97714
+RIR delegated-stats registered RU ASNs: 5785
 RIR delegated-stats registered BY/KZ ASNs: 387
 Curated Russian-company ASN allowlist entries: 275
-Selected RIR-RU/BY/KZ or company ASNs with ipverse BGP data: 5341
+Selected RIR-RU/BY/KZ or company ASNs with ipverse BGP data: 5344
 Active BY/KZ RIR ASNs with ipverse announcements: 336
-Unique prefixes originated by RIR-RU ASNs: 21600
-Unique prefixes originated by RIR-BY/KZ ASNs: 2157
+Unique prefixes originated by RIR-RU ASNs: 21615
+Unique prefixes originated by RIR-BY/KZ ASNs: 2150
 Unique prefixes originated by curated Russian-company/affiliate ASNs (observed in ipverse): 5300
 Unique prefixes in DIRECT company-ASN layer (observed + static overrides): 5300
-Unique prefixes in DIRECT ASN-origin/pinned layer (RIR-RU/BY/KZ OR company allowlist): 23806
-Raw selected IPv4 prefix records (RIR-RU OR company allowlist): 21729
-Raw selected IPv6 prefix records (RIR-RU OR company allowlist): 2186
-Raw company-allowlisted IPv4 prefix records: 4909
-Raw company-allowlisted IPv6 prefix records: 412
-Raw RIR-RU IPv4 prefix records: 19784
-Raw RIR-RU IPv6 prefix records: 1912
-Unique global ipverse prefixes: 521880
-Raw global IPv4 prefix records: 427611
-Raw global IPv6 prefix records: 98392
+Unique prefixes in DIRECT ASN-origin/pinned layer (RIR-RU/BY/KZ OR company allowlist): 23814
+Raw selected IPv4 prefix records (RIR-RU OR company allowlist): 21740
+Raw selected IPv6 prefix records (RIR-RU OR company allowlist): 2182
+Raw company-allowlisted IPv4 prefix records: 4910
+Raw company-allowlisted IPv6 prefix records: 411
+Raw RIR-RU IPv4 prefix records: 19800
+Raw RIR-RU IPv6 prefix records: 1910
+Unique global ipverse prefixes: 522147
+Raw global IPv4 prefix records: 427737
+Raw global IPv6 prefix records: 98538
 Company ASN ipverse countryCode distribution (audit only): BY=9, CH=1, KZ=9, RU=250, SK=1, TR=1, UNKNOWN=1
 RIR-RU ASN ipverse countryCode mismatches (audit only): UNKNOWN=257
 RIR-BY/KZ ASN ipverse countryCode mismatches (audit only): UNKNOWN=8

@@ -526,7 +526,6 @@ core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3842:1370::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3843:3002::/47
 core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3843:3004::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3843:3009::/48
-core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3843:3010::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3843:3017::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3843:3020::/48
 core-company-asn-origins	CORE_CORPORATE exact origin					2a0d:3843:3026::/48
@@ -548,7 +547,7 @@ verified-service-overlay	verified-bgp-origin		verified-bgp-origin			109.248.238.
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			143.246.36.0/22
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			151.244.91.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			160.25.253.0/24
-verified-service-overlay	verified-bgp-origin		verified-bgp-origin			160.79.120.0/23
+verified-service-overlay	verified-bgp-origin		verified-bgp-origin			160.79.120.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			163.5.133.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			185.9.185.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			185.104.208.0/22

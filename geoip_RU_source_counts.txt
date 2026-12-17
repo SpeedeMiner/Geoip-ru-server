@@ -1,9 +1,9 @@
 source_id	categories	cidrs	skipped	invalid
-hydra	3	43527	0	0
+hydra	3	43502	0	0
 iana-global-exceptions	1	14	1	0
 iana-non-global	1	33	1	0
-loyalsoldier	1	25473	0	0
-loyalsoldier-by	1	738	0	0
+loyalsoldier	1	25492	0	0
+loyalsoldier-by	1	731	0	0
 loyalsoldier-private	1	28	0	0
 v2fly	253	1393556	0	0
 w1zardz-ru	1	1064	0	0
