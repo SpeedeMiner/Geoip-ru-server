@@ -194,6 +194,26 @@ previous_policy_sha="$(jq -er '.assets["geoip_RU_v41_manifest.json"].sha256 | se
 previous_policy_bytes="$(jq -er '.assets["geoip_RU_v41_manifest.json"].bytes | select(type == "number" and . > 0)' "$previous_release_manifest")"
 [[ "$(wc -c < "$previous_manifest")" -eq "$previous_policy_bytes" ]]
 printf '%s  %s\n' "$previous_policy_sha" "$previous_manifest" | sha256sum -c -
+# Only generations with a HOLD decision need the immutable restore. In a
+# pending resume the candidate's original source commit, not today's default,
+# supplies the policy and retention table.
+if jq -e 'has("temporary_hold")' "$V41_MANIFEST" >/dev/null; then
+  hold_data="$scripts/../data"
+  if [[ "$stage" != --bind-health ]]; then
+    hold_source_sha="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$RELEASE_MANIFEST")"
+    if [[ "$hold_source_sha" != "$(git -C "$scripts/../.." rev-parse HEAD)" ]]; then
+      hold_data="$compiler_dir"
+      for name in v42-temporary-hold-policy.json v41-temporary-release-retention.tsv; do
+        curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+          --connect-timeout 15 --max-time 90 --max-filesize 1048576 \
+          "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${hold_source_sha}/.github/data/$name" -o "$hold_data/$name"
+      done
+    fi
+  fi
+  "$geoip_ctl" hold verify-staging --repository "$GITHUB_REPOSITORY" --manifest "$V41_MANIFEST" \
+    --policy "$hold_data/v42-temporary-hold-policy.json" --retention "$hold_data/v41-temporary-release-retention.tsv" \
+    --predecessor "$ref" --previous-manifest "$previous_release_manifest" --previous-dat "$RUNNER_TEMP/previous-geoip.dat"
+fi
 previous_block_profile="$(block_profile "$previous_manifest")"
 previous_upstream_profile="$(upstream_profile "$previous_manifest")"
 if [[ "$previous_upstream_profile" == core ]]; then

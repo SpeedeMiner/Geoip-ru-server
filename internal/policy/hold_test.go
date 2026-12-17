@@ -273,12 +273,16 @@ func CheckCoreBlockPinnedHOLD(t *testing.T, stateEntry func(*testing.T, string, 
 		}
 		return body
 	}
-	releaseManifest := func(body []byte) []byte {
-		return encode(map[string]any{"assets": map[string]any{
-			"geoip_RU.dat": map[string]any{"bytes": len(body), "sha256": shaHex(body)},
-		}})
+	releaseManifest := func(body []byte, run int) []byte {
+		return encode(map[string]any{
+			"workflow_run": fmt.Sprintf("https://github.com/%s/actions/runs/%d", HoldCanonicalRepo, run),
+			"run_attempt":  1,
+			"assets": map[string]any{
+				"geoip_RU.dat": map[string]any{"bytes": len(body), "sha256": shaHex(body)},
+			},
+		})
 	}
-	manifest := releaseManifest(dat)
+	manifest := releaseManifest(dat, 123)
 	evidence := map[string]any{}
 	for kind, ttl := range map[string]time.Duration{
 		"prefix-overview": 48 * time.Hour, "rir-stats-country": 14 * 24 * time.Hour,
@@ -346,7 +350,7 @@ func CheckCoreBlockPinnedHOLD(t *testing.T, stateEntry func(*testing.T, string, 
 			if tc.fault == "partial-last-good" {
 				latestDAT = makeHoldDAT(t, "156.224.80.0/25", "10.0.0.0/8")
 			}
-			latestManifest := releaseManifest(latestDAT)
+			latestManifest := releaseManifest(latestDAT, 124)
 			ctx := HoldContext{
 				EffectiveAsOf: now.Format(time.RFC3339), PreviousRelease: latest, StateCommit: strings.Repeat("c", 40),
 				StateSHA256: shaHex(state), ReleaseManifests: map[string]string{prior: shaHex(manifest), latest: shaHex(latestManifest)},
@@ -372,6 +376,62 @@ func CheckCoreBlockPinnedHOLD(t *testing.T, stateEntry func(*testing.T, string, 
 			}
 			if !tc.allowed && (report.Denied[scope] == "" || !hold.empty()) {
 				t.Fatalf("missing fail-closed HOLD decision: %+v", report)
+			}
+			// Exercise the actual restore -> staging caller using the same pinned
+			// state, manifests, DAT and source policy; no live clock/ref access.
+			if tc.fault != "invalid-context" {
+				policyPath := filepath.Join(dir, "candidate-policy.json")
+				writeCandidate := func(claim *HoldReport) {
+					t.Helper()
+					write("candidate-policy.json", encode(map[string]any{
+						"review_as_of": snap.AsOf, "temporary_hold": claim,
+						"temporary_release_retention": map[string]string{"input_sha256": snap.Files["retention"].SHA256},
+					}))
+				}
+				writeCandidate(report)
+				base := "https://raw.githubusercontent.com/" + HoldCanonicalRepo + "/"
+				responses := map[string][]byte{
+					base + prior + "/" + HoldReleaseManifest:     manifest,
+					base + prior + "/" + HoldDATName:             dat,
+					base + latest + "/" + HoldReleaseManifest:    latestManifest,
+					base + latest + "/" + HoldDATName:            latestDAT,
+					base + ctx.StateCommit + "/" + HoldStateFile: state,
+				}
+				opts := HoldPrepareOptions{
+					Repository: HoldCanonicalRepo, PolicyPath: snap.Files["hold-policy"].Path, ReplayPolicyManifest: policyPath,
+					Fetch: func(u string, cap int64) ([]byte, error) {
+						if b, ok := responses[u]; ok && int64(len(b)) <= cap {
+							return b, nil
+						}
+						return nil, fmt.Errorf("unexpected staging fetch %s", u)
+					},
+					Now: func() time.Time { return now.Add(24 * time.Hour) },
+				}
+				verify := func(ref, manifestPath, datPath string) error {
+					return VerifyStagingHOLD(opts, snap.Files["retention"].Path, ref, manifestPath, datPath)
+				}
+				prevMan, prevDAT := filepath.Join(dir, "manifest-"+latest+".json"), filepath.Join(dir, "dat-"+latest+".dat")
+				if err := verify(latest, prevMan, prevDAT); err != nil {
+					t.Fatalf("restore to staging: %v", err)
+				}
+				if report.Context != nil {
+					if err := verify(prior, prevMan, prevDAT); err == nil {
+						t.Fatal("staging accepted stale predecessor")
+					}
+					responses[base+ctx.StateCommit+"/"+HoldStateFile] = []byte("corrupt")
+					if err := verify(latest, prevMan, prevDAT); err == nil {
+						t.Fatal("staging accepted corrupt restored state")
+					}
+					responses[base+ctx.StateCommit+"/"+HoldStateFile] = state
+				}
+				if !tc.allowed {
+					forged := *report
+					forged.Authorized = []string{scope}
+					writeCandidate(&forged)
+					if err := verify(latest, prevMan, prevDAT); err == nil {
+						t.Fatal("staging authorized denied HOLD")
+					}
+				}
 			}
 			inputs, err := readPolicyBlocks(snap)
 			if err != nil {

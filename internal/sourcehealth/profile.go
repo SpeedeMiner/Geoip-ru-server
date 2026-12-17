@@ -67,7 +67,7 @@ func readNormalizedPrivateProfile(dir, expectedSHA string, core bool) (ipset.Spa
 	var manifest struct {
 		Schema  string `json:"schema_version"`
 		Profile string `json:"source_profile"`
-		Inputs []struct {
+		Inputs  []struct {
 			Source  string `json:"source_id"`
 			SHA     string `json:"input_sha256"`
 			Status  string `json:"status"`

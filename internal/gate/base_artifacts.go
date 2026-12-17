@@ -352,7 +352,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		var doc struct {
 			Schema  string `json:"schema_version"`
 			Profile string `json:"source_profile"`
-			Inputs []struct {
+			Inputs  []struct {
 				SourceID    string `json:"source_id"`
 				InputSHA256 string `json:"input_sha256"`
 			} `json:"inputs"`

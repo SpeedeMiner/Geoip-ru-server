@@ -78,8 +78,8 @@ func buildInputBindingsInventory(inputsDir, dataDir, lockPath string, coreBlocks
 	}
 	for key, path := range map[string]string{
 		"registry/v41-upstream-sources.json": catalog,
-		"raw/" + sourceProvenance:           filepath.Join(inputsDir, sourceProvenance),
-		"raw/loyalsoldier-private.dat":      filepath.Join(inputsDir, "loyalsoldier-private.dat"),
+		"raw/" + sourceProvenance:            filepath.Join(inputsDir, sourceProvenance),
+		"raw/loyalsoldier-private.dat":       filepath.Join(inputsDir, "loyalsoldier-private.dat"),
 	} {
 		if err := bindBuildFile(out, key, path); err != nil {
 			return nil, err
