@@ -92,9 +92,16 @@ if [[ "$block_profile" == core && "${GITHUB_HEAD_REF:-}" == codex/wave15b-block-
     curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
       --connect-timeout 15 --max-time 90 --max-filesize 134217728 "$base/$name" -o "$fixture/$name"
   done
+  healthy="$fixture/last-healthy-block.tar.gz"
+  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+    --connect-timeout 15 --max-time 90 --max-filesize 134217728 \
+    "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/geoip-v41-snapshot-48969993891.1/v41-block-inputs.tar.gz" -o "$healthy"
+  printf '%s  %s\n' 2d24459afb2342748dba0af5674f730c6d343c5f7804e22c691396bf4c184b49 "$healthy" | sha256sum -c -
   offline 3 "$fixture" "$tools" "$PWD" "$tools/geoip-ctl" audit core-block-ab \
     --snapshot-dir "$fixture" --release-manifest-sha256 "$fixture_sha" --source-sha "$source_sha" \
     --data-dir "$PWD/.github/data" --tool-path "$tools/geoip-ctl" \
-    --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" > "$RUNNER_TEMP/v42-block-ab-result.json"
+    --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
+    --source-health-worker "$tools/source-health-worker" --historical-release-sha 904db23435ac12d5033bde463babdd5ca4a16427 \
+    --historical-tag "$tag" --healthy-archive "$healthy" > "$RUNNER_TEMP/v42-block-ab-result.json"
   echo 'CORE_BLOCK_PROFILE_AB: ZERO DIFF'
 fi

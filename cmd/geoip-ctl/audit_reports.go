@@ -148,6 +148,10 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.ToolPath, "tool-path", "", "geoip-ctl binary path")
 		fs.StringVar(&opts.SingBox, "sing-box", "", "pinned sing-box binary")
 		fs.StringVar(&opts.Mihomo, "mihomo", "", "pinned mihomo binary")
+		fs.StringVar(&opts.Worker, "source-health-worker", "", "native F-043 worker for historical recovery regression")
+		fs.StringVar(&opts.HistoricalRef, "historical-release-sha", "", "pinned historical release commit")
+		fs.StringVar(&opts.HistoricalTag, "historical-tag", "", "pinned historical snapshot tag")
+		fs.StringVar(&opts.HealthyArchive, "healthy-archive", "", "pinned historical last-healthy block archive")
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
 			return exitIOError
 		}

@@ -711,6 +711,10 @@ jobs:
             mkdir -p "$RUNNER_TEMP/v41-offline-tools"
             cp "$compiler_dir/sing-box" "$compiler_dir/mihomo" /tmp/geoip-ctl "$RUNNER_TEMP/v41-offline-tools/"
             (cd "$RUNNER_TEMP/v41-offline-tools" && sha256sum sing-box mihomo geoip-ctl > SHA256SUMS)
+            if [[ "${GITHUB_HEAD_REF:-}" == codex/wave15b-block-health ]]; then
+              (cd .github/scripts/geoip-v37-builder && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$RUNNER_TEMP/v41-offline-tools/source-health-worker" .)
+              (cd "$RUNNER_TEMP/v41-offline-tools" && sha256sum source-health-worker >> SHA256SUMS)
+            fi
             if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
               cp -a -- "$V42_HOLD_INPUTS" "$RUNNER_TEMP/v41-offline-tools/v42-hold-inputs"
             fi

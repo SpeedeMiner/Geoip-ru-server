@@ -16,6 +16,7 @@ import (
 // CoreBlockABOptions identifies one historical release and the common build tools.
 type CoreBlockABOptions struct {
 	SnapshotDir, ManifestSHA, SourceSHA, DataDir, ToolPath, SingBox, Mihomo string
+	Worker, HistoricalRef, HistoricalTag, HealthyArchive                   string
 }
 
 // RunCoreBlockAB compares the historical and reduced block profiles on one
@@ -24,6 +25,9 @@ type CoreBlockABOptions struct {
 func RunCoreBlockAB(opts CoreBlockABOptions) (map[string]any, error) {
 	if opts.SnapshotDir == "" || opts.DataDir == "" || opts.ToolPath == "" || opts.SingBox == "" || opts.Mihomo == "" {
 		return nil, integrityErr("Core block A/B requires snapshot, registry and pinned tool paths")
+	}
+	if opts.Worker != "" && (opts.HistoricalRef == "" || opts.HistoricalTag == "" || opts.HealthyArchive == "") {
+		return nil, integrityErr("historical recovery requires the pinned release, tag and healthy archive")
 	}
 	work, err := os.MkdirTemp("", "core-block-ab-")
 	if err != nil {
@@ -58,6 +62,13 @@ func RunCoreBlockAB(opts CoreBlockABOptions) (map[string]any, error) {
 		}
 		toolDigests[name] = sha
 	}
+	if opts.Worker != "" {
+		sha, _, err := replay.SHA256File(opts.Worker)
+		if err != nil {
+			return nil, err
+		}
+		toolDigests["source-health-worker"] = sha
+	}
 	report := map[string]any{
 		"status": "FAIL", "release_manifest_sha256": opts.ManifestSHA, "source_commit": opts.SourceSHA,
 		"review_as_of": pinned.AsOf, "tool_sha256": toolDigests,
@@ -78,9 +89,10 @@ func RunCoreBlockAB(opts CoreBlockABOptions) (map[string]any, error) {
 			return nil, err
 		}
 		out := filepath.Join(work, label+"-clients")
-		if _, err := emit.EmitAll(res, emit.EmitOptions{
+		buildManifest, err := emit.EmitAll(res, emit.EmitOptions{
 			OutDir: out, SingBoxPath: opts.SingBox, MihomoPath: opts.Mihomo, ExpectedMihomoSHA256: emit.PinnedMihomoLinuxSHA256,
-		}); err != nil {
+		})
+		if err != nil {
 			return nil, err
 		}
 		parity, err := gate.Check(gate.Options{
@@ -88,19 +100,39 @@ func RunCoreBlockAB(opts CoreBlockABOptions) (map[string]any, error) {
 		})
 		report[label+"_client_parity"] = parity
 		report[label+"_self_checks"] = res.SelfChecks
-		return res, err
+		if err != nil {
+			return res, err
+		}
+		if opts.Worker != "" {
+			dat := buildManifest.Artifacts["geoip_RU.dat"]
+			if err := policy.EmitCompatReports(res, policy.CompatReportOptions{
+				OutDir: out, InputsDir: inputs, ReplayDir: replayDir, DataDir: opts.DataDir,
+				NormalizedDir: filepath.Join(replayDir, "normalized"), DatSHA256: dat.SHA256, DatBytes: dat.Bytes,
+			}); err != nil {
+				return nil, err
+			}
+		}
+		return res, nil
 	}
 	historical, err := build("historical", false)
 	if err != nil {
 		return report, fmt.Errorf("historical block replay: %w", err)
 	}
-	for _, name := range []string{
+	advisoryNames := []string{
 		"antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-ipsum.lst", "antifilter-community.lst", "refilter-ipsum.lst",
 		"geoip_RU_v38_approved_blocked_baseline.txt", "geoip_RU_v38_pinned_antifilter-ip.lst",
 		"geoip_RU_v38_pinned_antifilter-ipresolve.lst", "geoip_RU_v38_pinned_antifilter-subnet.lst",
-	} {
-		if err := os.Remove(filepath.Join(inputs, name)); err != nil && !os.IsNotExist(err) {
+	}
+	historicalBlock := filepath.Join(work, "historical-block")
+	if opts.Worker != "" {
+		if err := isolateHistoricalBlockInputs(inputs, historicalBlock, advisoryNames); err != nil {
 			return report, err
+		}
+	} else {
+		for _, name := range advisoryNames {
+			if err := os.Remove(filepath.Join(inputs, name)); err != nil && !os.IsNotExist(err) {
+				return report, err
+			}
 		}
 	}
 	core, err := build("core", true)
@@ -126,6 +158,13 @@ func RunCoreBlockAB(opts CoreBlockABOptions) (map[string]any, error) {
 	}
 	if !stagesEqual || !protectedEqual {
 		return report, integrityErr("Core block profile interval mismatch")
+	}
+	if opts.Worker != "" {
+		health, err := runCoreBlockHealth(opts, work, inputs, historicalBlock)
+		report["historical_recovery"] = health
+		if err != nil {
+			return report, err
+		}
 	}
 	report["status"] = "ZERO_DIFF"
 	return report, nil
