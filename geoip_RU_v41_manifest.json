@@ -848,19 +848,19 @@
       "ipv4": 0,
       "ipv6": 0
     },
-    "ris_inputs_sha256": "256b2d6a5c032f8742a3927ed3b14fb36e3dcf8edfb38c8ac757b9ffa937fc46",
+    "ris_inputs_sha256": "755d41554153480fa73f0a2494fc98d4ae2a8b5541ec9ddf0cae5f1b946e87df",
     "ris_sources": {
       "4": {
-        "bytes": 5665620,
+        "bytes": 5665619,
         "counts": {
           "as_set": 272,
           "excluded": 42,
           "low_visibility": 103513,
           "rows": 1267596
         },
-        "fetched_at": "2026-12-17T09:49:00.825143558Z",
-        "last_modified": "Thu, 17 Dec 2026 09:30:59 GMT",
-        "sha256": "cbcb21c027a01eb116fc86927505dbfa94619121ee949ea96ee615569ef4916f",
+        "fetched_at": "2026-12-17T10:08:47.25076299Z",
+        "last_modified": "Thu, 17 Dec 2026 10:02:55 GMT",
+        "sha256": "4a498006bc1871f72a7c16095c706e565f56b482961a718a856c40b3f9aae68e",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
       },
@@ -872,9 +872,9 @@
           "low_visibility": 41799,
           "rows": 324451
         },
-        "fetched_at": "2026-12-17T09:49:00.262178687Z",
-        "last_modified": "Thu, 17 Dec 2026 09:31:43 GMT",
-        "sha256": "d65174e68ded2ac7e380b49d065cff4f013265ef67d41d8027531fd8a1af1e55",
+        "fetched_at": "2026-12-17T10:08:46.711309571Z",
+        "last_modified": "Thu, 17 Dec 2026 10:02:05 GMT",
+        "sha256": "df11e66545c381097e28bc1faeb0c69eb6cb3c91a865c840f6afc4e775d122f4",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
       }
@@ -934,7 +934,7 @@
   "output_sha256": "5a211933e28e10c88411b3e4960b64bddee2b56ab22433f4e6d5ab7ec1442f01",
   "pipeline_contract": "v42-normalized-v1",
   "pre_overlay_sha256": "ef8446606b0001dcc41dd213bbddf080b67114a453d3dac758288bbb77918f26",
-  "predecessor_release_sha": "904db23435ac12d5033bde463babdd5ca4a16427",
+  "predecessor_release_sha": "3e20219143439ca7a2715193d8d8be327f5fc645",
   "regional_admission_exclusions": {
     "records": [
       {
@@ -1181,7 +1181,7 @@
   "source_health": {
     "contract": "F-043-v2",
     "pipeline_profile": "v42",
-    "predecessor_release_sha": "904db23435ac12d5033bde463babdd5ca4a16427",
+    "predecessor_release_sha": "3e20219143439ca7a2715193d8d8be327f5fc645",
     "publication_allowed": true,
     "integrity_status": "PASS",
     "routing_critical_status": "PASS",
@@ -1410,19 +1410,19 @@
         "source_evidence": "https://rdap.db.ripe.net/autnum/211112"
       }
     ],
-    "ris_inputs_sha256": "256b2d6a5c032f8742a3927ed3b14fb36e3dcf8edfb38c8ac757b9ffa937fc46",
+    "ris_inputs_sha256": "755d41554153480fa73f0a2494fc98d4ae2a8b5541ec9ddf0cae5f1b946e87df",
     "ris_sources": {
       "4": {
-        "bytes": 5665620,
+        "bytes": 5665619,
         "counts": {
           "as_set": 272,
           "excluded": 42,
           "low_visibility": 103513,
           "rows": 1267596
         },
-        "fetched_at": "2026-12-17T09:49:00.825143558Z",
-        "last_modified": "Thu, 17 Dec 2026 09:30:59 GMT",
-        "sha256": "cbcb21c027a01eb116fc86927505dbfa94619121ee949ea96ee615569ef4916f",
+        "fetched_at": "2026-12-17T10:08:47.25076299Z",
+        "last_modified": "Thu, 17 Dec 2026 10:02:55 GMT",
+        "sha256": "4a498006bc1871f72a7c16095c706e565f56b482961a718a856c40b3f9aae68e",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
       },
@@ -1434,9 +1434,9 @@
           "low_visibility": 41799,
           "rows": 324451
         },
-        "fetched_at": "2026-12-17T09:49:00.262178687Z",
-        "last_modified": "Thu, 17 Dec 2026 09:31:43 GMT",
-        "sha256": "d65174e68ded2ac7e380b49d065cff4f013265ef67d41d8027531fd8a1af1e55",
+        "fetched_at": "2026-12-17T10:08:46.711309571Z",
+        "last_modified": "Thu, 17 Dec 2026 10:02:05 GMT",
+        "sha256": "df11e66545c381097e28bc1faeb0c69eb6cb3c91a865c840f6afc4e775d122f4",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
       }
