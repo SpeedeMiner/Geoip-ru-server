@@ -160,6 +160,11 @@ func RunCoreBlockAB(opts CoreBlockABOptions) (map[string]any, error) {
 		return report, integrityErr("Core block profile interval mismatch")
 	}
 	if opts.Worker != "" {
+		recovery, err := runCoreBlockHOLDRecovery(opts, work, core)
+		report["hold_recovery_ingestion"] = recovery
+		if err != nil {
+			return report, err
+		}
 		health, err := runCoreBlockHealth(opts, work, inputs, historicalBlock)
 		report["historical_recovery"] = health
 		if err != nil {

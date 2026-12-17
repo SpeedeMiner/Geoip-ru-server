@@ -15,7 +15,7 @@ import (
 
 var recoveryHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 var recoveryCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
-var recoveryTag = regexp.MustCompile(`^(geoip-v41-snapshot-[1-9][0-9]{0,19}\\.[1-9][0-9]{0,9}|v41\\.(0|[1-9][0-9]{0,5}))$`)
+var recoveryTag = regexp.MustCompile(`^(geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}|v41\.(0|[1-9][0-9]{0,5}))$`)
 
 func readRecoveryFile(path string, limit int64) []byte {
 	f, err := os.Open(path)
