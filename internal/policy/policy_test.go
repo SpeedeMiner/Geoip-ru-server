@@ -739,16 +739,92 @@ RU	193.29.230.0/23	AS48573
 			}
 		}
 	})
-	t.Run("bounded inventory", func(t *testing.T) {
-		var rows strings.Builder
-		for i := 0; i < 213; i++ {
-			fmt.Fprintf(&rows, "RU\t11.0.%d.0/24\tAS123\n", i)
+}
+
+func TestReviewedOperatorRegistryGrowth(t *testing.T) {
+	const header = "country\tprefix\torigin_asn\n"
+	read := func(t *testing.T, table string) (policyInputs, error) {
+		t.Helper()
+		dir := t.TempDir()
+		snapshot := policySnapshot{AsOf: "2026-12-17", Files: make(map[string]policyInputFile)}
+		for name, content := range map[string]string{
+			"operators":           table,
+			"byoip":               "prefix\tcompany\tevidence_url\tchecked_on\treview_after\n",
+			"cdn":                 "address\tprovider\tprovider_evidence\tru_asn\tru_measurement\tverified_on\treview_after\n",
+			"regional-exclusions": "prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on\n",
+			"ipv6-exclusions":     "prefix\tassignment_country\torigin_asn\tbasis\tchecked_on\trdap_url\tgeofeed_url\n",
+		} {
+			path := filepath.Join(dir, name)
+			data := []byte(content)
+			if err := os.WriteFile(path, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			snapshot.Files[name] = policyInputFile{path, fmt.Sprintf("%x", sha256.Sum256(data))}
 		}
-		if _, err := read(t, rows.String()); err != nil {
+		inputs := make(policyInputs)
+		return inputs, readPolicyRegistries(snapshot, inputs)
+	}
+	t.Run("current registry exact coverage", func(t *testing.T) {
+		raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "data", "v41-reviewed-operator-prefixes.tsv"))
+		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := read(t, rows.String()+"RU\t11.0.213.0/24\tAS123\n"); err == nil {
-			t.Fatal("oversized operator registry accepted")
+		inputs, err := read(t, string(raw))
+		if err != nil {
+			t.Fatal(err)
 		}
+		var want []string
+		for _, row := range strings.Split(strings.TrimSpace(string(raw)), "\n")[1:] {
+			want = append(want, strings.Split(row, "\t")[1])
+		}
+		requirePolicySpace(t, inputs["reviewed-operator"], want...)
 	})
+	for _, count := range []int{214, 500} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			var rows strings.Builder
+			rows.WriteString(header)
+			var want []string
+			for i := 0; i < count; i++ {
+				prefix := fmt.Sprintf("11.0.%d.0/24", i/2)
+				if i%2 != 0 {
+					prefix = fmt.Sprintf("2001:4860:%x::/64", i)
+				}
+				fmt.Fprintf(&rows, "RU\t%s\tAS123\n", prefix)
+				want = append(want, prefix)
+			}
+			inputs, err := read(t, rows.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			requirePolicySpace(t, inputs["reviewed-operator"], want...)
+		})
+	}
+	const wide = "RU\t81.162.64.0/20\tAS198293\n"
+	inputs, err := read(t, header+wide)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirePolicySpace(t, inputs["reviewed-operator"], "81.162.64.0/20")
+	for _, tc := range []struct {
+		name string
+		rows string
+	}{
+		{"empty", ""},
+		{"malformed", "RU\t11.0.0.0/24\n"},
+		{"noncanonical", "RU\t11.0.0.1/24\tAS123\n"},
+		{"country", "US\t11.0.0.0/24\tAS123\n"},
+		{"asn", "RU\t11.0.0.0/24\tAS0\n"},
+		{"duplicate", wide + wide},
+		{"overlap", wide + "RU\t81.162.64.0/24\tAS198293\n"},
+		{"wide IPv4", "RU\t11.0.0.0/22\tAS123\n"},
+		{"wide IPv6", "RU\t2001:4860::/63\tAS123\n"},
+		{"wrong wide origin", "RU\t81.162.64.0/20\tAS123\n"},
+		{"wrong wide country", "BY\t81.162.64.0/20\tAS198293\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := read(t, header+tc.rows); err == nil {
+				t.Fatal("unexpected operator registry acceptance")
+			}
+		})
+	}
 }
