@@ -1,0 +1,24 @@
+{
+  "schema": "v42-loo-golden-v1",
+  "snapshot_id": "49033687449.1",
+  "review_as_of": "2026-12-12",
+  "release_sha": "064e4d639af2c016d00afaa554be1d097fa1a2b9",
+  "release_manifest_sha256": "a33b1706d6b936f326678680d41c1067b97e0ba7a21a0d2f17d2b54ea215e69d",
+  "dat_sha256": "0e1c7de3567dac8f1b485888656b81f8ca12938ff8dd2649b7c3b1c19dec75e5",
+  "artifact_id": 16768818562,
+  "artifact_sha256": "991a379dfa88b85a73a240a8cff9edbcc0828093915246105b5f8b15d98467ba",
+  "oracle_sha256": "f4630d720018652698893edd059aacb1e8219fe55073d47024f56d2729e34497",
+  "report_sha256": "49056b37086548587062d0c8c27b2125cdba732e4eea65973f546ed6284d91c7",
+  "expected_loo_sha256": "0355275ea5457d6ab7e732cef162868e3c42f09422b88308cbfa07e839cc80c9",
+  "run_id": 49316883739,
+  "tested_head": "8bdd278fb2ee1a86537860a981383db5e05fbda5",
+  "merge_ref": "6d8b089dd0fed003868bd2c9f9d0e5e0fe8a60bc",
+  "oracle_comparison": "exact bidirectional IPv4/IPv6 stages and gain/loss",
+  "client_parity": true,
+  "scenarios": {
+    "measured": 34,
+    "retired": 11,
+    "requires_builder_hook": 5
+  },
+  "row_encoding": "SHA-256 of complete native Go case JSON (sorted keys, ASCII, compact separators); stage and delta hashes encode canonical intervals for both families. Timing and path-dependent manifest fields are excluded."
+}

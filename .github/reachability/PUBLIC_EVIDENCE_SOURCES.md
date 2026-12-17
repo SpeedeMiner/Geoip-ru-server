@@ -79,7 +79,7 @@ the collector returns SKIPPED without API access.
 
 CLI:
 
-    python3 .github/scripts/v42_public_reachability_sources.py --target-id service --report /tmp/result.json
+    geoip-ctl probe review --target-id service --report /tmp/result.json
 
 The collector uses only GET on https://api.ooni.org/api/v1/measurements,
 not the target itself. It requests exact input URL, web_connectivity,
@@ -119,8 +119,7 @@ independent access networks. Red Atlas and RIPE Atlas remain research-only
 with no executable adapter in this stage.
 
 Offline checks:
-    python3 -m unittest discover -s .github/scripts -p 'test_v42_public_reachability_sources.py' -v
-    python3 -m py_compile .github/scripts/v42_public_reachability_sources.py .github/scripts/test_v42_public_reachability_sources.py
+    go test ./internal/probe/... -v
 
 Rollback: revert the P5 squash commit via a new branch and PR after merge;
 do not edit release/cdn or trigger production publication manually.

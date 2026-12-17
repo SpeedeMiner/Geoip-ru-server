@@ -59,7 +59,7 @@ not underlying lists. Diagnostic artifacts have a 14-day retention.
 
 Offline command:
 
-    python3 -m unittest discover -s .github/scripts -p 'test_v42_public_cheburcheck.py' -v
+    go test ./internal/probe/... -v
 
 Rollback via git revert of a future squash commit in a separate PR.
 No manual production workflow or release/cdn branch edits.

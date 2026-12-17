@@ -10,9 +10,24 @@ permissions:
 
 jobs:
   evidence:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Go SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/evidence-go"
+      - name: Build JSON evidence validator
+        shell: bash
+        run: |
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$RUNNER_TEMP/evidence-check" ./cmd/geoip-ctl
       - name: Query authoritative registries and RIPEstat
         shell: bash
         run: |
@@ -22,7 +37,7 @@ jobs:
             local label="$1" url="$2"
             if curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
               --connect-timeout 10 --max-time 35 --max-filesize 10485760 "$url" -o "evidence/${label}.json" \
-              && python3 -m json.tool "evidence/${label}.json" >/dev/null; then
+              && "$RUNNER_TEMP/evidence-check" validate-evidence-json "evidence/${label}.json"; then
               echo "$label: received" >> "$GITHUB_STEP_SUMMARY"
             else
               rm -f "evidence/${label}.json"
@@ -39,7 +54,7 @@ jobs:
           fetch ris_as57363 'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS57363'
           fetch ris_as210976 'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS210976'
       - name: Retain source evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v41-cdn-asn-evidence
           path: evidence/

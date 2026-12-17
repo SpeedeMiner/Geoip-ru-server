@@ -4,380 +4,221 @@ on:
   pull_request:
     paths:
       - .github/workflows/v42-audit-source-loo.yml
-      - .github/scripts/audit_v42_source_loo.py
+      - .github/scripts/install_v41_rule_compilers.sh
+      - .github/data/**
+      - configs/wave15a-shards.json
+      - docs/audit/2026-12-10/implementation/wave15a-fixtures.json
+      - testdata/golden/**
+      - go.mod
+      - go.sum
+      - internal/**
+      - cmd/geoip-ctl/**
   workflow_dispatch:
-    inputs:
-      snapshot_tag:
-        description: Immutable v41 snapshot tag (empty uses Wave 0 baseline)
-        required: false
-        type: string
-      review_as_of:
-        description: Review date (empty uses verified snapshot policy date)
-        required: false
-        type: string
 
 permissions:
   contents: read
 
-env:
-  V42_BGP_INDEX_ENGINE: python
-  V42_PIPELINE_MODE: v42
-  NORMALIZED_DIR: normalized
-  RETENTION_TABLE: .github/data/v41-temporary-release-retention.tsv
-  V41_ADVISORY_DUPES: "1"
-  HYDRA_INPUT: hydra-geoip.dat
-  GRIMBIRD_INPUT: grimbird-geoip.dat
-  DIGNE_INPUT: digne-geoip.dat
-  DAVOYAN_INPUT: davoyan-geoip.dat
-  KIRILL_INPUT: kirill-geoip.dat
-  GOLUKON_INPUT: golukon-geoip.dat
-  V2FLY_INPUT: v2fly-geoip.dat
-  V2FLY_SHA_INPUT: v2fly-geoip.dat.sha256sum
-  LOYALSOLDIER_RU_INPUT: loyalsoldier-ru.dat
-  LOYALSOLDIER_BY_INPUT: loyalsoldier-by.dat
-  LOYALSOLDIER_PRIVATE_INPUT: loyalsoldier-private.dat
-  HXEHEX_INPUT: hxehex-cidrwhitelist.txt
-  W1ZARDZ_INPUT: w1zardz-ru-ipv4.txt
-  KY_STANDARD_V4_INPUT: kyoresuas-ru-standard-ipv4.txt
-  KY_STANDARD_V6_INPUT: kyoresuas-ru-standard-ipv6.txt
-  KY_SERVICES_INPUT: kyoresuas-services.json
-  HXEHEX_IP_INPUT: hxehex-ipwhitelist.txt
-  ESCAPINGWORM_OPERATOR_INPUT: escapingworm-operator-cidr.txt
-  RU_ASN_REGISTRY: geoip_RU_registered_asns.txt
-  BY_KZ_ASN_REGISTRY: geoip_BY_KZ_registered_asns.txt
-  COMPANY_ASN_REGISTRY: geoip_RU_company_asns.txt
-  COMPANY_ASN_POLICY: geoip_RU_company_asn_policy.tsv
-  AFRINIC_STATS: delegated-afrinic-latest
-  APNIC_STATS: delegated-apnic-latest
-  ARIN_STATS: delegated-arin-extended-latest
-  LACNIC_STATS: delegated-lacnic-latest
-  RIPENCC_STATS: delegated-ripencc-latest
-  IPVERSE_BGP_ARCHIVE: as-ip-blocks.tar.gz
-  REGISTRY_INPUTS_ARCHIVE: v41-registry-inputs.tar.gz
-  REGISTRY_INPUTS_SHA: geoip_RU_v41_registry_inputs.sha256sum
-  RU_PREFIX_INPUT: geoip_RU_BY_KZ_asn_bgp_prefixes.txt
-  RIR_PREFIX_INPUT: geoip_RU_rir_registered_prefixes.txt
-  RIR_STATS: geoip_RU_rir_stats.txt
-  RIR_RUKZBY_PREFIX_INPUT: geoip_RU_BY_KZ_rir_registered_prefixes.tsv
-  RIR_RUKZBY_STATS: geoip_RU_BY_KZ_rir_stats.txt
-  GLOBAL_BGP_PREFIX_INPUT: geoip_RU_global_bgp_prefixes.txt
-  IANA_V4_CSV: iana-ipv4-special-registry.csv
-  IANA_V6_CSV: iana-ipv6-special-registry.csv
-  IANA_PRIVATE_PREFIX_INPUT: geoip_RU_iana_non_global_prefixes.txt
-  IANA_REACHABLE_PREFIX_INPUT: geoip_RU_iana_global_exceptions.txt
-  QUALITY_REPORT: geoip_RU_v37_base_quality_report.txt
-  V41_QUALITY_REPORT: geoip_RU_quality_report.txt
-  V41_METRICS: geoip_RU_v41_source_metrics.tsv
-  V41_PREFIX_PROVENANCE: geoip_RU_v41_prefix_provenance.tsv
-  V41_BLOCKED_PROVENANCE: geoip_RU_v41_blocked_provenance.tsv
-  V41_BLOCKED_FILE: geoip_RU_v41_blocked_ip_exclusions.txt
-  V41_BLOCKED_SHA: geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum
-  V41_MANIFEST: geoip_RU_v41_manifest.json
-  PROVENANCE_FILE: geoip_RU_v37_additional_provenance.tsv
-  ASN_MANIFEST: geoip_RU_BY_KZ_asn_manifest.txt
-  COMPANY_ASN_MANIFEST: geoip_RU_company_asn_manifest.tsv
-  COMPANY_ASN_PREFIXES: geoip_RU_company_asn_bgp_prefixes.txt
-  REGIONAL_ORIGIN_PREFIXES: geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt
-  CORE_COMPANY_PREFIXES: geoip_RU_company_asn_core_bgp_prefixes.txt
-  SHARED_INFRASTRUCTURE_PREFIXES: geoip_RU_shared_infrastructure_bgp_prefixes.txt
-  ASN_STATS: geoip_RU_BY_KZ_asn_stats.txt
-  SOURCE_COUNTS: geoip_RU_source_counts.txt
-  CATEGORY_AUDIT: geoip_RU_category_audit.tsv
-  OUTPUT_FILE: geoip_RU_v37_base.dat
-  V41_OUTPUT_FILE: geoip_RU.dat
-  CATEGORY_FILE: geoip_RU_categories.txt
-  SOURCE_FILE: geoip_RU_sources.txt
-  OUTPUT_SHA_FILE: geoip_RU.dat.sha256sum
-  BLOCKED_IP_INPUT: geoip_RU_blocked_ip_exclusions.txt
-  BLOCKED_IP_EXACT_INPUT: geoip_RU_blocked_ip_exact_and_legacy_hard.txt
-  BLOCKED_IPRESOLVE_ONLY_INPUT: geoip_RU_blocked_ipresolve_resolver_only.txt
-  BLOCKED_IP_SHA_FILE: geoip_RU_blocked_ip_exclusions.txt.sha256sum
-  BLOCKED_IP_RAW_INPUT: antifilter-ip.lst
-  BLOCKED_IPRESOLVE_INPUT: antifilter-ipresolve.lst
-  BLOCKED_SUBNET_INPUT: antifilter-subnet.lst
-  BLOCKED_COMMUNITY_INPUT: antifilter-community.lst
-  BLOCKED_REFILTER_INPUT: refilter-ipsum.lst
-  BLOCKED_IPSUM_INPUT: antifilter-ipsum.lst
-  BLOCKED_BASELINE_INPUT: geoip_RU_v38_approved_blocked_baseline.txt
-  V38_PINNED_IP_INPUT: geoip_RU_v38_pinned_antifilter-ip.lst
-  V38_PINNED_IPRESOLVE_INPUT: geoip_RU_v38_pinned_antifilter-ipresolve.lst
-  V38_PINNED_SUBNET_INPUT: geoip_RU_v38_pinned_antifilter-subnet.lst
-  BLOCKED_REVIEW_INPUT: geoip_RU_blocked_review_candidates.tsv
-  BLOCKED_STATS_INPUT: geoip_RU_blocked_source_stats.txt
-  BLOCKED_CHECKSUMS_INPUT: geoip_RU_blocked_sources.sha256
-  INPUT_PROVENANCE: geoip_RU_input_provenance.tsv
-  TELEGRAM_OFFICIAL_INPUT: telegram-official-cidrs.txt
-  UPSTREAM_INPUTS_ARCHIVE: v41-upstream-inputs.tar.gz
-  UPSTREAM_INPUTS_SHA: geoip_RU_v41_upstream_inputs.sha256sum
-  INPUT_PROVENANCE_SHA: geoip_RU_input_provenance.tsv.sha256sum
-  BLOCK_INPUTS_ARCHIVE: v41-block-inputs.tar.gz
-  BLOCK_INPUTS_SHA: geoip_RU_v41_block_inputs.sha256sum
-  RELEASE_MANIFEST: geoip_RU_v41_release_manifest.json
-
 jobs:
   source-loo:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        snapshot: ['48506923416.1', '49033687449.1']
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 20
+    env:
+      SNAPSHOT_ID: ${{ matrix.snapshot }}
     steps:
-      - name: Checkout diagnostic source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Checkout pinned-fixture definitions and current Go source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Initialize diagnostic output
+      - name: Install pinned Go SDK
         shell: bash
         run: |
-          printf '%s\n' '{"status":"incomplete","reason":"replay or LOO did not complete"}' > "$RUNNER_TEMP/wave0-source-loo.json"
-
-      - name: Setup pinned Go
-        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35
-        with:
-          go-version: "1.26.10"
-          cache: false
-
-      - name: Verify snapshot and restore immutable inputs
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+      - name: Build current Go CLI and install pinned client compilers
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/loo-tools"
+          mkdir "$tools"
+          GOTOOLCHAIN=local go mod verify
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$tools/geoip-ctl" ./cmd/geoip-ctl
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_sing_box "$tools"
+          install_v41_mihomo "$tools"
+          (cd "$tools"; sha256sum geoip-ctl sing-box mihomo > SHA256SUMS)
+      - name: Verify pinned release assets and restore locked inputs
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          SNAPSHOT_TAG: ${{ inputs.snapshot_tag || 'geoip-v41-snapshot-48506923416.1' }}
-          REVIEW_AS_OF: ${{ inputs.review_as_of || '' }}
         run: |
           set -euo pipefail
-          [[ "$SNAPSHOT_TAG" =~ ^geoip-v41-snapshot-[0-9]+\.[0-9]+$ ]]
+          fixture=docs/audit/2026-12-10/implementation/wave15a-fixtures.json
+          snapshot="$(jq -cer --arg id "$SNAPSHOT_ID" '.fixtures[$id] | select(.role == "core-baseline")' "$fixture")"
+          tag="$(jq -er '.snapshot_tag' <<< "$snapshot")"
+          release_sha="$(jq -er '.release_sha' <<< "$snapshot")"
+          source_sha="$(jq -er '.source_sha' <<< "$snapshot")"
+          manifest_sha="$(jq -er '.release_manifest.sha256' <<< "$snapshot")"
+          [[ "$tag" == "geoip-v41-snapshot-$SNAPSHOT_ID" ]]
+          [[ "$release_sha" =~ ^[0-9a-f]{40}$ && "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags origin "refs/tags/$tag"
+          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$release_sha" ]]
           inputs="$RUNNER_TEMP/loo-inputs"
+          restored="$RUNNER_TEMP/loo-restored"
           mkdir "$inputs"
-          git fetch --no-tags origin "refs/tags/$SNAPSHOT_TAG"
-          release_sha="$(git rev-parse 'FETCH_HEAD^{commit}')"
-          manifest="$inputs/geoip_RU_v41_release_manifest.json"
-          git show "$release_sha:geoip_RU_v41_release_manifest.json" > "$manifest"
-          if [[ "$SNAPSHOT_TAG" == geoip-v41-snapshot-48506923416.1 ]]; then
-            test "$release_sha" = f312207b18909b7de300fb54932c6278b71be80b
-            test "$(git hash-object "$manifest")" = db62276c5c092aacb5514ba1a899a24efa5b6bb9
-          fi
-          manifest_sha="$(sha256sum "$manifest" | cut -d' ' -f1)"
-          source_sha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_commit"])' "$manifest")"
-          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
-          git fetch --no-tags origin "$source_sha"
-          patterns=()
-          while IFS= read -r name; do
-            [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]]
+          patterns=(--pattern geoip_RU_v41_release_manifest.json)
+          jq -er '.assets | select(length == 16) | to_entries[] | [.key, .value.sha256, .value.bytes] | @tsv' <<< "$snapshot" > "$RUNNER_TEMP/loo-pins.tsv"
+          while IFS=$'\t' read -r name sha size; do
+            [[ "$name" =~ ^[A-Za-z0-9_.-]+$ && "$sha" =~ ^[0-9a-f]{64}$ && "$size" =~ ^[0-9]+$ ]]
             patterns+=(--pattern "$name")
-          done < <(python3 -c 'import json,sys; print("\n".join(sorted(json.load(open(sys.argv[1]))["assets"])))' "$manifest")
-          gh release download "$SNAPSHOT_TAG" --repo "$GITHUB_REPOSITORY" --dir "$inputs" "${patterns[@]}"
-          python3 - "$manifest" "$inputs" <<'PY'
-          import hashlib, json, sys
-          from pathlib import Path
-          manifest, directory = Path(sys.argv[1]), Path(sys.argv[2])
-          for name, spec in json.loads(manifest.read_text())["assets"].items():
-              path = directory / name
-              with path.open("rb") as stream:
-                  digest = hashlib.file_digest(stream, "sha256").hexdigest()
-              if path.stat().st_size != spec["bytes"] or digest != spec["sha256"]:
-                  raise SystemExit(f"Asset integrity mismatch: {name}")
-          PY
-          dat_sha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["assets"]["geoip_RU.dat"]["sha256"])' "$manifest")"
-          date="$(python3 -c 'import datetime,json,sys; p=json.load(open(sys.argv[1])); assert p["source_profile"] == "v42-authoritative-core"; print(datetime.date.fromisoformat(p["review_as_of"]).isoformat())' "$inputs/geoip_RU_v41_manifest.json")"
-          if [[ "$SNAPSHOT_TAG" == geoip-v41-snapshot-48506923416.1 ]]; then
-            test "$dat_sha" = 4bdcff183610795e0399238bf6412db1dc520fa3c1b21e30eee8c1a9f2aa9e22
-            test "$date" = 2026-12-10
+          done < "$RUNNER_TEMP/loo-pins.tsv"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$inputs" "${patterns[@]}"
+          while IFS=$'\t' read -r name sha size; do
+            [[ "$(stat -c %s "$inputs/$name")" == "$size" ]]
+            printf '%s  %s\n' "$sha" "$inputs/$name" | sha256sum --check --strict
+          done < "$RUNNER_TEMP/loo-pins.tsv"
+          manifest="$inputs/geoip_RU_v41_release_manifest.json"
+          printf '%s  %s\n' "$manifest_sha" "$manifest" | sha256sum --check --strict
+          "$RUNNER_TEMP/loo-tools/geoip-ctl" restore-snapshot --inputs-dir "$inputs" --out-dir "$restored" \
+            --release-manifest "$manifest" --release-manifest-sha256 "$manifest_sha" --source-sha "$source_sha"
+          # The release manifest binds source_sha. Restore its policy data, not HEAD data.
+          # The registry-inputs release archive contains RIR/IANA feeds, not repository policy tables.
+          git fetch --no-tags --depth=1 origin "$source_sha"
+          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$source_sha" ]]
+          git --no-replace-objects archive "$source_sha" .github/data | tar -x -C "$restored"
+          git --no-replace-objects ls-tree -r "$source_sha" -- .github/data > "$RUNNER_TEMP/loo-registry-tree.tsv"
+          [[ -s "$RUNNER_TEMP/loo-registry-tree.tsv" ]]
+          while IFS=$'\t' read -r entry path; do
+            read -r mode type oid <<< "$entry"
+            [[ "$mode" == 100644 && "$type" == blob && "$path" == .github/data/* ]]
+            [[ -f "$restored/$path" && ! -L "$restored/$path" ]]
+            [[ "$(git hash-object --no-filters "$restored/$path")" == "$oid" ]]
+          done < "$RUNNER_TEMP/loo-registry-tree.tsv"
+          data_dir="$restored/.github/data"
+          # The Dec 10 source predates HOLD. Its retention table is empty, and the
+          # accepted golden run used the exact empty HOLD policy blob below.
+          # Only this pinned pre-HOLD generation may receive that compatibility file.
+          if [[ "$SNAPSHOT_ID" == 48506923416.1 && "$source_sha" == 9b5cabb08a437fe19655b6dbdd9cd4d03691d276 ]]; then
+            [[ ! -e "$data_dir/v42-temporary-hold-policy.json" ]]
+            printf 'prefix\tprevious_release\treview_on\n' | cmp - "$data_dir/v41-temporary-release-retention.tsv"
+            printf '{\n  "schema": 1,\n  "entries": {}\n}\n' > "$data_dir/v42-temporary-hold-policy.json"
+            [[ "$(git hash-object --no-filters "$data_dir/v42-temporary-hold-policy.json")" == 47b6fadb107952541e1edc774ec9bdd5eb84afd1 ]]
+            echo 'Historical pre-HOLD compatibility: empty policy, golden blob 47b6fadb107952541e1edc774ec9bdd5eb84afd1'
           fi
-          if [[ -n "$REVIEW_AS_OF" ]]; then test "$REVIEW_AS_OF" = "$date"; fi
-          restore="$RUNNER_TEMP/loo-replay"
-          python3 .github/scripts/verify_v41_snapshot_replay.py --manifest "$manifest" --manifest-sha256 "$manifest_sha" restore-inputs --inputs "$inputs" --source-repo . --output "$restore"
-          cp -a .github "$restore/"
-          PYTHONPATH=.github/scripts python3 -c 'import sys; from pathlib import Path; from v41_riswhois import verify_bundle; p=Path(sys.argv[1]); verify_bundle(p/"v41-riswhois-inputs.tar.gz",p/"ris")' "$restore"
-          {
-            echo "LOO_MANIFEST=$manifest"
-            echo "LOO_MANIFEST_SHA=$manifest_sha"
-            echo "LOO_DAT_SHA=$dat_sha"
-            echo "LOO_SNAPSHOT=$SNAPSHOT_TAG"
-            echo "LOO_RELEASE_SHA=$release_sha"
-            echo "V41_REVIEW_AS_OF=$date"
-            echo "LOO_WORK=$restore"
-            echo "OFFLINE_RIS=$restore/ris"
-            echo "OFFLINE_TOOLS=$RUNNER_TEMP/loo-tools"
-          } >> "$GITHUB_ENV"
-
-      - name: Prepare pinned offline tools
+          echo "Historical policy source: $source_sha"
+          (cd "$data_dir"; sha256sum -- *) > "$RUNNER_TEMP/loo-registry-sha256.txt"
+          printf 'REVIEW_AS_OF=%s\nMANIFEST_SHA256=%s\n' "$(jq -er '.review_as_of' <<< "$snapshot")" "$manifest_sha" >> "$GITHUB_ENV"
+      - name: Run Go replay, build, Source LOO and Wave 15A offline
         shell: bash
         run: |
           set -euo pipefail
-          mkdir "$OFFLINE_TOOLS"
-          (
-            cd .github/scripts/geoip-v37-builder
-            GOTOOLCHAIN=local go mod verify
-            GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" .
-          )
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_sing_box "$OFFLINE_TOOLS"
-          install_v41_mihomo "$OFFLINE_TOOLS"
-          (
-            cd "$OFFLINE_TOOLS"
-            sha256sum geoip-direct-ru-by-kz-v37-builder sing-box mihomo > SHA256SUMS
-            sha256sum -c SHA256SUMS
-          )
-
-      - name: Replay in separate network namespace and verify client parity
-        shell: bash
-        run: |
-          set -euo pipefail
-          replay_env="$(mktemp "$RUNNER_TEMP/loo-replay-env.XXXXXX")"
-          trap 'rm -f -- "$replay_env"' EXIT
-          export PATH=/usr/bin:/bin
-          replay_vars=(
-            V42_PIPELINE_MODE V42_BGP_INDEX_ENGINE NORMALIZED_DIR RETENTION_TABLE
-            V41_ADVISORY_DUPES AFRINIC_STATS APNIC_STATS ARIN_STATS ASN_MANIFEST ASN_STATS BLOCKED_BASELINE_INPUT
-            BLOCKED_CHECKSUMS_INPUT BLOCKED_COMMUNITY_INPUT BLOCKED_IPRESOLVE_INPUT
-            BLOCKED_IPRESOLVE_ONLY_INPUT BLOCKED_IPSUM_INPUT BLOCKED_IP_EXACT_INPUT
-            BLOCKED_IP_INPUT BLOCKED_IP_RAW_INPUT BLOCKED_IP_SHA_FILE BLOCKED_REFILTER_INPUT
-            BLOCKED_REVIEW_INPUT BLOCKED_STATS_INPUT BLOCKED_SUBNET_INPUT BY_KZ_ASN_REGISTRY
-            CATEGORY_AUDIT CATEGORY_FILE COMPANY_ASN_MANIFEST COMPANY_ASN_POLICY
-            COMPANY_ASN_PREFIXES COMPANY_ASN_REGISTRY CORE_COMPANY_PREFIXES DAVOYAN_INPUT
-            DIGNE_INPUT ESCAPINGWORM_OPERATOR_INPUT GLOBAL_BGP_PREFIX_INPUT GOLUKON_INPUT
-            GRIMBIRD_INPUT HXEHEX_INPUT HXEHEX_IP_INPUT HYDRA_INPUT IANA_PRIVATE_PREFIX_INPUT
-            IANA_REACHABLE_PREFIX_INPUT IANA_V4_CSV IANA_V6_CSV INPUT_PROVENANCE
-            INPUT_PROVENANCE_SHA IPVERSE_BGP_ARCHIVE KIRILL_INPUT KY_SERVICES_INPUT
-            KY_STANDARD_V4_INPUT KY_STANDARD_V6_INPUT LACNIC_STATS LOYALSOLDIER_BY_INPUT
-            LOYALSOLDIER_PRIVATE_INPUT LOYALSOLDIER_RU_INPUT OFFLINE_RIS OFFLINE_TOOLS OUTPUT_FILE
-            OUTPUT_SHA_FILE PROVENANCE_FILE QUALITY_REPORT REGIONAL_ORIGIN_PREFIXES RIPENCC_STATS
-            RIR_PREFIX_INPUT RIR_RUKZBY_PREFIX_INPUT RIR_RUKZBY_STATS RIR_STATS RU_ASN_REGISTRY
-            RU_PREFIX_INPUT SHARED_INFRASTRUCTURE_PREFIXES SOURCE_COUNTS SOURCE_FILE
-            TELEGRAM_OFFICIAL_INPUT V2FLY_INPUT V38_PINNED_IPRESOLVE_INPUT V38_PINNED_IP_INPUT
-            V38_PINNED_SUBNET_INPUT V41_BLOCKED_FILE V41_BLOCKED_PROVENANCE V41_BLOCKED_SHA
-            V41_MANIFEST V41_METRICS V41_OUTPUT_FILE V41_PREFIX_PROVENANCE V41_QUALITY_REPORT
-            V41_REVIEW_AS_OF W1ZARDZ_INPUT
-            PATH
-          )
-          for name in "${replay_vars[@]}"; do
-            printf '%s=%s\0' "$name" "${!name:?missing offline replay variable}" >> "$replay_env"
-          done
-          (cd "$OFFLINE_TOOLS" && sha256sum -c SHA256SUMS)
+          tools="$RUNNER_TEMP/loo-tools"
+          restored="$RUNNER_TEMP/loo-restored"
+          inputs="$RUNNER_TEMP/loo-inputs"
+          replay="$RUNNER_TEMP/loo-replay"
+          artifacts="$RUNNER_TEMP/loo-artifacts"
+          second="$RUNNER_TEMP/loo-repeat"
+          evidence="$RUNNER_TEMP/loo-evidence"
+          golden="$PWD/testdata/golden/$SNAPSHOT_ID"
+          data_dir="$restored/.github/data"
+          mkdir "$replay" "$artifacts" "$second" "$evidence"
+          (cd "$data_dir"; sha256sum --check --strict "$RUNNER_TEMP/loo-registry-sha256.txt")
+          cp "$RUNNER_TEMP/loo-registry-tree.tsv" "$RUNNER_TEMP/loo-registry-sha256.txt" "$evidence/"
+          (cd "$tools"; sha256sum --check --strict SHA256SUMS)
           uid="$(id -u)"
           gid="$(id -g)"
           parent_netns="$(readlink /proc/self/ns/net)"
-          (
-            cd "$LOO_WORK"
-            sudo unshare --net -- setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
-              /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash .github/scripts/replay_v41_offline.sh "$replay_env" "$uid" "$parent_netns"
-          )
-          python3 .github/scripts/verify_v41_snapshot_replay.py --manifest "$LOO_MANIFEST" --manifest-sha256 "$LOO_MANIFEST_SHA" compare-client --replay "$LOO_WORK"
-          printf '%s  %s\n' "$LOO_DAT_SHA" "$LOO_WORK/geoip_RU.dat" | sha256sum -c -
-
-      - name: Test LOO diagnostic adapter
-        shell: bash
-        run: |
-          python3 -m py_compile .github/scripts/audit_v42_source_loo.py .github/scripts/test_audit_v42_source_loo.py
-          python3 -m unittest discover -s .github/scripts -p 'test_audit_v42_source_loo.py' -v
-
-      - name: Build shared Go BGP index offline
-        shell: bash
-        run: |
-          set -euo pipefail
-          uid="$(id -u)"
-          gid="$(id -g)"
-          parent_netns="$(readlink /proc/self/ns/net)"
-          cd "$LOO_WORK"
-          ris_args=()
-          if [[ -f ris/riswhoisdump.IPv4.gz ]]; then ris_args+=(--ris-ipv4 ris/riswhoisdump.IPv4.gz); fi
-          if [[ -f ris/riswhoisdump.IPv6.gz ]]; then ris_args+=(--ris-ipv6 ris/riswhoisdump.IPv6.gz); fi
-          sudo unshare --net -- setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
-            /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c '
+          offline() {
+            sudo unshare --mount --net --propagation private -- /bin/bash -c '
               set -euo pipefail
-              [[ "$(id -u)" != 0 && "$(id -u)" == "$1" && "$(readlink /proc/self/ns/net)" != "$2" ]]
-              shift 2
-              exec "$@"
-            ' index "$uid" "$parent_netns" "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" bgp-index \
-            --ipverse-archive "$IPVERSE_BGP_ARCHIVE" "${ris_args[@]}" \
-            --rir-ru-asns "$RU_ASN_REGISTRY" --rir-by-kz-asns "$BY_KZ_ASN_REGISTRY" \
-            --company-asns "$COMPANY_ASN_REGISTRY" --global-asns .github/data/v41-global-infrastructure-asns.tsv \
-            --out-dir "$LOO_WORK/loo-bgp-index" --min-peers 5 --min-ris-ipv6-prefixlen 12
-
-      - name: Run all source LOO scenarios offline
-        shell: bash
-        env:
-          PYTHONUNBUFFERED: "1"
-        run: |
-          set -euo pipefail
-          uid="$(id -u)"
-          gid="$(id -g)"
-          parent_netns="$(readlink /proc/self/ns/net)"
-          set +e
-          sudo unshare --mount --net --propagation private -- /bin/bash -c '
-            set -euo pipefail
-            root="$1"; uid="$2"; gid="$3"; parent_netns="$4"; shift 4
-            mount --bind "$root" "$root"
-            mount -o remount,bind,ro "$root"
-            exec setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
-              /usr/bin/env -i PATH=/usr/bin:/bin PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
-              /bin/bash -c '"'"'
-                set -euo pipefail
-                [[ "$(id -u)" != 0 && "$(id -u)" == "$1" && "$(readlink /proc/self/ns/net)" != "$2" ]]
-                shift 2
-                exec python3 "$@"
-              '"'"' loo "$uid" "$parent_netns" "$@"
-          ' mount-loo "$LOO_WORK" "$uid" "$gid" "$parent_netns" .github/scripts/audit_v42_source_loo.py \
-            --root "$LOO_WORK" --expected-dat-sha256 "$LOO_DAT_SHA" --review-as-of "$V41_REVIEW_AS_OF" \
-            --bgp-index-dir "$LOO_WORK/loo-bgp-index" --go-tool "$OFFLINE_TOOLS/geoip-direct-ru-by-kz-v37-builder" \
-            --workers 4 --scenario-timeout 300 \
-            --output "$RUNNER_TEMP/loo-stdout.json"
-          rc=$?
-          set -e
-          echo "LOO exit code: $rc"
-          python3 - "$RUNNER_TEMP/loo-stdout.json" "$RUNNER_TEMP/wave0-source-loo.json" "$rc" <<'PY'
-          import json, os, sys
-          from pathlib import Path
-          raw, output, rc = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
-          try:
-              report = json.loads(raw.read_text())
-              assert report["schema"] == "v42-source-loo-v1"
-          except (OSError, ValueError, KeyError, AssertionError, TypeError):
-              report = {"status": "error", "reason": "LOO did not emit valid diagnostic JSON"}
-          report["execution"] = {
-              "exit_code": rc, "snapshot_tag": os.environ["LOO_SNAPSHOT"],
-              "release_sha": os.environ["LOO_RELEASE_SHA"],
-              "manifest_sha256": os.environ["LOO_MANIFEST_SHA"],
-              "client_parity": True, "network_namespace_required": True,
-              "run_id": os.environ["GITHUB_RUN_ID"], "head_sha": os.environ["GITHUB_SHA"],
+              uid="$1"; gid="$2"; parent="$3"; count="$4"; shift 4
+              for ((i=0; i<count; i++)); do
+                mount --bind "$1" "$1"
+                mount -o remount,bind,ro "$1"
+                shift
+              done
+              exec setpriv --reuid="$uid" --regid="$gid" --init-groups --no-new-privs -- \
+                /usr/bin/env -i PATH=/usr/bin:/bin TZ=UTC LC_ALL=C /bin/bash -c '"'"'
+                  set -euo pipefail
+                  [[ "$(id -u)" != 0 && "$(id -u)" == "$1" && "$(readlink /proc/self/ns/net)" != "$2" ]]
+                  shift 2
+                  exec "$@"
+                '"'"' isolated "$uid" "$parent" "$@"
+            ' offline "$uid" "$gid" "$parent_netns" "$@"
           }
-          output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
-          PY
-          if [[ "$rc" != 0 ]]; then exit "$rc"; fi
-          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["schema"] == "v42-source-loo-v1"' "$RUNNER_TEMP/wave0-source-loo.json"
-
-      - name: Summarize aggregate scenarios
-        if: always()
-        shell: bash
-        run: |
-          python3 - "$RUNNER_TEMP/wave0-source-loo.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import json, sys
-          from pathlib import Path
-          path = Path(sys.argv[1])
-          data = json.loads(path.read_text()) if path.exists() else {}
-          print("## Wave 0 source LOO (address counts)")
-          print("Exit code:", data.get("execution", {}).get("exit_code", "not run"))
-          print("Raw-source isolation complete:", data.get("raw_source_isolation_complete", "not measured"))
-          print()
-          print("| Source | Plane | Status | Loss v4 | Loss v6 | Gain v4 | Gain v6 | PRIVATE parity | Guards active/fixed | Seconds | Peak RSS KiB |")
-          print("|---|---|---|---:|---:|---:|---:|---|---|---:|---:|")
-          for source, row in sorted(data.get("sources", {}).items()):
-              def count(family, change):
-                  return row.get("ru", {}).get(family, {}).get(change, {}).get("addresses", "—")
-              private = row.get("private")
-              parity = all(int(v[c]["addresses"]) == 0 for v in private.values() for c in ("loss", "gain")) if private else "—"
-              active = row.get("active_invariants_pass", "—")
-              fixed = row.get("baseline_mask_overlaps")
-              fixed_ok = all(int(v["addresses"]) == 0 for mask in fixed.values() for v in mask.values()) if fixed else "—"
-              print(f"| {source} | {row['plane']} | {row['status']} | {count('ipv4','loss')} | {count('ipv6','loss')} | {count('ipv4','gain')} | {count('ipv6','gain')} | {parity} | {active}/{fixed_ok} | {row.get('wall_seconds','—')} | {row.get('max_rss_kb','—')} |")
-          if not data.get("sources"):
-              print("\nNo scenario evidence produced; do not interpret as zero.")
-          PY
-
+          offline 4 "$restored" "$inputs" "$tools" "$PWD" "$tools/geoip-ctl" replay \
+            --inputs-dir "$restored" --data-dir "$data_dir" --out-dir "$replay" \
+            --as-of "$REVIEW_AS_OF" --strict-sha256 --build-index --extract-normalized --json-summary \
+            > "$evidence/replay.json"
+          for target in "$artifacts" "$second"; do
+            offline 5 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$tools/geoip-ctl" build \
+              --inputs-dir "$restored" --replay-dir "$replay" --data-dir "$data_dir" --ris-dir "$restored/ris" \
+              --as-of "$REVIEW_AS_OF" --out-dir "$target" --strict-sha256 --emit-compat-reports \
+              --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
+              --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 --json-summary \
+              > "$evidence/build-${target##*/}.json"
+          done
+          for name in geoip_PRIVATE.srs geoip_PRIVATE.srs.sha256sum geoip_RU.dat geoip_RU.dat.sha256sum \
+                      geoip_RU.mrs geoip_RU.mrs.sha256sum geoip_RU.srs geoip_RU.srs.sha256sum \
+                      artifacts.sha256 build-manifest.json geoip_RU_v41_manifest.json; do
+            cmp "$artifacts/$name" "$second/$name"
+          done
+          offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit-loo \
+            --inputs-dir "$restored" --replay-dir "$replay" --bgp-index-dir "$replay/loo-bgp-index" \
+            --data-dir "$data_dir" --as-of "$REVIEW_AS_OF" --workers 4 --timings \
+            --report-out "$evidence/native-replay-loo.json" --json-summary
+          "$tools/geoip-ctl" verify-golden --golden-dir "$golden" --report "$evidence/native-replay-loo.json" \
+            --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" \
+            --artifacts-sha256 "$artifacts/artifacts.sha256" --build-manifest "$artifacts/build-manifest.json" \
+            --out-dir "$artifacts" --json-summary > "$evidence/verify-golden.json"
+          "$tools/geoip-ctl" drift-gate --candidate "$artifacts" --same-input-reference "$inputs" \
+            --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" --release-manifest-sha256 "$MANIFEST_SHA256" \
+            > "$evidence/client-parity.json"
+          if [[ "$SNAPSHOT_ID" == "49033687449.1" ]]; then
+            offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit core-shadow \
+              --snapshot-id "$SNAPSHOT_ID" --inputs-dir "$restored" --replay-dir "$replay" \
+              --data-dir "$data_dir" --artifacts-dir "$artifacts" --reference-dir "$inputs" \
+              --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" \
+              --release-manifest-sha256 "$MANIFEST_SHA256" --as-of "$REVIEW_AS_OF" \
+              --tool-path "$tools/geoip-ctl" --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
+              --pinned-pre-overlay-sha256 c427036feb8999c9fe46e95381976e2e482992d1305e307e5cb8dad94542dfbf \
+              --output "$evidence/core-shadow-ab.json" > /dev/null
+          fi
+          jq -n --arg id "$SNAPSHOT_ID" --arg reference "$inputs" --arg candidate "$artifacts" \
+            --arg inputs "$restored" --arg loo "$evidence/native-replay-loo.json" --arg index "$replay/loo-bgp-index" \
+            '{($id): {reference: $reference, candidate: $candidate, inputs: $inputs, loo_report: $loo, index: $index}}' \
+            > "$RUNNER_TEMP/wave-fixture.json"
+          plan="$PWD/configs/wave15a-shards.json"
+          mapfile -t shards < <(jq -r --arg id "$SNAPSHOT_ID/" '
+            to_entries[] | select(all(.value[]; startswith($id))) | .key + 1
+          ' "$plan")
+          [[ "${#shards[@]}" == 4 ]]
+          for shard in "${shards[@]}"; do
+            offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit-wave \
+              --fixtures "$RUNNER_TEMP/wave-fixture.json" --shard-plan "$plan" --shard "$shard/8" \
+              --golden-root "$PWD/testdata/golden" --workers 1 --timings-out "$evidence/timings-$shard.json" \
+              > "$evidence/wave15a-$shard.json"
+          done
+          {
+            echo '## Go Wave 0 / Wave 15A'
+            echo "| Snapshot | Shard | Cases passed |"
+            echo "| --- | ---: | ---: |"
+            for shard in "${shards[@]}"; do
+              printf '| %s | %s | %s |\n' "$SNAPSHOT_ID" "$shard" \
+                "$(jq '[.[] | select(.status == "PASS")] | length' "$evidence/wave15a-$shard.json")"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload compact LOO evidence
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: wave0-source-loo
-          path: ${{ runner.temp }}/wave0-source-loo.json
+          name: wave0-wave15a-${{ matrix.snapshot }}
+          path: ${{ runner.temp }}/loo-evidence/
           if-no-files-found: error
           retention-days: 14

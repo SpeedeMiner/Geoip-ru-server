@@ -1,7 +1,6 @@
 # Verify the inputs and client output of an offline v41 replay
 
-Use `.github/scripts/verify_v41_snapshot_replay.py` with Python 3.10+ on Linux
-and a local Git installation. It does not fetch files, build a release, or
+Use `geoip-ctl restore-snapshot` (Go) with a local Git installation. It does not fetch files, build a release, or
 publish anything. It verifies **local** snapshot inputs and the six local
 client files. It does not approve the routes contained in those files or
 validate a fresh report against the text of a historical audit.
@@ -61,7 +60,7 @@ policy coverage, not independent marginal contribution.
    directories, with an existing parent.
 
 ```bash
-python3 .github/scripts/verify_v41_snapshot_replay.py \
+geoip-ctl restore-snapshot \
   --manifest "$MANIFEST" --manifest-sha256 "$MANIFEST_SHA256" \
   restore-inputs --inputs "$INPUTS" --source-repo "$SOURCE_REPO" --output "$WORK"
 ```
@@ -87,7 +86,7 @@ was 2026-11-15. See the
 and the [reconstruction procedure](https://github.com/SpeedeMiner/Geoip-ru-server/blob/bfc1e1608b48235f9b8ab776eb02030329d39963/docs/V41_PUBLIC_SNAPSHOT_RECONSTRUCTION_20261116.md).
 
 ```bash
-python3 .github/scripts/verify_v41_snapshot_replay.py \
+geoip-ctl restore-snapshot \
   --manifest "$MANIFEST" --manifest-sha256 "$MANIFEST_SHA256" \
   compare-client --replay "$WORK"
 ```
@@ -122,8 +121,8 @@ plus four checksum sidecars must match byte-for-byte.
 A nonempty reviewed HOLD policy uses `temporary_hold.context` in the policy manifest to pin the exact UTC `effective_as_of`, prior release and initial release manifest hashes, and review-state commit/hash. Before entering the network namespace, restore the matching source revision and run:
 
 ```bash
-python3 .github/scripts/v42_hold.py --repository SpeedeMiner/Geoip-ru-server \\
-  --replay-policy-manifest /verified/geoip_RU_v41_manifest.json \\
+geoip-ctl hold prepare --repository SpeedeMiner/Geoip-ru-server \
+  --replay-policy-manifest /verified/geoip_RU_v41_manifest.json \
   --output /absolute/new/hold-inputs
 ```
 
