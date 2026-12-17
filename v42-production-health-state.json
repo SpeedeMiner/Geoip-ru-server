@@ -15,7 +15,7 @@
     "recovery_run_id": null,
     "retry_count": 0,
     "status": "SOURCE_UNAVAILABLE",
-    "updated_at": "2026-12-16T00:37:31Z"
+    "updated_at": "2026-12-17T11:10:00Z"
   },
   "history": [],
   "last_healthy_release": {
@@ -31,6 +31,6 @@
     "verified_at": "2026-12-14T21:22:39.570863+00:00"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 16,
-  "updated_at": "2026-12-16T15:31:56Z"
+  "state_version": 17,
+  "updated_at": "2026-12-17T11:10:00Z"
 }
