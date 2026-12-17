@@ -37,24 +37,54 @@ func runCoreBlockVerifier(opts CoreBlockABOptions, work, inputs, historicalBlock
 	policyName := "geoip_RU_v41_manifest.json"
 	releaseName := "geoip_RU_v41_release_manifest.json"
 	blockName := "v41-block-inputs.tar.gz"
-	coreArchive := filepath.Join(dir, blockName)
-	if _, err := replay.CreateBundle(filepath.Join(core, provenance), inputs, coreArchive, replay.BundleScopeCoreBlock, ""); err != nil {
-		return result, err
+	// Every bundle manifest binds the entire profile-specific provenance, not
+	// only its own members. Rebuild each candidate bundle from verified bytes.
+	catalog := filepath.Join(opts.DataDir, "v41-upstream-sources.json")
+	bundles := map[string]map[string]string{}
+	for _, label := range []string{"core", "historical"} {
+		bundles[label] = map[string]string{}
+		for name, scope := range map[string]replay.BundleScope{
+			blockName: replay.BundleScopeBlock, "v41-upstream-inputs.tar.gz": replay.BundleScopeUpstream,
+			"v41-registry-inputs.tar.gz": replay.BundleScopeRegistry,
+		} {
+			root := inputs
+			if name == blockName {
+				if label == "core" {
+					scope = replay.BundleScopeCoreBlock
+				} else {
+					root = historicalBlock
+				}
+			}
+			dst := filepath.Join(dir, label, name)
+			if _, err := replay.CreateBundle(filepath.Join(work, label+"-clients", provenance), root, dst, scope, catalog); err != nil {
+				return result, err
+			}
+			bundles[label][name] = dst
+		}
 	}
-	// Seed only routing-critical archive objects and the Core-only block
-	// bundle. The mixed historical archive is deliberately absent from CAS.
+	// Seed authenticated predecessor archives independently of candidate bundles.
+	// Neither predecessor's Core path may acquire the mixed historical block archive.
 	assets := map[string]replay.ReleaseAsset{}
 	for _, name := range []string{"as-ip-blocks.tar.gz", "v41-riswhois-inputs.tar.gz", "v41-registry-inputs.tar.gz", "v41-upstream-inputs.tar.gz", blockName} {
 		src := filepath.Join(pinned, name)
-		if name == blockName {
-			src = coreArchive
+		if name != blockName {
+			digest, _, err := replay.SHA256File(src)
+			if err != nil {
+				return result, err
+			}
+			if err := copyBlockFixture(src, filepath.Join(store, digest)); err != nil {
+				return result, err
+			}
+		}
+		if path := bundles["core"][name]; path != "" {
+			src = path
 		}
 		digest, size, err := replay.SHA256File(src)
 		if err != nil {
 			return result, err
 		}
 		assets[name] = replay.ReleaseAsset{SHA256: digest, Bytes: size}
-		if err := copyBlockFixture(src, filepath.Join(store, digest)); err != nil {
+		if err := copyBlockFixture(src, filepath.Join(store, digest)); err != nil && !errors.Is(err, os.ErrExist) {
 			return result, err
 		}
 	}
@@ -123,12 +153,12 @@ chmod 0755 "$5"`,
 		ref, tag, nextTag := core2Ref, core2Tag, historicalTag
 		previousDir, previousPolicy, previousRelease, previousProv := core, core2Policy, coreRelease, filepath.Join(core, provenance)
 		previousDAT, previousDATSum := filepath.Join(core, "geoip_RU.dat"), filepath.Join(core, "geoip_RU.dat.sha256sum")
-		out, block, candidateBlock, unbound := historical, historicalBlock, filepath.Join(pinned, blockName), historicalUnbound
+		out, block, unbound := historical, historicalBlock, historicalUnbound
 		if isCore {
 			ref, tag, nextTag = opts.HistoricalRef, opts.HistoricalTag, coreTag
 			previousDir, previousPolicy, previousRelease, previousProv = historical, filepath.Join(pinned, policyName), filepath.Join(pinned, releaseName), filepath.Join(pinned, provenance)
 			previousDAT, previousDATSum = filepath.Join(pinned, "geoip_RU.dat"), filepath.Join(pinned, "geoip_RU.dat.sha256sum")
-			out, block, candidateBlock, unbound = core, inputs, coreArchive, coreUnbound
+			out, block, unbound = core, inputs, coreUnbound
 		}
 		marker := filepath.Join(caseDir, "snapshot")
 		if err := os.WriteFile(marker, []byte(tag+"\n"), 0600); err != nil {
@@ -214,8 +244,8 @@ chmod 0755 "$5"`,
 			"BLOCKED_SUBNET_INPUT=" + filepath.Join(block, "antifilter-subnet.lst"),
 			"TELEGRAM_OFFICIAL_INPUT=" + filepath.Join(inputs, "telegram-official-cidrs.txt"),
 			"NORMALIZED_DIR=../" + label + "-replay/normalized",
-			"BLOCK_INPUTS_ARCHIVE=" + candidateBlock, "UPSTREAM_INPUTS_ARCHIVE=" + filepath.Join(pinned, "v41-upstream-inputs.tar.gz"),
-			"REGISTRY_INPUTS_ARCHIVE=" + filepath.Join(pinned, "v41-registry-inputs.tar.gz"), "IPVERSE_BGP_ARCHIVE=" + filepath.Join(pinned, "as-ip-blocks.tar.gz"),
+			"BLOCK_INPUTS_ARCHIVE=" + bundles[label][blockName], "UPSTREAM_INPUTS_ARCHIVE=" + bundles[label]["v41-upstream-inputs.tar.gz"],
+			"REGISTRY_INPUTS_ARCHIVE=" + bundles[label]["v41-registry-inputs.tar.gz"], "IPVERSE_BGP_ARCHIVE=" + filepath.Join(pinned, "as-ip-blocks.tar.gz"),
 		}
 		output, runErr := cmd.CombinedOutput()
 		log, err := os.ReadFile(calls)
