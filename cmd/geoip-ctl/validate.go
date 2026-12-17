@@ -140,6 +140,7 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("validate base-artifacts", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		opts := gate.BaseArtifactsOptions{}
+		fs.BoolVar(&opts.CoreBlocks, "core-blocks", false, "validate Core-only block evidence")
 		fs.StringVar(&opts.Mode, "mode", "v42", "")
 		fs.StringVar(&opts.NormalizedDir, "normalized", "", "")
 		fs.StringVar(&opts.SourceFile, "source-file", "", "")
@@ -177,7 +178,8 @@ func runValidateBlockFeedCounts(args []string, stdout, stderr io.Writer) int {
 	// matching the exact CLI contract of validate_v41_block_feed_counts.py.
 	var prev, cand, reviewed, prevProv, candProv string
 	var feeds [3]string
-	var hasFeeds bool
+	var hasFeeds, coreBlocks bool
+	var subnet string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--previous":
@@ -201,6 +203,15 @@ func runValidateBlockFeedCounts(args []string, stdout, stderr io.Writer) int {
 				return exitIOError
 			}
 			reviewed = args[i]
+		case "--core-blocks":
+			coreBlocks = true
+		case "--subnet":
+			i++
+			if i >= len(args) {
+				fmt.Fprintln(stderr, "ERROR: --subnet requires a path")
+				return exitIOError
+			}
+			subnet = args[i]
 		case "--feeds":
 			if i+3 >= len(args) {
 				fmt.Fprintln(stderr, "ERROR: --feeds requires 3 paths")
@@ -221,7 +232,18 @@ func runValidateBlockFeedCounts(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 	}
-	if prev == "" || cand == "" || !hasFeeds {
+	if coreBlocks {
+		if prev == "" || cand == "" || subnet == "" || hasFeeds {
+			fmt.Fprintln(stderr, "ERROR: Core counts require --previous, --candidate, --subnet and no --feeds")
+			return exitIOError
+		}
+		if err := gate.ValidateCoreBlockFeedCounts(prev, cand, subnet, prevProv, candProv, reviewed, stdout); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+	}
+	if prev == "" || cand == "" || !hasFeeds || subnet != "" {
 		fmt.Fprintln(stderr, "ERROR: --previous, --candidate, and --feeds are required")
 		return exitIOError
 	}

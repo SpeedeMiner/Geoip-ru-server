@@ -402,7 +402,15 @@ func AuthorizeExport(idx Index, stagedDir string, tr Transport) error {
 	if err != nil {
 		return err
 	}
-	blkSel, err := replay.SelectedMembers(provenance, replay.BlockBundleMembers)
+	blockScope, err := replay.BlockBundleScopeForPolicy(asset("geoip_RU_v41_manifest.json"), manifest.Assets["geoip_RU_v41_manifest.json"])
+	if err != nil {
+		return err
+	}
+	blockMembers, _, err := replay.ResolveBundleMembers(blockScope, "")
+	if err != nil {
+		return err
+	}
+	blkSel, err := replay.SelectedMembers(provenance, blockMembers)
 	if err != nil {
 		return err
 	}
@@ -422,7 +430,7 @@ func AuthorizeExport(idx Index, stagedDir string, tr Transport) error {
 	if _, err := replay.VerifyBundle(provenance, asset("v41-upstream-inputs.tar.gz"), replay.BundleScopeUpstream, catalogPath); err != nil {
 		return err
 	}
-	if _, err := replay.VerifyBundle(provenance, asset("v41-block-inputs.tar.gz"), replay.BundleScopeBlock, ""); err != nil {
+	if _, err := replay.VerifyBundle(provenance, asset("v41-block-inputs.tar.gz"), blockScope, ""); err != nil {
 		return err
 	}
 	if manifest.Schema == replay.SchemaRIS {

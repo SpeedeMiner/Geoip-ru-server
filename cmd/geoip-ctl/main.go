@@ -116,6 +116,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
 	buildIndex := fs.Bool("build-index", true, "build immutable BGP index inside <out-dir>/loo-bgp-index (always rebuilt in strict mode)")
 	extractNorm := fs.Bool("extract-normalized", false, "also run normalized extraction into <out-dir>/normalized")
+	coreBlocks := fs.Bool("core-blocks", false, "prepare only routing-critical blocked sources (requires strict replay and normalized extraction)")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
 	}
@@ -130,6 +131,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 		StrictSHA256: *strictSHA,
 		BuildIndex:   *buildIndex,
 		ExtractNorm:  *extractNorm,
+		CoreBlocks:   *coreBlocks,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "replay error: %v\n", err)
@@ -409,6 +411,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	mihomoSHA := fs.String("mihomo-sha256", "", "optional expected SHA-256 of mihomo binary")
 	skipMRS := fs.Bool("skip-mrs", false, "skip geoip_RU.mrs emission (unit tests only)")
 	emitCompat := fs.Bool("emit-compat-reports", true, "emit downstream compatibility reports and geoip_RU_v41_manifest.json")
+	coreBlocks := fs.Bool("core-blocks", false, "build from strict Core blocked-source prep")
 	sizeMetrics := fs.String("size-metrics", "", "optional output path for v41-size-metrics.json")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	workers := fs.Int("workers", 4, "worker count (reserved)")
@@ -445,6 +448,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 			StrictSHA256: *strictSHA,
 			BuildIndex:   true,
 			ExtractNorm:  true,
+			CoreBlocks:   *coreBlocks,
 		}); err != nil {
 			fmt.Fprintf(stderr, "build replay error: %v\n", err)
 			return mapErrCode(err)
@@ -471,6 +475,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		Profile:       *profile,
 		StrictSHA256:  *strictSHA,
 		LockFile:      *lockFile,
+		CoreBlocks:    *coreBlocks,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "build policy error: %v\n", err)

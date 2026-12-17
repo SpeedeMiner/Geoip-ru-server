@@ -132,6 +132,8 @@ func runCASRestoreArchives(args []string, tr cas.Transport, stdout, stderr io.Wr
 	store := fs.String("store", "", "optional immutable archive cache directory")
 	useCAS := fs.Bool("cas", false, "try public CAS for pinned archive bytes")
 	reduced := fs.Bool("reduced", false, "restore full v42 archive set including registry/ipverse/ris")
+	previousCoreBlocks := fs.Bool("previous-core-blocks", false, "predecessor uses Core block archive")
+	candidateCoreBlocks := fs.Bool("candidate-core-blocks", false, "candidate uses Core block archive")
 	catalog := fs.String("catalog", "", "path to v41-upstream-sources.json")
 	baseURL := fs.String("url", "", "pinned snapshot releases/download/<tag> URL")
 	manifest := fs.String("manifest", "", "previous release manifest JSON path")
@@ -148,6 +150,8 @@ func runCASRestoreArchives(args []string, tr cas.Transport, stdout, stderr io.Wr
 		StoreDir:            *store,
 		UseCAS:              *useCAS,
 		Reduced:             *reduced,
+		PreviousCoreBlocks:  *previousCoreBlocks,
+		CandidateCoreBlocks: *candidateCoreBlocks,
 		CatalogPath:         *catalog,
 		BaseURL:             *baseURL,
 		ManifestPath:        *manifest,

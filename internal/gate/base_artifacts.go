@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/upstream"
 )
 
@@ -77,6 +78,7 @@ var (
 // BaseArtifactsOptions configures ValidateBaseArtifacts.
 type BaseArtifactsOptions struct {
 	Mode             string
+	CoreBlocks       bool
 	NormalizedDir    string
 	Output           string
 	Manifest         string
@@ -104,6 +106,15 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	if (opts.Mode == "v42") != (opts.NormalizedDir != "") {
 		return errors.New("v42 requires --normalized exclusively")
 	}
+	if opts.CoreBlocks && opts.Mode != "v42" {
+		return errors.New("Core block artifacts require v42 normalized inputs")
+	}
+	blockedMinBytes, blockedMinCount := int64(10000), 1000
+	if opts.CoreBlocks {
+		// Core has no historical host floor; the mandatory bounded subnet
+		// row is independently required below, in addition to width checks.
+		blockedMinBytes, blockedMinCount = 1, 1
+	}
 	type sizeCheck struct {
 		path string
 		min  int64
@@ -111,7 +122,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	checks := []sizeCheck{
 		{opts.Manifest, 100}, {opts.CompanyManifest, 300}, {opts.BGPStats, 100}, {opts.RIRStats, 100},
 		{opts.SourceCounts, 100}, {opts.QualityReport, 1600}, {opts.CategoryAudit, 50}, {opts.ByKzASNs, 100},
-		{opts.BlockedIPs, 10000}, {opts.BlockedReview, 20}, {opts.BlockedStats, 100}, {opts.BlockedChecksums, 200},
+		{opts.BlockedIPs, blockedMinBytes}, {opts.BlockedReview, 20}, {opts.BlockedStats, 100}, {opts.BlockedChecksums, 200},
 		{opts.InputProvenance, 100},
 	}
 	if opts.NormalizedDir == "" {
@@ -137,6 +148,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	}
 	seenFiles := map[string]bool{}
 	entryCount := 0
+	coreBlockHashes := map[string]string{}
 	for {
 		row, rerr := r.Read()
 		if errors.Is(rerr, io.EOF) {
@@ -151,6 +163,17 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 			return fmt.Errorf("Duplicate local file in input provenance manifest: %s", localFile)
 		}
 		seenFiles[localFile] = true
+		if opts.CoreBlocks && baseBlockAdvisory(localFile) {
+			// A pinned historical snapshot can also feed Core replay. Do not
+			// inspect its diagnostic placeholders or interpret their status.
+			continue
+		}
+		if opts.CoreBlocks && (localFile == "antifilter-subnet.lst" || localFile == "telegram-official-cidrs.txt") {
+			if status != "downloaded" {
+				return fmt.Errorf("Core required block input unavailable: %s", localFile)
+			}
+			coreBlockHashes[localFile] = digest
+		}
 		switch status {
 		case "downloaded":
 			bc, berr := strconv.ParseInt(byteCount, 10, 64)
@@ -169,12 +192,12 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 			return fmt.Errorf("Unknown input provenance status: %s", status)
 		}
 	}
-	if entryCount < 20 {
+	if !opts.CoreBlocks && entryCount < 20 {
 		return fmt.Errorf("Input provenance manifest unexpectedly small: %d entries", entryCount)
 	}
 	var missing []string
 	for _, f := range baseExpectedInputs {
-		if opts.NormalizedDir != "" && upstream.RetiredV42[f] {
+		if (opts.NormalizedDir != "" && upstream.RetiredV42[f]) || (opts.CoreBlocks && baseBlockAdvisory(f)) {
 			continue
 		}
 		if !seenFiles[f] {
@@ -203,7 +226,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		return fmt.Errorf("BY/KZ RIR ASN inventory unexpectedly small: %d", len(regionalASNs))
 	}
 
-	// Approved blocked prefixes >= 1000 & carve threshold
+	// Approved blocked prefixes: profile-specific count floor, unchanged carve threshold
 	blockedRaw, err := os.ReadFile(opts.BlockedIPs)
 	if err != nil {
 		return err
@@ -243,7 +266,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		}
 		blockedCount++
 	}
-	if blockedCount < 1000 {
+	if blockedCount < blockedMinCount {
 		return fmt.Errorf("Approved blocked-prefix input unexpectedly small: %d", blockedCount)
 	}
 
@@ -260,18 +283,24 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	if err != nil {
 		return err
 	}
-	for _, m := range baseBlockedStatsMarkers {
-		if !strings.Contains(string(statsRaw), m) {
-			return fmt.Errorf("Blocked source statistics are missing source: %s", m)
-		}
-	}
 	sumRaw, err := os.ReadFile(opts.BlockedChecksums)
 	if err != nil {
 		return err
 	}
-	for _, fn := range baseBlockedChecksumFiles {
-		if !strings.Contains(string(sumRaw), fn) {
-			return fmt.Errorf("Blocked-source checksum manifest is missing snapshot: %s", fn)
+	if opts.CoreBlocks {
+		if err := validateCoreBaseBlockEvidence(opts.BlockedStats, sumRaw, coreBlockHashes["antifilter-subnet.lst"]); err != nil {
+			return err
+		}
+	} else {
+		for _, m := range baseBlockedStatsMarkers {
+			if !strings.Contains(string(statsRaw), m) {
+				return fmt.Errorf("Blocked source statistics are missing source: %s", m)
+			}
+		}
+		for _, fn := range baseBlockedChecksumFiles {
+			if !strings.Contains(string(sumRaw), fn) {
+				return fmt.Errorf("Blocked-source checksum manifest is missing snapshot: %s", fn)
+			}
 		}
 	}
 
@@ -355,6 +384,78 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		if !strings.Contains(qualText, m) {
 			return fmt.Errorf("Quality report is missing company-ASN audit metric: %s", m)
 		}
+	}
+	return nil
+}
+
+// baseBlockAdvisory identifies exactly the historical block bundle members
+// excluded by the Core block profile, not unrelated source inventories.
+func baseBlockAdvisory(name string) bool {
+	return name != "antifilter-subnet.lst" && slices.Contains(replay.BlockBundleMembers, name)
+}
+
+func validateCoreBaseBlockEvidence(statsPath string, sums []byte, subnetSHA string) error {
+	const subnet = "antifilter-subnet.lst"
+	const registry = "reviewed-rkn-ip-record"
+	counts, err := readBlockFeedStats(statsPath, []string{subnet, registry})
+	if err != nil {
+		return err
+	}
+	if counts[subnet].Approved == 0 {
+		return errors.New("Core subnet feed has no approved prefixes")
+	}
+	// Telegram is a curated static source, not an AVAILABLE feed row.
+	raw, err := os.ReadFile(statsPath)
+	if err != nil {
+		return err
+	}
+	r := csv.NewReader(strings.NewReader(string(raw)))
+	r.Comma = '\t'
+	if _, err := r.Read(); err != nil {
+		return err
+	}
+	telegram := false
+	for {
+		row, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if row[0] != "runetfreedom-static-telegram" {
+			continue
+		}
+		if telegram || row[1] != "CURATED" || row[2] != row[3] || row[3] != row[4] || row[4] != strconv.Itoa(len(replay.TelegramPrefixes)) || row[5] != "0" || row[6] != "0" {
+			return errors.New("invalid Core Telegram stats")
+		}
+		telegram = true
+	}
+	if !telegram {
+		return errors.New("missing Core Telegram stats")
+	}
+	// Compare the subnet checksum with the downloaded provenance, and
+	// require the reviewed registry checksum. Strict replay independently
+	// verifies the registry bytes and all derived output bindings.
+	seen := map[string]bool{}
+	for _, line := range strings.Split(string(sums), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 3 {
+			continue
+		}
+		name, label := fields[1], fields[2]
+		if name != subnet && name != "v41-reviewed-rkn-ip-records.tsv" {
+			continue
+		}
+		if seen[name] || !hex64Re.MatchString(fields[0]) ||
+			(name == subnet && (label != "source="+subnet || fields[0] != subnetSHA)) ||
+			(name != subnet && label != "source="+registry) {
+			return fmt.Errorf("invalid Core blocked checksum: %s", name)
+		}
+		seen[name] = true
+	}
+	if len(seen) != 2 {
+		return errors.New("missing Core blocked-source checksums")
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/netip"
 	"path/filepath"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
@@ -31,6 +32,16 @@ func coreGuardEvidence(inputs policyInputs, stages map[string]ipset.Space) CoreG
 // GuardEvidence describes the already computed historical policy.
 func (res *BuildResult) GuardEvidence() CoreGuardEvidence {
 	return coreGuardEvidence(res.inputs, res.Stages)
+}
+
+// ProtectedEligible returns the exact eligible coverage of each protected class
+// after the same PRIVATE, effective hard and admission masks as the build.
+func (res *BuildResult) ProtectedEligible() map[string]ipset.Space {
+	out := make(map[string]ipset.Space)
+	for _, name := range []string{"regional-origins", "regional-resources", "core-company", "corporate-byoip", "local-cloud", "reviewed-operator", "service-overlay"} {
+		out[name] = res.inputs[name].toIPSetSpace().Subtract(res.Stages["P01"]).Subtract(res.Stages["P08"]).Subtract(res.Stages["P09"])
+	}
+	return out
 }
 
 // RecomputeCoreShadowPolicy runs the native policy again using the input binding
@@ -113,13 +124,18 @@ func CoreGuardMaskSHA256(space ipset.Space) string {
 // ReconstructCoreGuardMasks re-reads the bound snapshot and applies the guard
 // algebra to the pre-guard RU. The verified HOLD set is not an exemption.
 func ReconstructCoreGuardMasks(snapshot Snapshot, preGuard ipset.Space) (CoreGuardMasks, error) {
+	return ReconstructCoreGuardMasksProfile(snapshot, preGuard, false)
+}
+
+// ReconstructCoreGuardMasksProfile uses the verified replay's blocked-source profile.
+func ReconstructCoreGuardMasksProfile(snapshot Snapshot, preGuard ipset.Space, coreBlocks bool) (CoreGuardMasks, error) {
 	if _, ok := snapshot.Files["ris4"]; !ok {
 		return CoreGuardMasks{}, fmt.Errorf("Core P10 RIS IPv4 status UNKNOWN")
 	}
 	if _, ok := snapshot.Files["ris6"]; !ok {
 		return CoreGuardMasks{}, fmt.Errorf("Core P10/P11 RIS IPv6 status UNKNOWN")
 	}
-	inputs, _, err := preparePolicySnapshot(snapshot)
+	inputs, _, err := preparePolicySnapshotProfile(snapshot, coreBlocks)
 	if err != nil {
 		return CoreGuardMasks{}, err
 	}
@@ -144,4 +160,49 @@ func reconstructCoreGuardMasks(inputs policyInputs, preGuard ipset.Space) CoreGu
 		result.P11Status = "APPLIED"
 	}
 	return result
+}
+
+// CheckCoreBlockHOLDRecovery is the audit-only bridge from a pinned durable
+// state and approval to the real HOLD reader and Authoritative Core evaluator.
+// The partial masks below are counterfactual controls, never registry inputs.
+func CheckCoreBlockHOLDRecovery(snapshot Snapshot, scope, denial string) error {
+	hold, report, err := evaluatePolicyHOLD(snapshot)
+	if err != nil {
+		return err
+	}
+	if report == nil {
+		return fmt.Errorf("missing HOLD decision for %s", scope)
+	}
+	if denial != "" {
+		if !hold.empty() || len(report.Authorized) != 0 || report.Denied[scope] != denial {
+			return fmt.Errorf("expected HOLD denial %q: %+v", denial, report)
+		}
+		return nil
+	}
+	prefix, err := netip.ParsePrefix(scope)
+	if err != nil || !prefix.Addr().Is4() || prefix.Bits() != 24 || prefix != prefix.Masked() {
+		return fmt.Errorf("invalid HOLD audit scope %q", scope)
+	}
+	target := addPolicyPrefix(policySpace{}, prefix)
+	if len(report.Authorized) != 1 || report.Authorized[0] != scope || len(report.Denied) != 0 ||
+		!target.subtract(hold).empty() || !hold.subtract(target).empty() {
+		return fmt.Errorf("expected exact HOLD authorization for %s: %+v", scope, report)
+	}
+	mandatory := addPolicyPrefix(policySpace{}, netip.PrefixFrom(prefix.Addr(), 26))
+	second := prefix.Addr().As4()
+	second[3] += 64
+	private := addPolicyPrefix(policySpace{}, netip.PrefixFrom(netip.AddrFrom4(second), 26))
+	result, err := computeAuthoritativePolicy(policyInputs{
+		"verified-hold": hold, "reviewed-rkn": mandatory, "private": private,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	want := target.subtract(mandatory, private)
+	actual := result.stages["P12"]
+	if want.empty() || !want.subtract(actual).empty() || !actual.subtract(want).empty() ||
+		!actual.intersect(result.stages["mandatory"]).empty() || !actual.intersect(result.stages["P01"]).empty() {
+		return fmt.Errorf("HOLD did not preserve exact partial mandatory/PRIVATE carve for %s", scope)
+	}
+	return nil
 }
