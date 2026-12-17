@@ -32,12 +32,12 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | Остаток после P ∪ H | 808883 | 258262959165988636467172464394240 |
 | Покрытие v2fly после P ∪ H, % | 98.259755 | 74.913622 |
 | Прочие обоснованные исключения (глобальные сети, не mandatory) | 38784 | 0 |
-| Tier 1 | 84224 | 0 |
-| Tier 2 | 381296 | 22862901660226483912341477916672 |
+| Tier 1 | 86272 | 0 |
+| Tier 2 | 379248 | 22862901660226483912341477916672 |
 | Tier 3 (включает mandatory) | 38811 | 0 |
 | UNKNOWN | 304579 | 235400057505762152554830986477568 |
-| Потенциальное покрытие после Tier 1, % | 98.440898 | 74.913622 |
-| После Tier 1 и P ∪ H, % | 98.440956 | 74.913622 |
+| Потенциальное покрытие после Tier 1, % | 98.445305 | 74.913622 |
+| После Tier 1 и P ∪ H, % | 98.445362 | 74.913622 |
 
 Нормализованные CIDR (не метрика равенства):
 
@@ -64,8 +64,8 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | FOREIGN_ORIGIN | 0 | 0 |
 | STALE_OR_UNANNOUNCED | 71168 | 2535301200456458802993406410752 |
 | V2FLY_GEOLOCATION_ERROR | 0 | 0 |
-| POLICY_GAP | 84224 | 0 |
-| REVIEW_REQUIRED | 310128 | 20327600459770025109348071505920 |
+| POLICY_GAP | 86272 | 0 |
+| REVIEW_REQUIRED | 308080 | 20327600459770025109348071505920 |
 | UNKNOWN | 304579 | 235400057505762152554830986477568 |
 
 [Полный TSV](v2fly-ru-coverage-gap.tsv): 1782 IPv4 и 6654 IPv6 непересекающихся строк (CIDR могут быть дополнительно разбиты по доказательству, origin или признаку). Повторно нормализованный union TSV равен A − B в обоих направлениях, sum(length rows) = union(length), попарные пересечения 0. Tier 1 ∩ B/P/H = 0/0, Tier 1 − (A − B) = 0/0. Проверка не по строкам и не только по количеству адресов. UNKNOWN остаётся учтённой категорией, а не доказанным PROXY.
@@ -173,6 +173,23 @@ CITIC_LOCAL: official [geofeed](https://gf.data.ee/geofeed.csv), generated 17.12
 IHOR_LOCAL2: [IHOR](https://ihor.online/), exact prefix probe pages https://ipinfo.io/AS209641/<prefix> and §6 RIS/RV/WHOIS/ROV/RIR links. The four 194.67 routes (2560 IPv4) are named PSERVERS-CLOUD-HOSTING / PSERVERS Enterprise Network, ORG-IP78-RIPE, ASSIGNED PA RU; WHOIS points to the previously inaccessible power-servers geofeed, not relied on as retrieved evidence. The two 72.56 routes (2048 IPv4) are exact Russian suballocations, ORG-WTI4-RIPE [WS Telecom Inc](https://rest.db.ripe.net/ripe/organisation/ORG-WTI4-RIPE.json), US LIR. Independent Moscow examples across each constituent /24 and matching exact route authorization support regional deployment even with US delegation. Lease end date is unknown; **revalidate actual suballocation, origin and locality at separate R2 and maintenance**, do not treat as permanent ownership or approve the parent /16. Other IHOR routes not admitted; see §5.9.
 
 All seven actual routes are entire existing gap rows. Previous A−B/P proof inherited; all 420 H CIDRs rechecked from pinned blob 3909e220cefc728c83f04d8febb6fb3964231194, overlap 0/0. No fresh DAT decoding or H checksum recomputation. Old Tier 1 byte-for-byte unchanged; all 8436 triples unchanged, disjoint both AF and BigInt counts PASS. Total Tier 1 **45 exact primary pairs, 84224 IPv4/0 IPv6**, potential recall 98.440898%/74.913622%. No actual production change. R2 separate authorization and gates required.
+
+### 4.5. IHOR named regional assignments, third exact-route pass (17.12.2026 UTC)
+
+Eight additional actual /24 AS209641, +2048 IPv4 / 0 IPv6. All eight exact RIPE WHOIS ASSIGNED PA RU, PSERVERS-CLOUD-HOSTING, ORG-IP78-RIPE, BGP sole exact origin in pinned RIS 08:00, no visible more-specific at >=10 RIS full-feed peers, independent RV exact same origin Valid and independent RIPE ROV Valid. IPinfo exact prefix pages retrieved 17.12 provide independent Moscow RTT examples and high responding counts; scan date unspecified, associated traceroutes dated 11.12. No own probes or guarantee for every address.
+
+| Exact /24 | RIS visibility | RV entries | RIR delegation (15.12) | Responding IPs | Moscow example |
+|---|---:|---:|---|---:|---|
+| 45.8.211.0/24 | 323/323 | 205 | VG 45.8.208.0/22 | 149 | 45.8.211.219 0.99 ms |
+| 45.133.247.0/24 | 323/323 | 204 | VG 45.133.244.0/22 | 174 | 45.133.247.26 0.98 ms |
+| 46.243.7.0/24 | 323/323 | 204 | AE 46.243.0.0/21 | 231 | 46.243.7.64 0.97 ms |
+| 91.217.80.0/24 | 323/323 | 204 | not retrieved | 195 | 91.217.80.208 0.99 ms |
+| 94.142.138.0/24 | 322/323 | 206 | not retrieved | 216 | 94.142.138.238 0.97 ms |
+| 94.232.248.0/24 | 322/323 | 206 | not retrieved | 184 | 94.232.248.74 0.97 ms |
+| 95.81.76.0/24 | 322/323 | 206 | not retrieved | 177 | 95.81.76.11 0.98 ms |
+| 95.81.115.0/24 | 323/323 | 204 | not retrieved | 167 | 95.81.115.220 0.99 ms |
+
+IHOR_LOCAL3 = exact [IPinfo prefix pages](https://ipinfo.io/AS209641) (https://ipinfo.io/AS209641/<prefix>) and §6 RIS/RV/ROV/WHOIS/RIR links. For 95.81.76.0/24 the covering /22 AS39308 is independently RV Valid (one entry) and RIS less-specific, not same-prefix MOAS; exact /24 AS209641 dominates, no admission for the /22. Three RIR delegated-country results retrieved for promoted routes (VG/AE covering allocations); remaining five delegated-country lookups unavailable after external quota exhausted. Exact RIPE WHOIS assignments were successfully verified for all eight and constitute registry assignment evidence, not a claim of verified delegation country. No unverified country values inserted. The alternative RF geofeed returned an anti-bot error; not relied on. All eight are full existing gap rows, B/P proof inherited, pinned effective H blob 3909e220cefc728c83f04d8febb6fb3964231194 (420 CIDRs) rechecked, overlap 0/0. No new DAT decoding. Previous Tier 1 unchanged; total **53 exact primary pairs, 86272 IPv4/0 IPv6**, recall 98.445305%/74.913622%. No whole-ASN admission; separate R2 approval and gates required.
 
 ## 5. Tier 2 и прочие категории
 
@@ -384,6 +401,34 @@ AS201002 PebbleHost and AS46844 Sharktech: the low European RTT for three sample
 IHOR further leads (not promoted): 185.117.152.0/22 exact RIS 323/323, RV 204 Valid, ROV Valid, RIR AE exact, WHOIS AE-IPMARKET-20150916 ALLOCATED PA ORG-IMF1-RIPE. [IPinfo](https://ipinfo.io/AS209641/185.117.152.0/22) 791 responding, Moscow examples all four /24 0.97–0.99 ms; exact downstream assignment still missing. 185.125.216.0/23 is a gap fragment of actual /22 AS209641 (RIS 323/323, RV 204 Valid, RIPE ROV Valid /22, RIR VG exact /22). Both /23 assignments WHOIS PSERVERS-CLOUD-HOSTING RU, [IPinfo](https://ipinfo.io/AS209641/185.125.216.0/22) 772 responding, Moscow examples in all four /24 0.93–0.98 ms. The gap /23 itself is not separately announced, hypothetical ROV invalid_length is not an invalid observed route; sibling .218/23 visible same origin, independent sibling ROV not checked here. Keep Tier 2 pending actual route and policy scope review, no synthetic /23 admission.
 
 23 prior Tier 2 rows investigated/annotated, including seven promoted exact IPv4 routes (§4.4). Tier 1 +5120 IPv4, Tier 2 −5120 IPv4; all IPv6 categories and UNKNOWN/Tier 3 unchanged; total Tier 1 84224/0. Same pinned inputs, exact all 8436 triples unchanged, production delta 0/0. Further residual grouping and independent review of remaining Tier 2 still needed.
+
+### 5.10. IHOR sparse use and AS44559 proxy/hosting triage (17.12.2026 UTC)
+
+Six other IHOR exact /24, all valid exact RIS/RV/ROV and named WHOIS RU assignments, remain Tier 2. Published ICMP scan reports only one responding address (.1) in each; Moscow RTT supports local network equipment but does not independently establish use across the assignment. No negative inference from low response. Alternative RF geofeed https://geofeed.power-servers.net/rf_pws_geofeed.csv returned document_antibot; not a valid CSV result.
+
+| Actual /24 | RIS | RV entries | WHOIS assignment | RIR | Moscow .1 RTT |
+|---|---:|---:|---|---|---:|
+| 45.128.176.0/24 | 323/323 | 204 | 45.128.176.0/23 PSERVERS-CLOUD-HOSTING RU | VG 45.128.176.0/22 | 1.28 ms |
+| 45.128.177.0/24 | 323/323 | 204 | 45.128.176.0/23 PSERVERS-CLOUD-HOSTING RU | VG 45.128.176.0/22 | 1.24 ms |
+| 45.128.178.0/24 | 323/323 | 204 | 45.128.178.0/23 PSERVERS-CLOUD-HOSTING RU | VG 45.128.176.0/22 | 1.28 ms |
+| 45.128.179.0/24 | 323/323 | 204 | 45.128.178.0/23 PSERVERS-CLOUD-HOSTING RU | VG 45.128.176.0/22 | 1.16 ms |
+| 91.200.14.0/24 | 322/323 | 205 | 91.200.14.0/24 PSERVERS-CLOUD-HOSTING-VS RU | AE 91.200.12.0/22 | 1.27 ms |
+| 91.200.15.0/24 | 322/323 | 205 | 91.200.15.0/24 PSERVERS-CLOUD-HOSTING-VS RU | AE 91.200.12.0/22 | 1.50 ms |
+
+92.62.119.0/24: RIS 322/323, RV exact 206 Valid, RIPE ROV Valid, WHOIS AE-IPMARKET-20250114 ALLOCATED PA AE ORG-IMF1-RIPE; IPinfo 218 responding, .71 1.03 ms Moscow. No named downstream assignment, remain Tier 2. 95.81.123.0/24 RIS 322/323 sole exact AS209641 no visible more-specific; other lookups were not retrieved due to quota. 95.81.124.0/24 unverified, unchanged. No automatic inference from siblings.
+
+**AS44559 IT Hostline:** group has 163 Tier 2 rows, 51712 IPv4 / 79228162514264337593543950336 IPv6; full earlier ANN intersection reused, not a full new prefix-level verification. ASN WHOIS ITHOSTLINE ORG-IHL32-RIPE; [ORG-IHL32-RIPE](https://rest.db.ripe.net/ripe/organisation/ORG-IHL32-RIPE.json) and [ORG-PIL26-RIPE](https://rest.db.ripe.net/ripe/organisation/ORG-PIL26-RIPE.json) both identify IT Hostline Ltd in Cyprus. [Official site](https://ithostline.com/) describes networking services and Nicosia address matching ORG-PIL26-RIPE. PeeringDB exact ASN query returned empty data. Independent public profiles link the ASN to proxy rental: [Layer3 ASN](https://layer3intel.com/context/AS44559), [ProxyLine operator profile](https://layer3intel.com/context/operator/proxyline), [HProxy investigation](https://hproxy.com/blog/proxyline) (web search excerpts, full pages not retrievable in this pass). These are group-level purpose leads, not proof that all addresses are proxies or foreign; neither foreign registration nor proxy use is a mandatory hard exclusion. No automatic denial or admission.
+
+| Gap row | Sampled /24 | WHOIS RU-PROLINE assignment | Responding in sampled /24 | Moscow traceroute 11.12 |
+|---|---|---|---:|---|
+| 46.150.240.0/21 | 46.150.240.0/24 | 46.150.240.0/22 ASSIGNED PA | 254 | 46.150.240.146 0.306 ms |
+| 176.103.88.0/21 | 176.103.88.0/24 | 176.103.88.0/22 ASSIGNED PA | 254 | 176.103.88.54 0.301 ms |
+| 153.80.0.0/24 | 153.80.0.0/24 | 153.80.0.0/24 LEGACY | 254 | 153.80.0.154 0.303 ms |
+| 135.106.2.0/24 | 135.106.2.0/24 | 135.106.2.0/24 LEGACY | 253 | 135.106.2.146 0.593 ms |
+
+HOSTLINE_REVIEW = those WHOIS and exact [IPinfo AS44559](https://ipinfo.io/AS44559) prefix pages (https://ipinfo.io/AS44559/<sampled prefix>), above holder and public purpose sources. All sampled assignments ORG-PIL26-RIPE RU; RTT supports local termination of sampled endpoints, not final tenant/service role or whole /21. 2a0d:1ac3::/32 WHOIS exact RU-NET-1AC3 AGGREGATED-BY-LIR RU same holder; IPinfo reports 55481 responding, no recent traceroute. No independent current RV/ROV checks for these AS44559 samples in this pass. Keep entire group Tier 2 pending actual route and local purpose checks; do not turn group-level proxy leads into hard exclusions. Further exact reviews should prioritize other regional services and assess AS44559 route-level purpose rather than blindly importing proxy allocations.
+
+21 prior Tier 2 rows updated (16 IHOR including 8 promoted, five AS44559 sampled rows). Tier 1 +2048/0; Tier 2 inverse; all UNKNOWN and Tier 3 unchanged. All 8436 interval triples and disjointness preserved; exact category and reason totals recalculated from TSV, not historical report totals. External Firecrawl daily quota exhausted during later lookups; direct web RIPE JSON endpoints inaccessible. Successful evidence persisted; no invented results or retry loop. Remaining UNKNOWN and Tier 2 not complete. Actual production delta 0/0.
 
 Группировка по указанному ASN (reported origin candidates included; categories not equivalent to admission; empty ASN separate):
 
