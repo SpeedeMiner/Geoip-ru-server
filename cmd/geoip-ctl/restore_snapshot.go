@@ -17,6 +17,7 @@ func runRestoreSnapshot(args []string, stderr io.Writer) int {
 	fs.StringVar(&opts.Manifest, "release-manifest", "", "trusted v42 release manifest")
 	fs.StringVar(&opts.ManifestSHA, "release-manifest-sha256", "", "independently pinned manifest digest")
 	fs.StringVar(&opts.Source, "source-sha", "", "source commit bound by the manifest")
+	fs.StringVar(&opts.UpstreamCatalog, "upstream-catalog", "", "upstream catalog from the exact source commit (required for Core snapshots)")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return exitIOError
 	}

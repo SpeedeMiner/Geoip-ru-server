@@ -273,3 +273,31 @@ esac
 		})
 	}
 }
+
+func TestRollingPathsCoreUpstream(t *testing.T) {
+	root := t.TempDir()
+	policy := `{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1","core_blocks":true,"normalized_manifest_sha256":"` + strings.Repeat("a", 64) + `","input_sha256":{}}`
+	rollingPolicyFixture(t, root, policy, replay.SchemaRIS)
+	got, err := RollingPathsForCandidate(root, "v42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := RollingPaths("v42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = slices.DeleteFunc(want, func(name string) bool {
+		return name == "hydra-geoip.dat" || name == "w1zardz-ru-ipv4.txt" ||
+			(name != "antifilter-subnet.lst" && slices.Contains(replay.BlockBundleMembers, name))
+	})
+	if !slices.Equal(got, want) {
+		t.Fatalf("Core rolling inventory mismatch: %v", got)
+	}
+	if _, err := RollingPathsForCandidate(root, "legacy"); err == nil {
+		t.Fatal("legacy mode accepted Core upstream")
+	}
+	rollingPolicyFixture(t, root, policy, replay.SchemaV2)
+	if _, err := RollingPathsForCandidate(root, "v42"); err == nil {
+		t.Fatal("schema 2 accepted Core upstream")
+	}
+}

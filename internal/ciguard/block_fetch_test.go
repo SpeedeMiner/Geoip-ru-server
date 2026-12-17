@@ -38,14 +38,16 @@ func TestBlockSourceDownloadProfile(t *testing.T) {
 		"BLOCKED_REFILTER_INPUT=refilter.lst",
 	}
 	for _, tc := range []struct {
-		name, profile, failURL string
-		success                bool
+		name, profile, upstream, failURL string
+		success                          bool
 	}{
-		{"core", "core", "", true},
-		{"missing subnet", "core", subnet, false},
-		{"missing Telegram", "core", telegram, false},
-		{"historical default", "", "", true},
-		{"unknown profile", "typo", "", false},
+		{"core blocks", "core", "", "", true},
+		{"full core", "core", "core", "", true},
+		{"missing subnet", "core", "core", subnet, false},
+		{"missing Telegram", "core", "core", telegram, false},
+		{"historical default", "", "", "", true},
+		{"unknown profile", "typo", "", "", false},
+		{"mixed profile", "", "core", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -88,6 +90,13 @@ func TestBlockSourceDownloadProfile(t *testing.T) {
 set -euo pipefail
 case "$1:$2" in
   fetch:upstream)
+    if [[ "$4" == core-v42 ]]; then
+      [[ "$3" == --profile && "$7" == --provenance && ! -e "$8" ]]
+      printf '%0128d\n' 0 > "$LOYALSOLDIER_PRIVATE_INPUT"
+      printf 'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n' > "$8"
+      printf 'PRIVATE\t%s\thttps://example.org/private\t%s\t%s\tdownloaded\n' "$LOYALSOLDIER_PRIVATE_INPUT" "$(sha256sum "$LOYALSOLDIER_PRIVATE_INPUT" | cut -d' ' -f1)" "$(wc -c < "$LOYALSOLDIER_PRIVATE_INPUT")" >> "$8"
+      exit 0
+    fi
     for file in "$HYDRA_INPUT" "$V2FLY_INPUT" "$V2FLY_SHA_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT" "$W1ZARDZ_INPUT"; do
       printf '%0128d\n' 0 > "$file"
     done ;;
@@ -118,7 +127,7 @@ esac
 			cmd := exec.Command("bash", script)
 			cmd.Dir = root
 			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-				"GEOIP_CTL="+mockCTL, "GITHUB_ENV=", "V42_PIPELINE_MODE=v42", "V42_BLOCK_SOURCE_PROFILE="+tc.profile,
+				"GEOIP_CTL="+mockCTL, "GITHUB_ENV=", "V42_PIPELINE_MODE=v42", "V42_BLOCK_SOURCE_PROFILE="+tc.profile, "V42_UPSTREAM_SOURCE_PROFILE="+tc.upstream,
 				"V41_DOWNLOAD_WORKERS=4", "TEST_URLS="+log, "TEST_FAIL_URL="+tc.failURL, "TEST_ARCHIVE="+archive,
 				"COMPANY_ASN_REGISTRY=company-asns.tsv", "COMPANY_ASN_POLICY=company-policy.tsv",
 				"INPUT_PROVENANCE=provenance.tsv", "INPUT_PROVENANCE_SHA=provenance.sha256",
@@ -151,6 +160,9 @@ esac
 			case "typo":
 				want = 0
 			}
+			if tc.name == "mixed profile" {
+				want = 0
+			}
 			if len(urls) != want {
 				t.Fatalf("unexpected request inventory: %v", urls)
 			}
@@ -168,6 +180,16 @@ esac
 				}
 				if !strings.Contains(string(prov), "\tantifilter-subnet.lst\t"+subnet+"\t") || !strings.Contains(string(prov), "\ttelegram-official-cidrs.txt\t"+telegram+"\t") {
 					t.Fatal("missing critical provenance")
+				}
+				if tc.upstream == "core" {
+					if strings.Count(string(prov), "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n") != 1 || !strings.Contains(string(prov), "PRIVATE\tprivate.dat\t") {
+						t.Fatal("Core provenance must contain exactly one header and the PRIVATE row")
+					}
+					for _, name := range []string{"hydra.dat", "v2fly.dat", "v2fly.sha256", "ru.dat", "by.dat", "w1zardz.txt"} {
+						if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
+							t.Fatalf("Core created upstream advisory %s", name)
+						}
+					}
 				}
 				for _, item := range advisory {
 					_, name, _ := strings.Cut(item, "=")

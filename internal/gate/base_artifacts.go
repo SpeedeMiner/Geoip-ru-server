@@ -79,6 +79,7 @@ var (
 type BaseArtifactsOptions struct {
 	Mode             string
 	CoreBlocks       bool
+	CoreUpstream     bool
 	NormalizedDir    string
 	Output           string
 	Manifest         string
@@ -105,6 +106,9 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	}
 	if (opts.Mode == "v42") != (opts.NormalizedDir != "") {
 		return errors.New("v42 requires --normalized exclusively")
+	}
+	if opts.CoreUpstream && !opts.CoreBlocks {
+		return errors.New("Core upstream requires Core blocks")
 	}
 	if opts.CoreBlocks && opts.Mode != "v42" {
 		return errors.New("Core block artifacts require v42 normalized inputs")
@@ -146,6 +150,14 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	if err != nil || !slices.Equal(header, provTSVHeader) {
 		return errors.New("Input provenance manifest has an unexpected or missing header")
 	}
+	coreExpected := map[string]bool{}
+	if opts.CoreUpstream {
+		for _, name := range baseExpectedInputs {
+			if !upstream.RetiredV42[name] && !baseBlockAdvisory(name) && !baseUpstreamAdvisory(name) {
+				coreExpected[name] = true
+			}
+		}
+	}
 	seenFiles := map[string]bool{}
 	entryCount := 0
 	coreBlockHashes := map[string]string{}
@@ -163,6 +175,9 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 			return fmt.Errorf("Duplicate local file in input provenance manifest: %s", localFile)
 		}
 		seenFiles[localFile] = true
+		if opts.CoreUpstream && (!coreExpected[localFile] || status != "downloaded") {
+			return fmt.Errorf("unexpected Core provenance member: %s", localFile)
+		}
 		if opts.CoreBlocks && baseBlockAdvisory(localFile) {
 			// A pinned historical snapshot can also feed Core replay. Do not
 			// inspect its diagnostic placeholders or interpret their status.
@@ -197,7 +212,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	}
 	var missing []string
 	for _, f := range baseExpectedInputs {
-		if (opts.NormalizedDir != "" && upstream.RetiredV42[f]) || (opts.CoreBlocks && baseBlockAdvisory(f)) {
+		if (opts.NormalizedDir != "" && upstream.RetiredV42[f]) || (opts.CoreBlocks && baseBlockAdvisory(f)) || (opts.CoreUpstream && baseUpstreamAdvisory(f)) {
 			continue
 		}
 		if !seenFiles[f] {
@@ -335,13 +350,21 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 			return fmt.Errorf("missing normalized manifest.json: %w", err)
 		}
 		var doc struct {
-			Inputs []struct {
+			Schema  string `json:"schema_version"`
+			Profile string `json:"source_profile"`
+			Inputs  []struct {
 				SourceID    string `json:"source_id"`
 				InputSHA256 string `json:"input_sha256"`
 			} `json:"inputs"`
 		}
 		if err := json.Unmarshal(manRaw, &doc); err != nil {
 			return fmt.Errorf("invalid normalized manifest.json: %w", err)
+		}
+		if opts.CoreUpstream && (doc.Schema != "v42-core-v1" || doc.Profile != "core-v42") {
+			return errors.New("invalid Core normalized profile")
+		}
+		if !opts.CoreUpstream && doc.Schema == "v42-core-v1" {
+			return errors.New("Core normalized profile requires Core inventory")
 		}
 		sort.Slice(doc.Inputs, func(i, j int) bool { return doc.Inputs[i].SourceID < doc.Inputs[j].SourceID })
 		var sb strings.Builder
@@ -386,6 +409,14 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		}
 	}
 	return nil
+}
+
+func baseUpstreamAdvisory(name string) bool {
+	switch name {
+	case "hydra-geoip.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "w1zardz-ru-ipv4.txt":
+		return true
+	}
+	return false
 }
 
 // baseBlockAdvisory identifies exactly the historical block bundle members

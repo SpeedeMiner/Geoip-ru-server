@@ -513,6 +513,10 @@ func verifyBuildRISBundle(path string, wanted map[string]string) error {
 }
 
 func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]string, error) {
+	return buildReplayFilesInventory(replayDir, inputs, false)
+}
+
+func buildReplayFilesInventory(replayDir string, inputs map[string]string, coreUpstream bool) (map[string]string, error) {
 	out := make(map[string]string)
 	for _, name := range buildReplayRootFiles {
 		if err := bindBuildFile(out, name, filepath.Join(replayDir, name)); err != nil {
@@ -522,7 +526,14 @@ func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]st
 	if err := bindReplayIndexFiles(out, replayDir, inputs); err != nil {
 		return nil, err
 	}
-	if err := bindNormalizedFiles(out, filepath.Join(replayDir, "normalized"), ""); err != nil {
+	coreRaw := ""
+	if coreUpstream {
+		coreRaw = filepath.Join(replayDir, CoreNormalizedRawDir)
+		if err := bindCoreNormalizedRaw(out, inputs, coreRaw); err != nil {
+			return nil, err
+		}
+	}
+	if err := bindNormalizedFiles(out, filepath.Join(replayDir, "normalized"), coreRaw); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -573,6 +584,12 @@ func VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf string) 
 		!manifest.StrictSHA256 || manifest.AsOf != asOf || manifest.VerifiedInputs <= 0 {
 		return false, errIntegrity("invalid, non-strict or stale Core guard replay digest manifest")
 	}
+	if manifest.CoreUpstream {
+		if err := VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, "", asOf, true, true); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
 	required := append(replayRequiredInputs(false, manifest.CoreBlocks), "loyalsoldier-private.dat")
 	if !manifest.CoreBlocks {
 		required = append(required, "telegram-official-cidrs.txt")
@@ -612,7 +629,7 @@ func VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf string) 
 }
 
 // ReadDiagnosticNormalized binds normalized files for a read-only diagnostic.
-// Core requires its isolated raw directory; production never enables this path.
+// Core requires its isolated raw directory.
 func ReadDiagnosticNormalized(normDir, coreRawDir string) (map[string]string, error) {
 	out := make(map[string]string)
 	if err := bindNormalizedFiles(out, normDir, coreRawDir); err != nil {
@@ -649,7 +666,7 @@ func bindNormalizedFiles(out map[string]string, normDir, coreRawDir string) erro
 		}
 	case "v42-core-v1":
 		if coreRawDir == "" {
-			return errIntegrity("Core normalized manifest is diagnostic-only and requires isolated raw inputs")
+			return errIntegrity("Core normalized manifest requires isolated raw inputs")
 		}
 		if err := bgpindex.VerifyCoreNormalized(coreRawDir, normDir); err != nil {
 			return errIntegrity("verify Core normalized manifest: %v", err)
@@ -689,6 +706,11 @@ func VerifyBuildReplay(inputsDir, dataDir, replayDir, lockPath, asOf string) err
 // VerifyBuildReplayProfile requires the caller to select the same prep profile
 // that generated the replay. Historical callers cannot accept a Core-only replay.
 func VerifyBuildReplayProfile(inputsDir, dataDir, replayDir, lockPath, asOf string, coreBlocks bool) error {
+	return VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, lockPath, asOf, coreBlocks, false)
+}
+
+// VerifyBuildReplayInventory requires the explicitly selected generation inventory.
+func VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, lockPath, asOf string, coreBlocks, coreUpstream bool) error {
 	raw, err := os.ReadFile(filepath.Join(replayDir, "replay-digests.json"))
 	if err != nil {
 		return errIntegrity("missing replay digest manifest: %v", err)
@@ -698,21 +720,21 @@ func VerifyBuildReplayProfile(inputsDir, dataDir, replayDir, lockPath, asOf stri
 		!manifest.StrictSHA256 || manifest.AsOf != asOf || manifest.VerifiedInputs <= 0 {
 		return errIntegrity("invalid, non-strict or stale replay digest manifest")
 	}
-	if manifest.CoreBlocks != coreBlocks {
-		return errIntegrity("replay blocked-source profile mismatch")
+	if manifest.CoreBlocks != coreBlocks || manifest.CoreUpstream != coreUpstream || (coreUpstream && !coreBlocks) {
+		return errIntegrity("replay source profile mismatch")
 	}
-	n, err := verifyLockedInputsProfile(inputsDir, lockPath, true, nil, coreBlocks, replayRequiredInputs(true, coreBlocks)...)
+	n, err := verifyReplayInventory(inputsDir, lockPath, true, true, coreBlocks, coreUpstream)
 	if err != nil {
 		return err
 	}
-	inputs, err := buildInputBindingsProfile(inputsDir, dataDir, lockPath, coreBlocks)
+	inputs, err := buildInputBindingsInventory(inputsDir, dataDir, lockPath, coreBlocks, coreUpstream)
 	if err != nil {
 		return err
 	}
 	if n != manifest.VerifiedInputs || !maps.Equal(inputs, manifest.BuildInputs) {
 		return errIntegrity("replay input binding mismatch")
 	}
-	files, err := buildReplayFiles(replayDir, inputs)
+	files, err := buildReplayFilesInventory(replayDir, inputs, coreUpstream)
 	if err != nil {
 		return err
 	}

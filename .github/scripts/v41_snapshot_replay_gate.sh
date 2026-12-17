@@ -22,7 +22,8 @@ as_of="$(jq -er '.review_as_of | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))' "
 (cd "$tools"; sha256sum --check --strict SHA256SUMS)
 
 "$tools/geoip-ctl" restore-snapshot --inputs-dir "$candidate" --out-dir "$restored" \
-  --release-manifest "$manifest" --release-manifest-sha256 "$manifest_sha" --source-sha "$(git rev-parse HEAD)"
+  --release-manifest "$manifest" --release-manifest-sha256 "$manifest_sha" --source-sha "$(git rev-parse HEAD)" \
+  --upstream-catalog "$PWD/.github/data/v41-upstream-sources.json"
 # RestoreSnapshot has already verified the policy marker against the pinned release manifest.
 block_profile="$(jq -er 'if type != "object" then error("invalid policy")
     elif has("core_blocks") then
@@ -30,6 +31,12 @@ block_profile="$(jq -er 'if type != "object" then error("invalid policy")
     else "historical" end' "$candidate/geoip_RU_v41_manifest.json")"
 block_args=()
 if [[ "$block_profile" == core ]]; then block_args=(--core-blocks); fi
+upstream_scope="$("$tools/geoip-ctl" release-manifest upstream-scope "$candidate" --manifest "$manifest")"
+case "$upstream_scope" in
+  core-upstream) block_args+=(--core-upstream) ;;
+  upstream) ;;
+  *) echo "::error::Unknown upstream scope: $upstream_scope"; exit 2 ;;
+esac
 mkdir "$replay" "$artifacts"
 uid="$(id -u)"
 gid="$(id -g)"

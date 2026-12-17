@@ -61,9 +61,6 @@ curl --fail --silent --show-error --location --proto '=https' --proto-redir '=ht
   --output "$dest/v41-upstream-inputs.tar.gz" \
   "https://github.com/$GITHUB_REPOSITORY/releases/download/$SNAPSHOT_TAG/v41-upstream-inputs.tar.gz"
 printf '%s  %s\n' "$upstream_sha" "$dest/v41-upstream-inputs.tar.gz" | sha256sum -c -
-"$geoip_ctl" bundle \
-  --upstream-catalog "$scripts/../data/v41-upstream-sources.json" verify \
-  "$dest/provenance.tsv" "$dest/v41-upstream-inputs.tar.gz"
 
 git -C "$dest" show "$SNAPSHOT_SHA:geoip_RU_v41_block_inputs.sha256sum" > "$dest/block.sha256"
 IFS= read -r block_checksum < "$dest/block.sha256"
@@ -94,6 +91,23 @@ done
 cmp "$dest/staged-manifest.json" "$dest/geoip_RU_v41_release_manifest.json"
 "$geoip_ctl" release-manifest verify "$dest" --manifest "$dest/staged-manifest.json"
 # Select the archive inventory only after authenticating the released policy.
+upstream_scope="$("$geoip_ctl" release-manifest upstream-scope "$dest" --manifest "$dest/staged-manifest.json")"
+upstream_args=(--upstream-catalog "$scripts/../data/v41-upstream-sources.json")
+case "$upstream_scope" in
+  upstream) ;;
+  core-upstream)
+    # Pending/resumed generations use their own source catalog, never main's.
+    source_sha="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$dest/staged-manifest.json")"
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --retry 3 --retry-all-errors --connect-timeout 15 --max-time 60 --max-filesize 65536 \
+      --output "$dest/source-catalog.json" \
+      "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$source_sha/.github/data/v41-upstream-sources.json"
+    upstream_args=(--core-upstream-catalog "$dest/source-catalog.json")
+    ;;
+  *) exit 1 ;;
+esac
+"$geoip_ctl" bundle "${upstream_args[@]}" verify \
+  "$dest/geoip_RU_input_provenance.tsv" "$dest/v41-upstream-inputs.tar.gz"
 block_profile="$(jq -er 'if type != "object" then error("invalid policy")
     elif has("core_blocks") then
       if .core_blocks == true then "core" elif .core_blocks == false then "historical" else error("invalid core_blocks") end

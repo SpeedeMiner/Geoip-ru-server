@@ -182,6 +182,18 @@ func RollingPathsForCandidate(root, mode string) ([]string, error) {
 			return name != "antifilter-subnet.lst" && slices.Contains(replay.BlockBundleMembers, name)
 		})
 	}
+	upstreamScope, err := replay.UpstreamBundleScopeForPolicy(filepath.Join(root, policyName), manifest.Assets[policyName])
+	if err != nil {
+		return nil, err
+	}
+	if upstreamScope == replay.BundleScopeCoreUpstream {
+		if mode != "v42" || manifest.Schema != replay.SchemaRIS {
+			return nil, errors.New("Core upstream inventory requires v42 RIS snapshot")
+		}
+		paths = slices.DeleteFunc(paths, func(name string) bool {
+			return name == "hydra-geoip.dat" || name == "w1zardz-ru-ipv4.txt"
+		})
+	}
 	return paths, nil
 }
 

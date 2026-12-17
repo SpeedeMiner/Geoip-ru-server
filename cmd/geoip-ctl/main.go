@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/golden"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
@@ -117,6 +118,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	buildIndex := fs.Bool("build-index", true, "build immutable BGP index inside <out-dir>/loo-bgp-index (always rebuilt in strict mode)")
 	extractNorm := fs.Bool("extract-normalized", false, "also run normalized extraction into <out-dir>/normalized")
 	coreBlocks := fs.Bool("core-blocks", false, "prepare only routing-critical blocked sources (requires strict replay and normalized extraction)")
+	coreUpstream := fs.Bool("core-upstream", false, "use the complete Core generation inventory (requires --core-blocks)")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
 	}
@@ -132,6 +134,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 		BuildIndex:   *buildIndex,
 		ExtractNorm:  *extractNorm,
 		CoreBlocks:   *coreBlocks,
+		CoreUpstream: *coreUpstream,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "replay error: %v\n", err)
@@ -412,10 +415,12 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	skipMRS := fs.Bool("skip-mrs", false, "skip geoip_RU.mrs emission (unit tests only)")
 	emitCompat := fs.Bool("emit-compat-reports", true, "emit downstream compatibility reports and geoip_RU_v41_manifest.json")
 	coreBlocks := fs.Bool("core-blocks", false, "build from strict Core blocked-source prep")
+	coreUpstream := fs.Bool("core-upstream", false, "build from the complete Core generation inventory (requires --core-blocks)")
 	sizeMetrics := fs.String("size-metrics", "", "optional output path for v41-size-metrics.json")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	workers := fs.Int("workers", 4, "worker count (reserved)")
 	verifyParityDir := fs.String("verify-parity-against", "", "optional Python reference output dir for 8-file byte parity and SymDiff")
+	historicalUpstreamAB := fs.Bool("historical-upstream-ab", false, "compare the Core candidate with historical upstream on the same pinned Core inputs (PR audit only)")
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
@@ -449,6 +454,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 			BuildIndex:   true,
 			ExtractNorm:  true,
 			CoreBlocks:   *coreBlocks,
+			CoreUpstream: *coreUpstream,
 		}); err != nil {
 			fmt.Fprintf(stderr, "build replay error: %v\n", err)
 			return mapErrCode(err)
@@ -464,7 +470,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	res, err := policy.RunBuild(policy.BuildOptions{
+	buildOpts := policy.BuildOptions{
 		InputsDir:     *inputsDir,
 		ReplayDir:     effectiveReplayDir,
 		DataDir:       dataDirResolved,
@@ -476,20 +482,23 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		StrictSHA256:  *strictSHA,
 		LockFile:      *lockFile,
 		CoreBlocks:    *coreBlocks,
-	})
+		CoreUpstream:  *coreUpstream,
+	}
+	res, err := policy.RunBuild(buildOpts)
 	if err != nil {
 		fmt.Fprintf(stderr, "build policy error: %v\n", err)
 		return mapErrCode(err)
 	}
 
-	buildMan, err := emit.EmitAll(res, emit.EmitOptions{
+	compilerOpts := emit.EmitOptions{
 		OutDir:               *outDir,
 		SingBoxPath:          *singBox,
 		MihomoPath:           *mihomo,
 		ExpectedMihomoSHA256: *mihomoSHA,
 		SkipMRS:              *skipMRS,
 		SizeMetricsPath:      *sizeMetrics,
-	})
+	}
+	buildMan, err := emit.EmitAll(res, compilerOpts)
 	if err != nil {
 		fmt.Fprintf(stderr, "build emit error: %v\n", err)
 		return mapErrCode(err)
@@ -497,12 +506,17 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 
 	if *emitCompat {
 		datMeta := buildMan.Artifacts["geoip_RU.dat"]
+		coreRaw := ""
+		if *coreUpstream {
+			coreRaw = filepath.Join(effectiveReplayDir, replay.CoreNormalizedRawDir)
+		}
 		if err := policy.EmitCompatReports(res, policy.CompatReportOptions{
 			OutDir:        *outDir,
 			InputsDir:     *inputsDir,
 			ReplayDir:     effectiveReplayDir,
 			DataDir:       dataDirResolved,
 			NormalizedDir: effectiveNormDir,
+			CoreRawDir:    coreRaw,
 			DatSHA256:     datMeta.SHA256,
 			DatBytes:      datMeta.Bytes,
 		}); err != nil {
@@ -544,6 +558,16 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	var upstreamAB map[string]any
+	if *historicalUpstreamAB {
+		upstreamAB, err = audit.RunCoreUpstreamAB(res, buildOpts, compilerOpts)
+		if err != nil {
+			writeJSONSummary(stdout, map[string]any{"command": "build", "status": "FAIL", "historical_upstream_ab": upstreamAB})
+			fmt.Fprintf(stderr, "Core upstream A/B error: %v\n", err)
+			return mapErrCode(err)
+		}
+	}
+
 	summary := map[string]any{
 		"command":           "build",
 		"status":            "PASS",
@@ -560,6 +584,9 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	}
 	if parityRep != nil {
 		summary["parity"] = parityRep
+	}
+	if upstreamAB != nil {
+		summary["historical_upstream_ab"] = upstreamAB
 	}
 	if *jsonSummary {
 		writeJSONSummary(stdout, summary)

@@ -51,7 +51,16 @@ block_profile() {
       if .core_blocks == true then "core" elif .core_blocks == false then "historical" else error("invalid core_blocks") end
     else "historical" end' "$1"
 }
+upstream_profile() {
+  jq -er 'if .pipeline_contract == "v42-core-v1" then
+    if .source_profile == "v42-authoritative-core" and .core_blocks == true then "core"
+    else error("invalid Core generation") end
+    else "historical" end' "$1"
+}
 candidate_block_profile="$(block_profile "$V41_MANIFEST")"
+candidate_upstream_profile="$(upstream_profile "$V41_MANIFEST")"
+upstream_scope=--upstream-catalog
+if [[ "$candidate_upstream_profile" == core ]]; then upstream_scope=--core-upstream-catalog; fi
 bundle_profile=(--block-inputs)
 count_profile=(--feeds "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT")
 if [[ "$candidate_block_profile" == core ]]; then
@@ -83,7 +92,7 @@ sha256sum -c "$REGISTRY_INPUTS_SHA"
   --provenance "$INPUT_PROVENANCE" --archive "$IPVERSE_BGP_ARCHIVE"
 sha256sum -c "$UPSTREAM_INPUTS_SHA"
 "$geoip_ctl" bundle \
-  --upstream-catalog ../.github/data/v41-upstream-sources.json verify \
+  "$upstream_scope" "$scripts/../data/v41-upstream-sources.json" verify \
   "$INPUT_PROVENANCE" "$UPSTREAM_INPUTS_ARCHIVE"
 "$geoip_ctl" validate telegram --geoip "$V41_OUTPUT_FILE" --official-feed "$TELEGRAM_OFFICIAL_INPUT"
 grep -q '^PRE_PUBLICATION_V41_HARD_POLICY_GATE$' "$V41_QUALITY_REPORT"
@@ -185,7 +194,37 @@ previous_policy_sha="$(jq -er '.assets["geoip_RU_v41_manifest.json"].sha256 | se
 previous_policy_bytes="$(jq -er '.assets["geoip_RU_v41_manifest.json"].bytes | select(type == "number" and . > 0)' "$previous_release_manifest")"
 [[ "$(wc -c < "$previous_manifest")" -eq "$previous_policy_bytes" ]]
 printf '%s  %s\n' "$previous_policy_sha" "$previous_manifest" | sha256sum -c -
+# Only generations with a HOLD decision need the immutable restore. In a
+# pending resume the candidate's original source commit, not today's default,
+# supplies the policy and retention table.
+if jq -e 'has("temporary_hold")' "$V41_MANIFEST" >/dev/null; then
+  hold_data="$scripts/../data"
+  if [[ "$stage" != --bind-health ]]; then
+    hold_source_sha="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$RELEASE_MANIFEST")"
+    if [[ "$hold_source_sha" != "$(git -C "$scripts/../.." rev-parse HEAD)" ]]; then
+      hold_data="$compiler_dir"
+      for name in v42-temporary-hold-policy.json v41-temporary-release-retention.tsv; do
+        curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+          --connect-timeout 15 --max-time 90 --max-filesize 1048576 \
+          "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${hold_source_sha}/.github/data/$name" -o "$hold_data/$name"
+      done
+    fi
+  fi
+  "$geoip_ctl" hold verify-staging --repository "$GITHUB_REPOSITORY" --manifest "$V41_MANIFEST" \
+    --policy "$hold_data/v42-temporary-hold-policy.json" --retention "$hold_data/v41-temporary-release-retention.tsv" \
+    --predecessor "$ref" --previous-manifest "$previous_release_manifest" --previous-dat "$RUNNER_TEMP/previous-geoip.dat"
+fi
 previous_block_profile="$(block_profile "$previous_manifest")"
+previous_upstream_profile="$(upstream_profile "$previous_manifest")"
+if [[ "$previous_upstream_profile" == core ]]; then
+  previous_source_sha="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$previous_release_manifest")"
+  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+    --connect-timeout 15 --max-time 90 --max-filesize 1048576 \
+    "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${previous_source_sha}/.github/data/v41-upstream-sources.json" \
+    -o "$compiler_dir/previous-upstream-catalog.json"
+  archive_args+=(--previous-core-upstream --previous-catalog "$compiler_dir/previous-upstream-catalog.json")
+fi
+if [[ "$candidate_upstream_profile" == core ]]; then archive_args+=(--candidate-core-upstream); fi
 historical_args=()
 baseline_policy="$previous_manifest"
 if [[ "$previous_block_profile" == core && "$candidate_block_profile" == historical ]]; then
@@ -231,7 +270,7 @@ if [[ "$previous_block_profile" == core ]]; then archive_args+=(--previous-core-
 if [[ "$candidate_block_profile" == core ]]; then archive_args+=(--candidate-core-blocks); fi
 if [[ -n "${V41_ARCHIVE_CACHE_DIR:-}" ]]; then
   archive_args+=(--store "$V41_ARCHIVE_CACHE_DIR")
-  if [[ "$GITHUB_REPOSITORY" == SpeedeMiner/Geoip-ru-server ]]; then archive_args+=(--cas); fi
+  if [[ "$GITHUB_REPOSITORY" == SpeedeMiner/Geoip-ru-server && "$candidate_upstream_profile" == historical && "$previous_upstream_profile" == historical ]]; then archive_args+=(--cas); fi
 fi
 "$geoip_ctl" cas restore-archives "${archive_args[@]}" \
   --catalog "$scripts/../data/v41-upstream-sources.json" \
@@ -310,6 +349,18 @@ elif [[ "$current_tip" != "$tip" ]]; then
   fi
   echo "::error::Release predecessor changed during strict source health: $tip -> $current_tip" >&2
   exit 1
+fi
+# The fresh publication and its passive staging preflight use the same
+# reviewed-admission verifier. The verified policy selects historical Hydra
+# binding or the digest-bound Core normalized manifest, never file presence.
+if [[ "$stage" == publish || "$pr_preflight" == true ]]; then
+  "$geoip_ctl" validate reviewed-ipv6 \
+    --table "$scripts/../data/v41-reviewed-ipv6-admission-exclusions.tsv" \
+    --regional-table "$scripts/../data/v41-regional-admission-exclusions.tsv" \
+    --core "$CORE_COMPANY_PREFIXES" \
+    --hydra "$HYDRA_INPUT" \
+    --normalized "${NORMALIZED_DIR:-normalized}" \
+    --manifest "$V41_MANIFEST" --geoip "$V41_OUTPUT_FILE"
 fi
 if [[ "$stage" == publish ]]; then
   printf 'PREVIOUS_RELEASE_SHA=%s\n' "$ref" >> "$GITHUB_ENV"

@@ -329,3 +329,101 @@ func TestBlockBundleScopeForPolicy(t *testing.T) {
 		}
 	}
 }
+
+// A Core generation has exactly the accepted Core upstream projection. Other
+// generation provenance must not silently be accepted by the reduced reader.
+func TestCoreUpstreamBundleRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	catalog := filepath.Join(root, "catalog.json")
+	raw := []byte(`[{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat","loyalsoldier-ru.dat":"dat/ru.dat"}},{"repository":"hydraponique/roscomvpn-geoip","release":"latest","files":{"hydra-geoip.dat":"geoip.dat"}}]`)
+	if err := os.WriteFile(catalog, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{upstreamArchive}
+	for archive := range snapshotMembers {
+		names = append(names, snapshotMemberNames(archive, BundleScopeCoreBlock, BundleScopeCoreUpstream)...)
+	}
+	prov, src := writeBundleFixture(t, root, names)
+	archive := filepath.Join(root, "core.tar.gz")
+	if _, err := CreateBundle(prov, src, archive, BundleScopeCoreUpstream, catalog); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(root, "restored")
+	result, err := RestoreBundle(prov, archive, out, BundleScopeCoreUpstream, catalog)
+	if err != nil || len(result.Files) != 2 {
+		t.Fatalf("Core upstream restore: %v", err)
+	}
+	for _, name := range coreUpstreamMembers() {
+		want, err := os.ReadFile(filepath.Join(src, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("restored member %s: %v", name, err)
+		}
+	}
+	if _, err := VerifyBundle(prov, archive, BundleScopeUpstream, catalog); err == nil {
+		t.Fatal("historical reader accepted Core upstream archive")
+	}
+	mixed, mixedSrc := writeBundleFixture(t, t.TempDir(), append(names, "hydra-geoip.dat"))
+	if _, err := CreateBundle(mixed, mixedSrc, filepath.Join(root, "mixed.tar.gz"), BundleScopeCoreUpstream, catalog); err == nil {
+		t.Fatal("Core writer accepted mixed provenance")
+	}
+	if err := os.WriteFile(filepath.Join(src, "loyalsoldier-private.dat"), []byte("corrupt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateBundle(prov, src, filepath.Join(root, "bad.tar.gz"), BundleScopeCoreUpstream, catalog); err == nil {
+		t.Fatal("Core writer accepted corrupt PRIVATE")
+	}
+	if err := os.WriteFile(catalog, bytes.ReplaceAll(raw, []byte("dat/private.dat"), []byte("dat/ru.dat")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyBundle(prov, archive, BundleScopeCoreUpstream, catalog); err == nil {
+		t.Fatal("Core verifier accepted wrong PRIVATE catalog identity")
+	}
+	for _, invalid := range []string{
+		`[]`,
+		`[{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat","unknown.dat":"dat/unknown.dat"}}]`,
+		`[{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat"}},{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat"}}]`,
+	} {
+		if err := os.WriteFile(catalog, []byte(invalid), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := VerifyBundle(prov, archive, BundleScopeCoreUpstream, catalog); err == nil {
+			t.Fatal("Core verifier accepted invalid catalog")
+		}
+	}
+}
+
+func TestUpstreamBundleScopeForPolicy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "policy.json")
+	pin := strings.Repeat("a", 64)
+	core := fmt.Sprintf(`{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, pin)
+	for _, tc := range []struct {
+		raw  string
+		want BundleScope
+	}{
+		{`{}`, BundleScopeUpstream},
+		{`{"source_profile":"v42-authoritative-core","pipeline_contract":"v42-normalized-v1","core_blocks":true}`, BundleScopeUpstream},
+		{core, BundleScopeCoreUpstream},
+		{strings.Replace(core, "v42-core-v1", "unknown", 1), ""},
+		{strings.Replace(core, "v42-authoritative-core", "legacy", 1), ""},
+		{strings.Replace(core, "true", "false", 1), ""},
+		{strings.Replace(core, pin, "wrong", 1), ""},
+		{strings.Replace(core, `"input_sha256":{}`, `"input_sha256":{"hydra_geoip":"bound"}`, 1), ""},
+	} {
+		if err := os.WriteFile(path, []byte(tc.raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		spec := ReleaseAsset{Bytes: int64(len(tc.raw)), SHA256: snapshotHash([]byte(tc.raw))}
+		got, err := UpstreamBundleScopeForPolicy(path, spec)
+		if got != tc.want || (err != nil) != (tc.want == "") {
+			t.Fatalf("%s: got %q, %v; want %q", tc.raw, got, err, tc.want)
+		}
+		spec.SHA256 = strings.Repeat("0", 64)
+		if _, err := UpstreamBundleScopeForPolicy(path, spec); err == nil {
+			t.Fatal("accepted unbound upstream profile")
+		}
+	}
+}

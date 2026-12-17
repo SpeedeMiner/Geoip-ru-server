@@ -27,6 +27,7 @@ type BuildOptions struct {
 	StrictSHA256  bool
 	LockFile      string
 	CoreBlocks    bool
+	CoreUpstream  bool
 }
 
 // BuildSelfChecks records the fail-closed pre-emission invariant checks.
@@ -91,12 +92,33 @@ func bindHoldInputs(snap *Snapshot, holdDir string) error {
 	if err != nil {
 		return fmt.Errorf("read hold dir: %w", err)
 	}
+	bind := func(key, path string) error {
+		if _, exists := snap.Files[key]; exists {
+			return fmt.Errorf("duplicate HOLD input: %s", key)
+		}
+		sum, err := hashRegularFile(path)
+		if err != nil {
+			return err
+		}
+		snap.Files[key] = InputFile{Path: path, SHA256: sum}
+		return nil
+	}
 	for _, e := range entries {
+		name := e.Name()
+		full := filepath.Join(holdDir, name)
+		// PrepareHoldInputs writes each pinned release in its own directory.
+		if e.IsDir() && holdRef.MatchString(name) {
+			if err := bind("hold-manifest-"+name, filepath.Join(full, HoldReleaseManifest)); err != nil {
+				return err
+			}
+			if err := bind("hold-dat-"+name, filepath.Join(full, HoldDATName)); err != nil {
+				return err
+			}
+			continue
+		}
 		if !e.Type().IsRegular() {
 			continue
 		}
-		name := e.Name()
-		full := filepath.Join(holdDir, name)
 		switch {
 		case name == "v42-review-state.json":
 			sum, err := hashRegularFile(full)
@@ -106,18 +128,14 @@ func bindHoldInputs(snap *Snapshot, holdDir string) error {
 			snap.Files["hold-state"] = InputFile{Path: full, SHA256: sum}
 		case strings.HasPrefix(name, "manifest-") && strings.HasSuffix(name, ".json"):
 			ref := strings.TrimSuffix(strings.TrimPrefix(name, "manifest-"), ".json")
-			sum, err := hashRegularFile(full)
-			if err != nil {
-				return fmt.Errorf("bind hold-manifest-%s: %w", ref, err)
+			if err := bind("hold-manifest-"+ref, full); err != nil {
+				return err
 			}
-			snap.Files["hold-manifest-"+ref] = InputFile{Path: full, SHA256: sum}
 		case strings.HasPrefix(name, "dat-") && strings.HasSuffix(name, ".dat"):
 			ref := strings.TrimSuffix(strings.TrimPrefix(name, "dat-"), ".dat")
-			sum, err := hashRegularFile(full)
-			if err != nil {
-				return fmt.Errorf("bind hold-dat-%s: %w", ref, err)
+			if err := bind("hold-dat-"+ref, full); err != nil {
+				return err
 			}
-			snap.Files["hold-dat-"+ref] = InputFile{Path: full, SHA256: sum}
 		}
 	}
 	return nil
@@ -240,6 +258,9 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 		return nil, &replay.ExitCodeError{Code: 1, Err: fmt.Errorf("invalid as-of date %q: %w", asOf, err)}
 	}
 
+	if opts.CoreUpstream && !opts.CoreBlocks {
+		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("Core upstream requires Core blocked-source build")}
+	}
 	if opts.CoreBlocks && !opts.StrictSHA256 {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("Core blocked-source build requires strict replay")}
 	}
@@ -262,7 +283,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 				return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("strict build must use bound replay index and normalized directories")}
 			}
 		}
-		if err := replay.VerifyBuildReplayProfile(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks); err != nil {
+		if err := replay.VerifyBuildReplayInventory(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks, opts.CoreUpstream); err != nil {
 			return nil, err
 		}
 	}

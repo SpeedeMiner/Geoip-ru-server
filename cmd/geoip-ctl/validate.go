@@ -141,6 +141,7 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		fs.SetOutput(stderr)
 		opts := gate.BaseArtifactsOptions{}
 		fs.BoolVar(&opts.CoreBlocks, "core-blocks", false, "validate Core-only block evidence")
+		fs.BoolVar(&opts.CoreUpstream, "core-upstream", false, "validate the complete Core generation inventory")
 		fs.StringVar(&opts.Mode, "mode", "v42", "")
 		fs.StringVar(&opts.NormalizedDir, "normalized", "", "")
 		fs.StringVar(&opts.SourceFile, "source-file", "", "")
