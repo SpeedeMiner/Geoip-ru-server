@@ -87,6 +87,32 @@ jobs:
           printf '%s  %s\n' "$manifest_sha" "$manifest" | sha256sum --check --strict
           "$RUNNER_TEMP/loo-tools/geoip-ctl" restore-snapshot --inputs-dir "$inputs" --out-dir "$restored" \
             --release-manifest "$manifest" --release-manifest-sha256 "$manifest_sha" --source-sha "$source_sha"
+          # The release manifest binds source_sha. Restore its policy data, not HEAD data.
+          # The registry-inputs release archive contains RIR/IANA feeds, not repository policy tables.
+          git fetch --no-tags --depth=1 origin "$source_sha"
+          [[ "$(git --no-replace-objects rev-parse 'FETCH_HEAD^{commit}')" == "$source_sha" ]]
+          git --no-replace-objects archive "$source_sha" .github/data | tar -x -C "$restored"
+          git --no-replace-objects ls-tree -r "$source_sha" -- .github/data > "$RUNNER_TEMP/loo-registry-tree.tsv"
+          [[ -s "$RUNNER_TEMP/loo-registry-tree.tsv" ]]
+          while IFS=$'\t' read -r entry path; do
+            read -r mode type oid <<< "$entry"
+            [[ "$mode" == 100644 && "$type" == blob && "$path" == .github/data/* ]]
+            [[ -f "$restored/$path" && ! -L "$restored/$path" ]]
+            [[ "$(git hash-object --no-filters "$restored/$path")" == "$oid" ]]
+          done < "$RUNNER_TEMP/loo-registry-tree.tsv"
+          data_dir="$restored/.github/data"
+          # The Dec 10 source predates HOLD. Its retention table is empty, and the
+          # accepted golden run used the exact empty HOLD policy blob below.
+          # Only this pinned pre-HOLD generation may receive that compatibility file.
+          if [[ "$SNAPSHOT_ID" == 48506923416.1 && "$source_sha" == 9b5cabb08a437fe19655b6dbdd9cd4d03691d276 ]]; then
+            [[ ! -e "$data_dir/v42-temporary-hold-policy.json" ]]
+            printf 'prefix\tprevious_release\treview_on\n' | cmp - "$data_dir/v41-temporary-release-retention.tsv"
+            printf '{\n  "schema": 1,\n  "entries": {}\n}\n' > "$data_dir/v42-temporary-hold-policy.json"
+            [[ "$(git hash-object --no-filters "$data_dir/v42-temporary-hold-policy.json")" == 47b6fadb107952541e1edc774ec9bdd5eb84afd1 ]]
+            echo 'Historical pre-HOLD compatibility: empty policy, golden blob 47b6fadb107952541e1edc774ec9bdd5eb84afd1'
+          fi
+          echo "Historical policy source: $source_sha"
+          (cd "$data_dir"; sha256sum -- *) > "$RUNNER_TEMP/loo-registry-sha256.txt"
           printf 'REVIEW_AS_OF=%s\nMANIFEST_SHA256=%s\n' "$(jq -er '.review_as_of' <<< "$snapshot")" "$manifest_sha" >> "$GITHUB_ENV"
       - name: Run Go replay, build, Source LOO and Wave 15A offline
         shell: bash
@@ -100,7 +126,10 @@ jobs:
           second="$RUNNER_TEMP/loo-repeat"
           evidence="$RUNNER_TEMP/loo-evidence"
           golden="$PWD/testdata/golden/$SNAPSHOT_ID"
+          data_dir="$restored/.github/data"
           mkdir "$replay" "$artifacts" "$second" "$evidence"
+          (cd "$data_dir"; sha256sum --check --strict "$RUNNER_TEMP/loo-registry-sha256.txt")
+          cp "$RUNNER_TEMP/loo-registry-tree.tsv" "$RUNNER_TEMP/loo-registry-sha256.txt" "$evidence/"
           (cd "$tools"; sha256sum --check --strict SHA256SUMS)
           uid="$(id -u)"
           gid="$(id -g)"
@@ -124,12 +153,12 @@ jobs:
             ' offline "$uid" "$gid" "$parent_netns" "$@"
           }
           offline 4 "$restored" "$inputs" "$tools" "$PWD" "$tools/geoip-ctl" replay \
-            --inputs-dir "$restored" --data-dir "$PWD/.github/data" --out-dir "$replay" \
+            --inputs-dir "$restored" --data-dir "$data_dir" --out-dir "$replay" \
             --as-of "$REVIEW_AS_OF" --strict-sha256 --build-index --extract-normalized --json-summary \
             > "$evidence/replay.json"
           for target in "$artifacts" "$second"; do
             offline 5 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$tools/geoip-ctl" build \
-              --inputs-dir "$restored" --replay-dir "$replay" --data-dir "$PWD/.github/data" --ris-dir "$restored/ris" \
+              --inputs-dir "$restored" --replay-dir "$replay" --data-dir "$data_dir" --ris-dir "$restored/ris" \
               --as-of "$REVIEW_AS_OF" --out-dir "$target" --strict-sha256 --emit-compat-reports \
               --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
               --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 --json-summary \
@@ -142,7 +171,7 @@ jobs:
           done
           offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit-loo \
             --inputs-dir "$restored" --replay-dir "$replay" --bgp-index-dir "$replay/loo-bgp-index" \
-            --data-dir "$PWD/.github/data" --as-of "$REVIEW_AS_OF" --workers 4 --timings \
+            --data-dir "$data_dir" --as-of "$REVIEW_AS_OF" --workers 4 --timings \
             --report-out "$evidence/native-replay-loo.json" --json-summary
           "$tools/geoip-ctl" verify-golden --golden-dir "$golden" --report "$evidence/native-replay-loo.json" \
             --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" \
@@ -154,7 +183,7 @@ jobs:
           if [[ "$SNAPSHOT_ID" == "49033687449.1" ]]; then
             offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit core-shadow \
               --snapshot-id "$SNAPSHOT_ID" --inputs-dir "$restored" --replay-dir "$replay" \
-              --data-dir "$PWD/.github/data" --artifacts-dir "$artifacts" --reference-dir "$inputs" \
+              --data-dir "$data_dir" --artifacts-dir "$artifacts" --reference-dir "$inputs" \
               --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" \
               --release-manifest-sha256 "$MANIFEST_SHA256" --as-of "$REVIEW_AS_OF" \
               --tool-path "$tools/geoip-ctl" --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
