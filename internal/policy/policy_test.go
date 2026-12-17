@@ -606,15 +606,148 @@ RU	31.135.179.0/24	AS200467
 			}
 		}
 	})
+	t.Run("upstream Tier 1 exact delta", func(t *testing.T) {
+		const recovered = `RU	46.19.184.0/21	AS42065
+RU	77.239.224.0/19	AS42065
+RU	83.243.64.0/22	AS42065
+RU	83.243.68.0/24	AS42065
+RU	83.243.70.0/23	AS42065
+RU	91.108.0.0/22	AS42065
+RU	91.108.24.0/21	AS42065
+RU	91.108.32.0/23	AS42065
+RU	91.108.52.0/24	AS42065
+RU	92.62.48.0/20	AS42065
+RU	94.124.176.0/22	AS42065
+RU	94.229.96.0/20	AS42065
+RU	95.140.92.0/24	AS42065
+RU	95.140.94.0/24	AS42065
+RU	95.161.0.0/18	AS42065
+RU	95.161.88.0/22	AS42065
+RU	95.161.95.0/24	AS42065
+RU	95.161.96.0/23	AS42065
+RU	95.161.100.0/23	AS42065
+RU	95.161.102.0/23	AS42065
+RU	95.161.104.0/23	AS42065
+RU	95.161.125.0/24	AS42065
+RU	95.161.127.0/24	AS42065
+RU	185.26.74.0/24	AS42065
+RU	185.51.60.0/22	AS42065
+RU	188.65.64.0/21	AS42065
+RU	193.218.140.0/22	AS42065
+RU	212.232.64.0/20	AS42065
+RU	213.21.0.0/19	AS42065
+RU	213.21.48.0/20	AS42065
+RU	31.185.0.0/21	AS48573
+RU	185.43.8.0/22	AS48573
+RU	193.29.230.0/23	AS48573
+`
+		want := []string{
+			"46.19.184.0/21",
+			"77.239.224.0/19",
+			"83.243.64.0/22",
+			"83.243.68.0/24",
+			"83.243.70.0/23",
+			"91.108.0.0/22",
+			"91.108.24.0/21",
+			"91.108.32.0/23",
+			"91.108.52.0/24",
+			"92.62.48.0/20",
+			"94.124.176.0/22",
+			"94.229.96.0/20",
+			"95.140.92.0/24",
+			"95.140.94.0/24",
+			"95.161.0.0/18",
+			"95.161.88.0/22",
+			"95.161.95.0/24",
+			"95.161.96.0/23",
+			"95.161.100.0/23",
+			"95.161.102.0/23",
+			"95.161.104.0/23",
+			"95.161.125.0/24",
+			"95.161.127.0/24",
+			"185.26.74.0/24",
+			"185.51.60.0/22",
+			"188.65.64.0/21",
+			"193.218.140.0/22",
+			"212.232.64.0/20",
+			"213.21.0.0/19",
+			"213.21.48.0/20",
+			"31.185.0.0/21",
+			"185.43.8.0/22",
+			"193.29.230.0/23",
+		}
+		base, err := read(t, tier1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		head, err := read(t, tier1+recovered)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, inputs := range []policyInputs{base, head} {
+			inputs["selected-regional"] = policyTestSpace("2001:db8:1::/48")
+			inputs["ipv6-rir"] = policyTestSpace("2001:db8:1::/48")
+		}
+		before, err := computeAuthoritativePolicy(base, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := computeAuthoritativePolicy(head, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		added := after.stages["P12"].subtract(before.stages["P12"])
+		requirePolicySpace(t, added, want...)
+		requirePolicySpace(t, before.stages["P12"].subtract(after.stages["P12"]))
+		if summary := summarizePolicySpace(added); summary.IPv4 != "70144" || summary.IPv6 != "0" {
+			t.Fatalf("unexpected upstream Tier 1 delta: %+v", summary)
+		}
+		head["private"] = policyTestSpace("95.161.0.0/24")
+		head["reviewed-rkn"] = policyTestSpace("77.239.224.0/25")
+		head["telegram"] = policyTestSpace("91.108.24.0/25")
+		head["antifilter-subnet"] = policyTestSpace("31.185.0.0/24")
+		head["regional-exclusions"] = policyTestSpace("185.43.8.0/25")
+		masked, err := computeAuthoritativePolicy(head, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := after.stages["P12"].subtract(head["private"], head["reviewed-rkn"], head["telegram"],
+			head["antifilter-subnet"], head["regional-exclusions"])
+		if diff := comparePolicySpace("test", "masked-upstream-tier1", masked.stages["P12"], expected); len(diff) != 0 {
+			t.Fatalf("unexpected masked upstream coverage: %+v", diff)
+		}
+		for _, row := range strings.Split(strings.TrimSpace(recovered), "\n") {
+			fields := strings.Split(row, "\t")
+			if netip.MustParsePrefix(fields[1]).Bits() >= 23 {
+				continue
+			}
+			if _, err := read(t, "RU\t"+fields[1]+"\tAS123\n"); err == nil {
+				t.Fatalf("wide prefix accepted with wrong origin: %s", fields[1])
+			}
+			if _, err := read(t, "BY\t"+fields[1]+"\t"+fields[2]+"\n"); err == nil {
+				t.Fatalf("wide prefix accepted with wrong country: %s", fields[1])
+			}
+		}
+		for _, row := range []string{
+			"RU\t95.161.64.0/18\tAS42065\n",
+			"RU\t95.161.0.0/17\tAS42065\n",
+			"RU\t31.185.8.0/21\tAS48573\n",
+			"RU\t95.161.0.0/24\tAS42065\n",
+		} {
+			if _, err := read(t, recovered+row); err == nil {
+				t.Fatalf("unexpected registry acceptance: %q", row)
+			}
+		}
+	})
 	t.Run("bounded inventory", func(t *testing.T) {
 		var rows strings.Builder
-		for i := 0; i < 180; i++ {
+		for i := 0; i < 213; i++ {
 			fmt.Fprintf(&rows, "RU\t11.0.%d.0/24\tAS123\n", i)
 		}
 		if _, err := read(t, rows.String()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := read(t, rows.String()+"RU\t11.0.180.0/24\tAS123\n"); err == nil {
+		if _, err := read(t, rows.String()+"RU\t11.0.213.0/24\tAS123\n"); err == nil {
 			t.Fatal("oversized operator registry accepted")
 		}
 	})
