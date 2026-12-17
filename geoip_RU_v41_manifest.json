@@ -848,33 +848,33 @@
       "ipv4": 0,
       "ipv6": 0
     },
-    "ris_inputs_sha256": "996d84956e2cb5b7e82cf5b6a81f491264f51467c0babfd59eab0c419a8f9a82",
+    "ris_inputs_sha256": "affa4883b62fcd950f1b6d2f02ac17d52253c30ce8f42ff22d0144a3e80eed78",
     "ris_sources": {
       "4": {
-        "bytes": 5667877,
+        "bytes": 5667991,
         "counts": {
-          "as_set": 271,
+          "as_set": 269,
           "excluded": 42,
-          "low_visibility": 103820,
-          "rows": 1267960
+          "low_visibility": 103787,
+          "rows": 1268070
         },
-        "fetched_at": "2026-12-17T17:14:36.673931171Z",
-        "last_modified": "Thu, 17 Dec 2026 17:06:52 GMT",
-        "sha256": "046333dffad408f132dc60ddc9f8d80273197057eb555f4e80780a7aabe7a745",
+        "fetched_at": "2026-12-17T19:56:59.669958382Z",
+        "last_modified": "Thu, 17 Dec 2026 19:44:55 GMT",
+        "sha256": "6f8cfe5ae7742c3c64bfcd2bacf2afd22a93ece2fe29425d966fb7cfb569ce47",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
       },
       "6": {
-        "bytes": 1367021,
+        "bytes": 1365957,
         "counts": {
-          "as_set": 42,
+          "as_set": 43,
           "excluded": 67,
-          "low_visibility": 41790,
-          "rows": 324848
+          "low_visibility": 41638,
+          "rows": 324606
         },
-        "fetched_at": "2026-12-17T17:14:36.137328278Z",
-        "last_modified": "Thu, 17 Dec 2026 17:12:18 GMT",
-        "sha256": "151c4756b9704e4712ab305470ff6816e60e3bfc7b0bf3f179fa5d310bd3237e",
+        "fetched_at": "2026-12-17T19:56:59.027750264Z",
+        "last_modified": "Thu, 17 Dec 2026 19:42:46 GMT",
+        "sha256": "4e40d0573ba09e8c3df21cc16f3ef5458ed5cd6542e8a860a6a5b7790d636491",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
       }
@@ -905,7 +905,7 @@
     "whitelist_cidrs": 6710,
     "whitelist_role": "advisory-only"
   },
-  "input_provenance_sha256": "a5f718f9887dbd6d6dcdd6800b29c0181e09466a50355a9daaef2e6bafa5a588",
+  "input_provenance_sha256": "892318775ee229f0bb3c3901af7e09a61aad2373bd7daa308ced805f9efd61f9",
   "input_sha256": {
     "antifilter_ipsum": "3aa6ecee0bd87fb6b7d93c0a059ca9a363d3b1d887278c5472a90b756750cbe1",
     "blocked_exact_and_legacy": "588e1b1764484c4a061ca729b7a64ee92e663cead7db11fc32132d023450a2f1",
@@ -934,7 +934,7 @@
   "output_sha256": "c1100243b297a08872ddc1c09cb1c6fea8a6b9a20b21c00ff17eba23ccea1f23",
   "pipeline_contract": "v42-normalized-v1",
   "pre_overlay_sha256": "ef8446606b0001dcc41dd213bbddf080b67114a453d3dac758288bbb77918f26",
-  "predecessor_release_sha": "3b09315172bb3249b9fc77a893beffb6d45e48b9",
+  "predecessor_release_sha": "ab3fab901297d6013a9676840cf01f37ae5300d4",
   "regional_admission_exclusions": {
     "records": [
       {
@@ -1181,7 +1181,7 @@
   "source_health": {
     "contract": "F-043-v2",
     "pipeline_profile": "v42",
-    "predecessor_release_sha": "3b09315172bb3249b9fc77a893beffb6d45e48b9",
+    "predecessor_release_sha": "ab3fab901297d6013a9676840cf01f37ae5300d4",
     "publication_allowed": true,
     "integrity_status": "PASS",
     "routing_critical_status": "PASS",
@@ -1410,33 +1410,33 @@
         "source_evidence": "https://rdap.db.ripe.net/autnum/211112"
       }
     ],
-    "ris_inputs_sha256": "996d84956e2cb5b7e82cf5b6a81f491264f51467c0babfd59eab0c419a8f9a82",
+    "ris_inputs_sha256": "affa4883b62fcd950f1b6d2f02ac17d52253c30ce8f42ff22d0144a3e80eed78",
     "ris_sources": {
       "4": {
-        "bytes": 5667877,
+        "bytes": 5667991,
         "counts": {
-          "as_set": 271,
+          "as_set": 269,
           "excluded": 42,
-          "low_visibility": 103820,
-          "rows": 1267960
+          "low_visibility": 103787,
+          "rows": 1268070
         },
-        "fetched_at": "2026-12-17T17:14:36.673931171Z",
-        "last_modified": "Thu, 17 Dec 2026 17:06:52 GMT",
-        "sha256": "046333dffad408f132dc60ddc9f8d80273197057eb555f4e80780a7aabe7a745",
+        "fetched_at": "2026-12-17T19:56:59.669958382Z",
+        "last_modified": "Thu, 17 Dec 2026 19:44:55 GMT",
+        "sha256": "6f8cfe5ae7742c3c64bfcd2bacf2afd22a93ece2fe29425d966fb7cfb569ce47",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
       },
       "6": {
-        "bytes": 1367021,
+        "bytes": 1365957,
         "counts": {
-          "as_set": 42,
+          "as_set": 43,
           "excluded": 67,
-          "low_visibility": 41790,
-          "rows": 324848
+          "low_visibility": 41638,
+          "rows": 324606
         },
-        "fetched_at": "2026-12-17T17:14:36.137328278Z",
-        "last_modified": "Thu, 17 Dec 2026 17:12:18 GMT",
-        "sha256": "151c4756b9704e4712ab305470ff6816e60e3bfc7b0bf3f179fa5d310bd3237e",
+        "fetched_at": "2026-12-17T19:56:59.027750264Z",
+        "last_modified": "Thu, 17 Dec 2026 19:42:46 GMT",
+        "sha256": "4e40d0573ba09e8c3df21cc16f3ef5458ed5cd6542e8a860a6a5b7790d636491",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
       }
