@@ -194,12 +194,12 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 		if scope == "" {
 			scope = req.Entry
 		}
-		var recovery map[string]any
-		if probe.RecoveryEvidence != nil {
-			recovery = RecoveryClaim(scope, probe.RecoveryEvidence, nowUTC)
-		}
 		prefix, parseErr := netip.ParsePrefix(scope)
 		validScope := parseErr == nil && prefix == prefix.Masked() && prefix.Addr().Is4() && prefix.Bits() == 24
+		var recovery map[string]any
+		if validScope && !req.AdvisoryOnly && !probe.GlobalGuardOverlap && probe.SourceStatus == "AVAILABLE" {
+			recovery = RecoveryClaim(scope, probe.RecoveryEvidence, nowUTC)
+		}
 		confirmed := probe.ConfirmedRetentionFailure && probe.SourceStatus == "SOURCE_UNAVAILABLE" && !req.AdvisoryOnly && validScope
 		diag, err := RetentionFailureDiagnostics(probe.PreviousHoldState, nowUTC, confirmed, recovery, scope)
 		if err != nil {
@@ -237,7 +237,8 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 			res.SafeAction = "RETAIN_AND_RECHECK"
 			res.Note = "Invalid or future-skewed HOLD anchor; failing closed without deletion"
 		default:
-			if recovery != nil {
+			accepted, _ := diag["hold_recovery"].(map[string]any)
+			if recovery != nil && accepted["verified_at"] == recovery["verified_at"] && accepted["confirmed_at"] == recovery["confirmed_at"] {
 				res.Decision = "RECOVERY_CONFIRMED"
 				res.Status = "CONFIRMED"
 				res.SafeAction = "MANUAL_REVIEW_RETENTION_RELEASE"

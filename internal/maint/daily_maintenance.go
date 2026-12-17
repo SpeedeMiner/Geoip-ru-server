@@ -522,22 +522,25 @@ func runASNDueRecheck(opts ASNAuditOptions) error {
 
 // ReviewScheduleOptions configures geoip-ctl maint review-schedule.
 type ReviewScheduleOptions struct {
-	DataDir           string
-	StatePath         string
-	ResearchStatePath string
-	ReleaseDir        string
-	OutPath           string
-	SummaryPath       string
-	ActionsOutPath    string
-	AsOf              string
-	MaxItems          int
-	SetMaxItems       bool
-	Investigate       bool
-	DueOnly           bool
-	DryRun            bool
-	BudgetSeconds     int
-	HTTPClient        *http.Client
-	Now               func() time.Time
+	FixedInputEvidence    string
+	FixedInputEvidenceSHA string
+	FixedInputDAT         string
+	DataDir               string
+	StatePath             string
+	ResearchStatePath     string
+	ReleaseDir            string
+	OutPath               string
+	SummaryPath           string
+	ActionsOutPath        string
+	AsOf                  string
+	MaxItems              int
+	SetMaxItems           bool
+	Investigate           bool
+	DueOnly               bool
+	DryRun                bool
+	BudgetSeconds         int
+	HTTPClient            *http.Client
+	Now                   func() time.Time
 }
 
 func loadReviewStateDoc(path string) (map[string]any, error) {
@@ -844,6 +847,7 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 	rep["max_items"] = maxItems
 
 	if opts.Investigate {
+		recovery := loadFixedInputRecovery(opts.FixedInputEvidence, opts.FixedInputEvidenceSHA, opts.FixedInputDAT)
 		reviewState, err := loadReviewStateDoc(opts.StatePath)
 		if err != nil {
 			return err
@@ -914,6 +918,9 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 			entryKey := item.File + ":" + item.Entry
 			prev, _ := stateEntries[entryKey].(map[string]any)
 			req := gatherReviewProbe(ctx, client, item, prev, fetch, guards, companyASNs, datSpace)
+			if item.File == "v41-temporary-release-retention.tsv" && !item.AdvisoryOnly {
+				req.Probe.RecoveryEvidence = recovery[req.Prefix]
+			}
 			res, err := InvestigateReviewEntry(req, now)
 			if err != nil {
 				return err
