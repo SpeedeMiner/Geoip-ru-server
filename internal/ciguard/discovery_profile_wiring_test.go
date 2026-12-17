@@ -34,7 +34,9 @@ func TestWeeklyDiscoveryProfileWiring(t *testing.T) {
 		{"unknown profile", "mixed", "", "CORRUPT", false},
 		{"advisory unavailable", "core-upstream", "unavailable", "UNAVAILABLE", true},
 		{"advisory partial", "core-upstream", "partial", "UNKNOWN", true},
-		{"acquisition rejected", "core-upstream", "fetch", "UNKNOWN", true},
+		{"acquisition rejected, country feeds available", "core-upstream", "fetch", "UNKNOWN", true},
+		{"all acquisitions unavailable", "core-upstream", "all-unavailable", "UNAVAILABLE", true},
+		{"IPLocate digest mismatch", "core-upstream", "lfs-mismatch", "AVAILABLE", true},
 		{"mandatory mask rejected", "core-upstream", "mask", "CORRUPT", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,6 +93,22 @@ while (( $# )); do
 done
 case "$url" in
   */geoip_RU_v41_release_manifest.json) cp "$FIXTURE/manifest" "$out" ;;
+  https://download.db-ip.com/*)
+    [[ "$FAULT" != all-unavailable ]]
+    printf 'fixture\n' > "$out" ;;
+  https://api.github.com/repos/iplocate/ip-address-databases/commits\?*)
+    [[ "$FAULT" != all-unavailable ]]
+    printf '[{"sha":"%s","commit":{"committer":{"date":"%s"}}}]' "$REV" "$OBSERVED" > "$out" ;;
+  https://api.github.com/repos/iplocate/ip-address-databases/contents/*)
+    hash="$(printf 'fixture\n' | sha256sum | cut -d ' ' -f 1)"
+    pointer="$(printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize 8\n' "$hash" | base64 -w0)"
+    printf '{"type":"file","encoding":"base64","size":126,"content":"%s"}' "$pointer" > "$out" ;;
+  https://media.githubusercontent.com/media/iplocate/*)
+    if [[ "$FAULT" == lfs-mismatch ]]; then
+      printf 'invalid\n' > "$out"
+    else
+      printf 'fixture\n' > "$out"
+    fi ;;
   *) printf 'fixture\n' > "$out" ;;
 esac
 `, 0755)
@@ -112,7 +130,7 @@ case "$1:$2" in
     [[ "$PROFILE" == core-upstream && "$4" == discovery-v42 && "$7" == --root && "$9" == --provenance ]]
     [[ -z "${V41_HTTP_CACHE_DIR+x}" && ! -e "${10}" && "$8" == */discovery ]]
     printf 'fetch\n' >> "$FIXTURE/calls"
-    [[ "$FAULT" != fetch ]]
+    [[ "$FAULT" != fetch && "$FAULT" != all-unavailable ]]
     printf 'separate provenance\n' > "${10}" ;;
   audit:discovery-gaps)
     [[ "$FAULT" != mask ]]
@@ -122,7 +140,61 @@ case "$1:$2" in
       [[ "${10}" == */raw && "${12}" == */geoip_RU_input_provenance.tsv ]]
     fi
     [[ -f "$8/v41-telegram-official-cidrs.txt" ]]
+    [[ "${17}" == --geoip-input-dir && "${19}" == --geoip-input-sha256 ]]
+    pinfile="${18}/geoip-inputs.json"
+    [[ "$(sha256sum "$pinfile" | cut -d ' ' -f 1)" == "${20}" ]]
+    if [[ "$FAULT" == all-unavailable ]]; then
+      jq -e '. == {}' "$pinfile" >/dev/null
+    else
+      hash="$(printf 'fixture\n' | sha256sum | cut -d ' ' -f 1)"
+      jq -e --arg hash "$hash" '.dbip.files["dbip-country-lite.csv.gz"] == $hash' "$pinfile" >/dev/null
+      if [[ "$FAULT" == lfs-mismatch ]]; then
+        jq -e 'has("iplocate") | not' "$pinfile" >/dev/null
+      else
+        jq -e --arg hash "$hash" --arg rev "$REV" '.iplocate.files["ip-to-country.csv.zip"] == $hash and .iplocate.revision == $rev' "$pinfile" >/dev/null
+      fi
+    fi
     case "$FAULT" in
+      fetch|all-unavailable)
+        [[ "$(cat "${12}")" == 
+      partial) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":1}' ;;
+      *) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":true,"available_sources":8}' ;;
+    esac ;;
+  *) exit 2 ;;
+esac
+`, 0755)
+			summary := filepath.Join(root, "summary")
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "bash", script, ctl)
+			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"RUNNER_TEMP="+root, "GITHUB_STEP_SUMMARY="+summary, "GITHUB_REPOSITORY=example/fixture",
+				"FIXTURE="+root, "PROFILE="+tc.profile, "FAULT="+tc.fault, "REV="+revision,
+				"PIN="+pin, "OBSERVED="+observed.Format(time.RFC3339), "V41_HTTP_CACHE_DIR=forbidden")
+			output, err := cmd.CombinedOutput()
+			if err != nil || len(output) != 0 {
+				t.Fatalf("unexpected shell output: %v: %s", err, output)
+			}
+			raw, err := os.ReadFile(summary)
+			if err != nil || !strings.Contains(string(raw), "Status: **"+tc.want+"**") {
+				t.Fatalf("unexpected summary: %v: %s", err, raw)
+			}
+			calls, _ := os.ReadFile(filepath.Join(root, "calls"))
+			if (string(calls) == "fetch\n") != tc.fetch {
+				t.Fatalf("unexpected acquisition: %q", calls)
+			}
+			if matches, err := filepath.Glob(filepath.Join(root, "v42-discovery.*")); err != nil || len(matches) != 0 {
+				t.Fatalf("temporary input leak: %v, %v", matches, err)
+			}
+		})
+	}
+}
+SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS' ]]
+        if [[ "$FAULT" == fetch ]]; then
+          printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":0,"additional_geoip":{"inputs":{"dbip":{"availability":"AVAILABLE"}}}}'
+        else
+          printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":0}'
+        fi ;;
       unavailable) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":0}' ;;
       partial) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":1}' ;;
       *) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":true,"available_sources":8}' ;;

@@ -117,7 +117,7 @@ if [[ "$scope" == core-upstream ]]; then
     # release or the separate country sources. No failed feed becomes evidence.
     observation_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     printf 'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n' > "$prov"
-    observation_kind="Legacy positive acquisition unavailable; supplementary country sources independent"
+    observation_kind="Legacy positive acquisition unavailable; supplementary country acquisition separate"
   fi
 fi
 # Optional country feeds are isolated from the release and each other. Failed
@@ -148,7 +148,10 @@ iplocate() {
   fetch "https://api.github.com/repos/iplocate/ip-address-databases/commits?path=ip-to-country/ip-to-country.csv.zip&per_page=1" "$geo/commit.json" 1048576 || return 1
   rev="$(jq -er '.[0].sha | select(test("^[0-9a-f]{40}$"))' "$geo/commit.json")" || return 1
   asof="$(jq -er '.[0].commit.committer.date | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T")) | .[0:10]' "$geo/commit.json")" || return 1
-  fetch "https://raw.githubusercontent.com/iplocate/ip-address-databases/$rev/ip-to-country/ip-to-country.csv.zip" "$geo/pointer" 1024 || return 1
+  # Use the Contents API's base64 Git blob, not a raw URL that may resolve
+  # LFS content instead of the pointer.
+  fetch "https://api.github.com/repos/iplocate/ip-address-databases/contents/ip-to-country/ip-to-country.csv.zip?ref=$rev" "$geo/pointer.json" 16384 || return 1
+  jq -er 'select(.type == "file" and .encoding == "base64" and .size > 0 and .size <= 1024) | .content' "$geo/pointer.json" | base64 --decode > "$geo/pointer" || return 1
   grep -Fqx 'version https://git-lfs.github.com/spec/v1' "$geo/pointer" || return 1
   expected="$(sed -n 's/^oid sha256:\([0-9a-f]\{64\}\)$/\1/p' "$geo/pointer")"
   size="$(sed -n 's/^size \([1-9][0-9]\{0,8\}\)$/\1/p' "$geo/pointer")"
@@ -170,7 +173,7 @@ jq -e '.schema == "v42-positive-discovery-v1" and .review_only == true and (.sou
 result=UNKNOWN
 if jq -e '.source_set_complete == true' "$work/report.json" >/dev/null; then
   result=AVAILABLE
-elif [[ "$scope" == core-upstream ]] && jq -e '.available_sources == 0' "$work/report.json" >/dev/null; then
+elif [[ "$scope" == core-upstream ]] && jq -e '.available_sources == 0 and ([.additional_geoip.inputs // {} | .[] | select(.availability == "AVAILABLE")] | length == 0)' "$work/report.json" >/dev/null; then
   result=UNAVAILABLE
 fi
 {
