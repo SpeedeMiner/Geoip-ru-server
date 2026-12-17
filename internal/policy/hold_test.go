@@ -257,3 +257,139 @@ func TestEvaluateHoldReportEmptyAndDenied(t *testing.T) {
 		t.Fatalf("expected denied report without context: rep=%+v err=%v", rep, err)
 	}
 }
+
+// Exercise the actual pinned HOLD reader and policy masks, not only the
+// failure-clock predicate. A Core block profile has no advisory file bindings.
+func TestCoreBlockPinnedHOLD(t *testing.T) {
+	const scope = "156.224.80.0/24"
+	first := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	prior, latest := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	dat := makeHoldDAT(t, scope, "10.0.0.0/8")
+	encode := func(v any) []byte {
+		t.Helper()
+		body, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	releaseManifest := func(body []byte) []byte {
+		return encode(map[string]any{"assets": map[string]any{
+			"geoip_RU.dat": map[string]any{"bytes": len(body), "sha256": shaHex(body)},
+		}})
+	}
+	manifest := releaseManifest(dat)
+	evidence := map[string]any{}
+	for kind, ttl := range map[string]time.Duration{
+		"prefix-overview": 48 * time.Hour, "rir-stats-country": 14 * 24 * time.Hour,
+		"direct-purpose": 30 * 24 * time.Hour,
+	} {
+		evidence[kind] = map[string]any{
+			"scope": scope, "verified_at": first.Format(time.RFC3339),
+			"valid_until": first.Add(ttl).Format(time.RFC3339), "reference": "https://example.org/" + kind,
+		}
+	}
+	approval := encode(map[string]any{"schema": 1, "entries": map[string]any{scope: map[string]any{
+		"previous_release": prior, "snapshot_tag": "geoip-v41-snapshot-123.1",
+		"previous_manifest_sha256": shaHex(manifest), "first_failed_at": first.Format(time.RFC3339),
+		"mandatory_evidence": evidence,
+	}}})
+	for _, tc := range []struct {
+		name      string
+		seconds   int
+		status    string
+		anchor    string
+		fault     string
+		want      []string
+		allowed   bool
+	}{
+		{"before-boundary", 172799, "SOURCE_UNAVAILABLE", first.Format(time.RFC3339), "", []string{scope}, true},
+		{"boundary-repeat", 172800, "SOURCE_UNAVAILABLE", first.Format(time.RFC3339), "", []string{scope}, true},
+		{"expired-repeat", 172801, "SOURCE_UNAVAILABLE", first.Format(time.RFC3339), "", nil, false},
+		{"renewed-anchor", 172800, "SOURCE_UNAVAILABLE", first.Add(24 * time.Hour).Format(time.RFC3339), "", nil, false},
+		{"stale-with-anchor", 172800, "STALE_EVIDENCE", first.Format(time.RFC3339), "", []string{scope}, true},
+		{"advisory-only", 172799, "UNKNOWN", "", "", nil, false},
+		{"stale-only", 172799, "STALE_EVIDENCE", "", "", nil, false},
+		{"missing-context", 172799, "SOURCE_UNAVAILABLE", first.Format(time.RFC3339), "missing-context", nil, false},
+		{"invalid-context", 172799, "SOURCE_UNAVAILABLE", first.Format(time.RFC3339), "invalid-context", nil, false},
+		{"partial-last-good", 172799, "SOURCE_UNAVAILABLE", first.Format(time.RFC3339), "partial-last-good", nil, false},
+		{"mandatory-conflict", 172799, "SOURCE_UNAVAILABLE", first.Format(time.RFC3339), "mandatory-conflict", []string{"156.224.80.128/25"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := first.Add(time.Duration(tc.seconds) * time.Second)
+			snap := policySnapshot{AsOf: now.Format(time.DateOnly), Files: map[string]policyInputFile{}}
+			dir := t.TempDir()
+			write := func(name string, body []byte) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(dir, name), body, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			bind := func(key, name string, body []byte) {
+				t.Helper()
+				write(name, body)
+				snap.Files[key] = policyInputFile{Path: filepath.Join(dir, name), SHA256: shaHex(body)}
+			}
+			bind("retention", "retention.tsv", []byte("prefix\tprevious_release\treview_on\n"+scope+"\t"+prior+"\t2026-12-12\n"))
+			bind("hold-policy", "hold-policy.json", approval)
+			bind("telegram", "telegram.txt", []byte("149.154.160.0/20\n"))
+			hard := "203.0.113.0/24 # sources=antifilter-subnet.lst\n"
+			if tc.fault == "mandatory-conflict" {
+				hard += "156.224.80.0/25 # sources=reviewed-rkn-ip-record\n"
+			}
+			bind("hard-blocks", "hard.txt", []byte(hard))
+			entry := map[string]any{"prefix": scope, "status": tc.status, "decision": tc.status, "checked_at": now.Format(time.RFC3339)}
+			if tc.anchor != "" {
+				entry["first_failed_at"] = tc.anchor
+			}
+			state := encode(map[string]any{"schema": "v42-review-state-v1", "entries": map[string]any{
+				"v41-temporary-release-retention.tsv:" + scope: entry,
+			}})
+			latestDAT := dat
+			if tc.fault == "partial-last-good" {
+				latestDAT = makeHoldDAT(t, "156.224.80.0/25", "10.0.0.0/8")
+			}
+			latestManifest := releaseManifest(latestDAT)
+			ctx := HoldContext{
+				EffectiveAsOf: now.Format(time.RFC3339), PreviousRelease: latest, StateCommit: strings.Repeat("c", 40),
+				StateSHA256: shaHex(state), ReleaseManifests: map[string]string{prior: shaHex(manifest), latest: shaHex(latestManifest)},
+				PublishedAt: map[string]string{prior: first.Add(-time.Hour).Format(time.RFC3339), latest: first.Add(time.Hour).Format(time.RFC3339)},
+			}
+			if tc.fault == "invalid-context" {
+				ctx.StateSHA256 = strings.Repeat("0", 64)
+			}
+			if tc.fault != "missing-context" {
+				write("context.json", encode(ctx))
+			}
+			write("v42-review-state.json", state)
+			write("manifest-"+prior+".json", manifest)
+			write("dat-"+prior+".dat", dat)
+			write("manifest-"+latest+".json", latestManifest)
+			write("dat-"+latest+".dat", latestDAT)
+			if err := bindHoldInputs(&snap, dir); err != nil {
+				t.Fatal(err)
+			}
+			hold, report, err := evaluatePolicyHOLD(snap)
+			if err != nil || report == nil || (len(report.Authorized) == 1) != tc.allowed {
+				t.Fatalf("unexpected HOLD decision: %+v, %v", report, err)
+			}
+			if !tc.allowed && (report.Denied[scope] == "" || !hold.empty()) {
+				t.Fatalf("missing fail-closed HOLD decision: %+v", report)
+			}
+			inputs, err := readPolicyBlocks(snap)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inputs["verified-hold"] = hold
+			inputs["private"] = policyTestSpace("10.0.0.0/8")
+			result, err := computeAuthoritativePolicy(inputs, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requirePolicySpace(t, result.stages["P12"], tc.want...)
+			if !result.stages["P12"].intersect(result.stages["mandatory"]).empty() {
+				t.Fatal("HOLD bypassed mandatory exclusions")
+			}
+		})
+	}
+}
