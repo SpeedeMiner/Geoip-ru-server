@@ -1,0 +1,604 @@
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint"
+)
+
+func runMaint(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|review-schedule|dns-bgp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
+		return exitIOError
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "state-sync":
+		if len(rest) == 0 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint state-sync <pull|push|merge|diff> [flags]")
+			return exitIOError
+		}
+		mode := rest[0]
+		fs := flag.NewFlagSet("maint state-sync", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := maint.StateSyncOptions{Mode: mode}
+		fs.StringVar(&opts.Repo, "repo", "", "")
+		fs.StringVar(&opts.Branch, "branch", "v42-maintenance-state", "")
+		fs.StringVar(&opts.StateDir, "state-dir", "", "")
+		fs.StringVar(&opts.Workflow, "workflow", "", "")
+		fs.StringVar(&opts.Summary, "summary", "", "")
+		fs.BoolVar(&opts.DryRun, "dry-run", false, "")
+		fs.StringVar(&opts.SeedResearch, "seed-research", "", "")
+		fs.IntVar(&opts.MaxRetries, "max-retries", 5, "")
+		fs.BoolVar(&opts.AllowCorruptedRecovery, "allow-corrupted-recovery", false, "")
+		beforeDir := fs.String("before-dir", "", "")
+		afterDir := fs.String("after-dir", "", "")
+		fixture := fs.String("dry-run-fixture", "", "isolated state merge fixture JSON; stdout only")
+		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		if mode == "diff" {
+			if *beforeDir == "" || *afterDir == "" || *fixture != "" || opts.Repo != "" || opts.StateDir != "" || opts.Workflow != "" || opts.Summary != "" || opts.DryRun || opts.SeedResearch != "" || opts.AllowCorruptedRecovery {
+				fmt.Fprintln(stderr, "ERROR: state-sync diff requires --before-dir and --after-dir only")
+				return exitIOError
+			}
+			if err := maint.RunStateDiff(*beforeDir, *afterDir, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		if *beforeDir != "" || *afterDir != "" {
+			fmt.Fprintln(stderr, "ERROR: --before-dir and --after-dir are only supported with state-sync diff")
+			return exitIOError
+		}
+		if *fixture != "" || mode == "merge" {
+			if mode != "merge" || *fixture == "" || opts.Repo != "" || opts.StateDir != "" || opts.Workflow != "" || opts.Summary != "" || opts.DryRun || opts.Branch != "v42-maintenance-state" || opts.SeedResearch != "" || opts.AllowCorruptedRecovery || opts.MaxRetries != 5 {
+				fmt.Fprintln(stderr, "ERROR: state-sync merge requires --dry-run-fixture only and cannot be combined with writer/repo/state-dir flags")
+				return exitIOError
+			}
+			if err := maint.RunStateMergeFixture(*fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		if err := maint.RunStateSync(opts); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "health":
+		if len(rest) == 0 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint health <check|recover|alert|classify-failure|plan-issue> [flags]")
+			return exitIOError
+		}
+		op := rest[0]
+		fs := flag.NewFlagSet("maint health", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		repo := fs.String("repo", "", "")
+		state := fs.String("state", "", "")
+		healthPath := fs.String("health", "", "path to health.json report")
+		out := fs.String("output", "", "")
+		sum := fs.String("summary", "", "")
+		mdOut := fs.String("md-out", "", "optional path to write health markdown report")
+		mdPath := fs.String("md", "", "optional path to existing health markdown report")
+		issuePlanOut := fs.String("issue-plan-out", "", "optional path to write alert issue plan JSON")
+		failedLog := fs.String("failed-log", "", "optional path to failed workflow run log excerpt")
+		openIssues := fs.String("open-issues-json", "", "optional path to open production-health issues JSON")
+		priorRetries := fs.Int("prior-retries", 0, "prior recovery attempts already executed")
+		readback := fs.Bool("readback", false, "verify parity readback after repair; fail non-zero if not HEALTHY")
+		expectedGen := fs.String("expected-generation", "", "expected generation token during readback")
+		recoveryRunID := fs.Int64("recovery-run-id", 0, "correlated recovery workflow run ID")
+		repairFailed := fs.Bool("repair-failed", false, "mark correlated repair as failed during readback")
+		nonce := fs.String("nonce", "", "unique repair dispatch nonce (<run_id>.<run_attempt>)")
+		workflow := fs.String("workflow", "geoip-v41.yml", "target production workflow for recovery dispatch")
+		ref := fs.String("ref", "main", "target git ref for recovery dispatch")
+		dryRun := fs.Bool("dry-run", false, "evaluate without mutating state, dispatching recovery, or modifying issues")
+		reason := fs.String("reason", "", "")
+		status := fs.String("status", "HEALTHY", "")
+		hasOpen := fs.Bool("has-open-issue", false, "")
+		issueNum := fs.Int("issue-number", 0, "")
+		fixture := fs.String("dry-run-fixture", "", "isolated production health fixture JSON; stdout only")
+		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		if *fixture != "" {
+			if op != "check" || *repo != "" || *state != "" || *healthPath != "" || *out != "" || *sum != "" || *mdOut != "" || *mdPath != "" || *issuePlanOut != "" || *reason != "" || *status != "HEALTHY" || *hasOpen || *issueNum != 0 || *dryRun {
+				fmt.Fprintln(stderr, "ERROR: health --dry-run-fixture supports check only and cannot be combined with repo/state/output/summary or mutating flags")
+				return exitIOError
+			}
+			if err := maint.RunProductionHealthFixture(*fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		switch op {
+		case "check":
+			if err := maint.RunHealthCheckWithOptions(maint.HealthCheckOptions{
+				Repo:               *repo,
+				StatePath:          *state,
+				OutPath:            *out,
+				SummaryPath:        *sum,
+				MDOutPath:          *mdOut,
+				IssuePlanOutPath:   *issuePlanOut,
+				FailedLogPath:      *failedLog,
+				OpenIssuesPath:     *openIssues,
+				PriorRetries:       *priorRetries,
+				Readback:           *readback,
+				ExpectedGeneration: *expectedGen,
+				RecoveryRunID:      *recoveryRunID,
+				RepairFailed:       *repairFailed,
+				DryRun:             *dryRun,
+			}); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		case "recover":
+			res, err := maint.RunHealthRecover(maint.HealthRecoverOptions{
+				Repo:             *repo,
+				HealthPath:       *healthPath,
+				StatePath:        *state,
+				OutPath:          *out,
+				MDOutPath:        *mdOut,
+				IssuePlanOutPath: *issuePlanOut,
+				SummaryPath:      *sum,
+				FailedLogPath:    *failedLog,
+				Nonce:            *nonce,
+				Workflow:         *workflow,
+				Ref:              *ref,
+				DryRun:           *dryRun,
+			})
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			b, _ := json.MarshalIndent(res, "", "  ")
+			fmt.Fprintln(stdout, string(b))
+		case "alert":
+			res, err := maint.RunHealthAlert(maint.HealthAlertOptions{
+				Repo:             *repo,
+				HealthPath:       *healthPath,
+				MDPath:           *mdPath,
+				IssuePlanOutPath: *issuePlanOut,
+				SummaryPath:      *sum,
+				DryRun:           *dryRun,
+			})
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			b, _ := json.MarshalIndent(res, "", "  ")
+			fmt.Fprintln(stdout, string(b))
+		case "classify-failure":
+			fmt.Fprintln(stdout, maint.ClassifyFailure(*reason))
+		case "plan-issue":
+			plan := maint.PlanIssueAction(*status, *hasOpen, *issueNum)
+			b, _ := json.MarshalIndent(plan, "", "  ")
+			if *out != "" {
+				if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
+					fmt.Fprintf(stderr, "ERROR: %v\n", err)
+					return exitIOError
+				}
+			} else {
+				fmt.Fprintln(stdout, string(b))
+			}
+		default:
+			fmt.Fprintf(stderr, "unknown health op %q\n", op)
+			return exitIOError
+		}
+		return exitOK
+
+	case "review-schedule":
+		fs := flag.NewFlagSet("maint review-schedule", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		state := fs.String("state", "", "managed review state JSON (v42-review-state.json)")
+		researchState := fs.String("research-state", "", "optional managed ASN research state JSON")
+		relDir := fs.String("release-dir", "", "optional release directory containing geoip_RU.dat")
+		dataDir := fs.String("data-dir", ".github/data", "data directory containing dated registries")
+		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
+		maxItems := fs.Int("max-items", 25, "maximum due review items to investigate per run")
+		investigate := fs.Bool("investigate", false, "perform bounded due review investigations and emit proposed actions")
+		dueOnly := fs.Bool("due-only", false, "mark report as due-only daily maintenance pass")
+		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
+		actionsOut := fs.String("actions-out", "", "optional path to write proposed maintenance actions JSON")
+		out := fs.String("output", "", "")
+		sum := fs.String("summary", "", "")
+		evidence := fs.String("fixed-input-evidence", "", "trusted independent no-retention replay evidence JSON")
+		evidenceSHA := fs.String("fixed-input-evidence-sha256", "", "independently trusted evidence SHA-256")
+		evidenceDAT := fs.String("fixed-input-without-retention-dat", "", "verified no-retention replay DAT")
+		fixture := fs.String("dry-run-fixture", "", "isolated review & deep findings fixture JSON; stdout only")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if *fixture != "" {
+			if *state != "" || *researchState != "" || *relDir != "" || *asOf != "" || *investigate || *dueOnly || *dryRun || *actionsOut != "" || *out != "" || *sum != "" || *evidence != "" || *evidenceSHA != "" || *evidenceDAT != "" {
+				fmt.Fprintln(stderr, "ERROR: review-schedule --dry-run-fixture is stdout-only and cannot be combined with state, output, or investigation flags")
+				return exitIOError
+			}
+			if err := maint.RunReviewFindingsFixture(*fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		setMaxItems := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "max-items" {
+				setMaxItems = true
+			}
+		})
+		if err := maint.RunReviewScheduleWithOptions(maint.ReviewScheduleOptions{
+			FixedInputEvidence:    *evidence,
+			FixedInputEvidenceSHA: *evidenceSHA,
+			FixedInputDAT:         *evidenceDAT,
+			DataDir:               *dataDir,
+			StatePath:             *state,
+			ResearchStatePath:     *researchState,
+			ReleaseDir:            *relDir,
+			OutPath:               *out,
+			SummaryPath:           *sum,
+			ActionsOutPath:        *actionsOut,
+			AsOf:                  *asOf,
+			MaxItems:              *maxItems,
+			SetMaxItems:           setMaxItems,
+			Investigate:           *investigate,
+			DueOnly:               *dueOnly,
+			DryRun:                *dryRun,
+		}); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "dns-bgp-audit":
+		fs := flag.NewFlagSet("maint dns-bgp-audit", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		relDir := fs.String("release-dir", "", "")
+		prev := fs.String("previous-report", "", "")
+		updateBaseline := fs.String("update-baseline", "", "")
+		domains := fs.String("domains", "", "")
+		out := fs.String("output", "", "")
+		sum := fs.String("summary", "", "")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if err := maint.RunDNSBGPAuditWithOptions(maint.DNSBGPAuditOptions{
+			ReleaseDir:         *relDir,
+			PreviousPath:       *prev,
+			UpdateBaselinePath: *updateBaseline,
+			DomainsPath:        *domains,
+			OutPath:            *out,
+			SummaryPath:        *sum,
+		}); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "asn-audit":
+		fs := flag.NewFlagSet("maint asn-audit", flag.ContinueOnError)
+		maxMonitor := fs.Int("max-monitor", 0, "maximum monitored ASNs (0 means all)")
+		fs.SetOutput(stderr)
+		state := fs.String("state", "", "managed ASN research state JSON")
+		findingsState := fs.String("findings-state", "", "managed findings state JSON")
+		progress := fs.String("research-progress", "", "isolated local ASN research progress file (no managed state sync)")
+		findings := fs.String("findings-progress", "", "isolated dry-run findings state copy (no managed state sync)")
+		prevReport := fs.String("previous-report", "", "previous ASN audit baseline JSON")
+		updateBaseline := fs.String("update-baseline", "", "path to persist updated asn_audit_prev.json baseline")
+		relDir := fs.String("release-dir", "", "")
+		out := fs.String("output", "", "")
+		sum := fs.String("summary", "", "")
+		data := fs.String("data-dir", ".github/data", "")
+		seeds := fs.String("incremental-seeds", "", "shadow observation JSON")
+		var rir stringSliceFlag
+		fs.Var(&rir, "incremental-rir", "delegated RIR ASN statistics (repeatable)")
+		dat := fs.String("dat", "", "")
+		hard := fs.String("hard-exclusions-exact", "", "")
+		offset := fs.Int("incremental-offset", 0, "")
+		maxDiscovery := fs.Int("max-discovery-queries", 20, "maximum RIPE DB inverse discovery queries")
+		limit := fs.Int("max-research", 50, "")
+		budget := fs.Int("budget-seconds", 1500, "")
+		dueRecheck := fs.Bool("due-recheck", false, "run bounded due findings/BGP recheck only")
+		maxDueItems := fs.Int("max-due-items", 20, "maximum due findings to recheck per run")
+		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
+		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if *seeds != "" || len(rir) != 0 {
+			if *state != "" || *findingsState != "" || *progress != "" || *findings != "" || *prevReport != "" || *updateBaseline != "" || *relDir != "" || *out != "" || *sum != "" || *maxMonitor != 0 || *dueRecheck {
+				fmt.Fprintln(stderr, "ERROR: incremental shadow is stdout-only and has no managed state")
+				return exitIOError
+			}
+			if err := maint.RunIncrementalShadow(*data, *seeds, rir, *dat, *hard, *offset, *limit, *budget, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		if *dat != "" || *hard != "" || *offset != 0 {
+			fmt.Fprintln(stderr, "ERROR: incremental flags require an incremental seed source")
+			return exitIOError
+		}
+		setMaxDue := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "max-due-items" {
+				setMaxDue = true
+			}
+		})
+		if err := maint.RunASNAuditWithOptions(maint.ASNAuditOptions{
+			StatePath:           *state,
+			FindingsStatePath:   *findingsState,
+			ResearchProgress:    *progress,
+			FindingsProgress:    *findings,
+			PreviousReportPath:  *prevReport,
+			UpdateBaselinePath:  *updateBaseline,
+			ReleaseDir:          *relDir,
+			DataDir:             *data,
+			OutPath:             *out,
+			SummaryPath:         *sum,
+			MaxMonitor:          *maxMonitor,
+			MaxDiscoveryQueries: *maxDiscovery,
+			SetMaxDiscovery:     true,
+			MaxResearch:         *limit,
+			BudgetSeconds:       *budget,
+			DueRecheck:          *dueRecheck,
+			MaxDueItems:         *maxDueItems,
+			SetMaxDueItems:      setMaxDue,
+			AsOf:                *asOf,
+			DryRun:              *dryRun,
+		}); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "asn-admission":
+		if len(rest) == 0 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint asn-admission <plan|record-auth-blocked> [flags]")
+			return exitIOError
+		}
+		op := rest[0]
+		fs := flag.NewFlagSet("maint asn-admission", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		state := fs.String("state", "", "managed ASN research state JSON")
+		audit := fs.String("audit", "", "ASN audit report JSON")
+		plan := fs.String("plan", "", "admission or maintenance plan JSON")
+		dataDir := fs.String("data-dir", ".github/data", "data directory containing registries")
+		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
+		releaseDir := fs.String("release-dir", "", "optional release directory for exact coverage recomputation")
+		baseSHA := fs.String("base-sha", "", "base commit SHA for plan metadata")
+		branch := fs.String("branch", maint.ManagedAdmissionBranch, "managed admission branch name")
+		maxBatchASNs := fs.Int("max-batch-asns", maint.DefaultMaxAdmissionBatchASNs, "maximum ASNs per admission batch (1..25)")
+		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
+		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
+		kind := fs.String("kind", "admission", "state kind for record-auth-blocked (admission|maintenance)")
+		fixture := fs.String("dry-run-fixture", "", "isolated planning fixture JSON; stdout only")
+		out := fs.String("output", "", "output admission plan JSON path")
+		reason := fs.String("reason", "", "authorization failure reason")
+		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		if *fixture != "" {
+			if op != "plan" || *state != "" || *audit != "" || *plan != "" || *out != "" || *reason != "" || *baseSHA != "" || *asOf != "" || *dryRun {
+				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
+				return exitIOError
+			}
+			if err := maint.RunPlanningFixture("admission", *fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		setMaxBatch := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "max-batch-asns" {
+				setMaxBatch = true
+			}
+		})
+		switch op {
+		case "plan":
+			if err := maint.RunASNAdmissionPlanWithOptions(maint.ASNAdmissionPlanOptions{
+				StatePath:       *state,
+				AuditPath:       *audit,
+				DataDir:         *dataDir,
+				CompanyTXTPath:  *companyTXT,
+				ReleaseDir:      *releaseDir,
+				BaseSHA:         *baseSHA,
+				Branch:          *branch,
+				MaxBatchASNs:    *maxBatchASNs,
+				SetMaxBatchASNs: setMaxBatch,
+				AsOf:            *asOf,
+				DryRun:          *dryRun,
+				OutPath:         *out,
+			}); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		case "record-auth-blocked":
+			if err := maint.RecordAuthorizationBlockedWithKind(*kind, *state, *plan, *reason); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		default:
+			fmt.Fprintf(stderr, "unknown asn-admission op %q\n", op)
+			return exitIOError
+		}
+		return exitOK
+
+	case "actions":
+		if len(rest) == 0 || rest[0] != "from-reports" {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint actions from-reports [flags]")
+			return exitIOError
+		}
+		fs := flag.NewFlagSet("maint actions from-reports", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		state := fs.String("state", "", "managed maintenance actions state JSON")
+		findingsState := fs.String("findings-state", "", "managed findings state JSON")
+		asnAudit := fs.String("asn-audit", "", "ASN audit or due recheck report JSON")
+		fixture := fs.String("dry-run-fixture", "", "isolated planning fixture JSON; stdout only")
+		review := fs.String("review", "", "review schedule report JSON")
+		dataDir := fs.String("data-dir", ".github/data", "data directory containing registries")
+		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
+		baseSHA := fs.String("base-sha", "", "base commit SHA for plan metadata")
+		maxActions := fs.Int("max-actions", 25, "maximum actions per planned batch (capped at 25)")
+		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
+		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
+		out := fs.String("output", "", "output maintenance plan JSON path")
+		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		if *fixture != "" {
+			if *state != "" || *findingsState != "" || *asnAudit != "" || *review != "" || *baseSHA != "" || *asOf != "" || *dryRun || *out != "" {
+				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
+				return exitIOError
+			}
+			if err := maint.RunPlanningFixture("maintenance", *fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		setMaxActions := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "max-actions" {
+				setMaxActions = true
+			}
+		})
+		if err := maint.RunMaintenanceActionsFromReportsWithOptions(maint.MaintenanceActionsOptions{
+			StatePath:         *state,
+			FindingsStatePath: *findingsState,
+			ASNAuditPath:      *asnAudit,
+			ReviewPath:        *review,
+			DataDir:           *dataDir,
+			CompanyTXTPath:    *companyTXT,
+			BaseSHA:           *baseSHA,
+			MaxActions:        *maxActions,
+			SetMaxActions:     setMaxActions,
+			AsOf:              *asOf,
+			DryRun:            *dryRun,
+			OutPath:           *out,
+		}); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "admission-pr":
+		if len(rest) == 0 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint admission-pr <preflight|reconcile|reconcile-maintenance|publish|publish-maintenance> [flags]")
+			return exitIOError
+		}
+		op := rest[0]
+		fs := flag.NewFlagSet("maint admission-pr", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		repo := fs.String("repo", "", "GitHub repository owner/name")
+		repoDir := fs.String("repo-dir", ".", "local git repository checkout directory")
+		dataDir := fs.String("data-dir", ".github/data", "data directory containing registries")
+		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
+		state := fs.String("state", "", "managed state JSON path")
+		plan := fs.String("plan", "", "admission or maintenance plan JSON path")
+		branch := fs.String("branch", "", "managed branch name override")
+		prsJSON := fs.String("prs-json", "", "optional local PR snapshot JSON for reconciliation")
+		mainSHA := fs.String("main-sha", "", "current main branch SHA")
+		manifestJSON := fs.String("manifest-json", "", "optional published release manifest JSON")
+		releaseConfirmed := fs.Bool("release-confirmed", false, "whether published release manifest was verified")
+		snapshotTag := fs.String("snapshot-tag", "", "latest published release snapshot tag")
+		hasValidToken := fs.Bool("has-valid-token", false, "whether AUTO_ADMISSION_TOKEN preflight succeeded")
+		tokenError := fs.String("token-error", "", "token preflight error reason")
+		dryRun := fs.Bool("dry-run", false, "evaluate without pushing or mutating state")
+		out := fs.String("output", "", "output result JSON path")
+		fixture := fs.String("dry-run-fixture", "", "isolated PR lifecycle fixture JSON; stdout only")
+		if err := fs.Parse(rest[1:]); err != nil {
+			return exitIOError
+		}
+		if *fixture != "" {
+			if (op != "reconcile" && op != "reconcile-maintenance") || *repo != "" || *out != "" || *state != "" || *plan != "" {
+				fmt.Fprintln(stderr, "ERROR: admission-pr --dry-run-fixture supports reconcile/reconcile-maintenance only and cannot be combined with --repo, --state, --plan or --output flags")
+				return exitIOError
+			}
+			if err := maint.RunPRLifecycleFixture(op, *fixture, stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		switch op {
+		case "preflight":
+			b, _ := json.MarshalIndent(maint.RunAdmissionPRPreflight(*repo), "", "  ")
+			if *out != "" {
+				if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
+					fmt.Fprintf(stderr, "ERROR: %v\n", err)
+					return exitIOError
+				}
+			} else {
+				fmt.Fprintln(stdout, string(b))
+			}
+		case "reconcile", "reconcile-maintenance":
+			if err := maint.RunAdmissionPRReconcileWithOptions(maint.ManagedPRReconcileOptions{
+				Mode:             op,
+				Repo:             *repo,
+				StatePath:        *state,
+				PRsJSONPath:      *prsJSON,
+				MainSHA:          *mainSHA,
+				DataDir:          *dataDir,
+				ManifestPath:     *manifestJSON,
+				ReleaseConfirmed: *releaseConfirmed,
+				SnapshotTag:      *snapshotTag,
+				HasValidToken:    *hasValidToken,
+				TokenError:       *tokenError,
+				DryRun:           *dryRun,
+				OutPath:          *out,
+				RepoDir:          *repoDir,
+			}); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		case "publish", "publish-maintenance":
+			kind := "admission"
+			if op == "publish-maintenance" {
+				kind = "maintenance"
+			}
+			res, err := maint.RunManagedPRPublish(maint.ManagedPRPublishOptions{
+				Kind:           kind,
+				Repo:           *repo,
+				RepoDir:        *repoDir,
+				DataDir:        *dataDir,
+				CompanyTXTPath: *companyTXT,
+				StatePath:      *state,
+				PlanPath:       *plan,
+				Branch:         *branch,
+				OutPath:        *out,
+				DryRun:         *dryRun,
+			})
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			b, _ := json.MarshalIndent(res, "", "  ")
+			fmt.Fprintln(stdout, string(b))
+			switch res.Status {
+			case "PR_CREATED", "BLOCKED_AUTHORIZATION", "LOCKED", "NO_CHANGES", "COOLDOWN_ACTIVE", "DRY_RUN":
+				return exitOK
+			default:
+				fmt.Fprintf(stderr, "ERROR: managed PR publish ended with status=%s reason=%s\n", res.Status, res.Reason)
+				return exitIOError
+			}
+		default:
+			fmt.Fprintf(stderr, "unknown admission-pr op %q\n", op)
+			return exitIOError
+		}
+		return exitOK
+
+	default:
+		fmt.Fprintf(stderr, "unknown maint subcommand %q\n", sub)
+		return exitIOError
+	}
+}

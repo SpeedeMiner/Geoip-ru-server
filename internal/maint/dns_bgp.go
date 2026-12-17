@@ -1,0 +1,558 @@
+package maint
+
+import (
+	"context"
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
+)
+
+type controlDomain struct {
+	domain, category, policy string
+}
+
+func readControlDomains(path string) ([]controlDomain, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	r := csv.NewReader(f)
+	r.Comma = '\t'
+	header, err := r.Read()
+	if err != nil {
+		return nil, err
+	}
+	header[0] = strings.TrimPrefix(header[0], "\ufeff")
+	if !slices.Equal(header, []string{"domain", "category", "expected_policy", "notes"}) {
+		return nil, fmt.Errorf("invalid control domains header")
+	}
+	seen := map[string]bool{}
+	var rows []controlDomain
+	for {
+		row, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		d := controlDomain{strings.ToLower(strings.TrimSpace(row[0])), strings.TrimSpace(row[1]), strings.TrimSpace(row[2])}
+		if d.domain == "" || d.category == "" || seen[d.domain] {
+			return nil, fmt.Errorf("invalid or duplicate control domain")
+		}
+		switch d.policy {
+		case "DIRECT_REQUIRED", "PROXY_REQUIRED", "DOMAIN_POLICY", "UNKNOWN":
+		default:
+			return nil, fmt.Errorf("invalid expected domain policy")
+		}
+		seen[d.domain] = true
+		rows = append(rows, d)
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("empty control domain list")
+	}
+	return rows, nil
+}
+
+type auditJSONFetcher func(string) (map[string]any, error)
+
+// auditFetcher preserves the previous 8s request timeout, 250ms minimum
+// request interval, and one bounded retry. Cache only successful JSON.
+func auditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
+	cache := map[string]map[string]any{}
+	var last time.Time
+	pause := func(delay time.Duration) error {
+		if delay <= 0 {
+			return ctx.Err()
+		}
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			return ctx.Err()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return func(endpoint string) (map[string]any, error) {
+		if doc, ok := cache[endpoint]; ok {
+			return doc, nil
+		}
+		for attempt := 0; attempt < 2; attempt++ {
+			if err := pause(250*time.Millisecond - time.Since(last)); err != nil {
+				return nil, err
+			}
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+			if err != nil {
+				return nil, err
+			}
+			req.Header.Set("Accept", "application/json")
+			req.Header.Set("User-Agent", "Geoip-ru-server-v42-audit/1.0")
+			last = time.Now()
+			resp, err := client.Do(req)
+			if err == nil {
+				const limit = 4 * 1024 * 1024
+				raw, readErr := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+				_ = resp.Body.Close()
+				if resp.StatusCode == http.StatusOK && readErr == nil && len(raw) <= limit {
+					doc, err := decodeStateJSON(raw)
+					if err == nil {
+						cache[endpoint] = doc
+						return doc, nil
+					}
+				} else if resp.StatusCode != 200 && resp.StatusCode != 429 && resp.StatusCode != 502 && resp.StatusCode != 503 && resp.StatusCode != 504 {
+					return nil, fmt.Errorf("source HTTP %d", resp.StatusCode)
+				}
+			}
+			if attempt == 0 {
+				if err := pause(2 * time.Second); err != nil {
+					return nil, err
+				}
+			}
+		}
+		return nil, fmt.Errorf("audit source unavailable")
+	}
+}
+
+func auditInt(v any) (int64, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	i, err := n.Int64()
+	return i, err == nil
+}
+
+type auditDNS struct {
+	a, aaaa, cname []string
+	status4        string
+	status6        string
+	sourceError    bool
+}
+
+func sortedKeys(values map[string]bool) []string {
+	out := make([]string, 0, len(values))
+	for value := range values {
+		out = append(out, value)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func resolveAuditDNS(fetch auditJSONFetcher, domain string) auditDNS {
+	out := auditDNS{a: []string{}, aaaa: []string{}, cname: []string{}}
+	cnames := map[string]bool{}
+	for _, family := range []struct {
+		kind   string
+		number int64
+		ips    *[]string
+		status *string
+	}{
+		{"A", 1, &out.a, &out.status4},
+		{"AAAA", 28, &out.aaaa, &out.status6},
+	} {
+		*family.status = "DNS_UNAVAILABLE"
+		doc, err := fetch("https://dns.google/resolve?" + url.Values{"name": {domain}, "type": {family.kind}}.Encode())
+		if err != nil {
+			out.sourceError = true
+			continue
+		}
+		rcode, ok := auditInt(doc["Status"])
+		if !ok || rcode < 0 || rcode > 65535 {
+			out.sourceError = true
+			continue
+		}
+		switch rcode {
+		case 3:
+			*family.status = "NXDOMAIN"
+			continue
+		case 2:
+			*family.status = "SERVFAIL"
+			out.sourceError = true
+			continue
+		case 0:
+		default:
+			*family.status = fmt.Sprintf("RCODE_%d", rcode)
+			continue
+		}
+		var answers []any
+		if raw := doc["Answer"]; raw != nil {
+			var valid bool
+			answers, valid = raw.([]any)
+			if !valid {
+				out.sourceError = true
+				continue
+			}
+		}
+		ips := map[string]bool{}
+		valid := true
+		for _, raw := range answers {
+			row, ok := raw.(map[string]any)
+			kind, typeOK := auditInt(row["type"])
+			value, valueOK := row["data"].(string)
+			if !ok || !typeOK || !valueOK {
+				valid = false
+				break
+			}
+			value = strings.TrimRight(strings.TrimSpace(value), ".")
+			switch kind {
+			case 5:
+				if value != "" {
+					cnames[value] = true
+				}
+			case family.number:
+				addr, err := netip.ParseAddr(value)
+				if err != nil || addr.Zone() != "" || (family.number == 1 && !addr.Is4()) || (family.number == 28 && !addr.Is6()) {
+					valid = false
+					break
+				}
+				ips[addr.String()] = true
+			}
+			if !valid {
+				break
+			}
+		}
+		if !valid {
+			out.sourceError = true
+			continue
+		}
+		*family.ips = sortedKeys(ips)
+		if len(ips) > 0 {
+			*family.status = "OK"
+		} else if family.number == 28 {
+			*family.status = "NO_AAAA"
+		} else {
+			*family.status = "NODATA"
+		}
+	}
+	out.cname = sortedKeys(cnames)
+	return out
+}
+
+type auditOrigin struct {
+	asns   []string
+	failed bool
+}
+
+func resolveAuditOrigin(fetch auditJSONFetcher, ip string) auditOrigin {
+	doc, err := fetch("https://stat.ripe.net/data/network-info/data.json?" + url.Values{"resource": {ip}}.Encode())
+	if err != nil {
+		return auditOrigin{failed: true}
+	}
+	data, ok := doc["data"].(map[string]any)
+	if !ok {
+		return auditOrigin{failed: true}
+	}
+	var asns []any
+	if raw := data["asns"]; raw != nil {
+		var valid bool
+		asns, valid = raw.([]any)
+		if !valid {
+			return auditOrigin{failed: true}
+		}
+	}
+	set := map[string]bool{}
+	for _, raw := range asns {
+		s := fmt.Sprint(raw)
+		n, err := strconv.ParseUint(s, 10, 32)
+		if err == nil && n > 0 {
+			set[fmt.Sprintf("AS%d", n)] = true
+		}
+	}
+	return auditOrigin{asns: sortedKeys(set)}
+}
+
+type auditFamily struct {
+	IPs       []string `json:"ips"`
+	InRU      []string `json:"in_ru"`
+	OutRU     []string `json:"out_ru"`
+	DNSStatus string   `json:"dns_status"`
+	Outcome   string   `json:"outcome"`
+}
+
+func evaluateAuditFamily(policy string, ips []string, space ipset.Space, status string) auditFamily {
+	f := auditFamily{IPs: ips, InRU: []string{}, OutRU: []string{}, DNSStatus: status, Outcome: "UNKNOWN"}
+	for _, ip := range ips {
+		addr, err := netip.ParseAddr(ip)
+		if err != nil {
+			continue
+		}
+		if (addr.Is4() && space.V4.ContainsAddr(addr)) || (addr.Is6() && space.V6.ContainsAddr(addr)) {
+			f.InRU = append(f.InRU, ip)
+		} else {
+			f.OutRU = append(f.OutRU, ip)
+		}
+	}
+	switch {
+	case policy == "DOMAIN_POLICY":
+		f.Outcome = "DOMAIN_POLICY"
+	case policy == "UNKNOWN":
+		f.Outcome = "UNKNOWN_POLICY"
+	case len(ips) == 0:
+	case policy == "DIRECT_REQUIRED" && len(f.OutRU) == 0:
+		f.Outcome = "TP"
+	case policy == "DIRECT_REQUIRED":
+		f.Outcome = "FN"
+	case policy == "PROXY_REQUIRED" && len(f.InRU) > 0:
+		f.Outcome = "FP"
+	case policy == "PROXY_REQUIRED":
+		f.Outcome = "TN"
+	}
+	return f
+}
+
+type auditDomainRow struct {
+	Domain   string      `json:"domain"`
+	Category string      `json:"category"`
+	Policy   string      `json:"expected_policy"`
+	CNAME    []string    `json:"cname"`
+	ASNs     []string    `json:"origin_asns"`
+	ASNState string      `json:"asn_status"`
+	IPv4     auditFamily `json:"ipv4"`
+	IPv6     auditFamily `json:"ipv6"`
+}
+
+func auditRate(num, den int) any {
+	if den == 0 {
+		return nil
+	}
+	return math.RoundToEven(float64(num)*10000/float64(den)) / 10000
+}
+
+func auditMetrics(rows []auditDomainRow, ipv6 bool) map[string]any {
+	counts := map[string]int{"TP": 0, "TN": 0, "FP": 0, "FN": 0, "UNKNOWN": 0}
+	resolved := 0
+	for _, row := range rows {
+		f := row.IPv4
+		if ipv6 {
+			f = row.IPv6
+		}
+		if len(f.IPs) > 0 {
+			resolved++
+		}
+		if _, ok := counts[f.Outcome]; ok {
+			counts[f.Outcome]++
+		}
+	}
+	m := map[string]any{"total_domains": len(rows), "resolved_domains": resolved, "resolved_share": auditRate(resolved, len(rows))}
+	for k, n := range counts {
+		m[k] = n
+	}
+	tp, tn, fp, fn := counts["TP"], counts["TN"], counts["FP"], counts["FN"]
+	m["recall"], m["precision"] = auditRate(tp, tp+fn), auditRate(tp, tp+fp)
+	m["specificity"], m["fpr"] = auditRate(tn, tn+fp), auditRate(fp, fp+tn)
+	return m
+}
+
+func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSONFetcher, previous []auditDomainRow, now time.Time) map[string]any {
+	rows := []auditDomainRow{}
+	findings, deltas := []map[string]any{}, []map[string]any{}
+	origins := map[string]auditOrigin{}
+	errors := 0
+	prior := map[string][2]string{}
+	for _, row := range previous {
+		prior[row.Domain] = [2]string{row.IPv4.Outcome, row.IPv6.Outcome}
+	}
+	for _, domain := range domains {
+		dns := resolveAuditDNS(fetch, domain.domain)
+		if dns.sourceError {
+			errors++
+		}
+		ips := append(slices.Clone(dns.a), dns.aaaa...)
+		asns := map[string]bool{}
+		unavailable := false
+		for _, ip := range ips[:min(16, len(ips))] {
+			origin, ok := origins[ip]
+			if !ok {
+				origin = resolveAuditOrigin(fetch, ip)
+				origins[ip] = origin
+			}
+			unavailable = unavailable || origin.failed
+			for _, asn := range origin.asns {
+				asns[asn] = true
+			}
+		}
+		asnState := "ASN_UNKNOWN"
+		switch {
+		case len(asns) > 0:
+			asnState = "OK"
+		case unavailable:
+			asnState = "SOURCE_UNAVAILABLE"
+		case len(ips) == 0:
+			asnState = "NO_IPS"
+		}
+		row := auditDomainRow{
+			Domain: domain.domain, Category: domain.category, Policy: domain.policy,
+			CNAME: dns.cname, ASNs: sortedKeys(asns), ASNState: asnState,
+			IPv4: evaluateAuditFamily(domain.policy, dns.a, space, dns.status4),
+			IPv6: evaluateAuditFamily(domain.policy, dns.aaaa, space, dns.status6),
+		}
+		rows = append(rows, row)
+		for _, item := range []struct {
+			family string
+			value  auditFamily
+		}{{"ipv4", row.IPv4}, {"ipv6", row.IPv6}} {
+			if item.value.Outcome == "FP" || item.value.Outcome == "FN" {
+				findings = append(findings, map[string]any{"domain": row.Domain, "family": item.family, "outcome": item.value.Outcome, "advisory_only": true})
+			}
+		}
+		current := [2]string{row.IPv4.Outcome, row.IPv6.Outcome}
+		if before, ok := prior[row.Domain]; ok && before != current {
+			deltas = append(deltas, map[string]any{"domain": row.Domain, "previous": before, "current": current})
+		}
+	}
+	v4, v6 := auditMetrics(rows, false), auditMetrics(rows, true)
+	status := "PASS"
+	switch {
+	case len(domains) == 0 || errors == len(domains) || v4["resolved_domains"] == 0:
+		status = "SOURCE_UNAVAILABLE"
+	case errors > 0:
+		status = "PARTIAL_SOURCE_UNAVAILABLE"
+	case len(findings) > 0:
+		status = "REVIEW_REQUIRED"
+	}
+	baseline := "MISSING_OR_EXPIRED"
+	if previous != nil {
+		baseline = "FOUND"
+	}
+	return map[string]any{
+		"schema": "v42-dns-bgp-audit-v1", "generated_at": now.UTC().Format(time.RFC3339Nano), "baseline_status": baseline,
+		"note":   "Control-domain sample only; not a global GeoIP accuracy claim. DOMAIN_POLICY and NO_AAAA are not counted as GeoIP FN.",
+		"status": status, "metrics": map[string]any{"ipv4": v4, "ipv6": v6},
+		"deltas_vs_previous": deltas, "domains": rows, "findings": findings, "advisory_only": true,
+	}
+}
+
+func loadAuditDATSpaces(releaseDir string) (map[string]ipset.Space, *replay.ReleaseManifest, error) {
+	manifest, err := replay.ParseAndValidateReleaseManifest(filepath.Join(releaseDir, replay.ReleaseManifestName), "", false)
+	if err != nil {
+		return nil, nil, err
+	}
+	path := filepath.Join(releaseDir, "geoip_RU.dat")
+	want := manifest.Assets["geoip_RU.dat"]
+	asset, err := replay.DescribeAsset(path, want.Bytes)
+	if err != nil || asset != want {
+		return nil, nil, fmt.Errorf("release DAT size or SHA-256 mismatch")
+	}
+	cats, digest, err := gate.ReadStrictDAT(path)
+	if err != nil || digest != want.SHA256 {
+		return nil, nil, fmt.Errorf("invalid or unbound release DAT")
+	}
+	ru, ok := cats["RU"]
+	if !ok || ru.IsEmpty() {
+		return nil, nil, fmt.Errorf("release DAT lacks RU coverage")
+	}
+	return cats, manifest, nil
+}
+
+func loadAuditRUSpace(releaseDir string) (ipset.Space, error) {
+	cats, _, err := loadAuditDATSpaces(releaseDir)
+	if err != nil {
+		return ipset.Space{}, err
+	}
+	return cats["RU"], nil
+}
+
+// DNSBGPAuditOptions configures advisory DNS/BGP audit execution and baseline persistence.
+type DNSBGPAuditOptions struct {
+	ReleaseDir         string
+	PreviousPath       string
+	UpdateBaselinePath string
+	DomainsPath        string // Defaults to ".github/data/v42-dns-audit-domains.tsv"
+	OutPath            string
+	SummaryPath        string
+	HTTPClient         *http.Client
+	Now                func() time.Time
+}
+
+// RunDNSBGPAudit evaluates actual DNS and BGP evidence against a verified
+// production DAT. Findings remain advisory and never mutate a registry.
+func RunDNSBGPAudit(releaseDir, previousPath, outPath, summaryPath string) error {
+	return RunDNSBGPAuditWithOptions(DNSBGPAuditOptions{
+		ReleaseDir:   releaseDir,
+		PreviousPath: previousPath,
+		OutPath:      outPath,
+		SummaryPath:  summaryPath,
+	})
+}
+
+// RunDNSBGPAuditWithOptions runs the DNS/BGP audit and optionally updates
+// the managed dns_bgp_audit_prev.json baseline without clobbering it on outage.
+func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
+	space, err := loadAuditRUSpace(opts.ReleaseDir)
+	if err != nil {
+		return err
+	}
+	domainsPath := opts.DomainsPath
+	if domainsPath == "" {
+		domainsPath = ".github/data/v42-dns-audit-domains.tsv"
+	}
+	domains, err := readControlDomains(domainsPath)
+	if err != nil {
+		return err
+	}
+	var previous []auditDomainRow
+	if opts.PreviousPath != "" {
+		raw, err := os.ReadFile(opts.PreviousPath)
+		if err == nil {
+			var doc struct {
+				Domains []auditDomainRow `json:"domains"`
+			}
+			if err := json.Unmarshal(raw, &doc); err != nil || doc.Domains == nil {
+				return fmt.Errorf("invalid previous DNS/BGP audit")
+			}
+			previous = doc.Domains
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+	client := opts.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	nowFn := opts.Now
+	if nowFn == nil {
+		nowFn = func() time.Time { return time.Now().UTC() }
+	}
+	report := buildDNSBGPAudit(domains, space, auditFetcher(ctx, client), previous, nowFn().UTC())
+	if err := writeJSON(opts.OutPath, report); err != nil {
+		return err
+	}
+	if opts.UpdateBaselinePath != "" && report["status"] != "SOURCE_UNAVAILABLE" {
+		if err := writeJSON(opts.UpdateBaselinePath, report); err != nil {
+			return err
+		}
+	}
+	if opts.SummaryPath != "" {
+		f, err := os.OpenFile(opts.SummaryPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(f, "## DNS/BGP Recall & Precision Audit (Control Sample)\n\n- Status: %s\n- Advisory findings: %d\n- Not a global accuracy claim.\n", report["status"], len(report["findings"].([]map[string]any)))
+		closeErr := f.Close()
+		if err != nil {
+			return err
+		}
+		return closeErr
+	}
+	return nil
+}

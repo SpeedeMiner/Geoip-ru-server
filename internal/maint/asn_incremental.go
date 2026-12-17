@@ -1,0 +1,492 @@
+package maint
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
+)
+
+type incrementalObservation struct {
+	ASN      uint32   `json:"asn"`
+	Source   string   `json:"source"`
+	Prefixes []string `json:"prefixes"`
+}
+
+func readIncrementalRIRSeeds(paths []string) (map[uint32]map[string]bool, error) {
+	seeds := map[uint32]map[string]bool{}
+	for _, path := range paths {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		err = scanIncrementalRIR(f, seeds)
+		closeErr := f.Close()
+		if err != nil {
+			return nil, err
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+	}
+	return seeds, nil
+}
+
+func scanIncrementalRIR(r io.Reader, seeds map[uint32]map[string]bool) error {
+	s := bufio.NewScanner(r)
+	for s.Scan() {
+		line := strings.TrimSpace(s.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "|")
+		if len(f) < 7 || f[2] != "asn" || (f[1] != "RU" && f[1] != "BY" && f[1] != "KZ") || (f[6] != "allocated" && f[6] != "assigned") {
+			continue
+		}
+		first, e1 := strconv.ParseUint(f[3], 10, 32)
+		count, e2 := strconv.ParseUint(f[4], 10, 32)
+		if e1 != nil || e2 != nil || first == 0 || count == 0 || count > 100000 || first+count-1 > 4294967295 {
+			return fmt.Errorf("invalid delegated ASN range")
+		}
+		for n := first; n < first+count; n++ {
+			asn := uint32(n)
+			if seeds[asn] == nil {
+				seeds[asn] = map[string]bool{}
+			}
+			seeds[asn]["rir-delegated:"+f[0]+":"+f[1]] = true
+			if len(seeds) > 100000 {
+				return fmt.Errorf("incremental RIR ASN seed limit exceeded")
+			}
+		}
+	}
+	return s.Err()
+}
+
+func fetchIncrementalObservations(ctx context.Context, seeds map[uint32]map[string]bool, offset, limit int, fetch auditJSONFetcher) ([]incrementalObservation, *int, []string) {
+	asns := make([]uint32, 0, len(seeds))
+	for asn := range seeds {
+		asns = append(asns, asn)
+	}
+	sort.Slice(asns, func(i, j int) bool { return asns[i] < asns[j] })
+	rows, errors := []incrementalObservation{}, []string{}
+	next := min(offset, len(asns))
+	for _, asn := range asns[next:min(next+limit, len(asns))] {
+		if ctx.Err() != nil {
+			errors = append(errors, "audit budget expired")
+			break
+		}
+		doc, err := fetch(fmt.Sprintf("https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS%d", asn))
+		data, _ := doc["data"].(map[string]any)
+		prefixRows, ok := data["prefixes"].([]any)
+		prefixes := map[string]bool{}
+		if err == nil && ok && doc["status"] == "ok" {
+			for _, raw := range prefixRows {
+				item, _ := raw.(map[string]any)
+				value, _ := item["prefix"].(string)
+				p, e := bgpindex.ParseStrictPrefix(value)
+				if e != nil || p.Bits() == 0 {
+					err = fmt.Errorf("invalid announced prefix")
+					break
+				}
+				prefixes[p.String()] = true
+			}
+		} else if err == nil {
+			err = fmt.Errorf("invalid announced-prefixes response")
+		}
+		if ctx.Err() != nil {
+			errors = append(errors, "audit budget expired")
+			break
+		}
+		for _, source := range sortedKeys(seeds[asn]) {
+			rows = append(rows, incrementalObservation{asn, source, []string{}})
+		}
+		source := "ripestat:announced-prefixes"
+		if err != nil {
+			errors = append(errors, fmt.Sprintf("AS%d: %v", asn, err))
+			source += "-unavailable"
+			prefixes = nil
+		}
+		rows = append(rows, incrementalObservation{asn, source, sortedKeys(prefixes)})
+		next++
+	}
+	if next < len(asns) {
+		return rows, &next, errors
+	}
+	return rows, nil, errors
+}
+
+func measureShadowValue(candidate ipset.Space, ru, private, hard *ipset.Space) map[string]any {
+	status := "UNKNOWN"
+	var covered, newSpace, useful ipset.Space
+	complete := ru != nil && private != nil && hard != nil
+	if ru != nil && !candidate.IsEmpty() {
+		covered = candidate.Intersect(*ru)
+		newSpace = candidate.Subtract(*ru)
+		switch {
+		case covered.Equal(candidate):
+			status = "FULL"
+		case covered.IsEmpty():
+			status = "NONE"
+		default:
+			status = "PARTIAL"
+		}
+		if complete {
+			useful = newSpace.Subtract(private.Union(*hard))
+		}
+	}
+	out := map[string]any{"coverage_status": status, "hard_exclusions_available": hard != nil, "private_available": private != nil, "mode": "advisory/shadow", "automatic_admission": false, "manual_review_required": true}
+	for _, family := range []int{4, 6} {
+		count := func(s ipset.Space) string {
+			if family == 4 {
+				return s.V4.Count()
+			}
+			return s.V6.Count()
+		}
+		set := func(name string, value *ipset.Space) {
+			key := fmt.Sprintf("%s_v%d_ips", name, family)
+			out[key] = nil
+			if value != nil {
+				if family == 4 {
+					out[key] = json.Number(count(*value))
+				} else {
+					out[key] = count(*value)
+				}
+			}
+		}
+		set("candidate", &candidate)
+		if status != "UNKNOWN" {
+			set("covered", &covered)
+			set("net_new", &newSpace)
+		} else {
+			set("covered", nil)
+			set("net_new", nil)
+		}
+		if status != "UNKNOWN" && count(newSpace) == "0" {
+			zero := ipset.Space{}
+			set("useful_net_new", &zero)
+		} else if complete && !candidate.IsEmpty() {
+			set("useful_net_new", &useful)
+		} else {
+			set("useful_net_new", nil)
+		}
+		for name, mask := range map[string]*ipset.Space{"private_overlap": private, "hard_exclusion_overlap": hard} {
+			if mask != nil && !candidate.IsEmpty() {
+				overlap := candidate.Intersect(*mask)
+				set(name, &overlap)
+			} else {
+				set(name, nil)
+			}
+		}
+	}
+	eligible := (status == "PARTIAL" || status == "NONE") && complete && !useful.IsEmpty()
+	reason := "zero_useful_net_new"
+	switch {
+	case eligible:
+		reason = "positive_value_manual_review_only"
+	case status == "UNKNOWN":
+		reason = "unknown_coverage"
+	case status == "FULL":
+		reason = "fully_covered"
+	case !complete:
+		reason = "missing_exclusion_data"
+	}
+	out["expansion_pr_eligible"], out["expansion_gate_reason"] = eligible, reason
+	return out
+}
+
+func discoverIncrementalPrefixes(rows []incrementalObservation, known, guards map[uint32]bool, ru, private, hard *ipset.Space) (map[string]any, error) {
+	grouped := map[uint32]map[string]map[string]bool{}
+	asnSources := map[uint32]map[string]bool{}
+	for _, row := range rows {
+		if row.ASN == 0 || strings.TrimSpace(row.Source) == "" || row.Prefixes == nil {
+			return nil, fmt.Errorf("invalid incremental observation")
+		}
+		if grouped[row.ASN] == nil {
+			grouped[row.ASN] = map[string]map[string]bool{}
+			asnSources[row.ASN] = map[string]bool{}
+		}
+		asnSources[row.ASN][row.Source] = true
+		for _, raw := range row.Prefixes {
+			p, err := bgpindex.ParseStrictPrefix(raw)
+			if err != nil || p.Bits() == 0 {
+				return nil, fmt.Errorf("invalid incremental candidate prefix")
+			}
+			key := p.String()
+			if grouped[row.ASN][key] == nil {
+				grouped[row.ASN][key] = map[string]bool{}
+			}
+			grouped[row.ASN][key][row.Source] = true
+		}
+	}
+	asns := make([]uint32, 0, len(grouped))
+	for asn := range grouped {
+		asns = append(asns, asn)
+	}
+	sort.Slice(asns, func(i, j int) bool { return asns[i] < asns[j] })
+	candidates, summaries, queue := []map[string]any{}, []map[string]any{}, []map[string]any{}
+	for _, asn := range asns {
+		prefixes := make([]string, 0, len(grouped[asn]))
+		for p := range grouped[asn] {
+			prefixes = append(prefixes, p)
+		}
+		sort.Strings(prefixes)
+		var all []netip.Prefix
+		for _, prefix := range prefixes {
+			p, _ := bgpindex.ParseStrictPrefix(prefix)
+			all = append(all, p)
+			space, err := ipset.FromPrefixes([]netip.Prefix{p})
+			if err != nil {
+				return nil, err
+			}
+			row := measureShadowValue(space, ru, private, hard)
+			kind := "INDEPENDENT_ASN_PREFIX"
+			if known[asn] || guards[asn] {
+				kind = "KNOWN_ASN_PREFIX"
+			}
+			row["asn"], row["prefix"], row["known_asn"], row["candidate_kind"], row["sources"] = asn, prefix, known[asn] || guards[asn], kind, sortedKeys(grouped[asn][prefix])
+			if guards[asn] {
+				row["expansion_pr_eligible"], row["expansion_gate_reason"] = false, "global_guard"
+			}
+			candidates = append(candidates, row)
+			if row["expansion_pr_eligible"] == true {
+				queue = append(queue, row)
+			}
+		}
+		space, err := ipset.FromPrefixes(all)
+		if err != nil {
+			return nil, err
+		}
+		summary := measureShadowValue(space, ru, private, hard)
+		summary["asn"], summary["known_asn"], summary["sources"], summary["prefix_count"] = asn, known[asn] || guards[asn], sortedKeys(asnSources[asn]), len(prefixes)
+		if guards[asn] {
+			summary["expansion_pr_eligible"], summary["expansion_gate_reason"] = false, "global_guard"
+		}
+		summaries = append(summaries, summary)
+	}
+	return map[string]any{"schema": "v42-incremental-prefix-discovery-v1", "mode": "advisory/shadow", "automatic_admission": false, "production_registry_mutation": false, "asn_summaries": summaries, "candidates": candidates, "expansion_review_queue": queue, "note": "Manual research only; overlapping candidate gains are not additive."}, nil
+}
+
+// RunIncrementalShadow is stdout-only and never reads or updates research state.
+func RunIncrementalShadow(dataDir, seedPath string, rirPaths []string, datPath, hardPath string, offset, limit, budgetSeconds int, stdout io.Writer) error {
+	if (seedPath != "") == (len(rirPaths) != 0) || offset < 0 || limit <= 0 || limit > 100000 || budgetSeconds <= 0 || budgetSeconds > 1500 {
+		return fmt.Errorf("invalid incremental seed source or budget")
+	}
+	targets, guards, err := readASNMonitorTargets(dataDir)
+	if err != nil {
+		return err
+	}
+	known := map[uint32]bool{}
+	for _, target := range targets {
+		known[target.asn] = true
+	}
+	var ru, private, hard *ipset.Space
+	var digest any
+	errors := []string{}
+	if cats, sha, err := gate.ReadStrictDAT(datPath); err == nil {
+		if r, ok := cats["RU"]; ok {
+			ru = &r
+		}
+		if p, ok := cats["PRIVATE"]; ok {
+			private = &p
+		}
+		digest = sha
+	} else {
+		errors = append(errors, "DAT unavailable: "+err.Error())
+	}
+	if prefixes, _, invalid, err := replay.ReadBlockedFeed(hardPath); err == nil && invalid == 0 && len(prefixes) != 0 {
+		if space, err := ipset.FromPrefixes(prefixes); err == nil {
+			hard = &space
+		}
+	}
+	if hard == nil {
+		errors = append(errors, "Complete hard-exclusion CIDR file unavailable")
+	}
+	var observations []incrementalObservation
+	var next *int
+	if seedPath != "" {
+		f, err := os.Open(seedPath)
+		if err != nil {
+			return err
+		}
+		raw, err := io.ReadAll(io.LimitReader(f, (8<<20)+1))
+		_ = f.Close()
+		if err != nil || len(raw) > 8<<20 || json.Unmarshal(raw, &observations) != nil || observations == nil {
+			return fmt.Errorf("invalid or oversized incremental observation list")
+		}
+	} else {
+		seeds, err := readIncrementalRIRSeeds(rirPaths)
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(budgetSeconds)*time.Second)
+		defer cancel()
+		client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		var sourceErrors []string
+		observations, next, sourceErrors = fetchIncrementalObservations(ctx, seeds, offset, limit, auditFetcher(ctx, client))
+		errors = append(errors, sourceErrors...)
+	}
+	report, err := discoverIncrementalPrefixes(observations, known, guards, ru, private, hard)
+	if err != nil {
+		return err
+	}
+	report["dat_sha256"], report["next_offset"], report["errors"] = digest, next, errors
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(report)
+}
+
+type researchCoverageMasks struct {
+	ru, private, effective, mandatory, admission *ipset.Space
+	datSHA                                       string
+	errors                                       []string
+}
+
+func loadResearchCoverage(releaseDir string, effective *ipset.Space) researchCoverageMasks {
+	return loadResearchCoverageFrom(releaseDir, ".github/data", effective)
+}
+
+func loadResearchCoverageFrom(releaseDir, dataDir string, effective *ipset.Space) researchCoverageMasks {
+	if dataDir == "" {
+		dataDir = ".github/data"
+	}
+	masks := researchCoverageMasks{errors: []string{}}
+	if releaseDir == "" {
+		masks.errors = append(masks.errors, "release inputs unavailable")
+		return masks
+	}
+	cats, manifest, err := loadAuditDATSpaces(releaseDir)
+	if err != nil {
+		masks.errors = append(masks.errors, err.Error())
+		return masks
+	}
+	ru, private := cats["RU"], cats["PRIVATE"]
+	masks.ru, masks.private = &ru, &private
+	masks.datSHA = manifest.Assets["geoip_RU.dat"].SHA256
+	const effectiveName = "geoip_RU_v41_blocked_ip_exclusions.txt"
+	if effective != nil {
+		checksum, err := os.ReadFile(filepath.Join(releaseDir, effectiveName+".sha256sum"))
+		fields := strings.Fields(string(checksum))
+		asset, assetErr := replay.DescribeAsset(filepath.Join(releaseDir, effectiveName), replay.MaxAssetBytes)
+		if err == nil && assetErr == nil && len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == effectiveName && fields[0] == asset.SHA256 {
+			masks.effective = effective
+		}
+	}
+	if masks.effective == nil {
+		masks.errors = append(masks.errors, "effective exclusions unavailable or checksum mismatch")
+	}
+	const manifestName = "geoip_RU_v41_manifest.json"
+	manifestPath := filepath.Join(releaseDir, manifestName)
+	want := manifest.Assets[manifestName]
+	asset, err := replay.DescribeAsset(manifestPath, want.Bytes)
+	if err != nil || asset != want {
+		masks.errors = append(masks.errors, "release data manifest size or SHA-256 mismatch")
+		return masks
+	}
+	mandatory, admission, err := gate.ReadASNResearchMasks(manifestPath, masks.datSHA, filepath.Join(releaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"), filepath.Join(dataDir, "v41-telegram-official-cidrs.txt"), filepath.Join(dataDir, "v41-regional-admission-exclusions.tsv"), filepath.Join(dataDir, "v41-reviewed-ipv6-admission-exclusions.tsv"))
+	if err != nil {
+		masks.errors = append(masks.errors, err.Error())
+		return masks
+	}
+	masks.mandatory, masks.admission = &mandatory, &admission
+	return masks
+}
+
+// Counts use the union of announced intervals and subtract the union of all masks.
+func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) (map[string]any, error) {
+	seen := map[netip.Prefix]bool{}
+	prefixes := []netip.Prefix{}
+	counts := map[int]int{4: 0, 6: 0}
+	for _, family := range []struct {
+		bits int
+		rows []string
+	}{{4, v4}, {6, v6}} {
+		for _, raw := range family.rows {
+			p, err := bgpindex.ParseStrictPrefix(raw)
+			if err != nil || p.Bits() == 0 || p.Addr().Is4() != (family.bits == 4) {
+				return nil, fmt.Errorf("invalid research announcement %q", raw)
+			}
+			if !seen[p] {
+				seen[p] = true
+				prefixes = append(prefixes, p)
+				counts[family.bits]++
+			}
+		}
+	}
+	candidate, err := ipset.FromPrefixes(prefixes)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"coverage_status": "PARTIAL_INPUTS", "dat_sha256": masks.datSHA, "announced_v4_cidrs": counts[4], "announced_v6_cidrs": counts[6], "fully_covered_prefixes": nil, "partially_covered_prefixes": nil, "uncovered_prefixes": nil, "zero_gain_protected_shift": nil}
+	if masks.ru != nil {
+		full, partial, uncovered := 0, 0, 0
+		for _, p := range prefixes {
+			one, err := ipset.FromPrefixes([]netip.Prefix{p})
+			if err != nil {
+				return nil, err
+			}
+			overlap := one.Intersect(*masks.ru)
+			switch {
+			case overlap.Equal(one):
+				full++
+			case overlap.IsEmpty():
+				uncovered++
+			default:
+				partial++
+			}
+		}
+		out["fully_covered_prefixes"], out["partially_covered_prefixes"], out["uncovered_prefixes"] = full, partial, uncovered
+		out["zero_gain_protected_shift"] = !candidate.IsEmpty() && candidate.Subtract(*masks.ru).IsEmpty()
+	}
+	for _, family := range []int{4, 6} {
+		put := func(label string, s *ipset.Space) {
+			key := fmt.Sprintf("%s_v%d_ips", label, family)
+			out[key] = nil
+			if s != nil {
+				if family == 4 {
+					out[key] = json.Number(s.V4.Count())
+				} else {
+					out[key] = s.V6.Count()
+				}
+			}
+		}
+		put("announced", &candidate)
+		if masks.ru != nil {
+			covered, newSpace := candidate.Intersect(*masks.ru), candidate.Subtract(*masks.ru)
+			put("covered", &covered)
+			put("uncovered", &newSpace)
+		} else {
+			put("covered", nil)
+			put("uncovered", nil)
+		}
+		for label, mask := range map[string]*ipset.Space{"private_overlap": masks.private, "hard_exclusion_overlap": masks.effective, "mandatory_hard_overlap": masks.mandatory, "admission_exclusion_overlap": masks.admission} {
+			if mask != nil {
+				overlap := candidate.Intersect(*mask)
+				put(label, &overlap)
+			} else {
+				put(label, nil)
+			}
+		}
+		if masks.ru != nil && masks.private != nil && masks.effective != nil && masks.mandatory != nil && masks.admission != nil {
+			useful := candidate.Subtract(masks.ru.Union(*masks.private).Union(*masks.effective).Union(*masks.mandatory).Union(*masks.admission))
+			put("potentially_admissible", &useful)
+			out["coverage_status"] = "EXACT"
+		} else {
+			put("potentially_admissible", nil)
+		}
+	}
+	return out, nil
+}

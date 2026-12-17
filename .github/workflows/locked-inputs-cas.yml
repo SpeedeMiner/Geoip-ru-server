@@ -1,0 +1,154 @@
+name: GeoIP locked inputs CAS
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      snapshot_tag:
+        description: Exact approved versioned snapshot tag
+        required: false
+        type: string
+      release_commit:
+        description: Independently pinned full release commit SHA
+        required: false
+        type: string
+      manifest_sha256:
+        description: Independently pinned release manifest SHA-256
+        required: false
+        type: string
+      production_run_id:
+        description: Automatic mode only, exact production Actions run ID
+        required: false
+        type: string
+      production_run_attempt:
+        description: Automatic mode only, exact production Actions run attempt
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up pinned Go SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+      - name: Isolated CAS regression (Go)
+        run: GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/cas/... ./internal/replay/... ./cmd/geoip-ctl/...
+
+  resolve:
+    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch'
+    needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      eligible: ${{ steps.pin.outputs.eligible }}
+      snapshot_tag: ${{ steps.pin.outputs.snapshot_tag }}
+      release_commit: ${{ steps.pin.outputs.release_commit }}
+      manifest_sha256: ${{ steps.pin.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up pinned Go SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+      - name: Build geoip-ctl
+        shell: bash
+        run: GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+      - name: Resolve exact publication pin (read only)
+        id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_TAG: ${{ inputs.snapshot_tag }}
+          RELEASE_COMMIT: ${{ inputs.release_commit }}
+          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          PRODUCTION_RUN_ID: ${{ inputs.production_run_id }}
+          PRODUCTION_RUN_ATTEMPT: ${{ inputs.production_run_attempt }}
+        run: /tmp/geoip-ctl cas resolve
+
+  seed:
+    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch' && needs.resolve.outputs.eligible == 'true'
+    needs: resolve
+    concurrency:
+      group: locked-inputs-cas-writer
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up pinned Go SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+      - name: Build geoip-ctl
+        shell: bash
+        run: GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+      - name: Seed exact approved snapshot only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CAS_AUTOMATIC_SEED: ${{ inputs.production_run_id != '' }}
+          SNAPSHOT_TAG: ${{ needs.resolve.outputs.snapshot_tag }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.release_commit }}
+          MANIFEST_SHA256: ${{ needs.resolve.outputs.manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          /tmp/geoip-ctl cas seed --snapshot-tag="$SNAPSHOT_TAG" --release-commit="$RELEASE_COMMIT" --manifest-sha256="$MANIFEST_SHA256"
+
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch' && needs.resolve.outputs.eligible == 'true'
+    needs: [resolve, seed]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up pinned Go SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+      - name: Build geoip-ctl
+        shell: bash
+        run: GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+      - name: Independent public readback without credentials or original asset fallback
+        env:
+          SNAPSHOT_TAG: ${{ needs.resolve.outputs.snapshot_tag }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.release_commit }}
+          MANIFEST_SHA256: ${{ needs.resolve.outputs.manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          unset GH_TOKEN GITHUB_TOKEN
+          /tmp/geoip-ctl cas restore --snapshot-tag="$SNAPSHOT_TAG" --release-commit="$RELEASE_COMMIT" --manifest-sha256="$MANIFEST_SHA256" --output "$RUNNER_TEMP/cas-readback"

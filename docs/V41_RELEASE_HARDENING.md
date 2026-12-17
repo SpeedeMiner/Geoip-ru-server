@@ -51,8 +51,8 @@ Then verify and restore to a new directory:
 
 ```sh
 sha256sum -c geoip_RU_v41_registry_inputs.sha256sum
-python3 .github/scripts/bundle_v41_registry_inputs.py restore \
-  geoip_RU_input_provenance.tsv v41-registry-inputs.tar.gz restored-registry-inputs
+geoip-ctl bundle restore \
+  --provenance geoip_RU_input_provenance.tsv --archive v41-registry-inputs.tar.gz --output restored-registry-inputs
 ```
 
 Older snapshots that predate registry retention are not retroactively changed.
@@ -71,8 +71,8 @@ Download `geoip_RU_input_provenance.tsv`, the four input archives, and
 Use scripts from the source commit in that manifest. For the block corpus:
 
 ```bash
-python3 .github/scripts/bundle_v41_registry_inputs.py --block-inputs restore \
-  geoip_RU_input_provenance.tsv v41-block-inputs.tar.gz restored-block-inputs
+geoip-ctl bundle --block-inputs restore \
+  --provenance geoip_RU_input_provenance.tsv --archive v41-block-inputs.tar.gz --output restored-block-inputs
 ```
 
 This verifies each member against the exact input provenance before writing
