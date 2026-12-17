@@ -157,7 +157,7 @@ func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
 		if err != nil {
 			return err
 		}
-		if name == "operators" && (len(seen) == 0 || len(seen) > 121) {
+		if name == "operators" && (len(seen) == 0 || len(seen) > 131) {
 			return errors.New("missing or oversized operator registry")
 		}
 		inputs[key] = normalizePolicySpace(set)
@@ -172,6 +172,19 @@ func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
 			minimum := 64
 			if prefix.Addr().Is4() {
 				minimum = 23
+				// Exact wider Tier 1 assignments reviewed in #208/#209; no wider
+				// admission for other prefixes or origins.
+				if row[1] == "RU" {
+					switch row[0] + " " + row[2] {
+					case "81.162.64.0/20 AS198293",
+						"91.205.216.0/22 AS48004",
+						"193.107.112.0/22 AS48004",
+						"195.18.16.0/22 AS48004",
+						"192.162.160.0/22 AS56587",
+						"91.222.48.0/22 AS51917":
+						minimum = prefix.Bits()
+					}
+				}
 			}
 			return prefix.Bits() >= minimum && validPolicyServiceRoute(prefix) &&
 				policyRegionalCountry(row[1]) && canonicalASN(row[2])
