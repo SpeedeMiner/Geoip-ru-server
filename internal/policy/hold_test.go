@@ -260,7 +260,7 @@ func TestEvaluateHoldReportEmptyAndDenied(t *testing.T) {
 
 // Exercise the actual pinned HOLD reader and policy masks, not only the
 // failure-clock predicate. A Core block profile has no advisory file bindings.
-func TestCoreBlockPinnedHOLD(t *testing.T) {
+func CheckCoreBlockPinnedHOLD(t *testing.T, stateEntry func(*testing.T, string, time.Time, time.Time, string, string) map[string]any) {
 	const scope = "156.224.80.0/24"
 	first := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	prior, latest := strings.Repeat("a", 40), strings.Repeat("b", 40)
@@ -338,10 +338,7 @@ func TestCoreBlockPinnedHOLD(t *testing.T) {
 				hard += "156.224.80.0/25 # sources=reviewed-rkn-ip-record\n"
 			}
 			bind("hard-blocks", "hard.txt", []byte(hard))
-			entry := map[string]any{"prefix": scope, "status": tc.status, "decision": tc.status, "checked_at": now.Format(time.RFC3339)}
-			if tc.anchor != "" {
-				entry["first_failed_at"] = tc.anchor
-			}
+			entry := stateEntry(t, scope, first, now, tc.status, tc.anchor)
 			state := encode(map[string]any{"schema": "v42-review-state-v1", "entries": map[string]any{
 				"v41-temporary-release-retention.tsv:" + scope: entry,
 			}})
