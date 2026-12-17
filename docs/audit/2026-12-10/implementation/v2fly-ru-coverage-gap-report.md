@@ -33,9 +33,9 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | Покрытие v2fly после P ∪ H, % | 98.259755 | 74.913622 |
 | Прочие обоснованные исключения (глобальные сети, не mandatory) | 38784 | 0 |
 | Tier 1 | 86272 | 0 |
-| Tier 2 | 534224 | 92948912881695362126395421491200 |
+| Tier 2 | 534480 | 92948912881695362126395421491200 |
 | Tier 3 (включает mandatory) | 38811 | 0 |
-| UNKNOWN | 149603 | 165314046284293274340777042903040 |
+| UNKNOWN | 149347 | 165314046284293274340777042903040 |
 | Потенциальное покрытие после Tier 1, % | 98.445305 | 74.913622 |
 | После Tier 1 и P ∪ H, % | 98.445362 | 74.913622 |
 
@@ -65,12 +65,12 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | STALE_OR_UNANNOUNCED | 71168 | 2535301200456458802993406410752 |
 | V2FLY_GEOLOCATION_ERROR | 0 | 0 |
 | POLICY_GAP | 86272 | 0 |
-| REVIEW_REQUIRED | 463056 | 90413611681238903323402015080448 |
-| UNKNOWN | 149603 | 165314046284293274340777042903040 |
+| REVIEW_REQUIRED | 463312 | 90413611681238903323402015080448 |
+| UNKNOWN | 149347 | 165314046284293274340777042903040 |
 
 [Полный TSV](v2fly-ru-coverage-gap.tsv): 1782 IPv4 и 6654 IPv6 непересекающихся строк (CIDR могут быть дополнительно разбиты по доказательству, origin или признаку). Повторно нормализованный union TSV равен A − B в обоих направлениях, sum(length rows) = union(length), попарные пересечения 0. Tier 1 ∩ B/P/H = 0/0, Tier 1 − (A − B) = 0/0. Проверка не по строкам и не только по количеству адресов. UNKNOWN остаётся учтённой категорией, а не доказанным PROXY.
 
-Всесетевой scan: остаток после P/H не пересекает S, Q и G (точные региональные IPv4 и reviewed IPv6 exclusions) в обоих AF; пересечение с reviewed operator registry до удаления H — 1 IPv4, уже обязательное исключение. Отсутствие в S/Q объясняет отсутствие обычного regional/RIR admission, но не устанавливает индивидуальную первопричину для каждого UNKNOWN. BGP90 покрывает 588624 IPv4 / 90413614099090542552660364492800 IPv6 из остатка; без наблюдения 220259 / 167849345066898093914512099901440. В остаточном UNKNOWN с наблюдением 1024 / 2417851639229258349412352, без наблюдения 148579 / 165314043866441635111518693490688. Неанонсируемые в текущем RIS (порог 10 full-feed peers) и RouteViews крупные проверенные участки отнесены к STALE_OR_UNANNOUNCED только при отсутствии в BGP90; это Tier 2, не доказанное зарубежное назначение. Где историческая видимость конфликтует с текущей — REVIEW_REQUIRED.
+Всесетевой scan: остаток после P/H не пересекает S, Q и G (точные региональные IPv4 и reviewed IPv6 exclusions) в обоих AF; пересечение с reviewed operator registry до удаления H — 1 IPv4, уже обязательное исключение. Отсутствие в S/Q объясняет отсутствие обычного regional/RIR admission, но не устанавливает индивидуальную первопричину для каждого UNKNOWN. BGP90 покрывает 588624 IPv4 / 90413614099090542552660364492800 IPv6 из остатка; без наблюдения 220259 / 167849345066898093914512099901440. В остаточном UNKNOWN с наблюдением 1024 / 2417851639229258349412352, без наблюдения 148323 / 165314043866441635111518693490688. Неанонсируемые в текущем RIS (порог 10 full-feed peers) и RouteViews крупные проверенные участки отнесены к STALE_OR_UNANNOUNCED только при отсутствии в BGP90; это Tier 2, не доказанное зарубежное назначение. Где историческая видимость конфликтует с текущей — REVIEW_REQUIRED.
 
 Нет доказанных новых ошибочных mandatory exclusions в исследованном gap: 27 IPv4 соответствуют R, однако актуальность каждого решения регулятора заново не проверена. Не обнаружено G-совпадений. Не заявляем, что все существующие исключения правильны. FOREIGN_ORIGIN и V2FLY_GEOLOCATION_ERROR оставлены 0, поскольку для такой категоричной классификации нужны точные доказательства, не только ASN/страна регистрации.
 
@@ -510,7 +510,22 @@ ROV count by actual route/origin: Valid 1664, NotFound 320, Invalid_asn 67, Inva
 | AS50113 / AS205090 | — | — | — | 23 / 46 fully residual conflict-free dual-project Valid routes; 2a09:5302::/32 mixed origin group must be reviewed separately |
 | AS51601 | 1 | 1 | 1 Valid | 195.189.120.0/22, GB delegation; prior regional evidence not enough for whole-route local use |
 
-Separate priority queue from supplied route table: 1154 actual routes (907 IPv4/247 IPv6, 204 ASNs) fully within residual, Valid in daily VRP, observed in both projects, no observed exact multiple origin, ambiguous path, or differing nested origins involving the route. Exact union of shortlist 284160 IPv4 / 52813226442972800452660457111552 IPv6 (same-origin nested routes may overlap). This is a routing/authorization shortlist, **not** Tier 1 or a potential DIRECT estimate. Focus on exact downstream assignment and service geography; global carriers, proxies, CDN and IPv6 tunnel allocation fragments must not be blanket-admitted. Example additional exact targets: AS31500 95.161.98.0/23, 94.124.180.0/23, 109.239.128–131 /24; AS49813 109.105.128.0/24, 109.105.134.0/23, 109.105.137.0/24, 109.105.139.0/24, 109.105.150.0/24; AS209641 185.117.152.0/22, 95.81.123.0/24, 95.81.124.0/24. AS61164 nine actual /29 routes all delegated AE in NRO; no geography inferred. The shortlist can be regenerated by filtering actual route/origin records as above, and using union of overlaps to check entire route lies within residual. No new Tier 1. Remaining UNKNOWN now 149603 / 165314046284293274340777042903040. Tier 2 increase 152672 / 70086011221468878214053943574528, inverse UNKNOWN. No production changes; exact gap coverage preserved.
+Separate priority queue from supplied route table: 1154 actual routes (907 IPv4/247 IPv6, 204 ASNs) fully within residual, Valid in daily VRP, observed in both projects, no observed exact multiple origin, ambiguous path, or differing nested origins involving the route. Exact union of shortlist 284160 IPv4 / 52813226442972800452660457111552 IPv6 (same-origin nested routes may overlap). This is a routing/authorization shortlist, **not** Tier 1 or a potential DIRECT estimate. Focus on exact downstream assignment and service geography; global carriers, proxies, CDN and IPv6 tunnel allocation fragments must not be blanket-admitted. Example additional exact targets: AS31500 95.161.98.0/23, 94.124.180.0/23, 109.239.128–131 /24; AS49813 109.105.128.0/24, 109.105.134.0/23, 109.105.137.0/24, 109.105.139.0/24, 109.105.150.0/24; AS209641 185.117.152.0/22, 95.81.123.0/24, 95.81.124.0/24. AS61164 nine actual /29 routes all delegated AE in NRO; no geography inferred. The shortlist can be regenerated by filtering actual route/origin records as above, and using union of overlaps to check entire route lies within residual. No new Tier 1. Remaining UNKNOWN after original three-collector run 149603 / 165314046284293274340777042903040. Tier 2 increase 152672 / 70086011221468878214053943574528, inverse UNKNOWN. No production changes; exact gap coverage preserved.
+
+## 5.13. Повторный локальный RIB join: восстановлен RIS rrc01 (17.12.2026 UTC)
+
+B18 — второй архив владельца `geoip-gap-evidence(1).zip`, SHA-256 `40454e704cae5feac33a0d3df793ad77888658f07fd388bba598155a7b0d7dcf`, parser 0.24.0, manifest script SHA-256 `06ef28930c0f3ab812cd106366f44e74968b7ed7c574da967414e17ab8b25eb3` (новая версия; исходник скрипта не приложен, digest не пересчитан независимо). Run 17:11:30–17:11:37 UTC, source cache timestamps in manifest. Проверены ZIP и SHA-256 всех восьми output TSV. Исходный HEAD и blob совпадают с §5.12: `f4e8f5135ee0cd8e82ea85b7aa823821dccc4251`, `4ecf6d4c59dc4ac6b615183487872cdaa0c2cadc`; ordered FNV64 residual family/prefix/address/old-tier = fd4a7e6624fd19fa, identity SHA-256 из локального gap_summary = 02b59aef84cbd30a47eb6114d46faf21234654b61b628305589494c181492a41. Сравнение исходного и текущего Git TSV: все 8436 triples identical; 8347 residual triples FNV64 0413b0f451f7caf5 совпадает с архивом. A/B/P/H unchanged.
+
+Все 4/4 RIB, 5/5 VRP TAL и NRO present, errors empty, complete_requested_inputs=true, complete_vrp=true по manifest. [RIS rrc01](https://data.ris.ripe.net/rrc01/2026.12/bview.20261217.0800.gz), SHA-256 `c931809f8677875d04090f3550b434aeeded28fc1f0bd19e80a83d6c6ba0481d`, 330075243 bytes, 42133197 parsed elements, 1875 matching observations, 77/60 IPv4/IPv6 peer sessions. Other RIB, VRP and NRO source digests unchanged vs §5.12. Raw source bytes not included or independently redownloaded; completeness is runner-reported, not global visibility.
+
+Local replay of supplied records with/without rrc01 reproduces original 1154-route shortlist and original overlap totals. 5794 observations (+1875), 2040 actual prefixes (unchanged), 2055 prefix/origin pairs (+3), 431 ASNs (+1), 15 exact MOAS (+3), 225 differing nested pairs (unchanged), 7711 route-gap intersections and 8167 RIR intersections (unchanged counts). ROV: Valid 1666 (+2), NotFound 320, Invalid_asn 68 (+1), Invalid_length 1. Eight existing pairs gain independent project corroboration, but only one additional fully covered gap row. Recomputed all 8347 per-row sampled and same-pair dual-project interval unions from route-gap and collector records; any-observed coverage unchanged 501968 / 90572075259822349686364151218176; fully dual-project covered 1261 IPv4 rows (463312 IP), 3429 IPv6 rows (90413611681238903323402015080448 IP); total dual-project union 464080 / 90413611681238903323402015080448.
+
+- 5.180.136.0/23: two actual /24 now exact MOAS AS207569 / AS50113 (both daily Valid, new AS50113 RIS-rrc01 only); Tier 2 unchanged, remove both routes from clean shortlist.
+- 154.213.0/24: exact MOAS AS44559 Valid / AS134548 Invalid_asn (new RIS-rrc01 only); Tier 2 unchanged, remove from clean shortlist.
+- 154.90.188.0/24: AS9009 now same actual route/origin in RIS and RV, daily Invalid_asn; UNKNOWN → Tier 2 REVIEW_REQUIRED, no regional or admission conclusion.
+- B17 flags updated for these three rows only; B18 notes identify the additional evidence. Original origin fields on two preclassified rows retain previous attribution; B17/B18 explicitly document conflicting origins. No newly observed route/origin pair lies outside the three exact IPv4 /24 above, all within residual, so no new direct contradiction on prior Tier 1. Archive excludes Tier 1/3 as research targets; not a new global revalidation.
+
+Updated priority shortlist: **1151 actual routes, 204 ASNs**, 904 IPv4/247 IPv6; exact unique union 283392 IPv4 / 52813226442972800452660457111552 IPv6. Removed three routes (768 IPv4), added zero. Regional assignment/purpose still required. Priority counts for named §5.12 groups unchanged except AS44559 194 → 193; queue is not an admission proposal. Tier 2 +256/0, UNKNOWN −256/0, Tier 1/3 unchanged. Tier counts 53 / 4705 / 36 / 3642. Potential Tier 1 +86272/0; actual production delta 0/0. No new geography evidence; next step local mass RDAP/WHOIS/geofeed/PeeringDB evidence collection using existing RIB outputs without downloading RIB again.
 
 Группировка по указанному ASN (reported origin candidates included; categories not equivalent to admission; empty ASN separate):
 
@@ -559,7 +574,7 @@ Separate priority queue from supplied route table: 1154 actual routes (907 IPv4/
 | AS8544 | 1536 | 0 |
 | AS8851 | 256 | 0 |
 | AS8851,AS213633 | 256 | 0 |
-| AS9009 | 2304 | 3626777458843887524118528 |
+| AS9009 | 2560 | 3626777458843887524118528 |
 | AS9009,AS29632 | 0 | 2417851639229258349412352 |
 | AS9031 | 0 | 3706566562938453049649135616 |
 | AS9098 | 0 | 1208925819614629174706176 |
@@ -997,6 +1012,6 @@ for f in (4,6):
 ## 7. Приёмка и ограничения
 
 - PASS: snapshot binding/actual full DAT SHA, exact A/B/P/H interval accounting, complete disjoint TSV partition including UNKNOWN, Tier 1 exact origin/RPKI, local geofeed, operator/assignment and independent prefix measurements as detailed in §4.1–4.3, no P/H overlaps, R0 scope. H checksum sidecar and blob pinned; exact bytes independently verifiable with snippet. No production changes; no new workflow/gate/runner dependency, no repeat production build. Published #212 gates PASS, not substituted for this PR's CI.
-- Live research is **partial**: 149603 IPv4 / 165314046284293274340777042903040 IPv6 remain UNKNOWN; additional Tier 2 requires live prefix-level review. No assertion that unknown addresses are foreign, stale or unusable. No complete global RIB or downstream RIR assignment join (sampled RIB/VRP/NRO join completed in §5.12), no independent per-prefix field verification for every residual interval, no active RF reachability; RouteViews peer timestamps and RIS collector filters differ. Official power-servers geofeed inaccessible. Data sources and timestamps can drift; this is not locked-input A/B across different dates. Prior #211/#212 accepted evidence reused.
+- Live research is **partial**: 149347 IPv4 / 165314046284293274340777042903040 IPv6 remain UNKNOWN; additional Tier 2 requires live prefix-level review. No assertion that unknown addresses are foreign, stale or unusable. No complete global RIB or downstream RIR assignment join (sampled RIB/VRP/NRO join completed in §5.12), no independent per-prefix field verification for every residual interval, no active RF reachability; RouteViews peer timestamps and RIS collector filters differ. Official power-servers geofeed inaccessible. Data sources and timestamps can drift; this is not locked-input A/B across different dates. Prior #211/#212 accepted evidence reused.
 - No merge authorization. CI exact new PR HEAD to be checked; Draft until acceptance. Future R2 only for reviewed exact pairs after owner approval and production gates; never auto-admit v2fly.
 
