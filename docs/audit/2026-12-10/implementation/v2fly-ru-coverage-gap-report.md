@@ -32,12 +32,12 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | Остаток после P ∪ H | 808883 | 258262959165988636467172464394240 |
 | Покрытие v2fly после P ∪ H, % | 98.259755 | 74.913622 |
 | Прочие обоснованные исключения (глобальные сети, не mandatory) | 38784 | 0 |
-| Tier 1 | 79104 | 0 |
-| Tier 2 | 386416 | 22862901660226483912341477916672 |
+| Tier 1 | 84224 | 0 |
+| Tier 2 | 381296 | 22862901660226483912341477916672 |
 | Tier 3 (включает mandatory) | 38811 | 0 |
 | UNKNOWN | 304579 | 235400057505762152554830986477568 |
-| Потенциальное покрытие после Tier 1, % | 98.429883 | 74.913622 |
-| После Tier 1 и P ∪ H, % | 98.429940 | 74.913622 |
+| Потенциальное покрытие после Tier 1, % | 98.440898 | 74.913622 |
+| После Tier 1 и P ∪ H, % | 98.440956 | 74.913622 |
 
 Нормализованные CIDR (не метрика равенства):
 
@@ -64,7 +64,7 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | FOREIGN_ORIGIN | 0 | 0 |
 | STALE_OR_UNANNOUNCED | 71168 | 2535301200456458802993406410752 |
 | V2FLY_GEOLOCATION_ERROR | 0 | 0 |
-| POLICY_GAP | 79104 | 0 |
+| POLICY_GAP | 84224 | 0 |
 | REVIEW_REQUIRED | 293424 | 20322026102760441822002372673536 |
 | UNKNOWN | 304579 | 235400057505762152554830986477568 |
 
@@ -153,6 +153,26 @@ Global Network Management Inc / еТелеком, оператор Санкт-П
 **Innova AS49813** — [5.63.128.0/21](https://ipinfo.io/AS49813/5.63.128.0/21): 31 responding, samples 5.63.128.112, .131.136, .132.147, .133.42, .134.43, .135.142 from Moscow 0.36–0.69 ms, both /22 assignments represented; .129 and .130 no specific sample established. Prior WHOIS first /22 Innova RU Infrastructure, second /22 Innova Infrastructure RU, AE RIR, exact RIS/RV and ROV Valid. RIS 322/323 sole visible same-origin more-specific 5.63.131.0/24; [RV](https://api.routeviews.org/prefix/5.63.131.0/24) exact AS49813 195 entries Valid, [ROV](https://stat.ripe.net/data/rpki-validation/data.json?resource=AS49813&prefix=5.63.131.0/24) Valid under /21 maxLength 24. Actual service DNS [4game.com A](https://dns.google/resolve?name=4game.com&type=A) = 5.63.131.34 on 17.12, [inn.ru A](https://dns.google/resolve?name=inn.ru&type=A) and [4gstatic.com A](https://dns.google/resolve?name=4gstatic.com&type=A) = 109.105.139.48. Together exact corporate assignment, same-origin route checks, both-half measured Moscow use and live service evidence support regional gaming use of this /21, not all Innova infrastructure. Other routes (especially 109.105.138.0/24 MOAS) remain Tier 2; [109.105.128.0/20 probe page](https://ipinfo.io/AS49813/109.105.128.0/20) supports further exact-route review but not blanket admission. INNOVA_PROBE = sources here.
 
 **Exact checks:** all five new primary candidates contained wholly in previous A−B partition, hence B and P disjoint by pinned prior proof; rechecked against all 420 H CIDR from Git blob 3909e220cefc728c83f04d8febb6fb3964231194, overlap 0/0. No repeated DAT decode or checksum claim. Old Tier 1 unchanged byte-for-byte; split exactly one row into two canonical /24; normalized union before/after identical separately IPv4/IPv6 and disjointness PASS. 8436 rows (1782/6654). Tier 1 now **38 primary pairs, 79104 IPv4 / 0 IPv6**, AS42065 30 / 66560, AS48573 5 / 6144, AS31500 1 / 256, AS209641 1 / 4096, AS49813 1 / 2048. Potential recall 98.429883% / 74.913622%. R0 actual production delta 0/0; separate R2 must validate exact registry semantics, locked inputs, gates, protected coverage and all client formats. No ASN-wide promotion or live reachability guarantee.
+
+### 4.4. CITIC/Kaspersky customer route and IHOR exact regional assignments (17.12.2026 UTC)
+
+Seven new exact primary route/origin candidates, +5120 IPv4/0 IPv6. All seven have RIS 08:00 323/323, sole expected origin, no visible more-specific at the RIS >=10 full-feed-peer threshold; independent RouteViews exact routes and RIPE ROV Valid at query time. RIR delegation dated 15.12; registration outside RU is not location evidence. Public IPinfo ProbeNet prefix pages read 17.12, ICMP scan date not specified; accompanying traceroutes dated 11.12. These are independent published measurements, not our own live tests or proof for each individual address.
+
+| Exact CIDR | Origin | RIR delegation | Assignment | RV entries / ROA maxLength | Independent Moscow probes |
+|---|---|---|---|---|---|
+| 62.128.100.0/23 | AS3327 | NL /19 | exact LINX-MOW-DIA-KASPERSKY-LAB ASSIGNED PA RU | 189 / 23 | 15 responding; .100.252 1.00 ms, .101.254 1.32 ms |
+| 194.67.196.0/22 | AS209641 | VG /19 | exact PSERVERS-CLOUD-HOSTING RU | 204 / 22 | 357; .196.1 1.26, .197.4 1.76, .198.77 1.12, .199.210 1.04 ms |
+| 194.67.202.0/24 | AS209641 | VG /19 | PSERVERS-CLOUD-HOSTING RU, 202–207 assignment | 204 / 24 | 43; .202.78 1.00 ms |
+| 194.67.203.0/24 | AS209641 | VG /19 | same assignment | 204 / 24 | 145; .203.41 0.98 ms |
+| 194.67.204.0/22 | AS209641 | VG /19 | same assignment | 204 / 22 | 788; .204.163 0.99, .205.120 1.00, .206.217 0.94, .207.112 0.98 ms |
+| 72.56.144.0/22 | AS209641 | US /16 | exact Lease-2026 SUB-ALLOCATED PA RU | 204 / 24 | 1013; .144.1 1.26, .145.9 1.74, .146.87 1.72, .147.41 1.75 ms |
+| 72.56.152.0/22 | AS209641 | US /16 | exact Lease_2026 SUB-ALLOCATED PA RU | 204 / 24 | 1013; .152.1 1.24, .153.245 1.75, .154.205 1.74, .155.205 1.76 ms |
+
+CITIC_LOCAL: official [geofeed](https://gf.data.ee/geofeed.csv), generated 17.12 06:01:32 UTC, exact 62.128.100.0/23 RU Moscow; [IPinfo](https://ipinfo.io/AS3327/62.128.100.0/23) additionally traceroute to .100.99 1.539 ms from Moscow 11.12, plus exact WHOIS and BGP/ROV links in §6. AS3327 is a multinational carrier, **not** a new whole-ASN DIRECT proposal. This is a named Kaspersky customer assignment, distinct from first-party AS41983 reviewed earlier; route-specific scope only.
+
+IHOR_LOCAL2: [IHOR](https://ihor.online/), exact prefix probe pages https://ipinfo.io/AS209641/<prefix> and §6 RIS/RV/WHOIS/ROV/RIR links. The four 194.67 routes (2560 IPv4) are named PSERVERS-CLOUD-HOSTING / PSERVERS Enterprise Network, ORG-IP78-RIPE, ASSIGNED PA RU; WHOIS points to the previously inaccessible power-servers geofeed, not relied on as retrieved evidence. The two 72.56 routes (2048 IPv4) are exact Russian suballocations, ORG-WTI4-RIPE [WS Telecom Inc](https://rest.db.ripe.net/ripe/organisation/ORG-WTI4-RIPE.json), US LIR. Independent Moscow examples across each constituent /24 and matching exact route authorization support regional deployment even with US delegation. Lease end date is unknown; **revalidate actual suballocation, origin and locality at separate R2 and maintenance**, do not treat as permanent ownership or approve the parent /16. Other IHOR routes not admitted; see §5.9.
+
+All seven actual routes are entire existing gap rows. Previous A−B/P proof inherited; all 420 H CIDRs rechecked from pinned blob 3909e220cefc728c83f04d8febb6fb3964231194, overlap 0/0. No fresh DAT decoding or H checksum recomputation. Old Tier 1 byte-for-byte unchanged; all 8436 triples unchanged, disjoint both AF and BigInt counts PASS. Total Tier 1 **45 exact primary pairs, 84224 IPv4/0 IPv6**, potential recall 98.440898%/74.913622%. No actual production change. R2 separate authorization and gates required.
 
 ## 5. Tier 2 и прочие категории
 
@@ -334,6 +354,36 @@ Exact corroboration retrieved 17.12 (RouteViews peer timestamps vary, RIPE ROV a
 - Innova 109.105.128.0/20: [IPinfo](https://ipinfo.io/AS49813/109.105.128.0/20) reports RU and Moscow assignment but claims no smaller announced prefix, contrary to earlier exact MOAS evidence at 109.105.138.0/24. Do not override observed conflict or promote based on aggregate profile. [IPIP](https://whois.ipip.net/cidr/109.105.130.0/24) reports ps.4game.ru at 109.105.130.13 on 26.11; historical service lead only. All existing Innova tiers unchanged.
 
 RV/WHOIS/ROV references follow §6 exact actual routes. Remaining priorities: local-use and conflict checks for these groups, especially NELEEL exact assignments and CITIC geofeed intersection; AS2118 and IHOR mixed hosting, Innova MOAS and IPv6 locality. No mandatory exclusion or ASN-wide admission from these observations.
+
+### 5.9. Full CITIC geofeed join, NELEEL contradictions and further IHOR review (17.12.2026 UTC)
+
+Parsed 1527 rows of the operator geofeed (zero parse rejects; bare addresses normalized to /32 or /128). Programmatically intersected all rows with the full pinned 8436-row gap, unioned by AF and RU/BY/KZ versus other country labels. Seven rows matched, all already Tier 2 AS3327; regional intersection 956 IPv4 / 110680464442257309696 IPv6, other-country intersection 0/0. Unlisted addresses are unresolved, not evidence of foreign use. No new UNKNOWN classification in this pass.
+
+| Gap row | Regional geofeed intersection | Exact assignment/route result |
+|---|---:|---|
+| 62.128.100.0/23 | 512/512 | Tier 1 §4.4 |
+| 62.128.104.0/23 | 122/512 | RU Saint Petersburg partial, exact RV/ROV Valid |
+| 62.128.126.0/24 | 224/256 | RU Moscow partial, exact RV/ROV Valid |
+| 217.28.247.0/24 | 98/256 | RU Moscow/SPb partial, RIS/RV exact and ROV Valid |
+| 2001:ad0:c20:1::/64 | 18446744073709551616/18446744073709551616 | RU Moscow, actual observed mixed-country /32 |
+| 2001:ad0:2200::/48 | 55340232221128654848/1208925819614629174706176 | three RU /64 (:1,:50,:51), not entire /48 |
+| 2001:ad0:2201::/63 | 36893488147419103232/36893488147419103232 | two RU /64, actual observed mixed-country /32 |
+
+Two other AS3327 gap rows 62.128.96.0/24 and 212.27.231.0/24 have no geofeed match; no negative inference. 212.27.231.0/24 RIS 323/323 sole AS3327 no visible more-specific, RV 171 exact Valid, RIPE ROV Valid, WHOIS /19 EE/EU. For 217.28.247.0/24 RIS 323/323, RV 189 exact Valid, RIPE ROV Valid, WHOIS multinational /20. 62.128.104.0/23 and 62.128.126.0/24 RV 189 exact entries each and RIPE ROV Valid; WHOIS covering multinational /19. IPv6 actual 2001:ad0::/32 RIS 315/315, one same-origin /40 outside these rows, RV 176 exact entries Valid, RIPE ROV Valid /32, WHOIS multinational ORG-LTB1-RIPE. Regional labels for small carved IPv6 ranges are useful evidence, not separately advertised routes or independent local-use proof; leave all three Tier 2, no /32 or /48 promotion. No splitting for geofeed-only partial evidence; exact covered subranges are available in source. No new mandatory exclusions.
+
+NELEEL_LOCAL: [ORG-OCL42-RIPE](https://rest.db.ripe.net/ripe/organisation/ORG-OCL42-RIPE.json) = Online Connect Ltd, London UK. Four additional exact /24 independently checked RV and RIPE ROV Valid, WHOIS exact RU-NELEEL assignments; use exact IPinfo probe pages https://ipinfo.io/<ASN>/<prefix> (traceroute 11.12):
+| Prefix | Origin | RV entries | Measured traceroute |
+|---|---|---:|---|
+| 138.249.32.0/24 | AS201002 | 174 | London → .32.1 22.29 ms |
+| 138.249.40.0/24 | AS201002 | 174 | London → .40.104 7.737 ms |
+| 138.249.250.0/24 | AS46844 | 182 | Amsterdam → .250.116 0.255 ms |
+| 170.168.46.0/24 | AS46844 | 182 | Amsterdam → .46.57 0.273 ms |
+
+AS201002 PebbleHost and AS46844 Sharktech: the low European RTT for three samples directly contradicts treating RU WHOIS or IPinfo country field as proof of local Russian operation. No blanket foreign inference or automatic hard exclusion; all six related gap rows (1536 IPv4) remain Tier 2, including the two previously corroborated routes not newly measured here. Independent measurements for each actual deployment are necessary.
+
+IHOR further leads (not promoted): 185.117.152.0/22 exact RIS 323/323, RV 204 Valid, ROV Valid, RIR AE exact, WHOIS AE-IPMARKET-20150916 ALLOCATED PA ORG-IMF1-RIPE. [IPinfo](https://ipinfo.io/AS209641/185.117.152.0/22) 791 responding, Moscow examples all four /24 0.97–0.99 ms; exact downstream assignment still missing. 185.125.216.0/23 is a gap fragment of actual /22 AS209641 (RIS 323/323, RV 204 Valid, RIPE ROV Valid /22, RIR VG exact /22). Both /23 assignments WHOIS PSERVERS-CLOUD-HOSTING RU, [IPinfo](https://ipinfo.io/AS209641/185.125.216.0/22) 772 responding, Moscow examples in all four /24 0.93–0.98 ms. The gap /23 itself is not separately announced, hypothetical ROV invalid_length is not an invalid observed route; sibling .218/23 visible same origin, independent sibling ROV not checked here. Keep Tier 2 pending actual route and policy scope review, no synthetic /23 admission.
+
+23 prior Tier 2 rows investigated/annotated, including seven promoted exact IPv4 routes (§4.4). Tier 1 +5120 IPv4, Tier 2 −5120 IPv4; all IPv6 categories and UNKNOWN/Tier 3 unchanged; total Tier 1 84224/0. Same pinned inputs, exact all 8436 triples unchanged, production delta 0/0. Further residual grouping and independent review of remaining Tier 2 still needed.
 
 Группировка по указанному ASN (reported origin candidates included; categories not equivalent to admission; empty ASN separate):
 
