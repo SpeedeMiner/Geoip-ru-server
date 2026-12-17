@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
@@ -56,15 +57,46 @@ func TestGeoIPDiscoveryPinnedAggregate(t *testing.T) {
 		"GeoLite2-Country-Locations-en.csv": []byte("geoname_id,locale_code,country_iso_code\n1,en,RU\n2,en,KZ\n"),
 		"GeoLite2-Country-Blocks-IPv4.csv":  []byte("network,geoname_id,registered_country_geoname_id,represented_country_geoname_id\n198.18.0.128/25,1,,\n"),
 		"GeoLite2-Country-Blocks-IPv6.csv":  []byte("network,geoname_id,registered_country_geoname_id,represented_country_geoname_id\n2001:db8::/121,2,,\n")}
+	// Both new sources are available but do not overlap the RU/KZ fixture.
+	networkCSV := []byte("network,country_code,asn\n198.19.0.0/24,US,AS1\n2001:db8:2::/48,US,AS2\n")
+	var zipBuf, ipinfoBuf bytes.Buffer
+	zw := zip.NewWriter(&zipBuf)
+	entry, err := zw.Create("ip-to-country.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entry.Write(networkCSV); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(&ipinfoBuf)
+	if _, err := gz.Write(networkCSV); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	files["ip-to-country.csv.zip"] = zipBuf.Bytes()
+	files["ipinfo_lite.csv.gz"] = ipinfoBuf.Bytes()
 	pins := map[string]geoIPPin{}
 	for file, raw := range files {
 		name := "maxmind"
-		if file == "dbip-country-lite.csv.gz" {
+		switch file {
+		case "dbip-country-lite.csv.gz":
 			name = "dbip"
+		case "ip-to-country.csv.zip":
+			name = "iplocate"
+		case "ipinfo_lite.csv.gz":
+			name = "ipinfo"
 		}
 		p := pins[name]
 		if p.Files == nil {
 			p = geoIPPin{AsOf: "2026-12-01", ObservedAt: now.Format(time.RFC3339), Files: map[string]string{}}
+		}
+		if name == "iplocate" {
+			p.Revision = strings.Repeat("a", 40)
 		}
 		p.Files[file] = testSHA256(raw)
 		pins[name] = p
@@ -91,10 +123,13 @@ func TestGeoIPDiscoveryPinnedAggregate(t *testing.T) {
 	}
 	pub := run(false, testSHA256(raw), now)
 	m := pub.Countries["dbip-RU"]
-	if pub.ComparisonComplete || pub.Inputs["maxmind"].Availability != "NOT_MEASURED" || m.Full.IPv4 != "256" || m.Eligible.IPv4 != "128" || m.Unique != nil || pub.MarginalVsLegacy["dbip-RU"].IPv4 != "64" {
+	if pub.ComparisonComplete || pub.Inputs["maxmind"].Availability != "NOT_MEASURED" || m.Full.IPv4 != "256" || m.Eligible.IPv4 != "128" || m.Unique != nil || pub.MarginalVsLegacy["dbip-RU"].IPv4 != "64" || pub.AvailableUnique["dbip-RU"].IPv4 != "64" {
 		t.Fatal("incorrect public partial aggregate")
 	}
 	local := run(true, testSHA256(raw), now)
+	if len(local.LocalCandidateGroups["dbip-RU/IPv4/UNKNOWN"]) == 0 || len(pub.LocalCandidateGroups) != 0 {
+		t.Fatal("local candidate group missing or leaked")
+	}
 	if !local.ComparisonComplete || local.Countries["dbip-KZ"].Unique.IPv6 != "128" || local.Countries["dbip-RU"].Unique.IPv4 != "0" || local.Countries["maxmind-KZ"].Unknown.IPv6 != "128" {
 		t.Fatal("incorrect private exact comparison")
 	}
@@ -110,6 +145,20 @@ func TestGeoIPDiscoveryPinnedAggregate(t *testing.T) {
 	for _, secret := range []string{"198.18.", "2001:db8", testSHA256(files["GeoLite2-Country-Blocks-IPv4.csv"]), "GeoLite2-Country-Blocks"} {
 		if strings.Contains(string(output), secret) {
 			t.Fatal("public report leaks restricted rows or pins")
+		}
+	}
+}
+
+func TestNetworkCountry(t *testing.T) {
+	head := "network,country_code,asn\n"
+	raw := head + "198.18.0.0/24,RU,AS123\n198.19.0.1,BY,AS456\n2001:db8::/48,KZ,AS789\n"
+	s, err := parseNetworkCountry([]byte(raw))
+	if err != nil || s["RU"].V4.Count() != "256" || s["BY"].V4.Count() != "1" || s["KZ"].V6.Count() != "1208925819614629174706176" {
+		t.Fatal("invalid network country conversion", err)
+	}
+	for _, invalid := range []string{head, raw + "198.18.0.0/25,KZ,AS1\n", raw + "198.18.0.1/24,RU,AS1\n", raw + "::ffff:198.18.0.1/128,RU,AS1\n"} {
+		if _, err := parseNetworkCountry([]byte(invalid)); err == nil {
+			t.Fatal("invalid network accepted")
 		}
 	}
 }

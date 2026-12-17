@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"encoding/csv"
@@ -20,9 +21,11 @@ import (
 // Supplementary country observations are not production inputs. The offline
 // manifest pins exact local files; a digest is not proof of upstream authenticity.
 const geoIPCSVCap = 128 << 20
+const geoIPBulkCSVCap = 512 << 20
 
 var errGeoIPCSV = errors.New("invalid country database CSV")
 var geoIPCountries = []string{"RU", "BY", "KZ"}
+var geoIPSources = []string{"dbip", "iplocate", "ipinfo", "maxmind"}
 
 type geoIPRange struct {
 	start, end netip.Addr
@@ -220,36 +223,132 @@ func parseMaxMindCountry(locations, ipv4, ipv6 []byte) (map[string]ipset.Space, 
 	return geoIPSpaces(rows)
 }
 
+// Both open-license providers expose network and country_code. Vendor ASN
+// fields are deliberately ignored: only the pinned BGP index establishes origin.
+func parseNetworkCountry(raw []byte) (map[string]ipset.Space, error) {
+	r, c, err := geoIPColumns(raw, "network", "country_code")
+	if err != nil {
+		return nil, err
+	}
+	var rows []geoIPRange
+	for {
+		rec, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil || len(rows) >= 8000000 {
+			return nil, errGeoIPCSV
+		}
+		p, err := netip.ParsePrefix(rec[c[0]])
+		if err != nil {
+			a, e := netip.ParseAddr(rec[c[0]])
+			if e != nil || a.Zone() != "" {
+				return nil, errGeoIPCSV
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		country, ok := geoIPCountry(rec[c[1]])
+		if !ok || p != p.Masked() || p.Addr().Is4In6() {
+			return nil, errGeoIPCSV
+		}
+		a := p.Addr()
+		var end netip.Addr
+		if a.Is4() {
+			v, _ := ipset.Uint32FromAddr(a)
+			end = ipset.AddrFromUint32(v | (^uint32(0) >> p.Bits()))
+		} else {
+			v, _ := ipset.Uint128FromAddr(a)
+			end = ipset.AddrFromUint128(v.BlockEnd(128 - p.Bits()))
+		}
+		rows = append(rows, geoIPRange{a, end, country})
+	}
+	return geoIPSpaces(rows)
+}
+
+func geoIPGzip(raw []byte, cap int64) ([]byte, error) {
+	z, err := gzip.NewReader(bytes.NewReader(raw))
+	if err != nil {
+		return nil, errGeoIPCSV
+	}
+	defer z.Close()
+	data, err := io.ReadAll(io.LimitReader(z, cap+1))
+	if err != nil || int64(len(data)) > cap {
+		return nil, errGeoIPCSV
+	}
+	return data, nil
+}
+
+func geoIPZip(raw []byte) ([]byte, error) {
+	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return nil, errGeoIPCSV
+	}
+	var csvFile *zip.File
+	for _, f := range z.File {
+		if f.FileInfo().IsDir() || !strings.HasSuffix(f.Name, ".csv") {
+			continue
+		}
+		if csvFile != nil || f.UncompressedSize64 > geoIPBulkCSVCap {
+			return nil, errGeoIPCSV
+		}
+		csvFile = f
+	}
+	if csvFile == nil || !csvFile.Mode().IsRegular() {
+		return nil, errGeoIPCSV
+	}
+	f, err := csvFile.Open()
+	if err != nil {
+		return nil, errGeoIPCSV
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, geoIPBulkCSVCap+1))
+	if err != nil || len(data) > geoIPBulkCSVCap {
+		return nil, errGeoIPCSV
+	}
+	return data, nil
+}
+
 type geoIPPin struct {
-	AsOf       string            `json:"as_of"`
-	ObservedAt string            `json:"observed_at"`
-	Files      map[string]string `json:"files"`
+	AsOf              string            `json:"as_of"`
+	ObservedAt        string            `json:"observed_at"`
+	Files             map[string]string `json:"files"`
+	Revision          string            `json:"revision,omitempty"`
+	AcquisitionMillis *int64            `json:"acquisition_millis,omitempty"`
 }
 
 type geoIPSourceReport struct {
-	Availability string            `json:"availability"`
-	Attribution  string            `json:"attribution"`
-	Lineage      string            `json:"lineage"`
-	AsOf         string            `json:"as_of,omitempty"`
-	ObservedAt   string            `json:"observed_at,omitempty"`
-	InputBytes   int               `json:"pinned_input_bytes,omitempty"`
-	Digests      map[string]string `json:"sha256,omitempty"`
-	ParseMillis  *int64            `json:"parse_millis,omitempty"`
-	UnknownGeo   *discoveryCounts  `json:"unknown_country,omitempty"`
+	Availability      string            `json:"availability"`
+	Attribution       string            `json:"attribution"`
+	Lineage           string            `json:"lineage"`
+	AsOf              string            `json:"as_of,omitempty"`
+	ObservedAt        string            `json:"observed_at,omitempty"`
+	InputBytes        int               `json:"pinned_input_bytes,omitempty"`
+	Digests           map[string]string `json:"sha256,omitempty"`
+	ParseMillis       *int64            `json:"parse_millis,omitempty"`
+	UnknownGeo        *discoveryCounts  `json:"unknown_country,omitempty"`
+	Revision          string            `json:"revision,omitempty"`
+	AcquisitionMillis *int64            `json:"acquisition_millis,omitempty"`
 }
 
 type geoIPDiscoveryReport struct {
-	ReviewOnly         bool                              `json:"review_only"`
-	ComparisonComplete bool                              `json:"comparison_complete"`
-	LegacyComplete     bool                              `json:"legacy_complete"`
-	Inputs             map[string]geoIPSourceReport      `json:"inputs"`
-	Countries          map[string]discoverySourceMetrics `json:"countries"`
-	MarginalVsLegacy   map[string]discoveryCounts        `json:"marginal_vs_eight_legacy_slots"`
-	CombinedEligible   *discoveryCounts                  `json:"combined_eligible_missing"`
-	AcquisitionCost    string                            `json:"acquisition_cost"`
-	LegacyObservedAt   string                            `json:"legacy_observed_at,omitempty"`
-	ConfirmedGain      string                            `json:"confirmed_gain"`
-	SnapshotAlignment  string                            `json:"snapshot_alignment"`
+	ReviewOnly           bool                              `json:"review_only"`
+	ComparisonComplete   bool                              `json:"comparison_complete"`
+	LegacyComplete       bool                              `json:"legacy_complete"`
+	Inputs               map[string]geoIPSourceReport      `json:"inputs"`
+	Countries            map[string]discoverySourceMetrics `json:"countries"`
+	MarginalVsLegacy     map[string]discoveryCounts        `json:"marginal_vs_eight_legacy_slots"`
+	CombinedEligible     *discoveryCounts                  `json:"combined_eligible_missing"`
+	AcquisitionCost      string                            `json:"acquisition_cost"`
+	LegacyObservedAt     string                            `json:"legacy_observed_at,omitempty"`
+	ConfirmedGain        string                            `json:"confirmed_gain"`
+	SnapshotAlignment    string                            `json:"snapshot_alignment"`
+	LocalCandidateGroups map[string][]DiscoveryCandidate   `json:"local_candidate_groups,omitempty"`
+	OriginAvailable4     bool                              `json:"ipv4_origin_available"`
+	OriginAvailable6     bool                              `json:"ipv6_origin_available"`
+	AdmissionOverlap     *discoveryCounts                  `json:"admission_overlap,omitempty"`
+	EffectiveOverlap     *discoveryCounts                  `json:"effective_overlap,omitempty"`
+	AvailableUnique      map[string]discoveryCounts        `json:"unique_vs_available_sources_only,omitempty"`
+	KnownMaskResidual    map[string]discoveryCounts        `json:"residual_after_known_masks,omitempty"`
 }
 
 func loadGeoIPCountry(dir, name string, pin geoIPPin, now time.Time, private bool) (geoIPSourceReport, []DiscoveryObservation) {
@@ -263,6 +362,14 @@ func loadGeoIPCountry(dir, name string, pin geoIPPin, now time.Time, private boo
 			return meta, nil
 		}
 		files = []string{"GeoLite2-Country-Locations-en.csv", "GeoLite2-Country-Blocks-IPv4.csv", "GeoLite2-Country-Blocks-IPv6.csv"}
+	} else if name == "iplocate" {
+		meta.Attribution = "IP address data powered by IPLocate.io (https://iplocate.io), CC BY-SA 4.0; country gap aggregates adapted from the source under CC BY-SA 4.0"
+		meta.Lineage = "UNRESOLVED_COMMERCIAL_LINEAGE"
+		files = []string{"ip-to-country.csv.zip"}
+	} else if name == "ipinfo" {
+		meta.Attribution = "IP address data powered by IPinfo (https://ipinfo.io), CC BY-SA 4.0; country gap aggregates adapted from the source under CC BY-SA 4.0"
+		meta.Lineage = "UNRESOLVED_COMMERCIAL_LINEAGE"
+		files = []string{"ipinfo_lite.csv.gz"}
 	} else {
 		meta.Attribution = "IP Geolocation by DB-IP (https://db-ip.com), CC BY 4.0"
 		meta.Lineage = "DBIP_FAMILY_V2FLY_RELATION_UNRESOLVED_FOR_PIN"
@@ -276,7 +383,10 @@ func loadGeoIPCountry(dir, name string, pin geoIPPin, now time.Time, private boo
 	if e1 != nil || e2 != nil || date.After(observed) || observed.After(now) || len(pin.Files) != len(files) {
 		return meta, nil
 	}
-	if (name == "maxmind" && now.Sub(date) > 30*24*time.Hour) ||
+	if pin.AcquisitionMillis != nil && *pin.AcquisitionMillis < 0 || (name == "iplocate" && !discoveryCommit.MatchString(pin.Revision)) {
+		return meta, nil
+	}
+	if ((name == "maxmind" || name == "iplocate" || name == "ipinfo") && now.Sub(date) > 30*24*time.Hour) ||
 		(name == "dbip" && (date.Day() != 1 || now.Sub(date) > 45*24*time.Hour)) {
 		meta.Availability = "STALE"
 		return meta, nil
@@ -293,18 +403,28 @@ func loadGeoIPCountry(dir, name string, pin geoIPPin, now time.Time, private boo
 	}
 	var spaces map[string]ipset.Space
 	var err error
-	if name == "dbip" {
-		z, e := gzip.NewReader(bytes.NewReader(raws[0]))
+	switch name {
+	case "dbip", "ipinfo":
+		var cap int64 = geoIPCSVCap
+		if name == "ipinfo" {
+			cap = geoIPBulkCSVCap
+		}
+		raw, e := geoIPGzip(raws[0], cap)
 		if e != nil {
 			return meta, nil
 		}
-		raw, e := io.ReadAll(io.LimitReader(z, geoIPCSVCap+1))
-		closeErr := z.Close()
-		if e != nil || closeErr != nil || len(raw) > geoIPCSVCap {
+		if name == "dbip" {
+			spaces, err = parseDBIPCountry(raw)
+		} else {
+			spaces, err = parseNetworkCountry(raw)
+		}
+	case "iplocate":
+		raw, e := geoIPZip(raws[0])
+		if e != nil {
 			return meta, nil
 		}
-		spaces, err = parseDBIPCountry(raw)
-	} else {
+		spaces, err = parseNetworkCountry(raw)
+	case "maxmind":
 		spaces, err = parseMaxMindCountry(raws[0], raws[1], raws[2])
 	}
 	if err != nil {
@@ -313,6 +433,12 @@ func loadGeoIPCountry(dir, name string, pin geoIPPin, now time.Time, private boo
 	ms := time.Since(start).Milliseconds()
 	unknown := discoveryCount(spaces["UNKNOWN"])
 	meta.Digests = pin.Files
+	if name == "iplocate" {
+		meta.Revision = pin.Revision
+	} else if name == "dbip" {
+		meta.Revision = pin.AsOf[:7]
+	}
+	meta.AcquisitionMillis = pin.AcquisitionMillis
 	meta.Availability, meta.AsOf, meta.ObservedAt, meta.ParseMillis, meta.UnknownGeo = "AVAILABLE", pin.AsOf, observed.UTC().Format(time.RFC3339), &ms, &unknown
 	var obs []DiscoveryObservation
 	for _, country := range geoIPCountries {
@@ -331,12 +457,15 @@ func analyzeGeoIPDiscovery(dir, digest string, private bool, now time.Time, lega
 		pins = nil
 	}
 	var obs []DiscoveryObservation
-	for _, name := range []string{"dbip", "maxmind"} {
+	for _, name := range geoIPSources {
 		meta, rows := loadGeoIPCountry(dir, name, pins[name], now, private)
 		if !valid && (name != "maxmind" || private) {
 			meta.Availability = "CORRUPT"
 		}
 		out.Inputs[name] = meta
+		if meta.AcquisitionMillis != nil {
+			out.AcquisitionCost = "PARTIAL_PER_SOURCE"
+		}
 		if meta.Availability != "AVAILABLE" {
 			out.ComparisonComplete = false
 			for _, c := range geoIPCountries {
@@ -366,6 +495,39 @@ func analyzeGeoIPDiscovery(dir, digest string, private bool, now time.Time, lega
 	}
 	res := analyzePositiveDiscovery(obs, ru, privateSpace, hard, routes, available4, available6, review)
 	out.CombinedEligible = res.CombinedMissing
+	out.OriginAvailable4, out.OriginAvailable6 = available4, available6
+	out.AdmissionOverlap, out.EffectiveOverlap = res.AdmissionOverlap, res.EffectiveOverlap
+	knownMasks := review.admission
+	if review.effective != nil {
+		knownMasks = knownMasks.Union(*review.effective)
+	}
+	out.KnownMaskResidual = map[string]discoveryCounts{}
+	out.AvailableUnique = map[string]discoveryCounts{}
+	// Exact rows are local-only. Group by source-country, AF, observed origin
+	// (MOAS and absent origin remain UNKNOWN); keep source-specific clipped scope.
+	if private {
+		out.LocalCandidateGroups = map[string][]DiscoveryCandidate{}
+		for _, row := range res.Candidates {
+			origin := "UNKNOWN"
+			if len(row.Origins) == 1 && row.Origins[0] != 0 {
+				origin = "AS" + strconv.FormatUint(uint64(row.Origins[0]), 10)
+			}
+			af := "IPv6"
+			if row.Prefix.Addr().Is4() {
+				af = "IPv4"
+			}
+			for source, prefixes := range row.Attribution {
+				key := source + "/" + af + "/" + origin
+				space, _ := ipset.FromPrefixes(prefixes)
+				for _, prefix := range space.Subtract(knownMasks).ToCIDRs() {
+					clipped := row
+					clipped.Prefix = prefix
+					clipped.Attribution = nil
+					out.LocalCandidateGroups[key] = append(out.LocalCandidateGroups[key], clipped)
+				}
+			}
+		}
+	}
 	for _, o := range obs {
 		m := res.Sources[o.Source]
 		eligible := o.space.Subtract(denied)
@@ -375,16 +537,18 @@ func analyzeGeoIPDiscovery(dir, digest string, private bool, now time.Time, lega
 		if out.LegacyComplete {
 			out.MarginalVsLegacy[o.Source] = discoveryCount(eligible.Subtract(legacyUnion))
 		}
-		// Exact unique is undefined if even one comparison slot is unavailable.
+		// Subset-only unique is an upper bound, never a complete comparison.
+		out.KnownMaskResidual[o.Source] = discoveryCount(eligible.Subtract(knownMasks))
+		others := legacyUnion
+		for _, other := range obs {
+			if other.Source != o.Source {
+				others = others.Union(other.space.Subtract(denied))
+			}
+		}
+		n := discoveryCount(eligible.Subtract(others))
+		out.AvailableUnique[o.Source] = n
 		m.Unique = nil
 		if out.ComparisonComplete {
-			others := legacyUnion
-			for _, other := range obs {
-				if other.Source != o.Source {
-					others = others.Union(other.space.Subtract(denied))
-				}
-			}
-			n := discoveryCount(eligible.Subtract(others))
 			m.Unique = &n
 		}
 		out.Countries[o.Source] = m

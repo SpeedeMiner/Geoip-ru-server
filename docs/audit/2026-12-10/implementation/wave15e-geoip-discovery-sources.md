@@ -1,6 +1,6 @@
 # Wave 15E — дополнительные GeoIP Discovery источники (review-only)
 
-**18.12.2026. Offline pilot implemented; previous HEAD CI 9/9 success; weekly wiring pending. R0.** Base при создании: `59dc7820ee10f58c276d788799b86554505656d8` (squash #165). Addresses F-022/F-025/F-028 частично, как исследование дополнительных источников и их ценности, не как закрытие всех находок. F-017 — сохранение принятой изоляции, не повтор её реализации.
+**18.12.2026. Four country adapters; DB-IP/IPLocate weekly acquisition wired; new HEAD acceptance pending. R0.** Base при создании: `59dc7820ee10f58c276d788799b86554505656d8` (squash #165). Addresses F-022/F-025/F-028 частично, как исследование дополнительных источников и их ценности, не как закрытие всех находок. F-017 — сохранение принятой изоляции, не повтор её реализации.
 
 ## Цель и границы
 
@@ -65,3 +65,17 @@
   ```
   MaxMind requires explicit `--geoip-private-report /private/new-report.json` (local only, new 0600 file, rejected in CI). Do not upload the directory or private report. No network fetch in offline CLI; caller verifies release/source authenticity, dates and digest. SHA-256 pins bind local bytes, not upstream authority. Input bytes/processing time recorded; acquisition/peak/live yield NOT_MEASURED. Exact comparison is not time-aligned ground truth.
 - Synthetic tests added. Offline pilot HEAD `d0e21e2a052b51d5011dd3c8534ec3f27b84089f`: all nine PR workflows completed/success ([Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50150829706), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50150829539)); new documentation HEAD acceptance separate. Weekly wiring not yet activated. No live datasets downloaded. Production semantics unchanged; R2 delta N/A.
+
+## Weekly integration checkpoint (18.12.2026)
+
+- [x] Previous exact HEAD `705444e5bb0ccce05ec7dd55ab9432ab5b6c98ee`: 9/9 PR workflows success. No repeat of accepted offline implementation checks.
+- [x] DB-IP monthly CSV and IPLocate daily official GitHub mirror: optional bounded acquisition in existing positive-discovery script, isolated temp directory, digest/size binding, IPLocate revision and LFS SHA-256 verification. DB-IP SHA-256 binds fetched HTTPS bytes (not an independently published vendor SHA-256). No new workflow, token or Core input. Missing feed stays unavailable. If the Core legacy acquisition fails, discard its unverified pins, keep the independently pinned release and continue supplementary country comparisons.
+- [x] IPinfo Lite gzip CSV offline support (official schema: network, country_code; ignores vendor ASN). Download requires a free account token; no secret added. IPLocate uses the same CSV columns inside its ZIP. CC BY-SA 4.0 attribution and license for derived source aggregates included; no claim of independent lineage. See [IPLocate](https://github.com/iplocate/ip-address-databases), [IPinfo](https://ipinfo.io/developers/ipinfo-lite-database), [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). DB-IP remains CC BY 4.0. MaxMind remains local-only.
+- [x] Local-only exact candidate groups by source-country/AF/observed ASN (UNKNOWN for MOAS/missing BGP), using existing clipped candidate and Tier logic. Existing private report flag also enables this output for open sources. Public JSON has no exact rows; per-source interval metrics, BGP availability and admission/effective overlap remain aggregate. Exact unique is available only when all four source inputs and eight legacy slots are available; unique vs available sources only is an explicit upper bound, not an independent vote or exact complete comparison. Local rows are clipped by known admission/effective masks; effective absence remains unmeasured. No automatic admission.
+- [x] Synthetic parser and local-export tests extended; CI pending. No live source or gap calculation in this session: local DNS unavailable; do not substitute samples or vendor sizes for measurements. Existing scheduled job is not a PR workflow; live results are NOT_MEASURED until an actual review run. Acquisition bytes/time for successful weekly downloads are now recorded; peak NOT_MEASURED. Geofeed remains scoped follow-up per actual candidates. No credentials needed for DB-IP/IPLocate; IPinfo and MaxMind are optional, not blockers for other sources.
+
+Offline manifest additions (real independently recorded digest, date and revision required):
+```json
+{"iplocate":{"as_of":"2026-12-17","observed_at":"2026-12-18T00:00:00Z","revision":"<40-hex mirror commit>","files":{"ip-to-country.csv.zip":"<sha256>"}},"ipinfo":{"as_of":"2026-12-17","observed_at":"2026-12-18T00:00:00Z","files":{"ipinfo_lite.csv.gz":"<sha256>"}}}
+```
+Merge these keys into the existing manifest, not a replacement for other available pins. IPinfo: acquire `https://ipinfo.io/data/ipinfo_lite.csv.gz?token=$TOKEN` privately, record provider date and digest, never log token. Use `--geoip-private-report /private/new-report.json` outside CI for exact grouped leads; pass pinned BGP/effective inputs when available. The report is not an admission authorization and must not be uploaded. No live gain claim.
