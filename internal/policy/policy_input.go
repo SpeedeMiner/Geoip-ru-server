@@ -157,8 +157,8 @@ func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
 		if err != nil {
 			return err
 		}
-		if name == "operators" && (len(seen) == 0 || len(seen) > 213) {
-			return errors.New("missing or oversized operator registry")
+		if name == "operators" && len(seen) == 0 {
+			return errors.New("missing operator registry")
 		}
 		inputs[key] = normalizePolicySpace(set)
 		return nil
