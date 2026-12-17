@@ -117,6 +117,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	buildIndex := fs.Bool("build-index", true, "build immutable BGP index inside <out-dir>/loo-bgp-index (always rebuilt in strict mode)")
 	extractNorm := fs.Bool("extract-normalized", false, "also run normalized extraction into <out-dir>/normalized")
 	coreBlocks := fs.Bool("core-blocks", false, "prepare only routing-critical blocked sources (requires strict replay and normalized extraction)")
+	coreUpstream := fs.Bool("core-upstream", false, "use the complete Core generation inventory (requires --core-blocks)")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
 	}
@@ -132,6 +133,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 		BuildIndex:   *buildIndex,
 		ExtractNorm:  *extractNorm,
 		CoreBlocks:   *coreBlocks,
+		CoreUpstream: *coreUpstream,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "replay error: %v\n", err)
@@ -412,6 +414,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	skipMRS := fs.Bool("skip-mrs", false, "skip geoip_RU.mrs emission (unit tests only)")
 	emitCompat := fs.Bool("emit-compat-reports", true, "emit downstream compatibility reports and geoip_RU_v41_manifest.json")
 	coreBlocks := fs.Bool("core-blocks", false, "build from strict Core blocked-source prep")
+	coreUpstream := fs.Bool("core-upstream", false, "build from the complete Core generation inventory (requires --core-blocks)")
 	sizeMetrics := fs.String("size-metrics", "", "optional output path for v41-size-metrics.json")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	workers := fs.Int("workers", 4, "worker count (reserved)")
@@ -449,6 +452,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 			BuildIndex:   true,
 			ExtractNorm:  true,
 			CoreBlocks:   *coreBlocks,
+			CoreUpstream: *coreUpstream,
 		}); err != nil {
 			fmt.Fprintf(stderr, "build replay error: %v\n", err)
 			return mapErrCode(err)
@@ -476,6 +480,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		StrictSHA256:  *strictSHA,
 		LockFile:      *lockFile,
 		CoreBlocks:    *coreBlocks,
+		CoreUpstream:  *coreUpstream,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "build policy error: %v\n", err)
@@ -497,12 +502,17 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 
 	if *emitCompat {
 		datMeta := buildMan.Artifacts["geoip_RU.dat"]
+		coreRaw := ""
+		if *coreUpstream {
+			coreRaw = filepath.Join(effectiveReplayDir, replay.CoreNormalizedRawDir)
+		}
 		if err := policy.EmitCompatReports(res, policy.CompatReportOptions{
 			OutDir:        *outDir,
 			InputsDir:     *inputsDir,
 			ReplayDir:     effectiveReplayDir,
 			DataDir:       dataDirResolved,
 			NormalizedDir: effectiveNormDir,
+			CoreRawDir:    coreRaw,
 			DatSHA256:     datMeta.SHA256,
 			DatBytes:      datMeta.Bytes,
 		}); err != nil {

@@ -27,6 +27,7 @@ type BuildOptions struct {
 	StrictSHA256  bool
 	LockFile      string
 	CoreBlocks    bool
+	CoreUpstream  bool
 }
 
 // BuildSelfChecks records the fail-closed pre-emission invariant checks.
@@ -240,6 +241,9 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 		return nil, &replay.ExitCodeError{Code: 1, Err: fmt.Errorf("invalid as-of date %q: %w", asOf, err)}
 	}
 
+	if opts.CoreUpstream && !opts.CoreBlocks {
+		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("Core upstream requires Core blocked-source build")}
+	}
 	if opts.CoreBlocks && !opts.StrictSHA256 {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("Core blocked-source build requires strict replay")}
 	}
@@ -262,7 +266,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 				return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("strict build must use bound replay index and normalized directories")}
 			}
 		}
-		if err := replay.VerifyBuildReplayProfile(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks); err != nil {
+		if err := replay.VerifyBuildReplayInventory(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks, opts.CoreUpstream); err != nil {
 			return nil, err
 		}
 	}

@@ -9,6 +9,16 @@ case "$block_source_profile" in
   *) echo "::error::Unknown block source profile: $block_source_profile"; exit 1 ;;
 esac
 
+upstream_source_profile="${V42_UPSTREAM_SOURCE_PROFILE:-historical}"
+case "$upstream_source_profile" in
+  historical) ;;
+  core)
+    [[ "${V42_PIPELINE_MODE:-legacy}" == v42 && "$block_source_profile" == core ]] || {
+      echo "::error::Core upstream requires v42 and Core blocks"; exit 1;
+    } ;;
+  *) echo "::error::Unknown upstream source profile: $upstream_source_profile"; exit 1 ;;
+esac
+
 scripts_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 geoip_ctl="${GEOIP_CTL:-}"
 ctl_tmp=""
@@ -176,8 +186,16 @@ v41_run_phase() {
 }
 
 v41_fetch_upstream() {
+  local profile="${V42_PIPELINE_MODE:-legacy}"
+  if [[ "$upstream_source_profile" == core ]]; then
+    profile=core-v42
+    # The worker owns this empty per-job provenance file; Core fetch requires
+    # a fresh inventory and creates the file itself.
+    test ! -s "$INPUT_PROVENANCE"
+    rm -- "$INPUT_PROVENANCE"
+  fi
   "$geoip_ctl" fetch upstream \
-    --profile "${V42_PIPELINE_MODE:-legacy}" --catalog .github/data/v41-upstream-sources.json --provenance "$INPUT_PROVENANCE"
+    --profile "$profile" --catalog .github/data/v41-upstream-sources.json --provenance "$INPUT_PROVENANCE"
 }
 
 # Only alias a cryptographically pinned match. A changed or unavailable live list
@@ -319,11 +337,15 @@ if [[ "$block_source_profile" == historical ]]; then
   block_required=("$BLOCKED_IP_RAW_INPUT" "$BLOCKED_BASELINE_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_IPSUM_INPUT")
   block_listing=("$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_COMMUNITY_INPUT" "$BLOCKED_REFILTER_INPUT")
 fi
+upstream_dat=("$LOYALSOLDIER_PRIVATE_INPUT")
+upstream_extra=()
+if [[ "$upstream_source_profile" == historical ]]; then
+  upstream_dat=("$HYDRA_INPUT" "${legacy_dat[@]}" "$V2FLY_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT")
+  upstream_extra=("$V2FLY_SHA_INPUT" "${legacy_feeds[@]}" "$W1ZARDZ_INPUT")
+fi
 # Validate every required downloaded raw source before replay.
-for file in "$HYDRA_INPUT" "${legacy_dat[@]}" \
-            "$V2FLY_INPUT" "$V2FLY_SHA_INPUT" \
-            "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT" \
-            "${block_required[@]}" "$BLOCKED_SUBNET_INPUT" "${legacy_feeds[@]}" "$W1ZARDZ_INPUT" \
+for file in "${upstream_dat[@]}" "${upstream_extra[@]}" \
+            "${block_required[@]}" "$BLOCKED_SUBNET_INPUT" \
             "$AFRINIC_STATS" "$APNIC_STATS" \
             "$ARIN_STATS" "$LACNIC_STATS" "$RIPENCC_STATS" \
             "$IPVERSE_BGP_ARCHIVE" "$IANA_V4_CSV" "$IANA_V6_CSV"; do
@@ -331,11 +353,9 @@ for file in "$HYDRA_INPUT" "${legacy_dat[@]}" \
 done
 test "$(wc -c < "$IPVERSE_BGP_ARCHIVE")" -gt 5000000
 gzip -t "$IPVERSE_BGP_ARCHIVE"
-for file in "$HYDRA_INPUT" "${legacy_dat[@]}" "$V2FLY_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT"; do
+for file in "${upstream_dat[@]}"; do
   test "$(wc -c < "$file")" -gt 100 || { echo "::error::Unexpectedly small GeoIP source: $file"; exit 1; }
 done
-ls -lh "$HYDRA_INPUT" "${legacy_dat[@]}" "$V2FLY_INPUT" "$V2FLY_SHA_INPUT" \
-       "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT" \
-       "${legacy_feeds[@]}" "$W1ZARDZ_INPUT" "$AFRINIC_STATS" "$APNIC_STATS" \
+ls -lh "${upstream_dat[@]}" "${upstream_extra[@]}" "$AFRINIC_STATS" "$APNIC_STATS" \
        "$ARIN_STATS" "$LACNIC_STATS" "$RIPENCC_STATS" "$IPVERSE_BGP_ARCHIVE" \
        "$IANA_V4_CSV" "$IANA_V6_CSV" "$BLOCKED_SUBNET_INPUT" "${block_listing[@]}"

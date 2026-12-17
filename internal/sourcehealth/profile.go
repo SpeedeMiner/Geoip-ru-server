@@ -56,12 +56,17 @@ type normalizedSet struct {
 }
 
 func readNormalizedPrivate(dir, expectedSHA string) (ipset.Space, error) {
+	return readNormalizedPrivateProfile(dir, expectedSHA, false)
+}
+
+func readNormalizedPrivateProfile(dir, expectedSHA string, core bool) (ipset.Space, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
 	if err != nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != expectedSHA {
 		return ipset.Space{}, errors.New("normalized manifest SHA-256 mismatch")
 	}
 	var manifest struct {
-		Schema string `json:"schema_version"`
+		Schema  string `json:"schema_version"`
+		Profile string `json:"source_profile"`
 		Inputs []struct {
 			Source  string `json:"source_id"`
 			SHA     string `json:"input_sha256"`
@@ -71,7 +76,11 @@ func readNormalizedPrivate(dir, expectedSHA string) (ipset.Space, error) {
 		} `json:"inputs"`
 		Sets []normalizedSet `json:"sets"`
 	}
-	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != "v42-normalized-v1" || len(manifest.Inputs) == 0 {
+	schema := "v42-normalized-v1"
+	if core {
+		schema = "v42-core-v1"
+	}
+	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != schema || len(manifest.Inputs) == 0 || (core && manifest.Profile != "core-v42") {
 		return ipset.Space{}, errors.New("invalid normalized manifest")
 	}
 	sources := make(map[string]bool)
@@ -82,6 +91,9 @@ func readNormalizedPrivate(dir, expectedSHA string) (ipset.Space, error) {
 			return ipset.Space{}, errors.New("invalid normalized manifest source")
 		}
 		sources[item.Source] = true
+	}
+	if core && (len(sources) != 3 || !sources["iana-global-exceptions"] || !sources["iana-non-global"] || !sources["loyalsoldier-private"]) {
+		return ipset.Space{}, errors.New("unexpected Core normalized source inventory")
 	}
 	seen, represented := make(map[[2]string]bool), make(map[string]bool)
 	var private normalizedSet
@@ -169,12 +181,13 @@ func hasAdvisoryMask(set normalizedSet) bool {
 // the strict publication gate. RIR/blocked are validated even though reduced
 // reconstruction uses neither to add or subtract pre-overlay RU.
 func verifyProfile(opts Options, manifest buildPolicy) error {
-	if manifest.Profile != "v42-authoritative-core" || manifest.Pipeline != "v42-normalized-v1" ||
+	core := manifest.Pipeline == "v42-core-v1"
+	if manifest.Profile != "v42-authoritative-core" || (!core && manifest.Pipeline != "v42-normalized-v1") || (core && !manifest.CoreBlocks) ||
 		manifest.Reduced != nil && !*manifest.Reduced || !sha256Pattern.MatchString(manifest.PreOverlay) ||
 		!sha256Pattern.MatchString(manifest.NormalizedSHA) {
 		return errors.New("invalid authoritative profile binding")
 	}
-	private, err := readNormalizedPrivate(opts.NormalizedDir, manifest.NormalizedSHA)
+	private, err := readNormalizedPrivateProfile(opts.NormalizedDir, manifest.NormalizedSHA, core)
 	if err != nil {
 		return err
 	}

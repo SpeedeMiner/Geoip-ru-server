@@ -24,7 +24,7 @@ type CompatReportOptions struct {
 	ReplayDir           string
 	DataDir             string
 	NormalizedDir       string
-	CoreRawDir          string // explicit diagnostic Core generation; empty preserves historical reports
+	CoreRawDir          string // explicit Core generation; empty preserves historical reports
 	DatSHA256           string
 	DatBytes            int
 	InputProvenancePath string

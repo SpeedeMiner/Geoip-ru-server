@@ -50,6 +50,7 @@ env:
   V42_PIPELINE_MODE: "v42"
   # Exercise Core-only block acquisition in passive PR CI; do not switch production yet.
   V42_BLOCK_SOURCE_PROFILE: ${{ github.event_name == 'pull_request' && 'core' || 'historical' }}
+  V42_UPSTREAM_SOURCE_PROFILE: ${{ github.event_name == 'pull_request' && 'core' || 'historical' }}
   NORMALIZED_DIR: normalized
   RETENTION_TABLE: .github/data/v41-temporary-release-retention.tsv
   V41_ADVISORY_DUPES: "1"
@@ -456,6 +457,12 @@ jobs:
             historical) historical_block_files=("$BLOCKED_IPSUM_INPUT" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT") ;;
             *) exit 1 ;;
           esac
+          upstream_required=()
+          case "$V42_UPSTREAM_SOURCE_PROFILE" in
+            core) [[ "$V42_BLOCK_SOURCE_PROFILE" == core ]]; block_args+=(--core-upstream) ;;
+            historical) upstream_required=("$HYDRA_INPUT") ;;
+            *) exit 1 ;;
+          esac
           hold_args=()
           if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
               hold_args+=(--hold-inputs-dir "$V42_HOLD_INPUTS")
@@ -486,7 +493,7 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
 
-          for file in "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_SUBNET_INPUT" "${historical_block_files[@]}" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$HYDRA_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS"; do
+          for file in "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_SUBNET_INPUT" "${historical_block_files[@]}" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "${upstream_required[@]}" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS"; do
             test -s "$file" || { echo "::error::Missing or empty v41 build artifact: $file"; exit 1; }
           done
 
@@ -505,6 +512,7 @@ jobs:
           if [[ "$V42_PIPELINE_MODE" == v42 ]]; then normalized_args=("${input[@]}"); fi
           block_args=()
           if [[ "$V42_BLOCK_SOURCE_PROFILE" == core ]]; then block_args=(--core-blocks); fi
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then block_args+=(--core-upstream); fi
           "$GEOIP_CTL" validate base-artifacts --mode "$V42_PIPELINE_MODE" "${block_args[@]}" "${normalized_args[@]}" "$OUTPUT_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "$RIR_STATS" "$SOURCE_COUNTS" "$QUALITY_REPORT" "$PROVENANCE_FILE" "$CATEGORY_AUDIT" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE"
 
           # Independent v41 validation: the final GeoIP must contain exactly RU and PRIVATE,
@@ -563,6 +571,9 @@ jobs:
           bgp_args=()
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
             bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
+          fi
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+            bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/geoip-ctl-replay/loo-bgp-index")
           fi
           gate_quality="$RUNNER_TEMP/v41-quality-report-gate-copy.txt"
           cp -- "$V41_QUALITY_REPORT" "$gate_quality"
@@ -672,8 +683,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          upstream_scope=--upstream-catalog
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then upstream_scope=--core-upstream-catalog; fi
           /tmp/geoip-ctl bundle \
-            --upstream-catalog .github/data/v41-upstream-sources.json create \
+            "$upstream_scope" .github/data/v41-upstream-sources.json create \
             "$INPUT_PROVENANCE" . "$UPSTREAM_INPUTS_ARCHIVE"
           sha256sum "$UPSTREAM_INPUTS_ARCHIVE" > "$UPSTREAM_INPUTS_SHA"
 
@@ -788,7 +801,10 @@ jobs:
         run: |
           evidence="$RUNNER_TEMP/v41-advisory-inputs"
           mkdir "$evidence"
-          cp v41-global-pre-guard.dat v41-hydra-direct-global-audit.{tsv,json} "$evidence/"
+          cp v41-global-pre-guard.dat "$evidence/"
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == historical ]]; then
+            cp v41-hydra-direct-global-audit.{tsv,json} "$evidence/"
+          fi
           for name in "$V2FLY_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" \
             "$DAVOYAN_INPUT" "$DIGNE_INPUT" "$GOLUKON_INPUT" "$GRIMBIRD_INPUT"; do
             if [[ -f "$name" ]]; then
@@ -1224,6 +1240,10 @@ jobs:
       - name: Check changed prefixes in trusted source categories
         shell: bash
         run: |
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+            echo "Advisory DAT attribution: UNAVAILABLE (Core generation has no advisory DAT)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           "$GEOIP_CTL" report delta-trace \
             --delta "$RUNNER_TEMP/v41-pr-direct-delta.json" --mode all \
             --source "hydra=${HYDRA_INPUT}" \
@@ -1235,12 +1255,14 @@ jobs:
       - name: Trace added DIRECT prefixes to candidate inputs
         shell: bash
         run: |
+          advisory_args=()
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == historical ]]; then advisory_args=(--source "hydra-intent=${HYDRA_INPUT}"); fi
           "$GEOIP_CTL" report delta-trace \
             --delta "$RUNNER_TEMP/v41-pr-direct-delta.json" --mode added \
             --source "selected-origins=${RU_PREFIX_INPUT}" \
             --source "regional-rir=${RIR_RUKZBY_PREFIX_INPUT}" \
             --source "static-overrides=.github/data/v41-static-overrides.tsv" \
-            --source "hydra-intent=${HYDRA_INPUT}" \
+            "${advisory_args[@]}" \
             >> "$GITHUB_STEP_SUMMARY"
 
       - name: Retain exact pull request DIRECT delta
@@ -1255,6 +1277,10 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: |
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+            echo "Hydra shadow attribution: UNAVAILABLE (Core generation has no Hydra input; mandatory P10/P11 validation ran in assemble)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           bgp_args=()
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
             bgp_args=(--bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
@@ -1413,6 +1439,10 @@ jobs:
         shell: bash
         run: |
           set -eEuo pipefail
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+            echo "Provider/Hydra attribution: UNAVAILABLE (Core generation has no advisory inputs)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           trap 'echo "::warning::Provider/Hydra report unavailable; overlaps are unknown."' ERR
           registries="$RUNNER_TEMP/v41-provider-registries"
           "$GEOIP_CTL" bundle restore \

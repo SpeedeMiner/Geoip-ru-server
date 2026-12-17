@@ -145,6 +145,10 @@ var rirSources = map[string]string{
 }
 
 func snapshotSpec(input Snapshot, coreBlocks bool) (map[string]any, map[string]string) {
+	return snapshotSpecProfile(input, coreBlocks, false)
+}
+
+func snapshotSpecProfile(input Snapshot, coreBlocks, coreUpstream bool) (map[string]any, map[string]string) {
 	paths := make(map[string]string)
 	add := func(root, name string) map[string]any {
 		path := filepath.Join(root, name)
@@ -153,6 +157,9 @@ func snapshotSpec(input Snapshot, coreBlocks bool) (map[string]any, map[string]s
 	}
 	var dat, rir, block, iana []map[string]any
 	for name, categories := range datSources {
+		if coreUpstream && name != "loyalsoldier-private.dat" {
+			continue
+		}
 		row := add(input.Upstream, name)
 		row["expected"] = categories
 		dat = append(dat, row)
@@ -172,8 +179,11 @@ func snapshotSpec(input Snapshot, coreBlocks bool) (map[string]any, map[string]s
 	for _, name := range []string{"iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv"} {
 		iana = append(iana, add(input.Registry, name))
 	}
-	for _, name := range []string{"v2fly-geoip.dat.sha256sum", "w1zardz-ru-ipv4.txt", telegramSource} {
-		add(input.Upstream, name)
+	add(input.Upstream, telegramSource)
+	if !coreUpstream {
+		for _, name := range []string{"v2fly-geoip.dat.sha256sum", "w1zardz-ru-ipv4.txt"} {
+			add(input.Upstream, name)
+		}
 	}
 	paths["as-ip-blocks.tar.gz"] = input.IPverse
 	return map[string]any{
@@ -362,8 +372,12 @@ func Run(opts Options, stdout io.Writer) error {
 	// Compare both generations under the candidate block contract. A historical
 	// predecessor supplies the same critical subnet without its advisory bytes.
 	// The historical path still verifies all of its original inputs.
-	oldSpec, oldPaths := snapshotSpec(opts.Previous, candidate.CoreBlocks)
-	newSpec, newPaths := snapshotSpec(opts.Candidate, candidate.CoreBlocks)
+	coreUpstream := candidate.Pipeline == "v42-core-v1"
+	if previous.Pipeline == "v42-core-v1" && (!previous.CoreBlocks || !coreUpstream) {
+		return errors.New("Core predecessor cannot supply a historical upstream inventory")
+	}
+	oldSpec, oldPaths := snapshotSpecProfile(opts.Previous, candidate.CoreBlocks, coreUpstream)
+	newSpec, newPaths := snapshotSpecProfile(opts.Candidate, candidate.CoreBlocks, coreUpstream)
 	dir, err := os.MkdirTemp("", "v42-source-health-")
 	if err != nil {
 		return err

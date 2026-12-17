@@ -31,6 +31,12 @@ block_profile="$(jq -er 'if type != "object" then error("invalid policy")
     else "historical" end' "$candidate/geoip_RU_v41_manifest.json")"
 block_args=()
 if [[ "$block_profile" == core ]]; then block_args=(--core-blocks); fi
+upstream_scope="$("$tools/geoip-ctl" release-manifest upstream-scope "$candidate" --manifest "$manifest")"
+case "$upstream_scope" in
+  core-upstream) block_args+=(--core-upstream) ;;
+  upstream) ;;
+  *) echo "::error::Unknown upstream scope: $upstream_scope"; exit 2 ;;
+esac
 mkdir "$replay" "$artifacts"
 uid="$(id -u)"
 gid="$(id -g)"
