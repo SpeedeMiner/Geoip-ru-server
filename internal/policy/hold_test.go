@@ -295,13 +295,13 @@ func TestCoreBlockPinnedHOLD(t *testing.T) {
 		"mandatory_evidence": evidence,
 	}}})
 	for _, tc := range []struct {
-		name      string
-		seconds   int
-		status    string
-		anchor    string
-		fault     string
-		want      []string
-		allowed   bool
+		name    string
+		seconds int
+		status  string
+		anchor  string
+		fault   string
+		want    []string
+		allowed bool
 	}{
 		{"before-boundary", 172799, "SOURCE_UNAVAILABLE", first.Format(time.RFC3339), "", []string{scope}, true},
 		{"boundary-repeat", 172800, "SOURCE_UNAVAILABLE", first.Format(time.RFC3339), "", []string{scope}, true},
