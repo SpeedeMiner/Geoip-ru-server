@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Review only: bind the published generation; for a Core release acquire
+# advisory observations independently. Never use rolling, CAS or production state.
+ctl="$1"
+work="$(mktemp -d "$RUNNER_TEMP/v42-discovery.XXXXXXXX")"
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/release" "$work/data"
+rel="$work/release"
+data="$work/data"
+manifest="$rel/geoip_RU_v41_release_manifest.json"
+
+status() {
+  printf '### Positive Discovery (review-only)\n\nStatus: **%s**. %s\n\n' "$1" "$2" >> "$GITHUB_STEP_SUMMARY"
+  exit 0
+}
+
+api() {
+  timeout 20s gh api "$1" 2>/dev/null
+}
+
+fetch() {
+  curl --fail --silent --location --proto '=https' --proto-redir '=https' \
+    --connect-timeout 10 --max-time 45 --retry 1 --retry-max-time 50 \
+    --max-filesize "$3" --output "$2" "$1" 2>/dev/null
+}
+
+digest() {
+  sha256sum "$1" | cut -d ' ' -f 1
+}
+
+verify_asset() {
+  local name="$1" expected size
+  expected="$(jq -er --arg n "$name" '.assets[$n].sha256 | select(test("^[0-9a-f]{64}$"))' "$manifest" 2>/dev/null)" || return 1
+  size="$(jq -er --arg n "$name" '.assets[$n].bytes | select(type == "number" and . > 0 and . <= 134217728 and floor == .)' "$manifest" 2>/dev/null)" || return 1
+  [[ "$(wc -c < "$rel/$name")" == "$size" && "$(digest "$rel/$name")" == "$expected" ]]
+}
+
+ref="$(api "repos/$GITHUB_REPOSITORY/git/ref/heads/release")" || status UNAVAILABLE "Published release reference unavailable."
+revision="$(jq -er '.object.sha | select(test("^[0-9a-f]{40}$"))' <<< "$ref" 2>/dev/null)" || status CORRUPT "Invalid release reference."
+commit="$(api "repos/$GITHUB_REPOSITORY/git/commits/$revision")" || status UNAVAILABLE "Release identity unavailable."
+[[ "$(jq -r '.sha' <<< "$commit")" == "$revision" ]] || status CORRUPT "Release identity mismatch."
+pin="$(jq -er '.message | split("\n") | map(select(startswith("V41-Manifest-SHA256: "))) | select(length == 1) | .[0] | ltrimstr("V41-Manifest-SHA256: ") | select(test("^[0-9a-f]{64}$"))' <<< "$commit" 2>/dev/null)" || status CORRUPT "Missing unique manifest pin."
+observed="$(jq -er '.committer.date | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))' <<< "$commit" 2>/dev/null)" || status CORRUPT "Invalid snapshot time."
+epoch="$(date -u -d "$observed" +%s 2>/dev/null)" || status CORRUPT "Invalid snapshot time."
+now="$(date -u +%s)"
+(( epoch <= now )) || status CORRUPT "Snapshot time in the future."
+# This is a weekly snapshot freshness bound, not a source freshness proof or HOLD.
+(( now - epoch <= 604800 )) || status STALE "Published snapshot is older than seven days."
+
+raw="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$revision"
+fetch "$raw/geoip_RU_v41_release_manifest.json" "$manifest" 16384 || status UNAVAILABLE "Pinned manifest unavailable."
+[[ "$(digest "$manifest")" == "$pin" ]] || status CORRUPT "Pinned manifest digest mismatch."
+source="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$manifest" 2>/dev/null)" || status CORRUPT "Invalid source identity."
+run_url="$(jq -er '.workflow_run' "$manifest" 2>/dev/null)" || status CORRUPT "Missing run identity."
+run_prefix="https://github.com/$GITHUB_REPOSITORY/actions/runs/"
+run_id="${run_url#"$run_prefix"}"
+attempt="$(jq -er '.run_attempt | select(type == "number" and floor == . and . > 0) | tostring' "$manifest" 2>/dev/null)" || status CORRUPT "Invalid run attempt."
+[[ "$run_url" == "$run_prefix$run_id" && "$run_id" =~ ^[1-9][0-9]{0,19}$ && "$attempt" =~ ^[1-9][0-9]{0,9}$ ]] || status CORRUPT "Invalid generation identity."
+
+# Resolve the standard immutable snapshot, or a manually versioned snapshot
+# whose published manifest has the same independent pin. Never use rolling.
+tag="geoip-v41-snapshot-$run_id.$attempt"
+if ! snapshot="$(api "repos/$GITHUB_REPOSITORY/releases/tags/$tag")"; then
+  releases="$(api "repos/$GITHUB_REPOSITORY/releases?per_page=30")" || status UNAVAILABLE "Snapshot release unavailable."
+  snapshot="$(jq -ce --arg digest "sha256:$pin" '[.[] | select(.draft == false and (.tag_name | test("^v41\\.(0|[1-9][0-9]{0,5})$"))) | select(any(.assets[]; .name == "geoip_RU_v41_release_manifest.json" and .digest == $digest))] | select(length == 1) | .[0]' <<< "$releases" 2>/dev/null)" || status UNAVAILABLE "No matching immutable snapshot found."
+  tag="$(jq -er '.tag_name' <<< "$snapshot")"
+fi
+jq -e --arg tag "$tag" --arg digest "sha256:$pin" \
+  '.draft == false and .tag_name == $tag and ([.assets[] | select(.name == "geoip_RU_v41_release_manifest.json" and .digest == $digest)] | length == 1)' \
+  <<< "$snapshot" >/dev/null 2>&1 || status CORRUPT "Snapshot manifest identity mismatch."
+tag_ref="$(api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag")" || status UNAVAILABLE "Immutable snapshot tag unavailable."
+[[ "$(jq -r '.object.type' <<< "$tag_ref")" == commit && "$(jq -r '.object.sha' <<< "$tag_ref")" == "$revision" ]] || status CORRUPT "Snapshot tag does not bind the published release."
+unset GH_TOKEN
+
+for name in geoip_RU.dat geoip_RU_v41_manifest.json geoip_RU_input_provenance.tsv; do
+  fetch "$raw/$name" "$rel/$name" 134217728 || status UNAVAILABLE "Pinned release input unavailable."
+  verify_asset "$name" || status CORRUPT "Pinned release asset mismatch."
+done
+fetch "$raw/geoip_RU_blocked_ip_exact_and_legacy_hard.txt" "$rel/geoip_RU_blocked_ip_exact_and_legacy_hard.txt" 134217728 || status UNAVAILABLE "Pinned hard mask unavailable."
+for name in v41-upstream-sources.json v41-regional-admission-exclusions.tsv v41-reviewed-ipv6-admission-exclusions.tsv; do
+  fetch "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$source/.github/data/$name" "$data/$name" 4194304 || status UNAVAILABLE "Release-bound policy input unavailable."
+done
+archive="v41-upstream-inputs.tar.gz"
+fetch "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$archive" "$rel/$archive" 134217728 || status UNAVAILABLE "Pinned positive-source bundle unavailable."
+verify_asset "$archive" || status CORRUPT "Positive-source bundle digest mismatch."
+
+# Select the inventory from the digest-bound release policy, never from missing files.
+scope="$("$ctl" release-manifest upstream-scope "$rel" --manifest "$manifest" 2>/dev/null)" || status CORRUPT "Invalid release-bound upstream profile."
+case "$scope" in
+  upstream) bundle_scope=--upstream-catalog ;;
+  core-upstream) bundle_scope=--core-upstream-catalog ;;
+  *) status CORRUPT "Unknown release-bound upstream profile." ;;
+esac
+# Keep native strict restore (including mandatory PRIVATE and Telegram) for both profiles.
+prov="$rel/geoip_RU_input_provenance.tsv"
+"$ctl" bundle "$bundle_scope" "$data/v41-upstream-sources.json" restore "$prov" "$rel/$archive" "$work/raw" >/dev/null 2>&1 || status CORRUPT "Release-bound upstream bundle verification failed."
+cp "$work/raw/telegram-official-cidrs.txt" "$data/v41-telegram-official-cidrs.txt" 2>/dev/null || status CORRUPT "Release-bound Telegram input missing."
+raw_dir="$work/raw"
+observation_time="$observed"
+observation_kind="Archived observations only"
+if [[ "$scope" == core-upstream ]]; then
+  # The Core archive intentionally contains no positive feeds. Use the accepted
+  # isolated allowlisted acquisition profile with a fresh directory/provenance.
+  # Never mix these observations into the generation's provenance or restore.
+  raw_dir="$work/discovery"
+  mkdir "$raw_dir"
+  prov="$work/discovery-provenance.tsv"
+  if timeout --kill-after=5s 180s env -u V41_HTTP_CACHE_DIR "$ctl" fetch upstream \
+    --profile discovery-v42 --catalog "$data/v41-upstream-sources.json" \
+    --root "$raw_dir" --provenance "$prov" >/dev/null 2>&1; then
+    observation_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  else
+    rc=$?
+    if [[ "$rc" == 124 || "$rc" == 137 ]]; then
+      status UNAVAILABLE "Independent positive-source acquisition timed out."
+    fi
+    status UNKNOWN "Independent positive-source acquisition could not be verified."
+  fi
+  observation_kind="Independent positive-source acquisition; release archive has no advisory inputs"
+fi
+# Capture time does not prove source freshness, origin or locality.
+"$ctl" audit discovery-gaps --release-dir "$rel" --release-manifest-sha256 "$pin" \
+  --data-dir "$data" --raw-dir "$raw_dir" --provenance "$prov" \
+  --provenance-sha256 "$(digest "$prov")" --observed-at "$observation_time" \
+  > "$work/report.json" 2>/dev/null || status CORRUPT "Pinned Discovery input verification failed."
+jq -e '.schema == "v42-positive-discovery-v1" and .review_only == true and (.source_set_complete | type == "boolean") and (.available_sources | type == "number" and . >= 0 and . <= 8 and floor == .)' "$work/report.json" >/dev/null 2>&1 || status CORRUPT "Invalid aggregate report."
+result=UNKNOWN
+if jq -e '.source_set_complete == true' "$work/report.json" >/dev/null; then
+  result=AVAILABLE
+elif [[ "$scope" == core-upstream ]] && jq -e '.available_sources == 0' "$work/report.json" >/dev/null; then
+  result=UNAVAILABLE
+fi
+{
+  printf '### Positive Discovery (review-only)\n\nStatus: **%s**. Pinned release: %s. Snapshot time: %s.\n\n' "$result" "$revision" "$observed"
+  printf 'Upstream profile: %s. Observation time: %s. %s; source freshness, origin, locality, guard value and production gain are not established.\n\n' "$scope" "$observation_time" "$observation_kind"
+  printf '%s\n' '~~~json'
+  cat "$work/report.json"
+  printf '%s\n' '~~~'
+} >> "$GITHUB_STEP_SUMMARY"

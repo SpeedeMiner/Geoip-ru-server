@@ -120,6 +120,31 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  positive-discovery:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go and build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+
+      - name: Review positive source gaps
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/run_v42_discovery_gaps.sh /tmp/geoip-ctl
+
   persist-quality-state:
     needs: quality-audit
     if: github.ref == 'refs/heads/main' && needs.quality-audit.outputs.state_changed == 'true'

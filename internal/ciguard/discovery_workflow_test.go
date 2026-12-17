@@ -1,0 +1,62 @@
+package ciguard
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestWeeklyPositiveDiscoveryBoundary(t *testing.T) {
+	root := repoRoot(t)
+	read := func(name string) string {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	weekly := read(".github/workflows/v42-quality-audit.yml")
+	wf, err := ParseWorkflow("v42-quality-audit.yml", weekly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	discovery := wf.Jobs["positive-discovery"]
+	if discovery == nil || len(discovery.Needs) != 0 || len(discovery.Outputs) != 0 ||
+		!maps.Equal(discovery.Permissions, map[string]string{"contents": "read"}) {
+		t.Fatal("Discovery must be an independent read-only job with no outputs")
+	}
+	if !strings.Contains(weekly, "cron: '17 3 * * 0'") ||
+		!slices.Contains(wf.Triggers, "schedule") || !slices.Contains(wf.Triggers, "workflow_dispatch") {
+		t.Fatal("weekly trigger contract changed")
+	}
+	for name, job := range wf.Jobs {
+		if slices.Contains(job.Needs, "positive-discovery") {
+			t.Fatalf("%s depends on Discovery", name)
+		}
+	}
+	for _, step := range discovery.Steps {
+		if step.Uses != "" && (!strings.HasPrefix(step.Uses, "actions/checkout@") || step.With["persist-credentials"] != "false") {
+			t.Fatal("Discovery must not cache, upload or persist credentials")
+		}
+	}
+	prod := read(".github/workflows/geoip-v41.yml")
+	if strings.Contains(prod, "positive-discovery") || strings.Contains(prod, "run_v42_discovery_gaps.sh") ||
+		!strings.Contains(prod, "cron: \"45 3 * * *\"") {
+		t.Fatal("production must not depend on Discovery or change schedule")
+	}
+	script := read(".github/scripts/run_v42_discovery_gaps.sh")
+	for _, want := range []string{"audit discovery-gaps", "--release-manifest-sha256", "--provenance-sha256", "release-manifest upstream-scope", "--core-upstream-catalog", "--upstream-catalog", "--profile discovery-v42", "env -u V41_HTTP_CACHE_DIR", "GITHUB_STEP_SUMMARY", "status UNAVAILABLE", "status STALE", "status CORRUPT", "result=UNKNOWN"} {
+		if !strings.Contains(script, want) {
+			t.Errorf("Discovery missing contract: %s", want)
+		}
+	}
+	for _, forbidden := range []string{"GITHUB_OUTPUT", "GITHUB_ENV", "state-sync", "AUTO_APPROVED", "git push", "gh release upload", "actions/upload-artifact", "latest-geoip-client-v41"} {
+		if strings.Contains(script, forbidden) {
+			t.Errorf("Discovery contains forbidden path: %s", forbidden)
+		}
+	}
+}
