@@ -157,7 +157,7 @@ func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
 		if err != nil {
 			return err
 		}
-		if name == "operators" && (len(seen) == 0 || len(seen) > 131) {
+		if name == "operators" && (len(seen) == 0 || len(seen) > 180) {
 			return errors.New("missing or oversized operator registry")
 		}
 		inputs[key] = normalizePolicySpace(set)
@@ -172,7 +172,7 @@ func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
 			minimum := 64
 			if prefix.Addr().Is4() {
 				minimum = 23
-				// Exact wider Tier 1 assignments reviewed in #208/#209; no wider
+				// Exact wider Tier 1 assignments reviewed in #208/#209 and #211; no wider
 				// admission for other prefixes or origins.
 				if row[1] == "RU" {
 					switch row[0] + " " + row[2] {
@@ -181,7 +181,16 @@ func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
 						"193.107.112.0/22 AS48004",
 						"195.18.16.0/22 AS48004",
 						"192.162.160.0/22 AS56587",
-						"91.222.48.0/22 AS51917":
+						"91.222.48.0/22 AS51917",
+						"185.114.136.0/22 AS204108",
+						"31.131.128.0/21 AS48595",
+						"178.158.128.0/18 AS50780",
+						"91.219.196.0/22 AS51725",
+						"91.225.220.0/22 AS51725",
+						"176.111.80.0/20 AS51725",
+						"176.100.56.0/21 AS57460",
+						"95.215.164.0/22 AS197002",
+						"178.212.232.0/21 AS197002":
 						minimum = prefix.Bits()
 					}
 				}
