@@ -281,7 +281,13 @@ func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
 				scopeDir = string(replay.BundleScopeBlock)
 			}
 			outSub := filepath.Join(opts.OutputDir, j.side+"-"+scopeDir)
-			if _, rerr := replay.RestoreBundle(j.provenance, j.archive, outSub, j.scope, opts.CatalogPath); rerr != nil {
+			var rerr error
+			if j.side == "previous" && j.scope == replay.BundleScopeBlock && opts.CandidateCoreBlocks {
+				_, rerr = replay.RestoreHistoricalBlockSubnet(j.provenance, j.archive, outSub)
+			} else {
+				_, rerr = replay.RestoreBundle(j.provenance, j.archive, outSub, j.scope, opts.CatalogPath)
+			}
+			if rerr != nil {
 				mu.Lock()
 				if firstErr == nil {
 					firstErr = fmt.Errorf("restore %s %s bundle: %w", j.side, j.scope, rerr)

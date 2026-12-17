@@ -248,6 +248,45 @@ func TestCoreBlockBundleRoundTripAndIntegrity(t *testing.T) {
 	if _, err := VerifyBundle(legacyProv, legacyArch, BundleScopeCoreBlock, ""); err == nil {
 		t.Fatal("Core verification accepted historical archive")
 	}
+	projected := filepath.Join(legacyDir, "projected")
+	if _, err := RestoreHistoricalBlockSubnet(legacyProv, legacyArch, projected); err != nil {
+		t.Fatal(err)
+	}
+	entries, err = os.ReadDir(projected)
+	if err != nil || len(entries) != 1 || entries[0].Name() != subnet {
+		t.Fatalf("unexpected historical projection: %v, %v", entries, err)
+	}
+	legacyWant, err := os.ReadFile(filepath.Join(legacySrc, subnet))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = os.ReadFile(filepath.Join(projected, subnet))
+	if err != nil || !bytes.Equal(legacyWant, got) {
+		t.Fatalf("projected subnet mismatch: %v", err)
+	}
+	if _, err := RestoreHistoricalBlockSubnet(legacyProv, legacyArch, projected); err == nil {
+		t.Fatal("historical projection overwrote existing directory")
+	}
+	if _, err := RestoreHistoricalBlockSubnet(prov, arch, filepath.Join(tmp, "wrong-profile")); err == nil {
+		t.Fatal("historical projection accepted Core archive")
+	}
+	// The transition must not waive the authenticated historical envelope.
+	corrupt, err := os.ReadFile(legacyArch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corrupt[len(corrupt)-8] ^= 1
+	badArchive := filepath.Join(legacyDir, "corrupt.tar.gz")
+	if err := os.WriteFile(badArchive, corrupt, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	badOut := filepath.Join(legacyDir, "corrupt-projection")
+	if _, err := RestoreHistoricalBlockSubnet(legacyProv, badArchive, badOut); err == nil {
+		t.Fatal("historical projection accepted corrupt archive")
+	}
+	if _, err := os.Stat(badOut); !os.IsNotExist(err) {
+		t.Fatalf("corrupt archive created output: %v", err)
+	}
 	want[0] ^= 1
 	if err := os.WriteFile(filepath.Join(src, subnet), want, 0o644); err != nil {
 		t.Fatal(err)
