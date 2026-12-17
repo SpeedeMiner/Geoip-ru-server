@@ -32,12 +32,12 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | Остаток после P ∪ H | 808883 | 258262959165988636467172464394240 |
 | Покрытие v2fly после P ∪ H, % | 98.259755 | 74.913622 |
 | Прочие обоснованные исключения (глобальные сети, не mandatory) | 38784 | 0 |
-| Tier 1 | 66560 | 0 |
-| Tier 2 | 152832 | 20203187485766504159499580866560 |
+| Tier 1 | 70144 | 0 |
+| Tier 2 | 155144 | 20203187485766504159499580866560 |
 | Tier 3 (включает mandatory) | 38811 | 0 |
-| UNKNOWN | 550707 | 238059771680222132307672883527680 |
-| Потенциальное покрытие после Tier 1, % | 98.402896 | 74.913622 |
-| После Tier 1 и P ∪ H, % | 98.402953 | 74.913622 |
+| UNKNOWN | 544811 | 238059771680222132307672883527680 |
+| Потенциальное покрытие после Tier 1, % | 98.410607 | 74.913622 |
+| После Tier 1 и P ∪ H, % | 98.410664 | 74.913622 |
 
 Нормализованные CIDR (не метрика равенства):
 
@@ -64,17 +64,19 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | FOREIGN_ORIGIN | 0 | 0 |
 | STALE_OR_UNANNOUNCED | 71168 | 2535301200456458802993406410752 |
 | V2FLY_GEOLOCATION_ERROR | 0 | 0 |
-| POLICY_GAP | 66560 | 0 |
-| REVIEW_REQUIRED | 81664 | 17667886285310045356506174455808 |
-| UNKNOWN | 550707 | 238059771680222132307672883527680 |
+| POLICY_GAP | 70144 | 0 |
+| REVIEW_REQUIRED | 83976 | 17667886285310045356506174455808 |
+| UNKNOWN | 544811 | 238059771680222132307672883527680 |
 
 [Полный TSV](v2fly-ru-coverage-gap.tsv): 1781 IPv4 и 6654 IPv6 непересекающихся строк (CIDR могут быть дополнительно разбиты по доказательству, origin или признаку). Повторно нормализованный union TSV равен A − B в обоих направлениях, sum(length rows) = union(length), попарные пересечения 0. Tier 1 ∩ B/P/H = 0/0, Tier 1 − (A − B) = 0/0. Проверка не по строкам и не только по количеству адресов. UNKNOWN остаётся учтённой категорией, а не доказанным PROXY.
 
-Всесетевой scan: остаток после P/H не пересекает S, Q и G (точные региональные IPv4 и reviewed IPv6 exclusions) в обоих AF; пересечение с reviewed operator registry до удаления H — 1 IPv4, уже обязательное исключение. Отсутствие в S/Q объясняет отсутствие обычного regional/RIR admission, но не устанавливает индивидуальную первопричину для каждого UNKNOWN. BGP90 покрывает 588624 IPv4 / 90413614099090542552660364492800 IPv6 из остатка; без наблюдения 220259 / 167849345066898093914512099901440. В остаточном UNKNOWN с наблюдением 401616 / 72745727813780497196154190036992, без наблюдения 149091 / 165314043866441635111518693490688. Неанонсируемые в текущем RIS (порог 10 full-feed peers) и RouteViews крупные проверенные участки отнесены к STALE_OR_UNANNOUNCED только при отсутствии в BGP90; это Tier 2, не доказанное зарубежное назначение. Где историческая видимость конфликтует с текущей — REVIEW_REQUIRED.
+Всесетевой scan: остаток после P/H не пересекает S, Q и G (точные региональные IPv4 и reviewed IPv6 exclusions) в обоих AF; пересечение с reviewed operator registry до удаления H — 1 IPv4, уже обязательное исключение. Отсутствие в S/Q объясняет отсутствие обычного regional/RIR admission, но не устанавливает индивидуальную первопричину для каждого UNKNOWN. BGP90 покрывает 588624 IPv4 / 90413614099090542552660364492800 IPv6 из остатка; без наблюдения 220259 / 167849345066898093914512099901440. В остаточном UNKNOWN с наблюдением 395720 / 72745727813780497196154190036992, без наблюдения 149091 / 165314043866441635111518693490688. Неанонсируемые в текущем RIS (порог 10 full-feed peers) и RouteViews крупные проверенные участки отнесены к STALE_OR_UNANNOUNCED только при отсутствии в BGP90; это Tier 2, не доказанное зарубежное назначение. Где историческая видимость конфликтует с текущей — REVIEW_REQUIRED.
 
 Нет доказанных новых ошибочных mandatory exclusions в исследованном gap: 27 IPv4 соответствуют R, однако актуальность каждого решения регулятора заново не проверена. Не обнаружено G-совпадений. Не заявляем, что все существующие исключения правильны. FOREIGN_ORIGIN и V2FLY_GEOLOCATION_ERROR оставлены 0, поскольку для такой категоричной классификации нужны точные доказательства, не только ASN/страна регистрации.
 
-## 4. Tier 1 — точный потенциальный R2: AS42065
+## 4. Tier 1 — точные кандидаты потенциального R2
+
+### 4.1. AS42065 (ранее принятые evidence)
 
 Global Network Management Inc / еТелеком, оператор Санкт-Петербурга и Ленинградской области. **30 точных IPv4 origin/prefix записей, 66560 уникальных IPv4, 0 IPv6**. RIR delegation AG (RIPEstat 2026-12-15), но официальный geofeed [etelecom.ru/files/geofeed.csv](https://etelecom.ru/files/geofeed.csv) содержит эти exact routes либо покрывающий RU/Saint-Petersburg диапазон (83.243.64.0/21 и 95.161.96.0/21). [Официальный сайт услуг](https://etelecom.ru/internet-podkluchenie/admiraltejskij-rabochij_per), [описание оператора](https://etelecom.ru/vakansii), [документы АО ЭлектронТелеком](https://b2b.etelecom.ru/dokumenty/politika-cookie/). Для семи крупных префиксов также RIPE WHOIS: RU, geoloc 59.94 30.34, geofeed, ORG-GNMI1-RIPE; eTelecom-Customers 95.161.0.0/18. RIR AG не равен месту эксплуатации. Origin подтверждён текущим RIS 08:00 UTC (точные маршруты и parent more-specific для 95.161.95/96–104/125/127), RouteViews exact origin; RPKI Valid на фактических маршрутах (RIPEstat для 7 крупных, RouteViews для остальных). Для 95.161.0.0/18 — 323/323 RIS, 186 RouteViews reporting peer entries (не независимые ASN; timestamps в ответах могут различаться); для других крупных 322–323/323 RIS; для дополнительно проверенных 186 RV entries. Источники наблюдались 17 декабря примерно 13:08–13:18 UTC, RIB RIS 08:00 UTC. На запросах широких маршрутов отсутствуют видимые more-specific с другим origin; `95.140.92.0/24` и `95.140.94.0/24` — exact AS42065 с покрывающим `95.140.80.0/20` AS31500, не включать /20. `95.161.98.0/23` — exact AS31500, оставлен Tier 2, не присвоен AS42065. Остаток `95.161.94.0/24` и неанонсируемые части /19 не включены.
 
@@ -111,7 +113,23 @@ Global Network Management Inc / еТелеком, оператор Санкт-П
 | 213.21.0.0/19 | AS42065 | 8192 |
 | 213.21.48.0/20 | AS42065 | 4096 |
 
-В будущем R2 сохранить точные origin/prefix; реестр уже достиг cap 180. Потребуются явное изменение cap и строго точные исключения для wide routes, как в #212 (не ASN-wide). Не делить агрегаты на синтетические /23 для обхода валидатора: ROA maxLength ряда агрегатов равен исходному prefix length. Проверить фактический production admission на фиксированных входах, exact delta +66560/−0 IPv4, +0/−0 IPv6, protected coverage, gates и format parity. Это ожидаемая дельта на данном снимке, не фактическая дельта сборки. Не добавлять 2a02:1e1::/32 вместе с IPv4: RIR AG, RIPE WHOIS ETELECOM-IPv6/RU/geoloc, 314/315 RIS и 170 RV entries, RPKI Valid, но отсутствует в прочитанном IPv4 geofeed; требуется подтверждение точного IPv6 назначения.
+В будущем R2 сохранить точные origin/prefix; реестр уже достиг cap 180. Потребуются явное изменение cap и строго точные исключения для wide routes, как в #212 (не ASN-wide). Не делить агрегаты на синтетические /23 для обхода валидатора: ROA maxLength ряда агрегатов равен исходному prefix length. Проверить фактический production admission на фиксированных входах, exact delta AS42065 +66560/−0 IPv4, +0/−0 IPv6, protected coverage, gates и format parity. Это ожидаемая дельта на данном снимке, не фактическая дельта сборки. Не добавлять 2a02:1e1::/32 вместе с IPv4: RIR AG, RIPE WHOIS ETELECOM-IPv6/RU/geoloc, 314/315 RIS и 170 RV entries, RPKI Valid, но отсутствует в прочитанном IPv4 geofeed; требуется подтверждение точного IPv6 назначения.
+
+### 4.2. AS48573 — VIDNOENET, дополнительные 3584 IPv4
+
+[PeeringDB AS48573](https://www.peeringdb.com/api/net?asn=48573): NFS Telecom, website vidnoe.net, Regional, Cable/DSL/ISP. [Действующий сайт](https://vidnoe.net/), [новости ноября 2026](https://vidnoe.net/news), [описание](https://vidnoe.net/about) подтверждают услуги в Видном и Ленинском округе. Текущее WHOIS AS48573: VIDNOENET, ORG-PPD3-RIPE, PHAETON-MNT; пять рассмотренных префиксов WHOIS country RU при делегации SI. Все пять exact RIS 08:00 UTC, 323/323 peers, exact RV 177–178 peer entries, RPKI Valid, все видимые same-origin more-specific (8 /24) проверены ROV Valid. ANN:48573 (13 маршрутов) пересекает остаток в этих пяти строках; дополнительных gaps этого ASN в TSV не обнаружено.
+
+Ключевой новый независимый от RIR/BGP признак — реально действующие DNS-записи инфраструктуры оператора (запросы Google Public DNS 17.12). Оба NS-домена ns1/ns2.vidnoenet.ru и ns1/ns2.vidnoe.net дают соответственно 31.185.0.8 и 37.27.64.97. Reverse NS каждой /24 в трех нижеследующих префиксах — ns1.vidnoenet.ru и ns2.vidnoenet.ru. В сочетании с текущим WHOIS, узким региональным профилем ISP и согласованными exact BGP/RPKI это достаточное evidence для Tier 1 **как кандидата**, не утверждение физического местоположения всех адресов.
+
+| Exact prefix | Origin | IPv4 | Reverse /24 zones | Дополнительное evidence |
+|---|---|---:|---:|---|
+| 31.185.0.0/21 | AS48573 | 2048 | 8/8 | dhcp.vidnoe.net и static.vidnoe.net → 31.185.0.100; 31.185.7.100 PTR cgnat-pool.31.185.7.100.vidnoe.net |
+| 185.43.8.0/22 | AS48573 | 1024 | 4/4 | 185.43.8.1 PTR gw-vl400.vidnoenet.ru |
+| 193.29.230.0/23 | AS48573 | 512 | 2/2 | 193.29.230.1 PTR gw.vidnoe.net |
+
+Не допускаем 94.143.40.0/21 (7/8 reverse zones; 40.143.94.in-addr.arpa NXDOMAIN) и 95.215.136.0/23 (обе reverse zones NXDOMAIN) целиком по ASN. Это Tier 2, отсутствие reverse DNS не означает foreign. Проверены exact route, RIR, RV и ROV также для этих двух. DNS — evidence назначения, не hard exclusions и не самостоятельный автоматический admission. `VIDNOE` evidence: [official DHCP instructions](https://dhcp.vidnoe.net/), [PeeringDB](https://www.peeringdb.com/api/net?asn=48573), [forward DNS](https://dns.google/resolve?name=dhcp.vidnoe.net&type=A), [reverse NS example](https://dns.google/resolve?name=0.185.31.in-addr.arpa&type=NS), [CGNAT PTR](https://dns.google/resolve?name=100.7.185.31.in-addr.arpa&type=PTR). Повторить NS для каждого указанного /24, PTR — на перечисленных IP.
+
+Три exact route/prefix дают +3584 IPv4 / 0 IPv6 потенциального покрытия, общий Tier 1 33 пары, 70144 IPv4 / 0 IPv6. Интервальные границы исходного TSV неизменны; каждый новый Tier 1 был в ранее проверенном A−B и вне P/H; отдельно проверено отсутствие IPv4 пересечений каждого с 416 CIDR фактического H из закрепленного release blob. Декодирование B/P и H SHA-256 заново не выполнялись. Для R2 необходима отдельная авторизация и actual gates/delta; не менять реестр этим PR.
 
 ## 5. Tier 2 и прочие категории
 
@@ -123,7 +141,7 @@ Global Network Management Inc / еТелеком, оператор Санкт-П
 
 ### 5.1. Продолжение live research (17.12.2026 UTC)
 
-Проверены 37 ранее UNKNOWN строк без изменения их CIDR/границ. Запросы RIPEstat на RIB 08:00 UTC, RIR result_time 15.12; RouteViews live read (peer entries, не число независимых ASN). Не повторяли #211/#212 и принятый Tier 1. Для всех 32 IPv6 строк проверены exact RIS, RIR, RouteViews, ROV для основного origin и ANN; см. evidence keys и flags каждой строки. Default routes игнорировались.
+В предыдущем проходе (HEAD d09bdd84) проверены 37 ранее UNKNOWN строк без изменения их CIDR/границ. Запросы RIPEstat на RIB 08:00 UTC, RIR result_time 15.12; RouteViews live read (peer entries, не число независимых ASN). Не повторяли #211/#212 и принятый Tier 1. Для всех 32 IPv6 строк проверены exact RIS, RIR, RouteViews, ROV для основного origin и ANN; см. evidence keys и flags каждой строки. Default routes игнорировались.
 
 - AS30788 Seven Digital Network Services LLC: 18 exact routes (12 /29 и 6 /32), RIR AE, 314/315 RIS, 172/173 RV entries; 11 Valid, 7 NotFound. Для /32 RIR covering /29, не отдельная делегация. WHOIS двух проверенных /29 содержит RU при AE delegation, не подтверждает эксплуатацию всех блоков в RU. No visible conflicting more-specific at RIS >=10 peers; независимая локальность для каждого назначения не доказана.
 - AS61164 LIR Limited: 9 exact /29, RIR AE, 314/315 RIS, 172 RV entries, все Valid; WHOIS 2a01:5f20::/29 содержит RU при AE delegation. No visible more-specific conflict; конечное назначение не доказано. Оба ASN остаются Tier 2, не mandatory exclusions и не ASN-wide DIRECT.
@@ -134,7 +152,16 @@ Global Network Management Inc / еТелеком, оператор Санкт-П
 - 34.99.48.0/21: only covering 34.99.48.0/20 AS396982 Google, RV exact 189 entries, ROV Valid для /20, RIR US covering /10. [GGL = действующий Global Guard](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/.github/data/v41-global-infrastructure-asns.tsv) DENY_GEOIP_ONLY; +2048 IPv4 в Tier 3, не mandatory.
 - 162.62.16.0/20: SG RIR / RU WHOIS ACEVILLEPTELTD-SG, no BGP90, RIS exact/less/more-specific отсутствуют, RV only defaults. Tier 2 STALE_OR_UNANNOUNCED, не доказательство foreign.
 
-Решение: не повышать ни один из этих кандидатов до Tier 1 без независимого доказательства регионального назначения. Интервальный набор TSV неизменен (все 8435 строк: family/prefix/addresses byte-for-byte, прежний Tier 1 неизменен), пересчитаны все категории и ASN totals точными BigInt. В UNKNOWN осталось 550707 IPv4 / 238059771680222132307672883527680 IPv6; live research всё ещё частичен.
+Решение предыдущего прохода: не повышать кандидатов до Tier 1 без независимого доказательства регионального назначения (AS48573 впоследствии уточнён в §4.2). Интервальный набор TSV неизменен (все 8435 строк: family/prefix/addresses byte-for-byte, прежний Tier 1 неизменен), пересчитаны все категории и ASN totals точными BigInt. В UNKNOWN осталось 550707 IPv4 / 238059771680222132307672883527680 IPv6; live research всё ещё частичен.
+
+### 5.2. Дополнительный целевой проход (17.12.2026 UTC)
+
+- AS48573: см. §4.2, три exact Tier 1, два Tier 2. 
+- AS49813/AS51497: ANN:49813 (10 routes), ANN:51497 (2 routes); найдены четыре ранее UNKNOWN строки в 109.105.144.0/21 (RIR covering /19 AE, WHOIS RU, RIS 322/323, RV exact 188, ROV Valid, same-origin more-specific 109.105.150.0/24). Размечены только имеющиеся gap intervals, не весь covering /21. 109.105.138.0/24: RIS exact MOAS, RV 119 entries AS51497 и 71 AS49813, оба exact ROA Valid. MOAS не доказательство foreign, но не основание автоматического DIRECT. 5.63.131.0/24 WHOIS covering 5.63.128.0/22 INNOVA / Innova RU Infrastructure, а 5.63.132.0/22 — Innova Infrastructure country RU без явного RU purpose. [INNOVA-RU](https://bgp.he.net/net/5.63.131.0/24) подтверждает named RU assignment и связанные сервисы, но весь /21 не подтверждён независимо. Tier 2 оставлен без повышения.
+- AS56528: ANN (8 routes) и независимые RV/RIPE ROV запросы по каждому 31.25.224–231.0/24 (`BIGMMO8` = RV:<exact /24> и ROV:<exact /24>, AS56528). Все восемь exact /24 ROV NotFound, RV 177–179 entries каждого. WHOIS CY aggregate не объясняет конечное назначение каждого /24. Не подменяем восемь реальных маршрутов синтетическим /21. Tier 2.
+- AS42065 IPv6: exact 2a02:1e1::/32 в ANN (32 routes), RIPE WHOIS ETELECOM-IPv6 RU/geoloc; [PeeringDB](https://www.peeringdb.com/api/net?asn=42065) заявляет Regional Cable/DSL/ISP, 2 IPv6 prefixes. Публичные AAAA etelecom.ru, www.etelecom.ru, my.etelecom.ru, ns1.etelecom.ru, ns2.etelecom.ru не дали адресов. Независимого точного IPv6 assignment не установлено; Tier 2 без повышения.
+
+Изменены evidence/classification 13 строк, включая 8 ранее UNKNOWN. Интервальные triples всех 8435 строк идентичны, прежние 30 Tier 1 AS42065 не изменены. UNKNOWN теперь 544811 IPv4 / 238059771680222132307672883527680 IPv6. Все категории и ASN totals пересчитаны BigInt. Production delta 0/0, никакого изменения admission. Снимок B/P/H прежний, live evidence имеет отдельную дату.
 
 Группировка по указанному ASN (включая reported origin candidates, категории не смешивать с Tier 1; пустой ASN отдельно):
 
@@ -150,8 +177,8 @@ Global Network Management Inc / еТелеком, оператор Санкт-П
 | AS396982 | 2048 | 0 |
 | AS42065 | 66560 | 79228162514264337593543950336 |
 | AS45102 | 24576 | 0 |
-| AS48573 | 2048 | 0 |
-| AS49813 | 5888 | 0 |
+| AS48573 | 6144 | 0 |
+| AS49813 | 7688 | 0 |
 | AS49813,AS51497 | 256 | 0 |
 | AS50245 | 4096 | 0 |
 | AS51964 | 8192 | 0 |
@@ -255,7 +282,7 @@ for f in (4,6):
 
 ## 7. Приёмка и ограничения
 
-- PASS: snapshot binding/actual full DAT SHA, exact A/B/P/H interval accounting, complete disjoint TSV partition including UNKNOWN, Tier 1 exact origin/RPKI/local geofeed/no P/H overlaps, R0 scope. H checksum sidecar and blob pinned; exact bytes independently verifiable with snippet. No production changes; no new workflow/gate/runner dependency, no repeat production build. Published #212 gates PASS, not substituted for this PR's CI.
-- Live research is **partial**: 550707 IPv4 / 238059771680222132307672883527680 IPv6 remain UNKNOWN; additional Tier 2 requires live prefix-level review. No assertion that unknown addresses are foreign, stale or unusable. No full live global RIB or RIR join, no independent per-prefix field verification for every residual interval, no active RF reachability; RouteViews peer timestamps and RIS collector filters differ. Official power-servers geofeed inaccessible. Data sources and timestamps can drift; this is not locked-input A/B across different dates. Prior #211/#212 accepted evidence reused.
+- PASS: snapshot binding/actual full DAT SHA, exact A/B/P/H interval accounting, complete disjoint TSV partition including UNKNOWN, Tier 1 exact origin/RPKI, local geofeed (AS42065) or operator/PeeringDB/reverse DNS evidence (AS48573), no P/H overlaps, R0 scope. H checksum sidecar and blob pinned; exact bytes independently verifiable with snippet. No production changes; no new workflow/gate/runner dependency, no repeat production build. Published #212 gates PASS, not substituted for this PR's CI.
+- Live research is **partial**: 544811 IPv4 / 238059771680222132307672883527680 IPv6 remain UNKNOWN; additional Tier 2 requires live prefix-level review. No assertion that unknown addresses are foreign, stale or unusable. No full live global RIB or RIR join, no independent per-prefix field verification for every residual interval, no active RF reachability; RouteViews peer timestamps and RIS collector filters differ. Official power-servers geofeed inaccessible. Data sources and timestamps can drift; this is not locked-input A/B across different dates. Prior #211/#212 accepted evidence reused.
 - No merge authorization. CI exact new PR HEAD to be checked; Draft until acceptance. Future R2 only for reviewed exact pairs after owner approval and production gates; never auto-admit v2fly.
 
