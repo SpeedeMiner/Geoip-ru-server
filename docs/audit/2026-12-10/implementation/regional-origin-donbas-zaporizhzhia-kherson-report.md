@@ -12,7 +12,7 @@
   - `geoip_PRIVATE.srs`: SHA-256 `b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4` (228 B, 30 IPSet-записей; интервально идентично `PRIVATE` в `geoip_RU.dat` по IPv4 и IPv6).
   - `geoip_RU_v41_blocked_ip_exclusions.txt`: 420 эффективных mandatory hard exclusions (из 200 231 исходных v37), SHA-256 `3745eb9bce5c729fee472f45950f2e9b2f88fb82ded477228cf7310dc73ece08`.
   - `geoip_RU_quality_report.txt`: SHA-256 `c69cd4c6688fb9c06b526670d7460dcc3126b98363555da89903553cbbadd282` (4 411 B).
-- **Окно живых реестровых и BGP-наблюдений:** `2026-12-17T11:14:59Z` – `2026-12-17T11:59:47Z` (237 уникальных ASN; объединено из 259 сырых записей по 5 файлам с разрешением 21 кросс-файлового дубля).
+- **Окно живых реестровых и BGP-наблюдений:** `2026-12-17T11:14:59Z` – `2026-12-17T11:59:47Z` (237 уникальных ASN; объединено из 259 сырых записей по 5 файлам с удалением 22 повторных записей (259 → 237 уникальных ASN)).
 - **Использованные первичные и независимые семейства источников:**
   - **RIPE Database REST API и RIPE Full-Text Search (FTS):** `rest.db.ripe.net/ripe/aut-num`, `organisation`, `inetnum`, `as-set`, а также `apps.db.ripe.net/db-web-ui/api/rest/fulltextsearch/select` (использован для обхода суточного лимита HTTP 429 / ERROR:201 на объектах `organisation`).
   - **RIPEstat Data API:** `as-overview`, `rir`, `rir-stats-country`, `announced-prefixes`, `bgp-state`, `whois`, `rpki-validation`, `routing-history` — живые маршруты RIPE RIS, делегированные RIR-страны, RPKI ROV.
@@ -28,7 +28,7 @@
 По результатам исследования **237 уникальных ASN** (50 исходных seeds + 187 из одноразового discovery) подтверждён реальный измеримый пробел DIRECT (false-PROXY) из-за сохранения исторического RIR-делегирования (`UA`/`CZ`/`VG`) у операторов, фактически присутствующих на территориях и маршрутизируемых через российскую/региональную инфраструктуру:
 
 1. **ДНР:**
-   - **Tier 1:** **15 ASN** (`AS204108`, `AS20590`, `AS31069`, `AS34786`, `AS52213`, `AS31113`, `AS48595`, `AS49757`, `AS50052`, `AS50780`, `AS51725`, `AS57005`, `AS57460`, `AS57982`, `AS197578`) — **36** непересекающихся IPv4 CIDR / **36 864** уникальных IPv4-адресов (`0` IPv6). Примечание: у `AS57460` из-за HTTP 429 на `ORG-LINK8-RIPE` поле `territory` в сырой сводке осталось `unknown`, однако единственный префикс `176.100.56.0/21` имеет `inetnum=RU` и 100% транзит через `AS206810` (Углетелеком Донецк), поэтому отнесён к ДНР Tier 1.
+   - **Tier 1:** **15 ASN** (`AS204108`, `AS20590`, `AS31069`, `AS34786`, `AS52213`, `AS31113`, `AS48595`, `AS49757`, `AS50052`, `AS50780`, `AS51725`, `AS57005`, `AS57460`, `AS57982`, `AS197578`) — **36** непересекающихся IPv4 CIDR / **36 864** уникальных IPv4-адресов (`0` IPv6). Примечание: у `AS57460` из-за HTTP 429 на `ORG-LINK8-RIPE` поле `territory` в сырой сводке осталось `unknown`, однако единственный префикс `176.100.56.0/21` имеет `inetnum=RU` и 100% транзит через `AS206810`. При приёмке 2026-12-17 дополнительно подтверждена идентичность оператора LinkNet и его региональное присутствие: [зеркало WHOIS ORG-LINK8-RIPE](https://ipgeolocation.io/browse/asn/57460) указывает с. Заря Донецкой области, [сайт LinkNet](https://link-net.ru/index.html) описывает местную сеть доступа, а [публичная оферта оператора](https://link-net.ru/public_contract.pdf) подтверждает совпадение имени держателя ASN и населённого пункта. Tier 1 сохранён; reachability остаётся UNKNOWN.
    - **Tier 2:** **3 ASN** (`AS59478` + `AS50780` MOAS на `91.241.192.0/18`, `AS47809`, `AS41875`) — **17 152** уникальных IPv4-адреса (`0` IPv6); требуют снятия MOAS-конфликта или дополнительной верификации.
    - **Исключённые UA-routed сети (2 ASN):** `AS210115` (`77.87.32.0/21`, 2 048 IPv4, транзит `AS34700` UA) и `AS56818` (`192.162.200.0/22`, `91.227.254.0/24`, 1 280 IPv4, транзит `AS196851` UA) исключены во избежание false-DIRECT.
 2. **ЛНР:**
@@ -132,7 +132,7 @@
 
 ### 4.1. ДНР (81 ASN)
 
-> Примечание: в сырой сводке `coverage_intervals.json` для `AS57460` и `AS56818` из-за HTTP 429 на объектах `organisation` первоначально стояло `territory=unknown`; в итоговой классификации `AS57460` (`176.100.56.0/21`, `inetnum=RU`, 100% транзит через `AS206810` Донецк) отнесён к **ДНР Tier 1** (`+2 048` IPv4), а `AS56818` (непокрытые UA-блоки за `AS196851`) — к исключённым `UA-routed` по направлению ДНР.
+> Примечание: в сырой сводке `coverage_intervals.json` для `AS57460` и `AS56818` из-за HTTP 429 на объектах `organisation` первоначально стояло `territory=unknown`; в итоговой классификации `AS57460` (`176.100.56.0/21`, `inetnum=RU`, 100% транзит через `AS206810` Донецк; дополнительно подтверждён оператор LinkNet, см. §2) отнесён к **ДНР Tier 1** (`+2 048` IPv4), а `AS56818` (непокрытые UA-блоки за `AS196851`) — к исключённым `UA-routed` по направлению ДНР.
 
 | ASN | Seed-группа | Holder / Org | Org CC | В `RU_reg` | Регион / локация | Роль | BGP (v4/v6) | Покрытие в `geoip_RU.dat` | Итоговая классификация | Основные источники (UTC) |
 | --- | --- | --- | :---: | :---: | --- | --- | :---: | --- | --- | --- |
@@ -179,7 +179,7 @@
 | `AS56915` | `extended_discovery` | MALINA-AS Malina LLC (`ORG-ML860-RIPE`) | RU | — | ul. Taganrogskaya, d. 36, ofis 4, 287642 Mariupol, Russia | `local_isp` | 2 / 0 | v4 `FULL` (512); v6 `INACTIVE` | **FULL** | RIPE DB / ORG-ML860-RIPE (2026-12-17T11:51:29Z): Malina LLC, ul. Taganrogskaya d. 36 ofis 4, 287642 Mariupol, Russia; RIR-delegated AE (RU-MALINA-*), inetnum RU; upstreams AS201776, AS206810 |
 | `AS57005` | `extended_discovery` | SPECTR-AS PE Homich Nataliya G. (`ORG-IHN2-RIPE`) | UA | — | r.86, 11, Volkova str., Gorlovka, 84624, Ukraine | `local_isp` | 3 / 0 | v4 `NONE` (0/768); v6 `INACTIVE` | **Tier 1** | RIPE DB / ORG-IHN2-RIPE (2026-12-17T11:50:31Z): PE Homich Nataliya G., r.86, 11 Volkova str., Gorlovka 84624; netname SPECTR-NET; upstreams AS12773, AS41039 |
 | `AS57164` | `extended_discovery` | OT Viacheslav Fitiunin (`ORG-VF71-RIPE`) | RU | — | 286117, Russian Federation, DPR, Makeevka, Chervonogvardeyskiy distr.… | `local_isp` | 24 / 0 | v4 `FULL` (9 216); v6 `INACTIVE` | **FULL** | RIPE DB / ORG-VF71-RIPE (2026-12-17T11:49:07Z): Viacheslav Fitiunin, 286117 DPR, Makeevka, Chervonogvardeyskiy distr., Turgeneva str. 1A; upstreams AS206810, AS201776 |
-| `AS57460` | `extended_discovery` | ASLINKNET PE Scherban Evgeniy Aleksandrov… (`ORG-LINK8-RIPE`) | — | — | ДНР (100% транзит `AS206810` Донецк; `ORG-LINK8-RIPE` 429) | `local_isp` | 1 / 0 | v4 `NONE` (0/2 048); v6 `INACTIVE` | **Tier 1** | RIPEstat (2026-12-17T11:54:07Z): ORG-LINK8-RIPE (org address blocked by RIPE DB 429); announces 176.100.56.0/21 (UA RIR, RU inetnum) via sole upstream AS206810 (Ugletelecom Donetsk) |
+| `AS57460` | `extended_discovery` | ASLINKNET PE Scherban Evgeniy Aleksandrov… (`ORG-LINK8-RIPE`) | — | — | ДНР (с. Заря; оператор LinkNet, см. §2) | `local_isp` | 1 / 0 | v4 `NONE` (0/2 048); v6 `INACTIVE` | **Tier 1** | RIPEstat (2026-12-17T11:54:07Z): ORG-LINK8-RIPE (org address blocked by RIPE DB 429); announces 176.100.56.0/21 (UA RIR, RU inetnum) via sole upstream AS206810 (Ugletelecom Donetsk); приёмка 2026-12-17: [WHOIS mirror](https://ipgeolocation.io/browse/asn/57460), [официальная оферта LinkNet](https://link-net.ru/public_contract.pdf) и [сайт оператора](https://link-net.ru/index.html) подтверждают региональное назначение (см. §2) |
 | `AS57982` | `extended_discovery` | AMIK-AS AMIK LLC (`ORG-AL229-RIPE`) | — | — | — | `local_isp` | 8 / 0 | v4 `PARTIAL` (1 024/2 048, ост. 1 024); v6 `INACTIVE` | **Tier 1 (PARTIAL)** | RIPEstat / AS-SET (2026-12-17T11:41:57Z): ORG-AL229-RIPE, AMIK-AS AMIK LLC; AS-AMIK; upstreams AS206810, AS44539; Web (2026-12-17T11:41:57Z): amik.net.ru (OOO AMIK / New-Ton), Donetsk, Mariupol, Volnovakha, Elenovka |
 | `AS59392` | `extended_discovery` | FLASH-INTERNET-AS IE Valevskaya Elena Evg… (`ORG-IVEE1-RIPE`) | RU | — | mkr-n Magistralnyi, d. 6a, kv. 62, 286141 Makeevka, Russia | `local_isp` | 1 / 0 | v4 `FULL` (256); v6 `INACTIVE` | **FULL** | RIPE DB / ORG-IVEE1-RIPE (2026-12-17T11:49:01Z): IE Valevskaya Elena Evgenevna, mkr-n Magistralnyi d. 6a kv. 62, 286141 Makeevka, Russia; RIR-delegated AE (AE-IX-20210824), inetnum RU; upstreams AS41039, AS44539 |
 | `AS59478` | `extended_discovery` | IPSERVICE-AS LLC IP SERVICE (`ORG-LIS14-RIPE`) | — | — | — | `local_isp` | 15 / 0 | v4 `NONE` (0/16 384); v6 `INACTIVE` | **Tier 2** | RIPEstat / Geofeed (2026-12-17T11:44:15Z): ORG-LIS14-RIPE, LLC IP SERVICE; geofeed https://mail.eastnet.online/geofeed/eastnet.online.csv (Donetsk); MOAS 91.241.192.0/18 with AS50780 |
@@ -436,7 +436,7 @@
 | `91.229.216.0/24` | `AS57005` | 360 / 9/195 | `UA` / `RU` | not-found | no | `AS41039` (182), `AS12773` (178) | 256 / 0 / 0 / 0 / **256** | non-RU RIR `UA`, `inetnum=RU`; RIPE DB / ORG-IHN2-RIPE (2026-12-17T11:50:31Z): PE Homich Nataliya G., r.86, 11 Volkova str., Gorlovka 84624; netname SPECTR-NET; upstreams AS12773, AS41039 |
 | `91.229.217.0/24` | `AS57005` | 360 / 9/195 | `UA` / `RU` | not-found | no | `AS41039` (182), `AS12773` (178) | 256 / 0 / 0 / 0 / **256** | non-RU RIR `UA`, `inetnum=RU`; RIPE DB / ORG-IHN2-RIPE (2026-12-17T11:50:31Z): PE Homich Nataliya G., r.86, 11 Volkova str., Gorlovka 84624; netname SPECTR-NET; upstreams AS12773, AS41039 |
 | `91.229.218.0/24` | `AS57005` | 361 / 9/195 | `UA` / `RU` | not-found | no | `AS41039` (294), `AS12773` (67) | 256 / 0 / 0 / 0 / **256** | non-RU RIR `UA`, `inetnum=RU`; RIPE DB / ORG-IHN2-RIPE (2026-12-17T11:50:31Z): PE Homich Nataliya G., r.86, 11 Volkova str., Gorlovka 84624; netname SPECTR-NET; upstreams AS12773, AS41039 |
-| `176.100.56.0/21` | `AS57460` | 346 / 9/191 | `UA` / `RU` | valid ([21]) | no | `AS206810` (346) | 2048 / 0 / 0 / 0 / **2048** | non-RU RIR `UA`, `inetnum=RU`; RIPEstat (2026-12-17T11:54:07Z): ORG-LINK8-RIPE (org address blocked by RIPE DB 429); announces 176.100.56.0/21 (UA RIR, RU inetnum) via sole upstream AS206810 (Ugletelecom Donetsk) |
+| `176.100.56.0/21` | `AS57460` | 346 / 9/191 | `UA` / `RU` | valid ([21]) | no | `AS206810` (346) | 2048 / 0 / 0 / 0 / **2048** | non-RU RIR `UA`, `inetnum=RU`; RIPEstat (2026-12-17T11:54:07Z): ORG-LINK8-RIPE (org address blocked by RIPE DB 429); announces 176.100.56.0/21 (UA RIR, RU inetnum) via sole upstream AS206810 (Ugletelecom Donetsk); приёмка 2026-12-17: [WHOIS mirror](https://ipgeolocation.io/browse/asn/57460), [официальная оферта LinkNet](https://link-net.ru/public_contract.pdf) и [сайт оператора](https://link-net.ru/index.html) подтверждают региональное назначение (см. §2) |
 | `91.237.108.0/24` | `AS57982` | 366 / 9/195 | `UA` / `RU` | valid ([24]) | no | `AS44539` (296), `AS206810` (29), `AS8218` (11), +7 | 256 / 0 / 0 / 0 / **256** | non-RU RIR `UA`, `inetnum=RU`; RIPEstat / AS-SET (2026-12-17T11:41:57Z): ORG-AL229-RIPE, AMIK-AS AMIK LLC; AS-AMIK; upstreams AS206810, AS44539; Web (2026-12-17T11:41:57Z): amik.net.ru (OOO AMIK / New-Ton), Donetsk, Mariupol, Volnovakha, Elenovka |
 | `91.237.109.0/24` | `AS57982` | 366 / 9/195 | `UA` / `RU` | valid ([24]) | no | `AS44539` (296), `AS206810` (29), `AS8218` (11), +7 | 256 / 0 / 0 / 0 / **256** | non-RU RIR `UA`, `inetnum=RU`; RIPEstat / AS-SET (2026-12-17T11:41:57Z): ORG-AL229-RIPE, AMIK-AS AMIK LLC; AS-AMIK; upstreams AS206810, AS44539; Web (2026-12-17T11:41:57Z): amik.net.ru (OOO AMIK / New-Ton), Donetsk, Mariupol, Volnovakha, Elenovka |
 | `91.237.110.0/24` | `AS57982` | 366 / 9/195 | `UA` / `RU` | valid ([24]) | no | `AS44539` (296), `AS206810` (29), `AS8218` (11), +7 | 256 / 0 / 0 / 0 / **256** | non-RU RIR `UA`, `inetnum=RU`; RIPEstat / AS-SET (2026-12-17T11:41:57Z): ORG-AL229-RIPE, AMIK-AS AMIK LLC; AS-AMIK; upstreams AS206810, AS44539; Web (2026-12-17T11:41:57Z): amik.net.ru (OOO AMIK / New-Ton), Donetsk, Mariupol, Volnovakha, Elenovka |
@@ -531,7 +531,7 @@
 | `AS208890` | `lnr` | RCK SUE LPR "LUGANSK COMMUNICATIONS" | `46.16.33.0/24` | `AE` | `RU` | **FULL** |
 
 Среди всех 237 кандидатов зафиксировано **34 префиксных MOAS-записи**:
-- **29 записей** на `AS41039` (`92.242.96.0/24`–`98.0/24`, `92.242.120.0/24`–`126.0/24`, `195.184.193.0/24`–`223.0/24`): ложный MOAS-артефакт в RouteViews (`0.0.0.0/0` fallback на `AS19782`; в RIPE RIS — строго `AS41039`, все уже `FULL`).
+- **29 записей** на `AS41039` (в диапазонах `92.242.96.0/24`–`98.0/24`, `92.242.120.0/24`–`126.0/24`, `195.184.193.0/24`–`223.0/24`; диапазоны не являются точным списком 29 записей): ложный MOAS-артефакт в RouteViews (`0.0.0.0/0` fallback на `AS19782`; в RIPE RIS — строго `AS41039`, все уже `FULL`).
 - **2 записи (1 уникальный префикс)** `91.241.192.0/18` (`dnr`, `NONE`): реальный действующий MOAS между `AS50780` (313 пиров RIS) и `AS59478` (50 пиров RIS), подтверждён в RouteViews (`194` пира); вынесен в **Tier 2** до подтверждения целевого origin.
 - **1 запись** `46.161.9.0/24` (`AS201776` 17 пиров RIS / `AS34665` 361 пир RIS, `RIR=RU`): уже `FULL` в `geoip_RU.dat`.
 - **2 записи** на `AS59956` (`192.162.198.0/24`, `94.131.201.0/24`, `RIR=NL`, MOAS с `AS57960`): `false_match` (`S3WAY`, международный/UA хостинг).
@@ -553,7 +553,7 @@
 ### 7.1. Критические ограничения политики R2 (`internal/policy/policy_input.go`)
 
 1. **Исчерпан лимит строк (`cap = 131`):** в `.github/data/v41-reviewed-operator-prefixes.tsv` на `main` уже ровно **131 запись (`0` свободных слотов)**. Добавление 49 строк увеличит размер файла до **180 записей** (`131 → 180`), что требует явного согласованного обновления лимита в `internal/policy/policy_input.go`, тестах (`policy_test.go`) и паспорте политики.
-2. **Минимальная длина IPv4-префикса `/23` (9 префиксов шире `/23`):** `internal/policy/policy_input.go` запрещает IPv4-префиксы короче `/23` без явного точечного исключения. В Tier 1 входят **9 префиксов шире `/23`** суммарно на **31 744 IPv4** (73,8% всего Tier 1):
+2. **Минимальная длина IPv4-префикса `/23` (9 префиксов шире `/23`):** `internal/policy/policy_input.go` запрещает IPv4-префиксы короче `/23` без явного точечного исключения. В Tier 1 входят **9 префиксов шире `/23`** суммарно на **30 720 IPv4** (71,4% всего Tier 1):
    - `185.114.136.0/22` (`AS204108`, `dnr`, `/22`, 1 024 IPv4)
    - `31.131.128.0/21` (`AS48595`, `dnr`, `/21`, 2 048 IPv4)
    - `178.158.128.0/18` (`AS50780`, `dnr`, `/18`, 16 384 IPv4)
@@ -568,56 +568,59 @@
 
 ### 7.2. Предлагаемый список Tier 1 (`49` непересекающихся строк IPv4 `RU`, `0` IPv6)
 
+Порядок полей соответствует исходному TSV на зафиксированном main; нормализованная таблица policy loader использует иной порядок. При R2 сохранить существующий контракт преобразования.
+
 ```tsv
-185.114.136.0/22	RU	AS204108
-193.108.38.0/23	RU	AS20590
-193.30.246.0/23	RU	AS31069
-194.187.28.0/24	RU	AS31069
-62.122.56.0/24	RU	AS34786
-62.122.57.0/24	RU	AS34786
-62.122.58.0/23	RU	AS34786
-62.122.60.0/24	RU	AS34786
-62.122.61.0/24	RU	AS34786
-62.122.62.0/24	RU	AS34786
-62.122.63.0/24	RU	AS34786
-194.145.216.0/23	RU	AS34786
-91.224.16.0/23	RU	AS52213
-31.131.139.0/24	RU	AS52213
-193.23.58.0/24	RU	AS31113
-31.131.128.0/21	RU	AS48595
-31.131.136.0/23	RU	AS48595
-31.131.138.0/24	RU	AS48595
-213.108.176.0/24	RU	AS49757
-213.108.177.0/24	RU	AS49757
-213.108.178.0/24	RU	AS49757
-213.108.179.0/24	RU	AS49757
-195.178.30.0/23	RU	AS50052
-178.158.128.0/18	RU	AS50780
-91.219.196.0/22	RU	AS51725
-91.225.220.0/22	RU	AS51725
-176.111.80.0/20	RU	AS51725
-91.229.216.0/24	RU	AS57005
-91.229.217.0/24	RU	AS57005
-91.229.218.0/24	RU	AS57005
-176.100.56.0/21	RU	AS57460
-91.237.108.0/24	RU	AS57982
-91.237.109.0/24	RU	AS57982
-91.237.110.0/24	RU	AS57982
-91.237.111.0/24	RU	AS57982
-91.223.112.0/24	RU	AS197578
-91.224.112.0/24	RU	AS56416
-185.248.128.0/23	RU	AS31531
-193.16.101.0/24	RU	AS31531
-194.31.168.0/24	RU	AS31531
-194.31.169.0/24	RU	AS31531
-194.31.170.0/24	RU	AS31531
-185.248.130.0/24	RU	AS204634
-185.248.131.0/24	RU	AS204634
-194.31.171.0/24	RU	AS204634
-95.215.164.0/22	RU	AS197002
-178.212.232.0/21	RU	AS197002
-5.59.222.0/24	RU	AS200467
-31.135.179.0/24	RU	AS200467
+country	prefix	origin_asn
+RU	185.114.136.0/22	AS204108
+RU	193.108.38.0/23	AS20590
+RU	193.30.246.0/23	AS31069
+RU	194.187.28.0/24	AS31069
+RU	62.122.56.0/24	AS34786
+RU	62.122.57.0/24	AS34786
+RU	62.122.58.0/23	AS34786
+RU	62.122.60.0/24	AS34786
+RU	62.122.61.0/24	AS34786
+RU	62.122.62.0/24	AS34786
+RU	62.122.63.0/24	AS34786
+RU	194.145.216.0/23	AS34786
+RU	91.224.16.0/23	AS52213
+RU	31.131.139.0/24	AS52213
+RU	193.23.58.0/24	AS31113
+RU	31.131.128.0/21	AS48595
+RU	31.131.136.0/23	AS48595
+RU	31.131.138.0/24	AS48595
+RU	213.108.176.0/24	AS49757
+RU	213.108.177.0/24	AS49757
+RU	213.108.178.0/24	AS49757
+RU	213.108.179.0/24	AS49757
+RU	195.178.30.0/23	AS50052
+RU	178.158.128.0/18	AS50780
+RU	91.219.196.0/22	AS51725
+RU	91.225.220.0/22	AS51725
+RU	176.111.80.0/20	AS51725
+RU	91.229.216.0/24	AS57005
+RU	91.229.217.0/24	AS57005
+RU	91.229.218.0/24	AS57005
+RU	176.100.56.0/21	AS57460
+RU	91.237.108.0/24	AS57982
+RU	91.237.109.0/24	AS57982
+RU	91.237.110.0/24	AS57982
+RU	91.237.111.0/24	AS57982
+RU	91.223.112.0/24	AS197578
+RU	91.224.112.0/24	AS56416
+RU	185.248.128.0/23	AS31531
+RU	193.16.101.0/24	AS31531
+RU	194.31.168.0/24	AS31531
+RU	194.31.169.0/24	AS31531
+RU	194.31.170.0/24	AS31531
+RU	185.248.130.0/24	AS204634
+RU	185.248.131.0/24	AS204634
+RU	194.31.171.0/24	AS204634
+RU	95.215.164.0/22	AS197002
+RU	178.212.232.0/21	AS197002
+RU	5.59.222.0/24	AS200467
+RU	31.135.179.0/24	AS200467
 ```
 
 ### 7.3. Ожидаемая дельта и обязательные проверки R2
@@ -629,5 +632,5 @@
 - **Обязательные инварианты и тесты R2:**
   - `RU ∩ PRIVATE = 0`; `RU ∩ mandatory hard exclusions = 0`; `DAT RU = SRS RU = MRS RU`; `DAT PRIVATE = SRS PRIVATE`; `HOLD ≤ 48h`.
   - Позитивные тесты: все 49 префиксов Tier 1 присутствуют в `RU`.
-  - Негативные и граничные тесты: `AS4645`, `AS34280`, `AS207889`, `AS202845`, `AS56347`, `AS21151`, `AS25482` (`2001:678:2d0::/48`), `AS56404`, `AS210115`, `AS56818`, `AS57160` и `91.241.192.0/18` отсутствуют в `RU`; уже покрытые `91.224.113.0/24` (`AS48882`), `176.124.30.0/24` (`AS48595`) и префиксы `initial_29_ru` не дублируются.
+  - Негативные и граничные тесты: дифф не добавляет покрытие для Tier 2, UNKNOWN, нецелевых/UA-routed интервалов (включая `2001:678:2d0::/48` и `91.241.192.0/18`) и других префиксов Tier 1 ASN вне утверждённых интервалов; не требовать глобального отсутствия всего чужого ASN в RU. Проверить точные границы CIDR, вычитание частичных PRIVATE/hard-пересечений с сохранением допустимого остатка, сохранение уже покрытых `91.224.113.0/24` (`AS48882`), `176.124.30.0/24` (`AS48595`) и префиксов `initial_29_ru`. Фактическое множество добавлений должно совпасть с допустимым непокрытым остатком на фиксированных входах, без удаления существующего покрытия.
   - Воспроизведение A/B на фиксированных входах (Locked Inputs CAS BASE/HEAD), штатный Full Build и все hard policy / global guard gates.
