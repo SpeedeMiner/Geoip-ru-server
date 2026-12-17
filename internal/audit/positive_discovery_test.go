@@ -373,12 +373,16 @@ func TestPositiveDiscoveryExactReviewEvidence(t *testing.T) {
 			{"correlated digest", func(e *maint.DiscoveryPrefixEvidence) { e.Claims[2].Digest = e.Claims[0].Digest }, true, "TIER_2", "VALID"},
 			{"mixed lineage", func(e *maint.DiscoveryPrefixEvidence) { e.Claims[2].Lineage = "MIXED" }, true, "TIER_2", "VALID"},
 			{"restricted", func(e *maint.DiscoveryPrefixEvidence) { e.Claims[2].Export = "RESTRICTED" }, true, "TIER_2", "VALID"},
-			{"stale locality", func(e *maint.DiscoveryPrefixEvidence) { e.Claims[2].ObservedAt = now.Add(-15 * 24 * time.Hour).Format(time.RFC3339) }, true, "TIER_2", "VALID"},
+			{"stale locality", func(e *maint.DiscoveryPrefixEvidence) {
+				e.Claims[2].ObservedAt = now.Add(-15 * 24 * time.Hour).Format(time.RFC3339)
+			}, true, "TIER_2", "VALID"},
 			{"foreign conflict", func(e *maint.DiscoveryPrefixEvidence) { e.Claims[2].Country = "US" }, true, "UNKNOWN", "VALID"},
 			{"not found", func(e *maint.DiscoveryPrefixEvidence) { e.ROV.VRPs = []maint.DiscoveryVRP{} }, true, "TIER_2", "NOT_FOUND"},
 			{"wrong origin", func(e *maint.DiscoveryPrefixEvidence) { e.ROV.VRPs[0].ASN = 64502 }, true, "TIER_2", "INVALID_ASN"},
 			{"incomplete VRPs", func(e *maint.DiscoveryPrefixEvidence) { e.ROV.Complete = false }, true, "TIER_2", "UNKNOWN"},
-			{"stale VRPs", func(e *maint.DiscoveryPrefixEvidence) { e.ROV.ObservedAt = now.Add(-25 * time.Hour).Format(time.RFC3339) }, true, "TIER_2", "UNKNOWN"},
+			{"stale VRPs", func(e *maint.DiscoveryPrefixEvidence) {
+				e.ROV.ObservedAt = now.Add(-25 * time.Hour).Format(time.RFC3339)
+			}, true, "TIER_2", "UNKNOWN"},
 			{"max length", func(e *maint.DiscoveryPrefixEvidence) {
 				e.ROV.VRPs[0].Prefix = netip.PrefixFrom(e.Route.Addr(), e.Route.Bits()-1).Masked()
 				e.ROV.VRPs[0].MaxLength = e.Route.Bits() - 1
