@@ -1,0 +1,240 @@
+# Аудит пробелов покрытия v2fly RU — v42 Authoritative Core
+
+Дата: 17 декабря 2026 UTC. Риск R0 (advisory, только этот отчёт и TSV). **Интервальный учёт полный; независимая проверка назначения всех UNKNOWN не завершена.** Не источник автоматического допуска. Production и клиентский v41 неизменны. F-008/F-009/F-025/F-026/F-028 — контекст, не закрытие.
+
+## 1. Закреплённые входы
+
+- main `4ae43a383c19b4c4b34511c24977d87fbb47d157`, release `484c3fddbf5b18816e450baa2314fa2287934494`. [PR #212](https://github.com/SpeedeMiner/Geoip-ru-server/pull/212) merged, [post-merge push 50058012879](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50058012879) SUCCESS, exact source HEAD; snapshot [geoip-v41-snapshot-50058012879.1](https://github.com/SpeedeMiner/Geoip-ru-server/releases/tag/geoip-v41-snapshot-50058012879.1), опубликован 13:02:25 UTC, tag -> release SHA выше. [Release manifest](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_v41_release_manifest.json), SHA-256 `bd709b32f948702a1704e2d769580cf3a4e1bf824f2b2ae9cb17bbd4e45610ba` по API и release commit. DAT совпадает с принятым кандидатом #212, включая +43 008 IPv4, 0 IPv6; результаты #211/#212 не переисследованы.
+- B/P: `geoip_RU.dat`, 179885 bytes, SHA-256 `e812734a827ef0e5ffe9e758293b9aea665bfd91019e36461c5e7174ee50fe56`. Git blob `62e228c5e744125b9e2764d9c5f619425dc21b9d`. Сформирован с reproducible timestamp 2026-12-17T00:00:00Z ([quality](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_quality_report.txt)), asset updated 13:02:11 UTC.
+- A: оригинальный многокатегорийный `geoip.dat` из последнего стабильного [v2fly/geoip 202612050636](https://github.com/v2fly/geoip/releases/tag/202612050636), опубликован 2026-12-05T06:36:27Z, 23429025 bytes, SHA-256 `abfb82e23d03573848fd58c2504813a95ad409abec6e2b234f287a69bae54579`, git tag source `dcb3001639b418c8cacbfb9a8b9422db12839cb7`, release branch commit `29cda5eb468fa4bd5b3750dccd04c2c78c26d629`, blob `82e25e89bbbb27c1beec97567dc4d0d25b7c4c7b`. Время публикации, не установленное внутреннее время формирования. Эти bytes также закреплены в [production input provenance](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_input_provenance.tsv).
+- Оба полных DAT получены GitHub MCP Contents API в base64 по закреплённым Git SHA, SHA-256 вычислен программно по декодированным bytes и совпал с release asset digest и checksum sidecar. Не скачивали через недоступный DNS. В первом проходе исходные DAT декодированы напрямую (253 upstream categories, 2 production), затем доказано интервальное равенство RU из полного upstream и [dat/ru.dat](https://github.com/v2fly/geoip/blob/29cda5eb468fa4bd5b3750dccd04c2c78c26d629/dat/ru.dat), blob `e5432a5bf94e4c55272d0774cbbd75aa2f9fb923`, 356402 bytes: symmetric difference 0/0. Повторная генерация TSV использует этот доказанно равный отдельный DAT; никакого смешения снимков.
+- H: [эффективная маска](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_v41_blocked_ip_exclusions.txt), [checksum](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum), Git blob `3909e220cefc728c83f04d8febb6fb3964231194`, checksum sidecar `3745eb9bce5c729fee472f45950f2e9b2f88fb82ded477228cf7310dc73ece08`. В маске 416 IPv4 и 4 IPv6 CIDR; не приравниваем каждую запись к абсолютной mandatory: union официального Telegram и reviewed direct IP/subnet — 11754 IPv4 и 79232998217542796110242775040 IPv6, extra effective mask 376992 IPv4 и 0 IPv6. Все 27 missing IPv4 в H подтверждены пересечением с reviewed registry R, а не extra mask. Для консервативного Tier 1 проверяется весь H.
+- Политика: [GEOIP_RU_V41_POLICY.md](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/docs/GEOIP_RU_V41_POLICY.md), [паспорт](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/docs/Geoip-ru-server_v41_passport.md), [FINDINGS](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/docs/audit/2026-12-10/FINDINGS.tsv), [#211](https://github.com/SpeedeMiner/Geoip-ru-server/pull/211). S = selected regional/company-origin sidecar, Q = региональные RIR-префиксы, BGP90 = union всех ipverse prefixes (окно до 90 дней). Эти три набора использованы для всего остатка; отсутствие в BGP90 не означает отсутствие глобальной маршрутизации.
+
+## 2. Точные интервальные результаты
+
+A, B, P, H — определения задания. IPv4/IPv6 отдельно. Целочисленные half-open intervals [start,end), сортировка, merge смежных/пересекающихся, вычитание, двухуказательное пересечение; CIDR из диапазона максимальными выровненными степенями 2. В IPv6 использован BigInt, проценты округлены только после точного целочисленного деления.
+
+| Метрика | IPv4 | IPv6 |
+|---|---:|---:|
+| Всего адресов v2fly RU | 46481001 | 1029494802661394879146456059478016 |
+| Всего адресов нашей RU | 52058812 | 922877826698431224956769441677312 |
+| Общее покрытие A ∩ B | 45672091 | 771231843495406242679283595083776 |
+| Покрытие v2fly, % | 98.259698 | 74.913622 |
+| Отсутствующая доля v2fly, % | 1.740302 | 25.086378 |
+| Дополнительное B − A | 6386721 | 151645983203024982277485846593536 |
+| Дополнительная доля B, % | 12.268280 | 16.431859 |
+| Отсутствует A − B | 808910 | 258262959165988636467172464394240 |
+| Совокупное A ∪ B | 52867722 | 1181140785864419861423941906071552 |
+| SymDiff | 7195631 | 409908942369013618744658310987776 |
+| PRIVATE (A − B) ∩ P | 0 | 0 |
+| Эффективная hard mask (A − B) ∩ H | 27 | 0 |
+| Остаток после P ∪ H | 808883 | 258262959165988636467172464394240 |
+| Покрытие v2fly после P ∪ H, % | 98.259755 | 74.913622 |
+| Прочие обоснованные исключения (глобальные сети, не mandatory) | 36736 | 0 |
+| Tier 1 | 66560 | 0 |
+| Tier 2 | 142592 | 3248360707713935914481175494656 |
+| Tier 3 (включает mandatory) | 36763 | 0 |
+| UNKNOWN | 562995 | 255014598458274700552691288899584 |
+| Потенциальное покрытие после Tier 1, % | 98.402896 | 74.913622 |
+| После Tier 1 и P ∪ H, % | 98.402953 | 74.913622 |
+
+Нормализованные CIDR (не метрика равенства):
+
+| Набор | IPv4 | IPv6 |
+|---|---:|---:|
+| A | 13129 | 10232 |
+| B | 12043 | 2562 |
+| A ∩ B | 11978 | 3916 |
+| A − B | 1708 | 6534 |
+| B − A | 3306 | 1129 |
+| A ∪ B | 13110 | 8825 |
+
+Проверены опубликованные B/P counts против quality report: 52058812/922877826698431224956769441677312, P 592708862/4325545831231176725068219651071148031. RU ∩ PRIVATE = 0/0, RU ∩ effective hard = 0/0 независимо при этом декодировании. Форматный parity и protected coverage приняты из зелёного production #212 и quality report, не повторяли сборку. HOLD и клиентский контракт не изменены. Никакого production delta в R0.
+
+## 3. Классификация всего A − B
+
+| Причина | IPv4 | IPv6 |
+|---|---:|---:|
+| PRIVATE | 0 | 0 |
+| MANDATORY_HARD | 27 | 0 |
+| TELEGRAM | 0 | 0 |
+| GLOBAL_INFRASTRUCTURE | 36736 | 0 |
+| REGIONAL_ADMISSION_DENIED | 0 | 0 |
+| FOREIGN_ORIGIN | 0 | 0 |
+| STALE_OR_UNANNOUNCED | 67072 | 2535301200456458802993406410752 |
+| V2FLY_GEOLOCATION_ERROR | 0 | 0 |
+| POLICY_GAP | 66560 | 0 |
+| REVIEW_REQUIRED | 75520 | 713059507257477111487769083904 |
+| UNKNOWN | 562995 | 255014598458274700552691288899584 |
+
+[Полный TSV](v2fly-ru-coverage-gap.tsv): 1781 IPv4 и 6654 IPv6 непересекающихся строк (CIDR могут быть дополнительно разбиты по доказательству, origin или признаку). Повторно нормализованный union TSV равен A − B в обоих направлениях, sum(length rows) = union(length), попарные пересечения 0. Tier 1 ∩ B/P/H = 0/0, Tier 1 − (A − B) = 0/0. Проверка не по строкам и не только по количеству адресов. UNKNOWN остаётся учтённой категорией, а не доказанным PROXY.
+
+Всесетевой scan: остаток после P/H не пересекает S, Q и G (точные региональные IPv4 и reviewed IPv6 exclusions) в обоих AF; пересечение с reviewed operator registry до удаления H — 1 IPv4, уже обязательное исключение. Отсутствие в S/Q объясняет отсутствие обычного regional/RIR admission, но не устанавливает индивидуальную первопричину для каждого UNKNOWN. BGP90 покрывает 588624 IPv4 / 90413614099090542552660364492800 IPv6 из остатка; без наблюдения 220259 / 167849345066898093914512099901440. В остаточном UNKNOWN с наблюдением 409808 / 89700554591833065441172595408896, без наблюдения 153187 / 165314043866441635111518693490688. Неанонсируемые в текущем RIS (порог 10 full-feed peers) и RouteViews крупные проверенные участки отнесены к STALE_OR_UNANNOUNCED только при отсутствии в BGP90; это Tier 2, не доказанное зарубежное назначение. Где историческая видимость конфликтует с текущей — REVIEW_REQUIRED.
+
+Нет доказанных новых ошибочных mandatory exclusions в исследованном gap: 27 IPv4 соответствуют R, однако актуальность каждого решения регулятора заново не проверена. Не обнаружено G-совпадений. Не заявляем, что все существующие исключения правильны. FOREIGN_ORIGIN и V2FLY_GEOLOCATION_ERROR оставлены 0, поскольку для такой категоричной классификации нужны точные доказательства, не только ASN/страна регистрации.
+
+## 4. Tier 1 — точный потенциальный R2: AS42065
+
+Global Network Management Inc / еТелеком, оператор Санкт-Петербурга и Ленинградской области. **30 точных IPv4 origin/prefix записей, 66560 уникальных IPv4, 0 IPv6**. RIR delegation AG (RIPEstat 2026-12-15), но официальный geofeed [etelecom.ru/files/geofeed.csv](https://etelecom.ru/files/geofeed.csv) содержит эти exact routes либо покрывающий RU/Saint-Petersburg диапазон (83.243.64.0/21 и 95.161.96.0/21). [Официальный сайт услуг](https://etelecom.ru/internet-podkluchenie/admiraltejskij-rabochij_per), [описание оператора](https://etelecom.ru/vakansii), [документы АО ЭлектронТелеком](https://b2b.etelecom.ru/dokumenty/politika-cookie/). Для семи крупных префиксов также RIPE WHOIS: RU, geoloc 59.94 30.34, geofeed, ORG-GNMI1-RIPE; eTelecom-Customers 95.161.0.0/18. RIR AG не равен месту эксплуатации. Origin подтверждён текущим RIS 08:00 UTC (точные маршруты и parent more-specific для 95.161.95/96–104/125/127), RouteViews exact origin; RPKI Valid на фактических маршрутах (RIPEstat для 7 крупных, RouteViews для остальных). Для 95.161.0.0/18 — 323/323 RIS, 186 RouteViews reporting peer entries (не независимые ASN; timestamps в ответах могут различаться); для других крупных 322–323/323 RIS; для дополнительно проверенных 186 RV entries. Источники наблюдались 17 декабря примерно 13:08–13:18 UTC, RIB RIS 08:00 UTC. На запросах широких маршрутов отсутствуют видимые more-specific с другим origin; `95.140.92.0/24` и `95.140.94.0/24` — exact AS42065 с покрывающим `95.140.80.0/20` AS31500, не включать /20. `95.161.98.0/23` — exact AS31500, оставлен Tier 2, не присвоен AS42065. Остаток `95.161.94.0/24` и неанонсируемые части /19 не включены.
+
+| Exact CIDR | Origin | IPv4 |
+|---|---|---:|
+| 46.19.184.0/21 | AS42065 | 2048 |
+| 77.239.224.0/19 | AS42065 | 8192 |
+| 83.243.64.0/22 | AS42065 | 1024 |
+| 83.243.68.0/24 | AS42065 | 256 |
+| 83.243.70.0/23 | AS42065 | 512 |
+| 91.108.0.0/22 | AS42065 | 1024 |
+| 91.108.24.0/21 | AS42065 | 2048 |
+| 91.108.32.0/23 | AS42065 | 512 |
+| 91.108.52.0/24 | AS42065 | 256 |
+| 92.62.48.0/20 | AS42065 | 4096 |
+| 94.124.176.0/22 | AS42065 | 1024 |
+| 94.229.96.0/20 | AS42065 | 4096 |
+| 95.140.92.0/24 | AS42065 | 256 |
+| 95.140.94.0/24 | AS42065 | 256 |
+| 95.161.0.0/18 | AS42065 | 16384 |
+| 95.161.88.0/22 | AS42065 | 1024 |
+| 95.161.95.0/24 | AS42065 | 256 |
+| 95.161.96.0/23 | AS42065 | 512 |
+| 95.161.100.0/23 | AS42065 | 512 |
+| 95.161.102.0/23 | AS42065 | 512 |
+| 95.161.104.0/23 | AS42065 | 512 |
+| 95.161.125.0/24 | AS42065 | 256 |
+| 95.161.127.0/24 | AS42065 | 256 |
+| 185.26.74.0/24 | AS42065 | 256 |
+| 185.51.60.0/22 | AS42065 | 1024 |
+| 188.65.64.0/21 | AS42065 | 2048 |
+| 193.218.140.0/22 | AS42065 | 1024 |
+| 212.232.64.0/20 | AS42065 | 4096 |
+| 213.21.0.0/19 | AS42065 | 8192 |
+| 213.21.48.0/20 | AS42065 | 4096 |
+
+В будущем R2 сохранить точные origin/prefix; реестр уже достиг cap 180. Потребуются явное изменение cap и строго точные исключения для wide routes, как в #212 (не ASN-wide). Не делить агрегаты на синтетические /23 для обхода валидатора: ROA maxLength ряда агрегатов равен исходному prefix length. Проверить фактический production admission на фиксированных входах, exact delta +66560/−0 IPv4, +0/−0 IPv6, protected coverage, gates и format parity. Это ожидаемая дельта на данном снимке, не фактическая дельта сборки. Не добавлять 2a02:1e1::/32 вместе с IPv4: RIR AG, RIPE WHOIS ETELECOM-IPv6/RU/geoloc, 314/315 RIS и 170 RV entries, RPKI Valid, но отсутствует в прочитанном IPv4 geofeed; требуется подтверждение точного IPv6 назначения.
+
+## 5. Tier 2 и прочие категории
+
+- **IHOR Hosting AS209641:** просмотрен весь список 106 announced-prefixes из RIS 08:00, найдено пересечение с gap в IPv4/IPv6. В TSV отмечены exact либо частичные пересечения, не утверждается единственный longest origin для всех. `194.67.208.0/20` (4096 IPv4) — 323/323 RIS, exact RV, RPKI Valid, RIR VG (parent /19), RIPE assignment PSERVERS-CLOUD-HOSTING RU/Moscow, но [geofeed](https://geofeed.power-servers.net/ih_geofeed.csv) недоступен (antibot), [сайт IHOR](https://ihor.online/datacenter) подтверждает смешанную сеть ЦОД Москвы и Европы. Не допускать весь ASN. У остальных префиксов требуется точная RIR, RPKI, more-specific/MOAS и локальность.
+- **AWS AS16509:** covering `57.87.0.0/16`, 322/323 RIS, 176 RV entries, RPKI Valid, RIR US, нет видимых более специфичных RIS; применён действующий [Global Guard registry](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/.github/data/v41-global-infrastructure-asns.tsv) DENY_GEOIP_ONLY. В TSV только A − B часть, не весь /16. **Zenlayer AS21859** `23.90.128.0/20` 321/323 RIS, 186 RV entries, Valid, RIR US, [PeeringDB](https://www.peeringdb.com/net?asn=21859) и [официальная глобальная сеть](https://www.zenlayer.com/global-network/performance/). Tier 3 без независимых точных оснований DIRECT; это не mandatory и не запрет на будущий доказанный локальный сервис.
+- **Alibaba AS45102**, **Huawei AS136907**, **Orange AS51964**, **Saudi Telecom AS25019**, **Serverel AS50245**, **Innova AS49813/AS51497**, **Sesameware AS41268/mixed**: exact researched scope в TSV; локальность/назначение не доказано, Tier 2. Alibaba `8.209.128.0/18` APNIC assignment ALICLOUD-RU при делегации SG, оба видимых /19 AS45102; нельзя считать это безусловно зарубежным. Innova `109.105.138.0/24` MOAS отделён от /20; не распространяем RPKI parent на оба exact origins. `37.235.128.0/20` покрывающий AS41268, 16 более специфичных, неоднозначность, origin поле оставлено пустым. RIR/ROV по просмотренным точным маршрутам — в TSV; статус RIPEstat unknown интерпретирован как NotFound только для этих ROV-ответов (не как Valid). Для IHOR иных строк пустые значения намеренные.
+- Для перечисленных no-route scope RIPE RIS 08:00 не имеет exact, less-specific или more-specific с >=10 peers; RouteViews prefix query не вернул non-default route. Отсутствие этих наблюдений не доказательство отзыва/foreign, а причина не допускать сейчас без дальнейшей проверки. Нельзя переносить вывод на соседние префиксы.
+- В v6 высокий вес неанонсируемых /29; сравнение числа адресов не мера пользователей. Tier 1 выбраны прежде всего реальные массовые региональные ISP, не крупнейшая цифра IPv6.
+
+Группировка по указанному ASN (включая reported origin candidates, категории не смешивать с Tier 1; пустой ASN отдельно):
+
+| ASN | IPv4 | IPv6 |
+|---|---:|---:|
+| AS136907 | 8192 | 0 |
+| AS16509 | 32640 | 0 |
+| AS209641 | 17664 | 633831344743212773894225133568 |
+| AS21859 | 4096 | 0 |
+| AS25019 | 4096 | 0 |
+| AS31500 | 512 | 0 |
+| AS42065 | 66560 | 79228162514264337593543950336 |
+| AS45102 | 24576 | 0 |
+| AS49813 | 3840 | 0 |
+| AS49813,AS51497 | 256 | 0 |
+| AS50245 | 4096 | 0 |
+| AS51964 | 8192 | 0 |
+
+## 6. Evidence keys и воспроизводимость
+
+В TSV `RIS:<prefix>` = https://stat.ripe.net/data/routing-status/data.json?resource=<prefix> ; `RV:<prefix>` = https://api.routeviews.org/prefix/<prefix> ; `RIR:<prefix>` = https://stat.ripe.net/data/rir-stats-country/data.json?resource=<prefix> ; `ROV:<prefix>` = https://stat.ripe.net/data/rpki-validation/data.json?resource=<origin_asn>&prefix=<prefix> ; `ASN:<n>` = https://stat.ripe.net/data/as-overview/data.json?resource=AS<n> ; `ANN:<n>` = https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS<n>&starttime=2026-12-17T08:00:00&endtime=2026-12-17T08:00:00 . Для exact primary route и parent evidence значения scope в TSV указаны явно. Для 95.161.95/96/100/102/104/125/127 exact origin подтверждён ANN:42065 и RIS parent (95.161.94.0/23 или 95.161.96.0/19), RV exact; запись RIS:<prefix> для этих строк — ссылка для повторной проверки exact, а не утверждение о выполненном отдельном exact RIS запросе. WHOIS: https://stat.ripe.net/data/whois/data.json?resource=<prefix>. RIR result_time 2026-12-15; query date 2026-12-17. GNM/GNM6/IHOR/MIX/AWS/ZEN — §4–5. BGP90 [global union](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_global_bgp_prefixes.txt), S [selected origins](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_BY_KZ_asn_bgp_prefixes.txt), Q [RIR](https://github.com/SpeedeMiner/Geoip-ru-server/blob/484c3fddbf5b18816e450baa2314fa2287934494/geoip_RU_BY_KZ_rir_registered_prefixes.tsv), P = DAT PRIVATE, H = effective mask, R [reviewed direct IP](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/.github/data/v41-reviewed-rkn-ip-records.tsv), T [Telegram](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/.github/data/v41-telegram-official-cidrs.txt), G [IPv4](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/.github/data/v41-regional-admission-exclusions.tsv)/[IPv6](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/.github/data/v41-reviewed-ipv6-admission-exclusions.tsv). ROV/ASN evidence follows actual route, not a claim that an arbitrary carved subprefix has its own ROA.
+
+Расчёт выполнен в JS isolate GitHub MCP без загрузки таблиц в контекст и без локального git/Go. Использована protobuf wire schema из [internal/emit/dat.go](https://github.com/SpeedeMiner/Geoip-ru-server/blob/4ae43a383c19b4c4b34511c24977d87fbb47d157/internal/emit/dat.go): GeoIPList.entry=1, GeoIP.country_code=1, cidr=2, inverse_match=3, CIDR.ip=1, prefix=2. Для 253-category original DAT прочитаны entry fields и декодирована именно RU (не строгий two-category production validator). Проверены duplicate/inverse selected categories, длина IP 4/16, canonical prefixes. Source DAT SHA verified before parsing. Для воспроизведения достаточно закреплённых DAT/H и TSV. Ниже независимый минимальный алгоритм (не новый production tool; Python 3, standard library). Он проверяет checksum, точные метрики и полноту/непересечение TSV и Tier 1. В текущей сессии выполнен эквивалентный JS расчёт, а не этот Python snippet.
+
+```python
+import csv, hashlib, ipaddress as ip
+from pathlib import Path
+def varint(b, i):
+    x = shift = 0
+    while True:
+        y = b[i]; i += 1
+        x |= (y & 127) << shift
+        if y < 128: return x, i
+        shift += 7
+def fields(b):
+    i = 0
+    while i < len(b):
+        k, i = varint(b, i)
+        if k & 7 == 2:
+            n, i = varint(b, i)
+            assert i+n <= len(b)
+            yield k >> 3, b[i:i+n]
+            i += n
+        elif k & 7 == 0:
+            x, i = varint(b, i)
+            yield k >> 3, x
+        else: raise ValueError(k)
+def dat(path, want, digest):
+    b = Path(path).read_bytes()
+    assert hashlib.sha256(b).hexdigest() == digest
+    out = {k: [] for k in want}
+    seen = set()
+    for k, e in fields(b):
+        assert k == 1
+        code = next(v.decode() for f,v in fields(e) if f == 1)
+        if code not in want: continue
+        assert code not in seen and not any(v for f,v in fields(e) if f == 3)
+        seen.add(code)
+        for f, c in fields(e):
+            if f != 2: continue
+            d = dict(fields(c))
+            addr = ip.ip_address(d[1])
+            out[code].append(ip.ip_network((addr, d.get(2,0)), strict=True))
+    assert seen == set(want)
+    return out
+def union(x):
+    o = []
+    for a,b in sorted(x):
+        if o and a <= o[-1][1]: o[-1][1] = max(o[-1][1],b)
+        else: o.append([a,b])
+    return o
+def space(nets, f):
+    return union((int(n.network_address), int(n.broadcast_address)+1)
+                 for n in nets if n.version == f)
+def minus(a,b):
+    o=[]; j=0
+    for x,y in a:
+        while j<len(b) and b[j][1]<=x: j+=1
+        k=j
+        while k<len(b) and b[k][0]<y:
+            s,t=b[k]
+            if s>x: o.append([x,min(s,y)])
+            x=max(x,t)
+            if x>=y: break
+            k+=1
+        if x<y: o.append([x,y])
+    return o
+def both(a,b): return minus(a,minus(a,b))
+def count(a): return sum(y-x for x,y in a)
+A=dat("geoip.dat",["RU"],"abfb82e23d03573848fd58c2504813a95ad409abec6e2b234f287a69bae54579")["RU"]
+bp=dat("geoip_RU.dat",["RU","PRIVATE"],"e812734a827ef0e5ffe9e758293b9aea665bfd91019e36461c5e7174ee50fe56")
+h=Path("geoip_RU_v41_blocked_ip_exclusions.txt").read_bytes()
+assert hashlib.sha256(h).hexdigest()=="3745eb9bce5c729fee472f45950f2e9b2f88fb82ded477228cf7310dc73ece08"
+H=[ip.ip_network(x) for x in h.decode().splitlines() if x.strip() and not x.startswith("#")]
+with open("v2fly-ru-coverage-gap.tsv",encoding="utf-8") as fh:
+    rows=list(csv.DictReader(fh,delimiter="\t"))
+for f in (4,6):
+    a,b,p,h=(space(n,f) for n in (A,bp["RU"],bp["PRIVATE"],H))
+    gap=minus(a,b); common=both(a,b); extra=minus(b,a)
+    rr=[(r,ip.ip_network(r["prefix"])) for r in rows if int(r["family"])==f]
+    assert all(n.version==f and int(r["addresses"])==n.num_addresses for r,n in rr)
+    u=space([n for r,n in rr],f)
+    assert not minus(gap,u) and not minus(u,gap)
+    assert sum(n.num_addresses for r,n in rr)==count(u)
+    t=space([n for r,n in rr if r["tier"]=="1"],f)
+    assert not both(t,b) and not both(t,p) and not both(t,h)
+    assert not both(b,p) and not both(b,h)
+    print(f, {k:count(z) for k,z in dict(A=a,B=b,common=common,
+          gap=gap,extra=extra,union=union(a+b),private=both(gap,p),
+          hard=both(gap,h),tier1=t).items()})
+```
+
+## 7. Приёмка и ограничения
+
+- PASS: snapshot binding/actual full DAT SHA, exact A/B/P/H interval accounting, complete disjoint TSV partition including UNKNOWN, Tier 1 exact origin/RPKI/local geofeed/no P/H overlaps, R0 scope. H checksum sidecar and blob pinned; exact bytes independently verifiable with snippet. No production changes; no new workflow/gate/runner dependency, no repeat production build. Published #212 gates PASS, not substituted for this PR's CI.
+- Live research is **partial**: 562995 IPv4 / 255014598458274700552691288899584 IPv6 remain UNKNOWN; additional Tier 2 requires live prefix-level review. No assertion that unknown addresses are foreign, stale or unusable. No full live global RIB or RIR join, no independent per-prefix field verification for every residual interval, no active RF reachability; RouteViews peer timestamps and RIS collector filters differ. Official power-servers geofeed inaccessible. Data sources and timestamps can drift; this is not locked-input A/B across different dates. Prior #211/#212 accepted evidence reused.
+- No merge authorization. CI exact new PR HEAD to be checked; Draft until acceptance. Future R2 only for reviewed exact pairs after owner approval and production gates; never auto-admit v2fly.
+
