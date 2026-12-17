@@ -128,6 +128,11 @@ func RunCoreBlockAB(opts CoreBlockABOptions) (map[string]any, error) {
 		if err := isolateHistoricalBlockInputs(inputs, historicalBlock, advisoryNames); err != nil {
 			return report, err
 		}
+		fetch, err := fetchCoreBlockInputs(opts, work, inputs, pinned.AsOf)
+		report["core_fetch"] = fetch
+		if err != nil {
+			return report, err
+		}
 	} else {
 		for _, name := range advisoryNames {
 			if err := os.Remove(filepath.Join(inputs, name)); err != nil && !os.IsNotExist(err) {
@@ -160,6 +165,11 @@ func RunCoreBlockAB(opts CoreBlockABOptions) (map[string]any, error) {
 		return report, integrityErr("Core block profile interval mismatch")
 	}
 	if opts.Worker != "" {
+		integrity, err := checkCoreBlockPreStaging(opts, work, inputs, pinned.AsOf)
+		report["core_pre_staging_integrity"] = integrity
+		if err != nil {
+			return report, err
+		}
 		recovery, err := runCoreBlockHOLDRecovery(opts, work, core)
 		report["hold_recovery_ingestion"] = recovery
 		if err != nil {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,20 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/sourcehealth"
 )
+
+const blockFixtureCurl = `url= out= previous=
+for arg in "$@"; do
+  if [[ "$arg" == https://* ]]; then url="$arg"; fi
+  if [[ "$previous" == -o || "$previous" == --output ]]; then out="$arg"; fi
+  previous="$arg"
+done
+[[ -n "$url" && -n "$out" ]]
+printf 'curl\t%s\n' "$url" >> "$FIXTURE_CALLS"
+while IFS=$'\t' read -r key file; do
+  if [[ "$key" == "$url" ]]; then cp -- "$file" "$out"; exit 0; fi
+done < "$FIXTURE_ROUTES"
+echo "fixture request unavailable: $url" >&2
+exit 22`
 
 // Run the actual bind-health verifier and native CAS/health commands in the
 // existing offline A/B namespace. Only the remote Git/HTTP transport and the
@@ -111,19 +126,7 @@ while IFS=$'\t' read -r ref sha; do
   if [[ "$ref" == "$key" ]]; then printf '%s\t%s\n' "$sha" "$ref"; exit 0; fi
 done < "$FIXTURE_REFS"
 exit 2`,
-		"curl": `url= out= previous=
-for arg in "$@"; do
-  if [[ "$arg" == https://* ]]; then url="$arg"; fi
-  if [[ "$previous" == -o ]]; then out="$arg"; fi
-  previous="$arg"
-done
-[[ -n "$url" && -n "$out" ]]
-printf 'curl\t%s\n' "$url" >> "$FIXTURE_CALLS"
-while IFS=$'\t' read -r key file; do
-  if [[ "$key" == "$url" ]]; then cp -- "$file" "$out"; exit 0; fi
-done < "$FIXTURE_ROUTES"
-echo "fixture request unavailable: $url" >&2
-exit 22`,
+		"curl": blockFixtureCurl,
 		"go": `[[ "$#" == 6 && "$1" == build && "$2" == -mod=readonly && "$3" == -buildvcs=false && "$4" == -o && "$6" == . ]]
 cp -- "$FIXTURE_WORKER" "$5"
 chmod 0755 "$5"`,
@@ -329,4 +332,236 @@ func copyBlockFixture(src, dst string) error {
 	}
 	_, err = io.Copy(out, in)
 	return errors.Join(err, out.Close())
+}
+
+// Run the existing downloader against the same authenticated input bytes used
+// by the pinned A/B. Only network acquisition and the independent DAT catalog
+// are fixture adapters; the real shell queue and native validators run.
+// Its exact reduced provenance and downloaded bytes become the Core replay
+// input, which then flows to the actual CAS/health publication verifier.
+func fetchCoreBlockInputs(opts CoreBlockABOptions, work, inputs, asOf string) (map[string]any, error) {
+	report := map[string]any{"status": "FAIL"}
+	dir := filepath.Join(work, "core-fetch")
+	bin := filepath.Join(dir, "bin")
+	if err := os.MkdirAll(filepath.Join(dir, ".github"), 0700); err != nil {
+		return report, err
+	}
+	if err := os.Mkdir(bin, 0700); err != nil {
+		return report, err
+	}
+	if err := os.Symlink(opts.DataDir, filepath.Join(dir, ".github", "data")); err != nil {
+		return report, err
+	}
+	const provenance = "geoip_RU_input_provenance.tsv"
+	raw, err := os.ReadFile(filepath.Join(inputs, provenance))
+	if err != nil {
+		return report, err
+	}
+	rows := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	upstreamNames := []string{"hydra-geoip.dat", "loyalsoldier-by.dat", "loyalsoldier-private.dat", "loyalsoldier-ru.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum", "w1zardz-ru-ipv4.txt"}
+	criticalNames := []string{"telegram-official-cidrs.txt", "delegated-afrinic-latest", "delegated-apnic-latest", "delegated-arin-extended-latest", "delegated-lacnic-extended-latest", "delegated-ripencc-latest", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv", "as-ip-blocks.tar.gz", "antifilter-subnet.lst"}
+	if len(rows) != 1+len(upstreamNames)+len(criticalNames) {
+		return report, integrityErr("unexpected pinned Core fetch provenance inventory")
+	}
+	var routes, upstream strings.Builder
+	var expected []string
+	seen := map[string]bool{}
+	for _, row := range rows[1:] {
+		fields := strings.Split(row, "\t")
+		if len(fields) != 6 || fields[5] != "downloaded" || seen[fields[1]] {
+			return report, integrityErr("invalid pinned Core fetch provenance row")
+		}
+		name, url := fields[1], fields[2]
+		seen[name] = true
+		switch {
+		case slices.Contains(upstreamNames, name):
+			upstream.WriteString(row + "\n")
+		case slices.Contains(criticalNames, name):
+			fmt.Fprintf(&routes, "%s\t%s\n", url, filepath.Join(inputs, name))
+			expected = append(expected, "curl\t"+url)
+		default:
+			return report, integrityErr("unexpected Core fetch member %s", name)
+		}
+	}
+	// The pinned AFRINIC and LACNIC bytes were obtained via the second and
+	// fourth mirrors respectively. Failed earlier attempts are still IO.
+	expected = append(expected,
+		"curl\thttps://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest",
+		"curl\thttps://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-latest",
+		"curl\thttps://ftp.ripe.net/pub/stats/lacnic/delegated-lacnic-latest",
+		"curl\thttps://ftp.apnic.net/pub/stats/lacnic/delegated-lacnic-latest",
+		"upstream\tfixture",
+	)
+	for name, body := range map[string]string{"routes": routes.String(), "upstream": upstream.String()} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			return report, err
+		}
+	}
+	for name, body := range map[string]string{
+		"curl": blockFixtureCurl,
+		"date": `[[ "$#" == 2 && "$1" == -u && "$2" == +%F ]]
+printf '%s\n' "$FIXTURE_AS_OF"`,
+		"geoip-ctl": `if [[ "$1:$2" == fetch:upstream ]]; then
+  [[ "$#" == 8 && "$3" == --profile && "$4" == v42 && "$5" == --catalog && "$7" == --provenance ]]
+  printf 'upstream\tfixture\n' >> "$FIXTURE_CALLS"
+  while IFS=$'\t' read -r label file url sha size status; do
+    cp -- "$FIXTURE_INPUTS/$file" "$file"
+  done < "$FIXTURE_UPSTREAM"
+  cat "$FIXTURE_UPSTREAM" >> "$8"
+else
+  exec "$FIXTURE_CTL" "$@"
+fi`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/usr/bin/env bash\nset -euo pipefail\n"+body+"\n"), 0700); err != nil {
+			return report, err
+		}
+	}
+	calls := filepath.Join(dir, "calls")
+	cmd := exec.Command("bash", filepath.Join(opts.DataDir, "..", "scripts", "download_v41_build_inputs.sh"))
+	cmd.Dir = dir
+	cmd.Env = []string{
+		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "LC_ALL=C",
+		"GEOIP_CTL=" + filepath.Join(bin, "geoip-ctl"), "FIXTURE_CTL=" + opts.ToolPath,
+		"FIXTURE_AS_OF=" + asOf, "FIXTURE_INPUTS=" + inputs, "FIXTURE_CALLS=" + calls,
+		"FIXTURE_ROUTES=" + filepath.Join(dir, "routes"), "FIXTURE_UPSTREAM=" + filepath.Join(dir, "upstream"),
+		"V42_PIPELINE_MODE=v42", "V42_BLOCK_SOURCE_PROFILE=core", "V41_DOWNLOAD_WORKERS=4",
+		"COMPANY_ASN_REGISTRY=geoip_RU_company_asns.tsv", "COMPANY_ASN_POLICY=geoip_RU_company_asn_policy.tsv",
+		"INPUT_PROVENANCE=" + provenance, "INPUT_PROVENANCE_SHA=provenance.sha256",
+		"TELEGRAM_OFFICIAL_INPUT=telegram-official-cidrs.txt", "BLOCKED_SUBNET_INPUT=antifilter-subnet.lst",
+		"AFRINIC_STATS=delegated-afrinic-latest", "APNIC_STATS=delegated-apnic-latest", "ARIN_STATS=delegated-arin-extended-latest",
+		"LACNIC_STATS=delegated-lacnic-extended-latest", "RIPENCC_STATS=delegated-ripencc-latest",
+		"IANA_V4_CSV=iana-ipv4-special-registry.csv", "IANA_V6_CSV=iana-ipv6-special-registry.csv", "IPVERSE_BGP_ARCHIVE=as-ip-blocks.tar.gz",
+		"HYDRA_INPUT=hydra-geoip.dat", "V2FLY_INPUT=v2fly-geoip.dat", "V2FLY_SHA_INPUT=v2fly-geoip.dat.sha256sum",
+		"LOYALSOLDIER_RU_INPUT=loyalsoldier-ru.dat", "LOYALSOLDIER_BY_INPUT=loyalsoldier-by.dat",
+		"LOYALSOLDIER_PRIVATE_INPUT=loyalsoldier-private.dat", "W1ZARDZ_INPUT=w1zardz-ru-ipv4.txt",
+	}
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return report, fmt.Errorf("pinned Core downloader: %w: %s", err, output)
+	}
+	log, err := os.ReadFile(calls)
+	if err != nil {
+		return report, err
+	}
+	actual := strings.Split(strings.TrimSpace(string(log)), "\n")
+	sort.Strings(actual)
+	sort.Strings(expected)
+	if !slices.Equal(actual, expected) {
+		return report, integrityErr("pinned Core fetch request inventory differs: %v", actual)
+	}
+	fetched, err := os.ReadFile(filepath.Join(dir, provenance))
+	if err != nil || !bytes.Equal(fetched, raw) {
+		return report, integrityErr("Core fetch did not reproduce pinned reduced provenance")
+	}
+	for _, name := range append(upstreamNames, criticalNames...) {
+		from, to := filepath.Join(dir, name), filepath.Join(inputs, name)
+		got, size, err := replay.SHA256File(from)
+		if err != nil {
+			return report, err
+		}
+		want, expectedSize, err := replay.SHA256File(to)
+		if err != nil || got != want || size != expectedSize {
+			return report, integrityErr("Core fetch bytes differ from pinned member %s", name)
+		}
+		if err := os.Rename(from, to); err != nil {
+			return report, err
+		}
+	}
+	if err := os.Rename(filepath.Join(dir, provenance), filepath.Join(inputs, provenance)); err != nil {
+		return report, err
+	}
+	report["status"] = "PASS"
+	report["request_count"] = len(actual)
+	report["block_advisory_requests"] = 0
+	report["upstream_catalog"] = "pinned fixture"
+	return report, nil
+}
+
+// Corrupt an otherwise valid CIDR without changing the file length, address
+// family or prefix length. The original authenticated input is restored before
+// the next control; no corruption reaches the publication/staging path.
+func sameSizeBlockCorruption(raw []byte) ([]byte, error) {
+	for _, token := range strings.Fields(string(raw)) {
+		prefix, err := netip.ParsePrefix(token)
+		if err != nil || prefix != prefix.Masked() {
+			continue
+		}
+		for i := range strings.IndexByte(token, '/') {
+			if token[i] < '0' || token[i] > '9' {
+				continue
+			}
+			for digit := byte('0'); digit <= '9'; digit++ {
+				if digit == token[i] {
+					continue
+				}
+				changed := token[:i] + string(digit) + token[i+1:]
+				other, err := netip.ParsePrefix(changed)
+				if err == nil && other == other.Masked() && other.String() == changed &&
+					other.Addr().Is4() == prefix.Addr().Is4() && other.Bits() == prefix.Bits() && other != prefix &&
+					!bytes.Contains(raw, []byte(changed)) {
+					return bytes.Replace(raw, []byte(token), []byte(changed), 1), nil
+				}
+			}
+		}
+	}
+	return nil, integrityErr("no same-size canonical CIDR substitution available")
+}
+
+func checkCoreBlockPreStaging(opts CoreBlockABOptions, work, inputs, asOf string) (map[string]any, error) {
+	report := map[string]any{"status": "FAIL"}
+	replayDir := filepath.Join(work, "core-replay")
+	reject := func(path string, original, changed []byte, reason string) error {
+		if bytes.Equal(original, changed) {
+			return integrityErr("unchanged integrity control: %s", path)
+		}
+		if err := os.WriteFile(path, changed, 0600); err != nil {
+			return err
+		}
+		buildErr := replay.VerifyBuildReplayProfile(inputs, opts.DataDir, replayDir, "", asOf, true)
+		guardErr := replay.VerifyCoreGuardReplay(inputs, opts.DataDir, replayDir, asOf)
+		if err := os.WriteFile(path, original, 0600); err != nil {
+			return err
+		}
+		for _, err := range []error{buildErr, guardErr} {
+			var exit *replay.ExitCodeError
+			if !errors.As(err, &exit) || exit.Code != 2 || !strings.Contains(err.Error(), reason) {
+				return integrityErr("pre-staging integrity control %s not rejected at expected binding: %v", path, err)
+			}
+		}
+		return nil
+	}
+	for _, name := range []string{"antifilter-subnet.lst", "telegram-official-cidrs.txt"} {
+		path := filepath.Join(inputs, name)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return report, err
+		}
+		changed, err := sameSizeBlockCorruption(raw)
+		if err != nil || len(changed) != len(raw) {
+			return report, integrityErr("invalid equal-size corruption control for %s: %v", name, err)
+		}
+		if err := reject(path, raw, changed, name); err != nil {
+			return report, err
+		}
+		report[name+"_same_size_corruption_rejected"] = true
+	}
+	path := filepath.Join(replayDir, "replay-digests.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return report, err
+	}
+	var digests replay.DigestsManifest
+	if err := json.Unmarshal(raw, &digests); err != nil || digests.BuildInputs["inventory"] == "" {
+		return report, integrityErr("missing captured Core input inventory")
+	}
+	digests.BuildInputs["inventory"] = strings.Repeat("0", 64)
+	changed, err := json.Marshal(digests)
+	if err != nil {
+		return report, err
+	}
+	if err := reject(path, raw, changed, "input binding mismatch"); err != nil {
+		return report, err
+	}
+	report["stale_captured_digest_rejected"] = true
+	report["status"] = "PASS"
+	return report, nil
 }

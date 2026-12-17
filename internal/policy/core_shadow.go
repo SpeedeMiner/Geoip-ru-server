@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/netip"
 	"path/filepath"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
@@ -159,4 +160,49 @@ func reconstructCoreGuardMasks(inputs policyInputs, preGuard ipset.Space) CoreGu
 		result.P11Status = "APPLIED"
 	}
 	return result
+}
+
+// CheckCoreBlockHOLDRecovery is the audit-only bridge from a pinned durable
+// state and approval to the real HOLD reader and Authoritative Core evaluator.
+// The partial masks below are counterfactual controls, never registry inputs.
+func CheckCoreBlockHOLDRecovery(snapshot Snapshot, scope, denial string) error {
+	hold, report, err := evaluatePolicyHOLD(snapshot)
+	if err != nil {
+		return err
+	}
+	if report == nil {
+		return fmt.Errorf("missing HOLD decision for %s", scope)
+	}
+	if denial != "" {
+		if !hold.empty() || len(report.Authorized) != 0 || report.Denied[scope] != denial {
+			return fmt.Errorf("expected HOLD denial %q: %+v", denial, report)
+		}
+		return nil
+	}
+	prefix, err := netip.ParsePrefix(scope)
+	if err != nil || !prefix.Addr().Is4() || prefix.Bits() != 24 || prefix != prefix.Masked() {
+		return fmt.Errorf("invalid HOLD audit scope %q", scope)
+	}
+	target := addPolicyPrefix(policySpace{}, prefix)
+	if len(report.Authorized) != 1 || report.Authorized[0] != scope || len(report.Denied) != 0 ||
+		!target.subtract(hold).empty() || !hold.subtract(target).empty() {
+		return fmt.Errorf("expected exact HOLD authorization for %s: %+v", scope, report)
+	}
+	mandatory := addPolicyPrefix(policySpace{}, netip.PrefixFrom(prefix.Addr(), 26))
+	second := prefix.Addr().As4()
+	second[3] += 64
+	private := addPolicyPrefix(policySpace{}, netip.PrefixFrom(netip.AddrFrom4(second), 26))
+	result, err := computeAuthoritativePolicy(policyInputs{
+		"verified-hold": hold, "reviewed-rkn": mandatory, "private": private,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	want := target.subtract(mandatory, private)
+	actual := result.stages["P12"]
+	if want.empty() || !want.subtract(actual).empty() || !actual.subtract(want).empty() ||
+		!actual.intersect(result.stages["mandatory"]).empty() || !actual.intersect(result.stages["P01"]).empty() {
+		return fmt.Errorf("HOLD did not preserve exact partial mandatory/PRIVATE carve for %s", scope)
+	}
+	return nil
 }
