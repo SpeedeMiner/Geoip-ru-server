@@ -57,6 +57,7 @@ type snapshotInputAsset struct {
 
 type SnapshotRestoreOptions struct {
 	Inputs, Output, Manifest, ManifestSHA, Source string
+	UpstreamCatalog                               string
 }
 
 // RestoreSnapshot verifies and restores a current v42 input fixture. The release
@@ -120,6 +121,7 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 		return err
 	}
 	blockScope := BundleScopeBlock
+	upstreamScope := BundleScopeUpstream
 	const policyName = "geoip_RU_v41_manifest.json"
 	policyPath := filepath.Join(opts.Inputs, policyName)
 	if _, err := os.Lstat(policyPath); !errors.Is(err, os.ErrNotExist) {
@@ -128,8 +130,17 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 		if err != nil {
 			return errIntegrity("snapshot block profile: %v", err)
 		}
+		upstreamScope, err = UpstreamBundleScopeForPolicy(policyPath, ReleaseAsset{Bytes: spec.Size, SHA256: spec.SHA})
+		if err != nil {
+			return errIntegrity("snapshot upstream profile: %v", err)
+		}
+		if upstreamScope == BundleScopeCoreUpstream {
+			if _, _, err := ResolveBundleMembers(upstreamScope, opts.UpstreamCatalog); err != nil {
+				return errIntegrity("snapshot Core source catalog: %v", err)
+			}
+		}
 	}
-	rows, alias, err := snapshotProvenance(provenance, blockScope)
+	rows, alias, err := snapshotProvenance(provenance, blockScope, upstreamScope)
 	if err != nil {
 		return errIntegrity("%v", err)
 	}
@@ -140,10 +151,7 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 	}
 	for _, name := range inputArchives {
 		members := make(map[string]snapshotInputAsset)
-		files := snapshotMembers[name]
-		if name == "v41-block-inputs.tar.gz" && blockScope == BundleScopeCoreBlock {
-			files = []string{"antifilter-subnet.lst"}
-		}
+		files := snapshotMemberNames(name, blockScope, upstreamScope)
 		for _, file := range files {
 			if alias && file == historicalResolver {
 				continue
@@ -228,7 +236,17 @@ func writeBounded(src io.Reader, out string, size int64, want string) error {
 	return nil
 }
 
-func snapshotProvenance(raw []byte, blockScope BundleScope) (map[string]snapshotInputAsset, bool, error) {
+func snapshotMemberNames(archive string, blockScope, upstreamScope BundleScope) []string {
+	if archive == "v41-block-inputs.tar.gz" && blockScope == BundleScopeCoreBlock {
+		return []string{"antifilter-subnet.lst"}
+	}
+	if archive == "v41-upstream-inputs.tar.gz" && upstreamScope == BundleScopeCoreUpstream {
+		return coreUpstreamMembers()
+	}
+	return snapshotMembers[archive]
+}
+
+func snapshotProvenance(raw []byte, blockScope, upstreamScope BundleScope) (map[string]snapshotInputAsset, bool, error) {
 	reader := csv.NewReader(strings.NewReader(string(raw)))
 	reader.Comma, reader.FieldsPerRecord = '\t', 6
 	header, err := reader.Read()
@@ -236,11 +254,8 @@ func snapshotProvenance(raw []byte, blockScope BundleScope) (map[string]snapshot
 		return nil, false, fmt.Errorf("invalid source provenance header")
 	}
 	allowed := map[string]bool{upstreamArchive: true}
-	for archive, names := range snapshotMembers {
-		if archive == "v41-block-inputs.tar.gz" && blockScope == BundleScopeCoreBlock {
-			names = []string{"antifilter-subnet.lst"}
-		}
-		for _, name := range names {
+	for archive := range snapshotMembers {
+		for _, name := range snapshotMemberNames(archive, blockScope, upstreamScope) {
 			allowed[name] = true
 		}
 	}

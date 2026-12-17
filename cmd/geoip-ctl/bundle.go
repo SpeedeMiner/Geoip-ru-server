@@ -13,7 +13,7 @@ import (
 
 func runBundle(args []string, stdout, stderr io.Writer) int {
 	var upstreamCatalog string
-	var blockInputs, coreBlockInputs bool
+	var blockInputs, coreBlockInputs, coreUpstreamInputs bool
 	var positional []string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
@@ -21,13 +21,22 @@ func runBundle(args []string, stdout, stderr io.Writer) int {
 			blockInputs = true
 		case "--core-block-inputs":
 			coreBlockInputs = true
-		case "--upstream-catalog":
+		case "--upstream-catalog", "--core-upstream-catalog":
+			if upstreamCatalog != "" {
+				fmt.Fprintln(stderr, "registry bundle rejected: duplicate upstream catalog")
+				return exitIntegrity
+			}
+			coreUpstreamInputs = args[i] == "--core-upstream-catalog"
 			if i+1 >= len(args) {
-				fmt.Fprintln(stderr, "registry bundle rejected: --upstream-catalog requires a path")
+				fmt.Fprintln(stderr, "registry bundle rejected: upstream catalog requires a path")
 				return exitIntegrity
 			}
 			i++
 			upstreamCatalog = args[i]
+			if upstreamCatalog == "" {
+				fmt.Fprintln(stderr, "registry bundle rejected: empty upstream catalog path")
+				return exitIntegrity
+			}
 		default:
 			positional = append(positional, args[i])
 		}
@@ -37,7 +46,7 @@ func runBundle(args []string, stdout, stderr io.Writer) int {
 		return exitIntegrity
 	}
 	if len(positional) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl bundle [--upstream-catalog PATH | --block-inputs | --core-block-inputs] <create|verify|restore> ...")
+		fmt.Fprintln(stderr, "usage: geoip-ctl bundle [--upstream-catalog PATH | --core-upstream-catalog PATH | --block-inputs | --core-block-inputs] <create|verify|restore> ...")
 		return exitIntegrity
 	}
 	scope := replay.BundleScopeRegistry
@@ -45,6 +54,8 @@ func runBundle(args []string, stdout, stderr io.Writer) int {
 		scope = replay.BundleScopeCoreBlock
 	} else if blockInputs {
 		scope = replay.BundleScopeBlock
+	} else if coreUpstreamInputs {
+		scope = replay.BundleScopeCoreUpstream
 	} else if upstreamCatalog != "" {
 		scope = replay.BundleScopeUpstream
 	}
@@ -90,12 +101,36 @@ func runBundle(args []string, stdout, stderr io.Writer) int {
 
 func runReleaseManifest(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 2 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl release-manifest <create|verify> <directory> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl release-manifest <create|verify|upstream-scope> <directory> [flags]")
 		return exitIOError
 	}
 	mode := args[0]
 	dir := args[1]
 	switch mode {
+	case "upstream-scope":
+		fs := flag.NewFlagSet("release-manifest upstream-scope", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		manifest := fs.String("manifest", "", "path to verified release manifest JSON")
+		policy := fs.String("policy", filepath.Join(dir, "geoip_RU_v41_manifest.json"), "path to release-bound policy")
+		if err := fs.Parse(args[2:]); err != nil || fs.NArg() != 0 || *manifest == "" {
+			return exitIOError
+		}
+		m, err := replay.ParseAndValidateReleaseManifest(*manifest, "", true)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIntegrity
+		}
+		scope, err := replay.UpstreamBundleScopeForPolicy(*policy, m.Assets["geoip_RU_v41_manifest.json"])
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIntegrity
+		}
+		if scope == replay.BundleScopeCoreUpstream && m.Schema != replay.SchemaRIS {
+			fmt.Fprintln(stderr, "ERROR: Core upstream requires RIS-bound schema 3")
+			return exitIntegrity
+		}
+		fmt.Fprintln(stdout, scope)
+		return exitOK
 	case "create":
 		fs := flag.NewFlagSet("release-manifest create", flag.ContinueOnError)
 		fs.SetOutput(stderr)

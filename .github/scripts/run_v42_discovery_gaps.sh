@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Review only: use the already published, immutable generation, not live
-# upstream feeds, the rolling tag, CAS, or the current production workspace.
+# Review only: bind the published generation; for a Core release acquire
+# advisory observations independently. Never use rolling, CAS or production state.
 ctl="$1"
 work="$(mktemp -d "$RUNNER_TEMP/v42-discovery.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
@@ -86,25 +86,55 @@ archive="v41-upstream-inputs.tar.gz"
 fetch "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$archive" "$rel/$archive" 134217728 || status UNAVAILABLE "Pinned positive-source bundle unavailable."
 verify_asset "$archive" || status CORRUPT "Positive-source bundle digest mismatch."
 
-# Reuse the native strict bundle verifier; no tar extraction, network adapter,
-# or new restore contract. Its diagnostics can contain source rows: suppress them.
+# Select the inventory from the digest-bound release policy, never from missing files.
+scope="$("$ctl" release-manifest upstream-scope "$rel" --manifest "$manifest" 2>/dev/null)" || status CORRUPT "Invalid release-bound upstream profile."
+case "$scope" in
+  upstream) bundle_scope=--upstream-catalog ;;
+  core-upstream) bundle_scope=--core-upstream-catalog ;;
+  *) status CORRUPT "Unknown release-bound upstream profile." ;;
+esac
+# Keep native strict restore (including mandatory PRIVATE and Telegram) for both profiles.
 prov="$rel/geoip_RU_input_provenance.tsv"
-"$ctl" bundle --upstream-catalog "$data/v41-upstream-sources.json" restore "$prov" "$rel/$archive" "$work/raw" >/dev/null 2>&1 || status CORRUPT "Positive-source bundle verification failed."
-cp "$work/raw/telegram-official-cidrs.txt" "$data/v41-telegram-official-cidrs.txt" || status CORRUPT "Release-bound Telegram input missing."
-# Snapshot time is only a bound for the offline observation. No fresh origin,
-# locality or source age is claimed without independent evidence.
+"$ctl" bundle "$bundle_scope" "$data/v41-upstream-sources.json" restore "$prov" "$rel/$archive" "$work/raw" >/dev/null 2>&1 || status CORRUPT "Release-bound upstream bundle verification failed."
+cp "$work/raw/telegram-official-cidrs.txt" "$data/v41-telegram-official-cidrs.txt" 2>/dev/null || status CORRUPT "Release-bound Telegram input missing."
+raw_dir="$work/raw"
+observation_time="$observed"
+observation_kind="Archived observations only"
+if [[ "$scope" == core-upstream ]]; then
+  # The Core archive intentionally contains no positive feeds. Use the accepted
+  # isolated allowlisted acquisition profile with a fresh directory/provenance.
+  # Never mix these observations into the generation's provenance or restore.
+  raw_dir="$work/discovery"
+  mkdir "$raw_dir"
+  prov="$work/discovery-provenance.tsv"
+  if timeout --kill-after=5s 180s env -u V41_HTTP_CACHE_DIR "$ctl" fetch upstream \
+    --profile discovery-v42 --catalog "$data/v41-upstream-sources.json" \
+    --root "$raw_dir" --provenance "$prov" >/dev/null 2>&1; then
+    observation_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  else
+    rc=$?
+    if [[ "$rc" == 124 || "$rc" == 137 ]]; then
+      status UNAVAILABLE "Independent positive-source acquisition timed out."
+    fi
+    status UNKNOWN "Independent positive-source acquisition could not be verified."
+  fi
+  observation_kind="Independent positive-source acquisition; release archive has no advisory inputs"
+fi
+# Capture time does not prove source freshness, origin or locality.
 "$ctl" audit discovery-gaps --release-dir "$rel" --release-manifest-sha256 "$pin" \
-  --data-dir "$data" --raw-dir "$work/raw" --provenance "$prov" \
-  --provenance-sha256 "$(digest "$prov")" --observed-at "$observed" \
+  --data-dir "$data" --raw-dir "$raw_dir" --provenance "$prov" \
+  --provenance-sha256 "$(digest "$prov")" --observed-at "$observation_time" \
   > "$work/report.json" 2>/dev/null || status CORRUPT "Pinned Discovery input verification failed."
-jq -e '.schema == "v42-positive-discovery-v1" and .review_only == true and (.source_set_complete | type == "boolean")' "$work/report.json" >/dev/null 2>&1 || status CORRUPT "Invalid aggregate report."
+jq -e '.schema == "v42-positive-discovery-v1" and .review_only == true and (.source_set_complete | type == "boolean") and (.available_sources | type == "number" and . >= 0 and . <= 8 and floor == .)' "$work/report.json" >/dev/null 2>&1 || status CORRUPT "Invalid aggregate report."
 result=UNKNOWN
 if jq -e '.source_set_complete == true' "$work/report.json" >/dev/null; then
   result=AVAILABLE
+elif [[ "$scope" == core-upstream ]] && jq -e '.available_sources == 0' "$work/report.json" >/dev/null; then
+  result=UNAVAILABLE
 fi
 {
   printf '### Positive Discovery (review-only)\n\nStatus: **%s**. Pinned release: %s. Snapshot time: %s.\n\n' "$result" "$revision" "$observed"
-  printf 'Archived observations only; live freshness, guard value and production gain are not established.\n\n'
+  printf 'Upstream profile: %s. Observation time: %s. %s; source freshness, origin, locality, guard value and production gain are not established.\n\n' "$scope" "$observation_time" "$observation_kind"
   printf '%s\n' '~~~json'
   cat "$work/report.json"
   printf '%s\n' '~~~'

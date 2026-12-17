@@ -377,6 +377,16 @@ func AuthorizeExport(idx Index, stagedDir string, tr Transport) error {
 	if err != nil {
 		return err
 	}
+	upstreamScope, err := replay.UpstreamBundleScopeForPolicy(asset("geoip_RU_v41_manifest.json"), manifest.Assets["geoip_RU_v41_manifest.json"])
+	if err != nil {
+		return err
+	}
+	// The public CAS export contract remains historical until reduced
+	// generation transport parity is accepted. Direct snapshot restore is
+	// independent of this optional export path.
+	if upstreamScope != replay.BundleScopeUpstream {
+		return errors.New("Core upstream inventory is not supported by public CAS export")
+	}
 	catalogPath := filepath.Join(stagedDir, "source-catalog.json")
 	found, err := tr.PublicFetch(RawBase+"/"+manifest.SourceCommit+"/"+SourceCatalogPath, catalogPath, 65536, false)
 	if err != nil || !found {

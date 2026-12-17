@@ -49,6 +49,11 @@ func TestOrderContractT30(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(candScript), `if [[ "$stage" == publish || "$pr_preflight" == true ]]; then`) ||
+		!strings.Contains(string(candScript), "validate reviewed-ipv6") ||
+		!strings.Contains(string(candScript), `--normalized "${NORMALIZED_DIR:-normalized}"`) {
+		t.Fatal("fresh publication and passive preflight must share the profile-bound reviewed admission verifier")
+	}
 	if strings.Contains(string(candScript), "--report-only") {
 		t.Fatal("verify_v41_publication_candidate.sh must never pass --report-only")
 	}

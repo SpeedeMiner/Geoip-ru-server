@@ -403,3 +403,23 @@ func TestCoreBlockHealthInventory(t *testing.T) {
 		t.Fatal("historical verification accepted missing pins")
 	}
 }
+
+func TestFullCoreHealthInventory(t *testing.T) {
+	input := Snapshot{Upstream: "/upstream", Registry: "/registry", Block: "/block", IPverse: "/ipverse"}
+	_, historical := snapshotSpec(input, true)
+	spec, core := snapshotSpecProfile(input, true, true)
+	for _, name := range []string{"hydra-geoip.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "w1zardz-ru-ipv4.txt"} {
+		if historical[name] == "" || core[name] != "" {
+			t.Fatalf("incorrect full Core source inventory: %s", name)
+		}
+	}
+	for _, name := range []string{"loyalsoldier-private.dat", telegramSource, "antifilter-subnet.lst", "as-ip-blocks.tar.gz"} {
+		if core[name] == "" || core[name] != historical[name] {
+			t.Fatalf("missing Core required source: %s", name)
+		}
+	}
+	dat := spec["dat"].([]map[string]any)
+	if len(dat) != 1 || dat[0]["name"] != "loyalsoldier-private.dat" || spec["w1zardz"] != "" || spec["v2fly_checksum"] != "" {
+		t.Fatalf("unexpected full Core worker inventory: %v", spec)
+	}
+}

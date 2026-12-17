@@ -455,7 +455,7 @@ var (
 
 type metricTuple [3]string
 
-func readSourceMetrics(path string) (map[string]metricTuple, error) {
+func readSourceMetrics(path string, coreUpstream bool) (map[string]metricTuple, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -502,6 +502,9 @@ func readSourceMetrics(path string) (map[string]metricTuple, error) {
 		rows[key] = metricTuple{rec[idx["unique_cidrs"]], rec[idx["ipv4_addresses"]], rec[idx["ipv6_addresses"]]}
 	}
 	for _, req := range prDeltaSources {
+		if coreUpstream && (req == "hydra-direct" || req == "hydra-whitelist") {
+			continue
+		}
 		if _, ok := rows[req]; !ok {
 			return nil, fmt.Errorf("missing source metrics: %s", req)
 		}
@@ -568,11 +571,17 @@ func RunPRDelta(opts PRDeltaOptions, stdout io.Writer) error {
 		}
 	}
 
-	oldMet, err := readSourceMetrics(opts.PreviousMetrics)
+	// The published baseline remains historical until the separate Core cutover.
+	// Only the explicit Core candidate contract can omit Hydra metrics.
+	coreUpstream := man["pipeline_contract"] == "v42-core-v1"
+	if coreUpstream && (man["source_profile"] != "v42-authoritative-core" || man["core_blocks"] != true) {
+		return fmt.Errorf("invalid Core candidate metrics profile")
+	}
+	oldMet, err := readSourceMetrics(opts.PreviousMetrics, false)
 	if err != nil {
 		return err
 	}
-	newMet, err := readSourceMetrics(opts.CurrentMetrics)
+	newMet, err := readSourceMetrics(opts.CurrentMetrics, coreUpstream)
 	if err != nil {
 		return err
 	}
@@ -643,11 +652,7 @@ func RunPRDelta(opts PRDeltaOptions, stdout io.Writer) error {
 		spaceSizeString(added6, 6), spaceSizeString(rem6, 6),
 		len(before["RU"].V6.ToCIDRs()), len(after["RU"].V6.ToCIDRs()))
 	sb.WriteString("\n### Входы по источникам\n\n| Источник | CIDR до → после | IPv4 до → после | IPv6 до → после |\n|---|---:|---:|---:|\n")
-	for _, k := range prDeltaSources {
-		fmt.Fprintf(&sb, "| %s | %s → %s | %s → %s | %s → %s |\n", k,
-			oldMet[k][0], newMet[k][0], oldMet[k][1], newMet[k][1], oldMet[k][2], newMet[k][2])
-	}
-	for _, k := range prDeltaOptional {
+	for _, k := range append(append([]string(nil), prDeltaSources...), prDeltaOptional...) {
 		show := func(idx int) string {
 			l, lok := oldMet[k]
 			r, rok := newMet[k]
@@ -657,6 +662,8 @@ func RunPRDelta(opts PRDeltaOptions, stdout io.Writer) error {
 			}
 			if rok {
 				rs = r[idx]
+			} else if coreUpstream && (k == "hydra-direct" || k == "hydra-whitelist") {
+				rs = "UNAVAILABLE (Core)"
 			}
 			return ls + " → " + rs
 		}

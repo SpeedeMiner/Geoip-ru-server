@@ -32,8 +32,8 @@ func checkCoreInventory(dir string) error {
 	return nil
 }
 
-// ExtractCoreNormalized is diagnostic-only. The raw directory must contain only
-// the three Core files; the historical extractor and production reader stay separate.
+// ExtractCoreNormalized requires an isolated raw directory containing only
+// the three Core files; the historical extractor remains separate.
 func ExtractCoreNormalized(inDir, outDir string) error {
 	return extractNormalized(inDir, outDir, true)
 }

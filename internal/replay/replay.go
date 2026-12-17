@@ -24,6 +24,7 @@ type Options struct {
 	BuildIndex   bool
 	ExtractNorm  bool
 	CoreBlocks   bool
+	CoreUpstream bool
 }
 
 // DigestEntry records canonical interval digests for a single replay output set.
@@ -43,6 +44,7 @@ type DigestsManifest struct {
 	AsOf           string                 `json:"as_of"`
 	StrictSHA256   bool                   `json:"strict_sha256"`
 	CoreBlocks     bool                   `json:"core_blocks,omitempty"`
+	CoreUpstream   bool                   `json:"core_upstream,omitempty"`
 	VerifiedInputs int                    `json:"verified_inputs"`
 	Sets           map[string]DigestEntry `json:"sets"`
 	BGPIndexFiles  map[string]string      `json:"bgp_index_files,omitempty"`
@@ -130,15 +132,17 @@ func Run(opts Options) (*DigestsManifest, error) {
 	if opts.CoreBlocks && (!opts.StrictSHA256 || !opts.ExtractNorm) {
 		return nil, errIntegrity("Core blocked prep requires strict input verification and normalized extraction")
 	}
-	required := replayRequiredInputs(opts.ExtractNorm, opts.CoreBlocks)
-	verifiedCount, err := verifyLockedInputsProfile(opts.InputsDir, opts.LockFile, opts.StrictSHA256, nil, opts.CoreBlocks, required...)
+	if opts.CoreUpstream && !opts.CoreBlocks {
+		return nil, errIntegrity("Core upstream requires Core blocked-source preparation")
+	}
+	verifiedCount, err := verifyReplayInventory(opts.InputsDir, opts.LockFile, opts.StrictSHA256, opts.ExtractNorm, opts.CoreBlocks, opts.CoreUpstream)
 	if err != nil {
 		return nil, err
 	}
 
 	var buildInputs map[string]string
 	if opts.StrictSHA256 && opts.ExtractNorm {
-		buildInputs, err = buildInputBindingsProfile(opts.InputsDir, dataDir, opts.LockFile, opts.CoreBlocks)
+		buildInputs, err = buildInputBindingsInventory(opts.InputsDir, dataDir, opts.LockFile, opts.CoreBlocks, opts.CoreUpstream)
 		if err != nil {
 			return nil, err
 		}
@@ -294,25 +298,34 @@ func Run(opts Options) (*DigestsManifest, error) {
 		if err := os.RemoveAll(normOut); err != nil {
 			return nil, err
 		}
-		// Stage loyalsoldier-private.dat alongside generated IANA files if needed
-		if filepath.Clean(opts.InputsDir) != filepath.Clean(opts.OutDir) {
-			if err := copyFile(filepath.Join(opts.InputsDir, "loyalsoldier-private.dat"), filepath.Join(opts.OutDir, "loyalsoldier-private.dat")); err != nil {
+		if opts.CoreUpstream {
+			if err := stageCoreNormalizedRaw(opts.InputsDir, opts.OutDir); err != nil {
 				return nil, err
 			}
-			for _, optName := range []string{"v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "hydra-geoip.dat", "w1zardz-ru-ipv4.txt", "antifilter-ipsum.lst"} {
-				if opts.CoreBlocks && blockAdvisoryInput(optName) {
-					continue
+			if err := bgpindex.ExtractCoreNormalized(filepath.Join(opts.OutDir, CoreNormalizedRawDir), normOut); err != nil {
+				return nil, fmt.Errorf("extract Core normalized: %w", err)
+			}
+		} else {
+			// Stage loyalsoldier-private.dat alongside generated IANA files if needed
+			if filepath.Clean(opts.InputsDir) != filepath.Clean(opts.OutDir) {
+				if err := copyFile(filepath.Join(opts.InputsDir, "loyalsoldier-private.dat"), filepath.Join(opts.OutDir, "loyalsoldier-private.dat")); err != nil {
+					return nil, err
 				}
-				src := filepath.Join(opts.InputsDir, optName)
-				if fileExists(src) {
-					if err := copyFile(src, filepath.Join(opts.OutDir, optName)); err != nil {
-						return nil, err
+				for _, optName := range []string{"v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "hydra-geoip.dat", "w1zardz-ru-ipv4.txt", "antifilter-ipsum.lst"} {
+					if opts.CoreBlocks && blockAdvisoryInput(optName) {
+						continue
+					}
+					src := filepath.Join(opts.InputsDir, optName)
+					if fileExists(src) {
+						if err := copyFile(src, filepath.Join(opts.OutDir, optName)); err != nil {
+							return nil, err
+						}
 					}
 				}
 			}
-		}
-		if err := bgpindex.ExtractNormalized(opts.OutDir, normOut, "v42"); err != nil {
-			return nil, fmt.Errorf("extract normalized: %w", err)
+			if err := bgpindex.ExtractNormalized(opts.OutDir, normOut, "v42"); err != nil {
+				return nil, fmt.Errorf("extract normalized: %w", err)
+			}
 		}
 	}
 
@@ -372,13 +385,14 @@ func Run(opts Options) (*DigestsManifest, error) {
 		AsOf:           asOf,
 		StrictSHA256:   opts.StrictSHA256,
 		CoreBlocks:     opts.CoreBlocks,
+		CoreUpstream:   opts.CoreUpstream,
 		VerifiedInputs: verifiedCount,
 		Sets:           sets,
 		BGPIndexFiles:  indexHashes,
 	}
 	if opts.StrictSHA256 && opts.ExtractNorm {
 		manifest.BuildInputs = buildInputs
-		manifest.BuildFiles, err = buildReplayFiles(opts.OutDir, buildInputs)
+		manifest.BuildFiles, err = buildReplayFilesInventory(opts.OutDir, buildInputs, opts.CoreUpstream)
 		if err != nil {
 			return nil, err
 		}

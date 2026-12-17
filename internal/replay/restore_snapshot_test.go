@@ -139,11 +139,11 @@ func TestSnapshotCoreProvenanceInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, alias, err := snapshotProvenance(raw, BundleScopeCoreBlock)
+	rows, alias, err := snapshotProvenance(raw, BundleScopeCoreBlock, BundleScopeUpstream)
 	if err != nil || alias || len(rows) != len(names) {
 		t.Fatalf("Core inventory: %d, %v, %v", len(rows), alias, err)
 	}
-	if _, _, err := snapshotProvenance(raw, BundleScopeBlock); err == nil {
+	if _, _, err := snapshotProvenance(raw, BundleScopeBlock, BundleScopeUpstream); err == nil {
 		t.Fatal("historical profile accepted reduced inventory")
 	}
 	prov, _ = writeBundleFixture(t, t.TempDir(), append(names, liveResolver))
@@ -151,7 +151,37 @@ func TestSnapshotCoreProvenanceInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := snapshotProvenance(raw, BundleScopeCoreBlock); err == nil {
+	if _, _, err := snapshotProvenance(raw, BundleScopeCoreBlock, BundleScopeUpstream); err == nil {
 		t.Fatal("Core snapshot accepted historical resolver row")
+	}
+}
+
+// The profile must come from the generation policy, never from missing files.
+func TestSnapshotReducedUpstreamProvenance(t *testing.T) {
+	names := []string{upstreamArchive}
+	for archive := range snapshotMembers {
+		names = append(names, snapshotMemberNames(archive, BundleScopeCoreBlock, BundleScopeCoreUpstream)...)
+	}
+	for _, tc := range []struct {
+		names []string
+		ok    bool
+	}{
+		{names, true},
+		{append(append([]string(nil), names...), "hydra-geoip.dat"), false},
+		{append(append([]string(nil), names...), "loyalsoldier-by.dat"), false},
+		{append(append([]string(nil), names...), liveResolver), false},
+	} {
+		prov, _ := writeBundleFixture(t, t.TempDir(), tc.names)
+		raw, err := os.ReadFile(prov)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, alias, err := snapshotProvenance(raw, BundleScopeCoreBlock, BundleScopeCoreUpstream)
+		if (err == nil) != tc.ok || alias || (tc.ok && len(rows) != len(names)) {
+			t.Fatalf("unexpected reduced inventory result: %d, %v, %v", len(rows), alias, err)
+		}
+		if _, _, err := snapshotProvenance(raw, BundleScopeCoreBlock, BundleScopeUpstream); err == nil {
+			t.Fatal("historical restore accepted reduced upstream inventory")
+		}
 	}
 }
