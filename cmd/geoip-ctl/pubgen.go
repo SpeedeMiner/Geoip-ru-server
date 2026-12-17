@@ -151,11 +151,17 @@ func runPubgen(args []string, stdout, stderr io.Writer) int {
 		return exitOK
 
 	case "rolling-paths":
-		if len(rest) != 1 {
-			fmt.Fprintln(stderr, "usage: geoip-ctl pubgen rolling-paths <mode>")
+		if len(rest) < 1 || len(rest) > 2 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl pubgen rolling-paths <mode> [candidate-root]")
 			return exitIOError
 		}
-		paths, err := pubgen.RollingPaths(rest[0])
+		var paths []string
+		var err error
+		if len(rest) == 2 {
+			paths, err = pubgen.RollingPathsForCandidate(rest[1], rest[0])
+		} else {
+			paths, err = pubgen.RollingPaths(rest[0])
+		}
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError

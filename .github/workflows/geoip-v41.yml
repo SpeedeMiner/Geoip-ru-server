@@ -1691,12 +1691,12 @@ jobs:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
         run: bash ../.github/scripts/promote_v41_release.sh
 
-      - name: Define the unchanged v41 rolling asset inventory
+      - name: Define the release-bound v41 rolling asset inventory
         id: rolling_inventory
         shell: bash
         run: |
           set -euo pipefail
-          "$GEOIP_CTL" pubgen rolling-paths "$V42_PIPELINE_MODE" > "$RUNNER_TEMP/v41-rolling-paths"
+          "$GEOIP_CTL" pubgen rolling-paths "$V42_PIPELINE_MODE" . > "$RUNNER_TEMP/v41-rolling-paths"
           {
             echo "files<<V41_ROLLING_PATHS"
             cat "$RUNNER_TEMP/v41-rolling-paths"
