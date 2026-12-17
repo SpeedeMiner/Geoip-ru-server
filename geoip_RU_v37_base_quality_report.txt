@@ -55,7 +55,7 @@ TOTAL_REVIEW_ROWS	-	-	-	0	28494	-
 
 Source snapshots and normalized checksum manifest: geoip_RU_blocked_sources.sha256
 7c542997ee9f9c8c5ef94cd85d583bd7160724c3acb3b201bde210dae37c81c1  antifilter-ip.lst  source=antifilter-ip.lst
-8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44  antifilter-ipresolve.lst  source=antifilter-ipresolve.lst
+6b29a534c362b7f762caaaa70b9fabee0a06464d7a71f96eeb83a2b99b8c91c2  antifilter-ipresolve.lst  source=antifilter-ipresolve.lst
 9e8267298be21d6c85011fe3ec4e62f687214e76912b59fb16ca660c19d1d25e  antifilter-subnet.lst  source=antifilter-subnet.lst
 1289a6443548e743137ff1dd256d0382740e7a8c19c3aa05dd59fd7112173aad  antifilter-community.lst  source=community-antifilter-community.lst
 5812c97fd18e82e9df9ed259f3204d02542ede8d7db3467895f665451f550eab  refilter-ipsum.lst  source=re-filter-ipsum.lst
