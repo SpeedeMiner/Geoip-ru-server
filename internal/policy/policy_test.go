@@ -391,3 +391,98 @@ func TestCoreP08SubnetDisappearanceWithUnchangedRU(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewedOperatorTier1(t *testing.T) {
+	const header = "country\tprefix\torigin_asn\n"
+	const tier1 = "RU\t81.162.64.0/20\tAS198293\nRU\t91.205.216.0/22\tAS48004\nRU\t193.107.112.0/22\tAS48004\nRU\t195.18.16.0/22\tAS48004\nRU\t91.205.157.0/24\tAS48004\nRU\t192.162.160.0/22\tAS56587\nRU\t194.15.147.0/24\tAS12408\nRU\t193.111.126.0/23\tAS25118\nRU\t193.104.203.0/24\tAS50288\nRU\t91.222.48.0/22\tAS51917\n"
+	want := []string{
+		"81.162.64.0/20", "91.205.216.0/22", "193.107.112.0/22",
+		"195.18.16.0/22", "91.205.157.0/24", "192.162.160.0/22",
+		"194.15.147.0/24", "193.111.126.0/23", "193.104.203.0/24", "91.222.48.0/22",
+	}
+	read := func(t *testing.T, rows string) (policyInputs, error) {
+		t.Helper()
+		dir := t.TempDir()
+		snapshot := policySnapshot{AsOf: "2026-12-17", Files: make(map[string]policyInputFile)}
+		for name, content := range map[string]string{
+			"operators":           header + rows,
+			"byoip":               "prefix\tcompany\tevidence_url\tchecked_on\treview_after\n",
+			"cdn":                 "address\tprovider\tprovider_evidence\tru_asn\tru_measurement\tverified_on\treview_after\n",
+			"regional-exclusions": "prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on\n",
+			"ipv6-exclusions":     "prefix\tassignment_country\torigin_asn\tbasis\tchecked_on\trdap_url\tgeofeed_url\n",
+		} {
+			path := filepath.Join(dir, name)
+			data := []byte(content)
+			if err := os.WriteFile(path, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			snapshot.Files[name] = policyInputFile{path, fmt.Sprintf("%x", sha256.Sum256(data))}
+		}
+		inputs := make(policyInputs)
+		return inputs, readPolicyRegistries(snapshot, inputs)
+	}
+	t.Run("exact delta and mask precedence", func(t *testing.T) {
+		inputs, err := read(t, tier1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requirePolicySpace(t, inputs["reviewed-operator"], want...)
+		inputs["selected-regional"] = policyTestSpace("46.151.150.0/23", "91.210.120.0/22", "2001:db8:1::/48")
+		inputs["ipv6-rir"] = policyTestSpace("2001:db8:1::/48")
+		before, err := computeAuthoritativePolicy(inputs, map[string]bool{"reviewed-operator": true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := computeAuthoritativePolicy(inputs, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requirePolicySpace(t, after.stages["P12"].subtract(before.stages["P12"]), want...)
+		requirePolicySpace(t, before.stages["P12"].subtract(after.stages["P12"]))
+		inputs["private"] = policyTestSpace("81.162.64.0/24")
+		inputs["reviewed-rkn"] = policyTestSpace("91.205.216.0/25")
+		inputs["telegram"] = policyTestSpace("193.107.112.0/24")
+		inputs["antifilter-subnet"] = policyTestSpace("91.222.48.0/24")
+		inputs["regional-exclusions"] = policyTestSpace("193.104.203.0/25")
+		masked, err := computeAuthoritativePolicy(inputs, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := after.stages["P12"].subtract(inputs["private"], inputs["reviewed-rkn"], inputs["telegram"],
+			inputs["antifilter-subnet"], inputs["regional-exclusions"])
+		if diff := comparePolicySpace("test", "masked-tier1", masked.stages["P12"], expected); len(diff) != 0 {
+			t.Fatalf("unexpected masked operator coverage: %+v", diff)
+		}
+	})
+	for _, tc := range []struct {
+		name string
+		rows string
+	}{
+		{"wrong-origin", "RU\t81.162.64.0/20\tAS48004\n"},
+		{"wrong-country", "KZ\t81.162.64.0/20\tAS198293\n"},
+		{"neighbor", "RU\t81.162.80.0/20\tAS198293\n"},
+		{"broader", "RU\t81.162.64.0/19\tAS198293\n"},
+		{"unreviewed-22", "RU\t91.205.220.0/22\tAS48004\n"},
+		{"overlap", tier1 + "RU\t81.162.64.0/24\tAS198293\n"},
+		{"duplicate", tier1 + "RU\t91.205.157.0/24\tAS48004\n"},
+		{"empty", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := read(t, tc.rows); err == nil {
+				t.Fatal("unexpected operator registry acceptance")
+			}
+		})
+	}
+	t.Run("bounded inventory", func(t *testing.T) {
+		var rows strings.Builder
+		for i := 0; i < 131; i++ {
+			fmt.Fprintf(&rows, "RU\t11.0.%d.0/24\tAS123\n", i)
+		}
+		if _, err := read(t, rows.String()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := read(t, rows.String()+"RU\t11.0.131.0/24\tAS123\n"); err == nil {
+			t.Fatal("oversized operator registry accepted")
+		}
+	})
+}
