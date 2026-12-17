@@ -16,7 +16,7 @@ import (
 // CoreBlockABOptions identifies one historical release and the common build tools.
 type CoreBlockABOptions struct {
 	SnapshotDir, ManifestSHA, SourceSHA, DataDir, ToolPath, SingBox, Mihomo string
-	Worker, HistoricalRef, HistoricalTag, HealthyArchive                   string
+	Worker, HistoricalRef, HistoricalTag, HealthyArchive                    string
 }
 
 // RunCoreBlockAB compares the historical and reduced block profiles on one

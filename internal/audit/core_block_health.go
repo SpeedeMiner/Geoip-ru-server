@@ -63,7 +63,7 @@ func runCoreBlockHealth(opts CoreBlockABOptions, work, inputs, historicalBlock s
 			Provenance: path(out, "geoip_RU_input_provenance.tsv"), Manifest: path(out, "geoip_RU_v41_manifest.json"),
 			Upstream: inputs, Registry: inputs, Block: block,
 			IPverse: path(inputs, "as-ip-blocks.tar.gz"), RIS: path(inputs, "v41-riswhois-inputs.tar.gz"),
-			Origins: path(out, "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt"),
+			Origins:  path(out, "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt"),
 			RIR:      path(out, "geoip_RU_BY_KZ_rir_registered_prefixes.tsv"),
 			Telegram: path(inputs, "telegram-official-cidrs.txt"),
 		}
@@ -149,7 +149,7 @@ func runCoreBlockHealth(opts CoreBlockABOptions, work, inputs, historicalBlock s
 			Previous: previous, Candidate: candidate, PreviousReleaseManifest: previousRelease,
 			PreviousDAT: previousDAT, CandidateDAT: candidateDAT, Builder: opts.Worker, DataDir: opts.DataDir,
 			NormalizedDir: path(work, label+"-replay/normalized"),
-			BaseOrigins: path(out, "geoip_RU_BY_KZ_asn_bgp_prefixes.txt"), BaseRIR: path(out, "geoip_RU_rir_registered_prefixes.txt"),
+			BaseOrigins:   path(out, "geoip_RU_BY_KZ_asn_bgp_prefixes.txt"), BaseRIR: path(out, "geoip_RU_rir_registered_prefixes.txt"),
 			BaseBlocked: path(out, "geoip_RU_blocked_ip_exclusions.txt"), PreviousTag: previousTag,
 			CandidateTag: tag, Predecessor: ref,
 			// A Core comparison must not attempt last-healthy recovery.
