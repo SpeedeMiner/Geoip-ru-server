@@ -79,6 +79,10 @@ func runCoreBlockHealth(opts CoreBlockABOptions, work, inputs, historicalBlock s
 	pinnedRelease := path(opts.SnapshotDir, "geoip_RU_v41_release_manifest.json")
 	historicalDAT := path(work, "historical-clients/geoip_RU.dat")
 	coreDAT := path(work, "core-clients/geoip_RU.dat")
+	historicalUnbound, err := os.ReadFile(historical.Manifest)
+	if err != nil {
+		return report, err
+	}
 	core2 := core
 	core2.Manifest = path(work, "core-second-policy.json")
 	unbound, err := os.ReadFile(core.Manifest)
@@ -203,6 +207,11 @@ func runCoreBlockHealth(opts CoreBlockABOptions, work, inputs, historicalBlock s
 		return report, integrityErr("substituted historical policy was not rejected before health comparison")
 	}
 	report["substituted_history_rejected"] = true
+	publication, err := runCoreBlockVerifier(opts, work, inputs, historicalBlock, core2.Manifest, core2Ref, core2Tag, coreTag, historicalTag, unbound, historicalUnbound)
+	report["publication_verifier"] = publication
+	if err != nil {
+		return report, err
+	}
 	report["status"] = "PASS"
 	return report, nil
 }
