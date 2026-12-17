@@ -33,6 +33,16 @@ func (res *BuildResult) GuardEvidence() CoreGuardEvidence {
 	return coreGuardEvidence(res.inputs, res.Stages)
 }
 
+// ProtectedEligible returns the exact eligible coverage of each protected class
+// after the same PRIVATE, effective hard and admission masks as the build.
+func (res *BuildResult) ProtectedEligible() map[string]ipset.Space {
+	out := make(map[string]ipset.Space)
+	for _, name := range []string{"regional-origins", "regional-resources", "core-company", "corporate-byoip", "local-cloud", "reviewed-operator", "service-overlay"} {
+		out[name] = res.inputs[name].toIPSetSpace().Subtract(res.Stages["P01"]).Subtract(res.Stages["P08"]).Subtract(res.Stages["P09"])
+	}
+	return out
+}
+
 // RecomputeCoreShadowPolicy runs the native policy again using the input binding
 // of a strict historical build. The caller must first verify that build's replay,
 // then supply its isolated, verified Core PRIVATE input. This diagnostic does not

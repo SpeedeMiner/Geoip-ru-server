@@ -1493,6 +1493,7 @@ jobs:
           name: v41-full-offline-replay
           path: |
             ${{ runner.temp }}/v41-offline-replay-result.json
+            ${{ runner.temp }}/v42-block-ab-result.json
           if-no-files-found: warn
           retention-days: 30
 

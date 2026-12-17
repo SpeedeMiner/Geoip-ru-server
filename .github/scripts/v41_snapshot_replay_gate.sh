@@ -69,3 +69,32 @@ offline 6 "$candidate" "$restored" "$tools" "$PWD" "$replay" "$artifacts" "$tool
   --candidate "$artifacts" --same-input-reference "$candidate" --release-manifest "$manifest" \
   --release-manifest-sha256 "$manifest_sha" > "$RUNNER_TEMP/v41-offline-replay-result.json"
 echo 'OFFLINE_REPLAY_ISOLATION: PASS'
+
+# Separate fixed historical fixture A/B: never part of Core source acquisition.
+# Both profiles use the same release-bound inputs and checkout's registries.
+# This fixed published-output regression is acceptance for Wave 15B.3 only;
+# it must not freeze future unrelated policy changes against an old snapshot.
+if [[ "$block_profile" == core && "${GITHUB_HEAD_REF:-}" == codex/wave15b-block-health ]]; then
+  fixture="$RUNNER_TEMP/v42-block-ab-snapshot"
+  mkdir "$fixture"
+  tag=geoip-v41-snapshot-49875319340.1
+  source_sha=ca264d5c053e0f0eae85c352c7ec29b954ad8062
+  fixture_sha=d85566c3e15ab92efca739aed02054b35a33462e4bf87eed5afd30c98951e00e
+  base="https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/$tag"
+  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+    --connect-timeout 15 --max-time 90 --max-filesize 16384 \
+    "$base/geoip_RU_v41_release_manifest.json" -o "$fixture/geoip_RU_v41_release_manifest.json"
+  printf '%s  %s\n' "$fixture_sha" "$fixture/geoip_RU_v41_release_manifest.json" | sha256sum -c -
+  for name in geoip_RU_v41_manifest.json geoip_RU_input_provenance.tsv \
+      as-ip-blocks.tar.gz v41-registry-inputs.tar.gz v41-upstream-inputs.tar.gz v41-block-inputs.tar.gz v41-riswhois-inputs.tar.gz \
+      geoip_RU.dat geoip_RU.dat.sha256sum geoip_RU.srs geoip_RU.srs.sha256sum \
+      geoip_PRIVATE.srs geoip_PRIVATE.srs.sha256sum geoip_RU.mrs geoip_RU.mrs.sha256sum; do
+    curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+      --connect-timeout 15 --max-time 90 --max-filesize 134217728 "$base/$name" -o "$fixture/$name"
+  done
+  offline 3 "$fixture" "$tools" "$PWD" "$tools/geoip-ctl" audit core-block-ab \
+    --snapshot-dir "$fixture" --release-manifest-sha256 "$fixture_sha" --source-sha "$source_sha" \
+    --data-dir "$PWD/.github/data" --tool-path "$tools/geoip-ctl" \
+    --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" > "$RUNNER_TEMP/v42-block-ab-result.json"
+  echo 'CORE_BLOCK_PROFILE_AB: ZERO DIFF'
+fi
