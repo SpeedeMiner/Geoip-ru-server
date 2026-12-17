@@ -352,9 +352,9 @@ func CheckCoreBlockPinnedHOLD(t *testing.T, stateEntry func(*testing.T, string, 
 			}
 			latestManifest := releaseManifest(latestDAT, 124)
 			ctx := HoldContext{
-				EffectiveAsOf: now.Format(time.RFC3339), PreviousRelease: latest, StateCommit: strings.Repeat("c", 40),
+				EffectiveAsOf: formatHoldUTC(now), PreviousRelease: latest, StateCommit: strings.Repeat("c", 40),
 				StateSHA256: shaHex(state), ReleaseManifests: map[string]string{prior: shaHex(manifest), latest: shaHex(latestManifest)},
-				PublishedAt: map[string]string{prior: first.Add(-time.Hour).Format(time.RFC3339), latest: first.Add(time.Hour).Format(time.RFC3339)},
+				PublishedAt: map[string]string{prior: formatHoldUTC(first.Add(-time.Hour)), latest: formatHoldUTC(first.Add(time.Hour))},
 			}
 			if tc.fault == "invalid-context" {
 				ctx.StateSHA256 = strings.Repeat("0", 64)

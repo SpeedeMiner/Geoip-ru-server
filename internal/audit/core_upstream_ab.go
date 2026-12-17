@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,10 +71,36 @@ func RunCoreUpstreamAB(core *policy.BuildResult, opts policy.BuildOptions, compi
 	common[risBundle] = sha
 	report["common_inputs_sha256"] = common
 
-	// The historical acquisition is isolated, including its unused PRIVATE copy.
-	// Keep the original PRIVATE bytes and provenance, not the second live fetch.
+	// Acquire only historical advisory files in an isolated directory. Do not
+	// resolve or download PRIVATE again: the strict Core provenance owns it.
+	rawCatalog, err := os.ReadFile(filepath.Join(opts.DataDir, "v41-upstream-sources.json"))
+	if err != nil {
+		return report, err
+	}
+	var groups []upstream.CatalogGroup
+	if err := json.Unmarshal(rawCatalog, &groups); err != nil {
+		return report, err
+	}
+	for i := range groups {
+		delete(groups[i].Files, "loyalsoldier-private.dat")
+	}
+	groups, err = upstream.SelectProfile(groups, "v42")
+	if err != nil {
+		return report, err
+	}
+	catalogBytes, err := json.Marshal(groups)
+	if err != nil {
+		return report, err
+	}
+	catalogPath := filepath.Join(advisory, "catalog.json")
+	if err := os.WriteFile(catalogPath, catalogBytes, 0600); err != nil {
+		return report, err
+	}
+	// Use unconditional metadata retrieval for this one-off comparator.
+	// Never reuse or accept the rejected conditional metadata response.
 	if err := upstream.Fetch(upstream.FetchOptions{
-		CatalogPath: filepath.Join(opts.DataDir, "v41-upstream-sources.json"), ProvenancePath: filepath.Join(advisory, provenance), RootDir: advisory, Profile: "v42",
+		CatalogPath: catalogPath, ProvenancePath: filepath.Join(advisory, provenance), RootDir: advisory, Profile: "v42",
+		Transfer: upstream.DefaultTransfer,
 	}); err != nil {
 		return report, err
 	}
@@ -90,9 +117,6 @@ func RunCoreUpstreamAB(core *policy.BuildResult, opts policy.BuildOptions, compi
 		}
 		name := fields[1]
 		seen[name] = true
-		if name == "loyalsoldier-private.dat" {
-			continue
-		}
 		if common[name] != "" {
 			return report, integrityErr("historical upstream would replace common input %s", name)
 		}
