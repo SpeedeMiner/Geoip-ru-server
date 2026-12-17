@@ -33,9 +33,9 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | Покрытие v2fly после P ∪ H, % | 98.259755 | 74.913622 |
 | Прочие обоснованные исключения (глобальные сети, не mandatory) | 38784 | 0 |
 | Tier 1 | 86272 | 0 |
-| Tier 2 | 381552 | 22862901660226483912341477916672 |
+| Tier 2 | 534224 | 92948912881695362126395421491200 |
 | Tier 3 (включает mandatory) | 38811 | 0 |
-| UNKNOWN | 302275 | 235400057505762152554830986477568 |
+| UNKNOWN | 149603 | 165314046284293274340777042903040 |
 | Потенциальное покрытие после Tier 1, % | 98.445305 | 74.913622 |
 | После Tier 1 и P ∪ H, % | 98.445362 | 74.913622 |
 
@@ -65,12 +65,12 @@ A, B, P, H — определения задания. IPv4/IPv6 отдельно
 | STALE_OR_UNANNOUNCED | 71168 | 2535301200456458802993406410752 |
 | V2FLY_GEOLOCATION_ERROR | 0 | 0 |
 | POLICY_GAP | 86272 | 0 |
-| REVIEW_REQUIRED | 310384 | 20327600459770025109348071505920 |
-| UNKNOWN | 302275 | 235400057505762152554830986477568 |
+| REVIEW_REQUIRED | 463056 | 90413611681238903323402015080448 |
+| UNKNOWN | 149603 | 165314046284293274340777042903040 |
 
 [Полный TSV](v2fly-ru-coverage-gap.tsv): 1782 IPv4 и 6654 IPv6 непересекающихся строк (CIDR могут быть дополнительно разбиты по доказательству, origin или признаку). Повторно нормализованный union TSV равен A − B в обоих направлениях, sum(length rows) = union(length), попарные пересечения 0. Tier 1 ∩ B/P/H = 0/0, Tier 1 − (A − B) = 0/0. Проверка не по строкам и не только по количеству адресов. UNKNOWN остаётся учтённой категорией, а не доказанным PROXY.
 
-Всесетевой scan: остаток после P/H не пересекает S, Q и G (точные региональные IPv4 и reviewed IPv6 exclusions) в обоих AF; пересечение с reviewed operator registry до удаления H — 1 IPv4, уже обязательное исключение. Отсутствие в S/Q объясняет отсутствие обычного regional/RIR admission, но не устанавливает индивидуальную первопричину для каждого UNKNOWN. BGP90 покрывает 588624 IPv4 / 90413614099090542552660364492800 IPv6 из остатка; без наблюдения 220259 / 167849345066898093914512099901440. В остаточном UNKNOWN с наблюдением 153184 / 70086013639320517443312292986880, без наблюдения 149091 / 165314043866441635111518693490688. Неанонсируемые в текущем RIS (порог 10 full-feed peers) и RouteViews крупные проверенные участки отнесены к STALE_OR_UNANNOUNCED только при отсутствии в BGP90; это Tier 2, не доказанное зарубежное назначение. Где историческая видимость конфликтует с текущей — REVIEW_REQUIRED.
+Всесетевой scan: остаток после P/H не пересекает S, Q и G (точные региональные IPv4 и reviewed IPv6 exclusions) в обоих AF; пересечение с reviewed operator registry до удаления H — 1 IPv4, уже обязательное исключение. Отсутствие в S/Q объясняет отсутствие обычного regional/RIR admission, но не устанавливает индивидуальную первопричину для каждого UNKNOWN. BGP90 покрывает 588624 IPv4 / 90413614099090542552660364492800 IPv6 из остатка; без наблюдения 220259 / 167849345066898093914512099901440. В остаточном UNKNOWN с наблюдением 1024 / 2417851639229258349412352, без наблюдения 148579 / 165314043866441635111518693490688. Неанонсируемые в текущем RIS (порог 10 full-feed peers) и RouteViews крупные проверенные участки отнесены к STALE_OR_UNANNOUNCED только при отсутствии в BGP90; это Tier 2, не доказанное зарубежное назначение. Где историческая видимость конфликтует с текущей — REVIEW_REQUIRED.
 
 Нет доказанных новых ошибочных mandatory exclusions в исследованном gap: 27 IPv4 соответствуют R, однако актуальность каждого решения регулятора заново не проверена. Не обнаружено G-совпадений. Не заявляем, что все существующие исключения правильны. FOREIGN_ORIGIN и V2FLY_GEOLOCATION_ERROR оставлены 0, поскольку для такой категоричной классификации нужны точные доказательства, не только ASN/страна регистрации.
 
@@ -456,72 +456,449 @@ HOSTLINE_REVIEW = those WHOIS and exact [IPinfo AS44559](https://ipinfo.io/AS445
 
 Indexed web observations were retrieved 17.12 UTC; source observation dates vary and several pages were available only as search excerpts. No invented peer counts, RIR country or ROV results. 95 rows annotated total including one prior Tier 2 IPv6 row; 3 UNKNOWN rows moved to Tier 2 (+2304 IPv4 / 0 IPv6). UNKNOWN 302275 / 235400057505762152554830986477568, Tier 1/3 unchanged. All 8436 interval triples identical; exact normalized interval union and disjointness PASS separately for both AF, BigInt category/ASN totals. No new Tier 1; R0 production delta 0/0. Priority next: actual RIS/RV for IPTP and FIRST SERVER / AI DATACENTER routes (including changed holder and MOAS), exact local purpose, existing Tier 2 and further UNKNOWN. No merge or admission.
 
+### 5.12. Массовый локальный RIB/VRP/NRO join всего остатка (17.12.2026 UTC)
+
+BATCH17 — предоставленный владельцем PR архив geoip-gap-evidence.zip, SHA-256 `b02b36a927d151ee90da398f2d30b54b0cb7252eda4049fcd58989f95a60de56`, получен локальным Windows runner (script SHA-256 `70a0395ce4575ddf5add85852169e655c538358386d9b45af3498438ed0e0375`, pybgpkit-parser 0.24.0), run 16:23:31–16:38:02 UTC. Архив не добавлен в PR (scope два файла); сохраняется отдельно у владельца. Exact input HEAD `f4e8f5135ee0cd8e82ea85b7aa823821dccc4251`, TSV Git blob `4ecf6d4c59dc4ac6b615183487872cdaa0c2cadc`, TSV SHA-256 `0f6aa4e45d6a1ee0100ec04d5874f927b52563f8f81622fcc9be91f018c81eca` from runner. Проверена идентичность всех 8347 остаточных family/prefix/address/old-tier строк из архива с MCP HEAD (ordered FNV64 fd4a7e6624fd19fa; archive identity SHA-256 02b59aef84cbd30a47eb6114d46faf21234654b61b628305589494c181492a41); все 8 output SHA-256 и script digest совпали. Закреплённые production A/B/P/H не менялись. Это анализ сохранённых локальных наблюдений, не новый live query.
+
+| Источник | Объект | SHA-256 из manifest |
+|---|---|---|
+| [RIS rrc00](https://data.ris.ripe.net/rrc00/2026.12/bview.20261217.0800.gz) | 08:00 RIB, 437714673 bytes, 56360130 elements, 1876 matched observations | 3f9d0c294fb0d7f33760d5cdd9dda83ea7973940685270db679c3e25450a8d9e |
+| [RV route-views2](https://archive.routeviews.org/bgpdata/2026.12/RIBS/rib.20261217.0800.bz2) | 08:00 RIB, 80345492 bytes, 18727670 elements, 1579 matched | 1d4d524fc6f4b49ffd57dcd659a38a3f1a5c1019561c9fb04baf0e5877e09080 |
+| [RV route-views6](https://archive.routeviews.org/route-views6/bgpdata/2026.12/RIBS/rib.20261217.0800.bz2) | 08:00 RIB, 22768001 bytes, 4642881 elements, 464 matched | c63634ea93034d71bc70c4f96b6f0f8d35bbaf885ac88b2b6083b50dda3359f3 |
+| RIS rrc01 | Incomplete HTTP body; not parsed | N/A |
+| [NRO 20261215](https://ftp.ripe.net/pub/stats/ripencc/nro-stats/20261215/nro-delegated-stats) | 335139 delegated records, 8167 gap intersections, 8166 distinct gap rows with overlap, 474 distinct nonempty opaque IDs | 885563fd513b9ff19c958d72d4f4c3330baad79fc24e25d0c11ac314180c5469 |
+
+[Daily VRP archive](https://ftp.ripe.net/rpki/) 2026/12/17, all 5 TALs parsed (1,048,713 records from manifest); last-modified 05:03–05:28 UTC, **not** contemporaneous 08:00 validator state.
+
+| TAL | Source SHA-256 from manifest |
+|---|---|
+| afrinic | 806d4487d6ca841cbd0222f92a9d984bcd0e3b7ac56cadd637ee2a097a19a80d |
+| apnic | 2edcbbb12325c0fcaddfda8b6d7b2031ccc5fd0ff8ef23a98e456e368c2138b7 |
+| arin | 9be3074c5ad4b492ec49a32fdf5b9cad83251a2a155905ae7e4f3d0a9bddd248 |
+| lacnic | 1d1d883b9da169792dc450c1ecb03bd15c6e990d13a9b2cd1dc51c1b815dc70a |
+| ripencc | bd4b20ecc013b23775d4fbf70158bb1ddf2e1b3a22573117e6ad294509f5f638 |
+
+No independent redownload of raw RIB/VRP/NRO or verification of raw archive completeness beyond runner checks. Independently recomputed from provided outputs: all 2052 actual prefix/origin ROV and collector provenance records, 7711 route-gap intersections (complete join over supplied observed routes), 8167 NRO intersections and 8347 row summaries. 2040 actual prefixes, 430 ASNs, 3919 observation records, 12 exact multi-origin routes and 225 differing nested origin pairs. Sampled RIS/RV peers may overlap; no full-feed visibility threshold applied. Missing collector and absence of route in sample are not negative admission evidence. RIR delegation is not downstream WHOIS assignment or geography.
+
+| Residual BGP stage | IPv4 rows | IPv4 addresses | IPv6 rows | IPv6 addresses |
+|---|---:|---:|---:|---:|
+| Total | 1693 | 683827 | 6654 | 258262959165988636467172464394240 |
+| Any sampled non-default route union | 1395 | 501968 | 3437 | 90572075259822349686364151218176 |
+| Fully covered by same-route/origin in both projects | 1260 | 463056 | 3429 | 90413611681238903323402015080448 |
+| Full + partial same-route/origin dual-project union | — | 463824 | — | 90413611681238903323402015080448 |
+| No sampled route overlap | 298 | 180835 | 3217 | 167690883906166286780808313176064 |
+| Different nested and/or exact multiple origins | 126 | — | 2335 | — |
+
+ROV count by actual route/origin: Valid 1664, NotFound 320, Invalid_asn 67, Invalid_length 1; subset observed in both projects: Valid 1583, NotFound 277, Invalid_asn 6, Invalid_length 1. NotFound is not invalid. The broad RIS-only 2000::/6 AS29632 (NotFound) is not specific regional evidence: 2248 gap fragments of 2001:470::/32 have AS6939 exact parent Valid in both projects, while AS29632 is a covering observation, not exact MOAS on those fragments. Further 452 HE fragments match AS6939's 2600:7000::/24 covering route. These thousands of IPv6 rows can be reviewed by allocation/actual route, not one query per gap fragment.
+
+**Classification rule:** move UNKNOWN to Tier 2 REVIEW_REQUIRED only where the entire gap row is covered by the union of same actual prefix/origin pairs observed in both projects, irrespective of whether locality, ROA status or competing origins remain unresolved. This is positive routing-evidence triage, not permission to route DIRECT. 605 IPv4 and 3310 IPv6 UNKNOWN rows promoted to Tier 2; 135/8 remaining UNKNOWN rows have incomplete corroboration, 287/3213 lack sample observation. All existing Tier 2 rows remain Tier 2. All Tier 1 and Tier 3 rows unchanged byte-for-byte.
+
+**TSV evidence key BATCH17:** each residual row receives compact flag `B17=U` (no overlapping non-default route in sampled collectors) or `B17=<state><ROV status set>:<comma-separated observed ASN candidates>`. F = full coverage by union of same actual prefix/origin pairs in both projects; P = some sampled overlap, incomplete dual-project same-pair coverage. Optional C = differing nested and/or exact multiple origins observed (not synonymous with exact MOAS). ROV status set on overlapping **actual** route/origin pairs: V Valid, N NotFound, A Invalid_asn, L Invalid_length; e.g. FCNV = full + conflict + NotFound and Valid among overlapping route/origin pairs. This is not a hypothetical ROA test for the carved gap CIDR. Existing origin/RPKI/evidence fields preserved; for newly promoted rows previously empty origin_asn holds the observed ASN candidate set, not necessarily exact origin or MOAS. Archive routes.tsv/route_gap.tsv/observations.tsv retain exact route/collector/peer/ROV association; NRO overlaps retained in delegations.tsv. No new downstream assignment claimed. To reproduce compact flag extraction, for each gap join route_gap.tsv actual_route and origins to routes.tsv actual_route and origin_asn; use gap_summary.tsv addresses, both_same_route_origin_union, observed_union, observed_asns, flags; use union not sum for overlapping intervals.
+
+| Priority group | Actual route/origin pairs observed | Both projects | Daily ROV | Next evidence |
+|---|---:|---:|---|---|
+| AS42065 | 1 | 1 | 1 Valid | exact 2a02:1e1::/32 independent IPv6 local use |
+| AS48573 | 1 | 0 | 1 Valid | 95.215.138.0/23 RV-only in sample; no new Tier 1 |
+| AS49813/AS51497 | 9 | 9 | 9 Valid | 109.105.138.0/24 exact MOAS; five other fully residual conflict-free exact AS49813 routes need assignment/locality |
+| AS56528 | 8 | 8 | 8 NotFound | all 31.25.224–231 /24, local gaming use evidence |
+| AS209641 | 31 | 30 | 31 Valid | 24 fully residual conflict-free dual-project Valid routes incl. 2 IPv6; local vs overseas tenant review |
+| AS31500 | — | — | — | 25 fully residual conflict-free dual-project Valid routes, including 2a03:5f80::/46; operator geofeed and customer assignments |
+| AS2118 | 14 | 14 | 14 NotFound | existing regional assignment evidence; reconcile actual /24 and local use |
+| AS30788 | 38 | 38 | 29 Valid, 9 NotFound | 27 fully residual conflict-free dual-project Valid IPv6 routes; purpose not established |
+| AS61164 | 9 | 9 | 9 Valid | nine exact /29, AE delegation; local assignments, not ASN-wide |
+| AS207957 | 19 | 19 | 19 Valid | 16 fully residual conflict-free dual-project Valid /24; tenant geography, not ASN-wide |
+| AS50113 / AS205090 | — | — | — | 23 / 46 fully residual conflict-free dual-project Valid routes; 2a09:5302::/32 mixed origin group must be reviewed separately |
+| AS51601 | 1 | 1 | 1 Valid | 195.189.120.0/22, GB delegation; prior regional evidence not enough for whole-route local use |
+
+Separate priority queue from supplied route table: 1154 actual routes (907 IPv4/247 IPv6, 204 ASNs) fully within residual, Valid in daily VRP, observed in both projects, no observed exact multiple origin, ambiguous path, or differing nested origins involving the route. Exact union of shortlist 284160 IPv4 / 52813226442972800452660457111552 IPv6 (same-origin nested routes may overlap). This is a routing/authorization shortlist, **not** Tier 1 or a potential DIRECT estimate. Focus on exact downstream assignment and service geography; global carriers, proxies, CDN and IPv6 tunnel allocation fragments must not be blanket-admitted. Example additional exact targets: AS31500 95.161.98.0/23, 94.124.180.0/23, 109.239.128–131 /24; AS49813 109.105.128.0/24, 109.105.134.0/23, 109.105.137.0/24, 109.105.139.0/24, 109.105.150.0/24; AS209641 185.117.152.0/22, 95.81.123.0/24, 95.81.124.0/24. AS61164 nine actual /29 routes all delegated AE in NRO; no geography inferred. The shortlist can be regenerated by filtering actual route/origin records as above, and using union of overlaps to check entire route lies within residual. No new Tier 1. Remaining UNKNOWN now 149603 / 165314046284293274340777042903040. Tier 2 increase 152672 / 70086011221468878214053943574528, inverse UNKNOWN. No production changes; exact gap coverage preserved.
+
 Группировка по указанному ASN (reported origin candidates included; categories not equivalent to admission; empty ASN separate):
 
 | ASN | IPv4 | IPv6 |
 |---|---:|---:|
+| AS72 | 512 | 0 |
+| AS174 | 256 | 0 |
+| AS174,AS132471 | 256 | 0 |
+| AS174,AS138915 | 256 | 0 |
+| AS174,AS154177 | 768 | 0 |
+| AS174,AS54600 | 256 | 0 |
+| AS174,AS63139 | 256 | 0 |
+| AS209,AS13787 | 256 | 0 |
+| AS1273 | 512 | 0 |
+| AS1273,AS29632 | 0 | 79228162514264337593543950336 |
+| AS1299 | 1408 | 0 |
+| AS1759 | 1248 | 0 |
 | AS2118 | 3584 | 0 |
+| AS2686 | 1536 | 0 |
+| AS2914,AS140666 | 512 | 0 |
+| AS2914,AS154177 | 768 | 0 |
+| AS2914,AS40676 | 256 | 0 |
+| AS3223 | 256 | 0 |
 | AS3257 | 6400 | 1208925819614629174706176 |
+| AS3266 | 256 | 0 |
+| AS3320 | 128 | 0 |
 | AS3327 | 2048 | 1208981159846850303361024 |
+| AS3356 | 1216 | 0 |
+| AS3356,AS13335 | 1024 | 0 |
+| AS3549 | 744 | 0 |
+| AS3549,AS10753 | 256 | 0 |
+| AS4593 | 256 | 0 |
+| AS4809 | 512 | 0 |
+| AS5065 | 256 | 0 |
+| AS5432 | 152 | 0 |
+| AS5531 | 512 | 0 |
+| AS6079 | 0 | 9903520314283042199192993792 |
+| AS6453 | 24 | 4722366482869645213696 |
+| AS6703 | 64 | 0 |
+| AS6775 | 0 | 309485009821345068724781056 |
+| AS6775,AS29632 | 0 | 309485009821345068724781056 |
+| AS6939 | 0 | 757996488898372492540772352 |
+| AS6939,AS29632 | 0 | 3160132074025896588972392448 |
+| AS7979 | 1024 | 0 |
+| AS8075 | 256 | 0 |
+| AS8544 | 1536 | 0 |
+| AS8851 | 256 | 0 |
+| AS8851,AS213633 | 256 | 0 |
+| AS9009 | 2304 | 3626777458843887524118528 |
+| AS9009,AS29632 | 0 | 2417851639229258349412352 |
+| AS9031 | 0 | 3706566562938453049649135616 |
+| AS9098 | 0 | 1208925819614629174706176 |
 | AS9131 | 1024 | 0 |
 | AS9304,AS65007 | 0 | 3169126500570573503741758013440 |
+| AS10099 | 256 | 0 |
+| AS10111 | 256 | 0 |
+| AS10122 | 256 | 0 |
+| AS10929 | 16 | 0 |
+| AS11967 | 0 | 20551738933448695970004992 |
 | AS12479 | 3072 | 0 |
+| AS12578 | 256 | 0 |
+| AS12586,AS218008 | 256 | 0 |
+| AS12586,AS402976 | 256 | 0 |
+| AS12703 | 256 | 0 |
+| AS12989 | 512 | 0 |
 | AS13002 | 2656 | 0 |
+| AS13043,AS21180 | 512 | 0 |
+| AS13116 | 256 | 0 |
+| AS13150 | 256 | 0 |
+| AS13335 | 2816 | 1060767547959673938021187584 |
+| AS14576 | 1792 | 0 |
+| AS14576,AS50113 | 1024 | 0 |
 | AS15169 | 3136 | 1208925819614629174706176 |
+| AS15895 | 584 | 0 |
+| AS16276 | 1268 | 0 |
+| AS16347 | 192 | 0 |
 | AS16509 | 32640 | 0 |
+| AS17012 | 512 | 0 |
 | AS17561 | 20224 | 0 |
+| AS17561,AS151196 | 512 | 0 |
+| AS18041 | 0 | 19342813113834066795298816 |
 | AS18074 | 2112 | 0 |
+| AS20860 | 256 | 0 |
+| AS20940 | 1792 | 7547614464966779010547712 |
+| AS20940,AS36183 | 2048 | 7253554917687775048237056 |
+| AS21497 | 160 | 0 |
+| AS21738 | 0 | 1208925819614629174706176 |
+| AS21840 | 512 | 0 |
 | AS21859 | 17920 | 4952969082961135728771203072 |
+| AS22363 | 256 | 0 |
+| AS22427 | 512 | 0 |
+| AS22616 | 512 | 0 |
+| AS22616,AS62044 | 512 | 0 |
+| AS23352,AS30081 | 256 | 0 |
+| AS23764 | 256 | 0 |
 | AS24429 | 2048 | 0 |
+| AS24861 | 0 | 554597137599850363154807652352 |
 | AS25019 | 4096 | 0 |
-| AS30788 | 0 | 8081272576454962434541482934272 |
+| AS25198 | 256 | 0 |
+| AS25198,AS212238,AS218499 | 512 | 0 |
+| AS25795 | 240 | 0 |
+| AS26383 | 256 | 0 |
+| AS29632,AS205563 | 0 | 1208925819614629174706176 |
+| AS29632,AS212913 | 0 | 1208925819614629174706176 |
+| AS29632,AS30738 | 0 | 1208925819614629174706176 |
+| AS29802 | 1024 | 0 |
+| AS29863 | 256 | 0 |
+| AS30058 | 256 | 0 |
+| AS30088 | 256 | 0 |
+| AS30788 | 0 | 11091942751997007263096153047040 |
+| AS30938 | 171 | 0 |
+| AS31103 | 128 | 0 |
+| AS31368 | 768 | 0 |
 | AS31500 | 8504 | 79222117885166264447670419456 |
+| AS31549,AS213915 | 256 | 0 |
+| AS31715 | 512 | 0 |
+| AS31715,AS137517 | 512 | 0 |
+| AS31898 | 0 | 1208925819614629174706176 |
+| AS32097 | 64 | 0 |
+| AS33070 | 32 | 0 |
+| AS34567 | 0 | 24085362613262178243066535608320 |
+| AS34579 | 256 | 0 |
+| AS34775 | 0 | 79228162514264337593543950336 |
+| AS34968 | 256 | 0 |
+| AS35196 | 0 | 237685696468612627409806557184 |
+| AS35196,AS205090 | 0 | 79226953588444722964369244160 |
+| AS35624 | 768 | 0 |
+| AS35680 | 240 | 0 |
+| AS35713 | 256 | 0 |
+| AS35753,AS43766 | 256 | 0 |
+| AS35830,AS50556 | 512 | 0 |
+| AS35916,AS135377 | 512 | 0 |
+| AS35916,AS138915 | 256 | 0 |
+| AS35916,AS139057 | 256 | 0 |
+| AS35916,AS44559 | 1536 | 0 |
+| AS35928 | 1024 | 0 |
+| AS36351 | 192 | 0 |
 | AS37518 | 15616 | 0 |
+| AS38854 | 256 | 1208925819614629174706176 |
+| AS39150 | 0 | 79228162514264337593543950336 |
+| AS39248 | 256 | 0 |
+| AS39356 | 704 | 0 |
+| AS39605 | 128 | 0 |
+| AS39798 | 0 | 1208925819614629174706176 |
+| AS40676 | 256 | 2417851639229258349412352 |
+| AS41041 | 0 | 8462480737302404222943232 |
+| AS41047 | 0 | 19342813113834066795298816 |
 | AS41161 | 2048 | 0 |
 | AS41268 | 8704 | 79228162514264337593543950336 |
 | AS41268,AS218638 | 1536 | 0 |
 | AS41983 | 2560 | 39609245553853710280073150464 |
 | AS42065 | 66560 | 79228162514264337593543950336 |
+| AS42244 | 256 | 9903520314283042199192993792 |
+| AS42375 | 0 | 13627243952453466066089559457792 |
+| AS42473 | 272 | 1209036500079071432015872 |
+| AS42938 | 256 | 0 |
+| AS43009 | 256 | 1208925819614629174706176 |
 | AS43317 | 4688 | 554597137599850363154807652352 |
+| AS43357 | 0 | 309485009821345068724781056 |
+| AS43444 | 1024 | 0 |
 | AS43523 | 1024 | 0 |
 | AS44027 | 2560 | 0 |
+| AS44051 | 0 | 2417851639229258349412352 |
+| AS44066 | 256 | 0 |
+| AS44324 | 0 | 159578208189131051061215232 |
 | AS44546 | 8960 | 0 |
 | AS44559 | 51712 | 79228162514264337593543950336 |
 | AS45102 | 24576 | 0 |
 | AS45102,AS134963 | 1024 | 0 |
 | AS46844 | 768 | 0 |
+| AS47270 | 256 | 0 |
+| AS47768 | 256 | 0 |
+| AS47786 | 256 | 0 |
+| AS48018 | 2048 | 0 |
+| AS48207 | 256 | 0 |
+| AS48235 | 1792 | 0 |
+| AS48456 | 0 | 10378889289368628224754257494016 |
 | AS48573 | 6144 | 0 |
+| AS49111 | 0 | 3802951800684688204490109616128 |
+| AS49121 | 256 | 0 |
+| AS49273 | 256 | 0 |
+| AS49282 | 512 | 0 |
 | AS49813 | 7688 | 0 |
 | AS49813,AS51497 | 256 | 0 |
 | AS50049 | 256 | 0 |
+| AS50053 | 2816 | 0 |
 | AS50098 | 5376 | 0 |
-| AS50113 | 1280 | 0 |
+| AS50113 | 2560 | 158484130322379811658106142720 |
+| AS50113,AS204997 | 0 | 309485009821345068724781056 |
+| AS50113,AS205090 | 512 | 0 |
 | AS50245 | 4096 | 0 |
+| AS50529 | 0 | 6972078301255261708231867629568 |
+| AS50833 | 0 | 246620867201384351640059904 |
 | AS50867 | 2816 | 0 |
+| AS51297 | 0 | 1208925819614629174706176 |
+| AS51297,AS59655 | 256 | 0 |
 | AS51601 | 1024 | 0 |
+| AS51722 | 0 | 1188422437713965063903159255040 |
 | AS51964 | 8192 | 0 |
+| AS54113 | 256 | 7253554917687775048237056 |
 | AS54994 | 7680 | 2417851639229258349412352 |
+| AS56440 | 512 | 0 |
+| AS56442 | 256 | 0 |
 | AS56528 | 2048 | 0 |
+| AS56630 | 1024 | 9903520314283042199192993792 |
+| AS57160 | 256 | 0 |
+| AS57169 | 768 | 2417851639229258349412352 |
+| AS57578 | 1536 | 168373143526827478307202662400 |
+| AS57586 | 256 | 0 |
+| AS57695 | 0 | 1208925819614629174706176 |
+| AS57858 | 256 | 0 |
+| AS58061 | 0 | 79402247832288844194701639680 |
+| AS58065 | 768 | 0 |
 | AS58272 | 5376 | 0 |
+| AS58285 | 0 | 633825300114114700748351602688 |
+| AS58326 | 253 | 0 |
+| AS59888 | 376 | 0 |
+| AS60068 | 256 | 309485009821345068724781056 |
+| AS60144 | 512 | 0 |
+| AS60266 | 0 | 309485009821345068724781056 |
 | AS60404,AS50049,AS41268,AS218638 | 2048 | 0 |
+| AS60728 | 0 | 309485009821345068724781056 |
+| AS60735 | 256 | 0 |
+| AS60781 | 0 | 713053462628379038341895553024 |
+| AS60781,AS210550 | 0 | 1208925819614629174706176 |
+| AS61087 | 256 | 19342813113834066795298816 |
 | AS61164 | 0 | 5704427701027032306735164424192 |
+| AS62563 | 256 | 0 |
+| AS63023 | 256 | 0 |
+| AS63139 | 512 | 1208925819614629174706176 |
+| AS63258 | 768 | 0 |
+| AS63902 | 512 | 0 |
+| AS64096 | 256 | 4951760157141521099596496896 |
+| AS131444 | 256 | 0 |
+| AS131909 | 720 | 0 |
+| AS132337 | 0 | 1881668859713778017846668820480 |
+| AS132839 | 256 | 0 |
+| AS135377 | 4864 | 1208925819614629174706176 |
+| AS135402 | 512 | 0 |
+| AS136258 | 256 | 1208925819614629174706176 |
+| AS136809 | 512 | 0 |
 | AS136907 | 9728 | 618970019642690137449562112 |
+| AS137235 | 256 | 0 |
+| AS137280 | 512 | 0 |
+| AS137517 | 256 | 0 |
+| AS138915 | 1024 | 1208925819614629174706176 |
+| AS139057 | 1536 | 1208925819614629174706176 |
+| AS140666 | 0 | 1208925819614629174706176 |
+| AS141180 | 1536 | 0 |
+| AS142002 | 512 | 0 |
+| AS142146 | 512 | 0 |
 | AS151196 | 512 | 0 |
+| AS151373 | 256 | 1208925819614629174706176 |
+| AS152179 | 256 | 0 |
+| AS153371,AS205489 | 256 | 0 |
+| AS154305 | 256 | 0 |
+| AS197139 | 256 | 0 |
 | AS197287 | 2304 | 0 |
 | AS197335 | 1536 | 0 |
+| AS197789 | 256 | 0 |
+| AS198308 | 512 | 0 |
+| AS198362 | 256 | 0 |
 | AS198784 | 1024 | 0 |
+| AS198920 | 256 | 0 |
+| AS198972 | 256 | 0 |
+| AS199406 | 0 | 1208925819614629174706176 |
+| AS199412 | 512 | 0 |
+| AS199417 | 0 | 1208925819614629174706176 |
+| AS199524 | 768 | 0 |
+| AS199742 | 0 | 18133887294219437620592640 |
+| AS200250 | 0 | 4951760157141521099596496896 |
+| AS200313 | 256 | 0 |
+| AS200546 | 0 | 1208925819614629174706176 |
+| AS200823 | 256 | 0 |
+| AS200927 | 0 | 309485009821345068724781056 |
 | AS201002 | 768 | 0 |
 | AS201284 | 512 | 0 |
+| AS201387 | 512 | 0 |
+| AS201812 | 1024 | 0 |
+| AS202225 | 1024 | 0 |
+| AS202479 | 0 | 1208925819614629174706176 |
+| AS202656 | 2560 | 0 |
+| AS202831 | 768 | 4835703278458516698824704 |
+| AS202910 | 384 | 0 |
+| AS202934 | 0 | 1208925819614629174706176 |
+| AS202952 | 256 | 0 |
 | AS203020 | 9472 | 0 |
+| AS203020,AS207990 | 2048 | 0 |
+| AS203061 | 512 | 0 |
+| AS203142 | 256 | 0 |
 | AS203273 | 10240 | 1208925819614629174706176 |
+| AS203656 | 256 | 0 |
+| AS203660 | 256 | 0 |
+| AS204343 | 512 | 0 |
+| AS204832 | 256 | 0 |
 | AS204997 | 11008 | 1208925819614629174706176 |
+| AS204997,AS205090 | 512 | 0 |
+| AS205090 | 11264 | 0 |
+| AS205125 | 0 | 237684487542793012780631851008 |
+| AS205163 | 0 | 1208925819614629174706176 |
+| AS205486 | 0 | 79228162514264337593543950336 |
+| AS205489 | 256 | 0 |
+| AS205489,AS396026 | 256 | 0 |
+| AS205504 | 256 | 0 |
+| AS205544 | 256 | 0 |
 | AS205634 | 256 | 0 |
+| AS205646 | 256 | 0 |
+| AS205719 | 0 | 2417851639229258349412352 |
+| AS206134 | 1024 | 4951760157141521099596496896 |
+| AS206804 | 256 | 0 |
+| AS207208 | 0 | 316912650057057350374175801344 |
+| AS207375 | 1024 | 0 |
+| AS207461 | 256 | 0 |
+| AS207461,AS207957 | 512 | 0 |
+| AS207569 | 768 | 0 |
+| AS207704 | 256 | 0 |
+| AS207957 | 4096 | 0 |
+| AS207957,AS219429 | 256 | 0 |
+| AS208223 | 0 | 2417851639229258349412352 |
+| AS208295 | 512 | 0 |
+| AS208398 | 1440 | 2417851639229258349412352 |
+| AS208765 | 256 | 0 |
+| AS209183 | 0 | 79228162514264337593543950336 |
 | AS209372 | 6400 | 1822247737828079764651510857728 |
+| AS209604 | 256 | 0 |
 | AS209641 | 17664 | 633831344743212773894225133568 |
+| AS210403 | 256 | 0 |
+| AS210457 | 0 | 3626777458843887524118528 |
+| AS210550 | 768 | 0 |
+| AS211708 | 0 | 20551738933448695970004992 |
+| AS211914 | 768 | 0 |
+| AS211970 | 256 | 0 |
+| AS212232 | 0 | 1208925819614629174706176 |
 | AS212238 | 256 | 1208925819614629174706176 |
+| AS212310 | 768 | 0 |
+| AS212318 | 0 | 1208925819614629174706176 |
+| AS212793 | 0 | 1208925819614629174706176 |
+| AS212913 | 1280 | 0 |
+| AS213035 | 768 | 0 |
+| AS213409 | 0 | 1208925819614629174706176 |
+| AS213887 | 256 | 1237940039285380274899124224 |
+| AS213915 | 1024 | 0 |
+| AS213954 | 512 | 0 |
 | AS214238 | 256 | 0 |
+| AS214242 | 0 | 2417851639229258349412352 |
+| AS214669 | 0 | 19342813113834066795298816 |
+| AS214833 | 512 | 0 |
+| AS215540 | 256 | 0 |
+| AS215590 | 1280 | 0 |
+| AS215620 | 256 | 0 |
+| AS216024 | 256 | 0 |
+| AS216070 | 512 | 79226953588444722964369244160 |
+| AS216086,AS216400 | 512 | 0 |
+| AS216127 | 256 | 19342813113834066795298816 |
+| AS217916 | 768 | 0 |
+| AS218116 | 256 | 0 |
+| AS218245 | 768 | 0 |
+| AS218462 | 256 | 0 |
+| AS218465 | 256 | 18133887294219437620592640 |
+| AS218491 | 256 | 0 |
 | AS218638 | 1280 | 0 |
-| AS396982 | 2048 | 0 |
+| AS218643 | 0 | 2417851639229258349412352 |
+| AS218702 | 512 | 0 |
+| AS218737,AS219425 | 0 | 1208925819614629174706176 |
+| AS218830 | 0 | 2417851639229258349412352 |
+| AS218858 | 256 | 0 |
+| AS218916 | 1792 | 158456325028528675187087900672 |
+| AS218964 | 768 | 0 |
+| AS219010 | 256 | 0 |
+| AS219095 | 256 | 0 |
+| AS219268 | 256 | 0 |
+| AS219283 | 0 | 309485009821345068724781056 |
+| AS219310 | 0 | 2417851639229258349412352 |
+| AS219412 | 0 | 1208925819614629174706176 |
+| AS219436 | 254 | 0 |
+| AS219443 | 256 | 0 |
+| AS219464 | 0 | 1208925819614629174706176 |
+| AS328543 | 768 | 1267650600228229401496703205376 |
+| AS328703 | 768 | 0 |
+| AS393942 | 512 | 0 |
+| AS394089 | 1630 | 0 |
+| AS395374 | 256 | 0 |
+| AS395793 | 256 | 0 |
+| AS396982 | 3072 | 38685626227668133590597632 |
+| AS397651 | 256 | 0 |
+| AS399073 | 256 | 0 |
+| AS401776 | 256 | 0 |
+| AS402931 | 0 | 1208925819614629174706176 |
 
 ## 6. Evidence keys и воспроизводимость
 
@@ -620,6 +997,6 @@ for f in (4,6):
 ## 7. Приёмка и ограничения
 
 - PASS: snapshot binding/actual full DAT SHA, exact A/B/P/H interval accounting, complete disjoint TSV partition including UNKNOWN, Tier 1 exact origin/RPKI, local geofeed, operator/assignment and independent prefix measurements as detailed in §4.1–4.3, no P/H overlaps, R0 scope. H checksum sidecar and blob pinned; exact bytes independently verifiable with snippet. No production changes; no new workflow/gate/runner dependency, no repeat production build. Published #212 gates PASS, not substituted for this PR's CI.
-- Live research is **partial**: 302275 IPv4 / 235400057505762152554830986477568 IPv6 remain UNKNOWN; additional Tier 2 requires live prefix-level review. No assertion that unknown addresses are foreign, stale or unusable. No full live global RIB or RIR join, no independent per-prefix field verification for every residual interval, no active RF reachability; RouteViews peer timestamps and RIS collector filters differ. Official power-servers geofeed inaccessible. Data sources and timestamps can drift; this is not locked-input A/B across different dates. Prior #211/#212 accepted evidence reused.
+- Live research is **partial**: 149603 IPv4 / 165314046284293274340777042903040 IPv6 remain UNKNOWN; additional Tier 2 requires live prefix-level review. No assertion that unknown addresses are foreign, stale or unusable. No complete global RIB or downstream RIR assignment join (sampled RIB/VRP/NRO join completed in §5.12), no independent per-prefix field verification for every residual interval, no active RF reachability; RouteViews peer timestamps and RIS collector filters differ. Official power-servers geofeed inaccessible. Data sources and timestamps can drift; this is not locked-input A/B across different dates. Prior #211/#212 accepted evidence reused.
 - No merge authorization. CI exact new PR HEAD to be checked; Draft until acceptance. Future R2 only for reviewed exact pairs after owner approval and production gates; never auto-admit v2fly.
 
