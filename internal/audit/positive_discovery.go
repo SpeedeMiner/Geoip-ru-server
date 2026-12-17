@@ -23,10 +23,12 @@ import (
 // persistence, network, admission or HOLD entry point. Its public JSON is counts
 // only. Exact observations are transient and are not authorization to export rows.
 type PositiveDiscoveryOptions struct {
-	ReleaseDir, ReleaseManifestSHA256, DataDir string
-	RawDir, Provenance, ProvenanceSHA256       string
-	ObservedAt                                 string
-	RISDir, RISIPv4SHA256, RISIPv6SHA256       string
+	ReleaseDir, ReleaseManifestSHA256, DataDir    string
+	RawDir, Provenance, ProvenanceSHA256          string
+	ObservedAt                                    string
+	RISDir, RISIPv4SHA256, RISIPv6SHA256          string
+	RISObservedAt, EffectivePath, EffectiveSHA256 string
+	ReviewEvidence, ReviewEvidenceSHA256          string
 }
 
 type discoveryCounts struct {
@@ -39,36 +41,48 @@ func discoveryCount(s ipset.Space) discoveryCounts {
 }
 
 type discoverySourceMetrics struct {
-	Availability string                     `json:"availability"`
-	Full         *discoveryCounts           `json:"full,omitempty"`
-	Existing     *discoveryCounts           `json:"existing,omitempty"`
-	Missing      *discoveryCounts           `json:"missing,omitempty"`
-	Private      *discoveryCounts           `json:"private_overlap,omitempty"`
-	Hard         *discoveryCounts           `json:"mandatory_overlap,omitempty"`
-	Eligible     *discoveryCounts           `json:"eligible_discovery,omitempty"`
-	Unique       *discoveryCounts           `json:"unique_missing,omitempty"`
-	Overlaps     map[string]discoveryCounts `json:"eligible_overlap,omitempty"`
-	Tier2        *discoveryCounts           `json:"tier2,omitempty"`
-	Unknown      *discoveryCounts           `json:"unknown,omitempty"`
-	Rejected     *discoveryCounts           `json:"excluded_missing,omitempty"`
+	Availability          string                     `json:"availability"`
+	Full                  *discoveryCounts           `json:"full,omitempty"`
+	Existing              *discoveryCounts           `json:"existing,omitempty"`
+	Missing               *discoveryCounts           `json:"missing,omitempty"`
+	Private               *discoveryCounts           `json:"private_overlap,omitempty"`
+	Hard                  *discoveryCounts           `json:"mandatory_overlap,omitempty"`
+	Eligible              *discoveryCounts           `json:"eligible_discovery,omitempty"`
+	Unique                *discoveryCounts           `json:"unique_missing,omitempty"`
+	Overlaps              map[string]discoveryCounts `json:"eligible_overlap,omitempty"`
+	Tier1                 *discoveryCounts           `json:"tier1,omitempty"`
+	Tier3                 *discoveryCounts           `json:"tier3,omitempty"`
+	PotentiallyAdmissible *discoveryCounts           `json:"potentially_admissible,omitempty"`
+	Tier2                 *discoveryCounts           `json:"tier2,omitempty"`
+	Unknown               *discoveryCounts           `json:"unknown,omitempty"`
+	Rejected              *discoveryCounts           `json:"excluded_missing,omitempty"`
 }
 
 type PositiveDiscoveryReport struct {
-	Schema           string                            `json:"schema"`
-	ReviewOnly       bool                              `json:"review_only"`
-	Complete         bool                              `json:"source_set_complete"`
-	AvailableSources int                               `json:"available_sources"`
-	Sources          map[string]discoverySourceMetrics `json:"sources"`
-	CombinedMissing  *discoveryCounts                  `json:"combined_eligible_missing"`
-	ExcludedMissing  *discoveryCounts                  `json:"combined_excluded_missing"`
-	Tier2            *discoveryCounts                  `json:"tier2"`
-	Unknown          *discoveryCounts                  `json:"unknown"`
-	OriginAvailable4 bool                              `json:"ipv4_origin_available"`
-	OriginAvailable6 bool                              `json:"ipv6_origin_available"`
-	ConfirmedGain    string                            `json:"confirmed_gain"`
-	Tier1Status      string                            `json:"tier1_status"`
-	Tier3Status      string                            `json:"tier3_status"`
-	Cost             string                            `json:"acquisition_cost"`
+	Schema                         string                            `json:"schema"`
+	ReviewOnly                     bool                              `json:"review_only"`
+	Complete                       bool                              `json:"source_set_complete"`
+	AvailableSources               int                               `json:"available_sources"`
+	Sources                        map[string]discoverySourceMetrics `json:"sources"`
+	CombinedMissing                *discoveryCounts                  `json:"combined_eligible_missing"`
+	ExcludedMissing                *discoveryCounts                  `json:"combined_excluded_missing"`
+	Tier1                          *discoveryCounts                  `json:"tier1"`
+	Tier3                          *discoveryCounts                  `json:"tier3"`
+	AdmissionOverlap               *discoveryCounts                  `json:"admission_overlap"`
+	EffectiveOverlap               *discoveryCounts                  `json:"effective_overlap"`
+	PotentiallyAdmissible          *discoveryCounts                  `json:"potentially_admissible"`
+	ReviewEvidenceStatus           string                            `json:"review_evidence_status"`
+	GuardValue                     string                            `json:"guard_value"`
+	MarginalProductionContribution string                            `json:"marginal_production_contribution"`
+	ProductValue                   string                            `json:"product_value"`
+	Tier2                          *discoveryCounts                  `json:"tier2"`
+	Unknown                        *discoveryCounts                  `json:"unknown"`
+	OriginAvailable4               bool                              `json:"ipv4_origin_available"`
+	OriginAvailable6               bool                              `json:"ipv6_origin_available"`
+	ConfirmedGain                  string                            `json:"confirmed_gain"`
+	Tier1Status                    string                            `json:"tier1_status"`
+	Tier3Status                    string                            `json:"tier3_status"`
+	Cost                           string                            `json:"acquisition_cost"`
 }
 
 // DiscoveryObservation and DiscoveryCandidate are transient review data. The
@@ -85,6 +99,8 @@ type DiscoveryCandidate struct {
 	Origins       []uint32
 	Production    string
 	Tier, Reason  string
+	ROV           string
+	NextReview    time.Time
 	NeedsReview   bool
 	// Exact intersection with each source, not a claim of independent support.
 	Attribution map[string][]netip.Prefix
@@ -270,6 +286,9 @@ func readDiscoveryRoutes(path, sha string, family int) ([]discoveryRoute, bool) 
 		if byPrefix[p] == nil {
 			byPrefix[p] = map[uint32]bool{}
 		}
+		if strings.TrimLeft(f[2], "0") == "" {
+			asn = 0 // zero peers cannot establish an observed origin
+		}
 		byPrefix[p][uint32(asn)] = true
 	}
 	routes := make([]discoveryRoute, 0, len(byPrefix))
@@ -375,12 +394,13 @@ func discoveryCandidates(eligible, ru ipset.Space, routes []discoveryRoute, bySo
 	return rows, tier2
 }
 
-func analyzePositiveDiscovery(obs []DiscoveryObservation, ru, private, hard ipset.Space, routes []discoveryRoute, available4, available6 bool) *PositiveDiscoveryResult {
+func analyzePositiveDiscovery(obs []DiscoveryObservation, ru, private, hard ipset.Space, routes []discoveryRoute, available4, available6 bool, reviews ...discoveryReviewInputs) *PositiveDiscoveryResult {
 	rep := &PositiveDiscoveryResult{
 		PositiveDiscoveryReport: PositiveDiscoveryReport{
 			Schema: "v42-positive-discovery-v1", ReviewOnly: true, Complete: true,
 			Sources: map[string]discoverySourceMetrics{}, OriginAvailable4: available4, OriginAvailable6: available6,
 			ConfirmedGain: "NOT_MEASURED", Cost: "NOT_MEASURED", Tier1Status: "NOT_MEASURED", Tier3Status: "NOT_MEASURED",
+			ReviewEvidenceStatus: "NOT_MEASURED", GuardValue: "NOT_MEASURED", MarginalProductionContribution: "NOT_MEASURED", ProductValue: "NOT_MEASURED",
 		},
 		Observations: obs,
 	}
@@ -415,7 +435,30 @@ func analyzePositiveDiscovery(obs []DiscoveryObservation, ru, private, hard ipse
 	}
 	rep.CombinedMissing, rep.ExcludedMissing = ptr(combined), ptr(excluded)
 	rows, tier2 := discoveryCandidates(combined, ru, routes, bySource)
-	rep.Candidates, rep.Tier2, rep.Unknown = rows, ptr(tier2), ptr(combined.Subtract(tier2))
+	var tier1, tier3 ipset.Space
+	var potential *ipset.Space
+	if len(reviews) != 0 {
+		review := reviews[0]
+		rep.ReviewEvidenceStatus = review.status
+		rep.AdmissionOverlap = ptr(combined.Intersect(review.admission))
+		if review.effective != nil {
+			rep.EffectiveOverlap = ptr(combined.Intersect(*review.effective))
+			p := combined.Subtract(review.admission.Union(*review.effective))
+			potential = &p
+			rep.PotentiallyAdmissible = ptr(p)
+		}
+		rows = classifyDiscoveryRows(rows, review)
+		tier2 = discoveryTierSpace(rows, "TIER_2")
+		if review.status == "PARTIAL_REVIEW" {
+			tier1, tier3 = discoveryTierSpace(rows, "TIER_1"), discoveryTierSpace(rows, "TIER_3")
+			rep.Tier1, rep.Tier3 = ptr(tier1), ptr(tier3)
+			rep.Tier1Status, rep.Tier3Status = review.status, review.status
+		} else {
+			rep.Tier1Status, rep.Tier3Status = review.status, review.status
+		}
+	}
+	classified := tier1.Union(tier2).Union(tier3)
+	rep.Candidates, rep.Tier2, rep.Unknown = rows, ptr(tier2), ptr(combined.Subtract(classified))
 	for name, eligible := range bySource {
 		metric := rep.Sources[name]
 		var others ipset.Space
@@ -427,7 +470,13 @@ func analyzePositiveDiscovery(obs []DiscoveryObservation, ru, private, hard ipse
 			metric.Overlaps[other] = discoveryCount(eligible.Intersect(s))
 		}
 		metric.Unique = ptr(eligible.Subtract(others)) // incomplete when Complete=false
-		metric.Tier2, metric.Unknown = ptr(eligible.Intersect(tier2)), ptr(eligible.Subtract(tier2))
+		metric.Tier2, metric.Unknown = ptr(eligible.Intersect(tier2)), ptr(eligible.Subtract(classified))
+		if rep.Tier1 != nil {
+			metric.Tier1, metric.Tier3 = ptr(eligible.Intersect(tier1)), ptr(eligible.Intersect(tier3))
+		}
+		if potential != nil {
+			metric.PotentiallyAdmissible = ptr(eligible.Intersect(*potential))
+		}
 		rep.Sources[name] = metric
 	}
 	return rep
@@ -468,7 +517,7 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 	if err != nil || sha != datSHA || cats["RU"].IsEmpty() || cats["PRIVATE"].IsEmpty() || !cats["RU"].Intersect(cats["PRIVATE"]).IsEmpty() {
 		return nil, fmt.Errorf("invalid pinned RU/PRIVATE")
 	}
-	hard, _, err := gate.ReadASNResearchMasks(filepath.Join(opts.ReleaseDir, "geoip_RU_v41_manifest.json"), datSHA,
+	hard, admission, err := gate.ReadASNResearchMasks(filepath.Join(opts.ReleaseDir, "geoip_RU_v41_manifest.json"), datSHA,
 		filepath.Join(opts.ReleaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"),
 		filepath.Join(opts.DataDir, "v41-telegram-official-cidrs.txt"),
 		filepath.Join(opts.DataDir, "v41-regional-admission-exclusions.tsv"),
@@ -479,7 +528,10 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 	obs := loadPositiveDiscovery(opts.RawDir, pins, observed.UTC())
 	v4, ok4 := readDiscoveryRoutes(filepath.Join(opts.RISDir, "ris_routes_v4.tsv"), opts.RISIPv4SHA256, 32)
 	v6, ok6 := readDiscoveryRoutes(filepath.Join(opts.RISDir, "ris_routes_v6.tsv"), opts.RISIPv6SHA256, 128)
+	if !discoveryOriginFresh(opts.RISObservedAt, observed) {
+		v4, v6, ok4, ok6 = nil, nil, false, false
+	}
 	routes := append(v4, v6...)
 	sort.Slice(routes, func(i, j int) bool { return routes[i].prefix.Bits() > routes[j].prefix.Bits() })
-	return analyzePositiveDiscovery(obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6), nil
+	return analyzePositiveDiscovery(obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, readDiscoveryReview(opts, observed.UTC(), admission)), nil
 }

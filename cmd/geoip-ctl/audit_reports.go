@@ -115,6 +115,11 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.RISDir, "ris-dir", "", "optional scoped BGP index directory")
 		fs.StringVar(&opts.RISIPv4SHA256, "ris-ipv4-sha256", "", "pinned IPv4 BGP index digest")
 		fs.StringVar(&opts.RISIPv6SHA256, "ris-ipv6-sha256", "", "pinned IPv6 BGP index digest")
+		fs.StringVar(&opts.RISObservedAt, "ris-observed-at", "", "independent BGP capture time (RFC3339)")
+		fs.StringVar(&opts.EffectivePath, "effective-exclusions", "", "optional same-generation effective exclusions")
+		fs.StringVar(&opts.EffectiveSHA256, "effective-exclusions-sha256", "", "independent effective exclusions digest")
+		fs.StringVar(&opts.ReviewEvidence, "review-evidence", "", "optional pinned locally reviewed exact-prefix evidence JSON")
+		fs.StringVar(&opts.ReviewEvidenceSHA256, "review-evidence-sha256", "", "independent review evidence digest")
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || opts.ReleaseDir == "" || opts.RawDir == "" || opts.Provenance == "" {
 			return exitIOError
 		}
