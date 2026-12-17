@@ -10,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 func positiveFixtureSpace(t *testing.T, raw ...string) ipset.Space {
@@ -136,5 +139,126 @@ func TestPositiveDiscoveryV2flyPairAndCorruption(t *testing.T) {
 		if o.Status != "UNKNOWN" {
 			t.Fatal("corrupted pair accepted")
 		}
+	}
+}
+
+func TestPositiveDiscoveryReleaseBoundAllSources(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, data []byte) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return testSHA256(data)
+	}
+	dat, _, err := emit.WriteDAT(dir, positiveFixtureSpace(t, "10.0.0.0/8", "fc00::/7"), positiveFixtureSpace(t, "198.18.0.0/26", "2001:db8:1::/48"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hard := write("geoip_RU_blocked_ip_exact_and_legacy_hard.txt", []byte("198.18.0.64/26 # sources=reviewed-rkn-ip-record\n"))
+	tg := write("v41-telegram-official-cidrs.txt", []byte("149.154.160.0/20\n2001:67c:4e8::/48\n"))
+	reg := write("v41-regional-admission-exclusions.tsv", []byte("prefix\treason\n"))
+	v6 := write("v41-reviewed-ipv6-admission-exclusions.tsv", []byte("prefix\torigin_asn\tassignment_country\tbasis\tchecked_on\trdap_url\tgeofeed_url\n"))
+	section := map[string]any{"role": gate.DirectAdmissionRole, "records": []any{}}
+	dataManifest := map[string]any{
+		"schema":        2,
+		"output_sha256": dat.SHA256,
+		"input_sha256": map[string]string{
+			"blocked_exact_and_legacy":           hard,
+			"regional_admission_exclusions":      reg,
+			"reviewed_ipv6_admission_exclusions": v6,
+		},
+		"telegram_official":                  map[string]string{"input_sha256": tg},
+		"regional_admission_exclusions":      section,
+		"reviewed_ipv6_admission_exclusions": section,
+	}
+	dm, err := json.Marshal(dataManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("geoip_RU_v41_manifest.json", dm)
+	inv, err := replay.ExpectedInventory(replay.SchemaRIS, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assets := map[string]replay.ReleaseAsset{}
+	for _, name := range inv {
+		// Unused assets are synthetic inventory entries; this read-only command
+		// authenticates the actual DAT/data manifest and their mask bindings.
+		assets[name] = replay.ReleaseAsset{Bytes: 1, SHA256: strings.Repeat("a", 64)}
+	}
+	for _, name := range []string{"geoip_RU.dat", "geoip_RU_v41_manifest.json"} {
+		assets[name], err = replay.DescribeAsset(filepath.Join(dir, name), replay.MaxAssetBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	man, err := json.Marshal(replay.ReleaseManifest{Schema: replay.SchemaRIS, SourceCommit: strings.Repeat("a", 40), RunAttempt: 1, WorkflowRun: "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/1", Assets: assets})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manSHA := write(replay.ReleaseManifestName, man)
+	v2fly := makeTestDAT(t, map[string][]string{"RU": {"198.18.0.0/24"}, "BY": {"198.19.0.0/24"}, "KZ": {"2001:db8:2::/48"}})
+	feeds := map[string][]byte{
+		"v2fly-geoip.dat":           v2fly,
+		"v2fly-geoip.dat.sha256sum": []byte(testSHA256(v2fly) + "  geoip.dat\n"),
+		"loyalsoldier-ru.dat":       makeTestDAT(t, map[string][]string{"RU": {"198.18.0.0/24"}}),
+		"loyalsoldier-by.dat":       makeTestDAT(t, map[string][]string{"BY": {"198.19.0.0/24"}}),
+		"hydra-geoip.dat":           makeTestDAT(t, map[string][]string{"DIRECT": {"198.18.0.0/24"}, "WHITELIST": {"198.18.0.128/25"}}),
+		"w1zardz-ru-ipv4.txt":       makeValidW1zardz(t),
+	}
+	var provenance strings.Builder
+	provenance.WriteString("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n")
+	seen := map[string]bool{}
+	appendPin := func(name, url string) {
+		data := feeds[name]
+		digest := write(name, data)
+		fmt.Fprintf(&provenance, "ROLLING %s\t%s\t%s\t%s\t%d\tdownloaded\n", name, name, url, digest, len(data))
+	}
+	for _, s := range positiveDiscoverySources {
+		if seen[s.file] {
+			continue
+		}
+		seen[s.file] = true
+		url := "https://github.com/" + s.repo + "/releases/download/fixture/" + s.path
+		if s.branch {
+			url = "https://raw.githubusercontent.com/" + s.repo + "/" + strings.Repeat("b", 40) + "/" + s.path
+		}
+		appendPin(s.file, url)
+		if s.file == "v2fly-geoip.dat" {
+			appendPin(s.file+".sha256sum", url+".sha256sum")
+		}
+	}
+	provSHA := write("provenance.tsv", []byte(provenance.String()))
+	opts := PositiveDiscoveryOptions{ReleaseDir: dir, DataDir: dir, RawDir: dir, ReleaseManifestSHA256: manSHA, Provenance: filepath.Join(dir, "provenance.tsv"), ProvenanceSHA256: provSHA, ObservedAt: "2026-12-17T00:00:00Z"}
+	rep, err := BuildPositiveDiscovery(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.Complete || rep.AvailableSources != 8 || rep.Sources["hydra-direct"].Eligible.IPv4 != "128" || rep.Sources["v2fly-ru"].Hard.IPv4 != "64" || rep.Tier2.IPv4 != "0" || *rep.Unknown != *rep.CombinedMissing {
+		t.Fatalf("unexpected bound fixture report: %+v", rep.PositiveDiscoveryReport)
+	}
+	for _, observation := range rep.Observations {
+		if observation.Lineage != "UNRESOLVED_POSITIVE_FEED" || !observation.NeedsReview || observation.Revision == "" || observation.Digest == "" {
+			t.Fatal("unproven lineage or missing source binding")
+		}
+	}
+	write("w1zardz-ru-ipv4.txt", []byte("corrupt"))
+	rep, err = BuildPositiveDiscovery(opts)
+	if err != nil || rep.Complete || rep.AvailableSources != 7 || rep.Sources["w1zardz"].Full != nil {
+		t.Fatal("corrupted source did not become UNKNOWN")
+	}
+	opts.ReleaseManifestSHA256 = strings.Repeat("0", 64)
+	if _, err := BuildPositiveDiscovery(opts); err == nil {
+		t.Fatal("unbound release accepted")
+	}
+}
+
+func TestPositiveDiscoveryAllUnavailable(t *testing.T) {
+	obs := loadPositiveDiscovery(t.TempDir(), nil, time.Unix(100, 0))
+	rep := analyzePositiveDiscovery(obs, ipset.Space{}, ipset.Space{}, ipset.Space{}, nil, false, false)
+	if rep.Complete || rep.AvailableSources != 0 || rep.CombinedMissing != nil || rep.Unknown != nil || len(rep.Candidates) != 0 {
+		t.Fatal("no available inputs must not report measured zero coverage")
 	}
 }

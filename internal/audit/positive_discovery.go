@@ -25,8 +25,8 @@ import (
 type PositiveDiscoveryOptions struct {
 	ReleaseDir, ReleaseManifestSHA256, DataDir string
 	RawDir, Provenance, ProvenanceSHA256       string
-	ObservedAt                                string
-	RISDir, RISIPv4SHA256, RISIPv6SHA256        string
+	ObservedAt                                 string
+	RISDir, RISIPv4SHA256, RISIPv6SHA256       string
 }
 
 type discoveryCounts struct {
@@ -56,15 +56,18 @@ type discoverySourceMetrics struct {
 type PositiveDiscoveryReport struct {
 	Schema           string                            `json:"schema"`
 	ReviewOnly       bool                              `json:"review_only"`
-	Complete         bool                              `json:"complete"`
+	Complete         bool                              `json:"source_set_complete"`
+	AvailableSources int                               `json:"available_sources"`
 	Sources          map[string]discoverySourceMetrics `json:"sources"`
-	CombinedMissing  discoveryCounts                   `json:"combined_eligible_missing"`
-	ExcludedMissing  discoveryCounts                   `json:"combined_excluded_missing"`
-	Tier2            discoveryCounts                   `json:"tier2"`
-	Unknown          discoveryCounts                   `json:"unknown"`
+	CombinedMissing  *discoveryCounts                  `json:"combined_eligible_missing"`
+	ExcludedMissing  *discoveryCounts                  `json:"combined_excluded_missing"`
+	Tier2            *discoveryCounts                  `json:"tier2"`
+	Unknown          *discoveryCounts                  `json:"unknown"`
 	OriginAvailable4 bool                              `json:"ipv4_origin_available"`
 	OriginAvailable6 bool                              `json:"ipv6_origin_available"`
 	ConfirmedGain    string                            `json:"confirmed_gain"`
+	Tier1Status      string                            `json:"tier1_status"`
+	Tier3Status      string                            `json:"tier3_status"`
 	Cost             string                            `json:"acquisition_cost"`
 }
 
@@ -78,11 +81,11 @@ type DiscoveryObservation struct {
 }
 
 type DiscoveryCandidate struct {
-	Prefix, Route   netip.Prefix
-	Origins         []uint32
-	Production      string
-	Tier, Reason    string
-	NeedsReview     bool
+	Prefix, Route netip.Prefix
+	Origins       []uint32
+	Production    string
+	Tier, Reason  string
+	NeedsReview   bool
 	// Exact intersection with each source, not a claim of independent support.
 	Attribution map[string][]netip.Prefix
 }
@@ -256,7 +259,7 @@ func readDiscoveryRoutes(path, sha string, family int) ([]discoveryRoute, bool) 
 	byPrefix := map[netip.Prefix]map[uint32]bool{}
 	for _, line := range lines[1:] {
 		f := strings.Split(line, "\t")
-		if len(f) != 3 || f[2] == "" {
+		if len(f) != 3 || !reportUintRe.MatchString(f[2]) {
 			return nil, false
 		}
 		p, err := bgpindex.ParseStrictPrefix(f[0])
@@ -377,7 +380,7 @@ func analyzePositiveDiscovery(obs []DiscoveryObservation, ru, private, hard ipse
 		PositiveDiscoveryReport: PositiveDiscoveryReport{
 			Schema: "v42-positive-discovery-v1", ReviewOnly: true, Complete: true,
 			Sources: map[string]discoverySourceMetrics{}, OriginAvailable4: available4, OriginAvailable6: available6,
-			ConfirmedGain: "NOT_MEASURED", Cost: "NOT_MEASURED",
+			ConfirmedGain: "NOT_MEASURED", Cost: "NOT_MEASURED", Tier1Status: "NOT_MEASURED", Tier3Status: "NOT_MEASURED",
 		},
 		Observations: obs,
 	}
@@ -394,6 +397,7 @@ func analyzePositiveDiscovery(obs []DiscoveryObservation, ru, private, hard ipse
 			rep.Sources[o.Source] = discoverySourceMetrics{Availability: "UNKNOWN"}
 			continue
 		}
+		rep.AvailableSources++
 		missing := o.space.Subtract(ru)
 		eligible := missing.Subtract(denied)
 		rejected := missing.Intersect(denied)
@@ -406,9 +410,12 @@ func analyzePositiveDiscovery(obs []DiscoveryObservation, ru, private, hard ipse
 			Eligible: ptr(eligible), Rejected: ptr(rejected), Overlaps: map[string]discoveryCounts{},
 		}
 	}
-	rep.CombinedMissing, rep.ExcludedMissing = discoveryCount(combined), discoveryCount(excluded)
+	if rep.AvailableSources == 0 {
+		return rep // no measured coverage, not a measured empty union
+	}
+	rep.CombinedMissing, rep.ExcludedMissing = ptr(combined), ptr(excluded)
 	rows, tier2 := discoveryCandidates(combined, ru, routes, bySource)
-	rep.Candidates, rep.Tier2, rep.Unknown = rows, discoveryCount(tier2), discoveryCount(combined.Subtract(tier2))
+	rep.Candidates, rep.Tier2, rep.Unknown = rows, ptr(tier2), ptr(combined.Subtract(tier2))
 	for name, eligible := range bySource {
 		metric := rep.Sources[name]
 		var others ipset.Space
