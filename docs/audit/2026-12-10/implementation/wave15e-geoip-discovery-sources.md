@@ -1,6 +1,6 @@
 # Wave 15E — дополнительные GeoIP Discovery источники (review-only)
 
-**18.12.2026. План, реализация не начата. R0.** Base при создании: `59dc7820ee10f58c276d788799b86554505656d8` (squash #165). Addresses F-022/F-025/F-028 частично, как исследование дополнительных источников и их ценности, не как закрытие всех находок. F-017 — сохранение принятой изоляции, не повтор её реализации.
+**18.12.2026. Offline implementation in progress; acceptance pending. R0.** Base при создании: `59dc7820ee10f58c276d788799b86554505656d8` (squash #165). Addresses F-022/F-025/F-028 частично, как исследование дополнительных источников и их ценности, не как закрытие всех находок. F-017 — сохранение принятой изоляции, не повтор её реализации.
 
 ## Цель и границы
 
@@ -40,3 +40,16 @@
 
 ## Порядок работы
 Перед реализацией прочитать этот план из актуального HEAD, comments/diff/CI, сверить F-ID с актуальным main и #164/#165; синхронизировать существующую ветку при необходимости без force. Только GitHub MCP Git Data API, атомарные завершённые коммиты с expected_sha; локальные целевые тесты только при доступной среде, GOTOOLCHAIN=local/GOPROXY=off. Не ждать CI polling, не менять CI ради обхода доступа. Фиксировать SHA/run, выполненные пункты и ограничения. Приоритет MaxMind/DB-IP, затем обоснованные IPinfo/IPLocate и точечный geofeed; не расширять scope ради количества источников.
+
+## Offline pilot (implementation checkpoint)
+
+- MaxMind GeoLite Country: official [CSV fields](https://dev.maxmind.com/geoip/docs/databases/city-and-country/), [EULA](https://www.maxmind.com/en/geolite/eula), [updates/access](https://support.maxmind.com/knowledge-base/articles/download-and-update-maxmind-databases). Free account/license key; attribution and data lifecycle obligations, including deletion of superseded data within 30 days of new release. Local-only optional output, no credentials or actual data in shared CI. The 30-day as-of bound is conservative, not verification of the latest vendor release. Operator must ensure EULA compliance and remove outdated inputs/results. No public MaxMind metrics.
+- DB-IP Country Lite: [official download/CC BY 4.0](https://db-ip.com/db/download/ip-to-country-lite), [CSV format](https://db-ip.com/db/format/ip-to-country-lite/csv.html). Monthly, inclusive start/end/country, gzip, attribution in report. Official v2fly [build configuration](https://github.com/v2fly/geoip/blob/master/config.json) refers to DB-IP MMDB, but the exact DAT pin's upstream month is unresolved; do not count independent votes or interpret mismatched vintages as errors.
+- IPinfo Lite [bulk downloads](https://ipinfo.io/developers/ipinfo-lite-database) and IPLocate [free bulk databases](https://www.iplocate.io/free-databases) are CC BY-SA 4.0; defer adapters until the first two pilots and source-specific export/access/lineage checks. No per-IP scanning. Operator geofeed remains scoped exact-prefix evidence via existing review; no new acquisition yet.
+- Implemented offline inputs for both pilots, existing exact interval arithmetic and review classification; separate optional aggregate report (legacy schema/metrics unchanged). Public DB-IP comparison omits exact unique when MaxMind or any legacy slot is missing; marginal vs the eight slots is omitted if any legacy slot is missing. Unknown location is counted separately, not promoted to candidates. Both source families must be present. Candidate and prefix data are transient.
+- Usage: existing pinned `audit discovery-gaps` invocation plus `--geoip-input-dir DIR --geoip-input-sha256 SHA256`. DIR contains `geoip-inputs.json` (digest pinned by the caller), and fixed local names. JSON example (replace placeholders with real independently recorded file digests and capture dates):
+  ```json
+  {"dbip":{"as_of":"2026-12-01","observed_at":"2026-12-18T00:00:00Z","files":{"dbip-country-lite.csv.gz":"<sha256>"}},"maxmind":{"as_of":"2026-12-15","observed_at":"2026-12-18T00:00:00Z","files":{"GeoLite2-Country-Locations-en.csv":"<sha256>","GeoLite2-Country-Blocks-IPv4.csv":"<sha256>","GeoLite2-Country-Blocks-IPv6.csv":"<sha256>"}}}
+  ```
+  MaxMind requires explicit `--geoip-private-report /private/new-report.json` (local only, new 0600 file, rejected in CI). Do not upload the directory or private report. No network fetch in offline CLI; caller verifies release/source authenticity, dates and digest. SHA-256 pins bind local bytes, not upstream authority. Input bytes/processing time recorded; acquisition/peak/live yield NOT_MEASURED. Exact comparison is not time-aligned ground truth.
+- Synthetic tests added; CI acceptance pending. Weekly wiring not yet activated (after offline acceptance). No live datasets downloaded. Production semantics unchanged; R2 delta N/A.
