@@ -1,6 +1,38 @@
 # Project checkpoint log
 
+## Current state / resume from — 2026-12-18 UTC
+
+- F-017, R2, [PR #233](https://github.com/SpeedeMiner/Geoip-ru-server/pull/233). Base main `7287dc8515593fbb43d02f3605520194c8ede41a`; previous PR HEAD `41ded82b2297402ae34294d7110645b43bce4023`. [Full Build attempt 2](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50379379569/attempts/2) failed in PR evidence on missing hydra-direct metrics. CAS regression passed; seed skipped.
+- Main already fixes the baseline profile in `7287dc8`. The CAS fix and regression fixtures are applied on that base, preserving the main implementation and F-026 history. No routing or CAS format changes. RU/PRIVATE IPv4/IPv6 delta expected 0, artifact comparison pending.
+- Integrated local race tests for CAS, replay, CLI and targeted PR baseline/profile tests PASS. Full audit suite on Windows failed on symlink privilege and live-release fallback tests. Linux exact-HEAD CI remains pending. No merge to main, publication or dispatch performed.
+
+## Previous state / resume snapshot — 2026-12-18 UTC
+
+- F-026 R1 with PR evidence compatibility repair. [PR #231](https://github.com/SpeedeMiner/Geoip-ru-server/pull/231) base main `c24871f213e8e4d882884e9058a3a911f3c5f716`, prior checked HEAD `844f651e0624696e57488369884a98c807499207`.
+- [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50376556307) failed. PR evidence read the Core baseline as historical and rejected missing hydra-direct. Separate checkout failures came from intermittent GitHub connectivity. Tests, candidate and offline replay passed on the last attempt. Publish was skipped.
+- The fix fetches the baseline manifest from the same pinned release commit, binds its output SHA to the reference DAT and selects the baseline metrics profile independently. Historical metrics still require Hydra. Core-to-Core and invalid manifest tests added. Targeted race tests and go vet PASS.
+- Production policy and inputs remain unchanged. Expected RU/PRIVATE IPv4/IPv6 delta 0. New exact-HEAD CI and artifact verification remain pending. Next verify CI, mark Ready, merge and verify the authorized automatic release. F-026 remains open for time-series evidence.
+
+
+## Previous state / resume snapshot — 2026-12-18 UTC
+
+- F-026 R1, advisory-only. [PR #231](https://github.com/SpeedeMiner/Geoip-ru-server/pull/231) synchronized with main `c24871f213e8e4d882884e9058a3a911f3c5f716` ([#232](https://github.com/SpeedeMiner/Geoip-ru-server/pull/232)). Checkpoint history from both branches retained.
+- Previous PR HEAD `dd19afa3d08f08d9181f1727917ecad3f73f1454`: 9/9 workflows SUCCESS, [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50373859456) succeeded on retry. Tests, vet, offline replay and preflight PASS. Publish and dispatch SKIPPED. [RIS artifact](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50373859456/artifacts/17262321277) SHA-256 `e367f5690b6009c8cc64e1d3f92498c6c5c0c54b6ffc77039f317472d38c41af` contained zero findings and an empty queue.
+- The advisory changes leave BGP policy and production inputs unchanged. Expected RU/PRIVATE IPv4/IPv6 delta 0. F-026 remains open for broader time-series evidence.
+- #232 merged at `c24871f213e8e4d882884e9058a3a911f3c5f716`. [Post-merge build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50375241664) SUCCESS, publish and public verification steps SUCCESS. Dispatch CAS SUCCESS.
+- Next verify synchronized PR HEAD CI, mark Ready and merge. Automatic release on main is authorized. Verify post-merge publication separately.
+
+
 Append-only recovery log for the Geoip-ru-server audit work. Keep each completed stage as a short, separate entry. Update the **Current state / resume from** block whenever work moves to a new stage.
+
+## Previous state / resume snapshot — 2026-12-18 UTC
+
+- F-026 R1, advisory-only RIS visibility review. Base main `11a32f7ebe5f550747b1b0407f7bc28102a8d66e`. Tested working code tree `67fb4f0d3a43d73d19c2e55b2ebb5c42dc5c5507` on that base. PR HEAD and CI are recorded in the PR after push.
+- The diagnostic compares previous and candidate RU coverage and checks exact weak RIS origins in RouteViews. Operator-origin findings also retain weak observations. Reports and review queues distinguish COLLECTOR_VISIBILITY_DIP, CONFIRMED_WITHDRAWAL and UNKNOWN. Limits are 16 requests, 35 seconds per audit and 4 seconds per request. Withdrawal describes the exact pair in the observed sources.
+- gofmt and go vet PASS. Mock HTTP and end-to-end diagnostic tests PASS with race detection. Full Windows race suite and retry failed on Git/MSYS, symlink privileges and the live-release fallback test. Linux PR CI needs verification. Production policy and inputs are unchanged. Expected RU/PRIVATE IPv4/IPv6 delta 0, pinned coverage comparison unverified.
+- GitHub API confirms [#166](https://github.com/SpeedeMiner/Geoip-ru-server/pull/166) merged as `11a32f7ebe5f550747b1b0407f7bc28102a8d66e`. Its head `83618e9a85281c8d87fb7793a034d7e62326594b` had 9/9 PR workflows SUCCESS, including [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50366882954). Main push run was in progress at inspection. No publication asserted.
+- [PR #231](https://github.com/SpeedeMiner/Geoip-ru-server/pull/231) head `d5f4595bf7e66a01f3097383f77df1fb1a0875b6` had 9/9 workflows SUCCESS, including [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50372698117) tests, vet, offline replay and preflight. Publish and dispatch were SKIPPED. The dated-review artifact lacked the RIS report because the candidate job had not restored the RIS bundle.
+- The follow-up restores the bound RIS bundle in the candidate job before the advisory audit. Verify the new HEAD CI and the RIS report in the dated-review artifact. F-026 remains open for broader time-series evidence. No merge or publication authorized.
 
 ## How to resume after an interruption
 
@@ -9,14 +41,6 @@ Append-only recovery log for the Geoip-ru-server audit work. Keep each completed
 3. Continue from the stated next step. Do not redo completed stages unless new evidence invalidates them.
 4. After each finished stage, append one compact entry with: UTC date, result, commit SHA(s), workflow run ID/URL and artifact SHA when applicable, plus the next step.
 5. Keep the current-state block aligned with the latest verified state. Follow [AGENTS.md](../AGENTS.md); never infer acceptance from merge alone.
-
-## Current state / resume from — 2026-12-18 UTC
-
-- F-017, R2, CAS export repair. Base and working HEAD `c24871f213e8e4d882884e9058a3a911f3c5f716`; fix on `fix/cas-core-authorization` is uncommitted. [#232](https://github.com/SpeedeMiner/Geoip-ru-server/pull/232) merged at this base from `dfb98de368797d3ba3adf3d5ba8874c1f3238f6e`. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50375241664) SUCCESS; [locked inputs CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50375899206) FAILURE.
-- AuthorizeExport now selects the authenticated upstream scope and requires Core blocks for Core upstream. Regression fixtures cover historical and Core exports and mixed inputs. No routing or CAS format changes. RU/PRIVATE IPv4/IPv6 coverage expected unchanged; no artifact comparison performed.
-- Local race suite for CAS, replay and geoip-ctl PASS on final working changes, including the historical archive rejection fixture. Exact candidate commit CI and reseeding remain unverified. Next submit the fix and verify PR CI; after merge, manually dispatch locked-inputs-cas with production run 50369775769 attempt 1 if authorized. No merge or publication performed.
-
-## Previous state / resume snapshot — 2026-12-18 UTC
 
 
 ## Previous state / resume snapshot — 2026-12-18 UTC
@@ -171,7 +195,8 @@ Conservative observed-work index, not a new audit or a claim that merge closes a
 | F-012 | Advisory implementation; validation pending | [#148](https://github.com/SpeedeMiner/Geoip-ru-server/pull/148) | Operator lifecycle and origin drift; exact-head CI pending |
 | F-010, F-011 | Diagnostic | [#148](https://github.com/SpeedeMiner/Geoip-ru-server/pull/148) | Service overlay/operator scope |
 | F-013, F-018 | Merged correction; not re-audited | [#135](https://github.com/SpeedeMiner/Geoip-ru-server/pull/135), [#156](https://github.com/SpeedeMiner/Geoip-ru-server/pull/156) | Static overrides and legacy checks |
-| F-014, F-026 | Diagnostic; NO-GO step 2 | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157) | ipverse/IPv6 and peer sensitivity |
+| F-014 | Diagnostic; NO-GO step 2 | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157) | ipverse/IPv6 |
+| F-026 | Advisory classification; PR #231 synchronization and baseline fix pending CI | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157), [#231](https://github.com/SpeedeMiner/Geoip-ru-server/pull/231) | Verify synchronized HEAD and broader time-series evidence |
 | F-015, F-016 | Not reassessed | вЂ” | No dedicated implementation verified |
 | F-017 | Core cutover merged; publication repair in progress | [#163](https://github.com/SpeedeMiner/Geoip-ru-server/pull/163), [#165](https://github.com/SpeedeMiner/Geoip-ru-server/pull/165), [#166](https://github.com/SpeedeMiner/Geoip-ru-server/pull/166) | Verify profile-aware snapshot publication on candidate and after merge |
 | F-019 | Merged correction; not re-audited | [#119](https://github.com/SpeedeMiner/Geoip-ru-server/pull/119) | Effective as-of |
