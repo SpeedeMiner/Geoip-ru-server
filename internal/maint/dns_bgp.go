@@ -298,10 +298,10 @@ func auditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 				if resp.StatusCode == http.StatusOK && readErr == nil && len(raw) <= limit {
 					doc, decodeErr := decodeStateJSON(raw)
 					if decodeErr == nil {
-						release()
 						cacheMu.Lock()
 						cache[endpoint] = doc
 						cacheMu.Unlock()
+						release()
 						return doc, nil
 					}
 					retryable = true
