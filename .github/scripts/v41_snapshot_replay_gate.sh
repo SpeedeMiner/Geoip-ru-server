@@ -108,7 +108,7 @@ if [[ "$block_profile" == core && "${GITHUB_HEAD_REF:-}" == codex/wave15b-block-
     --snapshot-dir "$fixture" --release-manifest-sha256 "$fixture_sha" --source-sha "$source_sha" \
     --data-dir "$PWD/.github/data" --tool-path "$tools/geoip-ctl" \
     --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
-    --source-health-worker "$tools/source-health-worker" --historical-release-sha 904db23435ac12d5033bde463babdd5ca4a16427 \
+    --source-health-worker "$tools/geoip-ctl" --historical-release-sha 904db23435ac12d5033bde463babdd5ca4a16427 \
     --historical-tag "$tag" --healthy-archive "$healthy" > "$RUNNER_TEMP/v42-block-ab-result.json"
   echo 'CORE_BLOCK_PROFILE_AB: ZERO DIFF'
 fi
