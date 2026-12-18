@@ -49,6 +49,10 @@ flowchart TD
 | Client CDN Repair | [`geoip-v41-cdn-repair.yml`](../.github/workflows/geoip-v41-cdn-repair.yml) | `workflow_dispatch` only | Ремонт ветки `cdn` по проверенному `release` (очередь `geoip-direct-ru-by-kz-v41-*`), с чтением readback |
 | Обязательные PR-проверки | `geoip-v41.yml`, `geoip-v41-lint.yml`, `v41-cdn-asn-evidence.yml` | `pull_request` (`main`) | Контексты branch protection: `build`, `lint`, `evidence`, `publish-preflight` (`strict: true`, `enforce_admins: true`, `allow_auto_merge: true`) |
 
+### Контролируемый импорт внешних ASN (PR #221)
+
+Для выборки `docs/audit/2026-12-18/company-asn-gap-candidates.tsv` предусмотрен ручной режим `company_gap_research=true` в `v42-asn-auto-admission.yml`. `geoip-ctl maint asn-audit --state <checkpoint> --import-candidates <TSV>` проверяет формат таблицы и сохраняет происхождение записей (SHA-256 и исходный ряд) в существующей очереди. Повторный импорт идемпотентен, исследовательские свидетельства формируются из независимых источников. `--research-imported` обрабатывает только ожидающие проверки импортированные ASN, с лимитом 1–50 в workflow и бюджетом 1200 секунд. Состояние сохраняется после каждого кандидата; публикация состояния использует штатный CAS/semantic merge на `main`. Режим `dry_run=true` позволяет проверить исследование на ветке PR без записи управляемого состояния. В этом режиме формирования admission PR нет. Обычный admission planner также удерживает импортированные записи для отдельного ручного допуска. Явный `--research-imported --finalize-covered-imported --max-research 0` сохраняет `ALREADY_COVERED` для подтверждённой SHARED_INFRA с точным нулевым приростом и назначает повторную проверку через 14 дней. [Отчёт и воспроизводимые команды](audit/2026-12-18/company-asn-gap-execution/README.md).
+
 ## 3. Постоянное состояние (`v42-maintenance-state`) и бюджеты
 
 [`internal/maint/state_merge.go`](../internal/maint/state_merge.go) хранит 7 JSON-файлов на изолированной ветке `v42-maintenance-state` (`pull_state` / `push_state` с оптимистичной конкурентностью fetch -> semantic merge -> push с 3 попытками и восстановлением повреждённого JSON из git-истории):

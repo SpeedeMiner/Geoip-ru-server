@@ -5,6 +5,11 @@ on:
     - cron: '45 4 * * 0'
   workflow_dispatch:
     inputs:
+      company_gap_research:
+        description: "Import PR #221 inventory and research due imported candidates only (no admission PR)"
+        required: false
+        type: boolean
+        default: false
       dry_run:
         description: "Evaluate and plan without creating PRs or persisting state"
         required: false
@@ -59,7 +64,7 @@ jobs:
       - name: Preflight admission PR token
         id: preflight
         env:
-          AUTO_ADMISSION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.AUTO_ADMISSION_TOKEN || '' }}
+          AUTO_ADMISSION_TOKEN: ${{ github.ref == 'refs/heads/main' && inputs.company_gap_research != true && secrets.AUTO_ADMISSION_TOKEN || '' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/v42-audit-out"
@@ -113,7 +118,7 @@ jobs:
           set -euo pipefail
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${rel_sha}"
-          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_blocked_ip_exact_and_legacy_hard.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
+          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum geoip_RU_v41_manifest.json geoip_RU_blocked_ip_exact_and_legacy_hard.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
             curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
               --connect-timeout 10 --max-time 30 --retry 2 \
               "$base/$name" -o "$RUNNER_TEMP/v42-release/$name"
@@ -134,11 +139,34 @@ jobs:
           TOKEN_REASON: ${{ needs.admission-authorization.outputs.token_reason }}
           RELEASE_CONFIRMED: ${{ steps.release_check.outputs.release_confirmed }}
           DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          COMPANY_GAP_RESEARCH: ${{ inputs.company_gap_research == true && 'true' || 'false' }}
           MAX_DISCOVERY_QUERIES: ${{ inputs.max_discovery_queries || '20' }}
           MAX_RESEARCH: ${{ inputs.max_research || '50' }}
           MAX_BATCH_ASNS: ${{ inputs.max_batch_asns || '25' }}
         run: |
           set -euo pipefail
+          if [[ "$COMPANY_GAP_RESEARCH" == "true" ]]; then
+            if [[ ! "$MAX_RESEARCH" =~ ^([1-9]|[1-4][0-9]|50)$ ]]; then
+              echo "::error::company gap max_research must be 1-50"
+              exit 1
+            fi
+            /tmp/geoip-ctl maint asn-audit \
+              --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+              --import-candidates docs/audit/2026-12-18/company-asn-gap-candidates.tsv
+            /tmp/geoip-ctl maint asn-audit \
+              --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+              --research-imported --max-research "$MAX_RESEARCH" --budget-seconds 1200 \
+              --release-dir "$RUNNER_TEMP/v42-release" \
+              --output "$RUNNER_TEMP/v42-audit-out/asn_audit.json" \
+              --summary "$GITHUB_STEP_SUMMARY"
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            state_changed="$(/tmp/geoip-ctl maint state-sync diff \
+              --before-dir "$RUNNER_TEMP/v42-state-before" \
+              --after-dir "$RUNNER_TEMP/v42-state" | jq -er '.state_changed | booleans | tostring')"
+            if [[ "$DRY_RUN" == "true" ]]; then state_changed=false; fi
+            echo "state_changed=$state_changed" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if (( MAX_BATCH_ASNS > 25 )); then
             echo "::warning::Clamping max_batch_asns from $MAX_BATCH_ASNS to 25"
             MAX_BATCH_ASNS=25
@@ -253,7 +281,7 @@ jobs:
 
   publish-managed-pr:
     needs: [admission-authorization, asn-auto-admission]
-    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.admission-authorization.outputs.token_ok == 'true' && needs.asn-auto-admission.outputs.has_changes == 'true'
+    if: github.ref == 'refs/heads/main' && inputs.company_gap_research != true && inputs.dry_run != true && needs.admission-authorization.outputs.token_ok == 'true' && needs.asn-auto-admission.outputs.has_changes == 'true'
     permissions:
       contents: read
     outputs:

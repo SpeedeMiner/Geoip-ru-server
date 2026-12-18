@@ -86,7 +86,7 @@ func researchStrings(values ...any) []string {
 	return sortedKeys(set)
 }
 
-func loadResearchProgress(path string) (map[string]any, error) {
+func loadResearchProgress(path string, importedOnly ...bool) (map[string]any, error) {
 	state, err := readJSONMap(path)
 	if os.IsNotExist(err) {
 		state = map[string]any{"schema": researchStateSchema, "rules_version": "v42-auto-research-v3-lineage-go-advisory", "state_version": 0, "research_cursor": 0, "candidates": map[string]any{}}
@@ -122,6 +122,10 @@ func loadResearchProgress(path string) (map[string]any, error) {
 		}
 		if _, err := researchCounter(entry["recheck_attempts"]); err != nil {
 			return nil, err
+		}
+		// Scoped research must not normalize unrelated candidate fields.
+		if len(importedOnly) > 0 && importedOnly[0] && len(researchStrings(entry["external_candidate_imports"])) == 0 {
+			continue
 		}
 		// A legacy approval is not an advisory decision and must be researched again.
 		if entry["lifecycle_status"] == "AUTO_APPROVED" {
@@ -239,9 +243,61 @@ func researchQueue(state map[string]any, now time.Time) ([]uint32, int) {
 	return queue, cursor % len(queue)
 }
 
-func runPersistentASNResearch(ctx context.Context, path string, state map[string]any, fetch auditJSONFetcher, limit int, known, guards map[uint32]bool, masks researchCoverageMasks, now time.Time) (map[string]any, error) {
+// Recalculate coverage for saved observations when release masks become
+// available. This does not consume a research slot or change evidence dates.
+func refreshImportedCoverage(state map[string]any, masks researchCoverageMasks) (bool, error) {
+	if len(masks.errors) != 0 || masks.ru == nil || masks.private == nil || masks.effective == nil || masks.mandatory == nil || masks.admission == nil {
+		return false, nil
+	}
+	changed := false
+	for _, raw := range state["candidates"].(map[string]any) {
+		entry := raw.(map[string]any)
+		if len(researchStrings(entry["external_candidate_imports"])) == 0 {
+			continue
+		}
+		old, _ := entry["coverage"].(map[string]any)
+		if old["coverage_status"] == "EXACT" && old["dat_sha256"] == masks.datSHA && old["masks_sha256"] == masks.maskSHA {
+			continue
+		}
+		evidence, _ := entry["research_evidence"].(map[string]any)
+		for _, source := range researchStrings(evidence["sources"]) {
+			if source != "ripestat:announced-prefixes" {
+				continue
+			}
+			v4, err4 := planningDecode[[]string](evidence["ipv4_prefixes"])
+			v6, err6 := planningDecode[[]string](evidence["ipv6_prefixes"])
+			if err4 != nil || err6 != nil || v4 == nil || v6 == nil {
+				entry["coverage"] = map[string]any{"coverage_status": "INVALID_ANNOUNCEMENTS", "error": "invalid persisted announcement lists"}
+				changed = true
+				break
+			}
+			exact, err := computeExactResearchCoverage(v4, v6, masks)
+			if err != nil {
+				return false, err
+			}
+			entry["coverage"] = exact
+			changed = true
+			break
+		}
+	}
+	return changed, nil
+}
+
+func runPersistentASNResearch(ctx context.Context, path string, state map[string]any, fetch auditJSONFetcher, limit int, known, guards map[uint32]bool, masks researchCoverageMasks, now time.Time, importedOnly ...bool) (map[string]any, error) {
 	queue, start := researchQueue(state, now)
 	entries := state["candidates"].(map[string]any)
+	if len(importedOnly) > 0 && importedOnly[0] {
+		// Rotate from the existing cursor, then retain only imported candidates.
+		ordered := append(append([]uint32{}, queue[start:]...), queue[:start]...)
+		queue = nil
+		for _, asn := range ordered {
+			entry := entries[fmt.Sprint(asn)].(map[string]any)
+			if len(researchStrings(entry["external_candidate_imports"])) > 0 {
+				queue = append(queue, asn)
+			}
+		}
+		start = 0
+	}
 	meta := state["research_cursor_meta"].(map[string]any)
 	generation, _ := researchCounter(meta["cycle_generation"])
 	processed, _ := researchCounter(meta["processed_count"])
@@ -269,7 +325,7 @@ func runPersistentASNResearch(ctx context.Context, path string, state map[string
 			attempts++
 		}
 		for k, v := range row {
-			if k != "research_evidence" {
+			if k != "research_evidence" || len(researchStrings(entry["external_candidate_imports"])) > 0 {
 				entry[k] = v
 			}
 		}

@@ -1,0 +1,111 @@
+{
+  "files": {
+    "authoritative_research_state": {
+      "bytes": 6502907,
+      "sha256": "309124a534b9ea58098ca13adaa0167492972710e6237501507c046062631430"
+    },
+    "candidate_inventory": {
+      "bytes": 12066,
+      "sha256": "342d62b99c8b1f812e64fdf8d0bf0e51cbdebfe5fc55ab1fcaa4036f42567ac4"
+    },
+    "expanded_policy": {
+      "bytes": 54399,
+      "sha256": "5869337906379dcee903677501aabce0941b0f8cfa8294817a5d96b2266f2260"
+    },
+    "expanded_registry": {
+      "bytes": 43577,
+      "sha256": "d822c9be0be780465558dadc15180c802c9e203f97768adb57b236143b47a214"
+    },
+    "geoip_RU.dat": {
+      "bytes": 180233,
+      "sha256": "26a8aee0fbf39bd6758e2bf2f387b0bee76a12c71b36d9d9a58a0b1e00b980c8"
+    },
+    "geoip_RU_blocked_ip_exact_and_legacy_hard.txt": {
+      "bytes": 41827,
+      "sha256": "588e1b1764484c4a061ca729b7a64ee92e663cead7db11fc32132d023450a2f1"
+    },
+    "geoip_RU_company_asn_policy.tsv": {
+      "bytes": 25797,
+      "sha256": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39"
+    },
+    "geoip_RU_company_asns.tsv": {
+      "bytes": 23329,
+      "sha256": "9e92d358c1f2351449243307ec2a1b777495f2c1a672ffbb8311b8f35095f17a"
+    },
+    "geoip_RU_v41_blocked_ip_exclusions.txt": {
+      "bytes": 7491,
+      "sha256": "3745eb9bce5c729fee472f45950f2e9b2f88fb82ded477228cf7310dc73ece08"
+    },
+    "geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum": {
+      "bytes": 105,
+      "sha256": "ac0ce32e64cee71de00ead7fc281844c3bb68e14390ac13d070b84c0dd3bb878"
+    },
+    "geoip_RU_v41_manifest.json": {
+      "bytes": 41852,
+      "sha256": "afe64f914631d0f3c8479c6666ab00ae5e12464735b5cc2d2506ef9ea5c59b20"
+    },
+    "geoip_RU_v41_release_manifest.json": {
+      "bytes": 2508,
+      "sha256": "a2cd340051e08bf921fae682716f4a50647438415047dac91987a0e84e6125ee"
+    },
+    "previous_release_manifest": {
+      "bytes": 2508,
+      "sha256": "f6e8b4bb187aea62ca10fadbe0b6bce52a8d2ba456993d841846118c09f08055"
+    },
+    "previous_ris_archive": {
+      "bytes": 7034167,
+      "sha256": "ae3c16853ff360cacd44ebc99329b8cc4982519ffe9513161b5cd05994744366"
+    },
+    "ripe-asn-incoming.json": {
+      "bytes": 9613,
+      "sha256": "495b661e4bae5b7b86bde8c614eda8a3a54aa7ef632953aaf85b844c184e4bd7"
+    },
+    "ripe-asn-outgoing.json": {
+      "bytes": 7429,
+      "sha256": "d7b84d6db0b2e91d71924acea1d59f7920275c6f5e9cacb1ba616db744331405"
+    },
+    "ripe-asn-transfers.json": {
+      "bytes": 1458571,
+      "sha256": "e511957f28aaef5c17dddbbafd0f16d8c137b18f93ad571765958948b496c0c7"
+    },
+    "rpki.json": {
+      "bytes": 109371899,
+      "sha256": "d48ac3c99365b91065ccbadacb2e9cf486f00fa4282a7711a2042f6af49bb53f"
+    },
+    "v41-global-infrastructure-asns.tsv": {
+      "bytes": 3321,
+      "sha256": "a3841a83e17020001e883f1f9da51b7bbfa73133b15b554e06078d2b67b2b3a6"
+    },
+    "v41-priority-asns.txt": {
+      "bytes": 695,
+      "sha256": "2852382209ddfd65203bc33dc02967d4709bdd78a567edd28b62dec0b179d081"
+    },
+    "v41-regional-admission-exclusions.tsv": {
+      "bytes": 720,
+      "sha256": "fb0b1101886b0d48495563fba40fbd0042b22a81c8f6515e5eb59905bba7df2d"
+    },
+    "v41-registry-inputs.tar.gz": {
+      "bytes": 4981545,
+      "sha256": "c875b0e9e3e7edbfd8653e55ee483dc7662a3cdaf78fe09ff536fd9be98037b1"
+    },
+    "v41-reviewed-ipv6-admission-exclusions.tsv": {
+      "bytes": 943,
+      "sha256": "bbf6c7d682eae88d0501e3f1b836fcb8d775ad3463f327d9eb20cb2623699449"
+    },
+    "v41-riswhois-inputs.tar.gz": {
+      "bytes": 7031738,
+      "sha256": "bc2c0f325deb29ca7a9c977bd5b7331633383211014609ac339f58486b092358"
+    },
+    "v41-telegram-official-cidrs.txt": {
+      "bytes": 227,
+      "sha256": "3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651"
+    }
+  },
+  "main_sha": "34cdf232ddb3200578b4b4ee355b8f47f149b894",
+  "maintenance_state_sha": "a0f72a7e7b370ed44f59bf50a39aaf8c967a306f",
+  "previous_release_tag": "geoip-v41-snapshot-50148393636.1",
+  "release_branch_sha": "fa0f499204f0fc297ac5a4963c4438065b405b43",
+  "release_tag": "geoip-v41-snapshot-50272080880.1",
+  "source_pr_head": "faee780ce6e4b659b5cbffdeeaeb14f85bd498f4",
+  "state_version": 25
+}

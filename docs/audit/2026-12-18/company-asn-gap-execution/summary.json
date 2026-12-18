@@ -1,0 +1,58 @@
+{
+  "cohort_size": 260,
+  "collected": 260,
+  "coverage_counts": {
+    "ALREADY_COVERED": 246,
+    "NONE": 2,
+    "NO_ROUTES_OBSERVED": 3,
+    "PARTIAL": 9
+  },
+  "lifecycle_by_proposed_country": {
+    "BY": {
+      "ALREADY_COVERED": 1,
+      "EVIDENCE_CONFLICTING": 20,
+      "EVIDENCE_INSUFFICIENT": 39
+    },
+    "KZ": {
+      "ALREADY_COVERED": 1,
+      "EVIDENCE_CONFLICTING": 32,
+      "EVIDENCE_INSUFFICIENT": 24
+    },
+    "RU": {
+      "EVIDENCE_CONFLICTING": 67,
+      "EVIDENCE_INSUFFICIENT": 76
+    }
+  },
+  "lifecycle_counts": {
+    "ALREADY_COVERED": 2,
+    "EVIDENCE_CONFLICTING": 119,
+    "EVIDENCE_INSUFFICIENT": 139
+  },
+  "mandatory_source_error_count": 3,
+  "observed_registration_country_counts": {
+    "BY": 60,
+    "KZ": 56,
+    "RU": 140,
+    "SK": 1,
+    "UNKNOWN": 2,
+    "US": 1
+  },
+  "production_admissions": 0,
+  "proposed_class_counts": {
+    "CORE_CORPORATE": 78,
+    "SHARED_INFRA": 182
+  },
+  "proposed_country_counts": {
+    "BY": 60,
+    "KZ": 57,
+    "RU": 143
+  },
+  "recommendation_counts": {
+    "SHARED_INFRA": 56,
+    "UNKNOWN": 204
+  },
+  "source_state_sha256": "309124a534b9ea58098ca13adaa0167492972710e6237501507c046062631430",
+  "state_version": 25,
+  "verified_new_direct_ipv4": "0",
+  "verified_new_direct_ipv6": "0"
+}

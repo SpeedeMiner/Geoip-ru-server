@@ -1,0 +1,536 @@
+ASN	EXCEPTION_CLASS	COMPANY_GROUP	POLICY_NOTE
+AS13238	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
+AS200350	SHARED_INFRA	Yandex	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS202611	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
+AS215013	SHARED_INFRA	Yandex	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS208795	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
+AS207304	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
+AS212066	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
+AS44534	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
+AS210656	SHARED_INFRA	Yandex	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS207207	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
+AS213952	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
+AS215109	CORE_CORPORATE	Yandex	Dedicated corporate/first-party origin
+AS47541	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
+AS47542	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
+AS28709	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
+AS47764	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
+AS209030	CORE_CORPORATE	Kaspersky	Dedicated corporate/first-party origin
+AS49053	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
+AS57073	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
+AS201512	SHARED_INFRA	Wildberries	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS211517	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
+AS213105	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
+AS215070	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
+AS201513	CORE_CORPORATE	Wildberries	Dedicated corporate/first-party origin
+AS44386	CORE_CORPORATE	Ozon	Dedicated corporate/first-party origin
+AS207986	CORE_CORPORATE	Ozon	Dedicated corporate/first-party origin
+AS35237	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS49505	SHARED_INFRA	Selectel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS50340	SHARED_INFRA	Selectel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS208677	SHARED_INFRA	Cloud.ru	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS210756	SHARED_INFRA	EdgeCenter	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS57724	SHARED_INFRA	DDoS-Guard	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS9123	SHARED_INFRA	Timeweb	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS210976	SHARED_INFRA	Timeweb	Shared infrastructure; no claim that all tenants are first-party; LOCAL_CLOUD
+AS34879	SHARED_INFRA	NGENIX	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS12389	SHARED_INFRA	Rostelecom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS42610	SHARED_INFRA	Rostelecom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS8359	SHARED_INFRA	MTS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS12714	SHARED_INFRA	MegaFon	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS31133	SHARED_INFRA	MegaFon	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS3216	SHARED_INFRA	Beeline/VimpelCom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS8402	SHARED_INFRA	Beeline/VimpelCom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS20485	SHARED_INFRA	TransTelecom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS15774	SHARED_INFRA	TransTelecom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS9049	SHARED_INFRA	ER-Telecom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS48858	SHARED_INFRA	ER-Telecom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS25513	SHARED_INFRA	MGTS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS43399	CORE_CORPORATE	T-Bank	Dedicated corporate/first-party origin
+AS15632	CORE_CORPORATE	Alfa-Bank	Dedicated corporate/first-party origin
+AS59840	CORE_CORPORATE	Alfa-Bank	Dedicated corporate/first-party origin
+AS41551	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS201012	CORE_CORPORATE	Avito	Dedicated corporate/first-party origin
+AS197482	CORE_CORPORATE	2GIS	Dedicated corporate/first-party origin
+AS49675	CORE_CORPORATE	SKB Kontur	Dedicated corporate/first-party origin
+AS200107	CORE_CORPORATE	Kaspersky	Dedicated corporate/first-party origin
+AS205638	CORE_CORPORATE	T-Bank	Dedicated corporate/first-party origin
+AS12686	CORE_CORPORATE	T-Bank	Dedicated corporate/first-party origin
+AS35022	CORE_CORPORATE	Gazprombank	Dedicated corporate/first-party origin
+AS47724	CORE_CORPORATE	HeadHunter	Dedicated corporate/first-party origin
+AS197068	SHARED_INFRA	Qrator	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS51115	SHARED_INFRA	Qrator	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS197695	SHARED_INFRA	REG.RU	Shared hosting origin already selected through the RIR-RU registry
+AS50339	CORE_CORPORATE	NSPK	Registered corporate origin; preserve all hard exclusions
+AS21292	CORE_CORPORATE	NSPK	Registered corporate origin; preserve all hard exclusions
+AS41185	CORE_CORPORATE	NSPK	Registered corporate origin; preserve all hard exclusions
+AS41187	CORE_CORPORATE	NSPK	Registered corporate origin; preserve all hard exclusions
+AS60967	CORE_CORPORATE	NSPK	Registered corporate origin; preserve all hard exclusions
+AS8901	SHARED_INFRA	Moscow City	Shared access, hosting or service infrastructure; preserve all hard exclusions
+AS207353	CORE_CORPORATE	RUTUBE	Registered corporate origin; preserve all hard exclusions
+AS48061	SHARED_INFRA	RUTUBE	Shared access, hosting or service infrastructure; preserve all hard exclusions
+AS24638	CORE_CORPORATE	Rambler	Registered corporate origin; preserve all hard exclusions
+AS42481	CORE_CORPORATE	Rambler	Registered corporate origin; preserve all hard exclusions
+AS44696	CORE_CORPORATE	Rambler	Registered corporate origin; preserve all hard exclusions
+AS57306	CORE_CORPORATE	Rambler	Registered corporate origin; preserve all hard exclusions
+AS42231	CORE_CORPORATE	PSB	Registered corporate origin; preserve all hard exclusions
+AS42554	CORE_CORPORATE	PSB	Registered corporate origin; preserve all hard exclusions
+AS42758	CORE_CORPORATE	PSB	Registered corporate origin; preserve all hard exclusions
+AS197258	CORE_CORPORATE	Sovcombank	Registered corporate origin; preserve all hard exclusions
+AS209973	CORE_CORPORATE	Sovcombank	Registered corporate origin; preserve all hard exclusions
+AS51136	CORE_CORPORATE	Sovcombank	Registered corporate origin; preserve all hard exclusions
+AS31174	CORE_CORPORATE	Raiffeisenbank RU	Registered corporate origin; preserve all hard exclusions
+AS202273	CORE_CORPORATE	MKB	Registered corporate origin; preserve all hard exclusions
+AS50464	CORE_CORPORATE	MKB	Registered corporate origin; preserve all hard exclusions
+AS39267	CORE_CORPORATE	MKB	Registered corporate origin; preserve all hard exclusions
+AS57898	CORE_CORPORATE	DNS Retail	Registered corporate origin; preserve all hard exclusions
+AS52047	CORE_CORPORATE	M.Video	Registered corporate origin; preserve all hard exclusions
+AS198610	SHARED_INFRA	Beget	Shared access, hosting or service infrastructure; preserve all hard exclusions
+AS213533	SHARED_INFRA	Beget	Shared access, hosting or service infrastructure; preserve all hard exclusions
+AS214822	SHARED_INFRA	RuVDS	Shared access, hosting or service infrastructure; preserve all hard exclusions
+AS49238	CORE_CORPORATE	Dr.Web	Registered corporate origin; preserve all hard exclusions
+AS59446	CORE_CORPORATE	Dr.Web	Registered corporate origin; preserve all hard exclusions
+AS8732	SHARED_INFRA	Akado	Shared access, hosting or service infrastructure; preserve all hard exclusions
+AS12768	SHARED_INFRA	ER-Telecom	Shared access, hosting or service infrastructure; preserve all hard exclusions
+AS56330	SHARED_INFRA	ER-Telecom	Shared access, hosting or service infrastructure; preserve all hard exclusions
+AS12772	SHARED_INFRA	ER-Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS62287	SHARED_INFRA	ER-Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS31483	SHARED_INFRA	ER-Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS56981	SHARED_INFRA	ER-Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS41733	SHARED_INFRA	ER-Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS31200	SHARED_INFRA	ER-Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS25159	SHARED_INFRA	MegaFon	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS31163	SHARED_INFRA	MegaFon	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS35298	SHARED_INFRA	MegaFon	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS24866	SHARED_INFRA	MegaFon	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS47395	SHARED_INFRA	MegaFon	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS39374	SHARED_INFRA	Tele2/T2	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS48092	SHARED_INFRA	Tele2/T2	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS28812	SHARED_INFRA	Rostelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS13118	SHARED_INFRA	Rostelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS12380	SHARED_INFRA	Rostelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS35673	SHARED_INFRA	Kaspi Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS39433	SHARED_INFRA	Halyk Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS51365	SHARED_INFRA	Belinvestbank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS43601	SHARED_INFRA	Bank CenterCredit	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS43934	SHARED_INFRA	KISC	Payment infrastructure origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS44288	SHARED_INFRA	Banks Processing Center	Payment infrastructure origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS62170	SHARED_INFRA	Sberbank BY	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS43298	SHARED_INFRA	StormWall	Shared infrastructure; no claim that all tenants are first-party
+AS59796	SHARED_INFRA	StormWall	Shared infrastructure; no claim that all tenants are first-party
+AS201706	SHARED_INFRA	Servicepipe	Shared infrastructure; no claim that all tenants are first-party
+AS42240	SHARED_INFRA	Variti	Shared infrastructure; no claim that all tenants are first-party
+AS43048	SHARED_INFRA	MITIGATOR	Shared infrastructure; no claim that all tenants are first-party
+AS49063	SHARED_INFRA	Rostelecom-DC	Shared infrastructure; no claim that all tenants are first-party; LOCAL_CLOUD
+AS50166	SHARED_INFRA	Rostelecom-DC	Shared infrastructure; no claim that all tenants are first-party; LOCAL_CLOUD
+AS35295	SHARED_INFRA	RU-CENTER	Shared infrastructure; no claim that all tenants are first-party
+AS47595	SHARED_INFRA	RU-CENTER	Shared infrastructure; no claim that all tenants are first-party
+AS48287	SHARED_INFRA	RU-CENTER	Shared infrastructure; no claim that all tenants are first-party
+AS35278	SHARED_INFRA	Sprinthost	Shared infrastructure; no claim that all tenants are first-party
+AS44112	SHARED_INFRA	SpaceWeb	Shared infrastructure; no claim that all tenants are first-party
+AS8985	CORE_CORPORATE	MSK-IX	First-party origin; curated entity attribution
+AS42385	CORE_CORPORATE	MSK-IX	First-party origin; curated entity attribution
+AS41615	CORE_CORPORATE	Rosselkhozbank	First-party origin; curated entity attribution
+AS214283	CORE_CORPORATE	Tochka Bank	First-party origin; curated entity attribution
+AS35021	CORE_CORPORATE	MOEX	First-party origin; curated entity attribution
+AS206673	CORE_CORPORATE	Sberbank	First-party origin; curated entity attribution
+AS58112	CORE_CORPORATE	Sberbank	First-party origin; curated entity attribution
+AS57629	CORE_CORPORATE	Ivi	First-party origin; curated entity attribution
+AS212211	CORE_CORPORATE	CDEK	First-party origin; curated entity attribution
+AS198027	CORE_CORPORATE	X5 Group	First-party origin; curated entity attribution
+AS215810	CORE_CORPORATE	X5 Group	First-party origin; curated entity attribution
+AS57512	CORE_CORPORATE	Sportmaster	First-party origin; curated entity attribution
+AS202760	CORE_CORPORATE	Dixy	First-party origin; curated entity attribution
+AS201606	CORE_CORPORATE	Aeroflot	First-party origin; curated entity attribution
+AS24955	SHARED_INFRA	Ufanet	Shared infrastructure; no claim that all tenants are first-party
+AS207240	SHARED_INFRA	Ufanet	Shared infrastructure; no claim that all tenants are first-party
+AS35807	SHARED_INFRA	SkyNet	Shared infrastructure; no claim that all tenants are first-party
+AS28840	SHARED_INFRA	Tattelecom	Shared infrastructure; no claim that all tenants are first-party
+AS8369	SHARED_INFRA	Intersvyaz	Shared infrastructure; no claim that all tenants are first-party
+AS8492	SHARED_INFRA	OBIT	Shared infrastructure; no claim that all tenants are first-party
+AS20632	SHARED_INFRA	MegaFon	Shared infrastructure; no claim that all tenants are first-party
+AS12332	SHARED_INFRA	Rostelecom	Shared infrastructure; no claim that all tenants are first-party
+AS197379	CORE_CORPORATE	Invitro	First-party origin; curated entity attribution
+AS206295	CORE_CORPORATE	Medsi	First-party origin; curated entity attribution
+AS207361	CORE_CORPORATE	UserGate	First-party origin; curated entity attribution
+AS204678	CORE_CORPORATE	UserGate	First-party origin; curated entity attribution
+AS202070	CORE_CORPORATE	Gazprom Neft	First-party origin; curated entity attribution
+AS48396	CORE_CORPORATE	Nornickel	First-party origin; curated entity attribution
+AS57363	SHARED_INFRA	CDNvideo	Shared CDN; no claim that all tenants are first-party
+AS8904	CORE_CORPORATE	Bank of Russia	First-party origin; curated entity attribution
+AS209084	CORE_CORPORATE	Bank of Russia	First-party origin; curated entity attribution
+AS43247	CORE_CORPORATE	YooMoney	First-party origin; curated entity attribution
+AS49002	CORE_CORPORATE	Russian Post	First-party origin; curated entity attribution
+AS20702	CORE_CORPORATE	RZD	First-party origin; curated entity attribution
+AS51981	CORE_CORPORATE	Fincorp Bank	First-party origin; curated entity attribution
+AS206904	CORE_CORPORATE	Citilink	First-party origin; curated entity attribution
+AS201394	CORE_CORPORATE	Lenta	First-party origin; curated entity attribution
+AS49012	CORE_CORPORATE	Lenta	First-party origin; curated entity attribution
+AS201800	CORE_CORPORATE	Delovie Linii	First-party origin; curated entity attribution
+AS51309	CORE_CORPORATE	Interfax	First-party origin; curated entity attribution
+AS205765	CORE_CORPORATE	NTV-Plus	First-party origin; curated entity attribution
+AS207692	CORE_CORPORATE	CTC Media	First-party origin; curated entity attribution
+AS41706	CORE_CORPORATE	Rosneft	First-party origin; curated entity attribution
+AS8342	SHARED_INFRA	RTComm	Shared infrastructure; no claim that all tenants are first-party
+AS25532	SHARED_INFRA	Masterhost	Shared infrastructure; no claim that all tenants are first-party
+AS48282	SHARED_INFRA	VDSina	Shared infrastructure; no claim that all tenants are first-party
+AS200044	SHARED_INFRA	Stack Group	Shared infrastructure; no claim that all tenants are first-party
+AS20764	SHARED_INFRA	RASCOM	Shared infrastructure; no claim that all tenants are first-party
+AS57304	SHARED_INFRA	RETN	Shared infrastructure; no claim that all tenants are first-party
+AS39927	SHARED_INFRA	E-Light-Telecom	Shared infrastructure; no claim that all tenants are first-party
+AS2854	SHARED_INFRA	Orange RU	Shared infrastructure; no claim that all tenants are first-party
+AS47775	SHARED_INFRA	Ufanet	Shared infrastructure; no claim that all tenants are first-party
+AS35000	SHARED_INFRA	Severen-Telecom	Shared infrastructure; no claim that all tenants are first-party
+AS29124	SHARED_INFRA	Iskratelecom	Shared infrastructure; no claim that all tenants are first-party
+AS214367	CORE_CORPORATE	Paygine	Dedicated corporate/first-party origin
+AS51219	SHARED_INFRA	K2 Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS33903	CORE_CORPORATE	CROC	Dedicated corporate/first-party origin
+AS44731	SHARED_INFRA	MTS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS48807	SHARED_INFRA	IXcellerate	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS41722	SHARED_INFRA	Miran	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS61976	SHARED_INFRA	Selectel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS51789	SHARED_INFRA	Timeweb	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS206805	SHARED_INFRA	T1Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS219109	SHARED_INFRA	Yandex	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS24823	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS41430	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS60702	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS212410	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS216202	CORE_CORPORATE	VTB	Dedicated corporate/first-party origin
+AS43396	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS44408	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS45000	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS47457	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS60122	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS205161	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS205221	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS208117	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS208165	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS209701	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS211631	CORE_CORPORATE	Sberbank	Dedicated corporate/first-party origin
+AS51536	CORE_CORPORATE	Gazprombank	Dedicated corporate/first-party origin
+AS20872	CORE_CORPORATE	Uralsib	Dedicated corporate/first-party origin
+AS202498	SHARED_INFRA	T-Bank	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS57319	CORE_CORPORATE	Magnit	Dedicated corporate/first-party origin
+AS60691	CORE_CORPORATE	Magnit	Dedicated corporate/first-party origin
+AS44704	CORE_CORPORATE	X5 Group	Dedicated corporate/first-party origin
+AS42524	CORE_CORPORATE	CDEK	Dedicated corporate/first-party origin
+AS202250	CORE_CORPORATE	CDEK	Dedicated corporate/first-party origin
+AS210787	CORE_CORPORATE	CDEK	Dedicated corporate/first-party origin
+AS42661	CORE_CORPORATE	Detsky Mir	Dedicated corporate/first-party origin
+AS57906	CORE_CORPORATE	Lamoda	Dedicated corporate/first-party origin
+AS213506	CORE_CORPORATE	VkusVill	Dedicated corporate/first-party origin
+AS39864	CORE_CORPORATE	Tensor	Dedicated corporate/first-party origin
+AS215055	CORE_CORPORATE	Tensor	Dedicated corporate/first-party origin
+AS58097	CORE_CORPORATE	Taxcom	Dedicated corporate/first-party origin
+AS211609	CORE_CORPORATE	Okko	Dedicated corporate/first-party origin
+AS212236	CORE_CORPORATE	Kinescope	Dedicated corporate/first-party origin
+AS60283	CORE_CORPORATE	START	Dedicated corporate/first-party origin
+AS209420	CORE_CORPORATE	START	Dedicated corporate/first-party origin
+AS213075	CORE_CORPORATE	START	Dedicated corporate/first-party origin
+AS60863	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
+AS62243	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
+AS207581	CORE_CORPORATE	VK/Mail.ru	Dedicated corporate/first-party origin
+AS29470	SHARED_INFRA	RETN	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS198947	SHARED_INFRA	RETN	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS28849	SHARED_INFRA	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS34944	CORE_CORPORATE	ZENIT-ARENA-AS LLC Zenit-Arena	Dedicated corporate/first-party origin
+AS39119	CORE_CORPORATE	CM-RU-AS Cool Messages	Dedicated corporate/first-party origin
+AS43670	SHARED_INFRA	NTC-AS New Telecommunication Company	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS43900	CORE_CORPORATE	ANTCM-AS CIFRA BROKER	Dedicated corporate/first-party origin
+AS49612	SHARED_INFRA	DDoS-Guard	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS50040	CORE_CORPORATE	RUSSIA_TODAY ANO TV NOVOSTI	Dedicated corporate/first-party origin
+AS50820	CORE_CORPORATE	OPFM-AS Joint Stock Company Open Financial Marketplace	Dedicated corporate/first-party origin
+AS58229	CORE_CORPORATE	Scoring JSC Bureau of Credit Histories "Skoring Bureau	Dedicated corporate/first-party origin
+AS59673	CORE_CORPORATE	EETP EETP	Dedicated corporate/first-party origin
+AS60944	CORE_CORPORATE	ALPHA-CAPITAL-AS OOO CC Alpha Capital	Dedicated corporate/first-party origin
+AS62197	CORE_CORPORATE	VTB-BY CJSC VTB Bank (Belarus)	Dedicated corporate/first-party origin
+AS197489	CORE_CORPORATE	VEB-AS State Corporation Bank of Development "WEB.RF	Dedicated corporate/first-party origin
+AS198437	CORE_CORPORATE	DSTAR-AS LLC "Direct Star	Dedicated corporate/first-party origin
+AS199093	CORE_CORPORATE	Mospolytech-AS Moscow Polytechnic University	Dedicated corporate/first-party origin
+AS199424	CORE_CORPORATE	GRANDCAPITAL FC GRAND CAPITAL	Dedicated corporate/first-party origin
+AS199582	CORE_CORPORATE	A101 LLC Specialized Developer A101	Dedicated corporate/first-party origin
+AS199599	SHARED_INFRA	CIREX Telecom-Birzha	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS199966	SHARED_INFRA	PROGNOZ-AS JSC "RetnNet	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS200453	CORE_CORPORATE	STPR-AS AO Institute Stroyproekt (JSC)	Dedicated corporate/first-party origin
+AS200928	CORE_CORPORATE	RTTV ANO "TV-Novosti	Dedicated corporate/first-party origin
+AS201008	CORE_CORPORATE	CTC Media	Dedicated corporate/first-party origin
+AS201752	CORE_CORPORATE	NCA JSC Commercial Bank "Sokolovsky	Dedicated corporate/first-party origin
+AS201992	CORE_CORPORATE	DEVBANK-BY JSC "Development Bank of the Republic of Belarus	Dedicated corporate/first-party origin
+AS202345	CORE_CORPORATE	MPS-AS JSC Modern Payment Solutions	Dedicated corporate/first-party origin
+AS202824	CORE_CORPORATE	ATS-AS AO "ATS	Dedicated corporate/first-party origin
+AS203749	SHARED_INFRA	O2Cloud O2 Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS206850	CORE_CORPORATE	neoflex NEOFLEX CONSULTING	Dedicated corporate/first-party origin
+AS208047	CORE_CORPORATE	Inservicecenter ALET	Dedicated corporate/first-party origin
+AS208577	CORE_CORPORATE	ao-esp JSC Edinaya Servisnaya Platforma	Dedicated corporate/first-party origin
+AS211362	CORE_CORPORATE	KINOAFISHA-AS Traffic	Dedicated corporate/first-party origin
+AS211446	CORE_CORPORATE	A-GROUP "A GROUP	Dedicated corporate/first-party origin
+AS211487	CORE_CORPORATE	ATLANTM-BY LLC "BROKERAGE HOUSE "ATLANT-M	Dedicated corporate/first-party origin
+AS211530	SHARED_INFRA	Cloudstack Telecom-Birzha	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS212172	CORE_CORPORATE	PATIO-BY CJSC PATIO	Dedicated corporate/first-party origin
+AS212277	CORE_CORPORATE	NPFF Non-state pension fund "Future	Dedicated corporate/first-party origin
+AS212919	CORE_CORPORATE	BIOVITRUMRU-ASN LLC BIOVITRUM	Dedicated corporate/first-party origin
+AS213630	CORE_CORPORATE	pmi Philip Morris Izhora	Dedicated corporate/first-party origin
+AS213789	CORE_CORPORATE	winline National Horse-breeding Union Management Company	Dedicated corporate/first-party origin
+AS215119	CORE_CORPORATE	ASN-STBANK-BY JSC StatusBank	Dedicated corporate/first-party origin
+AS216317	CORE_CORPORATE	TRUBNAYASIV Trubnaya SIV	Dedicated corporate/first-party origin
+AS200161	SHARED_INFRA	DataPro	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS199728	SHARED_INFRA	Rostelecom-DC	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS43226	SHARED_INFRA	Rostelecom-DC	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS48219	SHARED_INFRA	3data	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS60062	SHARED_INFRA	3data	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS62010	SHARED_INFRA	3data	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS199860	SHARED_INFRA	Atomdata	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS48399	SHARED_INFRA	Linxdatacenter	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS209930	SHARED_INFRA	DataSpace	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS208349	SHARED_INFRA	O2Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS51369	SHARED_INFRA	Fiord	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS56534	SHARED_INFRA	Comfortel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS3175	SHARED_INFRA	DataHouse	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS29076	SHARED_INFRA	DataHouse	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS29226	SHARED_INFRA	Mastertel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS44050	SHARED_INFRA	PIN	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS20946	SHARED_INFRA	OBIT	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS51478	SHARED_INFRA	OBIT	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS57822	SHARED_INFRA	KeyPoint DC	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS43727	SHARED_INFRA	Kvant Telecom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS47196	SHARED_INFRA	Inoventica	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS204226	SHARED_INFRA	I-Teco	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS8507	SHARED_INFRA	LANIT	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS60151	SHARED_INFRA	1C-Rarus Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS48096	SHARED_INFRA	MTS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS209024	SHARED_INFRA	MTS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS203714	SHARED_INFRA	Cloud4Y	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS209974	SHARED_INFRA	ITGLOBAL.COM	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS41535	SHARED_INFRA	Astra Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS6903	SHARED_INFRA	Astra Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS56631	SHARED_INFRA	Onlanta	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS47723	SHARED_INFRA	Softline Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS48839	SHARED_INFRA	Softline Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS198770	SHARED_INFRA	Oblakoteka	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS212136	SHARED_INFRA	Nubes	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS39337	SHARED_INFRA	CorpSoft24	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS210753	SHARED_INFRA	Tilda	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS29182	SHARED_INFRA	FirstVDS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS48347	SHARED_INFRA	RuVDS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS210644	SHARED_INFRA	Aeza	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS211183	SHARED_INFRA	AdminVPS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS211642	SHARED_INFRA	AdminVPS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS56694	SHARED_INFRA	SmartApe	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS210079	SHARED_INFRA	EuroByte	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS43362	SHARED_INFRA	Majordomo	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS62082	SHARED_INFRA	Hostland	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS50739	SHARED_INFRA	JustHost.ru	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS51698	SHARED_INFRA	ActiveCloud RU	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS50448	SHARED_INFRA	HandyHost	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS44128	SHARED_INFRA	NetAngels	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS200487	SHARED_INFRA	FastVPS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS44094	SHARED_INFRA	Webhost1	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS212441	SHARED_INFRA	Macloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS42244	SHARED_INFRA	eServer.ru	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS61400	SHARED_INFRA	UltraVDS	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS201848	SHARED_INFRA	SimpleCloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS199274	SHARED_INFRA	Serveroid	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS59504	SHARED_INFRA	VPSville	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS14576	SHARED_INFRA	King-Servers	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS197309	SHARED_INFRA	MyArena	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS200902	SHARED_INFRA	Hosting-Minecraft	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS208102	SHARED_INFRA	SRVGame	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS59627	SHARED_INFRA	CDNnow	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS21030	SHARED_INFRA	CDNnow	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS48716	SHARED_INFRA	PS.kz	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS39318	SHARED_INFRA	PS.kz	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS202958	SHARED_INFRA	Hoster.kz	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS207333	SHARED_INFRA	Hoster.kz	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS200532	SHARED_INFRA	Hoster.kz	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS211644	SHARED_INFRA	QazCloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS51162	SHARED_INFRA	Kazteleport	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS207446	SHARED_INFRA	Kazteleport	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS197686	SHARED_INFRA	Kazteleport	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS200590	SHARED_INFRA	NLS Kazakhstan	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS205516	SHARED_INFRA	NLS Kazakhstan	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS200067	SHARED_INFRA	Freedom Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS203087	SHARED_INFRA	GoHost.kz	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS205431	SHARED_INFRA	HostLab	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS214789	SHARED_INFRA	Nova Cloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS214500	SHARED_INFRA	Cloud Platform	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS214461	SHARED_INFRA	Cloudpard	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS213662	SHARED_INFRA	Oblachnye Resheniya	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS60330	SHARED_INFRA	beCloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS201638	SHARED_INFRA	beCloud	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS205820	SHARED_INFRA	A1-BY	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS35594	SHARED_INFRA	hoster.by	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS202090	SHARED_INFRA	ActiveCloud-BY	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS56740	SHARED_INFRA	DataHata	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS12406	SHARED_INFRA	DelovayaSet	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS31345	SHARED_INFRA	DelovayaSet	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS60591	SHARED_INFRA	Hostfly.by	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS215272	SHARED_INFRA	CloudVPS.by	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS209283	SHARED_INFRA	ITGLOBAL-BY	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS48107	SHARED_INFRA	DataCloud-BY	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS203808	SHARED_INFRA	ExCloud.by	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS206428	SHARED_INFRA	MEGADATA	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS213664	SHARED_INFRA	IdeaHost	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS207587	SHARED_INFRA	IBA-IT-Park	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS210153	SHARED_INFRA	Synesis-Stratus	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS215100	SHARED_INFRA	Softline-BY	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks; LOCAL_CLOUD
+AS196747	CORE_CORPORATE	Gosuslugi	Dedicated corporate/first-party origin
+AS49186	CORE_CORPORATE	NII Voskhod	Dedicated corporate/first-party origin
+AS196641	CORE_CORPORATE	GRChTs	Dedicated corporate/first-party origin
+AS56565	CORE_CORPORATE	CRPT	Dedicated corporate/first-party origin
+AS209520	CORE_CORPORATE	Goznak	Dedicated corporate/first-party origin
+AS56725	CORE_CORPORATE	Goznak	Dedicated corporate/first-party origin
+AS3267	SHARED_INFRA	RUNNet	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS24913	CORE_CORPORATE	Bank Saint Petersburg	Dedicated corporate/first-party origin
+AS39254	CORE_CORPORATE	Bank Saint Petersburg	Dedicated corporate/first-party origin
+AS51771	CORE_CORPORATE	MTS Bank	Dedicated corporate/first-party origin
+AS39688	CORE_CORPORATE	OTP Bank RU	Dedicated corporate/first-party origin
+AS201757	CORE_CORPORATE	Ak Bars Bank	Dedicated corporate/first-party origin
+AS35083	CORE_CORPORATE	DOM.RF	Dedicated corporate/first-party origin
+AS35102	CORE_CORPORATE	Russian Standard Bank	Dedicated corporate/first-party origin
+AS34098	CORE_CORPORATE	Bank Zenit	Dedicated corporate/first-party origin
+AS31462	CORE_CORPORATE	Absolut Bank	Dedicated corporate/first-party origin
+AS43526	CORE_CORPORATE	Novikombank	Dedicated corporate/first-party origin
+AS47740	CORE_CORPORATE	UBRR	Dedicated corporate/first-party origin
+AS44915	CORE_CORPORATE	VBRR	Dedicated corporate/first-party origin
+AS35469	CORE_CORPORATE	Bank Avangard	Dedicated corporate/first-party origin
+AS199120	CORE_CORPORATE	Sinara Group	Dedicated corporate/first-party origin
+AS42558	CORE_CORPORATE	BCS	Dedicated corporate/first-party origin
+AS202801	CORE_CORPORATE	BCS	Dedicated corporate/first-party origin
+AS43527	CORE_CORPORATE	Finam	Dedicated corporate/first-party origin
+AS15707	CORE_CORPORATE	Ingosstrakh	Dedicated corporate/first-party origin
+AS39266	CORE_CORPORATE	RESO-Garantia	Dedicated corporate/first-party origin
+AS34838	CORE_CORPORATE	AlfaStrakhovanie	Dedicated corporate/first-party origin
+AS51641	CORE_CORPORATE	VSK	Dedicated corporate/first-party origin
+AS44102	CORE_CORPORATE	SOGAZ	Dedicated corporate/first-party origin
+AS61293	CORE_CORPORATE	1C	Dedicated corporate/first-party origin
+AS21184	CORE_CORPORATE	Farpost / Drom	Dedicated corporate/first-party origin
+AS207104	CORE_CORPORATE	BI.ZONE	Dedicated corporate/first-party origin
+AS212575	CORE_CORPORATE	InfoTeCS	Dedicated corporate/first-party origin
+AS42024	CORE_CORPORATE	CryptoPro	Dedicated corporate/first-party origin
+AS61306	CORE_CORPORATE	LitRes	Dedicated corporate/first-party origin
+AS208640	CORE_CORPORATE	Channel One	Dedicated corporate/first-party origin
+AS25292	CORE_CORPORATE	VGTRK	Dedicated corporate/first-party origin
+AS41681	CORE_CORPORATE	NTV	Dedicated corporate/first-party origin
+AS20848	CORE_CORPORATE	RBC	Dedicated corporate/first-party origin
+AS62344	CORE_CORPORATE	TASS	Dedicated corporate/first-party origin
+AS57352	CORE_CORPORATE	Rossiya Segodnya	Dedicated corporate/first-party origin
+AS41619	CORE_CORPORATE	Kommersant	Dedicated corporate/first-party origin
+AS51213	CORE_CORPORATE	Apteka.ru / Katren	Dedicated corporate/first-party origin
+AS198817	CORE_CORPORATE	S7 Airlines	Dedicated corporate/first-party origin
+AS198449	CORE_CORPORATE	Ural Airlines	Dedicated corporate/first-party origin
+AS203627	CORE_CORPORATE	Pobeda Airlines	Dedicated corporate/first-party origin
+AS196847	CORE_CORPORATE	Sheremetyevo Airport	Dedicated corporate/first-party origin
+AS20576	SHARED_INFRA	Gazprom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS13105	CORE_CORPORATE	Lukoil	Dedicated corporate/first-party origin
+AS50164	CORE_CORPORATE	Tatneft	Dedicated corporate/first-party origin
+AS211076	CORE_CORPORATE	Novatek	Dedicated corporate/first-party origin
+AS33936	CORE_CORPORATE	Severstal	Dedicated corporate/first-party origin
+AS60833	CORE_CORPORATE	NLMK	Dedicated corporate/first-party origin
+AS30831	CORE_CORPORATE	MMK	Dedicated corporate/first-party origin
+AS57573	CORE_CORPORATE	Rosatom / Greenatom	Dedicated corporate/first-party origin
+AS48723	SHARED_INFRA	Rostec / RT-Inform	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS50342	CORE_CORPORATE	KAMAZ	Dedicated corporate/first-party origin
+AS212113	CORE_CORPORATE	AvtoVAZ	Dedicated corporate/first-party origin
+AS198806	CORE_CORPORATE	SIBUR	Dedicated corporate/first-party origin
+AS60388	CORE_CORPORATE	Transneft	Dedicated corporate/first-party origin
+AS39073	CORE_CORPORATE	Rosseti	Dedicated corporate/first-party origin
+AS12683	SHARED_INFRA	Rostelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS43574	SHARED_INFRA	Rostelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS31213	SHARED_INFRA	MegaFon	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS16345	SHARED_INFRA	Beeline/VimpelCom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS8563	SHARED_INFRA	Beeline/VimpelCom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS15640	SHARED_INFRA	MTS	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS34533	SHARED_INFRA	ER-Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS51604	SHARED_INFRA	ER-Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS57378	SHARED_INFRA	ER-Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS8427	SHARED_INFRA	TransTelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS15974	SHARED_INFRA	TransTelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS28745	SHARED_INFRA	TransTelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS44206	SHARED_INFRA	Sibirskie Seti	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS47433	SHARED_INFRA	Sibirskie Seti	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS202871	SHARED_INFRA	Sibirskie Seti	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS204137	SHARED_INFRA	Orion Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS44056	SHARED_INFRA	Trytek	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS41560	SHARED_INFRA	UGMK-Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS9198	SHARED_INFRA	Kazakhtelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS50482	SHARED_INFRA	Kazakhtelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS41798	SHARED_INFRA	Transtelecom KZ	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS21299	SHARED_INFRA	Beeline KZ	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS35566	SHARED_INFRA	Beeline KZ	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS206026	SHARED_INFRA	Beeline KZ	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS29355	SHARED_INFRA	Kcell	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS29555	SHARED_INFRA	Tele2/Altel KZ	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS35168	SHARED_INFRA	TNS-Plus	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS39824	SHARED_INFRA	Alma TV	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS35104	SHARED_INFRA	Jusan Mobile	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS58172	SHARED_INFRA	Freedom Telecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS8393	SHARED_INFRA	Astel	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS43994	SHARED_INFRA	SMARTNET	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS59583	SHARED_INFRA	Network Kazakhstan	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS43999	SHARED_INFRA	KZ IXP	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS44653	SHARED_INFRA	Halyk Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS48502	SHARED_INFRA	ForteBank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS213146	SHARED_INFRA	Jusan Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS33878	SHARED_INFRA	Jusan Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS209120	SHARED_INFRA	Freedom Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS200349	SHARED_INFRA	Bereke Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS208664	SHARED_INFRA	Eurasian Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS49089	SHARED_INFRA	Otbasy Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS39510	SHARED_INFRA	Bank RBK	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS214750	SHARED_INFRA	Home Credit Bank KZ	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS41413	SHARED_INFRA	Nurbank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS211806	SHARED_INFRA	Altyn Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS212735	SHARED_INFRA	Zaman-Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS215040	SHARED_INFRA	National Bank of Kazakhstan	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS215094	SHARED_INFRA	KASE	Payment infrastructure origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS210459	CORE_CORPORATE	First Credit Bureau	Dedicated corporate/first-party origin
+AS15549	SHARED_INFRA	NITEC	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS48007	SHARED_INFRA	NITEC	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS207966	SHARED_INFRA	State Technical Service	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS214839	SHARED_INFRA	Center for Electronic Finance	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS213048	CORE_CORPORATE	Air Astana	Dedicated corporate/first-party origin
+AS204706	CORE_CORPORATE	Kolesa Group	Dedicated corporate/first-party origin
+AS208295	CORE_CORPORATE	Aitu	Dedicated corporate/first-party origin
+AS6697	SHARED_INFRA	Beltelecom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS60280	SHARED_INFRA	NTEC-BY	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS42772	SHARED_INFRA	A1-BY	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS25106	SHARED_INFRA	MTS-BY	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS44087	SHARED_INFRA	life-BY	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS31143	SHARED_INFRA	CosmosTV	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS50685	SHARED_INFRA	Unet.by	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS49711	SHARED_INFRA	Flynet	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS50438	SHARED_INFRA	Flynet	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS21305	SHARED_INFRA	IP-TelCom	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS44397	SHARED_INFRA	MTIS	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS50590	SHARED_INFRA	Netberry	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS21274	SHARED_INFRA	BASNET	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS30945	SHARED_INFRA	BASNET	Network operator, access or hosting infrastructure; preserve all hard exclusions
+AS38980	SHARED_INFRA	Priorbank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS60611	SHARED_INFRA	AlfaBank-BY	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS49526	SHARED_INFRA	MTBank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS56742	SHARED_INFRA	Belgazprombank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS212108	SHARED_INFRA	BankBelVEB	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS211263	SHARED_INFRA	BSB-Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS208217	SHARED_INFRA	BNB-Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS49682	SHARED_INFRA	BNB-Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS41793	SHARED_INFRA	BankDabrabyt	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS211976	SHARED_INFRA	Paritetbank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS207229	SHARED_INFRA	RRB-Bank	Bank-operated origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS50205	SHARED_INFRA	BFT-BY	Payment infrastructure origin; no claim that all traffic is first-party; preserve all hard exclusions
+AS205155	CORE_CORPORATE	NCES-BY	Dedicated corporate/first-party origin
+AS35587	CORE_CORPORATE	BelRW	Dedicated corporate/first-party origin
+AS49243	CORE_CORPORATE	Gov-BY	Dedicated corporate/first-party origin
+AS35668	CORE_CORPORATE	MinskGov	Dedicated corporate/first-party origin
+AS211089	CORE_CORPORATE	NCM-BY	Dedicated corporate/first-party origin
+AS5498	CORE_CORPORATE	MinEdu-BY	Dedicated corporate/first-party origin
+AS13171	CORE_CORPORATE	BSU-BY	Dedicated corporate/first-party origin
+AS202387	CORE_CORPORATE	Belorusneft	Dedicated corporate/first-party origin
+AS206047	CORE_CORPORATE	MozyrNPZ	Dedicated corporate/first-party origin
+AS57135	CORE_CORPORATE	Naftan	Dedicated corporate/first-party origin
+AS199561	CORE_CORPORATE	MTZ	Dedicated corporate/first-party origin
+AS33973	CORE_CORPORATE	EPAM-BY	Dedicated corporate/first-party origin
+AS41245	CORE_CORPORATE	Itransition	Dedicated corporate/first-party origin
+AS202925	CORE_CORPORATE	IBA-Group	Dedicated corporate/first-party origin
+AS58076	CORE_CORPORATE	GameStream	Dedicated corporate/first-party origin
+AS212619	CORE_CORPORATE	SaM-Solutions	Dedicated corporate/first-party origin
