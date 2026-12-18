@@ -97,7 +97,7 @@ func auditSourceKey(host string) string {
 func auditSourcePolicyForHost(host string) auditSourcePolicy {
 	switch auditSourceKey(host) {
 	case "ripestat":
-			// RIPEstat permits eight concurrent requests per source IP. Keep this
+		// RIPEstat permits eight concurrent requests per source IP. Keep this
 		// process at four to leave headroom for other jobs sharing the IP.
 		// https://stat.ripe.net/docs/data-api/ripestat-data-api
 		return auditSourcePolicy{maxConcurrent: 4, retry: true}
