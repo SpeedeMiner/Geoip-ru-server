@@ -38,3 +38,15 @@ The separate RU/KZ/BY datacenter/hosting file contains 156 unique ASNs. 151 are 
 ## Next safe action
 
 Run these 260 ASNs through the existing v42 discovery/research workflow, refresh evidence within the allowed freshness window, and let the normal isolated admission planner split eligible rows into batches of at most 25. Only exact accepted candidates should later be copied into the production registry and policy, after exact-HEAD CI and production gates pass.
+
+
+## Original input provenance
+
+The supplied expanded organization registry and expanded policy are retained in this PR as source snapshots:
+
+- [`geoip_RU_company_asns_v42_expanded.tsv`](sources/geoip_RU_company_asns_v42_expanded.tsv) — 535 ASN records, source file 43,576 bytes, source SHA-256 `61c3a8b2ac9b3f59b8d10ce0422f30fda93e802320fc838cff490111c24ab97d`.
+- [`geoip_RU_company_asn_policy_v42_expanded.tsv`](sources/geoip_RU_company_asn_policy_v42_expanded.tsv) — 535 policy records, source file 54,399 bytes, source SHA-256 `5869337906379dcee903677501aabce0941b0f8cfa8294817a5d96b2266f2260`.
+
+The supplied `geoip_RU_missing_asns_delta.tsv` is not duplicated as a second 260-row list: its ASN set is already represented by the candidate inventory above, while the expanded registry and policy preserve the organization, evidence URL, proposed class and policy details. The original delta file SHA-256 is `39ea7f7f30cdc73a8d7b41300dc75501e321abb7606051d6b06b79fe419c033a` (46,877 bytes).
+
+The separate `ru_kz_by_datacenters_hostings.tsv` was used for the 156-ASN cross-check and the five foreign-registered RU-linked holds described above. Its source SHA-256 is `d18fa7dc5ffb73e237b32e4bb5c0bdbcd20194a2af3562627ed5fa37e947dbd4` (17,511 bytes). It is not currently included byte-for-byte in this PR; the file should be reattached as a source snapshot before anyone attempts to reproduce that secondary cross-check independently.
