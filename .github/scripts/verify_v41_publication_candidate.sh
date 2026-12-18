@@ -292,8 +292,6 @@ if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
             --candidate-ris-bundle v41-riswhois-inputs.tar.gz)
 fi
 raw_args+=(--previous-block-root "$compiler_dir/previous-block" --candidate-block-root "$compiler_dir/candidate-block")
-builder="$compiler_dir/geoip-direct-ru-by-kz-v37-builder"
-(cd "$scripts/geoip-v37-builder" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$builder" .)
 healthy_tag=""
 if [[ "$candidate_block_profile" != core ]]; then
   healthy_tag="$("$geoip_ctl" source-health --print-healthy-tag --previous-manifest "$baseline_policy")"
@@ -318,7 +316,7 @@ if [[ -n "${REVIEWED_SEMANTIC_DRIFT_SHA:-}" ]]; then
   raw_args+=(--reviewed-semantic-drift-sha256 "$REVIEWED_SEMANTIC_DRIFT_SHA")
 fi
 /usr/bin/time -f "Source Health $stage wall=%e s peak=%M KiB" "$geoip_ctl" source-health \
-  --builder "$builder" --data-dir "$scripts/../data" --normalized "$(dirname "$V41_MANIFEST")/$NORMALIZED_DIR" \
+  --builder "$geoip_ctl" --data-dir "$scripts/../data" --normalized "$(dirname "$V41_MANIFEST")/$NORMALIZED_DIR" \
   --base-origins "$RU_PREFIX_INPUT" --base-rir "$RIR_PREFIX_INPUT" --base-blocked "$BLOCKED_IP_INPUT" \
   --previous "$previous_provenance" --candidate "$INPUT_PROVENANCE" --manifest "$V41_MANIFEST" \
   --dat "$V41_OUTPUT_FILE" --previous-dat "$RUNNER_TEMP/previous-geoip.dat" --previous-manifest "$previous_manifest" \

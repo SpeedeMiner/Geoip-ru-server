@@ -34,7 +34,7 @@ func TestPublicationCandidateScript(t *testing.T) {
 	prev := filepath.Join(tmp, "previous")
 	assets := filepath.Join(tmp, "snapshot-assets")
 	runner := filepath.Join(tmp, "runner")
-	for _, d := range []string{cand, filepath.Join(scripts, "geoip-v37-builder"), binDir, prev, assets, runner} {
+	for _, d := range []string{cand, binDir, prev, assets, runner} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}

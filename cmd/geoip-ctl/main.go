@@ -15,6 +15,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/golden"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/sourcehealth/worker"
 )
 
 const (
@@ -44,6 +45,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runRestoreSnapshot(args[1:], stderr)
 	case "restore-ris":
 		return runRestoreRIS(args[1:], stderr)
+	case "source-health-availability", "source-health-inventory", "source-health-publication":
+		if err := worker.Run(args[0], args[1:]); err != nil {
+			fmt.Fprintln(stderr, err)
+			return exitIOError
+		}
+		return exitOK
 	case "source-health":
 		return runSourceHealth(args[1:], stdout, stderr)
 	case "validate-evidence-json":

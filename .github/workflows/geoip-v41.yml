@@ -185,7 +185,7 @@ jobs:
             case "$f" in
               .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
               internal/*|cmd/geoip-ctl/*|go.mod|go.sum|\
-              .github/scripts/geoip-v37-builder/*|.github/scripts/*v41*|.github/scripts/*v42*|\
+              .github/scripts/*v41*|.github/scripts/*v42*|\
               .github/scripts/build_*|.github/scripts/audit_*|.github/scripts/validate_*|\
               .github/scripts/prepare_*|.github/scripts/download_*|.github/scripts/bundle_*|\
               .github/scripts/report_*|.github/scripts/verify_*|.github/scripts/check_*|\
@@ -293,9 +293,9 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go', '.github/scripts/geoip-v37-builder/**/*.go') }}
+          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
           restore-keys: |
-            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-
+            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-
 
       - name: Run root Go internal/cmd race tests and vet
         shell: bash
@@ -311,21 +311,6 @@ jobs:
           GOTOOLCHAIN=local go vet ./...
           GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/... ./cmd/...
 
-      - name: Run Go formatting, vet, and unit tests
-        # The required lint job already runs these for every pull request.
-        if: github.event_name != 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd .github/scripts/geoip-v37-builder
-          unformatted="$(gofmt -l .)"
-          if [[ -n "$unformatted" ]]; then
-            echo "Unformatted Go files:"
-            printf '%s\n' "$unformatted"
-            exit 1
-          fi
-          GOTOOLCHAIN=local go vet -mod=readonly ./...
-          GOTOOLCHAIN=local go test -mod=readonly ./...
 
   assemble:
     needs: changes
@@ -370,9 +355,9 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go', '.github/scripts/geoip-v37-builder/**/*.go') }}
+          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
           restore-keys: |
-            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.mod', '.github/scripts/geoip-v37-builder/go.sum') }}-
+            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-
 
       - name: Build geoip-ctl
         shell: bash
@@ -730,10 +715,6 @@ jobs:
             mkdir -p "$RUNNER_TEMP/v41-offline-tools"
             cp "$compiler_dir/sing-box" "$compiler_dir/mihomo" /tmp/geoip-ctl "$RUNNER_TEMP/v41-offline-tools/"
             (cd "$RUNNER_TEMP/v41-offline-tools" && sha256sum sing-box mihomo geoip-ctl > SHA256SUMS)
-            if [[ "${V42_BLOCK_SOURCE_PROFILE:-historical}" == core ]]; then
-              (cd .github/scripts/geoip-v37-builder && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$RUNNER_TEMP/v41-offline-tools/source-health-worker" .)
-              (cd "$RUNNER_TEMP/v41-offline-tools" && sha256sum source-health-worker >> SHA256SUMS)
-            fi
             if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
               cp -a -- "$V42_HOLD_INPUTS" "$RUNNER_TEMP/v41-offline-tools/v42-hold-inputs"
             fi
@@ -962,7 +943,7 @@ jobs:
         id: archive_scope
         working-directory: .
         env:
-          CACHE_CONFIG_SHA: ${{ hashFiles('.github/data/**', 'internal/cas/**', 'internal/replay/**', 'internal/gate/**', 'internal/upstream/**', 'internal/pubgen/**', 'cmd/geoip-ctl/**', 'internal/sourcehealth/**', 'go.mod', 'go.sum', '.github/scripts/geoip-v37-builder/go.*', '.github/scripts/install_v41_rule_compilers.sh') }}
+          CACHE_CONFIG_SHA: ${{ hashFiles('.github/data/**', 'internal/cas/**', 'internal/replay/**', 'internal/gate/**', 'internal/upstream/**', 'internal/pubgen/**', 'cmd/geoip-ctl/**', 'internal/sourcehealth/**', 'go.mod', 'go.sum', '.github/scripts/install_v41_rule_compilers.sh') }}
           CACHE_PLATFORM: ${{ runner.os }}-${{ runner.arch }}
         shell: bash
         run: |
@@ -1520,7 +1501,6 @@ jobs:
             cd "$tools"
             sha256sum -c SHA256SUMS
             chmod u+x sing-box mihomo geoip-ctl
-            if [[ -f source-health-worker ]]; then chmod u+x source-health-worker; fi
           )
           if [[ -f "$tools/v42-hold-inputs/context.json" ]]; then
             export V42_HOLD_INPUTS="$tools/v42-hold-inputs"

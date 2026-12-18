@@ -1,4 +1,4 @@
-package main
+package worker
 
 import (
 	"archive/tar"
@@ -887,12 +887,12 @@ func intervalDeltaDigest(added, removed intervalSet) string {
 	const hexDigits = "0123456789abcdef"
 	write128 := func(dst []byte, v address128) {
 		for i := 15; i >= 0; i-- {
-			dst[i] = hexDigits[v.hi&0xf]
-			v.hi >>= 4
+			dst[i] = hexDigits[v.Hi&0xf]
+			v.Hi >>= 4
 		}
 		for i := 31; i >= 16; i-- {
-			dst[i] = hexDigits[v.lo&0xf]
-			v.lo >>= 4
+			dst[i] = hexDigits[v.Lo&0xf]
+			v.Lo >>= 4
 		}
 	}
 	writeSet := func(tag byte, set intervalSet) {
