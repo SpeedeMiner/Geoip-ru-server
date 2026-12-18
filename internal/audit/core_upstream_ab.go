@@ -12,12 +12,11 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/upstream"
 )
 
-// RunCoreUpstreamAB compares the actual Core candidate with a historical
-// upstream/Core blocks build. Only advisory upstream data is acquired anew;
-// the comparator uses the candidate's verified decision-plane bytes and policy.
-func RunCoreUpstreamAB(core *policy.BuildResult, opts policy.BuildOptions, compilers emit.EmitOptions) (map[string]any, error) {
+// RunCoreUpstreamAB compares full historical and Core profiles on the same
+// verified decision inputs. Historical block control is independently pinned.
+func RunCoreUpstreamAB(core *policy.BuildResult, opts policy.BuildOptions, compilers emit.EmitOptions, blockControl string) (map[string]any, error) {
 	report := map[string]any{"status": "FAIL"}
-	if core == nil || !opts.CoreBlocks || !opts.CoreUpstream || !opts.StrictSHA256 || compilers.SkipMRS || opts.LockFile != "" {
+	if blockControl == "" || core == nil || !opts.CoreBlocks || !opts.CoreUpstream || !opts.StrictSHA256 || compilers.SkipMRS || opts.LockFile != "" {
 		return report, integrityErr("Core upstream A/B requires the strict provenance-bound Core build and all client compilers")
 	}
 	if _, err := os.Lstat(filepath.Join(opts.InputsDir, "inputs.lock.json")); !os.IsNotExist(err) {
@@ -108,7 +107,16 @@ func RunCoreUpstreamAB(core *policy.BuildResult, opts policy.BuildOptions, compi
 	if err != nil {
 		return report, err
 	}
-	combined := string(coreRows)
+	blockReport, err := addHistoricalBlockControl(blockControl, inputs, work, string(coreRows), historicalBlockManifestSHA, historicalBlockSource)
+	if err != nil {
+		return report, err
+	}
+	blockRows, err := historicalBlockRows(blockReport)
+	if err != nil {
+		return report, err
+	}
+	report["historical_block_control"] = blockReport
+	combined := string(coreRows) + blockRows
 	seen := make(map[string]bool)
 	for _, row := range strings.Split(strings.TrimSuffix(string(rows), "\n"), "\n") {
 		fields := strings.Split(row, "\t")
@@ -147,9 +155,10 @@ func RunCoreUpstreamAB(core *policy.BuildResult, opts policy.BuildOptions, compi
 	historical.BGPIndexDir = ""
 	historical.AsOf = core.AsOf
 	historical.CoreUpstream = false
+	historical.CoreBlocks = false
 	if _, err := replay.Run(replay.Options{
 		InputsDir: inputs, OutDir: historical.ReplayDir, DataDir: opts.DataDir, AsOf: core.AsOf,
-		StrictSHA256: true, BuildIndex: true, ExtractNorm: true, CoreBlocks: true,
+		StrictSHA256: true, BuildIndex: true, ExtractNorm: true, CoreBlocks: false,
 	}); err != nil {
 		return report, err
 	}
