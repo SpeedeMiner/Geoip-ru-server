@@ -126,7 +126,7 @@ type auditRequestLimiter struct {
 	endpointMinInterval time.Duration
 	mu                  sync.Mutex
 	nextSlot            time.Time
-	endpointNext         map[string]time.Time
+	endpointNext        map[string]time.Time
 }
 
 func newAuditRequestLimiter(policy auditSourcePolicy) *auditRequestLimiter {
