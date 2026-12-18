@@ -508,6 +508,7 @@ func runReportPRDelta(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&opts.ProviderSnapshot, "provider-snapshot", "", "")
 	fs.StringVar(&opts.CurrentMetrics, "current-metrics", "", "")
 	fs.StringVar(&opts.PreviousMetrics, "previous-metrics", "", "")
+	fs.StringVar(&opts.PreviousManifest, "previous-manifest", "", "DAT-bound published baseline manifest")
 	fs.StringVar(&opts.Revision, "revision", "", "")
 	fs.StringVar(&opts.Summary, "summary", "", "")
 	if err := fs.Parse(args); err != nil {

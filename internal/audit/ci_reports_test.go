@@ -2,11 +2,78 @@ package audit
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
 )
+
+func TestPRDeltaCoreToCore(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, data []byte) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	dat, err := emit.EncodeDAT(mustSpace(t, "10.0.0.0/8", "fc00::/7"),
+		mustSpace(t, "8.8.8.0/24", "2a09:7c47::/32"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha := fmt.Sprintf("%x", sha256.Sum256(dat))
+	manifest := fmt.Sprintf(`{"output_sha256":%q,"pipeline_contract":"v42-core-v1","source_profile":"v42-authoritative-core","core_blocks":true}`, sha)
+	metrics := "source_id\tunique_cidrs\tipv4_addresses\tipv6_addresses\n" +
+		"rir-RU\t1\t2\t3\nrir-BY\t1\t2\t3\nrir-KZ\t1\t2\t3\ncorporate-company-asn-origins\t1\t2\t3\n"
+	opts := PRDeltaOptions{
+		Candidate: write("candidate.dat", dat), Reference: write("previous.dat", dat),
+		ReferenceChecksum: write("checksum", []byte(sha+"  geoip_RU.dat\n")),
+		CandidateManifest: write("candidate.json", []byte(manifest)),
+		PreviousManifest:  write("previous.json", []byte(manifest)),
+		CurrentMetrics:    write("current.tsv", []byte(metrics)), PreviousMetrics: write("previous.tsv", []byte(metrics)),
+		ExactOutput: filepath.Join(dir, "delta.json"), Revision: strings.Repeat("a", 40),
+	}
+	if err := RunPRDelta(opts, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	opts.PreviousManifest = write("historical.json", []byte(fmt.Sprintf(`{"output_sha256":%q,"pipeline_contract":"v42-normalized-v1"}`, sha)))
+	if err := RunPRDelta(opts, io.Discard); err == nil || !strings.Contains(err.Error(), "missing source metrics: hydra-direct") {
+		t.Fatalf("historical baseline must require Hydra, got %v", err)
+	}
+}
+
+func TestPRDeltaBaselineProfile(t *testing.T) {
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	for _, tc := range []struct {
+		name, manifest string
+		core, fail     bool
+	}{
+		{"core", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v1","source_profile":"v42-authoritative-core","core_blocks":true}`, true, false},
+		{"historical", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-normalized-v1"}`, false, false},
+		{"legacy", `{"output_sha256":"` + sha + `"}`, false, false},
+		{"inconsistent-core", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v1"}`, false, true},
+		{"wrong-dat", `{"output_sha256":"wrong"}`, false, true},
+		{"invalid-json", `{`, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "manifest.json")
+			if err := os.WriteFile(p, []byte(tc.manifest), 0600); err != nil {
+				t.Fatal(err)
+			}
+			core, err := readPRDeltaBaselineProfile(p, sha)
+			if (err != nil) != tc.fail || core != tc.core {
+				t.Fatalf("core=%v err=%v", core, err)
+			}
+		})
+	}
+}
 
 func TestTraceDeltaOverlaps(t *testing.T) {
 	dir := t.TempDir()
