@@ -327,6 +327,23 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 
+	case "ris-visibility":
+		fs := flag.NewFlagSet("audit ris-visibility", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		prev := fs.String("previous", "", "verified previous DAT")
+		cand := fs.String("candidate", "", "candidate DAT")
+		ris4 := fs.String("ris4", "", "RIS IPv4 dump")
+		ris6 := fs.String("ris6", "", "RIS IPv6 dump")
+		out := fs.String("output", "", "advisory report")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if err := audit.RunRISVisibilityAudit(*prev, *cand, *ris4, *ris6, *out); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
 	case "asn-regressions":
 		fs := flag.NewFlagSet("audit asn-regressions", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -491,6 +508,7 @@ func runReportPRDelta(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&opts.ProviderSnapshot, "provider-snapshot", "", "")
 	fs.StringVar(&opts.CurrentMetrics, "current-metrics", "", "")
 	fs.StringVar(&opts.PreviousMetrics, "previous-metrics", "", "")
+	fs.StringVar(&opts.PreviousManifest, "previous-manifest", "", "DAT-bound published baseline manifest")
 	fs.StringVar(&opts.Revision, "revision", "", "")
 	fs.StringVar(&opts.Summary, "summary", "", "")
 	if err := fs.Parse(args); err != nil {

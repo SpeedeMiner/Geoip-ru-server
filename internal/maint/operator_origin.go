@@ -1,6 +1,7 @@
 package maint
 
 import (
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/routeviews"
 )
 
 type operatorEntry struct {
@@ -99,6 +101,48 @@ func operatorDrift(entries []operatorEntry, index bgpindex.OperatorOrigins) []ma
 	return findings
 }
 
+// annotateWeakRIS adds independent evidence only when the reviewed origin is
+// still visible below the RIS threshold and is absent from the strong set.
+func annotateWeakRIS(entries []operatorEntry, index bgpindex.OperatorOrigins, findings []map[string]any, check *routeviews.Check) []map[string]any {
+	byPrefix := make(map[netip.Prefix]operatorEntry, len(entries))
+	for _, entry := range entries {
+		byPrefix[entry.Prefix] = entry
+	}
+	queue := []map[string]any{}
+	for _, finding := range findings {
+		if finding["source"] != "RIS" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(finding["prefix"].(string))
+		if err != nil {
+			continue
+		}
+		entry, ok := byPrefix[prefix]
+		if !ok {
+			continue
+		}
+		peers := index.WeakRIS[prefix][entry.ASN]
+		if peers <= 0 || peers >= 5 {
+			continue
+		}
+		strong := false
+		for _, origin := range index.RIS[prefix] {
+			strong = strong || origin == entry.ASN
+		}
+		if strong {
+			continue
+		}
+		status, reason := check.Classify(prefix, entry.ASN)
+		finding["kind"] = status
+		finding["visibility_status"] = status
+		finding["ris_peers"] = peers
+		finding["routeviews_evidence"] = reason
+		finding["review_required"] = true
+		queue = append(queue, finding)
+	}
+	return queue
+}
+
 // RunOperatorOriginAudit reports exact-prefix observations without modifying policy.
 func RunOperatorOriginAudit(registry, archive, risDir, output string) error {
 	f, err := os.Open(registry)
@@ -121,7 +165,11 @@ func RunOperatorOriginAudit(registry, archive, risDir, output string) error {
 	if err != nil {
 		return err
 	}
-	report := map[string]any{"schema": "operator-origin-audit-v1", "checked_at": time.Now().UTC().Format(time.RFC3339), "advisory_only": true, "entries": len(entries), "findings": operatorDrift(entries, idx), "note": "Exact-prefix absence in a source does not establish global withdrawal."}
+	ctx, cancel := context.WithTimeout(context.Background(), routeviews.RunBudget)
+	defer cancel()
+	findings := operatorDrift(entries, idx)
+	queue := annotateWeakRIS(entries, idx, findings, routeviews.NewCheck(ctx))
+	report := map[string]any{"schema": "operator-origin-audit-v1", "checked_at": time.Now().UTC().Format(time.RFC3339), "advisory_only": true, "entries": len(entries), "findings": findings, "review_queue": queue, "note": "Withdrawal refers to the reviewed exact prefix/origin pair absent from both observed sources; it does not establish global withdrawal. No policy changes are made."}
 	raw, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		return err
