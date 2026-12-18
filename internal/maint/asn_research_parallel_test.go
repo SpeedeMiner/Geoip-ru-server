@@ -276,8 +276,8 @@ func TestPersistentASNResearchParallelCancellationPreservesCommittedPrefix(t *te
 	entries := persisted["candidates"].(map[string]any)
 	first := entries["64520"].(map[string]any)
 	second := entries["64521"].(map[string]any)
-	if first["lifecycle_status"] != "SOURCE_UNAVAILABLE" || first["research_evidence"] == nil {
-		t.Fatalf("committed prefix item was not persisted: %+v", first)
+	if first["lifecycle_status"] != "SOURCE_UNAVAILABLE" || first["decision_record"] == nil {
+		t.Fatalf("committed prefix decision was not persisted: %+v", first)
 	}
 	if second["lifecycle_status"] != "NEW" || second["research_evidence"] != nil || second["decision_record"] != nil {
 		t.Fatalf("uncommitted speculative item leaked into progress: %+v", second)
