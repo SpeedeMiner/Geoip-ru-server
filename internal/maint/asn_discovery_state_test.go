@@ -179,21 +179,20 @@ func TestPersistentDiscoveryInlineRetryAndSkip(t *testing.T) {
 	}
 	state := discoveryTestState(t, path)
 	history := state["handle_states"].(map[string]any)
-	if calls["A-MNT"] != 2 || calls["B-MNT"] != 1 || calls["C-MNT"] != 1 || history["A-MNT"].(map[string]any)["status"] != "completed" || history["B-MNT"].(map[string]any)["status"] != "permanently_skipped" || history["C-MNT"].(map[string]any)["status"] != "completed" {
+	if calls["A-MNT"] != 2 || calls["B-MNT"] != 1 || calls["C-MNT"] != 1 || history["A-MNT"].(map[string]any)["status"] != "completed" || history["B-MNT"].(map[string]any)["status"] != "completed" || history["C-MNT"].(map[string]any)["status"] != "completed" {
 		t.Fatalf("retry monopolized sweep or skip was lost: %v %v", calls, history)
 	}
 	meta := state["discovery_cursor_meta"].(map[string]any)
 	if fmt.Sprint(meta["processed_count"]) != "3" || fmt.Sprint(meta["cycle_generation"]) != "1" || meta["anchor_id"] != "A-MNT" {
 		t.Fatalf("bad inline sweep: %v", meta)
 	}
-	// Roster edit resumes at the surviving anchor. Permanently skipped handles
-	// are never queried again even when the roster is refreshed.
+	// Roster edit resumes at the surviving anchor without repeating the sweep.
 	targets[0].evidence = "A-MNT B-MNT C-MNT D-MNT"
 	if _, err := discoverASNSeedsPage(context.Background(), targets, nil, fetch, 4, path, state, now.Add(5*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if calls["D-MNT"] != 1 || calls["B-MNT"] != 1 {
-		t.Fatalf("new unit or permanent skip lost: %v", calls)
+	if calls["D-MNT"] != 1 || calls["B-MNT"] != 2 {
+		t.Fatalf("new unit or completed handle lost: %v", calls)
 	}
 }
 
@@ -235,5 +234,36 @@ func TestDiscoveryLegacyBindingAndCorruption(t *testing.T) {
 	after, _ := os.ReadFile(path)
 	if string(after) != string(before) {
 		t.Fatal("corrupt state was overwritten")
+	}
+}
+
+func TestLargeMaintainerFiltersCountry(t *testing.T) {
+	targets := []asnMonitorTarget{{asn: 64501, layer: "CORPORATE", group: "A", evidence: "BIG-MNT"}}
+	fetch := func(endpoint string) (map[string]any, error) {
+		u, _ := url.Parse(endpoint)
+		if u.Host == "stat.ripe.net" {
+			return nil, fmt.Errorf("unexpected seed")
+		}
+		rows := []any{}
+		for i := 0; i < 101; i++ {
+			country := "US"
+			if i == 0 {
+				country = "RU"
+			} else if i == 1 {
+				country = "BY"
+			} else if i == 2 {
+				country = "KZ"
+			}
+			doc := discoveryFixtureInverse(uint32(65000+i), "BIG-MNT", "mnt-by")
+			obj := doc["objects"].(map[string]any)["object"].([]any)[0].(map[string]any)
+			attrs := obj["attributes"].(map[string]any)
+			attrs["attribute"] = append(attrs["attribute"].([]any), map[string]any{"name": "country", "value": country})
+			rows = append(rows, obj)
+		}
+		return map[string]any{"objects": map[string]any{"object": rows}}, nil
+	}
+	report := discoverASNSeeds(context.Background(), targets, nil, fetch, 1)
+	if got := len(report["candidates"].([]map[string]any)); got != 3 {
+		t.Fatalf("expected three regional candidates, got %d: %v", got, report)
 	}
 }

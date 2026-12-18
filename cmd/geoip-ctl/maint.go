@@ -303,6 +303,10 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		sum := fs.String("summary", "", "")
 		data := fs.String("data-dir", ".github/data", "")
 		seeds := fs.String("incremental-seeds", "", "shadow observation JSON")
+		knownShadow := fs.Bool("incremental-known", false, "read-only known and imported ASN routing comparison")
+		risDir := fs.String("incremental-ris-dir", "", "directory of RIS IPv4/IPv6 dumps")
+		ipverse := fs.String("incremental-ipverse", "", "ipverse archive for known ASN discovery")
+		importedState := fs.String("incremental-import-state", "", "read-only research state for due imported candidates")
 		var rir stringSliceFlag
 		fs.Var(&rir, "incremental-rir", "delegated RIR ASN statistics (repeatable)")
 		dat := fs.String("dat", "", "")
@@ -316,6 +320,21 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
 		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
 		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if *knownShadow {
+			if *state != "" || *findingsState != "" || *progress != "" || *findings != "" || *prevReport != "" || *updateBaseline != "" || *relDir != "" || *out != "" || *sum != "" || *maxMonitor != 0 || *dueRecheck || *researchImported || *candidateTSV != "" || *seeds != "" || len(rir) != 0 || *finalizeCoveredImported || *offset != 0 {
+				fmt.Fprintln(stderr, "ERROR: known discovery is stdout-only and cannot modify state")
+				return exitIOError
+			}
+			if err := maint.RunKnownIncrementalShadow(*data, *dat, *risDir, *ipverse, *importedState, time.Now().UTC(), stdout); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			return exitOK
+		}
+		if *risDir != "" || *ipverse != "" || *importedState != "" {
+			fmt.Fprintln(stderr, "ERROR: routing snapshot flags require --incremental-known")
 			return exitIOError
 		}
 		if *candidateTSV != "" {

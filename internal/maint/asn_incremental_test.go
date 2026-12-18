@@ -5,11 +5,53 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
+
+func TestKnownOperatorSeedNewPrefix(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "operators.tsv")
+	if err := os.WriteFile(path, []byte("country\tprefix\torigin_asn\nRU\t192.0.2.0/24\tAS64512\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	known := map[uint32]bool{64513: true}
+	if err := readKnownOperatorSeeds(path, known); err != nil || !known[64512] || !known[64513] {
+		t.Fatalf("invalid seeds %v: %v", known, err)
+	}
+	ru, _ := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/48")})
+	empty := ipset.Space{}
+	report, err := discoverIncrementalPrefixes([]incrementalObservation{
+		{64512, "ris", []string{"192.0.2.0/24", "192.0.3.0/24", "2001:db8:1::/48"}},
+	}, known, nil, &ru, &empty, &empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := report["expansion_review_queue"].([]map[string]any)
+	if len(queue) != 2 || queue[0]["known_asn"] != true || queue[1]["net_new_v6_ips"] == "0" {
+		t.Fatalf("missing known ASN gains: %v", queue)
+	}
+}
+
+func TestImportedNetNewPriority(t *testing.T) {
+	now := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
+	coverage := func(v4, v6 string) map[string]any {
+		return map[string]any{"coverage_status": "EXACT", "dat_sha256": "dat", "masks_sha256": "masks", "uncovered_v4_ips": v4, "uncovered_v6_ips": v6}
+	}
+	entry := func(c map[string]any) map[string]any {
+		return map[string]any{"coverage": c, "last_researched_at": now.Format(time.RFC3339)}
+	}
+	entries := map[string]any{"1": entry(coverage("0", "0")), "2": entry(coverage("0", "18446744073709551616")), "3": entry(coverage("1", "0")), "4": entry(coverage("0", "0"))}
+	entries["4"].(map[string]any)["last_researched_at"] = now.AddDate(0, 0, -15).Format(time.RFC3339)
+	q, zero := prioritizeImportedNetNew([]uint32{1, 4, 2, 3}, entries, researchCoverageMasks{datSHA: "dat", maskSHA: "masks"}, now)
+	if fmt.Sprint(q) != "[2 3 4]" || fmt.Sprint(zero) != "[1]" {
+		t.Fatalf("incorrect priority: %v, zero %v", q, zero)
+	}
+}
 
 func TestIncrementalShadowExactValue(t *testing.T) {
 	space := func(raw string) *ipset.Space {

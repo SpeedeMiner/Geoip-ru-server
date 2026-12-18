@@ -217,7 +217,16 @@ func reconcileDiscoveryHandles(history map[string]any, active map[string]string,
 	for handle, bindings := range sources {
 		entry, exists := history[handle].(map[string]any)
 		if entry["status"] == "permanently_skipped" {
-			continue
+			if entry["reason"] != "exceeded_100_objects_generic_mnt" {
+				continue
+			}
+			// Revisit the legacy size-only exclusion once with country filtering.
+			entry["status"] = "deferred"
+			delete(entry, "skipped_at")
+			delete(entry, "reason")
+			entry["updated_at"] = stamp
+			version, _ := researchCounter(entry["version"])
+			entry["version"] = version + 1
 		}
 		fresh[handle] = !exists
 		if entry == nil {

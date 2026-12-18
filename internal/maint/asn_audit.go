@@ -975,17 +975,7 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 			}
 			continue
 		}
-		if len(rows) > 100 && attr == "mnt-by" {
-			skipped = append(skipped, handle)
-			if progress != nil {
-				entry := history[handle].(map[string]any)
-				entry["attr"], entry["count"] = attr, len(rows)
-			}
-			if err := checkpoint(handle, "permanently_skipped", "", wasRetry); err != nil {
-				return nil, err
-			}
-			continue
-		}
+		largeMnt := len(rows) > 100 && attr == "mnt-by"
 		for _, raw := range rows {
 			row, _ := raw.(map[string]any)
 			if row["type"] != "aut-num" {
@@ -1008,7 +998,7 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 			attributes, _ := row["attributes"].(map[string]any)
 			items, _ := attributes["attribute"].([]any)
 			matched := false
-			name, descr := "", ""
+			name, descr, country := "", "", ""
 			for _, item := range items {
 				entry, _ := item.(map[string]any)
 				v, _ := entry["value"].(string)
@@ -1019,9 +1009,11 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 					name = v
 				case "descr":
 					descr = v
+				case "country":
+					country = strings.ToUpper(strings.TrimSpace(v))
 				}
 			}
-			if !matched {
+			if !matched || (largeMnt && country != "RU" && country != "BY" && country != "KZ") {
 				continue
 			}
 			if found[asn] == nil {

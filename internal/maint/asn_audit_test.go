@@ -97,7 +97,7 @@ func TestASNInverseDiscovery(t *testing.T) {
 	}
 }
 
-func TestASNInverseDiscoveryGenericMaintainer(t *testing.T) {
+func TestASNInverseDiscoveryLargeMaintainer(t *testing.T) {
 	targets := []asnMonitorTarget{{asn: 64512, layer: "CORPORATE", group: "A", evidence: "GENERIC-MNT ORG-EXAMPLE-RIPE"}}
 	fetch := func(endpoint string) (map[string]any, error) {
 		if !strings.Contains(endpoint, "GENERIC-MNT") {
@@ -106,7 +106,7 @@ func TestASNInverseDiscoveryGenericMaintainer(t *testing.T) {
 		return map[string]any{"objects": map[string]any{"object": make([]any, 101)}}, nil
 	}
 	r := discoverASNSeeds(context.Background(), targets, nil, fetch, 1)
-	if r["inverse_queries"] != 1 || r["inverse_total"] != 2 || len(r["skipped_generic_handles"].([]string)) != 1 || len(r["candidates"].([]map[string]any)) != 0 {
-		t.Fatalf("generic maintainer not skipped: %+v", r)
+	if r["inverse_queries"] != 1 || r["inverse_total"] != 2 || len(r["skipped_generic_handles"].([]string)) != 0 || len(r["candidates"].([]map[string]any)) != 0 {
+		t.Fatalf("large maintainer without regional objects: %+v", r)
 	}
 }
