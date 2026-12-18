@@ -2,6 +2,12 @@
 
 ## Current state / resume from — 2026-12-18 UTC
 
+- F-017, R2, [PR #233](https://github.com/SpeedeMiner/Geoip-ru-server/pull/233). Base main `7287dc8515593fbb43d02f3605520194c8ede41a`; previous PR HEAD `41ded82b2297402ae34294d7110645b43bce4023`. [Full Build attempt 2](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50379379569/attempts/2) failed in PR evidence on missing hydra-direct metrics. CAS regression passed; seed skipped.
+- Main already fixes the baseline profile in `7287dc8`. The CAS fix and regression fixtures are applied on that base, preserving the main implementation and F-026 history. No routing or CAS format changes. RU/PRIVATE IPv4/IPv6 delta expected 0, artifact comparison pending.
+- Integrated local race tests for CAS, replay, CLI and targeted PR baseline/profile tests PASS. Full audit suite on Windows failed on symlink privilege and live-release fallback tests. Linux exact-HEAD CI remains pending. No merge to main, publication or dispatch performed.
+
+## Previous state / resume snapshot — 2026-12-18 UTC
+
 - F-026 R1 with PR evidence compatibility repair. [PR #231](https://github.com/SpeedeMiner/Geoip-ru-server/pull/231) base main `c24871f213e8e4d882884e9058a3a911f3c5f716`, prior checked HEAD `844f651e0624696e57488369884a98c807499207`.
 - [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50376556307) failed. PR evidence read the Core baseline as historical and rejected missing hydra-direct. Separate checkout failures came from intermittent GitHub connectivity. Tests, candidate and offline replay passed on the last attempt. Publish was skipped.
 - The fix fetches the baseline manifest from the same pinned release commit, binds its output SHA to the reference DAT and selects the baseline metrics profile independently. Historical metrics still require Hydra. Core-to-Core and invalid manifest tests added. Targeted race tests and go vet PASS.

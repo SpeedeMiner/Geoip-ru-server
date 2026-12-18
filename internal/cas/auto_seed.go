@@ -381,11 +381,15 @@ func AuthorizeExport(idx Index, stagedDir string, tr Transport) error {
 	if err != nil {
 		return err
 	}
-	// The public CAS export contract remains historical until reduced
-	// generation transport parity is accepted. Direct snapshot restore is
-	// independent of this optional export path.
-	if upstreamScope != replay.BundleScopeUpstream {
-		return errors.New("Core upstream inventory is not supported by public CAS export")
+	if upstreamScope != replay.BundleScopeUpstream && upstreamScope != replay.BundleScopeCoreUpstream {
+		return errors.New("unsupported public CAS upstream scope")
+	}
+	blockScope, err := replay.BlockBundleScopeForPolicy(asset("geoip_RU_v41_manifest.json"), manifest.Assets["geoip_RU_v41_manifest.json"])
+	if err != nil {
+		return err
+	}
+	if upstreamScope == replay.BundleScopeCoreUpstream && blockScope != replay.BundleScopeCoreBlock {
+		return errors.New("Core upstream requires Core block scope")
 	}
 	catalogPath := filepath.Join(stagedDir, "source-catalog.json")
 	found, err := tr.PublicFetch(RawBase+"/"+manifest.SourceCommit+"/"+SourceCatalogPath, catalogPath, 65536, false)
@@ -395,11 +399,7 @@ func AuthorizeExport(idx Index, stagedDir string, tr Transport) error {
 		}
 		return err
 	}
-	catRaw, err := os.ReadFile(catalogPath)
-	if err != nil {
-		return err
-	}
-	upstreamMembers, err := replay.ParseUpstreamCatalogMembers(catRaw)
+	upstreamMembers, _, err := replay.ResolveBundleMembers(upstreamScope, catalogPath)
 	if err != nil {
 		return err
 	}
@@ -409,10 +409,6 @@ func AuthorizeExport(idx Index, stagedDir string, tr Transport) error {
 		return err
 	}
 	upSel, err := replay.SelectedMembers(provenance, upstreamMembers)
-	if err != nil {
-		return err
-	}
-	blockScope, err := replay.BlockBundleScopeForPolicy(asset("geoip_RU_v41_manifest.json"), manifest.Assets["geoip_RU_v41_manifest.json"])
 	if err != nil {
 		return err
 	}
@@ -437,7 +433,7 @@ func AuthorizeExport(idx Index, stagedDir string, tr Transport) error {
 	if _, err := replay.VerifyBundle(provenance, asset("v41-registry-inputs.tar.gz"), replay.BundleScopeRegistry, ""); err != nil {
 		return err
 	}
-	if _, err := replay.VerifyBundle(provenance, asset("v41-upstream-inputs.tar.gz"), replay.BundleScopeUpstream, catalogPath); err != nil {
+	if _, err := replay.VerifyBundle(provenance, asset("v41-upstream-inputs.tar.gz"), upstreamScope, catalogPath); err != nil {
 		return err
 	}
 	if _, err := replay.VerifyBundle(provenance, asset("v41-block-inputs.tar.gz"), blockScope, ""); err != nil {
