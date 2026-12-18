@@ -323,23 +323,31 @@ func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[st
 			claim("peeringdb:website", "PEERINGDB", "NET", "PEERINGDB", subject, geo, researchDomainCountry(str(row, "website")))
 		}
 	}
-	sample := v4
-	if len(sample) == 0 {
-		sample = v6
-	}
-	for _, p := range sample[:min(2, len(sample))] {
-		whois("ripestat:prefix-whois:"+p, p, "inet6num", true)
-		q := url.Values{"resource": {subject}, "prefix": {p}}
-		if doc := request("ripestat:rpki-validation", "https://stat.ripe.net/data/rpki-validation/data.json?"+q.Encode(), false); doc != nil {
-			data, _ := doc["data"].(map[string]any)
-			status := str(data, "status")
-			if doc["status"] == "ok" && researchResource(data, subject) && (str(data, "prefix") == "" || str(data, "prefix") == p) && status != "" {
-				sources["ripestat:rpki-validation"] = true
-				rpki[strings.ToLower(status)] = true
-			} else {
-				invalid("ripestat:rpki-validation", false)
+	rpkiByAF := map[string]any{}
+	for _, family := range []struct {
+		name     string
+		prefixes []string
+	}{{"ipv4", v4}, {"ipv6", v6}} {
+		statuses := map[string]bool{}
+		checked := 0
+		sample := family.prefixes[:min(2, len(family.prefixes))]
+		for _, p := range sample {
+			whois("ripestat:prefix-whois:"+p, p, "inet6num", true)
+			q := url.Values{"resource": {subject}, "prefix": {p}}
+			if doc := request("ripestat:rpki-validation", "https://stat.ripe.net/data/rpki-validation/data.json?"+q.Encode(), false); doc != nil {
+				data, _ := doc["data"].(map[string]any)
+				status := str(data, "status")
+				if doc["status"] == "ok" && researchResource(data, subject) && (str(data, "prefix") == "" || str(data, "prefix") == p) && status != "" {
+					sources["ripestat:rpki-validation"] = true
+					rpki[strings.ToLower(status)] = true
+					statuses[strings.ToLower(status)] = true
+					checked++
+				} else {
+					invalid("ripestat:rpki-validation", false)
+				}
 			}
 		}
+		rpkiByAF[family.name] = map[string]any{"sampled": len(sample), "checked": checked, "statuses": sortedKeys(statuses)}
 	}
 	families := map[string]bool{}
 	for s := range sources {
@@ -357,7 +365,7 @@ func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[st
 	if registrationCountry == "" {
 		registrationCountry = "UNKNOWN"
 	}
-	return map[string]any{"registration_country": registrationCountry, "org_handles": sortedKeys(orgHandles), "prefix_countries": sortedKeys(prefixCountries), "asn": asn, "fetched_at": stamp, "holder": holder, "announced": announced, "ipv4_prefixes": v4, "ipv6_prefixes": v6, "org_handle": org, "org_name": orgName, "as_name": asName, "descr": sortedKeys(descr), "email_domains": sortedKeys(domains), "geofeed_urls": sortedKeys(geofeeds), "peeringdb_type": pdbType, "peeringdb_name": pdbName, "peeringdb_website": pdbWebsite, "rpki_statuses": sortedKeys(rpki), "sources": sortedKeys(sources), "country_signals": regional, "ownership_signals": owner, "errors": errors, "mandatory_source_errors": mandatory, "source_independence": map[string]any{"independent_families": sortedKeys(families), "regional": researchClaimSummary(countries, regional), "ownership": researchClaimSummary(names, owner)}}
+	return map[string]any{"registration_country": registrationCountry, "org_handles": sortedKeys(orgHandles), "prefix_countries": sortedKeys(prefixCountries), "asn": asn, "fetched_at": stamp, "holder": holder, "announced": announced, "ipv4_prefixes": v4, "ipv6_prefixes": v6, "org_handle": org, "org_name": orgName, "as_name": asName, "descr": sortedKeys(descr), "email_domains": sortedKeys(domains), "geofeed_urls": sortedKeys(geofeeds), "peeringdb_type": pdbType, "peeringdb_name": pdbName, "peeringdb_website": pdbWebsite, "rpki_statuses": sortedKeys(rpki), "rpki_by_af": rpkiByAF, "sources": sortedKeys(sources), "country_signals": regional, "ownership_signals": owner, "errors": errors, "mandatory_source_errors": mandatory, "source_independence": map[string]any{"independent_families": sortedKeys(families), "regional": researchClaimSummary(countries, regional), "ownership": researchClaimSummary(names, owner)}}
 }
 
 func researchCountry(raw string) string {

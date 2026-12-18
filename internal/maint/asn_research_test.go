@@ -59,6 +59,8 @@ func TestASNResearchCollection(t *testing.T) {
 						return ripe(map[string]any{"records": []any{[]any{attr("aut-num", resource), attr("org", "ORG-EXAMPLE-RIPE"), attr("country", "RU")}}}), nil
 					case "ORG-EXAMPLE-RIPE":
 						return ripe(map[string]any{"records": []any{[]any{attr("organisation", resource), attr("org-name", "Example Bank"), attr("country", "RU")}}}), nil
+					case "2001:db8::/48":
+						return ripe(map[string]any{"records": []any{[]any{attr("inet6num", resource), attr("country", "RU")}}}), nil
 					case "192.0.2.0/24":
 						return ripe(map[string]any{"records": []any{[]any{attr("inetnum", "192.0.2.0 - 192.0.2.255"), attr("country", "RU")}, []any{attr("person", "Unrelated"), attr("country", "US")}}}), nil
 					}
@@ -78,7 +80,7 @@ func TestASNResearchCollection(t *testing.T) {
 			if summary["ownership"].(map[string]any)["status"] != tc.expectedOwner || summary["regional"].(map[string]any)["status"] != tc.expectedGeo || (len(e["mandatory_source_errors"].([]string)) > 0) != tc.mandatory {
 				t.Fatalf("unexpected evidence: %+v", e)
 			}
-			if calls > 9 {
+			if calls > 11 {
 				t.Fatalf("unbounded collection: %d", calls)
 			}
 			if tc.name == "same-lineage" && summary["ownership"].(map[string]any)["effective_independent_count"] != 1 {
@@ -246,5 +248,96 @@ func TestResearchFingerprintPythonParity(t *testing.T) {
 	}
 	if got := researchFingerprint(64512, "Example Bank", "RU", "UNKNOWN", "UNKNOWN", "MANUAL_REVIEW", []string{}, nil); got != "44f7c1055a52540f" {
 		t.Fatal(got)
+	}
+}
+
+func TestASNResearchSamplesBothFamilies(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		prefixes         []string
+		v6status         string
+		v4count, v6count int
+	}{
+		{"dual-invalid", []string{"192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/48", "2001:db8:1::/48", "2001:db8:2::/48"}, "invalid", 2, 2},
+		{"dual-not-found", []string{"192.0.2.0/24", "2001:db8::/48"}, "not-found", 1, 1},
+		{"ipv4-only", []string{"192.0.2.0/24"}, "", 1, 0},
+		{"ipv6-only", []string{"2001:db8::/48"}, "invalid", 0, 1},
+		{"ipv6-unavailable", []string{"192.0.2.0/24", "2001:db8::/48"}, "unavailable", 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			whois, rpki := map[string]int{}, map[string]int{}
+			fetch := func(endpoint string) (map[string]any, error) {
+				u, _ := url.Parse(endpoint)
+				resource := u.Query().Get("resource")
+				ripe := func(data map[string]any) map[string]any {
+					data["resource"] = resource
+					return map[string]any{"status": "ok", "data": data}
+				}
+				switch {
+				case strings.Contains(endpoint, "/announced-prefixes/"):
+					rows := []any{}
+					for _, p := range tc.prefixes {
+						rows = append(rows, map[string]any{"prefix": p})
+					}
+					return ripe(map[string]any{"prefixes": rows}), nil
+				case strings.Contains(endpoint, "/whois/") && strings.Contains(resource, "/"):
+					whois[resource]++
+					key := "inetnum"
+					if strings.Contains(resource, ":") {
+						key = "inet6num"
+					}
+					return ripe(map[string]any{"records": []any{[]any{map[string]any{"key": key, "value": resource}}}}), nil
+				case strings.Contains(endpoint, "/rpki-validation/"):
+					p := u.Query().Get("prefix")
+					rpki[p]++
+					status := "valid"
+					if strings.Contains(p, ":") {
+						status = tc.v6status
+					}
+					if status == "unavailable" {
+						return nil, fmt.Errorf("offline")
+					}
+					return ripe(map[string]any{"prefix": p, "status": status}), nil
+				default:
+					return nil, fmt.Errorf("offline")
+				}
+			}
+			e := researchASN(context.Background(), 64512, fetch)
+			byAF := e["rpki_by_af"].(map[string]any)
+			for _, f := range []struct {
+				name  string
+				count int
+			}{{"ipv4", tc.v4count}, {"ipv6", tc.v6count}} {
+				got := byAF[f.name].(map[string]any)
+				checked := f.count
+				if f.name == "ipv6" && tc.v6status == "unavailable" {
+					checked = 0
+				}
+				if got["sampled"] != f.count || got["checked"] != checked {
+					t.Fatalf("%s: %v", f.name, got)
+				}
+				statuses := got["statuses"].([]string)
+				if checked == 0 && len(statuses) != 0 {
+					t.Fatalf("unchecked %s: %v", f.name, statuses)
+				}
+				if checked > 0 {
+					want := "valid"
+					if f.name == "ipv6" {
+						want = tc.v6status
+					}
+					if len(statuses) != 1 || statuses[0] != want {
+						t.Fatalf("%s: %v", f.name, statuses)
+					}
+				}
+			}
+			if len(whois) != tc.v4count+tc.v6count || len(rpki) != tc.v4count+tc.v6count {
+				t.Fatalf("whois %v rpki %v", whois, rpki)
+			}
+			for p, n := range whois {
+				if n != 1 || rpki[p] != 1 {
+					t.Fatalf("whois %v rpki %v", whois, rpki)
+				}
+			}
+		})
 	}
 }
