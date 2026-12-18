@@ -1,6 +1,13 @@
 # Project checkpoint log
 
-## Current state / resume from — 2026-12-18 UTC
+## Current state / resume from — F-016, 2026-12-18 UTC
+
+- F-016 R2, base main `e89c44e753f077e3a7df88b71d38b1823a6951b8`. [#234](https://github.com/SpeedeMiner/Geoip-ru-server/pull/234) is present on main at that SHA. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50385929724) succeeded. Publication was not checked.
+- Ordinary reviewed exclusions remain subordinate to protected Core. `VERIFIED_IP_LAYER` permits exact scoped exclusion with independent RF observations, current review dates and, for prefixes, independently reviewed network-wide policy. Invalid evidence stops the build. PRIVATE and mandatory precedence remains enforced.
+- Local gofmt, `go vet ./...` and `go test -race ./internal/policy/...` passed. Empty registry gives zero RU/PRIVATE IPv4/IPv6 set delta in the unit fixture. Production artifact comparison was not run. Exact PR HEAD and CI are recorded in the PR description after push.
+- Next verify exact-HEAD PR CI and review F-016. No merge or publication authorized.
+
+## Previous state / resume snapshot — 2026-12-18 UTC
 
 - F-025 R1, advisory-only. Base main `06c2bd895d2d7ddf7400958b91492943c6409b9b`. Tested code tree `3f43baafd23b28e2824293e8b790caf7d89993ff` before this journal update. Exact PR HEAD and CI are recorded in the PR after push.
 - Known ASN snapshot discovery covers 275 corporate entries and 56 reviewed operator ASNs. RIS/IPverse union is compared with the supplied DAT, with separate IPv4/IPv6 review queues, zero-gain and unknown dispositions. Due imported candidates use fresh release-bound net-new measurements for scheduling. Large mnt-by results are filtered to RU/BY/KZ and legacy size-only skips can be revisited.
@@ -205,7 +212,8 @@ Conservative observed-work index, not a new audit or a claim that merge closes a
 | F-013, F-018 | Merged correction; not re-audited | [#135](https://github.com/SpeedeMiner/Geoip-ru-server/pull/135), [#156](https://github.com/SpeedeMiner/Geoip-ru-server/pull/156) | Static overrides and legacy checks |
 | F-014 | Diagnostic; NO-GO step 2 | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157) | ipverse/IPv6 |
 | F-026 | Advisory classification; PR #231 synchronization and baseline fix pending CI | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157), [#231](https://github.com/SpeedeMiner/Geoip-ru-server/pull/231) | Verify synchronized HEAD and broader time-series evidence |
-| F-015, F-016 | Not reassessed | вЂ” | No dedicated implementation verified |
+| F-015 | Not reassessed | — | No dedicated implementation verified |
+| F-016 | R2 implementation with scoped verified IP-layer precedence | Current PR | Verify exact-HEAD CI and review evidence; live coverage not reassessed |
 | F-017 | Core cutover merged; publication repair in progress | [#163](https://github.com/SpeedeMiner/Geoip-ru-server/pull/163), [#165](https://github.com/SpeedeMiner/Geoip-ru-server/pull/165), [#166](https://github.com/SpeedeMiner/Geoip-ru-server/pull/166) | Verify profile-aware snapshot publication on candidate and after merge |
 | F-019 | Merged correction; not re-audited | [#119](https://github.com/SpeedeMiner/Geoip-ru-server/pull/119) | Effective as-of |
 | F-020 | Partial / offline contract | [#147](https://github.com/SpeedeMiner/Geoip-ru-server/pull/147) | Actual paired client/DNS acceptance remains |

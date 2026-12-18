@@ -107,6 +107,7 @@ var policyOperands = [...]policyOperand{
 	{"regional-exclusions", "regional-exclusions"},
 	{"ipv6-exclusions", "ipv6-exclusions"},
 	{"reviewed-unreachable", "reviewed-unreachable"},
+	{"verified-ip-layer", "reviewed-unreachable"},
 	{"global-providers", ""},
 	{"global-origin-exceptions", ""},
 	{"ipv6-rir", ""},
@@ -152,7 +153,7 @@ func computeAuthoritativePolicy(inputs policyInputs, disabled map[string]bool) (
 	hard := mandatory.union(materialized["antifilter-subnet"].subtract(corporate, cloud))
 	geography := materialized["regional-exclusions"].union(materialized["ipv6-exclusions"]).
 		subtract(cdn, corporate)
-	unreachable := materialized["reviewed-unreachable"].subtract(protectedCore)
+	unreachable := materialized["reviewed-unreachable"].subtract(protectedCore).union(materialized["verified-ip-layer"])
 	admission := geography.union(unreachable)
 	final := base.union(additions).subtract(private, hard, admission)
 
@@ -170,7 +171,7 @@ func computeAuthoritativePolicy(inputs policyInputs, disabled map[string]bool) (
 	}
 
 	// Check protected class-aware coverage after exactly the same exclusions.
-	protected := regional.union(core, cloud, operator, overlay).subtract(private, hard, admission)
+	protected := protectedCore.subtract(private, hard, admission)
 	if !protected.subtract(final).empty() {
 		return policyResult{}, errors.New("protected coverage lost")
 	}
