@@ -54,7 +54,7 @@ func TestWeeklyDiscoveryProfileWiring(t *testing.T) {
 			const payload = "fixture\n"
 			const revision = "1111111111111111111111111111111111111111"
 			assets := map[string]any{}
-			for _, name := range []string{"geoip_RU.dat", "geoip_RU_v41_manifest.json", "geoip_RU_input_provenance.tsv", "v41-upstream-inputs.tar.gz"} {
+			for _, name := range []string{"geoip_RU.dat", "geoip_RU_v41_manifest.json", "geoip_RU_input_provenance.tsv", "v41-upstream-inputs.tar.gz", "v41-riswhois-inputs.tar.gz", "as-ip-blocks.tar.gz"} {
 				assets[name] = map[string]any{"sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(payload))), "bytes": len(payload)}
 			}
 			manifest, err := json.Marshal(map[string]any{"source_commit": revision, "workflow_run": "https://github.com/example/fixture/actions/runs/123", "run_attempt": 1, "assets": assets})
@@ -116,6 +116,13 @@ esac
 			write(ctl, `#!/usr/bin/env bash
 set -euo pipefail
 case "$1:$2" in
+  restore-ris:--bundle)
+    mkdir "$7"
+    printf '{"sources":{"4":{"fetched_at":"%s"},"6":{"fetched_at":"%s"}}}' "$OBSERVED" "$OBSERVED" > "$7/riswhois-manifest.json" ;;
+  ris:index)
+    mkdir "$8"
+    printf 'fixture\n' > "$8/ris_routes_v4.tsv"
+    printf 'fixture\n' > "$8/ris_routes_v6.tsv" ;;
   release-manifest:upstream-scope) printf '%s\n' "$PROFILE" ;;
   bundle:--upstream-catalog|bundle:--core-upstream-catalog)
     [[ "$FAULT" != bundle ]]
@@ -140,9 +147,10 @@ case "$1:$2" in
       [[ "${10}" == */raw && "${12}" == */geoip_RU_input_provenance.tsv ]]
     fi
     [[ -f "$8/v41-telegram-official-cidrs.txt" ]]
-    [[ "${17}" == --geoip-input-dir && "${19}" == --geoip-input-sha256 ]]
-    pinfile="${18}/geoip-inputs.json"
-    [[ "$(sha256sum "$pinfile" | cut -d ' ' -f 1)" == "${20}" ]]
+    [[ "${17}" == --ris-dir && "${19}" == --ris-ipv4-sha256 && "${21}" == --ris-ipv6-sha256 && "${23}" == --ris-observed-at ]]
+    [[ "${25}" == --geoip-input-dir && "${27}" == --geoip-input-sha256 ]]
+    pinfile="${26}/geoip-inputs.json"
+    [[ "$(sha256sum "$pinfile" | cut -d ' ' -f 1)" == "${28}" ]]
     if [[ "$FAULT" == all-unavailable ]]; then
       jq -e '. == {}' "$pinfile" >/dev/null
     else
