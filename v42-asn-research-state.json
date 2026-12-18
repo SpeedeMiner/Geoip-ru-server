@@ -84092,14 +84092,23 @@
       "external_candidate_imports": [
         "sha256:342d62b99c8b1f812e64fdf8d0bf0e51cbdebfe5fc55ab1fcaa4036f42567ac4\tAS29355\tKZ\tSHARED_INFRA\tno\tRESEARCH_REQUIRED"
       ],
+      "external_inventory_disposition": {
+        "dat_sha256": "26a8aee0fbf39bd6758e2bf2f387b0bee76a12c71b36d9d9a58a0b1e00b980c8",
+        "masks_sha256": "7d42837f3901a89ab346c95e701ce6ef06e55fbdae282f41729421f0674120e3",
+        "previous_lifecycle_status": "MANUAL_REVIEW",
+        "previous_next_recheck_at": "",
+        "reason": "verified_zero_gain_shared_infrastructure",
+        "reviewed_at": "2026-12-18T11:30:25.0483371Z",
+        "status": "ALREADY_COVERED"
+      },
       "false_direct_risk": "MEDIUM",
       "fingerprint": "23ccc4319c8c9137",
       "first_seen_at": "2026-12-18T10:52:55.214974Z",
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "HOSTING",
       "last_researched_at": "2026-12-18T10:53:04.5005979Z",
-      "lifecycle_status": "MANUAL_REVIEW",
-      "next_recheck_at": "",
+      "lifecycle_status": "ALREADY_COVERED",
+      "next_recheck_at": "2027-01-01T11:30:25.0483371Z",
       "org_handle": "ORG-GKOK1-RIPE",
       "organization": "Kcell JSC",
       "organization_relationship": "INDEPENDENT",
@@ -87042,7 +87051,8 @@
           "ripestat:rir-stats-country",
           "ripestat:rpki-validation"
         ]
-      }
+      },
+      "state_changed_at": "2026-12-18T11:30:25.0483371Z"
     },
     "29555": {
       "active_ipv4_prefixes": [
@@ -150415,14 +150425,23 @@
       "external_candidate_imports": [
         "sha256:342d62b99c8b1f812e64fdf8d0bf0e51cbdebfe5fc55ab1fcaa4036f42567ac4\tAS50685\tBY\tSHARED_INFRA\tno\tRESEARCH_REQUIRED"
       ],
+      "external_inventory_disposition": {
+        "dat_sha256": "26a8aee0fbf39bd6758e2bf2f387b0bee76a12c71b36d9d9a58a0b1e00b980c8",
+        "masks_sha256": "7d42837f3901a89ab346c95e701ce6ef06e55fbdae282f41729421f0674120e3",
+        "previous_lifecycle_status": "MANUAL_REVIEW",
+        "previous_next_recheck_at": "",
+        "reason": "verified_zero_gain_shared_infrastructure",
+        "reviewed_at": "2026-12-18T11:30:25.0483371Z",
+        "status": "ALREADY_COVERED"
+      },
       "false_direct_risk": "MEDIUM",
       "fingerprint": "7e2556dfa4db5b67",
       "first_seen_at": "2026-12-18T10:52:55.214974Z",
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "HOSTING",
       "last_researched_at": "2026-12-18T11:07:48.1512594Z",
-      "lifecycle_status": "MANUAL_REVIEW",
-      "next_recheck_at": "",
+      "lifecycle_status": "ALREADY_COVERED",
+      "next_recheck_at": "2027-01-01T11:30:25.0483371Z",
       "org_handle": "ORG-UNL5-RIPE",
       "organization": "United Networks Ltd.",
       "organization_relationship": "INDEPENDENT",
@@ -150723,7 +150742,8 @@
           "ripestat:rir-stats-country",
           "ripestat:rpki-validation"
         ]
-      }
+      },
+      "state_changed_at": "2026-12-18T11:30:25.0483371Z"
     },
     "50739": {
       "active_ipv4_prefixes": [
@@ -184873,6 +184893,6 @@
       "version": 2
     }
   ],
-  "state_version": 24,
-  "updated_at": "2026-12-18T11:26:18.3438128Z"
+  "state_version": 25,
+  "updated_at": "2026-12-18T11:30:25.0483371Z"
 }
