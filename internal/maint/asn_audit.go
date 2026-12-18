@@ -703,7 +703,7 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	if progress == nil {
 		research = buildASNResearch(ctx, discovery, fetch, opts.MaxResearch, known, guards, masks)
 	} else {
-		research, err = runPersistentASNResearch(ctx, progressPath, progress, fetch, opts.MaxResearch, known, guards, masks, now, opts.ResearchImported)
+		research, err = runPersistentASNResearchWithWorkers(ctx, progressPath, progress, fetch, opts.MaxResearch, asnResearchMaxWorkers, known, guards, masks, now, opts.ResearchImported)
 		if err != nil {
 			return err
 		}

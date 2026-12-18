@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
@@ -75,9 +76,12 @@ type auditJSONFetcher func(string) (map[string]any, error)
 
 // auditFetcher preserves the previous 8s request timeout, 250ms minimum
 // request interval, and one bounded retry. Cache only successful JSON.
+// Safe for concurrent use across bounded research workers.
 func auditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
+	var cacheMu sync.RWMutex
 	cache := map[string]map[string]any{}
-	var last time.Time
+	var paceMu sync.Mutex
+	var nextSlot time.Time
 	pause := func(delay time.Duration) error {
 		if delay <= 0 {
 			return ctx.Err()
@@ -91,12 +95,31 @@ func auditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 			return ctx.Err()
 		}
 	}
+	reserveSlot := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		paceMu.Lock()
+		now := time.Now()
+		var wait time.Duration
+		if now.Before(nextSlot) {
+			wait = nextSlot.Sub(now)
+			nextSlot = nextSlot.Add(250 * time.Millisecond)
+		} else {
+			nextSlot = now.Add(250 * time.Millisecond)
+		}
+		paceMu.Unlock()
+		return pause(wait)
+	}
 	return func(endpoint string) (map[string]any, error) {
-		if doc, ok := cache[endpoint]; ok {
+		cacheMu.RLock()
+		doc, ok := cache[endpoint]
+		cacheMu.RUnlock()
+		if ok {
 			return doc, nil
 		}
 		for attempt := 0; attempt < 2; attempt++ {
-			if err := pause(250*time.Millisecond - time.Since(last)); err != nil {
+			if err := reserveSlot(); err != nil {
 				return nil, err
 			}
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
@@ -105,7 +128,6 @@ func auditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 			}
 			req.Header.Set("Accept", "application/json")
 			req.Header.Set("User-Agent", "Geoip-ru-server-v42-audit/1.0")
-			last = time.Now()
 			resp, err := client.Do(req)
 			if err == nil {
 				const limit = 4 * 1024 * 1024
@@ -114,7 +136,9 @@ func auditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 				if resp.StatusCode == http.StatusOK && readErr == nil && len(raw) <= limit {
 					doc, err := decodeStateJSON(raw)
 					if err == nil {
+						cacheMu.Lock()
 						cache[endpoint] = doc
+						cacheMu.Unlock()
 						return doc, nil
 					}
 				} else if resp.StatusCode != 200 && resp.StatusCode != 429 && resp.StatusCode != 502 && resp.StatusCode != 503 && resp.StatusCode != 504 {

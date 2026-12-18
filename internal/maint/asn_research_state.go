@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -283,7 +284,19 @@ func refreshImportedCoverage(state map[string]any, masks researchCoverageMasks) 
 	return changed, nil
 }
 
+const asnResearchMaxWorkers = 4
+
+type researchJobResult struct {
+	seq      int
+	evidence map[string]any
+	aborted  bool
+}
+
 func runPersistentASNResearch(ctx context.Context, path string, state map[string]any, fetch auditJSONFetcher, limit int, known, guards map[uint32]bool, masks researchCoverageMasks, now time.Time, importedOnly ...bool) (map[string]any, error) {
+	return runPersistentASNResearchWithWorkers(ctx, path, state, fetch, limit, 1, known, guards, masks, now, importedOnly...)
+}
+
+func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state map[string]any, fetch auditJSONFetcher, limit, maxWorkers int, known, guards map[uint32]bool, masks researchCoverageMasks, now time.Time, importedOnly ...bool) (map[string]any, error) {
 	queue, start := researchQueue(state, now)
 	entries := state["candidates"].(map[string]any)
 	{
@@ -304,19 +317,14 @@ func runPersistentASNResearch(ctx context.Context, path string, state map[string
 	processed, _ := researchCounter(meta["processed_count"])
 	rows := []map[string]any{}
 	unavailable := 0
-	for i := 0; i < min(limit, len(queue)); i++ {
-		if ctx.Err() != nil {
-			break
-		}
-		index := (start + i) % len(queue)
+
+	commit := func(index int, evidence map[string]any) error {
 		asn := queue[index]
 		entry := entries[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
 		row := map[string]any{"asn": asn, "organization": entry["organization"], "presumed_group": entry["presumed_group"], "discovery_sources": researchStrings(entry["evidence_sources"]), "discovery_reasons": researchStrings(entry["discovery_reasons"]), "automatic_admission": false}
-		page := buildASNResearch(ctx, map[string]any{"candidates": []map[string]any{row}}, fetch, 1, known, guards, masks)
-		if page["collected"] != 1 {
-			break // An interrupted collection does not consume its queue position.
+		if applyResearchEvidence(row, evidence, known, guards, masks) {
+			unavailable++
 		}
-		unavailable += page["mandatory_source_unavailable"].(int)
 		previous := researchText(entry["fingerprint"])
 		attempts, _ := researchCounter(entry["recheck_attempts"])
 		entry["next_recheck_at"] = ""
@@ -348,8 +356,97 @@ func runPersistentASNResearch(ctx context.Context, path string, state map[string
 		processed++
 		state["research_cursor"] = next
 		state["research_cursor_meta"] = map[string]any{"cycle_generation": generation, "index": next, "anchor_id": fmt.Sprintf("AS%d", queue[next]), "processed_count": processed, "total_units": len(queue), "updated_at": now.UTC().Format(time.RFC3339Nano), "state_version": state["state_version"]}
-		if err := saveResearchProgress(path, state, now); err != nil {
-			return nil, err
+		return saveResearchProgress(path, state, now)
+	}
+
+	batchLen := min(limit, len(queue))
+	workers := min(max(maxWorkers, 1), asnResearchMaxWorkers)
+	if batchLen > 0 && ctx.Err() == nil {
+		if workers == 1 || batchLen == 1 {
+			for i := 0; i < batchLen; i++ {
+				if ctx.Err() != nil {
+					break
+				}
+				index := (start + i) % len(queue)
+				evidence := researchASN(ctx, queue[index], fetch)
+				if ctx.Err() != nil {
+					break // An interrupted collection does not consume its queue position.
+				}
+				if err := commit(index, evidence); err != nil {
+					return nil, err
+				}
+			}
+		} else {
+			workers = min(workers, batchLen)
+			workerCtx, cancelWorkers := context.WithCancel(ctx)
+			jobs := make(chan int)
+			results := make(chan researchJobResult, workers)
+			go func() {
+				defer close(jobs)
+				for seq := 0; seq < batchLen; seq++ {
+					select {
+					case jobs <- seq:
+					case <-workerCtx.Done():
+						return
+					}
+				}
+			}()
+			var wg sync.WaitGroup
+			for w := 0; w < workers; w++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for seq := range jobs {
+						if workerCtx.Err() != nil {
+							return
+						}
+						index := (start + seq) % len(queue)
+						evidence := researchASN(workerCtx, queue[index], fetch)
+						aborted := workerCtx.Err() != nil
+						results <- researchJobResult{seq: seq, evidence: evidence, aborted: aborted}
+						if aborted {
+							return
+						}
+					}
+				}()
+			}
+			go func() {
+				wg.Wait()
+				close(results)
+			}()
+			defer func() {
+				cancelWorkers()
+				for range results {
+				}
+			}()
+
+			pending := make(map[int]researchJobResult)
+			nextSeq := 0
+			stop := false
+			for !stop && nextSeq < batchLen {
+				res, ok := <-results
+				if !ok {
+					break
+				}
+				pending[res.seq] = res
+				for nextSeq < batchLen {
+					ready, ok := pending[nextSeq]
+					if !ok {
+						break
+					}
+					delete(pending, nextSeq)
+					if ready.aborted || ctx.Err() != nil {
+						stop = true
+						cancelWorkers()
+						break // Discard speculative results beyond the committed ordered prefix.
+					}
+					index := (start + nextSeq) % len(queue)
+					if err := commit(index, ready.evidence); err != nil {
+						return nil, err
+					}
+					nextSeq++
+				}
+			}
 		}
 	}
 	status := "COLLECTED"

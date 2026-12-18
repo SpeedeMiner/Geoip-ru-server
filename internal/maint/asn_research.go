@@ -480,6 +480,34 @@ func researchPrefixWHOIS(key, value, object string) bool {
 	return first.Compare(target.Addr()) <= 0 && last.Compare(lastTarget) >= 0
 }
 
+func applyResearchEvidence(candidate map[string]any, evidence map[string]any, known, guards map[uint32]bool, masks researchCoverageMasks) bool {
+	// Preserve discovery context for grouping only; never add it to fresh claims or sources.
+	evidence["presumed_group"] = candidate["presumed_group"]
+	evidence["discovery_reasons"] = candidate["discovery_reasons"]
+	candidate["research_evidence"] = evidence
+	for key, value := range evaluateResearchCandidate(evidence, known, guards) {
+		candidate[key] = value
+	}
+	coverage := map[string]any{"coverage_status": "SOURCE_UNAVAILABLE", "dat_sha256": masks.datSHA}
+	for _, source := range evidence["sources"].([]string) {
+		if source == "ripestat:announced-prefixes" {
+			exact, err := computeExactResearchCoverage(evidence["ipv4_prefixes"].([]string), evidence["ipv6_prefixes"].([]string), masks)
+			if err != nil {
+				coverage = map[string]any{"coverage_status": "INVALID_ANNOUNCEMENTS", "error": err.Error()}
+			} else {
+				coverage = exact
+			}
+			break
+		}
+	}
+	candidate["coverage"] = coverage
+	if coverage["zero_gain_protected_shift"] == true {
+		decision := candidate["decision_record"].(map[string]any)
+		decision["reasons"] = append(decision["reasons"].([]string), "Zero uncovered IP delta in current DAT; admission preserves future routing protection")
+	}
+	return len(evidence["mandatory_source_errors"].([]string)) != 0
+}
+
 // The first bounded page is deliberately stateless until 4I.1B.
 func buildASNResearch(ctx context.Context, discovery map[string]any, fetch auditJSONFetcher, limit int, known, guards map[uint32]bool, masks researchCoverageMasks) map[string]any {
 	candidates := discovery["candidates"].([]map[string]any)
@@ -492,32 +520,8 @@ func buildASNResearch(ctx context.Context, discovery map[string]any, fetch audit
 		if ctx.Err() != nil {
 			break
 		}
-		// Preserve discovery context for grouping only; never add it to fresh claims or sources.
-		evidence["presumed_group"] = candidate["presumed_group"]
-		evidence["discovery_reasons"] = candidate["discovery_reasons"]
-		candidate["research_evidence"] = evidence
-		for key, value := range evaluateResearchCandidate(evidence, known, guards) {
-			candidate[key] = value
-		}
-		coverage := map[string]any{"coverage_status": "SOURCE_UNAVAILABLE", "dat_sha256": masks.datSHA}
-		for _, source := range evidence["sources"].([]string) {
-			if source == "ripestat:announced-prefixes" {
-				exact, err := computeExactResearchCoverage(evidence["ipv4_prefixes"].([]string), evidence["ipv6_prefixes"].([]string), masks)
-				if err != nil {
-					coverage = map[string]any{"coverage_status": "INVALID_ANNOUNCEMENTS", "error": err.Error()}
-				} else {
-					coverage = exact
-				}
-				break
-			}
-		}
-		candidate["coverage"] = coverage
-		if coverage["zero_gain_protected_shift"] == true {
-			decision := candidate["decision_record"].(map[string]any)
-			decision["reasons"] = append(decision["reasons"].([]string), "Zero uncovered IP delta in current DAT; admission preserves future routing protection")
-		}
 		collected++
-		if len(evidence["mandatory_source_errors"].([]string)) != 0 {
+		if applyResearchEvidence(candidate, evidence, known, guards, masks) {
 			unavailable++
 		}
 	}
