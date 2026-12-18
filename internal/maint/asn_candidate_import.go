@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -11,8 +12,6 @@ import (
 
 const candidateImportHeader = "ASN\tCOUNTRY\tPROPOSED_CLASS\tLOCAL_CLOUD_CANDIDATE\tREVIEW_STATUS"
 
-// ImportCandidateTSV attaches untrusted inventory provenance to an existing
-// state checkpoint. State sync remains responsible for publishing the checkpoint.
 // An import-only stub cannot supersede independently researched or discovered state.
 func isImportedCandidateStub(entry map[string]any) bool {
 	if entry["lifecycle_status"] != "NEW" || len(researchStrings(entry["external_candidate_imports"])) == 0 {
@@ -28,6 +27,8 @@ func isImportedCandidateStub(entry map[string]any) bool {
 	return len(researchStrings(entry["evidence_sources"], entry["discovery_reasons"])) == 0
 }
 
+// ImportCandidateTSV attaches untrusted inventory provenance to an existing
+// state checkpoint. State sync remains responsible for publishing the checkpoint.
 func ImportCandidateTSV(statePath, tsvPath string, now time.Time) (int, int, error) {
 	raw, err := os.ReadFile(tsvPath)
 	if err != nil {
@@ -87,6 +88,15 @@ func ImportCandidateTSV(statePath, tsvPath string, now time.Time) (int, int, err
 			candidates[key] = entry
 			added++
 		}
+		if entry["asn"] != nil && fmt.Sprint(entry["asn"]) != key {
+			return 0, 0, fmt.Errorf("invalid existing candidate identity AS%s", key)
+		}
+		if raw, exists := entry["external_candidate_imports"]; exists {
+			values, ok := raw.([]any)
+			if !ok || len(researchStrings(values)) != len(values) {
+				return 0, 0, fmt.Errorf("invalid existing candidate provenance AS%s", key)
+			}
+		}
 		provenance := "sha256:" + digest + "\t" + line
 		existing := researchStrings(entry["external_candidate_imports"])
 		merged := researchStrings(existing, []string{provenance})
@@ -101,4 +111,43 @@ func ImportCandidateTSV(statePath, tsvPath string, now time.Time) (int, int, err
 		}
 	}
 	return len(rows), added, nil
+}
+
+// FinalizeCoveredImportedCandidates records a manual, release-bound zero-gain
+// disposition for sufficiently researched shared infrastructure. The original
+// research evidence remains intact and the candidate becomes due after 14 days.
+func FinalizeCoveredImportedCandidates(state map[string]any, masks researchCoverageMasks, now time.Time) ([]string, error) {
+	if masks.maskSHA == "" || masks.datSHA == "" || len(masks.errors) != 0 || masks.ru == nil || masks.private == nil || masks.effective == nil || masks.mandatory == nil || masks.admission == nil {
+		return nil, fmt.Errorf("complete release-bound coverage required for finalization")
+	}
+	entries := state["candidates"].(map[string]any)
+	finalized := []string{}
+	keys := make([]string, 0, len(entries))
+	for key := range entries {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		entry := entries[key].(map[string]any)
+		if len(researchStrings(entry["external_candidate_imports"])) == 0 ||
+			entry["lifecycle_status"] != "MANUAL_REVIEW" || entry["evidence_status"] != "SUFFICIENT" || entry["recommended_class"] != "SHARED_INFRA" || entry["automatic_admission"] != false || !researchEvidenceFresh(entry, now) {
+			continue
+		}
+		coverage, _ := entry["coverage"].(map[string]any)
+		if coverage["coverage_status"] != "EXACT" || coverage["dat_sha256"] != masks.datSHA || coverage["masks_sha256"] != masks.maskSHA || coverage["zero_gain_protected_shift"] != true {
+			continue
+		}
+		if fmt.Sprint(coverage["uncovered_v4_ips"]) != "0" || fmt.Sprint(coverage["uncovered_v6_ips"]) != "0" {
+			continue
+		}
+		entry["external_inventory_disposition"] = map[string]any{
+			"status": "ALREADY_COVERED", "reason": "verified_zero_gain_shared_infrastructure", "previous_lifecycle_status": entry["lifecycle_status"],
+			"previous_next_recheck_at": entry["next_recheck_at"], "reviewed_at": now.UTC().Format(time.RFC3339Nano), "dat_sha256": masks.datSHA, "masks_sha256": masks.maskSHA,
+		}
+		entry["lifecycle_status"] = "ALREADY_COVERED"
+		entry["state_changed_at"] = now.UTC().Format(time.RFC3339Nano)
+		entry["next_recheck_at"] = now.UTC().AddDate(0, 0, 14).Format(time.RFC3339Nano)
+		finalized = append(finalized, "AS"+key)
+	}
+	return finalized, nil
 }

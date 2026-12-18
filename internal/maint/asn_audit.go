@@ -324,29 +324,30 @@ func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards 
 // ASNAuditOptions configures advisory ASN monitoring, persistent discovery,
 // bounded research collection, findings reconciliation, and baseline updates.
 type ASNAuditOptions struct {
-	ResearchImported    bool   // Only due imported candidates; skip discovery and monitoring.
-	StatePath           string // Managed research state (v42-asn-research-state.json)
-	FindingsStatePath   string // Managed findings state (v42-findings-state.json)
-	ResearchProgress    string // Isolated local ASN research progress copy
-	FindingsProgress    string // Isolated local findings progress copy
-	PreviousReportPath  string // Previous asn_audit_prev.json (defaults to dir(StatePath)/asn_audit_prev.json)
-	UpdateBaselinePath  string // Optional path to update asn_audit_prev.json
-	ReleaseDir          string
-	DataDir             string // Defaults to ".github/data"
-	OutPath             string
-	SummaryPath         string
-	MaxMonitor          int
-	MaxDiscoveryQueries int // Defaults to 20 when SetMaxDiscoveryQueries is false and <= 0
-	SetMaxDiscovery     bool
-	MaxResearch         int
-	BudgetSeconds       int // Defaults to 1200 (20m) if <= 0
-	DueRecheck          bool
-	MaxDueItems         int
-	SetMaxDueItems      bool
-	AsOf                string
-	DryRun              bool
-	HTTPClient          *http.Client
-	Now                 func() time.Time
+	ResearchImported        bool   // Only due imported candidates; skip discovery and monitoring.
+	FinalizeCoveredImported bool   // Explicit zero-gain shared disposition after advisory research.
+	StatePath               string // Managed research state (v42-asn-research-state.json)
+	FindingsStatePath       string // Managed findings state (v42-findings-state.json)
+	ResearchProgress        string // Isolated local ASN research progress copy
+	FindingsProgress        string // Isolated local findings progress copy
+	PreviousReportPath      string // Previous asn_audit_prev.json (defaults to dir(StatePath)/asn_audit_prev.json)
+	UpdateBaselinePath      string // Optional path to update asn_audit_prev.json
+	ReleaseDir              string
+	DataDir                 string // Defaults to ".github/data"
+	OutPath                 string
+	SummaryPath             string
+	MaxMonitor              int
+	MaxDiscoveryQueries     int // Defaults to 20 when SetMaxDiscoveryQueries is false and <= 0
+	SetMaxDiscovery         bool
+	MaxResearch             int
+	BudgetSeconds           int // Defaults to 1200 (20m) if <= 0
+	DueRecheck              bool
+	MaxDueItems             int
+	SetMaxDueItems          bool
+	AsOf                    string
+	DryRun                  bool
+	HTTPClient              *http.Client
+	Now                     func() time.Time
 }
 
 // RunASNAudit runs advisory monitoring, discovery and bounded research collection.
@@ -489,6 +490,12 @@ func updateASNAuditBaseline(baselinePath, previousPath string, report map[string
 // RunASNAuditWithOptions executes the full advisory ASN monitoring, persistent
 // discovery, bounded research, findings lifecycle, and baseline update flow.
 func RunASNAuditWithOptions(opts ASNAuditOptions) error {
+	if opts.FinalizeCoveredImported && (!opts.ResearchImported || opts.MaxResearch != 0) {
+		return fmt.Errorf("covered finalization requires imported research with max-research 0")
+	}
+	if opts.ResearchImported && (opts.StatePath == "" || opts.ResearchProgress != "" || opts.DueRecheck || opts.DryRun || opts.MaxResearch > 50) {
+		return fmt.Errorf("imported research requires managed state, a bounded limit of 0-50, and no other mode")
+	}
 	if opts.DueRecheck {
 		return runASNDueRecheck(opts)
 	}
@@ -525,14 +532,14 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		if err := researchProgressPath(progressPath, opts.StatePath, opts.OutPath, opts.SummaryPath); err != nil {
 			return err
 		}
-		progress, err = loadResearchProgress(progressPath)
+		progress, err = loadResearchProgress(progressPath, opts.ResearchImported)
 		if err != nil {
 			return err
 		}
 	} else if opts.StatePath != "" {
 		progressPath = opts.StatePath
 		managedResearch = true
-		progress, err = loadResearchProgress(progressPath)
+		progress, err = loadResearchProgress(progressPath, opts.ResearchImported)
 		if err != nil {
 			return err
 		}
@@ -679,6 +686,18 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		}
 	}
 
+	var finalized []string
+	if opts.FinalizeCoveredImported {
+		finalized, err = FinalizeCoveredImportedCandidates(progress, masks, now)
+		if err != nil {
+			return err
+		}
+		if len(finalized) > 0 {
+			if err := saveResearchProgress(progressPath, progress, now); err != nil {
+				return err
+			}
+		}
+	}
 	var research map[string]any
 	lifecycle := "local progress disabled"
 	if progress == nil {
@@ -705,6 +724,9 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		"status":                       deriveASNAuditStatus(monitoring, discovery, research),
 		"automatic_admission":          false,
 		"production_registry_mutation": false,
+	}
+	if opts.FinalizeCoveredImported {
+		report["finalized_already_covered"] = finalized
 	}
 	if findingsSummary != nil {
 		report["findings_lifecycle"] = findingsSummary

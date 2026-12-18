@@ -1,0 +1,533 @@
+[
+  {
+    "name": "as208295-rdap",
+    "url": "https://rdap.db.ripe.net/autnum/208295",
+    "observed_at": "2026-12-18T11:10:46.886857+00:00",
+    "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+    "name": "as208295-peeringdb",
+    "url": "https://www.peeringdb.com/api/net?asn=208295",
+    "observed_at": "2026-12-18T11:10:47.657601+00:00",
+    "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+    "name": "188.72.99.0_24-rdap",
+    "url": "https://rdap.db.ripe.net/ip/188.72.99.0/24",
+    "observed_at": "2026-12-18T11:10:48.931155+00:00",
+    "status": 200,
+    "response": {
+      "objectClassName": "ip network",
+      "handle": "188.72.97.0 - 188.72.102.255",
+      "name": "NL-LEADERTELECOMBV-20090709",
+      "type": "ALLOCATED PA",
+      "country": "NL",
+      "startAddress": "188.72.97.0",
+      "endAddress": "188.72.102.255",
+      "startAutnum": null,
+      "endAutnum": null,
+      "events": [
+        {
+          "eventAction": "registration",
+          "eventDate": "2021-08-27T13:45:37Z"
+        },
+        {
+          "eventAction": "last changed",
+          "eventDate": "2021-08-27T13:45:37Z"
+        }
+      ],
+      "port43": "whois.ripe.net",
+      "entity_handles": [
+        {
+          "handle": "LB10647-RIPE",
+          "roles": [
+            "administrative",
+            "technical"
+          ]
+        },
+        {
+          "handle": "LeadertelecomBV-mnt",
+          "roles": [
+            "registrant"
+          ]
+        },
+        {
+          "handle": "ORG-LB21-RIPE",
+          "roles": [
+            "registrant"
+          ]
+        },
+        {
+          "handle": "RIPE-NCC-HM-MNT",
+          "roles": [
+            "registrant"
+          ]
+        },
+        {
+          "handle": "LB11653-RIPE",
+          "roles": [
+            "abuse"
+          ]
+        }
+      ],
+      "remarks": []
+    }
+  },
+  {
+    "name": "188.72.99.0_24-transfer",
+    "url": "https://stat.ripe.net/data/transfer-history/data.json?resource=188.72.99.0%2F24",
+    "observed_at": "2026-12-18T11:10:49.562077+00:00",
+    "status": 200,
+    "response": {
+      "status": "ok",
+      "status_code": 200,
+      "time": "2026-12-18T11:10:50.998665",
+      "data": {
+        "transfers": [
+          {
+            "sourceResource": "188.72.96.0/19",
+            "recipientResource": "188.72.96.0/24",
+            "delegationDate": "2009-07-09",
+            "sourceRegistry": "ripencc",
+            "recipientRegistry": "ripencc",
+            "sourceCountryCode": null,
+            "recipientCountryCode": null,
+            "sourceHolderName": "LeaderTelecom B.V.",
+            "recipientHolderName": "Cloud technology Limited (Ltd.)",
+            "transferType": "resourceTransfer",
+            "transferTime": "2021-05-04T19:00:00Z"
+          },
+          {
+            "sourceResource": "188.72.64.0/18",
+            "recipientResource": "188.72.96.0/19",
+            "delegationDate": "2009-07-09",
+            "sourceRegistry": "ripencc",
+            "recipientRegistry": "ripencc",
+            "sourceCountryCode": null,
+            "recipientCountryCode": null,
+            "sourceHolderName": "LeaderTelecom Ltd.",
+            "recipientHolderName": "LeaderTelecom B.V.",
+            "transferType": "resourceTransfer",
+            "transferTime": "2014-03-10T19:00:00Z"
+          }
+        ],
+        "parameters": {
+          "resource": "188.72.99.0/24",
+          "earliest_time": "2026-12-18T11:10:00",
+          "latest_time": "2026-12-18T11:10:00"
+        }
+      }
+    }
+  },
+  {
+    "name": "188.72.99.0_24-origin",
+    "url": "https://stat.ripe.net/data/prefix-overview/data.json?resource=188.72.99.0%2F24",
+    "observed_at": "2026-12-18T11:10:51.216303+00:00",
+    "status": 200,
+    "response": {
+      "status": "ok",
+      "status_code": 200,
+      "time": "2026-12-18T11:10:52.684509",
+      "data": {
+        "is_less_specific": false,
+        "announced": true,
+        "asns": [
+          {
+            "asn": 208295,
+            "holder": ""
+          }
+        ],
+        "related_prefixes": [],
+        "resource": "188.72.99.0/24",
+        "type": "prefix",
+        "block": {
+          "resource": "188.0.0.0/8",
+          "desc": "Administered by RIPE NCC",
+          "name": "IANA IPv4 Address Space Registry"
+        },
+        "actual_num_related": 0,
+        "query_time": "2026-12-18T08:00:00",
+        "num_filtered_out": 0
+      }
+    }
+  },
+  {
+    "name": "188.72.100.0_24-rdap",
+    "url": "https://rdap.db.ripe.net/ip/188.72.100.0/24",
+    "observed_at": "2026-12-18T11:10:52.901973+00:00",
+    "status": 200,
+    "response": {
+      "objectClassName": "ip network",
+      "handle": "188.72.97.0 - 188.72.102.255",
+      "name": "NL-LEADERTELECOMBV-20090709",
+      "type": "ALLOCATED PA",
+      "country": "NL",
+      "startAddress": "188.72.97.0",
+      "endAddress": "188.72.102.255",
+      "startAutnum": null,
+      "endAutnum": null,
+      "events": [
+        {
+          "eventAction": "registration",
+          "eventDate": "2021-08-27T13:45:37Z"
+        },
+        {
+          "eventAction": "last changed",
+          "eventDate": "2021-08-27T13:45:37Z"
+        }
+      ],
+      "port43": "whois.ripe.net",
+      "entity_handles": [
+        {
+          "handle": "LB10647-RIPE",
+          "roles": [
+            "administrative",
+            "technical"
+          ]
+        },
+        {
+          "handle": "LeadertelecomBV-mnt",
+          "roles": [
+            "registrant"
+          ]
+        },
+        {
+          "handle": "ORG-LB21-RIPE",
+          "roles": [
+            "registrant"
+          ]
+        },
+        {
+          "handle": "RIPE-NCC-HM-MNT",
+          "roles": [
+            "registrant"
+          ]
+        },
+        {
+          "handle": "LB11653-RIPE",
+          "roles": [
+            "abuse"
+          ]
+        }
+      ],
+      "remarks": []
+    }
+  },
+  {
+    "name": "188.72.100.0_24-transfer",
+    "url": "https://stat.ripe.net/data/transfer-history/data.json?resource=188.72.100.0%2F24",
+    "observed_at": "2026-12-18T11:10:53.576889+00:00",
+    "status": 200,
+    "response": {
+      "status": "ok",
+      "status_code": 200,
+      "time": "2026-12-18T11:10:58.219392",
+      "data": {
+        "transfers": [
+          {
+            "sourceResource": "188.72.100.0/22",
+            "recipientResource": "188.72.103.0/24",
+            "delegationDate": "2009-07-09",
+            "sourceRegistry": "ripencc",
+            "recipientRegistry": "ripencc",
+            "sourceCountryCode": null,
+            "recipientCountryCode": null,
+            "sourceHolderName": "LeaderTelecom B.V.",
+            "recipientHolderName": "YANDEX LLC",
+            "transferType": "resourceTransfer",
+            "transferTime": "2021-08-27T19:00:00Z"
+          },
+          {
+            "sourceResource": "188.72.96.0/19",
+            "recipientResource": "188.72.96.0/24",
+            "delegationDate": "2009-07-09",
+            "sourceRegistry": "ripencc",
+            "recipientRegistry": "ripencc",
+            "sourceCountryCode": null,
+            "recipientCountryCode": null,
+            "sourceHolderName": "LeaderTelecom B.V.",
+            "recipientHolderName": "Cloud technology Limited (Ltd.)",
+            "transferType": "resourceTransfer",
+            "transferTime": "2021-05-04T19:00:00Z"
+          },
+          {
+            "sourceResource": "188.72.64.0/18",
+            "recipientResource": "188.72.96.0/19",
+            "delegationDate": "2009-07-09",
+            "sourceRegistry": "ripencc",
+            "recipientRegistry": "ripencc",
+            "sourceCountryCode": null,
+            "recipientCountryCode": null,
+            "sourceHolderName": "LeaderTelecom Ltd.",
+            "recipientHolderName": "LeaderTelecom B.V.",
+            "transferType": "resourceTransfer",
+            "transferTime": "2014-03-10T19:00:00Z"
+          }
+        ],
+        "parameters": {
+          "resource": "188.72.100.0/24",
+          "earliest_time": "2026-12-18T11:10:00",
+          "latest_time": "2026-12-18T11:10:00"
+        }
+      }
+    }
+  },
+  {
+    "name": "188.72.100.0_24-origin",
+    "url": "https://stat.ripe.net/data/prefix-overview/data.json?resource=188.72.100.0%2F24",
+    "observed_at": "2026-12-18T11:10:58.444000+00:00",
+    "status": 200,
+    "response": {
+      "status": "ok",
+      "status_code": 200,
+      "time": "2026-12-18T11:10:58.948849",
+      "data": {
+        "is_less_specific": false,
+        "announced": true,
+        "asns": [
+          {
+            "asn": 208295,
+            "holder": ""
+          }
+        ],
+        "related_prefixes": [],
+        "resource": "188.72.100.0/24",
+        "type": "prefix",
+        "block": {
+          "resource": "188.0.0.0/8",
+          "desc": "Administered by RIPE NCC",
+          "name": "IANA IPv4 Address Space Registry"
+        },
+        "actual_num_related": 0,
+        "query_time": "2026-12-18T08:00:00",
+        "num_filtered_out": 0
+      }
+    }
+  },
+  {
+    "name": "2a00_a960___32-rdap",
+    "url": "https://rdap.db.ripe.net/ip/2a00:a960::/32",
+    "observed_at": "2026-12-18T11:10:59.171332+00:00",
+    "status": 200,
+    "response": {
+      "objectClassName": "ip network",
+      "handle": "2a00::/11",
+      "name": "EU-ZZ-2A00",
+      "type": "ALLOCATED-BY-RIR",
+      "country": "EU",
+      "startAddress": "2a00::",
+      "endAddress": "2a1f:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "startAutnum": null,
+      "endAutnum": null,
+      "events": [
+        {
+          "eventAction": "registration",
+          "eventDate": "2019-06-06T15:16:51Z"
+        },
+        {
+          "eventAction": "last changed",
+          "eventDate": "2019-06-06T15:16:51Z"
+        }
+      ],
+      "port43": "whois.ripe.net",
+      "entity_handles": [
+        {
+          "handle": "CREW-RIPE",
+          "roles": [
+            "administrative",
+            "technical"
+          ]
+        },
+        {
+          "handle": "OPS4-RIPE",
+          "roles": [
+            "technical"
+          ]
+        },
+        {
+          "handle": "ORG-NCC1-RIPE",
+          "roles": [
+            "registrant"
+          ]
+        },
+        {
+          "handle": "RIPE-NCC-HM-MNT",
+          "roles": [
+            "registrant"
+          ]
+        },
+        {
+          "handle": "OPS4-RIPE",
+          "roles": [
+            "abuse"
+          ]
+        }
+      ],
+      "remarks": []
+    }
+  },
+  {
+    "name": "2a00_a960___32-transfer",
+    "url": "https://stat.ripe.net/data/transfer-history/data.json?resource=2a00%3Aa960%3A%3A%2F32",
+    "observed_at": "2026-12-18T11:10:59.849066+00:00",
+    "status": 200,
+    "response": {
+      "status": "ok",
+      "status_code": 200,
+      "time": "2026-12-18T11:11:00.676129",
+      "data": {
+        "transfers": [
+          {
+            "sourceResource": "2a00:a960::/32",
+            "recipientResource": "2a00:a960::/32",
+            "delegationDate": "2013-06-27",
+            "sourceRegistry": "ripencc",
+            "recipientRegistry": "ripencc",
+            "sourceCountryCode": null,
+            "recipientCountryCode": null,
+            "sourceHolderName": "\"DATAPRO\" Limited Liability Company",
+            "recipientHolderName": "JSC Mastertel",
+            "transferType": "resourceTransfer",
+            "transferTime": "2025-01-24T19:00:00Z"
+          }
+        ],
+        "parameters": {
+          "resource": "2a00:a960::/32",
+          "earliest_time": "2026-12-18T11:11:00",
+          "latest_time": "2026-12-18T11:11:00"
+        }
+      }
+    }
+  },
+  {
+    "name": "2a00_a960___32-origin",
+    "url": "https://stat.ripe.net/data/prefix-overview/data.json?resource=2a00%3Aa960%3A%3A%2F32",
+    "observed_at": "2026-12-18T11:11:00.890909+00:00",
+    "status": 200,
+    "response": {
+      "status": "ok",
+      "status_code": 200,
+      "time": "2026-12-18T11:11:01.808957",
+      "data": {
+        "is_less_specific": false,
+        "announced": false,
+        "asns": [],
+        "related_prefixes": [],
+        "resource": "2a00:a960::/32",
+        "type": "prefix",
+        "block": {
+          "resource": "2a00::/12",
+          "desc": "Designated to RIPE NCC on 03 October 2006 (Status: allocated; Note: 2a00::/21 was originally allocated on 2005-04-19. 2a01::/23 was allocated on 2005-07-14. 2a01::/16 (incorporating the 2a01::/23) was allocated on 2005-12-15. The more recent allocation (2006-10-03) incorporates these previous allocations.)",
+          "name": "IANA IPv6 Global Unicast Address Assignments"
+        },
+        "actual_num_related": 0,
+        "query_time": "2026-12-18T08:00:00",
+        "num_filtered_out": 1
+      }
+    }
+  },
+  {
+    "name": "2a0_12f8_502__14_126-rdap",
+    "url": "https://rdap.db.ripe.net/ip/2a0:12f8:502::14/126",
+    "observed_at": "2026-12-18T11:11:02.028213+00:00",
+    "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+    "name": "2a0_12f8_502__14_126-transfer",
+    "url": "https://stat.ripe.net/data/transfer-history/data.json?resource=2a0%3A12f8%3A502%3A%3A14%2F126",
+    "observed_at": "2026-12-18T11:11:02.694503+00:00",
+    "status": 200,
+    "response": {
+      "status": "ok",
+      "status_code": 200,
+      "time": "2026-12-18T11:11:05.462371",
+      "data": {
+        "transfers": [],
+        "parameters": {
+          "resource": "2a0:12f8:502::14/126",
+          "earliest_time": "2026-12-18T11:11:00",
+          "latest_time": "2026-12-18T11:11:00"
+        }
+      }
+    }
+  },
+  {
+    "name": "2a0_12f8_502__14_126-origin",
+    "url": "https://stat.ripe.net/data/prefix-overview/data.json?resource=2a0%3A12f8%3A502%3A%3A14%2F126",
+    "observed_at": "2026-12-18T11:11:05.682347+00:00",
+    "status": 200,
+    "response": {
+      "status": "ok",
+      "status_code": 200,
+      "time": "2026-12-18T11:11:06.190876",
+      "data": {
+        "is_less_specific": false,
+        "announced": false,
+        "asns": [],
+        "related_prefixes": [],
+        "resource": "2a0:12f8:502::14/126",
+        "type": "prefix",
+        "block": {
+          "resource": "200::/7",
+          "desc": "Reserved by IETF (Reference: RFC 4048)",
+          "name": "IANA IPv6 Address Space Registry"
+        },
+        "actual_num_related": 0,
+        "query_time": "2026-12-18T08:00:00",
+        "num_filtered_out": 1
+      }
+    }
+  },
+  {
+    "name": "2a0_12f8_502__18_125-rdap",
+    "url": "https://rdap.db.ripe.net/ip/2a0:12f8:502::18/125",
+    "observed_at": "2026-12-18T11:11:06.408223+00:00",
+    "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+    "name": "2a0_12f8_502__18_125-transfer",
+    "url": "https://stat.ripe.net/data/transfer-history/data.json?resource=2a0%3A12f8%3A502%3A%3A18%2F125",
+    "observed_at": "2026-12-18T11:11:07.076390+00:00",
+    "status": 200,
+    "response": {
+      "status": "ok",
+      "status_code": 200,
+      "time": "2026-12-18T11:11:08.116056",
+      "data": {
+        "transfers": [],
+        "parameters": {
+          "resource": "2a0:12f8:502::18/125",
+          "earliest_time": "2026-12-18T11:11:00",
+          "latest_time": "2026-12-18T11:11:00"
+        }
+      }
+    }
+  },
+  {
+    "name": "2a0_12f8_502__18_125-origin",
+    "url": "https://stat.ripe.net/data/prefix-overview/data.json?resource=2a0%3A12f8%3A502%3A%3A18%2F125",
+    "observed_at": "2026-12-18T11:11:08.341488+00:00",
+    "status": 200,
+    "response": {
+      "status": "ok",
+      "status_code": 200,
+      "time": "2026-12-18T11:11:09.137407",
+      "data": {
+        "is_less_specific": false,
+        "announced": false,
+        "asns": [],
+        "related_prefixes": [],
+        "resource": "2a0:12f8:502::18/125",
+        "type": "prefix",
+        "block": {
+          "resource": "200::/7",
+          "desc": "Reserved by IETF (Reference: RFC 4048)",
+          "name": "IANA IPv6 Address Space Registry"
+        },
+        "actual_num_related": 0,
+        "query_time": "2026-12-18T08:00:00",
+        "num_filtered_out": 2
+      }
+    }
+  }
+]

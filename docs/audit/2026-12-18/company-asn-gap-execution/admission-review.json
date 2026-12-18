@@ -1,0 +1,48 @@
+{
+  "before_manual_zero_gain_disposition": {
+    "file": "gap-admission-plan.json",
+    "sha256": "20ca3b6cf2a925f0e0cf561e256e2d538a4563b8ec875032d056db474549d641",
+    "dry_run": true,
+    "has_changes": true,
+    "selected_asns": [
+      50685
+    ],
+    "admission_classes": {
+      "50685": "SHARED_INFRA"
+    },
+    "deferred": [
+      {
+        "asn": 29355,
+        "reason": "exceeds_single_asn_ipv6_volume"
+      }
+    ],
+    "blockers": [],
+    "batch_uncovered_v4_ips": 0,
+    "batch_protected_v4_ips": 0,
+    "batch_v6_prefixes": 1,
+    "touched_files": [
+      ".github/data/geoip_RU_company_asn_policy.tsv",
+      ".github/data/geoip_RU_company_asns.tsv",
+      "geoip_RU_company_asns.txt"
+    ]
+  },
+  "after_manual_zero_gain_disposition": {
+    "file": "gap-admission-plan-held.json",
+    "sha256": "f6814898eedbdefb484369c934a3a09f5d0b4a25c0a9701323a83d9895748fed",
+    "dry_run": true,
+    "has_changes": false,
+    "selected_asns": [],
+    "admission_classes": {},
+    "deferred": [],
+    "blockers": [],
+    "batch_uncovered_v4_ips": 0,
+    "batch_protected_v4_ips": 0,
+    "batch_v6_prefixes": 0,
+    "touched_files": []
+  },
+  "finalized_already_covered": [
+    "AS29355",
+    "AS50685"
+  ],
+  "production_eligible": []
+}

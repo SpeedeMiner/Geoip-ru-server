@@ -287,6 +287,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("maint asn-audit", flag.ContinueOnError)
 		candidateTSV := fs.String("import-candidates", "", "import-only candidate TSV into existing state checkpoint")
 		researchImported := fs.Bool("research-imported", false, "research imported candidates only, without monitoring or discovery")
+		finalizeCoveredImported := fs.Bool("finalize-covered-imported", false, "record exact zero-gain shared candidate dispositions")
 		maxMonitor := fs.Int("max-monitor", 0, "maximum monitored ASNs (0 means all)")
 		fs.SetOutput(stderr)
 		state := fs.String("state", "", "managed ASN research state JSON")
@@ -354,27 +355,28 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 		})
 		if err := maint.RunASNAuditWithOptions(maint.ASNAuditOptions{
-			StatePath:           *state,
-			ResearchImported:    *researchImported,
-			FindingsStatePath:   *findingsState,
-			ResearchProgress:    *progress,
-			FindingsProgress:    *findings,
-			PreviousReportPath:  *prevReport,
-			UpdateBaselinePath:  *updateBaseline,
-			ReleaseDir:          *relDir,
-			DataDir:             *data,
-			OutPath:             *out,
-			SummaryPath:         *sum,
-			MaxMonitor:          *maxMonitor,
-			MaxDiscoveryQueries: *maxDiscovery,
-			SetMaxDiscovery:     true,
-			MaxResearch:         *limit,
-			BudgetSeconds:       *budget,
-			DueRecheck:          *dueRecheck,
-			MaxDueItems:         *maxDueItems,
-			SetMaxDueItems:      setMaxDue,
-			AsOf:                *asOf,
-			DryRun:              *dryRun,
+			StatePath:               *state,
+			ResearchImported:        *researchImported,
+			FinalizeCoveredImported: *finalizeCoveredImported,
+			FindingsStatePath:       *findingsState,
+			ResearchProgress:        *progress,
+			FindingsProgress:        *findings,
+			PreviousReportPath:      *prevReport,
+			UpdateBaselinePath:      *updateBaseline,
+			ReleaseDir:              *relDir,
+			DataDir:                 *data,
+			OutPath:                 *out,
+			SummaryPath:             *sum,
+			MaxMonitor:              *maxMonitor,
+			MaxDiscoveryQueries:     *maxDiscovery,
+			SetMaxDiscovery:         true,
+			MaxResearch:             *limit,
+			BudgetSeconds:           *budget,
+			DueRecheck:              *dueRecheck,
+			MaxDueItems:             *maxDueItems,
+			SetMaxDueItems:          setMaxDue,
+			AsOf:                    *asOf,
+			DryRun:                  *dryRun,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError

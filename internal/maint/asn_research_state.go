@@ -86,7 +86,7 @@ func researchStrings(values ...any) []string {
 	return sortedKeys(set)
 }
 
-func loadResearchProgress(path string) (map[string]any, error) {
+func loadResearchProgress(path string, importedOnly ...bool) (map[string]any, error) {
 	state, err := readJSONMap(path)
 	if os.IsNotExist(err) {
 		state = map[string]any{"schema": researchStateSchema, "rules_version": "v42-auto-research-v3-lineage-go-advisory", "state_version": 0, "research_cursor": 0, "candidates": map[string]any{}}
@@ -122,6 +122,10 @@ func loadResearchProgress(path string) (map[string]any, error) {
 		}
 		if _, err := researchCounter(entry["recheck_attempts"]); err != nil {
 			return nil, err
+		}
+		// Scoped research must not normalize unrelated candidate fields.
+		if len(importedOnly) > 0 && importedOnly[0] && len(researchStrings(entry["external_candidate_imports"])) == 0 {
+			continue
 		}
 		// A legacy approval is not an advisory decision and must be researched again.
 		if entry["lifecycle_status"] == "AUTO_APPROVED" {
@@ -252,7 +256,7 @@ func refreshImportedCoverage(state map[string]any, masks researchCoverageMasks) 
 			continue
 		}
 		old, _ := entry["coverage"].(map[string]any)
-		if old["coverage_status"] == "EXACT" && old["dat_sha256"] == masks.datSHA {
+		if old["coverage_status"] == "EXACT" && old["dat_sha256"] == masks.datSHA && old["masks_sha256"] == masks.maskSHA {
 			continue
 		}
 		evidence, _ := entry["research_evidence"].(map[string]any)
@@ -260,7 +264,14 @@ func refreshImportedCoverage(state map[string]any, masks researchCoverageMasks) 
 			if source != "ripestat:announced-prefixes" {
 				continue
 			}
-			exact, err := computeExactResearchCoverage(researchStrings(evidence["ipv4_prefixes"]), researchStrings(evidence["ipv6_prefixes"]), masks)
+			v4, err4 := planningDecode[[]string](evidence["ipv4_prefixes"])
+			v6, err6 := planningDecode[[]string](evidence["ipv6_prefixes"])
+			if err4 != nil || err6 != nil || v4 == nil || v6 == nil {
+				entry["coverage"] = map[string]any{"coverage_status": "INVALID_ANNOUNCEMENTS", "error": "invalid persisted announcement lists"}
+				changed = true
+				break
+			}
+			exact, err := computeExactResearchCoverage(v4, v6, masks)
 			if err != nil {
 				return false, err
 			}
