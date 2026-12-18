@@ -498,6 +498,9 @@ func validateAdmissionCandidate(
 	masks *researchCoverageMasks,
 	now time.Time,
 ) (map[string]any, []netip.Prefix, uint64, uint64, string) {
+	if len(researchStrings(entry["external_candidate_imports"])) != 0 {
+		return nil, nil, 0, 0, "external_inventory_requires_separate_manual_admission"
+	}
 	if asn == 0 {
 		return nil, nil, 0, 0, "invalid_asn"
 	}

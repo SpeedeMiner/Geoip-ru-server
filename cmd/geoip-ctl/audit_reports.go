@@ -120,13 +120,37 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.EffectiveSHA256, "effective-exclusions-sha256", "", "independent effective exclusions digest")
 		fs.StringVar(&opts.ReviewEvidence, "review-evidence", "", "optional pinned locally reviewed exact-prefix evidence JSON")
 		fs.StringVar(&opts.ReviewEvidenceSHA256, "review-evidence-sha256", "", "independent review evidence digest")
+		fs.StringVar(&opts.GeoIPInputDir, "geoip-input-dir", "", "optional pinned offline country inputs")
+		fs.StringVar(&opts.GeoIPInputSHA256, "geoip-input-sha256", "", "independent geoip-inputs.json digest")
+		privateReport := fs.String("geoip-private-report", "", "local-only GeoLite comparison output (new private file)")
+
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || opts.ReleaseDir == "" || opts.RawDir == "" || opts.Provenance == "" {
 			return exitIOError
 		}
+		if (opts.GeoIPInputDir == "") != (opts.GeoIPInputSHA256 == "") || (*privateReport != "" && (opts.GeoIPInputDir == "" || os.Getenv("GITHUB_ACTIONS") == "true" || os.Getenv("CI") != "")) {
+			return exitIOError
+		}
+		opts.GeoIPPrivateReview = *privateReport != ""
 		rep, err := audit.BuildPositiveDiscovery(opts)
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return mapErrCode(err)
+		}
+		if opts.GeoIPPrivateReview {
+			data, err := json.MarshalIndent(rep.PrivateGeoIP, "", "  ")
+			if err != nil {
+				return exitIOError
+			}
+			f, err := os.OpenFile(*privateReport, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+			if err != nil {
+				return exitIOError
+			}
+			_, err = f.Write(append(data, '\n'))
+			closeErr := f.Close()
+			if err != nil || closeErr != nil {
+				_ = os.Remove(*privateReport)
+				return exitIOError
+			}
 		}
 		writeJSONSummary(stdout, rep.PositiveDiscoveryReport)
 		return exitOK

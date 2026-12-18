@@ -616,8 +616,16 @@ func MergeResearchStates(remoteState, localState map[string]any, admittedRegistr
 			} else {
 				winner = cloneStateMap(newer)
 			}
+			if isImportedCandidateStub(re) && !isImportedCandidateStub(le) {
+				winner = cloneStateMap(le)
+			} else if isImportedCandidateStub(le) && !isImportedCandidateStub(re) {
+				winner = cloneStateMap(re)
+			}
 			winner["evidence_sources"] = researchStrings(re["evidence_sources"], le["evidence_sources"])
 			winner["discovery_reasons"] = researchStrings(re["discovery_reasons"], le["discovery_reasons"])
+			if imports := researchStrings(re["external_candidate_imports"], le["external_candidate_imports"]); len(imports) > 0 {
+				winner["external_candidate_imports"] = imports
+			}
 		}
 		if len(admittedRegistryASNs) > 0 {
 			if n, err := strconv.ParseUint(key, 10, 32); err == nil && admittedRegistryASNs[uint32(n)] {

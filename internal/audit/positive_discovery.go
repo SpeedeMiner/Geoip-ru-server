@@ -29,6 +29,9 @@ type PositiveDiscoveryOptions struct {
 	RISDir, RISIPv4SHA256, RISIPv6SHA256          string
 	RISObservedAt, EffectivePath, EffectiveSHA256 string
 	ReviewEvidence, ReviewEvidenceSHA256          string
+
+	GeoIPInputDir, GeoIPInputSHA256 string
+	GeoIPPrivateReview              bool
 }
 
 type discoveryCounts struct {
@@ -83,6 +86,8 @@ type PositiveDiscoveryReport struct {
 	Tier1Status                    string                            `json:"tier1_status"`
 	Tier3Status                    string                            `json:"tier3_status"`
 	Cost                           string                            `json:"acquisition_cost"`
+
+	AdditionalGeoIP *geoIPDiscoveryReport `json:"additional_geoip,omitempty"`
 }
 
 // DiscoveryObservation and DiscoveryCandidate are transient review data. The
@@ -107,6 +112,7 @@ type DiscoveryCandidate struct {
 }
 
 type PositiveDiscoveryResult struct {
+	PrivateGeoIP *geoIPDiscoveryReport `json:"-"`
 	PositiveDiscoveryReport
 	Observations []DiscoveryObservation `json:"-"`
 	Candidates   []DiscoveryCandidate   `json:"-"`
@@ -533,5 +539,17 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 	}
 	routes := append(v4, v6...)
 	sort.Slice(routes, func(i, j int) bool { return routes[i].prefix.Bits() > routes[j].prefix.Bits() })
-	return analyzePositiveDiscovery(obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, readDiscoveryReview(opts, observed.UTC(), admission)), nil
+	result := analyzePositiveDiscovery(obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, readDiscoveryReview(opts, observed.UTC(), admission))
+	if opts.GeoIPInputDir != "" {
+		now := time.Now().UTC()
+		if !discoveryOriginFresh(opts.RISObservedAt, now) {
+			routes, ok4, ok6 = nil, false, false
+		}
+		review := readDiscoveryReview(opts, now, admission)
+		result.AdditionalGeoIP = analyzeGeoIPDiscovery(opts.GeoIPInputDir, opts.GeoIPInputSHA256, false, now, obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, review)
+		if opts.GeoIPPrivateReview {
+			result.PrivateGeoIP = analyzeGeoIPDiscovery(opts.GeoIPInputDir, opts.GeoIPInputSHA256, true, now, obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, review)
+		}
+	}
+	return result, nil
 }
