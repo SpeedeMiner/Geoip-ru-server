@@ -20,6 +20,12 @@ Append-only recovery log for the Geoip-ru-server audit work. Keep each completed
 
 ## Current state / resume from — 2026-12-18 UTC
 
+- F-017, R2, publication repair. Base and checkout HEAD `11a32f7ebe5f550747b1b0407f7bc28102a8d66e`. [#166](https://github.com/SpeedeMiner/Geoip-ru-server/pull/166) merged at this SHA; its tested HEAD `83618e9a85281c8d87fb7793a034d7e62326594b` had 9/9 workflows SUCCESS. [Post-merge build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50369775769) failed in Publish versioned GeoIP snapshot. Publication is unconfirmed.
+- Working tree selects upstream and block bundle profiles after release-manifest verification. Resumed Core generations use the catalog at the manifest source commit. No routing or input policy changes. Expected RU/PRIVATE IPv4/IPv6 delta 0; no artifact comparison performed.
+- Local uncommitted changes: `go test ./internal/ciguard/...` and `bash -n` PASS. Linux shell fixture requires Linux CI. Next review the fix and verify exact candidate HEAD CI and subsequent publication separately. No publication or merge performed.
+
+## Previous state / resume snapshot — 2026-12-18 UTC
+
 - [PR #166](https://github.com/SpeedeMiner/Geoip-ru-server/pull/166), F-017 R2. Base main `e2762c1b06df3a339157c55f12a6da9301e25814`. Previous checked HEAD `022510df2a6e2763cad0a4538927e1cb489e4ff9`: 5/5 PR workflows SUCCESS, [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50364261950). Its pinned A/B compared historical upstream with Core blocks against Core, 13 stages and seven protected classes 0/0 both AF, 8/8 client files.
 - Follow-up extends passive PR A/B to full historical blocks and upstream. Historical block archive and provenance are verified against pinned release manifest `d85566c3e15ab92efca739aed02054b35a33462e4bf87eed5afd30c98951e00e` (source `ca264d5c053e0f0eae85c352c7ec29b954ad8062`). Current subnet remains common. Production acquisition is unchanged.
 - Local pinned archive restoration and targeted control/ciguard tests PASS. Exact new HEAD CI and full historical/Core interval and byte parity pending. RU/PRIVATE IPv4/IPv6 impact unverified for the new comparison. Next inspect all PR workflows and A/B, offline replay and preflight; no merge or manual publication.
@@ -159,7 +165,7 @@ Conservative observed-work index, not a new audit or a claim that merge closes a
 | F-013, F-018 | Merged correction; not re-audited | [#135](https://github.com/SpeedeMiner/Geoip-ru-server/pull/135), [#156](https://github.com/SpeedeMiner/Geoip-ru-server/pull/156) | Static overrides and legacy checks |
 | F-014, F-026 | Diagnostic; NO-GO step 2 | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157) | ipverse/IPv6 and peer sensitivity |
 | F-015, F-016 | Not reassessed | вЂ” | No dedicated implementation verified |
-| F-017 | Core cutover candidate; full historical/Core comparison pending | [#163](https://github.com/SpeedeMiner/Geoip-ru-server/pull/163), [#165](https://github.com/SpeedeMiner/Geoip-ru-server/pull/165), [#166](https://github.com/SpeedeMiner/Geoip-ru-server/pull/166) | Verify candidate pinned parity and all PR workflows; no merge or publication |
+| F-017 | Core cutover merged; publication repair in progress | [#163](https://github.com/SpeedeMiner/Geoip-ru-server/pull/163), [#165](https://github.com/SpeedeMiner/Geoip-ru-server/pull/165), [#166](https://github.com/SpeedeMiner/Geoip-ru-server/pull/166) | Verify profile-aware snapshot publication on candidate and after merge |
 | F-019 | Merged correction; not re-audited | [#119](https://github.com/SpeedeMiner/Geoip-ru-server/pull/119) | Effective as-of |
 | F-020 | Partial / offline contract | [#147](https://github.com/SpeedeMiner/Geoip-ru-server/pull/147) | Actual paired client/DNS acceptance remains |
 | F-021 | Merged changes; not re-audited | [#125](https://github.com/SpeedeMiner/Geoip-ru-server/pull/125), [#131](https://github.com/SpeedeMiner/Geoip-ru-server/pull/131) | IPv6 guard/source validation |
