@@ -35,6 +35,19 @@ Addresses F-025/F-028 (проверка известных ASN и net-new gain);
 
 Не добавлять в этом PR ни 30 пар #213, ни новые ASN/CIDR, не менять selection, источники, protected layers, Global Infrastructure Guard, mandatory hard exclusions, recovery/HOLD, v41 форматы. Не перепроверять все существующие 213 записей: неизменный список и интервальная приёмка достаточны. Не создавать новую подсистему discovery/CI или рефакторинг. Результат B — кандидаты, не production. Последующий отдельный R2 допускает только обоснованные exact prefixes после проверки текущего release и всех gates.
 
+## Результат реализации и остаток — 2026-12-18 UTC
+
+Оба reader и тесты изменены: отдельные пороги /23 и /64 и 33 исключения удалены. Сохраняется общий `validPolicyServiceRoute`, включая минимумы /8 IPv4 и /24 IPv6: это отдельное действующее ограничение, поэтому буквальное отсутствие любых ограничений размера в этом PR не достигнуто. Каноничность, /0, ASN, страна, дубликаты и overlap остаются проверками. Производственные реестры не менялись. Проверки и точная дельта нового HEAD ещё не выполнены; ранее успешный CI относится только к plan-only parent.
+
+### Review-only предварительные наблюдения
+
+| CIDR / origin | Статус покрытия | Причина / evidence | H/PRIVATE и net-new | Решение |
+| --- | --- | --- | --- | --- |
+| `38.180.36.0/22` AS58061 | UNKNOWN | [Архив ARIN follow-up](../../../archive/v41/asn/v41-geo-only-operator-arin-kz-20261114.json): геофид KZ и RIS в историческом снимке; hold из-за /23. [ARIN](https://rdap.arin.net/registry/ip/38.180.36.12), [route context](https://layer3intel.com/context/38.180.36.0/24): reassignment CLOUD-NETWORK-KZ, hosting/customer-managed; дата и назначение всего блока требуют повторной проверки. | UNKNOWN; исторические 7 IP не являются текущей дельтой. | HOLD до актуальных интервалов, exclusions и проверки клиентов/more-specific/MOAS. |
+| `2a02:1e1::/32` AS42065 | UNKNOWN | [#213 §4.1](https://github.com/SpeedeMiner/Geoip-ru-server/blob/b4ae06c3b15bdae584b58bd109f8b6a24af14037/docs/audit/2026-12-10/implementation/v2fly-ru-coverage-gap-report.md): исторически exact RIS/RV и RPKI valid, но нет подтверждения назначения IPv6 из geofeed; [route object](https://bgp.he.net/net/2a02%3A1e1%3A%3A/32) не подтверждает географию. | UNKNOWN; отдельное IPv6 интервальное сравнение и H/PRIVATE не выполнены. | HOLD до проверки полного назначения, more-specific/MOAS и актуальных интервалов. |
+
+#214 уже содержит 33 пары; готовый пакет #213 (30 пар) не дублируется. Сырые asset-файлы release и RIPE JSON не удалось прочитать через доступный web fetch; невозможно вычислить FULL/PARTIAL/NONE или обоснованный net-new без зафиксированных production inputs. Не считать UNKNOWN ошибкой PROXY. Дополнительный анализ известных ASN остаётся открытым.
+
 ## Статус
 
-Plan-only. A/B/C не реализованы, CI реализации не проводился. Ветка от актуального main. Merge не разрешён.
+Код подготовлен, обязательная приёмка и исследование остаются открытыми. Draft; merge не разрешён.
