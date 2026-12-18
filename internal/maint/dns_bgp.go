@@ -97,15 +97,18 @@ func auditSourceKey(host string) string {
 func auditSourcePolicyForHost(host string) auditSourcePolicy {
 	switch auditSourceKey(host) {
 	case "ripestat":
-		// RIPEstat permits eight concurrent requests per source IP. Keep this
+			// RIPEstat permits eight concurrent requests per source IP. Keep this
 		// process at four to leave headroom for other jobs sharing the IP.
+		// https://stat.ripe.net/docs/data-api/ripestat-data-api
 		return auditSourcePolicy{maxConcurrent: 4, retry: true}
 	case "rdap":
 		// RIPE Database publishes a limit of three simultaneous connections.
+		// https://docs.db.ripe.net/RIPE-Database-Acceptable-Use-Policy/
 		return auditSourcePolicy{maxConcurrent: 3, retry: true}
 	case "peeringdb":
 		// Anonymous PeeringDB access is limited to 20 requests/minute/IP.
 		// Identical anonymous queries are limited to 2/minute.
+		// https://docs.peeringdb.com/howto/work_within_peeringdbs_query_limits/
 		return auditSourcePolicy{
 			maxConcurrent:       1,
 			minInterval:         3100 * time.Millisecond,
@@ -301,7 +304,6 @@ func auditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 						cacheMu.Unlock()
 						return doc, nil
 					}
-					responseErr = decodeErr
 					retryable = true
 				} else if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusTooManyRequests &&
 					resp.StatusCode != http.StatusBadGateway && resp.StatusCode != http.StatusServiceUnavailable &&
