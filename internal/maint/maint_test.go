@@ -57,6 +57,9 @@ func TestReviewScheduleDatesAndCorruption(t *testing.T) {
 	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 	for _, spec := range reviewSpecs {
 		columns := strings.Fields(spec.required)
+		if spec.file == "v41-reviewed-operator-prefixes.tsv" {
+			columns = append(columns, "review_after")
+		}
 		row := make([]string, len(columns))
 		for i, col := range columns {
 			row[i] = "fixture"
