@@ -94,6 +94,15 @@ func waitForParallelResearchRun(t *testing.T, result <-chan parallelResearchRunR
 	}
 }
 
+func parallelResearchCounter(t *testing.T, value any) int {
+	t.Helper()
+	got, err := researchCounter(value)
+	if err != nil {
+		t.Fatalf("invalid saved research counter %v: %v", value, err)
+	}
+	return got
+}
+
 func TestPersistentASNResearchParallelOutOfOrderAndMandatoryFailure(t *testing.T) {
 	path, state, now := newParallelResearchFixture(t, []uint32{64512, 64513, 64514})
 	firstStarted := make(chan struct{})
@@ -194,7 +203,8 @@ func TestPersistentASNResearchParallelOutOfOrderAndMandatoryFailure(t *testing.T
 		t.Fatal(err)
 	}
 	meta := persisted["research_cursor_meta"].(map[string]any)
-	if meta["anchor_id"] != "AS64512" || meta["cycle_generation"] != 1 || meta["processed_count"] != 3 || persisted["research_cursor"] != 0 {
+	if meta["anchor_id"] != "AS64512" || parallelResearchCounter(t, meta["cycle_generation"]) != 1 ||
+		parallelResearchCounter(t, meta["processed_count"]) != 3 || parallelResearchCounter(t, persisted["research_cursor"]) != 0 {
 		t.Fatalf("ordered completion checkpoint is incorrect: %+v", meta)
 	}
 }
@@ -235,7 +245,8 @@ func TestPersistentASNResearchParallelCancellationPreservesCommittedPrefix(t *te
 	}
 	checkpoint := waitForParallelResearchCheckpoint(t, path, 1)
 	meta := checkpoint["research_cursor_meta"].(map[string]any)
-	if meta["anchor_id"] != "AS64521" || meta["processed_count"] != 1 || checkpoint["research_cursor"] != 1 {
+	if meta["anchor_id"] != "AS64521" || parallelResearchCounter(t, meta["processed_count"]) != 1 ||
+		parallelResearchCounter(t, checkpoint["research_cursor"]) != 1 {
 		t.Fatalf("first ordered commit did not point at the second candidate: %+v", meta)
 	}
 	// Cancel only after the first result is durably committed, making this
@@ -272,7 +283,8 @@ func TestPersistentASNResearchParallelCancellationPreservesCommittedPrefix(t *te
 		t.Fatalf("uncommitted speculative item leaked into progress: %+v", second)
 	}
 	meta = persisted["research_cursor_meta"].(map[string]any)
-	if meta["anchor_id"] != "AS64521" || meta["processed_count"] != 1 || meta["cycle_generation"] != 0 || persisted["research_cursor"] != 1 {
+	if meta["anchor_id"] != "AS64521" || parallelResearchCounter(t, meta["processed_count"]) != 1 ||
+		parallelResearchCounter(t, meta["cycle_generation"]) != 0 || parallelResearchCounter(t, persisted["research_cursor"]) != 1 {
 		t.Fatalf("cancellation did not preserve the last committed checkpoint: %+v", meta)
 	}
 	queue, start := researchQueue(persisted, now)
@@ -322,8 +334,9 @@ func TestPersistentASNResearchParallelCursorWrapAndDeterministicOrder(t *testing
 				t.Fatal(err)
 			}
 			meta := persisted["research_cursor_meta"].(map[string]any)
-			if persisted["research_cursor"] != 0 || meta["index"] != 0 || meta["anchor_id"] != "AS64532" ||
-				meta["cycle_generation"] != 8 || meta["processed_count"] != 24 || meta["total_units"] != 3 {
+			if parallelResearchCounter(t, persisted["research_cursor"]) != 0 || parallelResearchCounter(t, meta["index"]) != 0 ||
+				meta["anchor_id"] != "AS64532" || parallelResearchCounter(t, meta["cycle_generation"]) != 8 ||
+				parallelResearchCounter(t, meta["processed_count"]) != 24 || parallelResearchCounter(t, meta["total_units"]) != 3 {
 				t.Fatalf("cursor wrap metadata is incorrect: %+v", meta)
 			}
 		})
