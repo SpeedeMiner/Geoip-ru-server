@@ -1,0 +1,70 @@
+name: Export offline Go development files (one-time)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/export-offline-go-cache-20261215.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'chore/export-offline-go-cache-20261215'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOTOOLCHAIN: local
+      TARGET_SHA: 'a7452cc190077225e35884b8d43d54e4de44176e'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 'a7452cc190077225e35884b8d43d54e4de44176e'
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Download and verify both Go module graphs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          go version
+          export GOMODCACHE="$RUNNER_TEMP/geoip-go-modcache"
+          go mod download all
+          go mod verify
+          (cd .github/scripts/geoip-v37-builder && go mod download all && go mod verify)
+          git diff --exit-code -- go.mod .github/scripts/geoip-v37-builder/go.mod
+          git restore --source="$TARGET_SHA" -- go.sum .github/scripts/geoip-v37-builder/go.sum
+          export GOPROXY=off GOSUMDB=off
+          go test -mod=readonly -run '^$' ./...
+          (cd .github/scripts/geoip-v37-builder && go test -mod=readonly -run '^$' ./...)
+          go build -mod=readonly -o "$RUNNER_TEMP/geoip-ctl" ./cmd/geoip-ctl
+          (cd .github/scripts/geoip-v37-builder && go build -mod=readonly -o "$RUNNER_TEMP/geoip-v37-builder" .)
+          git diff --exit-code -- go.mod go.sum .github/scripts/geoip-v37-builder/go.mod .github/scripts/geoip-v37-builder/go.sum
+      - name: Pack clean sources and module cache
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/export"
+          git archive --format=tar.gz --prefix=Geoip-ru-server/ -o "$RUNNER_TEMP/export/geoip-source.tar.gz" "$TARGET_SHA"
+          tar -czf "$RUNNER_TEMP/export/geoip-go-modcache.tar.gz" -C "$RUNNER_TEMP" geoip-go-modcache
+          cd "$RUNNER_TEMP/export"
+          ls -lh *.tar.gz
+          sha256sum *.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geoip-go-modcache
+          path: ${{ runner.temp }}/export/geoip-go-modcache.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geoip-source
+          path: ${{ runner.temp }}/export/geoip-source.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
