@@ -2,6 +2,9 @@
 
 ## Current state / resume from — 2026-12-18 UTC
 
+- [PR #237](https://github.com/SpeedeMiner/Geoip-ru-server/pull/237), R1/R0, F-025/F-026/F-043: follow-up based on `8daebd7c6747f0d64bbf856dd01e011885f34bd9`. Updated Linux Discovery fixture, made shadow acquisition optional, bound shadow masks to release data, and added a full local mask/guard regression. Historical Hydra wording clarified. Exact follow-up HEAD CI pending.
+- At `8daebd7`, eight PR workflows succeeded and [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50396423761) was in progress. Results apply only to that SHA. Production input delta IPv4 +0/-0, IPv6 +0/-0. Next: verify all workflows on the follow-up HEAD and record the result in PR metadata.
+
 - P1/P2 audit fixes, R1 (F-025, F-026, F-043), base `ada2fa93ceda924ea21c30d98ca4dce5790dc4e5`. Tested working tree based on this SHA. Exact PR HEAD and CI remain to be verified.
 - Core is the manual default with explicit historical rollback. IPv6 RIS broad detection uses /12; visibility checks actual lost-space overlap. Known ASN shadow subtracts verified masks and excludes guarded ASNs from review queues. RIS restoration and read-only shadow artifact are wired into advisory discovery.
 - URL literal validation, temporary cleanup, registry-format compatibility and historical documentation updated. No production CIDR registries, CAS or client formats changed. IPv4/IPv6 production input delta 0; exact output parity awaits PR build.

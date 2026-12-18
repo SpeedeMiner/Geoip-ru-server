@@ -171,17 +171,24 @@ done
 ris_sha="$(jq -er '.assets["v41-riswhois-inputs.tar.gz"].sha256' "$manifest")"
 "$ctl" restore-ris --bundle "$rel/v41-riswhois-inputs.tar.gz" --sha256 "$ris_sha" --out-dir "$work/ris" >/dev/null 2>&1 || status CORRUPT "RIS restore failed."
 "$ctl" ris index --archive "$rel/as-ip-blocks.tar.gz" --ris-dir "$work/ris" --output-dir "$work/index" >/dev/null 2>&1 || status CORRUPT "RIS index failed."
-ris_at="$(jq -er '[.sources[].fetched_at] | min' "$work/ris/riswhois-manifest.json")"
+ris_at="$(jq -er '[.sources[].fetched_at] | select(length > 0 and all(.[]; type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"))) | min' "$work/ris/riswhois-manifest.json")" || status CORRUPT "Invalid RIS manifest timestamp."
 if [[ -n "${V42_SHADOW_OUTPUT:-}" ]]; then
-  for name in geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum; do
-    fetch "$raw/$name" "$rel/$name" 134217728 || status UNAVAILABLE "Effective exclusions unavailable."
-  done
-  if ! "$ctl" maint asn-audit --incremental-known --data-dir .github/data \
-    --dat "$rel/geoip_RU.dat" --incremental-ris-dir "$work/ris" \
-    --incremental-ipverse "$rel/as-ip-blocks.tar.gz" > "$work/known.json"; then
-    echo "::warning::Known ASN shadow inputs unavailable"
-  else
+  run_known_shadow() {
+    local name
+    for name in geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum; do
+      fetch "$raw/$name" "$rel/$name" 134217728 || return 1
+    done
+    cp -a .github/data "$work/shadow-data" || return 1
+    for name in v41-telegram-official-cidrs.txt v41-regional-admission-exclusions.tsv v41-reviewed-ipv6-admission-exclusions.tsv; do
+      cp "$data/$name" "$work/shadow-data/$name" || return 1
+    done
+    "$ctl" maint asn-audit --incremental-known --data-dir "$work/shadow-data" \
+      --dat "$rel/geoip_RU.dat" --incremental-ris-dir "$work/ris" \
+      --incremental-ipverse "$rel/as-ip-blocks.tar.gz" > "$work/known.json" || return 1
     cp "$work/known.json" "$V42_SHADOW_OUTPUT"
+  }
+  if ! run_known_shadow; then
+    echo "::warning::Known ASN shadow inputs unavailable"
   fi
 fi
 

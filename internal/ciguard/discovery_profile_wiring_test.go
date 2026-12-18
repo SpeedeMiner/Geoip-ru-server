@@ -38,6 +38,7 @@ func TestWeeklyDiscoveryProfileWiring(t *testing.T) {
 		{"all acquisitions unavailable", "core-upstream", "all-unavailable", "UNAVAILABLE", true},
 		{"IPLocate digest mismatch", "core-upstream", "lfs-mismatch", "AVAILABLE", true},
 		{"mandatory mask rejected", "core-upstream", "mask", "CORRUPT", true},
+		{"shadow exclusions unavailable", "core-upstream", "shadow-unavailable", "AVAILABLE", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -93,6 +94,9 @@ while (( $# )); do
 done
 case "$url" in
   */geoip_RU_v41_release_manifest.json) cp "$FIXTURE/manifest" "$out" ;;
+  */geoip_RU_v41_blocked_ip_exclusions.txt)
+    [[ "$FAULT" != shadow-unavailable ]]
+    printf 'fixture\n' > "$out" ;;
   https://download.db-ip.com/*)
     [[ "$FAULT" != all-unavailable ]]
     printf 'fixture\n' > "$out" ;;
@@ -123,6 +127,8 @@ case "$1:$2" in
     mkdir "$8"
     printf 'fixture\n' > "$8/ris_routes_v4.tsv"
     printf 'fixture\n' > "$8/ris_routes_v6.tsv" ;;
+  maint:asn-audit)
+    printf '{"mode":"advisory/shadow"}\n' ;;
   release-manifest:upstream-scope) printf '%s\n' "$PROFILE" ;;
   bundle:--upstream-catalog|bundle:--core-upstream-catalog)
     [[ "$FAULT" != bundle ]]
@@ -181,13 +187,27 @@ esac
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, "bash", script, ctl)
+			cmd.Dir = repoRoot(t)
 			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"RUNNER_TEMP="+root, "GITHUB_STEP_SUMMARY="+summary, "GITHUB_REPOSITORY=example/fixture",
 				"FIXTURE="+root, "PROFILE="+tc.profile, "FAULT="+tc.fault, "REV="+revision,
 				"PIN="+pin, "OBSERVED="+observed.Format(time.RFC3339), "V41_HTTP_CACHE_DIR=forbidden")
+			if tc.fault == "shadow-unavailable" {
+				cmd.Env = append(cmd.Env, "V42_SHADOW_OUTPUT="+filepath.Join(root, "shadow.json"))
+			}
 			output, err := cmd.CombinedOutput()
-			if err != nil || len(output) != 0 {
+			if tc.fault == "shadow-unavailable" {
+				if !strings.Contains(string(output), "::warning::Known ASN shadow inputs unavailable") {
+					t.Fatalf("missing shadow warning: %s", output)
+				}
+				if _, err := os.Stat(filepath.Join(root, "shadow.json")); !os.IsNotExist(err) {
+					t.Fatalf("unexpected shadow output: %v", err)
+				}
+			} else if len(output) != 0 {
 				t.Fatalf("unexpected shell output: %v: %s", err, output)
+			}
+			if err != nil {
+				t.Fatalf("shell failed: %v: %s", err, output)
 			}
 			raw, err := os.ReadFile(summary)
 			if err != nil || !strings.Contains(string(raw), "Status: **"+tc.want+"**") {
