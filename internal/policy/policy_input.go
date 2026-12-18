@@ -361,10 +361,11 @@ func preparePolicySnapshotProfile(snapshot policySnapshot, coreBlocks bool) (pol
 	if err != nil {
 		return nil, nil, err
 	}
-	inputs["reviewed-unreachable"], err = readPolicyReviewedUnreachable(snapshot)
+	unreachable, err := readPolicyReviewedUnreachable(snapshot)
 	if err != nil {
 		return nil, nil, err
 	}
+	maps.Copy(inputs, unreachable)
 	blocks, err := readPolicyBlocks(snapshot)
 	if err != nil {
 		return nil, nil, err

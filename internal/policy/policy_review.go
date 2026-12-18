@@ -108,7 +108,28 @@ type policyNetworkEvidence struct {
 	NetworkWide bool   `json:"network_wide_ip_policy"`
 }
 
-func reviewPolicyScope(prefix netip.Prefix, kind string, raw string, verified time.Time) bool {
+func reviewPolicyRF(observations []policyRFObservation, prefix netip.Prefix, reviewed time.Time) bool {
+	if len(observations) < 2 {
+		return false
+	}
+	for _, row := range observations {
+		target, err := netip.ParseAddr(row.IP)
+		if err != nil || !prefix.Contains(target) || !row.verified(reviewed, target) {
+			return false
+		}
+	}
+	for i, left := range observations {
+		for _, right := range observations[i+1:] {
+			if left.IP == right.IP && left.ASN != right.ASN && left.Egress != right.Egress &&
+				!strings.EqualFold(left.Collector, right.Collector) && left.independent(right.policyProvenance) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func reviewPolicyScope(prefix netip.Prefix, kind, raw, scope string, verified time.Time, requireRF bool) bool {
 	var proof struct {
 		Schema       string                `json:"schema"`
 		CIDR         string                `json:"cidr"`
@@ -119,7 +140,7 @@ func reviewPolicyScope(prefix netip.Prefix, kind string, raw string, verified ti
 		Policy       json.RawMessage       `json:"policy"`
 		Reviews      []policyNetworkReview `json:"reviews"`
 	}
-	if policyUniqueJSON([]byte(raw), &proof) != nil || proof.Schema != "v42-ip-layer-review-v1" ||
+	if policyUniqueJSON([]byte(raw), &proof) != nil || proof.Schema != "v42-ip-layer-review-v1" || proof.Scope != scope ||
 		proof.CIDR != prefix.String() || proof.Kind != kind || (kind != "IP_LAYER_BLOCK" && kind != "INBOUND_GEO_IP_BLOCK") {
 		return false
 	}
@@ -130,26 +151,21 @@ func reviewPolicyScope(prefix netip.Prefix, kind string, raw string, verified ti
 	if prefix.Bits() == prefix.Addr().BitLen() {
 		var observations []policyRFObservation
 		if proof.Scope != "HOST" || proof.Policy != nil || json.Unmarshal(proof.Observations, &observations) != nil ||
-			len(observations) < 2 {
+			!reviewPolicyRF(observations, prefix, reviewed) {
 			return false
 		}
-		for _, row := range observations {
-			if !row.verified(reviewed, prefix.Addr()) {
-				return false
-			}
-		}
-		for i, left := range observations {
-			for _, right := range observations[i+1:] {
-				if left.ASN != right.ASN && !strings.EqualFold(left.Collector, right.Collector) &&
-					left.independent(right.policyProvenance) {
-					return true
-				}
-			}
-		}
-		return false
+		return true
 	}
 	var evidence policyNetworkEvidence
-	if proof.Scope != "PREFIX" || proof.Observations != nil || json.Unmarshal(proof.Policy, &evidence) != nil ||
+	if requireRF {
+		var observations []policyRFObservation
+		if json.Unmarshal(proof.Observations, &observations) != nil || !reviewPolicyRF(observations, prefix, reviewed) {
+			return false
+		}
+	} else if proof.Observations != nil {
+		return false
+	}
+	if proof.Scope != "PREFIX" || json.Unmarshal(proof.Policy, &evidence) != nil ||
 		!evidence.verified(reviewed) || evidence.CIDR != proof.CIDR || evidence.Kind != kind ||
 		!evidence.NetworkWide || !evidence.Dedicated || len(proof.Reviews) < 2 {
 		return false
@@ -173,22 +189,61 @@ func reviewPolicyScope(prefix netip.Prefix, kind string, raw string, verified ti
 	return false
 }
 
-func readPolicyReviewedUnreachable(snapshot policySnapshot) (policySpace, error) {
-	today, _ := time.Parse(time.DateOnly, snapshot.AsOf)
-	var set policySpace
+func readPolicyReviewedUnreachable(snapshot policySnapshot) (policyInputs, error) {
+	today, dateErr := time.Parse(time.DateOnly, snapshot.AsOf)
+	if dateErr != nil {
+		return nil, dateErr
+	}
+	sets := make(policyInputs)
 	seen := make(map[netip.Prefix]bool)
-	err := snapshot.table("reviewed-unreachable", '\t',
-		[]string{"cidr", "kind", "evidence", "verified_on", "review_after"}, func(row []string) error {
-			net, err := policyCIDR(row[0])
-			verified, verr := time.Parse(time.DateOnly, row[3])
-			review, rerr := time.Parse(time.DateOnly, row[4])
-			if err != nil || verr != nil || rerr != nil || net.String() != row[0] || net.Bits() == 0 ||
-				seen[net] || today.Before(verified) || review.Before(today) || !reviewPolicyScope(net, row[1], row[2], verified) {
-				return errors.New("invalid, expired or nonindependent unreachable review evidence")
-			}
-			seen[net] = true
-			set = addPolicyPrefix(set, net)
-			return nil
-		})
-	return normalizePolicySpace(set), err
+	file, ok := snapshot.Files["reviewed-unreachable"]
+	if !ok {
+		return nil, errors.New("missing reviewed-unreachable snapshot")
+	}
+	data, err := readSmallPolicyFile(file, 32<<20)
+	if err != nil {
+		return nil, err
+	}
+	header, _, _ := strings.Cut(strings.TrimPrefix(string(data), "\ufeff"), "\n")
+	legacy := strings.TrimSuffix(header, "\r") == "cidr\tkind\tevidence\tverified_on\treview_after"
+	columns := []string{"cidr", "kind", "evidence", "verified_on", "review_after"}
+	if !legacy {
+		columns = append(columns, "level", "scope")
+	}
+	err = snapshot.table("reviewed-unreachable", '\t', columns, func(row []string) error {
+		net, err := policyCIDR(row[0])
+		verified, verr := time.Parse(time.DateOnly, row[3])
+		review, rerr := time.Parse(time.DateOnly, row[4])
+		// Historical snapshots retain their original, Core-subordinate authority.
+		level, scope := "ORDINARY", "PREFIX"
+		if err == nil && net.Bits() == net.Addr().BitLen() {
+			scope = "HOST"
+		}
+		if !legacy {
+			level, scope = row[5], row[6]
+		}
+		key := "reviewed-unreachable"
+		switch level {
+		case "ORDINARY":
+		case "VERIFIED_IP_LAYER":
+			key = "verified-ip-layer"
+		default:
+			return errors.New("F-016 finding: unknown unreachable review level")
+		}
+		if err != nil || verr != nil || rerr != nil || net.String() != row[0] || net.Bits() == 0 ||
+			seen[net] || today.Before(verified) || review.Before(today) ||
+			!reviewPolicyScope(net, row[1], row[2], scope, verified, key == "verified-ip-layer") {
+			return errors.New("F-016 finding: invalid, expired or nonindependent unreachable review evidence")
+		}
+		seen[net] = true
+		sets[key] = addPolicyPrefix(sets[key], net)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for key, set := range sets {
+		sets[key] = normalizePolicySpace(set)
+	}
+	return sets, nil
 }
