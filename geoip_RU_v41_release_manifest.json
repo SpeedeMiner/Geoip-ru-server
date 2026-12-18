@@ -38,35 +38,35 @@
     },
     "geoip_RU_input_provenance.tsv": {
       "bytes": 5717,
-      "sha256": "07b02a28633186b30b74cf8c08f1c5025cf45135699442cb2ab4c4ec0aaef521"
+      "sha256": "52a5d6c9ad06e89a1e103dea79c05cbc084c8c9e936c0c939a90f6ac1c457d7b"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 4411,
       "sha256": "90aaa8a0e985352bd0e4914f1701759df028ad7114a4a05ec7207eb8fef2fc6f"
     },
     "geoip_RU_v41_manifest.json": {
-      "bytes": 41852,
-      "sha256": "f767c421656baebae8612dbb7f0196aefe43dec678b883b284d3d99440abae63"
+      "bytes": 41848,
+      "sha256": "56c333ca0aec97ec0e7a964808615eff7f5b20f384e367d13626f6013959377a"
     },
     "v41-block-inputs.tar.gz": {
       "bytes": 1432837,
-      "sha256": "1f115ecdb03b87d997d2ae96ef8e9ae1d1d68fa21a9fb503c22e9cef5749942b"
+      "sha256": "057d96c665c3ca98f77e61ded2dda965d65f8df4ab08db5518dc4c6c93e72afc"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 4981815,
-      "sha256": "2ec00462cf259390efc88a4556a3ed40b4b61ec96c1015cdfb1a8ab9f3e288e5"
+      "bytes": 4981837,
+      "sha256": "85b6ae0bffb84932474e12780d540d1385c1a1a9f9541ffcd85a45a2b5864329"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 7014297,
-      "sha256": "8d7465082a28d8b7aabe60e3aac9c3a574d57196635b706598b73e6b3b6e6b2a"
+      "bytes": 7014318,
+      "sha256": "dd91dd18fb52ba6fc7381f64cd353f56df557ca4de51bbe278106a696f4d5636"
     },
     "v41-upstream-inputs.tar.gz": {
-      "bytes": 4981983,
-      "sha256": "bd7197445b9cc1069519eb3510ed706198fdccf8026d31231618413095c3b506"
+      "bytes": 4982002,
+      "sha256": "392a4112f559ef2e68e95b5820ccb42cbce0d046610caa5e431537d01b2c8dd2"
     }
   },
   "run_attempt": 1,
   "schema": 3,
-  "source_commit": "33886704899df2fd9c03cfc0eeed7f9d2c8df157",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50330314724"
+  "source_commit": "5671149fe6edaea0d41ba38ffbc03763c7660e28",
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50333569157"
 }
