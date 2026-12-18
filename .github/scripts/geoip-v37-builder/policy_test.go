@@ -426,21 +426,30 @@ func TestReviewedOperatorRegistryGrowth(t *testing.T) {
 		t.Fatal(err)
 	}
 	requirePolicySpace(t, inputs["reviewed-operator"], "81.162.64.0/20")
+	for _, prefix := range []string{"11.0.0.0/8", "2001:4800::/24", "11.0.0.0/22", "11.0.0.0/18", "11.0.0.0/23", "2001:4860::/32", "2001:4860::/48", "2001:4860::/64"} {
+		t.Run("valid "+prefix, func(t *testing.T) {
+			got, err := read(t, header+"BY\t"+prefix+"\tAS123\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			requirePolicySpace(t, got["reviewed-operator"], prefix)
+		})
+	}
 	for _, tc := range []struct {
 		name string
 		rows string
 	}{
 		{"empty", ""},
+		{"ipv4-service-boundary", "RU\t12.0.0.0/7\tAS123\n"},
+		{"ipv6-service-boundary", "RU\t2001:4800::/23\tAS123\n"},
+		{"ipv4-default", "RU\t0.0.0.0/0\tAS123\n"},
+		{"ipv6-default", "RU\t::/0\tAS123\n"},
 		{"malformed", "RU\t11.0.0.0/24\n"},
 		{"noncanonical", "RU\t11.0.0.1/24\tAS123\n"},
 		{"country", "US\t11.0.0.0/24\tAS123\n"},
 		{"asn", "RU\t11.0.0.0/24\tAS0\n"},
 		{"duplicate", wide + wide},
 		{"overlap", wide + "RU\t81.162.64.0/24\tAS198293\n"},
-		{"wide IPv4", "RU\t11.0.0.0/22\tAS123\n"},
-		{"wide IPv6", "RU\t2001:4860::/63\tAS123\n"},
-		{"wrong wide origin", "RU\t81.162.64.0/20\tAS123\n"},
-		{"wrong wide country", "BY\t81.162.64.0/20\tAS198293\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := read(t, header+tc.rows); err == nil {

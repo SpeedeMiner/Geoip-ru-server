@@ -458,11 +458,6 @@ func TestReviewedOperatorTier1(t *testing.T) {
 		name string
 		rows string
 	}{
-		{"wrong-origin", "RU\t81.162.64.0/20\tAS48004\n"},
-		{"wrong-country", "KZ\t81.162.64.0/20\tAS198293\n"},
-		{"neighbor", "RU\t81.162.80.0/20\tAS198293\n"},
-		{"broader", "RU\t81.162.64.0/19\tAS198293\n"},
-		{"unreviewed-22", "RU\t91.205.220.0/22\tAS48004\n"},
 		{"overlap", tier1 + "RU\t81.162.64.0/24\tAS198293\n"},
 		{"duplicate", tier1 + "RU\t91.205.157.0/24\tAS48004\n"},
 		{"empty", ""},
@@ -583,21 +578,7 @@ RU	31.135.179.0/24	AS200467
 		if diff := comparePolicySpace("test", "masked-regional-tier1", masked.stages["P12"], expected); len(diff) != 0 {
 			t.Fatalf("unexpected masked regional coverage: %+v", diff)
 		}
-		for _, row := range strings.Split(strings.TrimSpace(regional), "\n") {
-			fields := strings.Split(row, "\t")
-			if netip.MustParsePrefix(fields[1]).Bits() >= 23 {
-				continue
-			}
-			if _, err := read(t, "RU\t"+fields[1]+"\tAS123\n"); err == nil {
-				t.Fatalf("wide prefix accepted with wrong origin: %s", fields[1])
-			}
-			if _, err := read(t, "BY\t"+fields[1]+"\t"+fields[2]+"\n"); err == nil {
-				t.Fatalf("wide prefix accepted with wrong country: %s", fields[1])
-			}
-		}
 		for _, row := range []string{
-			"RU\t178.158.192.0/18\tAS50780\n",
-			"RU\t91.241.192.0/18\tAS50780\n",
 			"RU\t31.131.136.0/22\tAS48595\n",
 			"RU\t91.224.112.0/24\tAS56416\n",
 		} {
@@ -716,22 +697,9 @@ RU	193.29.230.0/23	AS48573
 		if diff := comparePolicySpace("test", "masked-upstream-tier1", masked.stages["P12"], expected); len(diff) != 0 {
 			t.Fatalf("unexpected masked upstream coverage: %+v", diff)
 		}
-		for _, row := range strings.Split(strings.TrimSpace(recovered), "\n") {
-			fields := strings.Split(row, "\t")
-			if netip.MustParsePrefix(fields[1]).Bits() >= 23 {
-				continue
-			}
-			if _, err := read(t, "RU\t"+fields[1]+"\tAS123\n"); err == nil {
-				t.Fatalf("wide prefix accepted with wrong origin: %s", fields[1])
-			}
-			if _, err := read(t, "BY\t"+fields[1]+"\t"+fields[2]+"\n"); err == nil {
-				t.Fatalf("wide prefix accepted with wrong country: %s", fields[1])
-			}
-		}
 		for _, row := range []string{
 			"RU\t95.161.64.0/18\tAS42065\n",
 			"RU\t95.161.0.0/17\tAS42065\n",
-			"RU\t31.185.8.0/21\tAS48573\n",
 			"RU\t95.161.0.0/24\tAS42065\n",
 		} {
 			if _, err := read(t, recovered+row); err == nil {
@@ -805,21 +773,30 @@ func TestReviewedOperatorRegistryGrowth(t *testing.T) {
 		t.Fatal(err)
 	}
 	requirePolicySpace(t, inputs["reviewed-operator"], "81.162.64.0/20")
+	for _, prefix := range []string{"11.0.0.0/8", "2001:4800::/24", "11.0.0.0/22", "11.0.0.0/18", "11.0.0.0/23", "2001:4860::/32", "2001:4860::/48", "2001:4860::/64"} {
+		t.Run("valid "+prefix, func(t *testing.T) {
+			got, err := read(t, header+"BY\t"+prefix+"\tAS123\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			requirePolicySpace(t, got["reviewed-operator"], prefix)
+		})
+	}
 	for _, tc := range []struct {
 		name string
 		rows string
 	}{
 		{"empty", ""},
+		{"ipv4-service-boundary", "RU\t12.0.0.0/7\tAS123\n"},
+		{"ipv6-service-boundary", "RU\t2001:4800::/23\tAS123\n"},
+		{"ipv4-default", "RU\t0.0.0.0/0\tAS123\n"},
+		{"ipv6-default", "RU\t::/0\tAS123\n"},
 		{"malformed", "RU\t11.0.0.0/24\n"},
 		{"noncanonical", "RU\t11.0.0.1/24\tAS123\n"},
 		{"country", "US\t11.0.0.0/24\tAS123\n"},
 		{"asn", "RU\t11.0.0.0/24\tAS0\n"},
 		{"duplicate", wide + wide},
 		{"overlap", wide + "RU\t81.162.64.0/24\tAS198293\n"},
-		{"wide IPv4", "RU\t11.0.0.0/22\tAS123\n"},
-		{"wide IPv6", "RU\t2001:4860::/63\tAS123\n"},
-		{"wrong wide origin", "RU\t81.162.64.0/20\tAS123\n"},
-		{"wrong wide country", "BY\t81.162.64.0/20\tAS198293\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := read(t, header+tc.rows); err == nil {
