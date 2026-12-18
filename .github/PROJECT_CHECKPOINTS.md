@@ -11,14 +11,20 @@ Append-only recovery log for the Geoip-ru-server audit work. Keep each completed
 5. Keep the current-state block aligned with the latest verified state. Follow [AGENTS.md](../AGENTS.md); never infer acceptance from merge alone.
 
 
-## Current state / resume from — 2026-12-18 UTC
+## Previous state / resume snapshot — 2026-12-18 UTC
 
 - F-017/F-018, R1/R2: consolidate the remaining Go policy and Source Health worker build paths. Base main `46922fd12652da0d2de31e5bd0c012acbc6c0c4a`. Main [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50336513853) SUCCESS.
 - Working tree: removed the retired builder, wired publication and offline Source Health to `geoip-ctl`, and retained worker checks and tests in the root Go module. Existing Core/HOLD policy and source-health orchestration remain unchanged.
 - Validation: go vet PASS; Windows full race run blocked by symlink privileges in two existing tests. Remaining race suite PASS outside sandbox with those tests excluded. Exact candidate HEAD CI, offline replay, publication preflight and RU/PRIVATE IPv4/IPv6 delta remain unverified. No merge or publication.
 - Next: validate the exact PR HEAD and its pinned replay/coverage evidence. Keep F-017/F-018 open until acceptance is confirmed.
 
-## Current state / resume from вЂ” 2026-12-18 UTC
+## Current state / resume from — 2026-12-18 UTC
+
+- F-025/F-028, R0 discovery followed by R2 scoped IPv6 admission. Base main `61a7eeb8d1a3cd813a23923b025dec2d1c086da1`. Original release `1d385acfb0d9e77f51b0698661453c5146078174`; current release `4d9573dcd4107d1b821612dc265b85bc6efabaeb` has the same DAT SHA-256 `743fd0eba45c89d10ca087121c61b562e35a18709f437aea00d9ba2778cdbdb2`.
+- Reviewed 22 country/ASN groups against RIS, RPKI, RDAP and scoped operator geofeeds. Proposed 19 exact RU /48s for AS202831 (3), AS204997 (13), AS39798 (1), AS57169 (2). Each has one RIS origin with >=5 peers, RPKI valid and matching RouteViews origin. Other candidates remain HOLD or FALSE_MATCH. AS12389 attribution is unsupported by current RIS/ipverse and invalid_length; AS9123 example is RapidSeedbox with invalid_asn; AS209641 has MOAS or missing scoped locality; AS58061 foreign POPs excluded. AS42065 remains HOLD.
+- Local pinned-input build and targeted Go tests PASS. Candidate DAT SHA-256 `0fe7f5ef6348da7a3794f41911facec1dc3faf85d075ce3619ccfad6aa7564d0`. Exact RU ∩ PRIVATE and RU ∩ mandatory are empty, DAT/SRS/MRS RU equal and PRIVATE unchanged. IPv4 +0/-0, IPv6 +19 /48s/-0 against both pinned baseline and release. PR exact-HEAD CI remains pending. Next verify CI and request owner review. No merge or publication authorized.
+
+## Previous state / resume snapshot вЂ” 2026-12-18 UTC
 
 
 - Code-only synchronization of [PR #222](https://github.com/SpeedeMiner/Geoip-ru-server/pull/222), F-009/F-023/F-024/F-025/F-028/F-037, R2: base `34cdf232ddb3200578b4b4ee355b8f47f149b894`; source tested HEAD `3c0c6270423631ded498494b382d3796c4c4b441`. Source exact-HEAD build, lint, evidence, publish-preflight SUCCESS ([build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50286902214), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50286902069), [evidence](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50286902043)); publish SKIPPED. Verify new PR HEAD and CI separately. No production registry, mask or artifact change; IPv4/IPv6 delta 0. Next: exact-head CI and separate post-merge publication verification.
@@ -133,7 +139,7 @@ Conservative observed-work index, not a new audit or a claim that merge closes a
 | F-022 | Diagnostic | [#118](https://github.com/SpeedeMiner/Geoip-ru-server/pull/118), [#120](https://github.com/SpeedeMiner/Geoip-ru-server/pull/120), [#132](https://github.com/SpeedeMiner/Geoip-ru-server/pull/132) | Baseline and source LOO |
 | F-023 | Merged correction; not re-audited | [#153](https://github.com/SpeedeMiner/Geoip-ru-server/pull/153) | Evidence independence |
 | F-024 | Partial advisory; dual-stack sampling fix pending PR CI | [#134](https://github.com/SpeedeMiner/Geoip-ru-server/pull/134), [#139](https://github.com/SpeedeMiner/Geoip-ru-server/pull/139) | ROV/origin diagnostics |
-| F-025, F-028 | Partial coverage and admission work; #218 Draft | [#124](https://github.com/SpeedeMiner/Geoip-ru-server/pull/124), [#169](https://github.com/SpeedeMiner/Geoip-ru-server/pull/169), [#179](https://github.com/SpeedeMiner/Geoip-ru-server/pull/179) | #214 and #215 merged; #218 removes size caps pending CI and gap research; no full finding closure or auto-admission |
+| F-025, F-028 | Partial coverage and admission work; 19 reviewed IPv6 /48s proposed, exact-HEAD CI pending | [#124](https://github.com/SpeedeMiner/Geoip-ru-server/pull/124), [#169](https://github.com/SpeedeMiner/Geoip-ru-server/pull/169), [#179](https://github.com/SpeedeMiner/Geoip-ru-server/pull/179), [#218](https://github.com/SpeedeMiner/Geoip-ru-server/pull/218) | R2 candidate remains subject to owner review; findings remain open |
 | F-027 | Partial optimization merged | [#167](https://github.com/SpeedeMiner/Geoip-ru-server/pull/167), [#171](https://github.com/SpeedeMiner/Geoip-ru-server/pull/171), [#173](https://github.com/SpeedeMiner/Geoip-ru-server/pull/173), [#175](https://github.com/SpeedeMiner/Geoip-ru-server/pull/175), [#178](https://github.com/SpeedeMiner/Geoip-ru-server/pull/178), [#181](https://github.com/SpeedeMiner/Geoip-ru-server/pull/181), [#183](https://github.com/SpeedeMiner/Geoip-ru-server/pull/183), [#184](https://github.com/SpeedeMiner/Geoip-ru-server/pull/184) | Exact CAS transport and predecessor archive reuse, not blanket live fallback |
 | F-029, F-030, F-039 | Merged correction; not re-audited | [#127](https://github.com/SpeedeMiner/Geoip-ru-server/pull/127) | Typed review/CDN/scope |
 | F-031, F-032 | Merged evidence integration; not re-audited | [#129](https://github.com/SpeedeMiner/Geoip-ru-server/pull/129), [#150](https://github.com/SpeedeMiner/Geoip-ru-server/pull/150), [#151](https://github.com/SpeedeMiner/Geoip-ru-server/pull/151) | RF inbox and advisory; not national reachability proof |
@@ -647,3 +653,8 @@ GitHub API confirmed the following merges after the earlier snapshot; links cont
 ### 2026-12-18 UTC — merged PR reconciliation
 
 - GitHub API confirms [#223](https://github.com/SpeedeMiner/Geoip-ru-server/pull/223) `016cc91647bcff2e5a1927246f20df0048f1b5ca`, [#224](https://github.com/SpeedeMiner/Geoip-ru-server/pull/224) `33886704899df2fd9c03cfc0eeed7f9d2c8df157`, [#225](https://github.com/SpeedeMiner/Geoip-ru-server/pull/225) `5671149fe6edaea0d41ba38ffbc03763c7660e28`, [#226](https://github.com/SpeedeMiner/Geoip-ru-server/pull/226) `46922fd12652da0d2de31e5bd0c012acbc6c0c4a` merged. Maintenance/research changes; no production coverage change asserted. Exact CI and scope are recorded in the linked PRs.
+
+### 2026-12-18 UTC — F-025/F-028 IPv6 scoped review — R2 candidate
+
+- Base `61a7eeb8d1a3cd813a23923b025dec2d1c086da1`; local candidate tested on the proposed registry diff. [RIS](https://stat.ripe.net/docs/data-api/api-endpoints/bgp-state), [RPKI](https://stat.ripe.net/docs/data-api/api-endpoints/rpki-validation), [RouteViews](https://api.routeviews.org/docs/) and exact RDAP plus operator geofeeds confirmed 19 /48s. Feeds: [Packet Loss](https://as202831.network/geofeed.csv), [FirstByte](https://geofeed.first-server.net/fb_geofeed.csv), [FirstByte Moscow](https://geofeed.first-server.net/geofeed_FS_Moscow.csv), [MivoCloud](https://www.mivocloud.com/geofeed.csv), [EDIS](https://www.edis.at/geofeed.txt).
+- Local build, policy/emit/gate/CLI tests PASS. Candidate DAT `0fe7f5ef6348da7a3794f41911facec1dc3faf85d075ce3619ccfad6aa7564d0`; exact RU/SRS/MRS parity, PRIVATE parity and mandatory disjointness PASS. IPv4 0/0, IPv6 +19 /48s/0 against the pinned release and baseline. Exact PR HEAD CI pending. Remaining candidates HOLD or FALSE_MATCH; no publication or merge.
