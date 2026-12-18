@@ -52,9 +52,8 @@ output="$(mktemp -d)"
 source .github/scripts/install_v41_rule_compilers.sh
 install_v41_sing_box "$tools"
 install_v41_mihomo "$tools"
-V41_TEST_MIHOMO="$tools/mihomo" V41_TEST_SING_BOX="$tools/sing-box" python3 -m unittest discover \
-  -s .github/scripts -p 'test_build_v41_mrs.py' -v
-python3 .github/scripts/build_v41_mrs.py --mihomo "$tools/mihomo" --sing-box "$tools/sing-box" \
+V41_TEST_MIHOMO="$tools/mihomo" V41_TEST_SING_BOX="$tools/sing-box" go test ./internal/emit/... -v
+geoip-ctl rulesets mrs --mihomo "$tools/mihomo" --sing-box "$tools/sing-box" \
   --full "$DAT" --ru-srs "$RU_SRS" --manifest "$POLICY_MANIFEST" --output "$output"
 (cd "$output" && sha256sum -c geoip_RU.mrs.sha256sum)
 ```

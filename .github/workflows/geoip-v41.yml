@@ -4,18 +4,16 @@ run-name: ${{ inputs.repair_nonce && format('v41-generation-repair {0}', inputs.
 on:
   workflow_dispatch:
     inputs:
-      V42_BGP_INDEX_ENGINE:
-        description: BGP index engine (python rolls back to the reference implementation)
-        required: false
-        type: choice
-        options: [go, python]
-        default: go
       reviewed_geoip_sha256:
         description: SHA-256 of an independently reviewed candidate (only for relative delta overruns)
         required: false
         type: string
       reviewed_block_feeds_sha256:
         description: Block-feed review digest printed by the failed publication count check
+        required: false
+        type: string
+      reviewed_semantic_drift_sha256:
+        description: Semantic-drift review digest printed by a failed strict source health check
         required: false
         type: string
       snapshot_version:
@@ -49,9 +47,12 @@ permissions:
 
 env:
   V42_BGP_INDEX_ENGINE: "go"
-  V42_PIPELINE_MODE: ${{ vars.V42_PIPELINE_MODE || 'v42' }}
+  V42_PIPELINE_MODE: "v42"
+  # Fresh push and scheduled generations use Core; pending generations retain their bound profile.
+  V42_BLOCK_SOURCE_PROFILE: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && 'core' || 'historical' }}
+  V42_UPSTREAM_SOURCE_PROFILE: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && 'core' || 'historical' }}
   NORMALIZED_DIR: normalized
-  RETENTION_TABLE: ${{ vars.V42_PIPELINE_MODE == 'legacy' && '.github/data/v41-legacy-retention.tsv' || '.github/data/v41-temporary-release-retention.tsv' }}
+  RETENTION_TABLE: .github/data/v41-temporary-release-retention.tsv
   V41_ADVISORY_DUPES: "1"
   HYDRA_INPUT: hydra-geoip.dat
   GRIMBIRD_INPUT: grimbird-geoip.dat
@@ -157,7 +158,7 @@ jobs:
       pending_artifact_id: ${{ steps.generation.outputs.pending_artifact_id }}
       pending_mode: ${{ steps.generation.outputs.pending_mode }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
         with:
           persist-credentials: false
@@ -183,11 +184,12 @@ jobs:
             [[ -z "$f" ]] && continue
             case "$f" in
               .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
-              .github/scripts/geoip-v37-builder/*|.github/scripts/*v41*|.github/scripts/*v42*|\
+              internal/*|cmd/geoip-ctl/*|go.mod|go.sum|\
+              .github/scripts/*v41*|.github/scripts/*v42*|\
               .github/scripts/build_*|.github/scripts/audit_*|.github/scripts/validate_*|\
               .github/scripts/prepare_*|.github/scripts/download_*|.github/scripts/bundle_*|\
               .github/scripts/report_*|.github/scripts/verify_*|.github/scripts/check_*|\
-              .github/scripts/extract_*|.github/scripts/test_*.py|\
+              .github/scripts/extract_*|\
               .github/data/geoip_RU_company_*|.github/data/v41-*|.github/data/v42-verified-service-overlay.tsv|\
               geoip_RU_company_asns.txt|docs/GEOIP_RU_V41_POLICY.md|docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv|\
               docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md|docs/V41_EXECUTION_JOURNAL.md|docs/V41_ROLLING_RELEASE_NOTES.md)
@@ -200,7 +202,7 @@ jobs:
 
       - name: Checkout publication generation metadata helper
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Discover unfinished publication generation
@@ -214,7 +216,10 @@ jobs:
           set -euo pipefail
           pending="$(git ls-remote --refs origin refs/heads/v41-publication-pending | cut -f1)"
           if [[ -n "$pending" ]]; then
-            python3 .github/scripts/v41_publication_generation.py discover-pending "$GITHUB_REPOSITORY" "$pending" > "$RUNNER_TEMP/v41-pending"
+            source .github/scripts/install_v41_rule_compilers.sh
+            install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+            GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+            /tmp/geoip-ctl pubgen discover-pending "$GITHUB_REPOSITORY" "$pending" > "$RUNNER_TEMP/v41-pending"
             if [[ -n "$REQUESTED_SNAPSHOT" ]] && ! grep -Fxq "pending_tag=$REQUESTED_SNAPSHOT" "$RUNNER_TEMP/v41-pending"; then
               echo "::error::Different snapshot pending; resume the original generation"
               exit 1
@@ -224,172 +229,172 @@ jobs:
           fi
 
   build:
+    needs: [changes, assemble, candidate, tests, pr-baseline, pr-evidence, offline-replay]
+    if: ${{ always() && !cancelled() && !inputs.repair_identity && !inputs.repair_nonce && (needs.changes.result != 'success' || github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      candidate_artifact_id: ${{ needs.candidate.outputs.artifact_id }}
+    steps:
+      - name: Require all build gates
+        shell: bash
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          PENDING_SHA: ${{ needs.changes.outputs.pending_sha }}
+          ASSEMBLE_RESULT: ${{ needs.assemble.result }}
+          CANDIDATE_RESULT: ${{ needs.candidate.result }}
+          TESTS_RESULT: ${{ needs.tests.result }}
+          BASELINE_RESULT: ${{ needs.pr-baseline.result }}
+          EVIDENCE_RESULT: ${{ needs.pr-evidence.result }}
+          REPLAY_RESULT: ${{ needs.offline-replay.result }}
+        run: |
+          require_success() {
+            if [[ "$2" != success ]]; then
+              echo "::error::$1 concluded $2"
+              exit 1
+            fi
+          }
+          require_success changes "$CHANGES_RESULT"
+          if [[ -n "$PENDING_SHA" ]]; then
+            echo 'Pending publication will reuse the original artifact'
+            exit 0
+          fi
+          require_success assemble "$ASSEMBLE_RESULT"
+          require_success candidate "$CANDIDATE_RESULT"
+          require_success tests "$TESTS_RESULT"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            require_success pr-baseline "$BASELINE_RESULT"
+            require_success pr-evidence "$EVIDENCE_RESULT"
+            require_success offline-replay "$REPLAY_RESULT"
+          fi
+
+  tests:
     needs: changes
-    if: ${{ !inputs.repair_identity && !inputs.repair_nonce && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
+    if: ${{ needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
-    outputs:
-      candidate_artifact_id: ${{ steps.candidate_upload.outputs.artifact-id }}
-    env:
-      V42_BGP_INDEX_ENGINE: ${{ inputs.V42_BGP_INDEX_ENGINE || vars.V42_BGP_INDEX_ENGINE || 'go' }}
-      V41_COMPILER_CACHE_DIR: /home/runner/.cache/v41-rule-compilers
-
-
     steps:
-      - name: Preserve verified candidate for pending publication
-        if: needs.changes.outputs.pending_sha != ''
-        shell: bash
-        run: echo 'Pending publication will reuse the original artifact; no rebuild'
+      - name: Checkout source for isolated tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Validate BGP index engine
-        if: needs.changes.outputs.pending_sha == ''
+      - name: Setup Go
         shell: bash
         run: |
-          case "$V42_BGP_INDEX_ENGINE" in
-            go|python) ;;
-            *) echo "::error::Invalid V42_BGP_INDEX_ENGINE: $V42_BGP_INDEX_ENGINE"; exit 1 ;;
-          esac
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
 
+      - name: Cache Go modules and build outputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
+          restore-keys: |
+            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-
+
+      - name: Run root Go internal/cmd race tests and vet
+        shell: bash
+        run: |
+          set -euo pipefail
+          unformatted_root="$(gofmt -l internal cmd)"
+          if [[ -n "$unformatted_root" ]]; then
+            echo "Unformatted root Go files:"
+            printf '%s\n' "$unformatted_root"
+            exit 1
+          fi
+          GOTOOLCHAIN=local go mod verify
+          GOTOOLCHAIN=local go vet ./...
+          GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/... ./cmd/...
+
+
+  assemble:
+    needs: changes
+    if: ${{ needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.assembled_upload.outputs.artifact-id }}
+      replay_tools_id: ${{ steps.replay_tools_upload.outputs.artifact-id }}
+      advisory_inputs_id: ${{ steps.advisory_inputs.outputs.artifact-id }}
+      bgp_index_id: ${{ steps.bgp_index.outputs.artifact-id }}
+    env:
+      V41_COMPILER_CACHE_DIR: /home/runner/.cache/v41-rule-compilers
+    steps:
       - name: Checkout repository
-        if: needs.changes.outputs.pending_sha == ''
         # v7.0.1; pin the action implementation to an immutable commit.
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
 
       # Archives only: every use re-verifies the pinned SHA-256 (see install_v41_rule_compilers.sh).
+
       - name: Restore pinned sing-box and mihomo archives
-        if: needs.changes.outputs.pending_sha == ''
         # v6.1.0; pin the action implementation to an immutable commit.
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.cache/v41-rule-compilers
           key: v41-rule-compilers-${{ runner.os }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh') }}
 
       - name: Setup Go
-        if: needs.changes.outputs.pending_sha == ''
-        # v7.0.0; pin the action implementation to an immutable commit.
-        uses: actions/setup-go@0778a10ce47b5d450cf60fb94fafad4330008a35
-        with:
-          go-version: "1.26.10"
-          cache-dependency-path: .github/scripts/geoip-v37-builder/go.sum
-
-      - name: Validate critical-service evidence inventory
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
-          python3 .github/scripts/validate_v41_service_inventory.py \
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+
+      - name: Cache Go modules and build outputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
+          restore-keys: |
+            v42-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-
+
+      - name: Build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+          chmod 0755 /tmp/geoip-ctl
+          echo "GEOIP_CTL=/tmp/geoip-ctl" >> "$GITHUB_ENV"
+
+      - name: Validate critical-service evidence inventory
+        shell: bash
+        run: |
+          "$GEOIP_CTL" validate service-inventory \
             --inventory .github/data/v41-service-inventory.tsv --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Download RU/BY/KZ GeoIP sources, blocked-IP snapshot, RIR, IANA and BGP data
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          V41_HTTP_CACHE_DIR: ${{ runner.temp }}/v41-http-metadata
         run: bash .github/scripts/download_v41_build_inputs.sh
 
-      # Python keeps the existing independent parallel pair. Go must capture RIS first
-      # to build one immutable index shared by extraction, policy and both validators.
+      # Capture RIS before building the immutable shared Go index.
       - name: Extract RU/BY/KZ registered ASN prefixes and capture RISwhois snapshot
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
-          source .github/scripts/v41_parallel_pair.sh
-
-          extract_asn_prefixes() {
-            local -a bgp_args=()
-            if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
-              bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
-            fi
-            python3 .github/scripts/extract_ru_asn_prefixes_v41.py --self-test "$COMPANY_ASN_REGISTRY" "$BY_KZ_ASN_REGISTRY"
-            python3 .github/scripts/extract_ru_asn_prefixes_v41.py "$IPVERSE_BGP_ARCHIVE" "$RU_ASN_REGISTRY" "$BY_KZ_ASN_REGISTRY" \
-              "$COMPANY_ASN_REGISTRY" "$RU_PREFIX_INPUT" "$GLOBAL_BGP_PREFIX_INPUT" \
-              "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "${bgp_args[@]}"
-            python3 .github/scripts/build_company_asn_prefix_classes_v41.py \
-              --selected-prefixes "$RU_PREFIX_INPUT" \
-              --company-asns "$COMPANY_ASN_REGISTRY" \
-              --policy "$COMPANY_ASN_POLICY" \
-              --output "$COMPANY_ASN_PREFIXES" \
-              --core-output "$CORE_COMPANY_PREFIXES" \
-              --shared-output "$SHARED_INFRASTRUCTURE_PREFIXES"
-            # Preserve the published sidecar filename while adding BY/KZ RIR origins.
-            python3 .github/scripts/build_company_asn_prefixes.py \
-              --selected-prefixes "$RU_PREFIX_INPUT" \
-              --company-asns "$COMPANY_ASN_REGISTRY" \
-              --rir-ru-asns "$RU_ASN_REGISTRY" \
-              --rir-by-kz-asns "$BY_KZ_ASN_REGISTRY" \
-              --output "$REGIONAL_ORIGIN_PREFIXES"
-            for file in "$RU_PREFIX_INPUT" "$GLOBAL_BGP_PREFIX_INPUT" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$REGIONAL_ORIGIN_PREFIXES" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY"; do
-              test -s "$file" || { echo "::error::Missing BGP artifact: $file"; exit 1; }
-            done
-          }
-
-          capture_riswhois() {
-            # Same 10 minute bound the dedicated step used to have.
-            timeout 600 python3 .github/scripts/v41_riswhois.py \
-              --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
-              --output-dir "$RUNNER_TEMP/v41-riswhois" --summary "$GITHUB_STEP_SUMMARY"
-            cp "$RUNNER_TEMP/v41-riswhois/v41-riswhois-inputs.tar.gz" .
-          }
-
-          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
-            capture_riswhois
-            (
-              cd .github/scripts/geoip-v37-builder
-              GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
-            )
-            # RIS capture can be unavailable; preserve its existing fail-open input semantics.
-            ris_args=()
-            if [[ -f "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv4.gz" ]]; then
-              ris_args+=(--ris-ipv4 "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv4.gz")
-            fi
-            if [[ -f "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" ]]; then
-              ris_args+=(--ris-ipv6 "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz")
-            fi
-            /tmp/geoip-direct-ru-by-kz-v37-builder bgp-index \
-              --ipverse-archive "$IPVERSE_BGP_ARCHIVE" "${ris_args[@]}" \
-              --rir-ru-asns "$RU_ASN_REGISTRY" --rir-by-kz-asns "$BY_KZ_ASN_REGISTRY" \
-              --company-asns "$COMPANY_ASN_REGISTRY" \
-              --global-asns .github/data/v41-global-infrastructure-asns.tsv \
-              --out-dir "$RUNNER_TEMP/v42-bgp-index" \
-              --min-peers 5 --min-ris-ipv6-prefixlen 12
-            extract_asn_prefixes
-          else
-            v41_run_pair "Extract RU/BY/KZ ASN prefixes" extract_asn_prefixes \
-              "Capture RISwhois snapshot and corporate origins" capture_riswhois
-          fi
-
-      - name: Prepare current and legacy block layers after ASN selection
-        if: needs.changes.outputs.pending_sha == ''
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/prepare_blocked_sources_v41.py \
-            --ip-list "$BLOCKED_IP_RAW_INPUT" \
-            --confirmed-ip-records .github/data/v41-reviewed-rkn-ip-records.tsv \
-            --ipresolve "$BLOCKED_IPRESOLVE_INPUT" \
-            --baseline "$BLOCKED_BASELINE_INPUT" \
-            --historical-ip-list "$V38_PINNED_IP_INPUT" \
-            --historical-ipresolve "$V38_PINNED_IPRESOLVE_INPUT" \
-            --historical-subnet "$V38_PINNED_SUBNET_INPUT" \
-            --subnet "$BLOCKED_SUBNET_INPUT" \
-            --community "$BLOCKED_COMMUNITY_INPUT" \
-            --refilter "$BLOCKED_REFILTER_INPUT" \
-            --approved "$BLOCKED_IP_INPUT" \
-            --exact-approved "$BLOCKED_IP_EXACT_INPUT" \
-            --resolved-approved "$BLOCKED_IPRESOLVE_ONLY_INPUT" \
-            --review "$BLOCKED_REVIEW_INPUT" \
-            --stats "$BLOCKED_STATS_INPUT" \
-            --checksums "$BLOCKED_CHECKSUMS_INPUT"
+          # Same 10 minute bound the dedicated step used to have.
+          /usr/bin/time -f "RISwhois wall=%e s peak=%M KiB" timeout 600 "$GEOIP_CTL" ris capture \
+            --policy "$COMPANY_ASN_POLICY" --archive "$IPVERSE_BGP_ARCHIVE" \
+            --output-dir "$RUNNER_TEMP/v41-riswhois" --summary "$GITHUB_STEP_SUMMARY"
+          cp "$RUNNER_TEMP/v41-riswhois/v41-riswhois-inputs.tar.gz" .
 
       - name: Retain RISwhois shadow inputs and report
-        if: needs.changes.outputs.pending_sha == '' && (always())
+        if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v41-riswhois-shadow
           path: |
@@ -399,166 +404,79 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Build DIRECT GeoIP with selected pipeline
-        if: needs.changes.outputs.pending_sha == ''
+      - name: Build DIRECT GeoIP with Go v42
+        env:
+          V42_OVERLAY_INTERVAL_ENGINE: go
+          GH_TOKEN: ${{ github.token }}
+          V41_HTTP_CACHE_DIR: ${{ runner.temp }}/v41-http-metadata
         shell: bash
         run: |
           set -euo pipefail
-          (
-            cd .github/scripts/geoip-v37-builder
-            unformatted="$(gofmt -l .)"
-            if [[ -n "$unformatted" ]]; then
-              echo "Unformatted Go files:"
-              printf '%s\n' "$unformatted"
-              exit 1
-            fi
-            GOTOOLCHAIN=local go test -mod=readonly ./...
-            if [[ "$V42_BGP_INDEX_ENGINE" == python ]]; then
-              GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-direct-ru-by-kz-v37-builder .
-            fi
-          )
-          # Full Python suite on pytest-xdist with hash-pinned tooling. The discovered unittest
-          # case count is the floor for the number of tests pytest must have executed.
-          python3 -m venv --system-site-packages "$RUNNER_TEMP/pytest-venv"
-          "$RUNNER_TEMP/pytest-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
-            --require-hashes --no-deps -r .github/scripts/requirements-ci-tests.txt
-          unittest_total="$(python3 -c "import unittest; print(unittest.defaultTestLoader.discover('.github/scripts', pattern='test_*.py').countTestCases())")"
-          "$RUNNER_TEMP/pytest-venv/bin/python" -m pytest .github/scripts -n auto -p no:cacheprovider -q -ra \
-            --junitxml="$RUNNER_TEMP/pytest-junit.xml"
-          python3 - "$RUNNER_TEMP/pytest-junit.xml" "$unittest_total" <<'PY'
-          import sys
-          import xml.etree.ElementTree as ET
-
-          root = ET.parse(sys.argv[1]).getroot()
-          suites = [root] if root.tag == "testsuite" else list(root)
-          total, bad, skipped = (sum(int(s.get(key, 0)) for s in suites) for key in ("tests", "failures", "skipped"))
-          errors = sum(int(s.get("errors", 0)) for s in suites)
-          expected = int(sys.argv[2])
-          print(f"PYTEST_XDIST_COVERAGE: pytest tests={total} skipped={skipped} failures={bad} errors={errors}; unittest discovered={expected}")
-          if bad or errors or total < expected:
-              raise SystemExit("pytest did not execute the complete passing test suite")
-          PY
-
-          legacy_files=()
-          case "$V42_PIPELINE_MODE" in
-          v42)
-            /usr/bin/time -f "extract wall=%e s peak=%M KiB" /tmp/geoip-direct-ru-by-kz-v37-builder extract . "$NORMALIZED_DIR"
-            python3 .github/scripts/v42_reports.py
-            printf 'Normalized v42 input audit\n' > "$QUALITY_REPORT"
-            ;;
-          legacy)
-            legacy_files=("$OUTPUT_FILE" "$PROVENANCE_FILE" "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT")
-          /tmp/geoip-direct-ru-by-kz-v37-builder \
-            "$HYDRA_INPUT" \
-            "$GRIMBIRD_INPUT" \
-            "$DIGNE_INPUT" \
-            "$DAVOYAN_INPUT" \
-            "$KIRILL_INPUT" \
-            "$GOLUKON_INPUT" \
-            "$V2FLY_INPUT" \
-            "$LOYALSOLDIER_RU_INPUT" \
-            "$LOYALSOLDIER_PRIVATE_INPUT" \
-            "$HXEHEX_INPUT" \
-            "$W1ZARDZ_INPUT" \
-            "$RU_PREFIX_INPUT" \
-            "$RIR_PREFIX_INPUT" \
-            "$GLOBAL_BGP_PREFIX_INPUT" \
-            "$IANA_PRIVATE_PREFIX_INPUT" \
-            "$IANA_REACHABLE_PREFIX_INPUT" \
-            "$OUTPUT_FILE" \
-            "$CATEGORY_FILE" \
-            "$SOURCE_FILE" \
-            "$SOURCE_COUNTS" \
-            "$CATEGORY_AUDIT" \
-            "$QUALITY_REPORT" \
-            "$PROVENANCE_FILE" \
-            "$LOYALSOLDIER_BY_INPUT" \
-            "$BLOCKED_IP_INPUT"
-            ;;
-          *) exit 2 ;;
-          esac
-
-          # The ASN extractor produces the measured allowlist statistics and per-countryCode
-          # audit. Include them in the quality report itself (not only as a separate artifact),
-          # so the quality gate and the published report describe the same company-ASN policy.
-          {
-            printf '\n=== CURATED RUSSIAN-COMPANY ASN ALLOWLIST ===\n'
-            printf 'Selection source: curated Russian-company ASN allowlist from %s.\n' "$COMPANY_ASN_REGISTRY"
-            if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
-              printf 'Inclusion policy: CORE_CORPORATE and LOCAL_CLOUD retain admission; ordinary SHARED_INFRA is classification-only.\n'
-            else
-              printf 'Inclusion policy: prefixes originated by allowlisted company ASNs are included regardless of ipverse countryCode.\n'
-            fi
-            printf 'Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.\n'
-            printf 'Per-ASN evidence and prefix counts: %s\n\n' "$COMPANY_ASN_MANIFEST"
-            cat "$ASN_STATS"
-            printf '\n=== BLOCKED SOURCE INGESTION AUDIT ===\n'
-            printf 'Approved exclusions: %s\n' "$BLOCKED_IP_INPUT"
-            printf 'Review-only candidates (never carved): %s\n' "$BLOCKED_REVIEW_INPUT"
-            printf 'Source counters: %s\n' "$BLOCKED_STATS_INPUT"
-            cat "$BLOCKED_STATS_INPUT"
-            printf '\nSource snapshots and normalized checksum manifest: %s\n' "$BLOCKED_CHECKSUMS_INPUT"
-            cat "$BLOCKED_CHECKSUMS_INPUT"
-            printf '\nApproved blocked-prefix SHA256: '
-            sha256sum "$BLOCKED_IP_INPUT" | awk '{print $1}'
-          } >> "$QUALITY_REPORT"
-          sha256sum "$BLOCKED_IP_INPUT" > "$BLOCKED_IP_SHA_FILE"
-
-          # Assemble v41 from the v37 trusted base plus regional RIR resources and
-          # named service-direct routes, then apply only the already approved exact/bounded RKN set.
-          bgp_args=()
-          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
-            bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
-          fi
           # HOLD inputs are captured once before policy execution, only if a
           # reviewed authorization exists. Missing inputs deny HOLD, not current
           # hard-mask processing. Both gates use the same immutable context.
           if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
             hold_inputs="$RUNNER_TEMP/v42-hold-inputs"
-            if python3 .github/scripts/v42_hold.py --repository "$GITHUB_REPOSITORY" --output "$hold_inputs"; then
+            if /tmp/geoip-ctl hold prepare --repository "$GITHUB_REPOSITORY" --output "$hold_inputs" --policy .github/data/v42-temporary-hold-policy.json; then
               if [[ -f "$hold_inputs/context.json" ]]; then
                 export V42_HOLD_INPUTS="$hold_inputs"
-                export V41_REVIEW_AS_OF="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["effective_as_of"][:10])' "$hold_inputs/context.json")"
+                V41_REVIEW_AS_OF="$(jq -er '.effective_as_of[0:10]' "$hold_inputs/context.json")"
+                export V41_REVIEW_AS_OF
                 printf '%s\n' "V42_HOLD_INPUTS=$V42_HOLD_INPUTS" "V41_REVIEW_AS_OF=$V41_REVIEW_AS_OF" >> "$GITHUB_ENV"
               fi
             else
               echo '::warning::Verified HOLD inputs unavailable; HOLD denied'
             fi
           fi
-          /usr/bin/time -f "policy wall=%e s peak=%M KiB" python3 .github/scripts/build_v42_policy.py \
-            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
-            --base "$OUTPUT_FILE" \
-            --input-provenance "$INPUT_PROVENANCE" \
-            --hydra "$HYDRA_INPUT" \
-            --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
-            --rir "$RIR_RUKZBY_PREFIX_INPUT" \
-            --kyoresuas-v4 "$KY_STANDARD_V4_INPUT" \
-            --kyoresuas-v6 "$KY_STANDARD_V6_INPUT" \
-            --kyoresuas-services "$KY_SERVICES_INPUT" \
-            --w1zardz "$W1ZARDZ_INPUT" \
-            --hxehex-ip "$HXEHEX_IP_INPUT" \
-            --escapingworm "$ESCAPINGWORM_OPERATOR_INPUT" \
-            --blocked-base "$BLOCKED_IP_INPUT" \
-            --blocked-exact "$BLOCKED_IP_EXACT_INPUT" \
-            --blocked-resolved "$BLOCKED_IPRESOLVE_ONLY_INPUT" \
-            --company-prefixes "$COMPANY_ASN_PREFIXES" \
-            --core-company-prefixes "$CORE_COMPANY_PREFIXES" \
-            --shared-infrastructure-prefixes "$SHARED_INFRASTRUCTURE_PREFIXES" \
-            --regional-origin-prefixes "$REGIONAL_ORIGIN_PREFIXES" \
-            --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
-            --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
-            --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
-            --temporary-retention "$RETENTION_TABLE" \
-            --ipsum "$BLOCKED_IPSUM_INPUT" \
-            --output "$V41_OUTPUT_FILE" \
-            --categories "$CATEGORY_FILE" \
-            --quality "$V41_QUALITY_REPORT" \
-            --metrics "$V41_METRICS" \
-            --prefix-provenance "$V41_PREFIX_PROVENANCE" \
-            --blocked-provenance "$V41_BLOCKED_PROVENANCE" \
-            --blocked-output "$V41_BLOCKED_FILE" \
-            --manifest "$V41_MANIFEST"
-
+          as_of="${V41_REVIEW_AS_OF:-$(date -u +%Y-%m-%d)}"
+          compiler_dir="$RUNNER_TEMP/v41-compilers"
+          mkdir -p "$compiler_dir"
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_sing_box "$compiler_dir"
+          install_v41_mihomo "$compiler_dir"
+          go_replay="$RUNNER_TEMP/geoip-ctl-replay"
+          rm -rf "$go_replay"
+          mkdir -p "$go_replay"
+          block_args=()
+          historical_block_files=()
+          case "$V42_BLOCK_SOURCE_PROFILE" in
+            core) [[ "$V42_PIPELINE_MODE" == v42 ]]; block_args=(--core-blocks) ;;
+            historical) historical_block_files=("$BLOCKED_IPSUM_INPUT" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT") ;;
+            *) exit 1 ;;
+          esac
+          upstream_required=()
+          case "$V42_UPSTREAM_SOURCE_PROFILE" in
+            core) [[ "$V42_BLOCK_SOURCE_PROFILE" == core ]]; block_args+=(--core-upstream) ;;
+            historical) upstream_required=("$HYDRA_INPUT") ;;
+            *) exit 1 ;;
+          esac
+          ab_args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+            ab_args=(--historical-upstream-ab)
+          fi
+          hold_args=()
+          if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
+              hold_args+=(--hold-inputs-dir "$V42_HOLD_INPUTS")
+          fi
+          # Replay and policy binding read the verified RIS snapshot from inputs-dir/ris.
+          /tmp/geoip-ctl restore-ris --bundle v41-riswhois-inputs.tar.gz --out-dir ris \
+            --sha256 "$(sha256sum v41-riswhois-inputs.tar.gz | cut -d' ' -f1)"
+          TZ=UTC LC_ALL=C /usr/bin/time -f "go replay wall=%e s peak=%M KiB" /tmp/geoip-ctl replay \
+              --inputs-dir . --out-dir "$go_replay" \
+              --data-dir .github/data --as-of "$as_of" \
+              --strict-sha256=true --build-index=true --extract-normalized=true "${block_args[@]}" --json-summary
+          rm -rf "$RUNNER_TEMP/v42-bgp-index" normalized
+          cp -a "$go_replay/loo-bgp-index" "$RUNNER_TEMP/v42-bgp-index"
+          cp -a "$go_replay/normalized" ./normalized
+          TZ=UTC LC_ALL=C /usr/bin/time -f "go build wall=%e s peak=%M KiB" /tmp/geoip-ctl build \
+              --inputs-dir . --replay-dir "$go_replay" \
+              --data-dir .github/data --ris-dir "$RUNNER_TEMP/v41-riswhois" \
+              --out-dir . --as-of "$as_of" \
+              --sing-box "$compiler_dir/sing-box" \
+              --mihomo "$compiler_dir/mihomo" \
+              --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 \
+              --size-metrics "$RUNNER_TEMP/v41-size-metrics.json" \
+              --emit-compat-reports=true "${block_args[@]}" "${hold_args[@]}" "${ab_args[@]}" --json-summary
           test -s "$V41_OUTPUT_FILE" || { echo "::error::v41 GeoIP protobuf was not created: $V41_OUTPUT_FILE"; exit 1; }
           rm -f "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA"
           sha256sum "$V41_OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
@@ -566,12 +484,11 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
 
-          for file in "${legacy_files[@]}" "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_IPSUM_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$HYDRA_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS"; do
+          for file in "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_SUBNET_INPUT" "${historical_block_files[@]}" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "${upstream_required[@]}" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS"; do
             test -s "$file" || { echo "::error::Missing or empty v41 build artifact: $file"; exit 1; }
           done
 
       - name: Validate pipeline inputs and DIRECT protobuf
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -584,7 +501,10 @@ jobs:
           sha256sum -c "$INPUT_PROVENANCE_SHA"
           normalized_args=()
           if [[ "$V42_PIPELINE_MODE" == v42 ]]; then normalized_args=("${input[@]}"); fi
-          python3 .github/scripts/validate_v41_base_artifacts.py --mode "$V42_PIPELINE_MODE" "${normalized_args[@]}" "$OUTPUT_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "$RIR_STATS" "$SOURCE_COUNTS" "$QUALITY_REPORT" "$PROVENANCE_FILE" "$CATEGORY_AUDIT" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE"
+          block_args=()
+          if [[ "$V42_BLOCK_SOURCE_PROFILE" == core ]]; then block_args=(--core-blocks); fi
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then block_args+=(--core-upstream); fi
+          "$GEOIP_CTL" validate base-artifacts --mode "$V42_PIPELINE_MODE" "${block_args[@]}" "${normalized_args[@]}" "$OUTPUT_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "$RIR_STATS" "$SOURCE_COUNTS" "$QUALITY_REPORT" "$PROVENANCE_FILE" "$CATEGORY_AUDIT" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE"
 
           # Independent v41 validation: the final GeoIP must contain exactly RU and PRIVATE,
           # with PRIVATE and the combined RKN set excluded from RU.
@@ -624,19 +544,17 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           cat "$OUTPUT_SHA_FILE"
 
-      # validate_v41_overlay.py (read-only) and validate_v41_release_gate.py are independent
+      # geoip-ctl validate overlay (read-only) and release-gate are independent
       # verifiers over the same immutable build outputs. The gate appends its section to the
       # quality report, which the overlay validator reads, so the gate works on a private copy
       # of the report; the copy (original + gate section, exactly what the in-place run used to
       # produce) replaces the report only after both validators have passed.
+
       - name: Validate overlay and enforce current-build v41 hard/DIRECT policy before release publication (parallel)
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
-          source .github/scripts/v41_parallel_pair.sh
           # Fatal invariants run against this job's *freshly built* outputs.
-          python3 -m unittest discover -s .github/scripts -p 'test_validate_v41_release_gate.py' -v
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
           input=(--base "$OUTPUT_FILE")
@@ -645,11 +563,14 @@ jobs:
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
             bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
           fi
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+            bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/geoip-ctl-replay/loo-bgp-index")
+          fi
           gate_quality="$RUNNER_TEMP/v41-quality-report-gate-copy.txt"
           cp -- "$V41_QUALITY_REPORT" "$gate_quality"
 
           validate_overlay() {
-            python3 .github/scripts/validate_v41_overlay.py \
+            "$GEOIP_CTL" validate overlay \
               --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
               "${input[@]}" \
               --geoip "$V41_OUTPUT_FILE" \
@@ -680,7 +601,7 @@ jobs:
           }
 
           enforce_release_gate() {
-            python3 .github/scripts/validate_v41_release_gate.py \
+            "$GEOIP_CTL" validate release-gate \
               --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" "${input[@]}" \
               --geoip "$V41_OUTPUT_FILE" \
               --hydra "$HYDRA_INPUT" \
@@ -707,8 +628,9 @@ jobs:
               --escapingworm "$ESCAPINGWORM_OPERATOR_INPUT"
           }
 
-          v41_run_pair "validate_v41_overlay.py" validate_overlay \
-            "validate_v41_release_gate.py" enforce_release_gate
+          source .github/scripts/v41_parallel_pair.sh
+          v41_run_pair "geoip-ctl validate overlay" validate_overlay \
+            "geoip-ctl validate release-gate" enforce_release_gate
           # Both passed: publish the gate's section in the existing report.
           cp -- "$gate_quality" "$V41_QUALITY_REPORT"
           # This is the existing quality report shipped both as a Release
@@ -722,426 +644,54 @@ jobs:
           tail -n 17 "$V41_QUALITY_REPORT"
 
       - name: Verify final DIRECT against the full official Telegram feed
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
-          python3 .github/scripts/validate_v41_telegram.py \
+          "$GEOIP_CTL" validate telegram \
             --geoip "$V41_OUTPUT_FILE" --official-feed "$TELEGRAM_OFFICIAL_INPUT"
 
       - name: Verify absolute publication bounds independently
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
-          python3 .github/scripts/validate_v41_publication_bounds.py \
+          "$GEOIP_CTL" validate publication-bounds \
             --candidate "$V41_OUTPUT_FILE" --reference "$V41_OUTPUT_FILE"
 
-      - name: Capture scoped provider feeds (advisory)
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        timeout-minutes: 7
-        shell: bash
-        run: |
-          python3 .github/scripts/audit_v41_direct_provenance.py \
-            --catalog .github/data/v41-audit-global-networks.json \
-            --collect-snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz"
-
-      - name: Audit reviewed prefix coverage (advisory)
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        shell: bash
-        run: |
-          python3 .github/scripts/audit_v41_prefix_candidates.py \
-            --dat "$V41_OUTPUT_FILE" --candidates .github/data/v41-coverage-candidates.tsv \
-            --provider-snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz" \
-            --output "$RUNNER_TEMP/v41-prefix-candidates.json" --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Retain reviewed prefix coverage report
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: v41-prefix-candidates-advisory
-          path: ${{ runner.temp }}/v41-prefix-candidates.json
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Compare pull request candidate with published release
-        id: pr_reference
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          ref="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
-          [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
-          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}"
-          for name in geoip_RU.dat geoip_RU.dat.sha256sum geoip_RU_v41_source_metrics.tsv "$RU_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT"; do
-            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-              --retry 3 --connect-timeout 15 --max-time 90 --max-filesize 67108864 \
-              "$base/$name" -o "$RUNNER_TEMP/previous-$name"
-          done
-          python3 .github/scripts/report_v41_pr_delta.py \
-            --candidate "$V41_OUTPUT_FILE" --reference "$RUNNER_TEMP/previous-geoip_RU.dat" \
-            --reference-checksum "$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum" \
-            --candidate-manifest "$V41_MANIFEST" \
-            --reviewed-ipv6 .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
-            --exact-output "$RUNNER_TEMP/v41-pr-direct-delta.json" \
-            --provider-snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz" \
-            --current-metrics "$V41_METRICS" --previous-metrics "$RUNNER_TEMP/previous-geoip_RU_v41_source_metrics.tsv" \
-            --revision "$ref" --summary "$GITHUB_STEP_SUMMARY"
-          # Keep a bounded exact delta in the PR log as well as the artifact.
-          python3 - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          data = json.loads((Path(os.environ["RUNNER_TEMP"]) / "v41-pr-direct-delta.json").read_text())
-          print(f"Exact DIRECT delta for candidate {data['candidate_dat_sha256']}")
-          for family in ("ipv4", "ipv6"):
-              for change in ("added", "removed"):
-                  scope = data["direct"][family][change]
-                  prefixes = scope["cidrs"]
-                  print(f"{family} {change}: {scope['addresses']} addresses, {len(prefixes)} CIDRs")
-                  if len(prefixes) <= 200:
-                      for prefix in prefixes:
-                          print(f"  {family} {change}: {prefix}")
-                  else:
-                      print("  CIDR list omitted from log; use the exact-delta artifact")
-          PY
-          echo '### Priority ASN and country loss (input inventories)' >> "$GITHUB_STEP_SUMMARY"
-          python3 .github/scripts/validate_v41_priority_loss.py --report-only \
-            --candidate-dat "$V41_OUTPUT_FILE" --manifest "$V41_MANIFEST" --company-prefixes "$COMPANY_ASN_PREFIXES" \
-            --priority-asns .github/data/v41-priority-asns.txt \
-            --previous-origins "$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" --candidate-origins "$RU_PREFIX_INPUT" \
-            --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
-            | tee -a "$GITHUB_STEP_SUMMARY"
-          printf 'release_sha=%s\n' "$ref" >> "$GITHUB_OUTPUT"
-
-      - name: Trace removed IPv4 against selected source snapshots
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import hashlib
-          import ipaddress
-          import json
-          import os
-          from pathlib import Path
-
-          temp = Path(os.environ["RUNNER_TEMP"])
-          delta = json.loads((temp / "v41-pr-direct-delta.json").read_text())
-          removed = delta["direct"]["ipv4"]["removed"]["cidrs"]
-          print("Source-overlap diagnostics for candidate", delta["candidate_dat_sha256"])
-          if len(removed) > 50:
-              print("More than 50 removed CIDRs; use the artifacts for an offline review.")
-              raise SystemExit(0)
-          targets = [ipaddress.ip_network(value) for value in removed]
-          sources = [
-              ("release-selected-origins", temp / ("previous-" + os.environ["RU_PREFIX_INPUT"]), 0),
-              ("candidate-selected-origins", Path(os.environ["RU_PREFIX_INPUT"]), 0),
-              ("release-regional-rir", temp / ("previous-" + os.environ["RIR_RUKZBY_PREFIX_INPUT"]), 1),
-              ("candidate-regional-rir", Path(os.environ["RIR_RUKZBY_PREFIX_INPUT"]), 1),
-              ("candidate-effective-block", Path(os.environ["V41_BLOCKED_FILE"]), 0),
-          ]
-          for label, path, column in sources:
-              raw = path.read_bytes()
-              print(f"Source {label}: sha256={hashlib.sha256(raw).hexdigest()}")
-              matches = {str(target): [] for target in targets}
-              for line in raw.decode("utf-8").splitlines():
-                  if not line or line.startswith("#"):
-                      continue
-                  fields = line.split("\t") if column else line.split()
-                  if len(fields) <= column:
-                      continue
-                  try:
-                      net = ipaddress.ip_network(fields[column], strict=False)
-                  except ValueError:
-                      continue
-                  if net.version == 4:
-                      for target in targets:
-                          if net.overlaps(target):
-                              matches[str(target)].append(line)
-              for target, rows in matches.items():
-                  print(f"  {label} {target}: {len(rows)} overlapping rows")
-                  for row in rows[:20]:
-                      print("    " + row)
-                  if len(rows) > 20:
-                      print("    Additional rows omitted; see retained source snapshot.")
-          PY
-
-      - name: Check changed prefixes in trusted source categories
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import hashlib
-          import ipaddress
-          import json
-          import os
-          from pathlib import Path
-          import sys
-
-          sys.path.insert(0, ".github/scripts")
-          from build_v41_overlay import parse_geoip_dat
-
-          delta = json.loads((Path(os.environ["RUNNER_TEMP"]) / "v41-pr-direct-delta.json").read_text())
-          changes = [(change, cidr) for family in ("ipv4", "ipv6") for change in ("added", "removed")
-                     for cidr in delta["direct"][family][change]["cidrs"]]
-          print("Trusted-source checks for candidate", delta["candidate_dat_sha256"])
-          if len(changes) > 50:
-              print("More than 50 changed CIDRs; use the source snapshots for offline review.")
-              raise SystemExit(0)
-          targets = [(change, ipaddress.ip_network(value)) for change, value in changes]
-          for label, env in (("hydra", "HYDRA_INPUT"), ("v2fly", "V2FLY_INPUT"),
-                             ("loyalsoldier-ru", "LOYALSOLDIER_RU_INPUT"),
-                             ("loyalsoldier-by", "LOYALSOLDIER_BY_INPUT")):
-              path = Path(os.environ[env])
-              print(f"Trusted source {label}: sha256={hashlib.sha256(path.read_bytes()).hexdigest()}")
-              matches = {(change, str(target)): [] for change, target in targets}
-              try:
-                  categories = parse_geoip_dat(path)
-              except (OSError, ValueError, TypeError) as error:
-                  print(f"  {label}: unavailable for category audit: {type(error).__name__}: {error}")
-                  continue
-              for category, prefixes in categories.items():
-                  for net in prefixes:
-                      for change, target in targets:
-                          if net.version == target.version and net.overlaps(target):
-                              matches[(change, str(target))].append((category, str(net)))
-              for (change, target), rows in matches.items():
-                  rows.sort()
-                  print(f"  {label} {change} {target}: {len(rows)} overlapping entries")
-                  for category, prefix in rows[:20]:
-                      print(f"    {category} {prefix}")
-                  if len(rows) > 20:
-                      print("    Additional entries omitted; see retained source snapshot.")
-          PY
-
-      - name: Trace added DIRECT prefixes to candidate inputs
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import hashlib
-          import ipaddress
-          import json
-          import os
-          from pathlib import Path
-          import sys
-          sys.path.insert(0, ".github/scripts")
-          from build_v41_overlay import parse_geoip_dat
-
-          delta = json.loads((Path(os.environ["RUNNER_TEMP"]) / "v41-pr-direct-delta.json").read_text())
-          targets = [ipaddress.ip_network(cidr) for family in ("ipv4", "ipv6")
-                     for cidr in delta["direct"][family]["added"]["cidrs"]]
-          print("Added-prefix overlapping input diagnostics for candidate", delta["candidate_dat_sha256"])
-          if len(targets) > 50:
-              print("More than 50 added CIDRs; inspect retained inputs offline.")
-              raise SystemExit(0)
-          def show(label, digest, matches):
-              print(f"Added source {label}: sha256={digest}")
-              for target in targets:
-                  rows = sorted(matches[str(target)])
-                  print(f"  {label} {target}: {len(rows)} overlaps")
-                  for row in rows[:12]:
-                      print("    " + row)
-                  if len(rows) > 12:
-                      print("    Additional rows omitted; consult retained inputs.")
-          sources = [
-              ("selected-origins", Path(os.environ["RU_PREFIX_INPUT"]), 0),
-              ("regional-rir", Path(os.environ["RIR_RUKZBY_PREFIX_INPUT"]), 1),
-              ("static-overrides", Path(".github/data/v41-static-overrides.tsv"), 0),
-          ]
-          for label, path, column in sources:
-              raw = path.read_bytes()
-              matches = {str(target): [] for target in targets}
-              for line in raw.decode("utf-8").splitlines():
-                  if not line or line.startswith("#"):
-                      continue
-                  fields = line.split("\t") if label != "selected-origins" else line.split()
-                  if len(fields) <= column:
-                      continue
-                  try:
-                      net = ipaddress.ip_network(fields[column], strict=False)
-                  except ValueError:
-                      continue
-                  for target in targets:
-                      if net.version == target.version and net.overlaps(target):
-                          matches[str(target)].append(line)
-              show(label, hashlib.sha256(raw).hexdigest(), matches)
-          path = Path(os.environ["HYDRA_INPUT"])
-          raw = path.read_bytes()
-          matches = {str(target): [] for target in targets}
-          try:
-              categories = parse_geoip_dat(path)
-              for category in ("DIRECT", "WHITELIST"):
-                  for net in categories.get(category, ()):
-                      for target in targets:
-                          if net.version == target.version and net.overlaps(target):
-                              matches[str(target)].append(f"{category} {net}")
-              show("hydra-intent", hashlib.sha256(raw).hexdigest(), matches)
-          except (OSError, ValueError, TypeError) as error:
-              print(f"Added source hydra-intent unavailable: {type(error).__name__}: {error}")
-          PY
-
-      - name: Retain exact pull request DIRECT delta
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: v41-pr-direct-delta
-          path: ${{ runner.temp }}/v41-pr-direct-delta.json
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Audit global origin overlap against current candidate (shadow)
-        if: github.event_name == 'pull_request'
-        timeout-minutes: 10
-        shell: bash
-        run: |
-          python3 .github/scripts/v41_global_infrastructure_shadow.py \
-            --root . --data .github/data \
-            --registry .github/data/v41-global-infrastructure-asns.tsv \
-            --ris-dir "$RUNNER_TEMP/v41-riswhois" \
-            --output "$RUNNER_TEMP/v41-global-shadow/current" --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Audit pinned post-PR68 snapshot (Hydra DIRECT)
-        if: github.event_name == 'pull_request'
-        timeout-minutes: 12
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          release=a5cba14ce896872c00c4399727e34b910a2dc1d0
-          source=db70c62c7d3057a4979ae4d8b6d36242d54ea7eb
-          tag=geoip-v41-snapshot-47549538380.1
-          assets="$RUNNER_TEMP/v41-shadow-assets"
-          restored="$RUNNER_TEMP/v41-shadow-restored"
-          mkdir -p "$assets"
-          git fetch --no-tags origin "$source" "$release"
-          git show "$release:geoip_RU_v41_release_manifest.json" > "$assets/manifest.json"
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$assets" \
-            --pattern as-ip-blocks.tar.gz --pattern 'v41-*-inputs.tar.gz' \
-            --pattern geoip_RU_input_provenance.tsv --pattern geoip_RU.dat \
-            --pattern geoip_RU_v41_manifest.json
-          python3 .github/scripts/verify_v41_snapshot_replay.py \
-            --manifest "$assets/manifest.json" --manifest-sha256 "$(sha256sum "$assets/manifest.json" | cut -d' ' -f1)" \
-            restore-inputs --inputs "$assets" --source-repo . --output "$restored"
-          python3 - "$assets" <<'PY'
-          import hashlib, json, pathlib, sys
-          root = pathlib.Path(sys.argv[1])
-          manifest = json.loads((root / "manifest.json").read_text())
-          for name in ("geoip_RU.dat", "geoip_RU_v41_manifest.json"):
-              payload = (root / name).read_bytes()
-              assert manifest["assets"][name] == {"bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
-          PY
-          cp "$assets/geoip_RU.dat" "$assets/geoip_RU_v41_manifest.json" "$restored/"
-          for name in geoip_RU_BY_KZ_rir_registered_prefixes.tsv \
-            geoip_RU_company_asn_bgp_prefixes.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt \
-            geoip_RU_BY_KZ_asn_bgp_prefixes.txt; do
-            git show "$release:$name" > "$restored/$name"
-          done
-          mkdir -p "$RUNNER_TEMP/v41-shadow-source"
-          git archive "$source" .github/data | tar -x -C "$RUNNER_TEMP/v41-shadow-source"
-          # Freeze the pre-78 provider scope for this historical Hydra-only assertion.
-          git fetch --no-tags origin 810914d3ea8e90d3a051d548e82d2622406c288e
-          git show 810914d3ea8e90d3a051d548e82d2622406c288e:.github/data/v41-global-infrastructure-asns.tsv > "$RUNNER_TEMP/v41-shadow-source/.github/data/v41-global-infrastructure-asns.tsv"
-          python3 - "$restored" "$RUNNER_TEMP/v41-shadow-source/.github/data" "$RUNNER_TEMP/v41-global-shadow/pinned" <<'PY'
-          import json, sys
-          from pathlib import Path
-          sys.path.insert(0, ".github/scripts")
-          import build_v41_overlay as b
-          from audit_v41_direct_provenance import read_layers, global_guard_layers
-          from v41_corporate_byoip import read_registry
-          from v41_global_infrastructure_guard import compute, write_mask
-          from v41_riswhois import verify_bundle
-          root, data, out = map(Path, sys.argv[1:])
-          manifest = json.loads((root / "geoip_RU_v41_manifest.json").read_text())
-          dat = root / "geoip_RU.dat"
-          before = b.parse_geoip_dat(dat)["RU"]
-          layers, _ = read_layers(root, dat, data, manifest)
-          direct, independent = global_guard_layers(layers)
-          independent["reviewed-byoip"] = set(read_registry(data / "v41-reviewed-corporate-byoip.tsv"))
-          verify_bundle(root / "v41-riswhois-inputs.tar.gz", root / "ris")
-          mask, report = compute(before, b.union_networks(*independent.values()), root, root / "ris",
-                                 registry=data / "v41-global-infrastructure-asns.tsv",
-                                 policy_path=data / "geoip_RU_company_asn_policy.tsv",
-                                 audit_path=out / "hydra-direct-global-audit.tsv")
-          if any(b.subtract(b.intervals(mask, v), b.intervals(direct, v)) for v in (4, 6)):
-              raise ValueError("pinned post-PR68 audit unexpectedly removed non-Hydra coverage")
-          write_mask(out / "removed-cidrs.txt", mask)
-          print("PINNED_HYDRA_DIRECT_AUDIT: " + json.dumps(report["hydra_direct_audit"], sort_keys=True))
-          PY
-          mkdir -p "$RUNNER_TEMP/v41-global-shadow/current"
-          cp v41-hydra-direct-global-audit.tsv v41-hydra-direct-global-audit.json "$RUNNER_TEMP/v41-global-shadow/current/"
-
-      - name: Retain global origin shadow audits
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: v41-global-infrastructure-shadow
-          path: ${{ runner.temp }}/v41-global-shadow/
-          if-no-files-found: warn
-          retention-days: 30
-
-      - name: Cross-check priority BGP origins (advisory)
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          if ! python3 .github/scripts/check_v41_bgp_observations.py \
-            --archive "$IPVERSE_BGP_ARCHIVE" --asns 12389 13238 25106 208795 6697 9198 35673 39433 51365 43601 43934 44288 62170 \
-            --output "$RUNNER_TEMP/v41-bgp-crosscheck.json" --summary "$GITHUB_STEP_SUMMARY"; then
-            echo '::warning::BGP cross-check failed; no routing changes were made.'
-            echo 'BGP cross-check unavailable; inspect the job log.' >> "$GITHUB_STEP_SUMMARY"
-            printf '%s\n' '{"status":"unavailable","reason":"cross-check failed; see job log"}' > "$RUNNER_TEMP/v41-bgp-crosscheck.json"
-          fi
-
-      - name: Retain BGP advisory report
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: v41-pr-bgp-crosscheck
-          path: ${{ runner.temp }}/v41-bgp-crosscheck.json
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Verify and retain the exact ipverse build input
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
-          python3 .github/scripts/verify_v41_ipverse_archive.py \
+          "$GEOIP_CTL" ipverse-verify \
             --provenance "$INPUT_PROVENANCE" --archive "$IPVERSE_BGP_ARCHIVE"
 
       - name: Retain the exact RIR and IANA build inputs
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
-          python3 .github/scripts/bundle_v41_registry_inputs.py create \
+          /tmp/geoip-ctl bundle create \
             "$INPUT_PROVENANCE" . "$REGISTRY_INPUTS_ARCHIVE"
           sha256sum "$REGISTRY_INPUTS_ARCHIVE" > "$REGISTRY_INPUTS_SHA"
 
       - name: Archive the exact rolling routing feeds
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
-          python3 .github/scripts/bundle_v41_registry_inputs.py \
-            --upstream-catalog .github/data/v41-upstream-sources.json create \
+          upstream_scope=--upstream-catalog
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then upstream_scope=--core-upstream-catalog; fi
+          /tmp/geoip-ctl bundle \
+            "$upstream_scope" .github/data/v41-upstream-sources.json create \
             "$INPUT_PROVENANCE" . "$UPSTREAM_INPUTS_ARCHIVE"
           sha256sum "$UPSTREAM_INPUTS_ARCHIVE" > "$UPSTREAM_INPUTS_SHA"
 
-      - name: Archive the exact current and historical block inputs
-        if: needs.changes.outputs.pending_sha == ''
+      - name: Archive the exact block inputs for the selected profile
         shell: bash
         run: |
           set -euo pipefail
-          python3 .github/scripts/bundle_v41_registry_inputs.py --block-inputs create \
+          block_scope=--block-inputs
+          if [[ "$V42_BLOCK_SOURCE_PROFILE" == core ]]; then block_scope=--core-block-inputs; fi
+          /tmp/geoip-ctl bundle "$block_scope" create \
             "$INPUT_PROVENANCE" . "$BLOCK_INPUTS_ARCHIVE"
           sha256sum "$BLOCK_INPUTS_ARCHIVE" > "$BLOCK_INPUTS_SHA"
 
       - name: Compile and verify sing-box and RU-only mihomo rule-sets from the Full DAT
-        if: needs.changes.outputs.pending_sha == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -1150,32 +700,32 @@ jobs:
           source .github/scripts/install_v41_rule_compilers.sh
           install_v41_sing_box "$compiler_dir"
           install_v41_mihomo "$compiler_dir"
-          python3 .github/scripts/build_v41_srs.py --sing-box "$compiler_dir/sing-box" \
-            --metrics "$RUNNER_TEMP/v41-size-metrics.json"
-          sha256sum -c geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum
+          sha256sum -c geoip_RU.dat.sha256sum geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum geoip_RU.mrs.sha256sum
           "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/ru.json" geoip_RU.srs
           "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/private.json" geoip_PRIVATE.srs
-          V41_TEST_MIHOMO="$compiler_dir/mihomo" V41_TEST_SING_BOX="$compiler_dir/sing-box" \
-            python3 -m unittest discover -s .github/scripts -p 'test_build_v41_mrs.py' -v
-          python3 .github/scripts/build_v41_mrs.py --mihomo "$compiler_dir/mihomo" \
-            --sing-box "$compiler_dir/sing-box" --output . --metrics "$RUNNER_TEMP/v41-size-metrics.json"
+          "$GEOIP_CTL" rulesets verify-mrs --verify-only --mihomo "$compiler_dir/mihomo" \
+              --sing-box "$compiler_dir/sing-box" --output .
           "$compiler_dir/mihomo" convert-ruleset ipcidr mrs geoip_RU.mrs "$compiler_dir/ru.mrs.txt"
-          python3 .github/scripts/validate_v41_routing_matrix.py --dat "$V41_OUTPUT_FILE" \
+          "$GEOIP_CTL" validate routing-matrix --dat "$V41_OUTPUT_FILE" \
             --ru-srs-source "$compiler_dir/ru.json" --private-srs-source "$compiler_dir/private.json" \
             --ru-mrs-source "$compiler_dir/ru.mrs.txt" \
             --fixtures .github/data/v41-routing-fixtures.tsv --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
             --summary "$GITHUB_STEP_SUMMARY"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             mkdir -p "$RUNNER_TEMP/v41-offline-tools"
-            cp "$compiler_dir/sing-box" "$compiler_dir/mihomo" /tmp/geoip-direct-ru-by-kz-v37-builder "$RUNNER_TEMP/v41-offline-tools/"
-            (cd "$RUNNER_TEMP/v41-offline-tools" && sha256sum * > SHA256SUMS)
+            cp "$compiler_dir/sing-box" "$compiler_dir/mihomo" /tmp/geoip-ctl "$RUNNER_TEMP/v41-offline-tools/"
+            (cd "$RUNNER_TEMP/v41-offline-tools" && sha256sum sing-box mihomo geoip-ctl > SHA256SUMS)
+            if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
+              cp -a -- "$V42_HOLD_INPUTS" "$RUNNER_TEMP/v41-offline-tools/v42-hold-inputs"
+            fi
           fi
 
       - name: Retain pinned binaries for offline replay
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: replay_tools_upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: v41-offline-replay-tools
+          name: v41-offline-replay-tools-${{ github.run_attempt }}
           path: ${{ runner.temp }}/v41-offline-tools/
           if-no-files-found: error
           retention-days: 3
@@ -1189,26 +739,21 @@ jobs:
           mkdir -p "$assets"
           cp "$V41_OUTPUT_FILE" "$assets/geoip_RU.dat"
           cp geoip_RU.srs geoip_PRIVATE.srs "$assets/"
-          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-            --connect-timeout 10 --max-time 90 --retry 2 --max-filesize 67108864 \
-            --output "$assets/sing-box.tar.gz" https://github.com/SagerNet/sing-box/releases/download/v1.13.12/sing-box-1.13.12-linux-amd64.tar.gz
-          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-            --connect-timeout 10 --max-time 90 --retry 2 --max-filesize 67108864 \
-            --output "$assets/xray.zip" https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-linux-64.zip
-          printf '%s  %s\n' 1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4 "$assets/sing-box.tar.gz" | sha256sum -c -
-          printf '%s  %s\n' 8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40 "$assets/xray.zip" | sha256sum -c -
-          tar -xOzf "$assets/sing-box.tar.gz" sing-box-1.13.12-linux-amd64/sing-box > "$assets/sing-box"
+          source .github/scripts/install_v41_rule_compilers.sh
+          v41_fetch_pinned_tool sing-box "$assets/sing-box.tar.gz"
+          v41_fetch_pinned_tool xray "$assets/xray.zip"
+          tar -xOzf "$assets/sing-box.tar.gz" sing-box-1.14.9-linux-amd64/sing-box > "$assets/sing-box"
           unzip -p "$assets/xray.zip" xray > "$assets/xray"
           chmod 0755 "$assets/sing-box" "$assets/xray"
           sudo unshare --net bash -eu -c '
             ip link set dev lo up
-            exec runuser -u "$1" -- python3 "$2" --assets "$3" --output "$4"
-          ' _ "$(id -un)" "$GITHUB_WORKSPACE/.github/scripts/check_v41_client_dns_local.py" \
+            exec runuser -u "$1" -- "$2" client-dns --assets "$3" --output "$4"
+          ' _ "$(id -un)" "$GEOIP_CTL" \
               "$assets" "$RUNNER_TEMP/v41-candidate-client-results.json"
 
       - name: Retain candidate client route evidence
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v41-candidate-client-routing
           path: ${{ runner.temp }}/v41-candidate-client-results.json
@@ -1216,108 +761,69 @@ jobs:
           retention-days: 30
 
       - name: Retain output size and family metrics
-        if: needs.changes.outputs.pending_sha == ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v41-output-size-metrics
           path: ${{ runner.temp }}/v41-size-metrics.json
           if-no-files-found: error
           retention-days: 30
 
-      - name: Bind strict source health to the candidate policy
-        id: strict_health
-        if: needs.changes.outputs.pending_sha == ''
-        shell: bash
-        env:
-          SNAPSHOT_VERSION: ${{ inputs.snapshot_version }}
-        run: bash .github/scripts/verify_v41_publication_candidate.sh --bind-health
-
-      - name: Bind validated files to this build
-        if: needs.changes.outputs.pending_sha == ''
-        shell: bash
-        run: |
-          python3 .github/scripts/v41_release_manifest.py create . \
-            --source-sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY" \
-            --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
-
-      - name: Review dated rules and route fragmentation (advisory)
-        if: needs.changes.outputs.pending_sha == ''
-        continue-on-error: true
-        shell: bash
-        run: |
-          previous="$RUNNER_TEMP/previous-geoip_RU.dat"
-          checksum="$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum"
-          if [[ ! -s "$previous" || ! -s "$checksum" ]]; then
-            ref="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)" || ref=""
-            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
-              base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}"
-              curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$base/geoip_RU.dat" -o "$previous" || true
-              curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$base/geoip_RU.dat.sha256sum" -o "$checksum" || true
-            fi
-          fi
-          options=()
-          if [[ -s "$previous" && -s "$checksum" ]] && [[ "$(sha256sum "$previous" | cut -d' ' -f1)" == "$(awk 'NR==1 {print $1}' "$checksum")" ]]; then
-            options+=(--previous-geoip "$previous")
-          else
-            echo '::warning::Previous verified DAT unavailable; fragmentation delta unknown.'
-          fi
-          python3 .github/scripts/v41_corporate_review_report.py "${options[@]}" \
-            --overrides .github/data/v41-static-overrides.tsv \
-            --retention "$RETENTION_TABLE" \
-            --origins "$RU_PREFIX_INPUT" --rir "$RIR_RUKZBY_PREFIX_INPUT" \
-            --hard "$BLOCKED_IP_EXACT_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" --archive "$IPVERSE_BGP_ARCHIVE" --ip-list "$BLOCKED_IP_RAW_INPUT" --ipresolve "$BLOCKED_IPRESOLVE_INPUT" --policy-manifest "$V41_MANIFEST" --policy-sha256 "${{ steps.strict_health.outputs.policy_sha256 }}" \
-            --geographic-ipv4 .github/data/v41-regional-admission-exclusions.tsv \
-            --geographic-ipv6 .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
-            --output "$RUNNER_TEMP/v41-corporate-review.json" --summary "$GITHUB_STEP_SUMMARY" \
-            || echo '::warning::Dated corporate review is unknown; see job log.'
-
-      - name: Retain dated review evidence
-        if: needs.changes.outputs.pending_sha == '' && (always())
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: v41-corporate-dated-review
-          path: ${{ runner.temp }}/v41-corporate-review.json
-          if-no-files-found: warn
-          retention-days: 30
-
       - name: IPv6 evidence (diagnostic only)
-        if: needs.changes.outputs.pending_sha == ''
         continue-on-error: true
         run: |
-          python3 .github/scripts/v41_ipv6_evidence.py . "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" "$RUNNER_TEMP/evidence/current"
-
-      - name: Full offline snapshot replay (all four client files)
-        if: github.event_name == 'pull_request'
-        timeout-minutes: 55
-        shell: bash
-        run: bash .github/scripts/v41_snapshot_replay_gate.sh current "$PWD"
+          "$GEOIP_CTL" report ipv6-evidence --root . --ris-dump "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" --out "$RUNNER_TEMP/evidence/current"
 
       - name: Retain IPv6 evidence
-        if: needs.changes.outputs.pending_sha == '' && (always())
+        if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v41-ipv6-bgp-evidence
           path: ${{ runner.temp }}/evidence/
           retention-days: 30
 
-      - name: Retain full offline replay result
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: v41-full-offline-replay
-          path: |
-            ${{ runner.temp }}/v41-offline-replay-result.json
-          if-no-files-found: warn
-          retention-days: 30
+      - name: Stage the original shadow and source evidence
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/v41-advisory-inputs"
+          mkdir "$evidence"
+          cp v41-global-pre-guard.dat "$evidence/"
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == historical ]]; then
+            cp v41-hydra-direct-global-audit.{tsv,json} "$evidence/"
+          fi
+          for name in "$V2FLY_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" \
+            "$DAVOYAN_INPUT" "$DIGNE_INPUT" "$GOLUKON_INPUT" "$GRIMBIRD_INPUT"; do
+            if [[ -f "$name" ]]; then
+              cp -- "$name" "$evidence/"
+            fi
+          done
 
-      - name: Upload v41 validated build artifact
-        if: needs.changes.outputs.pending_sha == ''
-        id: candidate_upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Retain immutable PR source evidence
+        if: github.event_name == 'pull_request'
+        id: advisory_inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: geoip-direct-rukzby-v41-candidate
+          name: v41-advisory-inputs-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/v41-advisory-inputs/
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Retain the candidate's Go BGP index
+        if: github.event_name == 'pull_request' && env.V42_BGP_INDEX_ENGINE == 'go'
+        id: bgp_index
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-bgp-index-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/v42-bgp-index/
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload compiled candidate and exact inputs for binding
+        id: assembled_upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v41-assembled-candidate-${{ github.run_attempt }}
           path: |
             as-ip-blocks.tar.gz
             v41-registry-inputs.tar.gz
@@ -1326,7 +832,6 @@ jobs:
             v41-riswhois-inputs.tar.gz
             geoip_RU_v41_block_inputs.sha256sum
             v41-global-geoip-exclusions.txt
-            geoip_RU_v41_release_manifest.json
             geoip_RU_v41_upstream_inputs.sha256sum
             telegram-official-cidrs.txt
             geoip_RU_v41_registry_inputs.sha256sum
@@ -1375,8 +880,8 @@ jobs:
             geoip_RU_shared_infrastructure_bgp_prefixes.txt
             geoip_RU_source_counts.txt
             geoip_RU_sources.txt
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'geoip_RU_v37_additional_provenance.tsv' || 'normalized/manifest.json' }}
-            ${{ env.V42_PIPELINE_MODE == 'legacy' && 'geoip_RU_v37_base.dat' || 'normalized/**/*.gz' }}
+            normalized/manifest.json
+            normalized/**/*.gz
             geoip_RU_v37_base_quality_report.txt
             geoip_RU_v38_approved_blocked_baseline.txt
             geoip_RU_v38_pinned_antifilter-ip.lst
@@ -1397,36 +902,491 @@ jobs:
             refilter-ipsum.lst
             w1zardz-ru-ipv4.txt
           if-no-files-found: error
+          retention-days: 3
+
+  candidate:
+    needs: assemble
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.candidate_upload.outputs.artifact-id }}
+      archive_cache_key: ${{ steps.archive_scope.outputs.key }}
+      predecessor_release_sha: ${{ steps.strict_health.outputs.predecessor_release_sha }}
+    defaults:
+      run:
+        working-directory: candidate
+    steps:
+      - name: Checkout candidate binding scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the pinned Go SDK for Source Health
+        if: env.V42_PIPELINE_MODE == 'v42'
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+
+      - name: Download the compiled candidate and exact inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: candidate
+
+      - name: Scope the immutable archive cache
+        id: archive_scope
+        working-directory: .
+        env:
+          CACHE_CONFIG_SHA: ${{ hashFiles('.github/data/**', 'internal/cas/**', 'internal/replay/**', 'internal/gate/**', 'internal/upstream/**', 'internal/pubgen/**', 'cmd/geoip-ctl/**', 'internal/sourcehealth/**', 'go.mod', 'go.sum', '.github/scripts/install_v41_rule_compilers.sh') }}
+          CACHE_PLATFORM: ${{ runner.os }}-${{ runner.arch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="$(git ls-remote --exit-code origin refs/heads/release | cut -f1)"
+          [[ "$ref" =~ ^[0-9a-f]{40}$ && "$CACHE_CONFIG_SHA" =~ ^[0-9a-f]{64}$ ]]
+          scope="$(printf '%s\n' "$ref" "$CACHE_CONFIG_SHA" "$CACHE_PLATFORM" "$V42_PIPELINE_MODE" "$(go version)" | sha256sum | cut -d' ' -f1)"
+          printf 'ref=%s\nkey=v41-immutable-archives-v1-%s\n' "$ref" "$scope" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the verified archive byte cache
+        id: archive_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/v41-archive-blobs
+          key: ${{ steps.archive_scope.outputs.key }}
+
+      - name: Bind strict source health to the candidate policy
+        id: strict_health
+        shell: bash
+        env:
+          SNAPSHOT_VERSION: ${{ inputs.snapshot_version }}
+          REVIEWED_SEMANTIC_DRIFT_SHA: ${{ inputs.reviewed_semantic_drift_sha256 }}
+          V41_ARCHIVE_CACHE_DIR: ${{ runner.temp }}/v41-archive-blobs
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_publication_candidate.sh" --bind-health
+
+      - name: Save verified immutable archive bytes
+        if: steps.archive_cache.outputs.cache-hit != 'true' && steps.archive_scope.outputs.ref == steps.strict_health.outputs.predecessor_release_sha
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/v41-archive-blobs
+          key: ${{ steps.archive_scope.outputs.key }}
+
+      - name: Bind validated files to this build
+        shell: bash
+        run: |
+          set -euo pipefail
+          geoip_ctl="/tmp/geoip-ctl"
+          if [[ ! -x "$geoip_ctl" ]]; then
+            (cd "$GITHUB_WORKSPACE" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
+          fi
+          "$geoip_ctl" release-manifest create . \
+            --source-sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY" \
+            --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+
+      - name: Review dated rules and route fragmentation (advisory)
+        continue-on-error: true
+        shell: bash
+        run: |
+          previous="$RUNNER_TEMP/previous-geoip_RU.dat"
+          checksum="$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum"
+          if [[ ! -s "$previous" || ! -s "$checksum" ]]; then
+            ref="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)" || ref=""
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+              base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}"
+              curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$base/geoip_RU.dat" -o "$previous" || true
+              curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$base/geoip_RU.dat.sha256sum" -o "$checksum" || true
+            fi
+          fi
+          options=()
+          if [[ -s "$previous" && -s "$checksum" ]] && [[ "$(sha256sum "$previous" | cut -d' ' -f1)" == "$(awk 'NR==1 {print $1}' "$checksum")" ]]; then
+            options+=(--previous-geoip "$previous")
+          else
+            echo '::warning::Previous verified DAT unavailable; fragmentation delta unknown.'
+          fi
+          geoip_ctl="/tmp/geoip-ctl"
+          if [[ ! -x "$geoip_ctl" ]]; then
+            (cd "$GITHUB_WORKSPACE" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
+          fi
+          dns_args=()
+          if [[ "$V42_BLOCK_SOURCE_PROFILE" == historical ]]; then
+            dns_args=(--ip-list "$BLOCKED_IP_RAW_INPUT" --ipresolve "$BLOCKED_IPRESOLVE_INPUT")
+          else
+            echo "Antifilter DNS-derived diagnostics: UNAVAILABLE (Core candidate has no advisory inputs)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          "$geoip_ctl" report corporate-review "${options[@]}" "${dns_args[@]}" \
+            --overrides "$GITHUB_WORKSPACE/.github/data/v41-static-overrides.tsv" \
+            --retention "$GITHUB_WORKSPACE/$RETENTION_TABLE" \
+            --origins "$RU_PREFIX_INPUT" --rir "$RIR_RUKZBY_PREFIX_INPUT" \
+            --hard "$BLOCKED_IP_EXACT_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" --archive "$IPVERSE_BGP_ARCHIVE" --policy-manifest "$V41_MANIFEST" --policy-sha256 "${{ steps.strict_health.outputs.policy_sha256 }}" \
+            --geographic-ipv4 "$GITHUB_WORKSPACE/.github/data/v41-regional-admission-exclusions.tsv" \
+            --geographic-ipv6 "$GITHUB_WORKSPACE/.github/data/v41-reviewed-ipv6-admission-exclusions.tsv" \
+            --output "$RUNNER_TEMP/v41-corporate-review.json" --summary "$GITHUB_STEP_SUMMARY" \
+            || echo '::warning::Dated corporate review is unknown; see job log.'
+
+      - name: Retain dated review evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v41-corporate-dated-review
+          path: ${{ runner.temp }}/v41-corporate-review.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload v41 validated build artifact
+        id: candidate_upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geoip-direct-rukzby-v41-candidate
+          path: candidate/
+          if-no-files-found: error
           retention-days: 30
 
       - name: Report exact Antifilter delta and last verified live resolver input
-        if: github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != ''
+        if: github.event_name == 'pull_request' && env.V42_BLOCK_SOURCE_PROFILE == 'historical'
         continue-on-error: true
         timeout-minutes: 7
-        env:
-          ADVISORY_RELEASE_SHA: ${{ steps.pr_reference.outputs.release_sha }}
         shell: bash
         run: |
-          python3 .github/scripts/audit_v41_block_feed_delta.py \
-            --repository "$GITHUB_REPOSITORY" --candidate . --previous-release "$ADVISORY_RELEASE_SHA" \
+          set -euo pipefail
+          predecessor="$(jq -er .predecessor_release_sha "$V41_MANIFEST")"
+          geoip_ctl="/tmp/geoip-ctl"
+          if [[ ! -x "$geoip_ctl" ]]; then
+            (cd "$GITHUB_WORKSPACE" && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
+          fi
+          "$geoip_ctl" audit block-feed-delta \
+            --repository "$GITHUB_REPOSITORY" --candidate . --previous-release "$predecessor" \
             --output "$RUNNER_TEMP/v41-block-feed-delta.json" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload advisory Antifilter report
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && env.V42_BLOCK_SOURCE_PROFILE == 'historical'
         continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v41-block-feed-delta-advisory
           path: ${{ runner.temp }}/v41-block-feed-delta.json
           if-no-files-found: error
           retention-days: 30
 
+  pr-baseline:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.baseline_upload.outputs.artifact-id }}
+      release_sha: ${{ steps.pr_reference.outputs.release_sha }}
+    steps:
+      - name: Checkout pinned audit scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Capture the published comparison baseline by commit
+        id: pr_reference
+        shell: bash
+        run: |
+          baseline="$RUNNER_TEMP/v41-pr-baseline"
+          mkdir "$baseline"
+          ref="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
+          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}"
+          for name in geoip_RU.dat geoip_RU.dat.sha256sum geoip_RU_v41_source_metrics.tsv "$RU_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT"; do
+            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+              --retry 3 --connect-timeout 15 --max-time 90 --max-filesize 67108864 \
+              "$base/$name" -o "$baseline/previous-$name"
+          done
+          printf 'release_sha=%s\n' "$ref" >> "$GITHUB_OUTPUT"
+
+      - name: Capture scoped provider feeds (advisory)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+          /tmp/geoip-ctl audit direct-provenance \
+            --catalog .github/data/v41-audit-global-networks.json \
+            --collect-snapshot "$RUNNER_TEMP/v41-pr-baseline/v41-provider-snapshot.json.gz"
+
+      - name: Retain immutable PR comparison baseline
+        id: baseline_upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v41-pr-baseline-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/v41-pr-baseline/
+          if-no-files-found: error
+          retention-days: 3
+
+  pr-evidence:
+    needs: [assemble, pr-baseline]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      ADVISORY_RELEASE_SHA: ${{ needs.pr-baseline.outputs.release_sha }}
+    steps:
+      - name: Checkout PR evidence scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the exact compiled candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+
+      - name: Download the exact PR source evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.advisory_inputs_id }}
+          digest-mismatch: error
+          merge-multiple: true
+
+      - name: Download the pinned PR comparison inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pr-baseline.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}
+
+      - name: Download the candidate's Go BGP index
+        if: needs.assemble.outputs.bgp_index_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.bgp_index_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/v42-bgp-index
+
+      - name: Restore verified RIS evidence from the build snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+          echo "GEOIP_CTL=/tmp/geoip-ctl" >> "$GITHUB_ENV"
+          /tmp/geoip-ctl restore-ris --bundle v41-riswhois-inputs.tar.gz --out-dir "$RUNNER_TEMP/v41-riswhois" \
+            --sha256 "$(sha256sum v41-riswhois-inputs.tar.gz | cut -d' ' -f1)"
+
+      - name: Compare pull request candidate with published release
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GEOIP_CTL" report pr-delta \
+            --candidate "$V41_OUTPUT_FILE" --reference "$RUNNER_TEMP/previous-geoip_RU.dat" \
+            --reference-checksum "$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum" \
+            --candidate-manifest "$V41_MANIFEST" \
+            --reviewed-ipv6 .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
+            --exact-output "$RUNNER_TEMP/v41-pr-direct-delta.json" \
+            --provider-snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz" \
+            --current-metrics "$V41_METRICS" --previous-metrics "$RUNNER_TEMP/previous-geoip_RU_v41_source_metrics.tsv" \
+            --revision "$ADVISORY_RELEASE_SHA" --summary "$GITHUB_STEP_SUMMARY"
+          # Log counts; the artifact retains exact prefixes.
+          jq -r '
+            "Exact DIRECT delta for candidate \(.candidate_dat_sha256)",
+            ("ipv4 added: \(.direct.ipv4.added.addresses) addresses, \(.direct.ipv4.added.cidrs | length) CIDRs"),
+            ("ipv4 removed: \(.direct.ipv4.removed.addresses) addresses, \(.direct.ipv4.removed.cidrs | length) CIDRs"),
+            ("ipv6 added: \(.direct.ipv6.added.addresses) addresses, \(.direct.ipv6.added.cidrs | length) CIDRs"),
+            ("ipv6 removed: \(.direct.ipv6.removed.addresses) addresses, \(.direct.ipv6.removed.cidrs | length) CIDRs")
+          ' "$RUNNER_TEMP/v41-pr-direct-delta.json"
+          echo '### Priority ASN and country loss (input inventories)' >> "$GITHUB_STEP_SUMMARY"
+          "$GEOIP_CTL" validate priority-loss --report-only \
+            --candidate-dat "$V41_OUTPUT_FILE" --manifest "$V41_MANIFEST" --company-prefixes "$COMPANY_ASN_PREFIXES" \
+            --priority-asns .github/data/v41-priority-asns.txt \
+            --previous-origins "$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" --candidate-origins "$RU_PREFIX_INPUT" \
+            --previous-rir "$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" --candidate-rir "$RIR_RUKZBY_PREFIX_INPUT" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Trace removed IPv4 against selected source snapshots
+        shell: bash
+        run: |
+          "$GEOIP_CTL" report delta-trace \
+            --delta "$RUNNER_TEMP/v41-pr-direct-delta.json" --mode removed-v4 \
+            --source "release-selected-origins=$RUNNER_TEMP/previous-${RU_PREFIX_INPUT}" \
+            --source "candidate-selected-origins=${RU_PREFIX_INPUT}" \
+            --source "release-regional-rir=$RUNNER_TEMP/previous-${RIR_RUKZBY_PREFIX_INPUT}" \
+            --source "candidate-regional-rir=${RIR_RUKZBY_PREFIX_INPUT}" \
+            --source "candidate-effective-block=${V41_BLOCKED_FILE}" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check changed prefixes in trusted source categories
+        shell: bash
+        run: |
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+            echo "Advisory DAT attribution: UNAVAILABLE (Core generation has no advisory DAT)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          "$GEOIP_CTL" report delta-trace \
+            --delta "$RUNNER_TEMP/v41-pr-direct-delta.json" --mode all \
+            --source "hydra=${HYDRA_INPUT}" \
+            --source "v2fly=${V2FLY_INPUT}" \
+            --source "loyalsoldier-ru=${LOYALSOLDIER_RU_INPUT}" \
+            --source "loyalsoldier-by=${LOYALSOLDIER_BY_INPUT}" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Trace added DIRECT prefixes to candidate inputs
+        shell: bash
+        run: |
+          advisory_args=()
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == historical ]]; then advisory_args=(--source "hydra-intent=${HYDRA_INPUT}"); fi
+          "$GEOIP_CTL" report delta-trace \
+            --delta "$RUNNER_TEMP/v41-pr-direct-delta.json" --mode added \
+            --source "selected-origins=${RU_PREFIX_INPUT}" \
+            --source "regional-rir=${RIR_RUKZBY_PREFIX_INPUT}" \
+            --source "static-overrides=.github/data/v41-static-overrides.tsv" \
+            "${advisory_args[@]}" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain exact pull request DIRECT delta
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v41-pr-direct-delta
+          path: ${{ runner.temp }}/v41-pr-direct-delta.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Audit global origin overlap against current candidate (shadow)
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+            echo "Hydra shadow attribution: UNAVAILABLE (Core generation has no Hydra input; mandatory P10/P11 validation ran in assemble)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          bgp_args=()
+          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
+            bgp_args=(--bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
+          fi
+          mkdir -p "$RUNNER_TEMP/v41-global-shadow/current"
+          cp v41-hydra-direct-global-audit.{tsv,json} "$RUNNER_TEMP/v41-global-shadow/current/"
+          "$GEOIP_CTL" audit global-infra-shadow \
+            --root . --data .github/data \
+            --registry .github/data/v41-global-infrastructure-asns.tsv \
+            --ris-dir "$RUNNER_TEMP/v41-riswhois" \
+            --output "$RUNNER_TEMP/v41-global-shadow/current" --summary "$GITHUB_STEP_SUMMARY" \
+            "${bgp_args[@]}"
+
+      - name: Retain global origin shadow audits
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v41-global-infrastructure-shadow
+          path: ${{ runner.temp }}/v41-global-shadow/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Cross-check priority BGP origins (advisory)
+        shell: bash
+        run: |
+          if ! "$GEOIP_CTL" audit bgp-observations \
+            --archive "$IPVERSE_BGP_ARCHIVE" --asns 12389,13238,25106,208795,6697,9198,35673,39433,51365,43601,43934,44288,62170 \
+            --output "$RUNNER_TEMP/v41-bgp-crosscheck.json" --summary "$GITHUB_STEP_SUMMARY"; then
+            echo '::warning::BGP cross-check failed; no routing changes were made.'
+            echo 'BGP cross-check unavailable; inspect the job log.' >> "$GITHUB_STEP_SUMMARY"
+            printf '%s\n' '{"status":"unavailable","reason":"cross-check failed; see job log"}' > "$RUNNER_TEMP/v41-bgp-crosscheck.json"
+          fi
+
+      - name: Retain BGP advisory report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v41-pr-bgp-crosscheck
+          path: ${{ runner.temp }}/v41-bgp-crosscheck.json
+          if-no-files-found: error
+          retention-days: 30
+
+  provider-advisories:
+    needs: [assemble, pr-baseline]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    continue-on-error: true
+    env:
+      ADVISORY_RELEASE_SHA: ${{ needs.pr-baseline.outputs.release_sha }}
+    steps:
+      - name: Checkout PR evidence scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the exact compiled candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+
+      - name: Download the exact PR source evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.advisory_inputs_id }}
+          digest-mismatch: error
+          merge-multiple: true
+
+      - name: Download the pinned PR comparison inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pr-baseline.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}
+
+      - name: Download the candidate's Go BGP index
+        if: env.V42_BGP_INDEX_ENGINE == 'go'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.bgp_index_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/v42-bgp-index
+
+      - name: Restore verified RIS evidence from the build snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+          echo "GEOIP_CTL=/tmp/geoip-ctl" >> "$GITHUB_ENV"
+          /tmp/geoip-ctl restore-ris --bundle v41-riswhois-inputs.tar.gz --out-dir "$RUNNER_TEMP/v41-riswhois" \
+            --sha256 "$(sha256sum v41-riswhois-inputs.tar.gz | cut -d' ' -f1)"
+
+      - name: Audit reviewed prefix coverage (advisory)
+        continue-on-error: true
+        shell: bash
+        run: |
+          "$GEOIP_CTL" audit prefix-candidates \
+            --dat "$V41_OUTPUT_FILE" --candidates .github/data/v41-coverage-candidates.tsv \
+            --provider-snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz" \
+            --output "$RUNNER_TEMP/v41-prefix-candidates.json" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain reviewed prefix coverage report
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v41-prefix-candidates-advisory
+          path: ${{ runner.temp }}/v41-prefix-candidates.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Report watched ASN observations and DIRECT coverage (advisory)
-        if: github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != ''
         continue-on-error: true
         timeout-minutes: 5
-        env:
-          ADVISORY_RELEASE_SHA: ${{ steps.pr_reference.outputs.release_sha }}
         shell: bash
         run: |
           set -eEuo pipefail
@@ -1446,7 +1406,7 @@ jobs:
             for name in "$V41_MANIFEST" "$RELEASE_MANIFEST" "$REGIONAL_ORIGIN_PREFIXES" geoip_RU_ipverse_snapshot_tag.txt; do
               fetch "$raw/$name" "$baseline/$name" || return 1
             done
-            tag="$(python3 .github/scripts/verify_v41_ipverse_archive.py \
+            tag="$("$GEOIP_CTL" ipverse-verify \
               --provenance "$baseline/geoip_RU_input_provenance.tsv" \
               --snapshot-tag-file "$baseline/geoip_RU_ipverse_snapshot_tag.txt")" || return 1
             fetch "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/as-ip-blocks.tar.gz" "$baseline/as-ip-blocks.tar.gz"
@@ -1456,23 +1416,33 @@ jobs:
           else
             echo "::warning::Pinned ASN baseline unavailable; no historical ASN coverage claim."
           fi
-          python3 .github/scripts/audit_v41_asn_regressions.py \
+          "$GEOIP_CTL" audit asn-regressions \
             --watchlist .github/data/v41-audit-priority-asns.tsv --candidate . \
             "${options[@]}" --output "$RUNNER_TEMP/v41-priority-asn.json" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Report scoped provider overlaps and Hydra contributions (advisory)
-        if: github.event_name == 'pull_request' && steps.pr_reference.outputs.release_sha != ''
         continue-on-error: true
         timeout-minutes: 7
-        env:
-          ADVISORY_RELEASE_SHA: ${{ steps.pr_reference.outputs.release_sha }}
         shell: bash
         run: |
           set -eEuo pipefail
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+            echo "Provider/Hydra attribution: UNAVAILABLE (Core generation has no advisory inputs)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           trap 'echo "::warning::Provider/Hydra report unavailable; overlaps are unknown."' ERR
+          registries="$RUNNER_TEMP/v41-provider-registries"
+          "$GEOIP_CTL" bundle restore \
+            "$INPUT_PROVENANCE" "$REGISTRY_INPUTS_ARCHIVE" "$registries"
+          cp -- "$registries"/delegated-* .
           input=(--base "$OUTPUT_FILE")
           if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
-          python3 .github/scripts/audit_v41_direct_provenance.py \
+          bgp_args=()
+          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
+            bgp_args=(--bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
+          fi
+          /usr/bin/time -f 'provider audit wall=%e s peak=%M KiB' "$GEOIP_CTL" audit direct-provenance \
+            "${bgp_args[@]}" \
             --snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz" \
             --previous "$RUNNER_TEMP/previous-geoip_RU.dat" \
             --previous-checksum "$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum" \
@@ -1481,10 +1451,9 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ASN and scoped provider advisories
-        if: github.event_name == 'pull_request'
         continue-on-error: true
         timeout-minutes: 3
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: geoip-v41-asn-provider-advisories
           path: |
@@ -1495,27 +1464,102 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  offline-replay:
+    needs: [assemble, candidate]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout offline replay scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the exact bound candidate for offline replay
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.candidate.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/v41-candidate
+
+      - name: Download the exact build tools and optional HOLD context
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.replay_tools_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/v41-offline-tools
+
+      - name: Full offline snapshot replay (all four client files)
+        timeout-minutes: 55
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/v41-offline-tools"
+          (
+            cd "$tools"
+            sha256sum -c SHA256SUMS
+            chmod u+x sing-box mihomo geoip-ctl
+          )
+          if [[ -f "$tools/v42-hold-inputs/context.json" ]]; then
+            export V42_HOLD_INPUTS="$tools/v42-hold-inputs"
+          fi
+          bash .github/scripts/v41_snapshot_replay_gate.sh current "$RUNNER_TEMP/v41-candidate"
+
+      - name: Retain full offline replay result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v41-full-offline-replay
+          path: |
+            ${{ runner.temp }}/v41-offline-replay-result.json
+            ${{ runner.temp }}/v42-block-ab-result.json
+          if-no-files-found: warn
+          retention-days: 30
+
   publish-preflight:
-    needs: build
+    needs: candidate
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - name: Checkout publication scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Set up the pinned Go SDK for Source Health
+        if: env.V42_PIPELINE_MODE == 'v42'
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+
       - name: Download validated artifact for publication staging preflight
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: geoip-direct-rukzby-v41-candidate
+          artifact-ids: ${{ needs.candidate.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
           path: ${{ runner.temp }}/v41-publication-preflight
+
+      - name: Restore the verified archive byte cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/v41-archive-blobs
+          key: ${{ needs.candidate.outputs.archive_cache_key }}
 
       - name: Check publication staging from the actual candidate artifact (no writes)
         working-directory: ${{ runner.temp }}/v41-publication-preflight
         shell: bash
+        env:
+          V41_ARCHIVE_CACHE_DIR: ${{ runner.temp }}/v41-archive-blobs
+          V41_PREFLIGHT_PREDECESSOR_SHA: ${{ needs.candidate.outputs.predecessor_release_sha }}
+          REVIEWED_SEMANTIC_DRIFT_SHA: ${{ inputs.reviewed_semantic_drift_sha256 }}
         run: |
           set -euo pipefail
           bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_publication_candidate.sh" --check-health
@@ -1523,7 +1567,11 @@ jobs:
 
   publish:
     needs: [changes, build]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    outputs:
+      generation_verified: ${{ steps.complete_generation.outcome == 'success' }}
+    # The build aggregator explicitly gates required jobs; PR-only ancestors
+    # legitimately skip on main. Do not inherit an implicit transitive success().
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.build.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -1539,13 +1587,22 @@ jobs:
         working-directory: candidate
     steps:
       - name: Checkout publication checks
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Set up the pinned Go SDK for Source Health
+        if: env.V42_PIPELINE_MODE == 'v42'
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+
       - name: Restore pinned sing-box and mihomo archives
         # v6.1.0; pin the action implementation to an immutable commit.
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.cache/v41-rule-compilers
           key: v41-rule-compilers-${{ runner.os }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh') }}
@@ -1560,9 +1617,12 @@ jobs:
           PREVIOUS_PENDING: ${{ needs.changes.outputs.pending_sha }}
         run: |
           set -euo pipefail
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+          chmod 0755 /tmp/geoip-ctl
+          echo "GEOIP_CTL=/tmp/geoip-ctl" >> "$GITHUB_ENV"
           pending="$(git ls-remote --refs origin refs/heads/v41-publication-pending | cut -f1)"
           if [[ -n "$pending" ]]; then
-            python3 .github/scripts/v41_publication_generation.py discover-pending "$GITHUB_REPOSITORY" "$pending" > "$RUNNER_TEMP/v41-pending-publish"
+            /tmp/geoip-ctl pubgen discover-pending "$GITHUB_REPOSITORY" "$pending" > "$RUNNER_TEMP/v41-pending-publish"
             if [[ -n "$REQUESTED_SNAPSHOT" ]] && ! grep -Fxq "pending_tag=$REQUESTED_SNAPSHOT" "$RUNNER_TEMP/v41-pending-publish"; then
               echo "::error::Different snapshot pending"
               exit 1
@@ -1575,7 +1635,7 @@ jobs:
           fi
 
       - name: Download exact validated build artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ steps.publication_generation.outputs.pending_artifact_id || env.V41_CANDIDATE_ARTIFACT_ID }}
           github-token: ${{ github.token }}
@@ -1594,10 +1654,15 @@ jobs:
           PENDING_MODE: ${{ steps.publication_generation.outputs.pending_mode }}
           PENDING_ARTIFACT: ${{ steps.publication_generation.outputs.pending_artifact_id }}
           PENDING_RUN: ${{ steps.publication_generation.outputs.pending_run_id }}
+          REVIEWED_SEMANTIC_DRIFT_SHA: ${{ inputs.reviewed_semantic_drift_sha256 }}
         run: |
           set -euo pipefail
           [[ "$PENDING_PARENT" =~ ^[0-9a-f]{40}$ ]]
-          python3 ../.github/scripts/v41_release_manifest.py verify . --manifest "$RELEASE_MANIFEST"
+          geoip_ctl="/tmp/geoip-ctl"
+          if [[ ! -x "$geoip_ctl" ]]; then
+            (cd .. && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
+          fi
+          "$geoip_ctl" release-manifest verify . --manifest "$RELEASE_MANIFEST"
           V42_PIPELINE_MODE="$PENDING_MODE" \
             bash ../.github/scripts/verify_v41_publication_candidate.sh --check-health
           echo "PREVIOUS_RELEASE_SHA=$PENDING_PARENT" >> "$GITHUB_ENV"
@@ -1612,17 +1677,8 @@ jobs:
           REVIEWED_SHA: ${{ inputs.reviewed_geoip_sha256 }}
           SNAPSHOT_VERSION: ${{ inputs.snapshot_version }}
           REVIEWED_BLOCK_FEEDS_SHA: ${{ inputs.reviewed_block_feeds_sha256 }}
+          REVIEWED_SEMANTIC_DRIFT_SHA: ${{ inputs.reviewed_semantic_drift_sha256 }}
         run: bash ../.github/scripts/verify_v41_publication_candidate.sh
-
-      - name: Verify reviewed IPv6 admission in the downloaded candidate
-        if: steps.publication_generation.outputs.pending_sha == ''
-        run: |
-          python3 ../.github/scripts/v41_reviewed_ipv6_admission.py \
-            --table ../.github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
-            --regional-table ../.github/data/v41-regional-admission-exclusions.tsv \
-            --core "$CORE_COMPANY_PREFIXES" \
-            --hydra "$HYDRA_INPUT" \
-            --manifest "$V41_MANIFEST" --geoip "$V41_OUTPUT_FILE"
 
       - name: Stage the versioned snapshot tag
         id: snapshot_ref
@@ -1647,12 +1703,12 @@ jobs:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
         run: bash ../.github/scripts/promote_v41_release.sh
 
-      - name: Define the unchanged v41 rolling asset inventory
+      - name: Define the release-bound v41 rolling asset inventory
         id: rolling_inventory
         shell: bash
         run: |
           set -euo pipefail
-          python3 ../.github/scripts/v41_publication_generation.py rolling-paths "$V42_PIPELINE_MODE" > "$RUNNER_TEMP/v41-rolling-paths"
+          "$GEOIP_CTL" pubgen rolling-paths "$V42_PIPELINE_MODE" . > "$RUNNER_TEMP/v41-rolling-paths"
           {
             echo "files<<V41_ROLLING_PATHS"
             cat "$RUNNER_TEMP/v41-rolling-paths"
@@ -1673,7 +1729,7 @@ jobs:
             echo "::error::Release branch changed before rolling reconciliation"
             exit 1
           fi
-          if python3 ../.github/scripts/v41_publication_generation.py verify-rolling-inventory \
+          if "$GEOIP_CTL" pubgen verify-rolling-inventory \
               "$GITHUB_REPOSITORY" . "$V42_PIPELINE_MODE" > "$RUNNER_TEMP/v41-rolling-probe.log" 2>&1; then
             echo "verified=true" >> "$GITHUB_OUTPUT"
           else
@@ -1683,7 +1739,7 @@ jobs:
       - name: Publish GitHub Release
         if: steps.rolling_state.outputs.verified != 'true'
         # v3.0.3; pin the action implementation to an immutable commit.
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: latest-geoip-client-v41
           name: "GeoIP DIRECT RU+BY+KZ CLIENT v41"
@@ -1708,9 +1764,11 @@ jobs:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
           V41_CDN_FALLBACK_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
           V41_REQUIRE_CDN_READBACK: "1"
+          V41_CDN_REPAIR_UNCHANGED: "1"
         run: bash ../.github/scripts/deliver_v41_cdn.sh
 
       - name: Mark publication generation VERIFIED and clear pending ref
+        id: complete_generation
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1770,6 +1828,30 @@ jobs:
           echo "Blocked feed stats: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_source_stats.txt"
           echo "Blocked source review candidates: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_review_candidates.tsv"
 
+  dispatch-cas:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.generation_verified == 'true' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch CAS for the exact verified production attempt
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/locked-inputs-cas.yml/dispatches" \
+              -f ref=main -f "inputs[production_run_id]=$GITHUB_RUN_ID" \
+              -f "inputs[production_run_attempt]=$GITHUB_RUN_ATTEMPT"; then
+            echo "::error::CAS dispatch failed for production $GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+            echo "CAS dispatch: FAILED ($GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "CAS dispatch: ACCEPTED ($GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT)" | tee -a "$GITHUB_STEP_SUMMARY"
+
   repair-generation:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.repair_identity || inputs.repair_nonce)
     runs-on: ubuntu-latest
@@ -1779,9 +1861,15 @@ jobs:
       actions: read
     steps:
       - name: Checkout bound repair scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Setup Go
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
       - name: Verify exact generation and repair CDN only
         shell: bash
         env:
@@ -1793,11 +1881,13 @@ jobs:
           set -euo pipefail
           pending="$(git ls-remote --refs origin refs/heads/v41-publication-pending | cut -f1)"
           [[ -z "$pending" ]] || { echo "::error::Publication generation pending; CDN-only repair is unsafe"; exit 1; }
+          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+          export GEOIP_CTL=/tmp/geoip-ctl
           work="$RUNNER_TEMP/v41-generation-repair"
-          verified="$(python3 .github/scripts/v41_publication_generation.py verify-repair "$GITHUB_REPOSITORY" "$REPAIR_IDENTITY" "$REPAIR_NONCE" "$work")"
+          verified="$("$GEOIP_CTL" pubgen verify-repair "$GITHUB_REPOSITORY" "$REPAIR_IDENTITY" "$REPAIR_NONCE" "$work")"
           [[ "$verified" == "$REPAIR_IDENTITY" ]]
           IFS=: read -r SNAPSHOT_SHA _digest _run _attempt V41_CDN_FALLBACK_TAG <<< "$verified"
-          export SNAPSHOT_SHA V41_CDN_FALLBACK_TAG V41_REQUIRE_CDN_READBACK=1
+          export SNAPSHOT_SHA V41_CDN_FALLBACK_TAG V41_REQUIRE_CDN_READBACK=1 V41_CDN_REPAIR_UNCHANGED=1
           cd "$work"
           bash "$GITHUB_WORKSPACE/.github/scripts/verify_v41_rolling_release.sh"
           bash "$GITHUB_WORKSPACE/.github/scripts/deliver_v41_cdn.sh"

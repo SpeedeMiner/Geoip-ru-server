@@ -1,0 +1,69 @@
+name: Nightly ipset fuzzing
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: Go fuzz duration per target (e.g. 3m)
+        required: false
+        type: string
+        default: '3m'
+
+permissions: {}
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+
+      - name: Cache Go modules and build outputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: v42-fuzz-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}
+          restore-keys: |
+            v42-fuzz-go-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run all four internal/ipset fuzz targets
+        shell: bash
+        env:
+          FUZZTIME: ${{ inputs.fuzztime || '3m' }}
+        run: |
+          set -euo pipefail
+          [[ "$FUZZTIME" =~ ^[0-9]+(s|m|h)$ ]]
+          targets=(
+            FuzzSet32OperationsVsTrie
+            FuzzSet32AlgebraVsTrie
+            FuzzSet128OperationsVsTrie
+            FuzzSet128AlgebraVsTrie
+          )
+          for target in "${targets[@]}"; do
+            echo "=== Fuzzing $target for $FUZZTIME ==="
+            GOTOOLCHAIN=local go test -mod=readonly -run='^$' "-fuzz=^${target}$" "-fuzztime=${FUZZTIME}" ./internal/ipset
+          done
+
+      - name: Upload fuzz counterexample on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ipset-fuzz-corpus
+          path: internal/ipset/testdata/fuzz/**
+          if-no-files-found: ignore
+          retention-days: 14
