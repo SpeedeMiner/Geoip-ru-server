@@ -1,0 +1,40 @@
+# ASN gap review — 2026-12-18
+
+## Decision
+
+This is a **review-only candidate inventory**. It is deliberately not wired into the production company-ASN registry or policy. No production DIRECT/PRIVATE inputs, route admission, client contract, or publication path are changed by this PR.
+
+## Reconciliation
+
+- Current production company registry and policy on `main`: 275 ASN rows each.
+- Supplied expanded registry and expanded policy: 535 unique ASN rows each.
+- The supplied delta is exactly 260 unique additions over the current 275-row registry; the expanded registry and policy have identical ASN sets.
+- Delta country split: RU 143, BY 60, KZ 57.
+- Proposed class split: 78 `CORE_CORPORATE`, 182 `SHARED_INFRA`.
+- Of the 182 shared-infrastructure candidates, 62 are marked `LOCAL_CLOUD`; the remaining 120 are ordinary `SHARED_INFRA`.
+
+## Why the 260 rows are not admitted here
+
+The supplied delta provides one ASN lookup/reference URL per row: 209 `ipinfo.io`, 50 `bgp.he.net`, and one `ipv4.bgp.he.net`. Those references are useful discovery leads, but the supplied package does not contain the per-claim evidence records, independent source-family quorum, active-prefix snapshot, freshness proof, exact-coverage result, or conflict checks required by the current v42 admission pipeline. None of these 260 ASN IDs is present in the current checked-in `v42-asn-research-state.json`.
+
+The repository's v42 policy requires, among other gates:
+- at least two independent evidence families and evidence no older than 14 days;
+- corroborated ownership and RU/BY/KZ affiliation, with no conflicting claims;
+- active BGP announcements and exact prefix-coverage evaluation;
+- independent infrastructure-purpose evidence for `CORE_CORPORATE` and `LOCAL_CLOUD`;
+- Global Infrastructure Guard, PRIVATE, mandatory hard-exclusion and regional admission-exclusion checks;
+- batch selection through the isolated review/admission workflow (maximum 25 ASNs per batch) and required PR CI.
+
+Ordinary `SHARED_INFRA` is classification/provenance only; it does not independently add prefixes to DIRECT. `LOCAL_CLOUD` is different: it carries protected coverage semantics, so the 62 flagged rows require the same stricter validation as other protected admission candidates. Therefore bulk-copying the supplied 535-row expansion into production would bypass the repo's current evidence process and could materially enlarge protected DIRECT coverage.
+
+## Datacenter/hosting inventory cross-check
+
+The separate RU/KZ/BY datacenter/hosting file contains 156 unique ASNs. 151 are already represented in the supplied 535-row expansion. Five RU-linked, foreign-registered ASNs are not included in that expansion and remain review-only: AS44051 (Fornex, ES), AS199524 (G-Core Labs, LU), AS203755 (ITGLOBAL.COM NL B.V., NL), AS215439 (PLAY2GO INTERNATIONAL LIMITED, EU/UK registration in source records), and AS198037 (SPACECORE SOLUTION LTD, EU/UK registration in source records). Do not admit these ASNs wholesale based only on Russian customer/service association; any local allocation should be considered at exact-prefix scope with current assignment and origin evidence. For AS199524, the existence of an individual KZ customer-assigned prefix would not justify importing the global ASN's full announced space.
+
+## Inventory schema
+
+`company-asn-gap-candidates.tsv` retains the 260 candidate IDs, country, proposed class, and the supplied `LOCAL_CLOUD` flag. Every row is a candidate, not an approval. `LOCAL_CLOUD_CANDIDATE` is copied from the submitted policy note and is not a production policy decision.
+
+## Next safe action
+
+Run these 260 ASNs through the existing v42 discovery/research workflow, refresh evidence within the allowed freshness window, and let the normal isolated admission planner split eligible rows into batches of at most 25. Only exact accepted candidates should later be copied into the production registry and policy, after exact-HEAD CI and production gates pass.
