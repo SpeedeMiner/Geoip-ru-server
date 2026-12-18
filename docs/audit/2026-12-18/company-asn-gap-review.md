@@ -50,3 +50,6 @@ The supplied expanded organization registry and expanded policy are retained in 
 The supplied `geoip_RU_missing_asns_delta.tsv` is not duplicated as a second 260-row list: its ASN set is already represented by the candidate inventory above, while the expanded registry and policy preserve the organization, evidence URL, proposed class and policy details. The original delta file SHA-256 is `39ea7f7f30cdc73a8d7b41300dc75501e321abb7606051d6b06b79fe419c033a` (46,877 bytes).
 
 The separate `ru_kz_by_datacenters_hostings.tsv` was used for the 156-ASN cross-check and the five foreign-registered RU-linked holds described above. Its source SHA-256 is `d18fa7dc5ffb73e237b32e4bb5c0bdbcd20194a2af3562627ed5fa37e947dbd4` (17,511 bytes). It is not currently included byte-for-byte in this PR; the file should be reattached as a source snapshot before anyone attempts to reproduce that secondary cross-check independently.
+
+
+**Integrity note:** the uploaded expanded ASN registry was reproduced into the PR as 535 ASN rows, but the resulting PR copy is 43,577 bytes versus 43,576 bytes in the original upload. Its content hash therefore does not match the original file hash above; treat it as a transcription requiring byte-level reconciliation before using it as a canonical source. The policy TSV does match its uploaded SHA-256 exactly.
