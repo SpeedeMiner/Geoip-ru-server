@@ -1044,13 +1044,26 @@ jobs:
             --output "$RUNNER_TEMP/v41-corporate-review.json" --summary "$GITHUB_STEP_SUMMARY" \
             || echo '::warning::Dated corporate review is unknown; see job log.'
 
+          if (( ${#options[@]} > 0 )); then
+            "$geoip_ctl" restore-ris --bundle v41-riswhois-inputs.tar.gz \
+              --out-dir "$RUNNER_TEMP/v41-riswhois" \
+              --sha256 "$(sha256sum v41-riswhois-inputs.tar.gz | cut -d' ' -f1)"
+            "$geoip_ctl" audit ris-visibility --previous "$previous" --candidate "$V41_OUTPUT_FILE" \
+              --ris4 "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv4.gz" \
+              --ris6 "$RUNNER_TEMP/v41-riswhois/riswhoisdump.IPv6.gz" \
+              --output "$RUNNER_TEMP/v41-ris-visibility.json" \
+              || echo '::warning::RIS visibility review is unknown; see job log.'
+          fi
+
       - name: Retain dated review evidence
         if: always()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v41-corporate-dated-review
-          path: ${{ runner.temp }}/v41-corporate-review.json
+          path: |
+            ${{ runner.temp }}/v41-corporate-review.json
+            ${{ runner.temp }}/v41-ris-visibility.json
           if-no-files-found: warn
           retention-days: 30
 
