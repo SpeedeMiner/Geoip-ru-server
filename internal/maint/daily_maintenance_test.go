@@ -438,3 +438,43 @@ func TestDailyMaintenanceForbidsAddASNAndRespectsDryRunAndLimits(t *testing.T) {
 		t.Fatal("expected error on invalid --as-of")
 	}
 }
+
+func TestDailyVerifiedServiceOverlayReviewPreservesRegistry(t *testing.T) {
+	dataDir := writeDailyMaintFixtureDataDir(t, t.TempDir())
+	path := filepath.Join(dataDir, "v42-verified-service-overlay.tsv")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		mixed  *MixedHostingInput
+		status string
+	}{
+		{"missing", nil, "EVIDENCE_INSUFFICIENT"},
+		{"provided", &MixedHostingInput{
+			ASN: 64514, GroupName: "ExampleBank", PolicyClass: "CORE_CORPORATE",
+			SourceStatus: "AVAILABLE", IndependentFamilies: []string{"RIR_REGISTRATION", "PEERINGDB"},
+			PeeringDBType: "Content", PeeringDBName: "ExampleBank Media",
+			OrgName: "ExampleBank Enterprise LLC", ProtectedCoveragePresent: true,
+		}, "EXPECTED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := InvestigateReviewEntry(ReviewInvestigationRequest{
+				File: filepath.Base(path), Entry: "AS64514", DateField: "reviewed_at", Date: "2026-12-01",
+				Probe: ReviewProbeEvidence{SourceStatus: "AVAILABLE", MixedHosting: tc.mixed},
+			}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Status != tc.status || got.AutoDelete || (tc.mixed == nil && got.RecommendedNextReview != "") {
+				t.Fatalf("unsafe overlay review: %+v", got)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("registry changed: %v", err)
+			}
+		})
+	}
+}

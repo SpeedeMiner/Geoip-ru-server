@@ -623,3 +623,9 @@ GitHub API confirmed the following merges after the earlier snapshot; links cont
 - [x] Historical candidate decision: `38.180.36.0/22 AS58061` HOLD pending whole-prefix locality; `2a02:1e1::/32 AS42065` HOLD pending assignment/local-use evidence; `2a09:7c47::/32 AS33993` WATCH/UNKNOWN due one RIS peer; four AS218750 foreign IPv6 /48 remain excluded. #213/#214 packages not duplicated; no production CIDR/ASN changes.
 - [x] Plan updated with evidence, exact deltas and caveats. New tree changes only audit plan and this checkpoint. Re-read the resulting PR head/checks before Ready; no merge or publication authorization.
 
+
+### F-011 — service overlay review, R1
+
+- Base `5671149fe6edaea0d41ba38ffbc03763c7660e28`. Missing mixed-hosting evidence now requires manual review without renewal or deletion. Existing supplied-evidence path unchanged.
+- Regression tests cover both paths and registry preservation. Production overlay and build inputs unchanged.
+- Acceptance: gofmt applied; go vet and race tests require exact-HEAD CI confirmation. No merge or publication authorized.

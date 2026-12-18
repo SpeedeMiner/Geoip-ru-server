@@ -517,3 +517,45 @@ func TestInvestigateAndHealthConcurrentSafety(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestVerifiedServiceOverlayReviewEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	mixed := &MixedHostingInput{
+		ASN: 64530, GroupName: "ExampleBank", PolicyClass: "CORE_CORPORATE",
+		SourceStatus: "AVAILABLE", IndependentFamilies: []string{"RIR_REGISTRATION", "PEERINGDB"},
+		PeeringDBType: "Content", PeeringDBName: "ExampleBank Media",
+		OrgName: "ExampleBank Enterprise LLC", ProtectedCoveragePresent: true,
+	}
+	for _, tc := range []struct {
+		name  string
+		probe *MixedHostingInput
+	}{
+		{"missing", nil}, {"provided", mixed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := InvestigateReviewEntry(ReviewInvestigationRequest{
+				File: "v42-verified-service-overlay.tsv", Entry: "AS64530",
+				DateField: "reviewed_at", Date: "2026-12-01",
+				Probe: ReviewProbeEvidence{SourceStatus: "AVAILABLE", MixedHosting: tc.probe},
+			}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.probe == nil {
+				if got.Decision != "EVIDENCE_INSUFFICIENT" || got.Status != "EVIDENCE_INSUFFICIENT" ||
+					got.SafeAction != "MANUAL_REVIEW_FINDING" || got.RecommendedNextReview != "" {
+					t.Fatalf("missing evidence: %+v", got)
+				}
+			} else {
+				want := InvestigateMixedHosting(*tc.probe, now)
+				if got.Decision != want.SubStatus || got.Status != want.Lifecycle || got.SafeAction != want.RecommendedAction ||
+					(want.Lifecycle == "EXPECTED" && got.RecommendedNextReview != "2027-03-15") {
+					t.Fatalf("provided evidence: %+v; want %+v", got, want)
+				}
+			}
+			if got.AutoDelete || !got.ManualReview {
+				t.Fatalf("unsafe review: %+v", got)
+			}
+		})
+	}
+}

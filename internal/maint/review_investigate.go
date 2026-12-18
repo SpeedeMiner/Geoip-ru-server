@@ -423,11 +423,10 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 			}
 			break
 		}
-		res.Decision = "RETAIN_AND_RENEW"
-		res.Status = "CONFIRMED"
-		res.SafeAction = "RETAIN_AND_RECHECK"
-		res.RecommendedNextReview = today.AddDate(0, 0, 90).Format(time.DateOnly)
-		res.Note = "Verified service overlay retained pending multi-source recheck"
+		res.Decision = "EVIDENCE_INSUFFICIENT"
+		res.Status = "EVIDENCE_INSUFFICIENT"
+		res.SafeAction = "MANUAL_REVIEW_FINDING"
+		res.Note = "Service overlay retained pending multi-source verification"
 
 	default:
 		res.Decision = "INCONCLUSIVE"
