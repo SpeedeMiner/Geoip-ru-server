@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/netip"
 	"os"
@@ -26,6 +27,31 @@ type incrementalObservation struct {
 	ASN      uint32   `json:"asn"`
 	Source   string   `json:"source"`
 	Prefixes []string `json:"prefixes"`
+}
+
+// prioritizeImportedNetNew uses only fresh, release-bound exact measurements.
+// Unknown measurements remain eligible for research.
+func prioritizeImportedNetNew(queue []uint32, entries map[string]any, masks researchCoverageMasks, now time.Time) ([]uint32, []uint32) {
+	positive, unknown, zero := []uint32{}, []uint32{}, []uint32{}
+	for _, asn := range queue {
+		entry, _ := entries[fmt.Sprint(asn)].(map[string]any)
+		coverage, _ := entry["coverage"].(map[string]any)
+		if masks.datSHA == "" || masks.maskSHA == "" || coverage["coverage_status"] != "EXACT" ||
+			coverage["dat_sha256"] != masks.datSHA || coverage["masks_sha256"] != masks.maskSHA || !researchEvidenceFresh(entry, now) {
+			unknown = append(unknown, asn)
+			continue
+		}
+		v4, ok4 := new(big.Int).SetString(fmt.Sprint(coverage["uncovered_v4_ips"]), 10)
+		v6, ok6 := new(big.Int).SetString(fmt.Sprint(coverage["uncovered_v6_ips"]), 10)
+		if !ok4 || !ok6 || v4.Sign() < 0 || v6.Sign() < 0 {
+			unknown = append(unknown, asn)
+		} else if v4.Sign() == 0 && v6.Sign() == 0 {
+			zero = append(zero, asn)
+		} else {
+			positive = append(positive, asn)
+		}
+	}
+	return append(positive, unknown...), zero
 }
 
 func readIncrementalRIRSeeds(paths []string) (map[uint32]map[string]bool, error) {
@@ -279,6 +305,227 @@ func discoverIncrementalPrefixes(rows []incrementalObservation, known, guards ma
 		summaries = append(summaries, summary)
 	}
 	return map[string]any{"schema": "v42-incremental-prefix-discovery-v1", "mode": "advisory/shadow", "automatic_admission": false, "production_registry_mutation": false, "asn_summaries": summaries, "candidates": candidates, "expansion_review_queue": queue, "note": "Manual research only; overlapping candidate gains are not additive."}, nil
+}
+
+// readKnownOperatorSeeds adds exact reviewed origins to the corporate seed set.
+func readKnownOperatorSeeds(path string, seeds map[uint32]bool) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	s := bufio.NewScanner(f)
+	if !s.Scan() || strings.TrimSuffix(s.Text(), "\r") != "country\tprefix\torigin_asn" {
+		return fmt.Errorf("invalid operator registry header")
+	}
+	for s.Scan() {
+		fields := strings.Split(strings.TrimSpace(s.Text()), "\t")
+		if len(fields) == 1 && fields[0] == "" {
+			continue
+		}
+		if len(fields) != 3 {
+			return fmt.Errorf("invalid operator registry row")
+		}
+		p, err := bgpindex.ParseStrictPrefix(fields[1])
+		if err != nil || p.Bits() == 0 {
+			return fmt.Errorf("invalid operator prefix")
+		}
+		asn, err := bgpindex.ParseASNToken(fields[2])
+		if err != nil || asn == 0 {
+			return fmt.Errorf("invalid operator ASN")
+		}
+		seeds[asn] = true
+	}
+	return s.Err()
+}
+
+// RunKnownIncrementalShadow compares supplied routing snapshots with the DAT.
+// It never writes research state or production registries.
+func RunKnownIncrementalShadow(dataDir, datPath, risDir, ipversePath, importedState string, now time.Time, stdout io.Writer) error {
+	if datPath == "" || risDir == "" || ipversePath == "" {
+		return fmt.Errorf("known discovery requires DAT, RIS directory and ipverse archive")
+	}
+	targets, guards, err := readASNMonitorTargets(dataDir)
+	if err != nil {
+		return err
+	}
+	known := map[uint32]bool{}
+	for _, target := range targets {
+		if target.layer == "CORPORATE" {
+			known[target.asn] = true
+		}
+	}
+	if err := readKnownOperatorSeeds(filepath.Join(dataDir, "v41-reviewed-operator-prefixes.tsv"), known); err != nil {
+		return err
+	}
+	imported := map[uint32]time.Time{}
+	if importedState != "" {
+		raw, err := os.ReadFile(importedState)
+		if err != nil {
+			return err
+		}
+		state, err := DecodeStateJSONStrict(raw)
+		if err != nil {
+			return err
+		}
+		entries, ok := state["candidates"].(map[string]any)
+		if state["schema"] != researchStateSchema || !ok {
+			return fmt.Errorf("invalid imported research state")
+		}
+		for key, raw := range entries {
+			entry, ok := raw.(map[string]any)
+			if !ok {
+				return fmt.Errorf("invalid imported candidate")
+			}
+			if len(researchStrings(entry["external_candidate_imports"])) == 0 {
+				continue
+			}
+			n, err := strconv.ParseUint(key, 10, 32)
+			if err != nil || n == 0 {
+				return fmt.Errorf("invalid imported ASN")
+			}
+			due := researchTime(entry["next_recheck_at"])
+			if earliest := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC); due.Before(earliest) {
+				due = earliest
+			}
+			imported[uint32(n)] = due
+		}
+	}
+	wanted := map[uint32]bool{}
+	for asn := range known {
+		wanted[asn] = true
+	}
+	for asn, due := range imported {
+		if !due.After(now) {
+			wanted[asn] = true
+		}
+	}
+	cats, sha, err := gate.ReadStrictDAT(datPath)
+	if err != nil {
+		return err
+	}
+	ru, ok := cats["RU"]
+	if !ok {
+		return fmt.Errorf("DAT has no RU category")
+	}
+	f, err := os.Open(ipversePath)
+	if err != nil {
+		return err
+	}
+	hash := sha256.New()
+	_, hashErr := io.Copy(hash, f)
+	closeErr := f.Close()
+	if hashErr != nil {
+		return hashErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	ipverseSHA := fmt.Sprintf("%x", hash.Sum(nil))
+	ipverse, err := replay.ReadIPverseOrigins(ipversePath, wanted)
+	if err != nil {
+		return err
+	}
+	rows := []incrementalObservation{}
+	add := func(asn uint32, source string, prefixes []string) {
+		rows = append(rows, incrementalObservation{asn, source, prefixes})
+	}
+	for asn, families := range ipverse {
+		prefixes := []string{}
+		for _, family := range []int{4, 6} {
+			for _, p := range families[family] {
+				prefixes = append(prefixes, p.String())
+			}
+		}
+		add(asn, "ipverse", prefixes)
+	}
+	risIdentity := map[string]any{}
+	for _, family := range []int{4, 6} {
+		seen := map[uint32][]string{}
+		stats, err := bgpindex.ReadRISStream(filepath.Join(risDir, fmt.Sprintf("riswhoisdump.IPv%d.gz", family)), family, 5, func(p netip.Prefix, asn uint32, peers string) {
+			n, e := strconv.ParseInt(peers, 10, 64)
+			if wanted[asn] && e == nil && n >= 5 && p.Bits() > 0 {
+				seen[asn] = append(seen[asn], p.String())
+			}
+		})
+		if err != nil {
+			return err
+		}
+		risIdentity[fmt.Sprint(family)] = stats
+		for asn, prefixes := range seen {
+			add(asn, "ris", prefixes)
+		}
+	}
+	grouped := map[uint32][]netip.Prefix{}
+	sources := map[uint32]map[string]bool{}
+	for _, row := range rows {
+		if sources[row.ASN] == nil {
+			sources[row.ASN] = map[string]bool{}
+		}
+		sources[row.ASN][row.Source] = true
+		for _, raw := range row.Prefixes {
+			p, err := bgpindex.ParseStrictPrefix(raw)
+			if err != nil || p.Bits() == 0 {
+				return fmt.Errorf("invalid routing prefix")
+			}
+			grouped[row.ASN] = append(grouped[row.ASN], p)
+		}
+	}
+	summaries, queue, zero, unknown, deferred := []map[string]any{}, []map[string]any{}, []uint32{}, []uint32{}, []uint32{}
+	familyQueues := map[string][]uint32{"4": {}, "6": {}}
+	asns := map[uint32]bool{}
+	for asn := range known {
+		asns[asn] = true
+	}
+	for asn, due := range imported {
+		if due.After(now) {
+			deferred = append(deferred, asn)
+		} else {
+			asns[asn] = true
+		}
+	}
+	ordered := make([]uint32, 0, len(asns))
+	for asn := range asns {
+		ordered = append(ordered, asn)
+	}
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i] < ordered[j] })
+	for _, asn := range ordered {
+		candidate, err := ipset.FromPrefixes(grouped[asn])
+		if err != nil {
+			return err
+		}
+		row := map[string]any{"asn": asn, "known_asn": known[asn], "imported": !imported[asn].IsZero(), "global_guard": guards[asn], "sources": sortedKeys(sources[asn]), "automatic_admission": false}
+		if len(grouped[asn]) == 0 {
+			row["status"] = "UNKNOWN_NO_ROUTES"
+			unknown = append(unknown, asn)
+		} else {
+			missing := candidate.Subtract(ru)
+			row["net_new_v4_ips"], row["net_new_v6_ips"] = json.Number(missing.V4.Count()), missing.V6.Count()
+			row["net_new_cidrs"] = missing.ToCIDRs()
+			for _, family := range []struct {
+				name  string
+				empty bool
+			}{{"4", missing.V4.Count() == "0"}, {"6", missing.V6.Count() == "0"}} {
+				if !family.empty {
+					familyQueues[family.name] = append(familyQueues[family.name], asn)
+				}
+			}
+			if missing.IsEmpty() {
+				row["status"] = "ZERO_GAIN"
+				zero = append(zero, asn)
+			} else {
+				row["status"] = "REVIEW_NET_NEW"
+				queue = append(queue, row)
+			}
+		}
+		summaries = append(summaries, row)
+	}
+	sort.Slice(deferred, func(i, j int) bool { return deferred[i] < deferred[j] })
+	report := map[string]any{"mode": "advisory/shadow", "automatic_admission": false, "production_registry_mutation": false, "dat_sha256": sha, "ipverse_sha256": ipverseSHA, "ris": risIdentity, "known_seed_count": len(known), "imported_count": len(imported), "asn_summaries": summaries, "review_queue": queue, "zero_gain": zero, "unknown": unknown, "not_due": deferred, "note": "Union of supplied RIS and ipverse observations; source disagreement and locality require manual review. Gains are not additive."}
+	report["review_queue_by_family"] = familyQueues
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(report)
 }
 
 // RunIncrementalShadow is stdout-only and never reads or updates research state.

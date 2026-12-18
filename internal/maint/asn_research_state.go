@@ -299,6 +299,7 @@ func runPersistentASNResearch(ctx context.Context, path string, state map[string
 func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state map[string]any, fetch auditJSONFetcher, limit, maxWorkers int, known, guards map[uint32]bool, masks researchCoverageMasks, now time.Time, importedOnly ...bool) (map[string]any, error) {
 	queue, start := researchQueue(state, now)
 	entries := state["candidates"].(map[string]any)
+	var importedZero []uint32
 	{
 		// Rotate from the existing cursor before selecting the requested queue.
 		onlyImported := len(importedOnly) > 0 && importedOnly[0]
@@ -309,6 +310,11 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 			if (len(researchStrings(entry["external_candidate_imports"])) > 0) == onlyImported {
 				queue = append(queue, asn)
 			}
+		}
+		if onlyImported {
+			queue, importedZero = prioritizeImportedNetNew(queue, entries, masks, now)
+			// This is a scheduling disposition only. Preserve the research lifecycle
+			// and evidence until the existing manual finalization criteria are met.
 		}
 		start = 0
 	}
@@ -460,5 +466,5 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 	case unavailable > 0:
 		status = "PARTIAL_SOURCE_UNAVAILABLE"
 	}
-	return map[string]any{"status": status, "total_candidates": len(queue), "queued_total": len(entries), "collected": len(rows), "mandatory_source_unavailable": unavailable, "limit": limit, "coverage_input_errors": masks.errors, "dat_sha256": masks.datSHA, "automatic_admission": false, "candidates": rows, "research_cursor": state["research_cursor"], "research_cursor_meta": state["research_cursor_meta"]}, nil
+	return map[string]any{"status": status, "total_candidates": len(queue), "queued_total": len(entries), "collected": len(rows), "mandatory_source_unavailable": unavailable, "limit": limit, "coverage_input_errors": masks.errors, "dat_sha256": masks.datSHA, "automatic_admission": false, "candidates": rows, "imported_zero_gain": importedZero, "research_cursor": state["research_cursor"], "research_cursor_meta": state["research_cursor_meta"]}, nil
 }
