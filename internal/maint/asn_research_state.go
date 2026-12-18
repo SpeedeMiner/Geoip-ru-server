@@ -239,9 +239,54 @@ func researchQueue(state map[string]any, now time.Time) ([]uint32, int) {
 	return queue, cursor % len(queue)
 }
 
-func runPersistentASNResearch(ctx context.Context, path string, state map[string]any, fetch auditJSONFetcher, limit int, known, guards map[uint32]bool, masks researchCoverageMasks, now time.Time) (map[string]any, error) {
+// Recalculate coverage for saved observations when release masks become
+// available. This does not consume a research slot or change evidence dates.
+func refreshImportedCoverage(state map[string]any, masks researchCoverageMasks) (bool, error) {
+	if len(masks.errors) != 0 || masks.ru == nil || masks.private == nil || masks.effective == nil || masks.mandatory == nil || masks.admission == nil {
+		return false, nil
+	}
+	changed := false
+	for _, raw := range state["candidates"].(map[string]any) {
+		entry := raw.(map[string]any)
+		if len(researchStrings(entry["external_candidate_imports"])) == 0 {
+			continue
+		}
+		old, _ := entry["coverage"].(map[string]any)
+		if old["coverage_status"] == "EXACT" && old["dat_sha256"] == masks.datSHA {
+			continue
+		}
+		evidence, _ := entry["research_evidence"].(map[string]any)
+		for _, source := range researchStrings(evidence["sources"]) {
+			if source != "ripestat:announced-prefixes" {
+				continue
+			}
+			exact, err := computeExactResearchCoverage(researchStrings(evidence["ipv4_prefixes"]), researchStrings(evidence["ipv6_prefixes"]), masks)
+			if err != nil {
+				return false, err
+			}
+			entry["coverage"] = exact
+			changed = true
+			break
+		}
+	}
+	return changed, nil
+}
+
+func runPersistentASNResearch(ctx context.Context, path string, state map[string]any, fetch auditJSONFetcher, limit int, known, guards map[uint32]bool, masks researchCoverageMasks, now time.Time, importedOnly ...bool) (map[string]any, error) {
 	queue, start := researchQueue(state, now)
 	entries := state["candidates"].(map[string]any)
+	if len(importedOnly) > 0 && importedOnly[0] {
+		// Rotate from the existing cursor, then retain only imported candidates.
+		ordered := append(append([]uint32{}, queue[start:]...), queue[:start]...)
+		queue = nil
+		for _, asn := range ordered {
+			entry := entries[fmt.Sprint(asn)].(map[string]any)
+			if len(researchStrings(entry["external_candidate_imports"])) > 0 {
+				queue = append(queue, asn)
+			}
+		}
+		start = 0
+	}
 	meta := state["research_cursor_meta"].(map[string]any)
 	generation, _ := researchCounter(meta["cycle_generation"])
 	processed, _ := researchCounter(meta["processed_count"])
@@ -269,7 +314,7 @@ func runPersistentASNResearch(ctx context.Context, path string, state map[string
 			attempts++
 		}
 		for k, v := range row {
-			if k != "research_evidence" {
+			if k != "research_evidence" || len(researchStrings(entry["external_candidate_imports"])) > 0 {
 				entry[k] = v
 			}
 		}

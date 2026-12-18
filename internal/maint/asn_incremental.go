@@ -449,6 +449,8 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 			}
 		}
 		out["fully_covered_prefixes"], out["partially_covered_prefixes"], out["uncovered_prefixes"] = full, partial, uncovered
+		missing := candidate.Subtract(*masks.ru)
+		out["uncovered_cidrs"] = missing.ToCIDRs()
 		out["zero_gain_protected_shift"] = !candidate.IsEmpty() && candidate.Subtract(*masks.ru).IsEmpty()
 	}
 	for _, family := range []int{4, 6} {
@@ -484,6 +486,7 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 			useful := candidate.Subtract(masks.ru.Union(*masks.private).Union(*masks.effective).Union(*masks.mandatory).Union(*masks.admission))
 			put("potentially_admissible", &useful)
 			out["coverage_status"] = "EXACT"
+			out["potentially_admissible_cidrs"] = useful.ToCIDRs()
 		} else {
 			put("potentially_admissible", nil)
 		}

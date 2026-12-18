@@ -324,6 +324,7 @@ func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards 
 // ASNAuditOptions configures advisory ASN monitoring, persistent discovery,
 // bounded research collection, findings reconciliation, and baseline updates.
 type ASNAuditOptions struct {
+	ResearchImported    bool   // Only due imported candidates; skip discovery and monitoring.
 	StatePath           string // Managed research state (v42-asn-research-state.json)
 	FindingsStatePath   string // Managed findings state (v42-findings-state.json)
 	ResearchProgress    string // Isolated local ASN research progress copy
@@ -371,6 +372,8 @@ func deriveASNAuditStatus(monitoring, discovery, research map[string]any) string
 	discStatus, _ := discovery["status"].(string)
 	resStatus, _ := research["status"].(string)
 	switch {
+	case resStatus == "PARTIAL_LIMIT":
+		return "PARTIAL_LIMIT"
 	case monStatus == "PARTIAL_BUDGET" || discStatus == "PARTIAL_BUDGET" || resStatus == "PARTIAL_BUDGET":
 		return "PARTIAL_BUDGET"
 	case monStatus == "SOURCE_UNAVAILABLE":
@@ -623,7 +626,10 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	}
 	now := nowFn().UTC()
 
-	monitoring := buildASNMonitoring(ctx, targets, guards, hard, previous, fetch)
+	monitoring := map[string]any{"status": "SKIPPED", "total_targets": len(targets), "total_monitored": 0}
+	if !opts.ResearchImported {
+		monitoring = buildASNMonitoring(ctx, targets, guards, hard, previous, fetch)
+	}
 	known := map[uint32]bool{}
 	for _, target := range allTargets {
 		known[target.asn] = true
@@ -655,7 +661,18 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	}
 
 	discovery := map[string]any{"status": "PARTIAL_BUDGET", "candidates": []map[string]any{}, "automatic_admission": false, "production_registry_mutation": false}
-	if ctx.Err() == nil && monitoring["status"] != "PARTIAL_BUDGET" {
+	if opts.ResearchImported {
+		discovery["status"] = "SKIPPED"
+		changed, err := refreshImportedCoverage(progress, masks)
+		if err != nil {
+			return err
+		}
+		if changed {
+			if err := saveResearchProgress(progressPath, progress, now); err != nil {
+				return err
+			}
+		}
+	} else if ctx.Err() == nil && monitoring["status"] != "PARTIAL_BUDGET" {
 		discovery, err = discoverASNSeedsPage(ctx, allTargets, guards, fetch, maxDiscovery, progressPath, progress, now)
 		if err != nil {
 			return err
@@ -667,7 +684,7 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	if progress == nil {
 		research = buildASNResearch(ctx, discovery, fetch, opts.MaxResearch, known, guards, masks)
 	} else {
-		research, err = runPersistentASNResearch(ctx, progressPath, progress, fetch, opts.MaxResearch, known, guards, masks, now)
+		research, err = runPersistentASNResearch(ctx, progressPath, progress, fetch, opts.MaxResearch, known, guards, masks, now, opts.ResearchImported)
 		if err != nil {
 			return err
 		}

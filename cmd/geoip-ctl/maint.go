@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint"
 )
@@ -284,6 +285,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 
 	case "asn-audit":
 		fs := flag.NewFlagSet("maint asn-audit", flag.ContinueOnError)
+		candidateTSV := fs.String("import-candidates", "", "import-only candidate TSV into existing state checkpoint")
+		researchImported := fs.Bool("research-imported", false, "research imported candidates only, without monitoring or discovery")
 		maxMonitor := fs.Int("max-monitor", 0, "maximum monitored ASNs (0 means all)")
 		fs.SetOutput(stderr)
 		state := fs.String("state", "", "managed ASN research state JSON")
@@ -312,6 +315,23 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
+		if *candidateTSV != "" {
+			if *state == "" || *dryRun || *researchImported || fs.NFlag() != 2 {
+				fmt.Fprintln(stderr, "ERROR: --import-candidates requires only --state; import updates a local checkpoint")
+				return exitIOError
+			}
+			total, added, err := maint.ImportCandidateTSV(*state, *candidateTSV, time.Now())
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+			fmt.Fprintf(stdout, "Imported %d unique ASN (%d new)\n", total, added)
+			return exitOK
+		}
+		if *researchImported && (*state == "" || *dryRun || *dueRecheck || *seeds != "" || len(rir) != 0 || *progress != "" || *findings != "" || *findingsState != "" || *updateBaseline != "") {
+			fmt.Fprintln(stderr, "ERROR: --research-imported requires managed state and an advisory research-only run")
+			return exitIOError
+		}
 		if *seeds != "" || len(rir) != 0 {
 			if *state != "" || *findingsState != "" || *progress != "" || *findings != "" || *prevReport != "" || *updateBaseline != "" || *relDir != "" || *out != "" || *sum != "" || *maxMonitor != 0 || *dueRecheck {
 				fmt.Fprintln(stderr, "ERROR: incremental shadow is stdout-only and has no managed state")
@@ -335,6 +355,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		})
 		if err := maint.RunASNAuditWithOptions(maint.ASNAuditOptions{
 			StatePath:           *state,
+			ResearchImported:    *researchImported,
 			FindingsStatePath:   *findingsState,
 			ResearchProgress:    *progress,
 			FindingsProgress:    *findings,
