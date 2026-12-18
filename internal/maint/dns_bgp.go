@@ -211,8 +211,8 @@ func auditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 	var paceMu sync.Mutex
 	var nextSlot time.Time
 	limiters := map[string]*auditRequestLimiter{
-		"ripestat": newAuditRequestLimiter(auditSourcePolicyForHost("stat.ripe.net")),
-		"rdap":     newAuditRequestLimiter(auditSourcePolicyForHost("rdap.db.ripe.net")),
+		"ripestat":  newAuditRequestLimiter(auditSourcePolicyForHost("stat.ripe.net")),
+		"rdap":      newAuditRequestLimiter(auditSourcePolicyForHost("rdap.db.ripe.net")),
 		"peeringdb": newAuditRequestLimiter(auditSourcePolicyForHost("www.peeringdb.com")),
 	}
 	pause := func(delay time.Duration) error {
