@@ -144,6 +144,20 @@ func TestReviewedUnreachableEvidence(t *testing.T) {
 			}
 		})
 	}
+	// Old snapshots cannot grant verified precedence even when their proof is valid.
+	legacy := "cidr\tkind\tevidence\tverified_on\treview_after\n" +
+		strings.Join([]string{"8.8.8.8/32", "IP_LAYER_BLOCK", proof("8.8.8.8/32", "HOST", []policyRFObservation{a, b}), "2026-12-18", "2026-12-19"}, "\t") + "\n"
+	path := filepath.Join(t.TempDir(), "legacy.tsv")
+	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	legacySets, err := readPolicyReviewedUnreachable(policySnapshot{AsOf: "2026-12-18", Files: map[string]policyInputFile{
+		"reviewed-unreachable": {Path: path, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(legacy)))},
+	}})
+	if err != nil || !legacySets["verified-ip-layer"].empty() {
+		t.Fatalf("legacy authority changed: %v", err)
+	}
+	requirePolicySpace(t, legacySets["reviewed-unreachable"], "8.8.8.8/32")
 	// A stale observation cannot establish a verified host block.
 	b.Checked = "2026-11-01T12:00:00Z"
 	if _, err := read(t, "8.8.8.8/32", "HOST", "VERIFIED_IP_LAYER",

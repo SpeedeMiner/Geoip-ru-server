@@ -6,6 +6,7 @@
 - Ordinary reviewed exclusions remain subordinate to protected Core. `VERIFIED_IP_LAYER` permits exact scoped exclusion with independent RF observations, current review dates and, for prefixes, independently reviewed network-wide policy. Invalid evidence stops the build. PRIVATE and mandatory precedence remains enforced.
 - Local gofmt, `go vet ./...` and `go test -race ./internal/policy/...` passed. Empty registry gives zero RU/PRIVATE IPv4/IPv6 set delta in the unit fixture. Production artifact comparison was not run. Exact PR HEAD and CI are recorded in the PR description after push.
 - Next verify exact-HEAD PR CI and review F-016. No merge or publication authorized.
+- [Source LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50387201243) failed on prior HEAD `a804f7fac7bb53063d7bb67d3e01cd9bc17811ab` because pinned historical registries lack the new columns. Reader now accepts the historical format with ORDINARY authority only. Legacy and current format tests, gofmt, `go vet ./...` and policy race tests PASS locally. New HEAD CI must be verified.
 
 ## Previous state / resume snapshot — 2026-12-18 UTC
 

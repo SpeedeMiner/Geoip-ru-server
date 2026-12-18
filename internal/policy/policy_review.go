@@ -196,28 +196,49 @@ func readPolicyReviewedUnreachable(snapshot policySnapshot) (policyInputs, error
 	}
 	sets := make(policyInputs)
 	seen := make(map[netip.Prefix]bool)
-	err := snapshot.table("reviewed-unreachable", '\t',
-		[]string{"cidr", "kind", "evidence", "verified_on", "review_after", "level", "scope"}, func(row []string) error {
-			net, err := policyCIDR(row[0])
-			verified, verr := time.Parse(time.DateOnly, row[3])
-			review, rerr := time.Parse(time.DateOnly, row[4])
-			key := "reviewed-unreachable"
-			switch row[5] {
-			case "ORDINARY":
-			case "VERIFIED_IP_LAYER":
-				key = "verified-ip-layer"
-			default:
-				return errors.New("F-016 finding: unknown unreachable review level")
-			}
-			if err != nil || verr != nil || rerr != nil || net.String() != row[0] || net.Bits() == 0 ||
-				seen[net] || today.Before(verified) || review.Before(today) ||
-				!reviewPolicyScope(net, row[1], row[2], row[6], verified, key == "verified-ip-layer") {
-				return errors.New("F-016 finding: invalid, expired or nonindependent unreachable review evidence")
-			}
-			seen[net] = true
-			sets[key] = addPolicyPrefix(sets[key], net)
-			return nil
-		})
+	file, ok := snapshot.Files["reviewed-unreachable"]
+	if !ok {
+		return nil, errors.New("missing reviewed-unreachable snapshot")
+	}
+	data, err := readSmallPolicyFile(file, 32<<20)
+	if err != nil {
+		return nil, err
+	}
+	header, _, _ := strings.Cut(strings.TrimPrefix(string(data), "\ufeff"), "\n")
+	legacy := strings.TrimSuffix(header, "\r") == "cidr\tkind\tevidence\tverified_on\treview_after"
+	columns := []string{"cidr", "kind", "evidence", "verified_on", "review_after"}
+	if !legacy {
+		columns = append(columns, "level", "scope")
+	}
+	err = snapshot.table("reviewed-unreachable", '\t', columns, func(row []string) error {
+		net, err := policyCIDR(row[0])
+		verified, verr := time.Parse(time.DateOnly, row[3])
+		review, rerr := time.Parse(time.DateOnly, row[4])
+		// Historical snapshots retain their original, Core-subordinate authority.
+		level, scope := "ORDINARY", "PREFIX"
+		if err == nil && net.Bits() == net.Addr().BitLen() {
+			scope = "HOST"
+		}
+		if !legacy {
+			level, scope = row[5], row[6]
+		}
+		key := "reviewed-unreachable"
+		switch level {
+		case "ORDINARY":
+		case "VERIFIED_IP_LAYER":
+			key = "verified-ip-layer"
+		default:
+			return errors.New("F-016 finding: unknown unreachable review level")
+		}
+		if err != nil || verr != nil || rerr != nil || net.String() != row[0] || net.Bits() == 0 ||
+			seen[net] || today.Before(verified) || review.Before(today) ||
+			!reviewPolicyScope(net, row[1], row[2], scope, verified, key == "verified-ip-layer") {
+			return errors.New("F-016 finding: invalid, expired or nonindependent unreachable review evidence")
+		}
+		seen[net] = true
+		sets[key] = addPolicyPrefix(sets[key], net)
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
