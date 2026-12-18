@@ -39,8 +39,14 @@ func TestWeeklyPositiveDiscoveryBoundary(t *testing.T) {
 		}
 	}
 	for _, step := range discovery.Steps {
+		if strings.HasPrefix(step.Uses, "actions/upload-artifact@") &&
+			len(step.With) == 4 && step.With["path"] == "${{ runner.temp }}/v42-known-shadow.json" &&
+			step.With["name"] == "v42-known-shadow-${{ github.run_id }}" &&
+			step.With["retention-days"] == "14" && step.With["if-no-files-found"] == "warn" {
+			continue
+		}
 		if step.Uses != "" && (!strings.HasPrefix(step.Uses, "actions/checkout@") || step.With["persist-credentials"] != "false") {
-			t.Fatal("Discovery must not cache, upload or persist credentials")
+			t.Fatalf("Discovery may only upload the read-only known ASN report: %q %#v", step.Uses, step.With)
 		}
 	}
 	prod := read(".github/workflows/geoip-v41.yml")

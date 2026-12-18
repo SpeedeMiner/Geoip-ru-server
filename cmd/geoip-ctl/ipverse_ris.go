@@ -3,7 +3,9 @@ package main
 import (
 	"flag"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"io"
+	"path/filepath"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
@@ -65,6 +67,21 @@ func runIPverseVerify(args []string, stdout, stderr io.Writer) int {
 }
 
 func runRIS(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "index" {
+		fs := flag.NewFlagSet("ris index", flag.ContinueOnError)
+		archive := fs.String("archive", "", "verified IPverse archive")
+		dir := fs.String("ris-dir", "", "verified RIS directory")
+		out := fs.String("output-dir", "", "new index directory")
+		if fs.Parse(args[1:]) != nil || fs.NArg() != 0 || *archive == "" || *dir == "" || *out == "" {
+			return exitIOError
+		}
+		_, err := bgpindex.Build(bgpindex.Config{IPverseArchive: *archive, RISIPv4: filepath.Join(*dir, "riswhoisdump.IPv4.gz"), RISIPv6: filepath.Join(*dir, "riswhoisdump.IPv6.gz"), OutDir: *out, MinPeers: 5, MinRISIPv6PrefixLen: 12})
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return exitIOError
+		}
+		return exitOK
+	}
 	if len(args) == 0 || args[0] != "capture" {
 		fmt.Fprintln(stderr, "usage: geoip-ctl ris capture --policy <tsv> --archive <tar.gz> --output-dir <dir> [--summary <path>]")
 		return exitIOError

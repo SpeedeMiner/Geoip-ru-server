@@ -4,6 +4,12 @@ run-name: ${{ inputs.repair_nonce && format('v41-generation-repair {0}', inputs.
 on:
   workflow_dispatch:
     inputs:
+      source_profile:
+        description: Source profile for manual runs
+        type: choice
+        options: [core, historical]
+        default: core
+        required: true
       reviewed_geoip_sha256:
         description: SHA-256 of an independently reviewed candidate (only for relative delta overruns)
         required: false
@@ -29,7 +35,7 @@ on:
         required: false
         type: string
   pull_request:
-    branches: [main, hardening/v41-release-integrity, policy/v41-1-service-and-regional, policy/v41-2-legacy-host-reclassification]
+    branches: [main]
   # v41 is the sole production publisher. v39 publishing is retired in this same PR.
   schedule:
     - cron: "45 3 * * *"
@@ -49,8 +55,8 @@ env:
   V42_BGP_INDEX_ENGINE: "go"
   V42_PIPELINE_MODE: "v42"
   # Fresh push and scheduled generations use Core; pending generations retain their bound profile.
-  V42_BLOCK_SOURCE_PROFILE: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && 'core' || 'historical' }}
-  V42_UPSTREAM_SOURCE_PROFILE: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && 'core' || 'historical' }}
+  V42_BLOCK_SOURCE_PROFILE: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && 'core' || inputs.source_profile || 'core' }}
+  V42_UPSTREAM_SOURCE_PROFILE: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && 'core' || inputs.source_profile || 'core' }}
   NORMALIZED_DIR: normalized
   RETENTION_TABLE: .github/data/v41-temporary-release-retention.tsv
   V41_ADVISORY_DUPES: "1"

@@ -35,9 +35,12 @@ func policyEvidenceURL(value string) bool {
 		return false
 	}
 	host := ref.Hostname()
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		return ip.IsGlobalUnicast() && !ip.IsPrivate()
+	}
 	if strings.Contains(host, ":") {
-		ip, err := netip.ParseAddr(host)
-		return err == nil && ip.Is6()
+		return false
 	}
 	if len(host) > 253 || !strings.Contains(host, ".") {
 		return false

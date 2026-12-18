@@ -61,7 +61,7 @@
 
 The frozen #458 leave-one-out audit measured zero unique final addresses for Kyoresuas Standard, Escapingworm, the Grimbird/Davoyan quorum and six temporary retentions. v42 drops these admissions and their service masks together. P03 stays empty. Digne, Golukon, Kirill and HXEHEX are excluded from the production catalog and extraction. The full catalog and original retention table remain available to legacy rollback and PR-only reference builds. Earlier descriptions of these feeds below apply to that historical path.
 
-Source health requires 22 files instead of 28. Extraction reads eight instead of fourteen. PRIVATE, Telegram, Hydra DIRECT and WHITELIST, W1ZARDZ, regional and corporate policy remain unchanged. The resolver snapshot can share live bytes only on a pinned SHA-256 match. A different or unavailable live feed requires the independent v38 download. Both attribution labels survive replay.
+Source health requires 22 files instead of 28. Extraction reads eight instead of fourteen. PRIVATE, Telegram, W1ZARDZ, regional and corporate policy remain unchanged. Hydra DIRECT and WHITELIST belong to the historical profile. The resolver snapshot can share live bytes only on a pinned SHA-256 match. A different or unavailable live feed requires the independent v38 download. Both attribution labels survive replay.
 
 Individual zero contributions do not prove joint equivalence. The pruning PR checks the live candidate and #458 against full legacy builds and compares all four client binaries and their checksum files offline.
 
@@ -114,7 +114,10 @@ v41 imports from v40:
 - Deterministic exact-origin class extractor, class-specific origin sidecars, independent protobuf/policy validator.
 - Seven additional corrected company ASN registry rows available in the v40 review work; verified candidates remain reviewable as source records.
 
-## Explicit precedence for conflicts
+## Historical profile — explicit precedence for conflicts
+
+The historical rules below describe v41 replay and rollback. Active Core v42
+uses the reduced input profile described above.
 
 1. PRIVATE always wins. The pinned official Telegram set remains non-exempt.
 2. Current bounded Antifilter `subnet.lst` entries are external masks: CORE_CORPORATE, reviewed BYOIP and LOCAL_CLOUD retain eligible coverage. Separately reviewed direct IP/subnet registry records and official Telegram are mandatory and cannot be overridden by any protection class. The subnet feed is an upstream signal, not a verified direct lookup of every row in the official registry.
@@ -213,7 +216,7 @@ Four exact AS218750 assignments are excluded. The exact RIPE RDAP records and th
 
 The input hash and rows are recorded in the v41 manifest and checked by both build validators. See the [verification journal](archive/v41/ipv6/V41_IPV6_ADMISSION_JOURNAL_20261115.md) for the evidence, frozen inputs and measured routing delta.
 
-## Global Guard: Hydra DIRECT
+## Historical profile — Global Guard: Hydra DIRECT
 
 В дополнение к GeoIP-only исключается Hydra DIRECT-only пересечение с закреплённым перечнем глобальных ASN (ipverse + RIS с прежним порогом видимости). Дополнительная маска ограничена уже допустимой RU и не добавляет адресов. Независимые региональные/корпоративные/сервисные источники, BYOIP, LOCAL_CLOUD, overrides, измеренные CDN-хосты, Hydra WHITELIST и точное/более специфичное конфликтующее происхождение сохраняются; PRIVATE и обязательные исключения имеют прежний приоритет. Прежняя политика отдельных reviewed foreign admission masks не меняется. Аудит по каждому провайдеру различает сырое пересечение, ранее допустимое пространство, исключённые и сохранённые CIDR; суммы провайдеров могут перекрываться. Дополнительная проверка не допускает удаления DIRECT golden fixtures и официальных APNs-диапазонов (https://support.apple.com/en-ie/102266); это контроль, а не новый допуск. Сетевую доступность сервисов из РФ этот аудит не доказывает. PR сохраняет точный TSV и JSON для текущего и закреплённого post-PR68 snapshot, проверяет полное offline replay.
 

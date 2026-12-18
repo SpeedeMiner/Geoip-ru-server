@@ -6,6 +6,7 @@ if [[ "${1:-}" == "--run" ]]; then
   ctl="$2"
   output="$3"
   dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/operator-bgp.XXXXXX")"
+  trap 'rm -rf -- "$dir"' EXIT
   curl --fail --silent --show-error --location --connect-timeout 10 --max-time 150 \
     https://codeload.github.com/ipverse/as-ip-blocks/tar.gz/refs/heads/master -o "$dir/ipverse.tar.gz"
   curl --fail --silent --show-error --location --connect-timeout 10 --max-time 150 \
