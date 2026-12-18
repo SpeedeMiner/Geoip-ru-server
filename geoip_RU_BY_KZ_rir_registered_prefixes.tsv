@@ -220,6 +220,7 @@ KZ	67.209.128.0/19	ripencc	allocated
 KZ	77.73.128.0/21	ripencc	allocated
 KZ	77.74.64.0/21	ripencc	allocated
 KZ	77.81.177.0/24	ripencc	allocated
+KZ	77.92.64.0/19	ripencc	allocated
 KZ	77.94.3.0/24	ripencc	allocated
 KZ	77.94.4.0/22	ripencc	allocated
 KZ	77.94.8.0/21	ripencc	allocated
@@ -544,6 +545,7 @@ KZ	164.40.0.0/17	ripencc	allocated
 KZ	164.40.234.0/24	ripencc	allocated
 KZ	164.138.40.0/21	ripencc	allocated
 KZ	173.244.144.0/20	ripencc	allocated
+KZ	174.128.220.0/22	ripencc	allocated
 KZ	176.64.0.0/16	ripencc	allocated
 KZ	176.98.192.0/20	ripencc	assigned
 KZ	176.98.224.0/20	ripencc	assigned
@@ -4984,7 +4986,8 @@ RU	91.221.34.0/23	ripencc	assigned
 RU	91.221.36.0/23	ripencc	assigned
 RU	91.221.42.0/24	ripencc	assigned
 RU	91.221.43.0/24	ripencc	allocated
-RU	91.221.48.0/23	ripencc	assigned
+RU	91.221.48.0/24	ripencc	assigned
+RU	91.221.49.0/24	ripencc	assigned
 RU	91.221.56.0/23	ripencc	assigned
 RU	91.221.68.0/24	ripencc	assigned
 RU	91.221.70.0/23	ripencc	assigned
@@ -7094,6 +7097,7 @@ RU	157.228.96.0/24	ripencc	assigned
 RU	157.228.97.0/24	ripencc	assigned
 RU	157.228.98.0/24	ripencc	assigned
 RU	157.228.99.0/24	ripencc	assigned
+RU	157.228.100.0/23	ripencc	assigned
 RU	158.46.0.0/16	ripencc	allocated
 RU	158.58.128.0/21	ripencc	allocated
 RU	158.160.0.0/16	ripencc	assigned
@@ -7274,7 +7278,7 @@ RU	176.99.64.0/19	ripencc	assigned
 RU	176.99.96.0/19	ripencc	assigned
 RU	176.99.128.0/17	ripencc	assigned
 RU	176.100.64.0/18	ripencc	assigned
-RU	176.100.128.0/19	ripencc	assigned
+RU	176.100.128.0/19	ripencc	allocated
 RU	176.100.216.0/21	ripencc	assigned
 RU	176.100.240.0/22	ripencc	assigned
 RU	176.100.244.0/22	ripencc	assigned
