@@ -163,14 +163,14 @@ AS43247	CORE_CORPORATE	YooMoney	First-party origin; curated entity attribution
 AS49002	CORE_CORPORATE	Russian Post	First-party origin; curated entity attribution
 AS20702	CORE_CORPORATE	RZD	First-party origin; curated entity attribution
 AS51981	CORE_CORPORATE	Fincorp Bank	First-party origin; curated entity attribution
-AS206904	CORE_CORPORATE	Citilink	First-party corporate/first-party origin
-AS201394	CORE_CORPORATE	Lenta	First-party corporate/first-party origin
-AS49012	CORE_CORPORATE	Lenta	First-party corporate/first-party origin
-AS201800	CORE_CORPORATE	Delovie Linii	First-party corporate/first-party origin
-AS51309	CORE_CORPORATE	Interfax	First-party corporate/first-party origin
-AS205765	CORE_CORPORATE	NTV-Plus	First-party corporate/first-party origin
-AS207692	CORE_CORPORATE	CTC Media	First-party corporate/first-party origin
-AS41706	CORE_CORPORATE	Rosneft	First-party corporate/first-party origin
+AS206904	CORE_CORPORATE	Citilink	First-party origin; curated entity attribution
+AS201394	CORE_CORPORATE	Lenta	First-party origin; curated entity attribution
+AS49012	CORE_CORPORATE	Lenta	First-party origin; curated entity attribution
+AS201800	CORE_CORPORATE	Delovie Linii	First-party origin; curated entity attribution
+AS51309	CORE_CORPORATE	Interfax	First-party origin; curated entity attribution
+AS205765	CORE_CORPORATE	NTV-Plus	First-party origin; curated entity attribution
+AS207692	CORE_CORPORATE	CTC Media	First-party origin; curated entity attribution
+AS41706	CORE_CORPORATE	Rosneft	First-party origin; curated entity attribution
 AS8342	SHARED_INFRA	RTComm	Shared infrastructure; no claim that all tenants are first-party
 AS25532	SHARED_INFRA	Masterhost	Shared infrastructure; no claim that all tenants are first-party
 AS48282	SHARED_INFRA	VDSina	Shared infrastructure; no claim that all tenants are first-party
