@@ -156,40 +156,7 @@ case "$1:$2" in
     fi
     case "$FAULT" in
       fetch|all-unavailable)
-        [[ "$(cat "${12}")" == 
-      partial) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":1}' ;;
-      *) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":true,"available_sources":8}' ;;
-    esac ;;
-  *) exit 2 ;;
-esac
-`, 0755)
-			summary := filepath.Join(root, "summary")
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			cmd := exec.CommandContext(ctx, "bash", script, ctl)
-			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-				"RUNNER_TEMP="+root, "GITHUB_STEP_SUMMARY="+summary, "GITHUB_REPOSITORY=example/fixture",
-				"FIXTURE="+root, "PROFILE="+tc.profile, "FAULT="+tc.fault, "REV="+revision,
-				"PIN="+pin, "OBSERVED="+observed.Format(time.RFC3339), "V41_HTTP_CACHE_DIR=forbidden")
-			output, err := cmd.CombinedOutput()
-			if err != nil || len(output) != 0 {
-				t.Fatalf("unexpected shell output: %v: %s", err, output)
-			}
-			raw, err := os.ReadFile(summary)
-			if err != nil || !strings.Contains(string(raw), "Status: **"+tc.want+"**") {
-				t.Fatalf("unexpected summary: %v: %s", err, raw)
-			}
-			calls, _ := os.ReadFile(filepath.Join(root, "calls"))
-			if (string(calls) == "fetch\n") != tc.fetch {
-				t.Fatalf("unexpected acquisition: %q", calls)
-			}
-			if matches, err := filepath.Glob(filepath.Join(root, "v42-discovery.*")); err != nil || len(matches) != 0 {
-				t.Fatalf("temporary input leak: %v, %v", matches, err)
-			}
-		})
-	}
-}
-SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS' ]]
+        [[ "$(cat "${12}")" == "$(printf 'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS')" ]]
         if [[ "$FAULT" == fetch ]]; then
           printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":0,"additional_geoip":{"inputs":{"dbip":{"availability":"AVAILABLE"}}}}'
         else

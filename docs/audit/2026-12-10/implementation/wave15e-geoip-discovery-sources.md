@@ -1,6 +1,6 @@
 # Wave 15E — дополнительные GeoIP Discovery источники (review-only)
 
-**18.12.2026. Four country adapters; DB-IP/IPLocate weekly acquisition wired; new HEAD acceptance pending. R0.** Base при создании: `59dc7820ee10f58c276d788799b86554505656d8` (squash #165). Addresses F-022/F-025/F-028 частично, как исследование дополнительных источников и их ценности, не как закрытие всех находок. F-017 — сохранение принятой изоляции, не повтор её реализации.
+**18.12.2026. Four country adapters; DB-IP/IPLocate weekly acquisition wired; weekly caller acceptance in progress. R0.** Base при создании: `59dc7820ee10f58c276d788799b86554505656d8` (squash #165). Addresses F-022/F-025/F-028 частично, как исследование дополнительных источников и их ценности, не как закрытие всех находок. F-017 — сохранение принятой изоляции, не повтор её реализации.
 
 ## Цель и границы
 
@@ -86,3 +86,9 @@ Merge these keys into the existing manifest, not a replacement for other availab
 - [x] Preserve independent supplementary acquisition after legacy failure. Fix the outdated caller stub to verify the empty pinned legacy provenance and simulate incomplete legacy results, with separate country availability. No available legacy slots plus a valid supplementary source is partial (UNKNOWN), not all-unavailable.
 - [x] Exercise DB-IP and IPLocate acquisition pins, verified LFS digest and revision, corrupt LFS download rejection, missing downloads, and cleanup in the existing synthetic workflow fixture. Fetch the actual small Git LFS pointer via Contents API JSON rather than relying on raw LFS URL behavior.
 - [ ] New exact HEAD CI pending. Real weekly measurements still NOT_MEASURED: the connected GitHub MCP API supports read-only workflow metadata and reruns, not workflow dispatch; the scheduled/manual quality workflow is not a PR workflow. No workflow bypass or manual production launch. No new local acquisition attempted after the prior DNS failure.
+
+## Acceptance checkpoint — caller fixture syntax (18.12.2026)
+
+- Exact HEAD `bee2ece5eebdb4a3288d23f58db270bc1133148b`: 6/9 PR workflows successful; [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50160038516), [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50160038503) and [reachability](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50160038511) failed. Lint log: `internal/ciguard/discovery_profile_wiring_test.go:192:1: expected declaration, found SOURCE`, followed by unterminated literals. Full Build assemble, candidate, PR evidence, publish-preflight and offline-replay succeeded; final build gate failed due to required tests.
+- Repair only the corrupted shell fixture string: remove the duplicated suffix and compare the empty provenance header using `printf`. No change to Discovery runtime or production. Local Go tool unavailable (installed `go` does not support `version`); no local PASS claimed. Await штатный PR CI of the new exact HEAD, without polling.
+- Live results remain NOT_MEASURED; no repeat of prior DNS-blocked acquisition. Next practical step is an authorized read-only run of the existing quality-audit/positive-discovery job against a pinned release and exact branch, or local permitted inputs. Do not dispatch production, expose restricted data, add workflows or require optional credentials.
