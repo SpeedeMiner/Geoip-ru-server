@@ -3,6 +3,7 @@ package maint
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -352,6 +353,7 @@ func RunIncrementalShadow(dataDir, seedPath string, rirPaths []string, datPath, 
 type researchCoverageMasks struct {
 	ru, private, effective, mandatory, admission *ipset.Space
 	datSHA                                       string
+	maskSHA                                      string
 	errors                                       []string
 }
 
@@ -377,12 +379,14 @@ func loadResearchCoverageFrom(releaseDir, dataDir string, effective *ipset.Space
 	masks.ru, masks.private = &ru, &private
 	masks.datSHA = manifest.Assets["geoip_RU.dat"].SHA256
 	const effectiveName = "geoip_RU_v41_blocked_ip_exclusions.txt"
+	effectiveSHA := ""
 	if effective != nil {
 		checksum, err := os.ReadFile(filepath.Join(releaseDir, effectiveName+".sha256sum"))
 		fields := strings.Fields(string(checksum))
 		asset, assetErr := replay.DescribeAsset(filepath.Join(releaseDir, effectiveName), replay.MaxAssetBytes)
 		if err == nil && assetErr == nil && len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == effectiveName && fields[0] == asset.SHA256 {
 			masks.effective = effective
+			effectiveSHA = asset.SHA256
 		}
 	}
 	if masks.effective == nil {
@@ -402,6 +406,9 @@ func loadResearchCoverageFrom(releaseDir, dataDir string, effective *ipset.Space
 		return masks
 	}
 	masks.mandatory, masks.admission = &mandatory, &admission
+	if effectiveSHA != "" {
+		masks.maskSHA = fmt.Sprintf("%x", sha256.Sum256([]byte(asset.SHA256+":"+effectiveSHA)))
+	}
 	return masks
 }
 
@@ -449,6 +456,8 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 			}
 		}
 		out["fully_covered_prefixes"], out["partially_covered_prefixes"], out["uncovered_prefixes"] = full, partial, uncovered
+		missing := candidate.Subtract(*masks.ru)
+		out["uncovered_cidrs"] = missing.ToCIDRs()
 		out["zero_gain_protected_shift"] = !candidate.IsEmpty() && candidate.Subtract(*masks.ru).IsEmpty()
 	}
 	for _, family := range []int{4, 6} {
@@ -484,6 +493,8 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 			useful := candidate.Subtract(masks.ru.Union(*masks.private).Union(*masks.effective).Union(*masks.mandatory).Union(*masks.admission))
 			put("potentially_admissible", &useful)
 			out["coverage_status"] = "EXACT"
+			out["masks_sha256"] = masks.maskSHA
+			out["potentially_admissible_cidrs"] = useful.ToCIDRs()
 		} else {
 			put("potentially_admissible", nil)
 		}
