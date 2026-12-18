@@ -23,7 +23,7 @@ func TestCoreCutoverEventProfiles(t *testing.T) {
 		}
 	}
 	if !strings.Contains(wf, `if [[ "$GITHUB_EVENT_NAME" == pull_request && "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then`) ||
-		!strings.Contains(wf, "ab_args=(--historical-upstream-ab)") {
+		!strings.Contains(wf, "ab_args=(--historical-upstream-ab --historical-block-control") {
 		t.Error("historical comparison must remain isolated to passive PR builds")
 	}
 }

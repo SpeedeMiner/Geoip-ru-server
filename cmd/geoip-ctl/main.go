@@ -427,7 +427,8 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	workers := fs.Int("workers", 4, "worker count (reserved)")
 	verifyParityDir := fs.String("verify-parity-against", "", "optional Python reference output dir for 8-file byte parity and SymDiff")
-	historicalUpstreamAB := fs.Bool("historical-upstream-ab", false, "compare the Core candidate with historical upstream on the same pinned Core inputs (PR audit only)")
+	historicalUpstreamAB := fs.Bool("historical-upstream-ab", false, "compare the Core candidate with historical profiles on the same pinned decision inputs (PR audit only)")
+	historicalBlockControl := fs.String("historical-block-control", "", "directory containing the pinned historical block control release assets (PR audit only)")
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
@@ -567,7 +568,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 
 	var upstreamAB map[string]any
 	if *historicalUpstreamAB {
-		upstreamAB, err = audit.RunCoreUpstreamAB(res, buildOpts, compilerOpts)
+		upstreamAB, err = audit.RunCoreUpstreamAB(res, buildOpts, compilerOpts, *historicalBlockControl)
 		if err != nil {
 			writeJSONSummary(stdout, map[string]any{"command": "build", "status": "FAIL", "historical_upstream_ab": upstreamAB})
 			fmt.Fprintf(stderr, "Core upstream A/B error: %v\n", err)
