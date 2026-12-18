@@ -49,3 +49,24 @@ func TestOperatorReviewSpec(t *testing.T) {
 	}
 	t.Fatal("operator registry not registered")
 }
+
+func TestOperatorDriftVisibilityClassification(t *testing.T) {
+	p := netip.MustParsePrefix("8.8.8.0/24")
+	entries := []operatorEntry{{Prefix: p, ASN: 123}}
+	for _, tc := range []struct {
+		origins []uint32
+		want    string
+	}{
+		{[]uint32{123}, ""},
+		{[]uint32{123, 124}, "MULTIPLE_ORIGINS"},
+	} {
+		findings := operatorDrift(entries, bgpindex.OperatorOrigins{IPverse: map[netip.Prefix][]uint32{p: {123}}, RIS: map[netip.Prefix][]uint32{p: tc.origins}})
+		if tc.want == "" {
+			if len(findings) != 0 {
+				t.Fatal(findings)
+			}
+		} else if len(findings) != 1 || findings[0]["kind"] != tc.want {
+			t.Fatal(findings)
+		}
+	}
+}

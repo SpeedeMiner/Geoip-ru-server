@@ -12,6 +12,8 @@ import (
 	"strings"
 )
 
+const operatorRISMinPeers = 5
+
 // OperatorOrigins collects exact NLRI origins for a bounded set of prefixes.
 // RIS is limited to routes visible to at least five peers.
 type OperatorOrigins struct {
@@ -71,10 +73,17 @@ func ReadOperatorOrigins(archive, risDir string, targets map[netip.Prefix]bool) 
 		return out, fmt.Errorf("empty ipverse archive")
 	}
 	for _, family := range []int{4, 6} {
-		stats, err := parseRISStream(filepath.Join(risDir, fmt.Sprintf("riswhoisdump.IPv%d.gz", family)), family, 5, func(r risRow) {
-			if targets[r.prefix] {
-				out.RIS[r.prefix] = append(out.RIS[r.prefix], r.asn)
+		stats, err := parseRISStream(filepath.Join(risDir, fmt.Sprintf("riswhoisdump.IPv%d.gz", family)), family, operatorRISMinPeers, func(r risRow) {
+			// parseRISStream visits weak routes and AS_SET rows as well.
+			if r.peers.small < operatorRISMinPeers || r.asn == 0 || !targets[r.prefix] {
+				return
 			}
+			for _, existing := range out.RIS[r.prefix] {
+				if existing == r.asn {
+					return
+				}
+			}
+			out.RIS[r.prefix] = append(out.RIS[r.prefix], r.asn)
 		})
 		if err != nil {
 			return out, err

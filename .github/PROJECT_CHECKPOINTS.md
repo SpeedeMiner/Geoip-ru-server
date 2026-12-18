@@ -20,10 +20,10 @@ Append-only recovery log for the Geoip-ru-server audit work. Keep each completed
 
 ## Current state / resume from — 2026-12-18 UTC
 
-- F-012 R1 advisory-first, base `3da8715e4b2f7218596a3ef6e7271a0cda8b52c9`. Operator registry supports optional review metadata and historical three-column replay. Weekly audit reports exact-origin differences and missing observations from ipverse and RIS (minimum five peers), without production mutations.
-- Local gofmt and go vet PASS; targeted operator and review tests PASS. Full Windows race run initially failed on sandbox Git/MSYS, symlink privileges, a live-release fallback test and two subsequently corrected test fixtures. Exact PR HEAD Linux CI and pinned coverage verification remain pending. Production inputs unchanged, expected RU/PRIVATE IPv4/IPv6 delta 0.
-- [#229](https://github.com/SpeedeMiner/Geoip-ru-server/pull/229) merged as `3da8715e4b2f7218596a3ef6e7271a0cda8b52c9`; PR head `c68029616c2941113b92bce301a7ca2b343c5e87`. Merge has skip-ci; publication unverified.
-- Blocker: automatic approval review rejected pushing the feature branch, interpreting the publication restriction as covering Git push. No remote PR exists for this change. Next: clarify authorization for branch upload, then open the PR and verify exact-HEAD CI and coverage. No merge or release publication authorized.
+- F-012 R1, [PR #230](https://github.com/SpeedeMiner/Geoip-ru-server/pull/230). Base main `3da8715e4b2f7218596a3ef6e7271a0cda8b52c9`, previous checked HEAD `1ea6026545ed6222e12343007484907987ba929d`. Acceptance found weak RIS origins and a shared weekly timeout.
+- Corrections filter RIS to at least five peers, ignore AS_SET and deduplicate origins. The weekly operator audit has its own read-only job and a 180-second wall-clock budget. Timeout reports `TIME_BUDGET_EXCEEDED` without affecting managed-state persistence.
+- Regression fixtures cover 1–4 versus 5 peers, duplicate and unknown origins, timeout reporting and state-job independence. Production inputs and policy remain unchanged, expected RU/PRIVATE IPv4/IPv6 delta 0.
+- Next: verify exact updated HEAD CI and candidate DAT parity. Record final CI in PR #230. No merge or release publication authorized.
 
 ## Previous state / resume snapshot — 2026-12-18 UTC
 
@@ -687,3 +687,8 @@ GitHub API confirmed the following merges after the earlier snapshot; links cont
 - Production registry and selection unchanged, expected RU/PRIVATE IPv4/IPv6 delta 0. Next verify PR CI and pinned parity. No merge or publication.
 
 - Delivery blocked: automatic approval review rejected feature-branch push as a publication risk. Local commit retained. Explicit authorization for uploading the feature branch is needed before opening the PR.
+
+### 2026-12-18 UTC — F-012 acceptance corrections — R1
+
+- Base main `3da8715e4b2f7218596a3ef6e7271a0cda8b52c9`, previous PR HEAD `1ea6026545ed6222e12343007484907987ba929d`. Fixed RIS visibility and separated the bounded weekly origin job from managed-state persistence.
+- Exact updated HEAD CI pending; production inputs unchanged, expected RU/PRIVATE IPv4/IPv6 delta 0. Next verify CI and record results in PR #230.

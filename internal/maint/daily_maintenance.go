@@ -581,8 +581,6 @@ func selectDueReviewItemsBounded(items []reviewItem, now time.Time, maxItems int
 		reason := ""
 		if item.Status == "UNDATED" {
 			reason = "manual_metadata_required"
-		} else if item.Status == "UNDATED" {
-			reason = "manual_metadata_required"
 		} else if item.Status != "OVERDUE" && researchTime(prev["next_recheck_at"]).After(now) {
 			reason = "recheck_backoff"
 		} else if len(selected) >= maxItems {
