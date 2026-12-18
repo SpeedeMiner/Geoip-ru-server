@@ -38,6 +38,7 @@ func TestWeeklyDiscoveryProfileWiring(t *testing.T) {
 		{"all acquisitions unavailable", "core-upstream", "all-unavailable", "UNAVAILABLE", true},
 		{"IPLocate digest mismatch", "core-upstream", "lfs-mismatch", "AVAILABLE", true},
 		{"mandatory mask rejected", "core-upstream", "mask", "CORRUPT", true},
+		{"shadow exclusions unavailable", "core-upstream", "shadow-unavailable", "AVAILABLE", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -54,7 +55,7 @@ func TestWeeklyDiscoveryProfileWiring(t *testing.T) {
 			const payload = "fixture\n"
 			const revision = "1111111111111111111111111111111111111111"
 			assets := map[string]any{}
-			for _, name := range []string{"geoip_RU.dat", "geoip_RU_v41_manifest.json", "geoip_RU_input_provenance.tsv", "v41-upstream-inputs.tar.gz"} {
+			for _, name := range []string{"geoip_RU.dat", "geoip_RU_v41_manifest.json", "geoip_RU_input_provenance.tsv", "v41-upstream-inputs.tar.gz", "v41-riswhois-inputs.tar.gz", "as-ip-blocks.tar.gz"} {
 				assets[name] = map[string]any{"sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(payload))), "bytes": len(payload)}
 			}
 			manifest, err := json.Marshal(map[string]any{"source_commit": revision, "workflow_run": "https://github.com/example/fixture/actions/runs/123", "run_attempt": 1, "assets": assets})
@@ -93,6 +94,9 @@ while (( $# )); do
 done
 case "$url" in
   */geoip_RU_v41_release_manifest.json) cp "$FIXTURE/manifest" "$out" ;;
+  */geoip_RU_v41_blocked_ip_exclusions.txt)
+    [[ "$FAULT" != shadow-unavailable ]]
+    printf 'fixture\n' > "$out" ;;
   https://download.db-ip.com/*)
     [[ "$FAULT" != all-unavailable ]]
     printf 'fixture\n' > "$out" ;;
@@ -116,6 +120,15 @@ esac
 			write(ctl, `#!/usr/bin/env bash
 set -euo pipefail
 case "$1:$2" in
+  restore-ris:--bundle)
+    mkdir "$7"
+    printf '{"sources":{"4":{"fetched_at":"%s"},"6":{"fetched_at":"%s"}}}' "$OBSERVED" "$OBSERVED" > "$7/riswhois-manifest.json" ;;
+  ris:index)
+    mkdir "$8"
+    printf 'fixture\n' > "$8/ris_routes_v4.tsv"
+    printf 'fixture\n' > "$8/ris_routes_v6.tsv" ;;
+  maint:asn-audit)
+    printf '{"mode":"advisory/shadow"}\n' ;;
   release-manifest:upstream-scope) printf '%s\n' "$PROFILE" ;;
   bundle:--upstream-catalog|bundle:--core-upstream-catalog)
     [[ "$FAULT" != bundle ]]
@@ -140,9 +153,10 @@ case "$1:$2" in
       [[ "${10}" == */raw && "${12}" == */geoip_RU_input_provenance.tsv ]]
     fi
     [[ -f "$8/v41-telegram-official-cidrs.txt" ]]
-    [[ "${17}" == --geoip-input-dir && "${19}" == --geoip-input-sha256 ]]
-    pinfile="${18}/geoip-inputs.json"
-    [[ "$(sha256sum "$pinfile" | cut -d ' ' -f 1)" == "${20}" ]]
+    [[ "${17}" == --ris-dir && "${19}" == --ris-ipv4-sha256 && "${21}" == --ris-ipv6-sha256 && "${23}" == --ris-observed-at ]]
+    [[ "${25}" == --geoip-input-dir && "${27}" == --geoip-input-sha256 ]]
+    pinfile="${26}/geoip-inputs.json"
+    [[ "$(sha256sum "$pinfile" | cut -d ' ' -f 1)" == "${28}" ]]
     if [[ "$FAULT" == all-unavailable ]]; then
       jq -e '. == {}' "$pinfile" >/dev/null
     else
@@ -173,13 +187,27 @@ esac
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, "bash", script, ctl)
+			cmd.Dir = repoRoot(t)
 			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"RUNNER_TEMP="+root, "GITHUB_STEP_SUMMARY="+summary, "GITHUB_REPOSITORY=example/fixture",
 				"FIXTURE="+root, "PROFILE="+tc.profile, "FAULT="+tc.fault, "REV="+revision,
 				"PIN="+pin, "OBSERVED="+observed.Format(time.RFC3339), "V41_HTTP_CACHE_DIR=forbidden")
+			if tc.fault == "shadow-unavailable" {
+				cmd.Env = append(cmd.Env, "V42_SHADOW_OUTPUT="+filepath.Join(root, "shadow.json"))
+			}
 			output, err := cmd.CombinedOutput()
-			if err != nil || len(output) != 0 {
+			if tc.fault == "shadow-unavailable" {
+				if !strings.Contains(string(output), "::warning::Known ASN shadow inputs unavailable") {
+					t.Fatalf("missing shadow warning: %s", output)
+				}
+				if _, err := os.Stat(filepath.Join(root, "shadow.json")); !os.IsNotExist(err) {
+					t.Fatalf("unexpected shadow output: %v", err)
+				}
+			} else if len(output) != 0 {
 				t.Fatalf("unexpected shell output: %v: %s", err, output)
+			}
+			if err != nil {
+				t.Fatalf("shell failed: %v: %s", err, output)
 			}
 			raw, err := os.ReadFile(summary)
 			if err != nil || !strings.Contains(string(raw), "Status: **"+tc.want+"**") {

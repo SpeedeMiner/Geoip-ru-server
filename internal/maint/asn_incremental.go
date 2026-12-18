@@ -315,7 +315,11 @@ func readKnownOperatorSeeds(path string, seeds map[uint32]bool) error {
 	}
 	defer f.Close()
 	s := bufio.NewScanner(f)
-	if !s.Scan() || strings.TrimSuffix(s.Text(), "\r") != "country\tprefix\torigin_asn" {
+	if !s.Scan() {
+		return fmt.Errorf("missing operator registry header")
+	}
+	header := strings.TrimSuffix(s.Text(), "\r")
+	if header != "country\tprefix\torigin_asn" && header != "country\tprefix\torigin_asn\tchecked_on\treview_after\tevidence_url" {
 		return fmt.Errorf("invalid operator registry header")
 	}
 	for s.Scan() {
@@ -323,7 +327,7 @@ func readKnownOperatorSeeds(path string, seeds map[uint32]bool) error {
 		if len(fields) == 1 && fields[0] == "" {
 			continue
 		}
-		if len(fields) != 3 {
+		if len(fields) != len(strings.Split(header, "\t")) {
 			return fmt.Errorf("invalid operator registry row")
 		}
 		p, err := bgpindex.ParseStrictPrefix(fields[1])
@@ -385,8 +389,8 @@ func RunKnownIncrementalShadow(dataDir, datPath, risDir, ipversePath, importedSt
 				return fmt.Errorf("invalid imported ASN")
 			}
 			due := researchTime(entry["next_recheck_at"])
-			if earliest := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC); due.Before(earliest) {
-				due = earliest
+			if due.IsZero() {
+				due = now
 			}
 			imported[uint32(n)] = due
 		}
@@ -408,6 +412,21 @@ func RunKnownIncrementalShadow(dataDir, datPath, risDir, ipversePath, importedSt
 	if !ok {
 		return fmt.Errorf("DAT has no RU category")
 	}
+	const effectiveName = "geoip_RU_v41_blocked_ip_exclusions.txt"
+	releaseDir := filepath.Dir(datPath)
+	prefixes, _, invalid, err := replay.ReadBlockedFeed(filepath.Join(releaseDir, effectiveName))
+	if err != nil || invalid != 0 {
+		return fmt.Errorf("effective exclusions unavailable")
+	}
+	effective, err := ipset.FromPrefixes(prefixes)
+	if err != nil {
+		return err
+	}
+	masks := loadResearchCoverageFrom(releaseDir, dataDir, &effective)
+	if masks.private == nil || masks.effective == nil || masks.mandatory == nil || masks.admission == nil {
+		return fmt.Errorf("verified research masks unavailable: %v", masks.errors)
+	}
+	excluded := ru.Union(*masks.private).Union(*masks.effective).Union(*masks.mandatory).Union(*masks.admission)
 	f, err := os.Open(ipversePath)
 	if err != nil {
 		return err
@@ -499,9 +518,14 @@ func RunKnownIncrementalShadow(dataDir, datPath, risDir, ipversePath, importedSt
 			row["status"] = "UNKNOWN_NO_ROUTES"
 			unknown = append(unknown, asn)
 		} else {
-			missing := candidate.Subtract(ru)
+			missing := candidate.Subtract(excluded)
 			row["net_new_v4_ips"], row["net_new_v6_ips"] = json.Number(missing.V4.Count()), missing.V6.Count()
 			row["net_new_cidrs"] = missing.ToCIDRs()
+			if guards[asn] {
+				row["status"] = "GLOBAL_GUARD"
+				summaries = append(summaries, row)
+				continue
+			}
 			for _, family := range []struct {
 				name  string
 				empty bool

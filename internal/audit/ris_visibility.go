@@ -11,16 +11,6 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/routeviews"
 )
 
-// coveredByPrefix checks full containment in a canonical, disjoint CIDR set.
-func coveredByPrefix(p netip.Prefix, set map[netip.Prefix]bool) bool {
-	for bits := p.Bits(); bits >= 0; bits-- {
-		if set[netip.PrefixFrom(p.Addr(), bits).Masked()] {
-			return true
-		}
-	}
-	return false
-}
-
 // RunRISVisibilityAudit explains previously covered space lost from the
 // candidate when the exact RIS announcement remains below five peers.
 func RunRISVisibilityAudit(previous, candidate, ris4, ris6, output string) error {
@@ -42,10 +32,12 @@ func runRISVisibilityAudit(previous, candidate, ris4, ris6, output string, check
 		return fmt.Errorf("missing RU coverage")
 	}
 	lost := before["RU"].Subtract(after["RU"])
-	set := map[netip.Prefix]bool{}
-	for _, p := range append(lost.V4.ToCIDRs(), lost.V6.ToCIDRs()...) {
-		set[p] = true
+	lostPrefixes := lost.ToCIDRs()
+	lostSet := make(map[netip.Prefix]bool, len(lostPrefixes))
+	for _, p := range lostPrefixes {
+		lostSet[p] = true
 	}
+
 	type observation struct {
 		strong bool
 		weak   map[uint32]int64
@@ -56,11 +48,7 @@ func runRISVisibilityAudit(previous, candidate, ris4, ris6, output string, check
 		family int
 	}{{ris4, 4}, {ris6, 6}} {
 		if err := bgpindex.VisitRISVisibility(input.path, input.family, func(p netip.Prefix, asn uint32, peers int64) {
-			if p.Addr().Is4() && !lost.V4.ContainsAddr(p.Addr()) ||
-				p.Addr().Is6() && !lost.V6.ContainsAddr(p.Addr()) {
-				return
-			}
-			if peers <= 0 || !coveredByPrefix(p, set) {
+			if peers <= 0 || !overlapsLost(p, lostPrefixes, lostSet) {
 				return
 			}
 			o := observed[p]
@@ -105,4 +93,16 @@ func runRISVisibilityAudit(previous, candidate, ris4, ris6, output string, check
 		"findings": findings, "review_queue": findings,
 		"note": "Statuses describe the exact prefix/origin in the observed collectors. Withdrawal is not proof of global unreachability.",
 	})
+}
+
+func overlapsLost(p netip.Prefix, prefixes []netip.Prefix, set map[netip.Prefix]bool) bool {
+	for bits := p.Bits(); bits >= 0; bits-- {
+		if set[netip.PrefixFrom(p.Addr(), bits).Masked()] {
+			return true
+		}
+	}
+	i := sort.Search(len(prefixes), func(i int) bool {
+		return prefixes[i].Addr().Compare(p.Addr()) >= 0
+	})
+	return i < len(prefixes) && p.Contains(prefixes[i].Addr())
 }

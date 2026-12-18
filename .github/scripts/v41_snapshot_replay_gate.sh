@@ -81,7 +81,7 @@ echo 'OFFLINE_REPLAY_ISOLATION: PASS'
 # Both profiles use the same release-bound inputs and checkout's registries.
 # This fixed published-output regression is acceptance for Wave 15B.3 only;
 # it must not freeze future unrelated policy changes against an old snapshot.
-if [[ "$block_profile" == core && "${GITHUB_HEAD_REF:-}" == codex/wave15b-block-health ]]; then
+if [[ "$block_profile" == core && "${V42_BLOCK_AB:-0}" == 1 ]]; then
   fixture="$RUNNER_TEMP/v42-block-ab-snapshot"
   mkdir "$fixture"
   tag=geoip-v41-snapshot-49875319340.1

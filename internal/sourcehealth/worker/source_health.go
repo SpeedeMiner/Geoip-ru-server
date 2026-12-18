@@ -1159,7 +1159,8 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 			return pair, nil
 		}
 		for group := range old.groups {
-			delta, _, _, err := compareHealthPrefixes(old.groups[group], new.groups[group], i == 0, 8)
+			minimum := healthRISBroadBits(i)
+			delta, _, _, err := compareHealthPrefixes(old.groups[group], new.groups[group], i == 0, minimum)
 			if err != nil {
 				return pair, err
 			}
@@ -1225,6 +1226,13 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 		result.RIS = append(result.RIS, assessHealthRIS(4+2*i, comparison.delta, comparison.evidence, assignments, guards)...)
 	}
 	return result, nil
+}
+
+func healthRISBroadBits(familyIndex int) int {
+	if familyIndex == 1 {
+		return healthIPv6BroadBits
+	}
+	return 8
 }
 
 func runSourceHealthCLI(args []string) error {

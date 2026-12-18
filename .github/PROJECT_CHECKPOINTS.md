@@ -2,6 +2,23 @@
 
 ## Current state / resume from — 2026-12-18 UTC
 
+- [PR #237](https://github.com/SpeedeMiner/Geoip-ru-server/pull/237), R1/R0, F-025/F-026/F-043: follow-up based on `8daebd7c6747f0d64bbf856dd01e011885f34bd9`. Updated Linux Discovery fixture, made shadow acquisition optional, bound shadow masks to release data, and added a full local mask/guard regression. Historical Hydra wording clarified. Exact follow-up HEAD CI pending.
+- At `8daebd7`, eight PR workflows succeeded and [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50396423761) was in progress. Results apply only to that SHA. Production input delta IPv4 +0/-0, IPv6 +0/-0. Next: verify all workflows on the follow-up HEAD and record the result in PR metadata.
+
+- P1/P2 audit fixes, R1 (F-025, F-026, F-043), base `ada2fa93ceda924ea21c30d98ca4dce5790dc4e5`. Tested working tree based on this SHA. Exact PR HEAD and CI remain to be verified.
+- Core is the manual default with explicit historical rollback. IPv6 RIS broad detection uses /12; visibility checks actual lost-space overlap. Known ASN shadow subtracts verified masks and excludes guarded ASNs from review queues. RIS restoration and read-only shadow artifact are wired into advisory discovery.
+- URL literal validation, temporary cleanup, registry-format compatibility and historical documentation updated. No production CIDR registries, CAS or client formats changed. IPv4/IPv6 production input delta 0; exact output parity awaits PR build.
+- Local gofmt and go vet PASS; Bash syntax PASS. Full Windows race run encountered symlink privilege errors. Race run excluding the two affected tests PASS after fixing workflow guard. Linux exact-HEAD CI required for full acceptance.
+- Next: verify PR CI on the new HEAD and record results in PR metadata. No merge, publication or publication dispatch authorized.
+
+### 2026-12-18 UTC — P1/P2 audit corrections
+
+- Base `ada2fa93ceda924ea21c30d98ca4dce5790dc4e5`; tested working tree. R1/R0, F-025/F-026/F-043 and audit hygiene. Coverage input delta IPv4 +0/-0, IPv6 +0/-0. CI pending.
+- GitHub API confirms [#234](https://github.com/SpeedeMiner/Geoip-ru-server/pull/234) merge `e89c44e753f077e3a7df88b71d38b1823a6951b`, [#235](https://github.com/SpeedeMiner/Geoip-ru-server/pull/235) merge `31cf6e835f4ae89fac6ccef011583b0f687286bf` and [#236](https://github.com/SpeedeMiner/Geoip-ru-server/pull/236) merge `ada2fa93ceda924ea21c30d98ca4dce5790dc4e5`. Earlier records remain below. Merge alone does not close findings.
+
+
+## Historical state / resume snapshot — 2026-12-18 UTC
+
 - R0 documentation, F-ID not assigned. Base main `31cf6e835f4ae89fac6ccef011583b0f687286bf` includes [PR #235](https://github.com/SpeedeMiner/Geoip-ru-server/pull/235). [PR #236](https://github.com/SpeedeMiner/Geoip-ru-server/pull/236) rebased to preserve its policy and checkpoint changes. Updated active Go links only; historical policy text retained. Expected production IPv4/IPv6 delta 0. New HEAD CI is tracked in PR #236.
 - F-016 R2, PR #235 merged as `31cf6e835f4ae89fac6ccef011583b0f687286bf`. Verified HEAD `448e99ad8f357eb783e41052ea4a6d4600278f9c` had 5/5 workflows SUCCESS. [PR build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50388223731) reported zero DIRECT additions/removals for both families. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50390385079) was in progress at inspection. Verify its final publication and CAS results separately.
 
@@ -122,6 +139,7 @@ Append-only recovery log for the Geoip-ru-server audit work. Keep each completed
 
 - Code-only synchronization of [PR #222](https://github.com/SpeedeMiner/Geoip-ru-server/pull/222), F-009/F-023/F-024/F-025/F-028/F-037, R2: base `34cdf232ddb3200578b4b4ee355b8f47f149b894`; source tested HEAD `3c0c6270423631ded498494b382d3796c4c4b441`. Source exact-HEAD build, lint, evidence, publish-preflight SUCCESS ([build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50286902214), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50286902069), [evidence](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50286902043)); publish SKIPPED. Verify new PR HEAD and CI separately. No production registry, mask or artifact change; IPv4/IPv6 delta 0. Next: exact-head CI and separate post-merge publication verification.
 - State v25 was previously updated in #222: 433 candidates including 258 imported for recheck on 2026-12-19. Normal research excludes imported entries; explicit imported research remains bounded. R2 assessment remains open; merge does not close findings.
+
 
 ### Research checkpoints reconciled from PR #222 вЂ” 2026-12-18 UTC
 
