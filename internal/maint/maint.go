@@ -658,6 +658,7 @@ type reviewSpec struct {
 }
 
 var reviewSpecs = []reviewSpec{
+	{"v41-reviewed-operator-prefixes.tsv", "review_after", "prefix origin_asn", "country prefix origin_asn", true, true},
 	{"v41-legacy-retention.tsv", "review_on", "prefix", "prefix previous_release review_on", true, true},
 	{"v41-temporary-release-retention.tsv", "review_on", "prefix", "prefix previous_release review_on", false, false},
 	{"v41-static-overrides.tsv", "review_after", "cidr asn", "cidr asn reason added_date review_after", false, false},
@@ -696,6 +697,13 @@ func reviewDateStatus(date, today time.Time, checked bool) string {
 		return "DUE_SOON"
 	}
 	return "OK"
+}
+
+func reviewDaysDelta(date, today time.Time) int {
+	if date.IsZero() {
+		return 0
+	}
+	return int(date.Sub(today).Hours() / 24)
 }
 
 func readReviewRegistry(path string, spec reviewSpec, today time.Time, entries map[string]any) ([]reviewItem, int, error) {
@@ -741,9 +749,18 @@ func readReviewRegistry(path string, spec reviewSpec, today time.Time, entries m
 		if !nonEmpty {
 			continue
 		}
-		date, err := time.Parse(time.DateOnly, row[columns[spec.dateCol]])
-		if err != nil {
-			return nil, 0, fmt.Errorf("invalid date in %s", spec.file)
+		dateValue := ""
+		if index, ok := columns[spec.dateCol]; ok {
+			dateValue = row[index]
+		}
+		var date time.Time
+		if dateValue != "" {
+			date, err = time.Parse(time.DateOnly, dateValue)
+			if err != nil {
+				return nil, 0, fmt.Errorf("invalid date in %s", spec.file)
+			}
+		} else if spec.file != "v41-reviewed-operator-prefixes.tsv" {
+			return nil, 0, fmt.Errorf("missing date in %s", spec.file)
 		}
 		var labels []string
 		for _, name := range strings.Fields(spec.identifiers) {
@@ -756,7 +773,10 @@ func readReviewRegistry(path string, spec reviewSpec, today time.Time, entries m
 		}
 		label := strings.Join(labels, " | ")
 		previous := entries[spec.file+":"+label]
-		status := reviewDateStatus(date, today, spec.dateCol == "checked_on" || spec.dateCol == "reviewed_at")
+		status := "UNDATED"
+		if !date.IsZero() {
+			status = reviewDateStatus(date, today, spec.dateCol == "checked_on" || spec.dateCol == "reviewed_at")
+		}
 		if prev, ok := previous.(map[string]any); ok && spec.file == "v41-legacy-retention.tsv" && prev["status"] == "HISTORICAL_REVIEW_COMPLETED" {
 			status = "HISTORICAL_COMPLETED"
 		}
@@ -768,8 +788,8 @@ func readReviewRegistry(path string, spec reviewSpec, today time.Time, entries m
 		}
 		items = append(items, reviewItem{
 			File: spec.file, Entry: label, DateField: spec.dateCol,
-			Date: date.Format(time.DateOnly), Status: status, AdvisoryOnly: spec.advisory,
-			DaysDelta: int(date.Sub(today).Hours() / 24), Investigation: previous,
+			Date: dateValue, Status: status, AdvisoryOnly: spec.advisory,
+			DaysDelta: reviewDaysDelta(date, today), Investigation: previous,
 			Row: rowMap,
 		})
 		count++
@@ -792,7 +812,7 @@ func buildReviewSchedule(dataDir, statePath string, now time.Time) (map[string]a
 			return nil, err
 		}
 	}
-	counts := map[string]int{"OVERDUE": 0, "DUE_SOON": 0, "AGED": 0, "OK": 0, "HISTORICAL_COMPLETED": 0, "MISSING_FILE": 0, "CORRUPTED_FILE": 0, "INCOMPLETE_REGISTRY": 0, "DEFERRED_BUDGET": 0}
+	counts := map[string]int{"OVERDUE": 0, "DUE_SOON": 0, "AGED": 0, "OK": 0, "HISTORICAL_COMPLETED": 0, "UNDATED": 0, "MISSING_FILE": 0, "CORRUPTED_FILE": 0, "INCOMPLETE_REGISTRY": 0, "DEFERRED_BUDGET": 0}
 	due := []reviewItem{}
 	files := []map[string]any{}
 	incomplete, mandatoryOverdue, mandatoryDue := false, false, false

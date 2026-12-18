@@ -100,6 +100,24 @@ func (snapshot policySnapshot) table(name string, delim rune, columns []string, 
 	if err != nil {
 		return fmt.Errorf("%s header: %w", name, err)
 	}
+	// Operator metadata is optional for historical three-column snapshots.
+	if name == "operators" {
+		optional := []string{"checked_on", "review_after", "evidence_url"}
+		present := 0
+		for _, col := range optional {
+			for _, field := range header {
+				if field == col {
+					present++
+				}
+			}
+		}
+		if present != 0 && present != len(optional) {
+			return fmt.Errorf("incomplete operator metadata columns")
+		}
+		if present != 0 {
+			columns = append(append([]string(nil), columns...), optional...)
+		}
+	}
 	positions := make([]int, len(columns))
 	for i, name := range columns {
 		count := 0

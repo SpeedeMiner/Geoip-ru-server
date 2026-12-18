@@ -196,6 +196,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 
+	case "operator-origin-audit":
+		return runOperatorOrigin(args[1:], stderr)
 	case "review-schedule":
 		fs := flag.NewFlagSet("maint review-schedule", flag.ContinueOnError)
 		fs.SetOutput(stderr)

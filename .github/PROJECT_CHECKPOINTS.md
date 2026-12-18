@@ -20,6 +20,13 @@ Append-only recovery log for the Geoip-ru-server audit work. Keep each completed
 
 ## Current state / resume from — 2026-12-18 UTC
 
+- F-012 R1, [PR #230](https://github.com/SpeedeMiner/Geoip-ru-server/pull/230). Base main `3da8715e4b2f7218596a3ef6e7271a0cda8b52c9`, previous checked HEAD `1ea6026545ed6222e12343007484907987ba929d`. Acceptance found weak RIS origins and a shared weekly timeout.
+- Corrections filter RIS to at least five peers, ignore AS_SET and deduplicate origins. The weekly operator audit has its own read-only job and a 180-second wall-clock budget. Timeout reports `TIME_BUDGET_EXCEEDED` without affecting managed-state persistence.
+- Regression fixtures cover 1–4 versus 5 peers, duplicate and unknown origins, timeout reporting and state-job independence. Production inputs and policy remain unchanged, expected RU/PRIVATE IPv4/IPv6 delta 0.
+- Next: verify exact updated HEAD CI and candidate DAT parity. Record final CI in PR #230. No merge or release publication authorized.
+
+## Previous state / resume snapshot — 2026-12-18 UTC
+
 - F-025/F-028 R2, IPv4 operator review. Base and checked HEAD `d54ccf295ea13a9af76fab3631ae794608804609`. Pinned release `1d385acfb0d9e77f51b0698661453c5146078174`, DAT `743fd0eba45c89d10ca087121c61b562e35a18709f437aea00d9ba2778cdbdb2`.
 - 109 exact /24s proposed from five requested ASNs, with single RIS origin, RPKI Valid and linked RU operator geofeed. [Per-prefix evidence and HOLD reasons](../docs/audit/2026-12-10/implementation/f025-f028-ipv4-operator-review.md). RIS state snapshot 13:59:54 UTC. No ASN identity re-review.
 - Local candidate DAT `65da4d66ea12532bbb2f2758c4b03b323f8eb5d406c6202241f54a42a7309337`. Against same-input main: IPv4 +27904/-0, IPv6 +0/-0. Against pinned release: IPv4 +27904/-0, IPv6 +19 /48s/-0 from #228. PRIVATE unchanged; RU∩PRIVATE and RU∩mandatory zero in both families; DAT/SRS/MRS RU exact parity PASS.
@@ -135,7 +142,8 @@ Conservative observed-work index, not a new audit or a claim that merge closes a
 | F-006, F-045, F-046 | Merged hardening; not re-audited | [#158](https://github.com/SpeedeMiner/Geoip-ru-server/pull/158) | Permissions and tool/action pins |
 | F-008 | Diagnostic; NO-GO step 2 | [#146](https://github.com/SpeedeMiner/Geoip-ru-server/pull/146) | No policy approval |
 | F-009, F-037 | Diagnostic | [#139](https://github.com/SpeedeMiner/Geoip-ru-server/pull/139) | MOAS/origin drift |
-| F-010, F-011, F-012 | Diagnostic | [#148](https://github.com/SpeedeMiner/Geoip-ru-server/pull/148) | Service overlay/operator scope |
+| F-012 | Advisory implementation; validation pending | [#148](https://github.com/SpeedeMiner/Geoip-ru-server/pull/148) | Operator lifecycle and origin drift; exact-head CI pending |
+| F-010, F-011 | Diagnostic | [#148](https://github.com/SpeedeMiner/Geoip-ru-server/pull/148) | Service overlay/operator scope |
 | F-013, F-018 | Merged correction; not re-audited | [#135](https://github.com/SpeedeMiner/Geoip-ru-server/pull/135), [#156](https://github.com/SpeedeMiner/Geoip-ru-server/pull/156) | Static overrides and legacy checks |
 | F-014, F-026 | Diagnostic; NO-GO step 2 | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157) | ipverse/IPv6 and peer sensitivity |
 | F-015, F-016 | Not reassessed | вЂ” | No dedicated implementation verified |
@@ -671,3 +679,16 @@ GitHub API confirmed the following merges after the earlier snapshot; links cont
 - GitHub API confirms [#227](https://github.com/SpeedeMiner/Geoip-ru-server/pull/227) merged as `61a7eeb8d1a3cd813a23923b025dec2d1c086da1`, tested HEAD `51a12aabf5725d550fbf00e9a78ab40d53069610` 9/9 PR workflows SUCCESS. [#228](https://github.com/SpeedeMiner/Geoip-ru-server/pull/228) merged as `d54ccf295ea13a9af76fab3631ae794608804609`; tested HEAD `7014978eeb87502ef8533d1ff3ac3049e557b31b` 5/5 SUCCESS ([build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50347093500), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50347093655), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50347093737), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50347093475), [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50347094398)). Merge SHA has `[skip ci]`; publication deferred.
 - Current worktree based on `d54ccf295ea13a9af76fab3631ae794608804609`. Selected 45/40/23/1/0 exact prefixes for AS205090/AS204997/AS209641/AS31500/AS49505. Input 47736 addresses, admitted 27904, remaining 19832 HOLD/EXCLUDED. Per-prefix evidence and reasons in [review](../docs/audit/2026-12-10/implementation/f025-f028-ipv4-operator-review.md).
 - Same-input baseline DAT `0fe7f5ef6348da7a3794f41911facec1dc3faf85d075ce3619ccfad6aa7564d0`, candidate `65da4d66ea12532bbb2f2758c4b03b323f8eb5d406c6202241f54a42a7309337`. Exact delta and parity as in current state. Windows symlink tests blocked; remaining Go tests PASS. Local build used restored inputs with strict SHA disabled. Full Linux CI for the new PR HEAD remains to be checked in the PR. No merge or publication.
+
+### 2026-12-18 UTC — F-012 operator lifecycle and origin drift — R1
+
+- Base `3da8715e4b2f7218596a3ef6e7271a0cda8b52c9`. Optional dates and evidence retain legacy replay; undated rows require manual review. Weekly exact-prefix ipverse/RIS findings are advisory and never delete production entries.
+- Local gofmt, go vet and targeted tests PASS. Full Windows race run failed on sandbox Git/MSYS and symlink privileges, live-release fallback and subsequently corrected test fixtures. Exact candidate HEAD CI and pinned coverage verification pending.
+- Production registry and selection unchanged, expected RU/PRIVATE IPv4/IPv6 delta 0. Next verify PR CI and pinned parity. No merge or publication.
+
+- Delivery blocked: automatic approval review rejected feature-branch push as a publication risk. Local commit retained. Explicit authorization for uploading the feature branch is needed before opening the PR.
+
+### 2026-12-18 UTC — F-012 acceptance corrections — R1
+
+- Base main `3da8715e4b2f7218596a3ef6e7271a0cda8b52c9`, previous PR HEAD `1ea6026545ed6222e12343007484907987ba929d`. Fixed RIS visibility and separated the bounded weekly origin job from managed-state persistence.
+- Exact updated HEAD CI pending; production inputs unchanged, expected RU/PRIVATE IPv4/IPv6 delta 0. Next verify CI and record results in PR #230.

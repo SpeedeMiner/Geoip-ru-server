@@ -169,6 +169,14 @@ func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
 	}
 	if err := parse("reviewed-operator", "operators", []string{"prefix", "country", "origin_asn"},
 		func(prefix netip.Prefix, row []string) bool {
+			if len(row) == 6 {
+				checked, after, evidence := row[3], row[4], row[5]
+				if checked != "" && !isoDate(checked) || after != "" && !isoDate(after) ||
+					checked != "" && after != "" && after < checked ||
+					evidence != "" && !policyEvidenceURL(evidence) {
+					return false
+				}
+			}
 			return validPolicyServiceRoute(prefix) &&
 				policyRegionalCountry(row[1]) && canonicalASN(row[2])
 		}, true); err != nil {
