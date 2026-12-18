@@ -111,25 +111,69 @@ if [[ "$scope" == core-upstream ]]; then
     --profile discovery-v42 --catalog "$data/v41-upstream-sources.json" \
     --root "$raw_dir" --provenance "$prov" >/dev/null 2>&1; then
     observation_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    observation_kind="Independent positive-source acquisition; release archive has no advisory inputs"
   else
-    rc=$?
-    if [[ "$rc" == 124 || "$rc" == 137 ]]; then
-      status UNAVAILABLE "Independent positive-source acquisition timed out."
-    fi
-    status UNKNOWN "Independent positive-source acquisition could not be verified."
+    # Discard unverifiable legacy provenance, not the independently pinned
+    # release or the separate country sources. No failed feed becomes evidence.
+    observation_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    printf 'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n' > "$prov"
+    observation_kind="Legacy positive acquisition unavailable; supplementary country acquisition separate"
   fi
-  observation_kind="Independent positive-source acquisition; release archive has no advisory inputs"
 fi
+# Optional country feeds are isolated from the release and each other. Failed
+# acquisitions leave their pin absent, so the report says UNAVAILABLE.
+geo="$work/geoip"
+mkdir "$geo"
+printf '%s\n' '{}' > "$geo/geoip-inputs.json"
+record_geoip() {
+  local name="$1" file="$2" asof="$3" rev="$4" started="$5" hash
+  hash="$(digest "$geo/$file")" || return 1
+  jq --arg name "$name" --arg file "$file" --arg asof "$asof" \
+    --arg observed "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg rev "$rev" \
+    --arg hash "$hash" --argjson ms "$(( $(date +%s%3N) - started ))" \
+    '.[$name] = {as_of:$asof, observed_at:$observed, revision:$rev, acquisition_millis:$ms, files:{($file):$hash}}' \
+    "$geo/geoip-inputs.json" > "$geo/pin.tmp" && mv "$geo/pin.tmp" "$geo/geoip-inputs.json"
+}
+month="$(date -u +%Y-%m)"
+started="$(date +%s%3N)"
+if fetch "https://download.db-ip.com/free/dbip-country-lite-$month.csv.gz" "$geo/dbip-country-lite.csv.gz" 134217728; then
+  record_geoip dbip dbip-country-lite.csv.gz "$month-01" "$month" "$started" || true
+fi
+
+# Official IPLocate mirror stores the CSV ZIP as Git LFS. Resolve the last
+# change of that file, then verify the actual bytes against the pinned pointer.
+iplocate() {
+  local started rev asof expected size
+  started="$(date +%s%3N)"
+  fetch "https://api.github.com/repos/iplocate/ip-address-databases/commits?path=ip-to-country/ip-to-country.csv.zip&per_page=1" "$geo/commit.json" 1048576 || return 1
+  rev="$(jq -er '.[0].sha | select(test("^[0-9a-f]{40}$"))' "$geo/commit.json")" || return 1
+  asof="$(jq -er '.[0].commit.committer.date | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T")) | .[0:10]' "$geo/commit.json")" || return 1
+  # Use the Contents API's base64 Git blob, not a raw URL that may resolve
+  # LFS content instead of the pointer.
+  fetch "https://api.github.com/repos/iplocate/ip-address-databases/contents/ip-to-country/ip-to-country.csv.zip?ref=$rev" "$geo/pointer.json" 16384 || return 1
+  jq -er 'select(.type == "file" and .encoding == "base64" and .size > 0 and .size <= 1024) | .content' "$geo/pointer.json" | base64 --decode > "$geo/pointer" || return 1
+  grep -Fqx 'version https://git-lfs.github.com/spec/v1' "$geo/pointer" || return 1
+  expected="$(sed -n 's/^oid sha256:\([0-9a-f]\{64\}\)$/\1/p' "$geo/pointer")"
+  size="$(sed -n 's/^size \([1-9][0-9]\{0,8\}\)$/\1/p' "$geo/pointer")"
+  [[ "$expected" =~ ^[0-9a-f]{64}$ && "$size" =~ ^[1-9][0-9]{0,8}$ ]] || return 1
+  (( size <= 134217728 )) || return 1
+  fetch "https://media.githubusercontent.com/media/iplocate/ip-address-databases/$rev/ip-to-country/ip-to-country.csv.zip" "$geo/ip-to-country.csv.zip" "$size" || return 1
+  [[ "$(wc -c < "$geo/ip-to-country.csv.zip")" == "$size" && "$(digest "$geo/ip-to-country.csv.zip")" == "$expected" ]] || return 1
+  record_geoip iplocate ip-to-country.csv.zip "$asof" "$rev" "$started"
+}
+iplocate 2>/dev/null || true
+
 # Capture time does not prove source freshness, origin or locality.
 "$ctl" audit discovery-gaps --release-dir "$rel" --release-manifest-sha256 "$pin" \
   --data-dir "$data" --raw-dir "$raw_dir" --provenance "$prov" \
   --provenance-sha256 "$(digest "$prov")" --observed-at "$observation_time" \
+  --geoip-input-dir "$geo" --geoip-input-sha256 "$(digest "$geo/geoip-inputs.json")" \
   > "$work/report.json" 2>/dev/null || status CORRUPT "Pinned Discovery input verification failed."
 jq -e '.schema == "v42-positive-discovery-v1" and .review_only == true and (.source_set_complete | type == "boolean") and (.available_sources | type == "number" and . >= 0 and . <= 8 and floor == .)' "$work/report.json" >/dev/null 2>&1 || status CORRUPT "Invalid aggregate report."
 result=UNKNOWN
 if jq -e '.source_set_complete == true' "$work/report.json" >/dev/null; then
   result=AVAILABLE
-elif [[ "$scope" == core-upstream ]] && jq -e '.available_sources == 0' "$work/report.json" >/dev/null; then
+elif [[ "$scope" == core-upstream ]] && jq -e '.available_sources == 0 and ([.additional_geoip.inputs // {} | .[] | select(.availability == "AVAILABLE")] | length == 0)' "$work/report.json" >/dev/null; then
   result=UNAVAILABLE
 fi
 {
