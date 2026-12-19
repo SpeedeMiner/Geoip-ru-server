@@ -1,4 +1,4 @@
-Generated UTC: 2026-12-19T07:02:52Z
+Generated UTC: 2026-12-19T07:10:33Z
 Freshness reference UTC date: 2026-12-19
 Rows are resource registration evidence; they do not imply physical geolocation or current BGP reachability.
 afrinic: snapshot=2026-12-19; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
