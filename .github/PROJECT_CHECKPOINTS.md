@@ -1,4 +1,10 @@
-## Current state / resume from — imported net-new admission — 2026-12-19 UTC
+## Current state / resume from — production health redirects — 2026-12-19 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `74fdafcd8008b057f8199f65a09212b8017b95fe`; fix and regression test in working tree. Public release downloads used the API client that refuses redirects. The Dec 16 [health report](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/49685081383) records HTTP 302 and an unavailable rolling manifest. Public GETs now follow redirects through a separate client; API redirect protection and manifest/hash checks remain unchanged.
+- Redirect regression failed before the fix and passed afterward. Windows PowerShell gofmt, requested vet, race suite and diff check PASS after running Git/MSYS tests outside the sandbox. Exact candidate CI pending. Production inputs and policy unchanged, IPv4/IPv6 input delta 0, output comparison N/A.
+- Next verify exact-HEAD PR CI and subsequent scheduled health readback after an authorized merge. No merge or dispatch performed.
+- GitHub confirms [#254](https://github.com/SpeedeMiner/Geoip-ru-server/pull/254) merged as the base above, PR HEAD `8ff8bc0f70e3b995b63e6071d63e545939601c10`. Five PR workflows SUCCESS. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50505281049) publish and CAS dispatch SUCCESS, [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50505962965) SUCCESS. F-025 remains open.
+## Previous state / resume from — imported net-new admission — 2026-12-19 UTC
 
 - F-025, R2. Base and tested repository HEAD `edf5073fea245ead3b4c7c1db3fb3a043bb9a793`; candidate changes are uncommitted. Research falls back to eligible imports when the ordinary queue is empty. Admission normalizes ownership and requires positive uncovered IPv4 or IPv6 coverage for imports after existing evidence checks. Zero-gain imports remain blocked; automatic admission remains false.
 - Windows PowerShell requested race suite PASS outside the sandbox after Git/MSYS access was denied inside it. Requested `go vet` and `git diff --check` PASS. Targeted regression tests PASS. Candidate CI has not run. Production policy and inputs unchanged, IPv4/IPv6 input delta 0; production artifact delta unmeasured.
