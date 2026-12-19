@@ -6,54 +6,21 @@ source_dir="$(pwd -P)"
 dest="$(mktemp -d)"
 trap 'rm -rf -- "$dest"' EXIT
 stage_files() {
-  local profile
-  local -a historical_block_files=() historical_upstream_files=()
-  # The caller verifies the policy against the candidate release manifest.
-  profile="$(jq -er 'if type != "object" then error("invalid policy")
-    elif has("core_blocks") then
-      if .core_blocks == true then "core" elif .core_blocks == false then "historical" else error("invalid core_blocks") end
-    else "historical" end' "$source_dir/$V41_MANIFEST")"
-  case "$profile" in
-    core) [[ "${V42_PIPELINE_MODE:-v42}" == v42 ]] ;;
-    historical) historical_block_files=("$BLOCKED_BASELINE_INPUT" "$BLOCKED_IPSUM_INPUT") ;;
-    *) return 1 ;;
-  esac
-  # The caller authenticates the original generation policy before staging.
-  # A historical normalized generation may already use Core blocks.
-  case "$(jq -er '
-    if type != "object" then error("invalid policy")
-    elif (has("pipeline_contract") | not) and (has("source_profile") | not) then "historical"
-    elif .pipeline_contract == "v42-normalized-v1" and .source_profile == "v42-authoritative-core" then "historical"
-    elif .pipeline_contract == "v42-core-v1" and .source_profile == "v42-authoritative-core" and .core_blocks == true then "core"
-    else error("unsupported upstream generation profile") end
-  ' "$source_dir/$V41_MANIFEST")" in
-    historical) historical_upstream_files=("$W1ZARDZ_INPUT") ;;
-    core) [[ "${V42_PIPELINE_MODE:-v42}" == v42 ]] ;;
-    *) return 1 ;;
-  esac
+  [[ "${V42_PIPELINE_MODE:-v42}" == v42 ]]
+  jq -e 'type == "object" and .pipeline_contract == "v42-core-v1" and .source_profile == "v42-authoritative-core" and .core_blocks == true' "$source_dir/$V41_MANIFEST" >/dev/null
   for file in \
     "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" \
     "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$V41_QUALITY_REPORT" "$QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_BLOCKED_SHA" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$REGIONAL_ORIGIN_PREFIXES" "$COMPANY_ASN_REGISTRY" "geoip_RU_company_asn_registry.sha256sum" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$ASN_STATS" \
     "$RU_PREFIX_INPUT" "$RU_ASN_REGISTRY" "$BY_KZ_ASN_REGISTRY" "$RIR_PREFIX_INPUT" "$RIR_STATS" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS" "$GLOBAL_BGP_PREFIX_INPUT" \
-    "$BLOCKED_IP_INPUT" "$BLOCKED_IP_SHA_FILE" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "${historical_upstream_files[@]}" "${historical_block_files[@]}" "$REGISTRY_INPUTS_SHA" "$UPSTREAM_INPUTS_SHA" "$BLOCK_INPUTS_SHA" "$RELEASE_MANIFEST"; do
+    "$BLOCKED_IP_INPUT" "$BLOCKED_IP_SHA_FILE" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$REGISTRY_INPUTS_SHA" "$UPSTREAM_INPUTS_SHA" "$BLOCK_INPUTS_SHA" "$RELEASE_MANIFEST"; do
     cp "$source_dir/$file" "$dest/$(basename "$file")"
   done
   # Copy the remaining client assets (the DAT pair was copied above).
   for file in "${V41_CLIENT_ASSETS[@]:2}"; do
     cp "$source_dir/$file" "$dest/$file"
   done
-  case "${V42_PIPELINE_MODE:-v42}" in
-    legacy)
-      for file in "$PROVENANCE_FILE" "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT"; do
-        cp "$source_dir/$file" "$dest/$(basename "$file")"
-      done
-      ;;
-    v42)
-      mkdir -p "$dest/normalized"
-      cp "$source_dir/normalized/manifest.json" "$dest/normalized/manifest.json"
-      ;;
-    *) echo "::error::Invalid V42_PIPELINE_MODE"; return 1 ;;
-  esac
+  mkdir -p "$dest/normalized"
+  cp "$source_dir/normalized/manifest.json" "$dest/normalized/manifest.json"
 }
 
 # Exercise the actual staging copy without Git access, tags or release writes.

@@ -9,8 +9,6 @@ on:
       - '.github/scripts/v41_vpn_*'
       - '.github/workflows/v42-public-reachability-review.yml'
       - '.github/reachability/PUBLIC_MULTI_VANTAGE.md'
-  schedule:
-    - cron: '15 0,8,16 * * *'
   workflow_dispatch:
     inputs:
       target_id:
