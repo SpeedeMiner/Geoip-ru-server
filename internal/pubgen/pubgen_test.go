@@ -296,6 +296,12 @@ func TestRollingPathsCoreUpstream(t *testing.T) {
 	if _, err := RollingPathsForCandidate(root, "legacy"); err == nil {
 		t.Fatal("legacy mode accepted Core upstream")
 	}
+	native := strings.Replace(policy, "v42-core-v1", "v42-core-v2", 1)
+	rollingPolicyFixture(t, root, native, replay.SchemaRIS)
+	got, err = RollingPathsForCandidate(root, "v42")
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("native rolling inventory mismatch: %v, %v", got, err)
+	}
 	rollingPolicyFixture(t, root, policy, replay.SchemaV2)
 	if _, err := RollingPathsForCandidate(root, "v42"); err == nil {
 		t.Fatal("schema 2 accepted Core upstream")
