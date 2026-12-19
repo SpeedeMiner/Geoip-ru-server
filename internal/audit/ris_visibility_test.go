@@ -94,4 +94,49 @@ func TestRISVisibilityAudit(t *testing.T) {
 		report.Findings[1].Status != routeviews.ConfirmedWithdrawal {
 		t.Fatalf("unexpected findings: %s", raw)
 	}
+
+	for _, tc := range []struct {
+		name string
+		rows string
+	}{
+		{"strong_first", "123 8.8.8.0/24 5\n456 8.8.8.0/24 2\n"},
+		{"weak_first", "456 8.8.8.0/24 2\n123 8.8.8.0/24 5\n"},
+		{"same_origin_weak_then_strong", "456 8.8.8.0/24 2\n789 8.8.8.0/24 1\n789 8.8.8.0/24 6\n"},
+		{"same_origin_strong_then_weak", "789 8.8.8.0/24 6\n789 8.8.8.0/24 1\n456 8.8.8.0/24 2\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ris := writeRIS(tc.name+".gz", tc.rows)
+			check := routeviews.NewCheck(context.Background())
+			check.BaseURL = srv.URL + "/"
+			out := filepath.Join(dir, tc.name+".json")
+			if err := runRISVisibilityAudit(prev, cand, ris, ris6, out, check); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var report struct {
+				Findings []struct {
+					Prefix string `json:"prefix"`
+					ASN    uint32 `json:"asn"`
+					Peers  int64  `json:"ris_peers"`
+					Status string `json:"status"`
+					Reason string `json:"routeviews_evidence"`
+				} `json:"findings"`
+			}
+			if err := json.Unmarshal(raw, &report); err != nil {
+				t.Fatal(err)
+			}
+			// IPv6 also has a weak origin in the shared fixture.
+			if len(report.Findings) != 2 {
+				t.Fatalf("unexpected findings: %s", raw)
+			}
+			got := report.Findings[1]
+			if got.Prefix != "8.8.8.0/24" || got.ASN != 456 || got.Peers != 2 ||
+				got.Status != routeviews.ConfirmedWithdrawal || got.Reason != "EXACT_PREFIX_ORIGIN_ABSENT_IN_ROUTEVIEWS" {
+				t.Fatalf("weak MOAS origin was not classified: %s", raw)
+			}
+		})
+	}
 }

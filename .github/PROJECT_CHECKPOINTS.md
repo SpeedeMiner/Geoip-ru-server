@@ -1,6 +1,13 @@
 # Project checkpoint log
 
-## Current state / resume from — 2026-12-18 UTC
+## Current state / resume from — 2026-12-19 UTC
+
+- F-026 R1, advisory MOAS fix. Base and working HEAD `484ccac3ccedd7cc3fedb98a387502c1fd198398`. Track maximum RIS peers per (prefix, ASN); classify each weak origin independently. Regression tests cover both input orders and duplicate observations of the same origin.
+- `go test ./internal/audit/...` fails on Windows in two pre-existing tests. Both failures reproduced with the original implementation using a Go overlay. The MOAS tests and the suite excluding these two tests PASS. Symlink privilege is unavailable for `TestPrepareCoreCompatInputsExcludesDiscovery`; `TestBlockFeedDeltaHistoryLiveFallbackAndLayers` returns a nil last verified live release.
+- No production policy or input changes. Expected RU/PRIVATE IPv4/IPv6 delta 0; artifact comparison N/A. CI for the working changes has not run. Next verify the full suite on Linux and record CI if a PR is opened. F-026 remains open.
+- GitHub confirms [#237](https://github.com/SpeedeMiner/Geoip-ru-server/pull/237) merged as `484ccac3ccedd7cc3fedb98a387502c1fd198398`, PR HEAD `5ff620c82e8484a5654e3f0775598bc7d764ce63` had 9/9 workflows SUCCESS. Main [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50399446452) publish and CAS dispatch SUCCESS; [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50400474101) seed and verify SUCCESS. [Reachability review](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50447683044) diagnose SUCCESS, offline-tests SKIPPED.
+
+## Previous state / resume snapshot — 2026-12-18 UTC
 
 - [PR #237](https://github.com/SpeedeMiner/Geoip-ru-server/pull/237), R1/R0, F-025/F-026/F-043: follow-up based on `8daebd7c6747f0d64bbf856dd01e011885f34bd9`. Updated Linux Discovery fixture, made shadow acquisition optional, bound shadow masks to release data, and added a full local mask/guard regression. Historical Hydra wording clarified. Exact follow-up HEAD CI pending.
 - At `8daebd7`, eight PR workflows succeeded and [Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50396423761) was in progress. Results apply only to that SHA. Production input delta IPv4 +0/-0, IPv6 +0/-0. Next: verify all workflows on the follow-up HEAD and record the result in PR metadata.
@@ -243,7 +250,7 @@ Conservative observed-work index, not a new audit or a claim that merge closes a
 | F-010, F-011 | Diagnostic | [#148](https://github.com/SpeedeMiner/Geoip-ru-server/pull/148) | Service overlay/operator scope |
 | F-013, F-018 | Merged correction; not re-audited | [#135](https://github.com/SpeedeMiner/Geoip-ru-server/pull/135), [#156](https://github.com/SpeedeMiner/Geoip-ru-server/pull/156) | Static overrides and legacy checks |
 | F-014 | Diagnostic; NO-GO step 2 | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157) | ipverse/IPv6 |
-| F-026 | Advisory classification; PR #231 synchronization and baseline fix pending CI | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157), [#231](https://github.com/SpeedeMiner/Geoip-ru-server/pull/231) | Verify synchronized HEAD and broader time-series evidence |
+| F-026 | Advisory classification merged through #237; MOAS per-origin fix locally tested | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157), [#231](https://github.com/SpeedeMiner/Geoip-ru-server/pull/231), [#237](https://github.com/SpeedeMiner/Geoip-ru-server/pull/237) | Verify MOAS fix on Linux and broader time-series evidence |
 | F-015 | Not reassessed | — | No dedicated implementation verified |
 | F-016 | R2 scoped verified IP-layer precedence merged | [#235](https://github.com/SpeedeMiner/Geoip-ru-server/pull/235) | PR evidence zero DIRECT delta; verify post-merge publication |
 | F-017 | Core cutover merged; publication repair in progress | [#163](https://github.com/SpeedeMiner/Geoip-ru-server/pull/163), [#165](https://github.com/SpeedeMiner/Geoip-ru-server/pull/165), [#166](https://github.com/SpeedeMiner/Geoip-ru-server/pull/166) | Verify profile-aware snapshot publication on candidate and after merge |

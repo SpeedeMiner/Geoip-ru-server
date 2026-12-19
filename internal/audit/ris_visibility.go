@@ -38,11 +38,13 @@ func runRISVisibilityAudit(previous, candidate, ris4, ris6, output string, check
 		lostSet[p] = true
 	}
 
-	type observation struct {
-		strong bool
-		weak   map[uint32]int64
+	type origin struct {
+		prefix netip.Prefix
+		asn    uint32
 	}
-	observed := map[netip.Prefix]*observation{}
+	// Keep the maximum peer count for each exact prefix/origin pair.
+	// A strong origin must not suppress a different weak origin of a MOAS.
+	observed := map[origin]int64{}
 	for _, input := range []struct {
 		path   string
 		family int
@@ -51,42 +53,33 @@ func runRISVisibilityAudit(previous, candidate, ris4, ris6, output string, check
 			if peers <= 0 || !overlapsLost(p, lostPrefixes, lostSet) {
 				return
 			}
-			o := observed[p]
-			if o == nil {
-				o = &observation{weak: map[uint32]int64{}}
-				observed[p] = o
-			}
-			if peers >= 5 {
-				o.strong = true
-			} else if peers > o.weak[asn] {
-				o.weak[asn] = peers
+			key := origin{prefix: p, asn: asn}
+			if peers > observed[key] {
+				observed[key] = peers
 			}
 		}); err != nil {
 			return fmt.Errorf("RIS IPv%d: %w", input.family, err)
 		}
 	}
-	prefixes := make([]netip.Prefix, 0, len(observed))
-	for p, o := range observed {
-		if !o.strong && len(o.weak) > 0 {
-			prefixes = append(prefixes, p)
+	weak := make([]origin, 0)
+	for key, peers := range observed {
+		if peers < 5 {
+			weak = append(weak, key)
 		}
 	}
-	sort.Slice(prefixes, func(i, j int) bool { return prefixes[i].String() < prefixes[j].String() })
+	sort.Slice(weak, func(i, j int) bool {
+		if weak[i].prefix != weak[j].prefix {
+			return weak[i].prefix.String() < weak[j].prefix.String()
+		}
+		return weak[i].asn < weak[j].asn
+	})
 	findings := []map[string]any{}
-	for _, p := range prefixes {
-		o := observed[p]
-		asns := make([]uint32, 0, len(o.weak))
-		for asn := range o.weak {
-			asns = append(asns, asn)
-		}
-		sort.Slice(asns, func(i, j int) bool { return asns[i] < asns[j] })
-		for _, asn := range asns {
-			status, reason := check.Classify(p, asn)
-			findings = append(findings, map[string]any{
-				"prefix": p.String(), "asn": asn, "ris_peers": o.weak[asn],
-				"status": status, "routeviews_evidence": reason, "review_required": true,
-			})
-		}
+	for _, key := range weak {
+		status, reason := check.Classify(key.prefix, key.asn)
+		findings = append(findings, map[string]any{
+			"prefix": key.prefix.String(), "asn": key.asn, "ris_peers": observed[key],
+			"status": status, "routeviews_evidence": reason, "review_required": true,
+		})
 	}
 	return writeJSONFile(output, map[string]any{
 		"schema": "ris-visibility-audit-v1", "advisory_only": true,
