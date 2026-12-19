@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 	"google.golang.org/protobuf/proto"
@@ -283,7 +284,39 @@ func computeAdmissionRemovalCounts(res *BuildResult, dataDir string) (regV4 int6
 	return regV4, revV6Str, unreachV4, unreachV6
 }
 
-func computeOverlayPerASN(records []map[string]string, inputsDir, replayDir string) (map[string]any, error) {
+// readCompatRIS reads each retained RIS file once for both compatibility reports.
+func readCompatRIS(replayDir string, wanted map[int]bool) map[int][]netip.Prefix {
+	routes := make(map[int][]netip.Prefix)
+	for _, fam := range []int{4, 6} {
+		f, err := os.Open(filepath.Join(replayDir, "loo-bgp-index", fmt.Sprintf("ris_routes_v%d.tsv", fam)))
+		if err != nil {
+			continue
+		}
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 64*1024), 1024*1024)
+		for sc.Scan() {
+			cols := strings.Split(sc.Text(), "\t")
+			if len(cols) < 3 {
+				continue
+			}
+			asn, err := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(cols[1]), "AS"))
+			if err != nil || !wanted[asn] {
+				continue
+			}
+			peers, err := strconv.Atoi(cols[2])
+			if err != nil || peers < bgpindex.RISMinPeers {
+				continue
+			}
+			p, err := netip.ParsePrefix(cols[0])
+			if err == nil && p.IsValid() {
+				routes[asn] = append(routes[asn], p.Masked())
+			}
+		}
+		f.Close()
+	}
+	return routes
+}
+func computeOverlayPerASN(records []map[string]string, inputsDir, replayDir string, risRoutes map[int][]netip.Prefix) (map[string]any, error) {
 	sort.Slice(records, func(i, j int) bool {
 		ai, _ := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(records[i]["asn"])), "AS"))
 		aj, _ := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(records[j]["asn"])), "AS"))
@@ -308,108 +341,104 @@ func computeOverlayPerASN(records []map[string]string, inputsDir, replayDir stri
 		risByASN[asn] = make(map[netip.Prefix]bool)
 	}
 
-	// Read ipverse prefixes for wanted ASNs from as-ip-blocks.tar.gz.
-	archivePath := filepath.Join(inputsDir, "as-ip-blocks.tar.gz")
-	if f, err := os.Open(archivePath); err == nil {
-		defer f.Close()
-		if gz, err := gzip.NewReader(f); err == nil {
-			defer gz.Close()
-			tr := tar.NewReader(gz)
-			for {
-				hdr, err := tr.Next()
-				if err == io.EOF {
-					break
-				}
-				if err != nil {
-					break
-				}
-				if hdr.Typeflag != tar.TypeReg || !strings.HasSuffix(hdr.Name, "aggregated.json") {
-					continue
-				}
-				// Fast path: match /<asn>/aggregated.json
-				base := filepath.ToSlash(hdr.Name)
-				parts := strings.Split(base, "/")
-				if len(parts) < 2 {
-					continue
-				}
-				asn, aerr := strconv.Atoi(parts[len(parts)-2])
-				if aerr != nil {
-					continue
-				}
-				if _, ok := wanted[asn]; !ok {
-					continue
-				}
-				body, err := io.ReadAll(tr)
-				if err != nil {
-					continue
-				}
-				var item struct {
-					Prefixes struct {
-						IPv4 []string `json:"ipv4"`
-						IPv6 []string `json:"ipv6"`
-					} `json:"prefixes"`
-				}
-				if json.Unmarshal(body, &item) != nil {
-					continue
-				}
-				for _, s := range item.Prefixes.IPv4 {
-					if p, perr := netip.ParsePrefix(strings.TrimSpace(s)); perr == nil && p.IsValid() && p.Bits() >= 8 {
-						ipverseByASN[asn][p.Masked()] = true
-					}
-				}
-				for _, s := range item.Prefixes.IPv6 {
-					if p, perr := netip.ParsePrefix(strings.TrimSpace(s)); perr == nil && p.IsValid() && p.Bits() >= 12 {
-						ipverseByASN[asn][p.Masked()] = true
-					}
-				}
-			}
-		}
-	}
-
-	// Read RIS routes (>= 5 peers) for wanted ASNs from pre-built loo-bgp-index/ris_routes_v{4,6}.tsv.
-	for _, fam := range []int{4, 6} {
-		path := filepath.Join(replayDir, "loo-bgp-index", fmt.Sprintf("ris_routes_v%d.tsv", fam))
-		f, err := os.Open(path)
-		if err != nil {
-			continue
-		}
+	// The regional index retains the same normalized prefixes for indexed ASNs.
+	// Read the archive only for ASNs absent from that index.
+	loaded := make(map[int]bool)
+	if f, err := os.Open(filepath.Join(replayDir, "loo-bgp-index", "regional_asn_observations.jsonl")); err == nil {
 		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 64*1024), 1024*1024)
+		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 		for sc.Scan() {
-			line := sc.Text()
-			if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "prefix\t") {
+			var row regionalASNObservation
+			if json.Unmarshal(sc.Bytes(), &row) != nil {
 				continue
 			}
-			cols := strings.Split(line, "\t")
-			if len(cols) < 3 {
-				continue
-			}
-			asn, err := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(cols[1]), "AS"))
-			if err != nil {
-				continue
-			}
+			asn := int(row.ASN)
 			if _, ok := wanted[asn]; !ok {
 				continue
 			}
-			peers, err := strconv.Atoi(cols[2])
-			if err != nil || peers < 5 {
-				continue
+			loaded[asn] = true
+			for _, family := range []struct {
+				values  []string
+				minimum int
+			}{{row.IPv4, bgpindex.RISMinIPv4PrefixLen}, {row.IPv6, bgpindex.RISMinIPv6PrefixLen}} {
+				for _, value := range family.values {
+					if p, err := netip.ParsePrefix(strings.TrimSpace(value)); err == nil && p.IsValid() && p.Bits() >= family.minimum {
+						ipverseByASN[asn][p.Masked()] = true
+					}
+				}
 			}
-			p, err := netip.ParsePrefix(cols[0])
-			if err != nil || !p.IsValid() {
-				continue
-			}
-			if fam == 4 && p.Bits() < 8 {
-				continue
-			}
-			if fam == 6 && p.Bits() < 12 {
-				continue
-			}
-			risByASN[asn][p.Masked()] = true
 		}
 		f.Close()
 	}
+	archivePath := filepath.Join(inputsDir, "as-ip-blocks.tar.gz")
+	if len(loaded) < len(wanted) {
+		if f, err := os.Open(archivePath); err == nil {
+			defer f.Close()
+			if gz, err := gzip.NewReader(f); err == nil {
+				defer gz.Close()
+				tr := tar.NewReader(gz)
+				for {
+					hdr, err := tr.Next()
+					if err == io.EOF {
+						break
+					}
+					if err != nil {
+						break
+					}
+					if hdr.Typeflag != tar.TypeReg || !strings.HasSuffix(hdr.Name, "aggregated.json") {
+						continue
+					}
+					// Fast path: match /<asn>/aggregated.json
+					base := filepath.ToSlash(hdr.Name)
+					parts := strings.Split(base, "/")
+					if len(parts) < 2 {
+						continue
+					}
+					asn, aerr := strconv.Atoi(parts[len(parts)-2])
+					if aerr != nil {
+						continue
+					}
+					if _, ok := wanted[asn]; !ok || loaded[asn] {
+						continue
+					}
+					body, err := io.ReadAll(tr)
+					if err != nil {
+						continue
+					}
+					var item struct {
+						Prefixes struct {
+							IPv4 []string `json:"ipv4"`
+							IPv6 []string `json:"ipv6"`
+						} `json:"prefixes"`
+					}
+					if json.Unmarshal(body, &item) != nil {
+						continue
+					}
+					for _, s := range item.Prefixes.IPv4 {
+						if p, perr := netip.ParsePrefix(strings.TrimSpace(s)); perr == nil && p.IsValid() && p.Bits() >= bgpindex.RISMinIPv4PrefixLen {
+							ipverseByASN[asn][p.Masked()] = true
+						}
+					}
+					for _, s := range item.Prefixes.IPv6 {
+						if p, perr := netip.ParsePrefix(strings.TrimSpace(s)); perr == nil && p.IsValid() && p.Bits() >= bgpindex.RISMinIPv6PrefixLen {
+							ipverseByASN[asn][p.Masked()] = true
+						}
+					}
+				}
+			}
+		}
 
+	}
+
+	// Overlay attribution applies its prefix bounds to the shared RIS routes.
+	for _, asn := range asns {
+		for _, p := range risRoutes[asn] {
+			if p.Addr().Is4() && p.Bits() >= bgpindex.RISMinIPv4PrefixLen ||
+				p.Addr().Is6() && p.Bits() >= bgpindex.RISMinIPv6PrefixLen {
+				risByASN[asn][p] = true
+			}
+		}
+	}
 	perASN := make(map[string]any, len(asns))
 	for _, asn := range asns {
 		info := wanted[asn]
@@ -456,7 +485,7 @@ func computeOverlayPerASN(records []map[string]string, inputsDir, replayDir stri
 	return perASN, nil
 }
 
-func computeGlobalGuardProviders(dataDir, replayDir string, direct, whitelist, preGuardRU, mask ipset.Space) map[string]any {
+func computeGlobalGuardProviders(dataDir, replayDir string, direct, whitelist, preGuardRU, mask ipset.Space, risRoutes map[int][]netip.Prefix) map[string]any {
 	provRecs := readTSVRecords(filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv"))
 	asnToProvs := make(map[int][]string)
 	provPrefixes := make(map[string][]netip.Prefix)
@@ -514,43 +543,13 @@ func computeGlobalGuardProviders(dataDir, replayDir string, direct, whitelist, p
 		f.Close()
 	}
 
-	// Also read RIS routes for global ASNs (>= 5 peers)
-	for _, fam := range []int{4, 6} {
-		f, err := os.Open(filepath.Join(replayDir, "loo-bgp-index", fmt.Sprintf("ris_routes_v%d.tsv", fam)))
-		if err != nil {
-			continue
-		}
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 64*1024), 1024*1024)
-		for sc.Scan() {
-			cols := strings.Split(sc.Text(), "\t")
-			if len(cols) < 3 {
-				continue
-			}
-			asn, err := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(cols[1]), "AS"))
-			if err != nil {
-				continue
-			}
-			provs := asnToProvs[asn]
-			if len(provs) == 0 {
-				continue
-			}
-			peers, err := strconv.Atoi(cols[2])
-			if err != nil || peers < 5 {
-				continue
-			}
-			p, err := netip.ParsePrefix(cols[0])
-			if err != nil || !p.IsValid() {
-				continue
-			}
-			p = p.Masked()
-			for _, name := range provs {
+	for asn, names := range asnToProvs {
+		for _, p := range risRoutes[asn] {
+			for _, name := range names {
 				provPrefixes[name] = append(provPrefixes[name], p)
 			}
 		}
-		f.Close()
 	}
-
 	stats := func(sp ipset.Space) map[string]any {
 		v4c, v6c := countCIDRs(sp)
 		return map[string]any{

@@ -458,7 +458,7 @@ func RunKnownIncrementalShadow(dataDir, datPath, risDir, ipversePath, importedSt
 	risIdentity := map[string]any{}
 	for _, family := range []int{4, 6} {
 		seen := map[uint32][]string{}
-		stats, err := bgpindex.ReadRISStream(filepath.Join(risDir, fmt.Sprintf("riswhoisdump.IPv%d.gz", family)), family, 5, func(p netip.Prefix, asn uint32, peers string) {
+		stats, err := bgpindex.ReadRISStream(filepath.Join(risDir, fmt.Sprintf("riswhoisdump.IPv%d.gz", family)), family, bgpindex.RISMinPeers, func(p netip.Prefix, asn uint32, peers string) {
 			n, e := strconv.ParseInt(peers, 10, 64)
 			if wanted[asn] && e == nil && n >= 5 && p.Bits() > 0 {
 				seen[asn] = append(seen[asn], p.String())

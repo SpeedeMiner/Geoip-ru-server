@@ -1595,8 +1595,8 @@ func runBGPIndexCLI(args []string) (int, error) {
 	fs.StringVar(&cfg.GlobalASNs, "global-asns", "", "optional path or CSV of global infrastructure ASNs")
 	fs.StringVar(&cfg.ScopePrefixes, "scope-prefixes", "", "optional path to scope CIDR prefixes")
 	fs.StringVar(&cfg.OutDir, "out-dir", "", "output directory for BGP index files")
-	fs.IntVar(&cfg.MinPeers, "min-peers", 5, "minimum RIS peer visibility threshold")
-	fs.IntVar(&cfg.MinRISIPv6PrefixLen, "min-ris-ipv6-prefixlen", 12, "minimum IPv6 prefix length for unobserved IPv6 guard RIS index")
+	fs.IntVar(&cfg.MinPeers, "min-peers", RISMinPeers, "minimum RIS peer visibility threshold")
+	fs.IntVar(&cfg.MinRISIPv6PrefixLen, "min-ris-ipv6-prefixlen", RISMinIPv6PrefixLen, "minimum IPv6 prefix length for unobserved IPv6 guard RIS index")
 
 	if err := fs.Parse(args); err != nil {
 		return 2, fmt.Errorf("bgp-index usage error: %w", err)
@@ -1639,7 +1639,7 @@ func runRISParseCLI(args []string) error {
 	for _, asn := range req.ASNs {
 		selected[asn] = true
 	}
-	const minPeers = 5
+	const minPeers = RISMinPeers
 	results, err := parallelPair(func(i int) (bgpIndexRISFamilyStats, error) {
 		path, family := req.Paths[i], 4+2*i
 		var stats bgpIndexRISFamilyStats

@@ -24,6 +24,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -33,8 +34,8 @@ const (
 	healthMaxIPverseBytes   = 64 << 20
 	healthMaxTarBytes       = 1 << 30
 	healthMinIPverseRecords = 10_000
-	healthIPv6BroadBits     = 12
-	healthMinPeers          = 5
+	healthIPv6BroadBits     = bgpindex.RISMinIPv6PrefixLen
+	healthMinPeers          = bgpindex.RISMinPeers
 )
 
 type healthPrefixSet map[netip.Prefix]struct{}
@@ -361,6 +362,7 @@ func readHealthDAT(spec healthDATSpec) (healthInventory, error) {
 		}
 		if slices.Contains(spec.Expected, category) && category != "PRIVATE" {
 			for p := range prefixes {
+				// Decision DAT categories use /8 and /24 limits independently of RIS.
 				if p.Bits() < 24 && !p.Addr().Is4() || p.Bits() < 8 && p.Addr().Is4() {
 					return nil, errors.New("overbroad decision DAT category")
 				}
@@ -1000,7 +1002,7 @@ func loadHealthRIS(input *healthRISInput, family, minimumRows int, visit func(ri
 	if input == nil {
 		return nil, nil
 	}
-	minimum := 8
+	minimum := bgpindex.RISMinIPv4PrefixLen
 	if family == 6 {
 		minimum = healthIPv6BroadBits
 	}
@@ -1251,7 +1253,7 @@ func healthRISBroadBits(familyIndex int) int {
 	if familyIndex == 1 {
 		return healthIPv6BroadBits
 	}
-	return 8
+	return bgpindex.RISMinIPv4PrefixLen
 }
 
 func runSourceHealthCLI(args []string) error {

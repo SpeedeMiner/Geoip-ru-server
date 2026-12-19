@@ -12,11 +12,9 @@ import (
 	"strings"
 )
 
-const operatorRISMinPeers = 5
-
 // VisitRISVisibility streams exact RIS observations for advisory diagnostics.
 func VisitRISVisibility(path string, family int, visit func(netip.Prefix, uint32, int64)) error {
-	stats, err := parseRISStream(path, family, operatorRISMinPeers, func(row risRow) {
+	stats, err := parseRISStream(path, family, RISMinPeers, func(row risRow) {
 		if row.asn != 0 {
 			visit(row.prefix, row.asn, row.peers.small)
 		}
@@ -91,12 +89,12 @@ func ReadOperatorOrigins(archive, risDir string, targets map[netip.Prefix]bool) 
 		return out, fmt.Errorf("empty ipverse archive")
 	}
 	for _, family := range []int{4, 6} {
-		stats, err := parseRISStream(filepath.Join(risDir, fmt.Sprintf("riswhoisdump.IPv%d.gz", family)), family, operatorRISMinPeers, func(r risRow) {
+		stats, err := parseRISStream(filepath.Join(risDir, fmt.Sprintf("riswhoisdump.IPv%d.gz", family)), family, RISMinPeers, func(r risRow) {
 			// parseRISStream visits weak routes and AS_SET rows as well.
 			if r.asn == 0 || !targets[r.prefix] {
 				return
 			}
-			if r.peers.small < operatorRISMinPeers {
+			if r.peers.small < RISMinPeers {
 				if r.peers.small > 0 {
 					if out.WeakRIS[r.prefix] == nil {
 						out.WeakRIS[r.prefix] = make(map[uint32]int64)

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 )
 
 type policyBGP struct {
@@ -62,8 +64,8 @@ func readPolicyBGP(snapshot policySnapshot) (policyBGP, error) {
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		return index, err
 	}
-	if manifest.Schema != bgpIndexSchemaVersion || manifest.HasScope || manifest.MinPeers != 5 ||
-		manifest.MinRISIPv6PrefixLen != 12 || manifest.IPverse.ShadowError != "" ||
+	if manifest.Schema != bgpIndexSchemaVersion || manifest.HasScope || manifest.MinPeers != bgpindex.RISMinPeers ||
+		manifest.MinRISIPv6PrefixLen != bgpindex.RISMinIPv6PrefixLen || manifest.IPverse.ShadowError != "" ||
 		manifest.IPverse.IPv6GuardError != "" || manifest.IPverse.NonObjectJSON != 0 ||
 		manifest.IPverse.MalformedJSON != 0 || manifest.IPverse.UniqueGlobalPrefixes < 10000 ||
 		manifest.IPverse.SHA256 != snapshot.Files["ipverse"].SHA256 {
@@ -158,7 +160,7 @@ func readPolicyBGP(snapshot policySnapshot) (policyBGP, error) {
 				return errors.New("invalid indexed RIS observation")
 			}
 			if index.global[asn] {
-				if peers.small >= 5 {
+				if peers.small >= bgpindex.RISMinPeers {
 					index.risProviders = append(index.risProviders, prefix)
 				}
 			} else {
@@ -327,13 +329,13 @@ func (index policyBGP) guardInputs(includeRIS bool) (policySpace, policySpace) {
 	}
 	for _, key := range index.conflicts {
 		peers, seen := index.ris[key]
-		if key.asn != 0 && (!includeRIS || (seen && peers.small >= 5)) {
+		if key.asn != 0 && (!includeRIS || (seen && peers.small >= bgpindex.RISMinPeers)) {
 			visit(key.prefix)
 		}
 	}
 	if includeRIS {
 		for key, peers := range index.ris {
-			if key.asn != 0 && peers.small >= 5 {
+			if key.asn != 0 && peers.small >= bgpindex.RISMinPeers {
 				visit(key.prefix)
 			}
 		}
@@ -376,8 +378,8 @@ func (index policyBGP) serviceInputs(snapshot policySnapshot) (policySpace, poli
 	}
 	ris := make(map[uint32]policySpace)
 	for key, peers := range index.ris {
-		if _, ok := exclude[key.asn]; !ok || peers.small < 5 ||
-			(key.prefix.Addr().Is6() && key.prefix.Bits() < 12) {
+		if _, ok := exclude[key.asn]; !ok || peers.small < bgpindex.RISMinPeers ||
+			(key.prefix.Addr().Is6() && key.prefix.Bits() < bgpindex.RISMinIPv6PrefixLen) {
 			continue
 		}
 		if validPolicyServiceRoute(key.prefix) {
