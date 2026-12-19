@@ -19,6 +19,32 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
+func TestHealthFetcherFollowsPublicReleaseRedirects(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/asset" {
+			http.Redirect(w, r, "/asset", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte("verified asset"))
+	}))
+	defer server.Close()
+
+	apiClient := admissionGitHubClient()
+	fetch := makeHealthFetcher(apiClient, "", server.URL, "")
+	raw, err := fetch("https://github.com/release", time.Second)
+	if err != nil || string(raw) != "verified asset" {
+		t.Fatalf("public release fetch = %q, %v", raw, err)
+	}
+	resp, err := apiClient.Get(server.URL + "/release")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("API client followed redirect: %d", resp.StatusCode)
+	}
+}
+
 func TestInspectProductionHealth(t *testing.T) {
 	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 	repo := "owner/repo"

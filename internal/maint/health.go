@@ -202,6 +202,13 @@ func healthFetchWithClient(client *http.Client, rawURL string, timeout time.Dura
 }
 
 func makeHealthFetcher(client *http.Client, rawBase, releasesBase, cdnBase string) pubgen.FetchFunc {
+	// Public release downloads redirect to asset storage. Keep the API client
+	// redirect policy intact and use a separate client for these unauthenticated GETs.
+	if client != nil {
+		publicClient := *client
+		publicClient.CheckRedirect = nil
+		client = &publicClient
+	}
 	return func(rawURL string, timeout time.Duration) ([]byte, error) {
 		target := rawURL
 		if rawBase != "" && strings.HasPrefix(target, "https://raw.githubusercontent.com") {
