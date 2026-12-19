@@ -2,11 +2,43 @@ package maint
 
 import (
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 )
+
+func TestReviewedOperatorRegistryOnDisk(t *testing.T) {
+	path := filepath.Join("..", "..", ".github", "data", "v41-reviewed-operator-prefixes.tsv")
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	entries, err := readOperatorEntries(f)
+	if err != nil || len(entries) != 369 {
+		t.Fatalf("operator entries %d: %v", len(entries), err)
+	}
+	for _, spec := range reviewSpecs {
+		if spec.file != filepath.Base(path) {
+			continue
+		}
+		items, count, err := readReviewRegistry(path, spec, time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC), nil)
+		if err != nil || count != 369 {
+			t.Fatalf("review registry rows %d: %v", count, err)
+		}
+		for _, item := range items {
+			if item.Status == "UNDATED" || item.Status == "OVERDUE" {
+				t.Fatalf("invalid review schedule: %+v", item)
+			}
+		}
+		return
+	}
+	t.Fatal("missing operator review specification")
+}
 
 func TestOperatorRegistryFormats(t *testing.T) {
 	for _, suffix := range []string{"", "\tchecked_on\treview_after\tevidence_url"} {
