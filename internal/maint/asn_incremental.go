@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
@@ -81,7 +82,7 @@ func scanIncrementalRIR(r io.Reader, seeds map[uint32]map[string]bool) error {
 			continue
 		}
 		f := strings.Split(line, "|")
-		if len(f) < 7 || f[2] != "asn" || (f[1] != "RU" && f[1] != "BY" && f[1] != "KZ") || (f[6] != "allocated" && f[6] != "assigned") {
+		if len(f) < 7 || f[2] != "asn" || (f[1] != "RU" && f[1] != "BY" && f[1] != "KZ") || (f[6] != "allocated" && f[6] != "assigned" && f[6] != "legacy") {
 			continue
 		}
 		first, e1 := strconv.ParseUint(f[3], 10, 32)
@@ -414,11 +415,7 @@ func RunKnownIncrementalShadow(dataDir, datPath, risDir, ipversePath, importedSt
 	}
 	const effectiveName = "geoip_RU_v41_blocked_ip_exclusions.txt"
 	releaseDir := filepath.Dir(datPath)
-	prefixes, _, invalid, err := replay.ReadBlockedFeed(filepath.Join(releaseDir, effectiveName))
-	if err != nil || invalid != 0 {
-		return fmt.Errorf("effective exclusions unavailable")
-	}
-	effective, err := ipset.FromPrefixes(prefixes)
+	effective, err := discoveryinput.ReadDiscoveryBlockFeed(releaseDir, dataDir, filepath.Join(releaseDir, effectiveName))
 	if err != nil {
 		return err
 	}
@@ -579,10 +576,8 @@ func RunIncrementalShadow(dataDir, seedPath string, rirPaths []string, datPath, 
 	} else {
 		errors = append(errors, "DAT unavailable: "+err.Error())
 	}
-	if prefixes, _, invalid, err := replay.ReadBlockedFeed(hardPath); err == nil && invalid == 0 && len(prefixes) != 0 {
-		if space, err := ipset.FromPrefixes(prefixes); err == nil {
-			hard = &space
-		}
+	if space, err := discoveryinput.ReadDiscoveryBlockFeed(filepath.Dir(datPath), dataDir, hardPath); err == nil {
+		hard = &space
 	}
 	if hard == nil {
 		errors = append(errors, "Complete hard-exclusion CIDR file unavailable")
@@ -649,15 +644,12 @@ func loadResearchCoverageFrom(releaseDir, dataDir string, effective *ipset.Space
 	ru, private := cats["RU"], cats["PRIVATE"]
 	masks.ru, masks.private = &ru, &private
 	masks.datSHA = manifest.Assets["geoip_RU.dat"].SHA256
-	const effectiveName = "geoip_RU_v41_blocked_ip_exclusions.txt"
 	effectiveSHA := ""
 	if effective != nil {
-		checksum, err := os.ReadFile(filepath.Join(releaseDir, effectiveName+".sha256sum"))
-		fields := strings.Fields(string(checksum))
-		asset, assetErr := replay.DescribeAsset(filepath.Join(releaseDir, effectiveName), replay.MaxAssetBytes)
-		if err == nil && assetErr == nil && len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == effectiveName && fields[0] == asset.SHA256 {
+		var err error
+		effectiveSHA, err = discoveryinput.DiscoveryBlockDigest(filepath.Join(releaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"), *effective)
+		if err == nil {
 			masks.effective = effective
-			effectiveSHA = asset.SHA256
 		}
 	}
 	if masks.effective == nil {
@@ -671,7 +663,7 @@ func loadResearchCoverageFrom(releaseDir, dataDir string, effective *ipset.Space
 		masks.errors = append(masks.errors, "release data manifest size or SHA-256 mismatch")
 		return masks
 	}
-	mandatory, admission, err := gate.ReadASNResearchMasks(manifestPath, masks.datSHA, filepath.Join(releaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"), filepath.Join(dataDir, "v41-telegram-official-cidrs.txt"), filepath.Join(dataDir, "v41-regional-admission-exclusions.tsv"), filepath.Join(dataDir, "v41-reviewed-ipv6-admission-exclusions.tsv"))
+	mandatory, admission, err := discoveryinput.ReadDiscoveryMasks(releaseDir, dataDir, masks.datSHA)
 	if err != nil {
 		masks.errors = append(masks.errors, err.Error())
 		return masks

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
@@ -606,15 +607,8 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	var hard ipset.Space
 	hardStatus := "MISSING"
 	if opts.ReleaseDir != "" {
-		prefixes, _, invalid, err := replay.ReadBlockedFeed(filepath.Join(opts.ReleaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"))
+		hard, err = discoveryinput.ReadDiscoveryBlockFeed(opts.ReleaseDir, dataDir, filepath.Join(opts.ReleaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"))
 		if err == nil {
-			if invalid != 0 || len(prefixes) == 0 {
-				return fmt.Errorf("invalid published effective exclusions")
-			}
-			hard, err = ipset.FromPrefixes(prefixes)
-			if err != nil {
-				return err
-			}
 			hardStatus = "LOADED"
 		} else if !os.IsNotExist(err) {
 			return err
