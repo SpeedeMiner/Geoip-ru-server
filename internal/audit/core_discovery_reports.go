@@ -13,8 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
@@ -25,10 +23,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const (
-	CoreReportSchema      = "v42-core-report-v1"
-	DiscoveryReportSchema = "v42-discovery-report-v1"
-)
+const CoreReportSchema = "v42-core-report-v1"
 
 var (
 	coreRawFiles = map[string]string{
@@ -40,20 +35,6 @@ var (
 		"iana-global-exceptions": "text",
 		"iana-non-global":        "text",
 		"loyalsoldier-private":   "PRIVATE",
-	}
-	discoveryRequiredDAT = map[string][]string{
-		"hydra-geoip.dat":     {"RU"},
-		"loyalsoldier-by.dat": {"BY"},
-		"loyalsoldier-ru.dat": {"RU"},
-		"v2fly-geoip.dat":     {"RU", "PRIVATE"},
-	}
-	discoveryFiles = map[string]bool{
-		"hydra-geoip.dat":           true,
-		"loyalsoldier-by.dat":       true,
-		"loyalsoldier-ru.dat":       true,
-		"v2fly-geoip.dat":           true,
-		"v2fly-geoip.dat.sha256sum": true,
-		"w1zardz-ru-ipv4.txt":       true,
 	}
 	reportHex64Re = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	reportUintRe  = regexp.MustCompile(`^[0-9]+$`)
@@ -118,22 +99,6 @@ type CoreReport struct {
 	Sources            []CoreSourceReport `json:"sources"`
 	SourceRecordTotals CoreRecordTotals   `json:"source_record_totals"`
 	Private            CorePrivateReport  `json:"private"`
-}
-
-// DiscoverySourceReport records typed availability, identity and category stats for one Discovery source.
-type DiscoverySourceReport struct {
-	Availability string                     `json:"availability"`
-	SHA256       *string                    `json:"sha256"`
-	Bytes        *int64                     `json:"bytes"`
-	URL          string                     `json:"url"`
-	Categories   map[string]DualFamilyStats `json:"categories"`
-}
-
-// DiscoveryReport is the standalone diagnostic report for discovery-v42 inputs.
-type DiscoveryReport struct {
-	SchemaVersion string                           `json:"schema_version"`
-	SourceProfile string                           `json:"source_profile"`
-	Sources       map[string]DiscoverySourceReport `json:"sources"`
 }
 
 type coreManifestDoc struct {
@@ -583,167 +548,4 @@ func addDecimal(dst *big.Int, dec string) {
 	if ok {
 		dst.Add(dst, v)
 	}
-}
-
-// BuildDiscoveryReport validates an isolated discovery-v42 inventory and its
-// provenance TSV. Missing or unavailable Discovery sources are typed as
-// "unavailable" with no files on disk; fictitious empty DATs or downloaded
-// placeholders are rejected. Never participates in admission or HOLD.
-func BuildDiscoveryReport(rawDir, provenancePath string) (*DiscoveryReport, error) {
-	if rawDir == "" || provenancePath == "" {
-		return nil, integrityErr("Discovery report requires raw directory and provenance path")
-	}
-	provInfo, err := os.Lstat(provenancePath)
-	if err != nil || !provInfo.Mode().IsRegular() {
-		return nil, integrityErr("missing or non-regular Discovery provenance %s", provenancePath)
-	}
-	provRaw, err := os.ReadFile(provenancePath)
-	if err != nil {
-		return nil, integrityErr("read Discovery provenance: %v", err)
-	}
-	content := strings.TrimPrefix(strings.ReplaceAll(string(provRaw), "\r\n", "\n"), "\ufeff")
-	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
-	if len(lines) == 0 || lines[0] != "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS" {
-		return nil, integrityErr("unexpected Discovery provenance schema")
-	}
-
-	rows := make(map[string]DiscoverySourceReport, len(discoveryFiles))
-	for i, line := range lines[1:] {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		fields := strings.Split(line, "\t")
-		if len(fields) != 6 {
-			return nil, integrityErr("malformed Discovery provenance line %d", i+2)
-		}
-		source, name, fetchURL, shaStr, bytesStr, status := fields[0], fields[1], fields[2], fields[3], fields[4], fields[5]
-		if !discoveryFiles[name] || source != "ROLLING "+name || !strings.HasPrefix(fetchURL, "https://") {
-			return nil, integrityErr("invalid Discovery provenance entry %q", name)
-		}
-		if _, dup := rows[name]; dup {
-			return nil, integrityErr("duplicate Discovery provenance entry %q", name)
-		}
-		target := filepath.Join(rawDir, name)
-		if status == upstream.DiscoveryUnavailableStatus {
-			if bytesStr != "0" || shaStr != "-" {
-				return nil, integrityErr("unavailable Discovery source %s must have bytes=0 and sha256=-", name)
-			}
-			if _, err := os.Lstat(target); !os.IsNotExist(err) {
-				return nil, integrityErr("unavailable Discovery source %s must not exist on disk", name)
-			}
-			rows[name] = DiscoverySourceReport{
-				Availability: "unavailable",
-				SHA256:       nil,
-				Bytes:        nil,
-				URL:          fetchURL,
-				Categories:   nil,
-			}
-			continue
-		}
-		if status != "downloaded" || !reportHex64Re.MatchString(shaStr) || !reportUintRe.MatchString(bytesStr) {
-			return nil, integrityErr("invalid Discovery source status or identity for %s", name)
-		}
-		wantBytes, err := strconv.ParseInt(bytesStr, 10, 64)
-		if err != nil || wantBytes <= 0 || wantBytes > upstream.AssetCap {
-			return nil, integrityErr("invalid Discovery byte size for %s", name)
-		}
-		info, err := os.Lstat(target)
-		if err != nil || !info.Mode().IsRegular() || info.Size() != wantBytes {
-			return nil, integrityErr("Discovery file missing, non-regular or size mismatch: %s", name)
-		}
-		data, err := os.ReadFile(target)
-		if err != nil {
-			return nil, integrityErr("read Discovery file %s: %v", name, err)
-		}
-		sum := sha256.Sum256(data)
-		gotSHA := hex.EncodeToString(sum[:])
-		if int64(len(data)) != wantBytes || gotSHA != shaStr {
-			return nil, integrityErr("Discovery SHA-256 mismatch for %s", name)
-		}
-
-		categories := map[string]DualFamilyStats{}
-		if reqCats, isDAT := discoveryRequiredDAT[name]; isDAT {
-			cats, err := parseStrictDATCategories(data, reqCats)
-			if err != nil {
-				return nil, fmt.Errorf("Discovery DAT %s: %w", name, err)
-			}
-			for cat, prefixes := range cats {
-				sp, err := ipset.FromPrefixes(prefixes)
-				if err != nil {
-					return nil, integrityErr("Discovery DAT %s category %s: %v", name, cat, err)
-				}
-				categories[cat] = computeDualStats(sp.ToCIDRs())
-			}
-		} else if name == "w1zardz-ru-ipv4.txt" {
-			if _, _, err := upstream.ValidateTextPrefixFeed(name, data); err != nil {
-				return nil, integrityErr("Discovery text feed %s: %v", name, err)
-			}
-			var prefixes []netip.Prefix
-			text := strings.TrimPrefix(strings.ReplaceAll(string(data), "\r\n", "\n"), "\ufeff")
-			for _, rawLine := range strings.Split(text, "\n") {
-				token := rawLine
-				if idx := strings.IndexByte(token, '#'); idx >= 0 {
-					token = token[:idx]
-				}
-				token = strings.TrimSpace(token)
-				if token == "" {
-					continue
-				}
-				p, err := bgpindex.ParseStrictPrefix(token)
-				if err != nil {
-					return nil, integrityErr("Discovery text feed %s: %v", name, err)
-				}
-				prefixes = append(prefixes, p)
-			}
-			sp, err := ipset.FromPrefixes(prefixes)
-			if err != nil {
-				return nil, integrityErr("Discovery text feed %s: %v", name, err)
-			}
-			categories["text"] = computeDualStats(sp.ToCIDRs())
-		}
-
-		shaCopy := gotSHA
-		bytesCopy := int64(len(data))
-		rows[name] = DiscoverySourceReport{
-			Availability: "available",
-			SHA256:       &shaCopy,
-			Bytes:        &bytesCopy,
-			URL:          fetchURL,
-			Categories:   categories,
-		}
-	}
-
-	if len(rows) != len(discoveryFiles) {
-		var missing []string
-		for name := range discoveryFiles {
-			if _, ok := rows[name]; !ok {
-				missing = append(missing, name)
-			}
-		}
-		sort.Strings(missing)
-		return nil, integrityErr("incomplete Discovery provenance, missing: %s", strings.Join(missing, ", "))
-	}
-
-	dat := rows["v2fly-geoip.dat"]
-	checksum := rows["v2fly-geoip.dat.sha256sum"]
-	if dat.Availability != checksum.Availability {
-		return nil, integrityErr("partial Discovery v2fly pair")
-	}
-	if dat.Availability == "available" {
-		sidecarRaw, err := os.ReadFile(filepath.Join(rawDir, "v2fly-geoip.dat.sha256sum"))
-		if err != nil {
-			return nil, integrityErr("read Discovery v2fly checksum sidecar: %v", err)
-		}
-		fields := strings.Fields(string(sidecarRaw))
-		if len(fields) != 2 || fields[0] != *dat.SHA256 || (fields[1] != "geoip.dat" && fields[1] != "*geoip.dat") ||
-			!strings.HasSuffix(dat.URL, "/geoip.dat") || checksum.URL != dat.URL+".sha256sum" {
-			return nil, integrityErr("Discovery v2fly pair mismatch")
-		}
-	}
-
-	return &DiscoveryReport{
-		SchemaVersion: DiscoveryReportSchema,
-		SourceProfile: upstream.DiscoveryProfile,
-		Sources:       rows,
-	}, nil
 }
