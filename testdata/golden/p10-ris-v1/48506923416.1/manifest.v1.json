@@ -1,5 +1,5 @@
 {
-  "dat_sha256": "4bdcff183610795e0399238bf6412db1dc520fa3c1b21e30eee8c1a9f2aa9e22",
+  "dat_sha256": "a73647ce69311da8b48ec169a3015c7659c8cc621cac1f41f20cb0bb0890c39e",
   "expected_loo_sha256": "b7dac211492abd8c767b1ff2985c87b371a886353f68d74a783db8e696595bc3",
   "historical_manifest_sha256": "f6f557100a4ac94a87864691f0138cd9ff55b38ed0231a799fcfe66af6b8856b",
   "oracle_comparison": "Historical native report matched all prior oracle rows; changes restricted to P07/P10/P11/P12. New hashes are a policy regression baseline pending independent review.",

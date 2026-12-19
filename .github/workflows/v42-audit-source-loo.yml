@@ -177,9 +177,14 @@ jobs:
             --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" \
             --artifacts-sha256 "$artifacts/artifacts.sha256" --build-manifest "$artifacts/build-manifest.json" \
             --out-dir "$artifacts" --json-summary > "$evidence/verify-golden.json"
-          "$tools/geoip-ctl" drift-gate --candidate "$artifacts" --same-input-reference "$inputs" \
-            --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" --release-manifest-sha256 "$MANIFEST_SHA256" \
-            > "$evidence/client-parity.json"
+          # The policy baseline changes RU coverage. Verify the candidate against
+          # its pinned DAT and client formats instead of historical byte equality.
+          "$tools/geoip-ctl" drift-gate --candidate "$artifacts" --inputs-dir "$restored" \
+            > "$evidence/candidate-integrity.json"
+          "$tools/geoip-ctl" rulesets verify-mrs --full "$artifacts/geoip_RU.dat" \
+            --manifest "$artifacts/geoip_RU_v41_manifest.json" --ru-srs "$artifacts/geoip_RU.srs" \
+            --mihomo "$tools/mihomo" --sing-box "$tools/sing-box" --output "$artifacts" --verify-only \
+            > "$evidence/client-parity.txt"
           if [[ "$SNAPSHOT_ID" == "49033687449.1" ]]; then
             offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit core-shadow \
               --snapshot-id "$SNAPSHOT_ID" --inputs-dir "$restored" --replay-dir "$replay" \
@@ -192,7 +197,7 @@ jobs:
           fi
           jq -n --arg id "$SNAPSHOT_ID" --arg reference "$inputs" --arg candidate "$artifacts" \
             --arg inputs "$restored" --arg loo "$evidence/native-replay-loo.json" --arg index "$replay/loo-bgp-index" \
-            '{($id): {reference: $reference, candidate: $candidate, inputs: $inputs, loo_report: $loo, index: $index}}' \
+            '{($id): {reference: $reference, candidate: $candidate, inputs: $inputs, loo_report: $loo, index: $index, policy_baseline: true}}' \
             > "$RUNNER_TEMP/wave-fixture.json"
           plan="$PWD/configs/wave15a-shards.json"
           mapfile -t shards < <(jq -r --arg id "$SNAPSHOT_ID/" '

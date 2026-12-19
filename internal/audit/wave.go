@@ -23,11 +23,12 @@ var snapshotIDs = []string{"48506923416.1", "49033687449.1"}
 var cases = []string{"client-parity", "client-corruption", "golden-loo", "input-integrity", "missing-input", "input-corruption", "manifest-corruption", "srs-parity"}
 
 type Fixture struct {
-	Reference string `json:"reference"`
-	Candidate string `json:"candidate"`
-	Inputs    string `json:"inputs"`
-	LOOReport string `json:"loo_report"`
-	Index     string `json:"index"`
+	Reference      string `json:"reference"`
+	Candidate      string `json:"candidate"`
+	Inputs         string `json:"inputs"`
+	LOOReport      string `json:"loo_report"`
+	Index          string `json:"index"`
+	PolicyBaseline bool   `json:"policy_baseline,omitempty"`
 }
 
 type Options struct {
@@ -97,6 +98,9 @@ func inventory(state fixtureState) (map[string]string, error) {
 		filepath.Join(state.goldenDir, "expected_loo.tsv")}
 	for _, name := range emit.ClientArtifactFiles {
 		paths = append(paths, filepath.Join(state.Reference, name), filepath.Join(state.Candidate, name))
+	}
+	if state.PolicyBaseline {
+		paths = append(paths, filepath.Join(state.Candidate, "artifacts.sha256"))
 	}
 	for _, dir := range []string{state.Index} {
 		if dir == "" {
@@ -253,6 +257,35 @@ func expectIntegrity(err error) error {
 }
 
 func runCase(name string, state fixtureState, work string) error {
+	if state.PolicyBaseline && (name == "client-parity" || name == "client-corruption" || name == "manifest-corruption") {
+		if err := checkPolicyBaseline(state, state.Candidate, state.manifestPath); err != nil {
+			return err
+		}
+		switch name {
+		case "client-parity":
+			return nil
+		case "client-corruption":
+			if err := copyClientArtifacts(state.Candidate, work); err != nil {
+				return err
+			}
+			if err := copyFile(filepath.Join(state.Candidate, "artifacts.sha256"), filepath.Join(work, "artifacts.sha256")); err != nil {
+				return err
+			}
+			if err := alterFirstByte(filepath.Join(work, "geoip_RU.dat.sha256sum")); err != nil {
+				return err
+			}
+			return expectIntegrity(checkPolicyBaseline(state, work, state.manifestPath))
+		case "manifest-corruption":
+			manifest := filepath.Join(work, "release.json")
+			if err := copyFile(state.manifestPath, manifest); err != nil {
+				return err
+			}
+			if err := alterFirstByte(manifest); err != nil {
+				return err
+			}
+			return expectIntegrity(checkPolicyBaseline(state, state.Candidate, manifest))
+		}
+	}
 	opts := gate.Options{Candidate: state.Candidate, Reference: state.Reference, Manifest: state.manifestPath,
 		ManifestSHA256: state.manifest.ReleaseManifestSHA256}
 	switch name {
@@ -297,6 +330,23 @@ func runCase(name string, state fixtureState, work string) error {
 	default:
 		return fmt.Errorf("unimplemented case %s", name)
 	}
+}
+
+// Policy baselines bind the changed DAT to the versioned golden and verify
+// client checksums and exact SRS coverage. MRS is round-tripped by the build.
+func checkPolicyBaseline(state fixtureState, dir, manifest string) error {
+	_, err := golden.Verify(golden.VerifyOptions{GoldenDir: state.goldenDir,
+		ReportPath: state.LOOReport, ReleaseManifest: manifest})
+	if err == nil {
+		_, err = golden.VerifyArtifactsSHA256(filepath.Join(dir, "artifacts.sha256"), dir, state.manifest.DatSHA256)
+	}
+	if err == nil {
+		err = gate.VerifySRS(dir)
+	}
+	if err != nil {
+		return &replay.ExitCodeError{Code: 2, Err: err}
+	}
+	return nil
 }
 
 func checkInputControl(name, inputs, work string) error {
