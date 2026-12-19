@@ -637,6 +637,11 @@ func revalidateResearchClaims(e map[string]any, key, kind string) map[string]any
 			collapsed = append(collapsed, map[string]any{"index": i, "collapsed_reason": "MISSING_PROVENANCE"})
 			continue
 		}
+		// A maintainer handle identifies a maintainer object, not an organization.
+		if kind == "ORGANIZATION_IDENTITY" && source == "rdap:ripe-autnum-org" && strings.HasPrefix(value, "mnt-") {
+			collapsed = append(collapsed, map[string]any{"index": i, "collapsed_reason": "MAINTAINER_HANDLE"})
+			continue
+		}
 		if groups[family] == nil {
 			groups[family] = map[string]bool{}
 		} else {
@@ -955,14 +960,23 @@ func normalizeResearchGroup(org string, asn uint32) string {
 	if cleaned == "" {
 		return fmt.Sprintf("AS%d", asn)
 	}
-	for _, pattern := range []string{
-		`(?i)^(?:Limited Liability Company|Joint Stock Company|Closed Joint Stock Company|Public Joint Stock Company|State Corporation(?: Bank of Development)?|Non-state pension fund|Autonomous Non-Profit Organization|LLC|JSC|CJSC|PJSC|AO|PAO|OOO|ANO)\s+`,
-		`(?i),?\s+(?:LLC|JSC|CJSC|PJSC|LTD|INC|LLP|CO\.?)\.?$`,
-	} {
-		stripped := strings.Trim(regexp.MustCompile(pattern).ReplaceAllString(cleaned, ""), " \"'.,")
-		if len([]rune(stripped)) >= 3 {
-			cleaned = stripped
+	// Remove only anchored legal forms and explicit network labels.
+	const legal = `(?:republican unitary telecommunication enterprise|closed joint[ -]stock company|public joint[ -]stock company|joint[ -]stock company|limited liability company|state corporation(?: bank of development)?|non-state pension fund|autonomous non-profit organization|s\.r\.o\.?|llc|llp|jsc|pjsc|ojsc|cjsc|ao|pao|ooo|zao|ano|ltd|inc|gmbh|co\.?)`
+	prefix := regexp.MustCompile(`(?i)^` + legal + `\s+`)
+	suffix := regexp.MustCompile(`(?i)[,\s]+` + legal + `\.?$`)
+	label := regexp.MustCompile(fmt.Sprintf(`(?i)(?:\s+as%d|[-\s]+as|\.(?:ru|kz|by))$`, asn))
+	for {
+		stripped := strings.Trim(prefix.ReplaceAllString(cleaned, ""), " \"'.,")
+		stripped = strings.Trim(suffix.ReplaceAllString(stripped, ""), " \"'.,")
+		stripped = strings.Trim(label.ReplaceAllString(stripped, ""), " \"'.,")
+		// Some LLP registrations append the operating entity designation.
+		if strings.HasSuffix(strings.ToLower(cleaned), " llp") && strings.HasSuffix(strings.ToLower(stripped), " operations") {
+			stripped = strings.TrimSpace(stripped[:len(stripped)-len(" operations")])
 		}
+		if stripped == cleaned || len([]rune(stripped)) < 3 {
+			break
+		}
+		cleaned = stripped
 	}
 	runes := []rune(cleaned)
 	return string(runes[:min(64, len(runes))])
