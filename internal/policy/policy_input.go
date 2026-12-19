@@ -9,6 +9,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
+	"google.golang.org/protobuf/proto"
 )
 
 var policyIANANotes = regexp.MustCompile(`(?:\s*\[[0-9]+\])+\s*$`)
@@ -62,6 +65,40 @@ func readPolicyPrivate(snapshot policySnapshot) (policySpace, map[string]policyC
 	builtin := newIPTrie()
 	insertBuiltInPrivate(builtin)
 	static := policySpaceFromPrefixes(builtin.toPrefixes())
+	// Historical v1 snapshots retain their original policy and LOO attribution.
+	// Native v2 snapshots do not contain this input and never parse a DAT.
+	if input, historical := snapshot.Files["loyalsoldier-private"]; historical {
+		data, err := readSmallPolicyFile(input, maxPolicyInputBytes)
+		if err != nil {
+			return policySpace{}, nil, err
+		}
+		var geo router.GeoIPList
+		if err := proto.Unmarshal(data, &geo); err != nil {
+			return policySpace{}, nil, err
+		}
+		var old policySpace
+		found := false
+		for _, entry := range geo.Entry {
+			if normalizeName(entry.CountryCode) != "private" {
+				continue
+			}
+			if entry.InverseMatch {
+				return policySpace{}, nil, errors.New("inverse historical PRIVATE is unsupported")
+			}
+			for _, cidr := range entry.Cidr {
+				prefix, ok := cidrPrefix(cidr)
+				if !ok {
+					return policySpace{}, nil, errors.New("invalid historical PRIVATE")
+				}
+				old = addPolicyPrefix(old, prefix)
+				found = true
+			}
+		}
+		if !found {
+			return policySpace{}, nil, errors.New("missing historical PRIVATE")
+		}
+		static = static.union(normalizePolicySpace(old))
+	}
 	v4, except4, err := readPolicyIANA(snapshot, 32)
 	if err != nil {
 		return policySpace{}, nil, err

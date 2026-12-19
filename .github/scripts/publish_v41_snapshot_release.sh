@@ -34,16 +34,13 @@ sha256sum -c "$REGISTRY_INPUTS_SHA"
 "$geoip_ctl" release-manifest verify . --manifest "$RELEASE_MANIFEST"
 # Select profiles only after authenticating the release manifest.
 upstream_scope="$("$geoip_ctl" release-manifest upstream-scope . --manifest "$RELEASE_MANIFEST")"
-upstream_args=(--upstream-catalog "$scripts/../data/v41-upstream-sources.json")
 case "$upstream_scope" in
-  upstream) ;;
   native-upstream) upstream_args=(--native-upstream) ;;
-  core-upstream)
+  upstream|core-upstream)
     source_sha="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$RELEASE_MANIFEST")"
-    if [[ "$source_sha" == "$(git -C "$scripts/../.." rev-parse HEAD)" ]]; then
+    if [[ "$source_sha" == "$(git -C "$scripts/../.." rev-parse HEAD)" && -s "$scripts/../data/v41-upstream-sources.json" ]]; then
       source_catalog="$scripts/../data/v41-upstream-sources.json"
     else
-      # A pending generation can belong to an older source revision.
       if [[ -z "$ctl_tmp" ]]; then
         ctl_tmp="$(mktemp -d)"
         trap 'rm -rf -- "$ctl_tmp"' EXIT
@@ -54,7 +51,7 @@ case "$upstream_scope" in
         --output "$source_catalog" \
         "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$source_sha/.github/data/v41-upstream-sources.json"
     fi
-    upstream_args=(--core-upstream-catalog "$source_catalog")
+    if [[ "$upstream_scope" == core-upstream ]]; then upstream_args=(--core-upstream-catalog "$source_catalog"); else upstream_args=(--upstream-catalog "$source_catalog"); fi
     ;;
   *) echo "::error::Unknown upstream scope: $upstream_scope" >&2; exit 1 ;;
 esac

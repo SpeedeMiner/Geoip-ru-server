@@ -241,7 +241,6 @@ if [[ -n "${V41_ARCHIVE_CACHE_DIR:-}" ]]; then
   archive_args+=(--store "$V41_ARCHIVE_CACHE_DIR")
 fi
 "$geoip_ctl" cas restore-archives "${archive_args[@]}" \
-  --catalog "$scripts/../data/v41-upstream-sources.json" \
   --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${previous_tag}" \
   --manifest "$previous_release_manifest" \
   --output "$compiler_dir" \

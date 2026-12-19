@@ -102,7 +102,7 @@ case "$scope" in
   native-upstream) bundle_args=(--native-upstream) ;;
   upstream|core-upstream)
     fetch "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$source/.github/data/v41-upstream-sources.json" "$data/v41-upstream-sources.json" 4194304 || status UNAVAILABLE "Historical source catalog unavailable."
-    if [[ "$scope" == core-upstream || "$scope" == native-upstream ]]; then bundle_args=(--core-upstream-catalog "$data/v41-upstream-sources.json"); else bundle_args=(--upstream-catalog "$data/v41-upstream-sources.json"); fi ;;
+    if [[ "$scope" == core-upstream ]]; then bundle_args=(--core-upstream-catalog "$data/v41-upstream-sources.json"); else bundle_args=(--upstream-catalog "$data/v41-upstream-sources.json"); fi ;;
   *) status CORRUPT "Unknown release-bound upstream profile." ;;
 esac
 prov="$rel/geoip_RU_input_provenance.tsv"

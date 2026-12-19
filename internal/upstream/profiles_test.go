@@ -14,7 +14,7 @@ import (
 
 func loadProfileCatalog(t *testing.T) []CatalogGroup {
 	t.Helper()
-	data, err := os.ReadFile("../../.github/data/v41-upstream-sources.json")
+	data, err := os.ReadFile("../../testdata/historical/upstream-catalog.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestShadowProfileRejectsInvalidCatalog(t *testing.T) {
 }
 
 func TestShadowFetchAvailability(t *testing.T) {
-	catalog, err := filepath.Abs("../../.github/data/v41-upstream-sources.json")
+	catalog, err := filepath.Abs("../../testdata/historical/upstream-catalog.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestShadowFetchAvailability(t *testing.T) {
 }
 
 func TestDiscoveryV2flyPair(t *testing.T) {
-	catalog, err := filepath.Abs("../../.github/data/v41-upstream-sources.json")
+	catalog, err := filepath.Abs("../../testdata/historical/upstream-catalog.json")
 	if err != nil {
 		t.Fatal(err)
 	}

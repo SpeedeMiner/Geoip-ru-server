@@ -853,7 +853,6 @@ jobs:
             geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt
             geoip_RU_v41_source_metrics.tsv
             hxehex-ipwhitelist.txt
-            hydra-geoip.dat
             kyoresuas-ru-standard-ipv4.txt
             kyoresuas-ru-standard-ipv6.txt
             kyoresuas-services.json

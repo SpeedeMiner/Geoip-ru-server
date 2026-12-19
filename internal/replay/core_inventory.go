@@ -84,6 +84,9 @@ func buildInputBindingsInventory(inputsDir, dataDir, lockPath string, coreBlocks
 	bindings := map[string]string{"raw/" + sourceProvenance: filepath.Join(inputsDir, sourceProvenance)}
 	if !native {
 		catalog := filepath.Join(dataDir, "v41-upstream-sources.json")
+		if _, err := os.Lstat(catalog); os.IsNotExist(err) {
+			catalog = filepath.Join(inputsDir, "v41-upstream-sources.json")
+		}
 		if _, _, err := ResolveBundleMembers(BundleScopeCoreUpstream, catalog); err != nil {
 			return nil, errIntegrity("Core catalog: %v", err)
 		}

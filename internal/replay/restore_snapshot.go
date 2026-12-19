@@ -138,6 +138,13 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 			if _, _, err := ResolveBundleMembers(upstreamScope, opts.UpstreamCatalog); err != nil {
 				return errIntegrity("snapshot Core source catalog: %v", err)
 			}
+			catalog, err := readFileBounded(opts.UpstreamCatalog, MaxProvenanceBytes)
+			if err != nil {
+				return errIntegrity("read historical Core catalog: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(stage, "v41-upstream-sources.json"), catalog, 0600); err != nil {
+				return err
+			}
 		}
 	}
 	rows, alias, err := snapshotProvenance(provenance, blockScope, upstreamScope)

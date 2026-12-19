@@ -52,13 +52,13 @@ func TestSnapshotPublicationProfileWiring(t *testing.T) {
 		name, scope, coreBlocks, source, upstream, block string
 		fetch, fail                                      bool
 	}{
-		{"historical", "upstream", "false", "", "--upstream-catalog", "--block-inputs", false, false},
-		{"core current", "core-upstream", "true", strings.TrimSpace(string(head)), "--core-upstream-catalog", "--core-block-inputs", false, false},
+		{"historical", "upstream", "false", strings.Repeat("1", 40), "--upstream-catalog", "--block-inputs", true, false},
+		{"core current", "core-upstream", "true", strings.TrimSpace(string(head)), "--core-upstream-catalog", "--core-block-inputs", true, false},
 		{"native", "native-upstream", "true", "", "--native-upstream", "--core-block-inputs", false, false},
 		{"core resumed", "core-upstream", "true", strings.Repeat("1", 40), "--core-upstream-catalog", "--core-block-inputs", true, false},
-		{"mixed profiles", "core-upstream", "false", strings.TrimSpace(string(head)), "--core-upstream-catalog", "--block-inputs", false, false},
+		{"mixed profiles", "core-upstream", "false", strings.TrimSpace(string(head)), "--core-upstream-catalog", "--block-inputs", true, false},
 		{"unknown scope", "unknown", "true", "", "", "", false, true},
-		{"invalid block profile", "upstream", `"true"`, "", "", "", false, true},
+		{"invalid block profile", "upstream", `"true"`, strings.Repeat("1", 40), "", "", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

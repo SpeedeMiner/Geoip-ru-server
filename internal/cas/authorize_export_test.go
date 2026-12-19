@@ -71,7 +71,7 @@ func makeExportFixture(t *testing.T, core bool, ipverse []byte, nativeOpt ...boo
 			t.Fatal(err)
 		}
 	}
-	catalog, err := os.ReadFile("../../.github/data/v41-upstream-sources.json")
+	catalog, err := os.ReadFile("../../testdata/historical/upstream-catalog.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,7 @@ func TestRestoreNativeSnapshotArchives(t *testing.T) {
 		PreviousNativeUpstream: true, CandidateNativeUpstream: true,
 		BaseURL: base, ManifestPath: asset(replay.ReleaseManifestName), OutputDir: out,
 		PreviousProvenance: asset("geoip_RU_input_provenance.tsv"), CandidateProvenance: asset("geoip_RU_input_provenance.tsv"),
-		CandidateUpstream: asset(UpstreamArchive), CandidateBlock: asset(BlockArchive), CandidateRegistry: asset(RegistryArchive), Transport: f.tr,
+		CandidateUpstream: asset(UpstreamArchive), CandidateBlock: asset(BlockArchive), CandidateRegistry: asset(RegistryArchive), Transport: &transitionTransport{fakeTransport: f.tr},
 	}
 	if err := RestoreSnapshotArchives(opts); err != nil {
 		t.Fatal(err)
