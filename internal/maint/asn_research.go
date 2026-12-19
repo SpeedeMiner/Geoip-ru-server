@@ -642,7 +642,11 @@ func revalidateResearchClaims(e map[string]any, key, kind string) map[string]any
 		} else {
 			collapsed = append(collapsed, map[string]any{"index": i, "collapsed_reason": "SHARED_UPSTREAM_LINEAGE"})
 		}
-		groups[family][value] = true
+		comparisonValue := value
+		if kind == "ORGANIZATION_IDENTITY" {
+			comparisonValue = strings.ToLower(normalizeResearchGroup(value, asn))
+		}
+		groups[family][comparisonValue] = true
 		valid = append(valid, row)
 	}
 	result := researchClaimSummary(groups, valid)
@@ -728,7 +732,7 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 	switch {
 	case owner["status"] == "CONFLICT":
 		conflicts = append(conflicts, "CONFLICT: organization identity lineages disagree")
-	case org != "" && holder != "" && owner["status"] == "CORROBORATED" && len(ov) == 1 && ov[0] == strings.ToLower(strings.Join(strings.Fields(org), " ")):
+	case org != "" && holder != "" && owner["status"] == "CORROBORATED" && len(ov) == 1 && ov[0] == strings.ToLower(normalizeResearchGroup(org, asn)):
 		ownershipConf = "HIGH"
 	case org != "" || holder != "" || name != "":
 		ownershipConf = "MEDIUM"

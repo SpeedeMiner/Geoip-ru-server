@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -744,6 +745,31 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 			return err
 		}
 		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s\n- Research/classification: %s (%d/%d); coverage input errors: %d; %s\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"], research["status"], research["collected"], research["total_candidates"], len(masks.errors), lifecycle)
+		if err == nil && progress != nil {
+			candidates, _ := progress["candidates"].(map[string]any)
+			uncovered := []string{}
+			keys := make([]string, 0, len(candidates))
+			for key := range candidates {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			for _, key := range keys {
+				entry, _ := candidates[key].(map[string]any)
+				coverage, _ := entry["coverage"].(map[string]any)
+				v4, ok4 := new(big.Int).SetString(fmt.Sprint(coverage["uncovered_v4_ips"]), 10)
+				v6, ok6 := new(big.Int).SetString(fmt.Sprint(coverage["uncovered_v6_ips"]), 10)
+				if !(ok4 && v4.Sign() > 0 || ok6 && v6.Sign() > 0) {
+					continue
+				}
+				uncovered = append(uncovered, fmt.Sprintf("AS%s (%s, %s, v4=%v, v6=%v)", key, researchText(entry["registration_country"]), researchText(entry["lifecycle_status"]), coverage["uncovered_v4_ips"], coverage["uncovered_v6_ips"]))
+				if len(uncovered) == 20 {
+					break
+				}
+			}
+			if len(uncovered) > 0 {
+				_, err = fmt.Fprintf(f, "- Uncovered ASN candidates (up to 20): %s\n", strings.Join(uncovered, " | "))
+			}
+		}
 		if err == nil && findingsSummary != nil {
 			findingsMode := "isolated MANUAL_REVIEW"
 			if managedFindings {
