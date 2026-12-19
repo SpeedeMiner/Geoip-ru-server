@@ -1,4 +1,3 @@
 source_id	categories	cidrs	skipped	invalid
 iana-global-exceptions	1	14	1	0
 iana-non-global	1	33	1	0
-loyalsoldier-private	1	28	0	0

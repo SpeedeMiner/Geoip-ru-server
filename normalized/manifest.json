@@ -17,18 +17,9 @@
       "skipped": 1,
       "source_id": "iana-non-global",
       "status": "ok"
-    },
-    {
-      "input_sha256": "4acc277c0425871bf1171a06302a60fec1d7ced5db204bb5b4090a5b6e0efe99",
-      "invalid": 0,
-      "raw_bytes": 436,
-      "raw_filename": "loyalsoldier-private.dat",
-      "skipped": 0,
-      "source_id": "loyalsoldier-private",
-      "status": "ok"
     }
   ],
-  "schema_version": "v42-core-v1",
+  "schema_version": "v42-core-v2",
   "sets": [
     {
       "after": {
@@ -91,35 +82,6 @@
     {
       "after": {
         "ipv4": {
-          "addresses": "592709376",
-          "cidrs": 16
-        },
-        "ipv6": {
-          "addresses": "4325548445762957528983845422661369858",
-          "cidrs": 12
-        }
-      },
-      "before": {
-        "ipv4": {
-          "addresses": "592709376",
-          "cidrs": 16
-        },
-        "ipv6": {
-          "addresses": "4325548445762957528983845422661369858",
-          "cidrs": 12
-        }
-      },
-      "min_bits_128": 7,
-      "min_bits_32": 3,
-      "normalized_bytes": 178,
-      "normalized_sha256": "7c98494ee06864de53faa216dd4762af0be935bb0c5036ee7ed202147d402af4",
-      "path": "loyalsoldier-private/c-7109ec0807d8f2bd40aa93347ea112977e316242f2d457864041f59dfb684fc0.cidr.gz",
-      "raw_category": "PRIVATE",
-      "source_id": "loyalsoldier-private"
-    },
-    {
-      "after": {
-        "ipv4": {
           "addresses": "592708862",
           "cidrs": 21
         },
@@ -130,12 +92,12 @@
       },
       "before": {
         "ipv4": {
-          "addresses": "1509690894",
-          "cidrs": 49
+          "addresses": "916981774",
+          "cidrs": 34
         },
         "ipv6": {
-          "addresses": "11641859961270138304712338398207016966",
-          "cidrs": 31
+          "addresses": "7316311515507180775728492975545647108",
+          "cidrs": 19
         }
       },
       "normalized_bytes": 633,
