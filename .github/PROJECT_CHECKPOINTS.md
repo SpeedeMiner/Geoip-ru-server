@@ -7,6 +7,7 @@
 - Windows PowerShell: go test -race ./internal/ciguard/... ./internal/pubgen/... ./cmd/geoip-ctl/... PASS; go vet ./... PASS. Git Bash syntax checks PASS outside the sandbox after MSYS access was denied inside it. Production inputs and policy unchanged, IPv4/IPv6 output delta unmeasured.
 - GitHub confirms [#246](https://github.com/SpeedeMiner/Geoip-ru-server/pull/246) merged as 0a8d0695b6dad79c9c821bc67d51012466ff40e5, PR HEAD af99360d79c76801e9685d17c9fb943b2e0c2135, 5/5 workflows SUCCESS. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50481374470) resumed publication, verified public files and CDN, cleared pending and dispatched CAS. Assemble SKIPPED. [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50481563166) seed and verify SUCCESS.
 - [#245](https://github.com/SpeedeMiner/Geoip-ru-server/pull/245) merge 84b778da662268f65ac0ff9c6bced132b7db62a1, PR HEAD 015190380512d99ed56a8c525d41a12d073fea57, 5/5 workflows SUCCESS. The earlier main build failed at purge as recorded below.
+- PR #247 HEAD 21fd9aaa641a10ae02af80b93713184426c4384b: lint failed on ShellCheck SC2034 in the new purge retry loop. Replaced the unused loop variable with _. Other checks were running at inspection. Updated HEAD requires new CI.
 - Next verify exact-HEAD PR CI and Linux workflow execution. PR opening authorized; merge and manual workflow dispatch remain unauthorized.
 
 ## Previous state / resume from — regional RIS and workflow hygiene, 2026-12-19 UTC

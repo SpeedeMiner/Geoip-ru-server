@@ -113,7 +113,7 @@ if [[ "$mode" == public-targeted ]]; then
   }
   if (( ${#targets[@]} )); then purge_targets; fi
   if verify_pending "$cdn" public 5 15; then exit 0; fi
-  for cycle in 1 2; do
+  for _ in 1 2; do
     targets=()
     for file in "${pending[@]}"; do
       if [[ "$repair_unchanged" == 1 ]]; then
