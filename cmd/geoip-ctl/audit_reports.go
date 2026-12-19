@@ -173,6 +173,8 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.SingBoxPath, "sing-box", "", "pinned sing-box compiler path")
 		fs.StringVar(&opts.MihomoPath, "mihomo", "", "pinned mihomo compiler path")
 		fs.StringVar(&opts.PinnedPreOverlaySHA, "pinned-pre-overlay-sha256", "", "pinned pre-overlay SHA-256")
+		fs.StringVar(&opts.PolicyGoldenDir, "policy-golden-dir", "", "versioned policy golden directory")
+		fs.StringVar(&opts.PolicyLOOReport, "policy-loo-report", "", "LOO report for the versioned policy golden")
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
 			return exitIOError
 		}

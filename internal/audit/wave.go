@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -335,7 +336,11 @@ func runCase(name string, state fixtureState, work string) error {
 // Policy baselines bind the changed DAT to the versioned golden and verify
 // client checksums and exact SRS coverage. MRS is round-tripped by the build.
 func checkPolicyBaseline(state fixtureState, dir, manifest string) error {
-	_, err := golden.Verify(golden.VerifyOptions{GoldenDir: state.goldenDir,
+	digest, err := hex.DecodeString(state.manifest.DatSHA256)
+	if err != nil || len(digest) != 32 {
+		return &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("invalid policy DAT digest")}
+	}
+	_, err = golden.Verify(golden.VerifyOptions{GoldenDir: state.goldenDir,
 		ReportPath: state.LOOReport, ReleaseManifest: manifest})
 	if err == nil {
 		_, err = golden.VerifyArtifactsSHA256(filepath.Join(dir, "artifacts.sha256"), dir, state.manifest.DatSHA256)
