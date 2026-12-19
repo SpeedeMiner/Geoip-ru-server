@@ -96,8 +96,30 @@ func TestRIRRegionalOriginsIncludeStrongRIS(t *testing.T) {
 	}
 	requirePolicySpace(t, inputs["regional-origins"].intersect(policyTestSpace(prefix.String())), prefix.String())
 	requirePolicySpace(t, inputs["selected-regional"].intersect(policyTestSpace(prefix.String())))
-	delete(index.ris, key)
+	for _, cidr := range []string{"12.0.0.0/7", "3000::/11", "2400::/12", "8.0.0.0/8"} {
+		p := netip.MustParsePrefix(cidr)
+		index.ris[risKey{prefix: p, asn: 64525}] = risPeerCount{small: 5}
+	}
+	inputs, status, err = deriveRIRPolicyInputs(index, origins, []policyRIR{rir}, -1)
+	if err != nil || status != "measured" {
+		t.Fatalf("derive regional inputs: %s, %v", status, err)
+	}
+	for _, cidr := range []string{"12.0.0.0/7", "3000::/11"} {
+		requirePolicySpace(t, inputs["regional-origins"].intersect(policyTestSpace(cidr)))
+	}
+	for _, cidr := range []string{"2400::/12", "8.0.0.0/8"} {
+		requirePolicySpace(t, inputs["regional-origins"].intersect(policyTestSpace(cidr)), cidr)
+	}
+	for k := range index.ris {
+		delete(index.ris, k)
+	}
 	index.targets[65000] = true
+	origins.company[65000] = "core"
+	index.ris[risKey{prefix: prefix, asn: 65000}] = risPeerCount{small: 5}
+	if _, status, err := deriveRIRPolicyInputs(index, origins, []policyRIR{rir}, -1); err != nil || status != "requires_builder_hook" {
+		t.Fatalf("nonregional core RIS must not count as active: %s, %v", status, err)
+	}
+	delete(index.ris, risKey{prefix: prefix, asn: 65000})
 	index.observations[65000] = []netip.Prefix{prefix}
 	origins.company[65000] = "shared"
 	if _, status, err := deriveRIRPolicyInputs(index, origins, []policyRIR{rir}, -1); err != nil || status != "requires_builder_hook" {

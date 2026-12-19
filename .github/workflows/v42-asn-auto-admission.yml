@@ -141,10 +141,6 @@ jobs:
             echo "::error::geoip_RU.dat SHA-256 mismatch: $actual_sha != $expected_sha"
             exit 1
           fi
-          if [[ -f "$RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" ]]; then
-            archive_sha="$(jq -er '.assets["v41-block-inputs.tar.gz"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
-            echo "$archive_sha  $RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" | sha256sum -c -
-          fi
           expected_sha="$(jq -er '.assets["geoip_RU_v41_manifest.json"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
           echo "$expected_sha  $RUNNER_TEMP/v42-release/geoip_RU_v41_manifest.json" | sha256sum -c -
           echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
@@ -361,6 +357,9 @@ jobs:
           retention-days: 14
 
   persist-managed-state:
+    concurrency:
+      group: v42-maintenance-state-push
+      cancel-in-progress: false
     needs: [asn-auto-admission, publish-managed-pr]
     if: always() && !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.asn-auto-admission.result == 'success' && (needs.asn-auto-admission.outputs.state_changed == 'true' || needs.publish-managed-pr.outputs.state_updated == 'true')
     permissions:

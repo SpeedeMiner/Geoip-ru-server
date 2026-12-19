@@ -70,37 +70,46 @@ func readHealthSentinels(path, digest string) (map[string][]netip.Addr, error) {
 }
 
 // Invalid or empty registry evidence cannot prove a changed broad RIS prefix safe.
-func readHealthGuardASNs(path string) map[uint32]bool {
+func readHealthGuardASNs(path string) (map[uint32]bool, error) {
 	raw, err := os.ReadFile(path)
-	if err != nil || !utf8.Valid(raw) {
-		return nil
+	if err != nil {
+		return nil, err
+	}
+	if !utf8.Valid(raw) {
+		return nil, errors.New("invalid guard registry encoding")
 	}
 	reader := csv.NewReader(bytes.NewReader(raw))
 	reader.Comma, reader.FieldsPerRecord = '\t', 6
 	header, err := reader.Read()
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("read guard registry header: %w", err)
 	}
 	sorted := slices.Clone(header)
 	slices.Sort(sorted)
 	if !slices.Equal(sorted, []string{"ASN", "EVIDENCE_URL", "IPVERSE_EVIDENCE", "IPVERSE_OWNER", "POLICY", "PROVIDER"}) {
-		return nil
+		return nil, errors.New("invalid guard registry header")
 	}
 	asnColumn, policyColumn := slices.Index(header, "ASN"), slices.Index(header, "POLICY")
 	active, seen := make(map[uint32]bool), make(map[uint32]bool)
 	for {
 		row, err := reader.Read()
 		if errors.Is(err, io.EOF) {
-			return active
+			if len(active) == 0 {
+				return nil, errors.New("empty guard registry")
+			}
+			return active, nil
 		}
-		if err != nil || slices.ContainsFunc(row, func(s string) bool { return strings.TrimSpace(s) == "" }) {
-			return nil
+		if err != nil {
+			return nil, fmt.Errorf("read guard registry row: %w", err)
+		}
+		if slices.ContainsFunc(row, func(s string) bool { return strings.TrimSpace(s) == "" }) {
+			return nil, errors.New("empty guard registry field")
 		}
 		token := strings.TrimPrefix(row[asnColumn], "AS")
 		value, err := strconv.ParseUint(token, 10, 32)
 		asn, policy := uint32(value), row[policyColumn]
 		if err != nil || !isASCIIDigits(token) || asn == 0 || seen[asn] || (policy != "SHADOW_ONLY" && policy != "DENY_GEOIP_ONLY") {
-			return nil
+			return nil, errors.New("invalid or duplicate guard registry ASN or policy")
 		}
 		seen[asn] = true
 		if policy == "DENY_GEOIP_ONLY" {

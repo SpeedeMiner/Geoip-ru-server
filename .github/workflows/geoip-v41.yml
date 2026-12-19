@@ -151,6 +151,7 @@ env:
 
 jobs:
   changes:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -235,6 +236,7 @@ jobs:
           fi
 
   build:
+    timeout-minutes: 25
     needs: [changes, assemble, candidate, tests, pr-baseline, pr-evidence, offline-replay]
     if: ${{ always() && !cancelled() && !inputs.repair_identity && !inputs.repair_nonce && (needs.changes.result != 'success' || github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
     runs-on: ubuntu-latest
@@ -275,6 +277,7 @@ jobs:
           fi
 
   tests:
+    timeout-minutes: 35
     needs: changes
     if: ${{ needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
     runs-on: ubuntu-latest
@@ -319,6 +322,7 @@ jobs:
 
 
   assemble:
+    timeout-minutes: 90
     needs: changes
     if: ${{ needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
     runs-on: ubuntu-latest
@@ -926,6 +930,7 @@ jobs:
           retention-days: 3
 
   candidate:
+    timeout-minutes: 45
     needs: assemble
     runs-on: ubuntu-latest
     permissions:
@@ -1109,6 +1114,7 @@ jobs:
           retention-days: 30
 
   pr-baseline:
+    timeout-minutes: 15
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
@@ -1162,6 +1168,7 @@ jobs:
           retention-days: 3
 
   pr-evidence:
+    timeout-minutes: 30
     needs: [assemble, pr-baseline]
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -1345,6 +1352,7 @@ jobs:
           retention-days: 30
 
   provider-advisories:
+    timeout-minutes: 30
     needs: [assemble, pr-baseline]
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -1500,6 +1508,7 @@ jobs:
           retention-days: 30
 
   offline-replay:
+    timeout-minutes: 45
     needs: [assemble, candidate]
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -1554,6 +1563,7 @@ jobs:
           retention-days: 30
 
   publish-preflight:
+    timeout-minutes: 15
     needs: candidate
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

@@ -1012,9 +1012,6 @@ func loadHealthRIS(input *healthRISInput, family, minimumRows int, visit func(ri
 	// announcement overwrites weak evidence from that origin only.
 	visibility := make(map[risKey]bool)
 	stats, err := parseRISStream(input.Path, family, healthMinPeers, func(row risRow) {
-		if visit != nil {
-			visit(row)
-		}
 		key := risKey{prefix: row.prefix, asn: row.asn}
 		switch {
 		case row.prefix.Bits() < minimum:
@@ -1023,6 +1020,9 @@ func loadHealthRIS(input *healthRISInput, family, minimumRows int, visit func(ri
 				keepMaxPeers(result.origins, key, row.peers)
 			}
 		case row.peers.small >= healthMinPeers:
+			if visit != nil {
+				visit(row)
+			}
 			visibility[key] = true
 		case row.peers.small > 0:
 			if _, exists := visibility[key]; !exists {
@@ -1140,7 +1140,10 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 	}
 	result.Records = assessHealthRecords(records)
 	result.RegionalASNRanges = extractRegionalASNRanges(snapshots[1].rirRecords)
-	guards := readHealthGuardASNs(req.GuardPath)
+	guards, err := readHealthGuardASNs(req.GuardPath)
+	if err != nil {
+		return result, fmt.Errorf("read source health guard ASNs: %w", err)
+	}
 	var regionalRIS [2][]netip.Prefix
 	type risComparison struct {
 		delta    healthRISDelta
