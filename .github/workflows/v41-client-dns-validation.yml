@@ -67,13 +67,13 @@ jobs:
           }
           v41_fetch_pinned_tool sing-box sing-box.tar.gz
           v41_fetch_pinned_tool xray xray.zip
-          release=https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/ff9e8e38380adc61fe671535c13548eb735c222e
+          release=https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/5b490ab1ab59492216a08760f20904e281875eb0
           for file in geoip_RU.dat geoip_RU.srs geoip_PRIVATE.srs; do
             get "$file" "$release/$file"
           done
           sha256sum -c <<'SUMS'
-          6ca942f3dd9d25bf968404ea1a0ed126fd19e0fcb3bcb2ac6b6ef71917d02a4f  geoip_RU.dat
-          5efe8417044f3c1a760279e7dfd42dccffeffe6615d3c481813612de6ec8fcdc  geoip_RU.srs
+          ec156b1e26a8e4a739316a33f46ed04404af074a23f5e92c133c04d3739f339e  geoip_RU.dat
+          7ffe96ad3f11ab712781d3fc12d83ae83eb79de5989833fc33a80af27cb0e361  geoip_RU.srs
           b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4  geoip_PRIVATE.srs
           SUMS
           tar -xOzf sing-box.tar.gz sing-box-1.14.9-linux-amd64/sing-box > sing-box
