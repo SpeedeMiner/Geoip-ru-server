@@ -246,7 +246,7 @@ func deriveRIRPolicyInputs(index policyBGP, origins policyOrigins, snapshots []p
 		observations[asn] = append([]netip.Prefix(nil), prefixes...)
 	}
 	for key, peers := range index.ris {
-		if key.asn != 0 && peers.small >= 5 {
+		if key.asn != 0 && peers.small >= 5 && region[key.asn] {
 			observations[key.asn] = append(observations[key.asn], key.prefix)
 		}
 	}
@@ -284,7 +284,8 @@ func deriveRIRPolicyInputs(index policyBGP, origins policyOrigins, snapshots []p
 	out["regional-origins"] = out["selected-regional"]
 	var regionalRIS policySpace
 	for key, peers := range index.ris {
-		if key.asn != 0 && peers.small >= 5 && region[key.asn] {
+		if key.asn != 0 && peers.small >= 5 && region[key.asn] &&
+			(key.prefix.Addr().Is4() && key.prefix.Bits() >= 8 || key.prefix.Addr().Is6() && key.prefix.Bits() >= 12) {
 			regionalRIS = addPolicyPrefix(regionalRIS, key.prefix)
 		}
 	}

@@ -264,6 +264,7 @@ func TestSourceHealthConcurrentResult(t *testing.T) {
 		Snapshots:    [2]healthSnapshotSpec{{Prefixes: old}, {Prefixes: new}},
 		SentinelPath: writeHealthTest(t, "controls.tsv", controls),
 		SentinelSHA:  fmt.Sprintf("%x", sha256.Sum256(controls)),
+		GuardPath:    writeHealthTest(t, "guard.tsv", []byte("ASN\tEVIDENCE_URL\tIPVERSE_EVIDENCE\tIPVERSE_OWNER\tPOLICY\tPROVIDER\n12389\turl\tevidence\towner\tDENY_GEOIP_ONLY\tprovider\n")),
 	}
 	var expected []byte
 	for range 5 {

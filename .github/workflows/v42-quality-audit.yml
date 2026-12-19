@@ -207,6 +207,9 @@ jobs:
 
   persist-quality-state:
     needs: quality-audit
+    concurrency:
+      group: v42-maintenance-state-push
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/main' && needs.quality-audit.outputs.state_changed == 'true'
     permissions:
       contents: write

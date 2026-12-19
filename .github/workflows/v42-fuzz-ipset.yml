@@ -2,7 +2,7 @@ name: Nightly ipset fuzzing
 
 on:
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '37 3 * * *'
   workflow_dispatch:
     inputs:
       fuzztime:
@@ -10,6 +10,10 @@ on:
         required: false
         type: string
         default: '3m'
+
+concurrency:
+  group: v42-fuzz-ipset-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions: {}
 
