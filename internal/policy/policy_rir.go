@@ -241,19 +241,35 @@ func deriveRIRPolicyInputs(index policyBGP, origins policyOrigins, snapshots []p
 			out["selected-cloud"] = addPolicyPrefix(out["selected-cloud"], prefix)
 		}
 	}
+	observations := make(map[uint32][]netip.Prefix, len(index.observations))
 	for asn, prefixes := range index.observations {
-		if (region[asn] || (asn != regionalOnlyPolicyASN && origins.company[asn] != "")) && len(prefixes) != 0 {
+		observations[asn] = append([]netip.Prefix(nil), prefixes...)
+	}
+	for key, peers := range index.ris {
+		if key.asn != 0 && peers.small >= 5 {
+			observations[key.asn] = append(observations[key.asn], key.prefix)
+		}
+	}
+	for asn, prefixes := range observations {
+		class := origins.company[asn]
+		if (region[asn] || (asn != regionalOnlyPolicyASN && (class == "core" || class == "cloud"))) && len(prefixes) != 0 {
 			active++
 			if bykz[asn] {
 				activeByKZ++
-			}
-			for _, prefix := range prefixes {
-				add(asn, prefix)
 			}
 		}
 	}
 	if active < 25 || activeByKZ < 5 {
 		return nil, "requires_builder_hook", nil
+	}
+	// Keep the pre-overlay selected inputs bound to the original inventory.
+	// RIS supplements the regional origin protection at the next stage.
+	for asn, prefixes := range index.observations {
+		if region[asn] || (asn != regionalOnlyPolicyASN && (origins.company[asn] == "core" || origins.company[asn] == "cloud")) {
+			for _, prefix := range prefixes {
+				add(asn, prefix)
+			}
+		}
 	}
 	for prefix, asn := range origins.static {
 		if !region[asn] && (asn == regionalOnlyPolicyASN || origins.company[asn] == "") {
@@ -266,6 +282,13 @@ func deriveRIRPolicyInputs(index policyBGP, origins policyOrigins, snapshots []p
 		out[name] = normalizePolicySpace(out[name])
 	}
 	out["regional-origins"] = out["selected-regional"]
+	var regionalRIS policySpace
+	for key, peers := range index.ris {
+		if key.asn != 0 && peers.small >= 5 && region[key.asn] {
+			regionalRIS = addPolicyPrefix(regionalRIS, key.prefix)
+		}
+	}
+	out["regional-origins"] = out["regional-origins"].union(normalizePolicySpace(regionalRIS))
 	out["core-company"] = out["selected-core"]
 	out["local-cloud"] = out["selected-cloud"]
 	out["static-override"] = out["selected-static"]

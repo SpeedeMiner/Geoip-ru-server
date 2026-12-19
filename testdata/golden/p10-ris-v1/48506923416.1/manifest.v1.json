@@ -1,0 +1,14 @@
+{
+  "dat_sha256": "a73647ce69311da8b48ec169a3015c7659c8cc621cac1f41f20cb0bb0890c39e",
+  "expected_loo_sha256": "b7dac211492abd8c767b1ff2985c87b371a886353f68d74a783db8e696595bc3",
+  "historical_manifest_sha256": "f6f557100a4ac94a87864691f0138cd9ff55b38ed0231a799fcfe66af6b8856b",
+  "oracle_comparison": "Historical native report matched all prior oracle rows; changes restricted to P07/P10/P11/P12. New hashes are a policy regression baseline pending independent review.",
+  "policy_reference_head": "24953702fe561f0006bd77a232b8c9917e1515a5",
+  "reference_ci_run": 50462934163,
+  "release_manifest_sha256": "76d91832df1117e7415e6ca2ff6635d35f53c512358e14050958bd984158e31e",
+  "release_sha": "f312207b18909b7de300fb54932c6278b71be80b",
+  "review_as_of": "2026-12-10",
+  "row_encoding": "SHA-256 of complete native Go case JSON (sorted keys, ASCII, compact separators); stage and delta hashes encode canonical intervals for both families. Timing and path-dependent manifest fields are excluded.",
+  "schema": "v42-loo-golden-v1",
+  "snapshot_id": "48506923416.1"
+}

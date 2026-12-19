@@ -40,6 +40,9 @@ func (res *BuildResult) ProtectedEligible() map[string]ipset.Space {
 	out := make(map[string]ipset.Space)
 	for _, name := range []string{"regional-origins", "regional-resources", "core-company", "corporate-byoip", "local-cloud", "reviewed-operator", "service-overlay"} {
 		out[name] = res.inputs[name].toIPSetSpace().Subtract(res.Stages["P01"]).Subtract(res.Stages["P08"]).Subtract(res.Stages["P09"])
+		if name == "regional-resources" {
+			out[name] = out[name].Subtract(res.Stages["P10"]).Subtract(res.Stages["P11"])
+		}
 	}
 	return out
 }
@@ -143,7 +146,7 @@ func ReconstructCoreGuardMasksProfile(snapshot Snapshot, preGuard ipset.Space, c
 }
 
 func reconstructCoreGuardMasks(inputs policyInputs, preGuard ipset.Space) CoreGuardMasks {
-	independent := inputs["regional-origins"].union(inputs["regional-resources"],
+	independent := inputs["regional-origins"].union(
 		inputs["core-company"], inputs["corporate-byoip"], inputs["local-cloud"],
 		inputs["reviewed-operator"], inputs["service-overlay"], inputs["reviewed-cdn"],
 		inputs["static-override"])
@@ -152,7 +155,7 @@ func reconstructCoreGuardMasks(inputs policyInputs, preGuard ipset.Space) CoreGu
 	result := CoreGuardMasks{P10: p10, P11Status: "SKIPPED"}
 	if !inputs["ipv6-ris"].empty() {
 		positive := inputs["ipv6-rir"].union(inputs["ipv6-ipverse"], inputs["ipv6-ris"],
-			inputs["ipv6-golden"], independent)
+			inputs["ipv6-golden"], independent, inputs["regional-resources"])
 		postP10 := preGuard.Subtract(p10)
 		var p11 policySpace
 		p11[1] = unobservedPolicyIPv6(fromSet128(postP10.V6), positive[1])

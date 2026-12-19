@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/golden"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
@@ -40,6 +42,8 @@ type CoreShadowOptions struct {
 	SingBoxPath           string
 	MihomoPath            string
 	PinnedPreOverlaySHA   string
+	PolicyGoldenDir       string
+	PolicyLOOReport       string
 }
 
 // FamilyDelta records exact bidirectional added/removed/net interval deltas for one AF.
@@ -89,6 +93,7 @@ type CoreShadowReport struct {
 	ReviewAsOf              string                   `json:"review_as_of"`
 	ReleaseManifestSHA256   string                   `json:"release_manifest_sha256"`
 	HistoricalClientParity  bool                     `json:"historical_client_parity"`
+	PolicyClientVerified    bool                     `json:"policy_client_verified,omitempty"`
 	RawInputs               map[string]string        `json:"raw_inputs"`
 	OmittedAdvisoryFiles    []string                 `json:"omitted_advisory_files"`
 	HistoricalManifestSHA   string                   `json:"historical_manifest_sha256"`
@@ -364,7 +369,19 @@ func emitCoreShadowCandidate(opts CoreShadowOptions, shadow *policy.BuildResult,
 	if err != nil {
 		return nil, fmt.Errorf("emit Core shadow clients: %w", err)
 	}
-	if _, err := gate.Check(gate.Options{
+	if opts.PolicyGoldenDir != "" {
+		// Shadow must match the verified policy candidate byte for byte.
+		for _, name := range emit.ClientArtifactFiles {
+			a, sizeA, err := replay.SHA256File(filepath.Join(out, name))
+			if err != nil {
+				return nil, err
+			}
+			b, sizeB, err := replay.SHA256File(filepath.Join(opts.ArtifactsDir, name))
+			if err != nil || a != b || sizeA != sizeB {
+				return nil, integrityErr("Core shadow policy client differs: %s", name)
+			}
+		}
+	} else if _, err := gate.Check(gate.Options{
 		Candidate:      out,
 		Reference:      opts.ReferenceDir,
 		Manifest:       opts.ReleaseManifest,
@@ -457,14 +474,37 @@ func RunCoreShadowAB(opts CoreShadowOptions) (*CoreShadowReport, error) {
 		toolSHA = sha
 	}
 
-	// 1. Confirm 8/8 historical client/checksum byte parity before running shadow.
+	// A versioned policy can intentionally change client coverage. Verify the
+	// historical reference independently and bind the candidate to its golden.
+	if (opts.PolicyGoldenDir == "") != (opts.PolicyLOOReport == "") {
+		return nil, integrityErr("policy golden directory and LOO report are required together")
+	}
+	candidateDir := opts.ArtifactsDir
+	if opts.PolicyGoldenDir != "" {
+		candidateDir = opts.ReferenceDir
+	}
 	if _, err := gate.Check(gate.Options{
-		Candidate:      opts.ArtifactsDir,
+		Candidate:      candidateDir,
 		Reference:      opts.ReferenceDir,
 		Manifest:       opts.ReleaseManifest,
 		ManifestSHA256: opts.ReleaseManifestSHA256,
 	}); err != nil {
 		return nil, fmt.Errorf("historical 8-file client parity failed: %w", err)
+	}
+	if opts.PolicyGoldenDir != "" {
+		raw, err := os.ReadFile(filepath.Join(opts.PolicyGoldenDir, "manifest.v1.json"))
+		if err != nil {
+			return nil, err
+		}
+		var manifest golden.Manifest
+		if err := json.Unmarshal(raw, &manifest); err != nil || manifest.SnapshotID != opts.SnapshotID ||
+			manifest.ReleaseManifestSHA256 != opts.ReleaseManifestSHA256 {
+			return nil, integrityErr("policy golden identity mismatch")
+		}
+		state := fixtureState{Fixture: Fixture{LOOReport: opts.PolicyLOOReport}, goldenDir: opts.PolicyGoldenDir, manifest: manifest}
+		if err := checkPolicyBaseline(state, opts.ArtifactsDir, opts.ReleaseManifest); err != nil {
+			return nil, fmt.Errorf("policy client baseline failed: %w", err)
+		}
 	}
 
 	// 2. Bind historical normalized manifest and run strict historical policy build.
@@ -558,7 +598,8 @@ func RunCoreShadowAB(opts CoreShadowOptions) (*CoreShadowReport, error) {
 		SnapshotID:              opts.SnapshotID,
 		ReviewAsOf:              opts.AsOf,
 		ReleaseManifestSHA256:   opts.ReleaseManifestSHA256,
-		HistoricalClientParity:  true,
+		HistoricalClientParity:  opts.PolicyGoldenDir == "",
+		PolicyClientVerified:    opts.PolicyGoldenDir != "",
 		RawInputs:               rawIdentities,
 		OmittedAdvisoryFiles:    append([]string(nil), omittedDiscoveryFiles...),
 		HistoricalManifestSHA:   histNormFiles["normalized/manifest.json"],

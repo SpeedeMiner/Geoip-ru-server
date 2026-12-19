@@ -81,3 +81,12 @@ func TestCorruptionControlsKeepSharedInputsIntact(t *testing.T) {
 		t.Fatalf("shared input modified: %q, %v", raw, err)
 	}
 }
+
+func TestPolicyCorruptionControlsRequireValidBaseline(t *testing.T) {
+	state := fixtureState{Fixture: Fixture{PolicyBaseline: true}, goldenDir: t.TempDir()}
+	for _, name := range []string{"client-parity", "client-corruption", "manifest-corruption"} {
+		if err := runCase(name, state, t.TempDir()); err == nil {
+			t.Fatalf("%s accepted a missing baseline", name)
+		}
+	}
+}
