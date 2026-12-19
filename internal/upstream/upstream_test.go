@@ -184,37 +184,6 @@ func TestValidateServiceInventory(t *testing.T) {
 	}
 }
 
-func TestDiagnosticAdvisoryUnavailable(t *testing.T) {
-	dir := t.TempDir()
-	cat := filepath.Join(dir, "catalog.json")
-	prov := filepath.Join(dir, "prov.tsv")
-	groups := []CatalogGroup{
-		{Repo: "DigneZzZ/routing", Branch: "main", Files: map[string]string{"digne-geoip.dat": "v2ray/geoip.dat"}},
-	}
-	raw, _ := json.Marshal(groups)
-	_ = os.WriteFile(cat, raw, 0o644)
-	err := Fetch(FetchOptions{
-		CatalogPath:    cat,
-		ProvenancePath: prov,
-		RootDir:        dir,
-		Profile:        "legacy",
-		Transfer: func(u, o string, capBytes int64, meta bool) error {
-			return &TransferError{URL: u}
-		},
-	})
-	if err != nil {
-		t.Fatalf("advisory outage should produce placeholder, got err: %v", err)
-	}
-	provText, _ := os.ReadFile(prov)
-	if !strings.Contains(string(provText), DiagnosticUnavailableStatus) {
-		t.Fatalf("expected diagnostic-unavailable status in provenance: %q", string(provText))
-	}
-	ph, _ := os.ReadFile(filepath.Join(dir, "digne-geoip.dat"))
-	if string(ph) != string(Placeholder(AdvisoryURL("digne-geoip.dat"))) {
-		t.Fatalf("unexpected placeholder: %q", string(ph))
-	}
-}
-
 func TestValidateRIRRejectsInvalidResourceRanges(t *testing.T) {
 	const header = "2|ripencc|1|3|20261216|20261216|+0000\n" +
 		"ripencc|*|asn|*|1|summary\nripencc|*|ipv4|*|1|summary\nripencc|*|ipv6|*|1|summary\n"

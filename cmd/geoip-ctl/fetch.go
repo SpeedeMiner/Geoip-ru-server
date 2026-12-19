@@ -12,35 +12,10 @@ import (
 
 func runFetch(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl fetch <upstream|locked> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl fetch <locked> [flags]")
 		return exitIOError
 	}
 	switch args[0] {
-	case "upstream":
-		fs := flag.NewFlagSet("fetch upstream", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		catalog := fs.String("catalog", "", "path to v41-upstream-sources.json")
-		prov := fs.String("provenance", "", "path to geoip_RU_input_provenance.tsv")
-		root := fs.String("root", ".", "destination directory")
-		profile := fs.String("profile", "legacy", "profile (legacy, v42, reference, core-v42, discovery-v42)")
-		if err := fs.Parse(args[1:]); err != nil {
-			return exitIOError
-		}
-		if *catalog == "" || *prov == "" {
-			fmt.Fprintln(stderr, "ERROR: --catalog and --provenance are required")
-			return exitIOError
-		}
-		if err := upstream.Fetch(upstream.FetchOptions{
-			CatalogPath:    *catalog,
-			ProvenancePath: *prov,
-			RootDir:        *root,
-			Profile:        *profile,
-			Log:            stdout,
-		}); err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		return exitOK
 	case "locked":
 		fs := flag.NewFlagSet("fetch locked", flag.ContinueOnError)
 		fs.SetOutput(stderr)
