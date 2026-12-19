@@ -79,14 +79,16 @@ for name in geoip_RU.dat geoip_RU_v41_manifest.json geoip_RU_input_provenance.ts
   verify_asset "$name" || status CORRUPT "Pinned release asset mismatch."
 done
 hard_name="geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
-hard_status="$(curl --silent --location --proto '=https' --proto-redir '=https' \
-  --connect-timeout 10 --max-time 45 --max-filesize 134217728 \
-  --output "$rel/$hard_name" --write-out '%{http_code}' "$raw/$hard_name" 2>/dev/null)" || status UNAVAILABLE "Pinned hard mask unavailable."
-case "$hard_status" in
-  200) ;;
-  404) rm -f "$rel/$hard_name" ;;
-  *) status UNAVAILABLE "Pinned hard mask unavailable (HTTP $hard_status)." ;;
-esac
+if ! fetch "$raw/$hard_name" "$rel/$hard_name" 134217728; then
+  hard_status="$(curl --silent --location --proto '=https' --proto-redir '=https' \
+    --connect-timeout 10 --max-time 45 --max-filesize 134217728 \
+    --output "$rel/$hard_name" --write-out '%{http_code}' "$raw/$hard_name" 2>/dev/null)" || status UNAVAILABLE "Pinned hard mask unavailable."
+  case "$hard_status" in
+    200) ;;
+    404) rm -f "$rel/$hard_name" ;;
+    *) status UNAVAILABLE "Pinned hard mask unavailable (HTTP $hard_status)." ;;
+  esac
+fi
 for name in v41-upstream-sources.json v41-regional-admission-exclusions.tsv v41-reviewed-ipv6-admission-exclusions.tsv; do
   fetch "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$source/.github/data/$name" "$data/$name" 4194304 || status UNAVAILABLE "Release-bound policy input unavailable."
 done

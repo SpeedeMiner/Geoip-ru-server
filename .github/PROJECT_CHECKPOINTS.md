@@ -3,6 +3,7 @@
 - F-025, R2. Base and checked repository HEAD `834cf6b288be8669da76f1c4505869e786652341`; previous DIRECT discovery edits and this change remain uncommitted. Core planning loads the verified discovery block feed and rejects incomplete release masks. Ownership matching uses the research normalizer. Batch priority uses current release coverage when available, then ascending ASN. Regional evidence checks are unchanged.
 - Windows full requested race suite: maint, CLI and ciguard PASS. Audit FAIL on Windows symlink privilege in `TestPrepareCoreCompatInputsExcludesDiscovery`; audit PASS with that test skipped. New tests cover normalized and conflicting ownership, Core IPv4/IPv6 gaps, and stale cached coverage. No candidate commit or CI. No production policy or input changes. Expected production IPv4/IPv6 delta 0, artifacts not compared.
 - Next review the local diff and run the full audit suite on a host with symlink privileges. No commit, push or publication requested. F-025 remains open.
+- [PR #252](https://github.com/SpeedeMiner/Geoip-ru-server/pull/252) initial HEAD `85d84946b37a5d54f67ed11828f2e93b095cdea6`: [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50495318843) FAIL in the Linux shell fixture because its curl stub emits no HTTP status. Legacy fetch now uses the existing fetch helper first and checks HTTP status on failure. New HEAD requires fresh CI.
 
 ## Previous state / resume from — DIRECT discovery corrections — 2026-12-19 UTC
 
