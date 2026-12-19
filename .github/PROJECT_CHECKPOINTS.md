@@ -2,6 +2,13 @@
 
 ## Current state / resume from — 2026-12-19 UTC
 
+- Recovery tag regression tests, F-ID N/A, R0. Base and verified repository HEAD `89471cc5ffa188e1a863cfeb16a997d37308ea6b`; tests and this checkpoint are uncommitted. The raw-string expression already contains a single backslash before each dot. No production code change was needed.
+- `go test ./internal/maint/...` PASS outside the Windows sandbox. The sandbox run failed on Git for Windows temporary-repository operations (`NtCreateDirectoryObject` access denied). Both tag forms and invalid substitutions are covered through the matcher and recovery loader.
+- No production inputs or policy changed; IPv4/IPv6 coverage comparison N/A. CI for the uncommitted changes has not run. Next: review the regression tests and checkpoint.
+- GitHub confirms [#238](https://github.com/SpeedeMiner/Geoip-ru-server/pull/238) merged as `89471cc5ffa188e1a863cfeb16a997d37308ea6b`; PR HEAD `8fb6ef69d25138b4228d93d5987f0148d4140149` had five successful workflows. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50456099777) was in progress at inspection; publication unverified. [Reachability review](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50447683044) succeeded at `484ccac3ccedd7cc3fedb98a387502c1fd198398`.
+
+## Previous state / resume snapshot — 2026-12-19 UTC
+
 - F-026 R1, advisory MOAS fix. Base and working HEAD `484ccac3ccedd7cc3fedb98a387502c1fd198398`. Track maximum RIS peers per (prefix, ASN); classify each weak origin independently. Regression tests cover both input orders and duplicate observations of the same origin.
 - `go test ./internal/audit/...` fails on Windows in two pre-existing tests. Both failures reproduced with the original implementation using a Go overlay. The MOAS tests and the suite excluding these two tests PASS. Symlink privilege is unavailable for `TestPrepareCoreCompatInputsExcludesDiscovery`; `TestBlockFeedDeltaHistoryLiveFallbackAndLayers` returns a nil last verified live release.
 - No production policy or input changes. Expected RU/PRIVATE IPv4/IPv6 delta 0; artifact comparison N/A. CI for the working changes has not run. Next verify the full suite on Linux and record CI if a PR is opened. F-026 remains open.
