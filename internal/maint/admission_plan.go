@@ -493,6 +493,15 @@ func parseCoverageUint64(v any) (uint64, bool) {
 	}
 }
 
+func hasUncoveredCoverage(coverage map[string]any) bool {
+	for _, key := range []string{"uncovered_v4_ips", "uncovered_v6_ips"} {
+		if n, ok := new(big.Int).SetString(fmt.Sprint(coverage[key]), 10); ok && n.Sign() > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func validateAdmissionCandidate(
 	entry map[string]any,
 	asn uint32,
@@ -500,7 +509,9 @@ func validateAdmissionCandidate(
 	masks *researchCoverageMasks,
 	now time.Time,
 ) (map[string]any, []netip.Prefix, uint64, uint64, string) {
-	if len(researchStrings(entry["external_candidate_imports"])) != 0 {
+	imported := len(researchStrings(entry["external_candidate_imports"])) != 0
+	cachedCoverage, _ := entry["coverage"].(map[string]any)
+	if imported && masks == nil && !hasUncoveredCoverage(cachedCoverage) {
 		return nil, nil, 0, 0, "external_inventory_requires_separate_manual_admission"
 	}
 	if asn == 0 {
@@ -585,7 +596,7 @@ func validateAdmissionCandidate(
 	if !matches(regional, country) {
 		return nil, nil, 0, 0, "insufficient_independent_regional_evidence"
 	}
-	if !matches(ownership, strings.ToLower(strings.Join(strings.Fields(researchText(entry["organization"])), " "))) {
+	if !matches(ownership, strings.ToLower(normalizeResearchGroup(researchText(entry["organization"]), asn))) {
 		return nil, nil, 0, 0, "insufficient_independent_ownership_evidence"
 	}
 
@@ -607,6 +618,9 @@ func validateAdmissionCandidate(
 		coverage = cov
 	}
 
+	if imported && !hasUncoveredCoverage(coverage) {
+		return nil, nil, 0, 0, "external_inventory_requires_separate_manual_admission"
+	}
 	uncovV4, okV4 := parseCoverageUint64(coverage["uncovered_v4_ips"])
 	if !okV4 {
 		return nil, nil, 0, 0, "missing_or_incomplete_coverage_data"
