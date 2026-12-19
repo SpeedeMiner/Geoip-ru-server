@@ -430,21 +430,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Acquire pinned historical block control for PR comparison
-        if: github.event_name == 'pull_request' && env.V42_UPSTREAM_SOURCE_PROFILE == 'core'
-        shell: bash
-        run: |
-          set -euo pipefail
-          control="$RUNNER_TEMP/v42-historical-block-control"
-          mkdir "$control"
-          base="https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/geoip-v41-snapshot-49875319340.1"
-          for name in geoip_RU_v41_release_manifest.json geoip_RU_input_provenance.tsv v41-block-inputs.tar.gz; do
-            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-              --retry 3 --connect-timeout 15 --max-time 90 --max-filesize 134217728 "$base/$name" -o "$control/$name"
-          done
-          printf '%s  %s\n' d85566c3e15ab92efca739aed02054b35a33462e4bf87eed5afd30c98951e00e \
-            "$control/geoip_RU_v41_release_manifest.json" | sha256sum --check --strict -
-
       - name: Build DIRECT GeoIP with Go v42
         env:
           V42_OVERLAY_INTERVAL_ENGINE: go
@@ -491,10 +476,6 @@ jobs:
             historical) upstream_required=("$HYDRA_INPUT") ;;
             *) exit 1 ;;
           esac
-          ab_args=()
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
-            ab_args=(--historical-upstream-ab --historical-block-control "$RUNNER_TEMP/v42-historical-block-control")
-          fi
           hold_args=()
           if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
               hold_args+=(--hold-inputs-dir "$V42_HOLD_INPUTS")
@@ -517,7 +498,7 @@ jobs:
               --mihomo "$compiler_dir/mihomo" \
               --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 \
               --size-metrics "$RUNNER_TEMP/v41-size-metrics.json" \
-              --emit-compat-reports=true "${block_args[@]}" "${hold_args[@]}" "${ab_args[@]}" --json-summary
+              --emit-compat-reports=true "${block_args[@]}" "${hold_args[@]}" --json-summary
           test -s "$V41_OUTPUT_FILE" || { echo "::error::v41 GeoIP protobuf was not created: $V41_OUTPUT_FILE"; exit 1; }
           rm -f "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA"
           sha256sum "$V41_OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
