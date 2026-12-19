@@ -201,3 +201,56 @@ func TestImportedResearchRejectsNegativeLimit(t *testing.T) {
 		t.Fatalf("negative limit: %v", err)
 	}
 }
+
+func TestResearchFallsBackToImportedNetNew(t *testing.T) {
+	now := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "state.json")
+	state, err := loadResearchProgress(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enqueueResearchCandidates(state, []map[string]any{{"asn": uint32(64510)}, {"asn": uint32(64512)}, {"asn": uint32(64513)}}, now)
+	entries := state["candidates"].(map[string]any)
+	entries["64510"].(map[string]any)["lifecycle_status"] = "ADMITTED"
+	for _, id := range []string{"64512", "64513"} {
+		e := entries[id].(map[string]any)
+		e["external_candidate_imports"] = []string{"fixture"}
+		e["last_researched_at"] = now.Format(time.RFC3339)
+		e["coverage"] = map[string]any{"coverage_status": "EXACT", "dat_sha256": "dat", "masks_sha256": "masks", "uncovered_v4_ips": "0", "uncovered_v6_ips": "0"}
+	}
+	entries["64513"].(map[string]any)["coverage"].(map[string]any)["uncovered_v6_ips"] = "18446744073709551616"
+	report, err := runPersistentASNResearch(context.Background(), path, state, func(string) (map[string]any, error) { return nil, fmt.Errorf("offline fixture") }, 1, nil, nil, researchCoverageMasks{datSHA: "dat", maskSHA: "masks"}, now, false)
+	if err != nil || report["collected"] != 1 {
+		t.Fatalf("fallback report %v: %v", report, err)
+	}
+	if entries["64513"].(map[string]any)["research_evidence"] == nil || entries["64512"].(map[string]any)["research_evidence"] != nil || entries["64510"].(map[string]any)["lifecycle_status"] != "ADMITTED" {
+		t.Fatalf("incorrect fallback selection: %v", entries)
+	}
+}
+
+func TestImportedAdmissionRequiresNetNewCoverage(t *testing.T) {
+	now := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
+	entry := planningCandidate(64512, now, "mastertel", nil, []string{"2001:db8::/48"})
+	entry["organization"] = "JSC Mastertel"
+	entry["external_candidate_imports"] = []string{"fixture"}
+	entry["lifecycle_status"], entry["recommended_class"], entry["false_direct_risk"] = "MANUAL_REVIEW", "CORE_CORPORATE", "LOW"
+	entry["coverage"] = map[string]any{"coverage_status": "EXACT", "uncovered_v4_ips": "0", "uncovered_v6_ips": "0"}
+	if _, _, _, _, reason := validateAdmissionCandidate(entry, 64512, nil, nil, nil, now); reason != "external_inventory_requires_separate_manual_admission" {
+		t.Fatalf("zero gain: %s", reason)
+	}
+	masks, err := planningFixtureMasks(map[string][]string{"ru": {}, "private": {}, "effective": {}, "mandatory": {}, "admission": {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, reason := validateAdmissionCandidate(entry, 64512, nil, nil, &masks, now); reason != "" {
+		t.Fatalf("recomputed IPv6 gain rejected: %s", reason)
+	}
+	covered, err := planningFixtureMasks(map[string][]string{"ru": {"2001:db8::/48"}, "private": {}, "effective": {}, "mandatory": {}, "admission": {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry["coverage"].(map[string]any)["uncovered_v6_ips"] = "1"
+	if _, _, _, _, reason := validateAdmissionCandidate(entry, 64512, nil, nil, &covered, now); reason != "external_inventory_requires_separate_manual_admission" {
+		t.Fatalf("recomputed zero gain: %s", reason)
+	}
+}

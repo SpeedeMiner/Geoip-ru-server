@@ -314,7 +314,15 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 				queue = append(queue, asn)
 			}
 		}
-		if onlyImported {
+		if !onlyImported && len(queue) == 0 {
+			for _, asn := range ordered {
+				entry := entries[fmt.Sprint(asn)].(map[string]any)
+				if len(researchStrings(entry["external_candidate_imports"])) > 0 {
+					queue = append(queue, asn)
+				}
+			}
+			queue, importedZero = prioritizeImportedNetNew(queue, entries, masks, now)
+		} else if onlyImported {
 			queue, importedZero = prioritizeImportedNetNew(queue, entries, masks, now)
 			// This is a scheduling disposition only. Preserve the research lifecycle
 			// and evidence until the existing manual finalization criteria are met.
