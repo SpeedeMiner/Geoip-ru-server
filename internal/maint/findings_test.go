@@ -24,6 +24,33 @@ func findingTestSpace(t *testing.T, raw ...string) ipset.Space {
 	return sp
 }
 
+func TestNewPrefixesFindingCoverage(t *testing.T) {
+	ru := findingTestSpace(t, "192.0.2.0/24", "2001:db8::/48")
+	empty := findingTestSpace(t)
+	masks := researchCoverageMasks{ru: &ru, private: &empty, effective: &empty, mandatory: &empty, admission: &empty}
+	for _, tc := range []struct {
+		name, v4, v6, status, sub, action string
+		partial                           bool
+	}{
+		{"covered", "192.0.2.0/24", "2001:db8::/48", "EXPECTED", "COVERED_IN_DAT", "PERIODIC_RECHECK", false},
+		{"uncovered-v4", "192.0.3.0/24", "2001:db8::/48", "CONFIRMED", "PREFIXES_RECORDED", "REVIEW_NEW_PREFIX_COVERAGE", false},
+		{"uncovered-v6", "192.0.2.0/24", "2001:db8:1::/48", "CONFIRMED", "PREFIXES_RECORDED", "REVIEW_NEW_PREFIX_COVERAGE", false},
+		{"partial-inputs", "192.0.2.0/24", "2001:db8::/48", "CONFIRMED", "PREFIXES_RECORDED", "REVIEW_NEW_PREFIX_COVERAGE", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := masks
+			if tc.partial {
+				m.private = nil
+			}
+			obs := findingObservation{row: asnMonitorRow{Snapshot: &asnSnapshot{IPv4: []string{tc.v4}, IPv6: []string{tc.v6}}}}
+			got := investigateObservedFinding("NEW_PREFIXES_DETECTED", obs, nil, m, findingLayers{})
+			if got.status != tc.status || got.sub != tc.sub || got.action != tc.action || got.days != 14 {
+				t.Fatalf("unexpected result: %+v", got)
+			}
+		})
+	}
+}
+
 func TestFindingsPinnedFingerprint(t *testing.T) {
 	ru := findingTestSpace(t, "192.0.2.0/25", "2001:db8::/48")
 	snap := &asnSnapshot{ASN: 64512, Holder: "Пример", IPv4: []string{"192.0.2.0/24"}, IPv6: []string{"2001:db8::/48"}}

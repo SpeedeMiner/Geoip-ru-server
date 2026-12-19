@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"math/bits"
 	"net/netip"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
@@ -213,7 +215,7 @@ func admissionReviewEvidence(entry map[string]any, asn uint32, known, guards map
 	if !matches(regional, country) {
 		return nil, nil, "insufficient_independent_regional_evidence"
 	}
-	if !matches(ownership, strings.ToLower(strings.Join(strings.Fields(researchText(entry["organization"])), " "))) {
+	if !matches(ownership, strings.ToLower(normalizeResearchGroup(researchText(entry["organization"]), asn))) {
 		return nil, nil, "insufficient_independent_ownership_evidence"
 	}
 	coverage, err := computeExactResearchCoverage(v4, v6, masks)
@@ -740,9 +742,15 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 
 	var masksPtr *researchCoverageMasks
 	if opts.ReleaseDir != "" {
-		loaded := loadResearchCoverageFrom(opts.ReleaseDir, dataDir, nil)
+		hard, err := discoveryinput.ReadDiscoveryBlockFeed(opts.ReleaseDir, dataDir, filepath.Join(opts.ReleaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"))
+		if err != nil {
+			return fmt.Errorf("load discovery block feed: %w", err)
+		}
+		loaded := loadResearchCoverageFrom(opts.ReleaseDir, dataDir, &hard)
 		if loaded.ru != nil && loaded.private != nil && loaded.effective != nil && loaded.mandatory != nil && loaded.admission != nil {
 			masksPtr = &loaded
+		} else {
+			return fmt.Errorf("incomplete release coverage masks: %v", loaded.errors)
 		}
 	}
 
@@ -773,7 +781,36 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 		}
 		asns = append(asns, uint32(n))
 	}
-	sort.Slice(asns, func(i, j int) bool { return asns[i] < asns[j] })
+	hasUncovered := make(map[uint32]bool, len(asns))
+	for _, asn := range asns {
+		entry := candidates[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+		if entry["lifecycle_status"] != "MANUAL_REVIEW" && entry["lifecycle_status"] != "AUTO_APPROVED" {
+			continue
+		}
+		coverage, _ := entry["coverage"].(map[string]any)
+		if masksPtr != nil {
+			// Rank against the same release masks used to validate the candidate.
+			v4, err4 := planningDecode[[]string](entry["active_ipv4_prefixes"])
+			v6, err6 := planningDecode[[]string](entry["active_ipv6_prefixes"])
+			coverage = nil
+			if err4 == nil && err6 == nil {
+				if exact, err := computeExactResearchCoverage(v4, v6, *masksPtr); err == nil && exact["coverage_status"] == "EXACT" {
+					coverage = exact
+				}
+			}
+		}
+		for _, key := range []string{"uncovered_v4_ips", "uncovered_v6_ips"} {
+			if n, ok := new(big.Int).SetString(fmt.Sprint(coverage[key]), 10); ok && n.Sign() > 0 {
+				hasUncovered[asn] = true
+			}
+		}
+	}
+	sort.Slice(asns, func(i, j int) bool {
+		if hasUncovered[asns[i]] != hasUncovered[asns[j]] {
+			return hasUncovered[asns[i]]
+		}
+		return asns[i] < asns[j]
+	})
 
 	selectedASNs := []uint32{}
 	selectedEntries := []map[string]any{}

@@ -1,6 +1,9 @@
 package maint
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,7 +15,105 @@ import (
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
+
+func TestKnownIncrementalShadowIncludesVerifiedOverlay(t *testing.T) {
+	dataDir, releaseDir := setupQualityAuditFixtures(t)
+	readMap := func(path string) map[string]any {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	telegram := filepath.Join(dataDir, "v41-telegram-official-cidrs.txt")
+	if err := os.WriteFile(telegram, []byte("91.108.4.0/22\n2001:67c:4e8::/48\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dmPath := filepath.Join(releaseDir, "geoip_RU_v41_manifest.json")
+	dm := readMap(dmPath)
+	dm["telegram_official"].(map[string]any)["input_sha256"] = sha256HexFile(t, telegram)
+	ipv6 := filepath.Join(dataDir, "v41-reviewed-ipv6-admission-exclusions.tsv")
+	if err := os.WriteFile(ipv6, []byte("prefix\torigin_asn\tassignment_country\tbasis\tchecked_on\trdap_url\tgeofeed_url\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dm["input_sha256"].(map[string]any)["reviewed_ipv6_admission_exclusions"] = sha256HexFile(t, ipv6)
+	dm["regional_admission_exclusions"].(map[string]any)["role"] = "exact-foreign-admission-review"
+	dm["reviewed_ipv6_admission_exclusions"].(map[string]any)["role"] = "exact-foreign-admission-review"
+	dm["regional_admission_exclusions"].(map[string]any)["records"] = []map[string]string{{"prefix": "203.0.113.0/24", "delegated_country": "RU", "assignment_country": "DE", "origin_asn": "AS64599", "checked_on": "2026-12-01"}}
+	if err := writeJSON(dmPath, dm); err != nil {
+		t.Fatal(err)
+	}
+	relPath := filepath.Join(releaseDir, replay.ReleaseManifestName)
+	rel := readMap(relPath)
+	asset, err := replay.DescribeAsset(dmPath, replay.MaxAssetBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel["assets"].(map[string]any)["geoip_RU_v41_manifest.json"] = asset
+	if err := writeJSON(relPath, rel); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "v41-reviewed-operator-prefixes.tsv"), []byte("country\tprefix\torigin_asn\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	writeGzip := func(path string, data []byte) {
+		t.Helper()
+		var buf bytes.Buffer
+		z := gzip.NewWriter(&buf)
+		if _, err := z.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, buf.Bytes(), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ris := t.TempDir()
+	writeGzip(filepath.Join(ris, "riswhoisdump.IPv4.gz"), nil)
+	writeGzip(filepath.Join(ris, "riswhoisdump.IPv6.gz"), nil)
+	var archive bytes.Buffer
+	w := tar.NewWriter(&archive)
+	raw := []byte(`{"asn":64514,"prefixes":{"ipv4":["198.51.102.0/24"],"ipv6":[]}}`)
+	if err := w.WriteHeader(&tar.Header{Name: "as/64514/aggregated.json", Mode: 0600, Size: int64(len(raw))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archivePath := filepath.Join(t.TempDir(), "ipverse.tar.gz")
+	writeGzip(archivePath, archive.Bytes())
+	var out bytes.Buffer
+	if err := RunKnownIncrementalShadow(dataDir, filepath.Join(releaseDir, "geoip_RU.dat"), ris, archivePath, "", time.Now().UTC(), &out); err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		Summaries []struct {
+			ASN   uint32 `json:"asn"`
+			Known bool   `json:"known_asn"`
+		} `json:"asn_summaries"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range report.Summaries {
+		if row.ASN == 64514 && row.Known {
+			return
+		}
+	}
+	t.Fatalf("verified overlay missing from known ASNs: %s", out.String())
+}
 
 func TestScanIncrementalRIRIncludesLegacy(t *testing.T) {
 	seeds := map[uint32]map[string]bool{}

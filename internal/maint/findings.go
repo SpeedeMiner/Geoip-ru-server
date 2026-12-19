@@ -341,6 +341,9 @@ func investigateObservedFinding(kind string, obs findingObservation, entry map[s
 		result.status, result.sub, result.action, result.days = "CONFIRMED", "PREFIXES_RECORDED", "REVIEW_NEW_PREFIX_COVERAGE", 14
 		if coverage, err := computeExactResearchCoverage(row.Snapshot.IPv4, row.Snapshot.IPv6, masks); err == nil {
 			result.evidence["coverage"] = coverage
+			if coverage["coverage_status"] == "EXACT" && fmt.Sprint(coverage["uncovered_v4_ips"]) == "0" && fmt.Sprint(coverage["uncovered_v6_ips"]) == "0" {
+				result.status, result.sub, result.action, result.days = "EXPECTED", "COVERED_IN_DAT", "PERIODIC_RECHECK", 14
+			}
 		}
 	case "OWNER_CHANGED":
 		result.status, result.sub, result.severity, result.action = "CONFIRMED", "OWNERSHIP_CHANGE_OBSERVED", "HIGH", "CREATE_CORRECTIVE_PLAN_OWNERSHIP_CHANGE"

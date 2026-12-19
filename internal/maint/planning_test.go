@@ -3,11 +3,139 @@ package maint
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
+
+func TestAdmissionReviewOrganizationNormalization(t *testing.T) {
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	masks, err := planningFixtureMasks(map[string][]string{"ru": {}, "private": {}, "effective": {}, "mandatory": {}, "admission": {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := planningCandidate(64512, now, "JSC Example LLC", []string{"198.51.100.0/26"}, nil)
+	entry["lifecycle_status"], entry["recommended_class"], entry["false_direct_risk"] = "MANUAL_REVIEW", "CORE_CORPORATE", "LOW"
+	owner := entry["decision_record"].(map[string]any)["ownership_signals"].([]map[string]string)
+	owner[1]["value"] = "example"
+	if _, _, reason := admissionReviewEvidence(entry, 64512, nil, nil, masks, now); reason != "" {
+		t.Fatalf("normalized identity rejected: %s", reason)
+	}
+	owner[1]["value"] = "different organization"
+	if _, _, reason := admissionReviewEvidence(entry, 64512, nil, nil, masks, now); reason != "conflicting_evidence_lineages" {
+		t.Fatalf("different identity accepted: %s", reason)
+	}
+}
+
+func TestAdmissionPlanCorePrioritizesUncovered(t *testing.T) {
+	dataDir, releaseDir := setupQualityAuditFixtures(t)
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(dataDir, "v41-reviewed-rkn-ip-records.tsv"), "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n198.51.100.128/25\tDIRECT_IP_OR_SUBNET\t2026-12-01\thttps://example.org/\n")
+	write(filepath.Join(dataDir, "v41-telegram-official-cidrs.txt"), "91.108.4.0/22\n2001:b28:f23d::/48\n")
+	write(filepath.Join(dataDir, "v41-regional-admission-exclusions.tsv"), "prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on\n")
+	write(filepath.Join(dataDir, "v41-reviewed-ipv6-admission-exclusions.tsv"), "prefix\torigin_asn\tassignment_country\tbasis\tchecked_on\trdap_url\tgeofeed_url\n")
+	for _, name := range []string{"geoip_RU_v41_blocked_ip_exclusions.txt", "geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum", "geoip_RU_blocked_ip_exact_and_legacy_hard.txt", "v41-block-inputs.tar.gz"} {
+		if err := os.Remove(filepath.Join(releaseDir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifestPath := filepath.Join(releaseDir, "geoip_RU_v41_manifest.json")
+	manifest, err := readJSONMap(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest["core_blocks"] = true
+	manifest["regional_admission_exclusions"].(map[string]any)["role"] = "exact-foreign-admission-review"
+	manifest["reviewed_ipv6_admission_exclusions"].(map[string]any)["role"] = "exact-foreign-admission-review"
+	manifest["telegram_official"].(map[string]any)["input_sha256"] = sha256HexFile(t, filepath.Join(dataDir, "v41-telegram-official-cidrs.txt"))
+	hashes := manifest["input_sha256"].(map[string]any)
+	hashes["regional_admission_exclusions"] = sha256HexFile(t, filepath.Join(dataDir, "v41-regional-admission-exclusions.tsv"))
+	hashes["reviewed_ipv6_admission_exclusions"] = sha256HexFile(t, filepath.Join(dataDir, "v41-reviewed-ipv6-admission-exclusions.tsv"))
+	if err := writeJSON(manifestPath, manifest); err != nil {
+		t.Fatal(err)
+	}
+	releasePath := filepath.Join(releaseDir, replay.ReleaseManifestName)
+	release, err := readJSONMap(releasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset, err := replay.DescribeAsset(manifestPath, replay.MaxAssetBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release["assets"].(map[string]any)["geoip_RU_v41_manifest.json"] = asset
+	if err := writeJSON(releasePath, release); err != nil {
+		t.Fatal(err)
+	}
+	hard, err := discoveryinput.ReadDiscoveryBlockFeed(releaseDir, dataDir, filepath.Join(releaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	masks := loadResearchCoverageFrom(releaseDir, dataDir, &hard)
+	if len(masks.errors) != 0 {
+		t.Fatal(masks.errors)
+	}
+	company, err := os.ReadFile(filepath.Join(dataDir, companyPlanFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	companyTXT := filepath.Join(t.TempDir(), companyTXTPlanFile)
+	write(companyTXT, string(company))
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		v4, v6 []string
+	}{
+		{"ipv4", []string{"198.51.100.0/26"}, nil},
+		{"ipv6", nil, []string{"2001:db8:2::/48"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := func(asn uint32, v4, v6 []string) map[string]any {
+				c := planningCandidate(asn, now, "Example", v4, v6)
+				c["lifecycle_status"], c["recommended_class"], c["false_direct_risk"] = "MANUAL_REVIEW", "CORE_CORPORATE", "LOW"
+				coverage, err := computeExactResearchCoverage(v4, v6, masks)
+				if err != nil {
+					t.Fatal(err)
+				}
+				c["coverage"] = coverage
+				return c
+			}
+			statePath, planPath := filepath.Join(t.TempDir(), "state.json"), filepath.Join(t.TempDir(), "plan.json")
+			state := map[string]any{"schema": "v42-asn-research-state-v1", "state_version": 1, "candidates": map[string]any{
+				"64520": candidate(64520, []string{"192.0.2.0/24"}, nil),
+				"64521": candidate(64521, tc.v4, tc.v6),
+			}}
+			if tc.name == "ipv6" {
+				// Cached coverage can be stale after a release change.
+				entries := state["candidates"].(map[string]any)
+				entries["64520"].(map[string]any)["coverage"] = map[string]any{"uncovered_v4_ips": "256", "uncovered_v6_ips": "0"}
+				entries["64521"].(map[string]any)["coverage"] = map[string]any{"uncovered_v4_ips": "0", "uncovered_v6_ips": "0"}
+			}
+			if err := writeJSON(statePath, state); err != nil {
+				t.Fatal(err)
+			}
+			err := RunASNAdmissionPlanWithOptions(ASNAdmissionPlanOptions{StatePath: statePath, DataDir: dataDir, ReleaseDir: releaseDir, CompanyTXTPath: companyTXT, MaxBatchASNs: 1, SetMaxBatchASNs: true, DryRun: true, OutPath: planPath, Now: func() time.Time { return now }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan, err := readJSONMap(planPath)
+			if err != nil || plan["has_changes"] != true || !reflect.DeepEqual(toIntSlice(plan["selected_asns"]), []int{64521}) {
+				t.Fatalf("unexpected plan: %+v, %v", plan, err)
+			}
+		})
+	}
+}
 
 func planningCandidate(asn uint32, stamp time.Time, org string, v4, v6 []string) map[string]any {
 	subject := fmt.Sprintf("AS%d", asn)

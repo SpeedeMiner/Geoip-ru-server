@@ -356,7 +356,7 @@ func RunKnownIncrementalShadow(dataDir, datPath, risDir, ipversePath, importedSt
 	}
 	known := map[uint32]bool{}
 	for _, target := range targets {
-		if target.layer == "CORPORATE" {
+		if target.layer == "CORPORATE" || target.layer == "VERIFIED_SERVICE_OVERLAY" {
 			known[target.asn] = true
 		}
 	}

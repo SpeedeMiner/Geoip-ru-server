@@ -11,6 +11,35 @@ import (
 	"time"
 )
 
+func TestResearchOrganizationIdentityNormalization(t *testing.T) {
+	const stamp = "2026-12-19T00:00:00Z"
+	for _, tc := range []struct{ name, pdb, status string }{
+		{"same", "foo", "CORROBORATED"},
+		{"different", "bar", "CONFLICT"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			claim := func(source, issuer, dataset, family, value string) map[string]string {
+				return map[string]string{"source": source, "issuer": issuer, "dataset": dataset, "upstream_lineage": family, "source_family": family, "target": "AS64512", "object_id": "AS64512", "observed_at": stamp, "claim_type": "ORGANIZATION_IDENTITY", "value": value}
+			}
+			e := map[string]any{"asn": uint32(64512), "fetched_at": stamp, "sources": []string{"rdap:ripe-autnum", "peeringdb:net"}, "org_name": "JSC Foo LLC", "holder": "Foo", "ownership_signals": []map[string]string{
+				claim("rdap:ripe-autnum", "RIPE_NCC", "RDAP", "RIR_REGISTRATION", "jsc foo llc"),
+				claim("peeringdb:net", "PEERINGDB", "NET", "PEERINGDB", tc.pdb),
+			}}
+			owner := revalidateResearchClaims(e, "ownership_signals", "ORGANIZATION_IDENTITY")
+			if owner["status"] != tc.status || owner["effective_independent_count"] != 2 {
+				t.Fatalf("unexpected claims: %+v", owner)
+			}
+			if tc.status == "CORROBORATED" && evaluateResearchCandidate(e, nil, nil)["ownership_confidence"] != "HIGH" {
+				t.Fatal("normalized organization did not match candidate")
+			}
+			e["sources"] = []string{"rdap:ripe-autnum"}
+			if got := revalidateResearchClaims(e, "ownership_signals", "ORGANIZATION_IDENTITY"); got["status"] != "UNKNOWN" {
+				t.Fatalf("single family corroborated: %+v", got)
+			}
+		})
+	}
+}
+
 func TestASNResearchCollection(t *testing.T) {
 	for _, tc := range []struct {
 		name, pdbName, pdbSite, missing, expectedOwner, expectedGeo string
