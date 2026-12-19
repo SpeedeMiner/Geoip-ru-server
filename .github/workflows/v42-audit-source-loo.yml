@@ -125,7 +125,7 @@ jobs:
           artifacts="$RUNNER_TEMP/loo-artifacts"
           second="$RUNNER_TEMP/loo-repeat"
           evidence="$RUNNER_TEMP/loo-evidence"
-          golden="$PWD/testdata/golden/$SNAPSHOT_ID"
+          golden="$PWD/testdata/golden/p10-ris-v1/$SNAPSHOT_ID"
           data_dir="$restored/.github/data"
           mkdir "$replay" "$artifacts" "$second" "$evidence"
           (cd "$data_dir"; sha256sum --check --strict "$RUNNER_TEMP/loo-registry-sha256.txt")
@@ -202,7 +202,7 @@ jobs:
           for shard in "${shards[@]}"; do
             offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit-wave \
               --fixtures "$RUNNER_TEMP/wave-fixture.json" --shard-plan "$plan" --shard "$shard/8" \
-              --golden-root "$PWD/testdata/golden" --workers 1 --timings-out "$evidence/timings-$shard.json" \
+                --golden-root "$PWD/testdata/golden/p10-ris-v1" --workers 1 --timings-out "$evidence/timings-$shard.json" \
               > "$evidence/wave15a-$shard.json"
           done
           {

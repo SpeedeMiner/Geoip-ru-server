@@ -1,6 +1,12 @@
 # Project checkpoint log
 
-## Current state / resume from — P10 / RIS, 2026-12-19 UTC
+## Current state / resume from — P10 / RIS CLI checks, 2026-12-19 UTC
+
+- [PR #242](https://github.com/SpeedeMiner/Geoip-ru-server/pull/242), F-ID N/A, R2, base `5da282fe3d7d7d097fa7e0ff08442887975b843e`. Previous HEAD `24953702fe561f0006bd77a232b8c9917e1515a5`: [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50462934158) failed source health with 1,025 unconfirmed IPv4 addresses; [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50462934163) failed 35/51 golden rows per snapshot.
+- Source health now admits digest-verified strong regional RIS origins for materialized candidates, with global guard precedence. Versioned P10/RIS regression fixtures retain the original goldens. Historical native reports matched all 51 prior oracle rows per snapshot; changed fields are limited to P07/P10/P12. New hashes require independent policy review.
+- Targeted policy, source-health and golden tests, `go vet ./...`, and both `verify-golden` runs PASS. `go test ./...` on Windows FAILS on two existing symlink-privilege tests in audit and bgpindex. Exact follow-up HEAD CI pending. IPv4/IPv6 artifact deltas require CI verification. Next verify Linux build, source health, parity and LOO; record exact results on the PR and sync this journal at the next authorized update.
+
+## Previous state / resume snapshot — P10 / RIS, 2026-12-19 UTC
 
 - [PR #242](https://github.com/SpeedeMiner/Geoip-ru-server/pull/242), 1/3, F-ID N/A, R2. Base `5da282fe3d7d7d097fa7e0ff08442887975b843e`; locally tested code tree `305a39a94c3882c0660b45714a847e9cc394f21f` before this journal update. P10 excludes regional resources from its protection, retains regional origins and other reviewed classes, and rejects AS_SET and unconfirmed ipverse conflicts as exceptions. Strong RIS origins supplement regional protection after the pre-overlay stage; nonregional SHARED_INFRA does not count as active.
 - Local `go test ./internal/policy/...` and `go vet ./...` PASS. Full `go test ./...` FAIL on Windows symlink privileges in audit and bgpindex; remaining packages passed in the elevated run. Exact PR HEAD CI pending. IPv4/IPv6 production delta unmeasured; fixture verifies removal and preservation, with PRIVATE/mandatory precedence retained.

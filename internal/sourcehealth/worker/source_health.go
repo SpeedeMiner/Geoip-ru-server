@@ -996,7 +996,7 @@ type healthRISFamily struct {
 	origins map[risKey]risPeerCount
 }
 
-func loadHealthRIS(input *healthRISInput, family, minimumRows int) (*healthRISFamily, error) {
+func loadHealthRIS(input *healthRISInput, family, minimumRows int, visit func(risRow)) (*healthRISFamily, error) {
 	if input == nil {
 		return nil, nil
 	}
@@ -1012,6 +1012,9 @@ func loadHealthRIS(input *healthRISInput, family, minimumRows int) (*healthRISFa
 	// announcement overwrites weak evidence from that origin only.
 	visibility := make(map[risKey]bool)
 	stats, err := parseRISStream(input.Path, family, healthMinPeers, func(row risRow) {
+		if visit != nil {
+			visit(row)
+		}
 		key := risKey{prefix: row.prefix, asn: row.asn}
 		switch {
 		case row.prefix.Bits() < minimum:
@@ -1137,6 +1140,8 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 	}
 	result.Records = assessHealthRecords(records)
 	result.RegionalASNRanges = extractRegionalASNRanges(snapshots[1].rirRecords)
+	guards := readHealthGuardASNs(req.GuardPath)
+	var regionalRIS [2][]netip.Prefix
 	type risComparison struct {
 		delta    healthRISDelta
 		evidence [2]map[risKey]risPeerCount
@@ -1146,11 +1151,19 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 		var old, new *healthRISFamily
 		// Each family runs independently. Load its two generations in order
 		// to bound the number of route tables in flight.
-		old, err = loadHealthRIS(req.Snapshots[0].RIS[i], family, minimumRows[i])
+		old, err = loadHealthRIS(req.Snapshots[0].RIS[i], family, minimumRows[i], nil)
 		if err != nil {
 			return pair, err
 		}
-		new, err = loadHealthRIS(req.Snapshots[1].RIS[i], family, minimumRows[i])
+		var visit func(risRow)
+		if req.Snapshots[1].Materialize && len(guards) != 0 {
+			visit = func(row risRow) {
+				if regionalRISRoute(row, result.RegionalASNRanges, guards) {
+					regionalRIS[i] = append(regionalRIS[i], row.prefix)
+				}
+			}
+		}
+		new, err = loadHealthRIS(req.Snapshots[1].RIS[i], family, minimumRows[i], visit)
 		if err != nil {
 			return pair, err
 		}
@@ -1172,9 +1185,12 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 	if err != nil {
 		return result, &healthWorkerError{"RIS_SEMANTIC_INVALID", "RIS"}
 	}
-	guards := readHealthGuardASNs(req.GuardPath)
 	result.GuardASNs = guards
 	if req.Snapshots[1].Materialize {
+		// The stream's digest and counts have been verified by loadHealthRIS.
+		// Corroborate only exact regional origins with strong visibility.
+		result.RoutingExtra = append(result.RoutingExtra, regionalRIS[0]...)
+		result.RoutingExtra = append(result.RoutingExtra, regionalRIS[1]...)
 		for _, name := range []string{"RIR:RU", "RIR:BY", "RIR:KZ", "W1ZARDZ:IPv4"} {
 			for prefix := range snapshots[1].inventory[0][name] {
 				result.FallbackPrefixes = append(result.FallbackPrefixes, prefix)
