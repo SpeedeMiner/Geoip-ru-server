@@ -45,12 +45,9 @@ func ReadDiscoveryBlockFeed(releaseDir, dataDir, legacyPath string) (ipset.Space
 	for p := range reviewed {
 		prefixes = append(prefixes, p)
 	}
-	subnets, _, invalid, err := replay.ReadBlockedFeed(filepath.Join(releaseDir, "antifilter-subnet.lst"))
+	subnets, err := ReadSubnetFeed(releaseDir)
 	if err != nil && !os.IsNotExist(err) {
 		return zero, err
-	}
-	if invalid != 0 {
-		return zero, fmt.Errorf("invalid subnet feed")
 	}
 	for _, p := range subnets {
 		if (p.Addr().Is4() && p.Bits() >= 16) || (p.Addr().Is6() && p.Bits() >= 112) {
