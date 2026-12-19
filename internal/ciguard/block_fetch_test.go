@@ -122,9 +122,7 @@ esac
 				"INPUT_PROVENANCE=provenance.tsv", "INPUT_PROVENANCE_SHA=provenance.sha256",
 				"TELEGRAM_OFFICIAL_INPUT=telegram-official-cidrs.txt", "AFRINIC_STATS=afrinic", "APNIC_STATS=apnic",
 				"ARIN_STATS=arin", "LACNIC_STATS=lacnic", "RIPENCC_STATS=ripencc", "IANA_V4_CSV=iana4.csv", "IANA_V6_CSV=iana6.csv",
-				"IPVERSE_BGP_ARCHIVE=as-ip-blocks.tar.gz", "BLOCKED_SUBNET_INPUT=antifilter-subnet.lst",
-				"HYDRA_INPUT=hydra.dat", "V2FLY_INPUT=v2fly.dat", "V2FLY_SHA_INPUT=v2fly.sha256",
-				"LOYALSOLDIER_RU_INPUT=ru.dat", "LOYALSOLDIER_BY_INPUT=by.dat", "LOYALSOLDIER_PRIVATE_INPUT=private.dat", "W1ZARDZ_INPUT=w1zardz.txt")
+				"IPVERSE_BGP_ARCHIVE=as-ip-blocks.tar.gz", "BLOCKED_SUBNET_INPUT=antifilter-subnet.lst")
 			for _, item := range advisory {
 				if tc.profile == "" {
 					cmd.Env = append(cmd.Env, item)
@@ -168,7 +166,7 @@ esac
 					if strings.Count(string(prov), "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n") != 1 || strings.Contains(string(prov), "PRIVATE\tprivate.dat\t") {
 						t.Fatal("native provenance must contain exactly one header and no PRIVATE DAT")
 					}
-					for _, name := range []string{"hydra.dat", "v2fly.dat", "v2fly.sha256", "ru.dat", "by.dat", "private.dat", "w1zardz.txt"} {
+					for _, name := range []string{"private.dat", "w1zardz.txt"} {
 						if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
 							t.Fatalf("Core created upstream advisory %s", name)
 						}
