@@ -291,7 +291,7 @@ func TestPolicySnapshotAcceptsQuotesInUnquotedRegistryFields(t *testing.T) {
 	}
 }
 
-func TestPolicyRISIndexASSetRemainsGuardEvidence(t *testing.T) {
+func TestPolicyRISIndexASSetCannotProtectGlobalRoutes(t *testing.T) {
 	asn, err := parsePolicyRISOrigin("0")
 	if err != nil || asn != 0 {
 		t.Fatal("the RIS index AS_SET marker must be retained")
@@ -308,7 +308,7 @@ func TestPolicyRISIndexASSetRemainsGuardEvidence(t *testing.T) {
 		ris:       map[risKey]risPeerCount{{prefix: local, asn: asn}: {small: 5}},
 	}
 	_, protected := idx.guardInputs(true)
-	requirePolicySpace(t, protected, local.String())
+	requirePolicySpace(t, protected)
 	_, absent := idx.guardInputs(false)
 	requirePolicySpace(t, absent)
 }

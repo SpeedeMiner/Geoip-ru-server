@@ -147,6 +147,8 @@ func computeAuthoritativePolicy(inputs policyInputs, disabled map[string]bool) (
 	corporate := core.union(byoip)
 	protectedCore := regional.union(corporate, cloud, operator, overlay)
 	independent := protectedCore.union(cdn, materialized["static-override"])
+	guardProtected := materialized["regional-origins"].union(corporate, cloud, operator, overlay)
+	guardIndependent := guardProtected.union(cdn, materialized["static-override"])
 	additions := protectedCore.union(cdn, materialized["verified-hold"])
 
 	mandatory := materialized["telegram"].union(materialized["reviewed-rkn"])
@@ -160,7 +162,7 @@ func computeAuthoritativePolicy(inputs policyInputs, disabled map[string]bool) (
 	var globalMask, ipv6Mask policySpace
 	if !disabled["global-guard"] {
 		globalMask = final.intersect(materialized["global-providers"]).
-			subtract(independent, materialized["global-origin-exceptions"])
+			subtract(guardIndependent, materialized["global-origin-exceptions"])
 		final = final.subtract(globalMask)
 	}
 	if !disabled["unobserved-ipv6-guard"] {
@@ -171,7 +173,7 @@ func computeAuthoritativePolicy(inputs policyInputs, disabled map[string]bool) (
 	}
 
 	// Check protected class-aware coverage after exactly the same exclusions.
-	protected := protectedCore.subtract(private, hard, admission)
+	protected := guardProtected.subtract(private, hard, admission)
 	if !protected.subtract(final).empty() {
 		return policyResult{}, errors.New("protected coverage lost")
 	}

@@ -327,13 +327,13 @@ func (index policyBGP) guardInputs(includeRIS bool) (policySpace, policySpace) {
 	}
 	for _, key := range index.conflicts {
 		peers, seen := index.ris[key]
-		if !includeRIS || !seen || peers.small >= 5 {
+		if key.asn != 0 && (!includeRIS || (seen && peers.small >= 5)) {
 			visit(key.prefix)
 		}
 	}
 	if includeRIS {
 		for key, peers := range index.ris {
-			if peers.small >= 5 {
+			if key.asn != 0 && peers.small >= 5 {
 				visit(key.prefix)
 			}
 		}

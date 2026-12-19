@@ -1,6 +1,14 @@
 # Project checkpoint log
 
-## Current state / resume from — 2026-12-19 UTC
+## Current state / resume from — P10 / RIS, 2026-12-19 UTC
+
+- [PR #242](https://github.com/SpeedeMiner/Geoip-ru-server/pull/242), 1/3, F-ID N/A, R2. Base `5da282fe3d7d7d097fa7e0ff08442887975b843e`; locally tested code tree `305a39a94c3882c0660b45714a847e9cc394f21f` before this journal update. P10 excludes regional resources from its protection, retains regional origins and other reviewed classes, and rejects AS_SET and unconfirmed ipverse conflicts as exceptions. Strong RIS origins supplement regional protection after the pre-overlay stage; nonregional SHARED_INFRA does not count as active.
+- Local `go test ./internal/policy/...` and `go vet ./...` PASS. Full `go test ./...` FAIL on Windows symlink privileges in audit and bgpindex; remaining packages passed in the elevated run. Exact PR HEAD CI pending. IPv4/IPv6 production delta unmeasured; fixture verifies removal and preservation, with PRIVATE/mandatory precedence retained.
+- GitHub confirms [#241](https://github.com/SpeedeMiner/Geoip-ru-server/pull/241) merged as `5da282fe3d7d7d097fa7e0ff08442887975b843e`, checked HEAD `4c6856c8bbb761289270f00e97d971db3d71194a`. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50459280902) published successfully; [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50459814082) seed and verify succeeded. This catch-up preserves the earlier record below.
+- Prior HEAD `41d3abd211e37392beeec35f206832b5b6b509b0`: [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50461924539) tests and assembly PASS, strict source health FAIL. Diagnostic reproduction identified pre-overlay digest mismatch after RIS changed the early selection. The fix keeps that selection bound and adds RIS to regional-origins. [Source LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50461924542) FAIL on both pinned snapshots, 35/51 golden rows differed; golden files are outside scope. [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50461924555), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50461924575) and [CDN evidence](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50461924545) PASS on the prior HEAD.
+- Next verify exact-HEAD Linux CI and candidate coverage evidence in the PR. No merge or publication authorized for this change.
+
+## Previous state / resume snapshot — 2026-12-19 UTC
 
 - Evidence URL IP-literal validation, F-ID N/A, R2. Base and repository HEAD `d790a59e2275ea36456113ca8f81428fdd70b30d`; tested working tree contains the uncommitted fix and regression tests.
 - Literal addresses are checked as host prefixes using `policyGlobalPrefix` and `policyReservedPrefix`. Documentation and CGNAT fixtures failed before the fix. Public IPv4 and IPv6 fixtures pass afterward. `go test ./internal/policy/...` PASS on Windows; CI has not run for these changes.
