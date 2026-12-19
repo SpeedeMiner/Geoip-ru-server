@@ -147,6 +147,9 @@ func loadResearchProgress(path string, importedOnly ...bool) (map[string]any, er
 
 func saveResearchProgress(path string, state map[string]any, now time.Time) error {
 	state["updated_at"] = now.UTC().Format(time.RFC3339Nano)
+	if path == "" { // Evaluation without persistence (dry run).
+		return nil
+	}
 	return writeJSON(path, state)
 }
 

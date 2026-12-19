@@ -2,6 +2,13 @@
 
 ## Current state / resume from — 2026-12-19 UTC
 
+- R1, ASN audit dry-run persistence fix; F-ID not assigned. Base `de397c353d4e84c7bacb081ec8a8baa00c537a45`. Loaded state remains available in memory; dry runs suppress research, discovery, findings and baseline persistence. Explicit report and summary outputs remain available.
+- GitHub confirms [#238](https://github.com/SpeedeMiner/Geoip-ru-server/pull/238) merged as `89471cc5ffa188e1a863cfeb16a997d37308ea6b`, PR HEAD `8fb6ef69d25138b4228d93d5987f0148d4140149`. [#239](https://github.com/SpeedeMiner/Geoip-ru-server/pull/239) merged as `de397c353d4e84c7bacb081ec8a8baa00c537a45`; [main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50457494208) was in progress at inspection.
+- CLI regression compares state and baseline bytes before and after dry run. Production policy and inputs unchanged, expected IPv4/IPv6 delta 0. CI for working changes has not run. Next review the diff and run Linux CI if a PR is opened.
+- Requested Windows `go test ./internal/maint/... ./cmd/geoip-ctl/...` failed on Git/MSYS sandbox permissions and an initially missing baseline in the new fixture. Fixture corrected; targeted CLI regression PASS. Full suite needs Linux verification.
+
+## Previous state / resume snapshot — 2026-12-19 UTC
+
 - Recovery tag regression tests, F-ID N/A, R0. Base and verified repository HEAD `89471cc5ffa188e1a863cfeb16a997d37308ea6b`; tests and this checkpoint are uncommitted. The raw-string expression already contains a single backslash before each dot. No production code change was needed.
 - `go test ./internal/maint/...` PASS outside the Windows sandbox. The sandbox run failed on Git for Windows temporary-repository operations (`NtCreateDirectoryObject` access denied). Both tag forms and invalid substitutions are covered through the matcher and recovery loader.
 - No production inputs or policy changed; IPv4/IPv6 coverage comparison N/A. CI for the uncommitted changes has not run. Next: review the regression tests and checkpoint.
