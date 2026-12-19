@@ -103,15 +103,32 @@ if [[ "$mode" == public-targeted ]]; then
       done
     fi
   done
-  if (( ${#targets[@]} )); then
+  purge_targets() {
     if bash "$(dirname "${BASH_SOURCE[0]}")/purge_v41_jsdelivr.sh" --selected "${targets[@]}"; then
       printf 'confirmed\n' > "$purge_status"
     else
       printf 'not confirmed\n' > "$purge_status"
       echo "::warning::jsDelivr targeted purge not confirmed"
     fi
-  fi
-  delays=(5 15 30 60 120)
+  }
+  if (( ${#targets[@]} )); then purge_targets; fi
+  if verify_pending "$cdn" public 5 15; then exit 0; fi
+  for _ in 1 2; do
+    targets=()
+    for file in "${pending[@]}"; do
+      if [[ "$repair_unchanged" == 1 ]]; then
+        targets+=("$file")
+      else
+        for changed_file in "${changed[@]}"; do
+          if [[ "$file" == "$changed_file" ]]; then targets+=("$file"); break; fi
+        done
+      fi
+    done
+    if (( ${#targets[@]} == 0 )); then break; fi
+    purge_targets
+    if verify_pending "$cdn" public 5 15; then exit 0; fi
+  done
+  delays=(30 60 120)
 else
   delays=(0 5 15 30 60 120)
 fi
