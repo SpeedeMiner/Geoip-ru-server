@@ -38,35 +38,35 @@
     },
     "geoip_RU_input_provenance.tsv": {
       "bytes": 2303,
-      "sha256": "454f178f49c5bd1dae42171787ae2888a5eae97499f77a97735e23d7dd4bf446"
+      "sha256": "0cd8c699e8941361bb072c9b0a5d7cb5daf2323e93482343138dd3c628ebed75"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 4433,
       "sha256": "42abb525f1571292f3efdaa4ca6d39daa1a55e110a263bb9d109a1134dbcd3d4"
     },
     "geoip_RU_v41_manifest.json": {
-      "bytes": 119201,
-      "sha256": "3b87b37a9b03bc057f2c797e56efaa5f606251bf796cf9c3b545310b96b634b8"
+      "bytes": 119199,
+      "sha256": "73016c9cdeb06d2b752d3ccd97b72d867ef8d3acba4c07f4ea5360d86b8e2aac"
     },
     "v41-block-inputs.tar.gz": {
-      "bytes": 715,
-      "sha256": "7730613a1ab6a7f8d0fca2d46c368d543ee8f5350a0328be29ad6251c99c8d16"
+      "bytes": 716,
+      "sha256": "96eeb86e2ec128aa0fe3e36742a259bd5ab2e6641d2033c7e79536f2c31434dc"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 4982819,
-      "sha256": "5bca4ae4180c885d2cd5a2bcfa69216f25e422ec9fe0bf002b734e77c4e0e8f8"
+      "bytes": 4982822,
+      "sha256": "11df2b8e3d4134aa3f16610eae68a2d2d465b823a3e4886cf062f0b8bd24499a"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 7026688,
-      "sha256": "61a2b60768fc9752c3584adb5e0a427c5fe2d1eeee1463612df9aebac97b8493"
+      "bytes": 7020660,
+      "sha256": "92e43c505a9f3fae15ffab4c569d18305c6be25cde4855f129e55aa81f62cd0c"
     },
     "v41-upstream-inputs.tar.gz": {
-      "bytes": 705,
-      "sha256": "3fd07141a2468f09a4896759b7c078691eff24ecc9fee71a5a8f4ae58b298afd"
+      "bytes": 700,
+      "sha256": "dcddfba11dd74325f3d91ef5635c7c8cfe0cf80375e97a7eb91e85c6c962e5cd"
     }
   },
   "run_attempt": 1,
   "schema": 3,
-  "source_commit": "74fdafcd8008b057f8199f65a09212b8017b95fe",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50505281049"
+  "source_commit": "f17d188dc404c09b7c592f87e3d6335fe34f0c5d",
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50520047059"
 }
