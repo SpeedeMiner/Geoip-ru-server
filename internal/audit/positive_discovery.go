@@ -2,7 +2,9 @@ package audit
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
@@ -20,8 +23,8 @@ import (
 )
 
 // Positive discovery is offline, read-only, and deliberately has no production,
-// persistence, network, admission or HOLD entry point. Its public JSON is counts
-// only. Exact observations are transient and are not authorization to export rows.
+// persistence, network, admission or HOLD entry point. Public JSON contains
+// counts and ASN summaries. Exact observations remain transient.
 type PositiveDiscoveryOptions struct {
 	ReleaseDir, ReleaseManifestSHA256, DataDir    string
 	RawDir, Provenance, ProvenanceSHA256          string
@@ -91,7 +94,7 @@ type PositiveDiscoveryReport struct {
 }
 
 // DiscoveryObservation and DiscoveryCandidate are transient review data. The
-// public report cannot serialize their exact intervals or provenance.
+// public report omits their exact intervals and provenance.
 type DiscoveryObservation struct {
 	Source, Revision, Digest, Lineage, Scope, Status string
 	ObservedAt                                       time.Time
@@ -116,6 +119,87 @@ type PositiveDiscoveryResult struct {
 	PositiveDiscoveryReport
 	Observations []DiscoveryObservation `json:"-"`
 	Candidates   []DiscoveryCandidate   `json:"-"`
+	ASNSummary   []DiscoveryASNSummary  `json:"asn_summary"`
+}
+
+type DiscoveryASNSummary struct {
+	ASN        uint32          `json:"asn"`
+	RIRCountry string          `json:"rir_country"`
+	Uncovered  discoveryCounts `json:"uncovered"`
+}
+
+func summarizeDiscoveryASNs(rows []DiscoveryCandidate, countries map[uint32]map[string]bool) []DiscoveryASNSummary {
+	spaces := map[uint32][]netip.Prefix{}
+	for _, row := range rows {
+		if len(row.Origins) == 1 && row.Origins[0] != 0 {
+			spaces[row.Origins[0]] = append(spaces[row.Origins[0]], row.Prefix)
+		}
+	}
+	type ranked struct {
+		row   DiscoveryASNSummary
+		count *big.Int
+	}
+	var rankedRows []ranked
+	for asn, prefixes := range spaces {
+		space, err := ipset.FromPrefixes(prefixes)
+		if err != nil {
+			continue
+		}
+		country := "UNKNOWN"
+		if len(countries[asn]) == 1 {
+			for c := range countries[asn] {
+				country = c
+			}
+		}
+		v4, _ := new(big.Int).SetString(space.V4.Count(), 10)
+		v6, _ := new(big.Int).SetString(space.V6.Count(), 10)
+		rankedRows = append(rankedRows, ranked{DiscoveryASNSummary{asn, country, discoveryCount(space)}, new(big.Int).Add(v4, v6)})
+	}
+	sort.Slice(rankedRows, func(i, j int) bool {
+		if cmp := rankedRows[i].count.Cmp(rankedRows[j].count); cmp != 0 {
+			return cmp > 0
+		}
+		return rankedRows[i].row.ASN < rankedRows[j].row.ASN
+	})
+	out := make([]DiscoveryASNSummary, 0, len(rankedRows))
+	for _, r := range rankedRows {
+		out = append(out, r.row)
+	}
+	return out
+}
+
+func discoveryRIRCountries(rawDir, releaseDir string) map[uint32]map[string]bool {
+	if countries, err := readDelegatedRegionalASNs(rawDir); err == nil {
+		return countries
+	}
+	// The release also binds the RU ASN inventory. BY and KZ share an
+	// inventory, so their individual country remains unknown without delegation data.
+	raw, err := os.ReadFile(filepath.Join(releaseDir, "geoip_RU_v41_manifest.json"))
+	if err != nil {
+		return nil
+	}
+	var manifest struct {
+		Shared struct {
+			Inputs map[string]string `json:"input_sha256"`
+		} `json:"shared_infra_admission"`
+	}
+	if json.Unmarshal(raw, &manifest) != nil {
+		return nil
+	}
+	path := filepath.Join(releaseDir, "geoip_RU_registered_asns.txt")
+	asset, err := replay.DescribeAsset(path, replay.MaxAssetBytes)
+	if err != nil || asset.SHA256 != manifest.Shared.Inputs["rir_ru_asns"] {
+		return nil
+	}
+	asns, err := replay.ReadRIRASNFile(path, "RU", 0)
+	if err != nil {
+		return nil
+	}
+	countries := make(map[uint32]map[string]bool, len(asns))
+	for asn := range asns {
+		countries[asn] = map[string]bool{"RU": true}
+	}
+	return countries
 }
 
 type positiveSource struct {
@@ -523,13 +607,26 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 	if err != nil || sha != datSHA || cats["RU"].IsEmpty() || cats["PRIVATE"].IsEmpty() || !cats["RU"].Intersect(cats["PRIVATE"]).IsEmpty() {
 		return nil, fmt.Errorf("invalid pinned RU/PRIVATE")
 	}
-	hard, admission, err := gate.ReadASNResearchMasks(filepath.Join(opts.ReleaseDir, "geoip_RU_v41_manifest.json"), datSHA,
-		filepath.Join(opts.ReleaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"),
-		filepath.Join(opts.DataDir, "v41-telegram-official-cidrs.txt"),
-		filepath.Join(opts.DataDir, "v41-regional-admission-exclusions.tsv"),
-		filepath.Join(opts.DataDir, "v41-reviewed-ipv6-admission-exclusions.tsv"))
+	hard, admission, err := discoveryinput.ReadDiscoveryMasks(opts.ReleaseDir, opts.DataDir, datSHA)
 	if err != nil || !cats["RU"].Intersect(hard).IsEmpty() {
 		return nil, fmt.Errorf("invalid pinned mandatory masks")
+	}
+	// Core may omit the historical hard sidecar. Use the same bounded
+	// block evidence as ASN monitoring for discovery overlap accounting.
+	var coreBlocks *ipset.Space
+	if _, statErr := os.Stat(filepath.Join(opts.ReleaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt")); os.IsNotExist(statErr) {
+		legacy := filepath.Join(opts.ReleaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt")
+		blocks, err := discoveryinput.ReadDiscoveryBlockFeed(opts.ReleaseDir, opts.DataDir, legacy)
+		if err != nil {
+			return nil, fmt.Errorf("Core discovery blocks unavailable: %w", err)
+		}
+		if _, err := discoveryinput.DiscoveryBlockDigest(legacy, blocks); err != nil {
+			return nil, err
+		}
+		coreBlocks = &blocks
+		hard = hard.Union(blocks)
+	} else if statErr != nil {
+		return nil, statErr
 	}
 	obs := loadPositiveDiscovery(opts.RawDir, pins, observed.UTC())
 	v4, ok4 := readDiscoveryRoutes(filepath.Join(opts.RISDir, "ris_routes_v4.tsv"), opts.RISIPv4SHA256, 32)
@@ -539,13 +636,22 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 	}
 	routes := append(v4, v6...)
 	sort.Slice(routes, func(i, j int) bool { return routes[i].prefix.Bits() > routes[j].prefix.Bits() })
-	result := analyzePositiveDiscovery(obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, readDiscoveryReview(opts, observed.UTC(), admission))
+	review := readDiscoveryReview(opts, observed.UTC(), admission)
+	if coreBlocks != nil && opts.EffectivePath == "" && opts.ReviewEvidence == "" && opts.ReviewEvidenceSHA256 == "" {
+		review.effective = coreBlocks
+	}
+	result := analyzePositiveDiscovery(obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, review)
+	countries := discoveryRIRCountries(opts.RawDir, opts.ReleaseDir)
+	result.ASNSummary = summarizeDiscoveryASNs(result.Candidates, countries)
 	if opts.GeoIPInputDir != "" {
 		now := time.Now().UTC()
 		if !discoveryOriginFresh(opts.RISObservedAt, now) {
 			routes, ok4, ok6 = nil, false, false
 		}
 		review := readDiscoveryReview(opts, now, admission)
+		if coreBlocks != nil && opts.EffectivePath == "" && opts.ReviewEvidence == "" && opts.ReviewEvidenceSHA256 == "" {
+			review.effective = coreBlocks
+		}
 		result.AdditionalGeoIP = analyzeGeoIPDiscovery(opts.GeoIPInputDir, opts.GeoIPInputSHA256, false, now, obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, review)
 		if opts.GeoIPPrivateReview {
 			result.PrivateGeoIP = analyzeGeoIPDiscovery(opts.GeoIPInputDir, opts.GeoIPInputSHA256, true, now, obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, review)

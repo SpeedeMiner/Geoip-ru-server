@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 type findingLayers struct {
@@ -87,7 +88,23 @@ func loadFindingLayers(releaseDir, dataDir string, masks researchCoverageMasks) 
 		}
 		seen[p] = true
 	}
-	if err := parse(filepath.Join(releaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"), false, classify); err != nil {
+	hardPath := filepath.Join(releaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt")
+	if err := parse(hardPath, false, classify); os.IsNotExist(err) {
+		subnets, _, invalid, subnetErr := replay.ReadBlockedFeed(filepath.Join(releaseDir, "antifilter-subnet.lst"))
+		if subnetErr != nil && !os.IsNotExist(subnetErr) || invalid != 0 {
+			return findingLayers{}, fmt.Errorf("Core subnet evidence unavailable")
+		}
+		for _, p := range subnets {
+			if p.Addr().Is4() && p.Bits() >= 16 || p.Addr().Is6() && p.Bits() >= 112 {
+				layers["external_subnet"] = append(layers["external_subnet"], p)
+			}
+		}
+		if err := parse(filepath.Join(dataDir, "v41-telegram-official-cidrs.txt"), false, func(p netip.Prefix, _ string) {
+			layers["telegram"] = append(layers["telegram"], p)
+		}); err != nil {
+			return findingLayers{}, err
+		}
+	} else if err != nil {
 		return findingLayers{}, err
 	}
 	for _, item := range []struct{ name, cat string }{
@@ -105,7 +122,7 @@ func loadFindingLayers(releaseDir, dataDir string, masks researchCoverageMasks) 
 			return findingLayers{}, err
 		}
 	}
-	if err := parse(filepath.Join(releaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"), false, classify); err != nil {
+	if err := parse(filepath.Join(releaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"), false, classify); err != nil && !os.IsNotExist(err) {
 		return findingLayers{}, err
 	}
 	out, err := buildFindingLayers(layers)

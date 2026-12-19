@@ -285,7 +285,10 @@ func TestPositiveDiscoveryReleaseBoundAllSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"198.18.", "2001:db8:", "64501", "OPERATOR_PRIMARY", "review.json", opts.ReviewEvidenceSHA256} {
+	if !strings.Contains(string(safe), `"asn_summary":[{"asn":64501`) {
+		t.Fatalf("missing ranked ASN summary: %s", safe)
+	}
+	for _, secret := range []string{"198.18.", "2001:db8:", "OPERATOR_PRIMARY", "review.json", opts.ReviewEvidenceSHA256} {
 		if strings.Contains(string(safe), secret) {
 			t.Fatal("review-only evidence leaked")
 		}

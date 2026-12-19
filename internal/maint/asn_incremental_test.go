@@ -14,6 +14,26 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
+func TestScanIncrementalRIRIncludesLegacy(t *testing.T) {
+	seeds := map[uint32]map[string]bool{}
+	input := "ripencc|RU|asn|64501|2|20200101|legacy\n" +
+		"ripencc|BY|asn|64503|1|20200101|assigned\n" +
+		"ripencc|KZ|asn|64504|1|20200101|allocated\n" +
+		"ripencc|US|asn|64505|1|20200101|legacy\n" +
+		"ripencc|RU|asn|64506|1|20200101|available\n"
+	if err := scanIncrementalRIR(strings.NewReader(input), seeds); err != nil {
+		t.Fatal(err)
+	}
+	for _, asn := range []uint32{64501, 64502, 64503, 64504} {
+		if len(seeds[asn]) == 0 {
+			t.Fatalf("missing ASN %d", asn)
+		}
+	}
+	if seeds[64505] != nil || seeds[64506] != nil {
+		t.Fatal("unexpected seed")
+	}
+}
+
 func TestKnownOperatorSeedNewPrefix(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "operators.tsv")
 	if err := os.WriteFile(path, []byte("country\tprefix\torigin_asn\nRU\t192.0.2.0/24\tAS64512\n"), 0600); err != nil {
