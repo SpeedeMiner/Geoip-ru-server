@@ -46,3 +46,13 @@ aws.amazon.com	global_cdn_cloud	PROXY_REQUIRED	Global Cloud (Global Guard AS1650
 fastly.com	global_cdn_cloud	PROXY_REQUIRED	Global CDN (Global Guard AS54113)
 telegram.org	telegram_policy	DOMAIN_POLICY	Excluded by Telegram project policy (not GeoIP FN)
 web.telegram.org	telegram_policy	DOMAIN_POLICY	Excluded by Telegram project policy (not GeoIP FN)
+yandex.ru	search	DIRECT_REQUIRED	Russian search service
+ya.ru	search	DIRECT_REQUIRED	Yandex short domain
+mail.ru	mail	DIRECT_REQUIRED	Russian mail service
+dzen.ru	media	DIRECT_REQUIRED	Russian publishing platform
+becloud.by	telecom	DIRECT_REQUIRED	Belarusian network operator
+beltelecom.by	telecom	DIRECT_REQUIRED	Belarusian network operator
+mail.by	mail	DIRECT_REQUIRED	Belarusian mail service
+yandex.kz	search	DIRECT_REQUIRED	Yandex Kazakhstan
+kcell.kz	telecom	DIRECT_REQUIRED	Kazakhstan mobile operator
+nic.kz	infrastructure	DIRECT_REQUIRED	Kazakhstan domain registry

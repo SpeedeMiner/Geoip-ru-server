@@ -1,4 +1,14 @@
-## Current state / resume from — production health redirects — 2026-12-19 UTC
+# Project checkpoint log
+
+## Current state / resume from — Core IPv6 client fixtures, 2026-12-19 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `354691bb27fca8a2d80cb231d88f0786961d7e0d`; working changes uncommitted. Pinned client validation to release `5b490ab1ab59492216a08760f20904e281875eb0`, built from the base. Manifest SHA-256 values match downloaded DAT and both SRS files. The preceding release had identical hashes.
+- Added three DIRECT and three PROXY IPv6 fixtures. Windows routing-matrix validation against the release DAT and decompiled SRS PASS, 28 IPv4 and 14 IPv6. Ten regional domains resolved AAAA locally via Resolve-DnsName. Sample AAAA availability rose from 15/47 to 25/57 (43.9%). Exceeding 50% requires at least 18 additions if the original 15 remain available.
+- Requested Windows Go vet, race suite and git diff --check PASS. Production policy and inputs unchanged, production IPv4/IPv6 delta expected zero. Exact PR HEAD CI pending. Next verify PR client workflow and record CI in the PR.
+- GitHub confirms [#255](https://github.com/SpeedeMiner/Geoip-ru-server/pull/255) merged as `f17d188dc404c09b7c592f87e3d6335fe34f0c5d`, checked HEAD `84fb738398bdcbc4c1f46b2f49df6084da6a685b`, five PR workflows SUCCESS. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50520047059) publication and public verification SUCCESS, [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50520700278) SUCCESS.
+- [#256](https://github.com/SpeedeMiner/Geoip-ru-server/pull/256) merged as the base above, checked HEAD `cbfd5152dc2630f47f62e453f3c64680b0e41074`, five PR workflows SUCCESS. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50521327810) SUCCESS, publication, public verification and CAS dispatch SUCCESS. Downstream CAS result unverified.
+
+## Previous state / resume from — production health redirects — 2026-12-19 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `74fdafcd8008b057f8199f65a09212b8017b95fe`; fix and regression test in working tree. Public release downloads used the API client that refuses redirects. The Dec 16 [health report](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/49685081383) records HTTP 302 and an unavailable rolling manifest. Public GETs now follow redirects through a separate client; API redirect protection and manifest/hash checks remain unchanged.
 - Redirect regression failed before the fix and passed afterward. Windows PowerShell gofmt, requested vet, race suite and diff check PASS after running Git/MSYS tests outside the sandbox. Exact candidate CI pending. Production inputs and policy unchanged, IPv4/IPv6 input delta 0, output comparison N/A.

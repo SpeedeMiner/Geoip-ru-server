@@ -35,3 +35,9 @@ Belinvestbank AS51365	194.62.64.1	DIRECT	SNAPSHOT_POLICY	https://github.com/Spee
 DDoS-Guard AS57724	153.80.232.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
 Sberbank BY AS62170	87.252.232.1	DIRECT	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
 Apple AS714	139.178.128.1	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/47634844021/artifacts/15981622868	2026-12-07	2027-03-07
+Yandex web IPv6	2a02:6b8:a::a	DIRECT	OBSERVED_SERVICE_DNS	https://yandex.ru/	2026-12-19	2027-03-19
+BeCloud IPv6	2a00:c827:b::4	DIRECT	OBSERVED_SERVICE_DNS	https://becloud.by/	2026-12-19	2027-03-19
+Kcell IPv6	2a02:50c0:105a:3100:2:78:58:8	DIRECT	OBSERVED_SERVICE_DNS	https://kcell.kz/	2026-12-19	2027-03-19
+Global Guard Google IPv6	2001:4860:4860::8888	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/blob/5b490ab1ab59492216a08760f20904e281875eb0/geoip_RU_v41_release_manifest.json	2026-12-19	2027-03-19
+Global Guard Cloudflare IPv6	2606:4700::6810:85e5	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/blob/5b490ab1ab59492216a08760f20904e281875eb0/geoip_RU_v41_release_manifest.json	2026-12-19	2027-03-19
+Global Guard Microsoft IPv6	2603:1061:14:c2::1	PROXY	SNAPSHOT_POLICY	https://github.com/SpeedeMiner/Geoip-ru-server/blob/5b490ab1ab59492216a08760f20904e281875eb0/geoip_RU_v41_release_manifest.json	2026-12-19	2027-03-19
