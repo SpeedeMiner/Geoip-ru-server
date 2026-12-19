@@ -43,10 +43,6 @@ func TestPRDeltaCoreToCore(t *testing.T) {
 	if err := RunPRDelta(opts, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	opts.PreviousManifest = write("historical.json", []byte(fmt.Sprintf(`{"output_sha256":%q,"pipeline_contract":"v42-normalized-v1"}`, sha)))
-	if err := RunPRDelta(opts, io.Discard); err == nil || !strings.Contains(err.Error(), "missing source metrics: hydra-direct") {
-		t.Fatalf("historical baseline must require Hydra, got %v", err)
-	}
 }
 
 func TestPRDeltaBaselineProfile(t *testing.T) {
@@ -56,7 +52,6 @@ func TestPRDeltaBaselineProfile(t *testing.T) {
 		core, fail     bool
 	}{
 		{"core", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v1","source_profile":"v42-authoritative-core","core_blocks":true}`, true, false},
-		{"historical", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-normalized-v1"}`, false, false},
 		{"legacy", `{"output_sha256":"` + sha + `"}`, false, false},
 		{"inconsistent-core", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v1"}`, false, true},
 		{"wrong-dat", `{"output_sha256":"wrong"}`, false, true},
@@ -119,26 +114,21 @@ func TestReadGlobalASNRegistryAndWatchlist(t *testing.T) {
 func TestReadSourceMetricsCoreUpstream(t *testing.T) {
 	const header = "source_id\tunique_cidrs\tipv4_addresses\tipv6_addresses\n"
 	const required = "rir-RU\t1\t2\t3\nrir-BY\t1\t2\t3\nrir-KZ\t1\t2\t3\ncorporate-company-asn-origins\t1\t2\t3\n"
-	const hydra = "hydra-direct\t1\t2\t3\nhydra-whitelist\t1\t2\t3\n"
 	for _, tc := range []struct {
 		name string
 		rows string
-		core bool
 		want string
 	}{
-		{"historical", required + hydra, false, ""},
-		{"core", required, true, ""},
-		{"historical-missing-hydra", required, false, "missing source metrics: hydra-direct"},
-		{"historical-missing-whitelist", required + "hydra-direct\t1\t2\t3\n", false, "missing source metrics: hydra-whitelist"},
-		{"core-missing-rir", strings.TrimPrefix(required, "rir-RU\t1\t2\t3\n"), true, "missing source metrics: rir-RU"},
-		{"core-duplicate", required + "rir-RU\t1\t2\t3\n", true, "duplicate source: rir-RU"},
+		{"core", required, ""},
+		{"core-missing-rir", strings.TrimPrefix(required, "rir-RU\t1\t2\t3\n"), "missing source metrics: rir-RU"},
+		{"core-duplicate", required + "rir-RU\t1\t2\t3\n", "duplicate source: rir-RU"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "metrics.tsv")
 			if err := os.WriteFile(path, []byte(header+tc.rows), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			rows, err := readSourceMetrics(path, tc.core)
+			_, err := readSourceMetrics(path)
 			if tc.want != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.want) {
 					t.Fatalf("expected %q, got %v", tc.want, err)
@@ -147,11 +137,6 @@ func TestReadSourceMetricsCoreUpstream(t *testing.T) {
 			}
 			if err != nil {
 				t.Fatal(err)
-			}
-			if tc.core {
-				if _, ok := rows["hydra-direct"]; ok {
-					t.Fatal("missing advisory must not be represented as zero coverage")
-				}
 			}
 		})
 	}

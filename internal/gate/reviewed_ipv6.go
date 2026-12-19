@@ -138,7 +138,6 @@ type ReviewedIPv6Options struct {
 	TablePath         string
 	RegionalTablePath string
 	CorePath          string
-	HydraPath         string
 	ManifestPath      string
 	GeoIPPath         string
 	BYOIPPath         string
@@ -351,9 +350,8 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 	}
 	var inputSHA map[string]string
 	_ = json.Unmarshal(man["input_sha256"], &inputSHA)
-	var outSHA, sourceProfile string
+	var outSHA string
 	_ = json.Unmarshal(man["output_sha256"], &outSHA)
-	_ = json.Unmarshal(man["source_profile"], &sourceProfile)
 	core, err := coreGuardProfile(man, opts.NormalizedDir)
 	if err != nil {
 		return 0, 0, err
@@ -421,28 +419,8 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 		return 0, 0, errors.New("Reviewed IPv4 admission provenance mismatch")
 	}
 
-	var hydraExempt ipset.Space
 	if !core {
-		hydraSHA, err := shaFileHex(opts.HydraPath)
-		if err != nil {
-			return 0, 0, err
-		}
-		if inputSHA["hydra_geoip"] != hydraSHA {
-			return 0, 0, errors.New("Hydra input SHA-256 mismatch")
-		}
-		hydraRaw, err := os.ReadFile(opts.HydraPath)
-		if err != nil {
-			return 0, 0, err
-		}
-		hcats, err := emit.DecodeDAT(hydraRaw)
-		if err != nil {
-			return 0, 0, fmt.Errorf("invalid Hydra DAT: %w", err)
-		}
-		if sourceProfile != "v42-authoritative-core" {
-			for _, key := range []string{"DIRECT", "WHITELIST"} {
-				hydraExempt = hydraExempt.Union(hcats[key])
-			}
-		}
+		return 0, 0, errors.New("reviewed IPv6 requires Core profile")
 	}
 	byoipSHA, err := shaFileHex(byoipPath)
 	if err != nil {
@@ -479,7 +457,7 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 	if err != nil {
 		return 0, 0, err
 	}
-	exempt := coreSp.Union(cdnSp).Union(hydraExempt)
+	exempt := coreSp.Union(cdnSp)
 	mustExclude := geoSp.Subtract(exempt)
 	if !ru.Intersect(mustExclude).IsEmpty() {
 		return 0, 0, errors.New("DIRECT intersects reviewed foreign admission exclusion")

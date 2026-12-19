@@ -33,7 +33,6 @@ type Options struct {
 	NormalizedDir, BaseOrigins, BaseRIR, BaseBlocked                                  string
 
 	ReviewedSemanticDriftSHA string
-	HistoricalBlocks         HistoricalBlockInputs
 }
 
 type buildPolicy struct {
@@ -128,27 +127,14 @@ func verifyPreviousRelease(manifest, releasePath, dat string) error {
 const hostSource = "antifilter-ip.lst"
 const telegramSource = "telegram-official-cidrs.txt"
 
-var pinnedBlocks = []string{
-	"geoip_RU_v38_approved_blocked_baseline.txt", "geoip_RU_v38_pinned_antifilter-ip.lst",
-	"geoip_RU_v38_pinned_antifilter-ipresolve.lst", "geoip_RU_v38_pinned_antifilter-subnet.lst",
-}
-
-var datSources = map[string][]string{
-	"hydra-geoip.dat":     {"DIRECT", "PRIVATE", "WHITELIST"},
-	"loyalsoldier-ru.dat": {"RU"}, "loyalsoldier-by.dat": {"BY"}, "loyalsoldier-private.dat": {"PRIVATE"},
-	"v2fly-geoip.dat": {"BY", "KZ", "RU"},
-}
+var datSources = map[string][]string{"loyalsoldier-private.dat": {"PRIVATE"}}
 
 var rirSources = map[string]string{
 	"delegated-afrinic-latest": "afrinic", "delegated-apnic-latest": "apnic",
 	"delegated-arin-extended-latest": "arin", "delegated-lacnic-latest": "lacnic", "delegated-ripencc-latest": "ripencc",
 }
 
-func snapshotSpec(input Snapshot, coreBlocks bool) (map[string]any, map[string]string) {
-	return snapshotSpecProfile(input, coreBlocks, false)
-}
-
-func snapshotSpecProfile(input Snapshot, coreBlocks, coreUpstream bool) (map[string]any, map[string]string) {
+func snapshotSpec(input Snapshot) (map[string]any, map[string]string) {
 	paths := make(map[string]string)
 	add := func(root, name string) map[string]any {
 		path := filepath.Join(root, name)
@@ -157,9 +143,6 @@ func snapshotSpecProfile(input Snapshot, coreBlocks, coreUpstream bool) (map[str
 	}
 	var dat, rir, block, iana []map[string]any
 	for name, categories := range datSources {
-		if coreUpstream && name != "loyalsoldier-private.dat" {
-			continue
-		}
 		row := add(input.Upstream, name)
 		row["expected"] = categories
 		dat = append(dat, row)
@@ -169,22 +152,13 @@ func snapshotSpecProfile(input Snapshot, coreBlocks, coreUpstream bool) (map[str
 		row["registry"] = registry
 		rir = append(rir, row)
 	}
-	blockNames := []string{"antifilter-subnet.lst"}
-	if !coreBlocks {
-		blockNames = append([]string{hostSource, "antifilter-subnet.lst"}, pinnedBlocks...)
-	}
-	for _, name := range blockNames {
+	for _, name := range []string{"antifilter-subnet.lst"} {
 		block = append(block, add(input.Block, name))
 	}
 	for _, name := range []string{"iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv"} {
 		iana = append(iana, add(input.Registry, name))
 	}
 	add(input.Upstream, telegramSource)
-	if !coreUpstream {
-		for _, name := range []string{"v2fly-geoip.dat.sha256sum", "w1zardz-ru-ipv4.txt"} {
-			add(input.Upstream, name)
-		}
-	}
 	paths["as-ip-blocks.tar.gz"] = input.IPverse
 	return map[string]any{
 		"dat": dat, "rir": rir, "block": block, "iana": iana, "ipverse": input.IPverse,
@@ -193,22 +167,10 @@ func snapshotSpecProfile(input Snapshot, coreBlocks, coreUpstream bool) (map[str
 	}, paths
 }
 
-func verifyPins(before, after map[string]string, coreBlocks bool) error {
+func verifyPins() error {
 	static := strings.Join(slices.Sorted(slices.Values(replay.TelegramPrefixes)), "\n")
 	if fmt.Sprintf("%x", sha256.Sum256([]byte(static))) != "f13514771c014ed7d00703b8738e44947eb86247b60311f620f888d4db40564a" {
 		return failure("PROTECTED_SEGMENT_CHANGED", "runetfreedom-static-telegram")
-	}
-	if coreBlocks {
-		return nil
-	}
-	for _, name := range pinnedBlocks {
-		old, _, err := replay.SHA256File(before[name])
-		if err != nil {
-			return err
-		}
-		if verifyDigest(after[name], old) != nil {
-			return failure("PINNED_SEGMENT_CHANGED", name)
-		}
 	}
 	return nil
 }
@@ -369,15 +331,11 @@ func Run(opts Options, stdout io.Writer) error {
 	if previous.OutputSHA != "" && verifyDigest(opts.PreviousDAT, previous.OutputSHA) != nil {
 		return failure("INPUT_BINDING_MISMATCH", "previous-dat")
 	}
-	// Compare both generations under the candidate block contract. A historical
-	// predecessor supplies the same critical subnet without its advisory bytes.
-	// The historical path still verifies all of its original inputs.
-	coreUpstream := candidate.Pipeline == "v42-core-v1"
-	if previous.Pipeline == "v42-core-v1" && (!previous.CoreBlocks || !coreUpstream) {
-		return errors.New("Core predecessor cannot supply a historical upstream inventory")
+	if !previous.CoreBlocks || !candidate.CoreBlocks || previous.Pipeline != "v42-core-v1" || candidate.Pipeline != "v42-core-v1" {
+		return errors.New("source health requires Core predecessor and candidate")
 	}
-	oldSpec, oldPaths := snapshotSpecProfile(opts.Previous, candidate.CoreBlocks, coreUpstream)
-	newSpec, newPaths := snapshotSpecProfile(opts.Candidate, candidate.CoreBlocks, coreUpstream)
+	oldSpec, oldPaths := snapshotSpec(opts.Previous)
+	newSpec, newPaths := snapshotSpec(opts.Candidate)
 	dir, err := os.MkdirTemp("", "v42-source-health-")
 	if err != nil {
 		return err
@@ -385,21 +343,6 @@ func Run(opts Options, stdout io.Writer) error {
 	defer os.RemoveAll(dir)
 	baselineDoc, baselineTag := previousDoc, opts.PreviousTag
 	comparisonProvenance := opts.Previous.Provenance
-	if previous.CoreBlocks && !candidate.CoreBlocks {
-		var root string
-		baselineDoc, baselineTag, root, comparisonProvenance, err = recoverHistoricalBlocks(opts.HistoricalBlocks, previousDoc, opts.Previous.Provenance, dir)
-		if err != nil {
-			return err
-		}
-		for _, row := range oldSpec["block"].([]map[string]any) {
-			name := row["name"].(string)
-			if name == hostSource || slices.Contains(pinnedBlocks, name) {
-				oldPaths[name] = filepath.Join(root, name)
-				row["path"] = oldPaths[name]
-			}
-		}
-		oldSpec["provenance"] = comparisonProvenance
-	}
 	var availability struct {
 		Rows []json.RawMessage `json:"rows"`
 	}
@@ -423,7 +366,7 @@ func Run(opts Options, stdout io.Writer) error {
 		}
 		integrity = integrity && !(row.Required && row.Review)
 	}
-	if err := verifyPins(oldPaths, newPaths, candidate.CoreBlocks); err != nil {
+	if err := verifyPins(); err != nil {
 		return err
 	}
 	var origins [2]originRecords
@@ -485,16 +428,6 @@ func Run(opts Options, stdout io.Writer) error {
 	rows := slices.Concat(inventory.Derived, originRows,
 		inventory.DerivedSentinels, inventory.Raw, inventory.RawSentinels, inventory.Records, inventory.RIS, outcomeRows)
 	var before, after string
-	if !candidate.CoreBlocks {
-		before, _, err = replay.SHA256File(oldPaths[hostSource])
-		if err != nil {
-			return err
-		}
-		after, _, err = replay.SHA256File(newPaths[hostSource])
-		if err != nil {
-			return err
-		}
-	}
 	tag, err := candidateTag(opts)
 	if err != nil {
 		return err

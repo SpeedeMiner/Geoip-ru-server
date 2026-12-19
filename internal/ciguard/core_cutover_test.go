@@ -24,7 +24,7 @@ func TestCoreCutoverEventProfiles(t *testing.T) {
 			t.Errorf("missing Core build argument %s", want)
 		}
 	}
-	for _, retired := range []string{"source_profile:", "inputs.source_profile", "--historical-upstream-ab", "--historical-block-control", "ab_args", "Acquire pinned historical block control for PR comparison"} {
+	for _, retired := range []string{"source_profile:", "inputs.source_profile", "--historical-upstream-ab", "--historical-block-control", "ab_args", "Acquire pinned historical block control for PR comparison", "--ipsum", "BLOCKED_IPSUM_INPUT"} {
 		if strings.Contains(wf, retired) {
 			t.Errorf("retired PR comparison remains in workflow: %s", retired)
 		}

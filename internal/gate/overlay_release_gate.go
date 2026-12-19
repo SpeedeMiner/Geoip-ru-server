@@ -132,7 +132,6 @@ type OverlayOptions struct {
 	ReviewedOperatorPrefixesPath string
 	TemporaryRetentionPath       string
 	EffectiveBlockedPath         string
-	IpsumPath                    string
 	ManifestPath                 string
 	QualityPath                  string
 	RIRPath                      string
@@ -221,16 +220,12 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		"regional_admission_exclusions":         opts.RegionalAdmissionPath,
 		"reviewed_operator_prefixes":            opts.ReviewedOperatorPrefixesPath,
 		"hydra_geoip":                           opts.HydraPath,
-		"antifilter_ipsum":                      opts.IpsumPath,
 		"w1zardz_direct":                        opts.W1zardzPath,
 		"w1zardz_gaming_exclusions":             filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt"),
 		"reviewed_corporate_byoip":              filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"),
 		"corporate_asn_policy":                  filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"),
 		"routing_fixtures":                      filepath.Join(dataDir, "v41-routing-fixtures.tsv"),
 	} {
-		if coreBlocks && key == "antifilter_ipsum" {
-			continue
-		}
 		if coreProfile && (key == "hydra_geoip" || key == "w1zardz_direct" || key == "w1zardz_gaming_exclusions") {
 			continue
 		}

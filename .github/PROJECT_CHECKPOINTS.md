@@ -1,5 +1,21 @@
 # Project checkpoint log
 
+## Current state / resume from — Decommission 2/3 continued, 2026-12-19 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `3640fc2c6446ff962e627c07a1b6745f83ded9f2`; changes uncommitted, no candidate CI. Removed core-block A/B and historical block recovery; Source Health requires Core predecessor and candidate and uses Core inventory. Removed legacy CLI flags and `--ipsum` workflow input; Core Shadow remains. No policy files or PRIVATE/discovery inputs changed. IPv4/IPv6 delta expected 0/0; artifact parity unmeasured.
+- PowerShell: gofmt, go vet, targeted tests and diff check PASS; modified workflow has zero CR bytes. Full race suite outside sandbox FAIL only on Windows symlink privilege in audit and bgpindex; both packages PASS with those two tests skipped. Other packages PASS. In sandbox Git/MSYS and live fallback also failed; outside sandbox they PASS. Exact PR HEAD CI and pinned workflow replay remain unverified.
+- Remaining: historical replay compatibility still serves `v42-audit-source-loo.yml` pinned snapshots and `audit core-shadow`; preserving this workflow conflicts with unconditional deletion. Historical worker and gate branches remain. Next establish a tested replacement for pinned historical replay before removing those paths, verify Core-to-Core and pinned workflow on Linux, and compare client artifacts. No PR, merge or publication performed.
+- [#258 main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50525413335) completed SUCCESS: publish and CAS dispatch SUCCESS, offline replay SKIPPED. [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50525847734) seed and verify SUCCESS.
+
+
+## Previous state / resume from — Decommission 2/3 partial, 2026-12-19 UTC
+
+- F-ID N/A, R1. Base and repository HEAD `3640fc2c6446ff962e627c07a1b6745f83ded9f2`; working tree uncommitted. Removed Hydra metrics and counterfactual placeholders from CI reports, retaining previous manifest/DAT binding. Targeted report tests, gofmt and go vet PASS. Race suite FAIL: Windows symlink privileges, Git/MSYS access denied and audit live fallback. Candidate CI not run. IPv4/IPv6 coverage expected 0/0; artifact parity unmeasured.
+- Remaining: remove historical audit, replay and source-health branches and adjust tests. `v42-audit-source-loo.yml` invokes `audit core-shadow` for a pinned snapshot; reconcile the invocation with its removal. Production workflow passes `--ipsum` at `.github/workflows/geoip-v41.yml:577`, so retain the flag while called. Preserve private DAT and discovery for PR 3/3 and Core replay and integrity checks. No PR, merge or publication performed.
+- GitHub confirms [#257](https://github.com/SpeedeMiner/Geoip-ru-server/pull/257) merged `b90f5388e55f3fa89b0338120b8340735497ca07`, checked HEAD `d7fa2e1d563b642ca5203c15aaef4671f5010310`: six PR workflows SUCCESS; [main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50522864820) and [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50523525349) SUCCESS.
+- [#258](https://github.com/SpeedeMiner/Geoip-ru-server/pull/258) merged as base above, checked HEAD `779956c23c33ee6de558fcc9c4c7c9acd6d18abc`, six PR workflows SUCCESS. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50525413335) in progress at inspection; publication unverified.
+
+
 ## Current state / resume from — Core IPv6 client fixtures, 2026-12-19 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `354691bb27fca8a2d80cb231d88f0786961d7e0d`; working changes uncommitted. Pinned client validation to release `5b490ab1ab59492216a08760f20904e281875eb0`, built from the base. Manifest SHA-256 values match downloaded DAT and both SRS files. The preceding release had identical hashes.
