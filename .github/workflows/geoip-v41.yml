@@ -108,7 +108,6 @@ env:
   BLOCKED_SUBNET_INPUT: antifilter-subnet.lst
   BLOCKED_COMMUNITY_INPUT: antifilter-community.lst
   BLOCKED_REFILTER_INPUT: refilter-ipsum.lst
-  BLOCKED_IPSUM_INPUT: antifilter-ipsum.lst
   BLOCKED_BASELINE_INPUT: geoip_RU_v38_approved_blocked_baseline.txt
   V38_PINNED_IP_INPUT: geoip_RU_v38_pinned_antifilter-ip.lst
   V38_PINNED_IPRESOLVE_INPUT: geoip_RU_v38_pinned_antifilter-ipresolve.lst
@@ -574,7 +573,6 @@ jobs:
               --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
               --temporary-retention "$RETENTION_TABLE" \
               --effective-blocked "$V41_BLOCKED_FILE" \
-              --ipsum "$BLOCKED_IPSUM_INPUT" \
               --manifest "$V41_MANIFEST" \
               --quality "$V41_QUALITY_REPORT" \
               --rir "$RIR_RUKZBY_PREFIX_INPUT"

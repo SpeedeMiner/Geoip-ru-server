@@ -375,7 +375,6 @@ func loadIPv6Layers(root string) map[string]ipset.Space {
 		"kyoresuas-standard":          true,
 		"operator-whitelist":          true,
 		"w1zardz-service-direct":      true,
-		"hydra-whitelist":             true,
 		"reviewed-operator-prefixes":  true,
 		"reviewed-reachable-cdn":      true,
 		"temporary-release-retention": true,
@@ -449,14 +448,13 @@ type PRDeltaOptions struct {
 var (
 	prDeltaSources = []string{
 		"rir-RU", "rir-BY", "rir-KZ", "corporate-company-asn-origins",
-		"hydra-direct", "hydra-whitelist",
 	}
 	prDeltaOptional = []string{"static-override"}
 )
 
 type metricTuple [3]string
 
-func readSourceMetrics(path string, coreUpstream bool) (map[string]metricTuple, error) {
+func readSourceMetrics(path string) (map[string]metricTuple, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -503,9 +501,6 @@ func readSourceMetrics(path string, coreUpstream bool) (map[string]metricTuple, 
 		rows[key] = metricTuple{rec[idx["unique_cidrs"]], rec[idx["ipv4_addresses"]], rec[idx["ipv6_addresses"]]}
 	}
 	for _, req := range prDeltaSources {
-		if coreUpstream && (req == "hydra-direct" || req == "hydra-whitelist") {
-			continue
-		}
 		if _, ok := rows[req]; !ok {
 			return nil, fmt.Errorf("missing source metrics: %s", req)
 		}
@@ -578,15 +573,15 @@ func RunPRDelta(opts PRDeltaOptions, stdout io.Writer) error {
 	if coreUpstream && (man["source_profile"] != "v42-authoritative-core" || man["core_blocks"] != true) {
 		return fmt.Errorf("invalid Core candidate metrics profile")
 	}
-	previousCore, err := readPRDeltaBaselineProfile(opts.PreviousManifest, oldSHA)
+	_, err = readPRDeltaBaselineProfile(opts.PreviousManifest, oldSHA)
 	if err != nil {
 		return err
 	}
-	oldMet, err := readSourceMetrics(opts.PreviousMetrics, previousCore)
+	oldMet, err := readSourceMetrics(opts.PreviousMetrics)
 	if err != nil {
 		return err
 	}
-	newMet, err := readSourceMetrics(opts.CurrentMetrics, coreUpstream)
+	newMet, err := readSourceMetrics(opts.CurrentMetrics)
 	if err != nil {
 		return err
 	}
@@ -664,13 +659,9 @@ func RunPRDelta(opts PRDeltaOptions, stdout io.Writer) error {
 			ls, rs := "нет данных", "нет данных"
 			if lok {
 				ls = l[idx]
-			} else if previousCore && (k == "hydra-direct" || k == "hydra-whitelist") {
-				ls = "UNAVAILABLE (Core)"
 			}
 			if rok {
 				rs = r[idx]
-			} else if coreUpstream && (k == "hydra-direct" || k == "hydra-whitelist") {
-				rs = "UNAVAILABLE (Core)"
 			}
 			return ls + " → " + rs
 		}
@@ -1726,10 +1717,6 @@ func RunDirectProvenance(opts DirectProvenanceOptions) error {
 		"candidate_sha256": candSHA,
 		"cdn_ip_database":  advisory,
 		"providers":        providers,
-		"hydra_only_counterfactual": map[string]any{
-			"4": map[string]string{"only_counterfactual": "0"},
-			"6": map[string]string{"only_counterfactual": "0"},
-		},
 	}
 	if err := writeJSONFile(opts.Output, report); err != nil {
 		return err
@@ -1740,6 +1727,5 @@ func RunDirectProvenance(opts DirectProvenanceOptions) error {
 	var sb strings.Builder
 	sb.WriteString("### Scoped provider overlaps (advisory)\n")
 	fmt.Fprintf(&sb, "- Snapshot status: `%v`; providers: %d\n", advisory["status"], len(providers))
-	sb.WriteString("- Hydra-only counterfactual: IPv4=0, IPv6=0 addresses.\n")
 	return appendSummary(opts.Summary, sb.String())
 }

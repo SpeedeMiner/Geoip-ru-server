@@ -124,13 +124,11 @@ func healthSentinelRoles(name string) []string {
 		"geoip_RU_v38_approved_blocked_baseline.txt", "geoip_RU_v38_pinned_antifilter-ip.lst",
 		"geoip_RU_v38_pinned_antifilter-ipresolve.lst", "geoip_RU_v38_pinned_antifilter-subnet.lst":
 		return []string{"PROXY"}
-	case "Loyalsoldier:PRIVATE", "loyalsoldier-private.dat:PRIVATE", "hydra-geoip.dat:PRIVATE":
+	case "Loyalsoldier:PRIVATE", "loyalsoldier-private.dat:PRIVATE":
 		return []string{"PRIVATE"}
 	case healthIPverseName:
 		return []string{"DIRECT", "PROXY"}
-	case "selected-origins", "W1ZARDZ:IPv4", "w1zardz-ru-ipv4.txt", "hydra-geoip.dat:DIRECT",
-		"hydra-geoip.dat:WHITELIST", "loyalsoldier-ru.dat:RU", "loyalsoldier-by.dat:BY",
-		"v2fly-geoip.dat:RU", "v2fly-geoip.dat:BY", "v2fly-geoip.dat:KZ":
+	case "selected-origins":
 		return []string{"DIRECT"}
 	}
 	if strings.HasPrefix(name, "iana-") {

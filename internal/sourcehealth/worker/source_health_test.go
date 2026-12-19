@@ -189,22 +189,6 @@ func TestSourceHealthRawBindingsAndParsers(t *testing.T) {
 	if _, err := readHealthIANA(healthBlockSpec{iana, path}, 4); err == nil {
 		t.Fatal("invalid IANA reachability was accepted")
 	}
-	w1 := writeHealthTest(t, "w1.txt", []byte("IPSET,192.0.2.1,metadata\n# comment\n198.51.100.0/24\n"))
-	if got, err := readHealthW1ZARDZ(w1); err != nil || len(got) != 2 {
-		t.Fatalf("valid W1ZARDZ inventory: %v, %v", got, err)
-	}
-	w1 = writeHealthTest(t, "duplicate.txt", []byte("192.0.2.1\n192.0.2.1/32\n"))
-	if _, err := readHealthW1ZARDZ(w1); err == nil {
-		t.Fatal("duplicate W1ZARDZ host was accepted")
-	}
-	dat := writeHealthTest(t, "geoip.dat", data)
-	sidecar := writeHealthTest(t, "geoip.dat.sha256sum", []byte(fmt.Sprintf("%x  *geoip.dat\n", sha256.Sum256(data))))
-	if err := verifyHealthV2FlyChecksum(sidecar, dat); err != nil {
-		t.Fatal(err)
-	}
-	if err := verifyHealthV2FlyChecksum(sidecar, w1); err == nil {
-		t.Fatal("wrong V2Fly digest was accepted")
-	}
 }
 
 func TestStrictHealthRIRPools(t *testing.T) {
