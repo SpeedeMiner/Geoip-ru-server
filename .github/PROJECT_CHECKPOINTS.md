@@ -1,6 +1,15 @@
 # Project checkpoint log
 
-## Current state / resume from — regional RIS and workflow hygiene, 2026-12-19 UTC
+## Current state / resume from — local PR 1 CDN and CI — 2026-12-19 UTC
+
+- F-ID N/A, R2. Base and repository HEAD 0a8d0695b6dad79c9c821bc67d51012466ff40e5; PR 1 candidate prepared for review. Local checks apply to the working tree; exact PR HEAD CI is pending.
+- Added bounded jsDelivr request and targeted purge retries, preserving byte read-back and the generation verification boundary. Assemble uploads a checksummed Linux geoip-ctl for downstream jobs; publish builds locally only when resuming a pending generation. Input downloads use at most four workers and merge provenance in source order. RIS capture still depends on the downloaded IPverse archive.
+- Windows PowerShell: go test -race ./internal/ciguard/... ./internal/pubgen/... ./cmd/geoip-ctl/... PASS; go vet ./... PASS. Git Bash syntax checks PASS outside the sandbox after MSYS access was denied inside it. Production inputs and policy unchanged, IPv4/IPv6 output delta unmeasured.
+- GitHub confirms [#246](https://github.com/SpeedeMiner/Geoip-ru-server/pull/246) merged as 0a8d0695b6dad79c9c821bc67d51012466ff40e5, PR HEAD af99360d79c76801e9685d17c9fb943b2e0c2135, 5/5 workflows SUCCESS. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50481374470) resumed publication, verified public files and CDN, cleared pending and dispatched CAS. Assemble SKIPPED. [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50481563166) seed and verify SUCCESS.
+- [#245](https://github.com/SpeedeMiner/Geoip-ru-server/pull/245) merge 84b778da662268f65ac0ff9c6bced132b7db62a1, PR HEAD 015190380512d99ed56a8c525d41a12d073fea57, 5/5 workflows SUCCESS. The earlier main build failed at purge as recorded below.
+- Next verify exact-HEAD PR CI and Linux workflow execution. PR opening authorized; merge and manual workflow dispatch remain unauthorized.
+
+## Previous state / resume from — regional RIS and workflow hygiene, 2026-12-19 UTC
 
 - F-ID N/A, R2. Base main `84b778da662268f65ac0ff9c6bced132b7db62a1`. Initially tested code/workflow tree `0bde8f68de8e91db643a4194daab1fdd538d4e29` before the workflow job-order correction. CI exposed a text-based workflow assertion; moved concurrency below needs to preserve it. Strong RIS activity counts only regional origins; regional protection and health routing exclude IPv4 < /8 and IPv6 < /12. Invalid guard registries now fail closed with an error.
 - Removed duplicate archive checks, serialized the four maintenance-state persistence jobs, moved fuzz to 03:37 UTC and added job timeouts. No production data or policy ordering changed.

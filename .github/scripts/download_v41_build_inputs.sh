@@ -134,7 +134,7 @@ fi
 
 # Resolve each publisher once per run, verify the fetched bytes and record the exact refs.
 #
-# Independent downloads run concurrently (at most V41_DOWNLOAD_WORKERS, default 8).
+# Independent downloads run concurrently (at most V41_DOWNLOAD_WORKERS, default 4).
 # Every job keeps the exact retry/timeout/mirror/validation behaviour of the
 # sequential helpers above. Each job writes provenance rows to its own file, and the
 # rows are merged into INPUT_PROVENANCE strictly in the original queue order only
@@ -155,36 +155,38 @@ v41_queue_late() {
 }
 
 v41_run_phase() {
-  local phase="$1" stage="$2" limit="${V41_DOWNLOAD_WORKERS:-8}" i
-  if [[ ! "$limit" =~ ^[1-9][0-9]*$ || limit -le 0 ]]; then
-    echo "::error::V41_DOWNLOAD_WORKERS must be a positive integer"
+  local phase="$1" stage="$2" limit="${V41_DOWNLOAD_WORKERS:-4}" i failed=0
+  local -a pids=() indexes=()
+  if [[ ! "$limit" =~ ^[1-4]$ ]]; then
+    echo "::error::V41_DOWNLOAD_WORKERS must be between 1 and 4"
     return 1
   fi
+  v41_wait_batch() {
+    local j
+    for j in "${!pids[@]}"; do
+      if ! wait "${pids[$j]}"; then
+        echo "::error::Download job #${indexes[$j]} failed: ${V41_JOB_CMDS[${indexes[$j]}]}"
+        failed=1
+      fi
+      cat "$stage/${indexes[$j]}.log"
+    done
+    pids=()
+    indexes=()
+  }
   for i in "${!V41_JOB_CMDS[@]}"; do
     [[ "${V41_JOB_PHASE[$i]}" == "$phase" ]] || continue
-    while (( $(jobs -rp | wc -l) >= limit )); do wait -n || true; done
     (
-      # set -e stays active here; the EXIT trap records the real exit status.
-      trap 'echo "$?" > "$stage/$i.rc"' EXIT
       INPUT_PROVENANCE="$stage/$i.tsv"
       : > "$INPUT_PROVENANCE"
       eval "${V41_JOB_CMDS[$i]}"
     ) > "$stage/$i.log" 2>&1 &
+    pids+=("$!")
+    indexes+=("$i")
+    if (( ${#pids[@]} == limit )); then v41_wait_batch; fi
   done
-  wait
-  local failed=0 rc
-  for i in "${!V41_JOB_CMDS[@]}"; do
-    [[ "${V41_JOB_PHASE[$i]}" == "$phase" ]] || continue
-    cat "$stage/$i.log"
-    rc="$(cat "$stage/$i.rc" 2>/dev/null || echo 1)"
-    if [[ "$rc" != 0 ]]; then
-      echo "::error::Download job #$i failed (exit $rc): ${V41_JOB_CMDS[$i]}"
-      failed=1
-    fi
-  done
+  v41_wait_batch
   return "$failed"
 }
-
 v41_fetch_upstream() {
   local profile="${V42_PIPELINE_MODE:-legacy}"
   if [[ "$upstream_source_profile" == core ]]; then
@@ -313,9 +315,9 @@ fi
 
 stage_dir="$(mktemp -d)"
 trap 'rm -rf -- "$stage_dir" ${ctl_tmp:+"$ctl_tmp"}' EXIT
-echo "Running ${#V41_JOB_CMDS[@]} source downloads with up to ${V41_DOWNLOAD_WORKERS:-8} workers"
-v41_run_phase 1 "$stage_dir" || { echo "::error::At least one required source download failed"; exit 1; }
-v41_run_phase 2 "$stage_dir" || { echo "::error::At least one required source download failed"; exit 1; }
+echo "Running ${#V41_JOB_CMDS[@]} source downloads with up to ${V41_DOWNLOAD_WORKERS:-4} workers"
+v41_run_phase 1 "$stage_dir"
+v41_run_phase 2 "$stage_dir"
 # Deterministic provenance: original sequential order, regardless of completion order.
 for i in "${!V41_JOB_CMDS[@]}"; do
   cat "$stage_dir/$i.tsv" >> "$INPUT_PROVENANCE"

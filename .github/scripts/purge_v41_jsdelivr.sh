@@ -9,24 +9,26 @@ source "$(dirname "${BASH_SOURCE[0]}")/v41_cdn_files.sh"
 purge_jsdelivr() {
   local path="$1"
   local key="/gh/${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY (owner/repo)}@cdn/${path}"
-  local response code
-  if response="$(curl --fail --location --silent --show-error \
-    --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 25 \
-    "https://purge.jsdelivr.net${key}")"; then
-    :
-  else
-    code=$?
-    printf '::warning::jsDelivr purge request failed for %s (curl %s)\n' "$path" "$code"
-    return 1
-  fi
-  if ! jq -e --arg key "$key" '
-    .status == "finished" and
-    .paths[$key].throttled == false and
-    (.paths[$key].providers | type == "object" and length > 0 and all(.[]; . == true))
-  ' >/dev/null <<< "$response"; then
-    printf '::warning::jsDelivr did not confirm purge for %s\n' "$path"
-    return 1
-  fi
+  local response code attempt
+  for attempt in 1 2 3; do
+    if response="$(curl --fail --location --silent --show-error \
+      --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 25 \
+      "https://purge.jsdelivr.net${key}")"; then
+      if jq -e --arg key "$key" '
+        .status == "finished" and
+        .paths[$key].throttled == false and
+        (.paths[$key].providers | type == "object" and length > 0 and all(.[]; . == true))
+      ' >/dev/null <<< "$response"; then
+        break
+      fi
+      printf '::warning::jsDelivr did not confirm purge for %s (attempt %s)\n' "$path" "$attempt"
+    else
+      code=$?
+      printf '::warning::jsDelivr purge request failed for %s (curl %s, attempt %s)\n' "$path" "$code" "$attempt"
+    fi
+    if (( attempt == 3 )); then return 1; fi
+    sleep 4
+  done
   printf 'jsDelivr purge confirmed: %s\n' "$path"
 }
 
