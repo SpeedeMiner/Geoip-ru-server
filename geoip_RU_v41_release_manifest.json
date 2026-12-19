@@ -37,8 +37,8 @@
       "sha256": "62dc2dea7beca969f7969d93d26495f2a70316c3aa9d33ef8b4c92469cd4bba2"
     },
     "geoip_RU_input_provenance.tsv": {
-      "bytes": 2303,
-      "sha256": "f39bee9aadf1a1ea71f6e498af58fcc602a35810825154c961a3d50ebd465498"
+      "bytes": 2305,
+      "sha256": "bc9fd777fc06b0240fbb335633f2a1aafc5c7ee469d4a447abbe615710f46378"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 4433,
@@ -46,27 +46,27 @@
     },
     "geoip_RU_v41_manifest.json": {
       "bytes": 22159,
-      "sha256": "86806bf074f14d09ea27a1ff18652c49944fc8f1be343df861412bcedac04d0b"
+      "sha256": "a064d4792729d0236991d5bcc1fabb7f2009f247e844698b30adead3599c2b21"
     },
     "v41-block-inputs.tar.gz": {
-      "bytes": 715,
-      "sha256": "0b525d51e54d382b70f930a5929de23d58093c8a1eb55cb17d26708ebbb0e02b"
+      "bytes": 716,
+      "sha256": "0ca0e7861b44ed940f4c1dfd7a8acf01cb10091da0896bae83a3a05d01e8115a"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 4981958,
-      "sha256": "db8d4ab9b1cb7fa82637d497d4d71381e0b67ec9cd376fef3539ddc92f6ec3bf"
+      "bytes": 4981961,
+      "sha256": "fae6842ff05926a9e61c3e323f1d5aa99fbbb3dcbc1eef90368d9c1b8510a88c"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 7022085,
-      "sha256": "69d35d005deabc7d5ac90aca20a675f4ef3de874059484230d3f67ab89d2649b"
+      "bytes": 7022107,
+      "sha256": "0f84df897614a3768c4ccd23f8faf8cc781a7343ba3f888d9ddcb3d3b93c5d12"
     },
     "v41-upstream-inputs.tar.gz": {
-      "bytes": 703,
-      "sha256": "1ea8392489fe665f6c72d5aa25a5f97209dd8f3d12a50d4672efb91137a36002"
+      "bytes": 700,
+      "sha256": "97c7b66e707bbdd0f072fda273dcc0d1591f75a305183aba97fb3607b5ff64a5"
     }
   },
   "run_attempt": 1,
   "schema": 3,
-  "source_commit": "89471cc5ffa188e1a863cfeb16a997d37308ea6b",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50456099777"
+  "source_commit": "de397c353d4e84c7bacb081ec8a8baa00c537a45",
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50457494208"
 }
