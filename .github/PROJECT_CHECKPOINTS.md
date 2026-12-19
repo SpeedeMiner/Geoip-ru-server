@@ -1,6 +1,20 @@
 # Project checkpoint log
 
-## Current state / resume from — local PR 2 BGP passes — 2026-12-19 UTC
+## Current state / resume from — F-012 operator metadata — 2026-12-19 UTC
+
+- F-012 R1. Base and repository HEAD `0bb744d9160d7e5d6c80a9394d880213d8eff0a7`. Working tree validated locally. PR creation authorized; exact candidate CI pending. No merge or manual publication authorized.
+- Converted 369 operator rows to six columns. Ordered country/prefix/origin ASN comparison against HEAD gives 369/369 and zero differences. Review dates use the last line-change committer date from Git blame as a proxy for review, with review_after 90 days later. RDAP URLs identify the row network address; live responses and historical review dates were not independently verified.
+- Policy and maintenance parsers accept the actual file. Existing gate and source-health readers accept the format. Windows race suite PASS outside the sandbox after Git/MSYS access was denied inside it. `go vet ./...` PASS. IPv4/IPv6 input delta 0; production artifact coverage was not measured. CLI review-schedule dry run at 2026-12-19 reports 369 OK, 0 overdue. Next verify exact-HEAD PR CI. Independently verify evidence and review provenance before production reliance.
+
+## Merged PR reconciliation — 2026-12-19 UTC
+
+- GitHub confirms [#245](https://github.com/SpeedeMiner/Geoip-ru-server/pull/245) merged `84b778da662268f65ac0ff9c6bced132b7db62a1`, HEAD `015190380512d99ed56a8c525d41a12d073fea57`, 5 successful workflows. Main build failed at purge as recorded below.
+- [#246](https://github.com/SpeedeMiner/Geoip-ru-server/pull/246) merged `0a8d0695b6dad79c9c821bc67d51012466ff40e5`, HEAD `af99360d79c76801e9685d17c9fb943b2e0c2135`, 5 successful workflows. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50481374470) published and dispatched CAS successfully.
+- [#247](https://github.com/SpeedeMiner/Geoip-ru-server/pull/247) merged `5b42d6263e70f3a90ddacbded53a7d1fb1571266`, HEAD `4fe6883ea294f103fdfb66ab9c6494ef32eab86b`, 4 successful workflows returned. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50485792229) and [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50486395543) SUCCESS.
+- [#248](https://github.com/SpeedeMiner/Geoip-ru-server/pull/248) merged as base above, HEAD `7522ea8be4a5b995698f4f825eacfcca1588f668`, 5 successful workflows. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50487332990) published and dispatched CAS successfully. [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50487967498) seed and verify SUCCESS. No new publication initiated here.
+
+
+## Previous state / resume from — local PR 2 BGP passes — 2026-12-19 UTC
 
 - F-ID N/A, R1. Base and repository HEAD `5b42d6263e70f3a90ddacbded53a7d1fb1571266`; changes are uncommitted. No candidate commit or CI exists. No push, PR or publication authorized.
 - Compat reports share one RIS scan. Overlay uses indexed regional IPverse prefixes and scans the archive only for missing ASNs. Global attribution retains broad RIS routes while overlay applies its own prefix bounds. Shared RIS thresholds are 5 peers, IPv4 /8, IPv6 /12. DAT and derived RIR bounds remain independent.
@@ -342,7 +356,7 @@ Conservative observed-work index, not a new audit or a claim that merge closes a
 | F-006, F-045, F-046 | Merged hardening; not re-audited | [#158](https://github.com/SpeedeMiner/Geoip-ru-server/pull/158) | Permissions and tool/action pins |
 | F-008 | Diagnostic; NO-GO step 2 | [#146](https://github.com/SpeedeMiner/Geoip-ru-server/pull/146) | No policy approval |
 | F-009, F-037 | Diagnostic | [#139](https://github.com/SpeedeMiner/Geoip-ru-server/pull/139) | MOAS/origin drift |
-| F-012 | Advisory implementation; validation pending | [#148](https://github.com/SpeedeMiner/Geoip-ru-server/pull/148) | Operator lifecycle and origin drift; exact-head CI pending |
+| F-012 | Advisory lifecycle merged; six-column metadata locally validated | [#230](https://github.com/SpeedeMiner/Geoip-ru-server/pull/230) | Review dates inferred from line history; independent evidence verification remains |
 | F-010, F-011 | Diagnostic | [#148](https://github.com/SpeedeMiner/Geoip-ru-server/pull/148) | Service overlay/operator scope |
 | F-013, F-018 | Merged correction; not re-audited | [#135](https://github.com/SpeedeMiner/Geoip-ru-server/pull/135), [#156](https://github.com/SpeedeMiner/Geoip-ru-server/pull/156) | Static overrides and legacy checks |
 | F-014 | Diagnostic; NO-GO step 2 | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157) | ipverse/IPv6 |
