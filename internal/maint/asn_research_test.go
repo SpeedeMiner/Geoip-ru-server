@@ -11,6 +11,49 @@ import (
 	"time"
 )
 
+func TestResearchOrganizationLegalNames(t *testing.T) {
+	const stamp = "2026-12-19T00:00:00Z"
+	for _, tc := range []struct {
+		asn                               uint32
+		rdap, peering, maintainer, status string
+	}{
+		{6697, "republican unitary telecommunication enterprise beltelecom", "beltelecom", "", "CORROBORATED"},
+		{58172, "freedom telecom operations llp", "freedom telecom as58172", "", "CORROBORATED"},
+		{210079, "eurobyte llc", "eurobyte", "mnt-ru-mchost1-1", "CORROBORATED"},
+		{60000, "king servers", "hosting solution", "", "CONFLICT"},
+		{60001, "example telecom llc", "example hosting ltd", "", "CONFLICT"},
+	} {
+		t.Run(fmt.Sprint(tc.asn), func(t *testing.T) {
+			subject := fmt.Sprintf("AS%d", tc.asn)
+			claim := func(source, issuer, dataset, family, object, value string) map[string]string {
+				return map[string]string{"source": source, "issuer": issuer, "dataset": dataset, "upstream_lineage": family, "source_family": family, "target": subject, "object_id": object, "observed_at": stamp, "claim_type": "ORGANIZATION_IDENTITY", "value": value}
+			}
+			claims := []map[string]string{
+				claim("rdap:ripe-autnum-org", "RIPE_NCC", "RDAP", "RIR_REGISTRATION", "ORG-EXAMPLE-RIPE", tc.rdap),
+				claim("peeringdb:net", "PEERINGDB", "NET", "PEERINGDB", subject, tc.peering),
+			}
+			if tc.maintainer != "" {
+				claims = append(claims, claim("rdap:ripe-autnum-org", "RIPE_NCC", "RDAP", "RIR_REGISTRATION", "ORG-EXAMPLE-RIPE", tc.maintainer))
+			}
+			e := map[string]any{"asn": tc.asn, "fetched_at": stamp, "sources": []string{"rdap:ripe-autnum", "peeringdb:net"}, "org_name": tc.rdap, "holder": tc.rdap, "ownership_signals": claims}
+			owner := revalidateResearchClaims(e, "ownership_signals", "ORGANIZATION_IDENTITY")
+			if owner["status"] != tc.status || owner["effective_independent_count"] != 2 {
+				t.Fatalf("unexpected ownership: %+v", owner)
+			}
+			candidate := evaluateResearchCandidate(e, nil, nil)
+			if candidate["automatic_admission"] != false {
+				t.Fatal("research must remain advisory")
+			}
+			if tc.status == "CORROBORATED" && candidate["ownership_confidence"] != "HIGH" {
+				t.Fatalf("candidate did not match: %+v", candidate)
+			}
+			if tc.status == "CONFLICT" && candidate["evidence_status"] != "CONFLICTING" {
+				t.Fatalf("conflict lost: %+v", candidate)
+			}
+		})
+	}
+}
+
 func TestResearchOrganizationIdentityNormalization(t *testing.T) {
 	const stamp = "2026-12-19T00:00:00Z"
 	for _, tc := range []struct{ name, pdb, status string }{
