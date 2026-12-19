@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package geoip;
+option go_package = "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto";
+
+// Wire-compatible GeoIP records for client DAT interchange.
+message CIDR {
+  bytes ip = 1;
+  uint32 prefix = 2;
+  string ip_addr = 68000;
+}
+message GeoIP {
+  string country_code = 1;
+  repeated CIDR cidr = 2;
+  bool inverse_match = 3;
+  bytes resource_hash = 4;
+  string code = 5;
+  string file_path = 68000;
+}
+message GeoIPList {
+  repeated GeoIP entry = 1;
+}

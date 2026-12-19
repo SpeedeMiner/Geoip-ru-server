@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
+	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"google.golang.org/protobuf/proto"
 )
 

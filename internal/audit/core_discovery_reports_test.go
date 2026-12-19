@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/upstream"
-	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 	"google.golang.org/protobuf/proto"
 )
 

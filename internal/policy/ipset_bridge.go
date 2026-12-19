@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
-	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 )
 
 type bgpIndexManifest = bgpindex.Manifest
