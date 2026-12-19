@@ -27,8 +27,14 @@ func TestCoreCutoverEventProfiles(t *testing.T) {
 			t.Errorf("%s must select Core for PR, push and schedule", key)
 		}
 	}
-	if !strings.Contains(wf, `if [[ "$GITHUB_EVENT_NAME" == pull_request && "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then`) ||
-		!strings.Contains(wf, "ab_args=(--historical-upstream-ab --historical-block-control") {
-		t.Error("historical comparison must remain isolated to passive PR builds")
+	for _, want := range []string{"block_args=(--core-blocks)", "block_args+=(--core-upstream)", "--emit-compat-reports=true \"${block_args[@]}\" \"${hold_args[@]}\""} {
+		if !strings.Contains(wf, want) {
+			t.Errorf("missing Core build argument %s", want)
+		}
+	}
+	for _, retired := range []string{"--historical-upstream-ab", "--historical-block-control", "ab_args", "Acquire pinned historical block control for PR comparison"} {
+		if strings.Contains(wf, retired) {
+			t.Errorf("retired PR comparison remains in workflow: %s", retired)
+		}
 	}
 }
