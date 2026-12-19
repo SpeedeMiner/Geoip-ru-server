@@ -565,6 +565,11 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 			return err
 		}
 	}
+	// Keep the loaded state available for evaluation, but never give persistence
+	// helpers a destination during a dry run.
+	if opts.DryRun {
+		progressPath, findingPath = "", ""
+	}
 
 	allTargets := targets
 	if opts.MaxMonitor > 0 && opts.MaxMonitor < len(targets) {
@@ -734,7 +739,7 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	if err := writeJSON(opts.OutPath, report); err != nil {
 		return err
 	}
-	if opts.UpdateBaselinePath != "" {
+	if !opts.DryRun && opts.UpdateBaselinePath != "" {
 		if err := updateASNAuditBaseline(opts.UpdateBaselinePath, prevPath, report); err != nil {
 			return err
 		}
@@ -901,8 +906,10 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 		}
 		progress["known_discovery_units"] = units
 		syncDiscoveryHistory(progress, history)
-		if err := saveResearchProgress(progressPath, progress, now); err != nil {
-			return nil, err
+		if progressPath != "" {
+			if err := saveResearchProgress(progressPath, progress, now); err != nil {
+				return nil, err
+			}
 		}
 	}
 	type candidate struct {
@@ -938,7 +945,10 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 		// atomic checkpoint; interruption cannot consume unpersisted work.
 		enqueueResearchCandidates(progress, candidateRows(), now)
 		syncDiscoveryHistory(progress, history)
-		return saveResearchProgress(progressPath, progress, now)
+		if progressPath != "" {
+			return saveResearchProgress(progressPath, progress, now)
+		}
+		return nil
 	}
 	queries := 0
 	skipped := []string{}

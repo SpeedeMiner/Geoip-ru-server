@@ -396,8 +396,10 @@ func reconcileFindings(ctx context.Context, path string, state, monitoring map[s
 		}
 		version, _ := researchCounter(state["state_version"])
 		state["state_version"], state["updated_at"] = version+1, findingISO(now)
-		if err := writeJSON(path, state); err != nil {
-			return err
+		if path != "" { // Evaluation without persistence (dry run).
+			if err := writeJSON(path, state); err != nil {
+				return err
+			}
 		}
 		before, err = json.Marshal(state)
 		return err
