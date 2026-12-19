@@ -2,7 +2,7 @@ name: v42 ASN Auto-Admission
 
 on:
   schedule:
-    - cron: '45 4 * * 0'
+    - cron: '45 6 * * *'
   workflow_dispatch:
     inputs:
       company_gap_research:
