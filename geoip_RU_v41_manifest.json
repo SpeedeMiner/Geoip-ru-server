@@ -99,36 +99,36 @@
     }
   },
   "final_v41_address_space": {
-    "ipv4": 52200381,
-    "ipv6": 922798621505507533297130217144320
+    "ipv4": 52008381,
+    "ipv6": 921293281582033232424336183263232
   },
   "generated_at": "2026-12-19T00:00:00+00:00",
   "global_infrastructure_guard": {
     "ipverse_sha256": "180dde3958213a79f9b21609a0dddb7173af29df15e9023fa49953e58030b2f8",
-    "mask_sha256": "e83e81f62426631f883a42a46167d3906eeb7d3ab2ed4d39b37de8e1988ac0bb",
+    "mask_sha256": "80ba792f9023230fce2c523b4fea822ff980fab3733ec7a3a923bc300d3d2966",
     "mode": "DENY_GEOIP_ONLY",
-    "registry_sha256": "a3841a83e17020001e883f1f9da51b7bbfa73133b15b554e06078d2b67b2b3a6",
+    "registry_sha256": "1a2048a09ef4288f7db9c5874df8eac777297555f19ed2237941d85fe79ff028",
     "removed_addresses": {
-      "ipv4": "2304",
-      "ipv6": "0"
+      "ipv4": "11264",
+      "ipv6": "1505339923474300872794033881088"
     },
     "removed_cidrs": {
-      "ipv4": 2,
-      "ipv6": 0
+      "ipv4": 26,
+      "ipv6": 14
     },
-    "ris_inputs_sha256": "1e4d8d16fbb7e5c51916a1ee2be2186149c1585aadc789cd748f62ebba006f15",
+    "ris_inputs_sha256": "713635172c89b596599464daadbf188e696e15f5cf23a8b2057b745f190b960d",
     "ris_sources": {
       "4": {
-        "bytes": 5680869,
+        "bytes": 5680870,
         "counts": {
           "as_set": 271,
           "excluded": 43,
           "low_visibility": 102434,
           "rows": 1269329
         },
-        "fetched_at": "2026-12-19T09:45:55.799859242Z",
-        "last_modified": "Sat, 19 Dec 2026 09:41:43 GMT",
-        "sha256": "0238da91a854157bfec49110216f4b19e7c35a5e560272aa8a44238aba9a7317",
+        "fetched_at": "2026-12-19T10:08:24.745353216Z",
+        "last_modified": "Sat, 19 Dec 2026 09:48:25 GMT",
+        "sha256": "b5628ceb7e0f98d2cbcbe14ba6115e179711e340f23e8bb38d229533106709a2",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
       },
@@ -140,23 +140,23 @@
           "low_visibility": 38882,
           "rows": 321714
         },
-        "fetched_at": "2026-12-19T09:45:55.273643918Z",
-        "last_modified": "Sat, 19 Dec 2026 09:37:58 GMT",
-        "sha256": "645910697fe5343f5fe99858b5d0eeb0aae9c671f0338f315c34c75e6c94f0f3",
+        "fetched_at": "2026-12-19T10:08:24.259097377Z",
+        "last_modified": "Sat, 19 Dec 2026 10:05:02 GMT",
+        "sha256": "aa20b24ac1d83c065b1709e7ab87ab82905d1ac6c46fca625ab48af10aca7109",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
       }
     },
     "schema": 2
   },
-  "input_provenance_sha256": "bc9fd777fc06b0240fbb335633f2a1aafc5c7ee469d4a447abbe615710f46378",
+  "input_provenance_sha256": "f39bee9aadf1a1ea71f6e498af58fcc602a35810825154c961a3d50ebd465498",
   "input_sha256": {
     "blocked_exact_and_legacy": "588e1b1764484c4a061ca729b7a64ee92e663cead7db11fc32132d023450a2f1",
     "blocked_resolver_only": "57ab2c10cb2387a820abf33008e0b029fece0746b75f26a2a82814d642dd3241",
     "corporate_asn_policy": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
     "corporate_company_asn_origin_prefixes": "c05d3a49c03d38924b2b85611abd3a6fa7ce22fecd352623007ece21c3471384",
     "corporate_core_prefixes": "d97c56efc7f5142180d9c0771735912f3bd5a8641a868c01feb20df11580bdf9",
-    "regional_admission_exclusions": "fb0b1101886b0d48495563fba40fbd0042b22a81c8f6515e5eb59905bba7df2d",
+    "regional_admission_exclusions": "3413d4d55625e457b330f500e12e8b5f69bb0cb6d3cc2f1b7aa8d6c10df20df5",
     "regional_origin_prefixes": "fd28d5ea920872fb1b382cf6f0951ecc3b5a53555640979e751f8ce506eec05b",
     "regional_rir_inventory": "6adb79c4927169890da0759d4017f4fba84ff81da32bbce984e58be3fe61f6f7",
     "reviewed_corporate_byoip": "26fbdaee0787e3170f28cf10aa3285ff0cf6d4d86fc147b90301236a741d194c",
@@ -170,11 +170,11 @@
     "verified_service_overlay": "ad7b4976e8029f6aa5d797616224d4bbacb4827734eb05dd9d802958b0924b86"
   },
   "normalized_manifest_sha256": "a6865ac87b1b23b94ff40ee7cf4be893cc86742fc6e3ca2f090e5287020ad4ff",
-  "output_bytes": 180979,
-  "output_sha256": "2b939c479e4bb2479cda7e0e11c2b1800ba5f3ce84b95c389f91deca1fa62c27",
+  "output_bytes": 183991,
+  "output_sha256": "29b40ae2522e8eea005e6be359333520862a1786c9fd9f7e98c5768b6e8a4f91",
   "pipeline_contract": "v42-core-v1",
   "pre_overlay_sha256": "44d167c856cb2223aeafd958b7199a9a86618e988b0781844fdd4c7ee2e13f67",
-  "predecessor_release_sha": "bed1998dcc10c5eebdd3e221cb5e52ba5ef199d2",
+  "predecessor_release_sha": "68c796589b447008da6ebb9a54663f3259420b05",
   "regional_admission_exclusions": {
     "records": [
       {
@@ -288,10 +288,3489 @@
         "delegated_country": "RU",
         "origin_asn": "AS47328",
         "prefix": "212.124.106.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.208.0/20"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.0.0/20"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "85.28.48.0/21"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.24.0/21"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "212.124.112.0/21"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "212.124.120.0/21"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "31.204.4.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.28.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "78.41.84.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "80.89.4.0/22"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "83.222.124.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.184.20.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "109.238.192.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.128.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.132.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.136.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.140.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.164.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.168.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.172.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.192.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.196.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "176.100.140.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.16.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.32.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.44.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.64.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.72.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.59.232.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.89.104.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.89.108.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.185.144.0/22"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "212.124.96.0/22"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "212.124.100.0/22"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "212.124.108.0/22"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "31.204.24.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "45.95.130.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "82.117.80.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "85.28.36.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "85.28.38.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "85.28.40.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "85.28.44.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.0.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.4.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.6.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.184.8.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.184.10.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.184.12.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.14.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.24.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.26.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.240.206.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "93.177.118.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "109.238.196.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "109.238.198.0/23"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.200.0/23"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.202.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.148.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.150.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.160.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.182.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.184.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.186.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.202.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.250.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "176.100.128.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "176.100.132.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "176.100.134.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "176.100.136.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "176.100.138.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.20.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.36.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.40.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.42.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.48.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.50.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.52.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.54.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.58.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.60.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.62.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.78.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.90.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.92.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.106.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.108.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.116.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.124.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.24.110.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.71.144.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.71.212.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.79.76.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.81.172.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.81.184.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.81.186.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.88.96.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.96.134.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.97.0.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.97.2.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.105.44.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.113.136.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.168.210.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.180.110.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.182.128.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.246.218.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.253.26.0/23"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "193.221.212.0/23"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "212.124.104.0/23"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "5.44.42.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "5.181.2.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "5.181.3.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "5.181.170.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "5.183.252.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "31.129.22.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.1.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.2.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.3.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "31.204.26.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "31.204.27.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.48.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.49.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "31.204.50.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.51.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.52.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "31.204.53.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.54.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "31.204.55.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "45.10.167.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "45.66.208.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.82.13.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.87.152.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "45.88.100.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "45.88.101.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.93.10.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.93.11.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.93.213.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "45.95.128.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.95.232.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.95.233.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "45.132.184.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.143.200.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "45.148.124.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.151.61.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.151.234.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "45.151.235.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "46.29.234.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "46.29.235.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "46.29.238.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "46.148.208.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "46.148.209.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "46.148.210.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "46.148.211.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "62.133.60.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "62.133.61.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "62.133.62.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "62.133.63.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "KZ",
+        "origin_asn": "AS215540",
+        "prefix": "77.73.133.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "77.83.116.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "77.83.245.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "77.83.246.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "77.220.192.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "77.220.193.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "77.220.194.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "77.220.195.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "78.136.248.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "78.136.249.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "78.136.250.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "78.136.251.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "78.136.252.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "78.136.253.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "78.153.131.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "78.153.139.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "78.153.144.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "80.66.72.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "80.66.78.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "80.89.0.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "80.89.2.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "80.89.3.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "81.17.159.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "81.19.139.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "81.19.140.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "81.19.141.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "81.177.214.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "81.177.215.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "82.117.82.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "82.117.83.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "82.117.85.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "82.117.88.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "82.117.90.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "83.217.9.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "83.217.11.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "85.28.32.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "85.28.33.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "85.28.34.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "85.28.35.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "85.28.42.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "85.28.43.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "85.28.46.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "85.28.56.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "85.28.58.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "85.28.60.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "85.159.228.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "85.159.229.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "85.234.100.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "87.251.69.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "87.251.85.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "88.204.40.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "88.204.41.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "88.204.43.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "88.204.46.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.19.56.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "89.23.103.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "89.23.107.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "89.23.108.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.2.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.3.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.16.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.184.17.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.184.18.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.19.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.28.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.184.29.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.184.30.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.184.31.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.185.76.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.185.77.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "89.185.79.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "89.185.80.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "89.185.81.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "89.185.82.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "89.185.84.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.185.86.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "89.185.87.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "89.191.232.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "91.204.180.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "91.204.181.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "91.218.139.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "91.218.176.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "91.218.177.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "91.218.178.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "91.219.23.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "91.231.180.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.51.48.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.51.49.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.51.50.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.51.51.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.51.52.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.51.53.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.51.54.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.51.55.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "92.118.112.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.240.196.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.240.198.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.240.199.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.240.200.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "92.240.204.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.240.215.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "92.240.217.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "94.103.0.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "109.172.54.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "109.172.55.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "109.238.200.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "109.238.201.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "109.238.202.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "109.238.203.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "109.238.205.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "109.238.206.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "109.238.207.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "130.49.187.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "130.49.188.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "130.49.189.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "130.49.190.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "130.49.191.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "130.49.218.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "130.49.219.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "141.98.170.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "141.98.233.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "141.98.234.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "145.249.109.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "145.249.115.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "146.19.78.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "146.19.91.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.49.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.50.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.51.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.60.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.66.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.67.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.84.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.85.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.86.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.87.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.116.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.126.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.177.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.178.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.179.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.204.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.217.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.220.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "147.45.221.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "147.78.180.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "147.78.182.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "147.78.183.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "153.80.240.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "153.80.241.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "153.80.242.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "153.80.243.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "157.22.240.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.144.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.145.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.146.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.147.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.152.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.153.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.154.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.155.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.156.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.157.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.158.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.159.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.162.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.163.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.176.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.177.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.180.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.181.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.188.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.189.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.190.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.191.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.200.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.201.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.205.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "158.46.206.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "158.46.207.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "160.20.156.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "160.20.157.0/24"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "176.58.60.0/24"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "176.58.61.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "176.118.37.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "178.22.31.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "178.130.46.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "178.130.47.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.22.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.23.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.38.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.39.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.56.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.57.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.68.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.69.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.70.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.71.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.76.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.77.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.82.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.84.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.85.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.86.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.87.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.88.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.89.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.94.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.95.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.96.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.97.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.98.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.99.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.100.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.101.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.102.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.103.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.104.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.105.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.110.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.111.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.112.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.113.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.114.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.115.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.118.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.119.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "178.171.120.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.126.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "178.171.127.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.39.204.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.39.207.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.42.163.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "185.61.217.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "185.61.218.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "185.61.219.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "185.61.221.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "185.61.222.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "185.61.223.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.68.186.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.68.187.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.68.245.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.71.214.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.71.215.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.73.180.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.73.181.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.75.132.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.75.135.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.76.243.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.77.138.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.77.139.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "185.77.220.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "185.77.222.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "185.77.223.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.79.48.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.79.49.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.79.50.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.79.51.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.79.78.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.79.79.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.79.132.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.79.133.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.81.146.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.81.147.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.81.175.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.88.98.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.88.99.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "185.88.100.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.89.40.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.89.41.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.95.100.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.95.101.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.95.102.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.95.103.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.95.228.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.96.38.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.96.39.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.96.81.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.96.82.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.96.83.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.96.133.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.98.43.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.100.156.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.100.159.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.101.203.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.102.114.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.111.24.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.138.88.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.138.89.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.138.90.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.156.72.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.161.251.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.168.208.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.175.224.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.177.238.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.182.130.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.182.131.0/24"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "185.190.188.0/24"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "185.190.189.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.193.89.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.232.18.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.232.19.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.236.20.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.238.88.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.238.89.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.246.216.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "185.247.184.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "185.253.24.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "185.253.25.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "188.119.121.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.32.176.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.38.228.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.38.229.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.38.230.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.38.231.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.43.249.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "193.221.214.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "193.221.215.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "193.222.251.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "193.223.69.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "193.223.103.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.228.128.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.233.74.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.233.83.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.233.199.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.233.252.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "193.233.253.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "193.238.192.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "193.238.193.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "193.238.194.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "193.238.195.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "194.28.192.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "194.104.8.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "194.104.11.0/24"
+      },
+      {
+        "assignment_country": "AG",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS42065",
+        "prefix": "194.110.66.0/24"
+      },
+      {
+        "assignment_country": "GB",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS215540",
+        "prefix": "194.113.235.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS209372",
+        "prefix": "195.234.90.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS213541",
+        "prefix": "195.234.91.0/24"
+      },
+      {
+        "assignment_country": "CH",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS47328",
+        "prefix": "212.124.107.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "213.108.0.0/24"
+      },
+      {
+        "assignment_country": "US",
+        "checked_on": "2026-12-19",
+        "delegated_country": "RU",
+        "origin_asn": "AS26548",
+        "prefix": "217.145.224.0/24"
       }
     ],
     "removed_after_block_policy": {
-      "ipv4": 44701,
+      "ipv4": 227741,
       "ipv6": 0
     },
     "role": "exact-foreign-admission-review"
@@ -408,7 +3887,7 @@
   "source_health": {
     "contract": "F-043-v2",
     "pipeline_profile": "v42",
-    "predecessor_release_sha": "bed1998dcc10c5eebdd3e221cb5e52ba5ef199d2",
+    "predecessor_release_sha": "68c796589b447008da6ebb9a54663f3259420b05",
     "publication_allowed": true,
     "integrity_status": "PASS",
     "routing_critical_status": "PASS",
@@ -443,7 +3922,7 @@
     "scope": "exact release retention, not origin or reachability evidence"
   },
   "unobserved_non_regional_ipv6_guard": {
-    "after_ipv6_addresses": "922798621505507533297130217144320",
+    "after_ipv6_addresses": "921293281582033232424336183263232",
     "before_ipv6_addresses": "922798621505507533297130217144320",
     "ignored_overbroad_ris_routes": 2,
     "mask_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -600,19 +4079,19 @@
         "source_evidence": "https://rdap.db.ripe.net/autnum/211112"
       }
     ],
-    "ris_inputs_sha256": "1e4d8d16fbb7e5c51916a1ee2be2186149c1585aadc789cd748f62ebba006f15",
+    "ris_inputs_sha256": "713635172c89b596599464daadbf188e696e15f5cf23a8b2057b745f190b960d",
     "ris_sources": {
       "4": {
-        "bytes": 5680869,
+        "bytes": 5680870,
         "counts": {
           "as_set": 271,
           "excluded": 43,
           "low_visibility": 102434,
           "rows": 1269329
         },
-        "fetched_at": "2026-12-19T09:45:55.799859242Z",
-        "last_modified": "Sat, 19 Dec 2026 09:41:43 GMT",
-        "sha256": "0238da91a854157bfec49110216f4b19e7c35a5e560272aa8a44238aba9a7317",
+        "fetched_at": "2026-12-19T10:08:24.745353216Z",
+        "last_modified": "Sat, 19 Dec 2026 09:48:25 GMT",
+        "sha256": "b5628ceb7e0f98d2cbcbe14ba6115e179711e340f23e8bb38d229533106709a2",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"
       },
@@ -624,9 +4103,9 @@
           "low_visibility": 38882,
           "rows": 321714
         },
-        "fetched_at": "2026-12-19T09:45:55.273643918Z",
-        "last_modified": "Sat, 19 Dec 2026 09:37:58 GMT",
-        "sha256": "645910697fe5343f5fe99858b5d0eeb0aae9c671f0338f315c34c75e6c94f0f3",
+        "fetched_at": "2026-12-19T10:08:24.259097377Z",
+        "last_modified": "Sat, 19 Dec 2026 10:05:02 GMT",
+        "sha256": "aa20b24ac1d83c065b1709e7ab87ab82905d1ac6c46fca625ab48af10aca7109",
         "status": "available",
         "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"
       }
