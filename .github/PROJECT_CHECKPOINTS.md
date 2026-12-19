@@ -1,6 +1,14 @@
 # Project checkpoint log
 
-## Current state / resume from — FP cleanup 3/3, 2026-12-19 UTC
+## Current state / resume from — Core maintenance inputs, 2026-12-19 UTC
+
+- F-ID N/A, R2. Base and repository HEAD `8db2268807e5030e842a119860d18091a796c2db`. Working changes remove the AS42065 regional exclusion and use Core discovery inputs for daily rechecks. Subnet evidence can be read from the block archive. Three maintenance workflows accept missing legacy inputs and verify DAT, manifest and optional archive hashes.
+- Windows policy/gate/emit tests PASS. Full requested race suite failed on Git/MSYS access and an initially invalid test fixture, since corrected. Targeted race rerun in progress. Exact PR HEAD CI pending. IPv4 admission mask removes one /24; IPv6 input unchanged. Production output delta unmeasured.
+- Next verify targeted tests and exact PR HEAD CI, then measure candidate coverage. No merge or publication authorized.
+- Catch-up verified via GitHub API: [#243](https://github.com/SpeedeMiner/Geoip-ru-server/pull/243) merged `bfecdb1a6788c6a8422690a84b70a5b175a691fc`, HEAD `2c79c9853dd6d011dade2dc01dc113b0b3c478fc`; [main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50471772160) publication and public verification SUCCESS, CAS dispatch SUCCESS.
+- [#244](https://github.com/SpeedeMiner/Geoip-ru-server/pull/244) merged `8db2268807e5030e842a119860d18091a796c2db`, HEAD `a067b5f0206d125027072ce4a45ef1db4a0fc5be`, 5/5 PR workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50473096662). [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50474223950) published and verified public files, then failed jsDelivr purge; CAS dispatch SKIPPED. [Production health](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50474968048) SUCCESS.
+
+## Previous state / resume from — FP cleanup 3/3, 2026-12-19 UTC
 
 - F-ID N/A, R2. Base and repository HEAD `bfecdb1a6788c6a8422690a84b70a5b175a691fc`; changes uncommitted, no exact candidate HEAD or CI yet. Added nine global ASN rows after checking company policy and verified overlay for conflicts. IPverse evidence pinned to `e8c6771285e8319379cf1ecbd6020ac47a408152`.
 - RIS IPv4/IPv6 snapshots downloaded from RIPE RIS, peers >= 5. SHA-256 IPv4 `a343e7c044d6c93b591accb60905cc8d0c9e84f60f1128c1b5899ddb387434bf`, IPv6 `919e79d6f65c7db1d1386426eddb7f3ed51582d4c1f8bc012be9fbd84b686fb0`. Delegated RIR inventories used for country and ASN registration. Exact MOAS and overlapping regional RIS origins excluded. Added 497 non-overlapping IPv4 rows. Exclusion union increases by 254 CIDRs / 183,040 addresses. This is an input-mask delta, not a measured DIRECT output delta. AS20590 excluded.

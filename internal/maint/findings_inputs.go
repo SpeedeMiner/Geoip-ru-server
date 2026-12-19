@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
-	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 type findingLayers struct {
@@ -90,8 +90,8 @@ func loadFindingLayers(releaseDir, dataDir string, masks researchCoverageMasks) 
 	}
 	hardPath := filepath.Join(releaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt")
 	if err := parse(hardPath, false, classify); os.IsNotExist(err) {
-		subnets, _, invalid, subnetErr := replay.ReadBlockedFeed(filepath.Join(releaseDir, "antifilter-subnet.lst"))
-		if subnetErr != nil && !os.IsNotExist(subnetErr) || invalid != 0 {
+		subnets, subnetErr := discoveryinput.ReadSubnetFeed(releaseDir)
+		if subnetErr != nil && !os.IsNotExist(subnetErr) {
 			return findingLayers{}, fmt.Errorf("Core subnet evidence unavailable")
 		}
 		for _, p := range subnets {

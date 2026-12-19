@@ -118,17 +118,35 @@ jobs:
           set -euo pipefail
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
           base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${rel_sha}"
-          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum geoip_RU_v41_manifest.json geoip_RU_blocked_ip_exact_and_legacy_hard.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
+          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_manifest.json; do
             curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
               --connect-timeout 10 --max-time 30 --retry 2 \
               "$base/$name" -o "$RUNNER_TEMP/v42-release/$name"
           done
+          for name in v41-block-inputs.tar.gz geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum geoip_RU_blocked_ip_exact_and_legacy_hard.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
+            status="$(curl --location --silent --show-error --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 60 --retry 2 --output "$RUNNER_TEMP/v42-release/$name" --write-out '%{http_code}' "$base/$name")"
+            case "$status" in
+              200) ;;
+              404) rm -f "$RUNNER_TEMP/v42-release/$name" ;;
+              *) echo "::error::Failed to fetch $name ($status)"; exit 1 ;;
+            esac
+          done
+          if [[ -f "$RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" ]]; then
+            archive_sha="$(jq -er '.assets["v41-block-inputs.tar.gz"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
+            echo "$archive_sha  $RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" | sha256sum -c -
+          fi
           expected_sha="$(jq -er '.assets["geoip_RU.dat"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
           actual_sha="$(sha256sum "$RUNNER_TEMP/v42-release/geoip_RU.dat" | awk '{print $1}')"
           if [[ "$actual_sha" != "$expected_sha" ]]; then
             echo "::error::geoip_RU.dat SHA-256 mismatch: $actual_sha != $expected_sha"
             exit 1
           fi
+          if [[ -f "$RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" ]]; then
+            archive_sha="$(jq -er '.assets["v41-block-inputs.tar.gz"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
+            echo "$archive_sha  $RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" | sha256sum -c -
+          fi
+          expected_sha="$(jq -er '.assets["geoip_RU_v41_manifest.json"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
+          echo "$expected_sha  $RUNNER_TEMP/v42-release/geoip_RU_v41_manifest.json" | sha256sum -c -
           echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
 
       - name: Reconcile, audit and plan ASN admission

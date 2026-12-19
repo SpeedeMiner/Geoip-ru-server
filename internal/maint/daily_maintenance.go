@@ -18,9 +18,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
-	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 func parseAsOfTime(raw string, nowFn func() time.Time) (time.Time, error) {
@@ -265,26 +265,25 @@ func runASNDueRecheck(opts ASNAuditOptions) error {
 	var hard ipset.Space
 	hardLoaded := false
 	if opts.ReleaseDir != "" {
-		prefixes, _, invalid, err := replay.ReadBlockedFeed(filepath.Join(opts.ReleaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"))
-		if err == nil {
-			if invalid != 0 || len(prefixes) == 0 {
-				return fmt.Errorf("invalid published effective exclusions")
-			}
-			hard, err = ipset.FromPrefixes(prefixes)
-			if err != nil {
-				return err
-			}
-			hardLoaded = true
-		} else if !os.IsNotExist(err) {
-			return err
+		hard, err = discoveryinput.ReadDiscoveryBlockFeed(opts.ReleaseDir, dataDir, filepath.Join(opts.ReleaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"))
+		if err != nil {
+			return fmt.Errorf("load discovery block feed: %w", err)
 		}
+		hardLoaded = true
 	}
 	var effective *ipset.Space
 	if hardLoaded {
 		effective = &hard
 	}
 	masks := loadResearchCoverageFrom(opts.ReleaseDir, dataDir, effective)
-	layers, _ := loadFindingLayers(opts.ReleaseDir, dataDir, masks)
+	layers, err := loadFindingLayers(opts.ReleaseDir, dataDir, masks)
+	if err != nil && opts.ReleaseDir != "" {
+		return fmt.Errorf("load finding layers: %w", err)
+	}
+	var findingInputError string
+	if err != nil {
+		findingInputError = err.Error()
+	}
 
 	budgetSec := opts.BudgetSeconds
 	if budgetSec <= 0 {
@@ -500,6 +499,9 @@ func runASNDueRecheck(opts ASNAuditOptions) error {
 		"research_persisted":  researchPersisted,
 		"automatic_admission": false,
 		"decision":            "MANUAL_REVIEW",
+	}
+	if findingInputError != "" {
+		report["findings_input_error"] = findingInputError
 	}
 	if opts.OutPath != "" {
 		if err := writeJSON(opts.OutPath, report); err != nil {
