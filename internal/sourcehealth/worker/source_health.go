@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -410,16 +411,17 @@ type healthBlockSpec struct {
 }
 
 type healthSnapshotSpec struct {
-	Prefixes    string              `json:"prefixes"`
-	RIR         []healthRIRSpec     `json:"rir"`
-	Block       []healthBlockSpec   `json:"block"`
-	DAT         []healthDATSpec     `json:"dat"`
-	IPverse     string              `json:"ipverse"`
-	RIS         [2]*healthRISInput  `json:"ris"`
-	IANA        [2]*healthBlockSpec `json:"iana"`
-	Provenance  string              `json:"provenance"`
-	BoundPaths  map[string]string   `json:"bound_paths"`
-	Materialize bool                `json:"materialize_upstream"`
+	Prefixes      string              `json:"prefixes"`
+	RIR           []healthRIRSpec     `json:"rir"`
+	Block         []healthBlockSpec   `json:"block"`
+	DAT           []healthDATSpec     `json:"dat"`
+	IPverse       string              `json:"ipverse"`
+	RIS           [2]*healthRISInput  `json:"ris"`
+	IANA          [2]*healthBlockSpec `json:"iana"`
+	Provenance    string              `json:"provenance"`
+	BoundPaths    map[string]string   `json:"bound_paths"`
+	Materialize   bool                `json:"materialize_upstream"`
+	NativePrivate bool                `json:"native_private"`
 }
 
 type sourceHealthRequest struct {
@@ -751,15 +753,50 @@ func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (re
 	}
 	if spec.Materialize {
 		private := raw["loyalsoldier-private.dat:PRIVATE"]
+		privateName := "Loyalsoldier:PRIVATE"
+		if spec.NativePrivate {
+			if len(spec.DAT) != 0 || spec.IANA[0] == nil || spec.IANA[1] == nil {
+				return result, errors.New("native PRIVATE requires both IANA inputs and no DAT")
+			}
+			var included, excluded []netip.Prefix
+			for _, prefix := range bgpindex.BuiltInPrivatePrefixes() {
+				p, err := netip.ParsePrefix(prefix)
+				if err != nil {
+					return result, err
+				}
+				included = append(included, p)
+			}
+			for _, input := range spec.IANA {
+				for p := range raw[input.Name+":False"] {
+					included = append(included, p)
+				}
+				for p := range raw[input.Name+":True"] {
+					excluded = append(excluded, p)
+				}
+			}
+			base, err := ipset.FromPrefixes(included)
+			if err != nil {
+				return result, err
+			}
+			allow, err := ipset.FromPrefixes(excluded)
+			if err != nil {
+				return result, err
+			}
+			private = make(healthPrefixSet)
+			for _, p := range base.Subtract(allow).ToCIDRs() {
+				private[p] = struct{}{}
+			}
+			privateName = "IANA:PRIVATE"
+		}
 		var v4, v6 bool
 		for prefix := range private {
 			v4 = v4 || prefix.Addr().Is4()
 			v6 = v6 || !prefix.Addr().Is4()
 		}
 		if !v4 || !v6 {
-			return result, errors.New("Loyalsoldier PRIVATE requires both address families")
+			return result, errors.New("PRIVATE requires both address families")
 		}
-		derived["Loyalsoldier:PRIVATE"] = private
+		derived[privateName] = private
 	}
 	result.rirRecords = make(map[string]map[healthASNRange]struct{})
 	for _, spec := range spec.RIR {
@@ -1183,7 +1220,7 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 		}
 		// Reuse the already validated candidate inputs; no second archive scan.
 		// Overlay prefixes are corroboration for the outcome check only.
-		for _, name := range []string{"Telegram", "Loyalsoldier:PRIVATE"} {
+		for _, name := range []string{"Telegram", "Loyalsoldier:PRIVATE", "IANA:PRIVATE"} {
 			for prefix := range snapshots[1].inventory[0][name] {
 				result.RoutingHard = append(result.RoutingHard, prefix)
 			}

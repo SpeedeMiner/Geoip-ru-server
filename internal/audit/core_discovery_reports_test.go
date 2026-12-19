@@ -321,3 +321,32 @@ func TestBuildDiscoveryReportRejectsPlaceholdersAndCorruption(t *testing.T) {
 		assertIntegrityCode2(t, err)
 	})
 }
+
+func TestBuildCoreReportIANAOnly(t *testing.T) {
+	raw := t.TempDir()
+	for name, body := range map[string]string{
+		"geoip_RU_iana_non_global_prefixes.txt": "192.0.0.0/24\n2001:db8::/32\n",
+		"geoip_RU_iana_global_exceptions.txt":   "192.0.0.9/32\n2001:db8::1/128\n",
+	} {
+		if err := os.WriteFile(filepath.Join(raw, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := filepath.Join(t.TempDir(), "normalized")
+	if err := bgpindex.ExtractCoreNormalized(raw, out); err != nil {
+		t.Fatal(err)
+	}
+	report, err := BuildCoreReport(out, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Sources) != 2 || report.SourceRecordTotals.Sources != 2 {
+		t.Fatalf("unexpected inventory: %+v", report.SourceRecordTotals)
+	}
+	if err := os.WriteFile(filepath.Join(raw, "unexpected.dat"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildCoreReport(out, raw); err == nil {
+		t.Fatal("unexpected file accepted")
+	}
+}

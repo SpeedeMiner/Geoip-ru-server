@@ -6,3 +6,6 @@
 *.yaml text eol=lf
 *.tsv text eol=lf
 *.json text eol=lf
+
+# Keep the release-bound CSV fixture bytes, including their original line endings.
+internal/policy/testdata/private-parity/*.csv -text

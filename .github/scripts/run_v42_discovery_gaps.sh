@@ -89,7 +89,7 @@ if ! fetch "$raw/$hard_name" "$rel/$hard_name" 134217728; then
     *) status UNAVAILABLE "Pinned hard mask unavailable (HTTP $hard_status)." ;;
   esac
 fi
-for name in v41-upstream-sources.json v41-regional-admission-exclusions.tsv v41-reviewed-ipv6-admission-exclusions.tsv; do
+for name in v41-regional-admission-exclusions.tsv v41-reviewed-ipv6-admission-exclusions.tsv; do
   fetch "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$source/.github/data/$name" "$data/$name" 4194304 || status UNAVAILABLE "Release-bound policy input unavailable."
 done
 archive="v41-upstream-inputs.tar.gz"
@@ -99,37 +99,24 @@ verify_asset "$archive" || status CORRUPT "Positive-source bundle digest mismatc
 # Select the inventory from the digest-bound release policy, never from missing files.
 scope="$("$ctl" release-manifest upstream-scope "$rel" --manifest "$manifest" 2>/dev/null)" || status CORRUPT "Invalid release-bound upstream profile."
 case "$scope" in
-  upstream) bundle_scope=--upstream-catalog ;;
-  core-upstream) bundle_scope=--core-upstream-catalog ;;
+  native-upstream) bundle_args=(--native-upstream) ;;
+  upstream|core-upstream)
+    fetch "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$source/.github/data/v41-upstream-sources.json" "$data/v41-upstream-sources.json" 4194304 || status UNAVAILABLE "Historical source catalog unavailable."
+    if [[ "$scope" == core-upstream || "$scope" == native-upstream ]]; then bundle_args=(--core-upstream-catalog "$data/v41-upstream-sources.json"); else bundle_args=(--upstream-catalog "$data/v41-upstream-sources.json"); fi ;;
   *) status CORRUPT "Unknown release-bound upstream profile." ;;
 esac
-# Keep native strict restore (including mandatory PRIVATE and Telegram) for both profiles.
 prov="$rel/geoip_RU_input_provenance.tsv"
-"$ctl" bundle "$bundle_scope" "$data/v41-upstream-sources.json" restore "$prov" "$rel/$archive" "$work/raw" >/dev/null 2>&1 || status CORRUPT "Release-bound upstream bundle verification failed."
+"$ctl" bundle "${bundle_args[@]}" restore "$prov" "$rel/$archive" "$work/raw" >/dev/null 2>&1 || status CORRUPT "Release-bound upstream bundle verification failed."
 cp "$work/raw/telegram-official-cidrs.txt" "$data/v41-telegram-official-cidrs.txt" 2>/dev/null || status CORRUPT "Release-bound Telegram input missing."
-raw_dir="$work/raw"
-observation_time="$observed"
-observation_kind="Archived observations only"
-if [[ "$scope" == core-upstream ]]; then
-  # The Core archive intentionally contains no positive feeds. Use the accepted
-  # isolated allowlisted acquisition profile with a fresh directory/provenance.
-  # Never mix these observations into the generation's provenance or restore.
-  raw_dir="$work/discovery"
-  mkdir "$raw_dir"
-  prov="$work/discovery-provenance.tsv"
-  if timeout --kill-after=5s 180s env -u V41_HTTP_CACHE_DIR "$ctl" fetch upstream \
-    --profile discovery-v42 --catalog "$data/v41-upstream-sources.json" \
-    --root "$raw_dir" --provenance "$prov" >/dev/null 2>&1; then
-    observation_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    observation_kind="Independent positive-source acquisition; release archive has no advisory inputs"
-  else
-    # Discard unverifiable legacy provenance, not the independently pinned
-    # release or the separate country sources. No failed feed becomes evidence.
-    observation_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    printf 'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n' > "$prov"
-    observation_kind="Legacy positive acquisition unavailable; supplementary country acquisition separate"
-  fi
-fi
+# Positive country observations are acquired separately below. Retain the
+# release-bound archive only for verified policy inputs and never re-fetch or
+# reuse retired advisory DAT feeds for the discovery report.
+raw_dir="$work/discovery"
+mkdir "$raw_dir"
+prov="$work/discovery-provenance.tsv"
+printf 'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n' > "$prov"
+observation_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+observation_kind="Independent country observations; retired advisory feeds omitted"
 # Optional country feeds are isolated from the release and each other. Failed
 # acquisitions leave their pin absent, so the report says UNAVAILABLE.
 geo="$work/geoip"
@@ -214,7 +201,7 @@ jq -e '.schema == "v42-positive-discovery-v1" and .review_only == true and (.sou
 result=UNKNOWN
 if jq -e '.source_set_complete == true' "$work/report.json" >/dev/null; then
   result=AVAILABLE
-elif [[ "$scope" == core-upstream ]] && jq -e '.available_sources == 0 and ([.additional_geoip.inputs // {} | .[] | select(.availability == "AVAILABLE")] | length == 0)' "$work/report.json" >/dev/null; then
+elif [[ "$scope" == core-upstream || "$scope" == native-upstream ]] && jq -e '.available_sources == 0 and ([.additional_geoip.inputs // {} | .[] | select(.availability == "AVAILABLE")] | length == 0)' "$work/report.json" >/dev/null; then
   result=UNAVAILABLE
 fi
 {

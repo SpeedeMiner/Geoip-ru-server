@@ -584,8 +584,8 @@ func VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf string) 
 		!manifest.StrictSHA256 || manifest.AsOf != asOf || manifest.VerifiedInputs <= 0 {
 		return false, errIntegrity("invalid, non-strict or stale Core guard replay digest manifest")
 	}
-	if manifest.CoreUpstream {
-		if err := VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, "", asOf, true, true); err != nil {
+	if manifest.CoreUpstream || manifest.NativeUpstream {
+		if err := VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, "", asOf, true, manifest.CoreUpstream, manifest.NativeUpstream); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -664,7 +664,7 @@ func bindNormalizedFiles(out map[string]string, normDir, coreRawDir string) erro
 		if coreRawDir != "" {
 			return errIntegrity("expected Core normalized manifest")
 		}
-	case "v42-core-v1":
+	case "v42-core-v1", "v42-core-v2":
 		if coreRawDir == "" {
 			return errIntegrity("Core normalized manifest requires isolated raw inputs")
 		}
@@ -710,7 +710,8 @@ func VerifyBuildReplayProfile(inputsDir, dataDir, replayDir, lockPath, asOf stri
 }
 
 // VerifyBuildReplayInventory requires the explicitly selected generation inventory.
-func VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, lockPath, asOf string, coreBlocks, coreUpstream bool) error {
+func VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, lockPath, asOf string, coreBlocks, coreUpstream bool, nativeOpt ...bool) error {
+	native := len(nativeOpt) != 0 && nativeOpt[0]
 	raw, err := os.ReadFile(filepath.Join(replayDir, "replay-digests.json"))
 	if err != nil {
 		return errIntegrity("missing replay digest manifest: %v", err)
@@ -720,21 +721,21 @@ func VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, lockPath, asOf st
 		!manifest.StrictSHA256 || manifest.AsOf != asOf || manifest.VerifiedInputs <= 0 {
 		return errIntegrity("invalid, non-strict or stale replay digest manifest")
 	}
-	if manifest.CoreBlocks != coreBlocks || manifest.CoreUpstream != coreUpstream || (coreUpstream && !coreBlocks) {
+	if manifest.CoreBlocks != coreBlocks || manifest.CoreUpstream != coreUpstream || manifest.NativeUpstream != native || (native && coreUpstream) || ((coreUpstream || native) && !coreBlocks) {
 		return errIntegrity("replay source profile mismatch")
 	}
-	n, err := verifyReplayInventory(inputsDir, lockPath, true, true, coreBlocks, coreUpstream)
+	n, err := verifyReplayInventory(inputsDir, lockPath, true, true, coreBlocks, coreUpstream, native)
 	if err != nil {
 		return err
 	}
-	inputs, err := buildInputBindingsInventory(inputsDir, dataDir, lockPath, coreBlocks, coreUpstream)
+	inputs, err := buildInputBindingsInventory(inputsDir, dataDir, lockPath, coreBlocks, coreUpstream, native)
 	if err != nil {
 		return err
 	}
 	if n != manifest.VerifiedInputs || !maps.Equal(inputs, manifest.BuildInputs) {
 		return errIntegrity("replay input binding mismatch")
 	}
-	files, err := buildReplayFilesInventory(replayDir, inputs, coreUpstream)
+	files, err := buildReplayFilesInventory(replayDir, inputs, coreUpstream || native)
 	if err != nil {
 		return err
 	}

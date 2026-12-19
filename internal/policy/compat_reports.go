@@ -779,7 +779,20 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		delete(manifest["input_sha256"].(map[string]string), "antifilter_ipsum")
 	}
 	if core {
-		manifest["pipeline_contract"] = "v42-core-v1"
+		raw, err := os.ReadFile(filepath.Join(opts.NormalizedDir, "manifest.json"))
+		if err != nil {
+			return err
+		}
+		var normalized struct {
+			Schema string `json:"schema_version"`
+		}
+		if err := json.Unmarshal(raw, &normalized); err != nil {
+			return err
+		}
+		if normalized.Schema != "v42-core-v1" && normalized.Schema != "v42-core-v2" {
+			return fmt.Errorf("unsupported Core normalized schema %q", normalized.Schema)
+		}
+		manifest["pipeline_contract"] = normalized.Schema
 	} else {
 		manifest["hydra_routing_intent"] = hydraRouting
 		manifest["service_sources"].(map[string]any)["w1zardz-service-direct"] = computeW1zardzStats(

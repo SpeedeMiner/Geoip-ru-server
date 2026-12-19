@@ -407,6 +407,7 @@ func TestUpstreamBundleScopeForPolicy(t *testing.T) {
 		{`{}`, BundleScopeUpstream},
 		{`{"source_profile":"v42-authoritative-core","pipeline_contract":"v42-normalized-v1","core_blocks":true}`, BundleScopeUpstream},
 		{core, BundleScopeCoreUpstream},
+		{strings.Replace(core, "v42-core-v1", "v42-core-v2", 1), BundleScopeNativeUpstream},
 		{strings.Replace(core, "v42-core-v1", "unknown", 1), ""},
 		{strings.Replace(core, "v42-authoritative-core", "legacy", 1), ""},
 		{strings.Replace(core, "true", "false", 1), ""},
@@ -425,5 +426,42 @@ func TestUpstreamBundleScopeForPolicy(t *testing.T) {
 		if _, err := UpstreamBundleScopeForPolicy(path, spec); err == nil {
 			t.Fatal("accepted unbound upstream profile")
 		}
+	}
+}
+
+// Native generations have an explicit policy marker and a Telegram-only
+// upstream bundle; historical Core bundles remain a distinct strict profile.
+func TestNativeUpstreamBundleRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	names := []string{upstreamArchive}
+	for archive := range snapshotMembers {
+		names = append(names, snapshotMemberNames(archive, BundleScopeCoreBlock, BundleScopeNativeUpstream)...)
+	}
+	prov, src := writeBundleFixture(t, root, names)
+	archive := filepath.Join(root, "native.tar.gz")
+	if _, err := CreateBundle(prov, src, archive, BundleScopeNativeUpstream, ""); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(root, "restored")
+	result, err := RestoreBundle(prov, archive, out, BundleScopeNativeUpstream, "")
+	if err != nil || len(result.Files) != 1 {
+		t.Fatalf("native restore: %+v, %v", result, err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "telegram-official-cidrs.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "loyalsoldier-private.dat")); !os.IsNotExist(err) {
+		t.Fatal("unexpected PRIVATE member")
+	}
+	mixed, mixedSrc := writeBundleFixture(t, t.TempDir(), append(names, "loyalsoldier-private.dat"))
+	if _, err := CreateBundle(mixed, mixedSrc, filepath.Join(root, "mixed.tar.gz"), BundleScopeNativeUpstream, ""); err == nil {
+		t.Fatal("accepted mixed generation")
+	}
+	body, err := os.ReadFile(prov)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := snapshotProvenance(body, BundleScopeCoreBlock, BundleScopeCoreUpstream); err == nil {
+		t.Fatal("historical Core accepted native provenance")
 	}
 }

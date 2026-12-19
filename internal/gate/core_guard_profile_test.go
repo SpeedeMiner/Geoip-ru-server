@@ -62,4 +62,18 @@ func TestCoreGuardProfile(t *testing.T) {
 	if _, err := coreGuardProfile(m, dir); err == nil {
 		t.Fatal("mixed normalized manifest accepted")
 	}
+	if err := os.WriteFile(path, []byte(`{"schema_version":"v42-core-v2","source_profile":"core-v42"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	digest, err = shaFileHex(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	native := newManifest("v42-authoritative-core", "v42-core-v2", map[string]string{})
+	if core, err := coreGuardProfile(native, dir); err != nil || !core {
+		t.Fatalf("native Core rejected: %v", err)
+	}
+	if _, err := coreGuardProfile(newManifest("v42-authoritative-core", "v42-core-v1", map[string]string{}), dir); err == nil {
+		t.Fatal("mixed version accepted")
+	}
 }

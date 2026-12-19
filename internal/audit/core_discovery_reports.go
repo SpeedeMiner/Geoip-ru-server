@@ -320,7 +320,7 @@ func parseStrictCoreTextFile(path string) ([]netip.Prefix, int, string, int64, e
 }
 
 // BuildCoreReport independently reconciles a v42-core-v1 normalized directory
-// against its isolated 3-file Core raw directory. Diagnostic-only; never used
+// against its isolated Core raw directory. Diagnostic-only; never used
 // by production admission, HOLD, or publication.
 func BuildCoreReport(normDir, rawDir string) (*CoreReport, error) {
 	if normDir == "" || rawDir == "" {
@@ -337,10 +337,10 @@ func BuildCoreReport(normDir, rawDir string) (*CoreReport, error) {
 	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
 		return nil, integrityErr("parse Core manifest: %v", err)
 	}
-	if manifest.SchemaVersion != "v42-core-v1" || manifest.SourceProfile != upstream.CoreProfile {
+	if (manifest.SchemaVersion != "v42-core-v1" && manifest.SchemaVersion != "v42-core-v2") || manifest.SourceProfile != upstream.CoreProfile {
 		return nil, integrityErr("unexpected Core manifest schema %q / profile %q", manifest.SchemaVersion, manifest.SourceProfile)
 	}
-	if len(manifest.Inputs) != 3 || len(manifest.Sets) != 4 {
+	if (manifest.SchemaVersion == "v42-core-v1" && len(manifest.Inputs) != 3) || (manifest.SchemaVersion == "v42-core-v2" && len(manifest.Inputs) != 2) || len(manifest.Sets) != len(manifest.Inputs)+1 {
 		return nil, integrityErr("unexpected Core manifest inventory counts (inputs=%d, sets=%d)", len(manifest.Inputs), len(manifest.Sets))
 	}
 
@@ -361,7 +361,10 @@ func BuildCoreReport(normDir, rawDir string) (*CoreReport, error) {
 		setByKey[k] = i
 	}
 
-	sourceIDs := []string{"iana-global-exceptions", "iana-non-global", "loyalsoldier-private"}
+	sourceIDs := []string{"iana-global-exceptions", "iana-non-global"}
+	if _, historical := inputByID["loyalsoldier-private"]; historical {
+		sourceIDs = append(sourceIDs, "loyalsoldier-private")
+	}
 	rawSets := make(map[string][]netip.Prefix, 3)
 	var countsBuf, auditBuf strings.Builder
 	countsBuf.WriteString("source_id\tcategories\tcidrs\tskipped\tinvalid\n")
@@ -508,6 +511,9 @@ func BuildCoreReport(normDir, rawDir string) (*CoreReport, error) {
 	// Independently reconcile final PRIVATE using ipset (independent of bgpindex trie).
 	var builtIn []netip.Prefix
 	for _, raw := range bgpindex.BuiltInPrivatePrefixes() {
+		if manifest.SchemaVersion == "v42-core-v1" && raw == "192.88.99.0/24" {
+			continue
+		}
 		p, err := bgpindex.ParseStrictPrefix(raw)
 		if err != nil {
 			return nil, integrityErr("invalid built-in private prefix %q: %v", raw, err)

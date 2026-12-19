@@ -7,7 +7,7 @@ dest="$(mktemp -d)"
 trap 'rm -rf -- "$dest"' EXIT
 stage_files() {
   [[ "${V42_PIPELINE_MODE:-v42}" == v42 ]]
-  jq -e 'type == "object" and .pipeline_contract == "v42-core-v1" and .source_profile == "v42-authoritative-core" and .core_blocks == true' "$source_dir/$V41_MANIFEST" >/dev/null
+  jq -e 'type == "object" and (.pipeline_contract == "v42-core-v1" or .pipeline_contract == "v42-core-v2") and .source_profile == "v42-authoritative-core" and .core_blocks == true' "$source_dir/$V41_MANIFEST" >/dev/null
   for file in \
     "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" \
     "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$V41_QUALITY_REPORT" "$QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_BLOCKED_SHA" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$REGIONAL_ORIGIN_PREFIXES" "$COMPANY_ASN_REGISTRY" "geoip_RU_company_asn_registry.sha256sum" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$ASN_STATS" \

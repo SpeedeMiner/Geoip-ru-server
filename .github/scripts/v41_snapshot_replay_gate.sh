@@ -30,6 +30,7 @@ block_args=(--core-blocks)
 upstream_scope="$("$tools/geoip-ctl" release-manifest upstream-scope "$candidate" --manifest "$manifest")"
 case "$upstream_scope" in
   core-upstream) block_args+=(--core-upstream) ;;
+  native-upstream) block_args+=(--native-upstream) ;;
   upstream) ;;
   *) echo "::error::Unknown upstream scope: $upstream_scope"; exit 2 ;;
 esac

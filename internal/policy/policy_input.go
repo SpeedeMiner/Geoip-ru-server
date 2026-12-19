@@ -9,9 +9,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
-	"google.golang.org/protobuf/proto"
 )
 
 var policyIANANotes = regexp.MustCompile(`(?:\s*\[[0-9]+\])+\s*$`)
@@ -62,46 +59,16 @@ func readPolicyIANA(snapshot policySnapshot, family int) (policySpace, policySpa
 }
 
 func readPolicyPrivate(snapshot policySnapshot) (policySpace, map[string]policyCounterfactual, error) {
-	var private policySpace
-	data, err := readSmallPolicyFile(snapshot.Files["loyalsoldier-private"], maxPolicyInputBytes)
-	if err != nil {
-		return private, nil, err
-	}
-	var geo router.GeoIPList
-	if err := proto.Unmarshal(data, &geo); err != nil {
-		return private, nil, err
-	}
 	builtin := newIPTrie()
 	insertBuiltInPrivate(builtin)
-	base := policySpaceFromPrefixes(builtin.toPrefixes())
-	found := false
-	for _, entry := range geo.Entry {
-		if normalizeName(entry.CountryCode) != "private" {
-			continue
-		}
-		if entry.InverseMatch {
-			return private, nil, errors.New("inverse Loyalsoldier PRIVATE is unsupported")
-		}
-		for _, cidr := range entry.Cidr {
-			prefix, ok := cidrPrefix(cidr)
-			if !ok {
-				return private, nil, errors.New("invalid Loyalsoldier PRIVATE")
-			}
-			found = true
-			private = addPolicyPrefix(private, prefix)
-		}
-	}
-	if !found {
-		return private, nil, errors.New("missing Loyalsoldier PRIVATE")
-	}
-	static := base.union(normalizePolicySpace(private))
+	static := policySpaceFromPrefixes(builtin.toPrefixes())
 	v4, except4, err := readPolicyIANA(snapshot, 32)
 	if err != nil {
-		return private, nil, err
+		return policySpace{}, nil, err
 	}
 	v6, except6, err := readPolicyIANA(snapshot, 128)
 	if err != nil {
-		return private, nil, err
+		return policySpace{}, nil, err
 	}
 	counterfactuals := map[string]policyCounterfactual{
 		"iana-v4": {status: "measured", replace: policyInputs{"private": static.union(v6).subtract(except6)}},

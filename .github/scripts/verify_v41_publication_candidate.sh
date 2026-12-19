@@ -52,16 +52,18 @@ block_profile() {
     else "historical" end' "$1"
 }
 upstream_profile() {
-  jq -er 'if .pipeline_contract == "v42-core-v1" then
+  jq -er 'if .pipeline_contract == "v42-core-v2" then
+    if .source_profile == "v42-authoritative-core" and .core_blocks == true then "native"
+    else error("invalid native generation") end
+    elif .pipeline_contract == "v42-core-v1" then
     if .source_profile == "v42-authoritative-core" and .core_blocks == true then "core"
     else error("invalid Core generation") end
     else "historical" end' "$1"
 }
 candidate_block_profile="$(block_profile "$V41_MANIFEST")"
 candidate_upstream_profile="$(upstream_profile "$V41_MANIFEST")"
-[[ "$candidate_block_profile" == core && "$candidate_upstream_profile" == core && "$V42_PIPELINE_MODE" == v42 ]]
-upstream_scope=--upstream-catalog
-if [[ "$candidate_upstream_profile" == core ]]; then upstream_scope=--core-upstream-catalog; fi
+[[ "$candidate_block_profile" == core && "$candidate_upstream_profile" == native && "$V42_PIPELINE_MODE" == v42 ]]
+upstream_args=(--native-upstream)
 bundle_profile=(--block-inputs)
 count_profile=(--feeds "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT")
 if [[ "$candidate_block_profile" == core ]]; then
@@ -93,7 +95,7 @@ sha256sum -c "$REGISTRY_INPUTS_SHA"
   --provenance "$INPUT_PROVENANCE" --archive "$IPVERSE_BGP_ARCHIVE"
 sha256sum -c "$UPSTREAM_INPUTS_SHA"
 "$geoip_ctl" bundle \
-  "$upstream_scope" "$scripts/../data/v41-upstream-sources.json" verify \
+  "${upstream_args[@]}" verify \
   "$INPUT_PROVENANCE" "$UPSTREAM_INPUTS_ARCHIVE"
 "$geoip_ctl" validate telegram --geoip "$V41_OUTPUT_FILE" --official-feed "$TELEGRAM_OFFICIAL_INPUT"
 grep -q '^PRE_PUBLICATION_V41_HARD_POLICY_GATE$' "$V41_QUALITY_REPORT"
@@ -225,7 +227,8 @@ if [[ "$previous_upstream_profile" == core ]]; then
     -o "$compiler_dir/previous-upstream-catalog.json"
   archive_args+=(--previous-core-upstream --previous-catalog "$compiler_dir/previous-upstream-catalog.json")
 fi
-if [[ "$candidate_upstream_profile" == core ]]; then archive_args+=(--candidate-core-upstream); fi
+if [[ "$previous_upstream_profile" == native ]]; then archive_args+=(--previous-native-upstream); fi
+if [[ "$candidate_upstream_profile" == native ]]; then archive_args+=(--candidate-native-upstream); fi
 if [[ "$stage" == publish ]]; then
   "$geoip_ctl" validate block-feed-counts \
     --previous "$previous_block_stats" --candidate "$BLOCKED_STATS_INPUT" \

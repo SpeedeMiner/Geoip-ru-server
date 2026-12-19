@@ -7,12 +7,14 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -300,5 +302,39 @@ func TestHealthSentinelsRejectScopedIPv6(t *testing.T) {
 				t.Fatalf("unexpected valid sentinel result: %v, %v", controls, err)
 			}
 		})
+	}
+}
+
+func TestNativePrivateUsesBoundIANAAndBuiltins(t *testing.T) {
+	dir := filepath.Join("..", "..", "policy", "testdata", "private-parity")
+	snap := healthSnapshotSpec{
+		Prefixes: writeHealthTest(t, "empty.tsv", nil), Materialize: true, NativePrivate: true,
+		IANA: [2]*healthBlockSpec{{Name: "iana-v4", Path: filepath.Join(dir, "iana-v4.csv")}, {Name: "iana-v6", Path: filepath.Join(dir, "iana-v6.csv")}},
+	}
+	result, err := loadHealthSnapshot(snap, healthArchiveLimits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prefixes []netip.Prefix
+	for p := range result.inventory[0]["IANA:PRIVATE"] {
+		prefixes = append(prefixes, p)
+	}
+	space, err := ipset.FromPrefixes(prefixes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if space.V4.Count() != "592708862" || space.V6.Count() != "4325545831231176725068219651071148031" {
+		t.Fatalf("unexpected PRIVATE counts %s %s", space.V4.Count(), space.V6.Count())
+	}
+	snap.IANA[1] = nil
+	if _, err := loadHealthSnapshot(snap, healthArchiveLimits{}); err == nil {
+		t.Fatal("accepted incomplete IANA inventory")
+	}
+}
+
+func TestNativePrivatePublicationRole(t *testing.T) {
+	role, err := healthRoutingRole("IANA:PRIVATE")
+	if err != nil || role != "ROUTING_CRITICAL" {
+		t.Fatalf("PRIVATE role: %q %v", role, err)
 	}
 }

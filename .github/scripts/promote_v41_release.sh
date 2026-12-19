@@ -95,6 +95,7 @@ upstream_scope="$("$geoip_ctl" release-manifest upstream-scope "$dest" --manifes
 upstream_args=(--upstream-catalog "$scripts/../data/v41-upstream-sources.json")
 case "$upstream_scope" in
   upstream) ;;
+  native-upstream) upstream_args=(--native-upstream) ;;
   core-upstream)
     # Pending/resumed generations use their own source catalog, never main's.
     source_sha="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$dest/staged-manifest.json")"

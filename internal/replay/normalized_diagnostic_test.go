@@ -155,3 +155,61 @@ func TestCoreReplayInventory(t *testing.T) {
 	_, err = verifyReplayInventory(root, "", true, true, true, false)
 	assertIntegrityExit2(t, err)
 }
+
+func TestCoreReplayIANAOnlyRawBinding(t *testing.T) {
+	inputs, prepared := t.TempDir(), t.TempDir()
+	out := map[string]string{}
+	for _, name := range coreNormalizedNames {
+		if name == "loyalsoldier-private.dat" {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(prepared, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out[name] = sha256Hex([]byte(name))
+	}
+	if err := stageCoreNormalizedRaw(inputs, prepared); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(prepared, CoreNormalizedRawDir)
+	if err := bindCoreNormalizedRaw(out, map[string]string{}, dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "loyalsoldier-private.dat"), []byte("stale"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	assertIntegrityExit2(t, bindCoreNormalizedRaw(out, map[string]string{}, dir))
+}
+
+func TestNativeReplayInventory(t *testing.T) {
+	root := t.TempDir()
+	var prov strings.Builder
+	prov.WriteString("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n")
+	names := []string{upstreamArchive}
+	for archive := range snapshotMembers {
+		names = append(names, snapshotMemberNames(archive, BundleScopeCoreBlock, BundleScopeNativeUpstream)...)
+	}
+	for _, name := range names {
+		body := []byte("x")
+		if err := os.WriteFile(filepath.Join(root, name), body, 0600); err != nil {
+			t.Fatal(err)
+		}
+		prov.WriteString(name + "\t" + name + "\thttps://example.org/input\t" + sha256Hex(body) + "\t1\tdownloaded\n")
+	}
+	if err := os.WriteFile(filepath.Join(root, sourceProvenance), []byte(prov.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	verify := func() (int, error) { return verifyReplayInventory(root, "", true, true, true, false, true) }
+	if n, err := verify(); err != nil || n != len(names) {
+		t.Fatalf("native inventory: %d %v", n, err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "loyalsoldier-private.dat"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verify(); err == nil {
+		t.Fatal("accepted stale historical input")
+	}
+	if _, err := verifyReplayInventory(root, "", true, true, true, true, true); err == nil {
+		t.Fatal("accepted mixed profiles")
+	}
+}

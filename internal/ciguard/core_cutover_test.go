@@ -14,12 +14,12 @@ func TestCoreCutoverEventProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	wf := string(raw)
-	for _, key := range []string{"V42_BLOCK_SOURCE_PROFILE", "V42_UPSTREAM_SOURCE_PROFILE"} {
-		if strings.Count(wf, "  "+key+": \"core\"\n") != 1 {
-			t.Errorf("%s must be fixed to Core", key)
+	for key, value := range map[string]string{"V42_BLOCK_SOURCE_PROFILE": "core", "V42_UPSTREAM_SOURCE_PROFILE": "native"} {
+		if strings.Count(wf, "  "+key+": \""+value+"\"\n") != 1 {
+			t.Errorf("%s must be fixed to %s", key, value)
 		}
 	}
-	for _, want := range []string{"block_args=(--core-blocks --core-upstream)", "--emit-compat-reports=true \"${block_args[@]}\" \"${hold_args[@]}\""} {
+	for _, want := range []string{"block_args=(--core-blocks --native-upstream)", "--emit-compat-reports=true \"${block_args[@]}\" \"${hold_args[@]}\""} {
 		if !strings.Contains(wf, want) {
 			t.Errorf("missing Core build argument %s", want)
 		}

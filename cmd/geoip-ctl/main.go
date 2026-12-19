@@ -125,22 +125,24 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	extractNorm := fs.Bool("extract-normalized", false, "also run normalized extraction into <out-dir>/normalized")
 	coreBlocks := fs.Bool("core-blocks", false, "prepare only routing-critical blocked sources (requires strict replay and normalized extraction)")
 	coreUpstream := fs.Bool("core-upstream", false, "use the complete Core generation inventory (requires --core-blocks)")
+	nativeUpstream := fs.Bool("native-upstream", false, "use DAT-free native generation inventory")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
 	}
 	_ = workers
 	start := time.Now()
 	manifest, err := replay.Run(replay.Options{
-		InputsDir:    *inputsDir,
-		OutDir:       *outDir,
-		DataDir:      *dataDir,
-		LockFile:     *lockFile,
-		AsOf:         *asOf,
-		StrictSHA256: *strictSHA,
-		BuildIndex:   *buildIndex,
-		ExtractNorm:  *extractNorm,
-		CoreBlocks:   *coreBlocks,
-		CoreUpstream: *coreUpstream,
+		InputsDir:      *inputsDir,
+		OutDir:         *outDir,
+		DataDir:        *dataDir,
+		LockFile:       *lockFile,
+		AsOf:           *asOf,
+		StrictSHA256:   *strictSHA,
+		BuildIndex:     *buildIndex,
+		ExtractNorm:    *extractNorm,
+		CoreBlocks:     *coreBlocks,
+		CoreUpstream:   *coreUpstream,
+		NativeUpstream: *nativeUpstream,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "replay error: %v\n", err)
@@ -422,6 +424,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	emitCompat := fs.Bool("emit-compat-reports", true, "emit downstream compatibility reports and geoip_RU_v41_manifest.json")
 	coreBlocks := fs.Bool("core-blocks", false, "build from strict Core blocked-source prep")
 	coreUpstream := fs.Bool("core-upstream", false, "build from the complete Core generation inventory (requires --core-blocks)")
+	nativeUpstream := fs.Bool("native-upstream", false, "use DAT-free native generation inventory")
 	sizeMetrics := fs.String("size-metrics", "", "optional output path for v41-size-metrics.json")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	workers := fs.Int("workers", 4, "worker count (reserved)")
@@ -450,16 +453,17 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		}
 		defer os.RemoveAll(tmpReplay)
 		if _, err := replay.Run(replay.Options{
-			InputsDir:    *inputsDir,
-			OutDir:       tmpReplay,
-			DataDir:      dataDirResolved,
-			LockFile:     *lockFile,
-			AsOf:         *asOf,
-			StrictSHA256: *strictSHA,
-			BuildIndex:   true,
-			ExtractNorm:  true,
-			CoreBlocks:   *coreBlocks,
-			CoreUpstream: *coreUpstream,
+			InputsDir:      *inputsDir,
+			OutDir:         tmpReplay,
+			DataDir:        dataDirResolved,
+			LockFile:       *lockFile,
+			AsOf:           *asOf,
+			StrictSHA256:   *strictSHA,
+			BuildIndex:     true,
+			ExtractNorm:    true,
+			CoreBlocks:     *coreBlocks,
+			CoreUpstream:   *coreUpstream,
+			NativeUpstream: *nativeUpstream,
 		}); err != nil {
 			fmt.Fprintf(stderr, "build replay error: %v\n", err)
 			return mapErrCode(err)
@@ -476,18 +480,19 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	}
 
 	buildOpts := policy.BuildOptions{
-		InputsDir:     *inputsDir,
-		ReplayDir:     effectiveReplayDir,
-		DataDir:       dataDirResolved,
-		RISDir:        *risDir,
-		HoldInputsDir: *holdDir,
-		NormalizedDir: effectiveNormDir,
-		AsOf:          *asOf,
-		Profile:       *profile,
-		StrictSHA256:  *strictSHA,
-		LockFile:      *lockFile,
-		CoreBlocks:    *coreBlocks,
-		CoreUpstream:  *coreUpstream,
+		InputsDir:      *inputsDir,
+		ReplayDir:      effectiveReplayDir,
+		DataDir:        dataDirResolved,
+		RISDir:         *risDir,
+		HoldInputsDir:  *holdDir,
+		NormalizedDir:  effectiveNormDir,
+		AsOf:           *asOf,
+		Profile:        *profile,
+		StrictSHA256:   *strictSHA,
+		LockFile:       *lockFile,
+		CoreBlocks:     *coreBlocks,
+		CoreUpstream:   *coreUpstream,
+		NativeUpstream: *nativeUpstream,
 	}
 	res, err := policy.RunBuild(buildOpts)
 	if err != nil {
@@ -512,7 +517,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	if *emitCompat {
 		datMeta := buildMan.Artifacts["geoip_RU.dat"]
 		coreRaw := ""
-		if *coreUpstream {
+		if *coreUpstream || *nativeUpstream {
 			coreRaw = filepath.Join(effectiveReplayDir, replay.CoreNormalizedRawDir)
 		}
 		if err := policy.EmitCompatReports(res, policy.CompatReportOptions{

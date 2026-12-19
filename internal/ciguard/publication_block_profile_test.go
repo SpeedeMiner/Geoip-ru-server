@@ -34,6 +34,7 @@ func TestPublicationStagingBlockProfiles(t *testing.T) {
 	}{
 		{"core blocks only", `{"core_blocks":true}`, "v42", "", false, false},
 		{"core generation without advisory", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "W1ZARDZ_INPUT", false, true},
+		{"native generation without advisory", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2"}`, "v42", "W1ZARDZ_INPUT", false, true},
 		{"historical normalized missing W1ZARDZ", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-normalized-v1"}`, "v42", "W1ZARDZ_INPUT", false, false},
 		{"mixed upstream profile", `{"core_blocks":true,"source_profile":"legacy","pipeline_contract":"v42-core-v1"}`, "v42", "W1ZARDZ_INPUT", false, false},
 		{"historical", `{}`, "v42", "", true, false},

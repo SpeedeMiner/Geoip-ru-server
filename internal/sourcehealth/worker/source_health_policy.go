@@ -60,7 +60,7 @@ func scaledHealthCountAbove(value string, factor int64, baseline string) bool {
 
 func assessHealthCIDR(delta healthSourceDelta, raw bool) healthCIDRRow {
 	name := delta.Source
-	protected := name == "Telegram" || name == "Loyalsoldier:PRIVATE"
+	protected := name == "Telegram" || name == "Loyalsoldier:PRIVATE" || name == "IANA:PRIVATE"
 	pinned := raw && strings.HasPrefix(name, "geoip_RU_v38_")
 	if raw {
 		protected = pinned || strings.HasPrefix(name, "iana-") ||

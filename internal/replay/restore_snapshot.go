@@ -240,8 +240,13 @@ func snapshotMemberNames(archive string, blockScope, upstreamScope BundleScope) 
 	if archive == "v41-block-inputs.tar.gz" && blockScope == BundleScopeCoreBlock {
 		return []string{"antifilter-subnet.lst"}
 	}
-	if archive == "v41-upstream-inputs.tar.gz" && upstreamScope == BundleScopeCoreUpstream {
-		return coreUpstreamMembers()
+	if archive == "v41-upstream-inputs.tar.gz" {
+		switch upstreamScope {
+		case BundleScopeCoreUpstream:
+			return coreUpstreamMembers()
+		case BundleScopeNativeUpstream:
+			return []string{"telegram-official-cidrs.txt"}
+		}
 	}
 	return snapshotMembers[archive]
 }

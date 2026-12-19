@@ -134,15 +134,20 @@ var rirSources = map[string]string{
 	"delegated-arin-extended-latest": "arin", "delegated-lacnic-latest": "lacnic", "delegated-ripencc-latest": "ripencc",
 }
 
-func snapshotSpec(input Snapshot) (map[string]any, map[string]string) {
+func snapshotSpec(input Snapshot, omitHistoricalDAT ...bool) (map[string]any, map[string]string) {
+	native := len(omitHistoricalDAT) != 0 && omitHistoricalDAT[0]
 	paths := make(map[string]string)
 	add := func(root, name string) map[string]any {
 		path := filepath.Join(root, name)
 		paths[name] = path
 		return map[string]any{"name": name, "path": path}
 	}
-	var dat, rir, block, iana []map[string]any
+	dat := make([]map[string]any, 0)
+	var rir, block, iana []map[string]any
 	for name, categories := range datSources {
+		if native {
+			continue
+		}
 		row := add(input.Upstream, name)
 		row["expected"] = categories
 		dat = append(dat, row)
@@ -163,7 +168,7 @@ func snapshotSpec(input Snapshot) (map[string]any, map[string]string) {
 	return map[string]any{
 		"dat": dat, "rir": rir, "block": block, "iana": iana, "ipverse": input.IPverse,
 		"provenance": input.Provenance, "bound_paths": paths,
-		"materialize_upstream": true,
+		"materialize_upstream": true, "native_private": native,
 	}, paths
 }
 
@@ -331,11 +336,12 @@ func Run(opts Options, stdout io.Writer) error {
 	if previous.OutputSHA != "" && verifyDigest(opts.PreviousDAT, previous.OutputSHA) != nil {
 		return failure("INPUT_BINDING_MISMATCH", "previous-dat")
 	}
-	if !previous.CoreBlocks || !candidate.CoreBlocks || previous.Pipeline != "v42-core-v1" || candidate.Pipeline != "v42-core-v1" {
+	if !previous.CoreBlocks || !candidate.CoreBlocks || (previous.Pipeline != "v42-core-v1" && previous.Pipeline != "v42-core-v2") || (candidate.Pipeline != "v42-core-v1" && candidate.Pipeline != "v42-core-v2") {
 		return errors.New("source health requires Core predecessor and candidate")
 	}
-	oldSpec, oldPaths := snapshotSpec(opts.Previous)
-	newSpec, newPaths := snapshotSpec(opts.Candidate)
+	native := candidate.Pipeline == "v42-core-v2"
+	oldSpec, oldPaths := snapshotSpec(opts.Previous, native)
+	newSpec, newPaths := snapshotSpec(opts.Candidate, native)
 	dir, err := os.MkdirTemp("", "v42-source-health-")
 	if err != nil {
 		return err

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 )
 
-// CoreNormalizedRawDir contains only the PRIVATE source and derived IANA
+// CoreNormalizedRawDir contains derived IANA and optional historical PRIVATE
 // inputs. They are bound back to the verified generation, not trusted copies.
 const CoreNormalizedRawDir = "core-normalized-raw"
 
@@ -15,8 +15,12 @@ var coreNormalizedNames = []string{
 	"geoip_RU_iana_global_exceptions.txt",
 }
 
-func verifyReplayInventory(inputsDir, lockPath string, strict, extractNorm, coreBlocks, coreUpstream bool) (int, error) {
-	if !coreUpstream {
+func verifyReplayInventory(inputsDir, lockPath string, strict, extractNorm, coreBlocks, coreUpstream bool, nativeOpt ...bool) (int, error) {
+	native := len(nativeOpt) != 0 && nativeOpt[0]
+	if native && coreUpstream {
+		return 0, errIntegrity("conflicting upstream profiles")
+	}
+	if !coreUpstream && !native {
 		return verifyLockedInputsProfile(inputsDir, lockPath, strict, nil, coreBlocks, replayRequiredInputs(extractNorm, coreBlocks)...)
 	}
 	if !strict || !extractNorm || !coreBlocks {
@@ -26,7 +30,11 @@ func verifyReplayInventory(inputsDir, lockPath string, strict, extractNorm, core
 	if err != nil {
 		return 0, errIntegrity("read Core provenance: %v", err)
 	}
-	wanted, _, err := snapshotProvenance(raw, BundleScopeCoreBlock, BundleScopeCoreUpstream)
+	scope := BundleScopeCoreUpstream
+	if native {
+		scope = BundleScopeNativeUpstream
+	}
+	wanted, _, err := snapshotProvenance(raw, BundleScopeCoreBlock, scope)
 	if err != nil {
 		return 0, errIntegrity("Core input inventory: %v", err)
 	}
@@ -67,20 +75,22 @@ func verifyReplayInventory(inputsDir, lockPath string, strict, extractNorm, core
 	return n, err
 }
 
-func buildInputBindingsInventory(inputsDir, dataDir, lockPath string, coreBlocks, coreUpstream bool) (map[string]string, error) {
+func buildInputBindingsInventory(inputsDir, dataDir, lockPath string, coreBlocks, coreUpstream bool, nativeOpt ...bool) (map[string]string, error) {
+	native := len(nativeOpt) != 0 && nativeOpt[0]
 	out, err := buildInputBindingsProfile(inputsDir, dataDir, lockPath, coreBlocks)
-	if err != nil || !coreUpstream {
+	if err != nil || (!coreUpstream && !native) {
 		return out, err
 	}
-	catalog := filepath.Join(dataDir, "v41-upstream-sources.json")
-	if _, _, err := ResolveBundleMembers(BundleScopeCoreUpstream, catalog); err != nil {
-		return nil, errIntegrity("Core catalog: %v", err)
+	bindings := map[string]string{"raw/" + sourceProvenance: filepath.Join(inputsDir, sourceProvenance)}
+	if !native {
+		catalog := filepath.Join(dataDir, "v41-upstream-sources.json")
+		if _, _, err := ResolveBundleMembers(BundleScopeCoreUpstream, catalog); err != nil {
+			return nil, errIntegrity("Core catalog: %v", err)
+		}
+		bindings["registry/v41-upstream-sources.json"] = catalog
+		bindings["raw/loyalsoldier-private.dat"] = filepath.Join(inputsDir, "loyalsoldier-private.dat")
 	}
-	for key, path := range map[string]string{
-		"registry/v41-upstream-sources.json": catalog,
-		"raw/" + sourceProvenance:            filepath.Join(inputsDir, sourceProvenance),
-		"raw/loyalsoldier-private.dat":       filepath.Join(inputsDir, "loyalsoldier-private.dat"),
-	} {
+	for key, path := range bindings {
 		if err := bindBuildFile(out, key, path); err != nil {
 			return nil, err
 		}
@@ -98,6 +108,11 @@ func stageCoreNormalizedRaw(inputsDir, replayDir string) error {
 		if name == "loyalsoldier-private.dat" {
 			root = inputsDir
 		}
+		if name == "loyalsoldier-private.dat" {
+			if _, err := os.Lstat(filepath.Join(root, name)); os.IsNotExist(err) {
+				continue
+			}
+		}
 		if err := copyFile(filepath.Join(root, name), filepath.Join(dir, name)); err != nil {
 			return err
 		}
@@ -107,6 +122,12 @@ func stageCoreNormalizedRaw(inputsDir, replayDir string) error {
 
 func bindCoreNormalizedRaw(out, inputs map[string]string, dir string) error {
 	for _, name := range coreNormalizedNames {
+		if name == "loyalsoldier-private.dat" && inputs["raw/"+name] == "" {
+			if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+				return errIntegrity("unexpected historical Core raw input: %s", name)
+			}
+			continue
+		}
 		key := CoreNormalizedRawDir + "/" + name
 		if err := bindBuildFile(out, key, filepath.Join(dir, name)); err != nil {
 			return err

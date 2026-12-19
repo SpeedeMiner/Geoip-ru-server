@@ -49,11 +49,10 @@ env:
   V42_BGP_INDEX_ENGINE: "go"
   V42_PIPELINE_MODE: "v42"
   V42_BLOCK_SOURCE_PROFILE: "core"
-  V42_UPSTREAM_SOURCE_PROFILE: "core"
+  V42_UPSTREAM_SOURCE_PROFILE: "native"
   NORMALIZED_DIR: normalized
   RETENTION_TABLE: .github/data/v41-temporary-release-retention.tsv
   V41_ADVISORY_DUPES: "1"
-  LOYALSOLDIER_PRIVATE_INPUT: loyalsoldier-private.dat
   RU_ASN_REGISTRY: geoip_RU_registered_asns.txt
   BY_KZ_ASN_REGISTRY: geoip_BY_KZ_registered_asns.txt
   COMPANY_ASN_REGISTRY: geoip_RU_company_asns.txt
@@ -439,7 +438,7 @@ jobs:
           rm -rf "$go_replay"
           mkdir -p "$go_replay"
           [[ "$V42_PIPELINE_MODE" == v42 ]]
-          block_args=(--core-blocks --core-upstream)
+          block_args=(--core-blocks --native-upstream)
           hold_args=()
           if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
               hold_args+=(--hold-inputs-dir "$V42_HOLD_INPUTS")
@@ -489,7 +488,7 @@ jobs:
           if [[ "$V42_PIPELINE_MODE" == v42 ]]; then normalized_args=("${input[@]}"); fi
           block_args=()
           if [[ "$V42_BLOCK_SOURCE_PROFILE" == core ]]; then block_args=(--core-blocks); fi
-          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then block_args+=(--core-upstream); fi
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == native ]]; then block_args+=(--native-upstream); fi
           "$GEOIP_CTL" validate base-artifacts --mode "$V42_PIPELINE_MODE" "${block_args[@]}" "${normalized_args[@]}" "$OUTPUT_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "$RIR_STATS" "$SOURCE_COUNTS" "$QUALITY_REPORT" "$PROVENANCE_FILE" "$CATEGORY_AUDIT" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE"
 
           # Independent v41 validation: the final GeoIP must contain exactly RU and PRIVATE,
@@ -549,7 +548,7 @@ jobs:
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
             bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
           fi
-          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
+          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == native ]]; then
             bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/geoip-ctl-replay/loo-bgp-index")
           fi
           gate_quality="$RUNNER_TEMP/v41-quality-report-gate-copy.txt"
@@ -645,10 +644,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          upstream_scope=--upstream-catalog
-          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then upstream_scope=--core-upstream-catalog; fi
-          /tmp/geoip-ctl bundle \
-            "$upstream_scope" .github/data/v41-upstream-sources.json create \
+          /tmp/geoip-ctl bundle --native-upstream create \
             "$INPUT_PROVENANCE" . "$UPSTREAM_INPUTS_ARCHIVE"
           sha256sum "$UPSTREAM_INPUTS_ARCHIVE" > "$UPSTREAM_INPUTS_SHA"
 

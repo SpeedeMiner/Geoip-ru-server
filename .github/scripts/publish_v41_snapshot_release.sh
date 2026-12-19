@@ -37,6 +37,7 @@ upstream_scope="$("$geoip_ctl" release-manifest upstream-scope . --manifest "$RE
 upstream_args=(--upstream-catalog "$scripts/../data/v41-upstream-sources.json")
 case "$upstream_scope" in
   upstream) ;;
+  native-upstream) upstream_args=(--native-upstream) ;;
   core-upstream)
     source_sha="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$RELEASE_MANIFEST")"
     if [[ "$source_sha" == "$(git -C "$scripts/../.." rev-parse HEAD)" ]]; then

@@ -54,6 +54,7 @@ func TestSnapshotPublicationProfileWiring(t *testing.T) {
 	}{
 		{"historical", "upstream", "false", "", "--upstream-catalog", "--block-inputs", false, false},
 		{"core current", "core-upstream", "true", strings.TrimSpace(string(head)), "--core-upstream-catalog", "--core-block-inputs", false, false},
+		{"native", "native-upstream", "true", "", "--native-upstream", "--core-block-inputs", false, false},
 		{"core resumed", "core-upstream", "true", strings.Repeat("1", 40), "--core-upstream-catalog", "--core-block-inputs", true, false},
 		{"mixed profiles", "core-upstream", "false", strings.TrimSpace(string(head)), "--core-upstream-catalog", "--block-inputs", false, false},
 		{"unknown scope", "unknown", "true", "", "", "", false, true},
@@ -86,6 +87,8 @@ case "$1:$2" in
       [[ "$3" == */source-catalog.json ]]
       grep -qx catalog "$3"
     fi ;;
+  bundle:--native-upstream)
+    [[ "$2" == "$EXPECT_UPSTREAM" && "$3" == verify ]] ;;
   bundle:--block-inputs|bundle:--core-block-inputs)
     [[ "$2" == "$EXPECT_BLOCK" && "$3" == verify ]] ;;
 esac
