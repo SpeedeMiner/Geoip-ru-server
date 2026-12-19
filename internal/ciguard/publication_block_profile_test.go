@@ -32,16 +32,16 @@ func TestPublicationStagingBlockProfiles(t *testing.T) {
 		name, policy, mode, missing string
 		historical, want            bool
 	}{
-		{"core blocks only", `{"core_blocks":true}`, "v42", "", false, true},
+		{"core blocks only", `{"core_blocks":true}`, "v42", "", false, false},
 		{"core generation without advisory", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "W1ZARDZ_INPUT", false, true},
 		{"historical normalized missing W1ZARDZ", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-normalized-v1"}`, "v42", "W1ZARDZ_INPUT", false, false},
 		{"mixed upstream profile", `{"core_blocks":true,"source_profile":"legacy","pipeline_contract":"v42-core-v1"}`, "v42", "W1ZARDZ_INPUT", false, false},
-		{"historical", `{}`, "v42", "", true, true},
-		{"explicit historical", `{"core_blocks":false}`, "v42", "", true, true},
-		{"legacy historical", `{}`, "legacy", "", true, true},
+		{"historical", `{}`, "v42", "", true, false},
+		{"explicit historical", `{"core_blocks":false}`, "v42", "", true, false},
+		{"legacy historical", `{}`, "legacy", "", true, false},
 		{"historical missing advisory", `{}`, "v42", "", false, false},
-		{"core missing hard", `{"core_blocks":true}`, "v42", "BLOCKED_IP_EXACT_INPUT", false, false},
-		{"core missing normalized manifest", `{"core_blocks":true}`, "v42", "normalized/manifest.json", false, false},
+		{"core missing hard", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "BLOCKED_IP_EXACT_INPUT", false, false},
+		{"core missing normalized manifest", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "normalized/manifest.json", false, false},
 		{"invalid marker", `{"core_blocks":"true"}`, "v42", "", false, false},
 		{"core legacy mismatch", `{"core_blocks":true}`, "legacy", "", false, false},
 	} {

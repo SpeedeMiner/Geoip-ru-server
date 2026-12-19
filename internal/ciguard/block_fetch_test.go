@@ -41,13 +41,13 @@ func TestBlockSourceDownloadProfile(t *testing.T) {
 		name, profile, upstream, failURL string
 		success                          bool
 	}{
-		{"core blocks", "core", "", "", true},
+		{"core defaults", "", "", "", true},
 		{"full core", "core", "core", "", true},
 		{"missing subnet", "core", "core", subnet, false},
 		{"missing Telegram", "core", "core", telegram, false},
-		{"historical default", "", "", "", true},
 		{"unknown profile", "typo", "", "", false},
-		{"mixed profile", "", "core", "", false},
+		{"historical block rejected", "historical", "core", "", false},
+		{"historical upstream rejected", "core", "historical", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -97,9 +97,7 @@ case "$1:$2" in
       printf 'PRIVATE\t%s\thttps://example.org/private\t%s\t%s\tdownloaded\n' "$LOYALSOLDIER_PRIVATE_INPUT" "$(sha256sum "$LOYALSOLDIER_PRIVATE_INPUT" | cut -d' ' -f1)" "$(wc -c < "$LOYALSOLDIER_PRIVATE_INPUT")" >> "$8"
       exit 0
     fi
-    for file in "$HYDRA_INPUT" "$V2FLY_INPUT" "$V2FLY_SHA_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT" "$W1ZARDZ_INPUT"; do
-      printf '%0128d\n' 0 > "$file"
-    done ;;
+    exit 2 ;;
   validate:download|validate:telegram) ;;
   *) exit 2 ;;
 esac
@@ -154,19 +152,13 @@ esac
 			}
 			urls := strings.Fields(string(raw))
 			want := len(critical)
-			switch tc.profile {
-			case "":
-				want += len(advisory)
-			case "typo":
-				want = 0
-			}
-			if tc.name == "mixed profile" {
+			if tc.profile == "typo" || tc.profile == "historical" || tc.upstream == "historical" {
 				want = 0
 			}
 			if len(urls) != want {
 				t.Fatalf("unexpected request inventory: %v", urls)
 			}
-			if tc.profile == "core" {
+			if tc.success {
 				for _, url := range critical {
 					if strings.Count(string(raw), url+"\n") != 1 {
 						t.Fatalf("missing or duplicate critical request: %s", url)
@@ -181,7 +173,7 @@ esac
 				if !strings.Contains(string(prov), "\tantifilter-subnet.lst\t"+subnet+"\t") || !strings.Contains(string(prov), "\ttelegram-official-cidrs.txt\t"+telegram+"\t") {
 					t.Fatal("missing critical provenance")
 				}
-				if tc.upstream == "core" {
+				{
 					if strings.Count(string(prov), "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n") != 1 || !strings.Contains(string(prov), "PRIVATE\tprivate.dat\t") {
 						t.Fatal("Core provenance must contain exactly one header and the PRIVATE row")
 					}
@@ -195,11 +187,8 @@ esac
 					_, name, _ := strings.Cut(item, "=")
 					present := strings.Contains(string(prov), "\t"+name+"\t")
 					_, err := os.Lstat(filepath.Join(root, name))
-					if tc.profile == "core" && (present || !os.IsNotExist(err)) {
+					if present || !os.IsNotExist(err) {
 						t.Fatalf("Core created advisory evidence: %s", name)
-					}
-					if tc.profile == "" && (!present || err != nil) {
-						t.Fatalf("historical evidence missing: %s", name)
 					}
 				}
 			}

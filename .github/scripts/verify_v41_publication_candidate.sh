@@ -59,6 +59,7 @@ upstream_profile() {
 }
 candidate_block_profile="$(block_profile "$V41_MANIFEST")"
 candidate_upstream_profile="$(upstream_profile "$V41_MANIFEST")"
+[[ "$candidate_block_profile" == core && "$candidate_upstream_profile" == core && "$V42_PIPELINE_MODE" == v42 ]]
 upstream_scope=--upstream-catalog
 if [[ "$candidate_upstream_profile" == core ]]; then upstream_scope=--core-upstream-catalog; fi
 bundle_profile=(--block-inputs)
@@ -225,41 +226,6 @@ if [[ "$previous_upstream_profile" == core ]]; then
   archive_args+=(--previous-core-upstream --previous-catalog "$compiler_dir/previous-upstream-catalog.json")
 fi
 if [[ "$candidate_upstream_profile" == core ]]; then archive_args+=(--candidate-core-upstream); fi
-historical_args=()
-baseline_policy="$previous_manifest"
-if [[ "$previous_block_profile" == core && "$candidate_block_profile" == historical ]]; then
-  historical_ref="$(jq -er '.block_diagnostic_state.historical_release_sha | select(test("^[0-9a-f]{40}$"))' "$previous_manifest")"
-  historical_tag="$(jq -er '.block_diagnostic_state.historical_snapshot | select(test("^(geoip-v41-snapshot-[1-9][0-9]{0,19}\\.[1-9][0-9]{0,9}|v41\\.(0|[1-9][0-9]{0,5}))$"))' "$previous_manifest")"
-  historical_sha="$(jq -er '.block_diagnostic_state.historical_policy_sha256 | select(test("^[0-9a-f]{64}$"))' "$previous_manifest")"
-  [[ "$(git ls-remote --exit-code --refs "$remote" "refs/tags/$historical_tag" | cut -f1)" == "$historical_ref" ]]
-  for name in geoip_RU_v41_manifest.json geoip_RU_v41_release_manifest.json geoip_RU_input_provenance.tsv; do
-    curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-      --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
-      "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${historical_ref}/${name}" -o "$compiler_dir/historical-$name"
-  done
-  baseline_policy="$compiler_dir/historical-geoip_RU_v41_manifest.json"
-  printf '%s  %s\n' "$historical_sha" "$baseline_policy" | sha256sum -c -
-  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-    --connect-timeout 15 --max-time 90 --max-filesize 134217728 \
-    "https://github.com/${GITHUB_REPOSITORY}/releases/download/${historical_tag}/v41-block-inputs.tar.gz" \
-    -o "$compiler_dir/historical-block.tar.gz"
-  historical_args=(--historical-policy "$baseline_policy"
-    --historical-release-manifest "$compiler_dir/historical-geoip_RU_v41_release_manifest.json"
-    --historical-provenance "$compiler_dir/historical-geoip_RU_input_provenance.tsv"
-    --historical-block-archive "$compiler_dir/historical-block.tar.gz")
-  if [[ "$stage" == publish ]]; then
-    curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-      --connect-timeout 15 --max-time 90 --max-filesize 65536 \
-      "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${historical_ref}/geoip_RU_blocked_source_stats.txt" \
-      -o "$compiler_dir/historical-block-stats.tsv"
-    # Keep the actual predecessor subnet count; only omitted host/resolver
-    # counts come from the historical comparison generation.
-    awk -F '\t' 'FNR==1 { if (NR==1) { header=$0; print } else if ($0!=header) exit 1; next }
-      NR==FNR { if ($1=="antifilter-subnet.lst") print; next }
-      $1!="antifilter-subnet.lst" { print }' "$previous_block_stats" "$compiler_dir/historical-block-stats.tsv" > "$compiler_dir/comparison-block-stats.tsv"
-    previous_block_stats="$compiler_dir/comparison-block-stats.tsv"
-  fi
-fi
 if [[ "$stage" == publish ]]; then
   "$geoip_ctl" validate block-feed-counts \
     --previous "$previous_block_stats" --candidate "$BLOCKED_STATS_INPUT" \
@@ -270,7 +236,6 @@ if [[ "$previous_block_profile" == core ]]; then archive_args+=(--previous-core-
 if [[ "$candidate_block_profile" == core ]]; then archive_args+=(--candidate-core-blocks); fi
 if [[ -n "${V41_ARCHIVE_CACHE_DIR:-}" ]]; then
   archive_args+=(--store "$V41_ARCHIVE_CACHE_DIR")
-  if [[ "$GITHUB_REPOSITORY" == SpeedeMiner/Geoip-ru-server && "$candidate_upstream_profile" == historical && "$previous_upstream_profile" == historical ]]; then archive_args+=(--cas); fi
 fi
 "$geoip_ctl" cas restore-archives "${archive_args[@]}" \
   --catalog "$scripts/../data/v41-upstream-sources.json" \
@@ -292,18 +257,6 @@ if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
             --candidate-ris-bundle v41-riswhois-inputs.tar.gz)
 fi
 raw_args+=(--previous-block-root "$compiler_dir/previous-block" --candidate-block-root "$compiler_dir/candidate-block")
-healthy_tag=""
-if [[ "$candidate_block_profile" != core ]]; then
-  healthy_tag="$("$geoip_ctl" source-health --print-healthy-tag --previous-manifest "$baseline_policy")"
-fi
-if [[ -n "$healthy_tag" ]]; then
-  [[ "$healthy_tag" =~ ^(geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}|v41\.(0|[1-9][0-9]{0,5}))$ ]]
-  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-    --connect-timeout 15 --max-time 90 --max-filesize 134217728 \
-    "https://github.com/${GITHUB_REPOSITORY}/releases/download/${healthy_tag}/v41-block-inputs.tar.gz" \
-    -o "$compiler_dir/healthy.tar.gz"
-  raw_args+=(--healthy-archive "$compiler_dir/healthy.tar.gz")
-fi
 if [[ "$stage" == --bind-health ]]; then
   raw_args+=(--bind-health)
   candidate_tag="${SNAPSHOT_VERSION:-geoip-v41-snapshot-${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}}"
@@ -311,7 +264,7 @@ else
   raw_args+=(--check-health --release-manifest "$RELEASE_MANIFEST")
   candidate_tag="${SNAPSHOT_VERSION:-}"
 fi
-raw_args+=("${historical_args[@]}" --candidate-tag "$candidate_tag" --previous-tag "$previous_tag" --predecessor-release-sha "$ref")
+raw_args+=(--candidate-tag "$candidate_tag" --previous-tag "$previous_tag" --predecessor-release-sha "$ref")
 if [[ -n "${REVIEWED_SEMANTIC_DRIFT_SHA:-}" ]]; then
   raw_args+=(--reviewed-semantic-drift-sha256 "$REVIEWED_SEMANTIC_DRIFT_SHA")
 fi
@@ -349,14 +302,12 @@ elif [[ "$current_tip" != "$tip" ]]; then
   exit 1
 fi
 # The fresh publication and its passive staging preflight use the same
-# reviewed-admission verifier. The verified policy selects historical Hydra
-# binding or the digest-bound Core normalized manifest, never file presence.
+# reviewed-admission verifier binds the Core normalized manifest.
 if [[ "$stage" == publish || "$pr_preflight" == true ]]; then
   "$geoip_ctl" validate reviewed-ipv6 \
     --table "$scripts/../data/v41-reviewed-ipv6-admission-exclusions.tsv" \
     --regional-table "$scripts/../data/v41-regional-admission-exclusions.tsv" \
     --core "$CORE_COMPANY_PREFIXES" \
-    --hydra "$HYDRA_INPUT" \
     --normalized "${NORMALIZED_DIR:-normalized}" \
     --manifest "$V41_MANIFEST" --geoip "$V41_OUTPUT_FILE"
 fi

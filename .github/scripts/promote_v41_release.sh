@@ -108,12 +108,8 @@ case "$upstream_scope" in
 esac
 "$geoip_ctl" bundle "${upstream_args[@]}" verify \
   "$dest/geoip_RU_input_provenance.tsv" "$dest/v41-upstream-inputs.tar.gz"
-block_profile="$(jq -er 'if type != "object" then error("invalid policy")
-    elif has("core_blocks") then
-      if .core_blocks == true then "core" elif .core_blocks == false then "historical" else error("invalid core_blocks") end
-    else "historical" end' "$dest/geoip_RU_v41_manifest.json")"
-bundle_profile=(--block-inputs)
-if [[ "$block_profile" == core ]]; then bundle_profile=(--core-block-inputs); fi
+jq -e 'type == "object" and .core_blocks == true' "$dest/geoip_RU_v41_manifest.json" >/dev/null
+bundle_profile=(--core-block-inputs)
 "$geoip_ctl" bundle "${bundle_profile[@]}" verify \
   "$dest/provenance.tsv" "$dest/v41-block-inputs.tar.gz"
 

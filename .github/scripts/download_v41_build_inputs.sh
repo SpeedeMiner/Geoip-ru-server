@@ -1,23 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Select the block acquisition contract independently of the DAT catalog.
-# Historical generations retain their original fetch and provenance order.
-block_source_profile="${V42_BLOCK_SOURCE_PROFILE:-historical}"
-case "$block_source_profile" in
-  historical|core) ;;
-  *) echo "::error::Unknown block source profile: $block_source_profile"; exit 1 ;;
-esac
-
-upstream_source_profile="${V42_UPSTREAM_SOURCE_PROFILE:-historical}"
-case "$upstream_source_profile" in
-  historical) ;;
-  core)
-    [[ "${V42_PIPELINE_MODE:-legacy}" == v42 && "$block_source_profile" == core ]] || {
-      echo "::error::Core upstream requires v42 and Core blocks"; exit 1;
-    } ;;
-  *) echo "::error::Unknown upstream source profile: $upstream_source_profile"; exit 1 ;;
-esac
+[[ "${V42_BLOCK_SOURCE_PROFILE:-core}" == core && "${V42_UPSTREAM_SOURCE_PROFILE:-core}" == core && "${V42_PIPELINE_MODE:-v42}" == v42 ]] || {
+  echo "::error::Core profiles and v42 mode are required" >&2; exit 1;
+}
 
 scripts_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 geoip_ctl="${GEOIP_CTL:-}"
@@ -186,38 +172,14 @@ v41_run_phase() {
 }
 
 v41_fetch_upstream() {
-  local profile="${V42_PIPELINE_MODE:-legacy}"
-  if [[ "$upstream_source_profile" == core ]]; then
-    profile=core-v42
-    # The worker owns this empty per-job provenance file; Core fetch requires
-    # a fresh inventory and creates the file itself.
-    test ! -s "$INPUT_PROVENANCE"
-    rm -- "$INPUT_PROVENANCE"
-  fi
-  "$geoip_ctl" fetch upstream \
-    --profile "$profile" --catalog .github/data/v41-upstream-sources.json --provenance "$INPUT_PROVENANCE"
-  if [[ "$upstream_source_profile" == core ]]; then
-    # Standalone Core fetch owns its header; the downloader owns the single
-    # combined provenance header. Validate the former before appending rows.
-    local header
-    IFS= read -r header < "$INPUT_PROVENANCE"
-    [[ "$header" == $'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS' ]]
-    sed '1d' "$INPUT_PROVENANCE" > "$INPUT_PROVENANCE.rows"
-    mv -- "$INPUT_PROVENANCE.rows" "$INPUT_PROVENANCE"
-  fi
-}
-
-# Only alias a cryptographically pinned match. A changed or unavailable live list
-# must still fetch the independent historical evidence.
-v41_fetch_v38_resolver() {
-  if [[ "${V42_PIPELINE_MODE:-legacy}" == v42 && "$(sha256sum "$BLOCKED_IPRESOLVE_INPUT" | cut -d' ' -f1)" == 8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44 ]]; then
-    ln "$BLOCKED_IPRESOLVE_INPUT" "$V38_PINNED_IPRESOLVE_INPUT"
-    record_source_download "PINNED V38 RESOLVER SOURCE (alias)" "$V38_PINNED_IPRESOLVE_INPUT" \
-      "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ipresolve.lst" downloaded
-  else
-    download_file "PINNED V38 RESOLVER SOURCE" "$V38_PINNED_IPRESOLVE_INPUT" \
-      "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ipresolve.lst"
-  fi
+  test ! -s "$INPUT_PROVENANCE"
+  rm -- "$INPUT_PROVENANCE"
+  "$geoip_ctl" fetch upstream --profile core-v42 --catalog .github/data/v41-upstream-sources.json --provenance "$INPUT_PROVENANCE"
+  local header
+  IFS= read -r header < "$INPUT_PROVENANCE"
+  [[ "$header" == $'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS' ]]
+  sed '1d' "$INPUT_PROVENANCE" > "$INPUT_PROVENANCE.rows"
+  mv -- "$INPUT_PROVENANCE.rows" "$INPUT_PROVENANCE"
 }
 
 v41_queue v41_fetch_upstream
@@ -270,46 +232,8 @@ v41_queue download_file "IPVERSE ASN/BGP ARCHIVE" "$IPVERSE_BGP_ARCHIVE" \
   "https://codeload.github.com/ipverse/as-ip-blocks/tar.gz/refs/heads/master" \
   "https://github.com/ipverse/as-ip-blocks/releases/latest/download/as-ip-blocks.tar.gz"
 
-# Core block acquisition does not request DNS-derived or historical feeds.
-if [[ "$block_source_profile" == historical ]]; then
-  # Import RunetFreedom's source categories as separate feeds; do NOT use
-  # geoip-ru-only.dat because it also contains PRIVATE and ru-whitelist.
-  # ip.lst and ipresolve.lst are host-IP lists; subnet.lst is explicit RKN-derived CIDR.
-  v41_queue download_file "ANTIFILTER EXACT BLOCKED IP LIST" "$BLOCKED_IP_RAW_INPUT" \
-    "https://antifilter.download/list/ip.lst"
-  v41_queue download_optional_file "ANTIFILTER IPRESOLVE LIST" "$BLOCKED_IPRESOLVE_INPUT" \
-    "https://antifilter.download/list/ipresolve.lst"
-
-  # Always union the immutable v38 approved baseline with current approved inputs.
-  # The baseline is pinned to the exact v38 release commit and SHA-256.
-  v41_queue download_file "PINNED V38 APPROVED BLOCKED BASELINE" "$BLOCKED_BASELINE_INPUT" \
-    "https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/3033248ea54cb298bafded25ddcd2805d5f0e7ac/geoip_RU_v38_blocked_ip_exclusions.txt"
-  # Historical v38 raw feed snapshots are immutable release assets.
-  # Reclassify historical evidence using the pinned raw sources: unverified
-  # historical rows are external/resolver-only in v41; reviewed IP and Telegram stay mandatory.
-  v41_queue download_file "PINNED V38 EXACT IP SOURCE" "$V38_PINNED_IP_INPUT" \
-    "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-ip.lst"
-  # Depends on the live ipresolve.lst download; runs in the second phase but keeps its slot.
-  v41_queue_late v41_fetch_v38_resolver
-  v41_queue download_file "PINNED V38 SUBNET SOURCE" "$V38_PINNED_SUBNET_INPUT" \
-    "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v38/antifilter-subnet.lst"
-fi
 v41_queue download_file "ANTIFILTER SUBNET LIST" "$BLOCKED_SUBNET_INPUT" \
   "https://antifilter.download/list/subnet.lst"
-if [[ "$block_source_profile" == historical ]]; then
-  # Officially described by the aggregator as /24 summarization of individual
-  # RKN-derived IPs. The v41 builder applies it separately and reports its
-  # wider shared-hosting/CDN collateral risk instead of hiding it in subnet.lst.
-  v41_queue download_optional_file "ANTIFILTER IPSUM IPV4 /24 SUMMARY" "$BLOCKED_IPSUM_INPUT" \
-    "https://antifilter.download/list/ipsum.lst" "diagnostic-unavailable"
-
-  # Community and Re-filter are intentionally review-only. They must never
-  # be silently promoted into automatic DIRECT exclusions.
-  v41_queue download_optional_file "ANTIFILTER COMMUNITY CANDIDATES" "$BLOCKED_COMMUNITY_INPUT" \
-    "https://community.antifilter.download/list/community.lst"
-  v41_queue download_optional_file "RE-FILTER CANDIDATES" "$BLOCKED_REFILTER_INPUT" \
-    "https://raw.githubusercontent.com/1andrevich/Re-filter-lists/refs/heads/main/ipsum.lst"
-fi
 
 stage_dir="$(mktemp -d)"
 trap 'rm -rf -- "$stage_dir" ${ctl_tmp:+"$ctl_tmp"}' EXIT
@@ -321,10 +245,6 @@ for i in "${!V41_JOB_CMDS[@]}"; do
   cat "$stage_dir/$i.tsv" >> "$INPUT_PROVENANCE"
 done
 
-# Fail early on a structurally invalid required catalog.
-if [[ "${V42_PIPELINE_MODE:-legacy}" == legacy ]]; then
-  "$geoip_ctl" validate services-input "$KY_SERVICES_INPUT"
-fi
 "$geoip_ctl" validate telegram --official-feed "$TELEGRAM_OFFICIAL_INPUT"
 
 echo "==============================================="
@@ -334,27 +254,10 @@ echo "==============================================="
 sha256sum "$INPUT_PROVENANCE" > "$INPUT_PROVENANCE_SHA"
 sha256sum -c "$INPUT_PROVENANCE_SHA"
 
-legacy_dat=()
-legacy_feeds=()
-if [[ "${V42_PIPELINE_MODE:-legacy}" == legacy ]]; then
-  legacy_dat=("$GRIMBIRD_INPUT" "$DAVOYAN_INPUT")
-  legacy_feeds=("$DIGNE_INPUT" "$KIRILL_INPUT" "$GOLUKON_INPUT" "$HXEHEX_INPUT" "$KY_STANDARD_V4_INPUT" "$KY_STANDARD_V6_INPUT" "$KY_SERVICES_INPUT" "$HXEHEX_IP_INPUT" "$ESCAPINGWORM_OPERATOR_INPUT")
-fi
-block_required=()
-block_listing=()
-if [[ "$block_source_profile" == historical ]]; then
-  block_required=("$BLOCKED_IP_RAW_INPUT" "$BLOCKED_BASELINE_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_IPSUM_INPUT")
-  block_listing=("$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_COMMUNITY_INPUT" "$BLOCKED_REFILTER_INPUT")
-fi
 upstream_dat=("$LOYALSOLDIER_PRIVATE_INPUT")
-upstream_extra=()
-if [[ "$upstream_source_profile" == historical ]]; then
-  upstream_dat=("$HYDRA_INPUT" "${legacy_dat[@]}" "$V2FLY_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" "$LOYALSOLDIER_PRIVATE_INPUT")
-  upstream_extra=("$V2FLY_SHA_INPUT" "${legacy_feeds[@]}" "$W1ZARDZ_INPUT")
-fi
 # Validate every required downloaded raw source before replay.
-for file in "${upstream_dat[@]}" "${upstream_extra[@]}" \
-            "${block_required[@]}" "$BLOCKED_SUBNET_INPUT" \
+for file in "${upstream_dat[@]}" \
+            "$BLOCKED_SUBNET_INPUT" \
             "$AFRINIC_STATS" "$APNIC_STATS" \
             "$ARIN_STATS" "$LACNIC_STATS" "$RIPENCC_STATS" \
             "$IPVERSE_BGP_ARCHIVE" "$IANA_V4_CSV" "$IANA_V6_CSV"; do
@@ -365,6 +268,6 @@ gzip -t "$IPVERSE_BGP_ARCHIVE"
 for file in "${upstream_dat[@]}"; do
   test "$(wc -c < "$file")" -gt 100 || { echo "::error::Unexpectedly small GeoIP source: $file"; exit 1; }
 done
-ls -lh "${upstream_dat[@]}" "${upstream_extra[@]}" "$AFRINIC_STATS" "$APNIC_STATS" \
+ls -lh "${upstream_dat[@]}" "$AFRINIC_STATS" "$APNIC_STATS" \
        "$ARIN_STATS" "$LACNIC_STATS" "$RIPENCC_STATS" "$IPVERSE_BGP_ARCHIVE" \
-       "$IANA_V4_CSV" "$IANA_V6_CSV" "$BLOCKED_SUBNET_INPUT" "${block_listing[@]}"
+       "$IANA_V4_CSV" "$IANA_V6_CSV" "$BLOCKED_SUBNET_INPUT"

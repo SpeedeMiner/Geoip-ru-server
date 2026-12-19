@@ -4,12 +4,6 @@ run-name: ${{ inputs.repair_nonce && format('v41-generation-repair {0}', inputs.
 on:
   workflow_dispatch:
     inputs:
-      source_profile:
-        description: Source profile for manual runs
-        type: choice
-        options: [core, historical]
-        default: core
-        required: true
       reviewed_geoip_sha256:
         description: SHA-256 of an independently reviewed candidate (only for relative delta overruns)
         required: false
@@ -54,30 +48,12 @@ permissions:
 env:
   V42_BGP_INDEX_ENGINE: "go"
   V42_PIPELINE_MODE: "v42"
-  # Fresh push and scheduled generations use Core; pending generations retain their bound profile.
-  V42_BLOCK_SOURCE_PROFILE: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && 'core' || inputs.source_profile || 'core' }}
-  V42_UPSTREAM_SOURCE_PROFILE: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && 'core' || inputs.source_profile || 'core' }}
+  V42_BLOCK_SOURCE_PROFILE: "core"
+  V42_UPSTREAM_SOURCE_PROFILE: "core"
   NORMALIZED_DIR: normalized
   RETENTION_TABLE: .github/data/v41-temporary-release-retention.tsv
   V41_ADVISORY_DUPES: "1"
-  HYDRA_INPUT: hydra-geoip.dat
-  GRIMBIRD_INPUT: grimbird-geoip.dat
-  DIGNE_INPUT: digne-geoip.dat
-  DAVOYAN_INPUT: davoyan-geoip.dat
-  KIRILL_INPUT: kirill-geoip.dat
-  GOLUKON_INPUT: golukon-geoip.dat
-  V2FLY_INPUT: v2fly-geoip.dat
-  V2FLY_SHA_INPUT: v2fly-geoip.dat.sha256sum
-  LOYALSOLDIER_RU_INPUT: loyalsoldier-ru.dat
-  LOYALSOLDIER_BY_INPUT: loyalsoldier-by.dat
   LOYALSOLDIER_PRIVATE_INPUT: loyalsoldier-private.dat
-  HXEHEX_INPUT: hxehex-cidrwhitelist.txt
-  W1ZARDZ_INPUT: w1zardz-ru-ipv4.txt
-  KY_STANDARD_V4_INPUT: kyoresuas-ru-standard-ipv4.txt
-  KY_STANDARD_V6_INPUT: kyoresuas-ru-standard-ipv6.txt
-  KY_SERVICES_INPUT: kyoresuas-services.json
-  HXEHEX_IP_INPUT: hxehex-ipwhitelist.txt
-  ESCAPINGWORM_OPERATOR_INPUT: escapingworm-operator-cidr.txt
   RU_ASN_REGISTRY: geoip_RU_registered_asns.txt
   BY_KZ_ASN_REGISTRY: geoip_BY_KZ_registered_asns.txt
   COMPANY_ASN_REGISTRY: geoip_RU_company_asns.txt
@@ -463,19 +439,8 @@ jobs:
           go_replay="$RUNNER_TEMP/geoip-ctl-replay"
           rm -rf "$go_replay"
           mkdir -p "$go_replay"
-          block_args=()
-          historical_block_files=()
-          case "$V42_BLOCK_SOURCE_PROFILE" in
-            core) [[ "$V42_PIPELINE_MODE" == v42 ]]; block_args=(--core-blocks) ;;
-            historical) historical_block_files=("$BLOCKED_IPSUM_INPUT" "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT") ;;
-            *) exit 1 ;;
-          esac
-          upstream_required=()
-          case "$V42_UPSTREAM_SOURCE_PROFILE" in
-            core) [[ "$V42_BLOCK_SOURCE_PROFILE" == core ]]; block_args+=(--core-upstream) ;;
-            historical) upstream_required=("$HYDRA_INPUT") ;;
-            *) exit 1 ;;
-          esac
+          [[ "$V42_PIPELINE_MODE" == v42 ]]
+          block_args=(--core-blocks --core-upstream)
           hold_args=()
           if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
               hold_args+=(--hold-inputs-dir "$V42_HOLD_INPUTS")
@@ -506,7 +471,7 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
 
-          for file in "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_SUBNET_INPUT" "${historical_block_files[@]}" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "${upstream_required[@]}" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS"; do
+          for file in "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_SUBNET_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS"; do
             test -s "$file" || { echo "::error::Missing or empty v41 build artifact: $file"; exit 1; }
           done
 
@@ -596,7 +561,6 @@ jobs:
               --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
               "${input[@]}" \
               --geoip "$V41_OUTPUT_FILE" \
-              --hydra "$HYDRA_INPUT" \
               --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
               --blocked-union "$BLOCKED_IP_INPUT" \
               --blocked-exact "$BLOCKED_IP_EXACT_INPUT" \
@@ -605,12 +569,6 @@ jobs:
               --company-core "$CORE_COMPANY_PREFIXES" \
               --company-shared "$SHARED_INFRASTRUCTURE_PREFIXES" \
               --regional-origin-prefixes "$REGIONAL_ORIGIN_PREFIXES" \
-              --kyoresuas-v4 "$KY_STANDARD_V4_INPUT" \
-              --kyoresuas-v6 "$KY_STANDARD_V6_INPUT" \
-              --kyoresuas-services "$KY_SERVICES_INPUT" \
-              --w1zardz "$W1ZARDZ_INPUT" \
-              --hxehex-ip "$HXEHEX_IP_INPUT" \
-              --escapingworm "$ESCAPINGWORM_OPERATOR_INPUT" \
               --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
               --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
               --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
@@ -626,7 +584,6 @@ jobs:
             "$GEOIP_CTL" validate release-gate \
               --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" "${input[@]}" \
               --geoip "$V41_OUTPUT_FILE" \
-              --hydra "$HYDRA_INPUT" \
               --manifest "$V41_MANIFEST" \
               --quality "$gate_quality" \
               --hard "$BLOCKED_IP_EXACT_INPUT" \
@@ -641,13 +598,7 @@ jobs:
               --core "$CORE_COMPANY_PREFIXES" \
               --shared "$SHARED_INFRASTRUCTURE_PREFIXES" \
               --regional-origin-prefixes "$REGIONAL_ORIGIN_PREFIXES" \
-              --rir "$RIR_RUKZBY_PREFIX_INPUT" \
-              --kyoresuas-v4 "$KY_STANDARD_V4_INPUT" \
-              --kyoresuas-v6 "$KY_STANDARD_V6_INPUT" \
-              --kyoresuas-services "$KY_SERVICES_INPUT" \
-              --w1zardz "$W1ZARDZ_INPUT" \
-              --hxehex-ip "$HXEHEX_IP_INPUT" \
-              --escapingworm "$ESCAPINGWORM_OPERATOR_INPUT"
+              --rir "$RIR_RUKZBY_PREFIX_INPUT"
           }
 
           source .github/scripts/v41_parallel_pair.sh
@@ -811,15 +762,6 @@ jobs:
           evidence="$RUNNER_TEMP/v41-advisory-inputs"
           mkdir "$evidence"
           cp v41-global-pre-guard.dat "$evidence/"
-          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == historical ]]; then
-            cp v41-hydra-direct-global-audit.{tsv,json} "$evidence/"
-          fi
-          for name in "$V2FLY_INPUT" "$LOYALSOLDIER_RU_INPUT" "$LOYALSOLDIER_BY_INPUT" \
-            "$DAVOYAN_INPUT" "$DIGNE_INPUT" "$GOLUKON_INPUT" "$GRIMBIRD_INPUT"; do
-            if [[ -f "$name" ]]; then
-              cp -- "$name" "$evidence/"
-            fi
-          done
 
       - name: Retain immutable PR source evidence
         if: github.event_name == 'pull_request'
@@ -1042,13 +984,7 @@ jobs:
             echo '::warning::Previous verified DAT unavailable; fragmentation delta unknown.'
           fi
           geoip_ctl="$GEOIP_CTL"
-          dns_args=()
-          if [[ "$V42_BLOCK_SOURCE_PROFILE" == historical ]]; then
-            dns_args=(--ip-list "$BLOCKED_IP_RAW_INPUT" --ipresolve "$BLOCKED_IPRESOLVE_INPUT")
-          else
-            echo "Antifilter DNS-derived diagnostics: UNAVAILABLE (Core candidate has no advisory inputs)." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          "$geoip_ctl" report corporate-review "${options[@]}" "${dns_args[@]}" \
+          "$geoip_ctl" report corporate-review "${options[@]}" \
             --overrides "$GITHUB_WORKSPACE/.github/data/v41-static-overrides.tsv" \
             --retention "$GITHUB_WORKSPACE/$RETENTION_TABLE" \
             --origins "$RU_PREFIX_INPUT" --rir "$RIR_RUKZBY_PREFIX_INPUT" \
@@ -1087,29 +1023,6 @@ jobs:
         with:
           name: geoip-direct-rukzby-v41-candidate
           path: candidate/
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Report exact Antifilter delta and last verified live resolver input
-        if: github.event_name == 'pull_request' && env.V42_BLOCK_SOURCE_PROFILE == 'historical'
-        continue-on-error: true
-        timeout-minutes: 7
-        shell: bash
-        run: |
-          set -euo pipefail
-          predecessor="$(jq -er .predecessor_release_sha "$V41_MANIFEST")"
-          geoip_ctl="$GEOIP_CTL"
-          "$geoip_ctl" audit block-feed-delta \
-            --repository "$GITHUB_REPOSITORY" --candidate . --previous-release "$predecessor" \
-            --output "$RUNNER_TEMP/v41-block-feed-delta.json" --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload advisory Antifilter report
-        if: github.event_name == 'pull_request' && env.V42_BLOCK_SOURCE_PROFILE == 'historical'
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: v41-block-feed-delta-advisory
-          path: ${{ runner.temp }}/v41-block-feed-delta.json
           if-no-files-found: error
           retention-days: 30
 
@@ -1274,32 +1187,14 @@ jobs:
             --source "candidate-effective-block=${V41_BLOCKED_FILE}" \
             >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Check changed prefixes in trusted source categories
-        shell: bash
-        run: |
-          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
-            echo "Advisory DAT attribution: UNAVAILABLE (Core generation has no advisory DAT)." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          "$GEOIP_CTL" report delta-trace \
-            --delta "$RUNNER_TEMP/v41-pr-direct-delta.json" --mode all \
-            --source "hydra=${HYDRA_INPUT}" \
-            --source "v2fly=${V2FLY_INPUT}" \
-            --source "loyalsoldier-ru=${LOYALSOLDIER_RU_INPUT}" \
-            --source "loyalsoldier-by=${LOYALSOLDIER_BY_INPUT}" \
-            >> "$GITHUB_STEP_SUMMARY"
-
       - name: Trace added DIRECT prefixes to candidate inputs
         shell: bash
         run: |
-          advisory_args=()
-          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == historical ]]; then advisory_args=(--source "hydra-intent=${HYDRA_INPUT}"); fi
           "$GEOIP_CTL" report delta-trace \
             --delta "$RUNNER_TEMP/v41-pr-direct-delta.json" --mode added \
             --source "selected-origins=${RU_PREFIX_INPUT}" \
             --source "regional-rir=${RIR_RUKZBY_PREFIX_INPUT}" \
             --source "static-overrides=.github/data/v41-static-overrides.tsv" \
-            "${advisory_args[@]}" \
             >> "$GITHUB_STEP_SUMMARY"
 
       - name: Retain exact pull request DIRECT delta
@@ -1308,36 +1203,6 @@ jobs:
           name: v41-pr-direct-delta
           path: ${{ runner.temp }}/v41-pr-direct-delta.json
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Audit global origin overlap against current candidate (shadow)
-        timeout-minutes: 10
-        shell: bash
-        run: |
-          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
-            echo "Hydra shadow attribution: UNAVAILABLE (Core generation has no Hydra input; mandatory P10/P11 validation ran in assemble)." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          bgp_args=()
-          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
-            bgp_args=(--bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
-          fi
-          mkdir -p "$RUNNER_TEMP/v41-global-shadow/current"
-          cp v41-hydra-direct-global-audit.{tsv,json} "$RUNNER_TEMP/v41-global-shadow/current/"
-          "$GEOIP_CTL" audit global-infra-shadow \
-            --root . --data .github/data \
-            --registry .github/data/v41-global-infrastructure-asns.tsv \
-            --ris-dir "$RUNNER_TEMP/v41-riswhois" \
-            --output "$RUNNER_TEMP/v41-global-shadow/current" --summary "$GITHUB_STEP_SUMMARY" \
-            "${bgp_args[@]}"
-
-      - name: Retain global origin shadow audits
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: v41-global-infrastructure-shadow
-          path: ${{ runner.temp }}/v41-global-shadow/
-          if-no-files-found: warn
           retention-days: 30
 
       - name: Cross-check priority BGP origins (advisory)
@@ -1478,36 +1343,6 @@ jobs:
           "$GEOIP_CTL" audit asn-regressions \
             --watchlist .github/data/v41-audit-priority-asns.tsv --candidate . \
             "${options[@]}" --output "$RUNNER_TEMP/v41-priority-asn.json" --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Report scoped provider overlaps and Hydra contributions (advisory)
-        continue-on-error: true
-        timeout-minutes: 7
-        shell: bash
-        run: |
-          set -eEuo pipefail
-          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == core ]]; then
-            echo "Provider/Hydra attribution: UNAVAILABLE (Core generation has no advisory inputs)." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          trap 'echo "::warning::Provider/Hydra report unavailable; overlaps are unknown."' ERR
-          registries="$RUNNER_TEMP/v41-provider-registries"
-          "$GEOIP_CTL" bundle restore \
-            "$INPUT_PROVENANCE" "$REGISTRY_INPUTS_ARCHIVE" "$registries"
-          cp -- "$registries"/delegated-* .
-          input=(--base "$OUTPUT_FILE")
-          if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
-          bgp_args=()
-          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
-            bgp_args=(--bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
-          fi
-          /usr/bin/time -f 'provider audit wall=%e s peak=%M KiB' "$GEOIP_CTL" audit direct-provenance \
-            "${bgp_args[@]}" \
-            --snapshot "$RUNNER_TEMP/v41-provider-snapshot.json.gz" \
-            --previous "$RUNNER_TEMP/previous-geoip_RU.dat" \
-            --previous-checksum "$RUNNER_TEMP/previous-geoip_RU.dat.sha256sum" \
-            --previous-release "$ADVISORY_RELEASE_SHA" --candidate "$V41_OUTPUT_FILE" \
-            --inputs . "${input[@]}" --ris-dir "$RUNNER_TEMP/v41-riswhois" --output "$RUNNER_TEMP/v41-direct-provenance.json" \
-            --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ASN and scoped provider advisories
         continue-on-error: true

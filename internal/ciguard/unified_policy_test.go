@@ -14,7 +14,7 @@ func TestUnifiedPolicyWorkerWiring(t *testing.T) {
 		required []string
 	}{
 		{".github/scripts/verify_v41_publication_candidate.sh", []string{`--builder "$geoip_ctl"`, `go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl`}},
-		{".github/scripts/v41_snapshot_replay_gate.sh", []string{`--source-health-worker "$tools/geoip-ctl"`}},
+		{".github/scripts/v41_snapshot_replay_gate.sh", []string{`"$tools/geoip-ctl" replay`, `"$tools/geoip-ctl" drift-gate`}},
 		{".github/workflows/geoip-v41.yml", []string{`cp "$compiler_dir/sing-box" "$compiler_dir/mihomo" /tmp/geoip-ctl`}},
 	} {
 		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(tc.file)))
