@@ -1,6 +1,14 @@
 # Project checkpoint log
 
-## Current state / resume from — Decommission 2/3 cleanup, 2026-12-19 UTC
+## Current state / resume from — Decommission 2/3 parity and source classifications, 2026-12-19 UTC
+
+- F-ID N/A, R1. Base `3640fc2c6446ff962e627c07a1b6745f83ded9f2`, tested working tree based on [PR #259](https://github.com/SpeedeMiner/Geoip-ru-server/pull/259) HEAD `1c075ca750cd11bd150cf826587a95251012d22e`. Retired discovery source routing and sentinel classifications now fail closed; predecessor policy metadata classifications remain for bound historical health evidence. Legacy release-gate handling remains and its removal requires preserving the existing leak/duplicate-marker regression. No production policy or private/discovery inputs changed.
+- All nine PR workflows SUCCESS for HEAD `1c075ca`, including [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50528441656) and [build/offline replay](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50528441598); publish and dispatch SKIPPED. New working code requires fresh exact-HEAD CI.
+- Compared base [candidate artifact 17324494001](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50525413335) and PR [candidate artifact 17325973090](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50528441598): DAT, RU SRS, PRIVATE SRS and MRS SHA-256 all identical. [PR delta artifact](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50528441598) reports IPv4 and IPv6 additions/removals 0/0 and PRIVATE unchanged. Normalized manifests match; provenance files differ, so identical complete input sets are not established. Comparison applies only to `1c075ca`, not later changes.
+- Windows PowerShell outside sandbox: `gofmt -l internal cmd`, `go vet ./...`, full `go test -mod=readonly -race -count=1 ./internal/... ./cmd/...`, and `git diff --check` PASS on the current working code. Next verify exact updated HEAD CI and artifact parity and complete release-gate cleanup without weakening invariant tests. No merge or publication performed.
+
+
+## Previous state / resume from — Decommission 2/3 cleanup, 2026-12-19 UTC
 
 - F-ID N/A, R1. Base `3640fc2c6446ff962e627c07a1b6745f83ded9f2`, tested working tree based on PR [#259](https://github.com/SpeedeMiner/Geoip-ru-server/pull/259) HEAD `d000b4c01e2a4f4f200701e6aa86fa7dc4ded933`. Removed dead W1ZARDZ and V2Fly worker processing and Hydra corroboration, plus unreachable overlay legacy input fields; Core source-health inventories and security checks preserved. Historical replay remains for pinned LOO. Production policy and PRIVATE/discovery inputs unchanged; IPv4/IPv6 delta expected 0/0, artifact parity not measured.
 - Windows PowerShell outside sandbox: `gofmt -l internal cmd`, `go vet ./...`, full `go test -mod=readonly -race -count=1 ./internal/... ./cmd/...` and `git diff --check` PASS after Windows symlink support was enabled. Modified workflow has zero CR bytes; `git grep` found none of the retired flags in LOO. Results apply to the tested working code, not an untested subsequent HEAD.

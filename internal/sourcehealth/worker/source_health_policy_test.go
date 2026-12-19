@@ -448,3 +448,16 @@ func TestCoreBlockHealthPublication(t *testing.T) {
 		t.Fatal("historical decision accepted missing baseline identity")
 	}
 }
+
+func TestRetiredDiscoverySourcesAreNotRoutingInputs(t *testing.T) {
+	for _, name := range []string{"hydra-geoip.dat", "v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "w1zardz-ru-ipv4.txt"} {
+		if _, err := healthRoutingRole(name); err == nil {
+			t.Errorf("retired source accepted: %s", name)
+		}
+	}
+	for _, name := range []string{"hydra-geoip.dat:DIRECT", "hydra-geoip.dat:PRIVATE", "W1ZARDZ:IPv4", "v2fly-geoip.dat:RU"} {
+		if roles := healthSentinelRoles(name); len(roles) != 0 {
+			t.Errorf("retired source has sentinel roles: %s", name)
+		}
+	}
+}
