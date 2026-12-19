@@ -162,8 +162,8 @@ func snapshotSpec(input Snapshot) (map[string]any, map[string]string) {
 	paths["as-ip-blocks.tar.gz"] = input.IPverse
 	return map[string]any{
 		"dat": dat, "rir": rir, "block": block, "iana": iana, "ipverse": input.IPverse,
-		"provenance": input.Provenance, "bound_paths": paths, "w1zardz": paths["w1zardz-ru-ipv4.txt"],
-		"v2fly_checksum": paths["v2fly-geoip.dat.sha256sum"], "materialize_upstream": true,
+		"provenance": input.Provenance, "bound_paths": paths,
+		"materialize_upstream": true,
 	}, paths
 }
 

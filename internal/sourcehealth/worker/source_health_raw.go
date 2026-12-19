@@ -12,12 +12,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
 var healthIANANote = regexp.MustCompile(`[\s\p{Z}]*\[[0-9]+\]`)
-var healthV2FlySidecar = regexp.MustCompile(`^([0-9a-fA-F]{64})[ \t\r\n\v\f]+\*?geoip\.dat$`)
 
 func readHealthIANA(spec healthBlockSpec, family int) (healthInventory, error) {
 	raw, err := os.ReadFile(spec.Path)
@@ -72,65 +70,6 @@ func readHealthIANA(spec healthBlockSpec, family int) (healthInventory, error) {
 		return nil, errors.New("incomplete IANA reachability inventory")
 	}
 	return groups, nil
-}
-
-func readHealthW1ZARDZ(filename string) (healthPrefixSet, error) {
-	raw, err := os.ReadFile(filename)
-	if err != nil {
-		return nil, err
-	}
-	text := strings.TrimPrefix(strings.ToValidUTF8(string(raw), "\ufffd"), "\ufeff")
-	prefixes := make(healthPrefixSet)
-	for line := range strings.FieldsFuncSeq(text, func(r rune) bool {
-		return strings.ContainsRune("\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029", r)
-	}) {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		line, _, _ = strings.Cut(line, "#")
-		line = strings.TrimSpace(line)
-		for _, marker := range []string{"IP-CIDR6,", "IP-CIDR,", "CIDR,", "IPSET,"} {
-			if len(line) >= len(marker) && strings.EqualFold(line[:len(marker)], marker) {
-				line = strings.TrimSpace(line[len(marker):])
-				break
-			}
-		}
-		first := line
-		if end := strings.IndexFunc(line, func(r rune) bool { return unicode.IsSpace(r) || r == ',' || r == ';' }); end >= 0 {
-			first = line[:end]
-		}
-		first = strings.Trim(strings.Trim(strings.Trim(first, `"`), "'"), "[](){}")
-		prefix, family, hostBits, err := parsePythonCIDR(first)
-		_, duplicate := prefixes[prefix]
-		if err != nil || family != 4 || hostBits || prefix.Bits() < 8 || duplicate {
-			return nil, errors.New("invalid or duplicate W1ZARDZ prefix")
-		}
-		prefixes[prefix] = struct{}{}
-	}
-	if len(prefixes) == 0 {
-		return nil, errors.New("empty W1ZARDZ inventory")
-	}
-	return prefixes, nil
-}
-
-func verifyHealthV2FlyChecksum(checksum, dat string) error {
-	raw, err := os.ReadFile(checksum)
-	if err != nil || bytes.IndexFunc(raw, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
-		return errors.New("invalid V2Fly checksum encoding")
-	}
-	matches := healthV2FlySidecar.FindStringSubmatch(strings.TrimSpace(string(raw)))
-	if len(matches) != 2 {
-		return errors.New("invalid V2Fly checksum")
-	}
-	sum, _, err := healthFileIdentity(dat)
-	if err != nil {
-		return err
-	}
-	if !strings.EqualFold(matches[1], sum) {
-		return errors.New("V2Fly checksum mismatch")
-	}
-	return nil
 }
 
 func healthFileIdentity(path string) (string, int64, error) {

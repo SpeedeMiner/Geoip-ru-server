@@ -410,18 +410,16 @@ type healthBlockSpec struct {
 }
 
 type healthSnapshotSpec struct {
-	Prefixes      string              `json:"prefixes"`
-	RIR           []healthRIRSpec     `json:"rir"`
-	Block         []healthBlockSpec   `json:"block"`
-	DAT           []healthDATSpec     `json:"dat"`
-	IPverse       string              `json:"ipverse"`
-	RIS           [2]*healthRISInput  `json:"ris"`
-	IANA          [2]*healthBlockSpec `json:"iana"`
-	W1ZARDZ       string              `json:"w1zardz"`
-	V2FlyChecksum string              `json:"v2fly_checksum"`
-	Provenance    string              `json:"provenance"`
-	BoundPaths    map[string]string   `json:"bound_paths"`
-	Materialize   bool                `json:"materialize_upstream"`
+	Prefixes    string              `json:"prefixes"`
+	RIR         []healthRIRSpec     `json:"rir"`
+	Block       []healthBlockSpec   `json:"block"`
+	DAT         []healthDATSpec     `json:"dat"`
+	IPverse     string              `json:"ipverse"`
+	RIS         [2]*healthRISInput  `json:"ris"`
+	IANA        [2]*healthBlockSpec `json:"iana"`
+	Provenance  string              `json:"provenance"`
+	BoundPaths  map[string]string   `json:"bound_paths"`
+	Materialize bool                `json:"materialize_upstream"`
 }
 
 type sourceHealthRequest struct {
@@ -740,24 +738,6 @@ func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (re
 		}
 		for name, prefixes := range groups {
 			raw[name] = prefixes
-		}
-	}
-	if spec.W1ZARDZ != "" {
-		const name = "w1zardz-ru-ipv4.txt"
-		prefixes, err := readHealthW1ZARDZ(spec.W1ZARDZ)
-		if err != nil {
-			return result, &healthWorkerError{"MANDATORY_RAW_SEMANTIC_INVALID", name}
-		}
-		raw[name] = prefixes
-		if spec.Materialize {
-			derived["W1ZARDZ:IPv4"] = prefixes
-		}
-	}
-	if spec.V2FlyChecksum != "" {
-		const name = "v2fly-geoip.dat"
-		i := slices.IndexFunc(spec.DAT, func(input healthDATSpec) bool { return input.Name == name })
-		if i < 0 || verifyHealthV2FlyChecksum(spec.V2FlyChecksum, spec.DAT[i].Path) != nil {
-			return result, &healthWorkerError{"MANDATORY_RAW_SEMANTIC_INVALID", name + ".sha256sum"}
 		}
 	}
 	for _, spec := range spec.DAT {
@@ -1196,21 +1176,16 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 		// Corroborate only exact regional origins with strong visibility.
 		result.RoutingExtra = append(result.RoutingExtra, regionalRIS[0]...)
 		result.RoutingExtra = append(result.RoutingExtra, regionalRIS[1]...)
-		for _, name := range []string{"RIR:RU", "RIR:BY", "RIR:KZ", "W1ZARDZ:IPv4"} {
+		for _, name := range []string{"RIR:RU", "RIR:BY", "RIR:KZ"} {
 			for prefix := range snapshots[1].inventory[0][name] {
 				result.FallbackPrefixes = append(result.FallbackPrefixes, prefix)
 			}
 		}
 		// Reuse the already validated candidate inputs; no second archive scan.
-		// Hydra and overlay prefixes are corroboration for the outcome check only.
+		// Overlay prefixes are corroboration for the outcome check only.
 		for _, name := range []string{"Telegram", "Loyalsoldier:PRIVATE"} {
 			for prefix := range snapshots[1].inventory[0][name] {
 				result.RoutingHard = append(result.RoutingHard, prefix)
-			}
-		}
-		for _, name := range []string{"hydra-geoip.dat:DIRECT", "hydra-geoip.dat:WHITELIST"} {
-			for prefix := range snapshots[1].inventory[1][name] {
-				result.RoutingExtra = append(result.RoutingExtra, prefix)
 			}
 		}
 		for _, assignment := range snapshots[1].assignments {

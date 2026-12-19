@@ -112,7 +112,6 @@ type OverlayOptions struct {
 	NormalizedDir                string
 	BasePath                     string
 	GeoIPPath                    string
-	HydraPath                    string
 	TelegramFeedPath             string
 	BlockedUnionPath             string
 	BlockedExactPath             string
@@ -121,12 +120,6 @@ type OverlayOptions struct {
 	CompanyCorePath              string
 	CompanySharedPath            string
 	RegionalOriginPrefixesPath   string
-	KyoresuasV4Path              string
-	KyoresuasV6Path              string
-	KyoresuasServicesPath        string
-	W1zardzPath                  string
-	HxehexIPPath                 string
-	EscapingwormPath             string
 	RegionalAdmissionPath        string
 	ReviewedIPv6AdmissionPath    string
 	ReviewedOperatorPrefixesPath string
@@ -197,6 +190,9 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if !coreProfile {
+		return errors.New("overlay validation requires Core profile")
+	}
 
 	// The block profile is independent of the normalized DAT catalog.
 	var coreBlocks bool
@@ -219,16 +215,10 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		"regional_origin_prefixes":              opts.RegionalOriginPrefixesPath,
 		"regional_admission_exclusions":         opts.RegionalAdmissionPath,
 		"reviewed_operator_prefixes":            opts.ReviewedOperatorPrefixesPath,
-		"hydra_geoip":                           opts.HydraPath,
-		"w1zardz_direct":                        opts.W1zardzPath,
-		"w1zardz_gaming_exclusions":             filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt"),
 		"reviewed_corporate_byoip":              filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"),
 		"corporate_asn_policy":                  filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"),
 		"routing_fixtures":                      filepath.Join(dataDir, "v41-routing-fixtures.tsv"),
 	} {
-		if coreProfile && (key == "hydra_geoip" || key == "w1zardz_direct" || key == "w1zardz_gaming_exclusions") {
-			continue
-		}
 		if err := verifyHashMatch(inputSHA, key, path); err != nil {
 			return err
 		}
@@ -244,8 +234,6 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		if val, exists := inputSHA["hxehex_ipwhitelist"]; exists && val != "" {
 			return errors.New("HXEHEX diagnostic source provenance mismatch")
 		}
-	} else if err := verifyHashMatch(inputSHA, "hxehex_ipwhitelist", opts.HxehexIPPath); err != nil {
-		return err
 	}
 
 	// Verify official Telegram snapshot metadata
@@ -490,12 +478,7 @@ type ReleaseGateOptions struct {
 	SharedPath                   string
 	RegionalOriginPrefixesPath   string
 	RIRPath                      string
-	KyoresuasV4Path              string
-	KyoresuasV6Path              string
-	KyoresuasServicesPath        string
 	W1zardzPath                  string
-	HxehexIPPath                 string
-	EscapingwormPath             string
 	VerifiedServiceOverlayPath   string
 	DataDir                      string
 }
@@ -646,12 +629,7 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 		"regional_admission_exclusions": opts.RegionalAdmissionPath,
 		"hydra":                         opts.HydraPath,
 		"reviewed_operator_prefixes":    opts.ReviewedOperatorPrefixesPath,
-		"kyoresuas_v4":                  opts.KyoresuasV4Path,
-		"kyoresuas_v6":                  opts.KyoresuasV6Path,
-		"kyoresuas_services":            opts.KyoresuasServicesPath,
 		"w1zardz":                       opts.W1zardzPath,
-		"hxehex_ip":                     opts.HxehexIPPath,
-		"escapingworm":                  opts.EscapingwormPath,
 	}
 	for field, key := range releaseGateSourceKeys {
 		if coreProfile && (key == "hydra_geoip" || key == "w1zardz_direct") {
