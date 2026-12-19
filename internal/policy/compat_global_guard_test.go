@@ -54,7 +54,7 @@ func TestComputeGlobalGuardProvidersReadsIPverseV4V6(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := computeGlobalGuardProviders(dataDir, replayDir, direct, ipset.Space{}, ipset.Space{}, ipset.Space{})
+	got := computeGlobalGuardProviders(dataDir, replayDir, direct, ipset.Space{}, ipset.Space{}, ipset.Space{}, readCompatRIS(replayDir, map[int]bool{16276: true, 99999: true}))
 	if _, exists := got["Ignored"]; exists {
 		t.Fatalf("non-DENY_GEOIP_ONLY provider should not be included in active guard providers")
 	}
@@ -157,7 +157,7 @@ func TestGlobalGuardIndependentOfHydraAttribution(t *testing.T) {
 	}
 	mask := baseline.stages["P10"].toIPSetSpace()
 	preGuard := baseline.stages["P12"].union(baseline.stages["P10"]).toIPSetSpace()
-	report := computeGlobalGuardProviders(root, root, parsedDirect, parsedWhite, preGuard, mask)
+	report := computeGlobalGuardProviders(root, root, parsedDirect, parsedWhite, preGuard, mask, readCompatRIS(root, map[int]bool{64501: true}))
 	for _, provider := range []string{"Fixture", "ALL_GLOBAL_UNION"} {
 		stats := report[provider].(map[string]any)
 		for category, want := range map[string]string{"direct_raw_overlap": "96", "direct_removed": "64", "direct_retained": "32", "whitelist_raw_overlap": "80", "whitelist_previous_ru_overlap": "64"} {

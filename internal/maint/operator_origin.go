@@ -122,7 +122,7 @@ func annotateWeakRIS(entries []operatorEntry, index bgpindex.OperatorOrigins, fi
 			continue
 		}
 		peers := index.WeakRIS[prefix][entry.ASN]
-		if peers <= 0 || peers >= 5 {
+		if peers <= 0 || peers >= bgpindex.RISMinPeers {
 			continue
 		}
 		strong := false

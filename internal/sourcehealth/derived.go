@@ -356,6 +356,7 @@ func materializedInputs(input Snapshot, manifest buildPolicy, rawTelegramPath, t
 			return nil, failure("EMPTY_SOURCE", name)
 		}
 		for _, p := range nets {
+			// Derived RIR inventories use /8 and /16 bounds independently of RIS visibility.
 			if p.Addr().Is4() && p.Bits() < 8 || !p.Addr().Is4() && p.Bits() < 16 {
 				return nil, failure("OVERBROAD_PREFIX", name)
 			}

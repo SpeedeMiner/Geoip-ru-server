@@ -1,5 +1,13 @@
 # Project checkpoint log
 
+## Current state / resume from — local PR 2 BGP passes — 2026-12-19 UTC
+
+- F-ID N/A, R1. Base and repository HEAD `5b42d6263e70f3a90ddacbded53a7d1fb1571266`; changes are uncommitted. No candidate commit or CI exists. No push, PR or publication authorized.
+- Compat reports share one RIS scan. Overlay uses indexed regional IPverse prefixes and scans the archive only for missing ASNs. Global attribution retains broad RIS routes while overlay applies its own prefix bounds. Shared RIS thresholds are 5 peers, IPv4 /8, IPv6 /12. DAT and derived RIR bounds remain independent.
+- Windows race suite FAIL on symlink privilege in bgpindex. Outside the sandbox policy, sourcehealth, maint and CLI PASS; sandbox Git/MSYS tests in maint also failed. `go vet ./...` PASS, exit 0. Full production DAT/SRS/MRS and manifest byte comparison remains unverified. IPv4/IPv6 policy inputs unchanged, output delta unmeasured.
+- GitHub API confirms [#247](https://github.com/SpeedeMiner/Geoip-ru-server/pull/247) merged as the base above, PR HEAD `4fe6883ea294f103fdfb66ab9c6494ef32eab86b`. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50485792229) SUCCESS, publish and CAS dispatch SUCCESS. Downstream CAS acceptance unverified.
+- Next verify production artifact parity on pinned inputs and run Linux CI for the exact PR HEAD. Record final CI in the PR and reconcile here at the next authorized update.
+
 ## Current state / resume from — local PR 1 CDN and CI — 2026-12-19 UTC
 
 - F-ID N/A, R2. Base and repository HEAD 0a8d0695b6dad79c9c821bc67d51012466ff40e5; PR 1 candidate prepared for review. Local checks apply to the working tree; exact PR HEAD CI is pending.

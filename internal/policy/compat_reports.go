@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
@@ -254,6 +255,24 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	if replayDir == "" {
 		replayDir = opts.OutDir
 	}
+	vsoRecords := readTSVRecords(filepath.Join(dataDir, "v42-verified-service-overlay.tsv"))
+	wantedRIS := make(map[int]bool)
+	for _, record := range vsoRecords {
+		if asn, err := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(record["asn"])), "AS")); err == nil {
+			wantedRIS[asn] = true
+		}
+	}
+	if !core {
+		for _, record := range readTSVRecords(filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv")) {
+			if strings.TrimSpace(record["POLICY"]) != "DENY_GEOIP_ONLY" {
+				continue
+			}
+			if asn, err := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(record["ASN"])), "AS")); err == nil {
+				wantedRIS[asn] = true
+			}
+		}
+	}
+	risRoutes := readCompatRIS(replayDir, wantedRIS)
 
 	// 1. Ensure production replay aliases & checksum sidecars exist.
 	if err := replay.EmitProductionAliases(replayDir, opts.InputsDir, opts.OutDir); err != nil {
@@ -306,7 +325,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	var hydraAudit, hydraRouting map[string]any
 	if !core {
 		var err error
-		hydraAudit, hydraRouting, err = emitHydraAttribution(res, opts, dataDir, replayDir)
+		hydraAudit, hydraRouting, err = emitHydraAttribution(res, opts, dataDir, replayDir, risRoutes)
 		if err != nil {
 			return err
 		}
@@ -431,8 +450,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		ipsumStats = computeIpsumStats(filepath.Join(opts.InputsDir, "antifilter-ipsum.lst"))
 		ipsumSHA = fileSHA(opts.InputsDir, "antifilter-ipsum.lst")
 	}
-	vsoRecords := readTSVRecords(filepath.Join(dataDir, "v42-verified-service-overlay.tsv"))
-	vsoPerASN, _ := computeOverlayPerASN(vsoRecords, opts.InputsDir, replayDir)
+	vsoPerASN, _ := computeOverlayPerASN(vsoRecords, opts.InputsDir, replayDir, risRoutes)
 
 	coreFileSp, coreFileCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_company_asn_core_bgp_prefixes.txt"))
 	sharedFileSp, sharedFileCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_shared_infrastructure_bgp_prefixes.txt"))
@@ -785,10 +803,10 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 
 // emitHydraAttribution is deliberately separate from the native guard mask.
 // Historical compatibility callers retain the same report and attribution fields.
-func emitHydraAttribution(res *BuildResult, opts CompatReportOptions, dataDir, replayDir string) (map[string]any, map[string]any, error) {
+func emitHydraAttribution(res *BuildResult, opts CompatReportOptions, dataDir, replayDir string, risRoutes map[int][]netip.Prefix) (map[string]any, map[string]any, error) {
 	// 5. v41-hydra-direct-global-audit.tsv + .json
 	hydraDirect, hydraWhitelist, hydraDirectCnt, hydraWhitelistCnt, _ := parseHydraGeoIP(filepath.Join(opts.InputsDir, "hydra-geoip.dat"))
-	hydraProviders := computeGlobalGuardProviders(dataDir, replayDir, hydraDirect, hydraWhitelist, res.PreGuardRU, res.GlobalGuardMask)
+	hydraProviders := computeGlobalGuardProviders(dataDir, replayDir, hydraDirect, hydraWhitelist, res.PreGuardRU, res.GlobalGuardMask, risRoutes)
 	if err := writeLF(filepath.Join(opts.OutDir, "v41-hydra-direct-global-audit.tsv"), []byte("provider\tfamily\tcidr\taddresses\tdecision\n")); err != nil {
 		return nil, nil, err
 	}
