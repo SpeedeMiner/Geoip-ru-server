@@ -2,6 +2,17 @@
 
 ## Current state / resume from — 2026-12-19 UTC
 
+- Evidence URL IP-literal validation, F-ID N/A, R2. Base and repository HEAD `d790a59e2275ea36456113ca8f81428fdd70b30d`; tested working tree contains the uncommitted fix and regression tests.
+- Literal addresses are checked as host prefixes using `policyGlobalPrefix` and `policyReservedPrefix`. Documentation and CGNAT fixtures failed before the fix. Public IPv4 and IPv6 fixtures pass afterward. `go test ./internal/policy/...` PASS on Windows; CI has not run for these changes.
+- Production inputs unchanged. Expected IPv4/IPv6 coverage delta 0; output parity not measured. Next review the diff and verify CI if a PR is opened. No merge or publication performed.
+- GitHub confirms [#240](https://github.com/SpeedeMiner/Geoip-ru-server/pull/240) merged as `d790a59e2275ea36456113ca8f81428fdd70b30d`. PR HEAD `6ddbedefa624d1af0650debd26363355c2a3e7ec` had 9/9 workflows SUCCESS, including [full build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50457644058); publish and dispatch SKIPPED. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50458221053) was queued at inspection, publication unverified.
+
+### 2026-12-19 UTC — Evidence URL IP-literal validation — local checkpoint
+
+- F-ID N/A, R2; base and repository HEAD `d790a59e2275ea36456113ca8f81428fdd70b30d`. `go test ./internal/policy/...` PASS on the modified working tree. CI pending; IPv4/IPv6 production inputs unchanged, expected delta 0, output parity unverified. Next review and verify PR CI if opened.
+
+## Previous state / resume snapshot — 2026-12-19 UTC
+
 - R1, ASN audit dry-run persistence fix; F-ID not assigned. Base `de397c353d4e84c7bacb081ec8a8baa00c537a45`. Loaded state remains available in memory; dry runs suppress research, discovery, findings and baseline persistence. Explicit report and summary outputs remain available.
 - GitHub confirms [#238](https://github.com/SpeedeMiner/Geoip-ru-server/pull/238) merged as `89471cc5ffa188e1a863cfeb16a997d37308ea6b`, PR HEAD `8fb6ef69d25138b4228d93d5987f0148d4140149`. [#239](https://github.com/SpeedeMiner/Geoip-ru-server/pull/239) merged as `de397c353d4e84c7bacb081ec8a8baa00c537a45`; [main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50457494208) was in progress at inspection.
 - CLI regression compares state and baseline bytes before and after dry run. Production policy and inputs unchanged, expected IPv4/IPv6 delta 0. CI for working changes has not run. Next review the diff and run Linux CI if a PR is opened.
