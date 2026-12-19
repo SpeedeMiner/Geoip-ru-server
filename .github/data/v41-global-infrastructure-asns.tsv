@@ -16,3 +16,12 @@ AS8075	Microsoft	DENY_GEOIP_ONLY	https://rdap.org/autnum/8075	Microsoft Corporat
 AS24940	Hetzner	DENY_GEOIP_ONLY	https://rdap.org/autnum/24940	Hetzner Online GmbH	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/24940/aggregated.json
 AS16276	OVH	DENY_GEOIP_ONLY	https://rdap.org/autnum/16276	OVH SAS	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/16276/aggregated.json
 AS14061	DigitalOcean	DENY_GEOIP_ONLY	https://rdap.org/autnum/14061	DigitalOcean LLC	https://github.com/ipverse/as-ip-blocks/blob/0bb4d9952407c168e9e14b49b7d10c8484e95af7/as/14061/aggregated.json
+AS49981	WorldStream	DENY_GEOIP_ONLY	https://rdap.org/autnum/49981	WorldStream B.V.	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/49981/aggregated.json
+AS20473	Vultr	DENY_GEOIP_ONLY	https://rdap.org/autnum/20473	The Constant Company LLC	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/20473/aggregated.json
+AS212238	Datacamp	DENY_GEOIP_ONLY	https://rdap.org/autnum/212238	Datacamp Limited	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/212238/aggregated.json
+AS51167	Contabo	DENY_GEOIP_ONLY	https://rdap.org/autnum/51167	Contabo GmbH	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/51167/aggregated.json
+AS9009	M247	DENY_GEOIP_ONLY	https://rdap.org/autnum/9009	M247 Europe SRL	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/9009/aggregated.json
+AS62240	Clouvider	DENY_GEOIP_ONLY	https://rdap.org/autnum/62240	Clouvider Limited	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/62240/aggregated.json
+AS60781	LeaseWeb NL	DENY_GEOIP_ONLY	https://rdap.org/autnum/60781	LeaseWeb Netherlands B.V.	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/60781/aggregated.json
+AS41095	IPTP	DENY_GEOIP_ONLY	https://rdap.org/autnum/41095	IPTP LTD	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/41095/aggregated.json
+AS209242	Cloudflare Spectrum	DENY_GEOIP_ONLY	https://rdap.org/autnum/209242	Cloudflare London LLC	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/209242/aggregated.json
