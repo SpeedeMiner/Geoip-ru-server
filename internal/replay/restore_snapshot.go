@@ -138,6 +138,13 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 			if _, _, err := ResolveBundleMembers(upstreamScope, opts.UpstreamCatalog); err != nil {
 				return errIntegrity("snapshot Core source catalog: %v", err)
 			}
+			catalog, err := readFileBounded(opts.UpstreamCatalog, MaxProvenanceBytes)
+			if err != nil {
+				return errIntegrity("read historical Core catalog: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(stage, "v41-upstream-sources.json"), catalog, 0600); err != nil {
+				return err
+			}
 		}
 	}
 	rows, alias, err := snapshotProvenance(provenance, blockScope, upstreamScope)
@@ -240,8 +247,13 @@ func snapshotMemberNames(archive string, blockScope, upstreamScope BundleScope) 
 	if archive == "v41-block-inputs.tar.gz" && blockScope == BundleScopeCoreBlock {
 		return []string{"antifilter-subnet.lst"}
 	}
-	if archive == "v41-upstream-inputs.tar.gz" && upstreamScope == BundleScopeCoreUpstream {
-		return coreUpstreamMembers()
+	if archive == "v41-upstream-inputs.tar.gz" {
+		switch upstreamScope {
+		case BundleScopeCoreUpstream:
+			return coreUpstreamMembers()
+		case BundleScopeNativeUpstream:
+			return []string{"telegram-official-cidrs.txt"}
+		}
 	}
 	return snapshotMembers[archive]
 }

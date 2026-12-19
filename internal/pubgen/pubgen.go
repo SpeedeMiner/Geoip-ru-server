@@ -186,7 +186,7 @@ func RollingPathsForCandidate(root, mode string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if upstreamScope == replay.BundleScopeCoreUpstream {
+	if upstreamScope == replay.BundleScopeCoreUpstream || upstreamScope == replay.BundleScopeNativeUpstream {
 		if mode != "v42" || manifest.Schema != replay.SchemaRIS {
 			return nil, errors.New("Core upstream inventory requires v42 RIS snapshot")
 		}

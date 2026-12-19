@@ -42,11 +42,11 @@ func TestBlockSourceDownloadProfile(t *testing.T) {
 		success                          bool
 	}{
 		{"core defaults", "", "", "", true},
-		{"full core", "core", "core", "", true},
-		{"missing subnet", "core", "core", subnet, false},
-		{"missing Telegram", "core", "core", telegram, false},
+		{"native", "core", "native", "", true},
+		{"missing subnet", "core", "native", subnet, false},
+		{"missing Telegram", "core", "native", telegram, false},
 		{"unknown profile", "typo", "", "", false},
-		{"historical block rejected", "historical", "core", "", false},
+		{"historical block rejected", "historical", "native", "", false},
 		{"historical upstream rejected", "core", "historical", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,15 +89,6 @@ func TestBlockSourceDownloadProfile(t *testing.T) {
 			write(mockCTL, `#!/usr/bin/env bash
 set -euo pipefail
 case "$1:$2" in
-  fetch:upstream)
-    if [[ "$4" == core-v42 ]]; then
-      [[ "$3" == --profile && "$7" == --provenance && ! -e "$8" ]]
-      printf '%0128d\n' 0 > "$LOYALSOLDIER_PRIVATE_INPUT"
-      printf 'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n' > "$8"
-      printf 'PRIVATE\t%s\thttps://example.org/private\t%s\t%s\tdownloaded\n' "$LOYALSOLDIER_PRIVATE_INPUT" "$(sha256sum "$LOYALSOLDIER_PRIVATE_INPUT" | cut -d' ' -f1)" "$(wc -c < "$LOYALSOLDIER_PRIVATE_INPUT")" >> "$8"
-      exit 0
-    fi
-    exit 2 ;;
   validate:download|validate:telegram) ;;
   *) exit 2 ;;
 esac
@@ -131,9 +122,7 @@ esac
 				"INPUT_PROVENANCE=provenance.tsv", "INPUT_PROVENANCE_SHA=provenance.sha256",
 				"TELEGRAM_OFFICIAL_INPUT=telegram-official-cidrs.txt", "AFRINIC_STATS=afrinic", "APNIC_STATS=apnic",
 				"ARIN_STATS=arin", "LACNIC_STATS=lacnic", "RIPENCC_STATS=ripencc", "IANA_V4_CSV=iana4.csv", "IANA_V6_CSV=iana6.csv",
-				"IPVERSE_BGP_ARCHIVE=as-ip-blocks.tar.gz", "BLOCKED_SUBNET_INPUT=antifilter-subnet.lst",
-				"HYDRA_INPUT=hydra.dat", "V2FLY_INPUT=v2fly.dat", "V2FLY_SHA_INPUT=v2fly.sha256",
-				"LOYALSOLDIER_RU_INPUT=ru.dat", "LOYALSOLDIER_BY_INPUT=by.dat", "LOYALSOLDIER_PRIVATE_INPUT=private.dat", "W1ZARDZ_INPUT=w1zardz.txt")
+				"IPVERSE_BGP_ARCHIVE=as-ip-blocks.tar.gz", "BLOCKED_SUBNET_INPUT=antifilter-subnet.lst")
 			for _, item := range advisory {
 				if tc.profile == "" {
 					cmd.Env = append(cmd.Env, item)
@@ -174,10 +163,10 @@ esac
 					t.Fatal("missing critical provenance")
 				}
 				{
-					if strings.Count(string(prov), "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n") != 1 || !strings.Contains(string(prov), "PRIVATE\tprivate.dat\t") {
-						t.Fatal("Core provenance must contain exactly one header and the PRIVATE row")
+					if strings.Count(string(prov), "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n") != 1 || strings.Contains(string(prov), "PRIVATE\tprivate.dat\t") {
+						t.Fatal("native provenance must contain exactly one header and no PRIVATE DAT")
 					}
-					for _, name := range []string{"hydra.dat", "v2fly.dat", "v2fly.sha256", "ru.dat", "by.dat", "w1zardz.txt"} {
+					for _, name := range []string{"private.dat", "w1zardz.txt"} {
 						if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
 							t.Fatalf("Core created upstream advisory %s", name)
 						}

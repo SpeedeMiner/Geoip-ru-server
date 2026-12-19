@@ -52,6 +52,7 @@ func TestPRDeltaBaselineProfile(t *testing.T) {
 		core, fail     bool
 	}{
 		{"core", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v1","source_profile":"v42-authoritative-core","core_blocks":true}`, true, false},
+		{"native", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v2","source_profile":"v42-authoritative-core","core_blocks":true}`, true, false},
 		{"legacy", `{"output_sha256":"` + sha + `"}`, false, false},
 		{"inconsistent-core", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v1"}`, false, true},
 		{"wrong-dat", `{"output_sha256":"wrong"}`, false, true},

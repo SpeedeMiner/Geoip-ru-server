@@ -55,12 +55,12 @@ func TestWeeklyPositiveDiscoveryBoundary(t *testing.T) {
 		t.Fatal("production must not depend on Discovery or change schedule")
 	}
 	script := read(".github/scripts/run_v42_discovery_gaps.sh")
-	for _, want := range []string{"audit discovery-gaps", "--release-manifest-sha256", "--provenance-sha256", "release-manifest upstream-scope", "--core-upstream-catalog", "--upstream-catalog", "--profile discovery-v42", "env -u V41_HTTP_CACHE_DIR", "GITHUB_STEP_SUMMARY", "status UNAVAILABLE", "status STALE", "status CORRUPT", "result=UNKNOWN"} {
+	for _, want := range []string{"audit discovery-gaps", "--release-manifest-sha256", "--provenance-sha256", "release-manifest upstream-scope", "--core-upstream-catalog", "--upstream-catalog", "--geoip-input-dir", "--ris-dir", "dbip-country-lite.csv.gz", "ip-to-country.csv.zip", "GITHUB_STEP_SUMMARY", "status UNAVAILABLE", "status STALE", "status CORRUPT", "result=UNKNOWN"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("Discovery missing contract: %s", want)
 		}
 	}
-	for _, forbidden := range []string{"GITHUB_OUTPUT", "GITHUB_ENV", "state-sync", "AUTO_APPROVED", "git push", "gh release upload", "actions/upload-artifact", "latest-geoip-client-v41"} {
+	for _, forbidden := range []string{"GITHUB_OUTPUT", "GITHUB_ENV", "state-sync", "AUTO_APPROVED", "git push", "gh release upload", "actions/upload-artifact", "latest-geoip-client-v41", "--profile discovery-v42", "fetch upstream"} {
 		if strings.Contains(script, forbidden) {
 			t.Errorf("Discovery contains forbidden path: %s", forbidden)
 		}

@@ -32,13 +32,13 @@ func writeTestGoldenFixture(t *testing.T, dir string) (goldenDir, reportPath str
 		t.Fatal(err)
 	}
 	baseRow := []byte(`{"case":"baseline","status":"measured","stages":{"P12":{"interval_sha256":"aaa","ipv4_addresses":"1"}}}`)
-	scRow := []byte(`{"case":"hydra","status":"measured","deltas":{"P12":{"gain":{"interval_sha256":"bbb"}}}}`)
+	scRow := []byte(`{"case":"scenario","status":"measured","deltas":{"P12":{"gain":{"interval_sha256":"bbb"}}}}`)
 
 	cBase, _ := CanonicalJSONPython(baseRow)
 	cSc, _ := CanonicalJSONPython(scRow)
 	hBase := sha256.Sum256(cBase)
 	hSc := sha256.Sum256(cSc)
-	tsv := "case\trow_sha256\nbaseline\t" + hex.EncodeToString(hBase[:]) + "\nhydra\t" + hex.EncodeToString(hSc[:]) + "\n"
+	tsv := "case\trow_sha256\nbaseline\t" + hex.EncodeToString(hBase[:]) + "\nscenario\t" + hex.EncodeToString(hSc[:]) + "\n"
 	tsvBytes := []byte(tsv)
 	if err := os.WriteFile(filepath.Join(goldenDir, "expected_loo.tsv"), tsvBytes, 0644); err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestVerifyGoldenChecks(t *testing.T) {
 
 	// Failure mode 1: modified stage digest
 	badReport := filepath.Join(dir, "bad_report.json")
-	_ = os.WriteFile(badReport, []byte(`{"schema":"v42-policy-shadow-materialized-v1","status":"measured","baseline":{"case":"baseline","status":"measured","stages":{"P12":{"interval_sha256":"zzz","ipv4_addresses":"1"}}},"scenarios":[{"case":"hydra","status":"measured","deltas":{"P12":{"gain":{"interval_sha256":"bbb"}}}}]}`), 0644)
+	_ = os.WriteFile(badReport, []byte(`{"schema":"v42-policy-shadow-materialized-v1","status":"measured","baseline":{"case":"baseline","status":"measured","stages":{"P12":{"interval_sha256":"zzz","ipv4_addresses":"1"}}},"scenarios":[{"case":"scenario","status":"measured","deltas":{"P12":{"gain":{"interval_sha256":"bbb"}}}}]}`), 0644)
 	if res, err := Verify(VerifyOptions{GoldenDir: goldenDir, ReportPath: badReport}); err == nil || len(res.MismatchedCases) != 1 || res.MismatchedCases[0] != "baseline" {
 		t.Fatalf("expected baseline mismatch, got res=%+v err=%v", res, err)
 	}

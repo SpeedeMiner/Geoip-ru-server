@@ -55,7 +55,7 @@ type exportFixture struct {
 	tr  *fakeTransport
 }
 
-func makeExportFixture(t *testing.T, core bool, ipverse []byte) exportFixture {
+func makeExportFixture(t *testing.T, core bool, ipverse []byte, nativeOpt ...bool) exportFixture {
 	t.Helper()
 	root := t.TempDir()
 	src := filepath.Join(root, "src")
@@ -71,7 +71,7 @@ func makeExportFixture(t *testing.T, core bool, ipverse []byte) exportFixture {
 			t.Fatal(err)
 		}
 	}
-	catalog, err := os.ReadFile("../../.github/data/v41-upstream-sources.json")
+	catalog, err := os.ReadFile("../../testdata/historical/upstream-catalog.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +89,13 @@ func makeExportFixture(t *testing.T, core bool, ipverse []byte) exportFixture {
 		}
 		blockNames = []string{"antifilter-subnet.lst"}
 		policy = fmt.Sprintf(`{"schema":2,"pipeline_contract":"v42-core-v1","source_profile":"v42-authoritative-core","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64))
+	}
+	native := len(nativeOpt) != 0 && nativeOpt[0]
+	if native {
+		up, block = replay.BundleScopeNativeUpstream, replay.BundleScopeCoreBlock
+		upNames = []string{"telegram-official-cidrs.txt"}
+		blockNames = []string{"antifilter-subnet.lst"}
+		policy = fmt.Sprintf(`{"schema":2,"pipeline_contract":"v42-core-v2","source_profile":"v42-authoritative-core","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64))
 	}
 	var prov strings.Builder
 	prov.WriteString("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n")
@@ -127,11 +134,42 @@ func makeExportFixture(t *testing.T, core bool, ipverse []byte) exportFixture {
 			assets[name] = []byte("fixture-" + name)
 		}
 	}
+	if native {
+		var buf bytes.Buffer
+		z := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(z)
+		v4 := []byte("pinned v4")
+		risMeta, err := json.Marshal(map[string]any{"schema": 1, "min_peers_seeing": 5, "sources": map[string]any{
+			"4": map[string]any{"status": "available", "sha256": shaSpec(v4).SHA256, "bytes": len(v4), "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz"},
+			"6": map[string]any{"status": "unknown", "url": "https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz"},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string][]byte{"riswhois-manifest.json": risMeta, "riswhoisdump.IPv4.gz": v4} {
+			if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tw.Write(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		assets[replay.RISInputsName] = buf.Bytes()
+	}
 	specs := map[string]replay.ReleaseAsset{}
 	for name, body := range assets {
 		specs[name] = shaSpec(body)
 	}
 	manifest := replay.ReleaseManifest{Schema: replay.SchemaV2, SourceCommit: strings.Repeat("b", 40), Assets: specs}
+	if native {
+		manifest.Schema = replay.SchemaRIS
+	}
 	raw, err := json.Marshal(manifest)
 	if err != nil {
 		t.Fatal(err)
@@ -157,6 +195,13 @@ func TestAuthorizeExportProfiles(t *testing.T) {
 			}
 		})
 	}
+	t.Run("native without source catalog", func(t *testing.T) {
+		f := makeExportFixture(t, true, ipverse, true)
+		f.tr.files = map[string][]byte{}
+		if err := AuthorizeExport(f.idx, f.dir, f.tr); err != nil {
+			t.Fatalf("native authorize: %v", err)
+		}
+	})
 	t.Run("reject historical upstream archive in Core", func(t *testing.T) {
 		historical := makeExportFixture(t, false, ipverse)
 		core := makeExportFixture(t, true, ipverse)
@@ -204,4 +249,42 @@ func TestAuthorizeExportProfiles(t *testing.T) {
 			t.Fatal("accepted modified Core policy")
 		}
 	})
+}
+
+func TestRestoreNativeSnapshotArchives(t *testing.T) {
+	f := makeExportFixture(t, true, exportIPverseFixture(t), true)
+	asset := func(name string) string { return filepath.Join(f.dir, ObjectName(f.idx.Objects[name])) }
+	const base = "https://example.invalid/snapshot"
+	for _, name := range []string{UpstreamArchive, BlockArchive, RegistryArchive, replay.IPverseArchiveName, replay.RISInputsName} {
+		body, err := os.ReadFile(asset(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.tr.directFiles[base+"/"+name] = body
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	opts := RestoreArchivesOptions{
+		Reduced: true, PreviousCoreBlocks: true, CandidateCoreBlocks: true,
+		PreviousNativeUpstream: true, CandidateNativeUpstream: true,
+		BaseURL: base, ManifestPath: asset(replay.ReleaseManifestName), OutputDir: out,
+		PreviousProvenance: asset("geoip_RU_input_provenance.tsv"), CandidateProvenance: asset("geoip_RU_input_provenance.tsv"),
+		CandidateUpstream: asset(UpstreamArchive), CandidateBlock: asset(BlockArchive), CandidateRegistry: asset(RegistryArchive), Transport: &transitionTransport{fakeTransport: f.tr},
+	}
+	if err := RestoreSnapshotArchives(opts); err != nil {
+		t.Fatal(err)
+	}
+	for _, side := range []string{"previous", "candidate"} {
+		dir := filepath.Join(out, side+"-upstream")
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 || entries[0].Name() != "telegram-official-cidrs.txt" {
+			t.Fatalf("unexpected %s members: %v", side, entries)
+		}
+	}
+	opts.PreviousCoreUpstream = true
+	if err := RestoreSnapshotArchives(opts); err == nil {
+		t.Fatal("accepted conflicting predecessor profiles")
+	}
 }

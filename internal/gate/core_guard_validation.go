@@ -75,7 +75,9 @@ func VerifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifest
 		}
 	}
 	var snapshot policy.Snapshot
-	if coreBlocks {
+	if coreBlocks && string(man["pipeline_contract"]) == `"v42-core-v2"` {
+		snapshot, err = policy.BindNativeCoreSnapshotFromDir(inputsDir, indexDir, dataDir, asOf, replayDir)
+	} else if coreBlocks {
 		snapshot, err = policy.BindCoreBlockSnapshotFromDir(inputsDir, indexDir, dataDir, asOf, replayDir)
 	} else {
 		snapshot, err = policy.BindSnapshotFromDir(inputsDir, indexDir, dataDir, asOf, replayDir)

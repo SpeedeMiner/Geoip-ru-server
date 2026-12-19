@@ -24,7 +24,7 @@ func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (boo
 			}
 		}
 	}
-	if contract != corePipelineContract {
+	if contract != corePipelineContract && contract != "v42-core-v2" {
 		if (profile == "" && contract == "") || (profile == "v42-authoritative-core" && contract == "v42-normalized-v1") {
 			return false, nil
 		}
@@ -83,7 +83,7 @@ func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (boo
 		Schema  string `json:"schema_version"`
 		Profile string `json:"source_profile"`
 	}
-	if json.Unmarshal(raw, &normalized) != nil || normalized.Schema != corePipelineContract || normalized.Profile != "core-v42" {
+	if json.Unmarshal(raw, &normalized) != nil || normalized.Schema != contract || normalized.Profile != "core-v42" {
 		return false, errors.New("mixed Core normalized profile")
 	}
 	got, err := shaFileHex(path)

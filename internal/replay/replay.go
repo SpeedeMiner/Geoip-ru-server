@@ -15,16 +15,17 @@ import (
 
 // Options configures a full native Go replay run.
 type Options struct {
-	InputsDir    string
-	OutDir       string
-	DataDir      string
-	LockFile     string
-	AsOf         string
-	StrictSHA256 bool
-	BuildIndex   bool
-	ExtractNorm  bool
-	CoreBlocks   bool
-	CoreUpstream bool
+	InputsDir      string
+	OutDir         string
+	DataDir        string
+	LockFile       string
+	AsOf           string
+	StrictSHA256   bool
+	BuildIndex     bool
+	ExtractNorm    bool
+	CoreBlocks     bool
+	CoreUpstream   bool
+	NativeUpstream bool
 }
 
 // DigestEntry records canonical interval digests for a single replay output set.
@@ -45,6 +46,7 @@ type DigestsManifest struct {
 	StrictSHA256   bool                   `json:"strict_sha256"`
 	CoreBlocks     bool                   `json:"core_blocks,omitempty"`
 	CoreUpstream   bool                   `json:"core_upstream,omitempty"`
+	NativeUpstream bool                   `json:"native_upstream,omitempty"`
 	VerifiedInputs int                    `json:"verified_inputs"`
 	Sets           map[string]DigestEntry `json:"sets"`
 	BGPIndexFiles  map[string]string      `json:"bgp_index_files,omitempty"`
@@ -132,17 +134,17 @@ func Run(opts Options) (*DigestsManifest, error) {
 	if opts.CoreBlocks && (!opts.StrictSHA256 || !opts.ExtractNorm) {
 		return nil, errIntegrity("Core blocked prep requires strict input verification and normalized extraction")
 	}
-	if opts.CoreUpstream && !opts.CoreBlocks {
+	if (opts.CoreUpstream || opts.NativeUpstream) && !opts.CoreBlocks {
 		return nil, errIntegrity("Core upstream requires Core blocked-source preparation")
 	}
-	verifiedCount, err := verifyReplayInventory(opts.InputsDir, opts.LockFile, opts.StrictSHA256, opts.ExtractNorm, opts.CoreBlocks, opts.CoreUpstream)
+	verifiedCount, err := verifyReplayInventory(opts.InputsDir, opts.LockFile, opts.StrictSHA256, opts.ExtractNorm, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream)
 	if err != nil {
 		return nil, err
 	}
 
 	var buildInputs map[string]string
 	if opts.StrictSHA256 && opts.ExtractNorm {
-		buildInputs, err = buildInputBindingsInventory(opts.InputsDir, dataDir, opts.LockFile, opts.CoreBlocks, opts.CoreUpstream)
+		buildInputs, err = buildInputBindingsInventory(opts.InputsDir, dataDir, opts.LockFile, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream)
 		if err != nil {
 			return nil, err
 		}
@@ -298,7 +300,7 @@ func Run(opts Options) (*DigestsManifest, error) {
 		if err := os.RemoveAll(normOut); err != nil {
 			return nil, err
 		}
-		if opts.CoreUpstream {
+		if opts.CoreUpstream || opts.NativeUpstream {
 			if err := stageCoreNormalizedRaw(opts.InputsDir, opts.OutDir); err != nil {
 				return nil, err
 			}
@@ -386,13 +388,14 @@ func Run(opts Options) (*DigestsManifest, error) {
 		StrictSHA256:   opts.StrictSHA256,
 		CoreBlocks:     opts.CoreBlocks,
 		CoreUpstream:   opts.CoreUpstream,
+		NativeUpstream: opts.NativeUpstream,
 		VerifiedInputs: verifiedCount,
 		Sets:           sets,
 		BGPIndexFiles:  indexHashes,
 	}
 	if opts.StrictSHA256 && opts.ExtractNorm {
 		manifest.BuildInputs = buildInputs
-		manifest.BuildFiles, err = buildReplayFilesInventory(opts.OutDir, buildInputs, opts.CoreUpstream)
+		manifest.BuildFiles, err = buildReplayFilesInventory(opts.OutDir, buildInputs, opts.CoreUpstream || opts.NativeUpstream)
 		if err != nil {
 			return nil, err
 		}

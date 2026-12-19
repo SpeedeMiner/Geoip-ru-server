@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
+	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -158,7 +158,9 @@ func extractNormalized(in, out string, core bool) error {
 		return err
 	}
 	priv, exceptions := newIPTrie(), newIPTrie()
-	insertBuiltInPrivate(priv)
+	_, historicalErr := os.Lstat(filepath.Join(in, normalizedFiles["loyalsoldier-private"]))
+	historical := !core || historicalErr == nil
+	insertBuiltInPrivate(priv, historical)
 	privateRaw := priv.toPrefixes()
 	var ids []string
 	for id := range normalizedFiles {
@@ -181,6 +183,12 @@ func extractNormalized(in, out string, core bool) error {
 	found := false
 	for _, id := range ids {
 		path := filepath.Join(in, normalizedFiles[id])
+		// Historical Core snapshots have this input; new snapshots omit it.
+		if core && id == "loyalsoldier-private" {
+			if _, err := os.Lstat(path); os.IsNotExist(err) {
+				continue
+			}
+		}
 		// The Python gate verifies exact unavailable markers against retained provenance.
 		switch id {
 		case "digne", "kirill", "golukon", "hxehex-whitelist":
@@ -269,7 +277,7 @@ func extractNormalized(in, out string, core bool) error {
 		}
 		fmt.Fprintf(&sources, "%s\t%d\t%d\t%d\t%d\n", id, len(cats), total, meta["skipped"], meta["invalid"])
 	}
-	if !found {
+	if !core && !found {
 		return fmt.Errorf("missing Loyalsoldier PRIVATE")
 	}
 	priv.subtract(exceptions)
@@ -298,6 +306,9 @@ func extractNormalized(in, out string, core bool) error {
 		"inputs": inputs, "sets": append(sets, row)}
 	if core {
 		manifest["schema_version"] = "v42-core-v1"
+		if !found {
+			manifest["schema_version"] = "v42-core-v2"
+		}
 		manifest["source_profile"] = "core-v42"
 	}
 	data, err := json.MarshalIndent(manifest, "", "  ")

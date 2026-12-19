@@ -26,11 +26,12 @@ import (
 type BundleScope string
 
 const (
-	BundleScopeRegistry     BundleScope = "registry"
-	BundleScopeUpstream     BundleScope = "upstream"
-	BundleScopeBlock        BundleScope = "block"
-	BundleScopeCoreBlock    BundleScope = "core-block"
-	BundleScopeCoreUpstream BundleScope = "core-upstream"
+	BundleScopeRegistry       BundleScope = "registry"
+	BundleScopeUpstream       BundleScope = "upstream"
+	BundleScopeBlock          BundleScope = "block"
+	BundleScopeCoreBlock      BundleScope = "core-block"
+	BundleScopeCoreUpstream   BundleScope = "core-upstream"
+	BundleScopeNativeUpstream BundleScope = "native-upstream"
 )
 
 const (
@@ -206,7 +207,7 @@ func UpstreamBundleScopeForPolicy(path string, expected ReleaseAsset) (BundleSco
 		return BundleScopeUpstream, nil
 	case contract == `"v42-normalized-v1"` && profile == `"v42-authoritative-core"`:
 		return BundleScopeUpstream, nil
-	case contract == `"v42-core-v1"` && profile == `"v42-authoritative-core"`:
+	case (contract == `"v42-core-v1"` || contract == `"v42-core-v2"`) && profile == `"v42-authoritative-core"`:
 		var digest string
 		var schema int
 		var inputs map[string]string
@@ -220,6 +221,9 @@ func UpstreamBundleScopeForPolicy(path string, expected ReleaseAsset) (BundleSco
 			if _, ok := inputs[key]; ok {
 				return "", fmt.Errorf("mixed Core upstream policy input: %s", key)
 			}
+		}
+		if contract == `"v42-core-v2"` {
+			return BundleScopeNativeUpstream, nil
 		}
 		return BundleScopeCoreUpstream, nil
 	default:
@@ -243,6 +247,8 @@ func ResolveBundleMembers(scope BundleScope, catalogPath string) ([]string, bool
 	case BundleScopeCoreBlock:
 		// No historical aliases or optional placeholders in the Core archive.
 		return []string{"antifilter-subnet.lst"}, false, nil
+	case BundleScopeNativeUpstream:
+		return []string{"telegram-official-cidrs.txt"}, false, nil
 	case BundleScopeCoreUpstream:
 		raw, err := readFileBounded(catalogPath, MaxProvenanceBytes)
 		if err != nil {
@@ -517,14 +523,14 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 // The historical scopes retain their original per-bundle behavior.
 func resolveGenerationBundleMembers(scope BundleScope, catalogPath, provenancePath string) ([]string, bool, error) {
 	members, isBlock, err := ResolveBundleMembers(scope, catalogPath)
-	if err != nil || scope != BundleScopeCoreUpstream {
+	if err != nil || (scope != BundleScopeCoreUpstream && scope != BundleScopeNativeUpstream) {
 		return members, isBlock, err
 	}
 	raw, err := readFileBounded(provenancePath, MaxProvenanceBytes)
 	if err != nil {
 		return nil, false, err
 	}
-	if _, _, err := snapshotProvenance(raw, BundleScopeCoreBlock, BundleScopeCoreUpstream); err != nil {
+	if _, _, err := snapshotProvenance(raw, BundleScopeCoreBlock, scope); err != nil {
 		return nil, false, err
 	}
 	return members, isBlock, nil

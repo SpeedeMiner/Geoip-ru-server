@@ -24,25 +24,27 @@ const (
 
 // RestoreArchivesOptions configures predecessor archive acquisition and unpacking.
 type RestoreArchivesOptions struct {
-	StoreDir              string
-	UseCAS                bool
-	Reduced               bool
-	PreviousCoreBlocks    bool
-	CandidateCoreBlocks   bool
-	PreviousCoreUpstream  bool
-	CandidateCoreUpstream bool
-	PreviousCatalogPath   string
-	CatalogPath           string
-	BaseURL               string
-	ManifestPath          string
-	OutputDir             string
-	PreviousProvenance    string
-	CandidateProvenance   string
-	CandidateUpstream     string
-	CandidateBlock        string
-	CandidateRegistry     string
-	Transport             Transport
-	Stdout                io.Writer
+	StoreDir                string
+	UseCAS                  bool
+	Reduced                 bool
+	PreviousCoreBlocks      bool
+	CandidateCoreBlocks     bool
+	PreviousCoreUpstream    bool
+	CandidateCoreUpstream   bool
+	PreviousNativeUpstream  bool
+	CandidateNativeUpstream bool
+	PreviousCatalogPath     string
+	CatalogPath             string
+	BaseURL                 string
+	ManifestPath            string
+	OutputDir               string
+	PreviousProvenance      string
+	CandidateProvenance     string
+	CandidateUpstream       string
+	CandidateBlock          string
+	CandidateRegistry       string
+	Transport               Transport
+	Stdout                  io.Writer
 }
 
 func copyVerifiedFile(src, dst string, wantSize int64, wantSHA string) error {
@@ -242,7 +244,9 @@ func restoreHistoricalCoreSubnet(opts RestoreArchivesOptions, assets map[string]
 
 // RestoreSnapshotArchives fetches and unpacks predecessor/candidate bundles concurrently (max 4 workers).
 func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
-	if (opts.PreviousCoreUpstream && (!opts.Reduced || !opts.PreviousCoreBlocks || opts.PreviousCatalogPath == "")) ||
+	if (opts.PreviousNativeUpstream && (opts.PreviousCoreUpstream || !opts.Reduced || !opts.PreviousCoreBlocks)) ||
+		(opts.CandidateNativeUpstream && (opts.CandidateCoreUpstream || !opts.Reduced || !opts.CandidateCoreBlocks)) ||
+		(opts.PreviousCoreUpstream && (!opts.Reduced || !opts.PreviousCoreBlocks || opts.PreviousCatalogPath == "")) ||
 		(opts.CandidateCoreUpstream && (!opts.Reduced || !opts.CandidateCoreBlocks)) {
 		return fmt.Errorf("Core upstream restore requires Core blocks, reduced archives and the predecessor catalog")
 	}
@@ -352,6 +356,12 @@ func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
 	if opts.CandidateCoreUpstream {
 		candidateUpstreamScope = replay.BundleScopeCoreUpstream
 	}
+	if opts.PreviousNativeUpstream {
+		previousUpstreamScope = replay.BundleScopeNativeUpstream
+	}
+	if opts.CandidateNativeUpstream {
+		candidateUpstreamScope = replay.BundleScopeNativeUpstream
+	}
 	jobs := []restoreJob{
 		{previousUpstreamScope, "previous", opts.PreviousProvenance, paths[UpstreamArchive]},
 		{candidateUpstreamScope, "candidate", opts.CandidateProvenance, opts.CandidateUpstream},
@@ -379,7 +389,7 @@ func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
 				scopeDir = string(replay.BundleScopeBlock)
 			}
 			catalog := opts.CatalogPath
-			if j.scope == replay.BundleScopeCoreUpstream {
+			if j.scope == replay.BundleScopeCoreUpstream || j.scope == replay.BundleScopeNativeUpstream {
 				scopeDir = string(replay.BundleScopeUpstream)
 				if j.side == "previous" {
 					catalog = opts.PreviousCatalogPath

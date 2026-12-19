@@ -15,19 +15,20 @@ import (
 
 // BuildOptions configures a production Authoritative Core policy build.
 type BuildOptions struct {
-	InputsDir     string
-	ReplayDir     string
-	BGPIndexDir   string
-	DataDir       string
-	RISDir        string
-	HoldInputsDir string
-	NormalizedDir string
-	AsOf          string
-	Profile       string
-	StrictSHA256  bool
-	LockFile      string
-	CoreBlocks    bool
-	CoreUpstream  bool
+	InputsDir      string
+	ReplayDir      string
+	BGPIndexDir    string
+	DataDir        string
+	RISDir         string
+	HoldInputsDir  string
+	NormalizedDir  string
+	AsOf           string
+	Profile        string
+	StrictSHA256   bool
+	LockFile       string
+	CoreBlocks     bool
+	CoreUpstream   bool
+	NativeUpstream bool
 }
 
 // BuildSelfChecks records the fail-closed pre-emission invariant checks.
@@ -258,7 +259,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 		return nil, &replay.ExitCodeError{Code: 1, Err: fmt.Errorf("invalid as-of date %q: %w", asOf, err)}
 	}
 
-	if opts.CoreUpstream && !opts.CoreBlocks {
+	if (opts.CoreUpstream || opts.NativeUpstream) && !opts.CoreBlocks {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("Core upstream requires Core blocked-source build")}
 	}
 	if opts.CoreBlocks && !opts.StrictSHA256 {
@@ -283,12 +284,12 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 				return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("strict build must use bound replay index and normalized directories")}
 			}
 		}
-		if err := replay.VerifyBuildReplayInventory(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks, opts.CoreUpstream); err != nil {
+		if err := replay.VerifyBuildReplayInventory(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream); err != nil {
 			return nil, err
 		}
 	}
 
-	snapshot, err := bindSnapshotFromDir(opts.InputsDir, bgpIndexDir, dataDir, asOf, opts.CoreBlocks, opts.ReplayDir)
+	snapshot, err := bindSnapshotFromDirProfile(opts.InputsDir, bgpIndexDir, dataDir, asOf, opts.CoreBlocks, opts.NativeUpstream, opts.ReplayDir)
 	if err != nil {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("bind snapshot: %w", err)}
 	}

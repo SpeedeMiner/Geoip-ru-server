@@ -27,18 +27,19 @@ func TestWeeklyDiscoveryProfileWiring(t *testing.T) {
 		fetch                      bool
 	}{
 		{"historical", "upstream", "", "AVAILABLE", false},
-		{"core", "core-upstream", "", "AVAILABLE", true},
+		{"core", "core-upstream", "", "AVAILABLE", false},
+		{"native", "native-upstream", "", "AVAILABLE", false},
 		{"missing release", "core-upstream", "missing", "UNAVAILABLE", false},
 		{"stale release", "core-upstream", "stale", "STALE", false},
 		{"corrupt bundle", "core-upstream", "bundle", "CORRUPT", false},
 		{"unknown profile", "mixed", "", "CORRUPT", false},
-		{"advisory unavailable", "core-upstream", "unavailable", "UNAVAILABLE", true},
-		{"advisory partial", "core-upstream", "partial", "UNKNOWN", true},
-		{"acquisition rejected, country feeds available", "core-upstream", "fetch", "UNKNOWN", true},
-		{"all acquisitions unavailable", "core-upstream", "all-unavailable", "UNAVAILABLE", true},
-		{"IPLocate digest mismatch", "core-upstream", "lfs-mismatch", "AVAILABLE", true},
-		{"mandatory mask rejected", "core-upstream", "mask", "CORRUPT", true},
-		{"shadow exclusions unavailable", "core-upstream", "shadow-unavailable", "AVAILABLE", true},
+		{"advisory unavailable", "core-upstream", "unavailable", "UNAVAILABLE", false},
+		{"advisory partial", "core-upstream", "partial", "UNKNOWN", false},
+		{"acquisition rejected, country feeds available", "core-upstream", "fetch", "UNKNOWN", false},
+		{"all acquisitions unavailable", "core-upstream", "all-unavailable", "UNAVAILABLE", false},
+		{"IPLocate digest mismatch", "core-upstream", "lfs-mismatch", "AVAILABLE", false},
+		{"mandatory mask rejected", "core-upstream", "mask", "CORRUPT", false},
+		{"shadow exclusions unavailable", "core-upstream", "shadow-unavailable", "AVAILABLE", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -130,28 +131,23 @@ case "$1:$2" in
   maint:asn-audit)
     printf '{"mode":"advisory/shadow"}\n' ;;
   release-manifest:upstream-scope) printf '%s\n' "$PROFILE" ;;
-  bundle:--upstream-catalog|bundle:--core-upstream-catalog)
+  bundle:--upstream-catalog|bundle:--core-upstream-catalog|bundle:--native-upstream)
     [[ "$FAULT" != bundle ]]
-    if [[ "$PROFILE" == core-upstream ]]; then
+    if [[ "$PROFILE" == native-upstream ]]; then
+      [[ "$2" == --native-upstream ]]
+      target="$6"
+    elif [[ "$PROFILE" == core-upstream ]]; then
       [[ "$2" == --core-upstream-catalog ]]
+      target="$7"
     else
       [[ "$2" == --upstream-catalog ]]
+      target="$7"
     fi
-    mkdir "$7"
-    printf 'fixture\n' > "$7/telegram-official-cidrs.txt" ;;
-  fetch:upstream)
-    [[ "$PROFILE" == core-upstream && "$4" == discovery-v42 && "$7" == --root && "$9" == --provenance ]]
-    [[ -z "${V41_HTTP_CACHE_DIR+x}" && ! -e "${10}" && "$8" == */discovery ]]
-    printf 'fetch\n' >> "$FIXTURE/calls"
-    [[ "$FAULT" != fetch && "$FAULT" != all-unavailable ]]
-    printf 'separate provenance\n' > "${10}" ;;
+    mkdir "$target"
+    printf 'fixture\n' > "$target/telegram-official-cidrs.txt" ;;
   audit:discovery-gaps)
     [[ "$FAULT" != mask ]]
-    if [[ "$PROFILE" == core-upstream ]]; then
-      [[ "${10}" == */discovery && "${12}" == */discovery-provenance.tsv ]]
-    else
-      [[ "${10}" == */raw && "${12}" == */geoip_RU_input_provenance.tsv ]]
-    fi
+    [[ "${10}" == */discovery && "${12}" == */discovery-provenance.tsv ]]
     [[ -f "$8/v41-telegram-official-cidrs.txt" ]]
     [[ "${17}" == --ris-dir && "${19}" == --ris-ipv4-sha256 && "${21}" == --ris-ipv6-sha256 && "${23}" == --ris-observed-at ]]
     [[ "${25}" == --geoip-input-dir && "${27}" == --geoip-input-sha256 ]]

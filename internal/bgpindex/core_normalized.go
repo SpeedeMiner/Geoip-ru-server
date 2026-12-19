@@ -21,8 +21,8 @@ func checkCoreInventory(dir string) error {
 	if err != nil {
 		return err
 	}
-	if len(entries) != 3 {
-		return fmt.Errorf("Core requires exactly three raw files")
+	if len(entries) != 2 && len(entries) != 3 {
+		return fmt.Errorf("Core requires two IANA files and optionally one historical PRIVATE file")
 	}
 	for _, entry := range entries {
 		if !entry.Type().IsRegular() || (entry.Name() != normalizedFiles["iana-global-exceptions"] && entry.Name() != normalizedFiles["iana-non-global"] && entry.Name() != normalizedFiles["loyalsoldier-private"]) {
@@ -33,7 +33,7 @@ func checkCoreInventory(dir string) error {
 }
 
 // ExtractCoreNormalized requires an isolated raw directory containing only
-// the three Core files; the historical extractor remains separate.
+// the two IANA files and, for historical replay, the legacy PRIVATE file.
 func ExtractCoreNormalized(inDir, outDir string) error {
 	return extractNormalized(inDir, outDir, true)
 }

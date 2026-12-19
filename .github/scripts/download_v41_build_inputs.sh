@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-[[ "${V42_BLOCK_SOURCE_PROFILE:-core}" == core && "${V42_UPSTREAM_SOURCE_PROFILE:-core}" == core && "${V42_PIPELINE_MODE:-v42}" == v42 ]] || {
+[[ "${V42_BLOCK_SOURCE_PROFILE:-core}" == core && "${V42_UPSTREAM_SOURCE_PROFILE:-native}" == native && "${V42_PIPELINE_MODE:-v42}" == v42 ]] || {
   echo "::error::Core profiles and v42 mode are required" >&2; exit 1;
 }
 
@@ -171,18 +171,6 @@ v41_run_phase() {
   return "$failed"
 }
 
-v41_fetch_upstream() {
-  test ! -s "$INPUT_PROVENANCE"
-  rm -- "$INPUT_PROVENANCE"
-  "$geoip_ctl" fetch upstream --profile core-v42 --catalog .github/data/v41-upstream-sources.json --provenance "$INPUT_PROVENANCE"
-  local header
-  IFS= read -r header < "$INPUT_PROVENANCE"
-  [[ "$header" == $'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS' ]]
-  sed '1d' "$INPUT_PROVENANCE" > "$INPUT_PROVENANCE.rows"
-  mv -- "$INPUT_PROVENANCE.rows" "$INPUT_PROVENANCE"
-}
-
-v41_queue v41_fetch_upstream
 v41_queue download_file "TELEGRAM OFFICIAL CIDRS" "$TELEGRAM_OFFICIAL_INPUT" \
   "https://core.telegram.org/resources/cidr.txt"
 
@@ -254,10 +242,8 @@ echo "==============================================="
 sha256sum "$INPUT_PROVENANCE" > "$INPUT_PROVENANCE_SHA"
 sha256sum -c "$INPUT_PROVENANCE_SHA"
 
-upstream_dat=("$LOYALSOLDIER_PRIVATE_INPUT")
 # Validate every required downloaded raw source before replay.
-for file in "${upstream_dat[@]}" \
-            "$BLOCKED_SUBNET_INPUT" \
+for file in "$BLOCKED_SUBNET_INPUT" \
             "$AFRINIC_STATS" "$APNIC_STATS" \
             "$ARIN_STATS" "$LACNIC_STATS" "$RIPENCC_STATS" \
             "$IPVERSE_BGP_ARCHIVE" "$IANA_V4_CSV" "$IANA_V6_CSV"; do
@@ -265,9 +251,6 @@ for file in "${upstream_dat[@]}" \
 done
 test "$(wc -c < "$IPVERSE_BGP_ARCHIVE")" -gt 5000000
 gzip -t "$IPVERSE_BGP_ARCHIVE"
-for file in "${upstream_dat[@]}"; do
-  test "$(wc -c < "$file")" -gt 100 || { echo "::error::Unexpectedly small GeoIP source: $file"; exit 1; }
-done
-ls -lh "${upstream_dat[@]}" "$AFRINIC_STATS" "$APNIC_STATS" \
+ls -lh "$AFRINIC_STATS" "$APNIC_STATS" \
        "$ARIN_STATS" "$LACNIC_STATS" "$RIPENCC_STATS" "$IPVERSE_BGP_ARCHIVE" \
        "$IANA_V4_CSV" "$IANA_V6_CSV" "$BLOCKED_SUBNET_INPUT"

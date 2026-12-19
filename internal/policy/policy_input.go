@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
+	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -62,46 +62,50 @@ func readPolicyIANA(snapshot policySnapshot, family int) (policySpace, policySpa
 }
 
 func readPolicyPrivate(snapshot policySnapshot) (policySpace, map[string]policyCounterfactual, error) {
-	var private policySpace
-	data, err := readSmallPolicyFile(snapshot.Files["loyalsoldier-private"], maxPolicyInputBytes)
-	if err != nil {
-		return private, nil, err
-	}
-	var geo router.GeoIPList
-	if err := proto.Unmarshal(data, &geo); err != nil {
-		return private, nil, err
-	}
 	builtin := newIPTrie()
 	insertBuiltInPrivate(builtin)
-	base := policySpaceFromPrefixes(builtin.toPrefixes())
-	found := false
-	for _, entry := range geo.Entry {
-		if normalizeName(entry.CountryCode) != "private" {
-			continue
+	static := policySpaceFromPrefixes(builtin.toPrefixes())
+	// Historical v1 snapshots retain their original policy and LOO attribution.
+	// Native v2 snapshots do not contain this input and never parse a DAT.
+	if input, historical := snapshot.Files["loyalsoldier-private"]; historical {
+		data, err := readSmallPolicyFile(input, maxPolicyInputBytes)
+		if err != nil {
+			return policySpace{}, nil, err
 		}
-		if entry.InverseMatch {
-			return private, nil, errors.New("inverse Loyalsoldier PRIVATE is unsupported")
+		var geo router.GeoIPList
+		if err := proto.Unmarshal(data, &geo); err != nil {
+			return policySpace{}, nil, err
 		}
-		for _, cidr := range entry.Cidr {
-			prefix, ok := cidrPrefix(cidr)
-			if !ok {
-				return private, nil, errors.New("invalid Loyalsoldier PRIVATE")
+		var old policySpace
+		found := false
+		for _, entry := range geo.Entry {
+			if normalizeName(entry.CountryCode) != "private" {
+				continue
 			}
-			found = true
-			private = addPolicyPrefix(private, prefix)
+			if entry.InverseMatch {
+				return policySpace{}, nil, errors.New("inverse historical PRIVATE is unsupported")
+			}
+			for _, cidr := range entry.Cidr {
+				prefix, ok := cidrPrefix(cidr)
+				if !ok {
+					return policySpace{}, nil, errors.New("invalid historical PRIVATE")
+				}
+				old = addPolicyPrefix(old, prefix)
+				found = true
+			}
 		}
+		if !found {
+			return policySpace{}, nil, errors.New("missing historical PRIVATE")
+		}
+		static = static.union(normalizePolicySpace(old))
 	}
-	if !found {
-		return private, nil, errors.New("missing Loyalsoldier PRIVATE")
-	}
-	static := base.union(normalizePolicySpace(private))
 	v4, except4, err := readPolicyIANA(snapshot, 32)
 	if err != nil {
-		return private, nil, err
+		return policySpace{}, nil, err
 	}
 	v6, except6, err := readPolicyIANA(snapshot, 128)
 	if err != nil {
-		return private, nil, err
+		return policySpace{}, nil, err
 	}
 	counterfactuals := map[string]policyCounterfactual{
 		"iana-v4": {status: "measured", replace: policyInputs{"private": static.union(v6).subtract(except6)}},

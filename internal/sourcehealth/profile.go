@@ -76,11 +76,17 @@ func readNormalizedPrivateProfile(dir, expectedSHA string, core bool) (ipset.Spa
 		} `json:"inputs"`
 		Sets []normalizedSet `json:"sets"`
 	}
+	if json.Unmarshal(raw, &manifest) != nil {
+		return ipset.Space{}, errors.New("invalid normalized manifest")
+	}
 	schema := "v42-normalized-v1"
 	if core {
-		schema = "v42-core-v1"
+		schema = manifest.Schema
+		if schema != "v42-core-v1" && schema != "v42-core-v2" {
+			return ipset.Space{}, errors.New("invalid Core normalized schema")
+		}
 	}
-	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != schema || len(manifest.Inputs) == 0 || (core && manifest.Profile != "core-v42") {
+	if manifest.Schema != schema || len(manifest.Inputs) == 0 || (core && manifest.Profile != "core-v42") {
 		return ipset.Space{}, errors.New("invalid normalized manifest")
 	}
 	sources := make(map[string]bool)
@@ -92,7 +98,7 @@ func readNormalizedPrivateProfile(dir, expectedSHA string, core bool) (ipset.Spa
 		}
 		sources[item.Source] = true
 	}
-	if core && (len(sources) != 3 || !sources["iana-global-exceptions"] || !sources["iana-non-global"] || !sources["loyalsoldier-private"]) {
+	if core && (((manifest.Schema == "v42-core-v1" && (len(sources) != 3 || !sources["loyalsoldier-private"])) || (manifest.Schema == "v42-core-v2" && len(sources) != 2)) || !sources["iana-global-exceptions"] || !sources["iana-non-global"]) {
 		return ipset.Space{}, errors.New("unexpected Core normalized source inventory")
 	}
 	seen, represented := make(map[[2]string]bool), make(map[string]bool)
@@ -181,11 +187,20 @@ func hasAdvisoryMask(set normalizedSet) bool {
 // the strict publication gate. RIR/blocked are validated even though reduced
 // reconstruction uses neither to add or subtract pre-overlay RU.
 func verifyProfile(opts Options, manifest buildPolicy) error {
-	core := manifest.Pipeline == "v42-core-v1"
+	core := manifest.Pipeline == "v42-core-v1" || manifest.Pipeline == "v42-core-v2"
 	if manifest.Profile != "v42-authoritative-core" || (!core && manifest.Pipeline != "v42-normalized-v1") || (core && !manifest.CoreBlocks) ||
 		manifest.Reduced != nil && !*manifest.Reduced || !sha256Pattern.MatchString(manifest.PreOverlay) ||
 		!sha256Pattern.MatchString(manifest.NormalizedSHA) {
 		return errors.New("invalid authoritative profile binding")
+	}
+	if core {
+		raw, err := os.ReadFile(filepath.Join(opts.NormalizedDir, "manifest.json"))
+		var normalized struct {
+			Schema string `json:"schema_version"`
+		}
+		if err != nil || json.Unmarshal(raw, &normalized) != nil || normalized.Schema != manifest.Pipeline {
+			return errors.New("Core pipeline and normalized schema mismatch")
+		}
 	}
 	private, err := readNormalizedPrivateProfile(opts.NormalizedDir, manifest.NormalizedSHA, core)
 	if err != nil {

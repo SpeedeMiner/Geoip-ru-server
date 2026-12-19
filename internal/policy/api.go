@@ -114,6 +114,14 @@ func BindCoreBlockSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayO
 	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, true, replayOutDir)
 }
 
+// BindNativeCoreSnapshotFromDir binds the DAT-free Core inventory after replay verification.
+func BindNativeCoreSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayOutDir string) (Snapshot, error) {
+	if replayOutDir == "" {
+		return Snapshot{}, fmt.Errorf("native Core snapshot requires bound replay output")
+	}
+	return bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf, true, true, replayOutDir)
+}
+
 // Historical snapshots retain all five advisory bindings; a Core blocked-source
 // build must not stat, hash or parse those files.
 func blockAdvisoryBinding(key string) bool {
@@ -125,6 +133,10 @@ func blockAdvisoryBinding(key string) bool {
 }
 
 func bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks bool, replayOutDir ...string) (Snapshot, error) {
+	return bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf, coreBlocks, false, replayOutDir...)
+}
+
+func bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks, native bool, replayOutDir ...string) (Snapshot, error) {
 	if _, err := time.Parse(time.DateOnly, asOf); err != nil {
 		return Snapshot{}, fmt.Errorf("invalid as-of date %q: %w", asOf, err)
 	}
@@ -145,6 +157,9 @@ func bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, coreBlock
 		return nil
 	}
 	for k, name := range replayFileBindings {
+		if native && k == "loyalsoldier-private" {
+			continue
+		}
 		if coreBlocks && blockAdvisoryBinding(k) {
 			continue
 		}

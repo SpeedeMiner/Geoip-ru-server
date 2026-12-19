@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
+	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -18,6 +18,7 @@ func coreFixture(t *testing.T) string {
 	dir := t.TempDir()
 	private, err := proto.Marshal(&router.GeoIPList{Entry: []*router.GeoIP{{CountryCode: "PRIVATE", Cidr: []*router.CIDR{
 		{Ip: []byte{100, 64, 0, 0}, Prefix: 10},
+		{Ip: []byte{192, 88, 99, 0}, Prefix: 24},
 		{Ip: []byte{0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, Prefix: 8},
 	}}}})
 	if err != nil {
@@ -186,5 +187,40 @@ func mustRemove(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The IANA-only Core input must preserve the historical PRIVATE space while
+// continuing to verify the raw input inventory and normalized bytes.
+func TestCoreNormalizedWithoutPrivateDAT(t *testing.T) {
+	raw := coreFixture(t)
+	old := filepath.Join(t.TempDir(), "old")
+	if err := ExtractCoreNormalized(raw, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(raw, normalizedFiles["loyalsoldier-private"])); err != nil {
+		t.Fatal(err)
+	}
+	next := filepath.Join(t.TempDir(), "next")
+	if err := ExtractCoreNormalized(raw, next); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyCoreNormalized(raw, next); err != nil {
+		t.Fatal(err)
+	}
+	a, err := os.ReadFile(filepath.Join(old, "private.cidr.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(next, "private.cidr.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a, b) {
+		t.Fatal("historical and IANA-only PRIVATE differ")
+	}
+	mustWrite(t, filepath.Join(raw, "unexpected.dat"), []byte("unexpected"))
+	if err := VerifyCoreNormalized(raw, next); err == nil {
+		t.Fatal("unexpected input accepted")
 	}
 }
