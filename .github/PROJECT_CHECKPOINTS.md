@@ -1,3 +1,8 @@
+## Current state / resume from — F-028 regional IPv4 review — 2026-12-19 UTC
+
+- F-028 R2, local uncommitted work. Base and checked repository HEAD "16fc900519626611dc11a26bc5b54bd011b183b8". Added 5 IPv4 exclusions, 2,560 addresses: AS51259 77.94.48.0/21 and AS200019 91.199.133.0/25, 91.229.239.0/25, 94.103.188.0/25, 213.232.235.0/25. Release DAT and RU delegation cover each prefix. Live RDAP country and address bounds checked; AS200019 origin from RIPEstat. Existing exclusion, operator, static and PRIVATE overlaps rejected. Other candidates held for mismatched country, incomplete RDAP coverage or HTTP 429. No IPv6 changes. Actual RF reachability remains unverified.
+- Local go test -race: policy and gate PASS, maint FAIL on Windows Git/MSYS NtCreateDirectoryObject access denied and bare-repository state sync. go vet ./... PASS. No CI for uncommitted changes. No new HEAD, CI, merge or publication. Next review evidence and coverage before any production use.
+
 # Project checkpoint log
 
 ## Current state / resume from — F-012 operator metadata — 2026-12-19 UTC
