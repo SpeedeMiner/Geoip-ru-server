@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
@@ -710,15 +711,143 @@ func loadAuditRUSpace(releaseDir string) (ipset.Space, error) {
 
 // DNSBGPAuditOptions configures advisory DNS/BGP audit execution and baseline persistence.
 type DNSBGPAuditOptions struct {
-	ECSSubnet          string
-	ReleaseDir         string
-	PreviousPath       string
-	UpdateBaselinePath string
-	DomainsPath        string // Defaults to ".github/data/v42-dns-audit-domains.tsv"
-	OutPath            string
-	SummaryPath        string
-	HTTPClient         *http.Client
-	Now                func() time.Time
+	EnqueueResearchStatePath string
+	DataDir                  string // Defaults to ".github/data".
+	ECSSubnet                string
+	ReleaseDir               string
+	PreviousPath             string
+	UpdateBaselinePath       string
+	DomainsPath              string // Defaults to ".github/data/v42-dns-audit-domains.tsv"
+	OutPath                  string
+	SummaryPath              string
+	HTTPClient               *http.Client
+	Now                      func() time.Time
+}
+
+// readDNSBGPKnownASNs reads every ASN in the three managed registries.
+func readDNSBGPKnownASNs(dataDir string) (map[uint32]bool, error) {
+	if dataDir == "" {
+		dataDir = ".github/data"
+	}
+	company, err := replay.ReadCompanyASNRegistry(filepath.Join(dataDir, "geoip_RU_company_asns.tsv"), nil, 1)
+	if err != nil {
+		return nil, err
+	}
+	known := make(map[uint32]bool, len(company))
+	for asn := range company {
+		known[asn] = true
+	}
+	for _, name := range []string{"v41-global-infrastructure-asns.tsv", "v42-verified-service-overlay.tsv"} {
+		f, err := os.Open(filepath.Join(dataDir, name))
+		if err != nil {
+			return nil, err
+		}
+		r := csv.NewReader(f)
+		r.Comma = '\t'
+		header, err := r.Read()
+		if err != nil || len(header) == 0 || !strings.EqualFold(strings.TrimPrefix(header[0], "\ufeff"), "asn") {
+			f.Close()
+			return nil, fmt.Errorf("invalid ASN registry header: %s", name)
+		}
+		for {
+			row, err := r.Read()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				f.Close()
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+			asn, err := bgpindex.ParseASNToken(row[0])
+			if err != nil {
+				f.Close()
+				return nil, fmt.Errorf("%s: invalid ASN %q", name, row[0])
+			}
+			known[asn] = true
+		}
+		if err := f.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return known, nil
+}
+
+func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now time.Time) error {
+	enqueued := []string{}
+	report["enqueued_fn_asns"] = enqueued
+	if opts.EnqueueResearchStatePath == "" || report["status"] == "SOURCE_UNAVAILABLE" {
+		return nil
+	}
+	domainsByASN := map[uint32]map[string]bool{}
+	for _, row := range report["domains"].([]auditDomainRow) {
+		if row.Policy != "DIRECT_REQUIRED" || (row.IPv4.Outcome != "FN" && row.IPv6.Outcome != "FN") {
+			continue
+		}
+		for _, token := range row.ASNs {
+			asn, err := bgpindex.ParseASNToken(token)
+			if err != nil {
+				continue
+			}
+			if domainsByASN[asn] == nil {
+				domainsByASN[asn] = map[string]bool{}
+			}
+			domainsByASN[asn][row.Domain] = true
+		}
+	}
+	if len(domainsByASN) == 0 {
+		return nil
+	}
+	known, err := readDNSBGPKnownASNs(opts.DataDir)
+	if err != nil {
+		return fmt.Errorf("read managed ASN registries: %w", err)
+	}
+	rows := []map[string]any{}
+	for asn, domains := range domainsByASN {
+		if known[asn] {
+			continue
+		}
+		rows = append(rows, map[string]any{
+			"asn": asn, "organization": "", "presumed_group": "dns-bgp-audit",
+			"discovery_sources": []string{"dns-bgp-audit:fn"},
+			"discovery_reasons": []string{"dns-bgp-audit FN: " + strings.Join(sortedKeys(domains), ",")},
+		})
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	state, err := loadResearchProgress(opts.EnqueueResearchStatePath)
+	if err != nil {
+		return err
+	}
+	candidates := state["candidates"].(map[string]any)
+	before := map[uint32]string{}
+	for _, row := range rows {
+		asn := row["asn"].(uint32)
+		raw, err := json.Marshal(candidates[strconv.FormatUint(uint64(asn), 10)])
+		if err != nil {
+			return err
+		}
+		before[asn] = string(raw)
+	}
+	enqueueResearchCandidates(state, rows, now)
+	for asn, previous := range before {
+		raw, err := json.Marshal(candidates[strconv.FormatUint(uint64(asn), 10)])
+		if err != nil {
+			return err
+		}
+		if string(raw) != previous {
+			enqueued = append(enqueued, fmt.Sprintf("AS%d", asn))
+		}
+	}
+	if len(enqueued) == 0 {
+		return nil
+	}
+	sort.Strings(enqueued)
+	if err := saveResearchProgress(opts.EnqueueResearchStatePath, state, now); err != nil {
+		return err
+	}
+	report["enqueued_fn_asns"] = enqueued
+	return nil
 }
 
 // RunDNSBGPAudit evaluates actual DNS and BGP evidence against a verified
@@ -780,7 +909,11 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 	if nowFn == nil {
 		nowFn = func() time.Time { return time.Now().UTC() }
 	}
-	report := buildDNSBGPAudit(domains, space, auditFetcher(ctx, client), previous, nowFn().UTC(), opts.ECSSubnet)
+	now := nowFn().UTC()
+	report := buildDNSBGPAudit(domains, space, auditFetcher(ctx, client), previous, now, opts.ECSSubnet)
+	if err := enqueueDNSBGPTargets(report, opts, now); err != nil {
+		return err
+	}
 	if err := writeJSON(opts.OutPath, report); err != nil {
 		return err
 	}

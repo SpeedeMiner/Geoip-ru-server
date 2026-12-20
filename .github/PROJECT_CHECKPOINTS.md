@@ -1,5 +1,15 @@
 # Project checkpoint log
 
+## Current state / resume from — DNS/BGP FN research queue, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `a006c6f9fc2b77e55ada17354bb39123559dfa7a`. Candidate is uncommitted. DNS/BGP audit optionally queues unknown origins of DIRECT_REQUIRED IPv4/IPv6 FN domains for advisory research. Managed company, global and verified overlay ASNs are excluded. Unchanged evidence leaves state bytes untouched. Automatic admission remains false.
+- Removed the duplicate weekly ASN audit and its dispatch input. Quality job timeout is 15 minutes. Production TSV registries and routing policy remain unchanged. IPv4/IPv6 artifact delta is unmeasured.
+- Windows `go vet ./...`, requested race suite and `go test ./...` PASS. Initial sandbox race run failed on Git/MSYS local bare repositories; rerun outside sandbox with Git restricted to file transport PASS, including continuity tests. Candidate CI has not run. No commit, push or workflow dispatch. Next review the local diff and verify exact-HEAD CI if separately authorized.
+
+## Merged PR reconciliation — automated corporate ASN admission, 2026-12-20 UTC
+
+- [PR #275](https://github.com/SpeedeMiner/Geoip-ru-server/pull/275), F-ID N/A, R1, base `c898ef78f2d229651803b8c383817667f8027201`, checked HEAD `e935548e41144955535945f06f49da2c975546cc`, merged as `a006c6f9fc2b77e55ada17354bb39123559dfa7a`. [Build and offline replay](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50646353346), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50646353334), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50646353353), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50646353390) and [CDN evidence](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50646353471) succeeded. PR publish and CAS dispatch SKIPPED. Main [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50647379602) and [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50648138019) succeeded. No separate IPv4/IPv6 delta measurement recorded.
+
 ## Current state / resume from — corporate RIS origin audit, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `e584a829a51394f2f7d2211c85317225972265af`; candidate uncommitted. Corporate drift prefers the legacy bound text index, then restores the release RIS bundle or reads both loose dumps. Only origins visible to at least `RISMinPeers` count. Missing, corrupt or incomplete input remains UNAVAILABLE.
