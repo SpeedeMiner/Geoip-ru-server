@@ -25,3 +25,12 @@ AS62240	Clouvider	DENY_GEOIP_ONLY	https://rdap.org/autnum/62240	Clouvider Limite
 AS60781	LeaseWeb NL	DENY_GEOIP_ONLY	https://rdap.org/autnum/60781	LeaseWeb Netherlands B.V.	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/60781/aggregated.json
 AS41095	IPTP	DENY_GEOIP_ONLY	https://rdap.org/autnum/41095	IPTP LTD	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/41095/aggregated.json
 AS209242	Cloudflare Spectrum	DENY_GEOIP_ONLY	https://rdap.org/autnum/209242	Cloudflare London LLC	https://github.com/ipverse/as-ip-blocks/blob/e8c6771285e8319379cf1ecbd6020ac47a408152/as/209242/aggregated.json
+AS31898	Oracle Cloud	DENY_GEOIP_ONLY	https://rdap.org/autnum/31898	Oracle Corporation	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/31898/aggregated.json
+AS12876	Scaleway	DENY_GEOIP_ONLY	https://rdap.org/autnum/12876	Scaleway SAS	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/12876/aggregated.json
+AS199524	Gcore	DENY_GEOIP_ONLY	https://rdap.org/autnum/199524	G-Core Labs S.A.	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/199524/aggregated.json
+AS200325	Bunny	DENY_GEOIP_ONLY	https://rdap.org/autnum/200325	BUNNYWAY informacijske storitve d.o.o.	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/200325/aggregated.json
+AS60068	CDN77	DENY_GEOIP_ONLY	https://rdap.org/autnum/60068	Datacamp Limited	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/60068/aggregated.json
+AS45102	Alibaba Cloud	DENY_GEOIP_ONLY	https://rdap.org/autnum/45102	Alibaba (US) Technology Co. Ltd.	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/45102/aggregated.json
+AS132203	Tencent Cloud	DENY_GEOIP_ONLY	https://rdap.org/autnum/132203	Shenzhen Tencent Computer Systems Company Limited	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/132203/aggregated.json
+AS19551	Imperva	DENY_GEOIP_ONLY	https://rdap.org/autnum/19551	Incapsula Inc	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/19551/aggregated.json
+AS40509	Fly.io	DENY_GEOIP_ONLY	https://rdap.org/autnum/40509	Fly.io Inc.	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/40509/aggregated.json
