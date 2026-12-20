@@ -197,11 +197,11 @@ fi
   --ris-ipv6-sha256 "$(digest "$work/index/ris_routes_v6.tsv")" --ris-observed-at "$ris_at" \
   --geoip-input-dir "$geo" --geoip-input-sha256 "$(digest "$geo/geoip-inputs.json")" \
   > "$work/report.json" 2>/dev/null || status CORRUPT "Pinned Discovery input verification failed."
-jq -e '.schema == "v42-positive-discovery-v1" and .review_only == true and (.source_set_complete | type == "boolean") and (.available_sources | type == "number" and . >= 0 and . <= 8 and floor == .)' "$work/report.json" >/dev/null 2>&1 || status CORRUPT "Invalid aggregate report."
+jq -e '.schema == "v42-positive-discovery-v1" and .review_only == true and .additional_geoip.review_only == true and ([.additional_geoip.inputs.dbip.availability, .additional_geoip.inputs.iplocate.availability] | all(.[]; . == "AVAILABLE" or . == "UNAVAILABLE" or . == "STALE" or . == "CORRUPT"))' "$work/report.json" >/dev/null 2>&1 || status CORRUPT "Invalid aggregate report."
 result=UNKNOWN
-if jq -e '.source_set_complete == true' "$work/report.json" >/dev/null; then
+if jq -e '[.additional_geoip.inputs.dbip.availability, .additional_geoip.inputs.iplocate.availability] | all(.[]; . == "AVAILABLE")' "$work/report.json" >/dev/null; then
   result=AVAILABLE
-elif [[ "$scope" == core-upstream || "$scope" == native-upstream ]] && jq -e '.available_sources == 0 and ([.additional_geoip.inputs // {} | .[] | select(.availability == "AVAILABLE")] | length == 0)' "$work/report.json" >/dev/null; then
+elif jq -e '[.additional_geoip.inputs.dbip.availability, .additional_geoip.inputs.iplocate.availability] | all(.[]; . == "UNAVAILABLE")' "$work/report.json" >/dev/null; then
   result=UNAVAILABLE
 fi
 {

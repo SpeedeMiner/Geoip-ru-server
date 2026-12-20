@@ -111,35 +111,37 @@ func TestGeoIPDiscoveryPinnedAggregate(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "geoip-inputs.json"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	var legacy []DiscoveryObservation
-	for _, s := range positiveDiscoverySources {
-		legacy = append(legacy, DiscoveryObservation{Source: s.id, Status: "AVAILABLE", space: positiveFixtureSpace(t, "198.18.0.128/26")})
-	}
 	ru := positiveFixtureSpace(t, "198.18.0.0/26")
 	private := positiveFixtureSpace(t, "198.18.0.64/27")
 	hard := positiveFixtureSpace(t, "198.18.0.96/27")
 	run := func(local bool, digest string, at time.Time) *geoIPDiscoveryReport {
-		return analyzeGeoIPDiscovery(dir, digest, local, at, legacy, ru, private, hard, nil, false, false, discoveryReviewInputs{asOf: at})
+		return analyzeGeoIPDiscovery(dir, digest, local, at, ru, private, hard, nil, false, false, discoveryReviewInputs{asOf: at})
 	}
 	pub := run(false, testSHA256(raw), now)
 	m := pub.Countries["dbip-RU"]
-	if pub.ComparisonComplete || pub.Inputs["maxmind"].Availability != "NOT_MEASURED" || m.Full.IPv4 != "256" || m.Eligible.IPv4 != "128" || m.Unique != nil || pub.MarginalVsLegacy["dbip-RU"].IPv4 != "64" || pub.AvailableUnique["dbip-RU"].IPv4 != "64" {
+	if !pub.ComparisonComplete || m.Full.IPv4 != "256" || m.Eligible.IPv4 != "128" || m.Unique.IPv4 != "128" || pub.AvailableUnique["dbip-RU"].IPv4 != "128" {
 		t.Fatal("incorrect public partial aggregate")
 	}
 	local := run(true, testSHA256(raw), now)
 	if len(local.LocalCandidateGroups["dbip-RU/IPv4/UNKNOWN"]) == 0 || len(pub.LocalCandidateGroups) != 0 {
 		t.Fatal("local candidate group missing or leaked")
 	}
-	if !local.ComparisonComplete || local.Countries["dbip-KZ"].Unique.IPv6 != "128" || local.Countries["dbip-RU"].Unique.IPv4 != "0" || local.Countries["maxmind-KZ"].Unknown.IPv6 != "128" {
+	if !local.ComparisonComplete || local.Countries["dbip-KZ"].Unique.IPv6 != "256" || local.Countries["dbip-RU"].Unique.IPv4 != "128" {
 		t.Fatal("incorrect private exact comparison")
 	}
-	legacy[0].Status = "UNKNOWN"
-	partial := run(true, testSHA256(raw), now)
-	if partial.ComparisonComplete || len(partial.MarginalVsLegacy) != 0 || partial.Countries["dbip-RU"].Unique != nil {
+	partial := run(true, strings.Repeat("0", 64), now)
+	if partial.ComparisonComplete || partial.Countries["dbip-RU"].Unique != nil {
 		t.Fatal("partial comparison reported exact marginal/unique")
 	}
-	if run(true, strings.Repeat("0", 64), now).Inputs["dbip"].Availability != "CORRUPT" || run(true, testSHA256(raw), now.Add(60*24*time.Hour)).Inputs["maxmind"].Availability != "STALE" {
+	if run(true, strings.Repeat("0", 64), now).Inputs["dbip"].Availability != "CORRUPT" || run(true, testSHA256(raw), now.Add(60*24*time.Hour)).Inputs["dbip"].Availability != "STALE" {
 		t.Fatal("invalid provenance or stale database accepted")
+	}
+	if err := os.Remove(filepath.Join(dir, "ip-to-country.csv.zip")); err != nil {
+		t.Fatal(err)
+	}
+	partial = run(false, testSHA256(raw), now)
+	if partial.ComparisonComplete || partial.Inputs["iplocate"].Availability != "CORRUPT" || partial.Countries["dbip-RU"].Unique != nil {
+		t.Fatal("incomplete sources reported an exact comparison")
 	}
 	output, _ := json.Marshal(pub)
 	for _, secret := range []string{"198.18.", "2001:db8", testSHA256(files["GeoLite2-Country-Blocks-IPv4.csv"]), "GeoLite2-Country-Blocks"} {

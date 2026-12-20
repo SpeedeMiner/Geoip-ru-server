@@ -37,7 +37,7 @@ func TestWeeklyDiscoveryProfileWiring(t *testing.T) {
 		{"advisory partial", "core-upstream", "partial", "UNKNOWN", false},
 		{"acquisition rejected, country feeds available", "core-upstream", "fetch", "UNKNOWN", false},
 		{"all acquisitions unavailable", "core-upstream", "all-unavailable", "UNAVAILABLE", false},
-		{"IPLocate digest mismatch", "core-upstream", "lfs-mismatch", "AVAILABLE", false},
+		{"IPLocate digest mismatch", "core-upstream", "lfs-mismatch", "UNKNOWN", false},
 		{"mandatory mask rejected", "core-upstream", "mask", "CORRUPT", false},
 		{"shadow exclusions unavailable", "core-upstream", "shadow-unavailable", "AVAILABLE", false},
 	} {
@@ -168,13 +168,13 @@ case "$1:$2" in
       fetch|all-unavailable)
         [[ "$(cat "${12}")" == "$(printf 'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS')" ]]
         if [[ "$FAULT" == fetch ]]; then
-          printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":0,"additional_geoip":{"inputs":{"dbip":{"availability":"AVAILABLE"}}}}'
+          printf '{"schema":"v42-positive-discovery-v1","review_only":true,"additional_geoip":{"review_only":true,"inputs":{"dbip":{"availability":"AVAILABLE"},"iplocate":{"availability":"UNAVAILABLE"}}}}'
         else
-          printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":0}'
+          printf '{"schema":"v42-positive-discovery-v1","review_only":true,"additional_geoip":{"review_only":true,"inputs":{"dbip":{"availability":"UNAVAILABLE"},"iplocate":{"availability":"UNAVAILABLE"}}}}'
         fi ;;
-      unavailable) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":0}' ;;
-      partial) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":1}' ;;
-      *) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":true,"available_sources":8}' ;;
+      unavailable) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"additional_geoip":{"review_only":true,"inputs":{"dbip":{"availability":"UNAVAILABLE"},"iplocate":{"availability":"UNAVAILABLE"}}}}' ;;
+      partial|lfs-mismatch) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"additional_geoip":{"review_only":true,"inputs":{"dbip":{"availability":"AVAILABLE"},"iplocate":{"availability":"UNAVAILABLE"}}}}' ;;
+      *) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"additional_geoip":{"review_only":true,"inputs":{"dbip":{"availability":"AVAILABLE"},"iplocate":{"availability":"AVAILABLE"}}}}' ;;
     esac ;;
   *) exit 2 ;;
 esac
