@@ -274,3 +274,5 @@ AS213630	CORE_CORPORATE	pmi Philip Morris Izhora	Dedicated corporate/first-party
 AS213789	CORE_CORPORATE	winline National Horse-breeding Union Management Company	Dedicated corporate/first-party origin
 AS215119	CORE_CORPORATE	ASN-STBANK-BY JSC StatusBank	Dedicated corporate/first-party origin
 AS216317	CORE_CORPORATE	TRUBNAYASIV Trubnaya SIV	Dedicated corporate/first-party origin
+AS31257	SHARED_INFRA	Orion Telecom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS39785	SHARED_INFRA	Axioma	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
