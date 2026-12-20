@@ -381,7 +381,7 @@ func TestReviewedRecoveryPublicationBinding(t *testing.T) {
 func TestCoreHealthInventory(t *testing.T) {
 	input := Snapshot{Upstream: "/upstream", Registry: "/registry", Block: "/block", IPverse: "/ipverse"}
 	spec, core := snapshotSpec(input)
-	for _, name := range []string{"loyalsoldier-private.dat", telegramSource, "antifilter-subnet.lst", "as-ip-blocks.tar.gz", "delegated-afrinic-latest", "delegated-apnic-latest", "delegated-arin-extended-latest", "delegated-lacnic-latest", "delegated-ripencc-latest", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv"} {
+	for _, name := range []string{telegramSource, "antifilter-subnet.lst", "as-ip-blocks.tar.gz", "delegated-afrinic-latest", "delegated-apnic-latest", "delegated-arin-extended-latest", "delegated-lacnic-latest", "delegated-ripencc-latest", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv"} {
 		if core[name] == "" {
 			t.Fatalf("missing Core required source: %s", name)
 		}
@@ -393,7 +393,7 @@ func TestCoreHealthInventory(t *testing.T) {
 	}
 	dat := spec["dat"].([]map[string]any)
 	block := spec["block"].([]map[string]any)
-	if len(dat) != 1 || dat[0]["name"] != "loyalsoldier-private.dat" || len(block) != 1 || block[0]["name"] != "antifilter-subnet.lst" {
+	if len(dat) != 0 || len(block) != 1 || block[0]["name"] != "antifilter-subnet.lst" {
 		t.Fatalf("unexpected inventory: %v", spec)
 	}
 	if err := verifyPins(); err != nil {

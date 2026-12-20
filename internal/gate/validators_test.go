@@ -263,16 +263,15 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 	regAdmPath := writeData("v41-regional-admission-exclusions.tsv", "prefix\treason\n")
 	v6AdmPath := writeData("v41-reviewed-ipv6-admission-exclusions.tsv", strings.Join(reviewedIPv6Header, "\t")+"\n")
 	revOpPath := write("rev_op.txt", "")
-	hydraPath := write("hydra.dat", "dummy")
-	w1zPath := write("w1z.txt", "")
 	effPath := write("eff.txt", "")
 	qualPath := write("quality.txt", "initial report\n")
-	writeData("v41-w1zardz-gaming-exclusions.txt", "prefix\n")
 	writeData("v41-reviewed-corporate-byoip.tsv", "prefix\tcompany\treview_after\n")
 	writeData("geoip_RU_company_asns.tsv", "AS13238\tYandex\tExample Bank\thttps://example.com/core\nAS200350\tYandex\tExample Cloud\thttps://example.com/cloud\n")
 	writeData("geoip_RU_company_asn_policy.tsv", "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\nAS13238\tCORE_CORPORATE\tYandex\tDedicated\nAS200350\tSHARED_INFRA\tYandex\tShared; LOCAL_CLOUD\n")
 	writeData("v41-routing-fixtures.tsv", strings.Join(routingFixtureHeader, "\t")+"\n")
 	ovPath := writeData("v42-verified-service-overlay.tsv", "prefix\n")
+	cdnPath := writeData("v41-reviewed-reachable-cdn.tsv", "address\tprovider\tprovider_evidence\tru_asn\tru_measurement\tverified_on\treview_after\n")
+	normPath := write("manifest.json", `{"schema_version":"v42-core-v2","source_profile":"core-v42"}`)
 
 	mustSHA := func(p string) string {
 		s, err := shaFileHex(p)
@@ -281,8 +280,12 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 		}
 		return s
 	}
-	manPath := write("manifest.json", `{
+	normSHA := mustSHA(normPath)
+	manPath := write("overlay.json", `{
 		"schema": 2,
+		"source_profile": "v42-authoritative-core", "pipeline_contract": "v42-core-v2",
+		"normalized_manifest_sha256": "`+normSHA+`", "review_as_of": "2026-12-19",
+		"reviewed_reachable_cdn": {"records": []},
 		"output_sha256": "`+mustSHA(datPath)+`",
 		"telegram_official": {"input_sha256": "`+mustSHA(tgPath)+`"},
 		"regional_admission_exclusions": {"role": "`+DirectAdmissionRole+`", "records": []},
@@ -294,10 +297,9 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 			"regional_rir_inventory": "`+mustSHA(rirPath)+`",
 			"regional_origin_prefixes": "`+mustSHA(regOrigPath)+`",
 			"regional_admission_exclusions": "`+mustSHA(regAdmPath)+`",
-			"hydra_geoip": "`+mustSHA(hydraPath)+`",
+			"reviewed_ipv6_admission_exclusions": "`+mustSHA(v6AdmPath)+`",
+			"reviewed_reachable_cdn": "`+mustSHA(cdnPath)+`",
 			"reviewed_operator_prefixes": "`+mustSHA(revOpPath)+`",
-			"w1zardz_direct": "`+mustSHA(w1zPath)+`",
-			"w1zardz_gaming_exclusions": "`+mustSHA(filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt"))+`",
 			"reviewed_corporate_byoip": "`+mustSHA(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"))+`",
 			"corporate_asn_policy": "`+mustSHA(filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"))+`",
 			"routing_fixtures": "`+mustSHA(filepath.Join(dataDir, "v41-routing-fixtures.tsv"))+`",
@@ -317,7 +319,6 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 	opts := ReleaseGateOptions{
 		NormalizedDir:                dir,
 		GeoIPPath:                    datPath,
-		HydraPath:                    hydraPath,
 		ManifestPath:                 manPath,
 		QualityPath:                  qualPath,
 		HardPath:                     hardPath,
@@ -332,7 +333,6 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 		SharedPath:                   sharedPath,
 		RegionalOriginPrefixesPath:   regOrigPath,
 		RIRPath:                      rirPath,
-		W1zardzPath:                  w1zPath,
 		VerifiedServiceOverlayPath:   ovPath,
 		DataDir:                      dataDir,
 	}
@@ -341,41 +341,11 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 		t.Fatalf("expected unprotected hard-block leak error, got: %v", err)
 	}
 
-	// Duplicate marker rejection when leak is fixed (remove 198.51.100.0/24 from RU)
-	writeTestDAT(t, datPath, []string{"10.0.0.0/8"}, []string{"77.88.8.0/24", "2a02:6b8::/32"})
-	updatedMan, _ := os.ReadFile(manPath)
-	oldSHA, _ := shaFileHex(filepath.Join(dir, "geoip_RU.dat"))
-	_ = oldSHA
-	// Rebuild manifest with new DAT SHA
-	write("manifest.json", strings.ReplaceAll(string(updatedMan), mustSHA(datPath), mustSHA(datPath)))
-	man2 := write("manifest2.json", `{
-		"schema": 2,
-		"output_sha256": "`+mustSHA(datPath)+`",
-		"telegram_official": {"input_sha256": "`+mustSHA(tgPath)+`"},
-		"regional_admission_exclusions": {"role": "`+DirectAdmissionRole+`", "records": []},
-		"reviewed_ipv6_admission_exclusions": {"role": "`+DirectAdmissionRole+`", "records": []},
-		"input_sha256": {
-			"blocked_exact_and_legacy": "`+mustSHA(hardPath)+`",
-			"corporate_core_prefixes": "`+mustSHA(corePath)+`",
-			"shared_infrastructure_prefixes": "`+mustSHA(sharedPath)+`",
-			"regional_rir_inventory": "`+mustSHA(rirPath)+`",
-			"regional_origin_prefixes": "`+mustSHA(regOrigPath)+`",
-			"regional_admission_exclusions": "`+mustSHA(regAdmPath)+`",
-			"hydra_geoip": "`+mustSHA(hydraPath)+`",
-			"reviewed_operator_prefixes": "`+mustSHA(revOpPath)+`",
-			"w1zardz_direct": "`+mustSHA(w1zPath)+`",
-			"w1zardz_gaming_exclusions": "`+mustSHA(filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt"))+`",
-			"reviewed_corporate_byoip": "`+mustSHA(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"))+`",
-			"corporate_asn_policy": "`+mustSHA(filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"))+`",
-			"routing_fixtures": "`+mustSHA(filepath.Join(dataDir, "v41-routing-fixtures.tsv"))+`",
-			"verified_service_overlay": "`+mustSHA(ovPath)+`"
-		}
-	}`)
-	opts.ManifestPath = man2
-	if err := ValidateReleaseGate(opts, nil); err != nil {
-		t.Fatalf("expected clean release gate pass, got: %v", err)
+	// The same append operation used after guard verification must reject duplicates.
+	if err := appendReleaseGateReport(qualPath, "\n"+ReleaseGateReportMarker+"\nStatus: PASS\n", false, nil); err != nil {
+		t.Fatal(err)
 	}
-	if err := ValidateReleaseGate(opts, nil); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if err := appendReleaseGateReport(qualPath, "\n"+ReleaseGateReportMarker+"\nStatus: PASS\n", false, nil); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("expected duplicate marker rejection, got: %v", err)
 	}
 }

@@ -127,15 +127,12 @@ func verifyPreviousRelease(manifest, releasePath, dat string) error {
 const hostSource = "antifilter-ip.lst"
 const telegramSource = "telegram-official-cidrs.txt"
 
-var datSources = map[string][]string{"loyalsoldier-private.dat": {"PRIVATE"}}
-
 var rirSources = map[string]string{
 	"delegated-afrinic-latest": "afrinic", "delegated-apnic-latest": "apnic",
 	"delegated-arin-extended-latest": "arin", "delegated-lacnic-latest": "lacnic", "delegated-ripencc-latest": "ripencc",
 }
 
-func snapshotSpec(input Snapshot, omitHistoricalDAT ...bool) (map[string]any, map[string]string) {
-	native := len(omitHistoricalDAT) != 0 && omitHistoricalDAT[0]
+func snapshotSpec(input Snapshot) (map[string]any, map[string]string) {
 	paths := make(map[string]string)
 	add := func(root, name string) map[string]any {
 		path := filepath.Join(root, name)
@@ -144,14 +141,6 @@ func snapshotSpec(input Snapshot, omitHistoricalDAT ...bool) (map[string]any, ma
 	}
 	dat := make([]map[string]any, 0)
 	var rir, block, iana []map[string]any
-	for name, categories := range datSources {
-		if native {
-			continue
-		}
-		row := add(input.Upstream, name)
-		row["expected"] = categories
-		dat = append(dat, row)
-	}
 	for name, registry := range rirSources {
 		row := add(input.Registry, name)
 		row["registry"] = registry
@@ -168,7 +157,7 @@ func snapshotSpec(input Snapshot, omitHistoricalDAT ...bool) (map[string]any, ma
 	return map[string]any{
 		"dat": dat, "rir": rir, "block": block, "iana": iana, "ipverse": input.IPverse,
 		"provenance": input.Provenance, "bound_paths": paths,
-		"materialize_upstream": true, "native_private": native,
+		"materialize_upstream": true, "native_private": true,
 	}, paths
 }
 
@@ -336,12 +325,11 @@ func Run(opts Options, stdout io.Writer) error {
 	if previous.OutputSHA != "" && verifyDigest(opts.PreviousDAT, previous.OutputSHA) != nil {
 		return failure("INPUT_BINDING_MISMATCH", "previous-dat")
 	}
-	if !previous.CoreBlocks || !candidate.CoreBlocks || (previous.Pipeline != "v42-core-v1" && previous.Pipeline != "v42-core-v2") || (candidate.Pipeline != "v42-core-v1" && candidate.Pipeline != "v42-core-v2") {
+	if !previous.CoreBlocks || !candidate.CoreBlocks || (previous.Pipeline != "v42-core-v1" && previous.Pipeline != "v42-core-v2") || candidate.Pipeline != "v42-core-v2" {
 		return errors.New("source health requires Core predecessor and candidate")
 	}
-	native := candidate.Pipeline == "v42-core-v2"
-	oldSpec, oldPaths := snapshotSpec(opts.Previous, native)
-	newSpec, newPaths := snapshotSpec(opts.Candidate, native)
+	oldSpec, oldPaths := snapshotSpec(opts.Previous)
+	newSpec, newPaths := snapshotSpec(opts.Candidate)
 	dir, err := os.MkdirTemp("", "v42-source-health-")
 	if err != nil {
 		return err

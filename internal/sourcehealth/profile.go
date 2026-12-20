@@ -55,11 +55,7 @@ type normalizedSet struct {
 	Min6     *int            `json:"min_bits_128"`
 }
 
-func readNormalizedPrivate(dir, expectedSHA string) (ipset.Space, error) {
-	return readNormalizedPrivateProfile(dir, expectedSHA, false)
-}
-
-func readNormalizedPrivateProfile(dir, expectedSHA string, core bool) (ipset.Space, error) {
+func readNormalizedPrivateProfile(dir, expectedSHA string) (ipset.Space, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
 	if err != nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != expectedSHA {
 		return ipset.Space{}, errors.New("normalized manifest SHA-256 mismatch")
@@ -79,14 +75,7 @@ func readNormalizedPrivateProfile(dir, expectedSHA string, core bool) (ipset.Spa
 	if json.Unmarshal(raw, &manifest) != nil {
 		return ipset.Space{}, errors.New("invalid normalized manifest")
 	}
-	schema := "v42-normalized-v1"
-	if core {
-		schema = manifest.Schema
-		if schema != "v42-core-v1" && schema != "v42-core-v2" {
-			return ipset.Space{}, errors.New("invalid Core normalized schema")
-		}
-	}
-	if manifest.Schema != schema || len(manifest.Inputs) == 0 || (core && manifest.Profile != "core-v42") {
+	if manifest.Schema != "v42-core-v2" || len(manifest.Inputs) == 0 || manifest.Profile != "core-v42" {
 		return ipset.Space{}, errors.New("invalid normalized manifest")
 	}
 	sources := make(map[string]bool)
@@ -98,7 +87,7 @@ func readNormalizedPrivateProfile(dir, expectedSHA string, core bool) (ipset.Spa
 		}
 		sources[item.Source] = true
 	}
-	if core && (((manifest.Schema == "v42-core-v1" && (len(sources) != 3 || !sources["loyalsoldier-private"])) || (manifest.Schema == "v42-core-v2" && len(sources) != 2)) || !sources["iana-global-exceptions"] || !sources["iana-non-global"]) {
+	if len(sources) != 2 || !sources["iana-global-exceptions"] || !sources["iana-non-global"] {
 		return ipset.Space{}, errors.New("unexpected Core normalized source inventory")
 	}
 	seen, represented := make(map[[2]string]bool), make(map[string]bool)
@@ -116,9 +105,6 @@ func readNormalizedPrivateProfile(dir, expectedSHA string, core bool) (ipset.Spa
 			return ipset.Space{}, errors.New("invalid normalized set")
 		}
 		seen[key], represented[set.Source] = true, true
-		if hasAdvisoryMask(set) && (set.Min4 == nil || set.Min6 == nil || *set.Min4 < 8 || *set.Min6 < 24) {
-			return ipset.Space{}, errors.New("overly broad normalized advisory input")
-		}
 	}
 	if private.Path == "" || len(represented) != len(sources)+1 {
 		return ipset.Space{}, errors.New("incomplete normalized manifest")
@@ -166,34 +152,16 @@ func readNormalizedPrivateProfile(dir, expectedSHA string, core bool) (ipset.Spa
 	return ipset.FromPrefixes(prefixes)
 }
 
-func hasAdvisoryMask(set normalizedSet) bool {
-	source, category := strings.ToLower(strings.TrimSpace(set.Source)), strings.ToLower(strings.TrimSpace(set.Category))
-	switch source {
-	case "v2fly":
-		return category == "ru" || category == "by" || category == "kz"
-	case "loyalsoldier":
-		return category == "ru"
-	case "loyalsoldier-by":
-		return category == "by"
-	case "hydra":
-		return category == "direct" || category == "whitelist"
-	case "w1zardz-ru":
-		return category == "text"
-	}
-	return false
-}
-
 // verifyProfile reconstructs the reduced virtual base from the same inputs as
 // the strict publication gate. RIR/blocked are validated even though reduced
 // reconstruction uses neither to add or subtract pre-overlay RU.
 func verifyProfile(opts Options, manifest buildPolicy) error {
-	core := manifest.Pipeline == "v42-core-v1" || manifest.Pipeline == "v42-core-v2"
-	if manifest.Profile != "v42-authoritative-core" || (!core && manifest.Pipeline != "v42-normalized-v1") || (core && !manifest.CoreBlocks) ||
+	if manifest.Profile != "v42-authoritative-core" || manifest.Pipeline != "v42-core-v2" || !manifest.CoreBlocks ||
 		manifest.Reduced != nil && !*manifest.Reduced || !sha256Pattern.MatchString(manifest.PreOverlay) ||
 		!sha256Pattern.MatchString(manifest.NormalizedSHA) {
 		return errors.New("invalid authoritative profile binding")
 	}
-	if core {
+	{
 		raw, err := os.ReadFile(filepath.Join(opts.NormalizedDir, "manifest.json"))
 		var normalized struct {
 			Schema string `json:"schema_version"`
@@ -202,7 +170,7 @@ func verifyProfile(opts Options, manifest buildPolicy) error {
 			return errors.New("Core pipeline and normalized schema mismatch")
 		}
 	}
-	private, err := readNormalizedPrivateProfile(opts.NormalizedDir, manifest.NormalizedSHA, core)
+	private, err := readNormalizedPrivateProfile(opts.NormalizedDir, manifest.NormalizedSHA)
 	if err != nil {
 		return err
 	}

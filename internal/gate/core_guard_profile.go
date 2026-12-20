@@ -8,13 +8,13 @@ import (
 	"path/filepath"
 )
 
-const corePipelineContract = "v42-core-v1"
+const corePipelineContract = "v42-core-v2"
 
 var coreDiscoveryKeys = []string{"hydra_geoip", "w1zardz_direct", "w1zardz_gaming_exclusions"}
 
 // coreGuardProfile dispatches on the explicit overlay contract, never on the
 // presence or absence of an advisory file. A new Core overlay must bind the
-// normalized Core manifest; the historical contracts retain their input checks.
+// normalized Core manifest.
 func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (bool, error) {
 	var profile, contract string
 	for key, dst := range map[string]*string{"source_profile": &profile, "pipeline_contract": &contract} {
@@ -24,10 +24,7 @@ func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (boo
 			}
 		}
 	}
-	if contract != corePipelineContract && contract != "v42-core-v2" {
-		if (profile == "" && contract == "") || (profile == "v42-authoritative-core" && contract == "v42-normalized-v1") {
-			return false, nil
-		}
+	if contract != corePipelineContract {
 		return false, errors.New("unsupported or mixed overlay profile")
 	}
 	if profile != "v42-authoritative-core" || normalizedDir == "" {

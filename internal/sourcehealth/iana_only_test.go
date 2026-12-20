@@ -29,7 +29,7 @@ func TestIANAOnlyCoreNormalizedPrivate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	space, err := readNormalizedPrivateProfile(out, fmt.Sprintf("%x", sha256.Sum256(manifest)), true)
+	space, err := readNormalizedPrivateProfile(out, fmt.Sprintf("%x", sha256.Sum256(manifest)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,13 +43,13 @@ func TestIANAOnlyCoreNormalizedPrivate(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(out, "manifest.json"), oldLabel, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readNormalizedPrivateProfile(out, fmt.Sprintf("%x", sha256.Sum256(oldLabel)), true); err == nil {
+	if _, err := readNormalizedPrivateProfile(out, fmt.Sprintf("%x", sha256.Sum256(oldLabel))); err == nil {
 		t.Fatal("historical schema accepted IANA-only inventory")
 	}
 }
 
 func TestNativeSnapshotSpecExcludesHistoricalDAT(t *testing.T) {
-	spec, paths := snapshotSpec(Snapshot{Upstream: "up", Registry: "registry", Block: "block", IPverse: "ipverse"}, true)
+	spec, paths := snapshotSpec(Snapshot{Upstream: "up", Registry: "registry", Block: "block", IPverse: "ipverse"})
 	dat, ok := spec["dat"].([]map[string]any)
 	if !ok || len(dat) != 0 {
 		t.Fatalf("native DAT inventory: %#v", spec["dat"])
