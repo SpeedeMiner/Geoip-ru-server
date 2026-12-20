@@ -29,12 +29,10 @@ var (
 	coreRawFiles = map[string]string{
 		"iana-global-exceptions": "geoip_RU_iana_global_exceptions.txt",
 		"iana-non-global":        "geoip_RU_iana_non_global_prefixes.txt",
-		"loyalsoldier-private":   "loyalsoldier-private.dat",
 	}
 	coreCategories = map[string]string{
 		"iana-global-exceptions": "text",
 		"iana-non-global":        "text",
-		"loyalsoldier-private":   "PRIVATE",
 	}
 	reportHex64Re = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	reportUintRe  = regexp.MustCompile(`^[0-9]+$`)
@@ -302,10 +300,10 @@ func BuildCoreReport(normDir, rawDir string) (*CoreReport, error) {
 	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
 		return nil, integrityErr("parse Core manifest: %v", err)
 	}
-	if (manifest.SchemaVersion != "v42-core-v1" && manifest.SchemaVersion != "v42-core-v2") || manifest.SourceProfile != upstream.CoreProfile {
+	if manifest.SchemaVersion != "v42-core-v2" || manifest.SourceProfile != upstream.CoreProfile {
 		return nil, integrityErr("unexpected Core manifest schema %q / profile %q", manifest.SchemaVersion, manifest.SourceProfile)
 	}
-	if (manifest.SchemaVersion == "v42-core-v1" && len(manifest.Inputs) != 3) || (manifest.SchemaVersion == "v42-core-v2" && len(manifest.Inputs) != 2) || len(manifest.Sets) != len(manifest.Inputs)+1 {
+	if len(manifest.Inputs) != 2 || len(manifest.Sets) != len(manifest.Inputs)+1 {
 		return nil, integrityErr("unexpected Core manifest inventory counts (inputs=%d, sets=%d)", len(manifest.Inputs), len(manifest.Sets))
 	}
 
@@ -327,9 +325,6 @@ func BuildCoreReport(normDir, rawDir string) (*CoreReport, error) {
 	}
 
 	sourceIDs := []string{"iana-global-exceptions", "iana-non-global"}
-	if _, historical := inputByID["loyalsoldier-private"]; historical {
-		sourceIDs = append(sourceIDs, "loyalsoldier-private")
-	}
 	rawSets := make(map[string][]netip.Prefix, 3)
 	var countsBuf, auditBuf strings.Builder
 	countsBuf.WriteString("source_id\tcategories\tcidrs\tskipped\tinvalid\n")
@@ -360,32 +355,10 @@ func BuildCoreReport(normDir, rawDir string) (*CoreReport, error) {
 		var inputBytes int64
 
 		rawPath := filepath.Join(rawDir, filename)
-		if id == "loyalsoldier-private" {
-			info, err := os.Lstat(rawPath)
-			if err != nil || !info.Mode().IsRegular() {
-				return nil, integrityErr("missing or non-regular Core raw file %s", filename)
-			}
-			data, err := os.ReadFile(rawPath)
-			if err != nil {
-				return nil, integrityErr("read Core raw file %s: %v", filename, err)
-			}
-			sum := sha256.Sum256(data)
-			inputSHA = hex.EncodeToString(sum[:])
-			inputBytes = int64(len(data))
-			cats, err := parseStrictDATCategories(data, []string{"PRIVATE"})
-			if err != nil {
-				return nil, err
-			}
-			if len(cats) != 1 {
-				return nil, integrityErr("unexpected extra categories in Core %s", filename)
-			}
-			rawPrefixes = cats["PRIVATE"]
-		} else {
-			var err error
-			rawPrefixes, skipped, inputSHA, inputBytes, err = parseStrictCoreTextFile(rawPath)
-			if err != nil {
-				return nil, err
-			}
+		var err error
+		rawPrefixes, skipped, inputSHA, inputBytes, err = parseStrictCoreTextFile(rawPath)
+		if err != nil {
+			return nil, err
 		}
 		if inp.InputSHA256 != inputSHA || inp.RawBytes != inputBytes || inp.Skipped != skipped {
 			return nil, integrityErr("Core raw metadata mismatch for %s", id)
@@ -476,19 +449,15 @@ func BuildCoreReport(normDir, rawDir string) (*CoreReport, error) {
 	// Independently reconcile final PRIVATE using ipset (independent of bgpindex trie).
 	var builtIn []netip.Prefix
 	for _, raw := range bgpindex.BuiltInPrivatePrefixes() {
-		if manifest.SchemaVersion == "v42-core-v1" && raw == "192.88.99.0/24" {
-			continue
-		}
 		p, err := bgpindex.ParseStrictPrefix(raw)
 		if err != nil {
 			return nil, integrityErr("invalid built-in private prefix %q: %v", raw, err)
 		}
 		builtIn = append(builtIn, p)
 	}
-	privateRaw := make([]netip.Prefix, 0, len(builtIn)+len(rawSets["iana-non-global"])+len(rawSets["loyalsoldier-private"]))
+	privateRaw := make([]netip.Prefix, 0, len(builtIn)+len(rawSets["iana-non-global"]))
 	privateRaw = append(privateRaw, builtIn...)
 	privateRaw = append(privateRaw, rawSets["iana-non-global"]...)
-	privateRaw = append(privateRaw, rawSets["loyalsoldier-private"]...)
 
 	privUnion, err := ipset.FromPrefixes(privateRaw)
 	if err != nil {

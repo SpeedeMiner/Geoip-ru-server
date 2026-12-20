@@ -25,7 +25,7 @@ type CompatReportOptions struct {
 	ReplayDir           string
 	DataDir             string
 	NormalizedDir       string
-	CoreRawDir          string // explicit Core generation; empty preserves historical reports
+	CoreRawDir          string // verified Core raw input directory
 	DatSHA256           string
 	DatBytes            int
 	InputProvenancePath string
@@ -238,11 +238,11 @@ func maskCIDRsSHA256(sp ipset.Space) string {
 // required by downstream CI validators (validate_v41_base_artifacts.py, validate_v41_overlay.py,
 // validate_v41_release_gate.py, validate_v41_source_health.py / F-043-v2).
 func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
-	core := opts.CoreRawDir != ""
-	if core {
-		if _, err := replay.ReadDiagnosticNormalized(opts.NormalizedDir, opts.CoreRawDir); err != nil {
-			return fmt.Errorf("verify Core normalized reports: %w", err)
-		}
+	if opts.CoreRawDir == "" {
+		return fmt.Errorf("Core raw input directory required")
+	}
+	if _, err := replay.ReadDiagnosticNormalized(opts.NormalizedDir, opts.CoreRawDir); err != nil {
+		return fmt.Errorf("verify Core normalized reports: %w", err)
 	}
 	if err := os.MkdirAll(opts.OutDir, 0755); err != nil {
 		return err
@@ -260,16 +260,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	for _, record := range vsoRecords {
 		if asn, err := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(record["asn"])), "AS")); err == nil {
 			wantedRIS[asn] = true
-		}
-	}
-	if !core {
-		for _, record := range readTSVRecords(filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv")) {
-			if strings.TrimSpace(record["POLICY"]) != "DENY_GEOIP_ONLY" {
-				continue
-			}
-			if asn, err := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(record["ASN"])), "AS")); err == nil {
-				wantedRIS[asn] = true
-			}
 		}
 	}
 	risRoutes := readCompatRIS(replayDir, wantedRIS)
@@ -319,16 +309,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	}
 	if err := writeLF(filepath.Join(opts.OutDir, "v41-global-geoip-exclusions.txt"), formatCIDRListLF("", res.GlobalGuardMask)); err != nil {
 		return err
-	}
-
-	// 5. Hydra attribution is historical/Discovery only, never a Core guard input.
-	var hydraAudit, hydraRouting map[string]any
-	if !core {
-		var err error
-		hydraAudit, hydraRouting, err = emitHydraAttribution(res, opts, dataDir, replayDir, risRoutes)
-		if err != nil {
-			return err
-		}
 	}
 
 	// 6. geoip_RU_v41_source_metrics.tsv, geoip_RU_v41_prefix_provenance.tsv, geoip_RU_v41_blocked_provenance.tsv
@@ -383,12 +363,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		writeMetric("rir-"+country, sp, len(prefixes))
 	}
 	writeMetric("corporate-company-asn-origins", allCompSp, allCompCnt)
-	// Authoritative Core Hydra routing-intent sources are advisory-only:
-	// the measured admission sets are empty (raw evidence is reported separately).
-	if !core {
-		writeMetric("hydra-direct", ipset.Space{}, 0)
-		writeMetric("hydra-whitelist", ipset.Space{}, 0)
-	}
 	for _, item := range []struct {
 		id string
 		sp ipset.Space
@@ -523,10 +497,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		"mask_sha256":       p10SHA,
 		"removed_addresses": map[string]string{"ipv4": res.GlobalGuardMask.V4.Count(), "ipv6": res.GlobalGuardMask.V6.Count()},
 		"removed_cidrs":     map[string]int{"ipv4": p10V4C, "ipv6": p10V6C},
-	}
-	if !core {
-		globalGuardRecord["mode"] = "DENY_GEOIP_OR_HYDRA_DIRECT_ONLY"
-		globalGuardRecord["hydra_direct_audit"] = hydraAudit
 	}
 	if risSources != nil {
 		globalGuardRecord["ris_sources"] = risSources
@@ -750,7 +720,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"all_direct_protection_masks_are_resolver_only":                  false,
 			"private_precedence_over_all_exceptions":                         true,
 			"ipsum_24_auto_carved":                                           false,
-			"hydra_direct_whitelist_added_without_block_exemption":           false,
 			"candidate_status":                                               "REVIEW",
 		},
 		"input_sha256": map[string]string{
@@ -778,32 +747,20 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		manifest["core_blocks"] = true
 		delete(manifest["input_sha256"].(map[string]string), "antifilter_ipsum")
 	}
-	if core {
-		raw, err := os.ReadFile(filepath.Join(opts.NormalizedDir, "manifest.json"))
-		if err != nil {
-			return err
-		}
-		var normalized struct {
-			Schema string `json:"schema_version"`
-		}
-		if err := json.Unmarshal(raw, &normalized); err != nil {
-			return err
-		}
-		if normalized.Schema != "v42-core-v1" && normalized.Schema != "v42-core-v2" {
-			return fmt.Errorf("unsupported Core normalized schema %q", normalized.Schema)
-		}
-		manifest["pipeline_contract"] = normalized.Schema
-	} else {
-		manifest["hydra_routing_intent"] = hydraRouting
-		manifest["service_sources"].(map[string]any)["w1zardz-service-direct"] = computeW1zardzStats(
-			filepath.Join(opts.InputsDir, "w1zardz-ru-ipv4.txt"),
-			filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt"),
-			fileSHA(dataDir, "v41-w1zardz-gaming-exclusions.txt"))
-		inputSHA := manifest["input_sha256"].(map[string]string)
-		inputSHA["hydra_geoip"] = fileSHA(opts.InputsDir, "hydra-geoip.dat")
-		inputSHA["w1zardz_direct"] = fileSHA(opts.InputsDir, "w1zardz-ru-ipv4.txt")
-		inputSHA["w1zardz_gaming_exclusions"] = fileSHA(dataDir, "v41-w1zardz-gaming-exclusions.txt")
+	raw, err := os.ReadFile(filepath.Join(opts.NormalizedDir, "manifest.json"))
+	if err != nil {
+		return err
 	}
+	var normalized struct {
+		Schema string `json:"schema_version"`
+	}
+	if err := json.Unmarshal(raw, &normalized); err != nil {
+		return err
+	}
+	if normalized.Schema != "v42-core-v2" {
+		return fmt.Errorf("unsupported Core normalized schema %q", normalized.Schema)
+	}
+	manifest["pipeline_contract"] = normalized.Schema
 	if res.HoldReport != nil {
 		manifest["temporary_hold"] = res.HoldReport
 	}
@@ -812,70 +769,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		return err
 	}
 	return writeLF(filepath.Join(opts.OutDir, "geoip_RU_v41_manifest.json"), append(manBytes, '\n'))
-}
-
-// emitHydraAttribution is deliberately separate from the native guard mask.
-// Historical compatibility callers retain the same report and attribution fields.
-func emitHydraAttribution(res *BuildResult, opts CompatReportOptions, dataDir, replayDir string, risRoutes map[int][]netip.Prefix) (map[string]any, map[string]any, error) {
-	// 5. v41-hydra-direct-global-audit.tsv + .json
-	hydraDirect, hydraWhitelist, hydraDirectCnt, hydraWhitelistCnt, _ := parseHydraGeoIP(filepath.Join(opts.InputsDir, "hydra-geoip.dat"))
-	hydraProviders := computeGlobalGuardProviders(dataDir, replayDir, hydraDirect, hydraWhitelist, res.PreGuardRU, res.GlobalGuardMask, risRoutes)
-	if err := writeLF(filepath.Join(opts.OutDir, "v41-hydra-direct-global-audit.tsv"), []byte("provider\tfamily\tcidr\taddresses\tdecision\n")); err != nil {
-		return nil, nil, err
-	}
-	hydraStats := func(sp ipset.Space) map[string]any {
-		v4c, v6c := countCIDRs(sp)
-		return map[string]any{
-			"ipv4": map[string]any{"addresses": sp.V4.Count(), "cidrs": v4c},
-			"ipv6": map[string]any{"addresses": sp.V6.Count(), "cidrs": v6c},
-		}
-	}
-	hydraMarginal := res.GlobalGuardMask.Intersect(hydraDirect)
-	hydraOld := res.PreGuardRU.Subtract(res.GlobalGuardMask.Subtract(hydraMarginal))
-	hydraAfter := res.PreGuardRU.Subtract(res.GlobalGuardMask)
-	apnsPrefixes := []netip.Prefix{
-		netip.MustParsePrefix("17.0.0.0/8"),
-		netip.MustParsePrefix("2620:149:a44::/48"),
-		netip.MustParsePrefix("2403:300:a42::/48"),
-		netip.MustParsePrefix("2403:300:a51::/48"),
-		netip.MustParsePrefix("2a01:b740:a42::/48"),
-	}
-	apnsSp, _ := ipset.FromPrefixes(apnsPrefixes)
-	hydraAudit := map[string]any{
-		"whitelist_role":        "advisory-no-admission",
-		"apns_removed":          hydraStats(hydraMarginal.Intersect(apnsSp)),
-		"golden_direct_removed": map[string]any{"ipv4": map[string]any{"addresses": "0", "cidrs": 0}, "ipv6": map[string]any{"addresses": "0", "cidrs": 0}},
-		"before_ru":             hydraStats(hydraOld),
-		"after_ru":              hydraStats(hydraAfter),
-		"marginal_removed":      hydraStats(hydraMarginal),
-		"providers":             hydraProviders,
-	}
-	haBytes, err := json.MarshalIndent(hydraAudit, "", "  ")
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := writeLF(filepath.Join(opts.OutDir, "v41-hydra-direct-global-audit.json"), append(haBytes, '\n')); err != nil {
-		return nil, nil, err
-	}
-
-	hydraRawCombined := hydraDirect.Union(hydraWhitelist)
-	hydraSHA, _ := readFileSHA(filepath.Join(opts.InputsDir, "hydra-geoip.dat"))
-	routing := map[string]any{
-		"added_without_block_exemption":   false,
-		"combined_admitted_address_space": map[string]int{"ipv4": 0, "ipv6": 0},
-		"combined_eligible_address_space": map[string]int{"ipv4": 0, "ipv6": 0},
-		"combined_raw_address_space":      addrCountsMap(hydraRawCombined),
-		"direct_cidrs":                    hydraDirectCnt,
-		"direct_role":                     "advisory-only",
-		"effective_direct_cidrs":          0,
-		"effective_whitelist_cidrs":       0,
-		"input_sha256":                    hydraSHA,
-		"precedence":                      "advisory-only in v42 Authoritative Core; contributes zero DIRECT routes or exemptions",
-		"profile":                         res.Profile,
-		"whitelist_cidrs":                 hydraWhitelistCnt,
-		"whitelist_role":                  "advisory-only",
-	}
-	return hydraAudit, routing, nil
 }
 
 func readTSVRecords(path string) []map[string]string {

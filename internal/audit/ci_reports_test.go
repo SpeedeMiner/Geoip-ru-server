@@ -5,12 +5,14 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
 func TestPRDeltaCoreToCore(t *testing.T) {
@@ -141,4 +143,17 @@ func TestReadSourceMetricsCoreUpstream(t *testing.T) {
 			}
 		})
 	}
+}
+
+func mustSpace(t *testing.T, cidrs ...string) ipset.Space {
+	t.Helper()
+	prefixes := make([]netip.Prefix, 0, len(cidrs))
+	for _, c := range cidrs {
+		prefixes = append(prefixes, netip.MustParsePrefix(c))
+	}
+	sp, err := ipset.FromPrefixes(prefixes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sp
 }

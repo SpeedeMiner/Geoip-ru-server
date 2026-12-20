@@ -24,7 +24,7 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-gaps|core-shadow|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-gaps|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -125,44 +125,6 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		writeJSONSummary(stdout, rep.PositiveDiscoveryReport)
-		return exitOK
-
-	case "core-shadow":
-		fs := flag.NewFlagSet("audit core-shadow", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		opts := audit.CoreShadowOptions{}
-		out := fs.String("output", "", "optional JSON output file")
-		fs.StringVar(&opts.SnapshotID, "snapshot-id", "", "pinned snapshot ID")
-		fs.StringVar(&opts.InputsDir, "inputs-dir", "", "restored locked inputs directory")
-		fs.StringVar(&opts.ReplayDir, "replay-dir", "", "verified historical replay directory")
-		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "repository .github/data directory")
-		fs.StringVar(&opts.ArtifactsDir, "artifacts-dir", "", "candidate client artifacts directory")
-		fs.StringVar(&opts.ReferenceDir, "reference-dir", "", "pinned release reference directory")
-		fs.StringVar(&opts.ReleaseManifest, "release-manifest", "", "pinned release manifest path")
-		fs.StringVar(&opts.ReleaseManifestSHA256, "release-manifest-sha256", "", "pinned release manifest SHA-256")
-		fs.StringVar(&opts.AsOf, "as-of", "", "review UTC date YYYY-MM-DD")
-		fs.StringVar(&opts.ToolPath, "tool-path", "", "optional geoip-ctl binary path for digest binding")
-		fs.StringVar(&opts.SingBoxPath, "sing-box", "", "pinned sing-box compiler path")
-		fs.StringVar(&opts.MihomoPath, "mihomo", "", "pinned mihomo compiler path")
-		fs.StringVar(&opts.PinnedPreOverlaySHA, "pinned-pre-overlay-sha256", "", "pinned pre-overlay SHA-256")
-		fs.StringVar(&opts.PolicyGoldenDir, "policy-golden-dir", "", "versioned policy golden directory")
-		fs.StringVar(&opts.PolicyLOOReport, "policy-loo-report", "", "LOO report for the versioned policy golden")
-		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
-			return exitIOError
-		}
-		rep, err := audit.RunCoreShadowAB(opts)
-		if rep != nil && *out != "" {
-			if data, merr := json.MarshalIndent(rep, "", "  "); merr == nil {
-				_ = os.WriteFile(*out, append(data, '\n'), 0o644)
-			}
-		}
-		if rep != nil {
-			writeJSONSummary(stdout, rep)
-		}
-		if err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return mapErrCode(err)
-		}
 		return exitOK
 
 	case "block-feed-delta":

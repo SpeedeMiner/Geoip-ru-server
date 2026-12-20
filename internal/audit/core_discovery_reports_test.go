@@ -66,12 +66,6 @@ func testSHA256(data []byte) string {
 
 func TestBuildCoreReportReconciliation(t *testing.T) {
 	rawDir := t.TempDir()
-	privDAT := makeTestDAT(t, map[string][]string{
-		"PRIVATE": {"10.0.0.0/8", "fd00::/8"},
-	})
-	if err := os.WriteFile(filepath.Join(rawDir, "loyalsoldier-private.dat"), privDAT, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.WriteFile(filepath.Join(rawDir, "geoip_RU_iana_non_global_prefixes.txt"),
 		[]byte("# comment line\n192.0.0.0/24\n2001:db8::/32\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -93,13 +87,13 @@ func TestBuildCoreReportReconciliation(t *testing.T) {
 	if rep.SchemaVersion != CoreReportSchema || rep.SourceProfile != upstream.CoreProfile {
 		t.Fatalf("unexpected schema/profile: %+v", rep)
 	}
-	if len(rep.Sources) != 3 || rep.SourceRecordTotals.Sources != 3 || rep.SourceRecordTotals.Categories != 3 {
+	if len(rep.Sources) != 2 || rep.SourceRecordTotals.Sources != 2 || rep.SourceRecordTotals.Categories != 2 {
 		t.Fatalf("unexpected source totals: %+v", rep.SourceRecordTotals)
 	}
 	if rep.SourceRecordTotals.Skipped != 1 || rep.SourceRecordTotals.Invalid != 0 {
 		t.Fatalf("unexpected skipped/invalid totals: %+v", rep.SourceRecordTotals)
 	}
-	if rep.SourceRecordTotals.Before.IPv4.CIDRs != 3 || rep.SourceRecordTotals.Before.IPv6.CIDRs != 3 {
+	if rep.SourceRecordTotals.Before.IPv4.CIDRs != 2 || rep.SourceRecordTotals.Before.IPv6.CIDRs != 2 {
 		t.Fatalf("unexpected before totals: %+v", rep.SourceRecordTotals.Before)
 	}
 	if rep.Private.SourceID != "private" || rep.Private.RawCategory != "PRIVATE" || rep.Private.After.IPv4.CIDRs == 0 || rep.Private.After.IPv6.CIDRs == 0 {
