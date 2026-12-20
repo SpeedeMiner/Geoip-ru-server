@@ -1,5 +1,19 @@
 # Project checkpoint log
 
+## Current state / resume from — RPKI VRP download limit, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `e58a98734e626b62de08cc00841cd6831ee7714b` with uncommitted workflow changes. Raised the curl limit to 268435456 bytes, enabled `--compressed` and checked the decompressed file size on disk. Oversized files record UNAVAILABLE.
+- Windows PowerShell `go test -race -count=1 ./internal/ciguard/...` and `go vet ./...` PASS. A live Cloudflare download with the new flags succeeded at 109282237 decompressed bytes. Full live audit and Linux CI remain unverified.
+- No production policy or IPv4/IPv6 coverage changes by design. No push or publication performed. Next verify the workflow in Linux CI when authorized.
+
+## Previous state / resume snapshot — RPKI validity workflow advisory, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `e58a98734e626b62de08cc00841cd6831ee7714b`. Candidate changes are uncommitted. Added the advisory step to `.github/workflows/v42-quality-audit.yml`. It uses the released DAT and the SHA-256-verified release RIS bundle. Findings alone are uploaded in the existing report bundle. Download failure records UNAVAILABLE and continues. No changes to production policy, geoip-v41.yml or manifests. IPv4/IPv6 production coverage impact 0/0 by design, artifact delta unmeasured.
+- Windows PowerShell `go test -race -count=1 ./internal/ciguard/... ./internal/audit/... ./cmd/geoip-ctl/...` and `go vet ./...` PASS. Seven ciguard tests skipped on Windows because they require Linux or POSIX tools. Actionlint PASS with shellcheck and pyflakes disabled. The PowerShell step passed simulated empty, invalid, fallback, unavailable and corrupt input scenarios. The CLI passed with released DAT/RIS and synthetic VRPs for zero findings and 200 limited findings.
+- Cloudflare HEAD returned Content-Length 109280807 bytes during the local probe. The required 67108864-byte limit rejected the download, so live VRP analysis remains UNAVAILABLE. CI has not run for this local candidate. No push or publication performed. Next review the local diff and run Linux CI if a PR is authorized.
+- Previously unrecorded [PR #265](https://github.com/SpeedeMiner/Geoip-ru-server/pull/265) merged as `e58a98734e626b62de08cc00841cd6831ee7714b` from checked HEAD `5a6dd83b517a397e142420923838c57fff7503bc` (base `29bd2ba474650a1cdead9ad6c3ee661124907732`). F-ID N/A, R1. Nine PR workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50622725269) and [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50622725277). No push workflow was reported for the merge SHA, no publication verified. Production IPv4/IPv6 coverage unchanged by design.
+- Previously unrecorded [PR #264](https://github.com/SpeedeMiner/Geoip-ru-server/pull/264) merged as `29bd2ba474650a1cdead9ad6c3ee661124907732` from checked HEAD `85e887c86bb68039b066bf9885297379e74961b5` (base `f513a1b4bace8600c031729edd403418722e4d7e`). F-ID N/A, R2. Five PR workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50619238346) and [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50619238303). No push workflow was reported for the merge SHA. Publication and IPv4/IPv6 artifact delta remain unverified.
+
 ## Current state / resume from — P10 global infrastructure ASN expansion, 2026-12-20 UTC
 
 - F-ID N/A (P10), R2. Base and checked repository HEAD `f513a1b4bace8600c031729edd403418722e4d7e`; candidate is uncommitted. Added AS31898, AS12876, AS199524, AS200325, AS60068, AS45102, AS132203, AS19551 and AS40509 to DENY_GEOIP_ONLY. No overlaps with company, company policy or verified service overlay. All nine IPverse files and owner names verified at [285b9a42](https://github.com/ipverse/as-ip-blocks/commit/285b9a42e472d3cd7405b095052b3f4ab5925863); RDAP returned matching ASN records.
