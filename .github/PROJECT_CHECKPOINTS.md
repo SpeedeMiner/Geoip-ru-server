@@ -1,5 +1,13 @@
 # Project checkpoint log
 
+## Current state / resume from — corporate policy drift, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `2bfd3115436d3356eaf971ad0c2b939c68af9f51`; candidate is uncommitted. Added advisory `CORE_CORPORATE_UNANNOUNCED`, `CORE_CORPORATE_GLOBAL_CONFLICT` and `CORE_CORPORATE_RECLASSIFY_SHARED` in `corporate_policy_drift` for CORE_CORPORATE and LOCAL_CLOUD. The latter is currently designated in SHARED_INFRA policy notes. Both normal audit and daily due-recheck report the findings.
+- Checks use the published ipverse-derived regional origin index, bound to the current company registry SHA, the global guard and cached PeeringDB facts. Missing or mismatched index is reported as UNAVAILABLE and produces no unannounced findings. The index includes static overrides and represents the published snapshot; live BGP reachability is unverified. Content jurisdiction uses cached registration country. No new HTTP requests or production registry writes.
+- Windows PowerShell `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS outside sandbox. Initial sandbox run failed on Git/MSYS local bare-repository operations. `go vet ./...` PASS, `git diff --check` PASS. Focused race tests against the downloaded release index PASS. No candidate CI, push or publication. Production IPv4/IPv6 coverage unchanged by design, artifact delta unmeasured. Next review the local diff and run exact-HEAD CI if a PR is authorized.
+- Reconciled [PR #269](https://github.com/SpeedeMiner/Geoip-ru-server/pull/269), F-ID N/A, R1. Base `20ca3082e10407689635d5761e097444f8521735`, checked HEAD `5309e763e0f0b5e594040b961dbbe2a258bfdf1c`, merged as `2bfd3115436d3356eaf971ad0c2b939c68af9f51`. GitHub API reports [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50634269992), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50634270051), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50634269993), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50634270002) and [CDN evidence](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50634270026) SUCCESS. PR publish and CAS dispatch SKIPPED. No runs returned for merge SHA; publication unverified.
+
+
 ## Current state / resume from — publication CIDR count bounds, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `20ca3082e10407689635d5761e097444f8521735`; candidate changes uncommitted. Added RU canonical CIDR count bounds of 10% / minimum 250 for IPv4 and 15% / minimum 50 for IPv6. Signed count delta and limits are additive optional JSON fields. Exact candidate SHA override and enforceDelta behavior retained.

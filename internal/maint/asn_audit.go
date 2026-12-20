@@ -725,6 +725,11 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		"automatic_admission":          false,
 		"production_registry_mutation": false,
 	}
+	corporateResearch := progress
+	if corporateResearch == nil {
+		corporateResearch, _ = readJSONMap(filepath.Join(dataDir, "v42-asn-research-state.json"))
+	}
+	report["corporate_policy_drift"] = corporatePolicyDrift(allTargets, guards, dataDir, opts.ReleaseDir, corporateResearch)
 	if opts.FinalizeCoveredImported {
 		report["finalized_already_covered"] = finalized
 	}
