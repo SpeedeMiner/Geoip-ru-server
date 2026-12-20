@@ -1,5 +1,11 @@
 # Project checkpoint log
 
+## Current state / resume from — DNS/BGP control panel expansion, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base `ba5486202575447c369396217ed3c94ab99abf69`. Live audit used the ECS-capable checkout at `13377cbdab8973410bc908e3efd1b53a2fde5219` and the release DAT. Added 57 verified rows to the original 57, with a repository TSV validation test. No production routing or IPv4/IPv6 coverage changes by design.
+- Full live audit PASS, IPv4 TP/TN/FP/FN 95/17/0/0, IPv6 22/13/0/0, 77 UNKNOWN. `static.ozon.ru` and `cdn.ngenix.net` excluded with UNKNOWN/UNKNOWN and no ASNs. NO_AAAA DNS status is reported as UNKNOWN outcome. Sample only.
+- Prior Windows `go vet ./...` and focused race tests PASS. Full requested race suite failed on sandbox Git/MSYS permissions and local state-sync tests; CLI package PASS. CI intentionally skipped for this PR at user request. Next verify merge status and record it in the PR discussion. No publication intended.
+
 ## Current state / resume from — quality alert CI correction, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base `32dde5c4661b3ba33c4b2cc5fb6995dd9c4d94f3`; previous PR #277 HEAD `92402b28546b2bfc2098c3d5017e6a8b93639c31`. [Lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50652881653), [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50652881640) and [advisory](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50652881604) failed on the same supply-chain permission check.

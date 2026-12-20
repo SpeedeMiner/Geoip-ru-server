@@ -205,3 +205,30 @@ func TestDNSBGPAuditRejectsInvalidECS(t *testing.T) {
 		}
 	}
 }
+
+func TestRepoControlDomainsTSVValid(t *testing.T) {
+	rows, err := readControlDomains(filepath.Join("..", "..", ".github", "data", "v42-dns-audit-domains.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) < 57 {
+		t.Fatalf("got %d control domains, want at least 57", len(rows))
+	}
+	policies := make(map[string]int)
+	for _, row := range rows {
+		if row.domain == "" || row.domain != strings.ToLower(row.domain) {
+			t.Errorf("invalid domain %q", row.domain)
+		}
+		switch row.policy {
+		case "DIRECT_REQUIRED", "PROXY_REQUIRED", "DOMAIN_POLICY", "UNKNOWN":
+			policies[row.policy]++
+		default:
+			t.Errorf("invalid policy %q for %s", row.policy, row.domain)
+		}
+	}
+	for _, policy := range []string{"DIRECT_REQUIRED", "PROXY_REQUIRED"} {
+		if policies[policy] == 0 {
+			t.Errorf("missing %s control domain", policy)
+		}
+	}
+}
