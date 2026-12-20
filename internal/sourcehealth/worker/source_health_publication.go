@@ -28,14 +28,10 @@ type healthSourcePolicy struct {
 }
 
 var healthPublicationPolicies = map[string]healthSourcePolicy{
-	healthHostSource:                               {"ADVISORY", "FAIL_CLOSED"},
-	"antifilter-subnet.lst":                        {"ROUTING_CRITICAL", "FAIL_CLOSED"},
-	"geoip_RU_v38_approved_blocked_baseline.txt":   {"HISTORICAL_EVIDENCE", "FAIL_CLOSED"},
-	"geoip_RU_v38_pinned_antifilter-ip.lst":        {"HISTORICAL_EVIDENCE", "FAIL_CLOSED"},
-	"geoip_RU_v38_pinned_antifilter-ipresolve.lst": {"HISTORICAL_EVIDENCE", "FAIL_CLOSED"},
-	"geoip_RU_v38_pinned_antifilter-subnet.lst":    {"HISTORICAL_EVIDENCE", "FAIL_CLOSED"},
-	"runetfreedom-static-telegram":                 {"ROUTING_CRITICAL", "FAIL_CLOSED"},
-	"telegram-official-cidrs.txt":                  {"ROUTING_CRITICAL", "FAIL_CLOSED"},
+	healthHostSource:               {"ADVISORY", "FAIL_CLOSED"},
+	"antifilter-subnet.lst":        {"ROUTING_CRITICAL", "FAIL_CLOSED"},
+	"runetfreedom-static-telegram": {"ROUTING_CRITICAL", "FAIL_CLOSED"},
+	"telegram-official-cidrs.txt":  {"ROUTING_CRITICAL", "FAIL_CLOSED"},
 }
 
 func healthRoutingRole(name string) (string, error) {
@@ -242,7 +238,7 @@ func assessHealthPublication(req healthPublicationRequest) (healthPublicationRep
 		}
 		// Block advisories belong to the separate diagnostic evaluation.
 		// They must not become routing evidence, even if supplied by mistake.
-		if req.CoreBlocks && (role == "ADVISORY" || role == "HISTORICAL_EVIDENCE") {
+		if req.CoreBlocks && role == "ADVISORY" {
 			continue
 		}
 		if !row.NeedsReview {

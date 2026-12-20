@@ -121,9 +121,6 @@ func TestCoreBlockSnapshotBinding(t *testing.T) {
 		}
 	}
 	for key, name := range replayFileBindings {
-		if blockAdvisoryBinding(key) {
-			continue
-		}
 		if key == "hard-blocks" {
 			write(derived, name)
 			continue
@@ -141,13 +138,9 @@ func TestCoreBlockSnapshotBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	for key := range replayFileBindings {
-		_, present := snap.Files[key]
-		if present == blockAdvisoryBinding(key) {
-			t.Fatalf("incorrect Core snapshot binding for %s", key)
+		if _, present := snap.Files[key]; !present {
+			t.Fatalf("missing Core snapshot binding for %s", key)
 		}
-	}
-	if _, err := BindSnapshotFromDir(raw, index, data, "2026-12-10", derived); err == nil {
-		t.Fatal("historical snapshot accepted missing advisory bindings")
 	}
 	hard := replayFileBindings["hard-blocks"]
 	if err := os.Remove(filepath.Join(derived, hard)); err != nil {

@@ -386,7 +386,10 @@ func TestCoreHealthInventory(t *testing.T) {
 			t.Fatalf("missing Core required source: %s", name)
 		}
 	}
-	for _, name := range []string{"hydra-geoip.dat", "v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "w1zardz-ru-ipv4.txt", "antifilter-ip.lst"} {
+	if len(core) != 10 {
+		t.Fatalf("unexpected Core source count: %d (%v)", len(core), core)
+	}
+	for _, name := range []string{"third-party.dat", "antifilter-ip.lst"} {
 		if core[name] != "" {
 			t.Fatalf("unexpected retired source: %s", name)
 		}

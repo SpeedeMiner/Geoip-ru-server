@@ -235,64 +235,6 @@ func readPolicyBlocks(snapshot policySnapshot) (policyInputs, error) {
 	return out, err
 }
 
-func validatePolicyFallback(snapshot policySnapshot, name string, minimum int, hostOnly bool) error {
-	seen := make(map[netip.Prefix]bool)
-	total, invalid := 0, 0
-	err := snapshot.scan(name, func(line string) error {
-		line = strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
-		if line == "" || strings.HasPrefix(line, "#") {
-			return nil
-		}
-		total++
-		line, _, _ = strings.Cut(line, "#")
-		line = strings.TrimSpace(line)
-		for _, marker := range []string{"IP-CIDR6,", "IP-CIDR,", "CIDR,"} {
-			if strings.HasPrefix(strings.ToUpper(line), marker) {
-				line = strings.TrimSpace(line[len(marker):])
-				break
-			}
-		}
-		tokens := strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' || r == ',' || r == ';' })
-		if len(tokens) == 0 {
-			return nil
-		}
-		token := strings.Trim(tokens[0], "[](){}\\\"'")
-		var prefix netip.Prefix
-		var err error
-		if strings.Contains(token, "/") {
-			prefix, err = policyCIDR(token)
-		} else {
-			var addr netip.Addr
-			addr, err = netip.ParseAddr(token)
-			if err == nil && addr.Zone() == "" {
-				prefix = netip.PrefixFrom(addr, addr.BitLen())
-			}
-		}
-		if err != nil || !prefix.IsValid() {
-			invalid++
-			return nil
-		}
-		if name == "historical-baseline" && !isApprovedBlockedPrefix(prefix) {
-			return errors.New("unapproved broad prefix in fallback")
-		}
-		if !hostOnly || prefix.Bits() == prefix.Addr().BitLen() {
-			seen[prefix] = true
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	allowed := max(10, total/1000)
-	if strings.HasPrefix(name, "historical-") {
-		allowed = max(50, total/200)
-	}
-	if total == 0 || len(seen) < minimum || invalid > allowed {
-		return fmt.Errorf("unusable bound fallback input %s", name)
-	}
-	return nil
-}
-
 func readPolicyGolden(snapshot policySnapshot) (policySpace, error) {
 	var set policySpace
 	err := snapshot.table("golden", '\t', []string{"address", "evidence_type"}, func(row []string) error {
@@ -399,22 +341,6 @@ func preparePolicySnapshotProfile(snapshot policySnapshot, coreBlocks bool) (pol
 			"global-origin-exceptions": exceptions, "ipv6-ris": {},
 		}}
 	}
-	if !coreBlocks {
-		for _, file := range []struct {
-			name    string
-			minimum int
-			hosts   bool
-		}{
-			{"historical-baseline", 1000, false}, {"historical-dns", 1000, true},
-			{"historical-resolver", 1000, true}, {"historical-subnet", 1, false},
-			{"current-dns", 1000, true},
-		} {
-			if err := validatePolicyFallback(snapshot, file.name, file.minimum, file.hosts); err != nil {
-				return nil, nil, err
-			}
-		}
-		// Historical replay retains the fallback evidence and LOO contract.
-		variants["antifilter-ipresolve-raw"] = policyCounterfactual{status: "measured"}
-	}
+	_ = coreBlocks
 	return inputs, variants, nil
 }

@@ -83,7 +83,6 @@ func buildBFDFixtureDir(t *testing.T, dir string, opts bfdFixtureOpts) {
 		"antifilter-ip.lst":                         opts.ipFeed,
 		"antifilter-ipresolve.lst":                  opts.resolverFeed,
 		"antifilter-subnet.lst":                     opts.subnetFeed,
-		"antifilter-ipsum.lst":                      []byte("192.0.2.1/32\n"),
 		"antifilter-community.lst":                  []byte("192.0.2.1/32\n"),
 		"refilter-ipsum.lst":                        []byte("192.0.2.1/32\n"),
 		bfdPinnedApproved:                           opts.pinnedApproved,
@@ -114,7 +113,6 @@ func buildBFDFixtureDir(t *testing.T, dir string, opts bfdFixtureOpts) {
 	writeProvRow("antifilter-ip", "antifilter-ip.lst", "https://antifilter.download/list/ip.lst", "downloaded", opts.ipFeed)
 	writeProvRow("antifilter-ipresolve", "antifilter-ipresolve.lst", bfdLiveURL, opts.provStatus, opts.resolverFeed)
 	writeProvRow("antifilter-subnet", "antifilter-subnet.lst", "https://antifilter.download/list/subnet.lst", "downloaded", opts.subnetFeed)
-	writeProvRow("antifilter-ipsum", "antifilter-ipsum.lst", "https://antifilter.download/list/ipsum.lst", "downloaded", rawFiles["antifilter-ipsum.lst"])
 	writeProvRow("antifilter-community", "antifilter-community.lst", "https://community.antifilter.download/list/community.lst", "downloaded", rawFiles["antifilter-community.lst"])
 	writeProvRow("refilter-ipsum", "refilter-ipsum.lst", "https://example.invalid/refilter-ipsum.lst", "downloaded", rawFiles["refilter-ipsum.lst"])
 	writeProvRow("v38-baseline", bfdPinnedApproved, "https://example.invalid/pinned-approved", "downloaded", opts.pinnedApproved)

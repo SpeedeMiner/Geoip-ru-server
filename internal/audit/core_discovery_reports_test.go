@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -48,15 +47,6 @@ func makeTestDAT(t *testing.T, entries map[string][]string) []byte {
 		t.Fatal(err)
 	}
 	return data
-}
-
-func makeValidW1zardz(t *testing.T) []byte {
-	t.Helper()
-	var b strings.Builder
-	for i := 0; i < 460; i++ {
-		fmt.Fprintf(&b, "198.%d.%d.0/24\n", 18+(i/256), i%256)
-	}
-	return []byte(b.String())
 }
 
 func testSHA256(data []byte) string {

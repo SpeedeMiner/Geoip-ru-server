@@ -328,7 +328,6 @@ func TestSemanticReviewedRecovery(t *testing.T) {
 	for _, row := range []healthPublicationRow{
 		{Source: "Telegram", Family: json.RawMessage("4"), NeedsReview: true},
 		{Source: healthHostSource, Family: json.RawMessage("4"), NeedsReview: true, Reasons: []string{"EXCESSIVE_EXPANSION"}},
-		{Source: "geoip_RU_v38_pinned_antifilter-ip.lst", Family: json.RawMessage("4"), NeedsReview: true, Reasons: []string{"EXCESSIVE_LOSS"}},
 	} {
 		bad := req
 		bad.Rows = append(slices.Clone(req.Rows), row)
@@ -433,8 +432,7 @@ func TestCoreBlockHealthPublication(t *testing.T) {
 		}
 	}
 	check(true, "PASS")
-	req.Rows = append(req.Rows, healthPublicationRow{Source: healthHostSource, NeedsReview: true, Reasons: []string{"RECORD_COUNT_COLLAPSE"}},
-		healthPublicationRow{Source: "geoip_RU_v38_pinned_antifilter-ip.lst", NeedsReview: true, Reasons: []string{"PINNED_SEGMENT_CHANGED"}})
+	req.Rows = append(req.Rows, healthPublicationRow{Source: healthHostSource, NeedsReview: true, Reasons: []string{"RECORD_COUNT_COLLAPSE"}})
 	check(true, "PASS")
 	req.IntegrityOK = false
 	check(false, "FAIL")
@@ -445,17 +443,17 @@ func TestCoreBlockHealthPublication(t *testing.T) {
 	req.Rows[0].NeedsReview = false
 	req.CoreBlocks = false
 	if _, err := assessHealthPublication(req); err == nil {
-		t.Fatal("historical decision accepted missing baseline identity")
+		t.Fatal("non-Core decision accepted missing baseline identity")
 	}
 }
 
 func TestRetiredDiscoverySourcesAreNotRoutingInputs(t *testing.T) {
-	for _, name := range []string{"hydra-geoip.dat", "v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "w1zardz-ru-ipv4.txt"} {
+	for _, name := range []string{"third-party-a.dat", "third-party-b.dat", "unknown-ru.dat", "unknown-by.dat", "third-party-ipv4.txt"} {
 		if _, err := healthRoutingRole(name); err == nil {
 			t.Errorf("retired source accepted: %s", name)
 		}
 	}
-	for _, name := range []string{"hydra-geoip.dat:DIRECT", "hydra-geoip.dat:PRIVATE", "W1ZARDZ:IPv4", "v2fly-geoip.dat:RU"} {
+	for _, name := range []string{"third-party-a.dat:DIRECT", "third-party-a.dat:PRIVATE", "THIRD_PARTY:IPv4", "third-party-b.dat:RU"} {
 		if roles := healthSentinelRoles(name); len(roles) != 0 {
 			t.Errorf("retired source has sentinel roles: %s", name)
 		}

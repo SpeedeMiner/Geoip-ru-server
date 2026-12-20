@@ -75,7 +75,7 @@ func VerifyLockedInputs(inputsDir, lockPath string, strict bool, required ...str
 }
 
 // A non-nil selection limits the physical reads to the named inventory entries.
-// The historical verifier always passes nil and still verifies the full inventory.
+// Callers may pass nil to verify the full inventory.
 func verifyLockedInputsSelected(inputsDir, lockPath string, strict bool, selected map[string]bool, required ...string) (int, error) {
 	return verifyLockedInputsProfile(inputsDir, lockPath, strict, selected, false, required...)
 }
@@ -285,51 +285,19 @@ func verifyProvenanceTSVProfile(inputsDir string, selected map[string]bool, core
 	return checked, nil
 }
 
-// blockAdvisoryInput names only the block feeds excluded from Core preparation.
-// Other inventory entries retain their existing verification requirements.
-func blockAdvisoryInput(name string) bool {
-	switch name {
-	case "antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-ipsum.lst",
-		"antifilter-community.lst", "refilter-ipsum.lst",
-		"geoip_RU_v38_approved_blocked_baseline.txt",
-		"geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
-		"geoip_RU_v38_pinned_antifilter-subnet.lst":
-		return true
-	}
-	return false
+func blockAdvisoryInput(string) bool { return false }
+
+func replayRequiredInputs(_, _ bool) []string {
+	return requiredReplayInputs()
 }
 
-func replayRequiredInputs(extractNorm, coreBlocks bool) []string {
-	required := requiredReplayInputs(extractNorm)
-	if !coreBlocks {
-		return required
-	}
-	out := required[:0]
-	for _, name := range required {
-		if !blockAdvisoryInput(name) {
-			out = append(out, name)
-		}
-	}
-	if !extractNorm {
-		out = append(out, "telegram-official-cidrs.txt")
-	}
-	return out
-}
-
-func requiredReplayInputs(extractNorm bool) []string {
+func requiredReplayInputs() []string {
 	required := []string{
 		"as-ip-blocks.tar.gz", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv",
-		"antifilter-ip.lst", "antifilter-subnet.lst",
-		"geoip_RU_v38_approved_blocked_baseline.txt",
-		"geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
-		"geoip_RU_v38_pinned_antifilter-subnet.lst",
+		"antifilter-subnet.lst", "telegram-official-cidrs.txt",
 	}
 	for _, name := range rirNames {
 		required = append(required, rirFileNames[name])
-	}
-	if extractNorm {
-		required = append(required, "loyalsoldier-private.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat",
-			"v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum", "hydra-geoip.dat", "w1zardz-ru-ipv4.txt", "telegram-official-cidrs.txt")
 	}
 	return required
 }
@@ -406,19 +374,7 @@ func buildInputBindingsProfile(inputsDir, dataDir, lockPath string, coreBlocks b
 			return nil, err
 		}
 	}
-	// Bind optional feed bytes or absence as well, including unavailable placeholders.
-	for _, name := range []string{"antifilter-ipresolve.lst", "antifilter-community.lst", "refilter-ipsum.lst", "antifilter-ipsum.lst"} {
-		if coreBlocks {
-			continue
-		}
-		path := filepath.Join(inputsDir, name)
-		if _, err := os.Lstat(path); os.IsNotExist(err) {
-			continue
-		}
-		if err := bindBuildFile(out, "raw/"+name, path); err != nil {
-			return nil, err
-		}
-	}
+	_ = coreBlocks
 	bundle := filepath.Join(inputsDir, "v41-riswhois-inputs.tar.gz")
 	risManifest := filepath.Join(inputsDir, "ris", "riswhois-manifest.json")
 	if err := bindBuildFile(out, "raw/v41-riswhois-inputs.tar.gz", bundle); err != nil {
@@ -513,7 +469,7 @@ func verifyBuildRISBundle(path string, wanted map[string]string) error {
 }
 
 func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]string, error) {
-	return buildReplayFilesInventory(replayDir, inputs, false)
+	return buildReplayFilesInventory(replayDir, inputs, true)
 }
 
 func buildReplayFilesInventory(replayDir string, inputs map[string]string, coreUpstream bool) (map[string]string, error) {
@@ -564,8 +520,8 @@ func bindReplayIndexFiles(out map[string]string, replayDir string, inputs map[st
 
 // VerifyCoreGuardReplay revalidates the authoritative raw inputs, provider
 // registry, RIS bundle and index against a strict, externally selected replay.
-// Unlike VerifyBuildReplay, it never reads the historical normalized sets or
-// hashes the Hydra/W1ZARDZ DAT/text inputs. The replay manifest is an integrity
+// It verifies only the native Core normalized sets and authoritative inputs.
+// The replay manifest is an integrity
 // binding, not a signature; callers must select the trusted replay generation.
 func VerifyCoreGuardReplay(inputsDir, dataDir, replayDir, asOf string) error {
 	_, err := VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf)
@@ -584,52 +540,15 @@ func VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf string) 
 		!manifest.StrictSHA256 || manifest.AsOf != asOf || manifest.VerifiedInputs <= 0 {
 		return false, errIntegrity("invalid, non-strict or stale Core guard replay digest manifest")
 	}
-	if manifest.CoreUpstream || manifest.NativeUpstream {
-		if err := VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, "", asOf, true, manifest.CoreUpstream, manifest.NativeUpstream); err != nil {
-			return false, err
-		}
-		return true, nil
+	if !manifest.NativeUpstream || !manifest.CoreBlocks || manifest.CoreUpstream {
+		return false, errIntegrity("Core guard replay requires native Core profile")
 	}
-	required := append(replayRequiredInputs(false, manifest.CoreBlocks), "loyalsoldier-private.dat")
-	if !manifest.CoreBlocks {
-		required = append(required, "telegram-official-cidrs.txt")
-	}
-	selected := make(map[string]bool, len(required))
-	for _, name := range required {
-		selected[name] = true
-	}
-	if _, err := verifyLockedInputsProfile(inputsDir, "", true, selected, manifest.CoreBlocks, required...); err != nil {
+	if err := VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, "", asOf, true, false, true); err != nil {
 		return false, err
 	}
-	inputs, err := buildInputBindingsProfile(inputsDir, dataDir, "", manifest.CoreBlocks)
-	if err != nil {
-		return false, err
-	}
-	if !maps.Equal(inputs, manifest.BuildInputs) {
-		return false, errIntegrity("Core guard replay input binding mismatch")
-	}
-	index := make(map[string]string)
-	if err := bindReplayIndexFiles(index, replayDir, inputs); err != nil {
-		return false, err
-	}
-	if !maps.Equal(index, manifest.BGPIndexFiles) {
-		return false, errIntegrity("Core guard BGP index binding mismatch")
-	}
-	for name, digest := range index {
-		if manifest.BuildFiles[name] != digest {
-			return false, errIntegrity("Core guard BGP output binding mismatch: %s", name)
-		}
-	}
-	hard := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
-	digest, _, err := SHA256File(filepath.Join(replayDir, hard))
-	if err != nil || manifest.BuildFiles[hard] != digest {
-		return false, errIntegrity("Core guard hard evidence binding mismatch")
-	}
-	return manifest.CoreBlocks, nil
+	return true, nil
 }
 
-// ReadDiagnosticNormalized binds normalized files for a read-only diagnostic.
-// Core requires its isolated raw directory.
 func ReadDiagnosticNormalized(normDir, coreRawDir string) (map[string]string, error) {
 	out := make(map[string]string)
 	if err := bindNormalizedFiles(out, normDir, coreRawDir); err != nil {
@@ -658,21 +577,14 @@ func bindNormalizedFiles(out map[string]string, normDir, coreRawDir string) erro
 	if err := json.Unmarshal(raw, &norm); err != nil || len(norm.Sets) == 0 {
 		return errIntegrity("invalid normalized manifest")
 	}
-	switch norm.Schema {
-	case "v42-normalized-v1":
-		// Historical path retains the existing checks and representation.
-		if coreRawDir != "" {
-			return errIntegrity("expected Core normalized manifest")
-		}
-	case "v42-core-v1", "v42-core-v2":
-		if coreRawDir == "" {
-			return errIntegrity("Core normalized manifest requires isolated raw inputs")
-		}
-		if err := bgpindex.VerifyCoreNormalized(coreRawDir, normDir); err != nil {
-			return errIntegrity("verify Core normalized manifest: %v", err)
-		}
-	default:
-		return errIntegrity("invalid normalized manifest")
+	if norm.Schema != "v42-core-v2" {
+		return errIntegrity("invalid normalized manifest schema %q: expected v42-core-v2", norm.Schema)
+	}
+	if coreRawDir == "" {
+		return errIntegrity("Core normalized manifest requires isolated raw inputs")
+	}
+	if err := bgpindex.VerifyCoreNormalized(coreRawDir, normDir); err != nil {
+		return errIntegrity("verify Core normalized manifest: %v", err)
 	}
 	seen := make(map[string]bool)
 	for _, entry := range norm.Sets {
@@ -704,7 +616,7 @@ func VerifyBuildReplay(inputsDir, dataDir, replayDir, lockPath, asOf string) err
 }
 
 // VerifyBuildReplayProfile requires the caller to select the same prep profile
-// that generated the replay. Historical callers cannot accept a Core-only replay.
+// that generated the replay.
 func VerifyBuildReplayProfile(inputsDir, dataDir, replayDir, lockPath, asOf string, coreBlocks bool) error {
 	return VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, lockPath, asOf, coreBlocks, false)
 }

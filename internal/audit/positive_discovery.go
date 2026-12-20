@@ -484,7 +484,7 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 	if err != nil || !cats["RU"].Intersect(hard).IsEmpty() {
 		return nil, fmt.Errorf("invalid pinned mandatory masks")
 	}
-	// Core may omit the historical hard sidecar. Use the same bounded
+	// Core may omit the legacy hard sidecar. Use the same bounded
 	// block evidence as ASN monitoring for discovery overlap accounting.
 	var coreBlocks *ipset.Space
 	if _, statErr := os.Stat(filepath.Join(opts.ReleaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt")); os.IsNotExist(statErr) {

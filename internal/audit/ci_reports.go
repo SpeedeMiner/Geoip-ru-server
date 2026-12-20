@@ -374,7 +374,6 @@ func loadIPv6Layers(root string) map[string]ipset.Space {
 	services := map[string]bool{
 		"kyoresuas-standard":          true,
 		"operator-whitelist":          true,
-		"w1zardz-service-direct":      true,
 		"reviewed-operator-prefixes":  true,
 		"reviewed-reachable-cdn":      true,
 		"temporary-release-retention": true,

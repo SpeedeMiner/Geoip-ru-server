@@ -26,7 +26,7 @@ func coreGuardEvidence(inputs policyInputs, stages map[string]ipset.Space) CoreG
 	}
 }
 
-// GuardEvidence describes the already computed historical policy.
+// GuardEvidence describes the computed Core policy.
 func (res *BuildResult) GuardEvidence() CoreGuardEvidence {
 	return coreGuardEvidence(res.inputs, res.Stages)
 }
@@ -60,7 +60,7 @@ func CoreGuardMaskSHA256(space ipset.Space) string {
 // ReconstructCoreGuardMasks re-reads the bound snapshot and applies the guard
 // algebra to the pre-guard RU. The verified HOLD set is not an exemption.
 func ReconstructCoreGuardMasks(snapshot Snapshot, preGuard ipset.Space) (CoreGuardMasks, error) {
-	return ReconstructCoreGuardMasksProfile(snapshot, preGuard, false)
+	return ReconstructCoreGuardMasksProfile(snapshot, preGuard, true)
 }
 
 // ReconstructCoreGuardMasksProfile uses the verified replay's blocked-source profile.

@@ -12,56 +12,31 @@ import (
 )
 
 func runBundle(args []string, stdout, stderr io.Writer) int {
-	var upstreamCatalog string
-	var blockInputs, coreBlockInputs, coreUpstreamInputs, nativeUpstreamInputs bool
+	var coreBlockInputs, nativeUpstreamInputs bool
 	var positional []string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--native-upstream":
 			nativeUpstreamInputs = true
-		case "--block-inputs":
-			blockInputs = true
 		case "--core-block-inputs":
 			coreBlockInputs = true
-		case "--upstream-catalog", "--core-upstream-catalog":
-			if upstreamCatalog != "" {
-				fmt.Fprintln(stderr, "registry bundle rejected: duplicate upstream catalog")
-				return exitIntegrity
-			}
-			coreUpstreamInputs = args[i] == "--core-upstream-catalog"
-			if i+1 >= len(args) {
-				fmt.Fprintln(stderr, "registry bundle rejected: upstream catalog requires a path")
-				return exitIntegrity
-			}
-			i++
-			upstreamCatalog = args[i]
-			if upstreamCatalog == "" {
-				fmt.Fprintln(stderr, "registry bundle rejected: empty upstream catalog path")
-				return exitIntegrity
-			}
 		default:
 			positional = append(positional, args[i])
 		}
 	}
-	if (upstreamCatalog != "" && (blockInputs || coreBlockInputs || nativeUpstreamInputs)) || (nativeUpstreamInputs && (blockInputs || coreBlockInputs)) || (blockInputs && coreBlockInputs) {
+	if nativeUpstreamInputs && coreBlockInputs {
 		fmt.Fprintln(stderr, "registry bundle rejected: bundle scopes are mutually exclusive")
 		return exitIntegrity
 	}
 	if len(positional) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl bundle [--upstream-catalog PATH | --core-upstream-catalog PATH | --native-upstream | --block-inputs | --core-block-inputs] <create|verify|restore> ...")
+		fmt.Fprintln(stderr, "usage: geoip-ctl bundle [--native-upstream | --core-block-inputs] <create|verify|restore> ...")
 		return exitIntegrity
 	}
 	scope := replay.BundleScopeRegistry
 	if coreBlockInputs {
 		scope = replay.BundleScopeCoreBlock
-	} else if blockInputs {
-		scope = replay.BundleScopeBlock
 	} else if nativeUpstreamInputs {
 		scope = replay.BundleScopeNativeUpstream
-	} else if coreUpstreamInputs {
-		scope = replay.BundleScopeCoreUpstream
-	} else if upstreamCatalog != "" {
-		scope = replay.BundleScopeUpstream
 	}
 	mode := positional[0]
 	rest := positional[1:]
@@ -73,19 +48,19 @@ func runBundle(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "registry bundle rejected: create requires <provenance> <source> <archive>")
 			return exitIntegrity
 		}
-		res, err = replay.CreateBundle(rest[0], rest[1], rest[2], scope, upstreamCatalog)
+		res, err = replay.CreateBundle(rest[0], rest[1], rest[2], scope, "")
 	case "verify":
 		if len(rest) != 2 {
 			fmt.Fprintln(stderr, "registry bundle rejected: verify requires <provenance> <archive>")
 			return exitIntegrity
 		}
-		res, err = replay.VerifyBundle(rest[0], rest[1], scope, upstreamCatalog)
+		res, err = replay.VerifyBundle(rest[0], rest[1], scope, "")
 	case "restore":
 		if len(rest) != 3 {
 			fmt.Fprintln(stderr, "registry bundle rejected: restore requires <provenance> <archive> <output>")
 			return exitIntegrity
 		}
-		res, err = replay.RestoreBundle(rest[0], rest[1], rest[2], scope, upstreamCatalog)
+		res, err = replay.RestoreBundle(rest[0], rest[1], rest[2], scope, "")
 	default:
 		fmt.Fprintf(stderr, "registry bundle rejected: unknown mode %q\n", mode)
 		return exitIntegrity
@@ -129,7 +104,7 @@ func runReleaseManifest(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIntegrity
 		}
-		if (scope == replay.BundleScopeCoreUpstream || scope == replay.BundleScopeNativeUpstream) && m.Schema != replay.SchemaRIS {
+		if scope == replay.BundleScopeNativeUpstream && m.Schema != replay.SchemaRIS {
 			fmt.Fprintln(stderr, "ERROR: Core upstream requires RIS-bound schema 3")
 			return exitIntegrity
 		}

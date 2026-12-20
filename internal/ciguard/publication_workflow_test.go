@@ -136,7 +136,7 @@ func TestRollingWriteProbeAndNonForceTagPush(t *testing.T) {
 	}
 }
 
-func TestHistoricalAuditNoBranchSwitches(t *testing.T) {
+func TestAuditWorkflowNoBranchSwitches(t *testing.T) {
 	root := repoRoot(t)
 	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
 	if err != nil {

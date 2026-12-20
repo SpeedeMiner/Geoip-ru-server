@@ -15,28 +15,18 @@ var coreNormalizedNames = []string{
 
 func verifyReplayInventory(inputsDir, lockPath string, strict, extractNorm, coreBlocks, coreUpstream bool, nativeOpt ...bool) (int, error) {
 	native := len(nativeOpt) != 0 && nativeOpt[0]
-	if native && coreUpstream {
-		return 0, errIntegrity("conflicting upstream profiles")
-	}
-	if !coreUpstream && !native {
-		return verifyLockedInputsProfile(inputsDir, lockPath, strict, nil, coreBlocks, replayRequiredInputs(extractNorm, coreBlocks)...)
-	}
-	if !strict || !extractNorm || !coreBlocks {
-		return 0, errIntegrity("complete Core inventory requires strict Core normalized replay")
+	if coreUpstream || !native || !strict || !extractNorm || !coreBlocks {
+		return 0, errIntegrity("complete Core inventory requires strict native Core normalized replay")
 	}
 	raw, err := readFileBounded(filepath.Join(inputsDir, sourceProvenance), MaxProvenanceBytes)
 	if err != nil {
 		return 0, errIntegrity("read Core provenance: %v", err)
 	}
-	scope := BundleScopeCoreUpstream
-	if native {
-		scope = BundleScopeNativeUpstream
-	}
-	wanted, _, err := snapshotProvenance(raw, BundleScopeCoreBlock, scope)
+	wanted, err := snapshotProvenance(raw, BundleScopeCoreBlock, BundleScopeNativeUpstream)
 	if err != nil {
 		return 0, errIntegrity("Core input inventory: %v", err)
 	}
-	// Do not accept a historical directory with only its provenance rewritten.
+	// Reject any unexpected files alongside a rewritten provenance.
 	for _, members := range snapshotMembers {
 		for _, name := range members {
 			if _, ok := wanted[name]; !ok {
@@ -79,18 +69,10 @@ func buildInputBindingsInventory(inputsDir, dataDir, lockPath string, coreBlocks
 	if err != nil || (!coreUpstream && !native) {
 		return out, err
 	}
-	bindings := map[string]string{"raw/" + sourceProvenance: filepath.Join(inputsDir, sourceProvenance)}
-	if !native {
-		catalog := filepath.Join(dataDir, "v41-upstream-sources.json")
-		if _, err := os.Lstat(catalog); os.IsNotExist(err) {
-			catalog = filepath.Join(inputsDir, "v41-upstream-sources.json")
-		}
-		if _, _, err := ResolveBundleMembers(BundleScopeCoreUpstream, catalog); err != nil {
-			return nil, errIntegrity("Core catalog: %v", err)
-		}
-		bindings["registry/v41-upstream-sources.json"] = catalog
-		bindings["raw/loyalsoldier-private.dat"] = filepath.Join(inputsDir, "loyalsoldier-private.dat")
+	if coreUpstream || !native {
+		return nil, errIntegrity("native Core bindings require native upstream profile")
 	}
+	bindings := map[string]string{"raw/" + sourceProvenance: filepath.Join(inputsDir, sourceProvenance)}
 	for key, path := range bindings {
 		if err := bindBuildFile(out, key, path); err != nil {
 			return nil, err

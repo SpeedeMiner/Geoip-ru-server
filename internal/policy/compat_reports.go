@@ -418,12 +418,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	preOverlaySHA := PreOverlaySHA256(res.PRIVATE, res.Stages["P06"])
 	regRemV4, revRemV6Str, unreachRemV4, unreachRemV6 := computeAdmissionRemovalCounts(res, dataDir)
 	regionalUnobsRetained := computeRegionalUnobservedRetained(replayDir, opts.InputsDir, res.PreGuardRU)
-	ipsumStats := map[string]any{"status": "UNAVAILABLE", "role": "diagnostic-only"}
 	ipsumSHA := ""
-	if !res.CoreBlocks {
-		ipsumStats = computeIpsumStats(filepath.Join(opts.InputsDir, "antifilter-ipsum.lst"))
-		ipsumSHA = fileSHA(opts.InputsDir, "antifilter-ipsum.lst")
-	}
 	vsoPerASN, _ := computeOverlayPerASN(vsoRecords, opts.InputsDir, replayDir, risRoutes)
 
 	coreFileSp, coreFileCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_company_asn_core_bgp_prefixes.txt"))
@@ -645,7 +640,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"ipv6": emptyConflictFam(),
 		},
 		"diagnostic_sources": map[string]any{
-			"antifilter-ipsum": ipsumStats,
 			"hxehex-mobile-hosts": map[string]any{
 				"direct_overlap": map[string]int{"ipv4": 0, "ipv6": 0},
 				"raw_files":      []string{},

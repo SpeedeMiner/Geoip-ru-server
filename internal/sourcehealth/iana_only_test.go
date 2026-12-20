@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
@@ -44,18 +45,20 @@ func TestIANAOnlyCoreNormalizedPrivate(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := readNormalizedPrivateProfile(out, fmt.Sprintf("%x", sha256.Sum256(oldLabel))); err == nil {
-		t.Fatal("historical schema accepted IANA-only inventory")
+		t.Fatal("v1 schema accepted IANA-only inventory")
 	}
 }
 
-func TestNativeSnapshotSpecExcludesHistoricalDAT(t *testing.T) {
+func TestNativeSnapshotSpecExcludesThirdPartyDAT(t *testing.T) {
 	spec, paths := snapshotSpec(Snapshot{Upstream: "up", Registry: "registry", Block: "block", IPverse: "ipverse"})
 	dat, ok := spec["dat"].([]map[string]any)
 	if !ok || len(dat) != 0 {
 		t.Fatalf("native DAT inventory: %#v", spec["dat"])
 	}
-	if _, exists := paths["loyalsoldier-private.dat"]; exists {
-		t.Fatal("historical DAT retained")
+	for name := range paths {
+		if strings.HasSuffix(name, ".dat") {
+			t.Fatalf("unexpected DAT retained: %s", name)
+		}
 	}
 	for _, name := range []string{"telegram-official-cidrs.txt", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv", "antifilter-subnet.lst"} {
 		if paths[name] == "" {

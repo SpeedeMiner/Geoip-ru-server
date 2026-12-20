@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
@@ -170,78 +169,6 @@ func AcquireArchive(name string, spec replay.ReleaseAsset, rawURL, dest, storeDi
 	return os.Rename(verified, dest)
 }
 
-// restoreHistoricalCoreSubnet obtains only the routing-critical subnet. The
-// historical provenance is bound by the release manifest. A matching verified
-// candidate or independent content-addressed object can supply the same bytes
-// without fetching the historical mixed advisory archive.
-func restoreHistoricalCoreSubnet(opts RestoreArchivesOptions, assets map[string]replay.ReleaseAsset, tr Transport) error {
-	const subnet = "antifilter-subnet.lst"
-	prov := assets["geoip_RU_input_provenance.tsv"]
-	sha, size, err := replay.SHA256File(opts.PreviousProvenance)
-	if err != nil || size <= 0 || size != prov.Bytes || sha != prov.SHA256 {
-		return errors.New("previous provenance does not match release manifest")
-	}
-	meta, _, err := replay.ParseBundleMetadata(opts.PreviousProvenance, []string{subnet}, false)
-	if err != nil {
-		return fmt.Errorf("invalid previous subnet provenance: %w", err)
-	}
-	want := meta.Files[subnet]
-	candidateDir := filepath.Join(opts.OutputDir, "candidate-block")
-	if _, err := replay.RestoreBundle(opts.CandidateProvenance, opts.CandidateBlock, candidateDir, replay.BundleScopeCoreBlock, ""); err != nil {
-		return fmt.Errorf("restore candidate core-block bundle: %w", err)
-	}
-	previousDir := filepath.Join(opts.OutputDir, "previous-block")
-	if err := os.Mkdir(previousDir, 0o755); err != nil {
-		return err
-	}
-	dest := filepath.Join(previousDir, subnet)
-	candidate := filepath.Join(candidateDir, subnet)
-	currentSHA, currentSize, err := replay.SHA256File(candidate)
-	if err != nil {
-		return err
-	}
-	if currentSHA == want.SHA256 && currentSize == want.Size {
-		return copyVerifiedFile(candidate, dest, want.Size, want.SHA256)
-	}
-	if opts.StoreDir != "" {
-		err := copyVerifiedFile(filepath.Join(opts.StoreDir, want.SHA256), dest, want.Size, want.SHA256)
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("invalid previous subnet cache object: %w", err)
-		}
-	}
-	if opts.UseCAS {
-		stage, err := os.MkdirTemp(opts.OutputDir, ".previous-subnet-*")
-		if err != nil {
-			return err
-		}
-		defer os.RemoveAll(stage)
-		payload := filepath.Join(stage, subnet)
-		spec := replay.ReleaseAsset{SHA256: want.SHA256, Bytes: want.Size}
-		found, err := tr.PublicFetch(PublicBase+"/"+Tag+"/"+ObjectName(spec), payload, want.Size, true)
-		if err != nil {
-			return fmt.Errorf("previous subnet CAS unavailable: %w", err)
-		}
-		if found {
-			return copyVerifiedFile(payload, dest, want.Size, want.SHA256)
-		}
-	}
-	// Some supported snapshots may publish the original subnet separately.
-	// Its release-bound provenance still determines both size and digest.
-	stage, err := os.MkdirTemp(opts.OutputDir, ".previous-subnet-release-*")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(stage)
-	payload := filepath.Join(stage, subnet)
-	if err := tr.DirectFetch(opts.BaseURL+"/"+subnet, payload, want.Size); err == nil {
-		return copyVerifiedFile(payload, dest, want.Size, want.SHA256)
-	}
-	return errors.New("previous subnet differs and no independently verified subnet is available")
-}
-
 // RestoreSnapshotArchives fetches and unpacks predecessor/candidate bundles concurrently (max 4 workers).
 func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
 	if (opts.PreviousNativeUpstream && (opts.PreviousCoreUpstream || !opts.Reduced || !opts.PreviousCoreBlocks)) ||
@@ -280,14 +207,9 @@ func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
 	if err := os.MkdirAll(opts.OutputDir, 0o755); err != nil {
 		return err
 	}
-	historicalCore := !opts.PreviousCoreBlocks && opts.CandidateCoreBlocks
-	if historicalCore {
-		if err := restoreHistoricalCoreSubnet(opts, man.Assets, tr); err != nil {
-			return err
-		}
-		names = slices.DeleteFunc(names, func(name string) bool { return name == BlockArchive })
+	if !opts.PreviousCoreBlocks || !opts.CandidateCoreBlocks || !opts.PreviousNativeUpstream || !opts.CandidateNativeUpstream {
+		return errors.New("native Core archive restoration requires Core block and native upstream profiles")
 	}
-
 	paths := make(map[string]string, len(names))
 	for _, n := range names {
 		paths[n] = filepath.Join(opts.OutputDir, n)
@@ -342,35 +264,11 @@ func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
 		provenance string
 		archive    string
 	}
-	previousBlockScope, candidateBlockScope := replay.BundleScopeBlock, replay.BundleScopeBlock
-	if opts.PreviousCoreBlocks {
-		previousBlockScope = replay.BundleScopeCoreBlock
-	}
-	if opts.CandidateCoreBlocks {
-		candidateBlockScope = replay.BundleScopeCoreBlock
-	}
-	previousUpstreamScope, candidateUpstreamScope := replay.BundleScopeUpstream, replay.BundleScopeUpstream
-	if opts.PreviousCoreUpstream {
-		previousUpstreamScope = replay.BundleScopeCoreUpstream
-	}
-	if opts.CandidateCoreUpstream {
-		candidateUpstreamScope = replay.BundleScopeCoreUpstream
-	}
-	if opts.PreviousNativeUpstream {
-		previousUpstreamScope = replay.BundleScopeNativeUpstream
-	}
-	if opts.CandidateNativeUpstream {
-		candidateUpstreamScope = replay.BundleScopeNativeUpstream
-	}
 	jobs := []restoreJob{
-		{previousUpstreamScope, "previous", opts.PreviousProvenance, paths[UpstreamArchive]},
-		{candidateUpstreamScope, "candidate", opts.CandidateProvenance, opts.CandidateUpstream},
-	}
-	if !historicalCore {
-		jobs = append(jobs,
-			restoreJob{previousBlockScope, "previous", opts.PreviousProvenance, paths[BlockArchive]},
-			restoreJob{candidateBlockScope, "candidate", opts.CandidateProvenance, opts.CandidateBlock},
-		)
+		{replay.BundleScopeNativeUpstream, "previous", opts.PreviousProvenance, paths[UpstreamArchive]},
+		{replay.BundleScopeNativeUpstream, "candidate", opts.CandidateProvenance, opts.CandidateUpstream},
+		{replay.BundleScopeCoreBlock, "previous", opts.PreviousProvenance, paths[BlockArchive]},
+		{replay.BundleScopeCoreBlock, "candidate", opts.CandidateProvenance, opts.CandidateBlock},
 	}
 	if opts.Reduced {
 		jobs = append(jobs,
@@ -385,23 +283,14 @@ func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			scopeDir := string(j.scope)
-			if j.scope == replay.BundleScopeCoreBlock {
-				scopeDir = string(replay.BundleScopeBlock)
-			}
-			catalog := opts.CatalogPath
-			if j.scope == replay.BundleScopeCoreUpstream || j.scope == replay.BundleScopeNativeUpstream {
-				scopeDir = string(replay.BundleScopeUpstream)
-				if j.side == "previous" {
-					catalog = opts.PreviousCatalogPath
-				}
+			switch j.scope {
+			case replay.BundleScopeCoreBlock:
+				scopeDir = "block"
+			case replay.BundleScopeNativeUpstream:
+				scopeDir = "upstream"
 			}
 			outSub := filepath.Join(opts.OutputDir, j.side+"-"+scopeDir)
-			var rerr error
-			if j.side == "previous" && j.scope == replay.BundleScopeBlock && opts.CandidateCoreBlocks {
-				_, rerr = replay.RestoreHistoricalBlockSubnet(j.provenance, j.archive, outSub)
-			} else {
-				_, rerr = replay.RestoreBundle(j.provenance, j.archive, outSub, j.scope, catalog)
-			}
+			_, rerr := replay.RestoreBundle(j.provenance, j.archive, outSub, j.scope, "")
 			if rerr != nil {
 				mu.Lock()
 				if firstErr == nil {

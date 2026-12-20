@@ -42,17 +42,13 @@ type policyCase struct {
 func policyScenarioCatalog() map[string]string {
 	catalog := map[string]string{
 		"global-guard": "measured", "unobserved-ipv6-guard": "measured",
-		"ipverse-raw": "requires_builder_hook", "loyalsoldier-private": "requires_builder_hook",
+		"ipverse-raw":       "requires_builder_hook",
 		"antifilter-ip-raw": "requires_builder_hook", "v38-legacy-advisory": "requires_builder_hook",
 	}
 	for _, operand := range policyOperands {
 		if operand.source != "" {
 			catalog[operand.source] = "measured"
 		}
-	}
-	// Validated advisory inputs carry no admission or deny authority in Core.
-	for _, name := range []string{"v2fly", "loyalsoldier", "loyalsoldier-by", "hydra", "w1zardz-ru", "resolver-only", "ipsum"} {
-		catalog[name] = "measured"
 	}
 	// A materialized-only invocation cannot prepare raw counterfactuals.
 	for _, name := range []string{

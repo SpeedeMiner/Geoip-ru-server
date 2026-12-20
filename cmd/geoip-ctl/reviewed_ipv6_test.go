@@ -84,7 +84,7 @@ func TestReviewedIPv6CoreContractCLI(t *testing.T) {
 			}}},
 		}
 		if !isCore {
-			inputs["hydra_geoip"] = "invalid"
+			inputs["third_party_geoip"] = "invalid"
 		}
 		if profile != "" {
 			m["source_profile"], m["pipeline_contract"] = profile, contract

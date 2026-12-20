@@ -228,7 +228,7 @@ func manifestRecordsEqual(raw json.RawMessage, expected []map[string]string) boo
 	return reflect.DeepEqual(got, expected)
 }
 
-// reviewedCDNForProfile preserves the historical interpretation and verifies the
+// reviewedCDNForProfile preserves the reviewed interpretation and verifies the
 // authoritative reviewed CDN registry directly for a new Core candidate.
 func reviewedCDNForProfile(man map[string]json.RawMessage, dataDir string, core bool) (ipset.Space, error) {
 	if !core {

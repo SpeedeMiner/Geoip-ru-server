@@ -145,7 +145,7 @@ func TestValidateCoreBlockFeedCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := ReadBlockFeedStats(cand); err == nil {
-		t.Fatal("historical reader accepted missing historical rows")
+		t.Fatal("legacy reader accepted missing required rows")
 	}
 	write("cand.tsv", header)
 	if err := check(""); err == nil {
