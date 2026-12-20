@@ -1,5 +1,15 @@
 # Project checkpoint log
 
+## Current state / resume from — admission registry synchronization, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `19751d12e1434ca3727ecc8c9b60f63f7f37dfc6`; fix is uncommitted. Admission planning now writes the updated TSV content to both company registries when changes exist. Added an end-to-end regression with distinct comment headers and local managed PR publication.
+- Windows PowerShell `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS outside the sandbox. The initial sandbox run failed on Git/MSYS permissions for temporary local bare repositories. `go vet ./...` and `git diff --check` PASS.
+- No routing policy changes. IPv4/IPv6 coverage is unchanged by design; artifact delta unmeasured. No candidate CI, push or publication. Next review the local diff and verify exact-HEAD CI if a PR is authorized.
+
+## Merged PR reconciliation — CAIDA discovery, 2026-12-20 UTC
+
+- [PR #272](https://github.com/SpeedeMiner/Geoip-ru-server/pull/272), F-ID N/A, R1, base `2acd5571372df94b98e41cc9782f1a37471bae18`, checked HEAD `c7a141fda461c35975fc8d76d89b0cf501728475`, merged as `19751d12e1434ca3727ecc8c9b60f63f7f37dfc6`. Nine PR workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50640308631), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50640308641), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50640308749) and [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50640308638). No push workflow returned for merge SHA; publication unverified. Advisory only, IPv4/IPv6 artifact delta unmeasured.
+
 ## Current state / resume from — CAIDA AS relationships, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `2acd5571372df94b98e41cc9782f1a37471bae18`; CAIDA changes are uncommitted. No candidate CI, push or publication.

@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-func setupAdmissionFixtureRepo(t *testing.T) (repoDir, bareDir, dataDir, companyTXT, baseSHA string) {
+func setupAdmissionFixtureRepo(t *testing.T, differentHeaders ...bool) (repoDir, bareDir, dataDir, companyTXT, baseSHA string) {
 	t.Helper()
 	root := t.TempDir()
 	bareDir = filepath.Join(root, "remote.git")
@@ -61,7 +61,11 @@ func setupAdmissionFixtureRepo(t *testing.T) (repoDir, bareDir, dataDir, company
 		t.Fatal(err)
 	}
 	companyTXT = filepath.Join(repoDir, companyTXTPlanFile)
-	if err := os.WriteFile(companyTXT, []byte(companyContent), 0o644); err != nil {
+	companyTXTContent := companyContent
+	if len(differentHeaders) > 0 && differentHeaders[0] {
+		companyTXTContent = "# Curated Russian-company origin ASN allowlist.\n# Format: ASN<TAB>GROUP<TAB>ENTITY<TAB>EVIDENCE\n" + strings.TrimPrefix(companyContent, "# ASN\tGROUP\tENTITY\tEVIDENCE\n")
+	}
+	if err := os.WriteFile(companyTXT, []byte(companyTXTContent), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dataDir, policyPlanFile), []byte(policyContent), 0o644); err != nil {
@@ -361,6 +365,54 @@ func TestRunASNAdmissionPlan_SelectionLimitsGuardsAndDryRun(t *testing.T) {
 	blockedPlan, _ := readJSONMap(planPath)
 	if blockedPlan["has_changes"] != false {
 		t.Fatalf("expected has_changes=false when audit has blockers, got %+v", blockedPlan)
+	}
+}
+
+func TestManagedPRPublish_AdmissionSynchronizesDifferentRegistryHeaders(t *testing.T) {
+	repoDir, bareDir, dataDir, companyTXT, baseSHA := setupAdmissionFixtureRepo(t, true)
+	tsvPath := filepath.Join(dataDir, companyPlanFile)
+	read := func(path string) []byte {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	if bytes.Equal(read(tsvPath), read(companyTXT)) {
+		t.Fatal("fixture must have different registry headers")
+	}
+
+	now := time.Date(2026, 12, 15, 11, 0, 0, 0, time.UTC)
+	workDir := t.TempDir()
+	statePath := filepath.Join(workDir, "state.json")
+	planPath := filepath.Join(workDir, "plan.json")
+	state := map[string]any{
+		"schema": "v42-asn-research-state-v1", "state_version": 1,
+		"candidates": map[string]any{
+			"64512": makeAdmissionStateCandidate(64512, now.Add(-time.Hour), "Alpha Bank", "Alpha", "CORE_CORPORATE", []string{"198.51.100.0/24"}, nil, 256),
+		},
+	}
+	if err := writeJSON(statePath, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunASNAdmissionPlanWithOptions(ASNAdmissionPlanOptions{
+		StatePath: statePath, DataDir: dataDir, CompanyTXTPath: companyTXT,
+		BaseSHA: baseSHA, OutPath: planPath, Now: func() time.Time { return now },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	srv := newMockGitHubPRServer(t, bareDir, baseSHA)
+	res, err := RunManagedPRPublish(ManagedPRPublishOptions{
+		Kind: "admission", Repo: "SpeedeMiner/Geoip-ru-server", RepoDir: repoDir,
+		StatePath: statePath, PlanPath: planPath, Token: "test-token",
+		APIBaseURL: srv.server.URL, RemoteURL: bareDir, Now: func() time.Time { return now },
+	})
+	if err != nil || res.Status != "PR_CREATED" {
+		t.Fatalf("publish failed: %+v err=%v", res, err)
+	}
+	if !bytes.Equal(read(tsvPath), read(companyTXT)) {
+		t.Fatal("published company registries differ")
 	}
 }
 

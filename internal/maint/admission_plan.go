@@ -778,7 +778,7 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", policyPath, err)
 	}
-	origTXTBytes, err := os.ReadFile(companyTXTPath)
+	_, err = os.ReadFile(companyTXTPath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", companyTXTPath, err)
 	}
@@ -896,7 +896,6 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 	}
 
 	origTSV := string(origTSVBytes)
-	origTXT := string(origTXTBytes)
 	origPol := string(origPolBytes)
 	newTSVLines := make([]string, 0, len(selectedEntries))
 	newPolLines := make([]string, 0, len(selectedEntries))
@@ -930,7 +929,6 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 	}
 
 	updatedTSV := appendAdmissionRegistryLines(origTSV, newTSVLines)
-	updatedTXT := appendAdmissionRegistryLines(origTXT, newTSVLines)
 	updatedPol := appendAdmissionRegistryLines(origPol, newPolLines)
 
 	hasChanges := len(selectedASNs) > 0
@@ -942,7 +940,7 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 		fingerprint = admissionEvidenceFingerprint(evidenceEntries)
 		batchID = fmt.Sprintf("adm-%s-%s", now.UTC().Format("20060102T150405Z"), fingerprint[:12])
 		updatedContents[companyPlanFile] = updatedTSV
-		updatedContents[companyTXTPlanFile] = updatedTXT
+		updatedContents[companyTXTPlanFile] = updatedTSV
 		updatedContents[policyPlanFile] = updatedPol
 		touchedFiles = []string{
 			".github/data/" + policyPlanFile,
