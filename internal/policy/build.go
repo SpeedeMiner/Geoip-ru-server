@@ -40,6 +40,7 @@ type BuildSelfChecks struct {
 	FinalDisjointPrivate     bool `json:"final_disjoint_private"`
 	FinalDisjointHardBlocks  bool `json:"final_disjoint_hard_blocks"`
 	FinalDisjointMandatory   bool `json:"final_disjoint_mandatory"`
+	FinalDisjointGlobalGuard bool `json:"final_disjoint_global_guard"`
 	FinalDisjointAdmission   bool `json:"final_disjoint_admission"`
 	StageDigestsMatchSummary bool `json:"stage_digests_match_summary"`
 	AllPassed                bool `json:"all_passed"`
@@ -173,6 +174,7 @@ func verifyBuildSelfChecks(inputs policyInputs, stages map[string]policySpace) (
 		FinalDisjointHardBlocks:  finalRU.Intersect(hard).IsEmpty(),
 		FinalDisjointMandatory:   finalRU.Intersect(mandatory).IsEmpty(),
 		FinalDisjointAdmission:   finalRU.Intersect(admission).IsEmpty(),
+		FinalDisjointGlobalGuard: finalRU.Intersect(spStages["P10"]).IsEmpty(),
 		StageDigestsMatchSummary: allDigestsOK,
 	}
 	checks.AllPassed = checks.MandatoryNonEmpty &&
@@ -183,6 +185,7 @@ func verifyBuildSelfChecks(inputs policyInputs, stages map[string]policySpace) (
 		checks.FinalDisjointHardBlocks &&
 		checks.FinalDisjointMandatory &&
 		checks.FinalDisjointAdmission &&
+		checks.FinalDisjointGlobalGuard &&
 		checks.StageDigestsMatchSummary
 
 	if !checks.MandatoryNonEmpty {
@@ -208,6 +211,9 @@ func verifyBuildSelfChecks(inputs policyInputs, stages map[string]policySpace) (
 	}
 	if !checks.FinalDisjointAdmission {
 		return checks, spStages, summaries, &replay.ExitCodeError{Code: 3, Err: fmt.Errorf("policy guard failed: final RU intersects admission exclusions (P09)")}
+	}
+	if !checks.FinalDisjointGlobalGuard {
+		return checks, spStages, summaries, &replay.ExitCodeError{Code: 3, Err: fmt.Errorf("policy guard failed: final RU intersects global infrastructure guard (P10)")}
 	}
 	if !checks.StageDigestsMatchSummary {
 		return checks, spStages, summaries, &replay.ExitCodeError{Code: 3, Err: fmt.Errorf("policy guard failed: stage BinaryDigest does not match summarizePolicySpace()")}

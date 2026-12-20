@@ -15,7 +15,7 @@ import (
 // QualityAlertOptions configures quality audit issue reconciliation.
 type QualityAlertOptions struct {
 	Repo, DNSBGPPath, RPKIPath, OperatorOriginPath, ReviewSchedulePath string
-	DataDir, SummaryPath, TelegramCIDRPath                             string
+	DataDir, SummaryPath, TelegramCIDRPath, CDNLeakPath                string
 	DryRun                                                             bool
 	APIBaseURL                                                         string
 	HTTPClient                                                         *http.Client
@@ -45,7 +45,7 @@ type QualityAlertResult struct {
 
 // EvaluateQualityAlerts uses only report contents and the reviewed ASN policy.
 // Nil reports represent absent optional inputs.
-func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy map[uint32]string, telegram map[string]any) QualityAlertReport {
+func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy map[uint32]string, telegram, cdnLeak map[string]any) QualityAlertReport {
 	findings := []QualityAlertFinding{}
 	add := func(category, detail string) { findings = append(findings, QualityAlertFinding{category, detail}) }
 	if healthString(dns, "status") == "REVIEW_REQUIRED" {
@@ -93,6 +93,16 @@ func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 		for _, key := range []string{"added_upstream", "removed_upstream", "dat_overlap_cidrs"} {
 			b, _ := json.Marshal(telegram[key])
 			add("Telegram CIDR", fmt.Sprintf("%s=%s", key, b))
+		}
+	}
+	if healthString(cdnLeak, "status") == "LEAK_DETECTED" {
+		providers, _ := cdnLeak["providers"].([]any)
+		for _, item := range providers {
+			p, _ := item.(map[string]any)
+			if healthInt64(p["overlap_count"]) > 0 {
+				samples, _ := json.Marshal(p["overlap_cidrs"])
+				add("CDN leak", fmt.Sprintf("%s overlap_count=%d samples=%s", healthString(p, "name"), healthInt64(p["overlap_count"]), samples))
+			}
 		}
 	}
 	sort.Slice(findings, func(i, j int) bool {
@@ -172,7 +182,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 	if opts.Repo != "" && !validAdmissionRepo(opts.Repo) {
 		return res, fmt.Errorf("invalid repository")
 	}
-	paths := []string{opts.DNSBGPPath, opts.RPKIPath, opts.OperatorOriginPath, opts.ReviewSchedulePath, opts.TelegramCIDRPath}
+	paths := []string{opts.DNSBGPPath, opts.RPKIPath, opts.OperatorOriginPath, opts.ReviewSchedulePath, opts.TelegramCIDRPath, opts.CDNLeakPath}
 	docs := make([]map[string]any, len(paths))
 	for i, path := range paths {
 		if path == "" {
@@ -206,7 +216,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			}
 		}
 	}
-	res.QualityAlertReport = EvaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4])
+	res.QualityAlertReport = EvaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5])
 	if opts.DryRun && opts.Repo == "" {
 		res.Action = "NOOP"
 		if res.Status == "ALERT" {

@@ -45,7 +45,7 @@ func TestQualityPolicyRepositoryData(t *testing.T) {
 func TestQualityEvaluation(t *testing.T) {
 	baseline := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"ipv6":{"invalid_ratio":0.012},"invalid_findings":[{"origin_asn":64512,"status":"INVALID_ASN"}]}`)
 	policy := map[uint32]string{64512: "SHARED_INFRA", 64513: "CORE_CORPORATE", 64514: "LOCAL_CLOUD"}
-	clean := EvaluateQualityAlerts(qualityDoc(`{"status":"PARTIAL_SOURCE_UNAVAILABLE","findings":[]}`), baseline, nil, nil, policy, nil)
+	clean := EvaluateQualityAlerts(qualityDoc(`{"status":"PARTIAL_SOURCE_UNAVAILABLE","findings":[]}`), baseline, nil, nil, policy, nil, nil)
 	if clean.Status != "CLEAN" {
 		t.Fatal(clean)
 	}
@@ -59,14 +59,14 @@ func TestQualityEvaluation(t *testing.T) {
 		{review: `{"counts":{"OVERDUE":1}}`},
 	}
 	for _, c := range cases {
-		r := EvaluateQualityAlerts(qualityDoc(c.dns), qualityDoc(c.rpki), qualityDoc(c.op), qualityDoc(c.review), policy, nil)
+		r := EvaluateQualityAlerts(qualityDoc(c.dns), qualityDoc(c.rpki), qualityDoc(c.op), qualityDoc(c.review), policy, nil, nil)
 		if r.Status != "ALERT" || !strings.Contains(r.Body, "quality-audit-state-hash:"+r.StateHash) {
 			t.Fatalf("%+v", r)
 		}
 	}
 	a := qualityDoc(`{"status":"REVIEW_REQUIRED","findings":[{"domain":"b","outcome":"FP"},{"domain":"a","outcome":"FN"}]}`)
 	b := qualityDoc(`{"status":"REVIEW_REQUIRED","findings":[{"domain":"a","outcome":"FN"},{"domain":"b","outcome":"FP"}]}`)
-	if EvaluateQualityAlerts(a, nil, nil, nil, nil, nil).StateHash != EvaluateQualityAlerts(b, nil, nil, nil, nil, nil).StateHash {
+	if EvaluateQualityAlerts(a, nil, nil, nil, nil, nil, nil).StateHash != EvaluateQualityAlerts(b, nil, nil, nil, nil, nil, nil).StateHash {
 		t.Fatal("unstable hash")
 	}
 }
@@ -144,5 +144,22 @@ func TestQualityIssueLifecycle(t *testing.T) {
 	run("NOOP")
 	if len(comments) != 2 {
 		t.Fatal(comments)
+	}
+}
+
+func TestCDNQualityAlerts(t *testing.T) {
+	for _, status := range []string{"LEAK_DETECTED", "PASS", "PARTIAL_SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE"} {
+		t.Run(status, func(t *testing.T) {
+			doc := qualityDoc(`{"providers":[{"name":"aws","overlap_count":2,"overlap_cidrs":["192.0.2.0/24"]},{"name":"other","overlap_count":0}]}`)
+			doc["status"] = status
+			report := EvaluateQualityAlerts(nil, nil, nil, nil, nil, nil, doc)
+			if status == "LEAK_DETECTED" {
+				if report.Status != "ALERT" || len(report.Findings) != 1 || report.Findings[0].Category != "CDN leak" || !strings.Contains(report.Findings[0].Detail, "aws overlap_count=2") || !strings.Contains(report.Findings[0].Detail, "192.0.2.0/24") {
+					t.Fatalf("%+v", report)
+				}
+			} else if report.Status != "CLEAN" {
+				t.Fatalf("%+v", report)
+			}
+		})
 	}
 }
