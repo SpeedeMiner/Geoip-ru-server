@@ -15,7 +15,7 @@
 
 ## Архитектура production v42 и Quality Audit
 
-Система состоит из двух изолированных контуров: ежедневного production-конвейера (`.github/workflows/geoip-v41.yml`, `V42_PIPELINE_MODE=v42`) и еженедельного read-only аудита качества (`.github/workflows/v42-quality-audit.yml`).
+Система состоит из двух изолированных контуров: ежедневного production-конвейера (`.github/workflows/geoip-v41.yml`, `V42_PIPELINE_MODE=v42`) и ежедневного read-only аудита качества (`.github/workflows/v42-quality-audit.yml`).
 
 ```mermaid
 flowchart TD
@@ -29,7 +29,7 @@ flowchart TD
     end
 
     subgraph MAINT["Autonomous Maintenance & Quality"]
-        C3["3. Weekly Quality Audit<br/>(v42-quality-audit.yml, Sun 03:17 UTC)"]
+        C3["3. Daily Quality Audit<br/>(v42-quality-audit.yml, 06:05 UTC)"]
         D1["4. Daily Due Maintenance<br/>(v42-daily-maintenance.yml, 05:15 UTC)"]
         C4["ASN Discovery & Monitoring<br/>(v42_asn_audit.py)"]
         C5["Automated Research<br/>(v42-auto-research-v2)"]
@@ -143,7 +143,7 @@ flowchart TD
 ## Публикация, CDN, Quality Audit и Offline Replay
 
 - **Публикация:** выполняется только при сборках из `main` или по расписанию (`45 3 * * *` UTC). Сначала создаётся версионированный тег и Release (`geoip-v41-snapshot-<run>.<attempt>`), проверяется обратное чтение архивов, затем fast-forward обновляется ветка `release`, rolling-релиз `latest-geoip-client-v41` и клиентская ветка `cdn` (4 бинарника + `geoip_RU.mrs.sha256sum`) с best-effort сбросом и проверкой jsDelivr ([подробнее о CDN](V41_CDN_CACHE_REFRESH.md)).
-- **Quality Audit:** еженедельный (`17 3 * * 0` UTC) и ручной read-only workflow [`.github/workflows/v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml) ([документация](V42_QUALITY_AUTOMATION.md)).
+- **Quality Audit:** ежедневный (`5 6 * * *` UTC, 06:05) и ручной read-only workflow [`.github/workflows/v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml) ([документация](V42_QUALITY_AUTOMATION.md)).
 - **Offline Replay:** утилита [`.github/scripts/verify_v41_snapshot_replay.py`](../.github/scripts/verify_v41_snapshot_replay.py) позволяет восстановить 38 входных файлов по закреплённому манифесту и независимо сверить 4 клиентских файла и их суммы ([инструкция](V41_OFFLINE_SNAPSHOT_REPLAY.md)).
 
 ## Контрольные показатели и статистика

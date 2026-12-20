@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestWeeklyPositiveDiscoveryBoundary(t *testing.T) {
+func TestQualityAuditPositiveDiscoveryBoundary(t *testing.T) {
 	root := repoRoot(t)
 	read := func(name string) string {
 		t.Helper()
@@ -19,8 +19,8 @@ func TestWeeklyPositiveDiscoveryBoundary(t *testing.T) {
 		}
 		return string(raw)
 	}
-	weekly := read(".github/workflows/v42-quality-audit.yml")
-	wf, err := ParseWorkflow("v42-quality-audit.yml", weekly)
+	qualityAudit := read(".github/workflows/v42-quality-audit.yml")
+	wf, err := ParseWorkflow("v42-quality-audit.yml", qualityAudit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,9 +29,9 @@ func TestWeeklyPositiveDiscoveryBoundary(t *testing.T) {
 		!maps.Equal(discovery.Permissions, map[string]string{"contents": "read"}) {
 		t.Fatal("Discovery must be an independent read-only job with no outputs")
 	}
-	if !strings.Contains(weekly, "cron: '17 3 * * 0'") ||
+	if !strings.Contains(qualityAudit, "cron: '5 6 * * *'") ||
 		!slices.Contains(wf.Triggers, "schedule") || !slices.Contains(wf.Triggers, "workflow_dispatch") {
-		t.Fatal("weekly trigger contract changed")
+		t.Fatal("quality audit trigger contract changed")
 	}
 	for name, job := range wf.Jobs {
 		if slices.Contains(job.Needs, "positive-discovery") {

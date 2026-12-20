@@ -1,6 +1,15 @@
 # Project checkpoint log
 
-## Current state / resume from — ASN policy reader fix, 2026-12-20 UTC
+## Current state / resume from — daily quality audit, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `d72543a9edb31265b7409006c0dd9973622c9a11`. Uncommitted change schedules the advisory quality audit daily at 06:05 UTC, between daily maintenance at 05:15 and ASN admission at 06:45. Updated the workflow guard, README and two documentation pages.
+- Windows PowerShell `go test -race ./internal/ciguard/...`, `go vet ./...` and `git diff --check` PASS on the working tree. Candidate CI not run. No production policy or input changes; expected IPv4/IPv6 delta 0/0, artifact coverage unmeasured. No commit, push, dispatch or publication. Next review the local diff and verify candidate CI if later authorized.
+
+### Merged PR reconciliation — 2026-12-20 UTC
+
+- [PR #279](https://github.com/SpeedeMiner/Geoip-ru-server/pull/279), F-ID N/A, R1, base `8fa4bb4ccd990d5b7b35b70acc4f75c46f901d52`, checked HEAD `d42215249924ec42f1d659e56541b157a801ab71`, merged as `d72543a9edb31265b7409006c0dd9973622c9a11` with skip CI. [Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50656750521), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50656750531), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50656750517), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50656750522) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50656750602) SUCCESS on the PR HEAD. Publication unverified. Subsequent [quality audit](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50658600477) SUCCESS on main `d72543a9edb31265b7409006c0dd9973622c9a11`. No intended IPv4/IPv6 policy change; artifact delta unmeasured.
+
+## Previous state / resume snapshot — ASN policy reader fix, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and checked baseline HEAD `8fa4bb4ccd990d5b7b35b70acc4f75c46f901d52`; fix is uncommitted. [Run 50655742580](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50655742580) failed in alert-quality while reading literal quotes in the ASN policy TSV. The reader now splits literal TSV fields like the existing replay reader.
 - Regression tests on literal quotes and repository data pass with `go test -race`; `go vet ./internal/maint` and `git diff --check` pass. Broader Windows quality tests failed on local state-branch synchronization in `TestQualityAuditMultiRunContinuity`. No production policy or IPv4/IPv6 coverage change intended; artifact delta unmeasured.
