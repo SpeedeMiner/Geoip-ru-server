@@ -6,11 +6,98 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
+
+func TestCorporatePolicyDrift(t *testing.T) {
+	targets := []asnMonitorTarget{
+		{asn: 64512, layer: "CORPORATE", class: "CORE_CORPORATE"},
+		{asn: 64513, layer: "CORPORATE", class: "CORE_CORPORATE"},
+		{asn: 64514, layer: "CORPORATE", class: "SHARED_INFRA", note: "Shared; LOCAL_CLOUD"},
+		{asn: 64515, layer: "CORPORATE", class: "CORE_CORPORATE"},
+		{asn: 64516, layer: "CORPORATE", class: "CORE_CORPORATE"},
+		{asn: 64517, layer: "CORPORATE", class: "SHARED_INFRA"},
+	}
+	counts := map[uint32][2]int{64512: {1, 0}, 64514: {0, 1}, 64515: {1, 1}, 64516: {1, 0}}
+	cache := map[string]any{
+		"64514": map[string]any{"verified_facts": map[string]any{"peeringdb_type": "NSP"}},
+		"64515": map[string]any{"verified_facts": map[string]any{"peeringdb_type": "Content"}, "registration_country": "RU"},
+		"64516": map[string]any{"verified_facts": map[string]any{"peeringdb_type": "Content"}, "registration_country": "US"},
+	}
+	got := evaluateCorporateDrift(targets, map[uint32]bool{64513: true}, counts, cache)
+	want := map[uint32][]string{
+		64513: {"CORE_CORPORATE_GLOBAL_CONFLICT", "CORE_CORPORATE_UNANNOUNCED"},
+		64514: {"CORE_CORPORATE_RECLASSIFY_SHARED"},
+		64516: {"CORE_CORPORATE_RECLASSIFY_SHARED"},
+	}
+	actual := map[uint32][]string{}
+	for _, f := range got {
+		actual[f.ASN] = append(actual[f.ASN], f.Type)
+	}
+	if len(actual) != len(want) {
+		t.Fatalf("unexpected findings: %+v", got)
+	}
+	for asn, kinds := range want {
+		if strings.Join(actual[asn], ",") != strings.Join(kinds, ",") {
+			t.Fatalf("AS%d: got %v want %v", asn, actual[asn], kinds)
+		}
+	}
+	if got := evaluateCorporateDrift(targets[:1], nil, counts, nil); len(got) != 0 {
+		t.Fatalf("clean active ASN flagged: %+v", got)
+	}
+	if got := evaluateCorporateDrift(targets[:1], nil, nil, nil); len(got) != 0 {
+		t.Fatalf("unavailable index flagged: %+v", got)
+	}
+}
+
+func TestCorporateOriginIndexBinding(t *testing.T) {
+	dir := t.TempDir()
+	registry := filepath.Join(dir, "registry.tsv")
+	index := filepath.Join(dir, "origins.txt")
+	if err := os.WriteFile(registry, []byte("ASN\r\nAS64512\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sha, err := corporateCanonicalSHA(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(index, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("# company_asn_registry_sha256=" + sha + "\n192.0.2.0/24 # AS64512[Example],AS64513[RIR-RU]\n2001:db8::/48 # AS64512[Example][STATIC-DIRECT]\n")
+	counts, err := readCorporateOriginIndex(index, registry)
+	if err != nil || counts[64512] != [2]int{1, 1} || counts[64513] != [2]int{1, 0} {
+		t.Fatalf("counts=%v err=%v", counts, err)
+	}
+	write("# company_asn_registry_sha256=wrong\n192.0.2.0/24 # AS64512\n")
+	if _, err := readCorporateOriginIndex(index, registry); err == nil {
+		t.Fatal("accepted mismatched registry")
+	}
+	write("# company_asn_registry_sha256=" + sha + "\n")
+	if _, err := readCorporateOriginIndex(index, registry); err == nil {
+		t.Fatal("accepted empty index")
+	}
+}
+
+// Set this to a downloaded release index to verify its registry binding locally.
+func TestCorporateOriginReleaseIndex(t *testing.T) {
+	path := os.Getenv("GEOIP_CORPORATE_ORIGIN_INDEX")
+	if path == "" {
+		t.Skip("release index not supplied")
+	}
+	counts, err := readCorporateOriginIndex(path, filepath.Join("..", "..", ".github", "data", "geoip_RU_company_asns.tsv"))
+	if err != nil || len(counts) == 0 {
+		t.Fatalf("origins=%d err=%v", len(counts), err)
+	}
+}
 
 func TestASNMonitoringEvidence(t *testing.T) {
 	fetch := func(endpoint string) (map[string]any, error) {

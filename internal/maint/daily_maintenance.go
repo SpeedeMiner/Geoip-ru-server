@@ -485,21 +485,23 @@ func runASNDueRecheck(opts ASNAuditOptions) error {
 	}
 
 	report := map[string]any{
-		"schema":              "v42-due-recheck-v1",
-		"mode":                "due_recheck",
-		"as_of":               now.Format(time.DateOnly),
-		"generated_at":        now.Format(time.RFC3339),
-		"dry_run":             opts.DryRun,
-		"max_due_items":       maxDue,
-		"due_total":           dueTotal,
-		"rechecked":           rechecked,
-		"resolved":            resolved,
-		"rechecked_keys":      recheckedKeys,
-		"findings_persisted":  findingsPersisted,
-		"research_persisted":  researchPersisted,
-		"automatic_admission": false,
-		"decision":            "MANUAL_REVIEW",
+		"schema":                       "v42-due-recheck-v1",
+		"mode":                         "due_recheck",
+		"as_of":                        now.Format(time.DateOnly),
+		"generated_at":                 now.Format(time.RFC3339),
+		"dry_run":                      opts.DryRun,
+		"max_due_items":                maxDue,
+		"due_total":                    dueTotal,
+		"rechecked":                    rechecked,
+		"resolved":                     resolved,
+		"rechecked_keys":               recheckedKeys,
+		"findings_persisted":           findingsPersisted,
+		"research_persisted":           researchPersisted,
+		"automatic_admission":          false,
+		"production_registry_mutation": false,
+		"decision":                     "MANUAL_REVIEW",
 	}
+	report["corporate_policy_drift"] = corporatePolicyDrift(targets, guards, dataDir, opts.ReleaseDir, research)
 	if findingInputError != "" {
 		report["findings_input_error"] = findingInputError
 	}
