@@ -1,5 +1,12 @@
 # Project checkpoint log
 
+## Current state / resume from — F-048 ground-truth gate, 2026-12-20 UTC
+
+- F-048, R1. Base and repository HEAD `7c2c92d7c803098e4c58c45e8466e85cdb99e408`; candidate uncommitted. Added 31 verified registry sentinels (53 total) and the offline ground-truth regression gate immediately after drift-gate. Removed the Source LOO PR path filter so all PRs run the gate. Host fixtures use /32 or /128. No production routing, manifest schema or policy changes. IPv4/IPv6 output coverage unchanged by design, artifact delta unmeasured.
+- Windows PowerShell `go test -race -count=1 ./internal/audit/... ./internal/ciguard/... ./cmd/geoip-ctl/...` PASS, `go vet ./...` PASS, panel validation PASS and `git diff --check` PASS. No candidate CI, push or workflow dispatch. Next review the local diff and verify Linux PR CI if authorized.
+- Previously unrecorded [PR #266](https://github.com/SpeedeMiner/Geoip-ru-server/pull/266) merged at `7c2c92d7c803098e4c58c45e8466e85cdb99e408`; base `e58a98734e626b62de08cc00841cd6831ee7714b`, checked PR HEAD `f1b16e3488b14c20d8ec5dd9e8eb410c95e28d10`. GitHub API returned four successful PR workflows. [Main build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50628681503) was in progress at inspection. Publication unverified. F-ID N/A, R1, no intended IPv4/IPv6 policy change. Check final build and publication status during next authorized sync.
+
+
 ## Current state / resume from — RPKI VRP download limit, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `e58a98734e626b62de08cc00841cd6831ee7714b` with uncommitted workflow changes. Raised the curl limit to 268435456 bytes, enabled `--compressed` and checked the decompressed file size on disk. Oversized files record UNAVAILABLE.
@@ -580,7 +587,7 @@ Conservative observed-work index, not a new audit or a claim that merge closes a
 | F-042 | Not reassessed | вЂ” | No dedicated implementation verified |
 | F-043 | Role-aware health and native Go migration merged; Core diagnostic separation in Draft | [#194](https://github.com/SpeedeMiner/Geoip-ru-server/pull/194), [#193](https://github.com/SpeedeMiner/Geoip-ru-server/pull/193), [#162](https://github.com/SpeedeMiner/Geoip-ru-server/pull/162) | Predecessor historical recovery PASS; integrated Core fetch/CAS/health and new exact-HEAD acceptance pending |
 | F-044 | Diagnostic / residual risk | [#149](https://github.com/SpeedeMiner/Geoip-ru-server/pull/149), [#167](https://github.com/SpeedeMiner/Geoip-ru-server/pull/167), [#178](https://github.com/SpeedeMiner/Geoip-ru-server/pull/178) | No unverified fallback |
-| F-048 | Partial diagnostic | [#133](https://github.com/SpeedeMiner/Geoip-ru-server/pull/133), [#139](https://github.com/SpeedeMiner/Geoip-ru-server/pull/139), [#146](https://github.com/SpeedeMiner/Geoip-ru-server/pull/146), [#147](https://github.com/SpeedeMiner/Geoip-ru-server/pull/147) | Starter panel, not measured national reference |
+| F-048 | Partial diagnostic and local PR regression gate | [#133](https://github.com/SpeedeMiner/Geoip-ru-server/pull/133), [#139](https://github.com/SpeedeMiner/Geoip-ru-server/pull/139), [#146](https://github.com/SpeedeMiner/Geoip-ru-server/pull/146), [#147](https://github.com/SpeedeMiner/Geoip-ru-server/pull/147) | Expanded to 53 policy sentinels locally; Linux CI pending, not a measured national reference |
 | F-050 | Related infrastructure only | [#167](https://github.com/SpeedeMiner/Geoip-ru-server/pull/167), [#171](https://github.com/SpeedeMiner/Geoip-ru-server/pull/171), [#175](https://github.com/SpeedeMiner/Geoip-ru-server/pull/175) | Transport metrics, not full candidate telemetry |
 | F-051, F-052 | Not reassessed | вЂ” | No calibrated holdout/pilot closure verified |
 
