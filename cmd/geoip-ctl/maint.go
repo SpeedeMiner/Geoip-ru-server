@@ -267,6 +267,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		prev := fs.String("previous-report", "", "")
 		updateBaseline := fs.String("update-baseline", "", "")
 		ecsSubnet := fs.String("ecs-subnet", "77.88.8.0/24", "EDNS client subnet CIDR (empty disables ECS)")
+		enqueueState := fs.String("enqueue-research-state", "", "research state path for unknown DIRECT_REQUIRED FN origins")
+		dataDir := fs.String("data-dir", ".github/data", "managed ASN registry directory")
 		domains := fs.String("domains", "", "")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
@@ -274,13 +276,15 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if err := maint.RunDNSBGPAuditWithOptions(maint.DNSBGPAuditOptions{
-			ECSSubnet:          *ecsSubnet,
-			ReleaseDir:         *relDir,
-			PreviousPath:       *prev,
-			UpdateBaselinePath: *updateBaseline,
-			DomainsPath:        *domains,
-			OutPath:            *out,
-			SummaryPath:        *sum,
+			EnqueueResearchStatePath: *enqueueState,
+			DataDir:                  *dataDir,
+			ECSSubnet:                *ecsSubnet,
+			ReleaseDir:               *relDir,
+			PreviousPath:             *prev,
+			UpdateBaselinePath:       *updateBaseline,
+			DomainsPath:              *domains,
+			OutPath:                  *out,
+			SummaryPath:              *sum,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError

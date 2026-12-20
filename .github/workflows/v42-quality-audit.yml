@@ -4,11 +4,6 @@ on:
   schedule:
     - cron: '17 3 * * 0'
   workflow_dispatch:
-    inputs:
-      max_discovery_queries:
-        description: "Max RIPE DB inverse queries for ASN discovery"
-        required: false
-        default: "20"
 
 permissions:
   contents: read
@@ -22,7 +17,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     outputs:
       state_changed: ${{ steps.audit.outputs.state_changed }}
     steps:
@@ -188,33 +183,16 @@ jobs:
           }
           exit 0
 
-      - name: Run review schedule, ASN audit and DNS/BGP audit
+      - name: Run review schedule and DNS/BGP audit
         id: audit
-        env:
-          MAX_QUERIES: ${{ inputs.max_discovery_queries || '20' }}
         run: |
           set -euo pipefail
           /tmp/geoip-ctl maint review-schedule \
             --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
             --output "$RUNNER_TEMP/v42-quality-out/review_schedule.json" \
             --summary "$GITHUB_STEP_SUMMARY"
-          rc=0
-          timeout 25m /tmp/geoip-ctl maint asn-audit \
-            --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
-            --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
-            --previous-report "$RUNNER_TEMP/v42-state/asn_audit_prev.json" \
-            --update-baseline "$RUNNER_TEMP/v42-state/asn_audit_prev.json" \
-            --release-dir "$RUNNER_TEMP/v42-release" \
-            --max-discovery-queries "$MAX_QUERIES" \
-            --budget-seconds 1380 \
-            --output "$RUNNER_TEMP/v42-quality-out/asn_audit.json" \
-            --summary "$GITHUB_STEP_SUMMARY" || rc=$?
-          if [[ "$rc" == 124 && -s "$RUNNER_TEMP/v42-quality-out/asn_audit.json" ]]; then
-            echo "::warning::ASN audit reached 25 minutes; keeping latest checkpoint"
-          elif [[ "$rc" != 0 ]]; then
-            exit "$rc"
-          fi
           /tmp/geoip-ctl maint dns-bgp-audit \
+            --enqueue-research-state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --previous-report "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json" \
             --update-baseline "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json" \
             --release-dir "$RUNNER_TEMP/v42-release" \

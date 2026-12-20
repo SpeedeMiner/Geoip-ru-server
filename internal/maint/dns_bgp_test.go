@@ -1,15 +1,109 @@
 package maint
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
+
+func TestDNSBGPAuditEnqueuesUnknownFNOrigins(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"geoip_RU_company_asns.tsv":          "AS64512\tAlpha\tAlpha Corp\tORG-ALPHA\n",
+		"v41-global-infrastructure-asns.tsv": "ASN\tPOLICY\nAS64513\tDENY_GEOIP_ONLY\n",
+		"v42-verified-service-overlay.tsv":   "asn\tservice\nAS64514\tSvc\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	statePath := filepath.Join(dir, "v42-asn-research-state.json")
+	opts := DNSBGPAuditOptions{DataDir: dir, EnqueueResearchStatePath: statePath}
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	report := map[string]any{"status": "REVIEW_REQUIRED", "domains": []auditDomainRow{
+		{Domain: "b.example", Policy: "DIRECT_REQUIRED", ASNs: []string{"AS64512", "AS64513", "AS64514", "AS64515", "AS64515"}, IPv4: auditFamily{Outcome: "FN"}},
+		{Domain: "a.example", Policy: "DIRECT_REQUIRED", ASNs: []string{"AS64515", "AS64516"}, IPv6: auditFamily{Outcome: "FN"}},
+		{Domain: "proxy.example", Policy: "PROXY_REQUIRED", ASNs: []string{"AS64517"}, IPv4: auditFamily{Outcome: "FP"}},
+	}}
+	if err := enqueueDNSBGPTargets(report, opts, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := report["enqueued_fn_asns"].([]string); !slices.Equal(got, []string{"AS64515", "AS64516"}) {
+		t.Fatalf("enqueued %v", got)
+	}
+	raw, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state struct {
+		AutomaticAdmission bool `json:"automatic_admission"`
+		Candidates         map[string]struct {
+			Lifecycle          string   `json:"lifecycle_status"`
+			AutomaticAdmission bool     `json:"automatic_admission"`
+			Sources            []string `json:"evidence_sources"`
+			Reasons            []string `json:"discovery_reasons"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(raw, &state); err != nil {
+		t.Fatal(err)
+	}
+	if state.AutomaticAdmission || len(state.Candidates) != 2 {
+		t.Fatalf("unexpected state: %s", raw)
+	}
+	for _, candidate := range state.Candidates {
+		if candidate.Lifecycle != "NEW" || candidate.AutomaticAdmission || !slices.Contains(candidate.Sources, "dns-bgp-audit:fn") {
+			t.Fatalf("unexpected candidate: %+v", candidate)
+		}
+	}
+	if !slices.Contains(state.Candidates["64515"].Reasons, "dns-bgp-audit FN: a.example,b.example") {
+		t.Fatalf("missing domain evidence: %s", raw)
+	}
+	if err := enqueueDNSBGPTargets(report, opts, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(statePath)
+	if err != nil || !bytes.Equal(raw, after) || len(report["enqueued_fn_asns"].([]string)) != 0 {
+		t.Fatalf("repeat changed state: %s, %v", after, err)
+	}
+	// New evidence updates an existing candidate.
+	report["domains"] = []auditDomainRow{{Domain: "c.example", Policy: "DIRECT_REQUIRED", ASNs: []string{"AS64515"}, IPv6: auditFamily{Outcome: "FN"}}}
+	if err := enqueueDNSBGPTargets(report, opts, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(report["enqueued_fn_asns"].([]string), []string{"AS64515"}) {
+		t.Fatalf("update not reported: %v", report["enqueued_fn_asns"])
+	}
+}
+
+func TestDNSBGPAuditLeavesResearchStateUntouched(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v42-asn-research-state.json")
+	original := []byte("{ \"unchanged\": true }\n")
+	if err := os.WriteFile(path, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, report := range []map[string]any{
+		{"status": "PASS", "domains": []auditDomainRow{{Policy: "DIRECT_REQUIRED", ASNs: []string{"AS64515"}, IPv4: auditFamily{Outcome: "TP"}}}},
+		{"status": "SOURCE_UNAVAILABLE", "domains": []auditDomainRow{{Policy: "DIRECT_REQUIRED", ASNs: []string{"AS64515"}, IPv4: auditFamily{Outcome: "FN"}}}},
+	} {
+		if err := enqueueDNSBGPTargets(report, DNSBGPAuditOptions{EnqueueResearchStatePath: path}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(raw, original) || len(report["enqueued_fn_asns"].([]string)) != 0 {
+			t.Fatalf("state changed: %s, %v", raw, err)
+		}
+	}
+}
 
 func TestDNSBGPAuditControlSample(t *testing.T) {
 	space, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32")})
