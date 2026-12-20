@@ -56,3 +56,60 @@ mail.by	mail	DIRECT_REQUIRED	Belarusian mail service
 yandex.kz	search	DIRECT_REQUIRED	Yandex Kazakhstan
 kcell.kz	telecom	DIRECT_REQUIRED	Kazakhstan mobile operator
 nic.kz	infrastructure	DIRECT_REQUIRED	Kazakhstan domain registry
+mts.ru	telecom	DIRECT_REQUIRED	Russian mobile operator
+megafon.ru	telecom	DIRECT_REQUIRED	Russian mobile operator
+beeline.ru	telecom	DIRECT_REQUIRED	Russian mobile operator
+t2.ru	telecom	DIRECT_REQUIRED	Russian mobile operator
+rt.ru	telecom	DIRECT_REQUIRED	Rostelecom primary web
+dom.ru	telecom	DIRECT_REQUIRED	Russian broadband ISP
+gazprombank.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+sovcombank.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+psbank.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+rshb.ru	bank	DIRECT_REQUIRED	Russian agricultural bank
+raiffeisen.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+mtsbank.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+yoomoney.ru	fintech	DIRECT_REQUIRED	Russian payment service
+nspk.ru	fintech	DIRECT_REQUIRED	Russian national payment card system
+moex.com	fintech	DIRECT_REQUIRED	Moscow Exchange
+rzd.ru	transport	DIRECT_REQUIRED	Russian Railways
+aeroflot.ru	transport	DIRECT_REQUIRED	Russian airline
+s7.ru	transport	DIRECT_REQUIRED	Russian airline
+pobeda.aero	transport	DIRECT_REQUIRED	Russian airline
+2gis.ru	maps	DIRECT_REQUIRED	Russian maps and directory
+maps.yandex.ru	maps	DIRECT_REQUIRED	Yandex Maps
+taxi.yandex.ru	transport	DIRECT_REQUIRED	Yandex Taxi
+fssp.gov.ru	gov	DIRECT_REQUIRED	Russian Federal Bailiff Service
+ivi.ru	video	DIRECT_REQUIRED	Russian streaming service
+okko.tv	video	DIRECT_REQUIRED	Russian streaming service
+wink.ru	video	DIRECT_REQUIRED	Rostelecom streaming service
+kion.ru	video	DIRECT_REQUIRED	MTS streaming service
+music.yandex.ru	media	DIRECT_REQUIRED	Yandex Music
+vkplay.ru	gaming	DIRECT_REQUIRED	Russian gaming platform
+lesta.ru	gaming	DIRECT_REQUIRED	Russian gaming publisher
+rbc.ru	media	DIRECT_REQUIRED	Russian news media
+ria.ru	media	DIRECT_REQUIRED	Russian news agency
+cloud.ru	cloud	DIRECT_REQUIRED	Russian cloud platform
+timeweb.cloud	cloud	DIRECT_REQUIRED	Russian cloud hosting
+reg.ru	hosting	DIRECT_REQUIRED	Russian domain registrar and hosting
+beget.com	hosting	DIRECT_REQUIRED	Russian web hosting
+hh.ru	services	DIRECT_REQUIRED	Russian job portal
+cian.ru	services	DIRECT_REQUIRED	Russian real estate portal
+auto.ru	services	DIRECT_REQUIRED	Russian automotive classifieds
+lamoda.ru	marketplace	DIRECT_REQUIRED	Russian fashion marketplace
+mvideo.ru	retail	DIRECT_REQUIRED	Russian electronics retail
+citilink.ru	retail	DIRECT_REQUIRED	Russian electronics retail
+detmir.ru	retail	DIRECT_REQUIRED	Russian retail chain
+kuper.ru	retail	DIRECT_REQUIRED	Russian delivery service
+samokat.ru	retail	DIRECT_REQUIRED	Russian grocery delivery
+avatars.mds.yandex.net	static	DIRECT_REQUIRED	Yandex MDS static assets
+wbstatic.net	static	DIRECT_REQUIRED	Wildberries static assets
+discord.com	foreign_control	PROXY_REQUIRED	Foreign communications platform
+x.com	foreign_control	PROXY_REQUIRED	Foreign social platform
+netflix.com	foreign_control	PROXY_REQUIRED	Foreign streaming platform
+spotify.com	foreign_control	PROXY_REQUIRED	Foreign audio streaming
+chatgpt.com	foreign_control	PROXY_REQUIRED	Foreign AI platform
+claude.ai	foreign_control	PROXY_REQUIRED	Foreign AI platform
+google.com	foreign_control	PROXY_REQUIRED	Foreign search and cloud
+azure.microsoft.com	global_cdn_cloud	PROXY_REQUIRED	Global Cloud (Microsoft Azure)
+akamai.com	global_cdn_cloud	PROXY_REQUIRED	Global CDN (Akamai)
+hetzner.com	foreign_control	PROXY_REQUIRED	Foreign hosting provider
