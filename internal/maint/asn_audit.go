@@ -326,6 +326,8 @@ func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards 
 // ASNAuditOptions configures advisory ASN monitoring, persistent discovery,
 // bounded research collection, findings reconciliation, and baseline updates.
 type ASNAuditOptions struct {
+	CAIDAASRel              string // Optional CAIDA relationship graph for advisory discovery.
+	CAIDAMinProviders       int    // Zero defaults to two for API callers.
 	ResearchImported        bool   // Only due imported candidates; skip discovery and monitoring.
 	FinalizeCoveredImported bool   // Explicit zero-gain shared disposition after advisory research.
 	StatePath               string // Managed research state (v42-asn-research-state.json)
@@ -492,6 +494,9 @@ func updateASNAuditBaseline(baselinePath, previousPath string, report map[string
 // RunASNAuditWithOptions executes the full advisory ASN monitoring, persistent
 // discovery, bounded research, findings lifecycle, and baseline update flow.
 func RunASNAuditWithOptions(opts ASNAuditOptions) error {
+	if opts.CAIDAMinProviders < 0 {
+		return fmt.Errorf("invalid caida-min-providers")
+	}
 	if opts.FinalizeCoveredImported && (!opts.ResearchImported || opts.MaxResearch != 0) {
 		return fmt.Errorf("covered finalization requires imported research with max-research 0")
 	}
@@ -683,6 +688,33 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		discovery, err = discoverASNSeedsPage(ctx, allTargets, guards, fetch, maxDiscovery, progressPath, progress, now)
 		if err != nil {
 			return err
+		}
+	}
+	if opts.CAIDAASRel != "" && !opts.ResearchImported {
+		seeds, err := readCAIDASeedProviders(filepath.Join(dataDir, "v41-priority-asns.txt"))
+		if err != nil {
+			return err
+		}
+		exclude := map[uint32]bool{}
+		for asn := range known {
+			exclude[asn] = true
+		}
+		for asn := range guards {
+			exclude[asn] = true
+		}
+		minimum := opts.CAIDAMinProviders
+		if minimum == 0 {
+			minimum = 2
+		}
+		customers, err := parseCAIDACustomers(opts.CAIDAASRel, seeds, exclude, minimum)
+		if err != nil {
+			return fmt.Errorf("CAIDA discovery: %w", err)
+		}
+		mergeCAIDADiscovery(discovery, customers, progress, now)
+		if progress != nil {
+			if err := saveResearchProgress(progressPath, progress, now); err != nil {
+				return err
+			}
 		}
 	}
 

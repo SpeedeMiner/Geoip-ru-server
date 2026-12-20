@@ -289,6 +289,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 
 	case "asn-audit":
 		fs := flag.NewFlagSet("maint asn-audit", flag.ContinueOnError)
+		caidaASRel := fs.String("caida-as-rel", "", "optional CAIDA serial-1 relationship file (.txt or .bz2)")
+		caidaMin := fs.Int("caida-min-providers", 2, "minimum distinct CAIDA seed providers")
 		candidateTSV := fs.String("import-candidates", "", "import-only candidate TSV into existing state checkpoint")
 		researchImported := fs.Bool("research-imported", false, "research imported candidates only, without monitoring or discovery")
 		finalizeCoveredImported := fs.Bool("finalize-covered-imported", false, "record exact zero-gain shared candidate dispositions")
@@ -322,6 +324,10 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
 		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
 		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if *caidaMin < 1 || (*caidaASRel != "" && (*knownShadow || *researchImported || *dueRecheck || *candidateTSV != "" || *seeds != "" || len(rir) != 0)) {
+			fmt.Fprintln(stderr, "ERROR: CAIDA discovery requires a positive provider threshold and normal audit mode")
 			return exitIOError
 		}
 		if *knownShadow {
@@ -378,6 +384,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 		})
 		if err := maint.RunASNAuditWithOptions(maint.ASNAuditOptions{
+			CAIDAASRel:              *caidaASRel,
+			CAIDAMinProviders:       *caidaMin,
 			StatePath:               *state,
 			ResearchImported:        *researchImported,
 			FinalizeCoveredImported: *finalizeCoveredImported,

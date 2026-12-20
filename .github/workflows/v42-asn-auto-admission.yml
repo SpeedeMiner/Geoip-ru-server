@@ -216,6 +216,24 @@ jobs:
             --output "$RUNNER_TEMP/v42-audit-out/asn_audit.json"
             --summary "$GITHUB_STEP_SUMMARY"
           )
+          caida_file="$RUNNER_TEMP/caida-as-rel.txt.bz2"
+          current_month="$(date -u +%Y%m)"
+          previous_month="$(date -u -d "$(date -u +%Y-%m-01) 1 day ago" +%Y%m)"
+          caida_available=false
+          for month in "$current_month" "$previous_month"; do
+            if curl --fail --silent --location --proto '=https' --proto-redir '=https' \
+              --max-filesize 16777216 --connect-timeout 15 --max-time 45 --retry 2 \
+              "https://publicdata.caida.org/datasets/as-relationships/serial-1/${month}01.as-rel.txt.bz2" \
+              --output "$caida_file" && [[ -s "$caida_file" ]] && (( $(stat -c %s "$caida_file") <= 16777216 )); then
+              caida_available=true
+              break
+            fi
+          done
+          if [[ "$caida_available" == "true" ]]; then
+            audit_flags+=(--caida-as-rel "$caida_file")
+          else
+            echo "::warning::CAIDA AS relationships unavailable; continuing without CAIDA discovery"
+          fi
           if [[ "$DRY_RUN" == "true" ]]; then
             audit_flags+=(--dry-run)
           fi
