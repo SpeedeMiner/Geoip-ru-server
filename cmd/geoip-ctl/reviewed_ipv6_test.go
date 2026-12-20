@@ -53,7 +53,7 @@ func TestReviewedIPv6CoreContractCLI(t *testing.T) {
 	byoip := write("v41-reviewed-corporate-byoip.tsv", []byte("prefix\tcompany\n"))
 	cdn := write("v41-reviewed-reachable-cdn.tsv", []byte("address\tprovider\tprovider_evidence\tru_asn\tru_measurement\tverified_on\treview_after\n"+
 		"198.51.100.1\tFixture\thttps://example.com/provider\tAS64500\thttps://example.com/measure\t2026-12-10\t2026-12-16\n"))
-	norm := write("manifest.json", []byte(`{"schema_version":"v42-core-v1","source_profile":"core-v42"}`))
+	norm := write("manifest.json", []byte(`{"schema_version":"v42-core-v2","source_profile":"core-v42"}`))
 	dat := func(ru ...string) string {
 		t.Helper()
 		raw, err := emit.EncodeDAT(space("10.0.0.0/8", "fc00::/7"), space(ru...))
@@ -105,25 +105,25 @@ func TestReviewedIPv6CoreContractCLI(t *testing.T) {
 			t.Fatalf("want pass=%v, code=%d: %s %s", want, got, out.String(), stderr.String())
 		}
 	}
-	m := manifest("v42-authoritative-core", "v42-core-v1", true)
+	m := manifest("v42-authoritative-core", "v42-core-v2", true)
 	check(m, true, "--normalized", dir)
 	check(m, false)
-	mixed := manifest("v42-authoritative-core", "v42-core-v1", false)
+	mixed := manifest("v42-authoritative-core", "v42-core-v2", false)
 	check(mixed, false, "--normalized", dir)
 	m = manifest("v42-authoritative-core", "v42-normalized-v1", false)
 	check(m, false)
 	m = manifest("", "", false)
 	check(m, false)
 	dat("77.88.8.0/24", "198.51.100.1/32")
-	m = manifest("v42-authoritative-core", "v42-core-v1", true)
+	m = manifest("v42-authoritative-core", "v42-core-v2", true)
 	check(m, true, "--normalized", dir) // Reviewed CDN remains a valid exact exception.
 	dat("77.88.8.0/24", "198.51.100.0/24", foreign)
-	m = manifest("v42-authoritative-core", "v42-core-v1", true)
+	m = manifest("v42-authoritative-core", "v42-core-v2", true)
 	check(m, false, "--normalized", dir)
 	m = manifest("", "", false)
 	m = manifest("v42-authoritative-core", "v42-normalized-v1", false)
 	dat("77.88.8.0/24")
-	m = manifest("v42-authoritative-core", "v42-core-v1", true)
+	m = manifest("v42-authoritative-core", "v42-core-v2", true)
 	raw, err := os.ReadFile(m)
 	if err != nil {
 		t.Fatal(err)
