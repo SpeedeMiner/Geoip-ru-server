@@ -44,6 +44,7 @@ var (
 		"v42-production-health.yml/alert-health":           {"contents": "read", "issues": "write"},
 		"v42-production-health.yml/persist-health-state":   {"contents": "write"},
 		"v42-quality-audit.yml/persist-quality-state":      {"contents": "write"},
+		"v42-quality-audit.yml/alert-quality":              {"contents": "read", "issues": "write"},
 	}
 
 	sha1HexRe   = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -89,6 +90,13 @@ func validateWorkflow(name, src string) error {
 					return fmt.Errorf("%s: unexpected write permission: %v", key, job.Permissions)
 				}
 			}
+		}
+	}
+
+	if name == "v42-quality-audit.yml" {
+		alert := wf.Jobs["alert-quality"]
+		if alert == nil || alert.If != "${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' }}" {
+			return fmt.Errorf("quality alert must run only on main after a successful quality audit")
 		}
 	}
 
@@ -503,6 +511,29 @@ func TestLatestCompilerDiscovery(t *testing.T) {
 					t.Fatalf("accepted invalid release: %s", out)
 				}
 			})
+		}
+	}
+}
+
+func TestQualityAlertWriterBoundary(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", "v42-quality-audit.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	if err := validateWorkflow("v42-quality-audit.yml", src); err != nil {
+		t.Fatal(err)
+	}
+	for _, replacement := range [][2]string{
+		{"github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success'", "true"},
+		{"issues: write", "issues: write\n      actions: write"},
+	} {
+		bad := strings.Replace(src, replacement[0], replacement[1], 1)
+		if bad == src {
+			t.Fatalf("mutation did not match %q", replacement[0])
+		}
+		if err := validateWorkflow("v42-quality-audit.yml", bad); err == nil {
+			t.Errorf("expected rejection of %q", replacement[0])
 		}
 	}
 }
