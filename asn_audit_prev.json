@@ -116,6 +116,45 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 3315,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "UNSPECIFIED",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 3316,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RELARN",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 5568,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RBNet",
+        "presumed_group": "MSK-IX"
+      },
+      {
         "active_ipv4_prefixes": [
           "83.143.52.0/23"
         ],
@@ -187,6 +226,19 @@
         "presumed_group": "Beeline/VimpelCom",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 8631,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "MSK-IX-RS",
+        "presumed_group": "MSK-IX"
       },
       {
         "active_ipv4_prefixes": [],
@@ -1490,6 +1542,32 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 15835,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "MAP",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 16020,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MGTS-USPD-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MGTS-USPD-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "TASCOM",
+        "presumed_group": "MGTS"
+      },
+      {
         "active_ipv4_prefixes": [
           "217.66.64.0/20",
           "217.66.80.0/20",
@@ -1964,6 +2042,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 29285,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MGTS-USPD-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MGTS-USPD-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "AMTMGTS-AS",
+        "presumed_group": "MGTS"
+      },
+      {
         "asn": 30784,
         "automatic_admission": false,
         "discovery_reasons": [
@@ -2035,6 +2126,19 @@
         "presumed_group": "Beeline/VimpelCom",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 31649,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RIPN-FDNS-RU-NYC",
+        "presumed_group": "MSK-IX"
       },
       {
         "active_ipv4_prefixes": [
@@ -2197,6 +2301,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 35475,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MGTS-USPD-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MGTS-USPD-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "PROGTECH-AS",
+        "presumed_group": "MGTS"
+      },
+      {
         "active_ipv4_prefixes": [
           "195.66.84.0/24"
         ],
@@ -2269,13 +2386,26 @@
         "presumed_group": "ER-Telecom"
       },
       {
+        "asn": 41740,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "NDNS",
+        "presumed_group": "MSK-IX"
+      },
+      {
         "asn": 41983,
         "automatic_admission": false,
         "discovery_reasons": [
-          "Shared RIPE mnt-by handle KL-MNT"
+          "Shared RIPE org handle ORG-KLSG1-RIPE"
         ],
         "discovery_sources": [
-          "ripe-db:inverse-mnt-by:KL-MNT"
+          "ripe-db:inverse-org:ORG-KLSG1-RIPE"
         ],
         "evidence_status": "INSUFFICIENT",
         "organization": "KL-AS",
@@ -2320,6 +2450,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 42139,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RIPN-RU-NSK",
+        "presumed_group": "MSK-IX"
+      },
+      {
         "active_ipv4_prefixes": [
           "77.240.144.0/20"
         ],
@@ -2341,6 +2484,21 @@
         "presumed_group": "Beeline/VimpelCom",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 42403,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle AS3316-MNT",
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:AS3316-MNT",
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "NSK-IX-RS",
+        "presumed_group": "MSK-IX"
       },
       {
         "active_ipv4_prefixes": [
@@ -2367,6 +2525,19 @@
         "presumed_group": "Akado",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 42728,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RIPN-RU-EKT",
+        "presumed_group": "MSK-IX"
       },
       {
         "active_ipv4_prefixes": [
@@ -2439,6 +2610,19 @@
         "presumed_group": "Akado",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 43213,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "EKT-IX-RS",
+        "presumed_group": "MSK-IX"
       },
       {
         "active_ipv4_prefixes": [
@@ -2522,6 +2706,32 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 43690,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "SPB-IX-RS",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 43832,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RIPN-NS5-RU-MSK",
+        "presumed_group": "MSK-IX"
+      },
+      {
         "active_ipv4_prefixes": [
           "193.186.34.0/24"
         ],
@@ -2543,6 +2753,19 @@
         "presumed_group": "Citilink",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 43921,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "VRMSKIX",
+        "presumed_group": "MSK-IX"
       },
       {
         "active_ipv4_prefixes": [
@@ -2590,6 +2813,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 44522,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RIPN-RU-PRG",
+        "presumed_group": "MSK-IX"
+      },
+      {
         "active_ipv4_prefixes": [],
         "active_ipv6_prefixes": [],
         "asn": 44556,
@@ -2610,6 +2846,136 @@
         "presumed_group": "DDoS-Guard",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 44597,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RIPN-RU-SMR",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 44618,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MGTS-USPD-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MGTS-USPD-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "AMTMGTS-AS",
+        "presumed_group": "MGTS"
+      },
+      {
+        "asn": 45018,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RIPN-RU-VLV",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 45029,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RIPN-SU-NET",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 47445,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RIPN-RU-RND",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 47882,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "SMR-IX-RS",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 48009,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle LIR-RU-MB-ZI-1-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:LIR-RU-MB-ZI-1-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "MICEX",
+        "presumed_group": "MOEX"
+      },
+      {
+        "asn": 48216,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "RND-IX-RS",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 48531,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "VLV-IX-RS",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 48713,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MGTS-USPD-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MGTS-USPD-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "OSKAR-AS",
+        "presumed_group": "MGTS"
       },
       {
         "active_ipv4_prefixes": [],
@@ -2650,6 +3016,19 @@
         "evidence_status": "INSUFFICIENT",
         "organization": "ASTEIS-AS",
         "presumed_group": "Iskratelecom"
+      },
+      {
+        "asn": 49380,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MGTS-USPD-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MGTS-USPD-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "AMTMGTS-AS",
+        "presumed_group": "MGTS"
       },
       {
         "active_ipv4_prefixes": [
@@ -2786,6 +3165,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 50706,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "KZN-IX-RS",
+        "presumed_group": "MSK-IX"
+      },
+      {
         "active_ipv4_prefixes": [
           "46.46.191.0/24"
         ],
@@ -2891,6 +3283,21 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 51464,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MNT-IBANK2RU",
+          "Shared RIPE org handle ORG-IL186-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MNT-IBANK2RU",
+          "ripe-db:inverse-org:ORG-IL186-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "IBANK2RU",
+        "presumed_group": "MITIGATOR"
+      },
+      {
         "active_ipv4_prefixes": [],
         "active_ipv6_prefixes": [],
         "asn": 51936,
@@ -2935,7 +3342,7 @@
         ],
         "evidence_status": "INSUFFICIENT",
         "organization": "Aquaphor-AS",
-        "presumed_group": "KINOAFISHA-AS Traffic"
+        "presumed_group": "MPS-AS JSC Modern Payment Solutions"
       },
       {
         "asn": 56969,
@@ -2949,6 +3356,32 @@
         "evidence_status": "INSUFFICIENT",
         "organization": "DVO-IX",
         "presumed_group": "ER-Telecom"
+      },
+      {
+        "asn": 57056,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "STW-IX-RS",
+        "presumed_group": "MSK-IX"
+      },
+      {
+        "asn": 57681,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MGTS-USPD-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MGTS-USPD-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "ASN-MGTS-USPD2",
+        "presumed_group": "MGTS"
       },
       {
         "active_ipv4_prefixes": [
@@ -3033,6 +3466,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 62135,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "Resolver_Project",
+        "presumed_group": "MSK-IX"
+      },
+      {
         "active_ipv4_prefixes": [
           "185.15.158.0/24"
         ],
@@ -3054,6 +3500,19 @@
         "presumed_group": "Belinvestbank",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 62261,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "MSK-IX-AS",
+        "presumed_group": "MSK-IX"
       },
       {
         "active_ipv4_prefixes": [
@@ -3102,6 +3561,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 197461,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MGTS-USPD-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MGTS-USPD-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "AS-MGTSSHOKO",
+        "presumed_group": "MGTS"
+      },
+      {
         "active_ipv4_prefixes": [
           "91.220.93.0/24"
         ],
@@ -3123,6 +3595,19 @@
         "presumed_group": "Citilink",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 198409,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MGTS-USPD-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MGTS-USPD-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "AMTMGTS",
+        "presumed_group": "MGTS"
       },
       {
         "active_ipv4_prefixes": [
@@ -3585,6 +4070,19 @@
         "presumed_group": "Intersvyaz"
       },
       {
+        "asn": 205022,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-JCE1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-JCE1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "ESCROW",
+        "presumed_group": "MSK-IX"
+      },
+      {
         "active_ipv4_prefixes": [
           "77.74.76.0/24",
           "91.240.219.0/24"
@@ -3998,6 +4496,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 217938,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-KLSG1-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-KLSG1-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "KL-KDP",
+        "presumed_group": "Kaspersky"
+      },
+      {
         "asn": 219044,
         "automatic_admission": false,
         "discovery_reasons": [
@@ -4011,48 +4522,48 @@
         "presumed_group": "EETP EETP"
       }
     ],
-    "deferred_handles": 5,
+    "deferred_handles": 9,
     "discovery_cursor_meta": {
-      "anchor_id": "AS57906",
+      "anchor_id": "AS57319",
       "cycle_generation": 0,
-      "index": 60,
-      "processed_count": 60,
-      "state_version": 33,
+      "index": 70,
+      "processed_count": 70,
+      "state_version": 37,
       "total_units": 275,
       "unit_list_hash": "whois:4b910c473b9276b9",
-      "updated_at": "2026-12-20T15:07:51.964264831Z"
+      "updated_at": "2026-12-20T15:46:27.151926928Z"
     },
     "errors": [],
-    "handle_history_total": 114,
+    "handle_history_total": 136,
     "inverse_queries": 20,
-    "inverse_total": 25,
-    "next_cursor": 60,
-    "oldest_pending_at": "2026-12-20T15:07:51.964264831Z",
+    "inverse_total": 29,
+    "next_cursor": 70,
+    "oldest_pending_at": "2026-12-20T15:46:27.151926928Z",
     "production_registry_mutation": false,
     "queried_handles": 20,
-    "queued_total": 504,
+    "queued_total": 1006,
     "retry_handles_total": 0,
     "skipped_generic_handles": [],
     "skipped_handles": [],
-    "start_cursor": 50,
+    "start_cursor": 60,
     "status": "PASS",
     "total_handles": 275,
     "whois_cursor_meta": {
-      "anchor_id": "AS57906",
+      "anchor_id": "AS57319",
       "cycle_generation": 0,
-      "index": 60,
-      "processed_count": 60,
-      "state_version": 33,
+      "index": 70,
+      "processed_count": 70,
+      "state_version": 37,
       "total_units": 275,
       "unit_list_hash": "whois:4b910c473b9276b9",
-      "updated_at": "2026-12-20T15:07:51.964264831Z"
+      "updated_at": "2026-12-20T15:46:27.151926928Z"
     },
     "whois_cycle_generation": 0,
     "whois_seed_count": 275,
     "whois_seed_queries": 10,
     "whois_seed_total": 275
   },
-  "generated_at": "2026-12-20T15:19:46Z",
+  "generated_at": "2026-12-20T15:54:46Z",
   "monitoring": {
     "monitored_asns": [
       {
