@@ -1,5 +1,16 @@
 # Project checkpoint log
 
+## Current state / resume from — CAIDA AS relationships, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `2acd5571372df94b98e41cc9782f1a37471bae18`; CAIDA changes are uncommitted. No candidate CI, push or publication.
+- Added bounded plain/bzip2 serial-1 discovery using the curated regional `v41-priority-asns.txt` seeds. Only distinct provider-to-customer edges count; known company, verified overlay and global guard ASNs are excluded. Default threshold is two. New candidates enter advisory research with NEW/INSUFFICIENT; automatic admission and production mutation remain false.
+- The workflow tries the current and previous UTC months and continues without CAIDA on download failure. Production IPv4/IPv6 policy and coverage are unchanged by design; artifact delta unmeasured.
+- Windows PowerShell requested race suite PASS outside the sandbox after Git/MSYS permissions blocked local bare-repository tests inside it. `go vet ./...`, focused CAIDA race tests and `git diff --check` PASS. Next review the local changes and verify exact-HEAD CI if a PR is authorized.
+
+## Merged PR reconciliation — CAIDA baseline, 2026-12-20 UTC
+
+- [PR #271](https://github.com/SpeedeMiner/Geoip-ru-server/pull/271), F-ID N/A, R1, base `d9c8b90e2e733877dc673c3309ca151acf965b68`, checked HEAD `b895de439eeee9efbddb5ceead4b5b8da1ff30b2`, merged as `2acd5571372df94b98e41cc9782f1a37471bae18`. GitHub check runs report SUCCESS for [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50638529709), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50638529703), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50638529624), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50638529704) and [CDN evidence](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50638529729). Publish and CAS dispatch SKIPPED. No merge-SHA workflow runs returned; publication unverified. Advisory only, IPv4/IPv6 artifact delta unmeasured.
+
 ## Current state / resume from — Shodan InternetDB advisory, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and repository HEAD `d9c8b90e2e733877dc673c3309ca151acf965b68`. Local working tree contains uncommitted Shodan integration. Candidate prepared for an authorized PR; no publication.
