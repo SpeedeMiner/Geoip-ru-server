@@ -24,11 +24,41 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-gaps|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-gaps|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public|rpki-validity> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
+	case "rpki-validity":
+		fs := flag.NewFlagSet("audit rpki-validity", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := audit.RPKIValidityOptions{}
+		fs.StringVar(&opts.DAT, "dat", "", "local geoip_RU.dat")
+		fs.StringVar(&opts.RISv4, "ris-v4", "", "local IPv4 RIS TSV or gzip dump")
+		fs.StringVar(&opts.RISv6, "ris-v6", "", "local IPv6 RIS TSV or gzip dump")
+		fs.StringVar(&opts.VRPJSON, "vrp-json", "", "local VRP JSON")
+		fs.StringVar(&opts.Output, "output", "", "optional JSON report file")
+		fs.IntVar(&opts.Limit, "limit", 200, "maximum invalid findings")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if fs.NArg() != 0 || opts.Limit < 1 {
+			fmt.Fprintln(stderr, "ERROR: unexpected arguments or --limit must be positive")
+			return exitIOError
+		}
+		rep, err := audit.RunRPKIValidity(opts)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(rep); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
 	case "normalized":
 		fs := flag.NewFlagSet("audit normalized", flag.ContinueOnError)
 		fs.SetOutput(stderr)
