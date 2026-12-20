@@ -34,3 +34,15 @@ AS45102	Alibaba Cloud	DENY_GEOIP_ONLY	https://rdap.org/autnum/45102	Alibaba (US)
 AS132203	Tencent Cloud	DENY_GEOIP_ONLY	https://rdap.org/autnum/132203	Shenzhen Tencent Computer Systems Company Limited	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/132203/aggregated.json
 AS19551	Imperva	DENY_GEOIP_ONLY	https://rdap.org/autnum/19551	Incapsula Inc	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/19551/aggregated.json
 AS40509	Fly.io	DENY_GEOIP_ONLY	https://rdap.org/autnum/40509	Fly.io Inc.	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/40509/aggregated.json
+AS33438	Datum	DENY_GEOIP_ONLY	https://rdap.org/autnum/33438	Datum	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/33438/aggregated.json
+AS20446	Dukelana	DENY_GEOIP_ONLY	https://rdap.org/autnum/20446	Dukelana	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/20446/aggregated.json
+AS30081	CacheFly	DENY_GEOIP_ONLY	https://rdap.org/autnum/30081	CacheFly	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/30081/aggregated.json
+AS30148	Sucuri	DENY_GEOIP_ONLY	https://rdap.org/autnum/30148	Sucuri	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/30148/aggregated.json
+AS8068	Microsoft	DENY_GEOIP_ONLY	https://rdap.org/autnum/8068	Microsoft Corporation	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/8068/aggregated.json
+AS8069	Microsoft	DENY_GEOIP_ONLY	https://rdap.org/autnum/8069	Microsoft Corporation	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/8069/aggregated.json
+AS32934	Meta	DENY_GEOIP_ONLY	https://rdap.org/autnum/32934	Meta Platforms Inc.	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/32934/aggregated.json
+AS36351	IBM Cloud	DENY_GEOIP_ONLY	https://rdap.org/autnum/36351	IBM Cloud	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/36351/aggregated.json
+AS28753	LeaseWeb DE	DENY_GEOIP_ONLY	https://rdap.org/autnum/28753	Leaseweb Deutschland GmbH	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/28753/aggregated.json
+AS24961	WIIT	DENY_GEOIP_ONLY	https://rdap.org/autnum/24961	WIIT AG	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/24961/aggregated.json
+AS25369	Hydra Communications	DENY_GEOIP_ONLY	https://rdap.org/autnum/25369	Hydra Communications Ltd	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/25369/aggregated.json
+AS202425	IP Volume	DENY_GEOIP_ONLY	https://rdap.org/autnum/202425	IP Volume inc	https://github.com/ipverse/as-ip-blocks/blob/285b9a42e472d3cd7405b095052b3f4ab5925863/as/202425/aggregated.json

@@ -20,10 +20,15 @@ func TestCDNLeakAudit(t *testing.T) {
 		"/aws":     "{\"prefixes\":[{\"ip_prefix\":\"192.0.2.129/25\"}],\"ipv6_prefixes\":[{\"ipv6_prefix\":\"2001:db8:1::/49\"}]}",
 		"/google":  "{\"prefixes\":[{\"ipv4Prefix\":\"192.0.2.129/25\"},{\"ipv6Prefix\":\"2001:db8:1::/49\"}]}",
 		"/oracle":  "{\"regions\":[{\"cidrs\":[{\"cidr\":\"192.0.2.129/25\"},{\"cidr\":\"2001:db8:1::/49\"}]}]}",
+		"/geofeed": "# RFC 8805\n\n 192.0.2.129/25,US,CA,, \n2001:db8:1::/49,US,,,\n",
+		"/github":  "{\"web\":[\"192.0.2.129/25\"],\"api\":[\"\"],\"actions\":[\"2001:db8:1::/49\"]}",
 		"/clean":   "198.51.100.0/24",
 		"/invalid": "192.0.2.0/24\nbad",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.UserAgent() != "Geoip-ru-server-v42-cdn-audit/1.0" {
+			t.Errorf("unexpected User-Agent %q", r.UserAgent())
+		}
 		if body, ok := bodies[r.URL.Path]; ok {
 			_, _ = w.Write([]byte(body))
 			return
@@ -34,6 +39,7 @@ func TestCDNLeakAudit(t *testing.T) {
 	feeds := []CDNFeedSpec{
 		{"plain", srv.URL + "/plain", "plain"}, {"fastly", srv.URL + "/fastly", "fastly_json"},
 		{"aws", srv.URL + "/aws", "aws_json"}, {"google", srv.URL + "/google", "google_json"}, {"oracle", srv.URL + "/oracle", "oracle_json"},
+		{"digitalocean", srv.URL + "/geofeed", "geofeed_csv"}, {"github", srv.URL + "/github", "github_meta_json"},
 	}
 	clean := CDNFeedSpec{"clean", srv.URL + "/clean", "plain"}
 	bad := CDNFeedSpec{"bad", srv.URL + "/invalid", "plain"}
@@ -43,7 +49,7 @@ func TestCDNLeakAudit(t *testing.T) {
 		feeds        []CDNFeedSpec
 		total        int
 	}{
-		{"leak", "LEAK_DETECTED", feeds, 10},
+		{"leak", "LEAK_DETECTED", feeds, 14},
 		{"pass", "PASS", []CDNFeedSpec{clean}, 0},
 		{"partial", "PARTIAL_SOURCE_UNAVAILABLE", []CDNFeedSpec{clean, bad}, 0},
 		{"unavailable", "SOURCE_UNAVAILABLE", []CDNFeedSpec{bad, down}, 0},
