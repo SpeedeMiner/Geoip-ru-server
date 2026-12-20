@@ -5,12 +5,10 @@ import (
 	"path/filepath"
 )
 
-// CoreNormalizedRawDir contains derived IANA and optional historical PRIVATE
-// inputs. They are bound back to the verified generation, not trusted copies.
+// CoreNormalizedRawDir contains derived IANA inputs bound to the verified generation.
 const CoreNormalizedRawDir = "core-normalized-raw"
 
 var coreNormalizedNames = []string{
-	"loyalsoldier-private.dat",
 	"geoip_RU_iana_non_global_prefixes.txt",
 	"geoip_RU_iana_global_exceptions.txt",
 }
@@ -101,44 +99,30 @@ func buildInputBindingsInventory(inputsDir, dataDir, lockPath string, coreBlocks
 	return out, nil
 }
 
-func stageCoreNormalizedRaw(inputsDir, replayDir string) error {
+func stageCoreNormalizedRaw(_ string, replayDir string) error {
 	dir := filepath.Join(replayDir, CoreNormalizedRawDir)
 	if err := os.Mkdir(dir, 0755); err != nil {
 		return err
 	}
 	for _, name := range coreNormalizedNames {
-		root := replayDir
-		if name == "loyalsoldier-private.dat" {
-			root = inputsDir
-		}
-		if name == "loyalsoldier-private.dat" {
-			if _, err := os.Lstat(filepath.Join(root, name)); os.IsNotExist(err) {
-				continue
-			}
-		}
-		if err := copyFile(filepath.Join(root, name), filepath.Join(dir, name)); err != nil {
+		if err := copyFile(filepath.Join(replayDir, name), filepath.Join(dir, name)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func bindCoreNormalizedRaw(out, inputs map[string]string, dir string) error {
+func bindCoreNormalizedRaw(out, _ map[string]string, dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != len(coreNormalizedNames) {
+		return errIntegrity("unexpected Core normalized raw inventory")
+	}
 	for _, name := range coreNormalizedNames {
-		if name == "loyalsoldier-private.dat" && inputs["raw/"+name] == "" {
-			if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
-				return errIntegrity("unexpected historical Core raw input: %s", name)
-			}
-			continue
-		}
 		key := CoreNormalizedRawDir + "/" + name
 		if err := bindBuildFile(out, key, filepath.Join(dir, name)); err != nil {
 			return err
 		}
 		want := out[name]
-		if name == "loyalsoldier-private.dat" {
-			want = inputs["raw/"+name]
-		}
 		if want == "" || out[key] != want {
 			return errIntegrity("Core normalized raw binding mismatch: %s", name)
 		}

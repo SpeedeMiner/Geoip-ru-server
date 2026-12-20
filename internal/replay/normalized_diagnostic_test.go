@@ -80,9 +80,6 @@ func TestCoreReplayRawBinding(t *testing.T) {
 		root := prepared
 		key := name
 		target := out
-		if name == "loyalsoldier-private.dat" {
-			root, key, target = inputs, "raw/"+name, in
-		}
 		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0644); err != nil {
 			t.Fatal(err)
 		}
@@ -160,9 +157,6 @@ func TestCoreReplayIANAOnlyRawBinding(t *testing.T) {
 	inputs, prepared := t.TempDir(), t.TempDir()
 	out := map[string]string{}
 	for _, name := range coreNormalizedNames {
-		if name == "loyalsoldier-private.dat" {
-			continue
-		}
 		if err := os.WriteFile(filepath.Join(prepared, name), []byte(name), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -175,7 +169,7 @@ func TestCoreReplayIANAOnlyRawBinding(t *testing.T) {
 	if err := bindCoreNormalizedRaw(out, map[string]string{}, dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "loyalsoldier-private.dat"), []byte("stale"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "unexpected.dat"), []byte("stale"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	assertIntegrityExit2(t, bindCoreNormalizedRaw(out, map[string]string{}, dir))
