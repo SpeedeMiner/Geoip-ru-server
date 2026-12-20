@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        snapshot: ['48506923416.1', '49033687449.1']
+        snapshot: ['50543622160.1']
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -59,12 +59,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          fixture=docs/audit/2026-12-10/implementation/wave15a-fixtures.json
-          snapshot="$(jq -cer --arg id "$SNAPSHOT_ID" '.fixtures[$id] | select(.role == "core-baseline")' "$fixture")"
-          tag="$(jq -er '.snapshot_tag' <<< "$snapshot")"
-          release_sha="$(jq -er '.release_sha' <<< "$snapshot")"
-          source_sha="$(jq -er '.source_sha' <<< "$snapshot")"
-          manifest_sha="$(jq -er '.release_manifest.sha256' <<< "$snapshot")"
+          golden="$PWD/testdata/golden/core-v1/$SNAPSHOT_ID/manifest.v1.json"
+          [[ "$(jq -er '.snapshot_id' "$golden")" == "$SNAPSHOT_ID" ]]
+          tag="geoip-v41-snapshot-$SNAPSHOT_ID"
+          release_sha="$(jq -er '.release_sha' "$golden")"
+          source_sha="$(jq -er '.source_sha' "$golden")"
+          manifest_sha="$(jq -er '.release_manifest_sha256' "$golden")"
           [[ "$tag" == "geoip-v41-snapshot-$SNAPSHOT_ID" ]]
           [[ "$release_sha" =~ ^[0-9a-f]{40}$ && "$source_sha" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags origin "refs/tags/$tag"
@@ -72,8 +72,12 @@ jobs:
           inputs="$RUNNER_TEMP/loo-inputs"
           restored="$RUNNER_TEMP/loo-restored"
           mkdir "$inputs"
-          patterns=(--pattern geoip_RU_v41_release_manifest.json)
-          jq -er '.assets | select(length == 16) | to_entries[] | [.key, .value.sha256, .value.bytes] | @tsv' <<< "$snapshot" > "$RUNNER_TEMP/loo-pins.tsv"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$inputs" --pattern geoip_RU_v41_release_manifest.json
+          manifest="$inputs/geoip_RU_v41_release_manifest.json"
+          printf '%s  %s\n' "$manifest_sha" "$manifest" | sha256sum --check --strict
+          [[ "$(jq -er '.source_commit' "$manifest")" == "$source_sha" ]]
+          patterns=()
+          jq -er '.assets | select(length == 16) | to_entries[] | [.key, .value.sha256, .value.bytes] | @tsv' "$manifest" > "$RUNNER_TEMP/loo-pins.tsv"
           while IFS=$'\t' read -r name sha size; do
             [[ "$name" =~ ^[A-Za-z0-9_.-]+$ && "$sha" =~ ^[0-9a-f]{64}$ && "$size" =~ ^[0-9]+$ ]]
             patterns+=(--pattern "$name")
@@ -83,8 +87,6 @@ jobs:
             [[ "$(stat -c %s "$inputs/$name")" == "$size" ]]
             printf '%s  %s\n' "$sha" "$inputs/$name" | sha256sum --check --strict
           done < "$RUNNER_TEMP/loo-pins.tsv"
-          manifest="$inputs/geoip_RU_v41_release_manifest.json"
-          printf '%s  %s\n' "$manifest_sha" "$manifest" | sha256sum --check --strict
           "$RUNNER_TEMP/loo-tools/geoip-ctl" restore-snapshot --inputs-dir "$inputs" --out-dir "$restored" \
             --release-manifest "$manifest" --release-manifest-sha256 "$manifest_sha" --source-sha "$source_sha"
           # The release manifest binds source_sha. Restore its policy data, not HEAD data.
@@ -101,19 +103,9 @@ jobs:
             [[ "$(git hash-object --no-filters "$restored/$path")" == "$oid" ]]
           done < "$RUNNER_TEMP/loo-registry-tree.tsv"
           data_dir="$restored/.github/data"
-          # The Dec 10 source predates HOLD. Its retention table is empty, and the
-          # accepted golden run used the exact empty HOLD policy blob below.
-          # Only this pinned pre-HOLD generation may receive that compatibility file.
-          if [[ "$SNAPSHOT_ID" == 48506923416.1 && "$source_sha" == 9b5cabb08a437fe19655b6dbdd9cd4d03691d276 ]]; then
-            [[ ! -e "$data_dir/v42-temporary-hold-policy.json" ]]
-            printf 'prefix\tprevious_release\treview_on\n' | cmp - "$data_dir/v41-temporary-release-retention.tsv"
-            printf '{\n  "schema": 1,\n  "entries": {}\n}\n' > "$data_dir/v42-temporary-hold-policy.json"
-            [[ "$(git hash-object --no-filters "$data_dir/v42-temporary-hold-policy.json")" == 47b6fadb107952541e1edc774ec9bdd5eb84afd1 ]]
-            echo 'Historical pre-HOLD compatibility: empty policy, golden blob 47b6fadb107952541e1edc774ec9bdd5eb84afd1'
-          fi
-          echo "Historical policy source: $source_sha"
+          echo "Policy source: $source_sha"
           (cd "$data_dir"; sha256sum -- *) > "$RUNNER_TEMP/loo-registry-sha256.txt"
-          printf 'REVIEW_AS_OF=%s\nMANIFEST_SHA256=%s\n' "$(jq -er '.review_as_of' <<< "$snapshot")" "$manifest_sha" >> "$GITHUB_ENV"
+          printf 'REVIEW_AS_OF=%s\n' "$(jq -er '.review_as_of' "$golden")" >> "$GITHUB_ENV"
       - name: Run Go replay, build, Source LOO and Wave 15A offline
         shell: bash
         run: |
@@ -125,7 +117,7 @@ jobs:
           artifacts="$RUNNER_TEMP/loo-artifacts"
           second="$RUNNER_TEMP/loo-repeat"
           evidence="$RUNNER_TEMP/loo-evidence"
-          golden="$PWD/testdata/golden/p10-ris-v1/$SNAPSHOT_ID"
+          golden="$PWD/testdata/golden/core-v1/$SNAPSHOT_ID"
           data_dir="$restored/.github/data"
           mkdir "$replay" "$artifacts" "$second" "$evidence"
           (cd "$data_dir"; sha256sum --check --strict "$RUNNER_TEMP/loo-registry-sha256.txt")
@@ -154,12 +146,12 @@ jobs:
           }
           offline 4 "$restored" "$inputs" "$tools" "$PWD" "$tools/geoip-ctl" replay \
             --inputs-dir "$restored" --data-dir "$data_dir" --out-dir "$replay" \
-            --as-of "$REVIEW_AS_OF" --strict-sha256 --build-index --extract-normalized --json-summary \
+            --as-of "$REVIEW_AS_OF" --strict-sha256 --build-index --extract-normalized --core-blocks --native-upstream --json-summary \
             > "$evidence/replay.json"
           for target in "$artifacts" "$second"; do
             offline 5 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$tools/geoip-ctl" build \
               --inputs-dir "$restored" --replay-dir "$replay" --data-dir "$data_dir" --ris-dir "$restored/ris" \
-              --as-of "$REVIEW_AS_OF" --out-dir "$target" --strict-sha256 --emit-compat-reports \
+              --as-of "$REVIEW_AS_OF" --out-dir "$target" --strict-sha256 --core-blocks --native-upstream --emit-compat-reports \
               --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
               --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 --json-summary \
               > "$evidence/build-${target##*/}.json"
@@ -169,36 +161,27 @@ jobs:
                       artifacts.sha256 build-manifest.json geoip_RU_v41_manifest.json; do
             cmp "$artifacts/$name" "$second/$name"
           done
+          for name in geoip_PRIVATE.srs geoip_PRIVATE.srs.sha256sum geoip_RU.dat geoip_RU.dat.sha256sum \
+                      geoip_RU.mrs geoip_RU.mrs.sha256sum geoip_RU.srs geoip_RU.srs.sha256sum; do
+            cmp "$artifacts/$name" "$inputs/$name"
+          done
           offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit-loo \
             --inputs-dir "$restored" --replay-dir "$replay" --bgp-index-dir "$replay/loo-bgp-index" \
-            --data-dir "$data_dir" --as-of "$REVIEW_AS_OF" --workers 4 --timings \
+            --data-dir "$data_dir" --as-of "$REVIEW_AS_OF" --native-core --workers 4 --timings \
             --report-out "$evidence/native-replay-loo.json" --json-summary
           "$tools/geoip-ctl" verify-golden --golden-dir "$golden" --report "$evidence/native-replay-loo.json" \
             --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" \
             --artifacts-sha256 "$artifacts/artifacts.sha256" --build-manifest "$artifacts/build-manifest.json" \
             --out-dir "$artifacts" --json-summary > "$evidence/verify-golden.json"
-          # The policy baseline changes RU coverage. Verify the candidate against
-          # its pinned DAT and client formats instead of historical byte equality.
           "$tools/geoip-ctl" drift-gate --candidate "$artifacts" --inputs-dir "$restored" \
             > "$evidence/candidate-integrity.json"
           "$tools/geoip-ctl" rulesets verify-mrs --full "$artifacts/geoip_RU.dat" \
             --manifest "$artifacts/geoip_RU_v41_manifest.json" --ru-srs "$artifacts/geoip_RU.srs" \
             --mihomo "$tools/mihomo" --sing-box "$tools/sing-box" --output "$artifacts" --verify-only \
             > "$evidence/client-parity.txt"
-          if [[ "$SNAPSHOT_ID" == "49033687449.1" ]]; then
-            offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit core-shadow \
-              --snapshot-id "$SNAPSHOT_ID" --inputs-dir "$restored" --replay-dir "$replay" \
-              --data-dir "$data_dir" --artifacts-dir "$artifacts" --reference-dir "$inputs" \
-              --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" \
-              --release-manifest-sha256 "$MANIFEST_SHA256" --as-of "$REVIEW_AS_OF" \
-              --tool-path "$tools/geoip-ctl" --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
-              --policy-golden-dir "$golden" --policy-loo-report "$evidence/native-replay-loo.json" \
-              --pinned-pre-overlay-sha256 c427036feb8999c9fe46e95381976e2e482992d1305e307e5cb8dad94542dfbf \
-              --output "$evidence/core-shadow-ab.json" > /dev/null
-          fi
           jq -n --arg id "$SNAPSHOT_ID" --arg reference "$inputs" --arg candidate "$artifacts" \
             --arg inputs "$restored" --arg loo "$evidence/native-replay-loo.json" --arg index "$replay/loo-bgp-index" \
-            '{($id): {reference: $reference, candidate: $candidate, inputs: $inputs, loo_report: $loo, index: $index, policy_baseline: true}}' \
+            '{($id): {reference: $reference, candidate: $candidate, inputs: $inputs, loo_report: $loo, index: $index}}' \
             > "$RUNNER_TEMP/wave-fixture.json"
           plan="$PWD/configs/wave15a-shards.json"
           mapfile -t shards < <(jq -r --arg id "$SNAPSHOT_ID/" '
@@ -207,8 +190,8 @@ jobs:
           [[ "${#shards[@]}" == 4 ]]
           for shard in "${shards[@]}"; do
             offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit-wave \
-              --fixtures "$RUNNER_TEMP/wave-fixture.json" --shard-plan "$plan" --shard "$shard/8" \
-                --golden-root "$PWD/testdata/golden/p10-ris-v1" --workers 1 --timings-out "$evidence/timings-$shard.json" \
+              --fixtures "$RUNNER_TEMP/wave-fixture.json" --shard-plan "$plan" --shard "$shard/4" \
+                --golden-root "$PWD/testdata/golden/core-v1" --workers 1 --timings-out "$evidence/timings-$shard.json" \
               > "$evidence/wave15a-$shard.json"
           done
           {

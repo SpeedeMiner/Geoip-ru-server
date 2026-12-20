@@ -20,7 +20,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
-var snapshotIDs = []string{"48506923416.1", "49033687449.1"}
+var snapshotIDs = []string{"50543622160.1"}
 var cases = []string{"client-parity", "client-corruption", "golden-loo", "input-integrity", "missing-input", "input-corruption", "manifest-corruption", "srs-parity"}
 
 type Fixture struct {
@@ -62,8 +62,8 @@ func ExpectedCases() []string {
 }
 
 func ValidatePlan(plan [][]string) error {
-	if len(plan) != 8 {
-		return fmt.Errorf("expected eight Wave 15A shards, got %d", len(plan))
+	if len(plan) != 4 {
+		return fmt.Errorf("expected four Wave 15A shards, got %d", len(plan))
 	}
 	remaining := map[string]bool{}
 	for _, name := range ExpectedCases() {
@@ -143,7 +143,7 @@ func Run(ctx context.Context, opts Options) ([]Result, []Timing, error) {
 	if err := ValidatePlan(opts.Plan); err != nil {
 		return nil, nil, err
 	}
-	if opts.Workers < 1 || opts.Shard < 0 || opts.Shard > 8 {
+	if opts.Workers < 1 || opts.Shard < 0 || opts.Shard > 4 {
 		return nil, nil, fmt.Errorf("invalid worker count or shard")
 	}
 	selected := ExpectedCases()
@@ -322,7 +322,7 @@ func runCase(name string, state fixtureState, work string) error {
 		}
 		return err
 	case "input-integrity":
-		_, err := replay.VerifyLockedInputs(state.Inputs, "", true, "v2fly-geoip.dat", "loyalsoldier-private.dat")
+		_, err := replay.VerifyLockedInputs(state.Inputs, "", true, "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv")
 		return err
 	case "missing-input", "input-corruption":
 		return checkInputControl(name, state.Inputs, work)
@@ -355,7 +355,7 @@ func checkPolicyBaseline(state fixtureState, dir, manifest string) error {
 }
 
 func checkInputControl(name, inputs, work string) error {
-	const file = "loyalsoldier-private.dat"
+	const file = "iana-ipv4-special-registry.csv"
 	src := filepath.Join(inputs, file)
 	digest, _, err := replay.SHA256File(src)
 	if err != nil {

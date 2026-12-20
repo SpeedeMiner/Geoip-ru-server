@@ -28,6 +28,7 @@ type (
 
 // LOOOptions configures a native Go Source LOO evaluation.
 type LOOOptions struct {
+	NativeCore     bool
 	SnapshotPath   string
 	SnapshotSHA256 string
 	InputsDir      string
@@ -243,6 +244,9 @@ func ScenarioNames() []string {
 // backed by internal/ipset and preserving the exact PR #190 report schema and
 // BinaryDigest encoding.
 func RunSourceLOO(opts LOOOptions) (*Report, error) {
+	if opts.NativeCore && opts.SnapshotPath != "" {
+		return nil, errors.New("native Core LOO requires binding a replay directory, not a supplied snapshot")
+	}
 	if opts.Workers < 1 {
 		opts.Workers = 4
 	}
@@ -271,7 +275,11 @@ func RunSourceLOO(opts LOOOptions) (*Report, error) {
 		if opts.InputsDir == "" || opts.DataDir == "" || opts.AsOf == "" {
 			return nil, errors.New("either snapshot path or (inputs-dir, data-dir, as-of) is required")
 		}
-		snapshot, err = BindSnapshotFromDir(opts.InputsDir, opts.BGPIndexDir, opts.DataDir, opts.AsOf, opts.ReplayOutDir)
+		if opts.NativeCore {
+			snapshot, err = BindNativeCoreSnapshotFromDir(opts.InputsDir, opts.BGPIndexDir, opts.DataDir, opts.AsOf, opts.ReplayOutDir)
+		} else {
+			snapshot, err = BindSnapshotFromDir(opts.InputsDir, opts.BGPIndexDir, opts.DataDir, opts.AsOf, opts.ReplayOutDir)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -283,9 +291,20 @@ func RunSourceLOO(opts LOOOptions) (*Report, error) {
 		snapSHA = hex.EncodeToString(sum[:])
 	}
 
-	inputs, variants, err := preparePolicySnapshot(snapshot)
+	var inputs policyInputs
+	var variants map[string]policyCounterfactual
+	if opts.NativeCore {
+		inputs, variants, err = preparePolicySnapshotProfile(snapshot, true)
+	} else {
+		inputs, variants, err = preparePolicySnapshot(snapshot)
+	}
 	if err != nil {
 		return nil, err
+	}
+	if opts.NativeCore {
+		// The resolver-only feed is absent from the native Core inventory and
+		// cannot influence the baseline or its counterfactuals.
+		variants["antifilter-ipresolve-raw"] = policyCounterfactual{status: "retired"}
 	}
 	var baselineDisabled map[string]bool
 	skipIPv6 := inputs["ipv6-ris"].empty()
