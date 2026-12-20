@@ -75,4 +75,12 @@ func TestCoreGuardProfile(t *testing.T) {
 	if _, err := coreGuardProfile(newManifest("v42-authoritative-core", "v42-core-v1", map[string]string{}), dir); err == nil {
 		t.Fatal("mixed version accepted")
 	}
+	bound := newManifest("v42-authoritative-core", "v42-core-v2", map[string]string{})
+	bound["source_health"] = json.RawMessage(`{"status":"PASS"}`)
+	bound["block_diagnostic_state"] = json.RawMessage(`{"status":"RETAINED"}`)
+	bound["predecessor_release_sha"] = json.RawMessage(`"0123456789abcdef0123456789abcdef01234567"`)
+	bound["temporary_hold"] = json.RawMessage(`{"active":false}`)
+	if core, err := coreGuardProfile(bound, dir); err != nil || !core {
+		t.Fatalf("health-bound Core manifest rejected: core=%v err=%v", core, err)
+	}
 }

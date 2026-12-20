@@ -11,20 +11,20 @@ import (
 const corePipelineContract = "v42-core-v2"
 
 var coreOverlayKeys = map[string]bool{
-	"base_v37_address_space": true, "blocked": true, "core_blocks": true,
+	"base_v37_address_space": true, "block_diagnostic_state": true, "blocked": true, "core_blocks": true,
 	"corporate_company_asn_prefixes": true, "corporate_core_prefixes": true,
 	"corporate_priority_conflicts": true, "diagnostic_sources": true,
 	"final_v41_address_space": true, "generated_at": true,
 	"global_infrastructure_guard": true, "input_provenance_sha256": true,
 	"input_sha256": true, "normalized_manifest_sha256": true,
 	"output_bytes": true, "output_sha256": true, "pipeline_contract": true,
-	"pre_overlay_sha256": true, "regional_admission_exclusions": true,
+	"pre_overlay_sha256": true, "predecessor_release_sha": true, "regional_admission_exclusions": true,
 	"regional_origin_prefixes": true, "review_as_of": true,
 	"reviewed_ipv6_admission_exclusions": true, "reviewed_reachable_cdn": true,
 	"reviewed_unreachable": true, "safety": true, "schema": true,
 	"service_sources": true, "shared_infra_admission": true,
-	"shared_infrastructure_prefixes": true, "source_profile": true,
-	"telegram_official": true, "temporary_release_retention": true,
+	"shared_infrastructure_prefixes": true, "source_health": true, "source_profile": true,
+	"telegram_official": true, "temporary_hold": true, "temporary_release_retention": true,
 	"unobserved_non_regional_ipv6_guard": true, "verified_service_overlay": true,
 }
 
