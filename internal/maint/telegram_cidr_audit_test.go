@@ -59,7 +59,7 @@ func TestTelegramCIDRAudit(t *testing.T) {
 func TestTelegramQualityAlerts(t *testing.T) {
 	for _, tc := range []struct{ input, want string }{{"PASS", "CLEAN"}, {"SOURCE_UNAVAILABLE", "CLEAN"}, {"DRIFT_DETECTED", "ALERT"}} {
 		t.Run(tc.input, func(t *testing.T) {
-			r := EvaluateQualityAlerts(nil, nil, nil, nil, nil, map[string]any{"status": tc.input, "added_upstream": []string{"192.0.2.0/24"}, "removed_upstream": []string{}, "dat_overlap_cidrs": []string{}})
+			r := EvaluateQualityAlerts(nil, nil, nil, nil, nil, map[string]any{"status": tc.input, "added_upstream": []string{"192.0.2.0/24"}, "removed_upstream": []string{}, "dat_overlap_cidrs": []string{}}, nil)
 			if r.Status != tc.want {
 				t.Fatalf("got %+v", r)
 			}

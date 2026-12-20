@@ -1,5 +1,12 @@
 # Project checkpoint log
 
+## Current state / resume from — CDN leak audit and P10, 2026-12-20 UTC
+
+- F-ID N/A, R2 for fail-closed P10 validation and R1 for advisory CDN audit. Base and repository HEAD `e72ace0f06e8c911f774b7c6a4a0e206eb538af3` (merged PR #282). Candidate is prepared for PR delivery; the PR records the resulting HEAD and CI.
+- Added P10 final disjointness check, official feed intersection audit and quality alert integration. No registry or selection changes. Expected IPv4/IPv6 output delta 0/0, with pinned artifact parity unmeasured.
+- Windows `go vet ./...` and `git diff --check` PASS. Requested race suite initially failed on sandbox Git/MSYS local repository access. Full requested race suite PASS outside sandbox on the final code. Focused tests PASS.
+- PR delivery authorized. No manual workflow dispatch or publication. Next verify exact-HEAD CI; pinned coverage parity remains unverified.
+
 ## Current state / resume from — Telegram CIDR audit, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and repository HEAD `b8f67b1ddf522532f145c47fd293855403232eac`; candidate changes are uncommitted, so no candidate commit SHA or candidate CI exists. Advisory Telegram upstream drift and release DAT intersection report, quality alert integration, and offline registry disjointness test added. No production policy or registry changes; expected IPv4/IPv6 coverage delta 0/0, artifacts unmeasured.
@@ -696,7 +703,7 @@ Conservative observed-work index, not a new audit or a claim that merge closes a
 | F-026 | Advisory classification merged through #237; MOAS per-origin fix locally tested | [#138](https://github.com/SpeedeMiner/Geoip-ru-server/pull/138), [#157](https://github.com/SpeedeMiner/Geoip-ru-server/pull/157), [#231](https://github.com/SpeedeMiner/Geoip-ru-server/pull/231), [#237](https://github.com/SpeedeMiner/Geoip-ru-server/pull/237) | Verify MOAS fix on Linux and broader time-series evidence |
 | F-015 | Not reassessed | — | No dedicated implementation verified |
 | F-016 | R2 scoped verified IP-layer precedence merged | [#235](https://github.com/SpeedeMiner/Geoip-ru-server/pull/235) | PR evidence zero DIRECT delta; verify post-merge publication |
-| F-017 | Core cutover merged; publication repair in progress | [#163](https://github.com/SpeedeMiner/Geoip-ru-server/pull/163), [#165](https://github.com/SpeedeMiner/Geoip-ru-server/pull/165), [#166](https://github.com/SpeedeMiner/Geoip-ru-server/pull/166) | Verify profile-aware snapshot publication on candidate and after merge |
+| F-017 | Core cutover merged; local P10 guard candidate, R2 | [#163](https://github.com/SpeedeMiner/Geoip-ru-server/pull/163), [#165](https://github.com/SpeedeMiner/Geoip-ru-server/pull/165), [#166](https://github.com/SpeedeMiner/Geoip-ru-server/pull/166) | Verify profile-aware snapshot publication on candidate and after merge |
 | F-019 | Merged correction; not re-audited | [#119](https://github.com/SpeedeMiner/Geoip-ru-server/pull/119) | Effective as-of |
 | F-020 | Partial / offline contract | [#147](https://github.com/SpeedeMiner/Geoip-ru-server/pull/147) | Actual paired client/DNS acceptance remains |
 | F-021 | Merged changes; not re-audited | [#125](https://github.com/SpeedeMiner/Geoip-ru-server/pull/125), [#131](https://github.com/SpeedeMiner/Geoip-ru-server/pull/131) | IPv6 guard/source validation |
@@ -1252,3 +1259,9 @@ GitHub API confirmed the following merges after the earlier snapshot; links cont
 - Base main `e2762c1b06df3a339157c55f12a6da9301e25814`, previous checked HEAD `022510df2a6e2763cad0a4538927e1cb489e4ff9`. [Previous Full Build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50364261950) SUCCESS; five PR workflows SUCCESS, publish/dispatch skipped. Previous A/B used Core blocks in both arms.
 - PR-only control now restores historical advisory blocks from the authenticated pinned release archive, retaining the current shared subnet and PRIVATE. Manifest, provenance and archive digest verified locally; corruption and source mismatch tests PASS. Targeted ciguard PASS. No production advisory downloads added.
 - Next verify exact-HEAD PR CI and full-profile 13-stage, RU/PRIVATE, seven protected classes and 8-file parity. No merge or publication.
+
+### 2026-12-20 UTC — additional merged PR reconciliation
+
+GitHub API confirms these merge commits. CI and publication are unverified here.
+
+- [#282](https://github.com/SpeedeMiner/Geoip-ru-server/pull/282) — merge `e72ace0f06e8c911f774b7c6a4a0e206eb538af3`; checked HEAD `6ace7fbf29304b2d94478843b8d6ffa332b442fe`; [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50663000945) and [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50663000928) SUCCESS. Publication unverified.

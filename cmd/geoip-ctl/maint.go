@@ -196,6 +196,23 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 
+	case "cdn-leak-audit":
+		fs := flag.NewFlagSet("maint cdn-leak-audit", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		var opts maint.CDNLeakAuditOptions
+		fs.StringVar(&opts.ReleaseDir, "release-dir", "", "release directory")
+		fs.StringVar(&opts.OutPath, "output", "", "output JSON")
+		fs.StringVar(&opts.SummaryPath, "summary", "", "optional summary path")
+		fs.IntVar(&opts.Limit, "limit", 100, "maximum overlapping CIDRs per provider")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
+			return exitIOError
+		}
+		if err := maint.RunCDNLeakAudit(opts); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
 	case "telegram-cidr-audit":
 		fs := flag.NewFlagSet("maint telegram-cidr-audit", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -222,6 +239,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.DNSBGPPath, "dns-bgp", "", "DNS/BGP audit JSON")
 		fs.StringVar(&opts.RPKIPath, "rpki", "", "RPKI validity JSON")
 		fs.StringVar(&opts.OperatorOriginPath, "operator-origins", "", "operator origins JSON")
+		fs.StringVar(&opts.CDNLeakPath, "cdn-leak", "", "CDN leak audit JSON")
 		fs.StringVar(&opts.TelegramCIDRPath, "telegram-cidr", "", "Telegram CIDR audit JSON")
 		fs.StringVar(&opts.ReviewSchedulePath, "review-schedule", "", "review schedule JSON")
 		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "ASN policy directory")

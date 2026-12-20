@@ -63,7 +63,7 @@ func TestVerifyBuildSelfChecks_PassAndDigestParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !checks.AllPassed {
+	if !checks.AllPassed || !checks.FinalDisjointGlobalGuard {
 		t.Fatalf("expected AllPassed=true, got %+v", checks)
 	}
 	for _, name := range StageNames() {
@@ -93,6 +93,15 @@ func TestVerifyBuildSelfChecks_FailClosedGuards(t *testing.T) {
 		stages["P12"] = mustSpace(t, "198.51.100.0/24", "203.0.113.1/32", "2001:db8:1::/48")
 		_, _, _, err := verifyBuildSelfChecks(inputs, stages)
 		assertGuardExit3(t, err)
+	})
+	t.Run("final_intersects_global_guard", func(t *testing.T) {
+		inputs, stages := baseSyntheticStages(t)
+		stages["P10"] = mustSpace(t, "198.51.100.1/32")
+		checks, _, _, err := verifyBuildSelfChecks(inputs, stages)
+		assertGuardExit3(t, err)
+		if checks.FinalDisjointGlobalGuard || checks.AllPassed {
+			t.Fatal(checks)
+		}
 	})
 	t.Run("final_intersects_private", func(t *testing.T) {
 		inputs, stages := baseSyntheticStages(t)
