@@ -27,6 +27,10 @@ const (
 	RelBP4       = 50
 	RelBP6       = 100
 	Floor4       = 4096
+	RelCIDRBP4   = 1000
+	FloorCIDR4   = 250
+	RelCIDRBP6   = 1500
+	FloorCIDR6   = 50
 )
 
 var (
@@ -334,13 +338,27 @@ type PubBoundsReport struct {
 	NeedsReview     bool                      `json:"needs_review"`
 }
 
-// PubBoundsDelta describes per-family address deltas.
+// PubBoundsDelta describes per-family address and CIDR count deltas.
 type PubBoundsDelta struct {
-	Before  json.Number `json:"before"`
-	After   json.Number `json:"after"`
-	Added   json.Number `json:"added"`
-	Removed json.Number `json:"removed"`
-	Limit   json.Number `json:"limit"`
+	Before      json.Number `json:"before"`
+	After       json.Number `json:"after"`
+	Added       json.Number `json:"added"`
+	Removed     json.Number `json:"removed"`
+	Limit       json.Number `json:"limit"`
+	CIDRsBefore int         `json:"cidrs_before,omitempty"`
+	CIDRsAfter  int         `json:"cidrs_after,omitempty"`
+	CIDRsDelta  int         `json:"cidrs_delta,omitempty"`
+	CIDRsLimit  int         `json:"cidrs_limit,omitempty"`
+}
+
+func cidrCountDelta(before, after, relativeBP, floor int) (PubBoundsDelta, bool) {
+	limit := before * relativeBP / 10_000
+	if limit < floor {
+		limit = floor
+	}
+	delta := after - before
+	return PubBoundsDelta{CIDRsBefore: before, CIDRsAfter: after, CIDRsDelta: delta, CIDRsLimit: limit},
+		before > 0 && (delta > limit || delta < -limit)
 }
 
 // ValidatePublicationBounds enforces absolute and relative bounds against a reference DAT.
@@ -365,9 +383,11 @@ func ValidatePublicationBounds(candidatePath, referencePath, reviewedSHA string,
 	if lim6.Cmp(floor6) < 0 {
 		lim6 = new(big.Int).Set(floor6)
 	}
+	cidr4, exceededCIDR4 := cidrCountDelta(len(oldCats["RU"].V4.ToCIDRs()), len(newCats["RU"].V4.ToCIDRs()), RelCIDRBP4, FloorCIDR4)
+	cidr6, exceededCIDR6 := cidrCountDelta(len(oldCats["RU"].V6.ToCIDRs()), len(newCats["RU"].V6.ToCIDRs()), RelCIDRBP6, FloorCIDR6)
 	pe, pm := oldCats["PRIVATE"].Diff(newCats["PRIVATE"])
 	privChanged := !pe.IsEmpty() || !pm.IsEmpty()
-	exceeded := privChanged || add4 > lim4 || rem4 > lim4 || add6.Cmp(lim6) > 0 || rem6.Cmp(lim6) > 0
+	exceeded := privChanged || add4 > lim4 || rem4 > lim4 || add6.Cmp(lim6) > 0 || rem6.Cmp(lim6) > 0 || exceededCIDR4 || exceededCIDR6
 
 	rep := &PubBoundsReport{
 		CandidateSHA256: sha,
@@ -375,18 +395,26 @@ func ValidatePublicationBounds(candidatePath, referencePath, reviewedSHA string,
 		NeedsReview:     exceeded,
 		Delta: map[string]PubBoundsDelta{
 			"4": {
-				Before:  json.Number(fmt.Sprintf("%d", b4)),
-				After:   json.Number(fmt.Sprintf("%d", a4)),
-				Added:   json.Number(fmt.Sprintf("%d", add4)),
-				Removed: json.Number(fmt.Sprintf("%d", rem4)),
-				Limit:   json.Number(fmt.Sprintf("%d", lim4)),
+				CIDRsBefore: cidr4.CIDRsBefore,
+				CIDRsAfter:  cidr4.CIDRsAfter,
+				CIDRsDelta:  cidr4.CIDRsDelta,
+				CIDRsLimit:  cidr4.CIDRsLimit,
+				Before:      json.Number(fmt.Sprintf("%d", b4)),
+				After:       json.Number(fmt.Sprintf("%d", a4)),
+				Added:       json.Number(fmt.Sprintf("%d", add4)),
+				Removed:     json.Number(fmt.Sprintf("%d", rem4)),
+				Limit:       json.Number(fmt.Sprintf("%d", lim4)),
 			},
 			"6": {
-				Before:  json.Number(b6.String()),
-				After:   json.Number(a6.String()),
-				Added:   json.Number(add6.String()),
-				Removed: json.Number(rem6.String()),
-				Limit:   json.Number(lim6.String()),
+				CIDRsBefore: cidr6.CIDRsBefore,
+				CIDRsAfter:  cidr6.CIDRsAfter,
+				CIDRsDelta:  cidr6.CIDRsDelta,
+				CIDRsLimit:  cidr6.CIDRsLimit,
+				Before:      json.Number(b6.String()),
+				After:       json.Number(a6.String()),
+				Added:       json.Number(add6.String()),
+				Removed:     json.Number(rem6.String()),
+				Limit:       json.Number(lim6.String()),
 			},
 		},
 	}

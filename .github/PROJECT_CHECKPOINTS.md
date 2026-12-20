@@ -1,5 +1,15 @@
 # Project checkpoint log
 
+## Current state / resume from — publication CIDR count bounds, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `20ca3082e10407689635d5761e097444f8521735`; candidate changes uncommitted. Added RU canonical CIDR count bounds of 10% / minimum 250 for IPv4 and 15% / minimum 50 for IPv6. Signed count delta and limits are additive optional JSON fields. Exact candidate SHA override and enforceDelta behavior retained.
+- Windows PowerShell requested race suite and `go vet ./...` PASS. Tests cover isolated /48 and /24 loss with address deltas inside bounds, normal change, exact SHA override and disabled enforcement. No candidate CI, push or publication. Production IPv4/IPv6 coverage unchanged by design; artifact delta unmeasured. Next review local diff and run exact-HEAD CI if separately authorized.
+
+## Merged PR reconciliation — 2026-12-20 UTC
+
+- [PR #268](https://github.com/SpeedeMiner/Geoip-ru-server/pull/268), F-ID N/A, R1, base `4786cdac61e9a45891f6b2070ef7d18528b3f207`, checked HEAD `ce40bea13bfa553e59a442dd8c7f05276fef5069`, merged as `20ca3082e10407689635d5761e097444f8521735`. Nine PR workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50633035651), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50633035621) and [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50633035543). No push runs returned for merge SHA; publication unverified. ECS audit has no intended production coverage change.
+- [PR #267](https://github.com/SpeedeMiner/Geoip-ru-server/pull/267) was recorded below with checked HEAD and CI. GitHub reports no runs for merge SHA `4786cdac61e9a45891f6b2070ef7d18528b3f207`; publication unverified.
+
 ## Current state / resume from — DNS/BGP ECS support, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `4786cdac61e9a45891f6b2070ef7d18528b3f207`; changes are uncommitted. Added optional ECS to Google DNS requests and JSON reports, strict canonical CIDR validation, and CLI default `77.88.8.0/24`. Empty options preserve previous requests; empty CLI flag disables ECS. No production policy or IPv4/IPv6 output changes by design.
