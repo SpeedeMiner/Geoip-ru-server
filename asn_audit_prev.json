@@ -1964,6 +1964,21 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 30784,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ISKRATELECOM-MNT",
+          "Shared RIPE org handle ORG-JI4-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ISKRATELECOM-MNT",
+          "ripe-db:inverse-org:ORG-JI4-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "ISKRATELECOM-AS",
+        "presumed_group": "Iskratelecom"
+      },
+      {
         "active_ipv4_prefixes": [
           "82.195.0.0/19",
           "84.254.192.0/19",
@@ -2228,6 +2243,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 39853,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-NL155-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-NL155-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "NNGS2-AS",
+        "presumed_group": "Gazprom Neft"
+      },
+      {
         "asn": 41002,
         "automatic_admission": false,
         "discovery_reasons": [
@@ -2239,6 +2267,19 @@
         "evidence_status": "INSUFFICIENT",
         "organization": "ERTH-TRANSIT2-AS",
         "presumed_group": "ER-Telecom"
+      },
+      {
+        "asn": 41983,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle KL-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:KL-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "KL-AS",
+        "presumed_group": "Kaspersky"
       },
       {
         "active_ipv4_prefixes": [
@@ -2596,6 +2637,21 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 49160,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ISKRATELECOM-MNT",
+          "Shared RIPE org handle ORG-JI4-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ISKRATELECOM-MNT",
+          "ripe-db:inverse-org:ORG-JI4-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "ASTEIS-AS",
+        "presumed_group": "Iskratelecom"
+      },
+      {
         "active_ipv4_prefixes": [
           "185.178.211.0/24"
         ],
@@ -2856,6 +2912,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 56669,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE org handle ORG-NL155-RIPE"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-org:ORG-NL155-RIPE"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "NNGS-AS",
+        "presumed_group": "Gazprom Neft"
+      },
+      {
         "asn": 56852,
         "automatic_admission": false,
         "discovery_reasons": [
@@ -2866,7 +2935,7 @@
         ],
         "evidence_status": "INSUFFICIENT",
         "organization": "Aquaphor-AS",
-        "presumed_group": "DSTAR-AS LLC \"Direct Star"
+        "presumed_group": "KINOAFISHA-AS Traffic"
       },
       {
         "asn": 56969,
@@ -3079,6 +3148,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 198856,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle INTERSVYAS-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:INTERSVYAS-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "VALMAKS-AS",
+        "presumed_group": "Intersvyaz"
+      },
+      {
         "active_ipv4_prefixes": [
           "78.31.210.0/24"
         ],
@@ -3100,6 +3182,19 @@
         "presumed_group": "Citilink",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 199153,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle INTERSVYAS-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:INTERSVYAS-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "PSF-MAXIMUM-AS",
+        "presumed_group": "Intersvyaz"
       },
       {
         "active_ipv4_prefixes": [
@@ -3405,6 +3500,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 202800,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle INTERSVYAS-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:INTERSVYAS-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "TECHNOKOM",
+        "presumed_group": "Intersvyaz"
+      },
+      {
         "active_ipv4_prefixes": [
           "185.79.238.0/24"
         ],
@@ -3464,6 +3572,19 @@
         "presumed_group": "EETP EETP"
       },
       {
+        "asn": 204713,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle INTERSVYAS-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:INTERSVYAS-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "UKK-AS",
+        "presumed_group": "Intersvyaz"
+      },
+      {
         "active_ipv4_prefixes": [
           "77.74.76.0/24",
           "91.240.219.0/24"
@@ -3486,6 +3607,19 @@
         "presumed_group": "Citilink",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 207124,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle INTERSVYAS-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:INTERSVYAS-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "MAKFA-AS",
+        "presumed_group": "Intersvyaz"
       },
       {
         "asn": 207867,
@@ -3877,69 +4011,48 @@
         "presumed_group": "EETP EETP"
       }
     ],
-    "deferred_handles": 3,
+    "deferred_handles": 5,
     "discovery_cursor_meta": {
-      "anchor_id": "AS210756",
+      "anchor_id": "AS57906",
       "cycle_generation": 0,
-      "index": 40,
-      "processed_count": 40,
-      "state_version": 31,
+      "index": 60,
+      "processed_count": 60,
+      "state_version": 33,
       "total_units": 275,
       "unit_list_hash": "whois:4b910c473b9276b9",
-      "updated_at": "2026-12-20T09:22:27.613096474Z"
+      "updated_at": "2026-12-20T15:07:51.964264831Z"
     },
     "errors": [],
-    "handle_history_total": 86,
+    "handle_history_total": 114,
     "inverse_queries": 20,
-    "inverse_total": 23,
-    "next_cursor": 40,
-    "oldest_pending_at": "2026-12-20T09:22:27.613096474Z",
+    "inverse_total": 25,
+    "next_cursor": 60,
+    "oldest_pending_at": "2026-12-20T15:07:51.964264831Z",
     "production_registry_mutation": false,
     "queried_handles": 20,
-    "queued_total": 494,
+    "queued_total": 504,
     "retry_handles_total": 0,
     "skipped_generic_handles": [],
-    "skipped_handles": [
-      {
-        "attr": "mnt-by",
-        "count": 387,
-        "handle": "MTU-NOC",
-        "reason": "exceeded_100_objects_generic_mnt",
-        "skipped_at": "2026-12-13T19:33:02.466262+00:00",
-        "status": "permanently_skipped",
-        "updated_at": "2026-12-13T19:33:02.466262+00:00",
-        "version": 2
-      },
-      {
-        "attr": "mnt-by",
-        "count": 532,
-        "handle": "ROSTELECOM-MNT",
-        "reason": "exceeded_100_objects_generic_mnt",
-        "skipped_at": "2026-12-13T19:33:02.466262+00:00",
-        "status": "permanently_skipped",
-        "updated_at": "2026-12-13T19:33:02.466262+00:00",
-        "version": 2
-      }
-    ],
-    "start_cursor": 30,
+    "skipped_handles": [],
+    "start_cursor": 50,
     "status": "PASS",
     "total_handles": 275,
     "whois_cursor_meta": {
-      "anchor_id": "AS210756",
+      "anchor_id": "AS57906",
       "cycle_generation": 0,
-      "index": 40,
-      "processed_count": 40,
-      "state_version": 31,
+      "index": 60,
+      "processed_count": 60,
+      "state_version": 33,
       "total_units": 275,
       "unit_list_hash": "whois:4b910c473b9276b9",
-      "updated_at": "2026-12-20T09:22:27.613096474Z"
+      "updated_at": "2026-12-20T15:07:51.964264831Z"
     },
     "whois_cycle_generation": 0,
     "whois_seed_count": 275,
     "whois_seed_queries": 10,
     "whois_seed_total": 275
   },
-  "generated_at": "2026-12-20T09:36:51Z",
+  "generated_at": "2026-12-20T15:19:46Z",
   "monitoring": {
     "monitored_asns": [
       {
@@ -4019,18 +4132,11 @@
       },
       {
         "asn": 3216,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Beeline/VimpelCom",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "512",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -4429,7 +4535,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 8342,
@@ -4561,19 +4667,12 @@
       },
       {
         "asn": 8359,
-        "findings": [
-          {
-            "evidence": "3 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "MTS",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "2048",
-          "added_ipv6": "4951760157141521099596496896",
+          "added_ipv4": "0",
+          "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
         },
@@ -5088,22 +5187,15 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 8369,
-        "findings": [
-          {
-            "evidence": "2 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Intersvyaz",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "4096",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -5182,18 +5274,11 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 8402,
-        "findings": [
-          {
-            "evidence": "5 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Beeline/VimpelCom",
         "layer": "CORPORATE",
         "observed_address_delta": {
@@ -5617,7 +5702,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 8492,
@@ -6065,21 +6150,15 @@
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "HARD_EXCLUSION_OVERLAP"
-          },
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
           }
         ],
         "group": "Timeweb",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "256",
+          "added_ipv4": "0",
           "added_ipv6": "0",
-          "removed_ipv4": "256",
-          "removed_ipv6": "633825300114114700748351602688"
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
         },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
@@ -7157,19 +7236,12 @@
       },
       {
         "asn": 12389,
-        "findings": [
-          {
-            "evidence": "12 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Rostelecom",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "4096",
-          "added_ipv6": "396140812571321687967719751680",
+          "added_ipv4": "0",
+          "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
         },
@@ -10446,7 +10518,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 12686,
@@ -11455,30 +11527,11 @@
       },
       {
         "asn": 15774,
-        "findings": [
-          {
-            "evidence": "2 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          },
-          {
-            "evidence": "RIPEstat reports a conflicting origin for 83.234.136.0/23",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
-          },
-          {
-            "evidence": "RIPEstat reports a conflicting origin for 83.234.240.0/21",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
-          }
-        ],
+        "findings": [],
         "group": "TransTelecom",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "2560",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -11869,7 +11922,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 20485,
@@ -12110,14 +12163,7 @@
       },
       {
         "asn": 20764,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "RASCOM",
         "layer": "CORPORATE",
         "observed_address_delta": {
@@ -12150,7 +12196,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 20872,
@@ -12732,19 +12778,12 @@
       },
       {
         "asn": 25159,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "MegaFon",
         "layer": "CORPORATE",
         "observed_address_delta": {
           "added_ipv4": "0",
-          "added_ipv6": "79228162514264337593543950336",
+          "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
         },
@@ -12866,7 +12905,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 25513,
@@ -13124,7 +13163,7 @@
         "observed_address_delta": {
           "added_ipv4": "0",
           "added_ipv6": "0",
-          "removed_ipv4": "32768",
+          "removed_ipv4": "0",
           "removed_ipv6": "0"
         },
         "policy_class": "SHARED_INFRA",
@@ -13656,7 +13695,7 @@
           "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
-          "removed_ipv6": "154742504910672534362390528"
+          "removed_ipv6": "0"
         },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
@@ -15065,21 +15104,14 @@
       },
       {
         "asn": 35278,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Sprinthost",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "1024",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
-          "removed_ipv6": "79228162514264337593543950336"
+          "removed_ipv6": "0"
         },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
@@ -15135,7 +15167,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 35295,
@@ -16287,18 +16319,11 @@
       },
       {
         "asn": 42385,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "MSK-IX",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "256",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -16367,7 +16392,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 42481,
@@ -18388,24 +18413,11 @@
       },
       {
         "asn": 49505,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          },
-          {
-            "evidence": "RIPEstat reports a conflicting origin for 91.222.240.0/22",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
-          }
-        ],
+        "findings": [],
         "group": "Selectel",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "1024",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -19113,7 +19125,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 49612,
@@ -19283,18 +19295,11 @@
       },
       {
         "asn": 50340,
-        "findings": [
-          {
-            "evidence": "2 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Selectel",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "512",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -19899,7 +19904,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 50464,
@@ -19959,24 +19964,11 @@
       },
       {
         "asn": 51115,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          },
-          {
-            "evidence": "RIPEstat reports a conflicting origin for 191.133.12.0/24",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
-          }
-        ],
+        "findings": [],
         "group": "Qrator",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "256",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -20028,7 +20020,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 51136,
@@ -20060,18 +20052,11 @@
       },
       {
         "asn": 51219,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "K2 Cloud",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "256",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -20143,7 +20128,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 51309,
@@ -21173,7 +21158,7 @@
         "observed_address_delta": {
           "added_ipv4": "0",
           "added_ipv6": "0",
-          "removed_ipv4": "256",
+          "removed_ipv4": "0",
           "removed_ipv6": "0"
         },
         "policy_class": "SHARED_INFRA",
@@ -21607,19 +21592,12 @@
       },
       {
         "asn": 197068,
-        "findings": [
-          {
-            "evidence": "2 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Qrator",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "256",
-          "added_ipv6": "1208925819614629174706176",
+          "added_ipv4": "0",
+          "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
         },
@@ -21656,7 +21634,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 197258,
@@ -21718,24 +21696,11 @@
       },
       {
         "asn": 197482,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          },
-          {
-            "evidence": "RIPEstat reports a conflicting origin for 187.98.210.0/24",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
-          }
-        ],
+        "findings": [],
         "group": "2GIS",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "256",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -21763,7 +21728,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 197489,
@@ -21795,18 +21760,11 @@
       },
       {
         "asn": 197695,
-        "findings": [
-          {
-            "evidence": "7 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "REG.RU",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "1792",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -22345,7 +22303,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 198027,
@@ -22405,18 +22363,11 @@
       },
       {
         "asn": 198610,
-        "findings": [
-          {
-            "evidence": "3 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Beget",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "512",
+          "added_ipv4": "0",
           "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
@@ -22976,7 +22927,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 198947,
@@ -23099,14 +23050,7 @@
       },
       {
         "asn": 199599,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "CIREX Telecom-Birzha",
         "layer": "CORPORATE",
         "observed_address_delta": {
@@ -23174,7 +23118,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 199966,
@@ -23989,19 +23933,13 @@
             "risk": "MEDIUM",
             "signal_kind": "HEURISTIC_RISK",
             "type": "POSSIBLE_MIXED_HOSTING"
-          },
-          {
-            "evidence": "3 new prefix(es)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
           }
         ],
         "group": "Yandex",
         "layer": "CORPORATE",
         "observed_address_delta": {
-          "added_ipv4": "768",
-          "added_ipv6": "19342813113834066795298816",
+          "added_ipv4": "0",
+          "added_ipv6": "0",
           "removed_ipv4": "0",
           "removed_ipv6": "0"
         },
@@ -24855,7 +24793,7 @@
         "observed_address_delta": {
           "added_ipv4": "0",
           "added_ipv6": "0",
-          "removed_ipv4": "256",
+          "removed_ipv4": "0",
           "removed_ipv6": "0"
         },
         "policy_class": "SHARED_INFRA",
@@ -26984,7 +26922,7 @@
         "observed_address_delta": {
           "added_ipv4": "0",
           "added_ipv6": "0",
-          "removed_ipv4": "256",
+          "removed_ipv4": "0",
           "removed_ipv6": "0"
         },
         "policy_class": "SERVICE_OVERLAY",
