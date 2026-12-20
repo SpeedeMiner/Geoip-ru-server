@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -27,10 +26,8 @@ type BundleScope string
 
 const (
 	BundleScopeRegistry       BundleScope = "registry"
-	BundleScopeUpstream       BundleScope = "upstream"
 	BundleScopeBlock          BundleScope = "block"
 	BundleScopeCoreBlock      BundleScope = "core-block"
-	BundleScopeCoreUpstream   BundleScope = "core-upstream"
 	BundleScopeNativeUpstream BundleScope = "native-upstream"
 )
 
@@ -56,7 +53,6 @@ var (
 		"antifilter-ip.lst",
 		"antifilter-ipresolve.lst",
 		"antifilter-subnet.lst",
-		"antifilter-ipsum.lst",
 		"antifilter-community.lst",
 		"refilter-ipsum.lst",
 		"geoip_RU_v38_approved_blocked_baseline.txt",
@@ -127,42 +123,6 @@ type BundleResult struct {
 	Schema           int                       `json:"schema"`
 }
 
-// LoadUpstreamCatalogMembers parses v41-upstream-sources.json and returns the
-// sorted catalog member filenames followed by telegram-official-cidrs.txt.
-func LoadUpstreamCatalogMembers(catalogPath string) ([]string, error) {
-	raw, err := os.ReadFile(catalogPath)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpstreamCatalogMembers(raw)
-}
-
-// ParseUpstreamCatalogMembers parses raw v41-upstream-sources.json bytes.
-func ParseUpstreamCatalogMembers(raw []byte) ([]string, error) {
-	var groups []struct {
-		Files map[string]string `json:"files"`
-	}
-	if err := json.Unmarshal(raw, &groups); err != nil {
-		return nil, fmt.Errorf("parse upstream catalog: %w", err)
-	}
-	var members []string
-	for _, g := range groups {
-		for name := range g.Files {
-			members = append(members, name)
-		}
-	}
-	sort.Strings(members)
-	members = append(members, "telegram-official-cidrs.txt")
-	seen := make(map[string]bool, len(members))
-	for _, name := range members {
-		if seen[name] || !bundleMemberNameRe.MatchString(name) || name == "." || name == ".." || name == BundleManifestName {
-			return nil, fmt.Errorf("invalid or duplicate rolling source member: %q", name)
-		}
-		seen[name] = true
-	}
-	return members, nil
-}
-
 // BlockBundleScopeForPolicy selects the archive profile from release-bound policy bytes.
 func BlockBundleScopeForPolicy(path string, expected ReleaseAsset) (BundleScope, error) {
 	raw, err := readFileBounded(path, MaxAssetBytes)
@@ -176,19 +136,14 @@ func BlockBundleScopeForPolicy(path string, expected ReleaseAsset) (BundleScope,
 	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
 		return "", errors.New("invalid block profile policy")
 	}
-	switch string(doc["core_blocks"]) {
-	case "", "false":
-		return BundleScopeBlock, nil
-	case "true":
-		return BundleScopeCoreBlock, nil
-	default:
-		return "", errors.New("invalid core_blocks policy marker")
+	if string(doc["core_blocks"]) != "true" {
+		return "", errors.New("unsupported non-Core block profile")
 	}
+	return BundleScopeCoreBlock, nil
 }
 
-// UpstreamBundleScopeForPolicy selects the upstream inventory from authenticated
-// policy bytes. Historical normalized generations can already use Core blocks;
-// that does not make their upstream archive a Core archive.
+// UpstreamBundleScopeForPolicy selects the native Core v2 upstream inventory
+// from authenticated policy bytes.
 func UpstreamBundleScopeForPolicy(path string, expected ReleaseAsset) (BundleScope, error) {
 	raw, err := readFileBounded(path, MaxAssetBytes)
 	if err != nil {
@@ -202,98 +157,32 @@ func UpstreamBundleScopeForPolicy(path string, expected ReleaseAsset) (BundleSco
 		return "", errors.New("invalid upstream profile policy")
 	}
 	contract, profile := string(doc["pipeline_contract"]), string(doc["source_profile"])
-	switch {
-	case contract == "" && profile == "":
-		return BundleScopeUpstream, nil
-	case contract == `"v42-normalized-v1"` && profile == `"v42-authoritative-core"`:
-		return BundleScopeUpstream, nil
-	case (contract == `"v42-core-v1"` || contract == `"v42-core-v2"`) && profile == `"v42-authoritative-core"`:
-		var digest string
-		var schema int
-		var inputs map[string]string
-		if json.Unmarshal(doc["schema"], &schema) != nil || schema != 2 ||
-			string(doc["core_blocks"]) != "true" ||
-			json.Unmarshal(doc["normalized_manifest_sha256"], &digest) != nil || !isValidSHA256Hex(digest) ||
-			json.Unmarshal(doc["input_sha256"], &inputs) != nil || inputs == nil {
-			return "", errors.New("Core upstream requires a bound Core normalization and block profile")
-		}
-		for _, key := range []string{"hydra_geoip", "w1zardz_direct", "w1zardz_gaming_exclusions"} {
-			if _, ok := inputs[key]; ok {
-				return "", fmt.Errorf("mixed Core upstream policy input: %s", key)
-			}
-		}
-		if contract == `"v42-core-v2"` {
-			return BundleScopeNativeUpstream, nil
-		}
-		return BundleScopeCoreUpstream, nil
-	default:
+	if contract != `"v42-core-v2"` || profile != `"v42-authoritative-core"` {
 		return "", errors.New("unsupported or mixed upstream generation profile")
 	}
-}
-
-// coreUpstreamMembers is the exact generation inventory established by the
-// accepted core-v42 catalog projection, plus the official Telegram feed.
-func coreUpstreamMembers() []string {
-	return []string{"loyalsoldier-private.dat", "telegram-official-cidrs.txt"}
+	var digest string
+	var schema int
+	var inputs map[string]string
+	if json.Unmarshal(doc["schema"], &schema) != nil || schema != 2 ||
+		string(doc["core_blocks"]) != "true" ||
+		json.Unmarshal(doc["normalized_manifest_sha256"], &digest) != nil || !isValidSHA256Hex(digest) ||
+		json.Unmarshal(doc["input_sha256"], &inputs) != nil || inputs == nil {
+		return "", errors.New("Core upstream requires a bound Core normalization and block profile")
+	}
+	return BundleScopeNativeUpstream, nil
 }
 
 // ResolveBundleMembers returns the ordered member list for a bundle scope.
-func ResolveBundleMembers(scope BundleScope, catalogPath string) ([]string, bool, error) {
+func ResolveBundleMembers(scope BundleScope, _ string) ([]string, bool, error) {
 	switch scope {
 	case BundleScopeRegistry:
 		return slices.Clone(RegistryBundleMembers), false, nil
 	case BundleScopeBlock:
 		return slices.Clone(BlockBundleMembers), true, nil
 	case BundleScopeCoreBlock:
-		// No historical aliases or optional placeholders in the Core archive.
 		return []string{"antifilter-subnet.lst"}, false, nil
 	case BundleScopeNativeUpstream:
 		return []string{"telegram-official-cidrs.txt"}, false, nil
-	case BundleScopeCoreUpstream:
-		raw, err := readFileBounded(catalogPath, MaxProvenanceBytes)
-		if err != nil {
-			return nil, false, err
-		}
-		// Keep replay below the acquisition package in the dependency graph.
-		// The only selected catalog member is the pinned PRIVATE identity;
-		// historical and retired names may occur in the source catalog, not
-		// in the Core provenance or archive.
-		names, err := ParseUpstreamCatalogMembers(raw)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, name := range names {
-			if !slices.Contains(snapshotMembers["v41-upstream-inputs.tar.gz"], name) && !retiredUpstreamSet[name] {
-				return nil, false, fmt.Errorf("unknown Core catalog member: %s", name)
-			}
-		}
-		var groups []struct {
-			Repo    string            `json:"repository"`
-			Branch  string            `json:"branch"`
-			Release string            `json:"release"`
-			Files   map[string]string `json:"files"`
-		}
-		if err := json.Unmarshal(raw, &groups); err != nil {
-			return nil, false, err
-		}
-		for _, group := range groups {
-			if path, ok := group.Files["loyalsoldier-private.dat"]; ok {
-				if group.Repo != "Loyalsoldier/geoip" || group.Branch != "release" || group.Release != "" || path != "dat/private.dat" {
-					return nil, false, errors.New("unexpected PRIVATE catalog identity")
-				}
-				return coreUpstreamMembers(), false, nil
-			}
-		}
-		return nil, false, errors.New("missing PRIVATE catalog member")
-	case BundleScopeUpstream:
-		if catalogPath == "" {
-			return nil, false, errors.New("upstream catalog path is required")
-		}
-		m, err := LoadUpstreamCatalogMembers(catalogPath)
-		if err != nil {
-			return nil, false, err
-		}
-		return m, false, nil
 	default:
 		return nil, false, fmt.Errorf("unsupported bundle scope %q", scope)
 	}
@@ -373,8 +262,6 @@ func SelectedMembers(provenancePath string, members []string) ([]string, error) 
 func diagnosticUnavailablePlaceholder(name, source, fetchURL, digest, sizeStr string) ([]byte, error) {
 	allowed := false
 	switch {
-	case name == "antifilter-ipsum.lst":
-		allowed = source == "ANTIFILTER IPSUM IPV4 /24 SUMMARY" && fetchURL == "https://antifilter.download/list/ipsum.lst"
 	case advisoryDATURLs[name] != "":
 		allowed = source == "ROLLING "+name && fetchURL == advisoryDATURLs[name]
 	case hxehexFiles[name] != "" && fetchURL != "":
@@ -418,9 +305,6 @@ func ParseBundleMetadata(provenancePath string, members []string, isBlock bool) 
 			return nil, false, errors.New("malformed input provenance row")
 		}
 		src, name, fetchURL, digest, sizeStr, status := row[0], row[1], row[2], row[3], row[4], row[5]
-		if name == historicalResolver && src == "PINNED V38 RESOLVER SOURCE (alias)" {
-			alias = true
-		}
 		if !memberSet[name] {
 			continue
 		}
@@ -472,14 +356,6 @@ func ParseBundleMetadata(provenancePath string, members []string, isBlock bool) 
 	if total > MaxBundlePayloadBytes {
 		return nil, false, errors.New("registry inputs missing or too large")
 	}
-	if alias && isBlock {
-		hist, okH := rows[historicalResolver]
-		live, okL := rows[liveResolver]
-		if !okH || !okL || hist != live || live.SHA256 != resolverAliasSHA {
-			return nil, false, errors.New("unverified historical resolver alias")
-		}
-		delete(rows, historicalResolver)
-	}
 	return &BundleMetadata{
 		Files:            rows,
 		ProvenanceSHA256: snapshotHash(raw),
@@ -520,17 +396,16 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 }
 
 // Resolve the Core bundle only for a complete Core generation provenance.
-// The historical scopes retain their original per-bundle behavior.
 func resolveGenerationBundleMembers(scope BundleScope, catalogPath, provenancePath string) ([]string, bool, error) {
 	members, isBlock, err := ResolveBundleMembers(scope, catalogPath)
-	if err != nil || (scope != BundleScopeCoreUpstream && scope != BundleScopeNativeUpstream) {
+	if err != nil || scope != BundleScopeNativeUpstream {
 		return members, isBlock, err
 	}
 	raw, err := readFileBounded(provenancePath, MaxProvenanceBytes)
 	if err != nil {
 		return nil, false, err
 	}
-	if _, _, err := snapshotProvenance(raw, BundleScopeCoreBlock, scope); err != nil {
+	if _, err := snapshotProvenance(raw, BundleScopeCoreBlock, scope); err != nil {
 		return nil, false, err
 	}
 	return members, isBlock, nil
@@ -697,16 +572,10 @@ func VerifyBundle(provenancePath, archivePath string, scope BundleScope, catalog
 // RestoreBundle verifies every byte of archivePath before creating outDir and
 // writing extracted member files. Never modifies a pre-existing outDir.
 func RestoreBundle(provenancePath, archivePath, outDir string, scope BundleScope, catalogPath string) (*BundleResult, error) {
-	return restoreBundle(provenancePath, archivePath, outDir, scope, catalogPath, false)
+	return restoreBundle(provenancePath, archivePath, outDir, scope, catalogPath)
 }
 
-// RestoreHistoricalBlockSubnet verifies the original historical archive but
-// materializes only the mandatory subnet needed by a Core successor.
-func RestoreHistoricalBlockSubnet(provenancePath, archivePath, outDir string) (*BundleResult, error) {
-	return restoreBundle(provenancePath, archivePath, outDir, BundleScopeBlock, "", true)
-}
-
-func restoreBundle(provenancePath, archivePath, outDir string, scope BundleScope, catalogPath string, subnetOnly bool) (*BundleResult, error) {
+func restoreBundle(provenancePath, archivePath, outDir string, scope BundleScope, catalogPath string) (*BundleResult, error) {
 	baseMembers, isBlock, err := resolveGenerationBundleMembers(scope, catalogPath, provenancePath)
 	if err != nil {
 		return nil, err
@@ -719,25 +588,11 @@ func restoreBundle(provenancePath, archivePath, outDir string, scope BundleScope
 	if err != nil {
 		return nil, err
 	}
-	if subnetOnly {
-		const subnet = "antifilter-subnet.lst"
-		if len(files[subnet]) == 0 {
-			return nil, errors.New("historical archive missing mandatory subnet")
-		}
-		selected = []string{subnet}
-	}
 	if err := os.Mkdir(outDir, 0o755); err != nil {
 		return nil, err
 	}
 	for _, name := range selected {
-		data, ok := files[name]
-		if name == historicalResolver && !ok {
-			if err := os.Link(filepath.Join(outDir, liveResolver), filepath.Join(outDir, name)); err != nil {
-				_ = os.RemoveAll(outDir)
-				return nil, err
-			}
-			continue
-		}
+		data := files[name]
 		target := filepath.Join(outDir, name)
 		f, oerr := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if oerr != nil {

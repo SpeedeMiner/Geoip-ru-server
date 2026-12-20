@@ -21,9 +21,7 @@ import (
 
 const sourceProvenance = "geoip_RU_input_provenance.tsv"
 const upstreamArchive = "as-ip-blocks.tar.gz"
-const historicalResolver = "geoip_RU_v38_pinned_antifilter-ipresolve.lst"
 const liveResolver = "antifilter-ipresolve.lst"
-const resolverAliasSHA = "8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44"
 
 var commitSHA = regexp.MustCompile("^[a-f0-9]{40}$")
 var snapshotMembers = map[string][]string{
@@ -32,13 +30,10 @@ var snapshotMembers = map[string][]string{
 		"delegated-lacnic-latest", "delegated-ripencc-latest", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv",
 	},
 	"v41-upstream-inputs.tar.gz": {
-		"hydra-geoip.dat", "loyalsoldier-by.dat", "loyalsoldier-private.dat", "loyalsoldier-ru.dat",
-		"v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum", "w1zardz-ru-ipv4.txt", "telegram-official-cidrs.txt",
+		"telegram-official-cidrs.txt",
 	},
 	"v41-block-inputs.tar.gz": {
-		"antifilter-ip.lst", liveResolver, "antifilter-subnet.lst", "antifilter-ipsum.lst",
-		"antifilter-community.lst", "refilter-ipsum.lst", "geoip_RU_v38_approved_blocked_baseline.txt",
-		"geoip_RU_v38_pinned_antifilter-ip.lst", historicalResolver, "geoip_RU_v38_pinned_antifilter-subnet.lst",
+		"antifilter-subnet.lst",
 	},
 }
 
@@ -120,34 +115,18 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 	if err != nil {
 		return err
 	}
-	blockScope := BundleScopeBlock
-	upstreamScope := BundleScopeUpstream
 	const policyName = "geoip_RU_v41_manifest.json"
 	policyPath := filepath.Join(opts.Inputs, policyName)
-	if _, err := os.Lstat(policyPath); !errors.Is(err, os.ErrNotExist) {
-		spec := release.Assets[policyName]
-		blockScope, err = BlockBundleScopeForPolicy(policyPath, ReleaseAsset{Bytes: spec.Size, SHA256: spec.SHA})
-		if err != nil {
-			return errIntegrity("snapshot block profile: %v", err)
-		}
-		upstreamScope, err = UpstreamBundleScopeForPolicy(policyPath, ReleaseAsset{Bytes: spec.Size, SHA256: spec.SHA})
-		if err != nil {
-			return errIntegrity("snapshot upstream profile: %v", err)
-		}
-		if upstreamScope == BundleScopeCoreUpstream {
-			if _, _, err := ResolveBundleMembers(upstreamScope, opts.UpstreamCatalog); err != nil {
-				return errIntegrity("snapshot Core source catalog: %v", err)
-			}
-			catalog, err := readFileBounded(opts.UpstreamCatalog, MaxProvenanceBytes)
-			if err != nil {
-				return errIntegrity("read historical Core catalog: %v", err)
-			}
-			if err := os.WriteFile(filepath.Join(stage, "v41-upstream-sources.json"), catalog, 0600); err != nil {
-				return err
-			}
-		}
+	spec := release.Assets[policyName]
+	blockScope, err := BlockBundleScopeForPolicy(policyPath, ReleaseAsset{Bytes: spec.Size, SHA256: spec.SHA})
+	if err != nil {
+		return errIntegrity("snapshot block profile: %v", err)
 	}
-	rows, alias, err := snapshotProvenance(provenance, blockScope, upstreamScope)
+	upstreamScope, err := UpstreamBundleScopeForPolicy(policyPath, ReleaseAsset{Bytes: spec.Size, SHA256: spec.SHA})
+	if err != nil {
+		return errIntegrity("snapshot upstream profile: %v", err)
+	}
+	rows, err := snapshotProvenance(provenance, blockScope, upstreamScope)
 	if err != nil {
 		return errIntegrity("%v", err)
 	}
@@ -158,22 +137,13 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 	}
 	for _, name := range inputArchives {
 		members := make(map[string]snapshotInputAsset)
-		files := snapshotMemberNames(name, blockScope, upstreamScope)
-		for _, file := range files {
-			if alias && file == historicalResolver {
-				continue
-			}
+		for _, file := range snapshotMemberNames(name, blockScope, upstreamScope) {
 			members[file] = rows[file]
 		}
 		if err := restoreInputBundle(filepath.Join(stage, name), stage, snapshotHash(provenance), members); err != nil {
 			return errIntegrity("snapshot bundle %s: %v", name, err)
 		}
 		if err := os.Remove(filepath.Join(stage, name)); err != nil {
-			return err
-		}
-	}
-	if alias {
-		if err := os.Link(filepath.Join(stage, liveResolver), filepath.Join(stage, historicalResolver)); err != nil {
 			return err
 		}
 	}
@@ -243,27 +213,19 @@ func writeBounded(src io.Reader, out string, size int64, want string) error {
 	return nil
 }
 
-func snapshotMemberNames(archive string, blockScope, upstreamScope BundleScope) []string {
-	if archive == "v41-block-inputs.tar.gz" && blockScope == BundleScopeCoreBlock {
-		return []string{"antifilter-subnet.lst"}
-	}
-	if archive == "v41-upstream-inputs.tar.gz" {
-		switch upstreamScope {
-		case BundleScopeCoreUpstream:
-			return coreUpstreamMembers()
-		case BundleScopeNativeUpstream:
-			return []string{"telegram-official-cidrs.txt"}
-		}
-	}
+func snapshotMemberNames(archive string, _, _ BundleScope) []string {
 	return snapshotMembers[archive]
 }
 
-func snapshotProvenance(raw []byte, blockScope, upstreamScope BundleScope) (map[string]snapshotInputAsset, bool, error) {
+func snapshotProvenance(raw []byte, blockScope, upstreamScope BundleScope) (map[string]snapshotInputAsset, error) {
+	if blockScope != BundleScopeCoreBlock || upstreamScope != BundleScopeNativeUpstream {
+		return nil, fmt.Errorf("unsupported snapshot profile: block=%s upstream=%s", blockScope, upstreamScope)
+	}
 	reader := csv.NewReader(strings.NewReader(string(raw)))
 	reader.Comma, reader.FieldsPerRecord = '\t', 6
 	header, err := reader.Read()
 	if err != nil || !slices.Equal(header, []string{"SOURCE", "LOCAL_FILE", "FETCH_URL", "SHA256", "BYTES", "STATUS"}) {
-		return nil, false, fmt.Errorf("invalid source provenance header")
+		return nil, fmt.Errorf("invalid source provenance header")
 	}
 	allowed := map[string]bool{upstreamArchive: true}
 	for archive := range snapshotMembers {
@@ -272,58 +234,39 @@ func snapshotProvenance(raw []byte, blockScope, upstreamScope BundleScope) (map[
 		}
 	}
 	result := make(map[string]snapshotInputAsset)
-	alias := false
 	for {
 		row, err := reader.Read()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		name := row[1]
 		if !allowed[name] || result[name].Size != 0 {
-			return nil, false, fmt.Errorf("unexpected or duplicate v42 input %q", name)
+			return nil, fmt.Errorf("unexpected or duplicate v42 input %q", name)
 		}
-		alias = alias || (name == historicalResolver && row[0] == "PINNED V38 RESOLVER SOURCE (alias)")
 		u, err := url.Parse(row[2])
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.ContainsAny(row[2], " \t\r\n") {
-			return nil, false, fmt.Errorf("invalid provenance URL for %s", name)
+			return nil, fmt.Errorf("invalid provenance URL for %s", name)
 		}
-		switch {
-		case row[5] == "downloaded":
-			size, err := strconv.ParseInt(row[4], 10, 64)
-			limit := int64(32 << 20)
-			if name == upstreamArchive {
-				limit = 64 << 20
-			}
-			if err != nil || size <= 0 || size > limit || !isValidSHA256Hex(row[3]) {
-				return nil, false, fmt.Errorf("invalid downloaded input identity for %s", name)
-			}
-			result[name] = snapshotInputAsset{Size: size, SHA: row[3]}
-		case row[5] == "unavailable" && slices.Contains([]string{liveResolver, "antifilter-community.lst", "refilter-ipsum.lst"}, name),
-			row[5] == "diagnostic-unavailable" && name == "antifilter-ipsum.lst" &&
-				row[0] == "ANTIFILTER IPSUM IPV4 /24 SUMMARY" && row[2] == "https://antifilter.download/list/ipsum.lst":
-			if row[3] != "-" || row[4] != "0" {
-				return nil, false, fmt.Errorf("invalid unavailable source identity for %s", name)
-			}
-			placeholder := []byte("# Optional source unavailable during this build: " + row[2] + "\n")
-			spec := snapshotInputAsset{Size: int64(len(placeholder)), SHA: snapshotHash(placeholder)}
-			if row[5] == "unavailable" {
-				spec.Status = row[5]
-			}
-			result[name] = spec
-		default:
-			return nil, false, fmt.Errorf("invalid provenance status for %s", name)
+		if row[5] != "downloaded" {
+			return nil, fmt.Errorf("invalid provenance status for %s", name)
 		}
+		size, err := strconv.ParseInt(row[4], 10, 64)
+		limit := int64(32 << 20)
+		if name == upstreamArchive {
+			limit = 64 << 20
+		}
+		if err != nil || size <= 0 || size > limit || !isValidSHA256Hex(row[3]) {
+			return nil, fmt.Errorf("invalid downloaded input identity for %s", name)
+		}
+		result[name] = snapshotInputAsset{Size: size, SHA: row[3]}
 	}
 	if len(result) != len(allowed) {
-		return nil, false, fmt.Errorf("incomplete v42 source provenance")
+		return nil, fmt.Errorf("incomplete v42 source provenance")
 	}
-	if alias && (result[historicalResolver] != result[liveResolver] || result[liveResolver].SHA != resolverAliasSHA) {
-		return nil, false, fmt.Errorf("unverified historical resolver alias")
-	}
-	return result, alias, nil
+	return result, nil
 }
 
 func restoreInputBundle(path, output, provenanceSHA string, wanted map[string]snapshotInputAsset) error {

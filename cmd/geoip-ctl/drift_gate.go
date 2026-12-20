@@ -13,7 +13,7 @@ func runDriftGate(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	var opts gate.Options
 	fs.StringVar(&opts.Candidate, "candidate", "", "candidate artifact directory")
-	fs.StringVar(&opts.Reference, "same-input-reference", "", "historical or equivalent artifact directory on identical inputs")
+	fs.StringVar(&opts.Reference, "same-input-reference", "", "baseline or equivalent artifact directory on identical inputs")
 	fs.StringVar(&opts.Manifest, "release-manifest", "", "pinned same-input release manifest")
 	fs.StringVar(&opts.ManifestSHA256, "release-manifest-sha256", "", "expected SHA-256 of the release manifest")
 	fs.StringVar(&opts.Inputs, "inputs-dir", "", "verify the locked raw input inventory")

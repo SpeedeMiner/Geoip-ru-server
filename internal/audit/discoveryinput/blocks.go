@@ -17,7 +17,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
-// ReadDiscoveryBlockFeed prefers the published historical feed. Core releases
+// ReadDiscoveryBlockFeed prefers the published feed. Core releases
 // may omit it; only reviewed IP records and bounded subnet entries are direct
 // block evidence in that case.
 func ReadDiscoveryBlockFeed(releaseDir, dataDir, legacyPath string) (ipset.Space, error) {
@@ -57,7 +57,7 @@ func ReadDiscoveryBlockFeed(releaseDir, dataDir, legacyPath string) (ipset.Space
 	return ipset.FromPrefixes(prefixes)
 }
 
-// ReadDiscoveryMasks retains the historical verifier when its sidecar exists.
+// ReadDiscoveryMasks retains the legacy verifier when its sidecar exists.
 // Core binds admission records directly in the existing data manifest.
 func ReadDiscoveryMasks(releaseDir, dataDir, datSHA string) (ipset.Space, ipset.Space, error) {
 	var zero ipset.Space
@@ -182,7 +182,7 @@ func readDiscoveryAdmission(path string) ([]netip.Prefix, []map[string]string, e
 	return prefixes, rows, nil
 }
 
-// Keep the historical checksum requirement for published effective feeds.
+// Keep the checksum requirement for published effective feeds.
 func DiscoveryBlockDigest(legacyPath string, space ipset.Space) (string, error) {
 	if _, err := os.Stat(legacyPath); err == nil {
 		checksum, err := os.ReadFile(legacyPath + ".sha256sum")

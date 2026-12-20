@@ -46,16 +46,10 @@ type sourcePair struct {
 
 var sourceRoots = []string{
 	"Telegram", "runetfreedom-static-telegram", "selected-origins", "selected-origin-labels",
-	"RIS", "RIR", "W1ZARDZ", "Loyalsoldier",
-	"davoyan-geoip.dat", "grimbird-geoip.dat", "hydra-geoip.dat", "v2fly-geoip.dat",
-	"v2fly-geoip.dat.sha256sum", "loyalsoldier-by.dat", "loyalsoldier-private.dat", "loyalsoldier-ru.dat",
-	"escapingworm-operator-cidr.txt", "w1zardz-ru-ipv4.txt", "kyoresuas-ru-standard-ipv4.txt",
-	"kyoresuas-ru-standard-ipv6.txt", "kyoresuas-services.json", "telegram-official-cidrs.txt",
+	"RIS", "RIR", "telegram-official-cidrs.txt",
 	"delegated-afrinic-latest", "delegated-apnic-latest", "delegated-arin-extended-latest",
 	"delegated-lacnic-latest", "delegated-ripencc-latest", "iana-ipv4-special-registry.csv",
 	"iana-ipv6-special-registry.csv", "as-ip-blocks.tar.gz", advisoryIP, "antifilter-subnet.lst",
-	"geoip_RU_v38_approved_blocked_baseline.txt", "geoip_RU_v38_pinned_antifilter-ip.lst",
-	"geoip_RU_v38_pinned_antifilter-ipresolve.lst", "geoip_RU_v38_pinned_antifilter-subnet.lst",
 }
 
 func compareInventory(path string) (*SemanticReport, error) {
@@ -169,11 +163,8 @@ func sourceRow(name string, family int, old, now map[netip.Prefix]bool, raw bool
 		row.PreviousAddresses, row.CurrentAddresses = prior.V6.Count(), current.V6.Count()
 		row.Added, row.Removed = added.V6.Count(), removed.V6.Count()
 	}
-	pinned := strings.HasPrefix(name, "geoip_RU_v38_")
 	if name == advisoryIP {
 		row.RoutingRole = "ADVISORY"
-	} else if pinned {
-		row.RoutingRole = "HISTORICAL_EVIDENCE"
 	}
 	if (!added.IsEmpty() || !removed.IsEmpty()) && len(after) < (len(before)+1)/2 {
 		row.Reasons = append(row.Reasons, "RECORD_COUNT_COLLAPSE")
@@ -187,19 +178,15 @@ func sourceRow(name string, family int, old, now map[netip.Prefix]bool, raw bool
 	if scaledAbove(row.Removed, 10, row.PreviousAddresses) {
 		row.Reasons = append(row.Reasons, "EXCESSIVE_LOSS")
 	}
-	protected := name == "Telegram" || name == "Loyalsoldier:PRIVATE"
+	protected := name == "Telegram"
 	if raw {
-		protected = pinned || strings.HasPrefix(name, "iana-") ||
-			name == "loyalsoldier-private.dat:PRIVATE" || name == "telegram-official-cidrs.txt"
+		protected = strings.HasPrefix(name, "iana-") || name == "telegram-official-cidrs.txt"
 	}
 	if protected && !removed.IsEmpty() {
 		row.Reasons = append(row.Reasons, "PROTECTED_SEGMENT_LOST")
 	}
 	if raw && broad {
 		row.Reasons = append(row.Reasons, "NEW_OVERBROAD_PREFIX")
-	}
-	if raw && pinned && !added.IsEmpty() {
-		row.Reasons = append(row.Reasons, "PINNED_SEGMENT_CHANGED")
 	}
 	if name == advisoryIP && family == 4 && row.PreviousAddresses != "0" && slices.Equal(row.Reasons, []string{"EXCESSIVE_LOSS"}) {
 		allowed := false

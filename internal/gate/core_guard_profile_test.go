@@ -9,7 +9,7 @@ import (
 
 func TestCoreGuardProfile(t *testing.T) {
 	dir := t.TempDir()
-	path := mustWrite(t, dir, "manifest.json", []byte(`{"schema_version":"v42-core-v1","source_profile":"core-v42"}`))
+	path := mustWrite(t, dir, "manifest.json", []byte(`{"schema_version":"v42-core-v2","source_profile":"core-v42"}`))
 	digest, err := shaFileHex(path)
 	if err != nil {
 		t.Fatal(err)
@@ -28,18 +28,21 @@ func TestCoreGuardProfile(t *testing.T) {
 		}
 		return m
 	}
-	m := newManifest("v42-authoritative-core", "v42-core-v1", map[string]string{})
+	m := newManifest("v42-authoritative-core", "v42-core-v2", map[string]string{})
 	if core, err := coreGuardProfile(m, dir); err != nil || !core {
 		t.Fatalf("bound Core rejected: %v", err)
 	}
-	for _, key := range coreDiscoveryKeys {
-		mixed := newManifest("v42-authoritative-core", "v42-core-v1", map[string]string{key: ""})
-		if _, err := coreGuardProfile(mixed, dir); err == nil {
-			t.Fatalf("mixed input %s accepted", key)
-		}
+	mixed := newManifest("v42-authoritative-core", "v42-core-v2", map[string]string{"unexpected_source": ""})
+	if _, err := coreGuardProfile(mixed, dir); err == nil {
+		t.Fatal("unknown input accepted")
+	}
+	mixed = newManifest("v42-authoritative-core", "v42-core-v2", map[string]string{})
+	mixed["unexpected_attribution"] = json.RawMessage(`{}`)
+	if _, err := coreGuardProfile(mixed, dir); err == nil {
+		t.Fatal("unknown manifest section accepted")
 	}
 	for _, mixed := range []map[string]json.RawMessage{
-		newManifest("legacy", "v42-core-v1", map[string]string{}),
+		newManifest("legacy", "v42-core-v2", map[string]string{}),
 		newManifest("v42-authoritative-core", "unknown", map[string]string{}),
 	} {
 		if _, err := coreGuardProfile(mixed, dir); err == nil {
@@ -49,12 +52,8 @@ func TestCoreGuardProfile(t *testing.T) {
 	if _, err := coreGuardProfile(m, ""); err == nil {
 		t.Fatal("unbound Core accepted")
 	}
-	historical := newManifest("v42-authoritative-core", "v42-normalized-v1", map[string]string{"hydra_geoip": "bound"})
-	if core, err := coreGuardProfile(historical, ""); err != nil || core {
-		t.Fatalf("historical dispatch changed: %v", err)
-	}
-	if core, err := coreGuardProfile(map[string]json.RawMessage{}, ""); err != nil || core {
-		t.Fatalf("legacy dispatch changed: %v", err)
+	if _, err := coreGuardProfile(map[string]json.RawMessage{}, ""); err == nil {
+		t.Fatal("missing profile accepted")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"schema_version":"v42-normalized-v1"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -75,5 +74,13 @@ func TestCoreGuardProfile(t *testing.T) {
 	}
 	if _, err := coreGuardProfile(newManifest("v42-authoritative-core", "v42-core-v1", map[string]string{}), dir); err == nil {
 		t.Fatal("mixed version accepted")
+	}
+	bound := newManifest("v42-authoritative-core", "v42-core-v2", map[string]string{})
+	bound["source_health"] = json.RawMessage(`{"status":"PASS"}`)
+	bound["block_diagnostic_state"] = json.RawMessage(`{"status":"RETAINED"}`)
+	bound["predecessor_release_sha"] = json.RawMessage(`"0123456789abcdef0123456789abcdef01234567"`)
+	bound["temporary_hold"] = json.RawMessage(`{"active":false}`)
+	if core, err := coreGuardProfile(bound, dir); err != nil || !core {
+		t.Fatalf("health-bound Core manifest rejected: core=%v err=%v", core, err)
 	}
 }

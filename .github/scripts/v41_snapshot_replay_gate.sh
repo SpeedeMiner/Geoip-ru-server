@@ -22,19 +22,12 @@ as_of="$(jq -er '.review_as_of | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))' "
 (cd "$tools"; sha256sum --check --strict SHA256SUMS)
 
 upstream_scope="$("$tools/geoip-ctl" release-manifest upstream-scope "$candidate" --manifest "$manifest")"
-restore_args=()
-if [[ "$upstream_scope" == core-upstream ]]; then restore_args=(--upstream-catalog "$PWD/.github/data/v41-upstream-sources.json"); fi
+[[ "$upstream_scope" == native-upstream ]]
 "$tools/geoip-ctl" restore-snapshot --inputs-dir "$candidate" --out-dir "$restored" \
-  --release-manifest "$manifest" --release-manifest-sha256 "$manifest_sha" --source-sha "$(git rev-parse HEAD)" "${restore_args[@]}"
+  --release-manifest "$manifest" --release-manifest-sha256 "$manifest_sha" --source-sha "$(git rev-parse HEAD)"
 # RestoreSnapshot has already verified the policy marker against the pinned release manifest.
 jq -e 'type == "object" and .core_blocks == true' "$candidate/geoip_RU_v41_manifest.json" >/dev/null
-block_args=(--core-blocks)
-case "$upstream_scope" in
-  core-upstream) block_args+=(--core-upstream) ;;
-  native-upstream) block_args+=(--native-upstream) ;;
-  upstream) ;;
-  *) echo "::error::Unknown upstream scope: $upstream_scope"; exit 2 ;;
-esac
+block_args=(--core-blocks --native-upstream)
 mkdir "$replay" "$artifacts"
 uid="$(id -u)"
 gid="$(id -g)"

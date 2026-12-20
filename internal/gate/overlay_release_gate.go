@@ -30,12 +30,10 @@ var (
 		"rir":                           "regional_rir_inventory",
 		"regional_origin_prefixes":      "regional_origin_prefixes",
 		"regional_admission_exclusions": "regional_admission_exclusions",
-		"hydra":                         "hydra_geoip",
 		"reviewed_operator_prefixes":    "reviewed_operator_prefixes",
 		"kyoresuas_v4":                  "kyoresuas_standard_ipv4",
 		"kyoresuas_v6":                  "kyoresuas_standard_ipv6",
 		"kyoresuas_services":            "kyoresuas_services_json",
-		"w1zardz":                       "w1zardz_direct",
 		"hxehex_ip":                     "hxehex_ipwhitelist",
 		"escapingworm":                  "escapingworm_operator_whitelist",
 	}
@@ -462,7 +460,6 @@ type ReleaseGateOptions struct {
 	NormalizedDir                string
 	BasePath                     string
 	GeoIPPath                    string
-	HydraPath                    string
 	ManifestPath                 string
 	QualityPath                  string
 	HardPath                     string
@@ -478,7 +475,6 @@ type ReleaseGateOptions struct {
 	SharedPath                   string
 	RegionalOriginPrefixesPath   string
 	RIRPath                      string
-	W1zardzPath                  string
 	VerifiedServiceOverlayPath   string
 	DataDir                      string
 }
@@ -620,6 +616,9 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if !coreProfile {
+		return errors.New("release gate requires Core profile")
+	}
 	fieldPaths := map[string]string{
 		"hard":                          opts.HardPath,
 		"core":                          opts.CorePath,
@@ -627,14 +626,9 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 		"rir":                           opts.RIRPath,
 		"regional_origin_prefixes":      opts.RegionalOriginPrefixesPath,
 		"regional_admission_exclusions": opts.RegionalAdmissionPath,
-		"hydra":                         opts.HydraPath,
 		"reviewed_operator_prefixes":    opts.ReviewedOperatorPrefixesPath,
-		"w1zardz":                       opts.W1zardzPath,
 	}
 	for field, key := range releaseGateSourceKeys {
-		if coreProfile && (key == "hydra_geoip" || key == "w1zardz_direct") {
-			continue
-		}
 		if reduced && retiredServiceKeys[key] {
 			if _, exists := inputSHA[key]; exists {
 				return errors.New("retired source in v42 manifest")
@@ -642,11 +636,6 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 			continue
 		}
 		if err := verifyHashMatch(inputSHA, key, fieldPaths[field]); err != nil {
-			return err
-		}
-	}
-	if !coreProfile {
-		if err := verifyHashMatch(inputSHA, "w1zardz_gaming_exclusions", filepath.Join(dataDir, "v41-w1zardz-gaming-exclusions.txt")); err != nil {
 			return err
 		}
 	}
@@ -839,12 +828,9 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 		return errors.New("LOCAL_CLOUD coverage missing after mandatory exceptions")
 	}
 
-	// The new Core contract must reconstruct both masks before claiming PASS.
-	// Historical paths retain their existing guard verification.
-	if coreProfile {
-		if err := VerifyCoreGlobalGuard(opts.GlobalGuardRoot, dataDir, opts.BGPIndexDir, opts.NormalizedDir, opts.ManifestPath, opts.GeoIPPath); err != nil {
-			return err
-		}
+	// Reconstruct both masks before claiming PASS.
+	if err := VerifyCoreGlobalGuard(opts.GlobalGuardRoot, dataDir, opts.BGPIndexDir, opts.NormalizedDir, opts.ManifestPath, opts.GeoIPPath); err != nil {
+		return err
 	}
 	// Verify global guard manifest presence if requested
 	if opts.GlobalGuardRoot != "" {
@@ -941,7 +927,11 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	sec.WriteString("Observed CIDRs describe current DIRECT/hard overlaps, not blocks or approvals\n")
 	sec.WriteString("Unresolved source conflicts: audit-only; no automatic changes to DIRECT\n")
 
-	origRaw, err := os.ReadFile(opts.QualityPath)
+	return appendReleaseGateReport(opts.QualityPath, sec.String(), opts.GlobalGuardRoot != "", stdout)
+}
+
+func appendReleaseGateReport(path, section string, guard bool, stdout io.Writer) error {
+	origRaw, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
@@ -950,15 +940,15 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 		return errors.New("release gate report marker already exists in quality report")
 	}
 	guardLine := ""
-	if opts.GlobalGuardRoot != "" {
+	if guard {
 		guardLine = "\nGLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS\n"
 	}
-	updated := strings.TrimRight(orig, "\n") + "\n" + sec.String() + guardLine
-	if err := os.WriteFile(opts.QualityPath, []byte(updated), 0o644); err != nil {
+	updated := strings.TrimRight(orig, "\n") + "\n" + section + guardLine
+	if err := os.WriteFile(path, []byte(updated), 0o644); err != nil {
 		return err
 	}
 	if stdout != nil {
-		fmt.Fprintf(stdout, "Updated release quality report: %s\n", opts.QualityPath)
+		fmt.Fprintf(stdout, "Updated release quality report: %s\n", path)
 	}
 	return nil
 }

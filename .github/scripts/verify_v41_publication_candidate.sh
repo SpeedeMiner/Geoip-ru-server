@@ -45,32 +45,15 @@ if [[ ! -x "$geoip_ctl" ]]; then
   geoip_ctl="$compiler_dir/geoip-ctl"
   (cd "$scripts/../.." && GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$geoip_ctl" ./cmd/geoip-ctl)
 fi
-block_profile() {
-  jq -er 'if type != "object" then error("invalid policy")
-    elif has("core_blocks") then
-      if .core_blocks == true then "core" elif .core_blocks == false then "historical" else error("invalid core_blocks") end
-    else "historical" end' "$1"
+native_profile() {
+  jq -e 'type == "object" and .pipeline_contract == "v42-core-v2" and
+    .source_profile == "v42-authoritative-core" and .core_blocks == true' "$1" >/dev/null
 }
-upstream_profile() {
-  jq -er 'if .pipeline_contract == "v42-core-v2" then
-    if .source_profile == "v42-authoritative-core" and .core_blocks == true then "native"
-    else error("invalid native generation") end
-    elif .pipeline_contract == "v42-core-v1" then
-    if .source_profile == "v42-authoritative-core" and .core_blocks == true then "core"
-    else error("invalid Core generation") end
-    else "historical" end' "$1"
-}
-candidate_block_profile="$(block_profile "$V41_MANIFEST")"
-candidate_upstream_profile="$(upstream_profile "$V41_MANIFEST")"
-[[ "$candidate_block_profile" == core && "$candidate_upstream_profile" == native && "$V42_PIPELINE_MODE" == v42 ]]
+native_profile "$V41_MANIFEST"
+[[ "$V42_PIPELINE_MODE" == v42 ]]
 upstream_args=(--native-upstream)
-bundle_profile=(--block-inputs)
-count_profile=(--feeds "$BLOCKED_IP_RAW_INPUT" "$BLOCKED_IPRESOLVE_INPUT" "$BLOCKED_SUBNET_INPUT")
-if [[ "$candidate_block_profile" == core ]]; then
-  [[ "$V42_PIPELINE_MODE" == v42 ]]
-  bundle_profile=(--core-block-inputs)
-  count_profile=(--core-blocks --subnet "$BLOCKED_SUBNET_INPUT")
-fi
+bundle_profile=(--core-block-inputs)
+count_profile=(--core-blocks --subnet "$BLOCKED_SUBNET_INPUT")
 if [[ "$stage" == --check-health ]]; then
   "$geoip_ctl" release-manifest verify . --manifest "$RELEASE_MANIFEST"
 elif [[ "$stage" == publish ]]; then
@@ -191,8 +174,7 @@ if ! previous_tag_sha="$(git ls-remote --exit-code --refs "$remote" "refs/tags/$
   echo "::error::Previous snapshot tag does not point to the exact release commit" >&2
   exit 1
 fi
-archive_args=()
-if [[ "$V42_PIPELINE_MODE" == v42 ]]; then archive_args+=(--reduced); fi
+archive_args=(--reduced --previous-native-upstream --candidate-native-upstream --previous-core-blocks --candidate-core-blocks)
 previous_policy_sha="$(jq -er '.assets["geoip_RU_v41_manifest.json"].sha256 | select(test("^[0-9a-f]{64}$"))' "$previous_release_manifest")"
 previous_policy_bytes="$(jq -er '.assets["geoip_RU_v41_manifest.json"].bytes | select(type == "number" and . > 0)' "$previous_release_manifest")"
 [[ "$(wc -c < "$previous_manifest")" -eq "$previous_policy_bytes" ]]
@@ -217,26 +199,13 @@ if jq -e 'has("temporary_hold")' "$V41_MANIFEST" >/dev/null; then
     --policy "$hold_data/v42-temporary-hold-policy.json" --retention "$hold_data/v41-temporary-release-retention.tsv" \
     --predecessor "$ref" --previous-manifest "$previous_release_manifest" --previous-dat "$RUNNER_TEMP/previous-geoip.dat"
 fi
-previous_block_profile="$(block_profile "$previous_manifest")"
-previous_upstream_profile="$(upstream_profile "$previous_manifest")"
-if [[ "$previous_upstream_profile" == core ]]; then
-  previous_source_sha="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$previous_release_manifest")"
-  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-    --connect-timeout 15 --max-time 90 --max-filesize 1048576 \
-    "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${previous_source_sha}/.github/data/v41-upstream-sources.json" \
-    -o "$compiler_dir/previous-upstream-catalog.json"
-  archive_args+=(--previous-core-upstream --previous-catalog "$compiler_dir/previous-upstream-catalog.json")
-fi
-if [[ "$previous_upstream_profile" == native ]]; then archive_args+=(--previous-native-upstream); fi
-if [[ "$candidate_upstream_profile" == native ]]; then archive_args+=(--candidate-native-upstream); fi
+native_profile "$previous_manifest"
 if [[ "$stage" == publish ]]; then
   "$geoip_ctl" validate block-feed-counts \
     --previous "$previous_block_stats" --candidate "$BLOCKED_STATS_INPUT" \
     "${count_profile[@]}" \
     "${feed_provenance[@]}" --reviewed-sha256 "${REVIEWED_BLOCK_FEEDS_SHA:-}" | tee -a "$GITHUB_STEP_SUMMARY"
 fi
-if [[ "$previous_block_profile" == core ]]; then archive_args+=(--previous-core-blocks); fi
-if [[ "$candidate_block_profile" == core ]]; then archive_args+=(--candidate-core-blocks); fi
 if [[ -n "${V41_ARCHIVE_CACHE_DIR:-}" ]]; then
   archive_args+=(--store "$V41_ARCHIVE_CACHE_DIR")
 fi

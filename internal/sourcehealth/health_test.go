@@ -381,19 +381,22 @@ func TestReviewedRecoveryPublicationBinding(t *testing.T) {
 func TestCoreHealthInventory(t *testing.T) {
 	input := Snapshot{Upstream: "/upstream", Registry: "/registry", Block: "/block", IPverse: "/ipverse"}
 	spec, core := snapshotSpec(input)
-	for _, name := range []string{"loyalsoldier-private.dat", telegramSource, "antifilter-subnet.lst", "as-ip-blocks.tar.gz", "delegated-afrinic-latest", "delegated-apnic-latest", "delegated-arin-extended-latest", "delegated-lacnic-latest", "delegated-ripencc-latest", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv"} {
+	for _, name := range []string{telegramSource, "antifilter-subnet.lst", "as-ip-blocks.tar.gz", "delegated-afrinic-latest", "delegated-apnic-latest", "delegated-arin-extended-latest", "delegated-lacnic-latest", "delegated-ripencc-latest", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv"} {
 		if core[name] == "" {
 			t.Fatalf("missing Core required source: %s", name)
 		}
 	}
-	for _, name := range []string{"hydra-geoip.dat", "v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "w1zardz-ru-ipv4.txt", "antifilter-ip.lst"} {
+	if len(core) != 10 {
+		t.Fatalf("unexpected Core source count: %d (%v)", len(core), core)
+	}
+	for _, name := range []string{"third-party.dat", "antifilter-ip.lst"} {
 		if core[name] != "" {
 			t.Fatalf("unexpected retired source: %s", name)
 		}
 	}
 	dat := spec["dat"].([]map[string]any)
 	block := spec["block"].([]map[string]any)
-	if len(dat) != 1 || dat[0]["name"] != "loyalsoldier-private.dat" || len(block) != 1 || block[0]["name"] != "antifilter-subnet.lst" {
+	if len(dat) != 0 || len(block) != 1 || block[0]["name"] != "antifilter-subnet.lst" {
 		t.Fatalf("unexpected inventory: %v", spec)
 	}
 	if err := verifyPins(); err != nil {

@@ -9,9 +9,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-
-	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
-	"google.golang.org/protobuf/proto"
 )
 
 type trieNode struct {
@@ -164,30 +161,6 @@ func unionInto(dst, src *ipTrie) {
 	dst.compress()
 }
 
-func cidrPrefix(cidr *router.CIDR) (netip.Prefix, bool) {
-	if cidr == nil || cidr.Prefix > 128 {
-		return netip.Prefix{}, false
-	}
-	var addr netip.Addr
-	switch len(cidr.Ip) {
-	case 4:
-		var b [4]byte
-		copy(b[:], cidr.Ip)
-		addr = netip.AddrFrom4(b)
-	case 16:
-		var b [16]byte
-		copy(b[:], cidr.Ip)
-		addr = netip.AddrFrom16(b)
-	default:
-		return netip.Prefix{}, false
-	}
-	if int(cidr.Prefix) > addr.BitLen() {
-		return netip.Prefix{}, false
-	}
-	prefix := netip.PrefixFrom(addr, int(cidr.Prefix))
-	return prefix, prefix == prefix.Masked()
-}
-
 func textRecord(record, path string) (netip.Prefix, bool, error) {
 	line := strings.TrimSpace(strings.TrimPrefix(record, "\ufeff"))
 	if line == "" || strings.HasPrefix(line, "#") {
@@ -225,30 +198,12 @@ func textRecord(record, path string) (netip.Prefix, bool, error) {
 	return netip.Prefix{}, false, nil
 }
 
-func insertBuiltInPrivate(t *ipTrie, historical bool) {
+func insertBuiltInPrivate(t *ipTrie) {
 	for _, value := range BuiltInPrivatePrefixes() {
-		if historical && value == "192.88.99.0/24" {
-			continue
-		}
 		if p, err := netip.ParsePrefix(value); err == nil {
 			t.insert(p)
 		}
 	}
-}
-
-func loadGeoIP(path string) (*router.GeoIPList, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	if len(data) == 0 {
-		return nil, fmt.Errorf("empty GeoIP file: %s", path)
-	}
-	list := new(router.GeoIPList)
-	if err := proto.Unmarshal(data, list); err != nil {
-		return nil, fmt.Errorf("invalid GeoIP %s: %w", path, err)
-	}
-	return list, nil
 }
 
 func loadTextPrefixes(trie *ipTrie, path string) (int, error) {

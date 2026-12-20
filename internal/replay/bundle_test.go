@@ -114,13 +114,6 @@ func TestBlockBundleOptionalUnavailableAndAlias(t *testing.T) {
 			fmt.Fprintf(&sb, "RE-FILTER\t%s\t%s\t-\t0\tunavailable\n", name, url)
 			continue
 		}
-		if name == "antifilter-ipsum.lst" {
-			url := "https://antifilter.download/list/ipsum.lst"
-			body := "# Optional source unavailable during this build: " + url + "\n"
-			_ = os.WriteFile(filepath.Join(src, name), []byte(body), 0o644)
-			fmt.Fprintf(&sb, "ANTIFILTER IPSUM IPV4 /24 SUMMARY\t%s\t%s\t-\t0\tdiagnostic-unavailable\n", name, url)
-			continue
-		}
 		body := "block-" + name + "\n"
 		sum := sha256.Sum256([]byte(body))
 		_ = os.WriteFile(filepath.Join(src, name), []byte(body), 0o644)
@@ -237,7 +230,7 @@ func TestCoreBlockBundleRoundTripAndIntegrity(t *testing.T) {
 		t.Fatalf("subnet mismatch: %v", err)
 	}
 	if _, err := VerifyBundle(prov, arch, BundleScopeBlock, ""); err == nil {
-		t.Fatal("historical verification accepted reduced archive")
+		t.Fatal("non-Core block verification accepted Core archive")
 	}
 	legacyDir := t.TempDir()
 	legacyProv, legacySrc := writeBundleFixture(t, legacyDir, BlockBundleMembers)
@@ -246,46 +239,7 @@ func TestCoreBlockBundleRoundTripAndIntegrity(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := VerifyBundle(legacyProv, legacyArch, BundleScopeCoreBlock, ""); err == nil {
-		t.Fatal("Core verification accepted historical archive")
-	}
-	projected := filepath.Join(legacyDir, "projected")
-	if _, err := RestoreHistoricalBlockSubnet(legacyProv, legacyArch, projected); err != nil {
-		t.Fatal(err)
-	}
-	entries, err = os.ReadDir(projected)
-	if err != nil || len(entries) != 1 || entries[0].Name() != subnet {
-		t.Fatalf("unexpected historical projection: %v, %v", entries, err)
-	}
-	legacyWant, err := os.ReadFile(filepath.Join(legacySrc, subnet))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err = os.ReadFile(filepath.Join(projected, subnet))
-	if err != nil || !bytes.Equal(legacyWant, got) {
-		t.Fatalf("projected subnet mismatch: %v", err)
-	}
-	if _, err := RestoreHistoricalBlockSubnet(legacyProv, legacyArch, projected); err == nil {
-		t.Fatal("historical projection overwrote existing directory")
-	}
-	if _, err := RestoreHistoricalBlockSubnet(prov, arch, filepath.Join(tmp, "wrong-profile")); err == nil {
-		t.Fatal("historical projection accepted Core archive")
-	}
-	// The transition must not waive the authenticated historical envelope.
-	corrupt, err := os.ReadFile(legacyArch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	corrupt[len(corrupt)-8] ^= 1
-	badArchive := filepath.Join(legacyDir, "corrupt.tar.gz")
-	if err := os.WriteFile(badArchive, corrupt, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	badOut := filepath.Join(legacyDir, "corrupt-projection")
-	if _, err := RestoreHistoricalBlockSubnet(legacyProv, badArchive, badOut); err == nil {
-		t.Fatal("historical projection accepted corrupt archive")
-	}
-	if _, err := os.Stat(badOut); !os.IsNotExist(err) {
-		t.Fatalf("corrupt archive created output: %v", err)
+		t.Fatal("Core verification accepted legacy block archive")
 	}
 	want[0] ^= 1
 	if err := os.WriteFile(filepath.Join(src, subnet), want, 0o644); err != nil {
@@ -308,8 +262,8 @@ func TestBlockBundleScopeForPolicy(t *testing.T) {
 		raw  string
 		want BundleScope
 	}{
-		{`{}`, BundleScopeBlock},
-		{`{"core_blocks":false}`, BundleScopeBlock},
+		{`{}`, ""},
+		{`{"core_blocks":false}`, ""},
 		{`{"core_blocks":true}`, BundleScopeCoreBlock},
 		{`{"core_blocks":null}`, ""},
 		{`{"core_blocks":"true"}`, ""},
@@ -330,89 +284,22 @@ func TestBlockBundleScopeForPolicy(t *testing.T) {
 	}
 }
 
-// A Core generation has exactly the accepted Core upstream projection. Other
-// generation provenance must not silently be accepted by the reduced reader.
-func TestCoreUpstreamBundleRoundTrip(t *testing.T) {
-	root := t.TempDir()
-	catalog := filepath.Join(root, "catalog.json")
-	raw := []byte(`[{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat","loyalsoldier-ru.dat":"dat/ru.dat"}},{"repository":"hydraponique/roscomvpn-geoip","release":"latest","files":{"hydra-geoip.dat":"geoip.dat"}}]`)
-	if err := os.WriteFile(catalog, raw, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	names := []string{upstreamArchive}
-	for archive := range snapshotMembers {
-		names = append(names, snapshotMemberNames(archive, BundleScopeCoreBlock, BundleScopeCoreUpstream)...)
-	}
-	prov, src := writeBundleFixture(t, root, names)
-	archive := filepath.Join(root, "core.tar.gz")
-	if _, err := CreateBundle(prov, src, archive, BundleScopeCoreUpstream, catalog); err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(root, "restored")
-	result, err := RestoreBundle(prov, archive, out, BundleScopeCoreUpstream, catalog)
-	if err != nil || len(result.Files) != 2 {
-		t.Fatalf("Core upstream restore: %v", err)
-	}
-	for _, name := range coreUpstreamMembers() {
-		want, err := os.ReadFile(filepath.Join(src, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := os.ReadFile(filepath.Join(out, name))
-		if err != nil || !bytes.Equal(got, want) {
-			t.Fatalf("restored member %s: %v", name, err)
-		}
-	}
-	if _, err := VerifyBundle(prov, archive, BundleScopeUpstream, catalog); err == nil {
-		t.Fatal("historical reader accepted Core upstream archive")
-	}
-	mixed, mixedSrc := writeBundleFixture(t, t.TempDir(), append(names, "hydra-geoip.dat"))
-	if _, err := CreateBundle(mixed, mixedSrc, filepath.Join(root, "mixed.tar.gz"), BundleScopeCoreUpstream, catalog); err == nil {
-		t.Fatal("Core writer accepted mixed provenance")
-	}
-	if err := os.WriteFile(filepath.Join(src, "loyalsoldier-private.dat"), []byte("corrupt"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := CreateBundle(prov, src, filepath.Join(root, "bad.tar.gz"), BundleScopeCoreUpstream, catalog); err == nil {
-		t.Fatal("Core writer accepted corrupt PRIVATE")
-	}
-	if err := os.WriteFile(catalog, bytes.ReplaceAll(raw, []byte("dat/private.dat"), []byte("dat/ru.dat")), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := VerifyBundle(prov, archive, BundleScopeCoreUpstream, catalog); err == nil {
-		t.Fatal("Core verifier accepted wrong PRIVATE catalog identity")
-	}
-	for _, invalid := range []string{
-		`[]`,
-		`[{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat","unknown.dat":"dat/unknown.dat"}}]`,
-		`[{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat"}},{"repository":"Loyalsoldier/geoip","branch":"release","files":{"loyalsoldier-private.dat":"dat/private.dat"}}]`,
-	} {
-		if err := os.WriteFile(catalog, []byte(invalid), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := VerifyBundle(prov, archive, BundleScopeCoreUpstream, catalog); err == nil {
-			t.Fatal("Core verifier accepted invalid catalog")
-		}
-	}
-}
-
 func TestUpstreamBundleScopeForPolicy(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "policy.json")
 	pin := strings.Repeat("a", 64)
-	core := fmt.Sprintf(`{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, pin)
+	native := fmt.Sprintf(`{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, pin)
 	for _, tc := range []struct {
 		raw  string
 		want BundleScope
 	}{
-		{`{}`, BundleScopeUpstream},
-		{`{"source_profile":"v42-authoritative-core","pipeline_contract":"v42-normalized-v1","core_blocks":true}`, BundleScopeUpstream},
-		{core, BundleScopeCoreUpstream},
-		{strings.Replace(core, "v42-core-v1", "v42-core-v2", 1), BundleScopeNativeUpstream},
-		{strings.Replace(core, "v42-core-v1", "unknown", 1), ""},
-		{strings.Replace(core, "v42-authoritative-core", "legacy", 1), ""},
-		{strings.Replace(core, "true", "false", 1), ""},
-		{strings.Replace(core, pin, "wrong", 1), ""},
-		{strings.Replace(core, `"input_sha256":{}`, `"input_sha256":{"hydra_geoip":"bound"}`, 1), ""},
+		{`{}`, ""},
+		{`{"source_profile":"v42-authoritative-core","pipeline_contract":"v42-normalized-v1","core_blocks":true}`, ""},
+		{strings.Replace(native, "v42-core-v2", "v42-core-v1", 1), ""},
+		{native, BundleScopeNativeUpstream},
+		{strings.Replace(native, "v42-core-v2", "unknown", 1), ""},
+		{strings.Replace(native, "v42-authoritative-core", "legacy", 1), ""},
+		{strings.Replace(native, "true", "false", 1), ""},
+		{strings.Replace(native, pin, "wrong", 1), ""},
 	} {
 		if err := os.WriteFile(path, []byte(tc.raw), 0o644); err != nil {
 			t.Fatal(err)
@@ -430,7 +317,7 @@ func TestUpstreamBundleScopeForPolicy(t *testing.T) {
 }
 
 // Native generations have an explicit policy marker and a Telegram-only
-// upstream bundle; historical Core bundles remain a distinct strict profile.
+// upstream bundle.
 func TestNativeUpstreamBundleRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	names := []string{upstreamArchive}
@@ -450,18 +337,8 @@ func TestNativeUpstreamBundleRoundTrip(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(out, "telegram-official-cidrs.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(out, "loyalsoldier-private.dat")); !os.IsNotExist(err) {
-		t.Fatal("unexpected PRIVATE member")
-	}
-	mixed, mixedSrc := writeBundleFixture(t, t.TempDir(), append(names, "loyalsoldier-private.dat"))
+	mixed, mixedSrc := writeBundleFixture(t, t.TempDir(), append(names, "unexpected.dat"))
 	if _, err := CreateBundle(mixed, mixedSrc, filepath.Join(root, "mixed.tar.gz"), BundleScopeNativeUpstream, ""); err == nil {
 		t.Fatal("accepted mixed generation")
-	}
-	body, err := os.ReadFile(prov)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := snapshotProvenance(body, BundleScopeCoreBlock, BundleScopeCoreUpstream); err == nil {
-		t.Fatal("historical Core accepted native provenance")
 	}
 }

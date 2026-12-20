@@ -691,7 +691,7 @@ func Inventory(create bool, tr Transport) (map[string]AssetMeta, error) {
 				"--target", tr.Getenv("GITHUB_SHA"),
 				"--prerelease", "--latest=false",
 				"--title", "Locked GeoIP inputs CAS",
-				"--notes", "Historical replay only; not a live source or client release."); cerr != nil {
+				"--notes", "Pinned replay archive only; not a live source or client release."); cerr != nil {
 				return nil, cerr
 			}
 		}

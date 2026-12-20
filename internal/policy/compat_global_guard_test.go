@@ -6,9 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
-	"google.golang.org/protobuf/proto"
 )
 
 func TestComputeGlobalGuardProvidersReadsIPverseV4V6(t *testing.T) {
@@ -76,10 +74,8 @@ func TestComputeGlobalGuardProvidersReadsIPverseV4V6(t *testing.T) {
 	}
 }
 
-// Synthetic regression only: positive BYOIP and P10 do not establish a real
-// production replay fixture. The policy mask and Hydra attribution have separate
-// oracles, so a change in advisory coverage cannot silently change P10.
-func TestGlobalGuardIndependentOfHydraAttribution(t *testing.T) {
+// Synthetic regression for the independent Core guard mask, including BYOIP.
+func TestGlobalGuardIndependentMask(t *testing.T) {
 	provider := policyTestSpace("192.0.2.0/24", "2001:db8::/120")
 	v4 := risKey{prefix: netip.MustParsePrefix("192.0.2.0/25"), asn: 64500}
 	v6 := risKey{prefix: netip.MustParsePrefix("2001:db8::/121"), asn: 64500}
@@ -119,64 +115,6 @@ func TestGlobalGuardIndependentOfHydraAttribution(t *testing.T) {
 			t.Fatal("independent guard differs from the exact nonempty P10 fixture")
 		}
 		return result
-	}
-	baseline := build() // No Hydra file exists during the policy computation.
-	root := t.TempDir()
-	idxDir := filepath.Join(root, "loo-bgp-index")
-	if err := os.Mkdir(idxDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write := func(path string, raw []byte) {
-		t.Helper()
-		if err := os.WriteFile(path, raw, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write(filepath.Join(root, "v41-global-infrastructure-asns.tsv"), []byte("ASN\tPROVIDER\tPOLICY\nAS64501\tFixture\tDENY_GEOIP_ONLY\n"))
-	write(filepath.Join(idxDir, "global_asn_ipverse.jsonl"), []byte(`{"asn":64501,"ipv4":["192.0.2.0/24"],"ipv6":["2001:db8::/120"]}`+"\n"))
-	direct := policyTestSpace("192.0.2.64/26", "192.0.2.128/27", "2001:db8::40/122", "2001:db8::80/123").toIPSetSpace()
-	whitelist := policyTestSpace("192.0.2.0/26", "192.0.2.208/28", "2001:db8::/122", "2001:db8::d0/124").toIPSetSpace()
-	raw, err := marshalGeoIPProto(direct, whitelist)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var dat router.GeoIPList
-	if err := proto.Unmarshal(raw, &dat); err != nil {
-		t.Fatal(err)
-	}
-	dat.Entry[0].CountryCode, dat.Entry[1].CountryCode = "DIRECT", "WHITELIST"
-	raw, err = proto.Marshal(&dat)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hydra := filepath.Join(root, "hydra-geoip.dat")
-	write(hydra, raw)
-	parsedDirect, parsedWhite, _, _, err := parseHydraGeoIP(hydra)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mask := baseline.stages["P10"].toIPSetSpace()
-	preGuard := baseline.stages["P12"].union(baseline.stages["P10"]).toIPSetSpace()
-	report := computeGlobalGuardProviders(root, root, parsedDirect, parsedWhite, preGuard, mask, readCompatRIS(root, map[int]bool{64501: true}))
-	for _, provider := range []string{"Fixture", "ALL_GLOBAL_UNION"} {
-		stats := report[provider].(map[string]any)
-		for category, want := range map[string]string{"direct_raw_overlap": "96", "direct_removed": "64", "direct_retained": "32", "whitelist_raw_overlap": "80", "whitelist_previous_ru_overlap": "64"} {
-			for _, family := range []string{"ipv4", "ipv6"} {
-				got := stats[category].(map[string]any)[family].(map[string]any)["addresses"]
-				if got != want {
-					t.Fatalf("%s %s %s = %v, want %s", provider, category, family, got, want)
-				}
-			}
-		}
-	}
-	build() // Valid advisory present.
-	write(hydra, []byte("invalid DAT"))
-	if _, _, _, _, err := parseHydraGeoIP(hydra); err == nil {
-		t.Fatal("invalid diagnostic accepted")
-	}
-	build() // Corrupt advisory has no authority over the native mask.
-	if err := os.Remove(hydra); err != nil {
-		t.Fatal(err)
 	}
 	build()
 }

@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,7 +57,6 @@ var (
 		"geoip_RU_v41_manifest.json",
 		"geoip_RU_v41_release_manifest.json",
 		"geoip_RU_v41_block_inputs.sha256sum",
-		"hydra-geoip.dat",
 		"geoip_RU_v41_source_metrics.tsv",
 		"geoip_RU_v41_prefix_provenance.tsv",
 		"geoip_RU_v41_blocked_provenance.tsv",
@@ -72,9 +70,6 @@ var (
 		"geoip_RU_company_asn_registry.sha256sum",
 		"geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
 		"geoip_RU_blocked_ipresolve_resolver_only.txt",
-		"geoip_RU_v38_pinned_antifilter-ip.lst",
-		"geoip_RU_v38_pinned_antifilter-ipresolve.lst",
-		"geoip_RU_v38_pinned_antifilter-subnet.lst",
 		"geoip_RU_v37_base_quality_report.txt",
 		"geoip_RU_BY_KZ_rir_registered_prefixes.tsv",
 		"geoip_RU_BY_KZ_rir_stats.txt",
@@ -93,14 +88,7 @@ var (
 		"geoip_RU_input_provenance.tsv",
 		"geoip_RU_input_provenance.tsv.sha256sum",
 		"geoip_RU_v41_upstream_inputs.sha256sum",
-		"antifilter-ip.lst",
-		"antifilter-ipresolve.lst",
-		"geoip_RU_v38_approved_blocked_baseline.txt",
 		"antifilter-subnet.lst",
-		"antifilter-ipsum.lst",
-		"antifilter-community.lst",
-		"refilter-ipsum.lst",
-		"w1zardz-ru-ipv4.txt",
 		"geoip_RU_rir_registered_prefixes.txt",
 		"geoip_RU_rir_stats.txt",
 		"geoip_RU_global_bgp_prefixes.txt",
@@ -174,25 +162,15 @@ func RollingPathsForCandidate(root, mode string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if scope == replay.BundleScopeCoreBlock {
-		if mode != "v42" || manifest.Schema != replay.SchemaRIS {
-			return nil, errors.New("Core block inventory requires v42 RIS snapshot")
-		}
-		paths = slices.DeleteFunc(paths, func(name string) bool {
-			return name != "antifilter-subnet.lst" && slices.Contains(replay.BlockBundleMembers, name)
-		})
+	if scope != replay.BundleScopeCoreBlock || mode != "v42" || manifest.Schema != replay.SchemaRIS {
+		return nil, errors.New("Core block inventory requires v42 RIS snapshot")
 	}
 	upstreamScope, err := replay.UpstreamBundleScopeForPolicy(filepath.Join(root, policyName), manifest.Assets[policyName])
 	if err != nil {
 		return nil, err
 	}
-	if upstreamScope == replay.BundleScopeCoreUpstream || upstreamScope == replay.BundleScopeNativeUpstream {
-		if mode != "v42" || manifest.Schema != replay.SchemaRIS {
-			return nil, errors.New("Core upstream inventory requires v42 RIS snapshot")
-		}
-		paths = slices.DeleteFunc(paths, func(name string) bool {
-			return name == "hydra-geoip.dat" || name == "w1zardz-ru-ipv4.txt"
-		})
+	if upstreamScope != replay.BundleScopeNativeUpstream {
+		return nil, errors.New("Core upstream inventory requires native v42 RIS snapshot")
 	}
 	return paths, nil
 }

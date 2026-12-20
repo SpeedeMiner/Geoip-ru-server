@@ -326,6 +326,11 @@ func TestNativePrivateUsesBoundIANAAndBuiltins(t *testing.T) {
 	if space.V4.Count() != "592708862" || space.V6.Count() != "4325545831231176725068219651071148031" {
 		t.Fatalf("unexpected PRIVATE counts %s %s", space.V4.Count(), space.V6.Count())
 	}
+	snap.NativePrivate = false
+	if _, err := loadHealthSnapshot(snap, healthArchiveLimits{}); err == nil {
+		t.Fatal("accepted a non-native PRIVATE profile")
+	}
+	snap.NativePrivate = true
 	snap.IANA[1] = nil
 	if _, err := loadHealthSnapshot(snap, healthArchiveLimits{}); err == nil {
 		t.Fatal("accepted incomplete IANA inventory")

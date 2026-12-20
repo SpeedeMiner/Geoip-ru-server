@@ -10,7 +10,7 @@ import (
 
 func isCoreID(id string) bool {
 	switch id {
-	case "iana-global-exceptions", "iana-non-global", "loyalsoldier-private":
+	case "iana-global-exceptions", "iana-non-global":
 		return true
 	}
 	return false
@@ -21,11 +21,11 @@ func checkCoreInventory(dir string) error {
 	if err != nil {
 		return err
 	}
-	if len(entries) != 2 && len(entries) != 3 {
-		return fmt.Errorf("Core requires two IANA files and optionally one historical PRIVATE file")
+	if len(entries) != 2 {
+		return fmt.Errorf("Core requires exactly the two IANA files")
 	}
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() || (entry.Name() != normalizedFiles["iana-global-exceptions"] && entry.Name() != normalizedFiles["iana-non-global"] && entry.Name() != normalizedFiles["loyalsoldier-private"]) {
+		if !entry.Type().IsRegular() || (entry.Name() != normalizedFiles["iana-global-exceptions"] && entry.Name() != normalizedFiles["iana-non-global"]) {
 			return fmt.Errorf("unexpected Core raw entry %q", entry.Name())
 		}
 	}
@@ -33,12 +33,12 @@ func checkCoreInventory(dir string) error {
 }
 
 // ExtractCoreNormalized requires an isolated raw directory containing only
-// the two IANA files and, for historical replay, the legacy PRIVATE file.
+// the two IANA files.
 func ExtractCoreNormalized(inDir, outDir string) error {
-	return extractNormalized(inDir, outDir, true)
+	return extractNormalized(inDir, outDir)
 }
 
-// VerifyCoreNormalized verifies the canonical v42-core-v1 representation against
+// VerifyCoreNormalized verifies the canonical v42-core-v2 representation against
 // its raw inputs. Reconstructing the expected small Core tree checks every key,
 // category, path, byte count, digest, statistic and PRIVATE interval. It never
 // follows paths from an untrusted manifest. This is not a replacement for

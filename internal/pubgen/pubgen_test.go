@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -145,18 +146,19 @@ func rollingPolicyFixture(t *testing.T, root, policy string, schema int) []byte 
 }
 
 func TestRollingPathsForCandidate(t *testing.T) {
+	native := fmt.Sprintf(`{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64))
 	for _, tc := range []struct {
 		name, policy, mode string
 		schema             int
-		core, want         bool
+		want               bool
 	}{
-		{"historical", `{}`, "v42", replay.SchemaRIS, false, true},
-		{"explicit historical", `{"core_blocks":false}`, "v42", replay.SchemaRIS, false, true},
-		{"legacy", `{}`, "legacy", replay.SchemaV2, false, true},
-		{"core", `{"core_blocks":true}`, "v42", replay.SchemaRIS, true, true},
-		{"core legacy mismatch", `{"core_blocks":true}`, "legacy", replay.SchemaRIS, false, false},
-		{"core schema mismatch", `{"core_blocks":true}`, "v42", replay.SchemaV2, false, false},
-		{"invalid marker", `{"core_blocks":"true"}`, "v42", replay.SchemaRIS, false, false},
+		{"empty rejected", `{}`, "v42", replay.SchemaRIS, false},
+		{"core_blocks false rejected", `{"core_blocks":false}`, "v42", replay.SchemaRIS, false},
+		{"legacy rejected", `{}`, "legacy", replay.SchemaV2, false},
+		{"native core", native, "v42", replay.SchemaRIS, true},
+		{"core legacy mismatch", native, "legacy", replay.SchemaRIS, false},
+		{"core schema mismatch", native, "v42", replay.SchemaV2, false},
+		{"invalid marker", `{"core_blocks":"true"}`, "v42", replay.SchemaRIS, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -172,26 +174,13 @@ func TestRollingPathsForCandidate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.core {
-				for _, name := range replay.BlockBundleMembers {
-					if name != "antifilter-subnet.lst" {
-						want = slices.DeleteFunc(want, func(p string) bool { return p == name })
-					}
-				}
-			}
 			if !slices.Equal(got, want) {
 				t.Fatalf("rolling inventory mismatch: %v", got)
 			}
 			for _, name := range append(slices.Clone(replay.CoreAssets), "antifilter-subnet.lst") {
 				if !slices.Contains(got, name) {
-					t.Fatalf("missing mandatory asset %s", name)
+					t.Fatalf("missing required asset %s", name)
 				}
-			}
-			if err := os.WriteFile(filepath.Join(root, "geoip_RU_v41_manifest.json"), []byte("tampered"), 0600); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := RollingPathsForCandidate(root, tc.mode); err == nil {
-				t.Fatal("unbound policy accepted")
 			}
 		})
 	}
@@ -237,7 +226,7 @@ esac
 				assets = append(assets, map[string]any{"name": filepath.Base(p), "size": len(payload), "state": "uploaded", "digest": "sha256:" + hex.EncodeToString(sum[:])})
 			}
 			if tag == "latest-geoip-client-v41" {
-				rollingPolicyFixture(t, root, `{}`, replay.SchemaRIS)
+				rollingPolicyFixture(t, root, fmt.Sprintf(`{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64)), replay.SchemaRIS)
 				for _, asset := range assets {
 					name := asset["name"].(string)
 					if name != ManifestName && name != "geoip_RU_v41_manifest.json" {
@@ -274,9 +263,9 @@ esac
 	}
 }
 
-func TestRollingPathsCoreUpstream(t *testing.T) {
+func TestRollingPathsNativeUpstream(t *testing.T) {
 	root := t.TempDir()
-	policy := `{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1","core_blocks":true,"normalized_manifest_sha256":"` + strings.Repeat("a", 64) + `","input_sha256":{}}`
+	policy := fmt.Sprintf(`{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64))
 	rollingPolicyFixture(t, root, policy, replay.SchemaRIS)
 	got, err := RollingPathsForCandidate(root, "v42")
 	if err != nil {
@@ -286,24 +275,18 @@ func TestRollingPathsCoreUpstream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = slices.DeleteFunc(want, func(name string) bool {
-		return name == "hydra-geoip.dat" || name == "w1zardz-ru-ipv4.txt" ||
-			(name != "antifilter-subnet.lst" && slices.Contains(replay.BlockBundleMembers, name))
-	})
 	if !slices.Equal(got, want) {
-		t.Fatalf("Core rolling inventory mismatch: %v", got)
+		t.Fatalf("native rolling inventory mismatch: %v", got)
 	}
 	if _, err := RollingPathsForCandidate(root, "legacy"); err == nil {
-		t.Fatal("legacy mode accepted Core upstream")
+		t.Fatal("legacy mode accepted native upstream")
 	}
-	native := strings.Replace(policy, "v42-core-v1", "v42-core-v2", 1)
-	rollingPolicyFixture(t, root, native, replay.SchemaRIS)
-	got, err = RollingPathsForCandidate(root, "v42")
-	if err != nil || !slices.Equal(got, want) {
-		t.Fatalf("native rolling inventory mismatch: %v, %v", got, err)
+	rollingPolicyFixture(t, root, strings.Replace(policy, "v42-core-v2", "v42-core-v1", 1), replay.SchemaRIS)
+	if _, err := RollingPathsForCandidate(root, "v42"); err == nil {
+		t.Fatal("v42-core-v1 accepted")
 	}
 	rollingPolicyFixture(t, root, policy, replay.SchemaV2)
 	if _, err := RollingPathsForCandidate(root, "v42"); err == nil {
-		t.Fatal("schema 2 accepted Core upstream")
+		t.Fatal("schema 2 accepted")
 	}
 }

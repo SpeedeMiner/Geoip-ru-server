@@ -218,7 +218,7 @@ func readPolicyReviewedUnreachable(snapshot policySnapshot) (policyInputs, error
 		net, err := policyCIDR(row[0])
 		verified, verr := time.Parse(time.DateOnly, row[3])
 		review, rerr := time.Parse(time.DateOnly, row[4])
-		// Historical snapshots retain their original, Core-subordinate authority.
+		// Five-column tables retain Core-subordinate authority.
 		level, scope := "ORDINARY", "PREFIX"
 		if err == nil && net.Bits() == net.Addr().BitLen() {
 			scope = "HOST"

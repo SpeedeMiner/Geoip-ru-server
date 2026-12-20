@@ -58,7 +58,6 @@ var (
 		"escapingworm-operator-cidr.txt": {0, 40},
 		"kyoresuas-ru-standard-ipv4.txt": {4, 300},
 		"kyoresuas-ru-standard-ipv6.txt": {6, 35},
-		"w1zardz-ru-ipv4.txt":            {4, 450},
 	}
 
 	HxehexFiles = map[string]string{

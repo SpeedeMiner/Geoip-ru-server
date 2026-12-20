@@ -18,7 +18,7 @@ func TestCoreBaseBlockEvidence(t *testing.T) {
 	}
 	for _, name := range replay.BlockBundleMembers {
 		if name != subnet && !baseBlockAdvisory(name) {
-			t.Fatalf("historical block input still required: %s", name)
+			t.Fatalf("non-Core block input still required: %s", name)
 		}
 	}
 	sha := strings.Repeat("a", 64)

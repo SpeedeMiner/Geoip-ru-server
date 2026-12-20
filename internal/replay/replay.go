@@ -103,6 +103,12 @@ func Run(opts Options) (*DigestsManifest, error) {
 	if opts.InputsDir == "" || opts.OutDir == "" {
 		return nil, errSyntax("inputs-dir and out-dir are required")
 	}
+	if !opts.CoreBlocks {
+		return nil, errSyntax("Core blocked profile required")
+	}
+	if opts.ExtractNorm && (!opts.NativeUpstream || opts.CoreUpstream) {
+		return nil, errSyntax("native Core upstream profile required for normalized replay")
+	}
 	dataDir := opts.DataDir
 	if dataDir == "" {
 		dataDir = filepath.Join(opts.InputsDir, ".github", "data")
@@ -257,12 +263,6 @@ func Run(opts Options) (*DigestsManifest, error) {
 	blockedStatsOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_stats.txt")
 	blockedSumOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_checksums.sha256sum")
 
-	histIP := filepath.Join(opts.InputsDir, "geoip_RU_v38_pinned_antifilter-ip.lst")
-	histRes := filepath.Join(opts.InputsDir, "geoip_RU_v38_pinned_antifilter-ipresolve.lst")
-	histSub := filepath.Join(opts.InputsDir, "geoip_RU_v38_pinned_antifilter-subnet.lst")
-	if opts.CoreBlocks || !fileExists(histIP) || !fileExists(histRes) || !fileExists(histSub) {
-		histIP, histRes, histSub = "", "", ""
-	}
 	confirmedPath := filepath.Join(dataDir, "v41-reviewed-rkn-ip-records.tsv")
 	if !fileExists(confirmedPath) {
 		if opts.StrictSHA256 {
@@ -272,17 +272,8 @@ func Run(opts Options) (*DigestsManifest, error) {
 	}
 
 	blockedRes, err := PrepareBlockedSources(BlockedConfig{
-		CoreOnly:               opts.CoreBlocks,
-		IPListPath:             filepath.Join(opts.InputsDir, "antifilter-ip.lst"),
 		ConfirmedIPRecordsPath: confirmedPath,
-		IPResolvePath:          filepath.Join(opts.InputsDir, "antifilter-ipresolve.lst"),
-		BaselinePath:           filepath.Join(opts.InputsDir, "geoip_RU_v38_approved_blocked_baseline.txt"),
-		HistoricalIPListPath:   histIP,
-		HistoricalIPResPath:    histRes,
-		HistoricalSubnetPath:   histSub,
 		SubnetPath:             filepath.Join(opts.InputsDir, "antifilter-subnet.lst"),
-		CommunityPath:          filepath.Join(opts.InputsDir, "antifilter-community.lst"),
-		RefilterPath:           filepath.Join(opts.InputsDir, "refilter-ipsum.lst"),
 		ApprovedOut:            approvedOut,
 		ExactApprovedOut:       exactOut,
 		ResolvedApprovedOut:    resolvedOut,
@@ -300,34 +291,11 @@ func Run(opts Options) (*DigestsManifest, error) {
 		if err := os.RemoveAll(normOut); err != nil {
 			return nil, err
 		}
-		if opts.CoreUpstream || opts.NativeUpstream {
-			if err := stageCoreNormalizedRaw(opts.InputsDir, opts.OutDir); err != nil {
-				return nil, err
-			}
-			if err := bgpindex.ExtractCoreNormalized(filepath.Join(opts.OutDir, CoreNormalizedRawDir), normOut); err != nil {
-				return nil, fmt.Errorf("extract Core normalized: %w", err)
-			}
-		} else {
-			// Stage loyalsoldier-private.dat alongside generated IANA files if needed
-			if filepath.Clean(opts.InputsDir) != filepath.Clean(opts.OutDir) {
-				if err := copyFile(filepath.Join(opts.InputsDir, "loyalsoldier-private.dat"), filepath.Join(opts.OutDir, "loyalsoldier-private.dat")); err != nil {
-					return nil, err
-				}
-				for _, optName := range []string{"v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "hydra-geoip.dat", "w1zardz-ru-ipv4.txt", "antifilter-ipsum.lst"} {
-					if opts.CoreBlocks && blockAdvisoryInput(optName) {
-						continue
-					}
-					src := filepath.Join(opts.InputsDir, optName)
-					if fileExists(src) {
-						if err := copyFile(src, filepath.Join(opts.OutDir, optName)); err != nil {
-							return nil, err
-						}
-					}
-				}
-			}
-			if err := bgpindex.ExtractNormalized(opts.OutDir, normOut, "v42"); err != nil {
-				return nil, fmt.Errorf("extract normalized: %w", err)
-			}
+		if err := stageCoreNormalizedRaw(opts.InputsDir, opts.OutDir); err != nil {
+			return nil, err
+		}
+		if err := bgpindex.ExtractCoreNormalized(filepath.Join(opts.OutDir, CoreNormalizedRawDir), normOut); err != nil {
+			return nil, fmt.Errorf("extract Core normalized: %w", err)
 		}
 	}
 

@@ -1,8 +1,10 @@
 package audit
 
 import (
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
-	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -30,120 +32,33 @@ func positiveFixtureSpace(t *testing.T, raw ...string) ipset.Space {
 	return space
 }
 
-func TestPositiveDiscoveryPinnedFixture(t *testing.T) {
-	dir := t.TempDir()
-	dat := makeTestDAT(t, map[string][]string{
-		"DIRECT":    {"198.18.0.0/24", "198.18.0.128/25", "2000::/3"},
-		"WHITELIST": {"198.18.0.128/25"},
-		"PRIVATE":   {"192.0.2.0/24"},
-	})
-	name := "hydra-geoip.dat"
-	if err := os.WriteFile(filepath.Join(dir, name), dat, 0600); err != nil {
-		t.Fatal(err)
+func TestPositiveDiscoverySyntheticReviewOnly(t *testing.T) {
+	obs := []DiscoveryObservation{
+		{Source: "first", Status: "AVAILABLE", NeedsReview: true, space: positiveFixtureSpace(t, "198.18.0.0/24")},
+		{Source: "second", Status: "AVAILABLE", NeedsReview: true, space: positiveFixtureSpace(t, "198.18.0.128/25")},
+		{Source: "unavailable", Status: "UNKNOWN"},
 	}
-	prov := []byte(fmt.Sprintf("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\nROLLING %s\t%s\thttps://github.com/hydraponique/roscomvpn-geoip/releases/download/test/geoip.dat\t%s\t%d\tdownloaded\n",
-		name, name, testSHA256(dat), len(dat)))
-	pins, ok := positiveProvenance(prov)
-	if !ok {
-		t.Fatal("fixture provenance rejected")
-	}
-	obs := loadPositiveDiscovery(dir, pins, time.Unix(100, 0).UTC())
 	ru := positiveFixtureSpace(t, "198.18.0.0/26")
 	private := positiveFixtureSpace(t, "198.18.0.64/27")
 	hard := positiveFixtureSpace(t, "198.18.0.96/27")
-	routesRaw := []byte("cidr\tasn\tpeers\n198.18.0.0/24\t64501\t20\n198.18.0.192/26\t64502\t20\n198.18.0.192/26\t64503\t20\n198.18.0.192/26\t64503\t20\n")
-	routePath := filepath.Join(dir, "ris_routes_v4.tsv")
-	if err := os.WriteFile(routePath, routesRaw, 0600); err != nil {
-		t.Fatal(err)
+	rep := analyzePositiveDiscovery(obs, ru, private, hard, nil, false, false)
+	if rep.Complete || rep.AutomaticAdmission || rep.Sources["first"].Eligible.IPv4 != "128" || rep.CombinedMissing.IPv4 != "128" || rep.ExcludedMissing.IPv4 != "64" || rep.ConfirmedGain != "NOT_MEASURED" {
+		t.Fatalf("unexpected report: %+v", rep.PositiveDiscoveryReport)
 	}
-	routes, available := readDiscoveryRoutes(routePath, testSHA256(routesRaw), 32)
-	if !available || len(routes) != 2 {
-		t.Fatal("route fixture not deduplicated")
-	}
-	result := analyzePositiveDiscovery(obs, ru, private, hard, routes, available, false)
-	d, w := result.Sources["hydra-direct"], result.Sources["hydra-whitelist"]
-	if result.Complete || result.Sources["v2fly-ru"].Availability != "UNKNOWN" || result.Sources["v2fly-ru"].Full != nil {
-		t.Fatal("missing source was treated as complete/empty")
-	}
-	if d.Full.IPv4 != "256" || d.Existing.IPv4 != "64" || d.Missing.IPv4 != "192" || d.Private.IPv4 != "32" || d.Hard.IPv4 != "32" || d.Eligible.IPv4 != "128" || d.Unique.IPv4 != "0" || w.Unique.IPv4 != "0" {
-		t.Fatalf("unexpected exact IPv4 metrics: %+v", result.PositiveDiscoveryReport)
-	}
-	if result.CombinedMissing.IPv4 != "128" || result.ExcludedMissing.IPv4 != "64" || result.CombinedMissing.IPv6 != "42535295865117307932921825928971026432" || result.Tier2.IPv4 != "64" || result.Unknown.IPv4 != "64" || result.Unknown.IPv6 != result.CombinedMissing.IPv6 {
-		t.Fatalf("unexpected aggregate: %+v", result.PositiveDiscoveryReport)
-	}
-	if len(result.Candidates) != 3 {
-		t.Fatalf("expected 3 exact candidates, got %d", len(result.Candidates))
-	}
-	for _, c := range result.Candidates {
-		if !c.NeedsReview || (c.Tier != "TIER_2" && c.Tier != "UNKNOWN") {
-			t.Fatal("lead promoted without independent evidence")
-		}
-		if c.Prefix.String() == "198.18.0.128/26" && (c.Route.String() != "198.18.0.0/24" || c.Production != "PARTIAL" || len(c.Attribution) != 2 || c.Tier != "TIER_2") {
-			t.Fatal("parent/partial source attribution lost")
-		}
-		if c.Prefix.String() == "198.18.0.192/26" && (len(c.Origins) != 2 || c.Tier != "UNKNOWN") {
-			t.Fatal("MOAS was resolved without proof")
+	for _, row := range rep.Candidates {
+		if !row.NeedsReview || row.Tier != "UNKNOWN" {
+			t.Fatal("candidate promoted without evidence")
 		}
 	}
-	// JSON is the public boundary, even if the result contains transient rows.
-	raw, err := json.Marshal(result)
+	raw, err := json.Marshal(rep)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"198.18.", "2000::", "64501", "64502", "geoip.dat", "Attribution", "Observations", "Candidates", testSHA256(dat)} {
-		if strings.Contains(string(raw), secret) {
-			t.Fatalf("review data leaked into public output: %s", secret)
-		}
-	}
-	if result.ConfirmedGain != "NOT_MEASURED" {
-		t.Fatal("fixture claimed production gain")
-	}
-
-	// Digest mismatch and URL credentials do not produce data or leak the URL.
-	bad := pins[name]
-	bad.url = "https://github.com/hydraponique/roscomvpn-geoip/releases/download/token?secret=credential/geoip.dat"
-	pins[name] = bad
-	obs = loadPositiveDiscovery(dir, pins, time.Unix(100, 0).UTC())
-	for _, o := range obs {
-		if o.Status != "UNKNOWN" {
-			t.Fatal("untrusted source URL accepted")
-		}
+	if strings.Contains(string(raw), "198.18.") {
+		t.Fatal("private prefix leaked into public report")
 	}
 }
-
-func TestPositiveDiscoveryV2flyPairAndCorruption(t *testing.T) {
-	dir := t.TempDir()
-	dat := makeTestDAT(t, map[string][]string{"RU": {"198.18.0.0/25"}, "BY": {"198.18.0.0/24"}, "KZ": {"2001:db8::/32"}, "PRIVATE": {"10.0.0.0/8"}})
-	sum := []byte(testSHA256(dat) + "  geoip.dat\n")
-	url := "https://github.com/v2fly/geoip/releases/download/test/geoip.dat"
-	pins := map[string]discoveryPin{}
-	for name, data := range map[string][]byte{"v2fly-geoip.dat": dat, "v2fly-geoip.dat.sha256sum": sum} {
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
-			t.Fatal(err)
-		}
-		fetch := url
-		if strings.HasSuffix(name, ".sha256sum") {
-			fetch += ".sha256sum"
-		}
-		pins[name] = discoveryPin{fetch, testSHA256(data), int64(len(data))}
-	}
-	obs := loadPositiveDiscovery(dir, pins, time.Unix(100, 0))
-	result := analyzePositiveDiscovery(obs, ipset.Space{}, ipset.Space{}, ipset.Space{}, nil, false, false)
-	if result.Sources["v2fly-ru"].Eligible.IPv4 != "128" || result.Sources["v2fly-by"].Unique.IPv4 != "128" || result.CombinedMissing.IPv4 != "256" || result.Sources["v2fly-kz"].Eligible.IPv6 != "79228162514264337593543950336" {
-		t.Fatal("v2fly categories/unique coverage not preserved")
-	}
-	if err := os.WriteFile(filepath.Join(dir, "v2fly-geoip.dat.sha256sum"), []byte("corrupt"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	obs = loadPositiveDiscovery(dir, pins, time.Unix(100, 0))
-	for _, o := range obs {
-		if o.Status != "UNKNOWN" {
-			t.Fatal("corrupted pair accepted")
-		}
-	}
-}
-
-func TestPositiveDiscoveryReleaseBoundAllSources(t *testing.T) {
+func TestPositiveDiscoveryReleaseBinding(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, data []byte) string {
 		t.Helper()
@@ -199,126 +114,64 @@ func TestPositiveDiscoveryReleaseBoundAllSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	manSHA := write(replay.ReleaseManifestName, man)
-	v2fly := makeTestDAT(t, map[string][]string{"RU": {"198.18.0.0/24"}, "BY": {"198.19.0.0/24"}, "KZ": {"2001:db8:2::/48"}})
-	feeds := map[string][]byte{
-		"v2fly-geoip.dat":           v2fly,
-		"v2fly-geoip.dat.sha256sum": []byte(testSHA256(v2fly) + "  geoip.dat\n"),
-		"loyalsoldier-ru.dat":       makeTestDAT(t, map[string][]string{"RU": {"198.18.0.0/24"}}),
-		"loyalsoldier-by.dat":       makeTestDAT(t, map[string][]string{"BY": {"198.19.0.0/24"}}),
-		"hydra-geoip.dat":           makeTestDAT(t, map[string][]string{"DIRECT": {"198.18.0.0/24"}, "WHITELIST": {"198.18.0.128/25"}}),
-		"w1zardz-ru-ipv4.txt":       makeValidW1zardz(t),
-	}
-	var provenance strings.Builder
-	provenance.WriteString("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n")
-	seen := map[string]bool{}
-	appendPin := func(name, url string) {
-		data := feeds[name]
-		digest := write(name, data)
-		fmt.Fprintf(&provenance, "ROLLING %s\t%s\t%s\t%s\t%d\tdownloaded\n", name, name, url, digest, len(data))
-	}
-	for _, s := range positiveDiscoverySources {
-		if seen[s.file] {
-			continue
-		}
-		seen[s.file] = true
-		url := "https://github.com/" + s.repo + "/releases/download/fixture/" + s.path
-		if s.branch {
-			url = "https://raw.githubusercontent.com/" + s.repo + "/" + strings.Repeat("b", 40) + "/" + s.path
-		}
-		appendPin(s.file, url)
-		if s.file == "v2fly-geoip.dat" {
-			appendPin(s.file+".sha256sum", url+".sha256sum")
-		}
-	}
-	provSHA := write("provenance.tsv", []byte(provenance.String()))
+	prov := []byte("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n")
+	provSHA := write("provenance.tsv", prov)
 	opts := PositiveDiscoveryOptions{ReleaseDir: dir, DataDir: dir, RawDir: dir, ReleaseManifestSHA256: manSHA, Provenance: filepath.Join(dir, "provenance.tsv"), ProvenanceSHA256: provSHA, ObservedAt: "2026-12-17T00:00:00Z"}
 	rep, err := BuildPositiveDiscovery(opts)
+	if err != nil || rep.Complete || rep.AvailableSources != 0 || rep.CombinedMissing != nil {
+		t.Fatalf("unexpected empty discovery: %+v, %v", rep, err)
+	}
+	now := time.Now().UTC()
+	var db bytes.Buffer
+	gz := gzip.NewWriter(&db)
+	if _, err := gz.Write([]byte("198.19.0.0,198.19.0.255,RU\n2001:db8:2::,2001:db8:2::ff,RU\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var archive bytes.Buffer
+	zw := zip.NewWriter(&archive)
+	entry, err := zw.Create("ip-to-country.csv")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !rep.Complete || rep.AvailableSources != 8 || rep.Sources["hydra-direct"].Eligible.IPv4 != "128" || rep.Sources["v2fly-ru"].Hard.IPv4 != "64" || rep.Tier2.IPv4 != "0" || *rep.Unknown != *rep.CombinedMissing {
-		t.Fatalf("unexpected bound fixture report: %+v", rep.PositiveDiscoveryReport)
+	if _, err := entry.Write([]byte("network,country_code,asn\n198.19.1.0/24,RU,AS64500\n2001:db8:3::/120,RU,AS64500\n")); err != nil {
+		t.Fatal(err)
 	}
-	for _, observation := range rep.Observations {
-		if observation.Lineage != "UNRESOLVED_POSITIVE_FEED" || !observation.NeedsReview || observation.Revision == "" || observation.Digest == "" {
-			t.Fatal("unproven lineage or missing source binding")
-		}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
 	}
-	if rep.CombinedMissing.IPv4 != "117632" || rep.CombinedMissing.IPv6 != "1208925819614629174706176" || rep.ExcludedMissing.IPv4 != "64" {
-		t.Fatal("unexpected all-source exact union")
-	}
-	opts.RISDir = dir
-	opts.RISObservedAt = opts.ObservedAt
-	opts.RISIPv4SHA256 = write("ris_routes_v4.tsv", []byte("cidr\tasn\tpeers\n198.18.0.0/24\t64501\t20\n198.18.1.0/24\t64502\t20\n198.19.0.0/24\t64502\t20\n198.19.0.0/24\t64503\t20\n"))
-	opts.RISIPv6SHA256 = write("ris_routes_v6.tsv", []byte("cidr\tasn\tpeers\n2001:db8:2::/48\t64501\t20\n"))
-	opts.EffectivePath = filepath.Join(dir, "effective.txt")
-	opts.EffectiveSHA256 = write("effective.txt", []byte("198.18.1.0/25\n"))
-	opts.ReviewEvidence = filepath.Join(dir, "review.json")
-	review := discoveryReviewDocument{
-		Schema: "v42-discovery-prefix-review-v1", ReleaseManifestSHA256: manSHA,
-		RISIPv4SHA256: opts.RISIPv4SHA256, RISIPv6SHA256: opts.RISIPv6SHA256,
-		RISObservedAt: opts.RISObservedAt, EffectiveSHA256: opts.EffectiveSHA256,
-		Rows: []maint.DiscoveryPrefixEvidence{
-			discoveryReviewFixture("198.18.0.128/26", "198.18.0.0/24", "RU", opts.ObservedAt, 64501),
-			discoveryReviewFixture("198.18.0.192/26", "198.18.0.0/24", "US", opts.ObservedAt, 64501),
-			discoveryReviewFixture("2001:db8:2::/48", "2001:db8:2::/48", "KZ", opts.ObservedAt, 64501),
-			discoveryReviewFixture("198.19.0.0/24", "198.19.0.0/24", "RU", opts.ObservedAt, 64502),
-		},
-	}
-	raw, err := json.Marshal(review)
+	dbSHA := write("dbip-country-lite.csv.gz", db.Bytes())
+	ipSHA := write("ip-to-country.csv.zip", archive.Bytes())
+	pins, err := json.Marshal(map[string]geoIPPin{
+		"dbip":     {AsOf: now.Format("2006-01") + "-01", ObservedAt: now.Format(time.RFC3339), Files: map[string]string{"dbip-country-lite.csv.gz": dbSHA}},
+		"iplocate": {AsOf: now.Format(time.DateOnly), ObservedAt: now.Format(time.RFC3339), Revision: strings.Repeat("a", 40), Files: map[string]string{"ip-to-country.csv.zip": ipSHA}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts.ReviewEvidenceSHA256 = write("review.json", raw)
+	opts.GeoIPInputDir = dir
+	opts.GeoIPInputSHA256 = write("geoip-inputs.json", pins)
+	if _, ok := discoveryPinnedBytes(filepath.Join(dir, "geoip-inputs.json"), opts.GeoIPInputSHA256, 64<<10); !ok {
+		t.Fatal("country input manifest did not bind")
+	}
 	rep, err = BuildPositiveDiscovery(opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rep.ReviewEvidenceStatus != "PARTIAL_REVIEW" || rep.Tier1 == nil || rep.Tier3 == nil ||
-		*rep.Tier1 != (discoveryCounts{"64", "1208925819614629174706176"}) ||
-		*rep.Tier3 != (discoveryCounts{"64", "0"}) || *rep.Tier2 != (discoveryCounts{"256", "0"}) ||
-		*rep.Unknown != (discoveryCounts{"117248", "0"}) || *rep.PotentiallyAdmissible != (discoveryCounts{"117504", "1208925819614629174706176"}) ||
-		rep.ConfirmedGain != "NOT_MEASURED" {
-		t.Fatalf("unexpected reviewed fixture aggregates: %+v", rep.PositiveDiscoveryReport)
-	}
-	safe, err := json.Marshal(rep)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(safe), `"asn_summary":[{"asn":64501`) {
-		t.Fatalf("missing ranked ASN summary: %s", safe)
-	}
-	for _, secret := range []string{"198.18.", "2001:db8:", "OPERATOR_PRIMARY", "review.json", opts.ReviewEvidenceSHA256} {
-		if strings.Contains(string(safe), secret) {
-			t.Fatal("review-only evidence leaked")
-		}
-	}
-	t.Logf("fixture aggregate: sources=%d eligible=%+v excluded=%+v potential=%+v tier1=%+v tier2=%+v tier3=%+v unknown=%+v",
-		rep.AvailableSources, *rep.CombinedMissing, *rep.ExcludedMissing, *rep.PotentiallyAdmissible, *rep.Tier1, *rep.Tier2, *rep.Tier3, *rep.Unknown)
-	opts.RISObservedAt = "2026-12-15T00:00:00Z"
-	rep, err = BuildPositiveDiscovery(opts)
-	if err != nil || rep.OriginAvailable4 || rep.OriginAvailable6 || rep.Tier1 != nil || *rep.Unknown != *rep.CombinedMissing {
-		t.Fatal("stale origin or unbound evidence promoted")
-	}
-	opts.RISObservedAt = opts.ObservedAt
-	opts.ReviewEvidenceSHA256 = strings.Repeat("0", 64)
-	rep, err = BuildPositiveDiscovery(opts)
-	if err != nil || rep.ReviewEvidenceStatus != "UNKNOWN" || rep.Tier1 != nil || rep.Tier3 != nil {
-		t.Fatal("corrupt evidence was treated as a measured review")
-	}
-	write("w1zardz-ru-ipv4.txt", []byte("corrupt"))
-	rep, err = BuildPositiveDiscovery(opts)
-	if err != nil || rep.Complete || rep.AvailableSources != 7 || rep.Sources["w1zardz"].Full != nil {
-		t.Fatal("corrupted source did not become UNKNOWN")
+	if err != nil || !rep.Complete || rep.AutomaticAdmission || rep.AvailableSources != 2 || rep.CombinedMissing == nil || rep.CombinedMissing.IPv4 != "512" {
+		t.Fatalf("unexpected country discovery: %+v, %v", rep, err)
 	}
 	opts.ReleaseManifestSHA256 = strings.Repeat("0", 64)
 	if _, err := BuildPositiveDiscovery(opts); err == nil {
 		t.Fatal("unbound release accepted")
 	}
+	opts.ReleaseManifestSHA256 = manSHA
+	opts.ProvenanceSHA256 = strings.Repeat("0", 64)
+	if _, err := BuildPositiveDiscovery(opts); err == nil {
+		t.Fatal("unbound provenance accepted")
+	}
 }
-
 func TestPositiveDiscoveryAllUnavailable(t *testing.T) {
-	obs := loadPositiveDiscovery(t.TempDir(), nil, time.Unix(100, 0))
+	var obs []DiscoveryObservation
 	rep := analyzePositiveDiscovery(obs, ipset.Space{}, ipset.Space{}, ipset.Space{}, nil, false, false)
 	if rep.Complete || rep.AvailableSources != 0 || rep.CombinedMissing != nil || rep.Unknown != nil || len(rep.Candidates) != 0 {
 		t.Fatal("no available inputs must not report measured zero coverage")

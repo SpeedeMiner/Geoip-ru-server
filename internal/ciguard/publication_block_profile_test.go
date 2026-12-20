@@ -25,22 +25,22 @@ func TestPublicationStagingBlockProfiles(t *testing.T) {
 		ASN_STATS RU_PREFIX_INPUT RU_ASN_REGISTRY BY_KZ_ASN_REGISTRY RIR_PREFIX_INPUT RIR_STATS
 		RIR_RUKZBY_PREFIX_INPUT RIR_RUKZBY_STATS GLOBAL_BGP_PREFIX_INPUT BLOCKED_IP_INPUT
 		BLOCKED_IP_SHA_FILE BLOCKED_REVIEW_INPUT BLOCKED_STATS_INPUT BLOCKED_CHECKSUMS_INPUT
-		INPUT_PROVENANCE INPUT_PROVENANCE_SHA W1ZARDZ_INPUT REGISTRY_INPUTS_SHA UPSTREAM_INPUTS_SHA
+		INPUT_PROVENANCE INPUT_PROVENANCE_SHA ADVISORY_EXTRA_INPUT REGISTRY_INPUTS_SHA UPSTREAM_INPUTS_SHA
 		BLOCK_INPUTS_SHA RELEASE_MANIFEST
 	`)
 	for _, tc := range []struct {
 		name, policy, mode, missing string
-		historical, want            bool
+		legacyBlocks, want          bool
 	}{
 		{"core blocks only", `{"core_blocks":true}`, "v42", "", false, false},
-		{"core generation without advisory", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "W1ZARDZ_INPUT", false, true},
-		{"native generation without advisory", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2"}`, "v42", "W1ZARDZ_INPUT", false, true},
-		{"historical normalized missing W1ZARDZ", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-normalized-v1"}`, "v42", "W1ZARDZ_INPUT", false, false},
-		{"mixed upstream profile", `{"core_blocks":true,"source_profile":"legacy","pipeline_contract":"v42-core-v1"}`, "v42", "W1ZARDZ_INPUT", false, false},
-		{"historical", `{}`, "v42", "", true, false},
-		{"explicit historical", `{"core_blocks":false}`, "v42", "", true, false},
-		{"legacy historical", `{}`, "legacy", "", true, false},
-		{"historical missing advisory", `{}`, "v42", "", false, false},
+		{"core generation without advisory", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "ADVISORY_EXTRA_INPUT", false, true},
+		{"native generation without advisory", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2"}`, "v42", "ADVISORY_EXTRA_INPUT", false, true},
+		{"legacy normalized missing ADVISORY_EXTRA", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-normalized-v1"}`, "v42", "ADVISORY_EXTRA_INPUT", false, false},
+		{"mixed upstream profile", `{"core_blocks":true,"source_profile":"legacy","pipeline_contract":"v42-core-v1"}`, "v42", "ADVISORY_EXTRA_INPUT", false, false},
+		{"empty policy", `{}`, "v42", "", true, false},
+		{"explicit core_blocks false", `{"core_blocks":false}`, "v42", "", true, false},
+		{"legacy mode empty policy", `{}`, "legacy", "", true, false},
+		{"empty policy missing advisory", `{}`, "v42", "", false, false},
 		{"core missing hard", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "BLOCKED_IP_EXACT_INPUT", false, false},
 		{"core missing normalized manifest", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "normalized/manifest.json", false, false},
 		{"invalid marker", `{"core_blocks":"true"}`, "v42", "", false, false},
@@ -80,7 +80,7 @@ func TestPublicationStagingBlockProfiles(t *testing.T) {
 			}
 			for _, name := range []string{"BLOCKED_BASELINE_INPUT", "BLOCKED_IPSUM_INPUT"} {
 				cmd.Env = append(cmd.Env, name+"="+name)
-				if tc.historical {
+				if tc.legacyBlocks {
 					write(name, "fixture")
 				}
 			}

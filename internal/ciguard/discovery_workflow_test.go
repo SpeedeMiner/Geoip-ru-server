@@ -55,7 +55,7 @@ func TestWeeklyPositiveDiscoveryBoundary(t *testing.T) {
 		t.Fatal("production must not depend on Discovery or change schedule")
 	}
 	script := read(".github/scripts/run_v42_discovery_gaps.sh")
-	for _, want := range []string{"audit discovery-gaps", "--release-manifest-sha256", "--provenance-sha256", "release-manifest upstream-scope", "--core-upstream-catalog", "--upstream-catalog", "--geoip-input-dir", "--ris-dir", "dbip-country-lite.csv.gz", "ip-to-country.csv.zip", "GITHUB_STEP_SUMMARY", "status UNAVAILABLE", "status STALE", "status CORRUPT", "result=UNKNOWN"} {
+	for _, want := range []string{"audit discovery-gaps", "--release-manifest-sha256", "--provenance-sha256", "release-manifest upstream-scope", "--native-upstream", "--geoip-input-dir", "--ris-dir", "dbip-country-lite.csv.gz", "ip-to-country.csv.zip", "GITHUB_STEP_SUMMARY", "status UNAVAILABLE", "status STALE", "status CORRUPT", "result=UNKNOWN"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("Discovery missing contract: %s", want)
 		}

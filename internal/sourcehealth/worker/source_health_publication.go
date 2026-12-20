@@ -28,14 +28,10 @@ type healthSourcePolicy struct {
 }
 
 var healthPublicationPolicies = map[string]healthSourcePolicy{
-	healthHostSource:                               {"ADVISORY", "FAIL_CLOSED"},
-	"antifilter-subnet.lst":                        {"ROUTING_CRITICAL", "FAIL_CLOSED"},
-	"geoip_RU_v38_approved_blocked_baseline.txt":   {"HISTORICAL_EVIDENCE", "FAIL_CLOSED"},
-	"geoip_RU_v38_pinned_antifilter-ip.lst":        {"HISTORICAL_EVIDENCE", "FAIL_CLOSED"},
-	"geoip_RU_v38_pinned_antifilter-ipresolve.lst": {"HISTORICAL_EVIDENCE", "FAIL_CLOSED"},
-	"geoip_RU_v38_pinned_antifilter-subnet.lst":    {"HISTORICAL_EVIDENCE", "FAIL_CLOSED"},
-	"runetfreedom-static-telegram":                 {"ROUTING_CRITICAL", "FAIL_CLOSED"},
-	"telegram-official-cidrs.txt":                  {"ROUTING_CRITICAL", "FAIL_CLOSED"},
+	healthHostSource:               {"ADVISORY", "FAIL_CLOSED"},
+	"antifilter-subnet.lst":        {"ROUTING_CRITICAL", "FAIL_CLOSED"},
+	"runetfreedom-static-telegram": {"ROUTING_CRITICAL", "FAIL_CLOSED"},
+	"telegram-official-cidrs.txt":  {"ROUTING_CRITICAL", "FAIL_CLOSED"},
 }
 
 func healthRoutingRole(name string) (string, error) {
@@ -44,10 +40,10 @@ func healthRoutingRole(name string) (string, error) {
 		return policy.RoutingRole, nil
 	}
 	switch base {
-	case "loyalsoldier-private.dat", "delegated-afrinic-latest", "delegated-apnic-latest",
+	case "delegated-afrinic-latest", "delegated-apnic-latest",
 		"delegated-arin-extended-latest", "delegated-lacnic-latest", "delegated-ripencc-latest",
 		"iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv", healthIPverseName,
-		"Telegram", "selected-origins", "selected-origin-labels", "RIS", "RIR", "Loyalsoldier", "IANA", "routing-outcome":
+		"Telegram", "selected-origins", "selected-origin-labels", "RIS", "RIR", "IANA", "routing-outcome":
 		return "ROUTING_CRITICAL", nil
 	default:
 		return "", &healthWorkerError{"UNKNOWN_SOURCE_CLASS", name}
@@ -242,7 +238,7 @@ func assessHealthPublication(req healthPublicationRequest) (healthPublicationRep
 		}
 		// Block advisories belong to the separate diagnostic evaluation.
 		// They must not become routing evidence, even if supplied by mistake.
-		if req.CoreBlocks && (role == "ADVISORY" || role == "HISTORICAL_EVIDENCE") {
+		if req.CoreBlocks && role == "ADVISORY" {
 			continue
 		}
 		if !row.NeedsReview {

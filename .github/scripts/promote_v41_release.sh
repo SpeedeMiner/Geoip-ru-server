@@ -94,14 +94,6 @@ cmp "$dest/staged-manifest.json" "$dest/geoip_RU_v41_release_manifest.json"
 upstream_scope="$("$geoip_ctl" release-manifest upstream-scope "$dest" --manifest "$dest/staged-manifest.json")"
 case "$upstream_scope" in
   native-upstream) upstream_args=(--native-upstream) ;;
-  upstream|core-upstream)
-    source_sha="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$dest/staged-manifest.json")"
-    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-      --retry 3 --retry-all-errors --connect-timeout 15 --max-time 60 --max-filesize 65536 \
-      --output "$dest/source-catalog.json" \
-      "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$source_sha/.github/data/v41-upstream-sources.json"
-    if [[ "$upstream_scope" == core-upstream ]]; then upstream_args=(--core-upstream-catalog "$dest/source-catalog.json"); else upstream_args=(--upstream-catalog "$dest/source-catalog.json"); fi
-    ;;
   *) exit 1 ;;
 esac
 "$geoip_ctl" bundle "${upstream_args[@]}" verify \

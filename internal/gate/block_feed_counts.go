@@ -156,7 +156,7 @@ func ValidateBlockFeedCounts(previousPath, candidatePath string, feeds [3]string
 }
 
 // CoreBlockFeedReviewDigest binds a review to only the critical subnet feed and
-// its candidate stats. Historical review digests retain their original schema.
+// its candidate stats. Legacy review digests retain their original schema.
 func CoreBlockFeedReviewDigest(statsPath, subnetPath string) (string, error) {
 	h := sha256.New()
 	_, _ = h.Write([]byte("geoip-v42-core-block-feed-review-v1\n"))
@@ -171,7 +171,7 @@ func CoreBlockFeedReviewDigest(statsPath, subnetPath string) (string, error) {
 }
 
 // ValidateCoreBlockFeedCounts compares the mandatory subnet row in either a
-// historical or a Core stats file, without reading advisory feed files.
+// legacy or a Core stats file, without reading advisory feed files.
 func ValidateCoreBlockFeedCounts(previousPath, candidatePath, subnetPath, prevProv, candProv, reviewedSHA string, stdout io.Writer) error {
 	digest, err := CoreBlockFeedReviewDigest(candidatePath, subnetPath)
 	if err != nil {

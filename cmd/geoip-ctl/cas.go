@@ -134,12 +134,8 @@ func runCASRestoreArchives(args []string, tr cas.Transport, stdout, stderr io.Wr
 	reduced := fs.Bool("reduced", false, "restore full v42 archive set including registry/ipverse/ris")
 	previousCoreBlocks := fs.Bool("previous-core-blocks", false, "predecessor uses Core block archive")
 	candidateCoreBlocks := fs.Bool("candidate-core-blocks", false, "candidate uses Core block archive")
-	previousCoreUpstream := fs.Bool("previous-core-upstream", false, "predecessor uses Core upstream archive")
-	candidateCoreUpstream := fs.Bool("candidate-core-upstream", false, "candidate uses Core upstream archive")
 	previousNativeUpstream := fs.Bool("previous-native-upstream", false, "predecessor uses native upstream archive")
 	candidateNativeUpstream := fs.Bool("candidate-native-upstream", false, "candidate uses native upstream archive")
-	previousCatalog := fs.String("previous-catalog", "", "catalog from predecessor source commit")
-	catalog := fs.String("catalog", "", "path to v41-upstream-sources.json")
 	baseURL := fs.String("url", "", "pinned snapshot releases/download/<tag> URL")
 	manifest := fs.String("manifest", "", "previous release manifest JSON path")
 	output := fs.String("output", "", "output directory for restored archives and bundles")
@@ -157,12 +153,8 @@ func runCASRestoreArchives(args []string, tr cas.Transport, stdout, stderr io.Wr
 		Reduced:                 *reduced,
 		PreviousCoreBlocks:      *previousCoreBlocks,
 		CandidateCoreBlocks:     *candidateCoreBlocks,
-		PreviousCoreUpstream:    *previousCoreUpstream,
-		CandidateCoreUpstream:   *candidateCoreUpstream,
 		PreviousNativeUpstream:  *previousNativeUpstream,
 		CandidateNativeUpstream: *candidateNativeUpstream,
-		PreviousCatalogPath:     *previousCatalog,
-		CatalogPath:             *catalog,
 		BaseURL:                 *baseURL,
 		ManifestPath:            *manifest,
 		OutputDir:               *output,

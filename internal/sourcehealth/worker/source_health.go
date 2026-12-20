@@ -379,16 +379,6 @@ func readHealthDAT(spec healthDATSpec) (healthInventory, error) {
 			return nil, errors.New("missing DAT category")
 		}
 	}
-	if spec.Name == "loyalsoldier-private.dat" {
-		var v4, v6 bool
-		for p := range result[spec.Name+":PRIVATE"] {
-			v4 = v4 || p.Addr().Is4()
-			v6 = v6 || !p.Addr().Is4()
-		}
-		if !v4 || !v6 {
-			return nil, errors.New("incomplete PRIVATE families")
-		}
-	}
 	return result, nil
 }
 
@@ -752,9 +742,11 @@ func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (re
 		}
 	}
 	if spec.Materialize {
-		private := raw["loyalsoldier-private.dat:PRIVATE"]
-		privateName := "Loyalsoldier:PRIVATE"
-		if spec.NativePrivate {
+		if !spec.NativePrivate {
+			return result, errors.New("native PRIVATE profile required")
+		}
+		var private healthPrefixSet
+		{
 			if len(spec.DAT) != 0 || spec.IANA[0] == nil || spec.IANA[1] == nil {
 				return result, errors.New("native PRIVATE requires both IANA inputs and no DAT")
 			}
@@ -786,7 +778,6 @@ func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (re
 			for _, p := range base.Subtract(allow).ToCIDRs() {
 				private[p] = struct{}{}
 			}
-			privateName = "IANA:PRIVATE"
 		}
 		var v4, v6 bool
 		for prefix := range private {
@@ -796,7 +787,7 @@ func loadHealthSnapshot(spec healthSnapshotSpec, limits healthArchiveLimits) (re
 		if !v4 || !v6 {
 			return result, errors.New("PRIVATE requires both address families")
 		}
-		derived[privateName] = private
+		derived["IANA:PRIVATE"] = private
 	}
 	result.rirRecords = make(map[string]map[healthASNRange]struct{})
 	for _, spec := range spec.RIR {
@@ -1220,7 +1211,7 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 		}
 		// Reuse the already validated candidate inputs; no second archive scan.
 		// Overlay prefixes are corroboration for the outcome check only.
-		for _, name := range []string{"Telegram", "Loyalsoldier:PRIVATE", "IANA:PRIVATE"} {
+		for _, name := range []string{"Telegram", "IANA:PRIVATE"} {
 			for prefix := range snapshots[1].inventory[0][name] {
 				result.RoutingHard = append(result.RoutingHard, prefix)
 			}

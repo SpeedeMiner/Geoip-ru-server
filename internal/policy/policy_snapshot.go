@@ -100,7 +100,7 @@ func (snapshot policySnapshot) table(name string, delim rune, columns []string, 
 	if err != nil {
 		return fmt.Errorf("%s header: %w", name, err)
 	}
-	// Operator metadata is optional for historical three-column snapshots.
+	// Operator metadata is optional for three-column tables.
 	if name == "operators" {
 		optional := []string{"checked_on", "review_after", "evidence_url"}
 		present := 0

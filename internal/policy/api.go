@@ -46,15 +46,9 @@ type LOOOptions struct {
 var replayFileBindings = map[string]string{
 	"iana-v4":                        "iana-ipv4-special-registry.csv",
 	"iana-v6":                        "iana-ipv6-special-registry.csv",
-	"loyalsoldier-private":           "loyalsoldier-private.dat",
 	"telegram":                       "telegram-official-cidrs.txt",
 	"hard-blocks":                    "geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
 	"ipverse":                        "as-ip-blocks.tar.gz",
-	"historical-baseline":            "geoip_RU_v38_approved_blocked_baseline.txt",
-	"historical-dns":                 "geoip_RU_v38_pinned_antifilter-ip.lst",
-	"historical-resolver":            "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
-	"historical-subnet":              "geoip_RU_v38_pinned_antifilter-subnet.lst",
-	"current-dns":                    "antifilter-ip.lst",
 	"delegated-afrinic-latest":       "delegated-afrinic-latest",
 	"delegated-apnic-latest":         "delegated-apnic-latest",
 	"delegated-arin-extended-latest": "delegated-arin-extended-latest",
@@ -123,21 +117,11 @@ func BindNativeCoreSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replay
 	return bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf, true, true, replayOutDir)
 }
 
-// Historical snapshots retain all five advisory bindings; a Core blocked-source
-// build must not stat, hash or parse those files.
-func blockAdvisoryBinding(key string) bool {
-	switch key {
-	case "historical-baseline", "historical-dns", "historical-resolver", "historical-subnet", "current-dns":
-		return true
-	}
-	return false
-}
-
 func bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks bool, replayOutDir ...string) (Snapshot, error) {
-	return bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf, coreBlocks, false, replayOutDir...)
+	return bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf, coreBlocks, true, replayOutDir...)
 }
 
-func bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks, native bool, replayOutDir ...string) (Snapshot, error) {
+func bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks, _ bool, replayOutDir ...string) (Snapshot, error) {
 	if _, err := time.Parse(time.DateOnly, asOf); err != nil {
 		return Snapshot{}, fmt.Errorf("invalid as-of date %q: %w", asOf, err)
 	}
@@ -158,12 +142,6 @@ func bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf string, co
 		return nil
 	}
 	for k, name := range replayFileBindings {
-		if native && k == "loyalsoldier-private" {
-			continue
-		}
-		if coreBlocks && blockAdvisoryBinding(k) {
-			continue
-		}
 		path := filepath.Join(replayDir, name)
 		if k == "hard-blocks" && derivedDir != "" {
 			cand := filepath.Join(derivedDir, name)

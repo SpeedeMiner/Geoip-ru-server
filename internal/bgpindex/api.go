@@ -95,21 +95,8 @@ func Build(cfg Config) (*Manifest, error) {
 
 // ExtractNormalized extracts normalized CIDR sets and manifests from a replay input dir.
 func ExtractNormalized(inDir, outDir, pipelineMode string) error {
-	if pipelineMode == "core-v42" {
-		return ExtractCoreNormalized(inDir, outDir)
+	if pipelineMode != "core-v42" {
+		return fmt.Errorf("unsupported normalized pipeline mode %q: only core-v42 is supported", pipelineMode)
 	}
-	if pipelineMode != "" {
-		prev, had := os.LookupEnv("V42_PIPELINE_MODE")
-		if err := os.Setenv("V42_PIPELINE_MODE", pipelineMode); err != nil {
-			return err
-		}
-		defer func() {
-			if had {
-				_ = os.Setenv("V42_PIPELINE_MODE", prev)
-			} else {
-				_ = os.Unsetenv("V42_PIPELINE_MODE")
-			}
-		}()
-	}
-	return extractNormalized(inDir, outDir, false)
+	return ExtractCoreNormalized(inDir, outDir)
 }

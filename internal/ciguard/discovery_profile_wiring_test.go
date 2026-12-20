@@ -26,20 +26,20 @@ func TestWeeklyDiscoveryProfileWiring(t *testing.T) {
 		name, profile, fault, want string
 		fetch                      bool
 	}{
-		{"historical", "upstream", "", "AVAILABLE", false},
-		{"core", "core-upstream", "", "AVAILABLE", false},
+		{"unsupported archive", "upstream", "", "CORRUPT", false},
+		{"unsupported Core archive", "core-upstream", "", "CORRUPT", false},
 		{"native", "native-upstream", "", "AVAILABLE", false},
-		{"missing release", "core-upstream", "missing", "UNAVAILABLE", false},
-		{"stale release", "core-upstream", "stale", "STALE", false},
-		{"corrupt bundle", "core-upstream", "bundle", "CORRUPT", false},
+		{"missing release", "native-upstream", "missing", "UNAVAILABLE", false},
+		{"stale release", "native-upstream", "stale", "STALE", false},
+		{"corrupt bundle", "native-upstream", "bundle", "CORRUPT", false},
 		{"unknown profile", "mixed", "", "CORRUPT", false},
-		{"advisory unavailable", "core-upstream", "unavailable", "UNAVAILABLE", false},
-		{"advisory partial", "core-upstream", "partial", "UNKNOWN", false},
-		{"acquisition rejected, country feeds available", "core-upstream", "fetch", "UNKNOWN", false},
-		{"all acquisitions unavailable", "core-upstream", "all-unavailable", "UNAVAILABLE", false},
-		{"IPLocate digest mismatch", "core-upstream", "lfs-mismatch", "AVAILABLE", false},
-		{"mandatory mask rejected", "core-upstream", "mask", "CORRUPT", false},
-		{"shadow exclusions unavailable", "core-upstream", "shadow-unavailable", "AVAILABLE", false},
+		{"advisory unavailable", "native-upstream", "unavailable", "UNAVAILABLE", false},
+		{"advisory partial", "native-upstream", "partial", "UNKNOWN", false},
+		{"acquisition rejected, country feeds available", "native-upstream", "fetch", "UNKNOWN", false},
+		{"all acquisitions unavailable", "native-upstream", "all-unavailable", "UNAVAILABLE", false},
+		{"IPLocate digest mismatch", "native-upstream", "lfs-mismatch", "UNKNOWN", false},
+		{"mandatory mask rejected", "native-upstream", "mask", "CORRUPT", false},
+		{"shadow exclusions unavailable", "native-upstream", "shadow-unavailable", "AVAILABLE", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -131,18 +131,10 @@ case "$1:$2" in
   maint:asn-audit)
     printf '{"mode":"advisory/shadow"}\n' ;;
   release-manifest:upstream-scope) printf '%s\n' "$PROFILE" ;;
-  bundle:--upstream-catalog|bundle:--core-upstream-catalog|bundle:--native-upstream)
+  bundle:--native-upstream)
     [[ "$FAULT" != bundle ]]
-    if [[ "$PROFILE" == native-upstream ]]; then
-      [[ "$2" == --native-upstream ]]
-      target="$6"
-    elif [[ "$PROFILE" == core-upstream ]]; then
-      [[ "$2" == --core-upstream-catalog ]]
-      target="$7"
-    else
-      [[ "$2" == --upstream-catalog ]]
-      target="$7"
-    fi
+    [[ "$2" == --native-upstream ]]
+    target="$6"
     mkdir "$target"
     printf 'fixture\n' > "$target/telegram-official-cidrs.txt" ;;
   audit:discovery-gaps)
@@ -168,13 +160,13 @@ case "$1:$2" in
       fetch|all-unavailable)
         [[ "$(cat "${12}")" == "$(printf 'SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS')" ]]
         if [[ "$FAULT" == fetch ]]; then
-          printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":0,"additional_geoip":{"inputs":{"dbip":{"availability":"AVAILABLE"}}}}'
+          printf '{"schema":"v42-positive-discovery-v1","review_only":true,"additional_geoip":{"review_only":true,"inputs":{"dbip":{"availability":"AVAILABLE"},"iplocate":{"availability":"UNAVAILABLE"}}}}'
         else
-          printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":0}'
+          printf '{"schema":"v42-positive-discovery-v1","review_only":true,"additional_geoip":{"review_only":true,"inputs":{"dbip":{"availability":"UNAVAILABLE"},"iplocate":{"availability":"UNAVAILABLE"}}}}'
         fi ;;
-      unavailable) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":0}' ;;
-      partial) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":false,"available_sources":1}' ;;
-      *) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"source_set_complete":true,"available_sources":8}' ;;
+      unavailable) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"additional_geoip":{"review_only":true,"inputs":{"dbip":{"availability":"UNAVAILABLE"},"iplocate":{"availability":"UNAVAILABLE"}}}}' ;;
+      partial|lfs-mismatch) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"additional_geoip":{"review_only":true,"inputs":{"dbip":{"availability":"AVAILABLE"},"iplocate":{"availability":"UNAVAILABLE"}}}}' ;;
+      *) printf '{"schema":"v42-positive-discovery-v1","review_only":true,"additional_geoip":{"review_only":true,"inputs":{"dbip":{"availability":"AVAILABLE"},"iplocate":{"availability":"AVAILABLE"}}}}' ;;
     esac ;;
   *) exit 2 ;;
 esac

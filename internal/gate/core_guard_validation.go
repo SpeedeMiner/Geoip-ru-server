@@ -15,7 +15,7 @@ import (
 
 // VerifyCoreGlobalGuard independently reconstructs P10/P11 from a strict replay
 // selected by the caller, and checks the actual candidate sidecar and DAT.
-// No historical normalized sets or Hydra/W1ZARDZ inputs are required.
+// No legacy normalized sets or third-party inputs are required.
 func VerifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifestPath, datPath string) error {
 	if inputsDir == "" || dataDir == "" || indexDir == "" {
 		return errors.New("Core global guard requires bound raw, registry and BGP inputs")

@@ -21,7 +21,6 @@ const (
 	ProductionWorkflowPath = ".github/workflows/geoip-v41.yml"
 	CompleteStepName       = "Mark publication generation VERIFIED and clear pending ref"
 	StageStepName          = "Stage the versioned snapshot tag"
-	SourceCatalogPath      = ".github/data/v41-upstream-sources.json"
 )
 
 var (
@@ -381,32 +380,20 @@ func AuthorizeExport(idx Index, stagedDir string, tr Transport) error {
 	if err != nil {
 		return err
 	}
-	if upstreamScope != replay.BundleScopeUpstream && upstreamScope != replay.BundleScopeCoreUpstream && upstreamScope != replay.BundleScopeNativeUpstream {
+	if upstreamScope != replay.BundleScopeNativeUpstream {
 		return errors.New("unsupported public CAS upstream scope")
 	}
 	blockScope, err := replay.BlockBundleScopeForPolicy(asset("geoip_RU_v41_manifest.json"), manifest.Assets["geoip_RU_v41_manifest.json"])
 	if err != nil {
 		return err
 	}
-	if (upstreamScope == replay.BundleScopeCoreUpstream || upstreamScope == replay.BundleScopeNativeUpstream) && blockScope != replay.BundleScopeCoreBlock {
-		return errors.New("Core upstream requires Core block scope")
+	if blockScope != replay.BundleScopeCoreBlock {
+		return errors.New("native upstream requires Core block scope")
 	}
-	catalogPath := ""
-	if upstreamScope == replay.BundleScopeNativeUpstream {
-		if manifest.Schema != replay.SchemaRIS {
-			return errors.New("native upstream requires RIS-bound schema")
-		}
-	} else {
-		catalogPath = filepath.Join(stagedDir, "source-catalog.json")
-		found, err := tr.PublicFetch(RawBase+"/"+manifest.SourceCommit+"/"+SourceCatalogPath, catalogPath, 65536, false)
-		if err != nil || !found {
-			if err == nil {
-				err = errors.New("missing source catalog")
-			}
-			return err
-		}
+	if manifest.Schema != replay.SchemaRIS {
+		return errors.New("native upstream requires RIS-bound schema")
 	}
-	upstreamMembers, _, err := replay.ResolveBundleMembers(upstreamScope, catalogPath)
+	upstreamMembers, _, err := replay.ResolveBundleMembers(upstreamScope, "")
 	if err != nil {
 		return err
 	}
@@ -440,7 +427,7 @@ func AuthorizeExport(idx Index, stagedDir string, tr Transport) error {
 	if _, err := replay.VerifyBundle(provenance, asset("v41-registry-inputs.tar.gz"), replay.BundleScopeRegistry, ""); err != nil {
 		return err
 	}
-	if _, err := replay.VerifyBundle(provenance, asset("v41-upstream-inputs.tar.gz"), upstreamScope, catalogPath); err != nil {
+	if _, err := replay.VerifyBundle(provenance, asset("v41-upstream-inputs.tar.gz"), upstreamScope, ""); err != nil {
 		return err
 	}
 	if _, err := replay.VerifyBundle(provenance, asset("v41-block-inputs.tar.gz"), blockScope, ""); err != nil {

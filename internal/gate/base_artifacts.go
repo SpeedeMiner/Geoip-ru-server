@@ -27,19 +27,11 @@ var (
 		"2001:67c:4e8::/48": true, "2001:b28:f23c::/47": true, "2001:b28:f23f::/48": true, "2a0a:f280::/32": true,
 	}
 	baseExpectedInputs = []string{
-		"telegram-official-cidrs.txt", "hydra-geoip.dat", "grimbird-geoip.dat", "digne-geoip.dat", "davoyan-geoip.dat",
-		"kirill-geoip.dat", "golukon-geoip.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum",
-		"loyalsoldier-ru.dat", "loyalsoldier-by.dat", "loyalsoldier-private.dat",
-		"hxehex-cidrwhitelist.txt", "w1zardz-ru-ipv4.txt",
-		"kyoresuas-ru-standard-ipv4.txt", "kyoresuas-ru-standard-ipv6.txt", "kyoresuas-services.json",
-		"hxehex-ipwhitelist.txt", "escapingworm-operator-cidr.txt",
+		"telegram-official-cidrs.txt",
 		"delegated-afrinic-latest", "delegated-apnic-latest", "delegated-arin-extended-latest",
 		"delegated-lacnic-latest", "delegated-ripencc-latest", "iana-ipv4-special-registry.csv",
 		"iana-ipv6-special-registry.csv", "as-ip-blocks.tar.gz",
-		"antifilter-ip.lst", "antifilter-ipresolve.lst", "geoip_RU_v38_approved_blocked_baseline.txt",
-		"geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
-		"geoip_RU_v38_pinned_antifilter-subnet.lst", "antifilter-subnet.lst", "antifilter-ipsum.lst",
-		"antifilter-community.lst", "refilter-ipsum.lst",
+		"antifilter-subnet.lst",
 	}
 	baseAllowedUnavailable = map[string]bool{
 		"ANTIFILTER COMMUNITY CANDIDATES": true,
@@ -116,7 +108,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	}
 	blockedMinBytes, blockedMinCount := int64(10000), 1000
 	if opts.CoreBlocks {
-		// Core has no historical host floor; the mandatory bounded subnet
+		// Core has no legacy host floor; the mandatory bounded subnet
 		// row is independently required below, in addition to width checks.
 		blockedMinBytes, blockedMinCount = 1, 1
 	}
@@ -154,7 +146,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	coreExpected := map[string]bool{}
 	if opts.CoreUpstream || opts.NativeUpstream {
 		for _, name := range baseExpectedInputs {
-			if !upstream.RetiredV42[name] && !baseBlockAdvisory(name) && !baseUpstreamAdvisory(name) && !(opts.NativeUpstream && name == "loyalsoldier-private.dat") {
+			if !upstream.RetiredV42[name] && !baseBlockAdvisory(name) {
 				coreExpected[name] = true
 			}
 		}
@@ -180,7 +172,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 			return fmt.Errorf("unexpected Core provenance member: %s", localFile)
 		}
 		if opts.CoreBlocks && baseBlockAdvisory(localFile) {
-			// A pinned historical snapshot can also feed Core replay. Do not
+			// A pinned snapshot can also feed Core replay. Do not
 			// inspect its diagnostic placeholders or interpret their status.
 			continue
 		}
@@ -213,7 +205,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	}
 	var missing []string
 	for _, f := range baseExpectedInputs {
-		if (opts.NormalizedDir != "" && upstream.RetiredV42[f]) || (opts.CoreBlocks && baseBlockAdvisory(f)) || ((opts.CoreUpstream || opts.NativeUpstream) && baseUpstreamAdvisory(f)) || (opts.NativeUpstream && f == "loyalsoldier-private.dat") {
+		if (opts.NormalizedDir != "" && upstream.RetiredV42[f]) || (opts.CoreBlocks && baseBlockAdvisory(f)) {
 			continue
 		}
 		if !seenFiles[f] {
@@ -412,15 +404,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	return nil
 }
 
-func baseUpstreamAdvisory(name string) bool {
-	switch name {
-	case "hydra-geoip.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "w1zardz-ru-ipv4.txt":
-		return true
-	}
-	return false
-}
-
-// baseBlockAdvisory identifies exactly the historical block bundle members
+// baseBlockAdvisory identifies non-Core block bundle members
 // excluded by the Core block profile, not unrelated source inventories.
 func baseBlockAdvisory(name string) bool {
 	return name != "antifilter-subnet.lst" && slices.Contains(replay.BlockBundleMembers, name)
@@ -495,8 +479,6 @@ func validateCoreBaseBlockEvidence(statsPath string, sums []byte, subnetSHA stri
 func verifyUnavailablePlaceholder(name, source, fetchURL, digest, size string) error {
 	allowed := false
 	switch {
-	case name == "antifilter-ipsum.lst":
-		allowed = source == "ANTIFILTER IPSUM IPV4 /24 SUMMARY" && fetchURL == "https://antifilter.download/list/ipsum.lst"
 	case upstream.AdvisoryDAT[name].Repo != "":
 		allowed = source == "ROLLING "+name && fetchURL == upstream.AdvisoryURL(name)
 	case upstream.HxehexFiles[name] != "":

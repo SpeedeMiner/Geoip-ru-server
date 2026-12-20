@@ -19,7 +19,6 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
-	"github.com/SpeedeMiner/Geoip-ru-server/internal/upstream"
 )
 
 // Positive discovery is offline, read-only, and deliberately has no production,
@@ -67,6 +66,7 @@ type discoverySourceMetrics struct {
 type PositiveDiscoveryReport struct {
 	Schema                         string                            `json:"schema"`
 	ReviewOnly                     bool                              `json:"review_only"`
+	AutomaticAdmission             bool                              `json:"automatic_admission"`
 	Complete                       bool                              `json:"source_set_complete"`
 	AvailableSources               int                               `json:"available_sources"`
 	Sources                        map[string]discoverySourceMetrics `json:"sources"`
@@ -202,40 +202,7 @@ func discoveryRIRCountries(rawDir, releaseDir string) map[uint32]map[string]bool
 	return countries
 }
 
-type positiveSource struct {
-	id, file, category, repo, path string
-	branch                         bool
-}
-
-var positiveDiscoverySources = []positiveSource{
-	{"v2fly-ru", "v2fly-geoip.dat", "RU", "v2fly/geoip", "geoip.dat", false},
-	{"v2fly-by", "v2fly-geoip.dat", "BY", "v2fly/geoip", "geoip.dat", false},
-	{"v2fly-kz", "v2fly-geoip.dat", "KZ", "v2fly/geoip", "geoip.dat", false},
-	{"loyalsoldier-ru", "loyalsoldier-ru.dat", "RU", "Loyalsoldier/geoip", "dat/ru.dat", true},
-	{"loyalsoldier-by", "loyalsoldier-by.dat", "BY", "Loyalsoldier/geoip", "dat/by.dat", true},
-	{"hydra-direct", "hydra-geoip.dat", "DIRECT", "hydraponique/roscomvpn-geoip", "geoip.dat", false},
-	{"hydra-whitelist", "hydra-geoip.dat", "WHITELIST", "hydraponique/roscomvpn-geoip", "geoip.dat", false},
-	{"w1zardz", "w1zardz-ru-ipv4.txt", "text", "w1zardz/amnezia-vpn-russia-split-tunneling", "dist/ru-direct-ipv4.txt", true},
-}
-
-var discoveryRevision = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
-var discoveryCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
-
-func positiveRevision(s positiveSource, url string) string {
-	prefix := "https://github.com/" + s.repo + "/releases/download/"
-	if s.branch {
-		prefix = "https://raw.githubusercontent.com/" + s.repo + "/"
-	}
-	suffix := "/" + s.path
-	if !strings.HasPrefix(url, prefix) || !strings.HasSuffix(url, suffix) {
-		return ""
-	}
-	rev := strings.TrimSuffix(strings.TrimPrefix(url, prefix), suffix)
-	if !discoveryRevision.MatchString(rev) || rev == "." || rev == ".." || (s.branch && !discoveryCommit.MatchString(rev)) {
-		return ""
-	}
-	return rev
-}
+var discoveryCommit = regexp.MustCompile("^[0-9a-f]{40}$")
 
 // Never include caller paths, raw rows, URLs, or parser errors in public errors.
 func discoveryPinnedBytes(path, digest string, cap int64) ([]byte, bool) {
@@ -251,99 +218,6 @@ func discoveryPinnedBytes(path, digest string, cap int64) ([]byte, bool) {
 		return nil, false
 	}
 	return raw, true
-}
-
-type discoveryPin struct {
-	url, digest string
-	size        int64
-}
-
-func positiveProvenance(raw []byte) (map[string]discoveryPin, bool) {
-	lines := strings.Split(strings.TrimPrefix(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\ufeff"), "\n")
-	if len(lines) == 0 || lines[0] != "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS" {
-		return nil, false
-	}
-	allowed := map[string]bool{"v2fly-geoip.dat.sha256sum": true}
-	for _, s := range positiveDiscoverySources {
-		allowed[s.file] = true
-	}
-	pins := map[string]discoveryPin{}
-	seen := map[string]bool{}
-	for _, line := range lines[1:] {
-		fields := strings.Split(line, "\t")
-		if len(fields) != 6 || !allowed[fields[1]] {
-			continue
-		}
-		name := fields[1]
-		if seen[name] {
-			delete(pins, name)
-			continue
-		}
-		seen[name] = true
-		n, err := strconv.ParseInt(fields[4], 10, 64)
-		if fields[0] != "ROLLING "+name || fields[5] != "downloaded" || err != nil || n <= 0 || n > upstream.AssetCap || !reportHex64Re.MatchString(fields[3]) {
-			continue
-		}
-		pins[name] = discoveryPin{fields[2], fields[3], n}
-	}
-	return pins, true
-}
-
-func loadPositiveDiscovery(dir string, pins map[string]discoveryPin, observed time.Time) []DiscoveryObservation {
-	// Read and decode each pinned file at most once, even for multiple categories.
-	type decoded struct {
-		categories map[string][]netip.Prefix
-		revision   string
-	}
-	cache := map[string]decoded{}
-	out := make([]DiscoveryObservation, 0, len(positiveDiscoverySources))
-	for _, s := range positiveDiscoverySources {
-		o := DiscoveryObservation{Source: s.id, Scope: s.category, Status: "UNKNOWN", ObservedAt: observed, NeedsReview: true, Lineage: "UNRESOLVED_POSITIVE_FEED"}
-		pin := pins[s.file]
-		d, cached := cache[s.file]
-		if !cached {
-			rev := positiveRevision(s, pin.url)
-			raw, ok := discoveryPinnedBytes(filepath.Join(dir, s.file), pin.digest, upstream.AssetCap)
-			if rev != "" && ok && int64(len(raw)) == pin.size {
-				switch s.file {
-				case "v2fly-geoip.dat":
-					side := pins[s.file+".sha256sum"]
-					sum, valid := discoveryPinnedBytes(filepath.Join(dir, s.file+".sha256sum"), side.digest, 4096)
-					fields := strings.Fields(string(sum))
-					if valid && int64(len(sum)) == side.size && side.url == pin.url+".sha256sum" && len(fields) == 2 && fields[0] == pin.digest && (fields[1] == "geoip.dat" || fields[1] == "*geoip.dat") {
-						d.categories, _ = parseStrictDATCategories(raw, nil)
-					}
-				case "w1zardz-ru-ipv4.txt":
-					if _, _, err := upstream.ValidateTextPrefixFeed(s.file, raw); err == nil {
-						var prefixes []netip.Prefix
-						for _, line := range strings.Split(strings.TrimPrefix(string(raw), "\ufeff"), "\n") {
-							token, _, _ := strings.Cut(line, "#")
-							if token = strings.TrimSpace(token); token != "" {
-								p, err := bgpindex.ParseStrictPrefix(token)
-								if err != nil {
-									prefixes = nil
-									break
-								}
-								prefixes = append(prefixes, p)
-							}
-						}
-						d.categories = map[string][]netip.Prefix{"text": prefixes}
-					}
-				default:
-					d.categories, _ = parseStrictDATCategories(raw, nil)
-				}
-				d.revision = rev
-			}
-			cache[s.file] = d
-		}
-		if prefixes := d.categories[s.category]; len(prefixes) != 0 {
-			if space, err := ipset.FromPrefixes(prefixes); err == nil {
-				o.space, o.Status, o.Revision, o.Digest = space, "AVAILABLE", d.revision, pin.digest
-			}
-		}
-		out = append(out, o)
-	}
-	return out
 }
 
 type discoveryRoute struct {
@@ -487,7 +361,7 @@ func discoveryCandidates(eligible, ru ipset.Space, routes []discoveryRoute, bySo
 func analyzePositiveDiscovery(obs []DiscoveryObservation, ru, private, hard ipset.Space, routes []discoveryRoute, available4, available6 bool, reviews ...discoveryReviewInputs) *PositiveDiscoveryResult {
 	rep := &PositiveDiscoveryResult{
 		PositiveDiscoveryReport: PositiveDiscoveryReport{
-			Schema: "v42-positive-discovery-v1", ReviewOnly: true, Complete: true,
+			Schema: "v42-positive-discovery-v1", ReviewOnly: true, Complete: len(obs) > 0,
 			Sources: map[string]discoverySourceMetrics{}, OriginAvailable4: available4, OriginAvailable6: available6,
 			ConfirmedGain: "NOT_MEASURED", Cost: "NOT_MEASURED", Tier1Status: "NOT_MEASURED", Tier3Status: "NOT_MEASURED",
 			ReviewEvidenceStatus: "NOT_MEASURED", GuardValue: "NOT_MEASURED", MarginalProductionContribution: "NOT_MEASURED", ProductValue: "NOT_MEASURED",
@@ -587,8 +461,7 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 	if !ok {
 		return nil, fmt.Errorf("invalid pinned Discovery provenance")
 	}
-	pins, ok := positiveProvenance(prov)
-	if !ok {
+	if !strings.HasPrefix(string(prov), "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n") {
 		return nil, fmt.Errorf("invalid Discovery provenance schema")
 	}
 	manifest, err := replay.ParseAndValidateReleaseManifest(filepath.Join(opts.ReleaseDir, replay.ReleaseManifestName), opts.ReleaseManifestSHA256, false)
@@ -611,7 +484,7 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 	if err != nil || !cats["RU"].Intersect(hard).IsEmpty() {
 		return nil, fmt.Errorf("invalid pinned mandatory masks")
 	}
-	// Core may omit the historical hard sidecar. Use the same bounded
+	// Core may omit the legacy hard sidecar. Use the same bounded
 	// block evidence as ASN monitoring for discovery overlap accounting.
 	var coreBlocks *ipset.Space
 	if _, statErr := os.Stat(filepath.Join(opts.ReleaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt")); os.IsNotExist(statErr) {
@@ -628,7 +501,7 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 	} else if statErr != nil {
 		return nil, statErr
 	}
-	obs := loadPositiveDiscovery(opts.RawDir, pins, observed.UTC())
+	var obs []DiscoveryObservation
 	v4, ok4 := readDiscoveryRoutes(filepath.Join(opts.RISDir, "ris_routes_v4.tsv"), opts.RISIPv4SHA256, 32)
 	v6, ok6 := readDiscoveryRoutes(filepath.Join(opts.RISDir, "ris_routes_v6.tsv"), opts.RISIPv6SHA256, 128)
 	if !discoveryOriginFresh(opts.RISObservedAt, observed) {
@@ -652,9 +525,25 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 		if coreBlocks != nil && opts.EffectivePath == "" && opts.ReviewEvidence == "" && opts.ReviewEvidenceSHA256 == "" {
 			review.effective = coreBlocks
 		}
-		result.AdditionalGeoIP = analyzeGeoIPDiscovery(opts.GeoIPInputDir, opts.GeoIPInputSHA256, false, now, obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, review)
+		result.AdditionalGeoIP = analyzeGeoIPDiscovery(opts.GeoIPInputDir, opts.GeoIPInputSHA256, false, now, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, review)
+		countryReport := result.AdditionalGeoIP
+		if analysis := countryReport.Analysis; analysis != nil {
+			result.PositiveDiscoveryReport = analysis.PositiveDiscoveryReport
+			result.AdditionalGeoIP = countryReport
+			result.Candidates = analysis.Candidates
+		}
+		result.Complete = result.AdditionalGeoIP.ComparisonComplete
+		result.AvailableSources = 0
+		for _, source := range result.AdditionalGeoIP.Inputs {
+			if source.Availability == "AVAILABLE" {
+				result.AvailableSources++
+			}
+		}
+		result.Sources = result.AdditionalGeoIP.Countries
+		result.CombinedMissing = result.AdditionalGeoIP.CombinedEligible
+		result.ASNSummary = summarizeDiscoveryASNs(result.Candidates, countries)
 		if opts.GeoIPPrivateReview {
-			result.PrivateGeoIP = analyzeGeoIPDiscovery(opts.GeoIPInputDir, opts.GeoIPInputSHA256, true, now, obs, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, review)
+			result.PrivateGeoIP = analyzeGeoIPDiscovery(opts.GeoIPInputDir, opts.GeoIPInputSHA256, true, now, cats["RU"], cats["PRIVATE"], hard, routes, ok4, ok6, review)
 		}
 	}
 	return result, nil

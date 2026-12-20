@@ -79,7 +79,7 @@ func TestCLIReplayStrictSHA256ExitCode2(t *testing.T) {
 	emptyInputs := filepath.Join(t.TempDir(), "empty-in")
 	_ = os.MkdirAll(emptyInputs, 0755)
 	outDir := filepath.Join(t.TempDir(), "out")
-	if code := run([]string{"replay", "--inputs-dir", emptyInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true"}, &stdout, &stderr); code != exitIntegrity {
+	if code := run([]string{"replay", "--inputs-dir", emptyInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true", "--core-blocks"}, &stdout, &stderr); code != exitIntegrity {
 		t.Fatalf("expected exit 2 for missing provenance, got %d stderr=%s", code, stderr.String())
 	}
 
@@ -89,7 +89,7 @@ func TestCLIReplayStrictSHA256ExitCode2(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(badRowInputs, "geoip_RU_input_provenance.tsv"), []byte("LOCAL_FILE\tSHA256\nonly_one_col\n"), 0644)
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"replay", "--inputs-dir", badRowInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true"}, &stdout, &stderr); code != exitIntegrity {
+	if code := run([]string{"replay", "--inputs-dir", badRowInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true", "--core-blocks"}, &stdout, &stderr); code != exitIntegrity {
 		t.Fatalf("expected exit 2 for malformed provenance row, got %d stderr=%s", code, stderr.String())
 	}
 
@@ -102,7 +102,7 @@ func TestCLIReplayStrictSHA256ExitCode2(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(mismatchInputs, "geoip_RU_input_provenance.tsv"), []byte("LOCAL_FILE\tSHA256\nf.txt\t"+hex.EncodeToString(sum[:])+"\n"), 0644)
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"replay", "--inputs-dir", mismatchInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true"}, &stdout, &stderr); code != exitIntegrity {
+	if code := run([]string{"replay", "--inputs-dir", mismatchInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true", "--core-blocks"}, &stdout, &stderr); code != exitIntegrity {
 		t.Fatalf("expected exit 2 for SHA-256 mismatch, got %d stderr=%s", code, stderr.String())
 	}
 }

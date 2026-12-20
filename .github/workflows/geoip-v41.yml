@@ -796,7 +796,6 @@ jobs:
             antifilter-community.lst
             antifilter-ip.lst
             antifilter-ipresolve.lst
-            antifilter-ipsum.lst
             antifilter-subnet.lst
             escapingworm-operator-cidr.txt
             geoip_BY_KZ_registered_asns.txt
@@ -857,7 +856,6 @@ jobs:
             kyoresuas-ru-standard-ipv6.txt
             kyoresuas-services.json
             refilter-ipsum.lst
-            w1zardz-ru-ipv4.txt
           if-no-files-found: error
           retention-days: 3
 
@@ -1331,7 +1329,7 @@ jobs:
           if get_baseline; then
             options=(--previous "$baseline" --previous-release "$ADVISORY_RELEASE_SHA")
           else
-            echo "::warning::Pinned ASN baseline unavailable; no historical ASN coverage claim."
+            echo "::warning::Pinned ASN baseline unavailable; no prior ASN coverage claim."
           fi
           "$GEOIP_CTL" audit asn-regressions \
             --watchlist .github/data/v41-audit-priority-asns.tsv --candidate . \

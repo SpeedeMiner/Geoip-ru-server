@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
@@ -71,32 +72,12 @@ func makeExportFixture(t *testing.T, core bool, ipverse []byte, nativeOpt ...boo
 			t.Fatal(err)
 		}
 	}
-	catalog, err := os.ReadFile("../../testdata/historical/upstream-catalog.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	catalogPath := filepath.Join(root, "catalog.json")
-	write(catalogPath, catalog)
-	up, block := replay.BundleScopeUpstream, replay.BundleScopeBlock
-	upNames := []string{"hydra-geoip.dat", "loyalsoldier-by.dat", "loyalsoldier-private.dat", "loyalsoldier-ru.dat", "v2fly-geoip.dat", "v2fly-geoip.dat.sha256sum", "w1zardz-ru-ipv4.txt", "telegram-official-cidrs.txt"}
-	blockNames := replay.BlockBundleMembers
-	policy := `{"pipeline_contract":"v42-normalized-v1","source_profile":"v42-authoritative-core","core_blocks":false}`
-	if core {
-		up, block = replay.BundleScopeCoreUpstream, replay.BundleScopeCoreBlock
-		upNames, _, err = replay.ResolveBundleMembers(up, catalogPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		blockNames = []string{"antifilter-subnet.lst"}
-		policy = fmt.Sprintf(`{"schema":2,"pipeline_contract":"v42-core-v1","source_profile":"v42-authoritative-core","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64))
-	}
-	native := len(nativeOpt) != 0 && nativeOpt[0]
-	if native {
-		up, block = replay.BundleScopeNativeUpstream, replay.BundleScopeCoreBlock
-		upNames = []string{"telegram-official-cidrs.txt"}
-		blockNames = []string{"antifilter-subnet.lst"}
-		policy = fmt.Sprintf(`{"schema":2,"pipeline_contract":"v42-core-v2","source_profile":"v42-authoritative-core","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64))
-	}
+	up, block := replay.BundleScopeNativeUpstream, replay.BundleScopeCoreBlock
+	upNames := []string{"telegram-official-cidrs.txt"}
+	blockNames := []string{"antifilter-subnet.lst"}
+	policy := fmt.Sprintf(`{"schema":2,"pipeline_contract":"v42-core-v2","source_profile":"v42-authoritative-core","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64))
+	_ = core
+	_ = nativeOpt
 	var prov strings.Builder
 	prov.WriteString("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n")
 	groups := [][]string{replay.RegistryBundleMembers, upNames, blockNames}
@@ -121,20 +102,21 @@ func makeExportFixture(t *testing.T, core bool, ipverse []byte, nativeOpt ...boo
 		"v41-block-inputs.tar.gz":    block,
 	} {
 		path := filepath.Join(root, name)
-		if _, err := replay.CreateBundle(provPath, src, path, scope, catalogPath); err != nil {
+		if _, err := replay.CreateBundle(provPath, src, path, scope, ""); err != nil {
 			t.Fatalf("create %s: %v", name, err)
 		}
-		assets[name], err = os.ReadFile(path)
+		body, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
+		assets[name] = body
 	}
 	for _, name := range replay.SnapshotAssets {
 		if _, ok := assets[name]; !ok {
 			assets[name] = []byte("fixture-" + name)
 		}
 	}
-	if native {
+	{
 		var buf bytes.Buffer
 		z := gzip.NewWriter(&buf)
 		tw := tar.NewWriter(z)
@@ -166,10 +148,7 @@ func makeExportFixture(t *testing.T, core bool, ipverse []byte, nativeOpt ...boo
 	for name, body := range assets {
 		specs[name] = shaSpec(body)
 	}
-	manifest := replay.ReleaseManifest{Schema: replay.SchemaV2, SourceCommit: strings.Repeat("b", 40), Assets: specs}
-	if native {
-		manifest.Schema = replay.SchemaRIS
-	}
+	manifest := replay.ReleaseManifest{Schema: replay.SchemaRIS, SourceCommit: strings.Repeat("b", 40), Assets: specs}
 	raw, err := json.Marshal(manifest)
 	if err != nil {
 		t.Fatal(err)
@@ -181,50 +160,26 @@ func makeExportFixture(t *testing.T, core bool, ipverse []byte, nativeOpt ...boo
 		write(filepath.Join(stage, ObjectName(idx.Objects[name])), body)
 	}
 	tr := newFakeTransport()
-	tr.files[RawBase+"/"+manifest.SourceCommit+"/"+SourceCatalogPath] = catalog
 	return exportFixture{idx, stage, tr}
 }
 
 func TestAuthorizeExportProfiles(t *testing.T) {
 	ipverse := exportIPverseFixture(t)
-	for _, core := range []bool{false, true} {
-		t.Run(fmt.Sprintf("core=%t", core), func(t *testing.T) {
-			f := makeExportFixture(t, core, ipverse)
-			if err := AuthorizeExport(f.idx, f.dir, f.tr); err != nil {
-				t.Fatalf("authorize: %v", err)
-			}
-		})
-	}
-	t.Run("native without source catalog", func(t *testing.T) {
+	t.Run("native Core v2", func(t *testing.T) {
 		f := makeExportFixture(t, true, ipverse, true)
 		f.tr.files = map[string][]byte{}
 		if err := AuthorizeExport(f.idx, f.dir, f.tr); err != nil {
 			t.Fatalf("native authorize: %v", err)
 		}
 	})
-	t.Run("reject historical upstream archive in Core", func(t *testing.T) {
-		historical := makeExportFixture(t, false, ipverse)
-		core := makeExportFixture(t, true, ipverse)
-		name := "v41-upstream-inputs.tar.gz"
-		raw, err := os.ReadFile(filepath.Join(historical.dir, ObjectName(historical.idx.Objects[name])))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(core.dir, ObjectName(core.idx.Objects[name])), raw, 0644); err != nil {
-			t.Fatal(err)
-		}
-		if err := AuthorizeExport(core.idx, core.dir, core.tr); err == nil {
-			t.Fatal("accepted historical upstream archive for Core")
-		}
-	})
 	t.Run("reject mixed provenance", func(t *testing.T) {
-		f := makeExportFixture(t, true, ipverse)
+		f := makeExportFixture(t, true, ipverse, true)
 		path := filepath.Join(f.dir, ObjectName(f.idx.Objects["geoip_RU_input_provenance.tsv"]))
 		file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = file.WriteString("SRC\thydra-geoip.dat\thttps://example.invalid/hydra\t-\t0\tdownloaded\n")
+		_, err = file.WriteString("SRC\tunexpected.dat\thttps://example.invalid/unexpected\t-\t0\tdownloaded\n")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -268,7 +223,7 @@ func TestRestoreNativeSnapshotArchives(t *testing.T) {
 		PreviousNativeUpstream: true, CandidateNativeUpstream: true,
 		BaseURL: base, ManifestPath: asset(replay.ReleaseManifestName), OutputDir: out,
 		PreviousProvenance: asset("geoip_RU_input_provenance.tsv"), CandidateProvenance: asset("geoip_RU_input_provenance.tsv"),
-		CandidateUpstream: asset(UpstreamArchive), CandidateBlock: asset(BlockArchive), CandidateRegistry: asset(RegistryArchive), Transport: &transitionTransport{fakeTransport: f.tr},
+		CandidateUpstream: asset(UpstreamArchive), CandidateBlock: asset(BlockArchive), CandidateRegistry: asset(RegistryArchive), Transport: &syncTransport{fakeTransport: f.tr},
 	}
 	if err := RestoreSnapshotArchives(opts); err != nil {
 		t.Fatal(err)
@@ -287,4 +242,15 @@ func TestRestoreNativeSnapshotArchives(t *testing.T) {
 	if err := RestoreSnapshotArchives(opts); err == nil {
 		t.Fatal("accepted conflicting predecessor profiles")
 	}
+}
+
+type syncTransport struct {
+	*fakeTransport
+	mu sync.Mutex
+}
+
+func (s *syncTransport) DirectFetch(rawURL, dest string, cap int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fakeTransport.DirectFetch(rawURL, dest, cap)
 }

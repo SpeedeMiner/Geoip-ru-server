@@ -112,7 +112,7 @@ type originAdmission struct {
 }
 
 // Use the same curated and reviewed admission inputs as the Python comparator.
-// The worker supplies the already validated RIR and W1ZARDZ prefix inventory.
+// The worker supplies the already validated RIR and Core prefix inventory.
 func loadOriginAdmission(dataDir string, regional [][2]uint64, guard map[uint32]bool, fallback []netip.Prefix) (*originAdmission, error) {
 	context := &originAdmission{regional: regional, curated: make(map[uint32]bool), guard: guard}
 	for _, name := range []string{"geoip_RU_company_asns.tsv", "v42-verified-service-overlay.tsv"} {

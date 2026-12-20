@@ -34,7 +34,7 @@ func TestBlockSourceDownloadProfile(t *testing.T) {
 		"BLOCKED_IP_RAW_INPUT=antifilter-ip.lst", "BLOCKED_IPRESOLVE_INPUT=antifilter-ipresolve.lst",
 		"BLOCKED_BASELINE_INPUT=baseline.txt", "V38_PINNED_IP_INPUT=pinned-ip.lst",
 		"V38_PINNED_IPRESOLVE_INPUT=pinned-resolver.lst", "V38_PINNED_SUBNET_INPUT=pinned-subnet.lst",
-		"BLOCKED_IPSUM_INPUT=antifilter-ipsum.lst", "BLOCKED_COMMUNITY_INPUT=community.lst",
+		"BLOCKED_COMMUNITY_INPUT=community.lst",
 		"BLOCKED_REFILTER_INPUT=refilter.lst",
 	}
 	for _, tc := range []struct {
@@ -46,8 +46,8 @@ func TestBlockSourceDownloadProfile(t *testing.T) {
 		{"missing subnet", "core", "native", subnet, false},
 		{"missing Telegram", "core", "native", telegram, false},
 		{"unknown profile", "typo", "", "", false},
-		{"historical block rejected", "historical", "native", "", false},
-		{"historical upstream rejected", "core", "historical", "", false},
+		{"legacy block rejected", "legacy", "native", "", false},
+		{"legacy upstream rejected", "core", "legacy", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -141,7 +141,7 @@ esac
 			}
 			urls := strings.Fields(string(raw))
 			want := len(critical)
-			if tc.profile == "typo" || tc.profile == "historical" || tc.upstream == "historical" {
+			if tc.profile == "typo" || tc.profile == "legacy" || tc.upstream == "legacy" {
 				want = 0
 			}
 			if len(urls) != want {
@@ -166,7 +166,7 @@ esac
 					if strings.Count(string(prov), "SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n") != 1 || strings.Contains(string(prov), "PRIVATE\tprivate.dat\t") {
 						t.Fatal("native provenance must contain exactly one header and no PRIVATE DAT")
 					}
-					for _, name := range []string{"private.dat", "w1zardz.txt"} {
+					for _, name := range []string{"private.dat", "advisory.txt"} {
 						if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
 							t.Fatalf("Core created upstream advisory %s", name)
 						}
