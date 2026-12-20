@@ -45,7 +45,7 @@ func TestQualityPolicyRepositoryData(t *testing.T) {
 func TestQualityEvaluation(t *testing.T) {
 	baseline := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"ipv6":{"invalid_ratio":0.012},"invalid_findings":[{"origin_asn":64512,"status":"INVALID_ASN"}]}`)
 	policy := map[uint32]string{64512: "SHARED_INFRA", 64513: "CORE_CORPORATE", 64514: "LOCAL_CLOUD"}
-	clean := EvaluateQualityAlerts(qualityDoc(`{"status":"PARTIAL_SOURCE_UNAVAILABLE","findings":[]}`), baseline, nil, nil, policy)
+	clean := EvaluateQualityAlerts(qualityDoc(`{"status":"PARTIAL_SOURCE_UNAVAILABLE","findings":[]}`), baseline, nil, nil, policy, nil)
 	if clean.Status != "CLEAN" {
 		t.Fatal(clean)
 	}
@@ -59,14 +59,14 @@ func TestQualityEvaluation(t *testing.T) {
 		{review: `{"counts":{"OVERDUE":1}}`},
 	}
 	for _, c := range cases {
-		r := EvaluateQualityAlerts(qualityDoc(c.dns), qualityDoc(c.rpki), qualityDoc(c.op), qualityDoc(c.review), policy)
+		r := EvaluateQualityAlerts(qualityDoc(c.dns), qualityDoc(c.rpki), qualityDoc(c.op), qualityDoc(c.review), policy, nil)
 		if r.Status != "ALERT" || !strings.Contains(r.Body, "quality-audit-state-hash:"+r.StateHash) {
 			t.Fatalf("%+v", r)
 		}
 	}
 	a := qualityDoc(`{"status":"REVIEW_REQUIRED","findings":[{"domain":"b","outcome":"FP"},{"domain":"a","outcome":"FN"}]}`)
 	b := qualityDoc(`{"status":"REVIEW_REQUIRED","findings":[{"domain":"a","outcome":"FN"},{"domain":"b","outcome":"FP"}]}`)
-	if EvaluateQualityAlerts(a, nil, nil, nil, nil).StateHash != EvaluateQualityAlerts(b, nil, nil, nil, nil).StateHash {
+	if EvaluateQualityAlerts(a, nil, nil, nil, nil, nil).StateHash != EvaluateQualityAlerts(b, nil, nil, nil, nil, nil).StateHash {
 		t.Fatal("unstable hash")
 	}
 }

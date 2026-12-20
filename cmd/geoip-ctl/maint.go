@@ -196,6 +196,24 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 
+	case "telegram-cidr-audit":
+		fs := flag.NewFlagSet("maint telegram-cidr-audit", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		var opts maint.TelegramCIDRAuditOptions
+		fs.StringVar(&opts.OfficialURL, "official-url", "https://core.telegram.org/resources/cidr.txt", "official CIDR URL")
+		fs.StringVar(&opts.LocalPath, "local-file", ".github/data/v41-telegram-official-cidrs.txt", "local CIDR list")
+		fs.StringVar(&opts.ReleaseDir, "release-dir", "", "release directory")
+		fs.StringVar(&opts.OutPath, "output", "", "output JSON")
+		fs.StringVar(&opts.SummaryPath, "summary", "", "summary path")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if err := maint.RunTelegramCIDRAudit(opts); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
 	case "quality-alert":
 		fs := flag.NewFlagSet("maint quality-alert", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -204,6 +222,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.DNSBGPPath, "dns-bgp", "", "DNS/BGP audit JSON")
 		fs.StringVar(&opts.RPKIPath, "rpki", "", "RPKI validity JSON")
 		fs.StringVar(&opts.OperatorOriginPath, "operator-origins", "", "operator origins JSON")
+		fs.StringVar(&opts.TelegramCIDRPath, "telegram-cidr", "", "Telegram CIDR audit JSON")
 		fs.StringVar(&opts.ReviewSchedulePath, "review-schedule", "", "review schedule JSON")
 		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "ASN policy directory")
 		fs.StringVar(&opts.SummaryPath, "summary", "", "optional step summary")
