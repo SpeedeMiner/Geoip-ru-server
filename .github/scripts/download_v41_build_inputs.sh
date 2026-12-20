@@ -52,16 +52,11 @@ download_file() {
     "ARIN DELEGATED STATS") check_args=(--registry arin) ;;
     "LACNIC DELEGATED STATS") check_args=(--registry lacnic) ;;
     "RIPE NCC DELEGATED STATS") check_args=(--registry ripencc) ;;
-    "ANTIFILTER EXACT BLOCKED IP LIST") check_args=(--antifilter ip) ;;
     "ANTIFILTER SUBNET LIST") check_args=(--antifilter subnet) ;;
     "IANA IPV4 SPECIAL REGISTRY") check_args=(--iana 4) ;;
     "IANA IPV6 SPECIAL REGISTRY") check_args=(--iana 6) ;;
     "TELEGRAM OFFICIAL CIDRS") check_args=(--telegram) ;;
     "IPVERSE ASN/BGP ARCHIVE") check_args=(--ipverse) ;;
-    "PINNED V38 APPROVED BLOCKED BASELINE") check_args=(--sha256 df909b12b985b23080075821cedc5e2f73b7b1f89abcd9950293b400ce1e4a5d) ;;
-    "PINNED V38 EXACT IP SOURCE") check_args=(--sha256 c9c0656d0188f4afa740d71332b618d42b5606ab27e7561790f47b588781d1cb) ;;
-    "PINNED V38 RESOLVER SOURCE") check_args=(--sha256 8d8d11605a299da96006df6303a90b08b4ae25d35c1d1a199708cb83f84cdf44) ;;
-    "PINNED V38 SUBNET SOURCE") check_args=(--sha256 2554552742bc0da516a321db66b36fa6cece28c4b3c64b66ff6d12320b33bdb6) ;;
   esac
   rm -f "$tmp"
 

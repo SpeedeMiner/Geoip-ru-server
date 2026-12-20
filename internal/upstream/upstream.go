@@ -154,7 +154,7 @@ func (e *TransferError) Error() string {
 
 func (e *TransferError) Unwrap() error { return e.Err }
 
-// CatalogGroup matches an entry in .github/data/v41-upstream-sources.json.
+// CatalogGroup matches an entry in a release-bound historical upstream catalog.
 type CatalogGroup struct {
 	Repo    string            `json:"repository"`
 	Branch  string            `json:"branch,omitempty"`

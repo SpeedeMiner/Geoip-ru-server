@@ -32,7 +32,7 @@ v2fly protobuf types.
 ## Third-party CDN database
 
 [`cdn-ip-database`](https://github.com/mansourjabin/cdn-ip-database) is listed in
-`v41-audit-global-networks.json`, not in the required `v41-upstream-sources.json`.
+`v41-audit-global-networks.json` (advisory audit input only; not part of the Core-only production build).
 The PR workflow captures `data/resolved_ips.json` once and shares the provider
 snapshot across the three reports. The snapshot binds the source URL, fetch
 time, byte size and SHA-256. Successful captures also preserve the exact

@@ -24,7 +24,7 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-gaps|block-feed-delta|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-gaps|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -125,26 +125,6 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		writeJSONSummary(stdout, rep.PositiveDiscoveryReport)
-		return exitOK
-
-	case "block-feed-delta":
-		fs := flag.NewFlagSet("audit block-feed-delta", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		opts := audit.BlockFeedDeltaOptions{Stdout: stdout}
-		fs.StringVar(&opts.Repository, "repository", "", "")
-		fs.StringVar(&opts.CandidateDir, "candidate", "", "")
-		fs.StringVar(&opts.PreviousRelease, "previous-release", "", "")
-		fs.StringVar(&opts.OutputPath, "output", "", "")
-		fs.StringVar(&opts.SummaryPath, "summary", "", "")
-		fs.StringVar(&opts.ArchiveCache, "archive-cache", "", "")
-		fs.IntVar(&opts.HistoryDepth, "history-depth", 6, "")
-		if err := fs.Parse(rest); err != nil {
-			return exitIOError
-		}
-		if err := audit.RunBlockFeedDeltaWithOptions(opts); err != nil {
-			fmt.Fprintf(stderr, "Unable to write block-feed report: %v\n", err)
-			return exitIOError
-		}
 		return exitOK
 
 	case "direct-provenance":

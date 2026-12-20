@@ -17,8 +17,7 @@
 
 ### 2. Advisory-источники (без самостоятельного допуска)
 
-- **Hydra (`DIRECT` / `WHITELIST`) и W1ZARDZ:** в v42 не дают самостоятельного допуска в `RU` (Hydra `DIRECT` дополнительно фильтруется Global Guard; в W1ZARDZ сохранена политика исключения 7 игровых записей при анализе входа).
-- **Antifilter `ipsum.lst`, `ip.lst`, `ipresolve.lst` и исторический v38:** `ipsum.lst` — только для ревью (автоматическое вычитание `/24` запрещено); `ip.lst`, `ipresolve.lst` и неподтверждённые исторические записи v38 относятся к слою resolver-only и не могут вырезать защищённое ядро, корпоративные защищённые классы, проверенные операторские префиксы и `Verified Service Overlay`.
+- **Выведенные из Core-only (`v42-core-v2`) сторонние фиды:** Hydra (`DIRECT`/`WHITELIST`), W1ZARDZ, `v2fly-geoip.dat`, `loyalsoldier-*.dat`, `antifilter-ip.lst`, `antifilter-ipresolve.lst`, `antifilter-ipsum.lst` и исторический v38-блок-бейзлайн полностью выведены из production-сборки (`v42-core-v2`); `PRIVATE` строится напрямую из IANA Special-Purpose Registries и RFC-констант, а активные блок-входы ограничены `antifilter-subnet.lst`, `v41-reviewed-rkn-ip-records.tsv` и официальными CIDR Telegram.
 - **Выведенные из production-каталога v42:** `Digne`, `Golukon`, `Kirill`, `HXEHEX`, `Kyoresuas Standard`, `Escapingworm` и кворум `Grimbird/Davoyan` исключены из сокращённого профиля v42 (сохраняются только в `legacy`).
 
 ### 3. Исключения, защитные механизмы и приоритеты конфликтов
