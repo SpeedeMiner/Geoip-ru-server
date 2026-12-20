@@ -277,3 +277,4 @@ AS215119	ASN-STBANK-BY JSC StatusBank	ASN-STBANK-BY JSC StatusBank	https://stat.
 AS216317	TRUBNAYASIV Trubnaya SIV	TRUBNAYASIV Trubnaya SIV LLC	https://stat.ripe.net/AS216317
 AS31257	Orion Telecom	Orion Telecom LLC	https://rdap.db.ripe.net/autnum/31257
 AS39785	Axioma	Axioma, LLC	https://rdap.db.ripe.net/autnum/39785
+AS200976	Lifestream	Lifestream Ltd	https://rdap.db.ripe.net/autnum/200976

@@ -9,3 +9,6 @@
 
 # Keep the release-bound CSV fixture bytes, including their original line endings.
 internal/policy/testdata/private-parity/*.csv -text
+
+# Keep corporate ASN registry mirrors byte-identical on Windows.
+/geoip_RU_company_asns.txt text eol=lf

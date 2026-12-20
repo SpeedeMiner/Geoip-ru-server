@@ -1,3 +1,14 @@
+## Current state / resume from — Lifestream ASN, 2026-12-20 UTC
+
+- F-ID N/A, R2 (corporate origin selection). Base and checked Git HEAD `f0da6ea1dac47874b543cb1495014ce624d394ca`. PR #285 candidate removes the redundant .github/data TXT copy; CI must be verified on the revised HEAD.
+- Added AS200976 Lifestream to the corporate registry and CORE_CORPORATE policy. RIPE RDAP identifies Lifestream Ltd, ORG-LL194-RIPE and LIFESTREAM-MNT; 185.198.114.0/24 is LIFESTREAM-KRSK-1, country RU. The root TXT mirror matches the TSV byte-for-byte locally, SHA-256 `520f43da6a806bdb0796240e21f34063fbacfc498ec0f41af914a4ef968972ce`.
+- Windows PowerShell requested maint and ciguard race tests, go vet and git diff --check PASS. No artifact build or publication performed. IPv4 /24 is a potential selection input; actual IPv4/IPv6 output delta unmeasured.
+- Next verify CI on the revised PR HEAD, then merge if required checks pass. Synchronize final results in the PR description.
+
+### Merged PR reconciliation — 2026-12-20 UTC
+
+- [PR #284](https://github.com/SpeedeMiner/Geoip-ru-server/pull/284), F-ID N/A, R2, base `84fce8476bcb5c0095fb95a5f105eb6d0f5c801b`, checked HEAD `72c026b91e565fad1bd9e54b38dcae3b35a68124`, merged as `f0da6ea1dac47874b543cb1495014ce624d394ca`. PR [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50670650660), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50670650684), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50670650726), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50670650670) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50670650769) SUCCESS. [Main publication](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50671312068) and [post-publication CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50671868493) SUCCESS. Incremental IPv4/IPv6 delta unmeasured.
+
 ## Current state / resume from — CDN feeds and ASN expansion, 2026-12-20 UTC
 
 - F-ID N/A, R2 for global deny registry expansion, R1 for advisory feed parsing. Base and checked repository HEAD `84fce8476bcb5c0095fb95a5f105eb6d0f5c801b`. PR candidate prepared for delivery. CI intentionally skipped; no manual dispatch or publication.
