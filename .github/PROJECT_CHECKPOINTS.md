@@ -1,5 +1,15 @@
 # Project checkpoint log
 
+## Current state / resume from — corporate RIS origin audit, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `e584a829a51394f2f7d2211c85317225972265af`; candidate uncommitted. Corporate drift prefers the legacy bound text index, then restores the release RIS bundle or reads both loose dumps. Only origins visible to at least `RISMinPeers` count. Missing, corrupt or incomplete input remains UNAVAILABLE.
+- Both maintenance workflows download the manifest-listed archive from the snapshot release and verify SHA-256. Windows PowerShell requested race suite and `go vet ./...` PASS. Initial sandbox race run failed on Git/MSYS local bare repositories; rerun outside sandbox PASS. Real snapshot `50628681503.1` archive SHA-256 and focused race test PASS. No candidate CI, push or publication.
+- Production IPv4/IPv6 coverage unchanged by design, artifact delta unmeasured. Next review the local diff and run exact-HEAD CI if a PR is authorized.
+
+## Merged PR reconciliation — admission registry synchronization, 2026-12-20 UTC
+
+- [PR #273](https://github.com/SpeedeMiner/Geoip-ru-server/pull/273), F-ID N/A, R1, base `19751d12e1434ca3727ecc8c9b60f63f7f37dfc6`, checked HEAD `48f811b8137f3c0615cf223f07d5eeee135de589`, merged as `e584a829a51394f2f7d2211c85317225972265af`. GitHub reports SUCCESS for [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50643250615), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50643250646), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50643250529), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50643250557) and [CDN evidence](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50643250663). No merge-SHA workflow returned; publication unverified. No intended routing coverage change.
+
 ## Current state / resume from — admission registry synchronization, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `19751d12e1434ca3727ecc8c9b60f63f7f37dfc6`; fix is uncommitted. Admission planning now writes the updated TSV content to both company registries when changes exist. Added an end-to-end regression with distinct comment headers and local managed PR publication.
