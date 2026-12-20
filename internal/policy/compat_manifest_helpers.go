@@ -16,9 +16,7 @@ import (
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
-	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
-	"google.golang.org/protobuf/proto"
 )
 
 // formatPythonCIDR matches Python 3.13+ ipaddress network formatting,
@@ -81,63 +79,6 @@ func formatPythonCIDR(p netip.Prefix) string {
 	sb.WriteByte('/')
 	sb.WriteString(strconv.Itoa(p.Bits()))
 	return sb.String()
-}
-
-func parseHydraGeoIP(path string) (direct, whitelist ipset.Space, directCnt, whitelistCnt int, err error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return ipset.Space{}, ipset.Space{}, 0, 0, err
-	}
-	var list router.GeoIPList
-	if err := proto.Unmarshal(raw, &list); err != nil {
-		return ipset.Space{}, ipset.Space{}, 0, 0, err
-	}
-	var dPrefixes, wPrefixes []netip.Prefix
-	for _, entry := range list.Entry {
-		code := strings.ToUpper(strings.TrimSpace(entry.CountryCode))
-		if code != "DIRECT" && code != "WHITELIST" {
-			continue
-		}
-		seen := make(map[netip.Prefix]bool, len(entry.Cidr))
-		for _, c := range entry.Cidr {
-			var addr netip.Addr
-			if len(c.Ip) == 4 {
-				var a [4]byte
-				copy(a[:], c.Ip)
-				addr = netip.AddrFrom4(a)
-			} else if len(c.Ip) == 16 {
-				var a [16]byte
-				copy(a[:], c.Ip)
-				addr = netip.AddrFrom16(a)
-			} else {
-				continue
-			}
-			p := netip.PrefixFrom(addr, int(c.Prefix)).Masked()
-			if !p.IsValid() || seen[p] {
-				continue
-			}
-			seen[p] = true
-			if code == "DIRECT" {
-				dPrefixes = append(dPrefixes, p)
-			} else {
-				wPrefixes = append(wPrefixes, p)
-			}
-		}
-		if code == "DIRECT" {
-			directCnt = len(seen)
-		} else {
-			whitelistCnt = len(seen)
-		}
-	}
-	direct, err = ipset.FromPrefixes(dPrefixes)
-	if err != nil {
-		return ipset.Space{}, ipset.Space{}, 0, 0, err
-	}
-	whitelist, err = ipset.FromPrefixes(wPrefixes)
-	if err != nil {
-		return ipset.Space{}, ipset.Space{}, 0, 0, err
-	}
-	return direct, whitelist, directCnt, whitelistCnt, nil
 }
 
 func computeIpsumStats(path string) map[string]any {

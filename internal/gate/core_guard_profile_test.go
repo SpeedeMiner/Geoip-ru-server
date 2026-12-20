@@ -32,11 +32,14 @@ func TestCoreGuardProfile(t *testing.T) {
 	if core, err := coreGuardProfile(m, dir); err != nil || !core {
 		t.Fatalf("bound Core rejected: %v", err)
 	}
-	for _, key := range coreDiscoveryKeys {
-		mixed := newManifest("v42-authoritative-core", "v42-core-v2", map[string]string{key: ""})
-		if _, err := coreGuardProfile(mixed, dir); err == nil {
-			t.Fatalf("mixed input %s accepted", key)
-		}
+	mixed := newManifest("v42-authoritative-core", "v42-core-v2", map[string]string{"unexpected_source": ""})
+	if _, err := coreGuardProfile(mixed, dir); err == nil {
+		t.Fatal("unknown input accepted")
+	}
+	mixed = newManifest("v42-authoritative-core", "v42-core-v2", map[string]string{})
+	mixed["unexpected_attribution"] = json.RawMessage(`{}`)
+	if _, err := coreGuardProfile(mixed, dir); err == nil {
+		t.Fatal("unknown manifest section accepted")
 	}
 	for _, mixed := range []map[string]json.RawMessage{
 		newManifest("legacy", "v42-core-v2", map[string]string{}),

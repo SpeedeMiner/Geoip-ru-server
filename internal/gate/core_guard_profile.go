@@ -10,7 +10,35 @@ import (
 
 const corePipelineContract = "v42-core-v2"
 
-var coreDiscoveryKeys = []string{"hydra_geoip", "w1zardz_direct", "w1zardz_gaming_exclusions"}
+var coreOverlayKeys = map[string]bool{
+	"base_v37_address_space": true, "blocked": true, "core_blocks": true,
+	"corporate_company_asn_prefixes": true, "corporate_core_prefixes": true,
+	"corporate_priority_conflicts": true, "diagnostic_sources": true,
+	"final_v41_address_space": true, "generated_at": true,
+	"global_infrastructure_guard": true, "input_provenance_sha256": true,
+	"input_sha256": true, "normalized_manifest_sha256": true,
+	"output_bytes": true, "output_sha256": true, "pipeline_contract": true,
+	"pre_overlay_sha256": true, "regional_admission_exclusions": true,
+	"regional_origin_prefixes": true, "review_as_of": true,
+	"reviewed_ipv6_admission_exclusions": true, "reviewed_reachable_cdn": true,
+	"reviewed_unreachable": true, "safety": true, "schema": true,
+	"service_sources": true, "shared_infra_admission": true,
+	"shared_infrastructure_prefixes": true, "source_profile": true,
+	"telegram_official": true, "temporary_release_retention": true,
+	"unobserved_non_regional_ipv6_guard": true, "verified_service_overlay": true,
+}
+
+var coreOverlayInputs = map[string]bool{
+	"blocked_exact_and_legacy": true, "blocked_resolver_only": true,
+	"corporate_asn_policy": true, "corporate_company_asn_origin_prefixes": true,
+	"corporate_core_prefixes": true, "regional_admission_exclusions": true,
+	"regional_origin_prefixes": true, "regional_rir_inventory": true,
+	"reviewed_corporate_byoip": true, "reviewed_ipv6_admission_exclusions": true,
+	"reviewed_operator_prefixes": true, "reviewed_reachable_cdn": true,
+	"reviewed_unreachable": true, "routing_fixtures": true,
+	"shared_infrastructure_prefixes": true, "v37_blocked_base": true,
+	"verified_service_overlay": true,
+}
 
 // coreGuardProfile dispatches on the explicit overlay contract, never on the
 // presence or absence of an advisory file. A new Core overlay must bind the
@@ -38,16 +66,15 @@ func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (boo
 		json.Unmarshal(man["input_sha256"], &inputs) != nil || inputs == nil {
 		return false, errors.New("invalid Core overlay manifest")
 	}
-	for _, key := range coreDiscoveryKeys {
-		if _, exists := inputs[key]; exists {
-			return false, fmt.Errorf("Discovery input in Core overlay: %s", key)
+	for key := range man {
+		if !coreOverlayKeys[key] {
+			return false, fmt.Errorf("unknown Core overlay field: %s", key)
 		}
 	}
-	if _, exists := man["hydra_routing_intent"]; exists {
-		return false, errors.New("Hydra attribution in Core overlay")
-	}
-	if _, exists := man["cdn_direct_admission"]; exists {
-		return false, errors.New("legacy CDN admission in Core overlay")
+	for key := range inputs {
+		if !coreOverlayInputs[key] {
+			return false, fmt.Errorf("unknown Core overlay input: %s", key)
+		}
 	}
 	var guard map[string]json.RawMessage
 	if raw, exists := man["global_infrastructure_guard"]; exists {
@@ -58,8 +85,12 @@ func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (boo
 		if json.Unmarshal(guard["mode"], &mode) != nil || mode != "DENY_GEOIP_ONLY" {
 			return false, errors.New("mixed Core global guard mode")
 		}
-		if _, exists := guard["hydra_direct_audit"]; exists {
-			return false, errors.New("Hydra attribution in Core global guard")
+		for key := range guard {
+			switch key {
+			case "schema", "mode", "registry_sha256", "ipverse_sha256", "ris_inputs_sha256", "mask_sha256", "ris_sources", "removed_addresses", "removed_cidrs":
+			default:
+				return false, fmt.Errorf("unknown Core global guard field: %s", key)
+			}
 		}
 	}
 	var services map[string]json.RawMessage
@@ -67,8 +98,10 @@ func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (boo
 		if err := json.Unmarshal(raw, &services); err != nil {
 			return false, err
 		}
-		if _, exists := services["w1zardz-service-direct"]; exists {
-			return false, errors.New("W1ZARDZ attribution in Core overlay")
+		for key := range services {
+			if key != "verified-service-overlay" {
+				return false, fmt.Errorf("unknown Core service source: %s", key)
+			}
 		}
 	}
 	path := filepath.Join(normalizedDir, "manifest.json")
