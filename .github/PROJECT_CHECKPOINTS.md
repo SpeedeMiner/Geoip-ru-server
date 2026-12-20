@@ -1,3 +1,13 @@
+## Current state / resume from — CDN feeds and ASN expansion, 2026-12-20 UTC
+
+- F-ID N/A, R2 for global deny registry expansion, R1 for advisory feed parsing. Base and checked repository HEAD `84fce8476bcb5c0095fb95a5f105eb6d0f5c801b`. PR candidate prepared for delivery. CI intentionally skipped; no manual dispatch or publication.
+- Added DigitalOcean, Linode and GitHub feeds, User-Agent and parser tests. Live audit against release `9fcbb788d6dd90889f00fc698321030262c9fed5` returned PASS for all ten feeds, each overlap_count 0. Release manifest validated the DAT.
+- IPverse pinned `285b9a42e472d3cd7405b095052b3f4ab5925863`. Added AS33438, AS20446, AS30081, AS30148, AS8068, AS8069, AS32934, AS36351, AS28753, AS24961, AS25369, AS202425. AS15133 returned 404; AS22822 had no prefixes. AS28753 and AS202425 intersected RU DAT in 2 and 1 canonical CIDRs respectively. Owners recorded from IPverse; AS33438, AS20446 and AS24961 currently identify as Datum, Dukelana and WIIT.
+- Windows go vet ./... and focused CDN test PASS. Requested race suite FAIL in internal/maint on Git/MSYS local bare-repository access and dependent state-sync tests; policy, CLI and ciguard PASS. IPv4/IPv6 output delta unmeasured; registry change can affect future builds. Next review diff and repeat full race suite in a suitable environment if authorized.
+
+### Merged PR reconciliation — 2026-12-20 UTC
+
+- PR #283 https://github.com/SpeedeMiner/Geoip-ru-server/pull/283 merged as `84fce8476bcb5c0095fb95a5f105eb6d0f5c801b`, base `e72ace0f06e8c911f774b7c6a4a0e206eb538af3`, checked HEAD `abe2fc1ec8802fd1ed1597148a97dad085209052`, F-ID N/A, R2. Nine PR workflows SUCCESS including https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50665114817 and https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50665114801. Main [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50665832387), [quality](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50666112352) and [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50666462580) SUCCESS. Publication unverified; IPv4/IPv6 artifact delta unmeasured.
 # Project checkpoint log
 
 ## Current state / resume from — CDN leak audit and P10, 2026-12-20 UTC

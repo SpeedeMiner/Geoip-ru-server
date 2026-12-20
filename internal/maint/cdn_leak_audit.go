@@ -51,6 +51,9 @@ func defaultCDNFeeds() []CDNFeedSpec {
 		{"google", "https://www.gstatic.com/ipranges/goog.json", "google_json"},
 		{"gcp", "https://www.gstatic.com/ipranges/cloud.json", "google_json"},
 		{"oracle", "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json", "oracle_json"},
+		{"digitalocean", "https://digitalocean.com/geo/google.csv", "geofeed_csv"},
+		{"linode", "https://geoip.linode.com/", "geofeed_csv"},
+		{"github", "https://api.github.com/meta", "github_meta_json"},
 	}
 }
 
@@ -66,6 +69,32 @@ func parseCDNFeed(body []byte, format string) ([]netip.Prefix, error) {
 		}
 		if err := sc.Err(); err != nil {
 			return nil, err
+		}
+	case "geofeed_csv":
+		sc := bufio.NewScanner(strings.NewReader(string(body)))
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			values = append(values, strings.TrimSpace(strings.SplitN(line, ",", 2)[0]))
+		}
+		if err := sc.Err(); err != nil {
+			return nil, err
+		}
+	case "github_meta_json":
+		var v struct {
+			Web, API, Git, Pages, Actions, Packages, Hooks, Importer, Dependabot []string
+		}
+		if err := json.Unmarshal(body, &v); err != nil {
+			return nil, err
+		}
+		for _, group := range [][]string{v.Web, v.API, v.Git, v.Pages, v.Actions, v.Packages, v.Hooks, v.Importer, v.Dependabot} {
+			for _, s := range group {
+				if s = strings.TrimSpace(s); s != "" {
+					values = append(values, s)
+				}
+			}
 		}
 	case "fastly_json":
 		var v struct {
@@ -154,6 +183,7 @@ func fetchCDNFeed(client *http.Client, feed CDNFeedSpec) ([]netip.Prefix, error)
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("User-Agent", "Geoip-ru-server-v42-cdn-audit/1.0")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
