@@ -46,6 +46,7 @@ AS31133	MegaFon	PJSC MegaFon (MF-MGSM)	https://asnbase.com/countries/ru	yes	RU	5
 AS31163	MegaFon	PJSC MegaFon (MF-KAVKAZ-AS)	https://rdap.db.ripe.net/autnum/31163	yes	RU	67	9	yes	no
 AS31174	Raiffeisenbank RU	AO Raiffeisenbank	https://rdap.db.ripe.net/autnum/31174	yes	RU	2	0	yes	no
 AS31200	ER-Telecom	Novotelecom Ltd (Electronic City, subsidiary)	https://rdap.db.ripe.net/autnum/31200	yes	RU	9	1	yes	no
+AS31257	Orion Telecom	Orion Telecom LLC	https://rdap.db.ripe.net/autnum/31257	yes	RU	20	1	yes	no
 AS31483	ER-Telecom	JSC ER-Telecom Holding (ERTELECOM-DC-AS)	https://rdap.db.ripe.net/autnum/31483	yes	RU	8	5	yes	no
 AS33903	CROC	Closed Joint Stock Company CROC incorporated	https://rdap.db.ripe.net/autnum/33903	yes	RU	1	0	yes	no
 AS34879	NGENIX	NGENIX	https://asnbase.com/countries/ru?type=content	yes	RU	25	0	yes	no
@@ -63,6 +64,7 @@ AS39119	CM-RU-AS Cool Messages	CM-RU-AS Cool Messages Ltd.	https://stat.ripe.net
 AS39267	MKB	Credit Bank of Moscow PJSC (Koltsourala legacy origin)	https://rdap.db.ripe.net/autnum/39267	yes	RU	2	0	yes	no
 AS39374	Tele2/T2	T2 Mobile LLC (RU-DI-EX-AS)	https://rdap.db.ripe.net/autnum/39374	yes	RU	7	0	yes	no
 AS39433	Halyk Bank	Kazakhstan Halyk Bank JSC (KZ bank-operated origin; KAZCOMBANK legacy handle)	https://rdap.db.ripe.net/autnum/39433	yes	KZ	2	0	no	yes
+AS39785	Axioma	Axioma, LLC	https://rdap.db.ripe.net/autnum/39785	yes	RU	14	0	yes	no
 AS39864	Tensor	Company Tensor LLC (TENSORCOMP-AS)	https://rdap.db.ripe.net/autnum/39864	yes	RU	1	0	yes	no
 AS39927	E-Light-Telecom	E-Light-Telecom Ltd (GoodLine)	https://rdap.db.ripe.net/autnum/39927	yes	RU	11	0	yes	no
 AS41185	NSPK	JSC National System of Payment Cards (NSPK-EC)	https://rdap.db.ripe.net/autnum/41185	yes	RU	1	0	yes	no

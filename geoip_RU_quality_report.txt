@@ -20,8 +20,8 @@ PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
 RKN BLOCKS AND CORPORATE COMPANY-ASN EXCEPTION
 Current Core approved blocked CIDRs: 826
 Effective v41 blocked CIDRs after class-aware exceptions: 420
-All company origin prefixes: 5307; IPv4 addresses=25027840; IPv6 addresses=26070881827658311750907989065728
-CORE_CORPORATE origin prefixes: 605; SHARED_INFRA origin prefixes: 4702
+All company origin prefixes: 5342; IPv4 addresses=25105664; IPv6 addresses=26090688868286877835306375053312
+CORE_CORPORATE origin prefixes: 605; SHARED_INFRA origin prefixes: 4737
 Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)
 
 SHA-256 output: 120ff334e9e847c8df83abd6dad0fd901ffabfb1d046c6cf66004d668fe4ee50

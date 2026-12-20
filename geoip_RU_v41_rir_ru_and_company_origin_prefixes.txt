@@ -1,7 +1,7 @@
 # v41.1 exact BGP prefixes with a curated corporate or RIR-RU/BY/KZ origin ASN
 # Prefixes come from the same pinned ipverse archive-derived selected-origin input used by the v37 base build.
-# selected_origin_input_sha256=96d22f7d0f6c81c8cba42afaf0e006185b9a52c94f30df5a225a175aa073b4bd
-# company_asn_registry_sha256=9e92d358c1f2351449243307ec2a1b777495f2c1a672ffbb8311b8f35095f17a
+# selected_origin_input_sha256=54a44c4727978209df3d171d179b69cee2b7eaa7ac489c9617e7bf59ffbe2241
+# company_asn_registry_sha256=5c9981091737380a4e50f37a991f7fb7562d0198b0c8adb5822cc123decf655c
 # rir_ru_asn_registry_sha256=baec834e3460a3dcada53a731ed98307f6701800fcddf69cbd1f4be532e469d1
 # rir_by_kz_asn_registry_sha256=7bbabb25b64969c6c853afd050d9fe2114dbf0fa66c7244523e2d16f055bd806
 2.16.20.0/23 # AS12389
