@@ -44,10 +44,10 @@ func healthRoutingRole(name string) (string, error) {
 		return policy.RoutingRole, nil
 	}
 	switch base {
-	case "loyalsoldier-private.dat", "delegated-afrinic-latest", "delegated-apnic-latest",
+	case "delegated-afrinic-latest", "delegated-apnic-latest",
 		"delegated-arin-extended-latest", "delegated-lacnic-latest", "delegated-ripencc-latest",
 		"iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv", healthIPverseName,
-		"Telegram", "selected-origins", "selected-origin-labels", "RIS", "RIR", "Loyalsoldier", "IANA", "routing-outcome":
+		"Telegram", "selected-origins", "selected-origin-labels", "RIS", "RIR", "IANA", "routing-outcome":
 		return "ROUTING_CRITICAL", nil
 	default:
 		return "", &healthWorkerError{"UNKNOWN_SOURCE_CLASS", name}
