@@ -1,7 +1,8 @@
 {
   "baseline_status": "FOUND",
   "discovery": {
-    "baseline_status": "FOUND",
+    "automatic_admission": false,
+    "awaiting_whois_confirmation": 0,
     "candidates": [
       {
         "active_ipv4_prefixes": [],
@@ -1385,6 +1386,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 13094,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ERTH-MAGISTR"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ERTH-MAGISTR"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "SFO-IX-AS",
+        "presumed_group": "ER-Telecom"
+      },
+      {
         "active_ipv4_prefixes": [
           "213.150.64.0/19"
         ],
@@ -1499,6 +1513,19 @@
         "presumed_group": "Beeline/VimpelCom",
         "recommended_class": "SHARED_INFRA",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 16300,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ERTH-MAGISTR"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ERTH-MAGISTR"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "INTERTAX-AREA",
+        "presumed_group": "ER-Telecom"
       },
       {
         "active_ipv4_prefixes": [
@@ -1848,6 +1875,42 @@
       },
       {
         "active_ipv4_prefixes": [
+          "185.15.159.0/24",
+          "217.23.113.0/24",
+          "217.23.114.0/24",
+          "217.23.115.0/24",
+          "217.23.116.0/24",
+          "217.23.117.0/24",
+          "217.23.119.0/24",
+          "217.23.121.0/24",
+          "217.23.122.0/24",
+          "217.23.123.0/24",
+          "217.23.124.0/24",
+          "217.23.125.0/24",
+          "217.23.126.0/24",
+          "217.23.127.0/24"
+        ],
+        "active_ipv6_prefixes": [],
+        "asn": 28849,
+        "current_ru_coverage": 14,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle BY-GLOBALONE",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:BY-GLOBALONE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "LOW",
+        "fingerprint": "3093cbbdb57624cd",
+        "manual_review_required": true,
+        "organization": "ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL",
+        "potential_coverage_gain": 0,
+        "presumed_group": "Belinvestbank",
+        "recommended_class": "CORE_CORPORATE",
+        "rir_country": "UNKNOWN"
+      },
+      {
+        "active_ipv4_prefixes": [
           "217.30.240.0/20",
           "217.30.240.0/22",
           "217.30.250.0/24",
@@ -2072,6 +2135,31 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "active_ipv4_prefixes": [
+          "91.201.84.0/23"
+        ],
+        "active_ipv6_prefixes": [
+          "2001:678:9d0::/48"
+        ],
+        "asn": 34944,
+        "current_ru_coverage": 2,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "LOW",
+        "fingerprint": "e42f3d9e26656408",
+        "manual_review_required": true,
+        "organization": "ZENIT-ARENA-AS LLC Zenit-Arena",
+        "potential_coverage_gain": 0,
+        "presumed_group": "Citilink",
+        "recommended_class": "CORE_CORPORATE",
+        "rir_country": "UNKNOWN"
+      },
+      {
         "active_ipv4_prefixes": [],
         "active_ipv6_prefixes": [],
         "asn": 35013,
@@ -2090,6 +2178,29 @@
         "organization": "ALFA-BANK-SK-AS JSC \"Alfa-Bank\"",
         "potential_coverage_gain": 0,
         "presumed_group": "Alfa-Bank",
+        "recommended_class": "CORE_CORPORATE",
+        "rir_country": "UNKNOWN"
+      },
+      {
+        "active_ipv4_prefixes": [
+          "195.66.84.0/24"
+        ],
+        "active_ipv6_prefixes": [],
+        "asn": 39119,
+        "current_ru_coverage": 1,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "LOW",
+        "fingerprint": "1bf88c1573d24da5",
+        "manual_review_required": true,
+        "organization": "CM-RU-AS Cool Messages Ltd.",
+        "potential_coverage_gain": 0,
+        "presumed_group": "Citilink",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
       },
@@ -2115,6 +2226,19 @@
         "presumed_group": "Akado",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 41002,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ERTH-MAGISTR"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ERTH-MAGISTR"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "ERTH-TRANSIT2-AS",
+        "presumed_group": "ER-Telecom"
       },
       {
         "active_ipv4_prefixes": [
@@ -2240,6 +2364,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 43154,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ERTH-MAGISTR"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ERTH-MAGISTR"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "KRS-IX",
+        "presumed_group": "ER-Telecom"
+      },
+      {
         "active_ipv4_prefixes": [
           "77.108.86.0/24"
         ],
@@ -2295,6 +2432,33 @@
       },
       {
         "active_ipv4_prefixes": [
+          "193.34.208.0/22",
+          "193.34.208.0/24",
+          "193.34.210.0/23",
+          "78.31.16.0/21",
+          "91.246.16.0/22"
+        ],
+        "active_ipv6_prefixes": [],
+        "asn": 43670,
+        "current_ru_coverage": 5,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "HIGH",
+        "fingerprint": "d87cbfcc5a723eb2",
+        "manual_review_required": true,
+        "organization": "NTC-AS New Telecommunication Company Ltd.",
+        "potential_coverage_gain": 0,
+        "presumed_group": "Citilink",
+        "recommended_class": "SHARED_INFRA",
+        "rir_country": "UNKNOWN"
+      },
+      {
+        "active_ipv4_prefixes": [
           "78.110.240.0/20"
         ],
         "active_ipv6_prefixes": [],
@@ -2313,6 +2477,29 @@
         "organization": "BTL-AS PJSC \"Vimpelcom\"",
         "potential_coverage_gain": 0,
         "presumed_group": "Beeline/VimpelCom",
+        "recommended_class": "CORE_CORPORATE",
+        "rir_country": "UNKNOWN"
+      },
+      {
+        "active_ipv4_prefixes": [
+          "193.186.34.0/24"
+        ],
+        "active_ipv6_prefixes": [],
+        "asn": 43900,
+        "current_ru_coverage": 1,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "LOW",
+        "fingerprint": "4481480ad704eb29",
+        "manual_review_required": true,
+        "organization": "ANTCM-AS CIFRA BROKER LLC",
+        "potential_coverage_gain": 0,
+        "presumed_group": "Citilink",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
       },
@@ -2363,6 +2550,28 @@
       },
       {
         "active_ipv4_prefixes": [],
+        "active_ipv6_prefixes": [],
+        "asn": 44556,
+        "current_ru_coverage": 0,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle DDOS-GUARD-5-MNT; Shared RIPE org handle ORG-DL236-RIPE",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:DDOS-GUARD-5-MNT",
+          "ripe-db:inverse-org:ORG-DL236-RIPE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "LOW",
+        "fingerprint": "170d912a5a1fb083",
+        "manual_review_required": true,
+        "organization": "IQ-NET DDOS-GUARD LTD",
+        "potential_coverage_gain": 0,
+        "presumed_group": "DDoS-Guard",
+        "recommended_class": "CORE_CORPORATE",
+        "rir_country": "UNKNOWN"
+      },
+      {
+        "active_ipv4_prefixes": [],
         "active_ipv6_prefixes": [
           "2a03:8700:6000::/36",
           "2a03:8700::/32"
@@ -2383,6 +2592,54 @@
         "organization": "ITCOM-AS PJSC \"Vimpelcom\"",
         "potential_coverage_gain": 0,
         "presumed_group": "Beeline/VimpelCom",
+        "recommended_class": "CORE_CORPORATE",
+        "rir_country": "UNKNOWN"
+      },
+      {
+        "active_ipv4_prefixes": [
+          "185.178.211.0/24"
+        ],
+        "active_ipv6_prefixes": [],
+        "asn": 49612,
+        "current_ru_coverage": 1,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle DDOS-GUARD-5-MNT; Shared RIPE org handle ORG-DL236-RIPE",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:DDOS-GUARD-5-MNT",
+          "ripe-db:inverse-org:ORG-DL236-RIPE",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "HIGH",
+        "fingerprint": "adb51cfe8368cfcd",
+        "manual_review_required": true,
+        "organization": "COGNITIVE-CLOUD-NET DDOS-GUARD LTD",
+        "potential_coverage_gain": 0,
+        "presumed_group": "DDoS-Guard",
+        "recommended_class": "SHARED_INFRA",
+        "rir_country": "UNKNOWN"
+      },
+      {
+        "active_ipv4_prefixes": [
+          "109.73.15.0/24",
+          "213.108.197.0/24"
+        ],
+        "active_ipv6_prefixes": [],
+        "asn": 50040,
+        "current_ru_coverage": 2,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle CIREX-MNT",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "LOW",
+        "fingerprint": "1b48083eb9c1079d",
+        "manual_review_required": true,
+        "organization": "RUSSIA_TODAY ANO TV NOVOSTI",
+        "potential_coverage_gain": 0,
+        "presumed_group": "CTC Media",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
       },
@@ -2473,6 +2730,29 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "active_ipv4_prefixes": [
+          "46.46.191.0/24"
+        ],
+        "active_ipv6_prefixes": [],
+        "asn": 50820,
+        "current_ru_coverage": 1,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "LOW",
+        "fingerprint": "e5f0108ebb5a3cd6",
+        "manual_review_required": true,
+        "organization": "OPFM-AS Joint Stock Company Open Financial Marketplace",
+        "potential_coverage_gain": 0,
+        "presumed_group": "Citilink",
+        "recommended_class": "CORE_CORPORATE",
+        "rir_country": "UNKNOWN"
+      },
+      {
         "active_ipv4_prefixes": [],
         "active_ipv6_prefixes": [],
         "asn": 50853,
@@ -2516,6 +2796,19 @@
         "presumed_group": "Akado",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 51190,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ERTH-MAGISTR"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ERTH-MAGISTR"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "PIRANYA-AS",
+        "presumed_group": "ER-Telecom"
       },
       {
         "active_ipv4_prefixes": [
@@ -2563,298 +2856,30 @@
         "rir_country": "UNKNOWN"
       },
       {
-        "active_ipv4_prefixes": [
-          "82.138.40.0/24"
-        ],
-        "active_ipv6_prefixes": [],
-        "asn": 196796,
-        "current_ru_coverage": 1,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle AS8732-MNT",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:AS8732-MNT",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "d092b86640467e92",
-        "manual_review_required": true,
-        "organization": "GEPB-AS JSC \"AB ROSSIYA\"",
-        "potential_coverage_gain": 0,
-        "presumed_group": "Akado",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [
-          "82.138.63.0/24"
-        ],
-        "active_ipv6_prefixes": [],
-        "asn": 197097,
-        "current_ru_coverage": 1,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle AS8732-MNT",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:AS8732-MNT",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "3524e962eb524d5c",
-        "manual_review_required": true,
-        "organization": "BIS-AS AO Bankovskie Informacionnye Sistemy",
-        "potential_coverage_gain": 0,
-        "presumed_group": "Akado",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [
-          "185.15.159.0/24",
-          "217.23.113.0/24",
-          "217.23.114.0/24",
-          "217.23.115.0/24",
-          "217.23.116.0/24",
-          "217.23.117.0/24",
-          "217.23.119.0/24",
-          "217.23.121.0/24",
-          "217.23.122.0/24",
-          "217.23.123.0/24",
-          "217.23.124.0/24",
-          "217.23.125.0/24",
-          "217.23.126.0/24",
-          "217.23.127.0/24"
-        ],
-        "active_ipv6_prefixes": [],
-        "asn": 28849,
-        "current_ru_coverage": 14,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle BY-GLOBALONE",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:BY-GLOBALONE",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "3093cbbdb57624cd",
-        "manual_review_required": true,
-        "organization": "ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL",
-        "potential_coverage_gain": 0,
-        "presumed_group": "Belinvestbank",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [
-          "91.201.84.0/23"
-        ],
-        "active_ipv6_prefixes": [
-          "2001:678:9d0::/48"
-        ],
-        "asn": 34944,
-        "current_ru_coverage": 2,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:MNT-RETNRU",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "e42f3d9e26656408",
-        "manual_review_required": true,
-        "organization": "ZENIT-ARENA-AS LLC Zenit-Arena",
-        "potential_coverage_gain": 0,
-        "presumed_group": "Citilink",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [
-          "195.66.84.0/24"
-        ],
-        "active_ipv6_prefixes": [],
-        "asn": 39119,
-        "current_ru_coverage": 1,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:MNT-RETNRU",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "1bf88c1573d24da5",
-        "manual_review_required": true,
-        "organization": "CM-RU-AS Cool Messages Ltd.",
-        "potential_coverage_gain": 0,
-        "presumed_group": "Citilink",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [
-          "193.34.208.0/22",
-          "193.34.208.0/24",
-          "193.34.210.0/23",
-          "78.31.16.0/21",
-          "91.246.16.0/22"
-        ],
-        "active_ipv6_prefixes": [],
-        "asn": 43670,
-        "current_ru_coverage": 5,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:MNT-RETNRU",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "HIGH",
-        "fingerprint": "d87cbfcc5a723eb2",
-        "manual_review_required": true,
-        "organization": "NTC-AS New Telecommunication Company Ltd.",
-        "potential_coverage_gain": 0,
-        "presumed_group": "Citilink",
-        "recommended_class": "SHARED_INFRA",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [
-          "193.186.34.0/24"
-        ],
-        "active_ipv6_prefixes": [],
-        "asn": 43900,
-        "current_ru_coverage": 1,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:MNT-RETNRU",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "4481480ad704eb29",
-        "manual_review_required": true,
-        "organization": "ANTCM-AS CIFRA BROKER LLC",
-        "potential_coverage_gain": 0,
-        "presumed_group": "Citilink",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [],
-        "active_ipv6_prefixes": [],
-        "asn": 44556,
-        "current_ru_coverage": 0,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle DDOS-GUARD-5-MNT; Shared RIPE org handle ORG-DL236-RIPE",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:DDOS-GUARD-5-MNT",
-          "ripe-db:inverse-org:ORG-DL236-RIPE",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "170d912a5a1fb083",
-        "manual_review_required": true,
-        "organization": "IQ-NET DDOS-GUARD LTD",
-        "potential_coverage_gain": 0,
-        "presumed_group": "DDoS-Guard",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [
-          "185.178.211.0/24"
-        ],
-        "active_ipv6_prefixes": [],
-        "asn": 49612,
-        "current_ru_coverage": 1,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle DDOS-GUARD-5-MNT; Shared RIPE org handle ORG-DL236-RIPE",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:DDOS-GUARD-5-MNT",
-          "ripe-db:inverse-org:ORG-DL236-RIPE",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "HIGH",
-        "fingerprint": "adb51cfe8368cfcd",
-        "manual_review_required": true,
-        "organization": "COGNITIVE-CLOUD-NET DDOS-GUARD LTD",
-        "potential_coverage_gain": 0,
-        "presumed_group": "DDoS-Guard",
-        "recommended_class": "SHARED_INFRA",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [
-          "109.73.15.0/24",
-          "213.108.197.0/24"
-        ],
-        "active_ipv6_prefixes": [],
-        "asn": 50040,
-        "current_ru_coverage": 2,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle CIREX-MNT",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:CIREX-MNT",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "1b48083eb9c1079d",
-        "manual_review_required": true,
-        "organization": "RUSSIA_TODAY ANO TV NOVOSTI",
-        "potential_coverage_gain": 0,
-        "presumed_group": "CTC Media",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [
-          "46.46.191.0/24"
-        ],
-        "active_ipv6_prefixes": [],
-        "asn": 50820,
-        "current_ru_coverage": 1,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:MNT-RETNRU",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
-        ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "e5f0108ebb5a3cd6",
-        "manual_review_required": true,
-        "organization": "OPFM-AS Joint Stock Company Open Financial Marketplace",
-        "potential_coverage_gain": 0,
-        "presumed_group": "Citilink",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
-      },
-      {
-        "active_ipv4_prefixes": [],
-        "active_ipv6_prefixes": [],
         "asn": 56852,
-        "current_ru_coverage": 0,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle MNT-RETNRU",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:MNT-RETNRU",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle MNT-RETNRU"
         ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "46cec8443fddfe80",
-        "manual_review_required": true,
-        "organization": "Aquaphor-AS AQUAPHOR LLC",
-        "potential_coverage_gain": 0,
-        "presumed_group": "Citilink",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:MNT-RETNRU"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "Aquaphor-AS",
+        "presumed_group": "DSTAR-AS LLC \"Direct Star"
+      },
+      {
+        "asn": 56969,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ERTH-MAGISTR"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ERTH-MAGISTR"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "DVO-IX",
+        "presumed_group": "ER-Telecom"
       },
       {
         "active_ipv4_prefixes": [
@@ -2903,6 +2928,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 60430,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ERTH-MAGISTR"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ERTH-MAGISTR"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "REDIX",
+        "presumed_group": "ER-Telecom"
+      },
+      {
         "active_ipv4_prefixes": [
           "80.90.243.0/24"
         ],
@@ -2945,6 +2983,52 @@
         "organization": "VTB-BY CJSC VTB Bank (Belarus)",
         "potential_coverage_gain": 0,
         "presumed_group": "Belinvestbank",
+        "recommended_class": "CORE_CORPORATE",
+        "rir_country": "UNKNOWN"
+      },
+      {
+        "active_ipv4_prefixes": [
+          "82.138.40.0/24"
+        ],
+        "active_ipv6_prefixes": [],
+        "asn": 196796,
+        "current_ru_coverage": 1,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle AS8732-MNT",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:AS8732-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "LOW",
+        "fingerprint": "d092b86640467e92",
+        "manual_review_required": true,
+        "organization": "GEPB-AS JSC \"AB ROSSIYA\"",
+        "potential_coverage_gain": 0,
+        "presumed_group": "Akado",
+        "recommended_class": "CORE_CORPORATE",
+        "rir_country": "UNKNOWN"
+      },
+      {
+        "active_ipv4_prefixes": [
+          "82.138.63.0/24"
+        ],
+        "active_ipv6_prefixes": [],
+        "asn": 197097,
+        "current_ru_coverage": 1,
+        "dedup_status": "NEW",
+        "discovery_reason": "Shared RIPE mnt-by handle AS8732-MNT",
+        "evidence_sources": [
+          "ripe-db:inverse-mnt-by:AS8732-MNT",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview"
+        ],
+        "false_direct_risk": "LOW",
+        "fingerprint": "3524e962eb524d5c",
+        "manual_review_required": true,
+        "organization": "BIS-AS AO Bankovskie Informacionnye Sistemy",
+        "potential_coverage_gain": 0,
+        "presumed_group": "Akado",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
       },
@@ -3226,6 +3310,19 @@
         "rir_country": "UNKNOWN"
       },
       {
+        "asn": 201495,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ERTH-MAGISTR"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ERTH-MAGISTR"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "AS_TAISHET",
+        "presumed_group": "ER-Telecom"
+      },
+      {
         "active_ipv4_prefixes": [
           "45.8.210.0/24"
         ],
@@ -3270,6 +3367,19 @@
         "presumed_group": "Belinvestbank",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 202127,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle AS2118-MNT"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:AS2118-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "SPLAV-AS",
+        "presumed_group": "Dixy"
       },
       {
         "active_ipv4_prefixes": [
@@ -3341,25 +3451,17 @@
         "rir_country": "UNKNOWN"
       },
       {
-        "active_ipv4_prefixes": [],
-        "active_ipv6_prefixes": [],
         "asn": 203870,
-        "current_ru_coverage": 0,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle CIREX-MNT",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:CIREX-MNT",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle CIREX-MNT"
         ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "35439e372a54d2ba",
-        "manual_review_required": true,
-        "organization": "AngloAmericanSchool Limited Liability Company \"AASM\"",
-        "potential_coverage_gain": 0,
-        "presumed_group": "CTC Media",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "AngloAmericanSchool",
+        "presumed_group": "EETP EETP"
       },
       {
         "active_ipv4_prefixes": [
@@ -3386,25 +3488,17 @@
         "rir_country": "UNKNOWN"
       },
       {
-        "active_ipv4_prefixes": [],
-        "active_ipv6_prefixes": [],
         "asn": 207867,
-        "current_ru_coverage": 0,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle BIA-NOC-MNT",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:BIA-NOC-MNT",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle BIA-NOC-MNT"
         ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "8c91d4cfc0d1fb4f",
-        "manual_review_required": true,
-        "organization": "Bia-tech-ASN BIA-Technologies LLC",
-        "potential_coverage_gain": 0,
-        "presumed_group": "Delovie Linii",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:BIA-NOC-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "Bia-tech-ASN",
+        "presumed_group": "Delovie Linii"
       },
       {
         "active_ipv4_prefixes": [
@@ -3453,6 +3547,19 @@
         "presumed_group": "CTC Media",
         "recommended_class": "CORE_CORPORATE",
         "rir_country": "UNKNOWN"
+      },
+      {
+        "asn": 209099,
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle ERTH-MAGISTR"
+        ],
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:ERTH-MAGISTR"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "NonStop-AS",
+        "presumed_group": "ER-Telecom"
       },
       {
         "active_ipv4_prefixes": [],
@@ -3757,39 +3864,82 @@
         "rir_country": "UNKNOWN"
       },
       {
-        "active_ipv4_prefixes": [],
-        "active_ipv6_prefixes": [],
         "asn": 219044,
-        "current_ru_coverage": 0,
-        "dedup_status": "NEW",
-        "discovery_reason": "Shared RIPE mnt-by handle CIREX-MNT",
-        "evidence_sources": [
-          "ripe-db:inverse-mnt-by:CIREX-MNT",
-          "ripestat:announced-prefixes",
-          "ripestat:as-overview"
+        "automatic_admission": false,
+        "discovery_reasons": [
+          "Shared RIPE mnt-by handle CIREX-MNT"
         ],
-        "false_direct_risk": "LOW",
-        "fingerprint": "cd83cbe7c1417e35",
-        "manual_review_required": true,
-        "organization": "spikatel Spikatel Ltd",
-        "potential_coverage_gain": 0,
-        "presumed_group": "CTC Media",
-        "recommended_class": "CORE_CORPORATE",
-        "rir_country": "UNKNOWN"
+        "discovery_sources": [
+          "ripe-db:inverse-mnt-by:CIREX-MNT"
+        ],
+        "evidence_status": "INSUFFICIENT",
+        "organization": "spikatel",
+        "presumed_group": "EETP EETP"
       }
     ],
-    "candidates_total": 0,
+    "deferred_handles": 3,
+    "discovery_cursor_meta": {
+      "anchor_id": "AS210756",
+      "cycle_generation": 0,
+      "index": 40,
+      "processed_count": 40,
+      "state_version": 31,
+      "total_units": 275,
+      "unit_list_hash": "whois:4b910c473b9276b9",
+      "updated_at": "2026-12-20T09:22:27.613096474Z"
+    },
     "errors": [],
-    "new_or_changed": 0,
-    "next_cursor": 24,
-    "queried_handles": 2,
-    "queued_total": 48,
-    "skipped_handles": [],
-    "start_cursor": 23,
+    "handle_history_total": 86,
+    "inverse_queries": 20,
+    "inverse_total": 23,
+    "next_cursor": 40,
+    "oldest_pending_at": "2026-12-20T09:22:27.613096474Z",
+    "production_registry_mutation": false,
+    "queried_handles": 20,
+    "queued_total": 494,
+    "retry_handles_total": 0,
+    "skipped_generic_handles": [],
+    "skipped_handles": [
+      {
+        "attr": "mnt-by",
+        "count": 387,
+        "handle": "MTU-NOC",
+        "reason": "exceeded_100_objects_generic_mnt",
+        "skipped_at": "2026-12-13T19:33:02.466262+00:00",
+        "status": "permanently_skipped",
+        "updated_at": "2026-12-13T19:33:02.466262+00:00",
+        "version": 2
+      },
+      {
+        "attr": "mnt-by",
+        "count": 532,
+        "handle": "ROSTELECOM-MNT",
+        "reason": "exceeded_100_objects_generic_mnt",
+        "skipped_at": "2026-12-13T19:33:02.466262+00:00",
+        "status": "permanently_skipped",
+        "updated_at": "2026-12-13T19:33:02.466262+00:00",
+        "version": 2
+      }
+    ],
+    "start_cursor": 30,
     "status": "PASS",
-    "total_handles": 157
+    "total_handles": 275,
+    "whois_cursor_meta": {
+      "anchor_id": "AS210756",
+      "cycle_generation": 0,
+      "index": 40,
+      "processed_count": 40,
+      "state_version": 31,
+      "total_units": 275,
+      "unit_list_hash": "whois:4b910c473b9276b9",
+      "updated_at": "2026-12-20T09:22:27.613096474Z"
+    },
+    "whois_cycle_generation": 0,
+    "whois_seed_count": 275,
+    "whois_seed_queries": 10,
+    "whois_seed_total": 275
   },
-  "generated_at": "2026-12-13T17:48:18.875841+00:00",
+  "generated_at": "2026-12-20T09:36:51Z",
   "monitoring": {
     "monitored_asns": [
       {
@@ -3797,6 +3947,12 @@
         "findings": [],
         "group": "Orange RU",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -3822,7 +3978,6 @@
             "195.151.232.0/24",
             "195.151.236.0/24",
             "195.151.242.0/24",
-            "195.151.25.0/24",
             "195.151.251.0/24",
             "212.176.0.0/19",
             "212.176.128.0/19",
@@ -3866,26 +4021,20 @@
         "asn": 3216,
         "findings": [
           {
-            "evidence": "5 new prefix(es) detected (e.g. 195.46.165.0/24, 217.118.84.0/24, 217.118.87.0/24)",
+            "evidence": "1 new prefix(es)",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "NEW_PREFIXES_DETECTED"
-          },
-          {
-            "evidence": "New prefix 217.118.84.0/24 observed with origins [16345]",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
-          },
-          {
-            "evidence": "New prefix 217.118.87.0/24 observed with origins [16345]",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
           }
         ],
         "group": "Beeline/VimpelCom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "512",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -4262,6 +4411,7 @@
             "95.30.79.0/24",
             "95.31.119.0/24",
             "95.31.120.0/22",
+            "95.31.54.0/23",
             "95.31.56.0/22",
             "95.31.60.0/22",
             "95.31.64.0/22"
@@ -4286,6 +4436,12 @@
         "findings": [],
         "group": "RTComm",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -4405,9 +4561,22 @@
       },
       {
         "asn": 8359,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "3 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "MTS",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "2048",
+          "added_ipv6": "4951760157141521099596496896",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -4595,6 +4764,8 @@
             "5.227.162.0/24",
             "5.227.164.0/22",
             "5.227.170.0/23",
+            "5.227.176.0/22",
+            "5.227.184.0/22",
             "5.227.96.0/20",
             "5.227.98.0/23",
             "62.105.44.0/22",
@@ -4859,6 +5030,7 @@
             "2a00:13fc::/36",
             "2a00:13fd::/36",
             "2a00:1898::/36",
+            "2a00:1899:1000::/36",
             "2a00:1899::/36",
             "2a00:189c::/32",
             "2a00:189c::/36",
@@ -4916,13 +5088,26 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 8369,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "2 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Intersvyaz",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "4096",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -4931,6 +5116,7 @@
           "holder": "INTERSVYAZ-AS Intersvyaz-2 JSC",
           "ipv4_prefixes": [
             "109.191.0.0/16",
+            "159.200.80.0/20",
             "176.226.128.0/17",
             "185.12.228.0/22",
             "193.105.156.0/24",
@@ -4943,6 +5129,7 @@
             "5.206.0.0/17",
             "5.79.128.0/17",
             "77.222.100.0/24",
+            "77.222.101.0/24",
             "77.222.104.0/24",
             "77.222.105.0/24",
             "77.222.106.0/24",
@@ -4995,26 +5182,26 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 8402,
         "findings": [
           {
-            "evidence": "2 new prefix(es) detected (e.g. 95.30.121.0/24, 95.30.122.0/24)",
+            "evidence": "5 new prefix(es)",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "NEW_PREFIXES_DETECTED"
-          },
-          {
-            "evidence": "New prefix 95.30.121.0/24 observed with origins [3216]",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
           }
         ],
         "group": "Beeline/VimpelCom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -5345,19 +5532,20 @@
             "95.28.0.0/23",
             "95.28.10.0/23",
             "95.28.12.0/23",
+            "95.28.14.0/23",
+            "95.28.16.0/23",
+            "95.28.18.0/23",
             "95.28.2.0/23",
             "95.28.8.0/23",
             "95.30.0.0/15",
             "95.30.10.0/24",
             "95.30.107.0/24",
-            "95.30.116.0/24",
-            "95.30.117.0/24",
             "95.30.118.0/24",
             "95.30.12.0/24",
             "95.30.120.0/24",
             "95.30.121.0/24",
             "95.30.122.0/24",
-            "95.30.13.0/24",
+            "95.30.123.0/24",
             "95.30.16.0/24",
             "95.30.17.0/24",
             "95.30.187.0/24",
@@ -5366,6 +5554,7 @@
             "95.30.20.0/24",
             "95.30.200.0/21",
             "95.30.208.0/21",
+            "95.30.228.0/22",
             "95.30.24.0/24",
             "95.30.251.0/24",
             "95.30.28.0/24",
@@ -5435,6 +5624,12 @@
         "findings": [],
         "group": "OBIT",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -5608,6 +5803,12 @@
         "findings": [],
         "group": "Akado",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -5650,6 +5851,12 @@
         "findings": [],
         "group": "Moscow City",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -5705,6 +5912,12 @@
         "findings": [],
         "group": "Bank of Russia",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -5731,6 +5944,12 @@
         "findings": [],
         "group": "MSK-IX",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -5774,6 +5993,12 @@
         "findings": [],
         "group": "ER-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -5836,14 +6061,26 @@
         "asn": 9123,
         "findings": [
           {
-            "evidence": "2 prefix(es) overlap hard exclusions (e.g. 45.144.220.0/24)",
+            "evidence": "Observed announcements intersect published effective exclusions",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "HARD_EXCLUSION_OVERLAP"
+          },
+          {
+            "evidence": "1 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
           }
         ],
         "group": "Timeweb",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "256",
+          "added_ipv6": "0",
+          "removed_ipv4": "256",
+          "removed_ipv6": "633825300114114700748351602688"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -6621,8 +6858,8 @@
             "85.198.81.0/24",
             "85.198.82.0/24",
             "85.198.83.0/24",
+            "85.209.8.0/24",
             "85.234.110.0/24",
-            "85.239.37.0/24",
             "85.239.50.0/24",
             "85.92.110.0/24",
             "85.92.111.0/24",
@@ -6813,22 +7050,14 @@
             "2a03:6f02:2::/48",
             "2a03:6f02::/48",
             "2a03:6f07:fffc::/48",
-            "2a0e:f206::/32",
-            "2a0f:e1c3::/32",
-            "2a0f:e6c7::/32",
-            "2a0f:e840::/32",
-            "2a0f:ea40::/32",
             "2a10:4704::/32",
             "2a10:4705::/32",
             "2a10:4706::/32",
             "2a10:4707::/32",
-            "2a10:68c5::/32",
-            "2a13:9287::/32",
             "2a13:ac84::/32",
             "2a13:ac85::/32",
             "2a13:ac86::/32",
-            "2a13:ac87::/32",
-            "2a13:e103::/32"
+            "2a13:ac87::/32"
           ],
           "sources": [
             "ripestat:as-overview",
@@ -6842,6 +7071,12 @@
         "findings": [],
         "group": "Rostelecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -6894,6 +7129,12 @@
         "findings": [],
         "group": "Rostelecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -6916,9 +7157,22 @@
       },
       {
         "asn": 12389,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "12 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Rostelecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "4096",
+          "added_ipv6": "396140812571321687967719751680",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -7142,6 +7396,7 @@
             "176.208.56.0/24",
             "176.208.57.0/24",
             "176.208.58.0/24",
+            "176.208.59.0/24",
             "176.208.65.0/24",
             "176.208.66.0/24",
             "176.208.67.0/24",
@@ -7181,6 +7436,7 @@
             "176.211.119.0/24",
             "176.211.160.0/19",
             "176.211.192.0/19",
+            "176.211.224.0/20",
             "176.211.27.0/24",
             "176.211.31.0/24",
             "176.211.32.0/21",
@@ -8038,6 +8294,7 @@
             "46.150.224.0/20",
             "46.158.0.0/16",
             "46.158.128.0/18",
+            "46.158.191.0/24",
             "46.158.192.0/18",
             "46.158.64.0/18",
             "46.159.0.0/16",
@@ -8705,6 +8962,8 @@
             "81.27.48.0/20",
             "81.89.125.0/24",
             "81.89.127.0/24",
+            "82.137.176.0/21",
+            "82.137.184.0/21",
             "82.140.192.0/18",
             "82.140.208.0/21",
             "82.140.216.0/21",
@@ -10078,9 +10337,11 @@
             "2a00:56c0:2214::/46",
             "2a00:56c0:3000::/39",
             "2a00:56c0:41c::/46",
+            "2a00:56c0:420::/46",
             "2a00:56c0:424::/46",
             "2a00:56c0::/32",
             "2a00:56c0:c00::/39",
+            "2a00:56c0:e00::/39",
             "2a00:62c0::/32",
             "2a00:b440:20::/46",
             "2a00:b440:24::/46",
@@ -10156,9 +10417,12 @@
             "2a0f:e7c1::/32",
             "2a10:3140::/29",
             "2a10:4100::/32",
+            "2a10:4700::/32",
+            "2a10:4701::/32",
             "2a11:4b40::/32",
             "2a11:4e80::/29",
             "2a12:1c40::/29",
+            "2a12:1e80::/32",
             "2a12:3dc0::/29",
             "2a12:d100::/29",
             "2a13:2984::/30",
@@ -10173,20 +10437,28 @@
             "2a13:3887::/32",
             "2a13:8f00::/29",
             "2a13:93c2::/32",
-            "2a13:93c4::/32"
+            "2a13:93c4::/32",
+            "2a13:ac80::/32",
+            "2a13:ac81::/32"
           ],
           "sources": [
             "ripestat:as-overview",
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 12686,
         "findings": [],
         "group": "T-Bank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -10214,6 +10486,12 @@
         "findings": [],
         "group": "MegaFon",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -10552,6 +10830,12 @@
         "findings": [],
         "group": "ER-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -10700,6 +10984,12 @@
         "findings": [],
         "group": "ER-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -10982,6 +11272,12 @@
         "findings": [],
         "group": "Rostelecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -11044,6 +11340,12 @@
         "findings": [],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -11113,6 +11415,12 @@
         "findings": [],
         "group": "Alfa-Bank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -11147,9 +11455,34 @@
       },
       {
         "asn": 15774,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "2 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          },
+          {
+            "evidence": "RIPEstat reports a conflicting origin for 83.234.136.0/23",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          {
+            "evidence": "RIPEstat reports a conflicting origin for 83.234.240.0/21",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          }
+        ],
         "group": "TransTelecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "2560",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -11469,7 +11802,9 @@
             "81.4.248.0/21",
             "82.200.51.0/24",
             "82.200.58.0/24",
+            "83.234.136.0/23",
             "83.234.168.0/23",
+            "83.234.240.0/21",
             "86.110.161.0/24",
             "86.110.168.0/22",
             "86.110.173.0/24",
@@ -11534,13 +11869,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 20485,
         "findings": [],
         "group": "TransTelecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -11650,6 +11991,12 @@
         "findings": [],
         "group": "MegaFon",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -11738,6 +12085,12 @@
         "findings": [],
         "group": "RZD",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -11757,9 +12110,22 @@
       },
       {
         "asn": 20764,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "RASCOM",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -11772,6 +12138,7 @@
             "79.141.213.0/24",
             "80.64.96.0/20",
             "81.27.240.0/20",
+            "81.27.248.0/24",
             "81.27.253.0/24"
           ],
           "ipv6_prefixes": [
@@ -11783,13 +12150,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 20872,
         "findings": [],
         "group": "Uralsib",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -11812,6 +12185,12 @@
         "findings": [],
         "group": "NSPK",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -11834,7 +12213,7 @@
         "asn": 24638,
         "findings": [
           {
-            "evidence": "CORE_CORPORATE AS24638 holder 'RAMBLER-TELECOM-AS Rambler Internet Holding LLC' matches hosting/ISP keyword",
+            "evidence": "RAMBLER-TELECOM-AS Rambler Internet Holding LLC",
             "risk": "MEDIUM",
             "signal_kind": "HEURISTIC_RISK",
             "type": "POSSIBLE_MIXED_HOSTING"
@@ -11842,6 +12221,12 @@
         ],
         "group": "Rambler",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -11868,6 +12253,12 @@
         "findings": [],
         "group": "VTB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -11904,6 +12295,12 @@
         "findings": [],
         "group": "MegaFon",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -11931,6 +12328,12 @@
         "findings": [],
         "group": "Ufanet",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -12331,7 +12734,7 @@
         "asn": 25159,
         "findings": [
           {
-            "evidence": "11 new prefix(es) detected (e.g. 2a06:a600::/32, 2a06:bf40::/32, 2a07:95c0::/32)",
+            "evidence": "1 new prefix(es)",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "NEW_PREFIXES_DETECTED"
@@ -12339,6 +12742,12 @@
         ],
         "group": "MegaFon",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "79228162514264337593543950336",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -12436,6 +12845,7 @@
             "2a0e:f602::/32",
             "2a0f:1586::/32",
             "2a0f:2d83::/32",
+            "2a0f:3d83::/32",
             "2a0f:3d86:1::/48",
             "2a10:3140::/32",
             "2a10:4702::/32",
@@ -12463,6 +12873,12 @@
         "findings": [],
         "group": "MGTS",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -12542,6 +12958,12 @@
         "findings": [],
         "group": "Masterhost",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -12602,22 +13024,15 @@
       },
       {
         "asn": 28709,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es) detected (e.g. 91.231.133.0/24)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          },
-          {
-            "evidence": "New prefix 91.231.133.0/24 observed with origins [47541, 47764]",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
-          }
-        ],
+        "findings": [],
         "group": "VK/Mail.ru",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -12658,13 +13073,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 28812,
         "findings": [],
         "group": "Rostelecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -12700,6 +13121,12 @@
         "findings": [],
         "group": "Tattelecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "32768",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -12707,7 +13134,6 @@
           "country": "",
           "holder": "TATTELECOM-AS PJSC \"TATTELECOM\"",
           "ipv4_prefixes": [
-            "151.216.128.0/17",
             "178.204.0.0/14",
             "178.204.0.0/15",
             "178.204.0.0/17",
@@ -13074,6 +13500,12 @@
         "findings": [],
         "group": "ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -13109,6 +13541,12 @@
         "findings": [],
         "group": "Iskratelecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -13181,6 +13619,12 @@
         "findings": [],
         "group": "RETN",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -13208,6 +13652,12 @@
         "findings": [],
         "group": "MegaFon",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "154742504910672534362390528"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -13744,7 +14194,6 @@
             "2a03:d000:7302::/48",
             "2a03:d000:7303::/48",
             "2a03:d000:7380::/48",
-            "2a03:d000:8000::/40",
             "2a03:d000:8000::/42",
             "2a03:d000:8040::/42",
             "2a03:d000:8400::/41",
@@ -13783,6 +14232,12 @@
         "findings": [],
         "group": "MegaFon",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -14073,6 +14528,12 @@
         "findings": [],
         "group": "Raiffeisenbank RU",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -14097,6 +14558,12 @@
         "findings": [],
         "group": "ER-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -14177,6 +14644,12 @@
         "findings": [],
         "group": "ER-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -14227,6 +14700,12 @@
         "findings": [],
         "group": "CROC",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -14249,6 +14728,12 @@
         "findings": [],
         "group": "NGENIX",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -14372,6 +14857,12 @@
         "findings": [],
         "group": "ZENIT-ARENA-AS LLC Zenit-Arena",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -14396,6 +14887,12 @@
         "findings": [],
         "group": "Severen-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -14464,6 +14961,12 @@
         "findings": [],
         "group": "MOEX",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -14492,6 +14995,12 @@
         "findings": [],
         "group": "Gazprombank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -14515,6 +15024,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -14550,9 +15065,22 @@
       },
       {
         "asn": 35278,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Sprinthost",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "1024",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "79228162514264337593543950336"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -14586,6 +15114,7 @@
             "193.168.131.0/24",
             "193.222.62.0/24",
             "193.42.115.0/24",
+            "201.50.100.0/22",
             "212.116.115.0/24",
             "213.109.202.0/24",
             "45.142.44.0/24",
@@ -14594,7 +15123,6 @@
             "85.235.205.0/24"
           ],
           "ipv6_prefixes": [
-            "2a0a:2b40::/32",
             "2a0a:2b41::/32",
             "2a0a:2b42::/32",
             "2a0a:2b43::/32",
@@ -14607,13 +15135,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 35295,
         "findings": [],
         "group": "RU-CENTER",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -14643,6 +15177,12 @@
         "findings": [],
         "group": "MegaFon",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -14671,6 +15211,12 @@
         "findings": [],
         "group": "Kaspi Bank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -14699,6 +15245,12 @@
         "findings": [],
         "group": "SkyNet",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -15085,6 +15637,12 @@
         "findings": [],
         "group": "CM-RU-AS Cool Messages",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15107,6 +15665,12 @@
         "findings": [],
         "group": "MKB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15130,6 +15694,12 @@
         "findings": [],
         "group": "Tele2/T2",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -15162,6 +15732,12 @@
         "findings": [],
         "group": "Halyk Bank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -15186,6 +15762,12 @@
         "findings": [],
         "group": "Tensor",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15209,6 +15791,12 @@
         "findings": [],
         "group": "E-Light-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -15252,6 +15840,12 @@
         "findings": [],
         "group": "NSPK",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15276,6 +15870,12 @@
         "findings": [],
         "group": "NSPK",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15300,6 +15900,12 @@
         "findings": [],
         "group": "VTB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15324,6 +15930,12 @@
         "findings": [],
         "group": "VTB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15347,6 +15959,12 @@
         "findings": [],
         "group": "Rosselkhozbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15370,6 +15988,12 @@
         "findings": [],
         "group": "Rosneft",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15394,6 +16018,12 @@
         "findings": [],
         "group": "Miran",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -15460,6 +16090,12 @@
         "findings": [],
         "group": "ER-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -15597,6 +16233,12 @@
         "findings": [],
         "group": "PSB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15620,6 +16262,12 @@
         "findings": [],
         "group": "Variti",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -15639,9 +16287,22 @@
       },
       {
         "asn": 42385,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "MSK-IX",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "256",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15662,6 +16323,7 @@
             "193.232.74.0/24",
             "193.232.80.0/24",
             "193.232.81.0/24",
+            "193.232.82.0/23",
             "193.232.82.0/24",
             "193.232.84.0/24",
             "194.190.122.0/23",
@@ -15705,13 +16367,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 42481,
         "findings": [],
         "group": "Rambler",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15734,6 +16402,12 @@
         "findings": [],
         "group": "CDEK",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15756,6 +16430,12 @@
         "findings": [],
         "group": "PSB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15778,6 +16458,12 @@
         "findings": [],
         "group": "Rostelecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -15834,6 +16520,12 @@
         "findings": [],
         "group": "Detsky Mir",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15856,6 +16548,12 @@
         "findings": [],
         "group": "PSB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15878,6 +16576,12 @@
         "findings": [],
         "group": "MITIGATOR",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -15908,6 +16612,12 @@
         "findings": [],
         "group": "YooMoney",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -15954,6 +16664,12 @@
         "findings": [],
         "group": "StormWall",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -15989,6 +16705,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16011,6 +16733,12 @@
         "findings": [],
         "group": "T-Bank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16052,6 +16780,12 @@
         "findings": [],
         "group": "Bank CenterCredit",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -16075,6 +16809,12 @@
         "findings": [],
         "group": "NTC-AS New Telecommunication Company",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -16101,6 +16841,12 @@
         "findings": [],
         "group": "ANTCM-AS CIFRA BROKER",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16123,6 +16869,12 @@
         "findings": [],
         "group": "KISC",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -16145,6 +16897,12 @@
         "findings": [],
         "group": "SpaceWeb",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -16204,6 +16962,12 @@
         "findings": [],
         "group": "Banks Processing Center",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -16226,6 +16990,12 @@
         "findings": [],
         "group": "Ozon",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16256,6 +17026,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16278,6 +17054,12 @@
         "findings": [],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16328,6 +17110,12 @@
         "findings": [],
         "group": "Rambler",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16350,6 +17138,12 @@
         "findings": [],
         "group": "X5 Group",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16374,6 +17168,12 @@
         "findings": [],
         "group": "MTS",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -16398,6 +17198,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16420,6 +17226,12 @@
         "findings": [],
         "group": "MegaFon",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -16443,6 +17255,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16467,6 +17285,12 @@
         "findings": [],
         "group": "VK/Mail.ru",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16518,6 +17342,12 @@
         "findings": [],
         "group": "VK/Mail.ru",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16543,7 +17373,7 @@
         "asn": 47595,
         "findings": [
           {
-            "evidence": "AS47595 currently announces 0 prefixes in RIPEstat",
+            "evidence": "RIPEstat reports no announced prefixes",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
@@ -16551,6 +17381,12 @@
         ],
         "group": "RU-CENTER",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": false,
@@ -16571,6 +17407,12 @@
         "findings": [],
         "group": "HeadHunter",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16595,16 +17437,15 @@
       },
       {
         "asn": 47764,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es) detected (e.g. 138.16.241.0/24)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "VK/Mail.ru",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -16730,13 +17571,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 47775,
         "findings": [],
         "group": "Ufanet",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -16761,6 +17608,12 @@
         "findings": [],
         "group": "RUTUBE",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -16793,6 +17646,12 @@
         "findings": [],
         "group": "Tele2/T2",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -16830,7 +17689,7 @@
         "asn": 48282,
         "findings": [
           {
-            "evidence": "1 prefix(es) overlap hard exclusions (e.g. 91.212.150.0/24)",
+            "evidence": "Observed announcements intersect published effective exclusions",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "HARD_EXCLUSION_OVERLAP"
@@ -16838,6 +17697,12 @@
         ],
         "group": "VDSina",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -17043,6 +17908,12 @@
         "findings": [],
         "group": "RU-CENTER",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -17107,6 +17978,12 @@
         "findings": [],
         "group": "Nornickel",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -17130,6 +18007,12 @@
         "findings": [],
         "group": "IXcellerate",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -17152,6 +18035,12 @@
         "findings": [],
         "group": "ER-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -17180,6 +18069,12 @@
         "findings": [],
         "group": "Russian Post",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -17206,6 +18101,12 @@
         "findings": [],
         "group": "Lenta",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -17228,7 +18129,7 @@
         "asn": 49053,
         "findings": [
           {
-            "evidence": "AS49053 currently announces 0 prefixes in RIPEstat",
+            "evidence": "RIPEstat reports no announced prefixes",
             "risk": "HIGH",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
@@ -17236,6 +18137,12 @@
         ],
         "group": "Wildberries",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": false,
@@ -17256,6 +18163,12 @@
         "findings": [],
         "group": "Rostelecom-DC",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -17449,6 +18362,12 @@
         "findings": [],
         "group": "Dr.Web",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -17471,14 +18390,26 @@
         "asn": 49505,
         "findings": [
           {
-            "evidence": "1 new prefix(es) detected (e.g. 45.128.24.0/24)",
+            "evidence": "1 new prefix(es)",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "NEW_PREFIXES_DETECTED"
+          },
+          {
+            "evidence": "RIPEstat reports a conflicting origin for 91.222.240.0/22",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
           }
         ],
         "group": "Selectel",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "1024",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -18025,6 +18956,7 @@
             "91.206.14.0/24",
             "91.206.15.0/24",
             "91.208.43.0/24",
+            "91.222.240.0/22",
             "92.255.25.0/24",
             "92.255.29.0/24",
             "92.255.4.0/24",
@@ -18188,6 +19120,12 @@
         "findings": [],
         "group": "DDoS-Guard",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -18210,6 +19148,12 @@
         "findings": [],
         "group": "SKB Kontur",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -18251,6 +19195,12 @@
         "findings": [],
         "group": "RUSSIA_TODAY ANO TV NOVOSTI",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -18274,6 +19224,12 @@
         "findings": [],
         "group": "Rostelecom-DC",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -18301,6 +19257,12 @@
         "findings": [],
         "group": "NSPK",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -18323,7 +19285,7 @@
         "asn": 50340,
         "findings": [
           {
-            "evidence": "2 new prefix(es) detected (e.g. 135.106.232.0/23, 84.47.138.0/23)",
+            "evidence": "2 new prefix(es)",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "NEW_PREFIXES_DETECTED"
@@ -18331,6 +19293,12 @@
         ],
         "group": "Selectel",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "512",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -18389,6 +19357,7 @@
             "135.106.216.0/21",
             "135.106.224.0/21",
             "135.106.232.0/23",
+            "135.106.234.0/23",
             "135.106.236.0/22",
             "135.106.240.0/20",
             "136.234.126.0/24",
@@ -18504,6 +19473,7 @@
             "212.41.4.0/23",
             "212.74.224.0/22",
             "212.74.248.0/22",
+            "213.208.186.0/23",
             "213.209.137.0/24",
             "213.232.192.0/24",
             "213.232.228.0/23",
@@ -18936,6 +19906,12 @@
         "findings": [],
         "group": "MKB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -18958,6 +19934,12 @@
         "findings": [],
         "group": "OPFM-AS Joint Stock Company Open Financial Marketplace",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -18979,25 +19961,13 @@
         "asn": 51115,
         "findings": [
           {
-            "evidence": "5 new prefix(es) detected (e.g. 177.122.192.0/24, 177.122.193.0/24, 177.122.194.0/24)",
+            "evidence": "1 new prefix(es)",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "NEW_PREFIXES_DETECTED"
           },
           {
-            "evidence": "New prefix 177.122.192.0/24 observed with origins [136809]",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
-          },
-          {
-            "evidence": "New prefix 177.122.193.0/24 observed with origins [136809]",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "MOAS_OR_ORIGIN_CHANGE"
-          },
-          {
-            "evidence": "New prefix 177.122.194.0/24 observed with origins [136809]",
+            "evidence": "RIPEstat reports a conflicting origin for 191.133.12.0/24",
             "risk": "HIGH",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "MOAS_OR_ORIGIN_CHANGE"
@@ -19005,6 +19975,12 @@
         ],
         "group": "Qrator",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "256",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -19036,6 +20012,7 @@
             "185.94.110.0/23",
             "185.94.110.0/24",
             "185.94.111.0/24",
+            "191.133.12.0/24",
             "191.133.147.0/24",
             "191.133.168.0/24",
             "191.133.246.0/24",
@@ -19058,6 +20035,12 @@
         "findings": [],
         "group": "Sovcombank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19077,9 +20060,22 @@
       },
       {
         "asn": 51219,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "1 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "K2 Cloud",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "256",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -19136,7 +20132,8 @@
             "93.183.64.0/22",
             "93.189.226.0/24",
             "93.189.227.0/24",
-            "94.159.93.0/24"
+            "94.159.93.0/24",
+            "94.187.206.0/24"
           ],
           "ipv6_prefixes": [
             "2a02:e5c0::/29"
@@ -19146,13 +20143,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 51309,
         "findings": [],
         "group": "Interfax",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19181,6 +20184,12 @@
         "findings": [],
         "group": "Belinvestbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -19203,6 +20212,12 @@
         "findings": [],
         "group": "Gazprombank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19222,16 +20237,15 @@
       },
       {
         "asn": 51789,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es) detected (e.g. 194.35.118.0/24)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Timeweb",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -19250,13 +20264,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 51981,
         "findings": [],
         "group": "Fincorp Bank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19279,6 +20299,12 @@
         "findings": [],
         "group": "M.Video",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19301,6 +20327,12 @@
         "findings": [],
         "group": "ER-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -19354,6 +20386,12 @@
         "findings": [],
         "group": "ER-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -19488,6 +20526,12 @@
         "findings": [],
         "group": "Wildberries",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19533,6 +20577,12 @@
         "findings": [],
         "group": "RETN",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -19564,6 +20614,12 @@
         "findings": [],
         "group": "Rambler",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19586,6 +20642,12 @@
         "findings": [],
         "group": "Magnit",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19612,6 +20674,12 @@
         "findings": [],
         "group": "CDNvideo",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -19710,6 +20778,12 @@
         "findings": [],
         "group": "Sportmaster",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19736,6 +20810,12 @@
         "findings": [],
         "group": "Ivi",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19810,7 +20890,7 @@
         "asn": 57724,
         "findings": [
           {
-            "evidence": "1 prefix(es) overlap hard exclusions (e.g. 185.178.208.0/24)",
+            "evidence": "Observed announcements intersect published effective exclusions",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "HARD_EXCLUSION_OVERLAP"
@@ -19818,6 +20898,12 @@
         ],
         "group": "DDoS-Guard",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -19876,6 +20962,12 @@
         "findings": [],
         "group": "DNS Retail",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19903,6 +20995,12 @@
         "findings": [],
         "group": "Lamoda",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19926,6 +21024,12 @@
         "findings": [],
         "group": "Taxcom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19948,7 +21052,7 @@
         "asn": 58112,
         "findings": [
           {
-            "evidence": "AS58112 currently announces 0 prefixes in RIPEstat",
+            "evidence": "RIPEstat reports no announced prefixes",
             "risk": "HIGH",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
@@ -19956,6 +21060,12 @@
         ],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": false,
@@ -19976,6 +21086,12 @@
         "findings": [],
         "group": "Scoring JSC Bureau of Credit Histories \"Skoring Bureau",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -19998,6 +21114,12 @@
         "findings": [],
         "group": "Dr.Web",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20020,6 +21142,12 @@
         "findings": [],
         "group": "EETP EETP",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20039,16 +21167,15 @@
       },
       {
         "asn": 59796,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es) detected (e.g. 160.79.121.0/24)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "StormWall",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "256",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -20065,7 +21192,6 @@
             "160.25.253.0/24",
             "160.79.120.0/24",
             "160.79.121.0/24",
-            "160.79.123.0/24",
             "185.121.240.0/24",
             "185.121.241.0/24",
             "185.121.242.0/24",
@@ -20091,13 +21217,13 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 59840,
         "findings": [
           {
-            "evidence": "AS59840 currently announces 0 prefixes in RIPEstat",
+            "evidence": "RIPEstat reports no announced prefixes",
             "risk": "HIGH",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
@@ -20105,6 +21231,12 @@
         ],
         "group": "Alfa-Bank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": false,
@@ -20125,6 +21257,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20147,6 +21285,12 @@
         "findings": [],
         "group": "START",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20174,6 +21318,12 @@
         "findings": [],
         "group": "Magnit",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20197,6 +21347,12 @@
         "findings": [],
         "group": "VTB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20219,6 +21375,12 @@
         "findings": [],
         "group": "VK/Mail.ru",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20241,6 +21403,12 @@
         "findings": [],
         "group": "ALPHA-CAPITAL-AS OOO CC Alpha Capital",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20263,6 +21431,12 @@
         "findings": [],
         "group": "NSPK",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20285,6 +21459,12 @@
         "findings": [],
         "group": "Selectel",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -20318,6 +21498,12 @@
         "findings": [],
         "group": "Sberbank BY",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -20340,6 +21526,12 @@
         "findings": [],
         "group": "VTB-BY CJSC VTB Bank (Belarus)",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20362,6 +21554,12 @@
         "findings": [],
         "group": "VK/Mail.ru",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20384,6 +21582,12 @@
         "findings": [],
         "group": "ER-Telecom",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -20403,9 +21607,22 @@
       },
       {
         "asn": 197068,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "2 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Qrator",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "256",
+          "added_ipv6": "1208925819614629174706176",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -20419,7 +21636,8 @@
             "193.43.94.0/24",
             "195.43.92.0/24",
             "195.43.93.0/24",
-            "45.152.114.0/24"
+            "45.152.114.0/24",
+            "45.152.115.0/24"
           ],
           "ipv6_prefixes": [
             "2a03:70c1:17bc::/48",
@@ -20427,6 +21645,7 @@
             "2a03:70c1:3bf6::/48",
             "2a03:70c1:610::/48",
             "2a03:70c1:754::/48",
+            "2a03:70c1:8698::/48",
             "2a03:70c1:9693::/48",
             "2a03:70c1:b8ec::/48",
             "2a03:70c1:da11::/48",
@@ -20437,13 +21656,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 197258,
         "findings": [],
         "group": "Sovcombank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20468,6 +21693,12 @@
         "findings": [],
         "group": "Invitro",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20489,14 +21720,26 @@
         "asn": 197482,
         "findings": [
           {
-            "evidence": "1 new prefix(es) detected (e.g. 177.122.195.0/24)",
+            "evidence": "1 new prefix(es)",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "NEW_PREFIXES_DETECTED"
+          },
+          {
+            "evidence": "RIPEstat reports a conflicting origin for 187.98.210.0/24",
+            "risk": "HIGH",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
           }
         ],
         "group": "2GIS",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "256",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20505,6 +21748,7 @@
           "holder": "DGIS DoubleGIS LLC",
           "ipv4_prefixes": [
             "177.122.195.0/24",
+            "187.98.210.0/24",
             "91.221.198.0/23",
             "91.221.198.0/24",
             "91.221.199.0/24",
@@ -20526,6 +21770,12 @@
         "findings": [],
         "group": "VEB-AS State Corporation Bank of Development \"WEB.RF",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -20547,7 +21797,7 @@
         "asn": 197695,
         "findings": [
           {
-            "evidence": "1 new prefix(es) detected (e.g. 212.193.164.0/24)",
+            "evidence": "7 new prefix(es)",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "NEW_PREFIXES_DETECTED"
@@ -20555,6 +21805,12 @@
         ],
         "group": "REG.RU",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "1792",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -20631,6 +21887,7 @@
             "185.20.225.0/24",
             "185.20.226.0/24",
             "185.20.227.0/24",
+            "185.38.17.0/24",
             "185.46.10.0/24",
             "185.46.11.0/24",
             "185.46.8.0/24",
@@ -20789,6 +22046,12 @@
             "212.158.172.0/24",
             "212.193.162.0/24",
             "212.193.164.0/24",
+            "212.193.186.0/24",
+            "212.193.187.0/24",
+            "212.193.188.0/24",
+            "212.193.189.0/24",
+            "212.193.190.0/24",
+            "212.193.191.0/24",
             "212.24.32.0/24",
             "212.24.33.0/24",
             "212.24.35.0/24",
@@ -21089,6 +22352,12 @@
         "findings": [],
         "group": "X5 Group",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -21111,6 +22380,12 @@
         "findings": [],
         "group": "DSTAR-AS LLC \"Direct Star",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -21130,9 +22405,22 @@
       },
       {
         "asn": 198610,
-        "findings": [],
+        "findings": [
+          {
+            "evidence": "3 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
+          }
+        ],
         "group": "Beget",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "512",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -21590,6 +22878,9 @@
             "83.222.17.0/24",
             "83.222.18.0/24",
             "83.222.19.0/24",
+            "83.222.20.0/23",
+            "83.222.20.0/24",
+            "83.222.21.0/24",
             "83.222.24.0/22",
             "83.222.24.0/24",
             "83.222.25.0/24",
@@ -21685,13 +22976,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "PASS"
+        "status": "REVIEW_REQUIRED"
       },
       {
         "asn": 198947,
         "findings": [],
         "group": "RETN",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -21717,6 +23014,12 @@
         "findings": [],
         "group": "Mospolytech-AS Moscow Polytechnic University",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -21739,6 +23042,12 @@
         "findings": [],
         "group": "GRANDCAPITAL FC GRAND CAPITAL",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -21761,6 +23070,12 @@
         "findings": [],
         "group": "A101 LLC Specialized Developer A101",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -21786,7 +23101,7 @@
         "asn": 199599,
         "findings": [
           {
-            "evidence": "1 new prefix(es) detected (e.g. 91.194.213.0/24)",
+            "evidence": "1 new prefix(es)",
             "risk": "MEDIUM",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "NEW_PREFIXES_DETECTED"
@@ -21794,6 +23109,12 @@
         ],
         "group": "CIREX Telecom-Birzha",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -21827,6 +23148,7 @@
             "217.77.104.0/21",
             "217.77.104.0/24",
             "217.77.108.0/24",
+            "217.77.110.0/24",
             "77.238.102.0/24",
             "77.238.96.0/21",
             "77.238.96.0/24",
@@ -21859,6 +23181,12 @@
         "findings": [],
         "group": "PROGNOZ-AS JSC \"RetnNet",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -21881,6 +23209,12 @@
         "findings": [],
         "group": "Stack Group",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -21920,6 +23254,12 @@
         "findings": [],
         "group": "Kaspersky",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22012,6 +23352,12 @@
         "findings": [],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -22091,6 +23437,12 @@
         "findings": [],
         "group": "STPR-AS AO Institute Stroyproekt (JSC)",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22113,6 +23465,12 @@
         "findings": [],
         "group": "RTTV ANO \"TV-Novosti",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22135,6 +23493,12 @@
         "findings": [],
         "group": "CTC Media",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22158,6 +23522,12 @@
         "findings": [],
         "group": "Avito",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22196,6 +23566,12 @@
         "findings": [],
         "group": "Lenta",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22219,6 +23595,12 @@
         "findings": [],
         "group": "Wildberries",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -22249,6 +23631,12 @@
         "findings": [],
         "group": "Wildberries",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22275,6 +23663,12 @@
         "findings": [],
         "group": "Aeroflot",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22301,6 +23695,12 @@
         "findings": [],
         "group": "Servicepipe",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -22349,6 +23749,12 @@
         "findings": [],
         "group": "NCA JSC Commercial Bank \"Sokolovsky",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22371,6 +23777,12 @@
         "findings": [],
         "group": "Delovie Linii",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22397,6 +23809,12 @@
         "findings": [],
         "group": "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22419,6 +23837,12 @@
         "findings": [],
         "group": "Gazprom Neft",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22443,6 +23867,12 @@
         "findings": [],
         "group": "CDEK",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22465,6 +23895,12 @@
         "findings": [],
         "group": "MKB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22487,6 +23923,12 @@
         "findings": [],
         "group": "MPS-AS JSC Modern Payment Solutions",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22509,6 +23951,12 @@
         "findings": [],
         "group": "T-Bank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -22537,14 +23985,26 @@
         "asn": 202611,
         "findings": [
           {
-            "evidence": "CORE_CORPORATE AS202611 holder 'YCTL Yandex.Telecom LLC' matches hosting/ISP keyword",
+            "evidence": "YCTL Yandex.Telecom LLC",
             "risk": "MEDIUM",
             "signal_kind": "HEURISTIC_RISK",
             "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          {
+            "evidence": "3 new prefix(es)",
+            "risk": "MEDIUM",
+            "signal_kind": "CONFIRMED_CHANGE",
+            "type": "NEW_PREFIXES_DETECTED"
           }
         ],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "768",
+          "added_ipv6": "19342813113834066795298816",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22553,10 +24013,13 @@
           "holder": "YCTL Yandex.Telecom LLC",
           "ipv4_prefixes": [
             "185.32.184.0/23",
-            "91.107.80.0/22"
+            "89.104.112.0/23",
+            "91.107.80.0/22",
+            "92.255.13.0/24"
           ],
           "ipv6_prefixes": [
-            "2a0b:1440::/32"
+            "2a0b:1440::/32",
+            "2a0b:1447:20::/44"
           ],
           "sources": [
             "ripestat:as-overview",
@@ -22570,6 +24033,12 @@
         "findings": [],
         "group": "Dixy",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22592,6 +24061,12 @@
         "findings": [],
         "group": "ATS-AS AO \"ATS",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22614,6 +24089,12 @@
         "findings": [],
         "group": "O2Cloud O2 Cloud",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -22636,6 +24117,12 @@
         "findings": [],
         "group": "UserGate",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22658,6 +24145,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22680,6 +24173,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22703,6 +24202,12 @@
         "findings": [],
         "group": "T-Bank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22746,6 +24251,12 @@
         "findings": [],
         "group": "NTV-Plus",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22768,6 +24279,12 @@
         "findings": [],
         "group": "Medsi",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22795,7 +24312,7 @@
         "asn": 206673,
         "findings": [
           {
-            "evidence": "CORE_CORPORATE AS206673 holder 'Sberbank-Telecom Sberbank-Telecom LLC' matches hosting/ISP keyword",
+            "evidence": "Sberbank-Telecom Sberbank-Telecom LLC",
             "risk": "MEDIUM",
             "signal_kind": "HEURISTIC_RISK",
             "type": "POSSIBLE_MIXED_HOSTING"
@@ -22803,6 +24320,12 @@
         ],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22829,6 +24352,12 @@
         "findings": [],
         "group": "T1Cloud",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -22894,6 +24423,12 @@
         "findings": [],
         "group": "neoflex NEOFLEX CONSULTING",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22917,6 +24452,12 @@
         "findings": [],
         "group": "Citilink",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22945,6 +24486,12 @@
         "findings": [],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -22969,6 +24516,12 @@
         "findings": [],
         "group": "Ufanet",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -22992,6 +24545,12 @@
         "findings": [],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23016,6 +24575,12 @@
         "findings": [],
         "group": "RUTUBE",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23051,6 +24616,12 @@
         "findings": [],
         "group": "UserGate",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23073,6 +24644,12 @@
         "findings": [],
         "group": "VK/Mail.ru",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23096,6 +24673,12 @@
         "findings": [],
         "group": "CTC Media",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23120,6 +24703,12 @@
         "findings": [],
         "group": "Ozon",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23148,6 +24737,12 @@
         "findings": [],
         "group": "Inservicecenter ALET",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23170,6 +24765,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23193,6 +24794,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23215,6 +24822,12 @@
         "findings": [],
         "group": "ao-esp JSC Edinaya Servisnaya Platforma",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23236,16 +24849,15 @@
       },
       {
         "asn": 208677,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es) detected (e.g. 129.101.84.0/24)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Cloud.ru",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "256",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -23262,7 +24874,6 @@
             "152.89.196.0/24",
             "168.113.252.0/22",
             "168.222.176.0/24",
-            "168.222.179.0/24",
             "176.108.240.0/20",
             "176.109.96.0/20",
             "176.109.96.0/24",
@@ -23366,26 +24977,26 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 208795,
         "findings": [
           {
-            "evidence": "CORE_CORPORATE AS208795 holder 'YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP' matches hosting/ISP keyword",
+            "evidence": "YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP",
             "risk": "MEDIUM",
             "signal_kind": "HEURISTIC_RISK",
             "type": "POSSIBLE_MIXED_HOSTING"
-          },
-          {
-            "evidence": "20 new prefix(es) detected (e.g. 185.135.172.0/24, 185.135.173.0/24, 185.135.174.0/24)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
           }
         ],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23443,6 +25054,12 @@
         "findings": [],
         "group": "Kaspersky",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23471,6 +25088,12 @@
         "findings": [],
         "group": "Bank of Russia",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23495,6 +25118,12 @@
         "findings": [],
         "group": "START",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23526,6 +25155,12 @@
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23549,6 +25184,12 @@
         "findings": [],
         "group": "Sovcombank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23572,6 +25213,12 @@
         "findings": [],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -23602,6 +25249,12 @@
         "findings": [],
         "group": "EdgeCenter",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -23767,6 +25420,12 @@
         "findings": [],
         "group": "CDEK",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -23789,6 +25448,12 @@
         "findings": [],
         "group": "Timeweb",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -24170,6 +25835,12 @@
         "findings": [],
         "group": "KINOAFISHA-AS Traffic",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24192,6 +25863,12 @@
         "findings": [],
         "group": "A-GROUP \"A GROUP",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24214,6 +25891,12 @@
         "findings": [],
         "group": "ATLANTM-BY LLC \"BROKERAGE HOUSE \"ATLANT-M",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24236,6 +25919,12 @@
         "findings": [],
         "group": "Wildberries",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24261,6 +25950,12 @@
         "findings": [],
         "group": "Cloudstack Telecom-Birzha",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -24286,16 +25981,15 @@
       },
       {
         "asn": 211609,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es) detected (e.g. 217.73.114.0/24)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Okko",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24336,13 +26030,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 211631,
         "findings": [],
         "group": "Sberbank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24365,6 +26065,12 @@
         "findings": [],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24391,6 +26097,12 @@
         "findings": [],
         "group": "PATIO-BY CJSC PATIO",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24413,6 +26125,12 @@
         "findings": [],
         "group": "CDEK",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24436,6 +26154,12 @@
         "findings": [],
         "group": "Kinescope",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24459,6 +26183,12 @@
         "findings": [],
         "group": "NPFF Non-state pension fund \"Future",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24481,6 +26211,12 @@
         "findings": [],
         "group": "VTB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24503,6 +26239,12 @@
         "findings": [],
         "group": "BIOVITRUMRU-ASN LLC BIOVITRUM",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24525,6 +26267,12 @@
         "findings": [],
         "group": "START",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24554,6 +26302,12 @@
         "findings": [],
         "group": "Wildberries",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24576,6 +26330,12 @@
         "findings": [],
         "group": "VkusVill",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24600,6 +26360,12 @@
         "findings": [],
         "group": "Beget",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -24624,6 +26390,12 @@
         "findings": [],
         "group": "pmi Philip Morris Izhora",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24647,6 +26419,12 @@
         "findings": [],
         "group": "winline National Horse-breeding Union Management Company",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24668,13 +26446,13 @@
         "asn": 213952,
         "findings": [
           {
-            "evidence": "AS213952 currently announces 0 prefixes in RIPEstat",
+            "evidence": "RIPEstat reports no announced prefixes",
             "risk": "HIGH",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
           },
           {
-            "evidence": "CORE_CORPORATE AS213952 holder 'YACLOUDII Yandex.Telecom LLC' matches hosting/ISP keyword",
+            "evidence": "YACLOUDII Yandex.Telecom LLC",
             "risk": "MEDIUM",
             "signal_kind": "HEURISTIC_RISK",
             "type": "POSSIBLE_MIXED_HOSTING"
@@ -24682,6 +26460,12 @@
         ],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": false,
@@ -24702,6 +26486,12 @@
         "findings": [],
         "group": "Tochka Bank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24725,6 +26515,12 @@
         "findings": [],
         "group": "Paygine",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24747,6 +26543,12 @@
         "findings": [],
         "group": "RuVDS",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -24840,6 +26642,12 @@
         "findings": [],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
           "announced": true,
@@ -24877,6 +26685,12 @@
         "findings": [],
         "group": "Tensor",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24899,6 +26713,12 @@
         "findings": [],
         "group": "Wildberries",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24923,7 +26743,7 @@
         "asn": 215109,
         "findings": [
           {
-            "evidence": "AS215109 currently announces 0 prefixes in RIPEstat",
+            "evidence": "RIPEstat reports no announced prefixes",
             "risk": "HIGH",
             "signal_kind": "CONFIRMED_CHANGE",
             "type": "BGP_ANNOUNCEMENTS_DISAPPEARED"
@@ -24931,6 +26751,12 @@
         ],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": false,
@@ -24951,6 +26777,12 @@
         "findings": [],
         "group": "ASN-STBANK-BY JSC StatusBank",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24973,6 +26805,12 @@
         "findings": [],
         "group": "X5 Group",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -24992,16 +26830,15 @@
       },
       {
         "asn": 216202,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es) detected (e.g. 213.109.99.0/24)",
-            "risk": "MEDIUM",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "VTB",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -25018,13 +26855,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 216317,
         "findings": [],
         "group": "TRUBNAYASIV Trubnaya SIV",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "CORE_CORPORATE",
         "snapshot": {
           "announced": true,
@@ -25047,9 +26890,15 @@
         "findings": [],
         "group": "Yandex",
         "layer": "CORPORATE",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SHARED_INFRA",
         "snapshot": {
-          "announced": true,
+          "announced": false,
           "asn": 219109,
           "country": "",
           "holder": "YANDEXCLOUDCDNKZ \"Cloud Services Kazakhstan\" LLP",
@@ -25070,6 +26919,12 @@
         "findings": [],
         "group": "DDoS-Guard",
         "layer": "VERIFIED_SERVICE_OVERLAY",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SERVICE_OVERLAY",
         "snapshot": {
           "announced": true,
@@ -25123,16 +26978,15 @@
       },
       {
         "asn": 59796,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es) detected (e.g. 160.79.121.0/24)",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "StormWall",
         "layer": "VERIFIED_SERVICE_OVERLAY",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "256",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SERVICE_OVERLAY",
         "snapshot": {
           "announced": true,
@@ -25149,7 +27003,6 @@
             "160.25.253.0/24",
             "160.79.120.0/24",
             "160.79.121.0/24",
-            "160.79.123.0/24",
             "185.121.240.0/24",
             "185.121.241.0/24",
             "185.121.242.0/24",
@@ -25175,13 +27028,19 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       },
       {
         "asn": 200449,
         "findings": [],
         "group": "Qrator Labs",
         "layer": "VERIFIED_SERVICE_OVERLAY",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SERVICE_OVERLAY",
         "snapshot": {
           "announced": true,
@@ -25228,6 +27087,12 @@
         "findings": [],
         "group": "Kinescope",
         "layer": "VERIFIED_SERVICE_OVERLAY",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SERVICE_OVERLAY",
         "snapshot": {
           "announced": true,
@@ -25250,6 +27115,12 @@
         "findings": [],
         "group": "Qrator Labs",
         "layer": "VERIFIED_SERVICE_OVERLAY",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SERVICE_OVERLAY",
         "snapshot": {
           "announced": true,
@@ -25274,16 +27145,15 @@
       },
       {
         "asn": 211112,
-        "findings": [
-          {
-            "evidence": "1 new prefix(es) detected (e.g. 199.104.34.0/23)",
-            "risk": "HIGH",
-            "signal_kind": "CONFIRMED_CHANGE",
-            "type": "NEW_PREFIXES_DETECTED"
-          }
-        ],
+        "findings": [],
         "group": "Qrator Labs",
         "layer": "VERIFIED_SERVICE_OVERLAY",
+        "observed_address_delta": {
+          "added_ipv4": "0",
+          "added_ipv6": "0",
+          "removed_ipv4": "0",
+          "removed_ipv6": "0"
+        },
         "policy_class": "SERVICE_OVERLAY",
         "snapshot": {
           "announced": true,
@@ -25303,7 +27173,7 @@
             "ripestat:announced-prefixes"
           ]
         },
-        "status": "REVIEW_REQUIRED"
+        "status": "PASS"
       }
     ]
   },
