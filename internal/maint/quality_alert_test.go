@@ -1,0 +1,127 @@
+package maint
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func qualityDoc(s string) map[string]any {
+	if s == "" {
+		return nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(s), &m); err != nil {
+		panic(err)
+	}
+	return m
+}
+
+func TestQualityEvaluation(t *testing.T) {
+	baseline := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"ipv6":{"invalid_ratio":0.012},"invalid_findings":[{"origin_asn":64512,"status":"INVALID_ASN"}]}`)
+	policy := map[uint32]string{64512: "SHARED_INFRA", 64513: "CORE_CORPORATE", 64514: "LOCAL_CLOUD"}
+	clean := EvaluateQualityAlerts(qualityDoc(`{"status":"PARTIAL_SOURCE_UNAVAILABLE","findings":[]}`), baseline, nil, nil, policy)
+	if clean.Status != "CLEAN" {
+		t.Fatal(clean)
+	}
+	cases := []struct{ dns, rpki, op, review string }{
+		{dns: `{"status":"REVIEW_REQUIRED","findings":[{"domain":"example.org","family":"ipv4","outcome":"FN"}]}`},
+		{rpki: `{"ipv4":{"invalid_ratio":0.021}}`},
+		{rpki: `{"ipv6":{"invalid_ratio":0.031}}`},
+		{rpki: `{"invalid_findings":[{"prefix":"192.0.2.0/24","origin_asn":64513,"status":"INVALID_ASN"}]}`},
+		{rpki: `{"invalid_findings":[{"prefix":"192.0.2.0/24","origin_asn":64514,"status":"INVALID_ASN"}]}`},
+		{op: `{"findings":[{"kind":"ORIGIN_CHANGED","prefix":"192.0.2.0/24"}]}`},
+		{review: `{"counts":{"OVERDUE":1}}`},
+	}
+	for _, c := range cases {
+		r := EvaluateQualityAlerts(qualityDoc(c.dns), qualityDoc(c.rpki), qualityDoc(c.op), qualityDoc(c.review), policy)
+		if r.Status != "ALERT" || !strings.Contains(r.Body, "quality-audit-state-hash:"+r.StateHash) {
+			t.Fatalf("%+v", r)
+		}
+	}
+	a := qualityDoc(`{"status":"REVIEW_REQUIRED","findings":[{"domain":"b","outcome":"FP"},{"domain":"a","outcome":"FN"}]}`)
+	b := qualityDoc(`{"status":"REVIEW_REQUIRED","findings":[{"domain":"a","outcome":"FN"},{"domain":"b","outcome":"FP"}]}`)
+	if EvaluateQualityAlerts(a, nil, nil, nil, nil).StateHash != EvaluateQualityAlerts(b, nil, nil, nil, nil).StateHash {
+		t.Fatal("unstable hash")
+	}
+}
+
+func TestQualityIssueLifecycle(t *testing.T) {
+	var issue map[string]any
+	var comments []map[string]any
+	writes := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		path := r.URL.Path
+		var body map[string]any
+		if r.Method != "GET" {
+			writes++
+			_ = json.NewDecoder(r.Body).Decode(&body)
+		}
+		switch {
+		case r.Method == "GET" && strings.HasSuffix(path, "/issues"):
+			list := []map[string]any{}
+			if issue != nil {
+				list = append(list, issue)
+			}
+			json.NewEncoder(w).Encode(list)
+		case r.Method == "GET" && strings.HasSuffix(path, "/comments"):
+			json.NewEncoder(w).Encode(comments)
+		case strings.HasSuffix(path, "/labels"):
+			w.WriteHeader(422)
+		case r.Method == "POST" && strings.HasSuffix(path, "/issues"):
+			issue = map[string]any{"number": 1, "body": body["body"]}
+			json.NewEncoder(w).Encode(issue)
+		case r.Method == "POST" && strings.HasSuffix(path, "/comments"):
+			comments = append(comments, body)
+			w.WriteHeader(201)
+		case r.Method == "PATCH":
+			issue = nil
+			w.WriteHeader(200)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, path)
+			w.WriteHeader(500)
+		}
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "review.json")
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	opts := QualityAlertOptions{Repo: "owner/repo", ReviewSchedulePath: path, APIBaseURL: server.URL}
+	run := func(action string) {
+		t.Helper()
+		r, err := RunQualityAlert(opts)
+		if err != nil || r.Action != action {
+			t.Fatalf("want %s got %+v %v", action, r, err)
+		}
+	}
+	write(`{"counts":{"OVERDUE":0}}`)
+	run("NOOP")
+	write(`{"counts":{"OVERDUE":1}}`)
+	run("CREATE")
+	run("NOOP")
+	opts.DryRun = true
+	before := writes
+	run("NOOP")
+	if writes != before {
+		t.Fatal("dry-run wrote")
+	}
+	opts.DryRun = false
+	write(`{"counts":{"OVERDUE":2}}`)
+	run("COMMENT")
+	run("NOOP")
+	write(`{"counts":{"OVERDUE":0}}`)
+	run("CLOSE")
+	run("NOOP")
+	if len(comments) != 2 {
+		t.Fatal(comments)
+	}
+}

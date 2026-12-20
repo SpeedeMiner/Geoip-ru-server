@@ -13,7 +13,7 @@ import (
 
 func runMaint(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|review-schedule|dns-bgp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|quality-alert|review-schedule|dns-bgp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -196,6 +196,31 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 
+	case "quality-alert":
+		fs := flag.NewFlagSet("maint quality-alert", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		var opts maint.QualityAlertOptions
+		fs.StringVar(&opts.Repo, "repo", "", "GitHub repository")
+		fs.StringVar(&opts.DNSBGPPath, "dns-bgp", "", "DNS/BGP audit JSON")
+		fs.StringVar(&opts.RPKIPath, "rpki", "", "RPKI validity JSON")
+		fs.StringVar(&opts.OperatorOriginPath, "operator-origins", "", "operator origins JSON")
+		fs.StringVar(&opts.ReviewSchedulePath, "review-schedule", "", "review schedule JSON")
+		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "ASN policy directory")
+		fs.StringVar(&opts.SummaryPath, "summary", "", "optional step summary")
+		fs.BoolVar(&opts.DryRun, "dry-run", false, "evaluate without GitHub requests")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
+			return exitIOError
+		}
+		res, err := maint.RunQualityAlert(opts)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		if err := json.NewEncoder(stdout).Encode(res); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
 	case "operator-origin-audit":
 		return runOperatorOrigin(args[1:], stderr)
 	case "review-schedule":

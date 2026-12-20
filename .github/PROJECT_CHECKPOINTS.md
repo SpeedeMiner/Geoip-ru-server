@@ -1,5 +1,15 @@
 # Project checkpoint log
 
+## Current state / resume from — quality alert, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and repository HEAD `32dde5c4661b3ba33c4b2cc5fb6995dd9c4d94f3`; candidate uncommitted. Added deterministic quality evaluation and issue reconciliation, CLI and advisory workflow job. Production policy and IPv4/IPv6 coverage unchanged by design; artifact delta unmeasured.
+- Windows `go vet ./...` and focused quality evaluation/lifecycle race tests PASS. Requested race suite PASS for both packages on rerun outside sandbox with file-only Git transport. Initial sandbox run failed on Git/MSYS local bare-repository permissions. `git diff --check` PASS. Candidate CI not run. No commit, push, dispatch or publication. Next review local diff and verify exact-HEAD CI only if separately authorized.
+
+## Merged PR reconciliation — DNS/BGP FN research queue, 2026-12-20 UTC
+
+- [PR #276](https://github.com/SpeedeMiner/Geoip-ru-server/pull/276), F-ID N/A, R1, base `a006c6f9fc2b77e55ada17354bb39123559dfa7a`, checked HEAD `2fe91ca8bef7e336c8f0c20d7c73cf6775633e3f`, merged as `32dde5c4661b3ba33c4b2cc5fb6995dd9c4d94f3`. GitHub API reports SUCCESS for [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50650339130), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50650339393), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50650339114) and [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50650339108). No push runs returned for merge SHA; publication unverified. No intended production coverage change.
+
+
 ## Current state / resume from — DNS/BGP FN research queue, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `a006c6f9fc2b77e55ada17354bb39123559dfa7a`. Candidate is uncommitted. DNS/BGP audit optionally queues unknown origins of DIRECT_REQUIRED IPv4/IPv6 FN domains for advisory research. Managed company, global and verified overlay ASNs are excluded. Unchanged evidence leaves state bytes untouched. Automatic admission remains false.
