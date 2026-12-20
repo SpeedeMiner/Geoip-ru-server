@@ -37,8 +37,8 @@
       "sha256": "53504b0235ff547fae7782948123ae8c0cb5e19eaccabe76ca9cb6e73a8be311"
     },
     "geoip_RU_input_provenance.tsv": {
-      "bytes": 2055,
-      "sha256": "dd00cf08bce2b21dc6522780ac2f5c6ac7855b5422e7e3278b0a40e9b8508a12"
+      "bytes": 2057,
+      "sha256": "1f7a5d37bc39a70aae58acb2f14b21cf8ea650c608aceb8acb5d7585a8165630"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 4433,
@@ -46,27 +46,27 @@
     },
     "geoip_RU_v41_manifest.json": {
       "bytes": 119038,
-      "sha256": "8f1563c7cb7231c11b4cea2be8e1600ec4f01cec815231fb7d27743474b8fbbb"
+      "sha256": "bcd0ac7648fbbf6df31b916de6c427825eaa78f110368ce07d5b7ef4586155a8"
     },
     "v41-block-inputs.tar.gz": {
       "bytes": 715,
-      "sha256": "219748cd7e4290d927ab47f133310cca58fbfd6b701f878d111d4d9b5f2547a4"
+      "sha256": "7d2e31a1498b6ca994bbd07b9746bf90f39d941bc3c0ee50f4c4baa7f1246802"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 4982820,
-      "sha256": "c149cf8109e2d219afc9e04ccad8dda16bd5fcdee7658c5540bde239585c9215"
+      "bytes": 4982822,
+      "sha256": "d2a512dbad968040d1a583f564fb0abfc3e73e35ab4dea1d42b6fd0cad17f846"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 7022695,
-      "sha256": "368e7e689d4e0bfce98398862bac3e7499f6e1dae504226ef7a0d4be0aef48bb"
+      "bytes": 7025993,
+      "sha256": "0fbf0e30edae3bdd82e7735bd806bcddf7d00f531936b80a09b816c21b93e4fb"
     },
     "v41-upstream-inputs.tar.gz": {
-      "bytes": 403,
-      "sha256": "567386234b17f85949eb5542c27f7a6bdeb92f7c0f95fc63b6d6470f1c2be600"
+      "bytes": 402,
+      "sha256": "2ca7cd1708fcf799edb753ea452f1b1b797a1bb91bfac7eba2333acda93ea218"
     }
   },
   "run_attempt": 1,
   "schema": 3,
-  "source_commit": "a006c6f9fc2b77e55ada17354bb39123559dfa7a",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50647379602"
+  "source_commit": "b8f67b1ddf522532f145c47fd293855403232eac",
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50661034093"
 }
