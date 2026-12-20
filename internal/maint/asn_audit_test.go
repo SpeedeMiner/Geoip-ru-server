@@ -1,7 +1,11 @@
 package maint
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -13,6 +17,93 @@ import (
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
+
+func TestCorporatePolicyDriftRIS(t *testing.T) {
+	dir := t.TempDir()
+	gzipBytes := func(s string) []byte {
+		t.Helper()
+		var buf bytes.Buffer
+		z := gzip.NewWriter(&buf)
+		if _, err := z.Write([]byte(s)); err != nil {
+			t.Fatal(err)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	v4 := gzipBytes("64512\t192.0.2.0/24\t5\n64513\t198.51.100.0/24\t4\n")
+	v6 := gzipBytes("64514\t2001:db8::/32\t10\n")
+	manifest := []byte(fmt.Sprintf(`{"schema":1,"min_peers_seeing":5,"sources":{"4":{"status":"available","url":"https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz","bytes":%d,"sha256":"%x"},"6":{"status":"available","url":"https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz","bytes":%d,"sha256":"%x"}}}`, len(v4), sha256.Sum256(v4), len(v6), sha256.Sum256(v6)))
+	var buf bytes.Buffer
+	z := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(z)
+	for _, member := range []struct {
+		name string
+		data []byte
+	}{{"riswhois-manifest.json", manifest}, {"riswhoisdump.IPv4.gz", v4}, {"riswhoisdump.IPv6.gz", v6}} {
+		if err := tw.WriteHeader(&tar.Header{Name: member.name, Mode: 0600, Size: int64(len(member.data))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(member.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(dir, corporateRISArchive)
+	if err := os.WriteFile(archive, buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	targets := []asnMonitorTarget{
+		{asn: 64512, layer: "CORPORATE", class: "CORE_CORPORATE"},
+		{asn: 64513, layer: "CORPORATE", class: "CORE_CORPORATE"},
+		{asn: 64514, layer: "CORPORATE", class: "CORE_CORPORATE"},
+	}
+	check := func() {
+		t.Helper()
+		report := corporatePolicyDrift(targets, nil, dir, dir, nil)
+		if report["index_status"] != "LOADED" || report["index_source"] != corporateRISArchive {
+			t.Fatalf("unexpected report: %+v", report)
+		}
+		findings := report["findings"].([]corporateDriftFinding)
+		if len(findings) != 1 || findings[0].ASN != 64513 || findings[0].Type != "CORE_CORPORATE_UNANNOUNCED" {
+			t.Fatalf("unexpected findings: %+v", findings)
+		}
+	}
+	check()
+	if err := os.Remove(archive); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"riswhoisdump.IPv4.gz": v4, "riswhoisdump.IPv6.gz": v6} {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check()
+	if err := os.WriteFile(filepath.Join(dir, "riswhoisdump.IPv6.gz"), []byte("corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if report := corporatePolicyDrift(targets, nil, dir, dir, nil); report["index_status"] != "UNAVAILABLE" || len(report["findings"].([]corporateDriftFinding)) != 0 {
+		t.Fatalf("partial input produced findings: %+v", report)
+	}
+}
+
+// Set this to a release directory to validate a downloaded RIS bundle locally.
+func TestCorporateRISRelease(t *testing.T) {
+	dir := os.Getenv("GEOIP_CORPORATE_RIS_RELEASE_DIR")
+	if dir == "" {
+		t.Skip("release RIS bundle not supplied")
+	}
+	counts, err := readCorporateRIS(dir)
+	if err != nil || len(counts) == 0 {
+		t.Fatalf("origins=%d err=%v", len(counts), err)
+	}
+}
 
 func TestCorporatePolicyDrift(t *testing.T) {
 	targets := []asnMonitorTarget{

@@ -109,6 +109,8 @@ jobs:
       - name: Fetch latest published release inputs
         id: release_check
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
@@ -126,6 +128,19 @@ jobs:
               *) echo "::error::Failed to fetch $name ($status)"; exit 1 ;;
             esac
           done
+          ris_name=v41-riswhois-inputs.tar.gz
+          if jq -e --arg name "$ris_name" '.assets[$name] != null' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json" > /dev/null; then
+            ris_sha="$(jq -er --arg name "$ris_name" '.assets[$name].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
+            manifest="$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json"
+            run_url="$(jq -er '.workflow_run' "$manifest")"
+            run_id="${run_url##*/}"
+            attempt="$(jq -er '.run_attempt' "$manifest")"
+            [[ "$run_id" =~ ^[1-9][0-9]*$ && "$attempt" =~ ^[1-9][0-9]*$ ]]
+            [[ "$run_url" == "https://github.com/$GITHUB_REPOSITORY/actions/runs/$run_id" ]]
+            gh release download "geoip-v41-snapshot-$run_id.$attempt" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$ris_name" --output "$RUNNER_TEMP/v42-release/$ris_name"
+            echo "$ris_sha  $RUNNER_TEMP/v42-release/$ris_name" | sha256sum -c -
+          fi
           if [[ -f "$RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" ]]; then
             archive_sha="$(jq -er '.assets["v41-block-inputs.tar.gz"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
             echo "$archive_sha  $RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" | sha256sum -c -

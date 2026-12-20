@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"fmt"
+	"math"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -12,12 +13,72 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 // The regional release index contains every curated company origin from the
 // pinned ipverse snapshot. Its registry binding is required before interpreting
 // an absent origin as unannounced.
 const corporateOriginIndex = "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt"
+const corporateRISArchive = "v41-riswhois-inputs.tar.gz"
+
+// Read both families before returning counts so a partial or corrupt dump cannot
+// be interpreted as evidence that an ASN is unannounced.
+func readCorporateRIS(releaseDir string) (map[uint32][2]int, error) {
+	risDir := releaseDir
+	archive := filepath.Join(releaseDir, corporateRISArchive)
+	if _, err := os.Stat(archive); err == nil {
+		tmp, err := os.MkdirTemp("", "corporate-ris-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(tmp)
+		digest, _, err := replay.SHA256File(archive)
+		if err != nil {
+			return nil, err
+		}
+		risDir = filepath.Join(tmp, "ris")
+		if err := replay.RestoreRIS(archive, digest, risDir); err != nil {
+			return nil, err
+		}
+		return readCorporateRISFamilies(risDir)
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	return readCorporateRISFamilies(risDir)
+}
+
+func readCorporateRISFamilies(dir string) (map[uint32][2]int, error) {
+	counts := make(map[uint32][2]int)
+	for i, family := range []int{4, 6} {
+		path := filepath.Join(dir, fmt.Sprintf("riswhoisdump.IPv%d.gz", family))
+		stats, err := bgpindex.ReadRISStream(path, family, bgpindex.RISMinPeers, func(_ netip.Prefix, asn uint32, peers string) {
+			// ReadRISStream validates decimal peer counts, including values
+			// larger than uint64. Such positive values meet the threshold.
+			n, err := strconv.ParseUint(peers, 10, 64)
+			if asn == 0 || (err == nil && n < bgpindex.RISMinPeers) || (err != nil && peers[0] == '-') {
+				return
+			}
+			c := counts[asn]
+			if c[i] < math.MaxInt {
+				c[i]++
+			}
+			counts[asn] = c
+		})
+		if err != nil {
+			return nil, err
+		}
+		if stats.Rows == 0 {
+			return nil, fmt.Errorf("empty RIS IPv%d", family)
+		}
+	}
+	if len(counts) == 0 {
+		return nil, fmt.Errorf("no visible RIS origins")
+	}
+	return counts, nil
+}
 
 var corporateOriginToken = regexp.MustCompile(`^AS([1-9][0-9]*)(?:\[[^\]]*\])*$`)
 
@@ -132,7 +193,7 @@ func evaluateCorporateDrift(targets []asnMonitorTarget, guards map[uint32]bool, 
 			findings = append(findings, corporateDriftFinding{target.asn, class, kind, evidence, "MEDIUM"})
 		}
 		if counts != nil && counts[target.asn] == [2]int{} {
-			add("CORE_CORPORATE_UNANNOUNCED", "No IPv4 or IPv6 prefixes in the bound ipverse-derived release index")
+			add("CORE_CORPORATE_UNANNOUNCED", "No IPv4 or IPv6 prefixes in the loaded release origin index")
 		}
 		if guards[target.asn] {
 			add("CORE_CORPORATE_GLOBAL_CONFLICT", "ASN is present in v41-global-infrastructure-asns.tsv")
@@ -161,9 +222,18 @@ func evaluateCorporateDrift(targets []asnMonitorTarget, guards map[uint32]bool, 
 func corporatePolicyDrift(targets []asnMonitorTarget, guards map[uint32]bool, dataDir, releaseDir string, research map[string]any) map[string]any {
 	var counts map[uint32][2]int
 	indexStatus := "UNAVAILABLE"
+	indexSource := corporateOriginIndex
 	var indexErr error
 	if releaseDir != "" {
-		counts, indexErr = readCorporateOriginIndex(filepath.Join(releaseDir, corporateOriginIndex), filepath.Join(dataDir, "geoip_RU_company_asns.tsv"))
+		indexPath := filepath.Join(releaseDir, corporateOriginIndex)
+		if _, err := os.Stat(indexPath); os.IsNotExist(err) {
+			indexSource = corporateRISArchive
+			counts, indexErr = readCorporateRIS(releaseDir)
+		} else if err != nil {
+			indexErr = err
+		} else {
+			counts, indexErr = readCorporateOriginIndex(indexPath, filepath.Join(dataDir, "geoip_RU_company_asns.tsv"))
+		}
 		if indexErr == nil {
 			indexStatus = "LOADED"
 		}
@@ -174,7 +244,7 @@ func corporatePolicyDrift(targets []asnMonitorTarget, guards map[uint32]bool, da
 		cacheStatus = "LOADED"
 	}
 	result := map[string]any{"index_status": indexStatus, "cache_status": cacheStatus,
-		"index_source": corporateOriginIndex, "findings": evaluateCorporateDrift(targets, guards, counts, cache),
+		"index_source": indexSource, "findings": evaluateCorporateDrift(targets, guards, counts, cache),
 		"automatic_admission": false, "production_registry_mutation": false}
 	if indexErr != nil {
 		result["index_error"] = indexErr.Error()
