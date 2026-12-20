@@ -22,7 +22,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     outputs:
       state_changed: ${{ steps.audit.outputs.state_changed }}
     steps:
@@ -84,6 +84,96 @@ jobs:
           if [[ -f "$RUNNER_TEMP/v42-release/geoip_RU_v41_blocked_ip_exclusions.txt" ]]; then
             (cd "$RUNNER_TEMP/v42-release" && sha256sum -c geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum)
           fi
+
+      - name: Audit RPKI validity (advisory)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          function Write-RpkiAuditStatus([string]$Status, [string]$Reason) {
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "RPKI validity: **$Status** ($Reason)" -Encoding utf8
+            exit 0
+          }
+          $work = Join-Path $env:RUNNER_TEMP ("v42-rpki-" + [guid]::NewGuid().ToString('N'))
+          [IO.Directory]::CreateDirectory($work) | Out-Null
+          try {
+            $vrps = Join-Path $work 'vrps.json'
+            & curl --fail --silent --show-error --location --compressed --proto '=https' --proto-redir '=https' `
+              --max-filesize 268435456 --connect-timeout 15 --max-time 60 --retry 2 `
+              https://rpki.cloudflare.com/rpki.json --output $vrps
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $vrps) -or (Get-Item -LiteralPath $vrps).Length -eq 0) {
+              Write-RpkiAuditStatus UNAVAILABLE 'VRP download failed'
+            }
+            if ((Get-Item -LiteralPath $vrps).Length -gt 268435456) {
+              Write-RpkiAuditStatus UNAVAILABLE 'Uncompressed VRP exceeds 256 MiB'
+            }
+            $manifestPath = Join-Path $env:RUNNER_TEMP 'v42-release/geoip_RU_v41_release_manifest.json'
+            $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json -Depth 20
+            $bundle = 'v41-riswhois-inputs.tar.gz'
+            $risSha = $manifest.assets.$bundle.sha256
+            $prefix = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/"
+            $pattern = '^' + [regex]::Escape($prefix) + '([1-9][0-9]{0,19})$'
+            if ($risSha -notmatch '^[0-9a-f]{64}$' -or $manifest.workflow_run -notmatch $pattern) {
+              Write-RpkiAuditStatus ERROR 'Invalid release manifest'
+            }
+            $runId = $Matches[1]
+            $attempt = [string]$manifest.run_attempt
+            if ($attempt -notmatch '^[1-9][0-9]*$') { Write-RpkiAuditStatus ERROR 'Invalid release attempt' }
+            $bundlePath = Join-Path $work $bundle
+            & timeout '90s' gh release download "geoip-v41-snapshot-$runId.$attempt" --repo $env:GITHUB_REPOSITORY `
+              --pattern $bundle --output $bundlePath 2>$null
+            if ($LASTEXITCODE -ne 0) {
+              $releaseText = & timeout '20s' gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=30" 2>$null
+              if ($LASTEXITCODE -ne 0) { Write-RpkiAuditStatus UNAVAILABLE 'RIS release unavailable' }
+              $releases = ($releaseText -join [Environment]::NewLine) | ConvertFrom-Json -Depth 20
+              $manifestSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $manifestPath).Hash.ToLowerInvariant()
+              $candidates = @($releases | Where-Object {
+                $_.draft -eq $false -and $_.tag_name -match '^v41\.(0|[1-9][0-9]{0,5})$' -and
+                @($_.assets | Where-Object { $_.name -eq 'geoip_RU_v41_release_manifest.json' -and $_.digest -eq "sha256:$manifestSha" }).Count -eq 1
+              })
+              if ($candidates.Count -ne 1) { Write-RpkiAuditStatus UNAVAILABLE 'RIS release unavailable' }
+              Remove-Item -LiteralPath $bundlePath -Force -ErrorAction SilentlyContinue
+              & timeout '90s' gh release download $candidates[0].tag_name --repo $env:GITHUB_REPOSITORY `
+                --pattern $bundle --output $bundlePath 2>$null
+              if ($LASTEXITCODE -ne 0) { Write-RpkiAuditStatus UNAVAILABLE 'RIS download failed' }
+            }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $bundlePath).Hash.ToLowerInvariant() -ne $risSha) {
+              Write-RpkiAuditStatus ERROR 'RIS digest mismatch'
+            }
+            $ris = Join-Path $work 'ris'
+            & /tmp/geoip-ctl restore-ris --bundle $bundlePath --sha256 $risSha --out-dir $ris | Out-Null
+            if ($LASTEXITCODE -ne 0) { Write-RpkiAuditStatus ERROR 'RIS restore failed' }
+            $reportPath = Join-Path $work 'report.json'
+            & /tmp/geoip-ctl audit rpki-validity --dat (Join-Path $env:RUNNER_TEMP 'v42-release/geoip_RU.dat') `
+              --ris-v4 (Join-Path $ris 'riswhoisdump.IPv4.gz') --ris-v6 (Join-Path $ris 'riswhoisdump.IPv6.gz') `
+              --vrp-json $vrps --output $reportPath --limit 200 | Out-Null
+            if ($LASTEXITCODE -ne 0) { Write-RpkiAuditStatus ERROR 'Audit failed' }
+            $report = Get-Content -Raw -LiteralPath $reportPath | ConvertFrom-Json -Depth 20
+            $counts = @($report.ipv4.invalid_asn, $report.ipv4.invalid_length, $report.ipv6.invalid_asn, $report.ipv6.invalid_length)
+            if ($report.schema -ne 'rpki-validity-v1' -or $report.automatic_admission -ne $false -or
+                $report.production_registry_mutation -ne $false -or $report.invalid_findings -isnot [array] -or
+                @($counts | Where-Object { $_ -isnot [long] -or $_ -lt 0 }).Count -gt 0 -or
+                @($report.invalid_findings | Where-Object { $_.status -notin @('INVALID_ASN', 'INVALID_LENGTH') }).Count -gt 0) {
+              Write-RpkiAuditStatus ERROR 'Invalid audit report'
+            }
+            $summary = 'RPKI validity: **COMPLETE** (IPv4 INVALID_ASN={0}, INVALID_LENGTH={1}; IPv6 INVALID_ASN={2}, INVALID_LENGTH={3})' -f $counts
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
+            if ($report.invalid_findings.Count -gt 0) {
+              $lines = @('', "Showing $($report.invalid_findings.Count) findings (limit 200).", '', '| Prefix | Origin | Peers | Status |', '| --- | --- | ---: | --- |')
+              foreach ($finding in $report.invalid_findings) {
+                $lines += '| {0} | AS{1} | {2} | {3} |' -f $finding.prefix, $finding.origin_asn, $finding.peers, $finding.status
+              }
+              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $lines -Encoding utf8
+              Move-Item -LiteralPath $reportPath -Destination (Join-Path $env:RUNNER_TEMP 'v42-quality-out/rpki_validity.json')
+            }
+          } catch {
+            Write-RpkiAuditStatus ERROR 'Audit failed'
+          } finally {
+            Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          exit 0
 
       - name: Run review schedule, ASN audit and DNS/BGP audit
         id: audit
