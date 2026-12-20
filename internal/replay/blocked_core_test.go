@@ -18,6 +18,16 @@ func TestReplayRequiresCoreBlocks(t *testing.T) {
 	}
 }
 
+func TestNormalizedReplayRequiresNativeUpstream(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := Run(Options{InputsDir: t.TempDir(), OutDir: out, CoreBlocks: true, ExtractNorm: true, CoreUpstream: true}); err == nil {
+		t.Fatal("accepted a non-native normalized replay")
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatalf("unsupported replay created output: %v", err)
+	}
+}
+
 func TestCoreBlockedPrep(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, body string) string {

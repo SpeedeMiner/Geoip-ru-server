@@ -106,6 +106,9 @@ func Run(opts Options) (*DigestsManifest, error) {
 	if !opts.CoreBlocks {
 		return nil, errSyntax("Core blocked profile required")
 	}
+	if opts.ExtractNorm && (!opts.NativeUpstream || opts.CoreUpstream) {
+		return nil, errSyntax("native Core upstream profile required for normalized replay")
+	}
 	dataDir := opts.DataDir
 	if dataDir == "" {
 		dataDir = filepath.Join(opts.InputsDir, ".github", "data")
@@ -288,34 +291,11 @@ func Run(opts Options) (*DigestsManifest, error) {
 		if err := os.RemoveAll(normOut); err != nil {
 			return nil, err
 		}
-		if opts.CoreUpstream || opts.NativeUpstream {
-			if err := stageCoreNormalizedRaw(opts.InputsDir, opts.OutDir); err != nil {
-				return nil, err
-			}
-			if err := bgpindex.ExtractCoreNormalized(filepath.Join(opts.OutDir, CoreNormalizedRawDir), normOut); err != nil {
-				return nil, fmt.Errorf("extract Core normalized: %w", err)
-			}
-		} else {
-			// Stage loyalsoldier-private.dat alongside generated IANA files if needed
-			if filepath.Clean(opts.InputsDir) != filepath.Clean(opts.OutDir) {
-				if err := copyFile(filepath.Join(opts.InputsDir, "loyalsoldier-private.dat"), filepath.Join(opts.OutDir, "loyalsoldier-private.dat")); err != nil {
-					return nil, err
-				}
-				for _, optName := range []string{"v2fly-geoip.dat", "loyalsoldier-ru.dat", "loyalsoldier-by.dat", "hydra-geoip.dat", "w1zardz-ru-ipv4.txt", "antifilter-ipsum.lst"} {
-					if opts.CoreBlocks && blockAdvisoryInput(optName) {
-						continue
-					}
-					src := filepath.Join(opts.InputsDir, optName)
-					if fileExists(src) {
-						if err := copyFile(src, filepath.Join(opts.OutDir, optName)); err != nil {
-							return nil, err
-						}
-					}
-				}
-			}
-			if err := bgpindex.ExtractNormalized(opts.OutDir, normOut, "v42"); err != nil {
-				return nil, fmt.Errorf("extract normalized: %w", err)
-			}
+		if err := stageCoreNormalizedRaw(opts.InputsDir, opts.OutDir); err != nil {
+			return nil, err
+		}
+		if err := bgpindex.ExtractCoreNormalized(filepath.Join(opts.OutDir, CoreNormalizedRawDir), normOut); err != nil {
+			return nil, fmt.Errorf("extract Core normalized: %w", err)
 		}
 	}
 
