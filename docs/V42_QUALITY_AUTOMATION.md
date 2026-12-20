@@ -4,7 +4,7 @@
 - **Production Build & Publication** ([`geoip-v41.yml`](../.github/workflows/geoip-v41.yml));
 - **Production Health Monitor** ([`v42-production-health.yml`](../.github/workflows/v42-production-health.yml), `geoip-ctl maint health` / [`internal/maint/health.go`](../internal/maint/health.go));
 - **Daily Due Maintenance Cycle** ([`v42-daily-maintenance.yml`](../.github/workflows/v42-daily-maintenance.yml), `geoip-ctl maint daily` / [`internal/maint/daily_maintenance.go`](../internal/maint/daily_maintenance.go));
-- **Weekly Quality & ASN Audit** ([`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml), `geoip-ctl maint quality-audit` / [`internal/maint/asn_audit.go`](../internal/maint/asn_audit.go), [`internal/maint/findings.go`](../internal/maint/findings.go));
+- **Daily Quality & ASN Audit** ([`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml), `geoip-ctl maint quality-audit` / [`internal/maint/asn_audit.go`](../internal/maint/asn_audit.go), [`internal/maint/findings.go`](../internal/maint/findings.go));
 - **Automated ASN Research & Admission** ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml), `geoip-ctl maint admission` / [`internal/maint/asn_research.go`](../internal/maint/asn_research.go), [`internal/maint/admission_plan.go`](../internal/maint/admission_plan.go), [`internal/maint/pr_orchestrator.go`](../internal/maint/pr_orchestrator.go));
 - **Единое постоянное состояние** на служебной ветке `v42-maintenance-state` ([`internal/maint/state_merge.go`](../internal/maint/state_merge.go)).
 
@@ -17,7 +17,7 @@ flowchart TD
     C1["1. Production Build & Publication<br/>(geoip-v41.yml, 03:45 UTC)"] --> C2["2. Production Health<br/>(v42-production-health.yml, 04:30 UTC)"]
     C2 -->|CDN_STALE bounded 1x repair| R1["geoip-v41-cdn-repair.yml"]
     C2 -->|Confirmed transient build 1x retry| C1
-    C1 -->|Published release & DAT SHA-256| C3["3. Weekly Quality Audit<br/>(v42-quality-audit.yml, Sun 03:17 UTC)"]
+    C1 -->|Published release & DAT SHA-256| C3["3. Daily Quality Audit<br/>(v42-quality-audit.yml, 06:05 UTC)"]
     C1 -->|Published release & DAT SHA-256| D1["4. Daily Due Maintenance<br/>(v42-daily-maintenance.yml, 05:15 UTC)"]
     C3 --> C4["ASN Discovery & Monitoring<br/>(v42_asn_audit.py)"]
     C4 --> C5["Automated Research<br/>(v42_asn_research.py, v42-auto-research-v2)"]
@@ -44,7 +44,7 @@ flowchart TD
 | Production Build & Publication | [`geoip-v41.yml`](../.github/workflows/geoip-v41.yml) | Ежедневно `45 3 * * *` (`push` на `main`, `pull_request`, `workflow_dispatch`) | Сборка RU/PRIVATE, Hard Policy Gate, Global Guard, публикация `release`, `cdn` и GitHub Releases; **не зависит** от исследовательских API |
 | Production Health Monitor | [`v42-production-health.yml`](../.github/workflows/v42-production-health.yml) | Ежедневно `30 4 * * *`, `workflow_dispatch` | Проверка сборок, возраста rolling-релиза (`<= 30ч`), 5 клиентских файлов и CDN-паритета; ограниченный 1x retry / CDN repair; alert issue с дедупликацией (`production-health`) |
 | Daily Due Maintenance Cycle | [`v42-daily-maintenance.yml`](../.github/workflows/v42-daily-maintenance.yml) | Ежедневно `15 5 * * *`, `workflow_dispatch` | Reconcile PR (`auto/v42-asn-admission`, `auto/v42-maintenance-actions`), due-recheck findings (`--due-recheck`), due-review 10 реестров (`--due-only`), планирование и публикация corrective PR |
-| Weekly Quality & ASN Audit | [`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml) | Воскресенье `17 3 * * 0`, `workflow_dispatch` | Мониторинг 281 ASN, discovery по ORG/MNT, DNS/BGP Recall & Precision (47 доменов), полный review schedule, запись только в `v42-maintenance-state` |
+| Daily Quality & ASN Audit | [`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml) | Ежедневно `5 6 * * *` (06:05 UTC), `workflow_dispatch` | Мониторинг 281 ASN, discovery по ORG/MNT, DNS/BGP Recall & Precision (47 доменов), полный review schedule, запись только в `v42-maintenance-state` |
 | Automated ASN Research & Admission | [`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml) | Воскресенье `45 4 * * 0`, `workflow_dispatch` | Discovery + research (`v42-auto-research-v2`), планирование допуска (`max_batch_asns <= 25`), pre-PR pytest/ruff, PR в `auto/v42-asn-admission` через `AUTO_ADMISSION_TOKEN` |
 | Client CDN Repair | [`geoip-v41-cdn-repair.yml`](../.github/workflows/geoip-v41-cdn-repair.yml) | `workflow_dispatch` only | Ремонт ветки `cdn` по проверенному `release` (очередь `geoip-direct-ru-by-kz-v41-*`), с чтением readback |
 | Обязательные PR-проверки | `geoip-v41.yml`, `geoip-v41-lint.yml`, `v41-cdn-asn-evidence.yml` | `pull_request` (`main`) | Контексты branch protection: `build`, `lint`, `evidence`, `publish-preflight` (`strict: true`, `enforce_admins: true`, `allow_auto_merge: true`) |
@@ -163,7 +163,7 @@ stateDiagram-v2
 - **Подтверждено в живых GitHub Actions и локальных интеграционных тестах:**
   - Ежедневная сборка и публикация 5 клиентских файлов (`geoip-v41.yml`).
   - Ежедневный мониторинг Production Health (`v42-production-health.yml`: `HEALTHY`, сверка 5 файлов, дедупликация issue).
-  - Еженедельный Quality Audit (`v42-quality-audit.yml`: мониторинг 281 ASN, `v42-findings-v2` переклассификация `AS24638 -> EXPECTED`, `AS9123`/`AS48282`/`AS57724` `EXPECTED_POLICY_OVERLAP`, `AS197695`/`AS51115` `RESOLVED`, DNS/BGP 47/47 `PASS`).
+  - Quality Audit (`v42-quality-audit.yml`: мониторинг 281 ASN, `v42-findings-v2` переклассификация `AS24638 -> EXPECTED`, `AS9123`/`AS48282`/`AS57724` `EXPECTED_POLICY_OVERLAP`, `AS197695`/`AS51115` `RESOLVED`, DNS/BGP 47/47 `PASS`).
   - Последовательные запуски `v42-asn-auto-admission.yml` без admission с сохранением очереди и продвижением курсоров в `v42-maintenance-state`, а также валидный `AUTO_ADMISSION_TOKEN` preflight (`token_ok=true`).
   - Автоматический due-пересмотр (включая `as_of=2027-02-05` для Yandex Turkey `AS212066`) и сохранение `HISTORICAL_REVIEW_COMPLETED` для 6 legacy retention записей.
 - **Подтверждено модульными/интеграционными тестами (без провокации реальной аварии в production):**
