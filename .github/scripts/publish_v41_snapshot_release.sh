@@ -36,34 +36,13 @@ sha256sum -c "$REGISTRY_INPUTS_SHA"
 upstream_scope="$("$geoip_ctl" release-manifest upstream-scope . --manifest "$RELEASE_MANIFEST")"
 case "$upstream_scope" in
   native-upstream) upstream_args=(--native-upstream) ;;
-  upstream|core-upstream)
-    source_sha="$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$RELEASE_MANIFEST")"
-    if [[ "$source_sha" == "$(git -C "$scripts/../.." rev-parse HEAD)" && -s "$scripts/../data/v41-upstream-sources.json" ]]; then
-      source_catalog="$scripts/../data/v41-upstream-sources.json"
-    else
-      if [[ -z "$ctl_tmp" ]]; then
-        ctl_tmp="$(mktemp -d)"
-        trap 'rm -rf -- "$ctl_tmp"' EXIT
-      fi
-      source_catalog="$ctl_tmp/source-catalog.json"
-      curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-        --retry 3 --retry-all-errors --connect-timeout 15 --max-time 60 --max-filesize 65536 \
-        --output "$source_catalog" \
-        "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$source_sha/.github/data/v41-upstream-sources.json"
-    fi
-    if [[ "$upstream_scope" == core-upstream ]]; then upstream_args=(--core-upstream-catalog "$source_catalog"); else upstream_args=(--upstream-catalog "$source_catalog"); fi
-    ;;
   *) echo "::error::Unknown upstream scope: $upstream_scope" >&2; exit 1 ;;
 esac
 sha256sum -c "$UPSTREAM_INPUTS_SHA"
 "$geoip_ctl" bundle "${upstream_args[@]}" verify \
   "$INPUT_PROVENANCE" "$UPSTREAM_INPUTS_ARCHIVE"
-block_profile="$(jq -er 'if type != "object" then error("invalid policy")
-    elif has("core_blocks") then
-      if .core_blocks == true then "core" elif .core_blocks == false then "historical" else error("invalid core_blocks") end
-    else "historical" end' "$V41_MANIFEST")"
-bundle_profile=(--block-inputs)
-if [[ "$block_profile" == core ]]; then bundle_profile=(--core-block-inputs); fi
+jq -e 'type == "object" and .core_blocks == true' "$V41_MANIFEST" >/dev/null
+bundle_profile=(--core-block-inputs)
 sha256sum -c "$BLOCK_INPUTS_SHA"
 "$geoip_ctl" bundle "${bundle_profile[@]}" verify \
   "$INPUT_PROVENANCE" "$BLOCK_INPUTS_ARCHIVE"
