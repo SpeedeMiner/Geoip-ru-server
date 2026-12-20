@@ -102,15 +102,7 @@ env:
   BLOCKED_IP_EXACT_INPUT: geoip_RU_blocked_ip_exact_and_legacy_hard.txt
   BLOCKED_IPRESOLVE_ONLY_INPUT: geoip_RU_blocked_ipresolve_resolver_only.txt
   BLOCKED_IP_SHA_FILE: geoip_RU_blocked_ip_exclusions.txt.sha256sum
-  BLOCKED_IP_RAW_INPUT: antifilter-ip.lst
-  BLOCKED_IPRESOLVE_INPUT: antifilter-ipresolve.lst
   BLOCKED_SUBNET_INPUT: antifilter-subnet.lst
-  BLOCKED_COMMUNITY_INPUT: antifilter-community.lst
-  BLOCKED_REFILTER_INPUT: refilter-ipsum.lst
-  BLOCKED_BASELINE_INPUT: geoip_RU_v38_approved_blocked_baseline.txt
-  V38_PINNED_IP_INPUT: geoip_RU_v38_pinned_antifilter-ip.lst
-  V38_PINNED_IPRESOLVE_INPUT: geoip_RU_v38_pinned_antifilter-ipresolve.lst
-  V38_PINNED_SUBNET_INPUT: geoip_RU_v38_pinned_antifilter-subnet.lst
   BLOCKED_REVIEW_INPUT: geoip_RU_blocked_review_candidates.tsv
   BLOCKED_STATS_INPUT: geoip_RU_blocked_source_stats.txt
   BLOCKED_CHECKSUMS_INPUT: geoip_RU_blocked_sources.sha256
@@ -793,11 +785,7 @@ jobs:
             geoip_RU_v41_upstream_inputs.sha256sum
             telegram-official-cidrs.txt
             geoip_RU_v41_registry_inputs.sha256sum
-            antifilter-community.lst
-            antifilter-ip.lst
-            antifilter-ipresolve.lst
             antifilter-subnet.lst
-            escapingworm-operator-cidr.txt
             geoip_BY_KZ_registered_asns.txt
             geoip_RU.dat
             geoip_RU.dat.sha256sum
@@ -840,10 +828,6 @@ jobs:
             normalized/manifest.json
             normalized/**/*.gz
             geoip_RU_v37_base_quality_report.txt
-            geoip_RU_v38_approved_blocked_baseline.txt
-            geoip_RU_v38_pinned_antifilter-ip.lst
-            geoip_RU_v38_pinned_antifilter-ipresolve.lst
-            geoip_RU_v38_pinned_antifilter-subnet.lst
             geoip_RU_v41_blocked_ip_exclusions.txt
             geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum
             geoip_RU_v41_blocked_provenance.tsv
@@ -851,11 +835,6 @@ jobs:
             geoip_RU_v41_prefix_provenance.tsv
             geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt
             geoip_RU_v41_source_metrics.tsv
-            hxehex-ipwhitelist.txt
-            kyoresuas-ru-standard-ipv4.txt
-            kyoresuas-ru-standard-ipv6.txt
-            kyoresuas-services.json
-            refilter-ipsum.lst
           if-no-files-found: error
           retention-days: 3
 

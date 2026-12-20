@@ -8,7 +8,7 @@ The rolling release keeps its established tag `latest-geoip-client-v41` and clie
 - **Protected classes:** `CORE_CORPORATE`, `LOCAL_CLOUD` and verified `BYOIP`. `LOCAL_CLOUD` is an attribute of `SHARED_INFRA`; protection does not bypass `PRIVATE` or mandatory hard exclusions.
 - **Verified Service Overlay:** Qrator Labs (`AS200449`, `AS209671`, `AS211112`), Kinescope (`AS202614`), StormWall (`AS59796`) and DDoS-Guard (`AS59692`, excluding six foreign `/24` ranges via `excluded_prefixes`), according to the [reviewed registry](https://github.com/SpeedeMiner/Geoip-ru-server/blob/main/.github/data/v42-verified-service-overlay.tsv).
 - **`SHARED_INFRA` is `classification-only-v1`:** ordinary shared infrastructure provides classification and provenance, not admission on its own. Regional, protected or reviewed routes can still qualify independently.
-- Hydra, W1ZARDZ and historical feeds provide advisory/evidence only; they do not independently admit addresses. Effective hard exclusions, including the official Telegram feed and reviewed direct-IP blocks, retain precedence. DNS-derived signals are treated separately from confirmed IP blocks.
+- Production builds use the 100% Core-only `v42-core-v2` contract (IANA-only `PRIVATE`, zero third-party `.dat` inputs). Effective hard exclusions (`antifilter-subnet.lst`, reviewed direct-IP blocks and official Telegram CIDRs) retain precedence; `ipsum.lst` is never auto-carved.
 
 The curated company ASN registry contains 234 entries (228 with ipverse BGP data on the `geoip-v41-snapshot-48039325241.1` control release). Eligible protected IPv4/IPv6 coverage is 100% for `CORE_CORPORATE`, `LOCAL_CLOUD` and `VERIFIED_SERVICE_OVERLAY`, not unconditional admission of every company ASN announcement. See the [ASN coverage passport](https://github.com/SpeedeMiner/Geoip-ru-server/blob/main/docs/Geoip-ru-server_v41_passport.md) for the class breakdown, pinned evidence, regional statistics and historical per-ASN coverage matrix.
 
@@ -35,4 +35,4 @@ Place domain rules for PROXY before IP-based DIRECT rules when a shared address 
 
 ## Attribution and limitations
 
-Preserve applicable upstream licence and attribution notices, including v2fly/geoip and DB-IP. RIR registration, BGP origin, service association and reachability are distinct signals. The dataset does not decide domain-level routing on shared IP addresses.
+Preserve applicable upstream licence and attribution notices, including RIR/IANA registries, ipverse, and DB-IP (quality audit). RIR registration, BGP origin, service association and reachability are distinct signals. The dataset does not decide domain-level routing on shared IP addresses.

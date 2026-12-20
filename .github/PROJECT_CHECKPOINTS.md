@@ -1,5 +1,11 @@
 # Project checkpoint log
 
+## Current state / resume from — Core-only v42-core-v2 post-cutover cleanup, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base `5113270930f6909e831dd6721becb9dd69e26d9c` (PR [#261](https://github.com/SpeedeMiner/Geoip-ru-server/pull/261) and PR [#262](https://github.com/SpeedeMiner/Geoip-ru-server/pull/262) merged). Production `release` at `3128387bf0dd33b639688d700aaf1f10963791ab` (`geoip-v41-snapshot-50604054821.1`, `pipeline_contract: v42-core-v2`, `source_profile: v42-authoritative-core`, `core_blocks: true`, `geoip_RU.dat` 183,961 B SHA-256 `120ff334e9e847c8df83abd6dad0fd901ffabfb1d046c6cf66004d668fe4ee50`, 14,955 RU CIDRs / 52,005,565 IPv4; `geoip_PRIVATE.srs` 228 B). Main [build/publish](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50604054821) and downstream [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50604478696) SUCCESS; PR #262 [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50603347303) and [Source LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50603347307) SUCCESS.
+- Cleanup removes dead env vars and nonexistent artifact paths from `.github/workflows/geoip-v41.yml`, dead `case` branches from `.github/scripts/download_v41_build_inputs.sh`, unused `audit block-feed-delta` (`internal/audit/block_feed_delta*.go`), orphaned `testdata/historical/*`, strengthens `internal/ciguard/core_cutover_test.go`, and reconciles active Core-only docs. Zero routing/policy or manifest schema change (coverage impact: 0/0).
+- Next: apply patch, run `gofmt`, `go vet ./...`, `go test -mod=readonly -race -count=1 ./internal/... ./cmd/...`, open PR, and verify Linux CI.
+
 ## Current state / resume from — PR 7A native Core LOO, 2026-12-20 UTC
 
 - F-ID N/A, R2. Base `9dca77ed8a0b9fea042aef7ebd91f195a6cceda3`; working-tree candidate, no checked commit HEAD or PR CI yet. PR #260 and its publication/CAS results are recorded below. Snapshot `50543622160.1` release manifest SHA-256 `69da84b799cf569c79500ab9b512ca6518fb134ec6d4b4e92aa1072f1500f04b`; all 16 bound assets verified. Native Core LOO binds the native replay profile, records retired resolver-only input without fabricating a measurement, and retains fail-closed corruption checks on IANA inputs. Four shards cover all eight cases; historical production replay branches remain.

@@ -24,9 +24,36 @@ func TestCoreCutoverEventProfiles(t *testing.T) {
 			t.Errorf("missing Core build argument %s", want)
 		}
 	}
-	for _, retired := range []string{"source_profile:", "inputs.source_profile", "--historical-upstream-ab", "--historical-block-control", "ab_args", "Acquire pinned historical block control for PR comparison", "--ipsum", "BLOCKED_IPSUM_INPUT"} {
+	for _, retired := range []string{
+		"source_profile:",
+		"inputs.source_profile",
+		"--historical-upstream-ab",
+		"--historical-block-control",
+		"ab_args",
+		"Acquire pinned historical block control for PR comparison",
+		"--ipsum",
+		"BLOCKED_IPSUM_INPUT",
+		"BLOCKED_IP_RAW_INPUT",
+		"BLOCKED_IPRESOLVE_INPUT",
+		"BLOCKED_COMMUNITY_INPUT",
+		"BLOCKED_REFILTER_INPUT",
+		"BLOCKED_BASELINE_INPUT",
+		"V38_PINNED_",
+		"refilter-ipsum.lst",
+		"loyalsoldier",
+		"v2fly-geoip.dat",
+		"hydra-geoip.dat",
+	} {
 		if strings.Contains(wf, retired) {
-			t.Errorf("retired PR comparison remains in workflow: %s", retired)
+			t.Errorf("retired input or PR comparison remains in workflow: %s", retired)
+		}
+	}
+	for _, retiredFile := range []string{
+		filepath.Join(".github", "data", "v41-upstream-sources.json"),
+		filepath.Join(".github", "data", "v41-source-lock.json"),
+	} {
+		if _, err := os.Stat(filepath.Join(repoRoot(t), retiredFile)); !os.IsNotExist(err) {
+			t.Errorf("retired catalog file must not exist: %s", retiredFile)
 		}
 	}
 }
