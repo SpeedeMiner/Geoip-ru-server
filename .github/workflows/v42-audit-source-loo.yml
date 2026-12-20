@@ -2,17 +2,6 @@ name: Wave 0 read-only source LOO
 
 on:
   pull_request:
-    paths:
-      - .github/workflows/v42-audit-source-loo.yml
-      - .github/scripts/install_v41_rule_compilers.sh
-      - .github/data/**
-      - configs/wave15a-shards.json
-      - docs/audit/2026-12-10/implementation/wave15a-fixtures.json
-      - testdata/golden/**
-      - go.mod
-      - go.sum
-      - internal/**
-      - cmd/geoip-ctl/**
   workflow_dispatch:
 
 permissions:
@@ -175,6 +164,8 @@ jobs:
             --out-dir "$artifacts" --json-summary > "$evidence/verify-golden.json"
           "$tools/geoip-ctl" drift-gate --candidate "$artifacts" --inputs-dir "$restored" \
             > "$evidence/candidate-integrity.json"
+          "$tools/geoip-ctl" audit ground-truth --panel "$PWD/.github/eval/v42-ground-truth-panel.tsv" \
+            --candidate "$artifacts/geoip_RU.dat" --baseline "$inputs/geoip_RU.dat" --fail-on-regression --json-out "$evidence/ground-truth.json"
           "$tools/geoip-ctl" rulesets verify-mrs --full "$artifacts/geoip_RU.dat" \
             --manifest "$artifacts/geoip_RU_v41_manifest.json" --ru-srs "$artifacts/geoip_RU.srs" \
             --mihomo "$tools/mihomo" --sing-box "$tools/sing-box" --output "$artifacts" --verify-only \
