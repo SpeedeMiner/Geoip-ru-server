@@ -2,6 +2,8 @@ package gate
 
 import (
 	"bytes"
+	"fmt"
+	"math/big"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -452,5 +454,73 @@ func TestLocalCloudPolicyContract(t *testing.T) {
 	origins = write("origins.txt", "192.0.2.0/25 # no origin\n")
 	if _, err := readLocalCloudPrefixes(policyPath, origins); err == nil {
 		t.Fatal("missing origin provenance accepted")
+	}
+}
+
+func TestPublicationBoundsCIDRCounts(t *testing.T) {
+	dir := t.TempDir()
+	ref, cand := filepath.Join(dir, "ref.dat"), filepath.Join(dir, "candidate.dat")
+	prefixes := []string{"2001:db8::/32", "77.88.8.0/24"}
+	for i := 0; i < 400; i++ {
+		prefixes = append(prefixes, fmt.Sprintf("2001:db9:%x::/48", i*2))
+	}
+	private := []string{"10.0.0.0/8"}
+	writeTestDAT(t, ref, private, prefixes)
+	// Keep the large /32 and remove 40% of the isolated /48s.
+	writeTestDAT(t, cand, private, prefixes[:242])
+	rep, err := ValidatePublicationBounds(cand, ref, "", true, nil)
+	if err == nil || !rep.NeedsReview {
+		t.Fatalf("expected CIDR review failure, got %+v, %v", rep, err)
+	}
+	d := rep.Delta["6"]
+	if d.CIDRsBefore != 401 || d.CIDRsAfter != 241 || d.CIDRsDelta != -160 || d.CIDRsLimit != 60 {
+		t.Fatalf("unexpected IPv6 CIDR delta: %+v", d)
+	}
+	if d.Removed == "" {
+		t.Fatal("missing address delta")
+	}
+	// The address removal is below the address limit.
+	removed, ok := new(big.Int).SetString(d.Removed.String(), 10)
+	limit, valid := new(big.Int).SetString(d.Limit.String(), 10)
+	if !ok || !valid || removed.Cmp(limit) > 0 {
+		t.Fatalf("expected address delta within limit: %+v", d)
+	}
+	if reviewed, err := ValidatePublicationBounds(cand, ref, rep.CandidateSHA256, true, nil); err != nil || !reviewed.NeedsReview {
+		t.Fatalf("exact SHA override failed: %+v, %v", reviewed, err)
+	}
+	if _, err := ValidatePublicationBounds(cand, ref, "wrong", true, nil); err == nil {
+		t.Fatal("stale SHA accepted")
+	}
+	if _, err := ValidatePublicationBounds(cand, ref, "", false, nil); err != nil {
+		t.Fatalf("disabled enforcement failed: %v", err)
+	}
+	writeTestDAT(t, cand, private, prefixes[:372])
+	if normal, err := ValidatePublicationBounds(cand, ref, "", true, nil); err != nil || normal.NeedsReview {
+		t.Fatalf("within-threshold change failed: %+v, %v", normal, err)
+	}
+}
+
+func TestPublicationBoundsIPv4CIDRCounts(t *testing.T) {
+	dir := t.TempDir()
+	ref, cand := filepath.Join(dir, "ref.dat"), filepath.Join(dir, "candidate.dat")
+	prefixes := []string{"11.0.0.0/8", "13.0.0.0/8", "14.0.0.0/8", "2001:db8::/32"}
+	for i := 0; i < 1000; i++ {
+		prefixes = append(prefixes, fmt.Sprintf("12.%d.%d.0/24", i/128, (i%128)*2))
+	}
+	private := []string{"10.0.0.0/8"}
+	writeTestDAT(t, ref, private, prefixes)
+	writeTestDAT(t, cand, private, prefixes[:604])
+	rep, err := ValidatePublicationBounds(cand, ref, "", true, nil)
+	if err == nil || rep == nil || !rep.NeedsReview {
+		t.Fatalf("expected IPv4 CIDR review, got %+v, %v", rep, err)
+	}
+	d := rep.Delta["4"]
+	if d.CIDRsBefore != 1003 || d.CIDRsAfter != 603 || d.CIDRsDelta != -400 || d.CIDRsLimit != 250 {
+		t.Fatalf("unexpected IPv4 CIDR delta: %+v", d)
+	}
+	removed, ok := new(big.Int).SetString(d.Removed.String(), 10)
+	limit, valid := new(big.Int).SetString(d.Limit.String(), 10)
+	if !ok || !valid || removed.Cmp(limit) > 0 {
+		t.Fatalf("expected address delta within limit: %+v", d)
 	}
 }
