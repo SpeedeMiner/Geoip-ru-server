@@ -1,5 +1,16 @@
 # Project checkpoint log
 
+## Current state / resume from — ASN policy reader fix, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked baseline HEAD `8fa4bb4ccd990d5b7b35b70acc4f75c46f901d52`; fix is uncommitted. [Run 50655742580](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50655742580) failed in alert-quality while reading literal quotes in the ASN policy TSV. The reader now splits literal TSV fields like the existing replay reader.
+- Regression tests on literal quotes and repository data pass with `go test -race`; `go vet ./internal/maint` and `git diff --check` pass. Broader Windows quality tests failed on local state-branch synchronization in `TestQualityAuditMultiRunContinuity`. No production policy or IPv4/IPv6 coverage change intended; artifact delta unmeasured.
+- Next run exact-HEAD Linux CI and the advisory workflow after integrating the fix. No publication performed.
+
+### Merged PR reconciliation — quality alerts and control domains, 2026-12-20 UTC
+
+- [PR #277](https://github.com/SpeedeMiner/Geoip-ru-server/pull/277), F-ID N/A, R1, base `32dde5c4661b3ba33c4b2cc5fb6995dd9c4d94f3`, checked HEAD `459bbabd697ba958cdf419d4fef22f416071bc28`, merged as `ba5486202575447c369396217ed3c94ab99abf69`. GitHub API reports 9/9 PR workflows SUCCESS, including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50653869867) and [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50653869707). Subsequent advisory run failed as recorded above. Publication unverified.
+- [PR #278](https://github.com/SpeedeMiner/Geoip-ru-server/pull/278), F-ID N/A, R1, base `ba5486202575447c369396217ed3c94ab99abf69`, checked HEAD `ee1db9b13c3b2484f8d882d72d14db3403dcb794`, merged as `8fa4bb4ccd990d5b7b35b70acc4f75c46f901d52`. GitHub API reports 5/5 PR workflows SUCCESS, including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50655019091) and [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50655019137). Merge used skip CI; publication unverified. Control-domain changes are advisory, with no intended production IPv4/IPv6 change.
+
 ## Current state / resume from — DNS/BGP control panel expansion, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base `ba5486202575447c369396217ed3c94ab99abf69`. Live audit used the ECS-capable checkout at `13377cbdab8973410bc908e3efd1b53a2fde5219` and the release DAT. Added 57 verified rows to the original 57, with a repository TSV validation test. No production routing or IPv4/IPv6 coverage changes by design.
