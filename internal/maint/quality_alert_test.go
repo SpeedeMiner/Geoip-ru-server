@@ -21,6 +21,27 @@ func qualityDoc(s string) map[string]any {
 	return m
 }
 
+func TestQualityPolicyLiteralQuotes(t *testing.T) {
+	dir := t.TempDir()
+	data := "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\r\n" +
+		"AS58229\tCORE_CORPORATE\tScoring JSC \\\"Skoring Bureau\tDedicated\r\n" +
+		"AS64512\tSHARED_INFRA\t\"Quoted name\"\tShared\r\n"
+	if err := os.WriteFile(filepath.Join(dir, "geoip_RU_company_asn_policy.tsv"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	policy, err := qualityPolicy(dir)
+	if err != nil || policy[58229] != "CORE_CORPORATE" || policy[64512] != "SHARED_INFRA" {
+		t.Fatalf("policy=%v err=%v", policy, err)
+	}
+}
+
+func TestQualityPolicyRepositoryData(t *testing.T) {
+	policy, err := qualityPolicy(filepath.Join("..", "..", ".github", "data"))
+	if err != nil || len(policy) == 0 {
+		t.Fatalf("policy entries=%d err=%v", len(policy), err)
+	}
+}
+
 func TestQualityEvaluation(t *testing.T) {
 	baseline := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"ipv6":{"invalid_ratio":0.012},"invalid_findings":[{"origin_asn":64512,"status":"INVALID_ASN"}]}`)
 	policy := map[uint32]string{64512: "SHARED_INFRA", 64513: "CORE_CORPORATE", 64514: "LOCAL_CLOUD"}

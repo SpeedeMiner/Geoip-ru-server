@@ -1,10 +1,9 @@
 package maint
 
 import (
-	"encoding/csv"
+	"bufio"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -124,25 +123,25 @@ func qualityPolicy(dir string) (map[uint32]string, error) {
 		return nil, err
 	}
 	defer f.Close()
-	r := csv.NewReader(f)
-	r.Comma = '\t'
-	r.FieldsPerRecord = -1
-	header, err := r.Read()
-	if err != nil {
-		return nil, err
+	// The policy is a literal TSV. Quotes in company names are ordinary data,
+	// as in replay.ReadCompanyASNPolicy, and do not delimit CSV fields.
+	scanner := bufio.NewScanner(f)
+	if !scanner.Scan() {
+		if err := scanner.Err(); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("empty ASN policy")
 	}
+	header := strings.Split(scanner.Text(), "\t")
 	if len(header) < 2 || header[0] != "ASN" || header[1] != "EXCEPTION_CLASS" {
 		return nil, fmt.Errorf("invalid ASN policy header")
 	}
 	out := map[uint32]string{}
-	for {
-		row, err := r.Read()
-		if err != nil {
-			if err == io.EOF {
-				break
-			}
-			return nil, err
+	for scanner.Scan() {
+		if scanner.Text() == "" {
+			continue
 		}
+		row := strings.Split(scanner.Text(), "\t")
 		if len(row) < 2 {
 			return nil, fmt.Errorf("invalid ASN policy row")
 		}
@@ -151,6 +150,9 @@ func qualityPolicy(dir string) (map[uint32]string, error) {
 			return nil, fmt.Errorf("invalid policy ASN")
 		}
 		out[uint32(n)] = row[1]
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
