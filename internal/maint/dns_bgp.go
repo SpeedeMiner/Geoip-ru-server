@@ -354,7 +354,7 @@ func sortedKeys(values map[string]bool) []string {
 	return out
 }
 
-func resolveAuditDNS(fetch auditJSONFetcher, domain string) auditDNS {
+func resolveAuditDNS(fetch auditJSONFetcher, domain, ecsSubnet string) auditDNS {
 	out := auditDNS{a: []string{}, aaaa: []string{}, cname: []string{}}
 	cnames := map[string]bool{}
 	for _, family := range []struct {
@@ -367,7 +367,11 @@ func resolveAuditDNS(fetch auditJSONFetcher, domain string) auditDNS {
 		{"AAAA", 28, &out.aaaa, &out.status6},
 	} {
 		*family.status = "DNS_UNAVAILABLE"
-		doc, err := fetch("https://dns.google/resolve?" + url.Values{"name": {domain}, "type": {family.kind}}.Encode())
+		query := url.Values{"name": {domain}, "type": {family.kind}}
+		if ecsSubnet != "" {
+			query.Set("edns_client_subnet", ecsSubnet)
+		}
+		doc, err := fetch("https://dns.google/resolve?" + query.Encode())
 		if err != nil {
 			out.sourceError = true
 			continue
@@ -559,7 +563,7 @@ func auditMetrics(rows []auditDomainRow, ipv6 bool) map[string]any {
 	return m
 }
 
-func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSONFetcher, previous []auditDomainRow, now time.Time) map[string]any {
+func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSONFetcher, previous []auditDomainRow, now time.Time, ecsSubnet string) map[string]any {
 	rows := []auditDomainRow{}
 	findings, deltas := []map[string]any{}, []map[string]any{}
 	origins := map[string]auditOrigin{}
@@ -569,7 +573,7 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 		prior[row.Domain] = [2]string{row.IPv4.Outcome, row.IPv6.Outcome}
 	}
 	for _, domain := range domains {
-		dns := resolveAuditDNS(fetch, domain.domain)
+		dns := resolveAuditDNS(fetch, domain.domain, ecsSubnet)
 		if dns.sourceError {
 			errors++
 		}
@@ -630,12 +634,16 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 	if previous != nil {
 		baseline = "FOUND"
 	}
-	return map[string]any{
+	report := map[string]any{
 		"schema": "v42-dns-bgp-audit-v1", "generated_at": now.UTC().Format(time.RFC3339Nano), "baseline_status": baseline,
 		"note":   "Control-domain sample only; not a global GeoIP accuracy claim. DOMAIN_POLICY and NO_AAAA are not counted as GeoIP FN.",
 		"status": status, "metrics": map[string]any{"ipv4": v4, "ipv6": v6},
 		"deltas_vs_previous": deltas, "domains": rows, "findings": findings, "advisory_only": true,
 	}
+	if ecsSubnet != "" {
+		report["ecs_subnet"] = ecsSubnet
+	}
+	return report
 }
 
 func loadAuditDATSpaces(releaseDir string) (map[string]ipset.Space, *replay.ReleaseManifest, error) {
@@ -670,6 +678,7 @@ func loadAuditRUSpace(releaseDir string) (ipset.Space, error) {
 
 // DNSBGPAuditOptions configures advisory DNS/BGP audit execution and baseline persistence.
 type DNSBGPAuditOptions struct {
+	ECSSubnet          string
 	ReleaseDir         string
 	PreviousPath       string
 	UpdateBaselinePath string
@@ -694,6 +703,14 @@ func RunDNSBGPAudit(releaseDir, previousPath, outPath, summaryPath string) error
 // RunDNSBGPAuditWithOptions runs the DNS/BGP audit and optionally updates
 // the managed dns_bgp_audit_prev.json baseline without clobbering it on outage.
 func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
+	if opts.ECSSubnet != "" {
+		prefix, err := netip.ParsePrefix(opts.ECSSubnet)
+		if err != nil || prefix != prefix.Masked() || prefix.String() != opts.ECSSubnet || prefix.Addr().Is4In6() ||
+			(prefix.Addr().Is4() && (prefix.Bits() < 8 || prefix.Bits() > 24)) ||
+			(prefix.Addr().Is6() && (prefix.Bits() < 24 || prefix.Bits() > 56)) {
+			return fmt.Errorf("invalid ECS subnet %q: expected canonical IPv4 /8../24 or IPv6 /24../56 CIDR", opts.ECSSubnet)
+		}
+	}
 	space, err := loadAuditRUSpace(opts.ReleaseDir)
 	if err != nil {
 		return err
@@ -731,7 +748,7 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 	if nowFn == nil {
 		nowFn = func() time.Time { return time.Now().UTC() }
 	}
-	report := buildDNSBGPAudit(domains, space, auditFetcher(ctx, client), previous, nowFn().UTC())
+	report := buildDNSBGPAudit(domains, space, auditFetcher(ctx, client), previous, nowFn().UTC(), opts.ECSSubnet)
 	if err := writeJSON(opts.OutPath, report); err != nil {
 		return err
 	}

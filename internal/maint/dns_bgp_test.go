@@ -54,7 +54,7 @@ func TestDNSBGPAuditControlSample(t *testing.T) {
 				}
 				return decodeStateJSON([]byte(fmt.Sprintf(`{"Status":0,"Answer":[{"type":1,"data":%q}]}`, ip)))
 			}
-			rep := buildDNSBGPAudit(domains, space, fetch, nil, time.Now())
+			rep := buildDNSBGPAudit(domains, space, fetch, nil, time.Now(), "")
 			if rep["status"] != tc.status || rep["advisory_only"] != true {
 				t.Fatalf("unexpected report: %v", rep)
 			}
@@ -65,5 +65,49 @@ func TestDNSBGPAuditControlSample(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDNSBGPAuditECS(t *testing.T) {
+	for _, subnet := range []string{"", "77.88.8.0/24"} {
+		t.Run("subnet="+subnet, func(t *testing.T) {
+			calls := 0
+			fetch := func(endpoint string) (map[string]any, error) {
+				u, err := url.Parse(endpoint)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if u.Host == "dns.google" {
+					calls++
+					if u.Query().Get("edns_client_subnet") != subnet || u.Query().Has("edns_client_subnet") != (subnet != "") {
+						t.Fatalf("unexpected ECS query %s", endpoint)
+					}
+					if subnet != "" && !strings.Contains(u.RawQuery, "edns_client_subnet=77.88.8.0%2F24") {
+						t.Fatalf("unexpected encoding %s", endpoint)
+					}
+				}
+				return decodeStateJSON([]byte(`{"Status":0,"Answer":[]}`))
+			}
+			report := buildDNSBGPAudit([]controlDomain{{"example.org", "fixture", "DIRECT_REQUIRED"}}, ipset.Space{}, fetch, nil, time.Now(), subnet)
+			value, present := report["ecs_subnet"]
+			if calls != 2 || present != (subnet != "") || (present && value != subnet) {
+				t.Fatalf("calls=%d, report=%v", calls, report)
+			}
+		})
+	}
+}
+
+func TestDNSBGPAuditRejectsInvalidECS(t *testing.T) {
+	for _, subnet := range []string{"not-a-cidr", "77.88.8.1/32", "77.88.8.1/24", "1.0.0.0/7", "2001:db8::/57", "::ffff:192.0.2.0/120"} {
+		err := RunDNSBGPAuditWithOptions(DNSBGPAuditOptions{ECSSubnet: subnet})
+		if err == nil || !strings.Contains(err.Error(), "invalid ECS subnet") {
+			t.Errorf("subnet %q: expected ECS validation error, got %v", subnet, err)
+		}
+	}
+	for _, subnet := range []string{"77.0.0.0/8", "77.88.8.0/24", "2001:d00::/24", "2001:db8:1234:5600::/56"} {
+		err := RunDNSBGPAuditWithOptions(DNSBGPAuditOptions{ECSSubnet: subnet})
+		if err != nil && strings.Contains(err.Error(), "invalid ECS subnet") {
+			t.Errorf("subnet %q rejected: %v", subnet, err)
+		}
 	}
 }
