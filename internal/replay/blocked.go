@@ -30,10 +30,8 @@ var TelegramPrefixes = []string{
 }
 
 const (
-	confirmedIPLabel     = "reviewed-rkn-ip-record"
-	telegramSourceLabel  = "runetfreedom-static-telegram"
-	minHostFeedApproved  = 1000
-	minV38BaselineUnique = 1000
+	confirmedIPLabel    = "reviewed-rkn-ip-record"
+	telegramSourceLabel = "runetfreedom-static-telegram"
 )
 
 var (
@@ -43,44 +41,22 @@ var (
 )
 
 type BlockedConfig struct {
-	// CoreOnly prepares routing-critical inputs without reading advisory feeds.
-	// The default retains the historical replay contract.
-	CoreOnly               bool
-	IPListPath             string
 	ConfirmedIPRecordsPath string
-	IPResolvePath          string
-	BaselinePath           string
-	HistoricalIPListPath   string
-	HistoricalIPResPath    string
-	HistoricalSubnetPath   string
 	SubnetPath             string
-	CommunityPath          string
-	RefilterPath           string
-
-	ApprovedOut         string
-	ExactApprovedOut    string
-	ResolvedApprovedOut string
-	ReviewOut           string
-	StatsOut            string
-	ChecksumsOut        string
-
-	// Optional threshold overrides for synthetic unit tests (0 uses production defaults).
-	MinHostApproved int
-	MinV38Baseline  int
-	MinAccepted     int
-	MinHistorical   int
+	ApprovedOut            string
+	ExactApprovedOut       string
+	ResolvedApprovedOut    string
+	ReviewOut              string
+	StatsOut               string
+	ChecksumsOut           string
+	MinAccepted            int
 }
-
 type BlockedOutputs struct {
 	ApprovedSpace ipset.Space
 	ExactSpace    ipset.Space
 	ResolvedSpace ipset.Space
 	ReviewCount   int
 	FeedStatus    map[string]string
-}
-
-func isHostPrefix(p netip.Prefix) bool {
-	return p.Bits() == p.Addr().BitLen()
 }
 
 // SubnetAutoApproved matches prepare_blocked_sources_v41.py:121-124 (/16 IPv4, /112 IPv6).
@@ -207,65 +183,17 @@ func readConfirmedIPRecords(path string) (map[netip.Prefix]bool, error) {
 	return result, nil
 }
 
-// PrepareBlockedSources retains historical prep semantics unless CoreOnly is set.
+// PrepareBlockedSources constructs the bounded Core block inventory.
 func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
-	minHost := cfg.MinHostApproved
-	if minHost == 0 {
-		minHost = minHostFeedApproved
-	}
-	minBase := cfg.MinV38Baseline
-	if minBase == 0 {
-		minBase = minV38BaselineUnique
-	}
 	minAcc := cfg.MinAccepted
 	if minAcc == 0 {
-		// The historical floor includes thousands of advisory host records.
-		// Core instead requires a nonempty bounded subnet feed below.
-		minAcc = 1000
-		if cfg.CoreOnly {
-			minAcc = 1
-		}
+		minAcc = 1
 	}
-	minHist := cfg.MinHistorical
-	if minHist == 0 {
-		minHist = 1000
-	}
-
-	if cfg.CoreOnly && cfg.ConfirmedIPRecordsPath == "" {
+	if cfg.ConfirmedIPRecordsPath == "" {
 		return nil, errGuard("Core blocked prep requires reviewed direct IP registry")
 	}
-	hasHist := !cfg.CoreOnly && (cfg.HistoricalIPListPath != "" || cfg.HistoricalIPResPath != "" || cfg.HistoricalSubnetPath != "")
-	allHist := !cfg.CoreOnly && cfg.HistoricalIPListPath != "" && cfg.HistoricalIPResPath != "" && cfg.HistoricalSubnetPath != ""
-	if hasHist && !allHist {
-		return nil, errSyntax("historical baseline attribution needs all three pinned v38 feed snapshots")
-	}
-
-	sourceOrder := []string{
-		"antifilter-ip.lst",
-		"antifilter-ipresolve.lst",
-		"antifilter-subnet.lst",
-		"community-antifilter-community.lst",
-		"re-filter-ipsum.lst",
-		"v38-approved-baseline",
-	}
-	sourcePaths := map[string]string{
-		"antifilter-ip.lst":                  cfg.IPListPath,
-		"antifilter-ipresolve.lst":           cfg.IPResolvePath,
-		"antifilter-subnet.lst":              cfg.SubnetPath,
-		"community-antifilter-community.lst": cfg.CommunityPath,
-		"re-filter-ipsum.lst":                cfg.RefilterPath,
-		"v38-approved-baseline":              cfg.BaselinePath,
-	}
-	if cfg.CoreOnly {
-		sourceOrder = []string{"antifilter-subnet.lst"}
-	}
-	if allHist {
-		sourceOrder = append(sourceOrder, "v38-historical-ip.lst", "v38-historical-ipresolve.lst", "v38-historical-subnet.lst")
-		sourcePaths["v38-historical-ip.lst"] = cfg.HistoricalIPListPath
-		sourcePaths["v38-historical-ipresolve.lst"] = cfg.HistoricalIPResPath
-		sourcePaths["v38-historical-subnet.lst"] = cfg.HistoricalSubnetPath
-	}
-
+	sourceOrder := []string{"antifilter-subnet.lst"}
+	sourcePaths := map[string]string{"antifilter-subnet.lst": cfg.SubnetPath}
 	type statRow struct {
 		dataLines, validUnique, approved, review, invalid int
 	}
@@ -295,129 +223,6 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 	telegramSet := make(map[netip.Prefix]bool, len(TelegramPrefixes))
 	for _, raw := range TelegramPrefixes {
 		telegramSet[netip.MustParsePrefix(raw)] = true
-	}
-
-	histDNSHosts := make(map[netip.Prefix]bool)
-	histResHosts := make(map[netip.Prefix]bool)
-	if allHist {
-		histSpecs := []struct{ name, role string }{
-			{"v38-historical-ip.lst", "dns"},
-			{"v38-historical-ipresolve.lst", "resolver"},
-			{"v38-historical-subnet.lst", "subnet"},
-		}
-		for _, spec := range histSpecs {
-			nets, lines, invalid, err := readBlockedFeed(sourcePaths[spec.name])
-			if err != nil {
-				return nil, err
-			}
-			unique := make(map[netip.Prefix]bool, len(nets))
-			for _, p := range nets {
-				unique[p] = true
-			}
-			maxInv := max(50, lines/200)
-			if lines == 0 || len(unique) == 0 || invalid > maxInv {
-				return nil, errGuard("invalid pinned historical v38 feed %s: lines=%d valid=%d invalid=%d", spec.name, lines, len(unique), invalid)
-			}
-			for p := range unique {
-				switch spec.role {
-				case "dns":
-					if isHostPrefix(p) {
-						histDNSHosts[p] = true
-					}
-				case "resolver":
-					if isHostPrefix(p) {
-						histResHosts[p] = true
-					}
-				case "subnet":
-					if !subnetAutoApproved(p) {
-						continue
-					}
-				}
-			}
-			rows[spec.name] = statRow{dataLines: lines, validUnique: len(unique), approved: len(unique), invalid: invalid}
-		}
-		if len(histResHosts) < minHist || len(histDNSHosts) < minHist {
-			return nil, errGuard("pinned historical v38 host-IP snapshots unexpectedly small")
-		}
-	}
-
-	// Rule 9: v38-approved-baseline -> accepted + resolved_accepted (advisory)
-	if !cfg.CoreOnly {
-		src := "v38-approved-baseline"
-		nets, lines, invalid, err := readBlockedFeed(sourcePaths[src])
-		if err != nil {
-			return nil, err
-		}
-		unique := make(map[netip.Prefix]bool, len(nets))
-		for _, p := range nets {
-			unique[p] = true
-		}
-		if len(unique) < minBase {
-			return nil, errGuard("pinned v38 baseline unexpectedly small: lines=%d valid_unique=%d", lines, len(unique))
-		}
-		if invalid > max(10, lines/1000) {
-			return nil, errGuard("pinned v38 baseline has too many invalid rows: %d/%d", invalid, lines)
-		}
-		for p := range unique {
-			if isHostPrefix(p) || subnetAutoApproved(p) || telegramSet[p] {
-				addSource(accepted, p, src)
-				matched := false
-				if histDNSHosts[p] {
-					addSource(resolvedAccepted, p, "v38-historical-ip.lst-dns")
-					matched = true
-				}
-				if histResHosts[p] {
-					addSource(resolvedAccepted, p, "v38-historical-ipresolve.lst-dns")
-					matched = true
-				}
-				if !matched {
-					addSource(resolvedAccepted, p, "v38-baseline-unverified")
-				}
-			} else {
-				return nil, errGuard("unsafe broad prefix in pinned v38 approved baseline: %s", FormatPrefixPython(p))
-			}
-		}
-		rows[src] = statRow{dataLines: lines, validUnique: len(unique), approved: len(unique), invalid: invalid}
-	}
-
-	// Rules 9 & 10: antifilter-ip.lst & antifilter-ipresolve.lst (empty ipresolve fallback)
-	var hostSources, reviewSources []string
-	if !cfg.CoreOnly {
-		hostSources = []string{"antifilter-ip.lst", "antifilter-ipresolve.lst"}
-		reviewSources = []string{"community-antifilter-community.lst", "re-filter-ipsum.lst"}
-	}
-	for _, src := range hostSources {
-		nets, lines, invalid, err := readBlockedFeed(sourcePaths[src])
-		if err != nil {
-			return nil, err
-		}
-		unique := make(map[netip.Prefix]bool, len(nets))
-		for _, p := range nets {
-			unique[p] = true
-		}
-		if src == "antifilter-ipresolve.lst" && lines == 0 && len(unique) == 0 {
-			feedStatus[src] = "EMPTY_FALLBACK_V38_PINNED_BASELINE"
-			rows[src] = statRow{}
-			continue
-		}
-		approved, reviewCount := 0, 0
-		for p := range unique {
-			if isHostPrefix(p) {
-				addSource(accepted, p, src)
-				addSource(resolvedAccepted, p, src)
-				approved++
-			} else {
-				reviewSet[reviewEntry{source: src, prefix: p, reason: "non-host prefix in host-IP feed"}] = true
-				reviewCount++
-			}
-		}
-		if approved < minHost {
-			return nil, errGuard("%s unexpectedly small: approved_unique_hosts=%d min=%d", src, approved, minHost)
-		}
-		if invalid > max(10, lines/1000) {
-			return nil, errGuard("%s has too many invalid rows: %d/%d", src, invalid, lines)
-		}
-		rows[src] = statRow{dataLines: lines, validUnique: len(unique), approved: approved, review: reviewCount, invalid: invalid}
 	}
 
 	// Rule 8: antifilter-subnet.lst (bounded hard blocks)
@@ -474,25 +279,6 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 		}
 	}
 
-	// Rule 11: Community & Re-filter are strictly review-only
-	for _, src := range reviewSources {
-		nets, lines, invalid, err := readBlockedFeed(sourcePaths[src])
-		if err != nil {
-			return nil, err
-		}
-		unique := make(map[netip.Prefix]bool, len(nets))
-		for _, p := range nets {
-			unique[p] = true
-		}
-		for p := range unique {
-			reviewSet[reviewEntry{source: src, prefix: p, reason: "community/summary source; review only, not auto-carved"}] = true
-		}
-		if len(unique) == 0 {
-			feedStatus[src] = "DEGRADED_DIAGNOSTIC"
-		}
-		rows[src] = statRow{dataLines: lines, validUnique: len(unique), approved: 0, review: len(unique), invalid: invalid}
-	}
-
 	// Fail-closed guard against any broad prefix entering accepted
 	for p := range accepted {
 		if !subnetAutoApproved(p) && !telegramSet[p] {
@@ -522,12 +308,8 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 		return ipset.FromPrefixes(list)
 	}
 
-	approvedHeader := "# v41 approved blocked destinations: union of exact/legacy and current resolver candidates."
-	resolvedHeader := "# v41 advisory layer: DNS-derived and unverified historical records, not direct registry IP evidence."
-	if cfg.CoreOnly {
-		approvedHeader = "# v41 approved blocked destinations: current Core inputs only."
-		resolvedHeader = "# v41 advisory layer: unavailable in Core prep; not negative evidence."
-	}
+	approvedHeader := "# v41 approved blocked destinations: current Core inputs only."
+	resolvedHeader := "# v41 advisory layer: unavailable in Core prep; not negative evidence."
 	accSpace, err := writePrefixSet(cfg.ApprovedOut, approvedHeader, accepted)
 	if err != nil {
 		return nil, err

@@ -103,6 +103,9 @@ func Run(opts Options) (*DigestsManifest, error) {
 	if opts.InputsDir == "" || opts.OutDir == "" {
 		return nil, errSyntax("inputs-dir and out-dir are required")
 	}
+	if !opts.CoreBlocks {
+		return nil, errSyntax("Core blocked profile required")
+	}
 	dataDir := opts.DataDir
 	if dataDir == "" {
 		dataDir = filepath.Join(opts.InputsDir, ".github", "data")
@@ -257,12 +260,6 @@ func Run(opts Options) (*DigestsManifest, error) {
 	blockedStatsOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_stats.txt")
 	blockedSumOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_checksums.sha256sum")
 
-	histIP := filepath.Join(opts.InputsDir, "geoip_RU_v38_pinned_antifilter-ip.lst")
-	histRes := filepath.Join(opts.InputsDir, "geoip_RU_v38_pinned_antifilter-ipresolve.lst")
-	histSub := filepath.Join(opts.InputsDir, "geoip_RU_v38_pinned_antifilter-subnet.lst")
-	if opts.CoreBlocks || !fileExists(histIP) || !fileExists(histRes) || !fileExists(histSub) {
-		histIP, histRes, histSub = "", "", ""
-	}
 	confirmedPath := filepath.Join(dataDir, "v41-reviewed-rkn-ip-records.tsv")
 	if !fileExists(confirmedPath) {
 		if opts.StrictSHA256 {
@@ -272,17 +269,8 @@ func Run(opts Options) (*DigestsManifest, error) {
 	}
 
 	blockedRes, err := PrepareBlockedSources(BlockedConfig{
-		CoreOnly:               opts.CoreBlocks,
-		IPListPath:             filepath.Join(opts.InputsDir, "antifilter-ip.lst"),
 		ConfirmedIPRecordsPath: confirmedPath,
-		IPResolvePath:          filepath.Join(opts.InputsDir, "antifilter-ipresolve.lst"),
-		BaselinePath:           filepath.Join(opts.InputsDir, "geoip_RU_v38_approved_blocked_baseline.txt"),
-		HistoricalIPListPath:   histIP,
-		HistoricalIPResPath:    histRes,
-		HistoricalSubnetPath:   histSub,
 		SubnetPath:             filepath.Join(opts.InputsDir, "antifilter-subnet.lst"),
-		CommunityPath:          filepath.Join(opts.InputsDir, "antifilter-community.lst"),
-		RefilterPath:           filepath.Join(opts.InputsDir, "refilter-ipsum.lst"),
 		ApprovedOut:            approvedOut,
 		ExactApprovedOut:       exactOut,
 		ResolvedApprovedOut:    resolvedOut,
