@@ -349,6 +349,23 @@ func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[st
 		}
 		rpkiByAF[family.name] = map[string]any{"sampled": len(sample), "checked": checked, "statuses": sortedKeys(statuses)}
 	}
+	shodanTags := map[string]bool{}
+	shodanSampled := 0
+	for _, ip := range selectShodanSampleIPv4(v4, shodanMaxSamplesPerASN) {
+		if ctx.Err() != nil {
+			break
+		}
+		doc, err := fetch(shodanBaseURL + "/" + ip.String())
+		if err != nil || doc == nil {
+			continue
+		}
+		shodanSampled++
+		if tags, ok := doc["tags"].([]string); ok {
+			for _, tag := range tags {
+				shodanTags[strings.ToLower(strings.TrimSpace(tag))] = true
+			}
+		}
+	}
 	families := map[string]bool{}
 	for s := range sources {
 		switch s {
@@ -365,7 +382,10 @@ func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[st
 	if registrationCountry == "" {
 		registrationCountry = "UNKNOWN"
 	}
-	return map[string]any{"registration_country": registrationCountry, "org_handles": sortedKeys(orgHandles), "prefix_countries": sortedKeys(prefixCountries), "asn": asn, "fetched_at": stamp, "holder": holder, "announced": announced, "ipv4_prefixes": v4, "ipv6_prefixes": v6, "org_handle": org, "org_name": orgName, "as_name": asName, "descr": sortedKeys(descr), "email_domains": sortedKeys(domains), "geofeed_urls": sortedKeys(geofeeds), "peeringdb_type": pdbType, "peeringdb_name": pdbName, "peeringdb_website": pdbWebsite, "rpki_statuses": sortedKeys(rpki), "rpki_by_af": rpkiByAF, "sources": sortedKeys(sources), "country_signals": regional, "ownership_signals": owner, "errors": errors, "mandatory_source_errors": mandatory, "source_independence": map[string]any{"independent_families": sortedKeys(families), "regional": researchClaimSummary(countries, regional), "ownership": researchClaimSummary(names, owner)}}
+	evidence := map[string]any{"registration_country": registrationCountry, "org_handles": sortedKeys(orgHandles), "prefix_countries": sortedKeys(prefixCountries), "asn": asn, "fetched_at": stamp, "holder": holder, "announced": announced, "ipv4_prefixes": v4, "ipv6_prefixes": v6, "org_handle": org, "org_name": orgName, "as_name": asName, "descr": sortedKeys(descr), "email_domains": sortedKeys(domains), "geofeed_urls": sortedKeys(geofeeds), "peeringdb_type": pdbType, "peeringdb_name": pdbName, "peeringdb_website": pdbWebsite, "rpki_statuses": sortedKeys(rpki), "rpki_by_af": rpkiByAF, "sources": sortedKeys(sources), "country_signals": regional, "ownership_signals": owner, "errors": errors, "mandatory_source_errors": mandatory, "source_independence": map[string]any{"independent_families": sortedKeys(families), "regional": researchClaimSummary(countries, regional), "ownership": researchClaimSummary(names, owner)}}
+	evidence["shodan_tags"] = sortedKeys(shodanTags)
+	evidence["shodan_sampled_ips"] = shodanSampled
+	return evidence
 }
 
 func researchCountry(raw string) string {
@@ -900,6 +920,21 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 			risk, lifecycle = "LOW", "MANUAL_REVIEW"
 		} else if status == "CONFLICTING" {
 			risk = "MEDIUM"
+		}
+	}
+	if class == "CORE_CORPORATE" {
+		for _, tag := range list("shodan_tags") {
+			switch tag {
+			case "vpn", "proxy", "tor", "cdn", "cloud":
+				class, risk = "SHARED_INFRA", "HIGH"
+				if isRegional(affiliation) && status == "SUFFICIENT" && announcement == "ACTIVE" {
+					lifecycle = "MANUAL_REVIEW"
+				}
+				reasons = append(reasons, "Shodan InternetDB shared/proxy/cdn signal")
+			}
+			if class == "SHARED_INFRA" {
+				break
+			}
 		}
 	}
 	if announcement == "INACTIVE" && class != "GLOBAL_GUARD_REJECT" && class != "ALREADY_ADMITTED" && class != "FOREIGN_REJECT" && class != "UNKNOWN" {
