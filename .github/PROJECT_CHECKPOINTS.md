@@ -1,5 +1,15 @@
 # Project checkpoint log
 
+## Current state / resume from — Telegram CIDR audit, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and repository HEAD `b8f67b1ddf522532f145c47fd293855403232eac`; candidate changes are uncommitted, so no candidate commit SHA or candidate CI exists. Advisory Telegram upstream drift and release DAT intersection report, quality alert integration, and offline registry disjointness test added. No production policy or registry changes; expected IPv4/IPv6 coverage delta 0/0, artifacts unmeasured.
+- Windows `go vet ./...` and focused Telegram and registry tests PASS. Initial requested race suite failed in sandbox on Git/MSYS local bare-repository permissions; CLI and ciguard packages passed. Rerun outside sandbox with Git restricted to file transport: PASS for all three requested packages. `git diff --check` PASS before this checkpoint. No push, workflow dispatch or publication. Next review the working tree and run exact-HEAD CI after a future authorized commit/PR.
+
+### Merged PR reconciliation — 2026-12-20 UTC
+
+- [PR #281](https://github.com/SpeedeMiner/Geoip-ru-server/pull/281), F-ID N/A, R1, base `d72543a9edb31265b7409006c0dd9973622c9a11`, checked HEAD `4a06c00c1ca3595e4b78502de59a97f6906ea68d`, merge `b8f67b1ddf522532f145c47fd293855403232eac`. Five PR workflows SUCCESS, including [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50660502895) and [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50660502869). Main [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50661034093) and [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50661535800) SUCCESS; publication unverified. Schedule change only; IPv4/IPv6 delta unmeasured.
+- [PR #274](https://github.com/SpeedeMiner/Geoip-ru-server/pull/274), F-ID N/A, R1, base `e584a829a51394f2f7d2211c85317225972265af`, checked HEAD `cd9dc8eafc0906cd8054c481259d3f9116c843a6`, merge `c898ef78f2d229651803b8c383817667f8027201`. Five PR workflows SUCCESS, including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50645006341) and [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50645006210). Publication unverified; IPv4/IPv6 delta unmeasured.
+
 ## Current state / resume from — daily quality audit, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `d72543a9edb31265b7409006c0dd9973622c9a11`. Uncommitted change schedules the advisory quality audit daily at 06:05 UTC, between daily maintenance at 05:15 and ASN admission at 06:45. Updated the workflow guard, README and two documentation pages.
