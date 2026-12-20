@@ -68,6 +68,7 @@ AS6854	-	-	RIR_RU	SYNTERRA-AS	PJSC MegaFon	RU	4	0
 AS6856	-	-	RIR_RU	IC-VORONEZH-AS	AO IK Informsvyaz-Chernozemye	RU	7	1
 AS6858	-	-	RIR_RU	SEVEREN-COMLINK-AS	JSC Severen-Telecom	RU	2	0
 AS6863	-	-	RIR_RU	ROSNET-AS	PJSC Rostelecom	RU	11	0
+AS6868	-	-	RIR_RU	BMSTU-AS	Federal State Autonomous Educational Institution of Higher Education Bauman Moscow State Technical University	RU	1	0
 AS6870	-	-	RIR_RU	SPACE-IX	RECONN LLC	RU	1	0
 AS6874	-	-	RIR_RU	PSTU-AS	Perm National Research Polytechnic University	RU	2	0
 AS6903	-	-	RIR_RU	ZENON-AS	LLC ASTRA CLOUD	RU	21	0
@@ -185,7 +186,7 @@ AS9134	-	-	RIR_RU	REGMED-AS	Federal goverment entity for Scientific Center on Ex
 AS9157	-	-	RIR_RU	SAO-RAS	Federal State Budget Institution The Special Astrophysical Observatory of Russia's Academy of Sciences	RU	2	0
 AS9162	-	-	RIR_RU	TSTU	The State Educational Institution of Higher Vocational Education Tambov State Technical University	RU	1	1
 AS9177	-	-	RIR_RU	ORG-RTL21-RIPE	RTA Telecom Ltd.	RU	3	0
-AS9198	-	-	RIR_BY/KZ	KAZTELECOM-AS	JSC Kazakhtelecom	KZ	81	1
+AS9198	-	-	RIR_BY/KZ	KAZTELECOM-AS	JSC Kazakhtelecom	KZ	84	1
 AS12314	-	-	RIR_RU	TESLATEL-DC-AS	TESLATEL LLC	RU	0	1
 AS12332	Rostelecom	PJSC Rostelecom	RIR_RU+COMPANY_ALLOWLIST	PRIMORYE-AS	PJSC Rostelecom	RU	7	0
 AS12335	-	-	RIR_RU	TARIO	Tario Communications LLC	RU	1	1
@@ -278,7 +279,7 @@ AS15672	-	-	RIR_RU	TZTELECOM	OOO Telecom TZ	RU	11	1
 AS15673	-	-	RIR_RU	TELESETI-PLUS-AS	Teleseti Plus Ltd.	RU	8	0
 AS15682	-	-	RIR_RU	ITERANET-AS	ITERANET LLC	RU	4	1
 AS15707	-	-	RIR_RU	INGOSSTRAKH-AS	Open Joint Stock Company INGOSSTRAKH Insurance Company	RU	2	0
-AS15736	-	-	RIR_BY/KZ	MBS-AS	Mobile Business Solutions MBS LLP	KZ	3	0
+AS15736	-	-	RIR_BY/KZ	MBS-AS	Mobile Business Solutions MBS LLP	KZ	1	0
 AS15754	-	-	RIR_RU	TAXTELECOM	OOO Taxtelecom	RU	1	0
 AS15756	-	-	RIR_RU	CARAVAN	JSC ER-Telecom Holding	RU	1	0
 AS15757	-	-	RIR_RU	GASCOM-NET	Joint Stock Company Gazprom Space Systems	RU	4	0
@@ -1277,7 +1278,7 @@ AS43168	-	-	RIR_RU	SINGER-COMPUTER-AS	Singer-Computer Ltd.	RU	2	0
 AS43170	-	-	RIR_RU	ATES-AS	ATES LLC	RU	1	0
 AS43182	-	-	RIR_RU	ITTITT-AS	ITT Ltd.	RU	2	1
 AS43199	-	-	RIR_RU	UEH-AS	AO Edinaya Evropa - Holding	RU	1	0
-AS43201	-	-	RIR_RU	TELEMATIKA-AS	Telematika LLC	RU	6	0
+AS43201	-	-	RIR_RU	TELEMATIKA-AS	Telematika LLC	RU	7	0
 AS43213	-	-	RIR_RU	EKT-IX-RS	Join-stock company Internet ExchangeMSK-IX	RU	1	0
 AS43215	-	-	RIR_BY/KZ	JSCBUSINESSANDTECHNOLOGYSERVICESAS	Business & Technology Services LLP	KZ	2	0
 AS43226	-	-	RIR_RU	SAFEDATA	Data Storage Center JSC	RU	4	1
@@ -1424,7 +1425,7 @@ AS44151	-	-	RIR_RU	MOBYLON-AS	Mobilon Telecommunications LLC	RU	1	0
 AS44158	-	-	RIR_RU	ALTURA-AS	Altura ltd.	RU	1	0
 AS44162	-	-	RIR_RU	TAVRIA-AS	SE Chinkova Yuliya Viktorovna	RU	1	0
 AS44172	-	-	RIR_RU	COURIER-PLUS-AS	Courier Plus Ltd.	RU	3	0
-AS44173	-	-	RIR_BY/KZ	NOCKZ-AS	National Innovation Center LLC	KZ	5	0
+AS44173	-	-	RIR_BY/KZ	NOCKZ-AS	National Innovation Center LLC	KZ	4	0
 AS44174	-	-	RIR_RU	JTGC1-AS	Public Joint-Stock-Company Territorial Generating Company-1	RU	2	0
 AS44200	-	-	RIR_RU	REVOLAN-AS	Veyalko Georgiy Alexandrovich	RU	1	0
 AS44206	-	-	RIR_RU	SIBSET-KRS-AS	Sibirskie Seti Ltd.	RU	6	0
@@ -1551,7 +1552,7 @@ AS44927	-	-	RIR_RU	TELECOM-MPK	LLC Telecom MPK	RU	10	0
 AS44941	-	-	RIR_RU	ASTRAKHAN-DTV-AS	ZAO Astrakhan Digital Television	RU	4	1
 AS44943	-	-	RIR_RU	RAMNET-AS	Ramtel Ltd.	RU	2	1
 AS44956	-	-	RIR_RU	OKS-AS	Optical Cable Networks Ltd.	RU	2	0
-AS44963	-	-	RIR_RU	KMVTELECOM-AS	Stavtelecom LLC	RU	7	0
+AS44963	-	-	RIR_RU	KMVTELECOM-AS	Stavtelecom LLC	RU	9	0
 AS44964	-	-	RIR_RU	DAPL	DATAPLANET Ltd.	RU	2	1
 AS44975	-	-	RIR_RU	BLIZCO-AS	Martyukhin Alexandr Viktorovich	RU	3	1
 AS44985	-	-	RIR_RU	EXPOFORUM-AS	ExpoForum-International LLC	RU	2	0
@@ -3459,7 +3460,7 @@ AS197349	-	-	RIR_RU	IDALGO-TELECOM	Ltd Novorossiysk Telecom Company	RU	1	0
 AS197363	-	-	RIR_RU	FEDIN	Fedin Vladislav Andreevich	RU	1	1
 AS197366	-	-	RIR_RU	PT-AS	OOO Parma-Telecom	RU	1	0
 AS197367	-	-	RIR_BY/KZ	IPPMC-AS	Unitary Enterprise 'Industrial Park Property Management Company'	BY	1	0
-AS197374	-	-	RIR_RU	DSTS	OOO CIFROVYE RESHENIYA	RU	1	1
+AS197374	-	-	RIR_RU	DSTS	OOO CIFROVYE RESHENIYA	RU	2	1
 AS197379	Invitro	INVITRO-Information technology LLC	RIR_RU+COMPANY_ALLOWLIST	INVITRO-AS	INVITRO-Information technology LLC	RU	1	0
 AS197382	-	-	RIR_RU	BAL-TV	BAL-TV LLC	RU	1	0
 AS197392	-	-	RIR_RU	ASINFODOM	Infodom Ltd	RU	4	0
@@ -3977,6 +3978,7 @@ AS201844	-	-	RIR_RU	RU-KORUS-AS	LLC Korus	RU	2	0
 AS201848	-	-	RIR_RU	TRADERSOFT	Trader soft LLC	RU	3	2
 AS201851	-	-	RIR_RU	PIK-AS	PJSC PIK SPECIALIZED DEVELOPER	RU	2	0
 AS201858	-	-	RIR_RU	TELESETUFA-AS	OOO MP SST	RU	1	0
+AS201874	-	-	RIR_RU	AMURCITY-AS	AmurCity ltd.	RU	1	0
 AS201913	-	-	RIR_RU	THEOREMA-EXT	Theorema Telecom Limited	RU	1	0
 AS201914	-	-	RIR_RU	ROZTEH-AS	RozTech LLC	RU	1	0
 AS201916	-	-	RIR_RU	AVOSEND-SD	PS Processing LLC	RU	1	0
@@ -4076,7 +4078,7 @@ AS202999	-	-	RIR_RU	VTEL-AS	Vostok Telecom LLC	RU	2	0
 AS203004	-	-	RIR_RU	GLAVTEL	GlavTel ltd	RU	7	3
 AS203006	-	-	RIR_RU	ITS-AS	Information Technology Support LLC	RU	1	0
 AS203032	-	-	RIR_RU	MAKSM-AS	JSC MAKS-M	RU	1	0
-AS203087	-	-	RIR_BY/KZ	GOHOST-KZ	Fedinyak Sergey Vyacheslavovich	KZ	13	2
+AS203087	-	-	RIR_BY/KZ	GOHOST-KZ	Fedinyak Sergey Vyacheslavovich	KZ	14	2
 AS203093	-	-	RIR_RU	ZARUBEZHNEFT-AS	JSC Zarubezhneft	RU	1	0
 AS203117	-	-	RIR_RU	MTK	MTK LLC	RU	1	0
 AS203118	-	-	RIR_RU	EZERDI	Ezerdi LLC	RU	2	1
@@ -4473,7 +4475,7 @@ AS207665	-	-	RIR_RU	OSS-SPB-AS	OOO Optimal'nye Sistemy Svyazi (limited liability
 AS207676	-	-	RIR_RU	SMART1-RU-AS	Best Line Ltd.	RU	11	0
 AS207692	CTC Media	CTC JSC	RIR_RU+COMPANY_ALLOWLIST	CTC	CTC Joint Stock Company	RU	1	0
 AS207698	-	-	RIR_RU	ROSTURNER	The Turner scientific research institute for children's orthopedics	RU	1	0
-AS207713	-	-	RIR_RU	GIR-AS	GLOBAL INTERNET SOLUTIONS LLC	RU	30	2
+AS207713	-	-	RIR_RU	GIR-AS	GLOBAL INTERNET SOLUTIONS LLC	RU	31	2
 AS207718	-	-	RIR_RU	RU-HOSTER	Udovikhin Evgenii	RU	1	0
 AS207744	-	-	RIR_RU	MEGALINK-AS	Primak Evgenii Aleksandrovich	RU	1	0
 AS207753	-	-	RIR_RU	BARNET	Barnet LLC	RU	2	0
@@ -4588,7 +4590,6 @@ AS208825	-	-	RIR_RU	REDLN-AS	REDLINE OOO	RU	5	0
 AS208827	-	-	RIR_RU	KGKUCIT	CryptoCentre LLC	RU	1	0
 AS208838	-	-	RIR_RU	DOMSET	DomSet OOO	RU	2	0
 AS208879	-	-	RIR_RU	TT-AS	Teraline Telecom Ltd	RU	1	0
-AS208890	-	-	RIR_RU	RCK	STATE UNITARY ENTERPRISE OF THE LUGANSK PEOPLE'S REPUBLIC LUGANSK COMMUNICATIONS	RU	2	0
 AS208894	-	-	RIR_RU	TRM	TRM Ltd.	RU	1	0
 AS208903	-	-	RIR_RU	BINP	Federal State Budgetary Institution Budker Institute of Nuclear Physics of Siberian Branch Russian Academy of Sciences	RU	2	0
 AS208912	-	-	RIR_RU	KNP24	KrasPromStroy LLC	RU	1	0
@@ -5315,7 +5316,6 @@ AS219081	-	-	RIR_RU	BZKLINIKA-AS	Klinika Bud Zdorov LLC	RU	1	0
 AS219088	-	-	RIR_RU	F6-INNOVATIONS	JSC F6 Innovations	RU	1	0
 AS219089	-	-	RIR_RU	MI-CLOUD	M-Cloud LLC	RU	1	0
 AS219091	-	-	RIR_BY/KZ	ZALUPA	LUPA LLP	KZ	2	0
-AS219109	Yandex	Cloud Services Kazakhstan LLP (Yandex Cloud CDN KZ)	RIR_BY/KZ+COMPANY_ALLOWLIST	YANDEXCLOUDCDNKZ	Cloud Services Kazakhstan LLP	KZ	1	0
 AS219112	-	-	RIR_RU	MRI-AS	Mukhayarov Rinat Ildusovich	RU	1	0
 AS219116	-	-	RIR_BY/KZ	MIMICRY-AS-EU	LLP MIMICRY	KZ	1	0
 AS219120	-	-	RIR_RU	CIFROVOY-SVOD	Cifrovoy svod LLC	RU	1	0
