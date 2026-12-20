@@ -170,6 +170,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 func runAuditLOO(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("audit-loo", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	nativeCore := fs.Bool("native-core", false, "bind DAT-free native Core replay inputs")
 	inputsDir := fs.String("inputs-dir", "", "replay workspace directory")
 	replayDir := fs.String("replay-dir", "", "optional geoip-ctl replay output directory (for derived hard-blocks)")
 	outDir := fs.String("out-dir", "", "output directory (writes loo-report.json if set)")
@@ -195,6 +196,7 @@ func runAuditLOO(args []string, stdout, stderr io.Writer) int {
 		derivedDir = filepath.Dir(*bgpIndexDir)
 	}
 	report, err := policy.RunSourceLOO(policy.LOOOptions{
+		NativeCore:     *nativeCore,
 		SnapshotPath:   *snapshot,
 		SnapshotSHA256: *snapshotSHA,
 		InputsDir:      *inputsDir,

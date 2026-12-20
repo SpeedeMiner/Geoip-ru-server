@@ -18,10 +18,10 @@ func runAuditWave(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("audit-wave", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fixtures := fs.String("fixtures", "", "JSON map of core fixture paths")
-	plan := fs.String("shard-plan", "configs/wave15a-shards.json", "JSON array of eight shards")
+	plan := fs.String("shard-plan", "configs/wave15a-shards.json", "JSON array of four shards")
 	timings := fs.String("timings-out", "", "write measured scenario timings to JSON")
 	workers := fs.Int("workers", runtime.GOMAXPROCS(0), "parallel scenario workers")
-	shard := fs.String("shard", "", "optional k/8 shard selection")
+	shard := fs.String("shard", "", "optional k/4 shard selection")
 	goldenRoot := fs.String("golden-root", "testdata/golden", "root of the unchanged golden fixtures")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *fixtures == "" {
 		return exitIOError
@@ -30,8 +30,8 @@ func runAuditWave(args []string, stdout, stderr io.Writer) int {
 	if *shard != "" {
 		k, total, ok := strings.Cut(*shard, "/")
 		index, err := strconv.Atoi(k)
-		if !ok || total != "8" || err != nil || index < 1 || index > 8 {
-			fmt.Fprintln(stderr, "audit-wave: shard must be k/8, 1 <= k <= 8")
+		if !ok || total != "4" || err != nil || index < 1 || index > 4 {
+			fmt.Fprintln(stderr, "audit-wave: shard must be k/4, 1 <= k <= 4")
 			return exitIOError
 		}
 		opts.Shard = index

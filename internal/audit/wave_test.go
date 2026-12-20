@@ -24,6 +24,9 @@ func TestCheckedInPlanCoversCurrentCasesExactlyOnce(t *testing.T) {
 	if err := ValidatePlan(plan); err != nil {
 		t.Fatal(err)
 	}
+	if err := ValidatePlan(plan[:3]); err == nil {
+		t.Fatal("incomplete shard plan accepted")
+	}
 	plan[0][0] = plan[1][0]
 	if err := ValidatePlan(plan); err == nil {
 		t.Fatal("duplicate case accepted")
@@ -68,7 +71,7 @@ func TestSharedReplayAndIndexMutation(t *testing.T) {
 
 func TestCorruptionControlsKeepSharedInputsIntact(t *testing.T) {
 	inputs := t.TempDir()
-	path := filepath.Join(inputs, "loyalsoldier-private.dat")
+	path := filepath.Join(inputs, "iana-ipv4-special-registry.csv")
 	if err := os.WriteFile(path, []byte("locked source"), 0o600); err != nil {
 		t.Fatal(err)
 	}

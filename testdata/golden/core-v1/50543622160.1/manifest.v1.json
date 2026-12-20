@@ -1,0 +1,10 @@
+{
+  "schema": "v42-loo-golden-v1",
+  "snapshot_id": "50543622160.1",
+  "review_as_of": "2026-12-19",
+  "release_sha": "b1c8cffe2b47eb65055c0368da391d3450adb1ff",
+  "source_sha": "9dca77ed8a0b9fea042aef7ebd91f195a6cceda3",
+  "release_manifest_sha256": "69da84b799cf569c79500ab9b512ca6518fb134ec6d4b4e92aa1072f1500f04b",
+  "dat_sha256": "ec156b1e26a8e4a739316a33f46ed04404af074a23f5e92c133c04d3739f339e",
+  "expected_loo_sha256": "4348db82cd49f91a8ac234e1aec19d64692e86e2cc533859a9c4984706957c0f"
+}
