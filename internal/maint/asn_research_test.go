@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -411,5 +415,92 @@ func TestASNResearchSamplesBothFamilies(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestShodanResearchAdvisory(t *testing.T) {
+	for _, status := range []int{200, 404, 429, 503, 0} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				if status == 0 {
+					_, _ = fmt.Fprint(w, "{")
+					return
+				}
+				w.WriteHeader(status)
+				if status == 200 {
+					_, _ = fmt.Fprint(w, `{"tags":["vpn"]}`)
+				}
+			}))
+			defer server.Close()
+			breaker := &shodanRunBreaker{}
+			fetch := func(endpoint string) (map[string]any, error) {
+				u, err := url.Parse(endpoint)
+				if err != nil {
+					return nil, err
+				}
+				if u.Host == "internetdb.shodan.io" {
+					ip := netip.MustParseAddr(strings.TrimPrefix(u.Path, "/"))
+					rec, found, err := fetchShodanInternetDB(context.Background(), server.Client(), server.URL, breaker, ip)
+					if err != nil {
+						return nil, err
+					}
+					return map[string]any{"found": found, "tags": rec.Tags}, nil
+				}
+				resource := u.Query().Get("resource")
+				ripe := func(data map[string]any) map[string]any {
+					data["resource"] = resource
+					return map[string]any{"status": "ok", "data": data}
+				}
+				switch {
+				case strings.Contains(endpoint, "/as-overview/"):
+					return ripe(map[string]any{"holder": "Example Bank", "country": "RU", "announced": true}), nil
+				case strings.Contains(endpoint, "/announced-prefixes/"):
+					return ripe(map[string]any{"prefixes": []any{map[string]any{"prefix": "8.8.8.0/24"}, map[string]any{"prefix": "9.9.9.0/24"}}}), nil
+				case strings.Contains(endpoint, "/rir-stats-country/"):
+					return ripe(map[string]any{"located_resources": []any{map[string]any{"location": "RU"}}}), nil
+				case u.Host == "rdap.db.ripe.net":
+					return map[string]any{"startAutnum": json.Number("64512"), "endAutnum": json.Number("64512")}, nil
+				}
+				return nil, fmt.Errorf("optional source unavailable")
+			}
+			e := researchASN(context.Background(), 64512, fetch)
+			if status == 200 {
+				if calls != 2 || len(e["shodan_tags"].([]string)) != 1 || e["shodan_sampled_ips"] != 2 {
+					t.Fatalf("tags: %+v calls %d", e, calls)
+				}
+			} else if status == 404 {
+				if calls != 2 || !breaker.Allow() {
+					t.Fatalf("404 calls %d", calls)
+				}
+			} else if calls != 1 || breaker.Allow() {
+				t.Fatalf("open calls %d", calls)
+			}
+			candidate := evaluateResearchCandidate(e, nil, nil)
+			if candidate["evidence_status"] == "SOURCE_UNAVAILABLE" || candidate["automatic_admission"] != false || len(e["mandatory_source_errors"].([]string)) != 0 {
+				t.Fatalf("optional signal affected availability: %+v", candidate)
+			}
+		})
+	}
+}
+
+func TestShodanCorporateClassification(t *testing.T) {
+	const stamp = "2026-12-20T00:00:00Z"
+	claim := func(source, issuer, dataset, family, value string) map[string]string {
+		return map[string]string{"source": source, "issuer": issuer, "dataset": dataset, "upstream_lineage": family, "source_family": family, "target": "AS64512", "object_id": "AS64512", "observed_at": stamp, "claim_type": "ORGANIZATION_IDENTITY", "value": value}
+	}
+	e := map[string]any{"asn": uint32(64512), "fetched_at": stamp, "sources": []string{"rdap:ripe-autnum", "peeringdb:net"}, "org_name": "Example Bank", "holder": "Example Bank", "peeringdb_type": "Enterprise", "ownership_signals": []map[string]string{
+		claim("rdap:ripe-autnum", "RIPE_NCC", "RDAP", "RIR_REGISTRATION", "example bank"),
+		claim("peeringdb:net", "PEERINGDB", "NET", "PEERINGDB", "example bank"),
+	}}
+	if got := evaluateResearchCandidate(e, nil, nil)["recommended_class"]; got != "CORE_CORPORATE" {
+		t.Fatalf("baseline %v", got)
+	}
+	e["shodan_tags"] = []string{"vpn"}
+	candidate := evaluateResearchCandidate(e, nil, nil)
+	reasons := candidate["decision_record"].(map[string]any)["reasons"].([]string)
+	if candidate["recommended_class"] != "SHARED_INFRA" || !slices.Contains(reasons, "Shodan InternetDB shared/proxy/cdn signal") {
+		t.Fatalf("classification: %+v", candidate)
 	}
 }

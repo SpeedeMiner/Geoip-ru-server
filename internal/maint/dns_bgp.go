@@ -89,6 +89,8 @@ func auditSourceKey(host string) string {
 		return "rdap"
 	case "www.peeringdb.com", "peeringdb.com":
 		return "peeringdb"
+	case "internetdb.shodan.io":
+		return "shodan"
 	default:
 		return ""
 	}
@@ -115,6 +117,8 @@ func auditSourcePolicyForHost(host string) auditSourcePolicy {
 			endpointMinInterval: 30 * time.Second,
 			retry:               false,
 		}
+	case "shodan":
+		return auditSourcePolicy{maxConcurrent: 2, minInterval: 250 * time.Millisecond, retry: false}
 	default:
 		return auditSourcePolicy{retry: true}
 	}
@@ -214,7 +218,9 @@ func auditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 		"ripestat":  newAuditRequestLimiter(auditSourcePolicyForHost("stat.ripe.net")),
 		"rdap":      newAuditRequestLimiter(auditSourcePolicyForHost("rdap.db.ripe.net")),
 		"peeringdb": newAuditRequestLimiter(auditSourcePolicyForHost("www.peeringdb.com")),
+		"shodan":    newAuditRequestLimiter(auditSourcePolicyForHost("internetdb.shodan.io")),
 	}
+	shodanBreaker := &shodanRunBreaker{}
 	pause := func(delay time.Duration) error {
 		if delay <= 0 {
 			return ctx.Err()
@@ -256,6 +262,32 @@ func auditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 			return nil, err
 		}
 		key := auditSourceKey(parsed.Hostname())
+		if key == "shodan" {
+			if !shodanBreaker.Allow() {
+				return nil, errShodanCircuitOpen
+			}
+			ip, err := netip.ParseAddr(strings.TrimPrefix(parsed.Path, "/"))
+			if err != nil {
+				return nil, err
+			}
+			limiter := limiters[key]
+			release, err := limiter.acquire(ctx)
+			if err != nil {
+				return nil, err
+			}
+			defer release()
+			if !shodanBreaker.Allow() {
+				return nil, errShodanCircuitOpen
+			}
+			if err := limiter.wait(ctx, endpoint); err != nil {
+				return nil, err
+			}
+			record, found, err := fetchShodanInternetDB(ctx, client, shodanBaseURL, shodanBreaker, ip)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"found": found, "tags": record.Tags}, nil
+		}
 		policy := auditSourcePolicyForHost(parsed.Hostname())
 		limiter := limiters[key]
 		for attempt := 0; attempt < 2; attempt++ {

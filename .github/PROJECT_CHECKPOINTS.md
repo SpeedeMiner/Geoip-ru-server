@@ -1,5 +1,16 @@
 # Project checkpoint log
 
+## Current state / resume from — Shodan InternetDB advisory, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and repository HEAD `d9c8b90e2e733877dc673c3309ca151acf965b68`. Local working tree contains uncommitted Shodan integration. Candidate prepared for an authorized PR; no publication.
+- Added optional InternetDB sampling of up to two public IPv4 addresses per ASN, a per-run breaker and 250 ms source pacing. HTTP 404 remains empty; 403/429/5xx, network errors and invalid JSON open the breaker. Shodan failures do not enter mandatory source errors. Shared/proxy/CDN/cloud tags can downgrade CORE_CORPORATE to SHARED_INFRA for manual review. Automatic admission remains false.
+- Production policy and IPv4/IPv6 coverage unchanged by design; artifact delta unmeasured. Candidate CI requires the PR commit. Windows PowerShell `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` and `go vet ./...` PASS on the final code outside the sandbox. Initial sandbox run failed on Git/MSYS local bare-repository operations. Focused Shodan race tests PASS.
+- Next verify exact-HEAD PR CI. Production publication remains outside this request.
+
+## Merged PR reconciliation — 2026-12-20 UTC
+
+- [PR #270](https://github.com/SpeedeMiner/Geoip-ru-server/pull/270), F-ID N/A, R1, base `2bfd3115436d3356eaf971ad0c2b939c68af9f51`, checked HEAD `44aa239ff4f305c76fe64bf97dda7bd4a9837998`, merged as `d9c8b90e2e733877dc673c3309ca151acf965b68`. GitHub reports SUCCESS for [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50636087893), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50636087902), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50636087864), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50636087846) and [CDN evidence](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50636087731). No merge-SHA push runs returned; publication unverified. Advisory only, production IPv4/IPv6 delta unmeasured.
+
 ## Current state / resume from — corporate policy drift, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `2bfd3115436d3356eaf971ad0c2b939c68af9f51`; candidate is uncommitted. Added advisory `CORE_CORPORATE_UNANNOUNCED`, `CORE_CORPORATE_GLOBAL_CONFLICT` and `CORE_CORPORATE_RECLASSIFY_SHARED` in `corporate_policy_drift` for CORE_CORPORATE and LOCAL_CLOUD. The latter is currently designated in SHARED_INFRA policy notes. Both normal audit and daily due-recheck report the findings.
