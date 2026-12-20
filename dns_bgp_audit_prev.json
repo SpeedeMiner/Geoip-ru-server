@@ -1202,10 +1202,10 @@
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
-          "140.82.121.4"
+          "140.82.121.3"
         ],
         "out_ru": [
-          "140.82.121.4"
+          "140.82.121.3"
         ],
         "outcome": "TN"
       },
@@ -1408,24 +1408,24 @@
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
-          "2600:9000:20a8:2800:1c:a813:8500:93a1",
-          "2600:9000:20a8:5600:1c:a813:8500:93a1",
-          "2600:9000:20a8:5a00:1c:a813:8500:93a1",
-          "2600:9000:20a8:9400:1c:a813:8500:93a1",
-          "2600:9000:20a8:9a00:1c:a813:8500:93a1",
-          "2600:9000:20a8:c200:1c:a813:8500:93a1",
-          "2600:9000:20a8:e000:1c:a813:8500:93a1",
-          "2600:9000:20a8:f400:1c:a813:8500:93a1"
+          "2600:9000:20a8:1600:1c:a813:8500:93a1",
+          "2600:9000:20a8:1c00:1c:a813:8500:93a1",
+          "2600:9000:20a8:3a00:1c:a813:8500:93a1",
+          "2600:9000:20a8:800:1c:a813:8500:93a1",
+          "2600:9000:20a8:a800:1c:a813:8500:93a1",
+          "2600:9000:20a8:de00:1c:a813:8500:93a1",
+          "2600:9000:20a8:e800:1c:a813:8500:93a1",
+          "2600:9000:20a8:fc00:1c:a813:8500:93a1"
         ],
         "out_ru": [
-          "2600:9000:20a8:2800:1c:a813:8500:93a1",
-          "2600:9000:20a8:5600:1c:a813:8500:93a1",
-          "2600:9000:20a8:5a00:1c:a813:8500:93a1",
-          "2600:9000:20a8:9400:1c:a813:8500:93a1",
-          "2600:9000:20a8:9a00:1c:a813:8500:93a1",
-          "2600:9000:20a8:c200:1c:a813:8500:93a1",
-          "2600:9000:20a8:e000:1c:a813:8500:93a1",
-          "2600:9000:20a8:f400:1c:a813:8500:93a1"
+          "2600:9000:20a8:1600:1c:a813:8500:93a1",
+          "2600:9000:20a8:1c00:1c:a813:8500:93a1",
+          "2600:9000:20a8:3a00:1c:a813:8500:93a1",
+          "2600:9000:20a8:800:1c:a813:8500:93a1",
+          "2600:9000:20a8:a800:1c:a813:8500:93a1",
+          "2600:9000:20a8:de00:1c:a813:8500:93a1",
+          "2600:9000:20a8:e800:1c:a813:8500:93a1",
+          "2600:9000:20a8:fc00:1c:a813:8500:93a1"
         ],
         "outcome": "TN"
       },
@@ -1878,39 +1878,1764 @@
       "origin_asns": [
         "AS21282"
       ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "telecom",
+      "cname": [],
+      "domain": "mts.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "178.248.238.27"
+        ],
+        "ips": [
+          "178.248.238.27"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS51115"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "telecom",
+      "cname": [],
+      "domain": "megafon.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "178.177.13.149",
+          "188.162.60.210"
+        ],
+        "ips": [
+          "178.177.13.149",
+          "188.162.60.210"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS25159",
+        "AS31133"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "telecom",
+      "cname": [],
+      "domain": "beeline.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "217.118.87.98"
+        ],
+        "ips": [
+          "217.118.87.98"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS16345"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "telecom",
+      "cname": [],
+      "domain": "t2.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "78.41.110.143"
+        ],
+        "ips": [
+          "78.41.110.143"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS34879"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "telecom",
+      "cname": [],
+      "domain": "rt.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "87.226.162.216"
+        ],
+        "ips": [
+          "87.226.162.216"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS12389"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "telecom",
+      "cname": [],
+      "domain": "dom.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "194.190.0.234"
+        ],
+        "ips": [
+          "194.190.0.234"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS201706"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "bank",
+      "cname": [],
+      "domain": "gazprombank.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "82.202.190.240"
+        ],
+        "ips": [
+          "82.202.190.240"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS209030"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "bank",
+      "cname": [],
+      "domain": "sovcombank.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "178.248.233.80"
+        ],
+        "ips": [
+          "178.248.233.80"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS51115"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "bank",
+      "cname": [],
+      "domain": "psbank.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "193.200.10.123"
+        ],
+        "ips": [
+          "193.200.10.123"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS42231"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "bank",
+      "cname": [],
+      "domain": "rshb.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "194.190.12.47"
+        ],
+        "ips": [
+          "194.190.12.47"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS41615"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "bank",
+      "cname": [],
+      "domain": "raiffeisen.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "193.28.44.8"
+        ],
+        "ips": [
+          "193.28.44.8"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS31174"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "bank",
+      "cname": [],
+      "domain": "mtsbank.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "185.163.159.137"
+        ],
+        "ips": [
+          "185.163.159.137"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS207104"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "fintech",
+      "cname": [],
+      "domain": "yoomoney.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "109.235.165.222",
+          "185.71.78.222"
+        ],
+        "ips": [
+          "109.235.165.222",
+          "185.71.78.222"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS43247"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "fintech",
+      "cname": [],
+      "domain": "nspk.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "194.190.0.23"
+        ],
+        "ips": [
+          "194.190.0.23"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS201706"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "fintech",
+      "cname": [],
+      "domain": "moex.com",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "85.118.181.8"
+        ],
+        "ips": [
+          "85.118.181.8"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS35021",
+        "AS48009"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "transport",
+      "cname": [],
+      "domain": "rzd.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "212.164.138.120",
+          "212.164.138.121",
+          "212.164.138.122",
+          "212.164.138.123",
+          "212.164.138.124",
+          "212.164.138.125",
+          "212.164.138.126",
+          "212.164.138.127",
+          "212.164.138.128",
+          "212.164.138.129",
+          "212.164.138.130",
+          "212.164.138.131",
+          "212.164.140.170",
+          "212.164.140.180"
+        ],
+        "ips": [
+          "212.164.138.120",
+          "212.164.138.121",
+          "212.164.138.122",
+          "212.164.138.123",
+          "212.164.138.124",
+          "212.164.138.125",
+          "212.164.138.126",
+          "212.164.138.127",
+          "212.164.138.128",
+          "212.164.138.129",
+          "212.164.138.130",
+          "212.164.138.131",
+          "212.164.140.170",
+          "212.164.140.180"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS12389"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "transport",
+      "cname": [],
+      "domain": "aeroflot.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "195.208.65.204",
+          "93.93.88.21",
+          "93.93.89.38",
+          "93.93.91.63"
+        ],
+        "ips": [
+          "195.208.65.204",
+          "93.93.88.21",
+          "93.93.89.38",
+          "93.93.91.63"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS34879"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "transport",
+      "cname": [],
+      "domain": "s7.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "155.212.234.239"
+        ],
+        "ips": [
+          "155.212.234.239"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS201706"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "transport",
+      "cname": [],
+      "domain": "pobeda.aero",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "194.190.0.152"
+        ],
+        "ips": [
+          "194.190.0.152"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS201706"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "maps",
+      "cname": [],
+      "domain": "2gis.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "91.236.51.50"
+        ],
+        "ips": [
+          "91.236.51.50"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS197482"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "maps",
+      "cname": [],
+      "domain": "maps.yandex.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "213.180.204.242"
+        ],
+        "ips": [
+          "213.180.204.242"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::242"
+        ],
+        "ips": [
+          "2a02:6b8::242"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "transport",
+      "cname": [],
+      "domain": "taxi.yandex.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "37.9.112.5"
+        ],
+        "ips": [
+          "37.9.112.5"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::316"
+        ],
+        "ips": [
+          "2a02:6b8::316"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "gov",
+      "cname": [],
+      "domain": "fssp.gov.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "46.61.214.90"
+        ],
+        "ips": [
+          "46.61.214.90"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS12389"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "video",
+      "cname": [],
+      "domain": "ivi.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "80.67.43.1",
+          "80.67.43.33",
+          "80.67.43.65"
+        ],
+        "ips": [
+          "80.67.43.1",
+          "80.67.43.33",
+          "80.67.43.65"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS57629"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "video",
+      "cname": [],
+      "domain": "okko.tv",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "185.169.155.118"
+        ],
+        "ips": [
+          "185.169.155.118"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS201706"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "video",
+      "cname": [],
+      "domain": "wink.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "93.93.89.134",
+          "93.93.89.138",
+          "93.93.89.154"
+        ],
+        "ips": [
+          "93.93.89.134",
+          "93.93.89.138",
+          "93.93.89.154"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS34879"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "video",
+      "cname": [],
+      "domain": "kion.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "185.65.148.187"
+        ],
+        "ips": [
+          "185.65.148.187"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS51115"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "media",
+      "cname": [],
+      "domain": "music.yandex.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "213.180.204.186"
+        ],
+        "ips": [
+          "213.180.204.186"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::186"
+        ],
+        "ips": [
+          "2a02:6b8::186"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "gaming",
+      "cname": [],
+      "domain": "vkplay.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "95.163.61.43"
+        ],
+        "ips": [
+          "95.163.61.43"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS47764"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "gaming",
+      "cname": [],
+      "domain": "lesta.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "5.8.69.100"
+        ],
+        "ips": [
+          "5.8.69.100"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS210756"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "media",
+      "cname": [],
+      "domain": "rbc.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "178.248.235.46"
+        ],
+        "ips": [
+          "178.248.235.46"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS51115"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "media",
+      "cname": [],
+      "domain": "ria.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "194.190.139.47"
+        ],
+        "ips": [
+          "194.190.139.47"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS57352"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "cloud",
+      "cname": [],
+      "domain": "cloud.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "185.71.64.201"
+        ],
+        "ips": [
+          "185.71.64.201"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS43298"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "cloud",
+      "cname": [],
+      "domain": "timeweb.cloud",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "178.248.239.157"
+        ],
+        "ips": [
+          "178.248.239.157"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS51115"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "reg.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "194.67.72.31"
+        ],
+        "ips": [
+          "194.67.72.31"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS197695"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "beget.com",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "193.168.47.254"
+        ],
+        "ips": [
+          "193.168.47.254"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS198610"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "services",
+      "cname": [],
+      "domain": "hh.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "94.124.200.0"
+        ],
+        "ips": [
+          "94.124.200.0"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS47724"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "services",
+      "cname": [],
+      "domain": "cian.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "168.113.248.168"
+        ],
+        "ips": [
+          "168.113.248.168"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS201706"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "services",
+      "cname": [],
+      "domain": "auto.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "84.201.184.215"
+        ],
+        "ips": [
+          "84.201.184.215"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS200350"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "marketplace",
+      "cname": [],
+      "domain": "lamoda.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "91.221.165.156"
+        ],
+        "ips": [
+          "91.221.165.156"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS201706"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "retail",
+      "cname": [],
+      "domain": "mvideo.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "185.71.67.88"
+        ],
+        "ips": [
+          "185.71.67.88"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS43298"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "retail",
+      "cname": [],
+      "domain": "citilink.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "178.248.234.66"
+        ],
+        "ips": [
+          "178.248.234.66"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS51115"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "retail",
+      "cname": [],
+      "domain": "detmir.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "95.129.232.159"
+        ],
+        "ips": [
+          "95.129.232.159"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS57724"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "retail",
+      "cname": [],
+      "domain": "kuper.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "194.190.0.50"
+        ],
+        "ips": [
+          "194.190.0.50"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS201706"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "retail",
+      "cname": [],
+      "domain": "samokat.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "109.238.88.243"
+        ],
+        "ips": [
+          "109.238.88.243"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS201706"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "static",
+      "cname": [],
+      "domain": "avatars.mds.yandex.net",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "87.250.247.183"
+        ],
+        "ips": [
+          "87.250.247.183"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::184"
+        ],
+        "ips": [
+          "2a02:6b8::184"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "static",
+      "cname": [],
+      "domain": "wbstatic.net",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "185.62.201.169",
+          "185.62.201.170",
+          "185.62.201.171"
+        ],
+        "ips": [
+          "185.62.201.169",
+          "185.62.201.170",
+          "185.62.201.171"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS57073"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "discord.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "162.159.128.233",
+          "162.159.135.232",
+          "162.159.136.232",
+          "162.159.137.232",
+          "162.159.138.232"
+        ],
+        "out_ru": [
+          "162.159.128.233",
+          "162.159.135.232",
+          "162.159.136.232",
+          "162.159.137.232",
+          "162.159.138.232"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS13335"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "x.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "162.159.140.229"
+        ],
+        "out_ru": [
+          "162.159.140.229"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "NO_AAAA",
+        "in_ru": [],
+        "ips": [],
+        "out_ru": [],
+        "outcome": "UNKNOWN"
+      },
+      "origin_asns": [
+        "AS13335"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "netflix.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "207.45.72.1",
+          "207.45.73.1"
+        ],
+        "out_ru": [
+          "207.45.72.1",
+          "207.45.73.1"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2a00:86c0:2042::1",
+          "2a00:86c0:2043::1"
+        ],
+        "out_ru": [
+          "2a00:86c0:2042::1",
+          "2a00:86c0:2043::1"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS40027"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "spotify.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "35.186.224.24"
+        ],
+        "out_ru": [
+          "35.186.224.24"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2600:1901:1:7c5::"
+        ],
+        "out_ru": [
+          "2600:1901:1:7c5::"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS396982"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "chatgpt.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "104.18.32.47",
+          "172.64.155.209"
+        ],
+        "out_ru": [
+          "104.18.32.47",
+          "172.64.155.209"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2606:4700:4408::ac40:9bd1",
+          "2a06:98c1:3101::6812:202f"
+        ],
+        "out_ru": [
+          "2606:4700:4408::ac40:9bd1",
+          "2a06:98c1:3101::6812:202f"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS13335"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "claude.ai",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "160.79.104.10"
+        ],
+        "out_ru": [
+          "160.79.104.10"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2607:6bc0::10"
+        ],
+        "out_ru": [
+          "2607:6bc0::10"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS399358"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "google.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "142.250.197.78"
+        ],
+        "out_ru": [
+          "142.250.197.78"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2404:6800:4005:821::200e"
+        ],
+        "out_ru": [
+          "2404:6800:4005:821::200e"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS15169"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "global_cdn_cloud",
+      "cname": [
+        "azure.microsoft.com.edgekey.net",
+        "e17307.dscb.akamaiedge.net"
+      ],
+      "domain": "azure.microsoft.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "184.24.66.194"
+        ],
+        "out_ru": [
+          "184.24.66.194"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2600:1408:ec00:1583::439b",
+          "2600:1408:ec00:158e::439b"
+        ],
+        "out_ru": [
+          "2600:1408:ec00:1583::439b",
+          "2600:1408:ec00:158e::439b"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS16625",
+        "AS20940"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "global_cdn_cloud",
+      "cname": [],
+      "domain": "akamai.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "23.202.230.196",
+          "23.202.230.208"
+        ],
+        "out_ru": [
+          "23.202.230.196",
+          "23.202.230.208"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2600:1402:9800:d::b833:2acb",
+          "2600:1402:9800:d::b833:2acf"
+        ],
+        "out_ru": [
+          "2600:1402:9800:d::b833:2acb",
+          "2600:1402:9800:d::b833:2acf"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS20940"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "hetzner.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "213.133.116.44"
+        ],
+        "out_ru": [
+          "213.133.116.44"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2a01:4f8:0:1::7:4"
+        ],
+        "out_ru": [
+          "2a01:4f8:0:1::7:4"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS24940"
+      ]
     }
   ],
   "ecs_subnet": "77.88.8.0/24",
+  "enqueued_fn_asns": [],
   "findings": [],
-  "generated_at": "2026-12-20T15:54:46.285529692Z",
+  "generated_at": "2026-12-20T17:19:14.422423507Z",
   "metrics": {
     "ipv4": {
       "FN": 0,
       "FP": 0,
-      "TN": 7,
-      "TP": 48,
+      "TN": 17,
+      "TP": 95,
       "UNKNOWN": 0,
       "fpr": 0,
       "precision": 1,
       "recall": 1,
-      "resolved_domains": 57,
+      "resolved_domains": 114,
       "resolved_share": 1,
       "specificity": 1,
-      "total_domains": 57
+      "total_domains": 114
     },
     "ipv6": {
       "FN": 0,
       "FP": 0,
-      "TN": 5,
-      "TP": 18,
-      "UNKNOWN": 32,
+      "TN": 13,
+      "TP": 22,
+      "UNKNOWN": 77,
       "fpr": 0,
       "precision": 1,
       "recall": 1,
-      "resolved_domains": 25,
-      "resolved_share": 0.4386,
+      "resolved_domains": 37,
+      "resolved_share": 0.3246,
       "specificity": 1,
-      "total_domains": 57
+      "total_domains": 114
     }
   },
   "note": "Control-domain sample only; not a global GeoIP accuracy claim. DOMAIN_POLICY and NO_AAAA are not counted as GeoIP FN.",
