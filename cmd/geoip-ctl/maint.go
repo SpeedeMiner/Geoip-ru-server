@@ -266,6 +266,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		relDir := fs.String("release-dir", "", "")
 		prev := fs.String("previous-report", "", "")
 		updateBaseline := fs.String("update-baseline", "", "")
+		ecsSubnet := fs.String("ecs-subnet", "77.88.8.0/24", "EDNS client subnet CIDR (empty disables ECS)")
 		domains := fs.String("domains", "", "")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
@@ -273,6 +274,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if err := maint.RunDNSBGPAuditWithOptions(maint.DNSBGPAuditOptions{
+			ECSSubnet:          *ecsSubnet,
 			ReleaseDir:         *relDir,
 			PreviousPath:       *prev,
 			UpdateBaselinePath: *updateBaseline,

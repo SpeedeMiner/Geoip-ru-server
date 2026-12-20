@@ -1,5 +1,11 @@
 # Project checkpoint log
 
+## Current state / resume from — DNS/BGP ECS support, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base and checked repository HEAD `4786cdac61e9a45891f6b2070ef7d18528b3f207`; changes are uncommitted. Added optional ECS to Google DNS requests and JSON reports, strict canonical CIDR validation, and CLI default `77.88.8.0/24`. Empty options preserve previous requests; empty CLI flag disables ECS. No production policy or IPv4/IPv6 output changes by design.
+- Windows PowerShell focused DNS/BGP race tests PASS, `go vet ./...` PASS, `git diff --check` PASS. Full requested race suite rerun FAIL in sandbox on Git/MSYS system-object permissions and dependent state-sync tests; CLI package PASS. Automatic review rejected running the full suite outside the sandbox because integration tests execute Git pushes. No push or candidate CI. Next review the local diff and resolve the full-suite environment restriction.
+- Previously unrecorded [PR #267](https://github.com/SpeedeMiner/Geoip-ru-server/pull/267) merged as `4786cdac61e9a45891f6b2070ef7d18528b3f207`, base `7c2c92d7c803098e4c58c45e8466e85cdb99e408`, checked HEAD `14f670d80923ebabaac87fd6b1e06925bfec0053`. F-048, R1. GitHub API reports [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50631055777), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50631055789), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50631055749), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50631055729) and [CDN evidence](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50631055823) SUCCESS. No push runs returned for merge SHA; publication unverified. No production coverage change intended.
+
 ## Current state / resume from — F-048 ground-truth gate, 2026-12-20 UTC
 
 - F-048, R1. Base and repository HEAD `7c2c92d7c803098e4c58c45e8466e85cdb99e408`; candidate uncommitted. Added 31 verified registry sentinels (53 total) and the offline ground-truth regression gate immediately after drift-gate. Removed the Source LOO PR path filter so all PRs run the gate. Host fixtures use /32 or /128. No production routing, manifest schema or policy changes. IPv4/IPv6 output coverage unchanged by design, artifact delta unmeasured.
