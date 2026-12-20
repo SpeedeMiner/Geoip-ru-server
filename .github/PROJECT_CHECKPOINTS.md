@@ -1,5 +1,10 @@
 # Project checkpoint log
 
+## Current state / resume from — quality alert CI correction, 2026-12-20 UTC
+
+- F-ID N/A, R1. Base `32dde5c4661b3ba33c4b2cc5fb6995dd9c4d94f3`; previous PR #277 HEAD `92402b28546b2bfc2098c3d5017e6a8b93639c31`. [Lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50652881653), [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50652881640) and [advisory](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50652881604) failed on the same supply-chain permission check.
+- Added the exact quality issue writer scope and a main/success condition check with negative tests. Windows `go test -race -count=1 ./internal/... ./cmd/...` and `go vet ./...` PASS with file-only Git transport. Focused ciguard tests PASS. Production IPv4/IPv6 policy unchanged; artifact delta unmeasured. Corrected HEAD CI requires verification. No merge or publication.
+
 ## Current state / resume from — quality alert, 2026-12-20 UTC
 
 - F-ID N/A, R1. Base and repository HEAD `32dde5c4661b3ba33c4b2cc5fb6995dd9c4d94f3`; candidate uncommitted. Added deterministic quality evaluation and issue reconciliation, CLI and advisory workflow job. Production policy and IPv4/IPv6 coverage unchanged by design; artifact delta unmeasured.
