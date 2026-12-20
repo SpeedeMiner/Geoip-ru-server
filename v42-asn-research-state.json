@@ -25457,6 +25457,337 @@
         ]
       }
     },
+    "200725": {
+      "active_ipv4_prefixes": [
+        "185.90.145.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "announcement_status": "ACTIVE",
+      "asn": 200725,
+      "automatic_admission": false,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 1,
+        "announced_v4_ips": 256,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "coverage_status": "EXACT",
+        "covered_v4_ips": 256,
+        "covered_v6_ips": "0",
+        "dat_sha256": "120ff334e9e847c8df83abd6dad0fd901ffabfb1d046c6cf66004d668fe4ee50",
+        "fully_covered_prefixes": 1,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "mandatory_hard_overlap_v4_ips": 0,
+        "mandatory_hard_overlap_v6_ips": "0",
+        "masks_sha256": "33071b1a51d34a65dd9634cc9608a9d6f225d7bc557fc759be4bd4d317c4d0b5",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_cidrs": null,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_cidrs": null,
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [
+          "CONFLICT: organization identity lineages disagree"
+        ],
+        "country_signals": [
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "DELEGATED",
+            "issuer": "RIR",
+            "object_id": "AS200725",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "ripestat:rir-stats-country",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS200725",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-IL361-RIPE",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS200725",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "NET",
+            "issuer": "PEERINGDB",
+            "object_id": "AS200725",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "peeringdb:website",
+            "source_family": "PEERINGDB",
+            "target": "AS200725",
+            "upstream_lineage": "PEERINGDB",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "WHOIS",
+            "issuer": "RIR",
+            "object_id": "185.90.145.0/24",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "ripestat:prefix-whois:185.90.145.0/24",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS200725",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          }
+        ],
+        "evidence_checks": {
+          "infrastructure_purpose_verified": false,
+          "no_third_party_hosting_signals": true,
+          "ownership_verified": false,
+          "prefix_usage_verified": true,
+          "regional_verified": true
+        },
+        "fetched_at": "2026-12-20T12:53:40Z",
+        "independent_families": [
+          "BGP_ROUTING",
+          "PEERINGDB",
+          "RIR_REGISTRATION",
+          "RPKI"
+        ],
+        "mandatory_source_errors": [],
+        "missing_evidence": [
+          "confirmed_infrastructure_purpose"
+        ],
+        "ownership_signals": [
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-IL361-RIPE",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS200725",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "ixcellerate llc"
+          },
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "NET",
+            "issuer": "PEERINGDB",
+            "object_id": "AS200725",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "peeringdb:net",
+            "source_family": "PEERINGDB",
+            "target": "AS200725",
+            "upstream_lineage": "PEERINGDB",
+            "value": "ixcellerate (as200725)"
+          }
+        ],
+        "reasons": [
+          "Discovery group is a hypothesis, not independent organization evidence",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v3-lineage-go-advisory",
+        "source_independence": {
+          "collapsed_sources": [
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 3
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 4
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 5
+            }
+          ],
+          "effective_independent_count": 4,
+          "independent_families": [
+            "BGP_ROUTING",
+            "PEERINGDB",
+            "RIR_REGISTRATION",
+            "RPKI"
+          ],
+          "ownership": {
+            "collapsed_sources": [],
+            "conflicting_lineages": [],
+            "effective_independent_count": 2,
+            "independent_families": [
+              "PEERINGDB",
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 2,
+            "status": "CONFLICT",
+            "valid_claims": [
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-IL361-RIPE",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS200725",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "ixcellerate llc"
+              },
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "NET",
+                "issuer": "PEERINGDB",
+                "object_id": "AS200725",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "peeringdb:net",
+                "source_family": "PEERINGDB",
+                "target": "AS200725",
+                "upstream_lineage": "PEERINGDB",
+                "value": "ixcellerate (as200725)"
+              }
+            ],
+            "values": [
+              "ixcellerate",
+              "ixcellerate (as200725)"
+            ]
+          },
+          "raw_source_count": 7,
+          "regional": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 3
+              }
+            ],
+            "conflicting_lineages": [],
+            "effective_independent_count": 2,
+            "independent_families": [
+              "PEERINGDB",
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 4,
+            "status": "CORROBORATED",
+            "valid_claims": [
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "DELEGATED",
+                "issuer": "RIR",
+                "object_id": "AS200725",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "ripestat:rir-stats-country",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS200725",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-IL361-RIPE",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS200725",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "NET",
+                "issuer": "PEERINGDB",
+                "object_id": "AS200725",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "peeringdb:website",
+                "source_family": "PEERINGDB",
+                "target": "AS200725",
+                "upstream_lineage": "PEERINGDB",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "WHOIS",
+                "issuer": "RIR",
+                "object_id": "185.90.145.0/24",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "ripestat:prefix-whois:185.90.145.0/24",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS200725",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              }
+            ],
+            "values": [
+              "RU"
+            ]
+          }
+        },
+        "sources": [
+          "peeringdb:net",
+          "rdap:ripe-autnum",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation"
+        ],
+        "verified_facts": {
+          "as_name": "IXcellerate",
+          "email_domains": [],
+          "holder": "IXcellerate IXcellerate LLC",
+          "org_name": "IXcellerate LLC",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle IXCADM-MNT",
+        "Shared RIPE org handle ORG-IL361-RIPE"
+      ],
+      "discovery_sources": [
+        "ripe-db:inverse-mnt-by:IXCADM-MNT",
+        "ripe-db:inverse-org:ORG-IL361-RIPE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:IXCADM-MNT",
+        "ripe-db:inverse-org:ORG-IL361-RIPE"
+      ],
+      "evidence_status": "CONFLICTING",
+      "false_direct_risk": "UNKNOWN",
+      "fingerprint": "02fbd3fe88ca38d7",
+      "first_seen_at": "2026-12-20T12:53:26.53243392Z",
+      "infrastructure_confidence": "UNKNOWN",
+      "infrastructure_type": "UNKNOWN",
+      "last_researched_at": "2026-12-20T12:53:26.53243392Z",
+      "lifecycle_status": "EVIDENCE_CONFLICTING",
+      "next_recheck_at": "2026-12-21T12:53:26.53243392Z",
+      "org_handle": "ORG-IL361-RIPE",
+      "organization": "IXcellerate LLC",
+      "organization_relationship": "SAME_ORG",
+      "ownership_confidence": "UNKNOWN",
+      "presumed_group": "IXcellerate",
+      "proposed_group": "IXcellerate",
+      "recheck_attempts": 1,
+      "recommended_class": "UNKNOWN",
+      "regional_affiliation": "RU",
+      "regional_confidence": "HIGH",
+      "registration_country": "RU"
+    },
     "200743": {
       "active_ipv4_prefixes": [
         "87.245.142.0/24"
@@ -208821,6 +209152,312 @@
         ]
       }
     },
+    "59601": {
+      "active_ipv4_prefixes": [
+        "94.124.204.0/24",
+        "94.124.205.0/24"
+      ],
+      "active_ipv6_prefixes": [],
+      "announcement_status": "ACTIVE",
+      "asn": 59601,
+      "automatic_admission": false,
+      "coverage": {
+        "admission_exclusion_overlap_v4_ips": 0,
+        "admission_exclusion_overlap_v6_ips": "0",
+        "announced_v4_cidrs": 2,
+        "announced_v4_ips": 512,
+        "announced_v6_cidrs": 0,
+        "announced_v6_ips": "0",
+        "coverage_status": "EXACT",
+        "covered_v4_ips": 512,
+        "covered_v6_ips": "0",
+        "dat_sha256": "120ff334e9e847c8df83abd6dad0fd901ffabfb1d046c6cf66004d668fe4ee50",
+        "fully_covered_prefixes": 2,
+        "hard_exclusion_overlap_v4_ips": 0,
+        "hard_exclusion_overlap_v6_ips": "0",
+        "mandatory_hard_overlap_v4_ips": 0,
+        "mandatory_hard_overlap_v6_ips": "0",
+        "masks_sha256": "33071b1a51d34a65dd9634cc9608a9d6f225d7bc557fc759be4bd4d317c4d0b5",
+        "partially_covered_prefixes": 0,
+        "potentially_admissible_cidrs": null,
+        "potentially_admissible_v4_ips": 0,
+        "potentially_admissible_v6_ips": "0",
+        "private_overlap_v4_ips": 0,
+        "private_overlap_v6_ips": "0",
+        "uncovered_cidrs": null,
+        "uncovered_prefixes": 0,
+        "uncovered_v4_ips": 0,
+        "uncovered_v6_ips": "0",
+        "zero_gain_protected_shift": true
+      },
+      "decision_record": {
+        "conflicts": [],
+        "country_signals": [
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "DELEGATED",
+            "issuer": "RIR",
+            "object_id": "AS59601",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "ripestat:rir-stats-country",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS59601",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-LLCH3-RIPE",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS59601",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "WHOIS",
+            "issuer": "RIR",
+            "object_id": "94.124.204.0/24",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "ripestat:prefix-whois:94.124.204.0/24",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS59601",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          },
+          {
+            "claim_type": "REGIONAL_AFFILIATION",
+            "dataset": "WHOIS",
+            "issuer": "RIR",
+            "object_id": "94.124.205.0/24",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "ripestat:prefix-whois:94.124.205.0/24",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS59601",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "RU"
+          }
+        ],
+        "evidence_checks": {
+          "infrastructure_purpose_verified": false,
+          "no_third_party_hosting_signals": true,
+          "ownership_verified": false,
+          "prefix_usage_verified": true,
+          "regional_verified": false
+        },
+        "fetched_at": "2026-12-20T12:53:40Z",
+        "independent_families": [
+          "BGP_ROUTING",
+          "RIR_REGISTRATION",
+          "RPKI"
+        ],
+        "mandatory_source_errors": [],
+        "missing_evidence": [
+          "independent_organization_identity",
+          "confirmed_infrastructure_purpose",
+          "high_confidence_regional_affiliation"
+        ],
+        "ownership_signals": [
+          {
+            "claim_type": "ORGANIZATION_IDENTITY",
+            "dataset": "RDAP",
+            "issuer": "RIPE_NCC",
+            "object_id": "ORG-LLCH3-RIPE",
+            "observed_at": "2026-12-20T12:53:40Z",
+            "source": "rdap:ripe-autnum-org",
+            "source_family": "RIR_REGISTRATION",
+            "target": "AS59601",
+            "upstream_lineage": "RIR_REGISTRATION",
+            "value": "limited liability company headhunter"
+          }
+        ],
+        "reasons": [
+          "Discovery group is a hypothesis, not independent organization evidence",
+          "Zero uncovered IP delta in current DAT; admission preserves future routing protection"
+        ],
+        "rules_version": "v42-auto-research-v3-lineage-go-advisory",
+        "source_independence": {
+          "collapsed_sources": [
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 2
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 3
+            },
+            {
+              "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+              "index": 4
+            }
+          ],
+          "effective_independent_count": 3,
+          "independent_families": [
+            "BGP_ROUTING",
+            "RIR_REGISTRATION",
+            "RPKI"
+          ],
+          "ownership": {
+            "collapsed_sources": [],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 1,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "ORGANIZATION_IDENTITY",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-LLCH3-RIPE",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS59601",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "limited liability company headhunter"
+              }
+            ],
+            "values": [
+              "headhunter"
+            ]
+          },
+          "raw_source_count": 6,
+          "regional": {
+            "collapsed_sources": [
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 1
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 2
+              },
+              {
+                "collapsed_reason": "SHARED_UPSTREAM_LINEAGE",
+                "index": 3
+              }
+            ],
+            "conflicting_lineages": [],
+            "effective_independent_count": 1,
+            "independent_families": [
+              "RIR_REGISTRATION"
+            ],
+            "raw_source_count": 4,
+            "status": "UNKNOWN",
+            "valid_claims": [
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "DELEGATED",
+                "issuer": "RIR",
+                "object_id": "AS59601",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "ripestat:rir-stats-country",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS59601",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "RDAP",
+                "issuer": "RIPE_NCC",
+                "object_id": "ORG-LLCH3-RIPE",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "rdap:ripe-autnum-org",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS59601",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "WHOIS",
+                "issuer": "RIR",
+                "object_id": "94.124.204.0/24",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "ripestat:prefix-whois:94.124.204.0/24",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS59601",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              },
+              {
+                "claim_type": "REGIONAL_AFFILIATION",
+                "dataset": "WHOIS",
+                "issuer": "RIR",
+                "object_id": "94.124.205.0/24",
+                "observed_at": "2026-12-20T12:53:40Z",
+                "source": "ripestat:prefix-whois:94.124.205.0/24",
+                "source_family": "RIR_REGISTRATION",
+                "target": "AS59601",
+                "upstream_lineage": "RIR_REGISTRATION",
+                "value": "RU"
+              }
+            ],
+            "values": [
+              "RU"
+            ]
+          }
+        },
+        "sources": [
+          "rdap:ripe-autnum",
+          "ripestat:announced-prefixes",
+          "ripestat:as-overview",
+          "ripestat:prefix-whois",
+          "ripestat:rir-stats-country",
+          "ripestat:rpki-validation"
+        ],
+        "verified_facts": {
+          "as_name": "HEADHUNTER-OFFICE-AS",
+          "email_domains": [],
+          "holder": "HEADHUNTER-OFFICE-AS Limited Liability Company HeadHunter",
+          "org_name": "Limited Liability Company HeadHunter",
+          "peeringdb_type": "",
+          "rpki_statuses": [
+            "valid"
+          ]
+        }
+      },
+      "discovery_reasons": [
+        "Shared RIPE mnt-by handle HEADHUNTER-MNT",
+        "Shared RIPE org handle ORG-LLCH3-RIPE"
+      ],
+      "discovery_sources": [
+        "ripe-db:inverse-mnt-by:HEADHUNTER-MNT",
+        "ripe-db:inverse-org:ORG-LLCH3-RIPE"
+      ],
+      "evidence_sources": [
+        "ripe-db:inverse-mnt-by:HEADHUNTER-MNT",
+        "ripe-db:inverse-org:ORG-LLCH3-RIPE"
+      ],
+      "evidence_status": "INSUFFICIENT",
+      "false_direct_risk": "UNKNOWN",
+      "fingerprint": "cc4813b684766c93",
+      "first_seen_at": "2026-12-20T12:53:26.53243392Z",
+      "infrastructure_confidence": "UNKNOWN",
+      "infrastructure_type": "UNKNOWN",
+      "last_researched_at": "2026-12-20T12:53:26.53243392Z",
+      "lifecycle_status": "EVIDENCE_INSUFFICIENT",
+      "next_recheck_at": "2026-12-21T12:53:26.53243392Z",
+      "org_handle": "ORG-LLCH3-RIPE",
+      "organization": "Limited Liability Company HeadHunter",
+      "organization_relationship": "SAME_ORG",
+      "ownership_confidence": "MEDIUM",
+      "presumed_group": "HeadHunter",
+      "proposed_group": "HeadHunter",
+      "recheck_attempts": 1,
+      "recommended_class": "UNKNOWN",
+      "regional_affiliation": "RU",
+      "regional_confidence": "MEDIUM",
+      "registration_country": "RU"
+    },
     "59627": {
       "active_ipv4_prefixes": [
         "185.179.196.0/24",
@@ -228761,16 +229398,16 @@
       }
     }
   },
-  "discovery_cursor": 40,
+  "discovery_cursor": 50,
   "discovery_cursor_meta": {
-    "anchor_id": "AS210756",
+    "anchor_id": "AS8369",
     "cycle_generation": 0,
-    "index": 40,
-    "processed_count": 40,
-    "state_version": 31,
+    "index": 50,
+    "processed_count": 50,
+    "state_version": 32,
     "total_units": 275,
     "unit_list_hash": "whois:4b910c473b9276b9",
-    "updated_at": "2026-12-20T09:22:27.613096474Z"
+    "updated_at": "2026-12-20T12:53:26.53243392Z"
   },
   "handle_states": {
     "AGROUP-MNT": {
@@ -228907,14 +229544,16 @@
     },
     "CIREX-MNT": {
       "groups": [
-        "EETP EETP"
+        "GRANDCAPITAL FC GRAND CAPITAL",
+        "Inservicecenter ALET"
       ],
       "handle": "CIREX-MNT",
       "status": "completed",
-      "updated_at": "2026-12-20T09:22:27.613096474Z",
-      "version": 8,
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 10,
       "whois_seeds": {
-        "59673": "EETP EETP"
+        "199424": "GRANDCAPITAL FC GRAND CAPITAL",
+        "208047": "Inservicecenter ALET"
       }
     },
     "DDOS-GUARD-5-MNT": {
@@ -228995,8 +229634,11 @@
       ],
       "handle": "EDGECENTER-MNT",
       "status": "completed",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 1
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 3,
+      "whois_seeds": {
+        "210756": "EdgeCenter"
+      }
     },
     "ELT-MNT": {
       "groups": [
@@ -229040,8 +229682,11 @@
       ],
       "handle": "GAZPROMBANK-MNT",
       "status": "completed",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 1
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 3,
+      "whois_seeds": {
+        "35022": "Gazprombank"
+      }
     },
     "GRAND-CAPITAL_ITDEP-MNT": {
       "groups": [
@@ -229049,8 +229694,35 @@
       ],
       "handle": "GRAND-CAPITAL_ITDEP-MNT",
       "status": "completed",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 1
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 3,
+      "whois_seeds": {
+        "199424": "GRANDCAPITAL FC GRAND CAPITAL"
+      }
+    },
+    "HEADHUNTER-MNT": {
+      "groups": [
+        "HeadHunter"
+      ],
+      "handle": "HEADHUNTER-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "47724": "HeadHunter"
+      }
+    },
+    "INTERFAX-MNT": {
+      "groups": [
+        "Interfax"
+      ],
+      "handle": "INTERFAX-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "51309": "Interfax"
+      }
     },
     "IP-RIPE": {
       "attr": "mnt-by",
@@ -229090,14 +229762,29 @@
         "44288": "Banks Processing Center"
       }
     },
+    "IXCADM-MNT": {
+      "groups": [
+        "IXcellerate"
+      ],
+      "handle": "IXCADM-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "48807": "IXcellerate"
+      }
+    },
     "KKB-MNT": {
       "groups": [
         "Halyk Bank"
       ],
       "handle": "KKB-MNT",
       "status": "completed",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 1
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 3,
+      "whois_seeds": {
+        "39433": "Halyk Bank"
+      }
     },
     "KNIC-MNT": {
       "groups": [
@@ -229186,12 +229873,16 @@
     "MTU-NOC": {
       "attr": "mnt-by",
       "count": 387,
+      "groups": [
+        "Fincorp Bank"
+      ],
       "handle": "MTU-NOC",
-      "reason": "exceeded_100_objects_generic_mnt",
-      "skipped_at": "2026-12-13T19:33:02.466262+00:00",
-      "status": "permanently_skipped",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 2
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 5,
+      "whois_seeds": {
+        "51981": "Fincorp Bank"
+      }
     },
     "ORG-AA3427-RIPE": {
       "groups": [
@@ -229203,6 +229894,18 @@
       "version": 2,
       "whois_seeds": {
         "199582": "A101 LLC Specialized Developer A101"
+      }
+    },
+    "ORG-AL807-RIPE": {
+      "groups": [
+        "Inservicecenter ALET"
+      ],
+      "handle": "ORG-AL807-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "208047": "Inservicecenter ALET"
       }
     },
     "ORG-AMR1-RIPE": {
@@ -229287,6 +229990,18 @@
       "version": 2,
       "whois_seeds": {
         "8732": "Akado"
+      }
+    },
+    "ORG-CJSC25-RIPE": {
+      "groups": [
+        "Interfax"
+      ],
+      "handle": "ORG-CJSC25-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "51309": "Interfax"
       }
     },
     "ORG-CJSC29-RIPE": {
@@ -229462,10 +230177,9 @@
         "EETP EETP"
       ],
       "handle": "ORG-EJ43-RIPE",
-      "queued_at": "2026-12-20T09:22:27.613096474Z",
-      "status": "deferred",
-      "updated_at": "2026-12-20T09:22:27.613096474Z",
-      "version": 2,
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 3,
       "whois_seeds": {
         "59673": "EETP EETP"
       }
@@ -229512,8 +230226,11 @@
       ],
       "handle": "ORG-GC333-RIPE",
       "status": "completed",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 1
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 3,
+      "whois_seeds": {
+        "199424": "GRANDCAPITAL FC GRAND CAPITAL"
+      }
     },
     "ORG-GL451-RIPE": {
       "groups": [
@@ -229533,17 +230250,36 @@
       ],
       "handle": "ORG-GPB1-RIPE",
       "status": "completed",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 1
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 3,
+      "whois_seeds": {
+        "35022": "Gazprombank"
+      }
     },
     "ORG-GRL12-RIPE": {
       "groups": [
         "EdgeCenter"
       ],
       "handle": "ORG-GRL12-RIPE",
+      "queued_at": "2026-12-20T12:53:26.53243392Z",
+      "status": "deferred",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "210756": "EdgeCenter"
+      }
+    },
+    "ORG-IL361-RIPE": {
+      "groups": [
+        "IXcellerate"
+      ],
+      "handle": "ORG-IL361-RIPE",
       "status": "completed",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 1
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "48807": "IXcellerate"
+      }
     },
     "ORG-JA140-RIPE": {
       "groups": [
@@ -229562,10 +230298,9 @@
         "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus"
       ],
       "handle": "ORG-JBOT3-RIPE",
-      "queued_at": "2026-12-20T09:22:27.613096474Z",
-      "status": "deferred",
-      "updated_at": "2026-12-20T09:22:27.613096474Z",
-      "version": 2,
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 3,
       "whois_seeds": {
         "201992": "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus"
       }
@@ -229575,9 +230310,13 @@
         "Halyk Bank"
       ],
       "handle": "ORG-JK37-RIPE",
-      "status": "completed",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 1
+      "queued_at": "2026-12-20T12:53:26.53243392Z",
+      "status": "deferred",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "39433": "Halyk Bank"
+      }
     },
     "ORG-JS238-RIPE": {
       "groups": [
@@ -229651,14 +230390,30 @@
         "211487": "ATLANTM-BY LLC \"BROKERAGE HOUSE \"ATLANT-M"
       }
     },
+    "ORG-LLCH3-RIPE": {
+      "groups": [
+        "HeadHunter"
+      ],
+      "handle": "ORG-LLCH3-RIPE",
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "47724": "HeadHunter"
+      }
+    },
     "ORG-NL155-RIPE": {
       "groups": [
         "Gazprom Neft"
       ],
       "handle": "ORG-NL155-RIPE",
-      "status": "completed",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 1
+      "queued_at": "2026-12-20T12:53:26.53243392Z",
+      "status": "deferred",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "202070": "Gazprom Neft"
+      }
     },
     "ORG-OA775-RIPE": {
       "groups": [
@@ -229689,10 +230444,9 @@
         "ER-Telecom"
       ],
       "handle": "ORG-RA21-RIPE",
-      "queued_at": "2026-12-20T09:22:27.613096474Z",
-      "status": "deferred",
-      "updated_at": "2026-12-20T09:22:27.613096474Z",
-      "version": 2,
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 3,
       "whois_seeds": {
         "9049": "ER-Telecom"
       }
@@ -229702,9 +230456,13 @@
         "Fincorp Bank"
       ],
       "handle": "ORG-SPIJ1-RIPE",
-      "status": "completed",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 1
+      "queued_at": "2026-12-20T12:53:26.53243392Z",
+      "status": "deferred",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "51981": "Fincorp Bank"
+      }
     },
     "ORG-TL254-RIPE": {
       "groups": [
@@ -229747,12 +230505,17 @@
     "ROSTELECOM-MNT": {
       "attr": "mnt-by",
       "count": 532,
+      "groups": [
+        "GRANDCAPITAL FC GRAND CAPITAL"
+      ],
       "handle": "ROSTELECOM-MNT",
-      "reason": "exceeded_100_objects_generic_mnt",
-      "skipped_at": "2026-12-13T19:33:02.466262+00:00",
-      "status": "permanently_skipped",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 2
+      "queued_at": "2026-12-20T12:53:26.53243392Z",
+      "status": "deferred",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 4,
+      "whois_seeds": {
+        "199424": "GRANDCAPITAL FC GRAND CAPITAL"
+      }
     },
     "SI13-MNT": {
       "groups": [
@@ -229764,6 +230527,32 @@
       "version": 2,
       "whois_seeds": {
         "57363": "CDNvideo"
+      }
+    },
+    "SIAB-MNT": {
+      "groups": [
+        "Fincorp Bank"
+      ],
+      "handle": "SIAB-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "51981": "Fincorp Bank"
+      }
+    },
+    "SOVINTEL-MNT": {
+      "groups": [
+        "Gazprom Neft",
+        "Gazprombank"
+      ],
+      "handle": "SOVINTEL-MNT",
+      "status": "completed",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "202070": "Gazprom Neft",
+        "35022": "Gazprombank"
       }
     },
     "TCCBR-RIPE-MNT": {
@@ -230056,81 +230845,88 @@
     "AS9049",
     "AS9123"
   ],
-  "research_cursor": 50,
+  "research_cursor": 0,
   "research_cursor_meta": {
-    "anchor_id": "AS47740",
-    "cycle_generation": 3,
-    "index": 50,
-    "processed_count": 611,
-    "state_version": 31,
-    "total_units": 207,
-    "updated_at": "2026-12-20T09:22:27.613096474Z"
+    "anchor_id": "AS59601",
+    "cycle_generation": 4,
+    "index": 0,
+    "processed_count": 613,
+    "state_version": 32,
+    "total_units": 2,
+    "updated_at": "2026-12-20T12:53:26.53243392Z"
   },
   "retry_handles": [
     {
       "groups": [
-        "EETP EETP"
+        "EdgeCenter"
       ],
-      "handle": "ORG-EJ43-RIPE",
-      "queued_at": "2026-12-20T09:22:27.613096474Z",
+      "handle": "ORG-GRL12-RIPE",
+      "queued_at": "2026-12-20T12:53:26.53243392Z",
       "status": "deferred",
-      "updated_at": "2026-12-20T09:22:27.613096474Z",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
       "version": 2,
       "whois_seeds": {
-        "59673": "EETP EETP"
+        "210756": "EdgeCenter"
       }
     },
     {
       "groups": [
-        "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus"
+        "Halyk Bank"
       ],
-      "handle": "ORG-JBOT3-RIPE",
-      "queued_at": "2026-12-20T09:22:27.613096474Z",
+      "handle": "ORG-JK37-RIPE",
+      "queued_at": "2026-12-20T12:53:26.53243392Z",
       "status": "deferred",
-      "updated_at": "2026-12-20T09:22:27.613096474Z",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
       "version": 2,
       "whois_seeds": {
-        "201992": "DEVBANK-BY JSC \"Development Bank of the Republic of Belarus"
+        "39433": "Halyk Bank"
       }
     },
     {
       "groups": [
-        "ER-Telecom"
+        "Gazprom Neft"
       ],
-      "handle": "ORG-RA21-RIPE",
-      "queued_at": "2026-12-20T09:22:27.613096474Z",
+      "handle": "ORG-NL155-RIPE",
+      "queued_at": "2026-12-20T12:53:26.53243392Z",
       "status": "deferred",
-      "updated_at": "2026-12-20T09:22:27.613096474Z",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
       "version": 2,
       "whois_seeds": {
-        "9049": "ER-Telecom"
+        "202070": "Gazprom Neft"
+      }
+    },
+    {
+      "groups": [
+        "Fincorp Bank"
+      ],
+      "handle": "ORG-SPIJ1-RIPE",
+      "queued_at": "2026-12-20T12:53:26.53243392Z",
+      "status": "deferred",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 2,
+      "whois_seeds": {
+        "51981": "Fincorp Bank"
+      }
+    },
+    {
+      "attr": "mnt-by",
+      "count": 532,
+      "groups": [
+        "GRANDCAPITAL FC GRAND CAPITAL"
+      ],
+      "handle": "ROSTELECOM-MNT",
+      "queued_at": "2026-12-20T12:53:26.53243392Z",
+      "status": "deferred",
+      "updated_at": "2026-12-20T12:53:26.53243392Z",
+      "version": 4,
+      "whois_seeds": {
+        "199424": "GRANDCAPITAL FC GRAND CAPITAL"
       }
     }
   ],
   "rules_version": "v42-auto-research-v3-lineage-go-advisory",
   "schema": "v42-asn-research-state-v1",
-  "skipped_handles": [
-    {
-      "attr": "mnt-by",
-      "count": 387,
-      "handle": "MTU-NOC",
-      "reason": "exceeded_100_objects_generic_mnt",
-      "skipped_at": "2026-12-13T19:33:02.466262+00:00",
-      "status": "permanently_skipped",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 2
-    },
-    {
-      "attr": "mnt-by",
-      "count": 532,
-      "handle": "ROSTELECOM-MNT",
-      "reason": "exceeded_100_objects_generic_mnt",
-      "skipped_at": "2026-12-13T19:33:02.466262+00:00",
-      "status": "permanently_skipped",
-      "updated_at": "2026-12-13T19:33:02.466262+00:00",
-      "version": 2
-    }
-  ],
-  "state_version": 32,
-  "updated_at": "2026-12-20T09:22:27.613096474Z"
+  "skipped_handles": [],
+  "state_version": 33,
+  "updated_at": "2026-12-20T12:53:26.53243392Z"
 }
