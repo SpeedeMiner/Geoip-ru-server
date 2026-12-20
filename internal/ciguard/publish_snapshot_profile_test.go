@@ -27,8 +27,7 @@ func TestSnapshotPublicationAuthenticatesBeforeSelectingProfiles(t *testing.T) {
 		t.Fatalf("manifest/profile/archive order invalid: %d %d %d %d", verify, scope, upstream, block)
 	}
 	for _, want := range []string{
-		`core-upstream)`, `--core-upstream-catalog "$source_catalog"`,
-		`.source_commit`, `rev-parse HEAD`, `.core_blocks == true`,
+		`native-upstream)`, `--native-upstream`, `.core_blocks == true`,
 		`bundle "${upstream_args[@]}" verify`, `bundle "${bundle_profile[@]}" verify`,
 	} {
 		if !strings.Contains(script, want) {
@@ -44,21 +43,16 @@ func TestSnapshotPublicationProfileWiring(t *testing.T) {
 	}
 	root := repoRoot(t)
 	script := filepath.Join(root, ".github", "scripts", "publish_v41_snapshot_release.sh")
-	head, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
 		name, scope, coreBlocks, source, upstream, block string
 		fetch, fail                                      bool
 	}{
-		{"historical", "upstream", "false", strings.Repeat("1", 40), "--upstream-catalog", "--block-inputs", true, false},
-		{"core current", "core-upstream", "true", strings.TrimSpace(string(head)), "--core-upstream-catalog", "--core-block-inputs", true, false},
+		{"unsupported archive", "upstream", "false", strings.Repeat("1", 40), "", "", false, true},
+		{"unsupported Core archive", "core-upstream", "true", "", "", "", false, true},
 		{"native", "native-upstream", "true", "", "--native-upstream", "--core-block-inputs", false, false},
-		{"core resumed", "core-upstream", "true", strings.Repeat("1", 40), "--core-upstream-catalog", "--core-block-inputs", true, false},
-		{"mixed profiles", "core-upstream", "false", strings.TrimSpace(string(head)), "--core-upstream-catalog", "--block-inputs", true, false},
+		{"mixed profiles", "core-upstream", "false", "", "", "", false, true},
 		{"unknown scope", "unknown", "true", "", "", "", false, true},
-		{"invalid block profile", "upstream", `"true"`, strings.Repeat("1", 40), "", "", true, true},
+		{"invalid block profile", "native-upstream", `"true"`, "", "", "", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -81,12 +75,6 @@ case "$1:$2" in
   release-manifest:upstream-scope)
     grep -q 'release-manifest verify ' "$FIXTURE/calls"
     printf '%s\n' "$SCOPE" ;;
-  bundle:--upstream-catalog|bundle:--core-upstream-catalog)
-    [[ "$2" == "$EXPECT_UPSTREAM" && "$4" == verify && -f "$3" ]]
-    if [[ "$EXPECT_FETCH" == true ]]; then
-      [[ "$3" == */source-catalog.json ]]
-      grep -qx catalog "$3"
-    fi ;;
   bundle:--native-upstream)
     [[ "$2" == "$EXPECT_UPSTREAM" && "$3" == verify ]] ;;
   bundle:--block-inputs|bundle:--core-block-inputs)
