@@ -52,15 +52,15 @@
       "error_reasons": [],
       "evidence_fingerprint": "f9daccf364de354c5f2fda32dda4d8ad82d1b1a4ad17111d7e87623ba7906e3d",
       "head_sha": "e935548e41144955535945f06f49da2c975546cc",
-      "merge_sha": "",
+      "merge_sha": "a006c6f9fc2b77e55ada17354bb39123559dfa7a",
       "next_check_at": "2026-12-21T15:50:54Z",
       "pr_number": 275,
       "pr_url": "https://github.com/SpeedeMiner/Geoip-ru-server/pull/275",
-      "publication_status": "NOT_STARTED",
-      "published_at": "",
+      "publication_status": "PUBLISHED",
+      "published_at": "2026-12-21T12:55:37Z",
       "published_snapshot_tag": "",
-      "status": "PR_CREATED",
-      "updated_at": "2026-12-20T15:50:54Z"
+      "status": "PUBLISHED",
+      "updated_at": "2026-12-21T12:55:37Z"
     }
   },
   "automatic_admission": false,
@@ -126480,6 +126480,7 @@
         "2a05:7400::/34"
       ],
       "admission_batch_id": "adm-20261220T154929Z-f9daccf364de",
+      "admitted_at": "2026-12-21T12:55:37Z",
       "announcement_status": "ACTIVE",
       "asn": 31257,
       "automatic_admission": false,
@@ -126783,7 +126784,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "ISP",
       "last_researched_at": "2026-12-20T15:46:33.224291532Z",
-      "lifecycle_status": "PR_CREATED",
+      "lifecycle_status": "PUBLISHED",
       "next_recheck_at": "2026-12-21T15:50:54Z",
       "org_handle": "ORG-MNL1-RIPE",
       "organization": "Orion Telecom LLC",
@@ -126792,12 +126793,14 @@
       "pr_number": 275,
       "presumed_group": "",
       "proposed_group": "Orion Telecom",
+      "publication_status": "PUBLISHED",
+      "published_at": "2026-12-21T12:55:37Z",
       "recheck_attempts": 0,
       "recommended_class": "SHARED_INFRA",
       "regional_affiliation": "RU",
       "regional_confidence": "HIGH",
       "registration_country": "RU",
-      "state_changed_at": "2026-12-20T15:50:54Z"
+      "state_changed_at": "2026-12-21T12:55:37Z"
     },
     "31302": {
       "active_ipv4_prefixes": [],
@@ -164420,6 +164423,7 @@
       ],
       "active_ipv6_prefixes": [],
       "admission_batch_id": "adm-20261220T154929Z-f9daccf364de",
+      "admitted_at": "2026-12-21T12:55:37Z",
       "announcement_status": "ACTIVE",
       "asn": 39785,
       "automatic_admission": false,
@@ -164751,7 +164755,7 @@
       "infrastructure_confidence": "HIGH",
       "infrastructure_type": "HOSTING",
       "last_researched_at": "2026-12-20T15:46:33.224291532Z",
-      "lifecycle_status": "PR_CREATED",
+      "lifecycle_status": "PUBLISHED",
       "next_recheck_at": "2026-12-21T15:50:54Z",
       "org_handle": "ORG-AL447-RIPE",
       "organization": "Axioma, LLC",
@@ -164760,12 +164764,14 @@
       "pr_number": 275,
       "presumed_group": "",
       "proposed_group": "Axioma",
+      "publication_status": "PUBLISHED",
+      "published_at": "2026-12-21T12:55:37Z",
       "recheck_attempts": 0,
       "recommended_class": "SHARED_INFRA",
       "regional_affiliation": "RU",
       "regional_confidence": "HIGH",
       "registration_country": "RU",
-      "state_changed_at": "2026-12-20T15:50:54Z"
+      "state_changed_at": "2026-12-21T12:55:37Z"
     },
     "39812": {
       "active_ipv4_prefixes": [
@@ -278305,6 +278311,6 @@
   "rules_version": "v42-auto-research-v3-lineage-go-advisory",
   "schema": "v42-asn-research-state-v1",
   "skipped_handles": [],
-  "state_version": 40,
-  "updated_at": "2026-12-20T15:50:54.061733199+00:00"
+  "state_version": 42,
+  "updated_at": "2026-12-21T12:55:37.105371298+00:00"
 }
