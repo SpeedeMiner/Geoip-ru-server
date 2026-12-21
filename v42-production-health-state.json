@@ -25,16 +25,16 @@
   "last_healthy_release": {
     "expected_hashes": {
       "geoip_PRIVATE.srs": "b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4",
-      "geoip_RU.dat": "120ff334e9e847c8df83abd6dad0fd901ffabfb1d046c6cf66004d668fe4ee50",
-      "geoip_RU.mrs": "3f6ad46b495d2f367c76cd0113c54631291e9aa5889804c61461ea3c5c3ea34a",
-      "geoip_RU.mrs.sha256sum": "ffa522158ba3910986f5ee7f8f7472f8cb6f7d8a1d942fa66c4ba7707c997187",
-      "geoip_RU.srs": "798d0e5b44dbcdaa5d7e8b50c070fee2b90da35f210979994ee32d6b0cecc7b4"
+      "geoip_RU.dat": "782f05e358302dae5ec5be61b5da86eeb12df1dfec1b15482f94da0812813604",
+      "geoip_RU.mrs": "a2f2ebbdf3c30230a345845f0d0e7d3f36ab500b34c2522fb9efd2c2942a408c",
+      "geoip_RU.mrs.sha256sum": "6c5585199f18d479c01c98c4c26c5a89ccf44adf5f7a52f2718e362c5c452681",
+      "geoip_RU.srs": "6b41cb8ac89d5ed3de3d2054de2d975abcd4dd047fc08c7cb380ae2e308e7a8b"
     },
-    "generation": "d9d6f53b47f60fe767b2df6b92270971b02c555d:fa75c1814d41894a3fdd7b0159436e2e9feb85e3c6de7074c02873f0b5b754bc:50609210637:1:geoip-v41-snapshot-50609210637.1",
-    "snapshot_tag": "geoip-v41-snapshot-50609210637.1",
-    "verified_at": "2026-12-20T10:19:01Z"
+    "generation": "c70506417e3cc143245dd362aa080259c4aa4723:5878428908b9792056fb667dc642b85ff05b30931bcef4466401213774923b63:50787905790:1:geoip-v41-snapshot-50787905790.1",
+    "snapshot_tag": "geoip-v41-snapshot-50787905790.1",
+    "verified_at": "2026-12-21T12:09:43Z"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 20,
-  "updated_at": "2026-12-20T10:19:01Z"
+  "state_version": 21,
+  "updated_at": "2026-12-21T12:09:43Z"
 }
