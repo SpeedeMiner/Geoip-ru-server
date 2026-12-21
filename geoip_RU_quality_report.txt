@@ -1,7 +1,7 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-20T00:00:00+00:00
-Virtual pre-overlay SHA-256: c459ef79763c0b715045e3867ec98f27208cc56a62a3899a46463adce5c6f5a1
-v41 GeoIP SHA-256: 41655ba5e08f1efe07caecf02f9cda6455bd5966b52230f2f19fd2570e3844c1
+Generated UTC: 2026-12-21T00:00:00+00:00
+Virtual pre-overlay SHA-256: cd46d6874ac66d1d15165fb3ed818257807104691560cc81244582667f1b19dc
+v41 GeoIP SHA-256: 782f05e358302dae5ec5be61b5da86eeb12df1dfec1b15482f94da0812813604
 
 POLICY
 - PRIVATE has absolute precedence.
@@ -11,8 +11,8 @@ POLICY
 - Regional registration alone does not imply corporate ownership.
 
 V41 FINAL
-RU CIDRs: 14976
-RU IPv4 addresses: 52005309
+RU CIDRs: 14975
+RU IPv4 addresses: 52005053
 RU IPv6 addresses: 921293279164181593195077833850880
 PRIVATE IPv4 addresses: 592708862
 PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
@@ -20,11 +20,11 @@ PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
 RKN BLOCKS AND CORPORATE COMPANY-ASN EXCEPTION
 Current Core approved blocked CIDRs: 826
 Effective v41 blocked CIDRs after class-aware exceptions: 420
-All company origin prefixes: 5342; IPv4 addresses=25105664; IPv6 addresses=26090688868286877835306375053312
-CORE_CORPORATE origin prefixes: 605; SHARED_INFRA origin prefixes: 4737
+All company origin prefixes: 5343; IPv4 addresses=25108480; IPv6 addresses=26090688868286877835306375053312
+CORE_CORPORATE origin prefixes: 607; SHARED_INFRA origin prefixes: 4736
 Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)
 
-SHA-256 output: 41655ba5e08f1efe07caecf02f9cda6455bd5966b52230f2f19fd2570e3844c1
+SHA-256 output: 782f05e358302dae5ec5be61b5da86eeb12df1dfec1b15482f94da0812813604
 UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"921293279164181593195077833850880","before_ipv6_addresses":"922798621505507533297130217144320","ignored_overbroad_ris_routes":2,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1197,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
@@ -35,7 +35,7 @@ CORE, reviewed BYOIP and LOCAL_CLOUD may override external subnet masks; confirm
 LOCAL_CLOUD remains subject to explicit geographic admission exclusions
 Exception source membership does not prove a current regulator IP block
 ipv4: hard_direct=0, unprotected=0
-  PROTECTED_COVERAGE CORE_CORPORATE: eligible=595712, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE CORE_CORPORATE: eligible=596224, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE BYOIP: eligible=0, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1089792, missing_addresses=0, missing_cidrs=0
   CORE_CORPORATE: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

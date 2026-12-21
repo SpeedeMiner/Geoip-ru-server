@@ -14,7 +14,7 @@ AS9049	ER-Telecom	JSC ER-Telecom Holding	https://iptrust.co/tools/asn/country/RU
 AS9123	Timeweb	JSC TIMEWEB	https://iptrust.co/tools/asn/country/RU	yes	RU	356	3	yes	no
 AS12332	Rostelecom	PJSC Rostelecom	https://rdap.db.ripe.net/autnum/12332	yes	RU	7	0	yes	no
 AS12380	Rostelecom	PJSC Rostelecom (LENSVYAZ)	https://rdap.db.ripe.net/autnum/12380	yes	RU	3	0	yes	no
-AS12389	Rostelecom	PJSC Rostelecom	https://bgp.he.net/country/RU	yes	RU	876	24	yes	no
+AS12389	Rostelecom	PJSC Rostelecom	https://bgp.he.net/country/RU	yes	RU	875	24	yes	no
 AS12686	T-Bank	TBANK JSC (Rosbank legacy ASN)	https://bgp.tools/as/12686	yes	RU	4	0	yes	no
 AS12714	MegaFon	PJSC MegaFon	https://asnbase.com/countries/ru	yes	RU	98	2	yes	no
 AS12768	ER-Telecom	JSC ER-Telecom Holding	https://rdap.db.ripe.net/autnum/12768	yes	RU	12	2	yes	no
@@ -191,6 +191,7 @@ AS200107	Kaspersky	Kaspersky Lab Switzerland GmbH (global KSN/update origin ASN)
 AS200350	Yandex	Yandex.Cloud LLC	https://wbdt.ru/AS200350	yes	RU	32	2	yes	no
 AS200453	STPR-AS AO Institute Stroyproekt (JSC)	STPR-AS AO Institute Stroyproekt (JSC)	https://stat.ripe.net/AS200453	yes	RU	1	0	yes	no
 AS200928	RTTV ANO "TV-Novosti	RTTV ANO "TV-Novosti"	https://stat.ripe.net/AS200928	yes	RU	1	0	yes	no
+AS200976	Lifestream	Lifestream Ltd	https://rdap.db.ripe.net/autnum/200976	yes	RU	2	0	yes	no
 AS201008	CTC Media	M3-AS CTC, Joint Stock Company	https://stat.ripe.net/AS201008	yes	RU	1	0	yes	no
 AS201012	Avito	KEH eCommerce LLC (Avito)	https://bgp.tools/as/201012	yes	RU	3	0	yes	no
 AS201394	Lenta	Lenta Ltd	https://rdap.db.ripe.net/autnum/201394	yes	RU	2	0	yes	no
