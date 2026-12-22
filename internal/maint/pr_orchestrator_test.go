@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,11 +18,14 @@ func TestSyncManagedPRAutoMerge(t *testing.T) {
 		name       string
 		kind       string
 		failure    error
+		enabled    bool
 		wantEnable bool
 	}{
-		{"admission enabled", "admission", nil, true},
-		{"permission fallback", "admission", &PRAPIError{StatusCode: 403, Message: "Resource not accessible"}, false},
-		{"maintenance stays disabled", "maintenance", nil, false},
+		{"admission enabled", "admission", nil, true, true},
+		{"admission permission fallback", "admission", &PRAPIError{StatusCode: 403, Message: "Resource not accessible"}, true, false},
+		{"maintenance enabled", "maintenance", nil, true, true},
+		{"maintenance permission fallback", "maintenance", &PRAPIError{StatusCode: 403, Message: "Resource not accessible"}, true, false},
+		{"maintenance disabled", "maintenance", nil, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := map[string]any{
@@ -33,7 +38,7 @@ func TestSyncManagedPRAutoMerge(t *testing.T) {
 			}
 			res := SyncManagedPR(state, tr, SyncManagedPROptions{
 				Kind: tc.kind, Repo: "owner/repo", BatchID: "batch", HeadSHA: testSHAHead1,
-				BaseSHA: testSHABase1, AutoMergeEnabled: true, Now: now,
+				BaseSHA: testSHABase1, AutoMergeEnabled: tc.enabled, Now: now,
 			})
 			if res.Status != "PR_CREATED" || res.Action != "created" {
 				t.Fatalf("publication failed: %+v", res)
@@ -50,6 +55,9 @@ func TestSyncManagedPRAutoMerge(t *testing.T) {
 				t.Fatalf("bound auto-merge = %v, want %v", batch["auto_merge_enabled"], tc.wantEnable)
 			}
 			if tc.failure != nil {
+				if res.AutoMergeReason != "token_insufficient_permissions_403" {
+					t.Fatalf("fallback reason = %q", res.AutoMergeReason)
+				}
 				raw, err := json.Marshal(res)
 				if err != nil {
 					t.Fatal(err)
@@ -58,6 +66,162 @@ func TestSyncManagedPRAutoMerge(t *testing.T) {
 				if err := json.Unmarshal(raw, &fields); err != nil || fields["auto_merge_reason"] == nil || fields["auto_merge_reason"] == "" {
 					t.Fatalf("missing fallback reason: %s, %v", raw, err)
 				}
+			}
+		})
+	}
+}
+
+func TestMaintenanceAutoMergeEligibility(t *testing.T) {
+	plan := func() map[string]any {
+		return map[string]any{
+			"blockers": []any{},
+			"actions": []any{
+				map[string]any{"action_type": "RENEW_REVIEW_DATE", "execution_status": "MANUAL_REVIEW"},
+				map[string]any{"action_type": "RENEW_REVIEW_DATE", "execution_status": "MANUAL_REVIEW"},
+			},
+			"touched_files": []any{".github/data/v41-reviewed-corporate-byoip.tsv"},
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(map[string]any)
+		want   bool
+	}{
+		{"renewals only", func(map[string]any) {}, true},
+		{"blocker", func(p map[string]any) { p["blockers"] = []any{"blocked"} }, false},
+		{"manual blocker", func(p map[string]any) { p["manual_blockers"] = []any{"review"} }, false},
+		{"manual review blocker", func(p map[string]any) { p["manual_review_blockers"] = []any{"review"} }, false},
+		{"malformed blockers", func(p map[string]any) { p["blockers"] = "unknown" }, false},
+		{"no blockers field", func(p map[string]any) { delete(p, "blockers") }, true},
+		{"empty actions", func(p map[string]any) { p["actions"] = []any{} }, false},
+		{"malformed actions", func(p map[string]any) { p["actions"] = []any{"RENEW_REVIEW_DATE"} }, false},
+		{"rejected renewal", func(p map[string]any) {
+			p["actions"].([]any)[0].(map[string]any)["execution_status"] = "REJECTED_POLICY"
+		}, false},
+		{"malformed status", func(p map[string]any) {
+			p["actions"].([]any)[0].(map[string]any)["execution_status"] = 42
+		}, false},
+		{"missing files", func(p map[string]any) { delete(p, "touched_files") }, false},
+		{"empty files", func(p map[string]any) { p["touched_files"] = []any{} }, false},
+		{"empty filename", func(p map[string]any) { p["touched_files"] = []any{nil} }, false},
+		{"malformed files", func(p map[string]any) { p["touched_files"] = []any{42} }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := plan()
+			tc.change(p)
+			if got := maintenanceAutoMergeEligible(p); got != tc.want {
+				t.Fatalf("eligible = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	for _, action := range []string{"REMOVE_STALE_RULE", "RECLASSIFY_POLICY_CLASS", "ADD_LOCAL_CLOUD", "REMOVE_LOCAL_CLOUD", "UPDATE_OVERLAY_EXCLUSIONS", "UPDATE_VERIFIED_PREFIXES", "UNKNOWN"} {
+		t.Run(action, func(t *testing.T) {
+			p := plan()
+			p["actions"].([]any)[1].(map[string]any)["action_type"] = action
+			if maintenanceAutoMergeEligible(p) {
+				t.Fatal("mixed batch accepted")
+			}
+		})
+	}
+	for _, file := range []string{companyPlanFile, policyPlanFile, "v41-global-infrastructure-asns.tsv", "v41-reviewed-rkn-ip-records.tsv"} {
+		t.Run(file, func(t *testing.T) {
+			p := plan()
+			p["touched_files"] = []any{".github/data/" + file}
+			if maintenanceAutoMergeEligible(p) {
+				t.Fatal("protected file accepted")
+			}
+		})
+	}
+}
+
+func TestMaintenanceReviewDatesOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name, target, before, after string
+		want                        bool
+	}{
+		{"review after", planningBYOIPFile, "prefix\tcompany\treview_after\n192.0.2.0/24\tExample\t2026-12-01\n", "prefix\tcompany\treview_after\n192.0.2.0/24\tExample\t2027-01-01\n", true},
+		{"review on", planningRetentionFile, "prefix\treview_on\n192.0.2.0/24\t2026-12-01\n", "prefix\treview_on\n192.0.2.0/24\t2027-01-01\n", true},
+		{"checked on", planningRegionalFile, "prefix\tchecked_on\n192.0.2.0/24\t2026-12-01\n", "prefix\tchecked_on\n192.0.2.0/24\t2026-12-15\n", true},
+		{"prefix changed", planningBYOIPFile, "prefix\treview_after\n192.0.2.0/24\t2026-12-01\n", "prefix\treview_after\n192.0.3.0/24\t2027-01-01\n", false},
+		{"policy changed", overlayPlanFile, "asn\treason\treviewed_at\nAS64497\told\t2026-12-01\n", "asn\treason\treviewed_at\nAS64497\tnew\t2026-12-15\n", false},
+		{"row added", planningRetentionFile, "prefix\treview_on\n192.0.2.0/24\t2026-12-01\n", "prefix\treview_on\n192.0.2.0/24\t2027-01-01\n192.0.3.0/24\t2027-01-01\n", false},
+		{"date moved backwards", planningRetentionFile, "prefix\treview_on\n192.0.2.0/24\t2026-12-01\n", "prefix\treview_on\n192.0.2.0/24\t2026-11-01\n", false},
+		{"invalid date", planningRetentionFile, "prefix\treview_on\n192.0.2.0/24\t2026-12-01\n", "prefix\treview_on\n192.0.2.0/24\tinvalid\n", false},
+		{"unknown file", "other.tsv", "review_on\n2026-12-01\n", "review_on\n2027-01-01\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := maintenanceReviewDatesOnly(tc.target, tc.before, tc.after); got != tc.want {
+				t.Fatalf("dates only = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestManagedMaintenancePublishAutoMerge(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		action     string
+		changeData bool
+		stageExtra bool
+		failure    error
+		want       bool
+	}{
+		{"renewal", "RENEW_REVIEW_DATE", false, false, nil, true},
+		{"mixed removal", "REMOVE_STALE_RULE", false, false, nil, false},
+		{"mixed reclassification", "RECLASSIFY_POLICY_CLASS", false, false, nil, false},
+		{"changed non-date field", "RENEW_REVIEW_DATE", true, false, nil, false},
+		{"unrelated staged file", "RENEW_REVIEW_DATE", false, true, nil, false},
+		{"permission fallback", "RENEW_REVIEW_DATE", false, false, &PRAPIError{StatusCode: 403, Message: "Resource not accessible"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, remote, dataDir, _, base := setupAdmissionFixtureRepo(t)
+			original, err := os.ReadFile(filepath.Join(dataDir, overlayPlanFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			updated := strings.Replace(string(original), "2026-12-01", "2026-12-15", 1)
+			if tc.changeData {
+				updated = strings.Replace(updated, "Overlay test", "Changed policy", 1)
+			}
+			if tc.stageExtra {
+				if err := os.WriteFile(filepath.Join(repo, "extra.txt"), []byte("unrelated\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if out, err := exec.Command("git", "-C", repo, "add", "--", "extra.txt").CombinedOutput(); err != nil {
+					t.Fatalf("stage extra file: %v: %s", err, out)
+				}
+			}
+			actions := []any{map[string]any{"action_type": "RENEW_REVIEW_DATE"}}
+			if tc.action != "RENEW_REVIEW_DATE" {
+				actions = append(actions, map[string]any{"action_type": tc.action})
+			}
+			plan := map[string]any{
+				"has_changes": true, "batch_id": "maintenance-test", "base_sha": base,
+				"actions": actions, "selected_actions": actions,
+				"touched_files":    []any{".github/data/" + overlayPlanFile},
+				"updated_contents": map[string]any{overlayPlanFile: updated},
+			}
+			dir := t.TempDir()
+			planPath := filepath.Join(dir, "plan.json")
+			if err := writeJSON(planPath, plan); err != nil {
+				t.Fatal(err)
+			}
+			tr := NewInMemoryPRTransport(nil)
+			if tc.failure != nil {
+				tr.FailQueue["enable_auto_merge"] = []error{tc.failure}
+			}
+			res, err := RunManagedPRPublish(ManagedPRPublishOptions{
+				Kind: "maintenance", Repo: "owner/repo", RepoDir: repo, RemoteURL: remote,
+				StatePath: filepath.Join(dir, "state.json"), PlanPath: planPath, Transport: tr,
+			})
+			if err != nil || res.Status != "PR_CREATED" || res.AutoMergeEnabled != tc.want {
+				t.Fatalf("result = %+v, err = %v", res, err)
+			}
+			if tc.failure != nil && res.AutoMergeReason != "token_insufficient_permissions_403" {
+				t.Fatalf("fallback reason = %q", res.AutoMergeReason)
+			}
+			if tr.PRs[res.PRNumber].AutoMergeRequest != tc.want {
+				t.Fatalf("unexpected remote auto-merge state: %+v", tr.PRs[res.PRNumber])
 			}
 		})
 	}
