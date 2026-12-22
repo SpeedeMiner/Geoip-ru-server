@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -19,6 +20,10 @@ import (
 // researchASN collects fresh evidence only. Discovery labels never become claims.
 // Classification revalidates claims separately from collection.
 func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[string]any {
+	return researchASNWithGeofeedClient(ctx, asn, fetch, nil)
+}
+
+func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJSONFetcher, geofeedClient *http.Client) map[string]any {
 	subject := fmt.Sprintf("AS%d", asn)
 	stamp := time.Now().UTC().Format(time.RFC3339)
 	sources := map[string]bool{}
@@ -349,6 +354,33 @@ func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[st
 		}
 		rpkiByAF[family.name] = map[string]any{"sampled": len(sample), "checked": checked, "statuses": sortedKeys(statuses)}
 	}
+	// Geofeed is advisory. Only a complete, unambiguous result agreeing with
+	// the RIR registration can contribute an independent country signal.
+	geofeedCountries, geofeedForeign := []string{}, []string{}
+	if len(geofeeds) > 0 && len(v4)+len(v6) > 0 {
+		prefixes := make([]netip.Prefix, 0, len(v4)+len(v6))
+		for _, raw := range append(append([]string{}, v4...), v6...) {
+			if p, err := netip.ParsePrefix(raw); err == nil {
+				prefixes = append(prefixes, p)
+			}
+		}
+		var feedErrors []string
+		var complete bool
+		geofeedCountries, geofeedForeign, feedErrors, complete = collectResearchGeofeeds(ctx, geofeedClient, sortedKeys(geofeeds), prefixes)
+		errors = append(errors, feedErrors...)
+		rirCountries := countries["RIR_REGISTRATION"]
+		if complete && len(geofeedCountries) == 1 && geofeedRegional(geofeedCountries[0]) && len(rirCountries) == 1 && rirCountries[geofeedCountries[0]] {
+			sources["operator:geofeed"] = true
+			claim("operator:geofeed", "OPERATOR", "GEOFEED", "OPERATOR_GEOFEED", subject, geo, geofeedCountries[0])
+		}
+		regionalRIR := false
+		for country := range rirCountries {
+			regionalRIR = regionalRIR || geofeedRegional(country)
+		}
+		if !regionalRIR {
+			geofeedForeign = []string{}
+		}
+	}
 	shodanTags := map[string]bool{}
 	shodanSampled := 0
 	for _, ip := range selectShodanSampleIPv4(v4, shodanMaxSamplesPerASN) {
@@ -375,6 +407,8 @@ func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[st
 			families["BGP_ROUTING"] = true
 		case "ripestat:rpki-validation":
 			families["RPKI"] = true
+		case "operator:geofeed":
+			families["OPERATOR_GEOFEED"] = true
 		default:
 			families[registration] = true
 		}
@@ -385,6 +419,8 @@ func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[st
 	evidence := map[string]any{"registration_country": registrationCountry, "org_handles": sortedKeys(orgHandles), "prefix_countries": sortedKeys(prefixCountries), "asn": asn, "fetched_at": stamp, "holder": holder, "announced": announced, "ipv4_prefixes": v4, "ipv6_prefixes": v6, "org_handle": org, "org_name": orgName, "as_name": asName, "descr": sortedKeys(descr), "email_domains": sortedKeys(domains), "geofeed_urls": sortedKeys(geofeeds), "peeringdb_type": pdbType, "peeringdb_name": pdbName, "peeringdb_website": pdbWebsite, "rpki_statuses": sortedKeys(rpki), "rpki_by_af": rpkiByAF, "sources": sortedKeys(sources), "country_signals": regional, "ownership_signals": owner, "errors": errors, "mandatory_source_errors": mandatory, "source_independence": map[string]any{"independent_families": sortedKeys(families), "regional": researchClaimSummary(countries, regional), "ownership": researchClaimSummary(names, owner)}}
 	evidence["shodan_tags"] = sortedKeys(shodanTags)
 	evidence["shodan_sampled_ips"] = shodanSampled
+	evidence["geofeed_countries"] = geofeedCountries
+	evidence["geofeed_foreign_prefixes"] = geofeedForeign
 	return evidence
 }
 
@@ -607,6 +643,8 @@ func researchSourceSpec(source string) (issuer, dataset, family, endpoint, kind 
 		return "PEERINGDB", "NET", "PEERINGDB", endpoint, "ORGANIZATION_IDENTITY"
 	case "peeringdb:website":
 		return "PEERINGDB", "NET", "PEERINGDB", "peeringdb:net", "REGIONAL_AFFILIATION"
+	case "operator:geofeed":
+		return "OPERATOR", "GEOFEED", "OPERATOR_GEOFEED", endpoint, "REGIONAL_AFFILIATION"
 	case "ripestat:announced-prefixes", "ripestat:routing-status", "ripestat:prefix-overview", "ripe-ris:prefixes", "routeviews:prefixes", "ipverse:asn-prefixes":
 		return "", "", "BGP_ROUTING", endpoint, ""
 	case "ripestat:rpki-validation":

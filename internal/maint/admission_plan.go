@@ -601,6 +601,20 @@ func validateAdmissionCandidate(
 	if !matches(regional, country) {
 		return nil, nil, 0, 0, "insufficient_independent_regional_evidence"
 	}
+	// Operator geofeeds are research evidence. Automatic admission must still
+	// have the required regional corroboration from the existing sources.
+	withoutGeofeed := make([]map[string]string, 0, len(geo))
+	for _, signal := range geo {
+		if signal["source"] != "operator:geofeed" {
+			withoutGeofeed = append(withoutGeofeed, signal)
+		}
+	}
+	if len(withoutGeofeed) != len(geo) {
+		evidence["country_signals"] = withoutGeofeed
+		if !matches(revalidateResearchClaims(evidence, "country_signals", "REGIONAL_AFFILIATION"), country) {
+			return nil, nil, 0, 0, "geofeed_requires_independent_regional_evidence"
+		}
+	}
 	if !matches(ownership, strings.ToLower(normalizeResearchGroup(researchText(entry["organization"]), asn))) {
 		return nil, nil, 0, 0, "insufficient_independent_ownership_evidence"
 	}

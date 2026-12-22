@@ -1,3 +1,14 @@
+## Current state / resume from — operator Geofeed research, 2026-12-22 UTC
+
+- F-ID N/A, R2. Base `f561d0c5970e8aa95673973e934dae1099f1b3db` on `research/operator-geofeed`. Local verification covers the candidate working tree before commit. Record the resulting checked HEAD and CI in the PR description.
+- Fetch up to three HTTPS feeds per ASN with a 10-second timeout, public-address validation and a 2 MiB limit. Parse RFC 8805 rows overlapping announced prefixes. Record up to 20 foreign prefixes for regional ASNs in research evidence. A single regional country agreeing with RIR adds an `OPERATOR_GEOFEED` signal. Automatic admission still requires independent regional corroboration without Geofeed.
+- Windows PowerShell `go vet ./internal/maint/...` and `go test -race -count=1 ./internal/maint/...` PASS. The first race run failed on sandbox Git/MSYS permissions for local bare repositories. The repeat outside the sandbox passed with `GIT_ALLOW_PROTOCOL=file`. Focused Geofeed tests and `git diff --check` PASS. Read-only live parser smoke tests on two URLs from RIPE WHOIS passed, matching NL for `2a0b:4e07:6300::/48` and AU for `31.204.32.0/20`. This smoke test supplied prefixes directly. Candidate CI remains unverified.
+- Production registries, exclusion tables and DAT generation inputs are unchanged. Expected IPv4/IPv6 output delta 0/0, artifact delta unmeasured. Next review the working tree and verify exact-HEAD CI if a PR is opened.
+
+### Merged PR reconciliation — admission auto-merge and batching, 2026-12-22 UTC
+
+- [PR #288](https://github.com/SpeedeMiner/Geoip-ru-server/pull/288), F-ID N/A, R2, base `400ea2ee551e27d413342f4988912576ece55efd`, checked HEAD `4a29c09e36485acc7328d7574f0e107e9e501951`, merged as `f561d0c5970e8aa95673973e934dae1099f1b3db`. Five exact-HEAD workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51124345961), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51124345919), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51124346165), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51124346176) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51124345948). Publish and dispatch-cas SKIPPED. No push runs returned for the merge SHA, publication unverified. Registry inputs unchanged, expected IPv4/IPv6 delta 0/0, artifact delta unmeasured.
+
 ## Current state / resume from — admission auto-merge and batching, 2026-12-22 UTC
 
 - F-ID N/A, R2 (automatic admission PR lifecycle). Base and checked repository HEAD `400ea2ee551e27d413342f4988912576ece55efd`; candidate changes are uncommitted on `fix/admission-auto-merge-batching`. Local verification covers the working tree. No candidate commit or CI exists yet.
