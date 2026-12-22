@@ -1,3 +1,9 @@
+## Current state / resume from — Geofeed quality alerts, 2026-12-22 UTC
+
+- F-ID N/A, R2. Base `f561d0c5970e8aa95673973e934dae1099f1b3db`, previous checked HEAD `c7bf10f31ee3936a2307109abab554486d72e48e` in [PR #289](https://github.com/SpeedeMiner/Geoip-ru-server/pull/289). Previous HEAD passed [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51129428226), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51129428153), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51129428163), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51129428384) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51129428283). These results apply only to that HEAD.
+- Persist foreign prefix/country pairs in research state, retain prior findings on incomplete fetches, and reconcile new uncovered entries through the existing quality issue. The planner can use Geofeed with matching RIR and active BGP evidence. Workflow pulls managed state read-only. No policy, exclusion table or DAT changes.
+- Windows `go vet ./internal/maint/... ./cmd/geoip-ctl/... ./internal/ciguard/...`, focused Geofeed tests and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/... ./internal/ciguard/...` PASS on the final working tree. Race tests ran outside the sandbox with file-only Git transport. Expected IPv4/IPv6 delta 0/0, artifact delta unmeasured. Next verify new HEAD CI and record it in the PR description.
+
 ## Current state / resume from — operator Geofeed research, 2026-12-22 UTC
 
 - F-ID N/A, R2. Base `f561d0c5970e8aa95673973e934dae1099f1b3db` on `research/operator-geofeed`. Local verification covers the candidate working tree before commit. Record the resulting checked HEAD and CI in the PR description.

@@ -601,18 +601,18 @@ func validateAdmissionCandidate(
 	if !matches(regional, country) {
 		return nil, nil, 0, 0, "insufficient_independent_regional_evidence"
 	}
-	// Operator geofeeds are research evidence. Automatic admission must still
-	// have the required regional corroboration from the existing sources.
-	withoutGeofeed := make([]map[string]string, 0, len(geo))
-	for _, signal := range geo {
-		if signal["source"] != "operator:geofeed" {
-			withoutGeofeed = append(withoutGeofeed, signal)
+	// A Geofeed can corroborate RIR, but cannot replace it.
+	if containsPlanningString(sources, "operator:geofeed") {
+		rir := make([]map[string]string, 0, len(geo))
+		for _, signal := range geo {
+			_, _, family, _, _ := researchSourceSpec(signal["source"])
+			if family == "RIR_REGISTRATION" {
+				rir = append(rir, signal)
+			}
 		}
-	}
-	if len(withoutGeofeed) != len(geo) {
-		evidence["country_signals"] = withoutGeofeed
-		if !matches(revalidateResearchClaims(evidence, "country_signals", "REGIONAL_AFFILIATION"), country) {
-			return nil, nil, 0, 0, "geofeed_requires_independent_regional_evidence"
+		evidence["country_signals"] = rir
+		if values := revalidateResearchClaims(evidence, "country_signals", "REGIONAL_AFFILIATION")["values"].([]string); len(values) != 1 || values[0] != country {
+			return nil, nil, 0, 0, "geofeed_requires_rir_regional_evidence"
 		}
 	}
 	if !matches(ownership, strings.ToLower(normalizeResearchGroup(researchText(entry["organization"]), asn))) {

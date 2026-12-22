@@ -27,7 +27,26 @@ const (
 type geofeedSummary struct {
 	countries                         []string
 	regionalPrefixes, foreignPrefixes int
-	foreignExamples                   []string
+	foreignExamples                   []geofeedForeignPrefix
+}
+
+type geofeedForeignPrefix struct {
+	Prefix  string `json:"prefix"`
+	Country string `json:"country"`
+}
+
+func sortedGeofeedForeign(rows map[geofeedForeignPrefix]bool) []geofeedForeignPrefix {
+	out := make([]geofeedForeignPrefix, 0, len(rows))
+	for row := range rows {
+		out = append(out, row)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Prefix != out[j].Prefix {
+			return out[i].Prefix < out[j].Prefix
+		}
+		return out[i].Country < out[j].Country
+	})
+	return out[:min(len(out), geofeedMaxExamples)]
 }
 
 // Reject non-public destinations at connection time, including DNS answers.
@@ -225,8 +244,8 @@ func geofeedRegional(country string) bool {
 	return country == "RU" || country == "BY" || country == "KZ"
 }
 
-func collectResearchGeofeeds(ctx context.Context, client *http.Client, urls []string, prefixes []netip.Prefix) ([]string, []string, []string, bool) {
-	countries, foreign := map[string]bool{}, map[string]bool{}
+func collectResearchGeofeeds(ctx context.Context, client *http.Client, urls []string, prefixes []netip.Prefix) ([]string, []geofeedForeignPrefix, []string, bool) {
+	countries, foreign := map[string]bool{}, map[geofeedForeignPrefix]bool{}
 	issues := []string{}
 	complete := len(urls) <= geofeedMaxURLs
 	if !complete {
@@ -249,8 +268,7 @@ func collectResearchGeofeeds(ctx context.Context, client *http.Client, urls []st
 			foreign[prefix] = true
 		}
 	}
-	examples := sortedKeys(foreign)
-	return sortedKeys(countries), examples[:min(len(examples), geofeedMaxExamples)], issues, complete
+	return sortedKeys(countries), sortedGeofeedForeign(foreign), issues, complete
 }
 
 func parseGeofeed(raw []byte, asnPrefixes []netip.Prefix) (geofeedSummary, error) {
@@ -269,7 +287,7 @@ func parseGeofeed(raw []byte, asnPrefixes []netip.Prefix) (geofeedSummary, error
 	}
 	reader := csv.NewReader(&cleaned)
 	reader.FieldsPerRecord = -1
-	countries, regional, foreign := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	countries, regional, foreign := map[string]bool{}, map[string]bool{}, map[geofeedForeignPrefix]bool{}
 	for {
 		row, err := reader.Read()
 		if errors.Is(err, io.EOF) {
@@ -302,9 +320,8 @@ func parseGeofeed(raw []byte, asnPrefixes []netip.Prefix) (geofeedSummary, error
 		if geofeedRegional(country) {
 			regional[p.String()] = true
 		} else {
-			foreign[p.String()] = true
+			foreign[geofeedForeignPrefix{p.String(), country}] = true
 		}
 	}
-	examples := sortedKeys(foreign)
-	return geofeedSummary{countries: sortedKeys(countries), regionalPrefixes: len(regional), foreignPrefixes: len(foreign), foreignExamples: examples[:min(len(examples), geofeedMaxExamples)]}, nil
+	return geofeedSummary{countries: sortedKeys(countries), regionalPrefixes: len(regional), foreignPrefixes: len(foreign), foreignExamples: sortedGeofeedForeign(foreign)}, nil
 }

@@ -356,7 +356,8 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 	}
 	// Geofeed is advisory. Only a complete, unambiguous result agreeing with
 	// the RIR registration can contribute an independent country signal.
-	geofeedCountries, geofeedForeign := []string{}, []string{}
+	geofeedCountries, geofeedForeign := []string{}, []geofeedForeignPrefix{}
+	geofeedComplete := false
 	if len(geofeeds) > 0 && len(v4)+len(v6) > 0 {
 		prefixes := make([]netip.Prefix, 0, len(v4)+len(v6))
 		for _, raw := range append(append([]string{}, v4...), v6...) {
@@ -367,6 +368,7 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 		var feedErrors []string
 		var complete bool
 		geofeedCountries, geofeedForeign, feedErrors, complete = collectResearchGeofeeds(ctx, geofeedClient, sortedKeys(geofeeds), prefixes)
+		geofeedComplete = complete
 		errors = append(errors, feedErrors...)
 		rirCountries := countries["RIR_REGISTRATION"]
 		if complete && len(geofeedCountries) == 1 && geofeedRegional(geofeedCountries[0]) && len(rirCountries) == 1 && rirCountries[geofeedCountries[0]] {
@@ -378,7 +380,7 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 			regionalRIR = regionalRIR || geofeedRegional(country)
 		}
 		if !regionalRIR {
-			geofeedForeign = []string{}
+			geofeedForeign = []geofeedForeignPrefix{}
 		}
 	}
 	shodanTags := map[string]bool{}
@@ -421,6 +423,7 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 	evidence["shodan_sampled_ips"] = shodanSampled
 	evidence["geofeed_countries"] = geofeedCountries
 	evidence["geofeed_foreign_prefixes"] = geofeedForeign
+	evidence["geofeed_complete"] = geofeedComplete
 	return evidence
 }
 

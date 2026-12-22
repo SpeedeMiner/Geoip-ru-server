@@ -32,7 +32,7 @@ func TestGeofeedParse(t *testing.T) {
 		return geofeedTestResponse(200, feed), nil
 	})}
 	got, err := fetchAndParseGeofeed(context.Background(), client, "https://8.8.8.8/feed", prefixes)
-	if err != nil || !slices.Equal(got.countries, []string{"BY", "KZ", "NL", "RU"}) || got.regionalPrefixes != 3 || got.foreignPrefixes != 1 || !slices.Equal(got.foreignExamples, []string{"8.8.8.128/25"}) {
+	if err != nil || !slices.Equal(got.countries, []string{"BY", "KZ", "NL", "RU"}) || got.regionalPrefixes != 3 || got.foreignPrefixes != 1 || !slices.Equal(got.foreignExamples, []geofeedForeignPrefix{{"8.8.8.128/25", "NL"}}) {
 		t.Fatalf("summary %+v, error %v", got, err)
 	}
 }
@@ -87,10 +87,10 @@ func TestResearchGeofeedAdvisory(t *testing.T) {
 		name, feed, rir       string
 		urls                  int
 		wantSignal, wantError bool
-		foreign               []string
+		foreign               []geofeedForeignPrefix
 	}{
 		{"agrees", "8.8.8.0/24,RU,,,\n", "RU", 1, true, false, nil},
-		{"mixed", "8.8.8.0/25,RU,,,\n8.8.8.128/25,NL,,,\n", "RU", 1, false, false, []string{"8.8.8.128/25"}},
+		{"mixed", "8.8.8.0/25,RU,,,\n8.8.8.128/25,NL,,,\n", "RU", 1, false, false, []geofeedForeignPrefix{{"8.8.8.128/25", "NL"}}},
 		{"rir conflict", "8.8.8.0/24,BY,,,\n", "RU", 1, false, false, nil},
 		{"offline", "", "RU", 1, false, true, nil},
 		{"too many", "8.8.8.0/24,RU,,,\n", "RU", 4, false, true, nil},
@@ -141,7 +141,7 @@ func TestResearchGeofeedAdvisory(t *testing.T) {
 			for _, row := range e["country_signals"].([]map[string]string) {
 				signal = signal || row["source"] == "operator:geofeed" && row["source_family"] == "OPERATOR_GEOFEED"
 			}
-			if signal != tc.wantSignal || !slices.Equal(e["geofeed_foreign_prefixes"].([]string), tc.foreign) {
+			if signal != tc.wantSignal || !slices.Equal(e["geofeed_foreign_prefixes"].([]geofeedForeignPrefix), tc.foreign) {
 				t.Fatalf("signal %v, evidence %+v", signal, e)
 			}
 			hasFeedError := slices.ContainsFunc(e["errors"].([]string), func(s string) bool { return strings.HasPrefix(s, "operator:geofeed") })
@@ -155,7 +155,7 @@ func TestResearchGeofeedAdvisory(t *testing.T) {
 	}
 }
 
-func TestGeofeedCannotQualifyAutomaticAdmission(t *testing.T) {
+func TestGeofeedAdmissionRequiresRIR(t *testing.T) {
 	now := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
 	entry := planningCandidate(64512, now, "Example Bank", []string{"192.0.2.0/24"}, []string{})
 	entry["coverage"] = map[string]any{"coverage_status": "EXACT", "uncovered_v4_ips": "256", "uncovered_v6_ips": "0", "announced_v4_ips": "256"}
@@ -166,7 +166,28 @@ func TestGeofeedCannotQualifyAutomaticAdmission(t *testing.T) {
 	signals := decision["country_signals"].([]map[string]string)
 	signals[1] = map[string]string{"source": "operator:geofeed", "issuer": "OPERATOR", "dataset": "GEOFEED", "upstream_lineage": "OPERATOR_GEOFEED", "source_family": "OPERATOR_GEOFEED", "target": "AS64512", "object_id": "AS64512", "observed_at": now.Format(time.RFC3339Nano), "claim_type": "REGIONAL_AFFILIATION", "value": "RU"}
 	decision["sources"] = append(decision["sources"].([]string), "operator:geofeed")
-	if _, _, _, _, reason := validateAdmissionCandidate(entry, 64512, nil, nil, nil, now); reason != "geofeed_requires_independent_regional_evidence" {
-		t.Fatalf("geofeed qualified automatic admission: %s", reason)
+	if _, _, _, _, reason := validateAdmissionCandidate(entry, 64512, nil, nil, nil, now); reason != "" {
+		t.Fatalf("RIR and geofeed rejected: %s", reason)
+	}
+	signals[0] = map[string]string{"source": "peeringdb:website", "issuer": "PEERINGDB", "dataset": "NET", "upstream_lineage": "PEERINGDB", "source_family": "PEERINGDB", "target": "AS64512", "object_id": "AS64512", "observed_at": now.Format(time.RFC3339Nano), "claim_type": "REGIONAL_AFFILIATION", "value": "RU"}
+	if _, _, _, _, reason := validateAdmissionCandidate(entry, 64512, nil, nil, nil, now); reason != "geofeed_requires_rir_regional_evidence" {
+		t.Fatalf("geofeed qualified without RIR: %s", reason)
+	}
+}
+
+func TestGeofeedResearchPersistence(t *testing.T) {
+	entry := map[string]any{"research_evidence": map[string]any{"registration_country": "RU", "geofeed_foreign_prefixes": []any{map[string]any{"prefix": "192.0.2.0/24", "country": "NL"}}, "other": "kept"}}
+	previous := entry["research_evidence"].(map[string]any)
+	evidence := map[string]any{"geofeed_complete": false, "geofeed_foreign_prefixes": []geofeedForeignPrefix{}, "registration_country": "UNKNOWN"}
+	mergeResearchGeofeed(previous, evidence)
+	persistResearchGeofeed(entry, evidence)
+	if len(entry["research_evidence"].(map[string]any)["geofeed_foreign_prefixes"].([]geofeedForeignPrefix)) != 1 || previous["registration_country"] != "RU" {
+		t.Fatal(entry)
+	}
+	evidence = map[string]any{"geofeed_complete": true, "geofeed_foreign_prefixes": []geofeedForeignPrefix{}}
+	mergeResearchGeofeed(previous, evidence)
+	persistResearchGeofeed(entry, evidence)
+	if _, ok := previous["geofeed_foreign_prefixes"]; ok || previous["other"] != "kept" {
+		t.Fatal(entry)
 	}
 }

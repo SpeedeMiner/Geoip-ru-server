@@ -163,3 +163,33 @@ func TestCDNQualityAlerts(t *testing.T) {
 		})
 	}
 }
+
+func TestGeofeedQualityAlerts(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, data string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	write("v41-regional-admission-exclusions.tsv", "prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on\n192.0.2.0/25\tRU\tNL\tAS64512\t2026-12-22\n192.0.2.128/25\tRU\tNL\tAS64512\t2026-12-22\n")
+	state := func(prefix string) string {
+		return write("state.json", `{"candidates":{"64512":{"research_evidence":{"registration_country":"RU","geofeed_foreign_prefixes":[{"prefix":"`+prefix+`","country":"NL"}]}}}}`)
+	}
+	opts := QualityAlertOptions{DryRun: true, DataDir: dir, ResearchStatePath: state("198.51.100.0/24")}
+	r, err := RunQualityAlert(opts)
+	if err != nil || r.Status != "ALERT" || len(r.Findings) != 1 || r.Findings[0].Category != "Geofeed Foreign Prefix" || r.Findings[0].Detail != "198.51.100.0/24\tRU\tNL\tAS64512" {
+		t.Fatalf("new prefix: %+v %v", r, err)
+	}
+	opts.ResearchStatePath = state("192.0.2.0/24")
+	r, err = RunQualityAlert(opts)
+	if err != nil || r.Status != "CLEAN" || len(r.Findings) != 0 {
+		t.Fatalf("covered prefix: %+v %v", r, err)
+	}
+	opts.ResearchStatePath = filepath.Join(dir, "missing.json")
+	if _, err := RunQualityAlert(opts); err == nil {
+		t.Fatal("missing state must not close alerts")
+	}
+}

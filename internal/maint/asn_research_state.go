@@ -295,6 +295,43 @@ type researchJobResult struct {
 	aborted  bool
 }
 
+// Preserve prior findings during incomplete fetches so an outage cannot close
+// a quality issue. A complete refresh replaces the previous findings.
+func mergeResearchGeofeed(previous, evidence map[string]any) {
+	if evidence["geofeed_complete"] == true || previous == nil {
+		return
+	}
+	old, err := planningDecode[[]geofeedForeignPrefix](previous["geofeed_foreign_prefixes"])
+	if err != nil || len(old) == 0 {
+		return
+	}
+	current, _ := evidence["geofeed_foreign_prefixes"].([]geofeedForeignPrefix)
+	rows := map[geofeedForeignPrefix]bool{}
+	for _, row := range append(old, current...) {
+		rows[row] = true
+	}
+	evidence["geofeed_foreign_prefixes"] = sortedGeofeedForeign(rows)
+}
+
+func persistResearchGeofeed(entry, evidence map[string]any) {
+	foreign, _ := evidence["geofeed_foreign_prefixes"].([]geofeedForeignPrefix)
+	stored, _ := entry["research_evidence"].(map[string]any)
+	if len(foreign) == 0 {
+		if stored != nil {
+			delete(stored, "geofeed_foreign_prefixes")
+		}
+		return
+	}
+	if stored == nil {
+		stored = map[string]any{}
+	}
+	stored["geofeed_foreign_prefixes"] = foreign
+	if evidence["geofeed_complete"] == true || !geofeedRegional(researchText(stored["registration_country"])) {
+		stored["registration_country"] = evidence["registration_country"]
+	}
+	entry["research_evidence"] = stored
+}
+
 func runPersistentASNResearch(ctx context.Context, path string, state map[string]any, fetch auditJSONFetcher, limit int, known, guards map[uint32]bool, masks researchCoverageMasks, now time.Time, importedOnly ...bool) (map[string]any, error) {
 	return runPersistentASNResearchWithWorkers(ctx, path, state, fetch, limit, 1, known, guards, masks, now, importedOnly...)
 }
@@ -338,6 +375,8 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 	commit := func(index int, evidence map[string]any) error {
 		asn := queue[index]
 		entry := entries[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+		previousEvidence, _ := entry["research_evidence"].(map[string]any)
+		mergeResearchGeofeed(previousEvidence, evidence)
 		row := map[string]any{"asn": asn, "organization": entry["organization"], "presumed_group": entry["presumed_group"], "discovery_sources": researchStrings(entry["evidence_sources"]), "discovery_reasons": researchStrings(entry["discovery_reasons"]), "automatic_admission": false}
 		if applyResearchEvidence(row, evidence, known, guards, masks) {
 			unavailable++
@@ -354,6 +393,9 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 			if k != "research_evidence" || len(researchStrings(entry["external_candidate_imports"])) > 0 {
 				entry[k] = v
 			}
+		}
+		if len(researchStrings(entry["external_candidate_imports"])) == 0 {
+			persistResearchGeofeed(entry, evidence)
 		}
 		entry["last_researched_at"] = now.UTC().Format(time.RFC3339Nano)
 		entry["recheck_attempts"] = attempts
