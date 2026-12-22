@@ -1,11 +1,11 @@
 SOURCE	LOCAL_FILE	FETCH_URL	SHA256	BYTES	STATUS
 TELEGRAM OFFICIAL CIDRS	telegram-official-cidrs.txt	https://core.telegram.org/resources/cidr.txt	3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651	227	downloaded
-AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.apnic.net/pub/stats/afrinic/delegated-afrinic-latest	26a9e8c8788210e412aadaf305f263fe63880cbed81b7253c76cb7c0c992d3bf	497342	downloaded
-APNIC DELEGATED STATS	delegated-apnic-latest	https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest	078923a9a598806c5b4d78e803ef1575a3eee57e285842ce17dbc2c7d484b555	4375034	downloaded
-ARIN DELEGATED STATS	delegated-arin-extended-latest	https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest	ae6a711b4ab5182ca984ca0c9d56c417a88b1df79776578572da8c384baa5846	13004345	downloaded
-LACNIC DELEGATED STATS	delegated-lacnic-latest	https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest	1663535298dc7c0f49c948e2e9dcb1ff93caf4620e61305fb1a0a78883ece237	4621199	downloaded
-RIPE NCC DELEGATED STATS	delegated-ripencc-latest	https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest	6843f9269e16a964dae9bf1d8d2e212d376f25f12f7cc2f9aa4f6b3c862351fb	8339801	downloaded
+AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.apnic.net/pub/stats/afrinic/delegated-afrinic-latest	5f1c7735c6897d82e515906160709c6bcfb8476714f6d6f9f48400245a88d50a	497342	downloaded
+APNIC DELEGATED STATS	delegated-apnic-latest	https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest	ac8870428ea21a4a2266ce03b17559e3d2befb75e42f3073d58013b75698a0ca	4375651	downloaded
+ARIN DELEGATED STATS	delegated-arin-extended-latest	https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest	e901c0b0b475848fff78bb22ec03e94f42a762a0c1319cf5ab158f1e422afb9e	13004500	downloaded
+LACNIC DELEGATED STATS	delegated-lacnic-latest	https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest	fba6e26df5f55bfcb17d32f048e215833a58af07a7148fd487f6ff078c6993c8	4621738	downloaded
+RIPE NCC DELEGATED STATS	delegated-ripencc-latest	https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest	8261bb7ddeb266fe0cf5ddfb8d411efa80ba9fd614989264b9c9f553c4365c5f	8340636	downloaded
 IANA IPV4 SPECIAL REGISTRY	iana-ipv4-special-registry.csv	https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry-1.csv	eb6a86019369dfaa928ce6122a9ffa64a60478654ea3122efd146892695d955b	2478	downloaded
 IANA IPV6 SPECIAL REGISTRY	iana-ipv6-special-registry.csv	https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry-1.csv	bf56772aef97fbf9b4a27c98b8511f2bb1ba96da4b9ccc12ab203a2496faba66	2300	downloaded
-IPVERSE ASN/BGP ARCHIVE	as-ip-blocks.tar.gz	https://codeload.github.com/ipverse/as-ip-blocks/tar.gz/refs/heads/master	23aae74ff49b3161a042084a265db2a4e940b6d934ea875e8b7073081364da76	16339107	downloaded
+IPVERSE ASN/BGP ARCHIVE	as-ip-blocks.tar.gz	https://codeload.github.com/ipverse/as-ip-blocks/tar.gz/refs/heads/master	e511cb18135e0c384778383b6fef489604ea4eceb2fb3d9cec65ee5b87de6259	16342959	downloaded
 ANTIFILTER SUBNET LIST	antifilter-subnet.lst	https://antifilter.download/list/subnet.lst	9e8267298be21d6c85011fe3ec4e62f687214e76912b59fb16ca660c19d1d25e	1079	downloaded

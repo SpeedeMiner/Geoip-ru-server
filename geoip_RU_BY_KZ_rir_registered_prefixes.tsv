@@ -7115,7 +7115,8 @@ RU	159.194.196.0/22	ripencc	assigned
 RU	159.194.200.0/21	ripencc	assigned
 RU	159.194.208.0/20	ripencc	assigned
 RU	159.194.224.0/19	ripencc	assigned
-RU	159.200.0.0/18	ripencc	assigned
+RU	159.200.0.0/19	ripencc	allocated
+RU	159.200.32.0/19	ripencc	assigned
 RU	159.200.80.0/21	ripencc	allocated
 RU	159.200.88.0/21	ripencc	allocated
 RU	159.200.128.0/18	ripencc	allocated
@@ -12649,7 +12650,6 @@ RU	2001:67c:f88::/48	ripencc	assigned
 RU	2001:67c:f98::/48	ripencc	assigned
 RU	2001:67c:fa0::/48	ripencc	assigned
 RU	2001:67c:fb0::/48	ripencc	assigned
-RU	2001:67c:fb4::/48	ripencc	assigned
 RU	2001:67c:fcc::/48	ripencc	assigned
 RU	2001:67c:1008::/47	ripencc	assigned
 RU	2001:67c:107c::/48	ripencc	assigned
