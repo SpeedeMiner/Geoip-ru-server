@@ -527,7 +527,11 @@ func attemptStateSyncPush(
 		} else {
 			merged = cloneStateMap(localData)
 		}
-		canon, err := CanonicalStateBytes(merged)
+		encode := CanonicalStateBytes
+		if name == "v42-asn-research-state.json" {
+			encode = compactResearchStateBytes
+		}
+		canon, err := encode(merged)
 		if err != nil {
 			return false, err
 		}

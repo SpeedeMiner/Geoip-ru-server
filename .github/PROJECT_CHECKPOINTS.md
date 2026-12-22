@@ -1,3 +1,16 @@
+## Current state / resume from — research state compaction and CI tool reuse, 2026-12-22 UTC
+
+- F-ID N/A, R2 for managed-state serialization and publication workflow wiring. Base and checked Git HEAD `079d2e32cd6f9856e6a16ad693da10cfe4df1b52`, branch `fix/research-state-workflow-compaction`. Checks cover the uncommitted working tree. No candidate CI or merge exists.
+- Compact only the research state on save and CAS push. Prune active prefixes for the specified terminal and noisy statuses, retain counts, fingerprints, lifecycle, recheck dates and admission batches. Preserve complete prefixes for reviewable candidates and remove matching duplicates from research evidence. Imported coverage refresh uses full active lists when available and leaves old coverage bound to its original masks when lists were pruned.
+- The read-only `v42-maintenance-state` snapshot `e534bc34dfcf7ba753ae626024efb979f8367df7` contained 1,146 candidates. Local serialization reduced 10,645,192 B to 6,171,281 B. The remote state branch was not modified.
+- Build one CGO-disabled Linux/amd64 `geoip-ctl` artifact and bind downloads to its artifact ID with digest and SHA-256 verification. Keep the test SDK, offline replay tool bundle, publication preflight and existing permissions. Workflow LF and action pins pass ciguard.
+- Windows PowerShell `go vet ./...` and `go test -race -count=1 ./internal/maint/... ./internal/ciguard/... ./cmd/geoip-ctl/...` PASS. The race suite passed outside the sandbox with `GIT_ALLOW_PROTOCOL=file` after Git/MSYS denied local bare-repository access inside it. Linux/amd64 cross-build and `git diff --check` PASS.
+- Production policy and registry inputs are unchanged. Expected IPv4/IPv6 coverage delta 0/0; published artifact parity and publication remain unverified. Next verify exact-HEAD PR CI and record results in the PR description if a PR is opened.
+
+### Merged PR reconciliation — client DNS control expansion, 2026-12-22 UTC
+
+- [PR #292](https://github.com/SpeedeMiner/Geoip-ru-server/pull/292), F-ID N/A, R1, base `e39d58b5ebca20c84fcd7278f1c146fe53bc3ce6`, checked HEAD `09bf137d2880d3774558dce27a1dcdc0b093d25f`, squash merged as `079d2e32cd6f9856e6a16ad693da10cfe4df1b52` with skip CI. Five exact-HEAD workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51148600179) and [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51148600162). Build, candidate and offline replay jobs SKIPPED for the documentation-only workflow filter. No push run returned for the merge SHA. Publication unverified, expected IPv4/IPv6 delta 0/0. Final results are in the PR comment.
+
 ## Current state / resume from — client DNS control expansion, 2026-12-22 UTC
 
 - F-ID N/A, R1. Base and repository HEAD `e39d58b5ebca20c84fcd7278f1c146fe53bc3ce6`, branch `audit/expand-client-dns-controls-20261222`. Local verification covers the uncommitted working tree. Candidate CI is unverified.
