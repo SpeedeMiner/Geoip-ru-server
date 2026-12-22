@@ -56,6 +56,12 @@ flowchart TD
 
 ## 3. Постоянное состояние (`v42-maintenance-state`) и бюджеты
 
+Еженедельный IXP discovery выполняется в обычном `asn-audit` и сохраняет время успешного прохода в `peeringdb_ixp_last_run_at`. PeeringDB `netixlan` запрашивается с паузой 1,5 с, таймаутом 15 с и пределом 8 МиБ на ответ. При 429/5xx проход остаётся незавершённым и повторяется в следующем запуске. До 25 новых ASN за проход получают источник `peeringdb:ixp:<IX_NAME>` после проверки RIR-страны и исключения реестров и global guard.
+
+Запрошенные ID 268, 450 и 1060 не вернули участников в проверке 2026-12-22 UTC. Для SPB-IX и PITER-IX добавлены актуальные записи 107 и 2149. Исторический DATAIX проверяется также по записи 358, которая сейчас называется GNM-IX. Имя обмена в ответе проверяется перед использованием. [PeeringDB API](https://docs.peeringdb.com/api_specs/)
+
+Зарубежные IXP-кандидаты с активными префиксами остаются в `MANUAL_REVIEW` для отдельной проверки service overlay. Планировщик блокирует их прямой допуск в CORE/DIRECT. `quality-alert --research-state` добавляет до 15 строк `IXP Overlay Candidate` в общий quality issue. После появления ASN в overlay, корпоративном реестре или global guard либо перехода в `REJECTED_POLICY` строка исчезает. При отсутствии остальных находок issue закрывается.
+
 [`internal/maint/state_merge.go`](../internal/maint/state_merge.go) хранит 7 JSON-файлов на изолированной ветке `v42-maintenance-state` (`pull_state` / `push_state` с оптимистичной конкурентностью fetch -> semantic merge -> push с 3 попытками и восстановлением повреждённого JSON из git-истории):
 
 1. `v42-asn-research-state.json` — кандидаты, `discovery_cursor`, `research_cursor` + `cycle_generation`, `retry_handles` + `completed_handles` (завершённые не возвращаются в очередь), `admission_batches`.

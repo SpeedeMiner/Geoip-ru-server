@@ -551,6 +551,7 @@ func applyResearchEvidence(candidate map[string]any, evidence map[string]any, kn
 	// Preserve discovery context for grouping only; never add it to fresh claims or sources.
 	evidence["presumed_group"] = candidate["presumed_group"]
 	evidence["discovery_reasons"] = candidate["discovery_reasons"]
+	evidence["discovery_sources"] = candidate["discovery_sources"]
 	candidate["research_evidence"] = evidence
 	for key, value := range evaluateResearchCandidate(evidence, known, guards) {
 		candidate[key] = value
@@ -936,6 +937,9 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 	case known[asn]:
 		class, risk, lifecycle = "ALREADY_ADMITTED", "LOW", "ADMITTED"
 		reasons = append(reasons, "Existing production registry")
+	case affiliation == "FOREIGN" && !ixpRegionalCountry(regCountry) && regCountry != "UNKNOWN" && len(ixpDiscoverySources(e)) > 0 && announcement == "ACTIVE" && len(mandatory) == 0:
+		class, risk, lifecycle = "SERVICE_OVERLAY_REVIEW", "HIGH", "MANUAL_REVIEW"
+		reasons = append(reasons, "Foreign IXP member requires manual service overlay review")
 	case affiliation == "FOREIGN":
 		class, risk, lifecycle = "FOREIGN_REJECT", "HIGH", "REJECTED_POLICY"
 		reasons = append(reasons, "Foreign regional affiliation")

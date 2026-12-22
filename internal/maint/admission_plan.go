@@ -528,6 +528,11 @@ func validateAdmissionCandidate(
 	if known[asn] {
 		return nil, nil, 0, 0, "already_in_registry"
 	}
+	// Foreign IXP discoveries can only enter the separately reviewed service
+	// overlay. Never let a stale or differently classified record reach DIRECT.
+	if len(ixpDiscoverySources(entry)) > 0 && !ixpRegionalCountry(researchText(entry["registration_country"])) {
+		return nil, nil, 0, 0, "ixp_foreign_requires_overlay_review"
+	}
 	lifecycle := researchText(entry["lifecycle_status"])
 	if lifecycle != "AUTO_APPROVED" && lifecycle != "MANUAL_REVIEW" {
 		return nil, nil, 0, 0, "lifecycle_" + lifecycle

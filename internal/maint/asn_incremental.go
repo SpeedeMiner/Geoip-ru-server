@@ -30,6 +30,18 @@ type incrementalObservation struct {
 	Prefixes []string `json:"prefixes"`
 }
 
+// IXP discovery shares the managed research checkpoint and the normal ASN
+// research queue. It never writes a production registry.
+func runIncrementalPeeringDBIXP(ctx context.Context, path string, state map[string]any, known, guards map[uint32]bool, client *http.Client, fetch auditJSONFetcher, now time.Time) (map[string]any, error) {
+	report := discoverPeeringDBIXP(ctx, state, known, guards, client, fetch, now, waitPeeringDBIXP)
+	if report["status"] == "COLLECTED" || report["status"] == "PARTIAL" {
+		if err := saveResearchProgress(path, state, now); err != nil {
+			return nil, err
+		}
+	}
+	return report, nil
+}
+
 // prioritizeImportedNetNew uses only fresh, release-bound exact measurements.
 // Unknown measurements remain eligible for research.
 func prioritizeImportedNetNew(queue []uint32, entries map[string]any, masks researchCoverageMasks, now time.Time) ([]uint32, []uint32) {

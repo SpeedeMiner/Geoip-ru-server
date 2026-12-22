@@ -165,6 +165,9 @@ func enqueueResearchCandidates(state map[string]any, rows []map[string]any, now 
 		}
 		entry["evidence_sources"] = researchStrings(entry["evidence_sources"], row["discovery_sources"])
 		entry["discovery_reasons"] = researchStrings(entry["discovery_reasons"], row["discovery_reasons"])
+		if entry["discovery_source"] == nil && row["discovery_source"] != nil {
+			entry["discovery_source"], entry["discovery_reason"] = row["discovery_source"], row["discovery_reason"]
+		}
 		entry["automatic_admission"] = false
 	}
 }

@@ -193,3 +193,46 @@ func TestGeofeedQualityAlerts(t *testing.T) {
 		t.Fatal("missing state must not close alerts")
 	}
 }
+
+func TestIXPQualityAlertsAndRegistryReconciliation(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"geoip_RU_company_asns.tsv", "geoip_RU_company_asn_policy.tsv", "v41-global-infrastructure-asns.tsv", "v42-verified-service-overlay.tsv", "v41-regional-admission-exclusions.tsv"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "data", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := map[string]any{"candidates": map[string]any{
+		"4294967290": map[string]any{"lifecycle_status": "MANUAL_REVIEW", "organization": "Example Service", "registration_country": "NL", "evidence_sources": []string{"peeringdb:ixp:MSK-IX"}, "active_ipv4_prefixes": []string{"192.0.2.0/24"}, "active_ipv6_prefixes": []string{"2001:db8::/48"}},
+		"4294967289": map[string]any{"lifecycle_status": "REJECTED_POLICY", "registration_country": "NL", "evidence_sources": []string{"peeringdb:ixp:BY-IX"}, "active_ipv4_prefixes": []string{"192.0.2.0/24"}},
+	}}
+	statePath := filepath.Join(dir, "state.json")
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statePath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	opts := QualityAlertOptions{DryRun: true, DataDir: dir, ResearchStatePath: statePath}
+	r, err := RunQualityAlert(opts)
+	if err != nil || r.Status != "ALERT" || len(r.Findings) != 1 || r.Findings[0].Category != "IXP Overlay Candidate" || !strings.Contains(r.Findings[0].Detail, "AS4294967290 — Example Service (registration_country=NL, IXP=MSK-IX, IPv4=1, IPv6=1)") {
+		t.Fatalf("alert: %+v %v", r, err)
+	}
+	overlay := filepath.Join(dir, "v42-verified-service-overlay.tsv")
+	raw, err = os.ReadFile(overlay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = append(raw, []byte("\nAS4294967290\tExample Service\tNL\tReviewed\t2026-12-22\thttps://example.net\t-\n")...)
+	if err := os.WriteFile(overlay, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err = RunQualityAlert(opts)
+	if err != nil || r.Status != "CLEAN" || len(r.Findings) != 0 {
+		t.Fatalf("reviewed overlay: %+v %v", r, err)
+	}
+}
