@@ -215,6 +215,93 @@ func qualityGeofeedFindings(state map[string]any, dataDir string) ([]QualityAler
 	return findings, nil
 }
 
+// qualityIXPFindings reports only unregistered, actively routed IXP candidates.
+// Read the current registries on every run so a reviewed entry clears its alert.
+func qualityIXPFindings(state map[string]any, dataDir string) ([]QualityAlertFinding, error) {
+	entries, ok := state["candidates"].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid research candidates")
+	}
+	hasIXP := false
+	for _, raw := range entries {
+		entry, _ := raw.(map[string]any)
+		if entry["lifecycle_status"] == "MANUAL_REVIEW" && len(ixpDiscoverySources(entry)) > 0 {
+			hasIXP = true
+			break
+		}
+	}
+	if !hasIXP {
+		return nil, nil
+	}
+	targets, guards, err := readASNMonitorTargets(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	excluded := map[uint32]bool{}
+	for _, target := range targets {
+		excluded[target.asn] = true
+	}
+	keys := make([]uint32, 0, len(entries))
+	for key := range entries {
+		n, err := strconv.ParseUint(key, 10, 32)
+		if err != nil || n == 0 || strconv.FormatUint(n, 10) != key {
+			return nil, fmt.Errorf("invalid research ASN %q", key)
+		}
+		keys = append(keys, uint32(n))
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+	countPrefixes := func(raw any, ipv4 bool) int {
+		values, err := planningDecode[[]string](raw)
+		if err != nil {
+			return 0
+		}
+		seen := map[string]bool{}
+		for _, value := range values {
+			p, err := netip.ParsePrefix(value)
+			if err == nil && p == p.Masked() && p.Bits() > 0 && p.Addr().Is4() == ipv4 {
+				seen[p.String()] = true
+			}
+		}
+		return len(seen)
+	}
+	cleanName := func(s string) string {
+		s = strings.Join(strings.Fields(s), " ")
+		s = strings.NewReplacer("`", "'", "[", "(", "]", ")", "<", "(", ">", ")", "*", "", "_", " ").Replace(s)
+		r := []rune(s)
+		if len(r) > 120 {
+			s = string(r[:120])
+		}
+		return s
+	}
+	findings := []QualityAlertFinding{}
+	for _, asn := range keys {
+		entry, ok := entries[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+		if !ok || excluded[asn] || guards[asn] || entry["lifecycle_status"] != "MANUAL_REVIEW" {
+			continue
+		}
+		sources := ixpDiscoverySources(entry)
+		country := researchCountry(researchText(entry["registration_country"]))
+		if len(sources) == 0 || country == "" || ixpRegionalCountry(country) {
+			continue
+		}
+		v4 := countPrefixes(entry["active_ipv4_prefixes"], true)
+		v6 := countPrefixes(entry["active_ipv6_prefixes"], false)
+		if v4+v6 == 0 {
+			continue
+		}
+		ixps := make([]string, 0, len(sources))
+		for _, source := range sources {
+			ixps = append(ixps, cleanName(strings.TrimPrefix(source, "peeringdb:ixp:")))
+		}
+		detail := fmt.Sprintf("AS%d — %s (registration_country=%s, IXP=%s, IPv4=%d, IPv6=%d)", asn, cleanName(researchText(entry["organization"])), country, strings.Join(ixps, ", "), v4, v6)
+		findings = append(findings, QualityAlertFinding{"IXP Overlay Candidate", detail})
+		if len(findings) == 15 {
+			break
+		}
+	}
+	return findings, nil
+}
+
 func qualityPolicy(dir string) (map[uint32]string, error) {
 	f, err := os.Open(filepath.Join(dir, "geoip_RU_company_asn_policy.tsv"))
 	if err != nil {
@@ -312,6 +399,11 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		if err != nil {
 			return res, fmt.Errorf("evaluate Geofeed findings: %w", err)
 		}
+		ixpFindings, err := qualityIXPFindings(state, dir)
+		if err != nil {
+			return res, fmt.Errorf("evaluate IXP findings: %w", err)
+		}
+		geofeedFindings = append(geofeedFindings, ixpFindings...)
 	}
 	res.QualityAlertReport = EvaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5], geofeedFindings...)
 	if opts.DryRun && opts.Repo == "" {

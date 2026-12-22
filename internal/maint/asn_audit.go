@@ -689,6 +689,16 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		if err != nil {
 			return err
 		}
+		if progress != nil {
+			ixp, ixpErr := runIncrementalPeeringDBIXP(ctx, progressPath, progress, known, guards, client, fetch, now)
+			if ixpErr != nil {
+				return ixpErr
+			}
+			discovery["peeringdb_ixp"] = ixp
+			for _, warning := range researchStrings(ixp["warnings"]) {
+				fmt.Fprintln(os.Stderr, "warning:", warning)
+			}
+		}
 	}
 	if opts.CAIDAASRel != "" && !opts.ResearchImported {
 		seeds, err := readCAIDASeedProviders(filepath.Join(dataDir, "v41-priority-asns.txt"))

@@ -1,3 +1,16 @@
+## Current state / resume from — weekly PeeringDB IXP discovery, 2026-12-22 UTC
+
+- F-ID N/A, R2. Base and local verification HEAD `2637edf22803335e3d6078acbc8f3f768bdf13ac`, branch `feature/peeringdb-ixp-discovery`. Verification covers the uncommitted working tree. Candidate CI and publication are unverified.
+- Weekly `netixlan` discovery uses a 1.5 s interval, 15 s timeout, 8 MiB response limit, pagination and RIR checks. Up to 25 foreign ASNs enter the existing research queue. Failed or partial scans do not start the cooldown. State merge preserves the IXP checkpoint.
+- Foreign IXP candidates with active prefixes go to manual service-overlay review. The admission planner rejects direct admission for foreign IXP candidates. The existing quality issue includes up to 15 findings and clears them when a registry changes or the candidate is rejected. No production policy or registry changed.
+- Windows PowerShell `go vet ./internal/maint/... ./cmd/geoip-ctl/... ./internal/ciguard/...` and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/... ./internal/ciguard/...` PASS on the working tree. The race run passed outside the sandbox with `GIT_ALLOW_PROTOCOL=file` after Git/MSYS failed on local bare repositories in the sandbox. Focused IXP tests and `git diff --check` PASS.
+- Read-only PeeringDB checks found no members for requested IDs 268, 450 and 1060. Current SPB-IX and PITER-IX entries 107 and 2149 were added. Historical DATAIX ID 358 is now GNM-IX and is checked as an additional source. A live 429 was observed during exploratory requests. No full live discovery or issue publication was run.
+- IPv4/IPv6 production inputs unchanged, expected delta 0/0. Artifact parity unmeasured. Next verify exact candidate HEAD in PR CI when a PR is opened and record CI in its description.
+
+### Merged PR reconciliation — official cloud and proxy feeds, 2026-12-22 UTC
+
+- [PR #290](https://github.com/SpeedeMiner/Geoip-ru-server/pull/290), F-ID N/A, R1, base `a6b6bdc2af3e81349d42e651dbd58b76451a9bc6`, checked HEAD `de70ac29261026b830560374acdd35c111d096ad`, merged as `2637edf22803335e3d6078acbc8f3f768bdf13ac`. Five exact-HEAD workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51135627802), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51135627683), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51135627835), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51135627936) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51135627748). Publish and dispatch-cas SKIPPED. No push runs returned for the merge SHA, publication unverified. Expected IPv4/IPv6 delta 0/0, artifact delta unmeasured.
+
 ## Current state / resume from — official CDN feeds, 2026-12-22 UTC
 
 - F-ID N/A, R1. Base and checked repository HEAD `a6b6bdc2af3e81349d42e651dbd58b76451a9bc6`, branch `audit/official-cloud-feeds`. Candidate changes are uncommitted. Advisory audit adds Apple Private Relay, Starlink, BunnyCDN, two OpenAI feeds and Azure Public Service Tags.

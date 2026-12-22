@@ -533,6 +533,20 @@ func MergeResearchStates(remoteState, localState map[string]any, admittedRegistr
 	}
 	merged["updated_at"] = maxTimestampText(rUpd, lUpd)
 
+	// Preserve the weekly IXP checkpoint across concurrent state writers.
+	if last := maxTimestampText(stateString(remoteState, "peeringdb_ixp_last_run_at"), stateString(localState, "peeringdb_ixp_last_run_at")); last != "" {
+		merged["peeringdb_ixp_last_run_at"] = last
+	}
+	rIXP, lIXP := stateString(remoteState, "peeringdb_ixp_checkpoint_at"), stateString(localState, "peeringdb_ixp_checkpoint_at")
+	if rIXP != "" || lIXP != "" {
+		checkpoint := remoteState
+		if lIXP != "" && (rIXP == "" || compareTimestampText(lIXP, rIXP) >= 0) {
+			checkpoint = localState
+		}
+		merged["peeringdb_ixp_checkpoint_at"] = checkpoint["peeringdb_ixp_checkpoint_at"]
+		merged["peeringdb_ixp_cursor_asn"] = checkpoint["peeringdb_ixp_cursor_asn"]
+	}
+
 	discIdx, discMeta := mergeCyclicCursor(
 		remoteState["discovery_cursor"], remoteState["discovery_cursor_meta"],
 		localState["discovery_cursor"], localState["discovery_cursor_meta"],
