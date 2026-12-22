@@ -105,8 +105,14 @@ func persistStateIfChanged(path string, state map[string]any, before []byte, now
 	version, _ := researchCounter(state["state_version"])
 	state["state_version"] = version + 1
 	state["updated_at"] = findingISO(now)
-	if err := writeJSON(path, state); err != nil {
-		return false, err
+	var writeErr error
+	if filepath.Base(path) == "v42-asn-research-state.json" {
+		writeErr = writeResearchState(path, state)
+	} else {
+		writeErr = writeJSON(path, state)
+	}
+	if writeErr != nil {
+		return false, writeErr
 	}
 	return true, nil
 }

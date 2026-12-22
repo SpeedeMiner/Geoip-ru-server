@@ -1,10 +1,13 @@
 package maint
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -150,7 +153,109 @@ func saveResearchProgress(path string, state map[string]any, now time.Time) erro
 	if path == "" { // Evaluation without persistence (dry run).
 		return nil
 	}
-	return writeJSON(path, state)
+	return writeResearchState(path, state)
+}
+
+// researchPrefixList accepts both freshly collected and JSON-decoded lists.
+func researchPrefixList(value any) ([]string, bool) {
+	switch list := value.(type) {
+	case []string:
+		return list, true
+	case []any:
+		out := make([]string, 0, len(list))
+		for _, item := range list {
+			s, ok := item.(string)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, s)
+		}
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
+// compactResearchCandidate keeps complete announcements for candidates that can
+// enter admission planning. The fingerprint was computed from the full lists
+// during research and must never be recomputed from a pruned record.
+func compactResearchCandidate(entry map[string]any) map[string]any {
+	out := make(map[string]any, len(entry))
+	for key, value := range entry {
+		out[key] = value
+	}
+	prune := false
+	switch researchText(entry["lifecycle_status"]) {
+	case "ADMITTED", "PUBLISHED", "REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING":
+		prune = true
+	}
+	evidence, _ := entry["research_evidence"].(map[string]any)
+	if evidence != nil {
+		copyEvidence := make(map[string]any, len(evidence))
+		for key, value := range evidence {
+			copyEvidence[key] = value
+		}
+		out["research_evidence"] = copyEvidence
+		evidence = copyEvidence
+	}
+	for _, family := range []string{"ipv4", "ipv6"} {
+		activeKey, evidenceKey := "active_"+family+"_prefixes", family+"_prefixes"
+		active, activeOK := researchPrefixList(entry[activeKey])
+		raw, rawOK := researchPrefixList(evidence[evidenceKey])
+		if rawOK && ((activeOK && slices.Equal(active, raw)) || (!activeOK && prune)) {
+			delete(evidence, evidenceKey)
+		}
+		if prune {
+			if activeOK {
+				out["active_"+family+"_prefix_count"] = len(active)
+			} else if rawOK {
+				out["active_"+family+"_prefix_count"] = len(raw)
+			}
+			delete(out, activeKey)
+		}
+	}
+	return out
+}
+
+// compactResearchStateBytes leaves the live state untouched, including during
+// scoped research and dry runs. It also migrates legacy records on the next save.
+func compactResearchStateBytes(state map[string]any) ([]byte, error) {
+	if state == nil {
+		return nil, fmt.Errorf("nil research state")
+	}
+	out := make(map[string]any, len(state))
+	for key, value := range state {
+		out[key] = value
+	}
+	if candidates, ok := state["candidates"].(map[string]any); ok {
+		compact := make(map[string]any, len(candidates))
+		for key, value := range candidates {
+			if entry, ok := value.(map[string]any); ok {
+				compact[key] = compactResearchCandidate(entry)
+			} else {
+				compact[key] = value
+			}
+		}
+		out["candidates"] = compact
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(out); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func writeResearchState(path string, state map[string]any) error {
+	if path == "" {
+		return fmt.Errorf("output path is required")
+	}
+	data, err := compactResearchStateBytes(state)
+	if err != nil {
+		return err
+	}
+	return atomicWriteFile(path, data, 0o644)
 }
 
 func enqueueResearchCandidates(state map[string]any, rows []map[string]any, now time.Time) {
@@ -271,8 +376,22 @@ func refreshImportedCoverage(state map[string]any, masks researchCoverageMasks) 
 			if source != "ripestat:announced-prefixes" {
 				continue
 			}
-			v4, err4 := planningDecode[[]string](evidence["ipv4_prefixes"])
-			v6, err6 := planningDecode[[]string](evidence["ipv6_prefixes"])
+			// Compact states retain complete announcements in active lists only
+			// for reviewable candidates. Pruned records need a fresh research
+			// observation before coverage can be recomputed for new masks.
+			v4raw, v4ok := evidence["ipv4_prefixes"]
+			v6raw, v6ok := evidence["ipv6_prefixes"]
+			if !v4ok {
+				v4raw, v4ok = entry["active_ipv4_prefixes"]
+			}
+			if !v6ok {
+				v6raw, v6ok = entry["active_ipv6_prefixes"]
+			}
+			if !v4ok || !v6ok {
+				break
+			}
+			v4, err4 := planningDecode[[]string](v4raw)
+			v6, err6 := planningDecode[[]string](v6raw)
 			if err4 != nil || err6 != nil || v4 == nil || v6 == nil {
 				entry["coverage"] = map[string]any{"coverage_status": "INVALID_ANNOUNCEMENTS", "error": "invalid persisted announcement lists"}
 				changed = true
