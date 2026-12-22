@@ -1,3 +1,15 @@
+## Current state / resume from — client DNS control expansion, 2026-12-22 UTC
+
+- F-ID N/A, R1. Base and repository HEAD `e39d58b5ebca20c84fcd7278f1c146fe53bc3ce6`, branch `audit/expand-client-dns-controls-20261222`. Local verification covers the uncommitted working tree. Candidate CI is unverified.
+- Added 21 requested domains to the DNS/BGP control sample, 17 DIRECT and 4 PROXY, for 135 domains total. The reader accepts the existing categories and validates policies and case-insensitive uniqueness. No category allowlist is present. The TSV has LF endings, zero CR bytes and zero duplicate domains.
+- Windows PowerShell `go test -race -count=1 ./internal/maint/... ./internal/gate/... ./internal/ciguard/...` PASS with `GIT_ALLOW_PROTOCOL=file` outside the sandbox. The first run hit Git/MSYS permissions on local bare repositories. `git diff --check` PASS.
+- All 21 names resolved from the local DNS vantage. Root HTTPS responses included 403/404 and a certificate-chain error, so service availability and stability across networks remain unverified. No full live DNS/BGP audit or publication was run.
+- Production policy and registry inputs are unchanged. Expected direct IPv4/IPv6 output delta 0/0; published artifact delta unmeasured. Audit findings may change with the expanded sample. Next verify exact candidate HEAD in PR CI if opened and record the result in its description.
+
+### Merged PR reconciliation — weekly PeeringDB IXP discovery, 2026-12-22 UTC
+
+- [PR #291](https://github.com/SpeedeMiner/Geoip-ru-server/pull/291), F-ID N/A, R2, base `2637edf22803335e3d6078acbc8f3f768bdf13ac`, checked HEAD `34fd36f9394197f4bfb0fe4b682d0e64ec5d1f80`, merged as `e39d58b5ebca20c84fcd7278f1c146fe53bc3ce6` with skip CI. Five exact-HEAD workflows SUCCESS, including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51144360002), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51144359690), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51144359640), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51144359600) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51144359585). Publish and dispatch-cas SKIPPED. No push runs returned for the merge SHA; publication and artifact comparison unverified. Expected IPv4/IPv6 delta 0/0. Final results are recorded in the PR comment.
+
 ## Current state / resume from — weekly PeeringDB IXP discovery, 2026-12-22 UTC
 
 - F-ID N/A, R2. Base and local verification HEAD `2637edf22803335e3d6078acbc8f3f768bdf13ac`, branch `feature/peeringdb-ixp-discovery`. Verification covers the uncommitted working tree. Candidate CI and publication are unverified.

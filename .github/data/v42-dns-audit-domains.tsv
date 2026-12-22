@@ -113,3 +113,24 @@ google.com	foreign_control	PROXY_REQUIRED	Foreign search and cloud
 azure.microsoft.com	global_cdn_cloud	PROXY_REQUIRED	Global Cloud (Microsoft Azure)
 akamai.com	global_cdn_cloud	PROXY_REQUIRED	Global CDN (Akamai)
 hetzner.com	foreign_control	PROXY_REQUIRED	Foreign hosting provider
+api.tbank.ru	api	DIRECT_REQUIRED	T-Bank API endpoint
+online.sberbank.ru	bank	DIRECT_REQUIRED	SberBank Online banking
+sbp.nspk.ru	fintech	DIRECT_REQUIRED	SBP payment service
+qr.nspk.ru	fintech	DIRECT_REQUIRED	SBP payment QR links
+lkfl2.nalog.ru	gov	DIRECT_REQUIRED	Federal Tax Service personal account
+gu-st.ru	static	DIRECT_REQUIRED	Gosuslugi portal static assets
+kaspi.kz	bank	DIRECT_REQUIRED	Kazakhstan Kaspi banking and payments
+halykbank.kz	bank	DIRECT_REQUIRED	Kazakhstan Halyk Bank
+egov.kz	gov	DIRECT_REQUIRED	Kazakhstan electronic government portal
+belarusbank.by	bank	DIRECT_REQUIRED	Belarusbank primary web
+alfabank.by	bank	DIRECT_REQUIRED	Alfa-Bank Belarus primary web
+cdnnow.ru	ru_cdn	DIRECT_REQUIRED	Russian CDN provider
+vkuservideo.net	video	DIRECT_REQUIRED	VK video host
+basket-01.wbbasket.ru	static	DIRECT_REQUIRED	Wildberries basket content host
+ir.ozone.ru	static	DIRECT_REQUIRED	Ozone marketplace host
+tanki.su	gaming	DIRECT_REQUIRED	Tanki game service
+lesta.games	gaming	DIRECT_REQUIRED	Lesta games platform
+bunny.net	global_cdn_cloud	PROXY_REQUIRED	Global CDN provider Bunny
+digitalocean.com	global_cdn_cloud	PROXY_REQUIRED	Global cloud provider DigitalOcean
+oracle.com	global_cdn_cloud	PROXY_REQUIRED	Global cloud provider Oracle
+ovhcloud.com	global_cdn_cloud	PROXY_REQUIRED	Global cloud provider OVHcloud
