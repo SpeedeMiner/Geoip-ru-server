@@ -25,6 +25,11 @@ import (
 const planningRules = "v42-auto-research-v3-lineage-go-advisory"
 const pinnedPlanningRules = "v42-auto-research-v3-lineage"
 
+const (
+	sharedInfraBatchMinASNs = 5
+	sharedInfraBatchMaxWait = 7 * 24 * time.Hour
+)
+
 func planningDecode[T any](v any) (T, error) {
 	var out T
 	b, err := json.Marshal(v)
@@ -640,18 +645,66 @@ func validateAdmissionCandidate(
 	}
 
 	row := map[string]any{
-		"asn":                  asn,
-		"organization":         entry["organization"],
-		"proposed_group":       entry["proposed_group"],
-		"recommended_class":    class,
-		"coverage":             coverage,
-		"source_independence":  ind,
-		"decision_record":      dec,
-		"active_ipv4_prefixes": v4,
-		"active_ipv6_prefixes": v6,
-		"lifecycle_status":     lifecycle,
+		"asn":                    asn,
+		"organization":           entry["organization"],
+		"proposed_group":         entry["proposed_group"],
+		"recommended_class":      class,
+		"false_direct_risk":      entry["false_direct_risk"],
+		"manual_blockers":        entry["manual_blockers"],
+		"manual_review_blockers": entry["manual_review_blockers"],
+		"blockers":               entry["blockers"],
+		"coverage":               coverage,
+		"source_independence":    ind,
+		"decision_record":        dec,
+		"active_ipv4_prefixes":   v4,
+		"active_ipv6_prefixes":   v6,
+		"lifecycle_status":       lifecycle,
 	}
 	return row, prefixes, uncovV4, announcedCovV4, ""
+}
+
+// sharedInfraBatchDeferred tracks the first validated observation of each
+// classification-only candidate. Changed inputs restart its waiting period.
+func sharedInfraBatchDeferred(selected []map[string]any, candidates map[string]any, batchV4 uint64, now time.Time, dryRun bool) bool {
+	pureShared := len(selected) > 0 && batchV4 == 0
+	for _, row := range selected {
+		pureShared = pureShared && row["recommended_class"] == "SHARED_INFRA"
+	}
+	ready := map[string]struct{ since, fingerprint string }{}
+	oldest := time.Time{}
+	if pureShared {
+		for _, row := range selected {
+			asn, _ := planningASN(row["asn"])
+			key := strconv.FormatUint(uint64(asn), 10)
+			entry, _ := candidates[key].(map[string]any)
+			fingerprint := planningHash(map[string]any{
+				"class": row["recommended_class"], "organization": row["organization"],
+				"ipv4": row["active_ipv4_prefixes"], "ipv6": row["active_ipv6_prefixes"],
+			})
+			since := researchTime(entry["shared_infra_ready_since"])
+			if researchText(entry["shared_infra_ready_fingerprint"]) != fingerprint || since.IsZero() || since.After(now) {
+				since = now
+			}
+			ready[key] = struct{ since, fingerprint string }{since.UTC().Format(time.RFC3339Nano), fingerprint}
+			if oldest.IsZero() || since.Before(oldest) {
+				oldest = since
+			}
+		}
+	}
+	deferBatch := pureShared && len(selected) < sharedInfraBatchMinASNs && now.Sub(oldest) <= sharedInfraBatchMaxWait
+	if !dryRun {
+		for key, raw := range candidates {
+			entry, _ := raw.(map[string]any)
+			if r, ok := ready[key]; ok && deferBatch {
+				entry["shared_infra_ready_since"] = r.since
+				entry["shared_infra_ready_fingerprint"] = r.fingerprint
+			} else {
+				delete(entry, "shared_infra_ready_since")
+				delete(entry, "shared_infra_ready_fingerprint")
+			}
+		}
+	}
+	return deferBatch
 }
 
 // loadAdmissionResearchState loads v42-asn-research-state.json without rewriting
@@ -931,7 +984,11 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 	updatedTSV := appendAdmissionRegistryLines(origTSV, newTSVLines)
 	updatedPol := appendAdmissionRegistryLines(origPol, newPolLines)
 
-	hasChanges := len(selectedASNs) > 0
+	deferShared := sharedInfraBatchDeferred(selectedEntries, candidates, batchV4, now, opts.DryRun)
+	hasChanges := len(selectedASNs) > 0 && !deferShared
+	if deferShared {
+		actions = []map[string]any{}
+	}
 	fingerprint := ""
 	batchID := ""
 	updatedContents := map[string]string{}
@@ -1032,6 +1089,9 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 		"batch_v6_slash48_units": batchUnits,
 		"touched_files":          touchedFiles,
 		"updated_contents":       updatedContents,
+	}
+	if deferShared {
+		plan["reason"] = "deferred_shared_infra_batch"
 	}
 	return writeJSON(opts.OutPath, plan)
 }

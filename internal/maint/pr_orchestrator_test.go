@@ -1,0 +1,313 @@
+package maint
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestSyncManagedPRAutoMerge(t *testing.T) {
+	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name       string
+		kind       string
+		failure    error
+		wantEnable bool
+	}{
+		{"admission enabled", "admission", nil, true},
+		{"permission fallback", "admission", &PRAPIError{StatusCode: 403, Message: "Resource not accessible"}, false},
+		{"maintenance stays disabled", "maintenance", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := map[string]any{
+				"admission_batches": map[string]any{"batch": map[string]any{}},
+				"batches":           map[string]any{"batch": map[string]any{}},
+			}
+			tr := NewInMemoryPRTransport(nil)
+			if tc.failure != nil {
+				tr.FailQueue["enable_auto_merge"] = []error{tc.failure}
+			}
+			res := SyncManagedPR(state, tr, SyncManagedPROptions{
+				Kind: tc.kind, Repo: "owner/repo", BatchID: "batch", HeadSHA: testSHAHead1,
+				BaseSHA: testSHABase1, AutoMergeEnabled: true, Now: now,
+			})
+			if res.Status != "PR_CREATED" || res.Action != "created" {
+				t.Fatalf("publication failed: %+v", res)
+			}
+			if got := tr.PRs[res.PRNumber].AutoMergeRequest; got != tc.wantEnable {
+				t.Fatalf("auto-merge request = %v, want %v", got, tc.wantEnable)
+			}
+			key := "admission_batches"
+			if tc.kind == "maintenance" {
+				key = "batches"
+			}
+			batch := state[key].(map[string]any)["batch"].(map[string]any)
+			if batch["auto_merge_enabled"] != tc.wantEnable {
+				t.Fatalf("bound auto-merge = %v, want %v", batch["auto_merge_enabled"], tc.wantEnable)
+			}
+			if tc.failure != nil {
+				raw, err := json.Marshal(res)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var fields map[string]any
+				if err := json.Unmarshal(raw, &fields); err != nil || fields["auto_merge_reason"] == nil || fields["auto_merge_reason"] == "" {
+					t.Fatalf("missing fallback reason: %s, %v", raw, err)
+				}
+			}
+		})
+	}
+}
+
+func TestAdmissionAutoMergeEligibility(t *testing.T) {
+	plan := func() map[string]any {
+		return map[string]any{
+			"selected_asns":     []any{64512, 64513},
+			"admission_classes": map[string]any{"64512": "SHARED_INFRA", "64513": "CORE_CORPORATE"},
+			"selected_entries": []any{
+				map[string]any{"asn": 64512, "recommended_class": "SHARED_INFRA", "false_direct_risk": "HIGH", "decision_record": map[string]any{}},
+				map[string]any{"asn": 64513, "recommended_class": "CORE_CORPORATE", "false_direct_risk": "LOW", "decision_record": map[string]any{}},
+			},
+			"actions": []any{
+				map[string]any{"asn": 64512, "action_type": "ADD_ASN", "recommended_class": "SHARED_INFRA", "policy_class": "SHARED_INFRA"},
+				map[string]any{"asn": 64513, "action_type": "ADD_ASN", "recommended_class": "CORE_CORPORATE", "policy_class": "CORE_CORPORATE"},
+			},
+			"blockers": []any{},
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(map[string]any)
+		want   bool
+	}{
+		{"eligible", func(map[string]any) {}, true},
+		{"core risk", func(p map[string]any) {
+			p["selected_entries"].([]any)[1].(map[string]any)["false_direct_risk"] = "MEDIUM"
+		}, false},
+		{"local cloud", func(p map[string]any) {
+			p["admission_classes"].(map[string]any)["64513"] = "LOCAL_CLOUD"
+			p["selected_entries"].([]any)[1].(map[string]any)["recommended_class"] = "LOCAL_CLOUD"
+			p["actions"].([]any)[1].(map[string]any)["recommended_class"] = "LOCAL_CLOUD"
+			p["actions"].([]any)[1].(map[string]any)["policy_class"] = "SHARED_INFRA"
+		}, false},
+		{"plan blocker", func(p map[string]any) { p["blockers"] = []any{"manual review"} }, false},
+		{"candidate blocker", func(p map[string]any) {
+			p["selected_entries"].([]any)[0].(map[string]any)["manual_blockers"] = []any{"conflict"}
+		}, false},
+		{"decision conflict", func(p map[string]any) {
+			p["selected_entries"].([]any)[0].(map[string]any)["decision_record"].(map[string]any)["conflicts"] = []any{"conflict"}
+		}, false},
+		{"missing risk", func(p map[string]any) { delete(p["selected_entries"].([]any)[1].(map[string]any), "false_direct_risk") }, false},
+		{"missing candidate", func(p map[string]any) { p["selected_entries"] = p["selected_entries"].([]any)[:1] }, false},
+		{"extra action", func(p map[string]any) {
+			p["actions"] = append(p["actions"].([]any), map[string]any{"asn": 64514, "action_type": "ADD_ASN"})
+		}, false},
+		{"policy mismatch", func(p map[string]any) { p["actions"].([]any)[1].(map[string]any)["policy_class"] = "SHARED_INFRA" }, false},
+		{"malformed blockers", func(p map[string]any) { p["blockers"] = "unknown" }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := plan()
+			tc.change(p)
+			if got := admissionAutoMergeEligible(p); got != tc.want {
+				t.Fatalf("eligible = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestManagedAdmissionPublishAutoMerge(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		class       string
+		uncovered   uint64
+		failure     error
+		wantEnabled bool
+	}{
+		{"core enabled", "CORE_CORPORATE", 256, nil, true},
+		{"shared enabled", "SHARED_INFRA", 1, nil, true},
+		{"shared deferred", "SHARED_INFRA", 0, nil, false},
+		{"local cloud manual", "LOCAL_CLOUD", 256, nil, false},
+		{"permission fallback", "CORE_CORPORATE", 256, &PRAPIError{StatusCode: 403, Message: "Resource not accessible"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repoDir, remote, dataDir, companyTXT, base := setupAdmissionFixtureRepo(t)
+			now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+			dir := t.TempDir()
+			statePath, planPath := filepath.Join(dir, "state.json"), filepath.Join(dir, "plan.json")
+			candidate := makeAdmissionStateCandidate(64512, now, "Example", "Example", tc.class, []string{"198.51.100.0/24"}, nil, tc.uncovered)
+			if err := writeJSON(statePath, map[string]any{"candidates": map[string]any{"64512": candidate}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := RunASNAdmissionPlanWithOptions(ASNAdmissionPlanOptions{StatePath: statePath, DataDir: dataDir, CompanyTXTPath: companyTXT, BaseSHA: base, OutPath: planPath, Now: func() time.Time { return now }}); err != nil {
+				t.Fatal(err)
+			}
+			tr := NewInMemoryPRTransport(nil)
+			if tc.failure != nil {
+				tr.FailQueue["enable_auto_merge"] = []error{tc.failure}
+			}
+			res, err := RunManagedPRPublish(ManagedPRPublishOptions{Kind: "admission", Repo: "owner/repo", RepoDir: repoDir, RemoteURL: remote, StatePath: statePath, PlanPath: planPath, Transport: tr, Now: func() time.Time { return now }})
+			if err != nil || res.AutoMergeEnabled != tc.wantEnabled {
+				t.Fatalf("result = %+v, err = %v", res, err)
+			}
+			if tc.class == "SHARED_INFRA" {
+				if tc.uncovered == 0 && (res.Status != "NO_CHANGES" || res.Reason != "deferred_shared_infra_batch" || tr.CreateCalls != 0) {
+					t.Fatalf("unexpected publication: %+v", res)
+				}
+				if tc.uncovered != 0 && res.Status != "PR_CREATED" {
+					t.Fatalf("publication failed: %+v", res)
+				}
+			} else if res.Status != "PR_CREATED" {
+				t.Fatalf("publication failed: %+v", res)
+			}
+			if tc.failure != nil && res.AutoMergeReason != "token_insufficient_permissions_403" {
+				t.Fatalf("missing reason: %+v", res)
+			}
+		})
+	}
+}
+
+func TestSyncManagedPRAutoMergeAfterUpdate(t *testing.T) {
+	state := map[string]any{"admission_batches": map[string]any{"batch": map[string]any{}}}
+	tr := NewInMemoryPRTransport(nil)
+	opts := SyncManagedPROptions{Kind: "admission", Repo: "owner/repo", BatchID: "batch", HeadSHA: testSHAHead1, BaseSHA: testSHABase1}
+	if res := SyncManagedPR(state, tr, opts); res.Status != "PR_CREATED" || res.AutoMergeEnabled {
+		t.Fatalf("create = %+v", res)
+	}
+	opts.HeadSHA, opts.ExpectedPrevHeadSHA, opts.AutoMergeEnabled = testSHAHead2, testSHAHead1, true
+	if res := SyncManagedPR(state, tr, opts); res.Action != "updated" || !res.AutoMergeEnabled {
+		t.Fatalf("update = %+v", res)
+	}
+	if res := SyncManagedPR(state, tr, opts); res.Action != "noop_already_synced" || !res.AutoMergeEnabled || tr.EnableAutoMergeCalls != 1 {
+		t.Fatalf("repeat = %+v, calls = %d", res, tr.EnableAutoMergeCalls)
+	}
+	opts.AutoMergeEnabled = false
+	if res := SyncManagedPR(state, tr, opts); res.Status != "LOCKED" {
+		t.Fatalf("unexpected active auto-merge accepted: %+v", res)
+	}
+}
+
+func TestSyncManagedPRDoesNotEnableWithoutBatch(t *testing.T) {
+	tr := NewInMemoryPRTransport(nil)
+	res := SyncManagedPR(map[string]any{}, tr, SyncManagedPROptions{
+		Kind: "admission", Repo: "owner/repo", BatchID: "missing", HeadSHA: testSHAHead1, BaseSHA: testSHABase1, AutoMergeEnabled: true,
+	})
+	if res.Status != "STATE_BIND_FAILED" || tr.EnableAutoMergeCalls != 0 {
+		t.Fatalf("result = %+v, auto-merge calls = %d", res, tr.EnableAutoMergeCalls)
+	}
+}
+
+func TestGitHubEnableAutoMerge(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		response string
+		wantErr  bool
+	}{
+		{"success", `{"data":{"enablePullRequestAutoMerge":{"pullRequest":{"id":"PR_node","number":12,"repository":{"nameWithOwner":"owner/repo"},"autoMergeRequest":{"mergeMethod":"SQUASH"}}}}}`, false},
+		{"graphql permission error", `{"errors":[{"message":"Resource not accessible by integration"}]}`, true},
+		{"repository disabled", `{"errors":[{"message":"Auto merge is not allowed for this repository"}]}`, true},
+		{"unconfirmed mutation", `{"data":{"enablePullRequestAutoMerge":null}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer test-token" {
+					t.Error("missing authorization")
+				}
+				if r.Method == http.MethodGet && r.URL.Path == "/repos/owner/repo/pulls/12" {
+					_, _ = w.Write([]byte(`{"number":12,"node_id":"PR_node","state":"open","head":{"sha":"1111111111111111111111111111111111111111"},"base":{"ref":"main","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}`))
+					return
+				}
+				if r.Method != http.MethodPost || r.URL.Path != "/graphql" {
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+					return
+				}
+				calls++
+				var req struct {
+					Query     string            `json:"query"`
+					Variables map[string]string `json:"variables"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !strings.Contains(req.Query, "enablePullRequestAutoMerge") || req.Variables["id"] != "PR_node" || req.Variables["method"] != "SQUASH" || req.Variables["head"] != testSHAHead1 || !strings.Contains(req.Query, "expectedHeadOid") {
+					t.Errorf("invalid mutation: %+v, %v", req, err)
+				}
+				_, _ = w.Write([]byte(tc.response))
+			}))
+			defer srv.Close()
+			tr := NewGitHubPRTransport("test-token", srv.URL)
+			err := tr.EnableAutoMerge("owner/repo", 12, "PR_node", "SQUASH")
+			if (err != nil) != tc.wantErr || calls != 1 {
+				t.Fatalf("err = %v, calls = %d", err, calls)
+			}
+		})
+	}
+}
+
+func TestGitHubAutoMergeRejectsChangedHead(t *testing.T) {
+	posts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts++
+			return
+		}
+		_, _ = w.Write([]byte(`{"number":12,"node_id":"PR_node","state":"open","head":{"sha":"2222222222222222222222222222222222222222"}}`))
+	}))
+	defer srv.Close()
+	tr := NewGitHubPRTransport("test-token", srv.URL)
+	err := tr.enableAutoMergeAtHead("owner/repo", 12, "PR_node", "SQUASH", testSHAHead1, testSHABase1)
+	if err == nil || autoMergeFailureReason(err) != "auto_merge_head_changed" || posts != 0 {
+		t.Fatalf("err = %v, mutations = %d", err, posts)
+	}
+}
+
+func TestGitHubAutoMergeRejectsRetargetedPR(t *testing.T) {
+	for _, base := range []string{`{"ref":"other","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`, `{"ref":"main","sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`} {
+		t.Run(base, func(t *testing.T) {
+			posts := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					posts++
+					return
+				}
+				_, _ = w.Write([]byte(`{"number":12,"node_id":"PR_node","state":"open","head":{"sha":"1111111111111111111111111111111111111111"},"base":` + base + `}`))
+			}))
+			defer srv.Close()
+			tr := NewGitHubPRTransport("test-token", srv.URL)
+			if err := tr.enableAutoMergeAtHead("owner/repo", 12, "PR_node", "SQUASH", testSHAHead1, testSHABase1); err == nil || posts != 0 {
+				t.Fatalf("err = %v, mutations = %d", err, posts)
+			}
+		})
+	}
+}
+
+func TestSyncManagedPRGraphQLFailureKeepsPublication(t *testing.T) {
+	pull := `{"number":12,"node_id":"PR_node","html_url":"https://github.com/owner/repo/pull/12","state":"open","user":{"login":"github-actions[bot]"},"head":{"ref":"auto/v42-asn-admission","sha":"1111111111111111111111111111111111111111"},"base":{"ref":"main","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}`
+	mutations := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/owner/repo":
+			_, _ = w.Write([]byte(`{"permissions":{"push":true}}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/owner/repo/pulls":
+			_, _ = w.Write([]byte(`[]`))
+		case (r.Method == http.MethodPost && r.URL.Path == "/repos/owner/repo/pulls") || (r.Method == http.MethodGet && r.URL.Path == "/repos/owner/repo/pulls/12"):
+			_, _ = w.Write([]byte(pull))
+		case r.Method == http.MethodPost && r.URL.Path == "/graphql":
+			mutations++
+			_, _ = w.Write([]byte(`{"errors":[{"message":"Auto merge is not allowed for this repository"}]}`))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	state := map[string]any{"admission_batches": map[string]any{"batch": map[string]any{}}}
+	res := SyncManagedPR(state, NewGitHubPRTransport("test-token", srv.URL), SyncManagedPROptions{
+		Kind: "admission", Repo: "owner/repo", BatchID: "batch", HeadSHA: testSHAHead1, BaseSHA: testSHABase1, AutoMergeEnabled: true,
+	})
+	batch := state["admission_batches"].(map[string]any)["batch"].(map[string]any)
+	if res.Status != "PR_CREATED" || res.AutoMergeEnabled || res.AutoMergeReason != "repository_auto_merge_disabled" || batch["auto_merge_enabled"] != false || mutations != 1 {
+		t.Fatalf("result = %+v, batch = %+v, mutations = %d", res, batch, mutations)
+	}
+}
