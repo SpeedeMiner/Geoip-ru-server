@@ -368,6 +368,19 @@ jobs:
           name: v42-operator-origins-${{ github.run_id }}
           path: ${{ runner.temp }}/v42-operator
 
+      - name: Pull research state for Geofeed alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-alert-state"
+          /tmp/geoip-ctl maint state-sync pull \
+            --repo "$GITHUB_REPOSITORY" --branch v42-maintenance-state \
+            --state-dir "$RUNNER_TEMP/v42-alert-state" \
+            --seed-research .github/data/v42-asn-research-state.json \
+            --workflow v42-quality-audit
+
       - name: Reconcile quality alert issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -375,6 +388,7 @@ jobs:
         run: |
           set -euo pipefail
           /tmp/geoip-ctl maint quality-alert --repo "$GITHUB_REPOSITORY" \
+            --research-state "$RUNNER_TEMP/v42-alert-state/v42-asn-research-state.json" \
             --cdn-leak "$RUNNER_TEMP/v42-quality-out/cdn_leak_audit.json" \
             --telegram-cidr "$RUNNER_TEMP/v42-quality-out/telegram_cidr_audit.json" \
             --dns-bgp "$RUNNER_TEMP/v42-quality-out/dns_bgp_audit.json" \

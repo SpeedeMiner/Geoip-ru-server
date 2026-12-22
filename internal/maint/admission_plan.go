@@ -601,6 +601,20 @@ func validateAdmissionCandidate(
 	if !matches(regional, country) {
 		return nil, nil, 0, 0, "insufficient_independent_regional_evidence"
 	}
+	// A Geofeed can corroborate RIR, but cannot replace it.
+	if containsPlanningString(sources, "operator:geofeed") {
+		rir := make([]map[string]string, 0, len(geo))
+		for _, signal := range geo {
+			_, _, family, _, _ := researchSourceSpec(signal["source"])
+			if family == "RIR_REGISTRATION" {
+				rir = append(rir, signal)
+			}
+		}
+		evidence["country_signals"] = rir
+		if values := revalidateResearchClaims(evidence, "country_signals", "REGIONAL_AFFILIATION")["values"].([]string); len(values) != 1 || values[0] != country {
+			return nil, nil, 0, 0, "geofeed_requires_rir_regional_evidence"
+		}
+	}
 	if !matches(ownership, strings.ToLower(normalizeResearchGroup(researchText(entry["organization"]), asn))) {
 		return nil, nil, 0, 0, "insufficient_independent_ownership_evidence"
 	}

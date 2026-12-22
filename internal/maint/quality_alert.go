@@ -5,17 +5,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
 // QualityAlertOptions configures quality audit issue reconciliation.
 type QualityAlertOptions struct {
 	Repo, DNSBGPPath, RPKIPath, OperatorOriginPath, ReviewSchedulePath string
 	DataDir, SummaryPath, TelegramCIDRPath, CDNLeakPath                string
+	ResearchStatePath                                                  string
 	DryRun                                                             bool
 	APIBaseURL                                                         string
 	HTTPClient                                                         *http.Client
@@ -45,7 +49,7 @@ type QualityAlertResult struct {
 
 // EvaluateQualityAlerts uses only report contents and the reviewed ASN policy.
 // Nil reports represent absent optional inputs.
-func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy map[uint32]string, telegram, cdnLeak map[string]any) QualityAlertReport {
+func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy map[uint32]string, telegram, cdnLeak map[string]any, extra ...QualityAlertFinding) QualityAlertReport {
 	findings := []QualityAlertFinding{}
 	add := func(category, detail string) { findings = append(findings, QualityAlertFinding{category, detail}) }
 	if healthString(dns, "status") == "REVIEW_REQUIRED" {
@@ -105,6 +109,7 @@ func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 			}
 		}
 	}
+	findings = append(findings, extra...)
 	sort.Slice(findings, func(i, j int) bool {
 		if findings[i].Category != findings[j].Category {
 			return findings[i].Category < findings[j].Category
@@ -131,6 +136,83 @@ func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 	}
 	fmt.Fprintf(&body, "\n<!-- quality-audit-state-hash:%s -->\n", hash)
 	return QualityAlertReport{status, findings, hash, body.String()}
+}
+
+// Read the reviewed exclusions as literal TSV and compare complete address sets.
+func qualityGeofeedFindings(state map[string]any, dataDir string) ([]QualityAlertFinding, error) {
+	f, err := os.Open(filepath.Join(dataDir, "v41-regional-admission-exclusions.tsv"))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	if !scanner.Scan() || strings.TrimSuffix(scanner.Text(), "\r") != "prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on" {
+		return nil, fmt.Errorf("invalid regional exclusions header")
+	}
+	var prefixes []netip.Prefix
+	for scanner.Scan() {
+		if strings.TrimSpace(scanner.Text()) == "" {
+			continue
+		}
+		row := strings.Split(scanner.Text(), "\t")
+		p, err := netip.ParsePrefix(row[0])
+		if err != nil || p != p.Masked() || len(row) < 4 {
+			return nil, fmt.Errorf("invalid regional exclusion prefix")
+		}
+		prefixes = append(prefixes, p)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	excluded, err := ipset.FromPrefixes(prefixes)
+	if err != nil {
+		return nil, err
+	}
+	entries, ok := state["candidates"].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid research candidates")
+	}
+	var findings []QualityAlertFinding
+	for key, raw := range entries {
+		entry, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		evidence, _ := entry["research_evidence"].(map[string]any)
+		if evidence["geofeed_foreign_prefixes"] == nil {
+			continue
+		}
+		country := researchText(evidence["registration_country"])
+		if !geofeedRegional(country) {
+			country = researchText(entry["regional_affiliation"])
+		}
+		if !geofeedRegional(country) {
+			continue
+		}
+		asn, err := strconv.ParseUint(strings.TrimPrefix(key, "AS"), 10, 32)
+		if err != nil || asn == 0 {
+			return nil, fmt.Errorf("invalid research ASN %q", key)
+		}
+		rows, err := planningDecode[[]geofeedForeignPrefix](evidence["geofeed_foreign_prefixes"])
+		if err != nil {
+			return nil, fmt.Errorf("invalid Geofeed findings for AS%d: %w", asn, err)
+		}
+		for _, row := range rows {
+			p, err := netip.ParsePrefix(row.Prefix)
+			if err != nil || p != p.Masked() || len(row.Country) != 2 || row.Country[0] < 'A' || row.Country[0] > 'Z' || row.Country[1] < 'A' || row.Country[1] > 'Z' || geofeedRegional(row.Country) {
+				continue
+			}
+			space, err := ipset.FromPrefixes([]netip.Prefix{p})
+			if err != nil {
+				continue
+			}
+			if space.Subtract(excluded).IsEmpty() {
+				continue
+			}
+			findings = append(findings, QualityAlertFinding{"Geofeed Foreign Prefix", fmt.Sprintf("%s\t%s\t%s\tAS%d", p, country, row.Country, asn)})
+		}
+	}
+	return findings, nil
 }
 
 func qualityPolicy(dir string) (map[uint32]string, error) {
@@ -216,7 +298,22 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			}
 		}
 	}
-	res.QualityAlertReport = EvaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5])
+	var geofeedFindings []QualityAlertFinding
+	if opts.ResearchStatePath != "" {
+		state, err := readJSONMap(opts.ResearchStatePath)
+		if err != nil {
+			return res, fmt.Errorf("read research state: %w", err)
+		}
+		dir := opts.DataDir
+		if dir == "" {
+			dir = ".github/data"
+		}
+		geofeedFindings, err = qualityGeofeedFindings(state, dir)
+		if err != nil {
+			return res, fmt.Errorf("evaluate Geofeed findings: %w", err)
+		}
+	}
+	res.QualityAlertReport = EvaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5], geofeedFindings...)
 	if opts.DryRun && opts.Repo == "" {
 		res.Action = "NOOP"
 		if res.Status == "ALERT" {
