@@ -70,6 +70,7 @@ type PRCheckRun struct {
 // ManagedPR models a GitHub pull request snapshot used for deterministic reconciliation.
 type ManagedPR struct {
 	Number            int          `json:"number"`
+	NodeID            string       `json:"node_id,omitempty"`
 	URL               string       `json:"url,omitempty"`
 	State             string       `json:"state"`
 	HeadRefName       string       `json:"headRefName,omitempty"`

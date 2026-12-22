@@ -1,3 +1,14 @@
+## Current state / resume from — admission auto-merge and batching, 2026-12-22 UTC
+
+- F-ID N/A, R2 (automatic admission PR lifecycle). Base and checked repository HEAD `400ea2ee551e27d413342f4988912576ece55efd`; candidate changes are uncommitted on `fix/admission-auto-merge-batching`. Local verification covers the working tree. No candidate commit or CI exists yet.
+- Admission PRs can request squash auto-merge for complete, unblocked selections of SHARED_INFRA or LOW-risk CORE_CORPORATE. The GitHub request binds the PR, head and main base; permission/configuration errors leave the PR open with a recorded reason. Maintenance and LOCAL_CLOUD stay manual. Classification-only SHARED_INFRA batches with zero uncovered IPv4 wait for five ASNs or more than seven days since first validated readiness.
+- Windows PowerShell `go vet ./internal/maint/... ./cmd/geoip-ctl/...`, `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` and `go test -race -count=1 ./...` PASS. Git tests ran outside the Windows sandbox with file-only Git transport after sandbox MSYS failures. IPv4/IPv6 registry and generation inputs unchanged; expected direct delta 0/0, artifact delta unmeasured. No live auto-merge or publication performed.
+- Next review the working-tree diff and verify exact-HEAD CI if a PR is opened. Live GitHub auto-merge and required branch-protection checks remain unverified with the writer token.
+
+### Merged PR reconciliation — documentation sync, 2026-12-22 UTC
+
+- [PR #287](https://github.com/SpeedeMiner/Geoip-ru-server/pull/287), F-ID N/A, R0, base `c18bf8afe6fb5ae5294ae0b25924a09941170ee7`, checked HEAD `4314640e390b92e7da4b11eae12ed4ac40abe85f`, merged as `400ea2ee551e27d413342f4988912576ece55efd`. Five PR workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51111399727), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51111399475), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51111399411), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51111399666) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51111399634). Merge used skip CI; no push runs returned for the merge SHA. Documentation only, IPv4/IPv6 delta 0/0 by design, publication unverified.
+
 ## Current state / resume from — v42 documentation sync, 2026-12-22 UTC
 
 - F-ID N/A, R0. Base and checked code HEAD `c18bf8afe6fb5ae5294ae0b25924a09941170ee7`. Documentation sync on `docs/v42-sync-20261222` covers `v42-core-v2`, workflow schedules and the published control snapshot. Current registry after #286 has 279 corporate ASNs (168 CORE_CORPORATE, 111 SHARED_INFRA including 14 LOCAL_CLOUD), plus 6 overlays, for 285 monitored targets.

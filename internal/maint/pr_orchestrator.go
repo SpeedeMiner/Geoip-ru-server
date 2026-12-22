@@ -133,6 +133,7 @@ type PRTransport interface {
 	ListManagedPRs(repo, branch string) ([]ManagedPR, error)
 	CreatePR(req CreatePRRequest) (ManagedPR, error)
 	UpdatePR(req UpdatePRRequest) (ManagedPR, error)
+	EnableAutoMerge(repo string, prNumber int, nodeID string, method string) error
 }
 
 // ClosedPRCooldownActive reports whether a prior CLOSED_WITHOUT_MERGE batch with
@@ -203,16 +204,34 @@ type SyncManagedPROptions struct {
 
 // SyncManagedPRResult summarizes the outcome of SyncManagedPR.
 type SyncManagedPRResult struct {
-	Status        string `json:"status"`
-	Action        string `json:"action"`
-	Reason        string `json:"reason"`
-	BatchID       string `json:"batch_id"`
-	PRNumber      int    `json:"pr_number,omitempty"`
-	PRURL         string `json:"pr_url,omitempty"`
-	HeadSHA       string `json:"head_sha,omitempty"`
-	BaseSHA       string `json:"base_sha,omitempty"`
-	Attempts      int    `json:"attempts"`
-	CooldownUntil string `json:"cooldown_until,omitempty"`
+	Status           string `json:"status"`
+	Action           string `json:"action"`
+	Reason           string `json:"reason"`
+	BatchID          string `json:"batch_id"`
+	PRNumber         int    `json:"pr_number,omitempty"`
+	PRURL            string `json:"pr_url,omitempty"`
+	HeadSHA          string `json:"head_sha,omitempty"`
+	BaseSHA          string `json:"base_sha,omitempty"`
+	Attempts         int    `json:"attempts"`
+	CooldownUntil    string `json:"cooldown_until,omitempty"`
+	AutoMergeEnabled bool   `json:"auto_merge_enabled"`
+	AutoMergeReason  string `json:"auto_merge_reason,omitempty"`
+}
+
+func autoMergeFailureReason(err error) string {
+	message := strings.ToLower(err.Error())
+	if strings.Contains(message, "auto-merge head changed") {
+		return "auto_merge_head_changed"
+	}
+	if strings.Contains(message, "auto-merge base changed") {
+		return "auto_merge_base_changed"
+	}
+	if (strings.Contains(message, "auto merge") || strings.Contains(message, "auto-merge") || strings.Contains(message, "automerge")) &&
+		(strings.Contains(message, "disabled") || strings.Contains(message, "not allowed") || strings.Contains(message, "not enabled")) {
+		return "repository_auto_merge_disabled"
+	}
+	_, reason := classifyErr(err)
+	return reason
 }
 
 func boundedRetryLimit(maxRetries int) int {
@@ -282,6 +301,50 @@ func SyncManagedPR(state map[string]any, transport PRTransport, opts SyncManaged
 		} else {
 			RollbackUncreatedAdmissionPR(state, opts.BatchID, reason, isAuth, opts.MaxEvidenceAgeDays, nowUTC)
 		}
+	}
+	bind := func(pr ManagedPR) bool {
+		eligible := kind == "admission" && opts.AutoMergeEnabled
+		if pr.AutoMergeRequest && !eligible {
+			res.Status = "LOCKED"
+			res.Reason = "unexpected_auto_merge_in_progress"
+			return false
+		}
+		res.AutoMergeEnabled = pr.AutoMergeRequest
+		// Bind the published PR before requesting a remote auto-merge.
+		if err := bindPRCreated(state, kind, opts.BatchID, pr, opts.HeadSHA, opts.BaseSHA, res.AutoMergeEnabled, nowUTC); err != nil {
+			res.Status = "STATE_BIND_FAILED"
+			res.Reason = err.Error()
+			return false
+		}
+		if eligible && !res.AutoMergeEnabled {
+			authors := opts.AllowedAuthors
+			if authors == nil {
+				authors = AllowedManagedPRAuthors
+			}
+			if pr.AuthorLogin == "" || !authors[pr.AuthorLogin] {
+				res.AutoMergeReason = "auto_merge_author_unverified"
+			} else {
+				var err error
+				if bound, ok := transport.(interface {
+					enableAutoMergeAtHead(string, int, string, string, string, string) error
+				}); ok {
+					err = bound.enableAutoMergeAtHead(opts.Repo, pr.Number, pr.NodeID, "SQUASH", opts.HeadSHA, opts.BaseSHA)
+				} else {
+					err = transport.EnableAutoMerge(opts.Repo, pr.Number, pr.NodeID, "SQUASH")
+				}
+				if err != nil {
+					res.AutoMergeReason = autoMergeFailureReason(err)
+				} else {
+					res.AutoMergeEnabled = true
+					if err := bindPRCreated(state, kind, opts.BatchID, pr, opts.HeadSHA, opts.BaseSHA, true, nowUTC); err != nil {
+						res.Status = "STATE_BIND_FAILED"
+						res.Reason = err.Error()
+						return false
+					}
+				}
+			}
+		}
+		return true
 	}
 
 	// 1. Token preflight with bounded transient retries.
@@ -358,9 +421,7 @@ func SyncManagedPR(state map[string]any, transport PRTransport, opts SyncManaged
 			if existing.HeadRefOid == opts.HeadSHA &&
 				existing.BaseRefOid == opts.BaseSHA &&
 				(opts.EvidenceFingerprint == "" || existing.EvidenceHash == opts.EvidenceFingerprint) {
-				if err := bindPRCreated(state, kind, opts.BatchID, existing, opts.HeadSHA, opts.BaseSHA, opts.AutoMergeEnabled, nowUTC); err != nil {
-					res.Status = "STATE_BIND_FAILED"
-					res.Reason = err.Error()
+				if !bind(existing) {
 					return res
 				}
 				res.Status = "PR_CREATED"
@@ -427,9 +488,7 @@ func SyncManagedPR(state map[string]any, transport PRTransport, opts SyncManaged
 			res.Reason = "created_pr_sha_mismatch"
 			return res
 		}
-		if err := bindPRCreated(state, kind, opts.BatchID, created, opts.HeadSHA, opts.BaseSHA, opts.AutoMergeEnabled, nowUTC); err != nil {
-			res.Status = "STATE_BIND_FAILED"
-			res.Reason = err.Error()
+		if !bind(created) {
 			return res
 		}
 		res.Status = "PR_CREATED"
@@ -473,9 +532,7 @@ func SyncManagedPR(state map[string]any, transport PRTransport, opts SyncManaged
 		res.Reason = "updated_pr_sha_mismatch"
 		return res
 	}
-	if err := bindPRCreated(state, kind, opts.BatchID, updated, opts.HeadSHA, opts.BaseSHA, opts.AutoMergeEnabled, nowUTC); err != nil {
-		res.Status = "STATE_BIND_FAILED"
-		res.Reason = err.Error()
+	if !bind(updated) {
 		return res
 	}
 	res.Status = "PR_CREATED"
@@ -530,15 +587,16 @@ func findPreviousBranchHeadSHA(state map[string]any, kind, branch string) string
 
 // InMemoryPRTransport simulates GitHub PR APIs in memory without network calls.
 type InMemoryPRTransport struct {
-	mu             sync.Mutex
-	Preflight      TokenPreflightResult
-	PRs            map[int]ManagedPR
-	NextPRNumber   int
-	FailQueue      map[string][]error // keyed by "preflight", "list", "create", "update"
-	CreateCalls    int
-	UpdateCalls    int
-	ListCalls      int
-	PreflightCalls int
+	mu                   sync.Mutex
+	Preflight            TokenPreflightResult
+	PRs                  map[int]ManagedPR
+	NextPRNumber         int
+	FailQueue            map[string][]error // keyed by "preflight", "list", "create", "update", "enable_auto_merge"
+	CreateCalls          int
+	UpdateCalls          int
+	ListCalls            int
+	PreflightCalls       int
+	EnableAutoMergeCalls int
 }
 
 // NewInMemoryPRTransport creates a ready-to-use isolated transport.
@@ -609,6 +667,7 @@ func (t *InMemoryPRTransport) CreatePR(req CreatePRRequest) (ManagedPR, error) {
 	}
 	pr := ManagedPR{
 		Number:       num,
+		NodeID:       fmt.Sprintf("memory-pr-%d", num),
 		URL:          fmt.Sprintf("https://github.com/%s/pull/%d", req.Repo, num),
 		State:        "OPEN",
 		HeadRefName:  req.HeadBranch,
@@ -639,6 +698,23 @@ func (t *InMemoryPRTransport) UpdatePR(req UpdatePRRequest) (ManagedPR, error) {
 	pr.EvidenceHash = req.EvidenceHash
 	t.PRs[req.PRNumber] = pr
 	return pr, nil
+}
+
+// EnableAutoMerge simulates the GitHub auto-merge request for a specific PR.
+func (t *InMemoryPRTransport) EnableAutoMerge(repo string, prNumber int, nodeID string, method string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.EnableAutoMergeCalls++
+	if err := t.popFailLocked("enable_auto_merge"); err != nil {
+		return err
+	}
+	pr, ok := t.PRs[prNumber]
+	if !ok || pr.NodeID == "" || pr.NodeID != nodeID || !strings.EqualFold(pr.State, "OPEN") || method != "SQUASH" {
+		return &PRAPIError{StatusCode: 400, Message: "invalid auto-merge request"}
+	}
+	pr.AutoMergeRequest = true
+	t.PRs[prNumber] = pr
+	return nil
 }
 
 // =========================================================================
@@ -685,6 +761,10 @@ func (t *GitHubPRTransport) doJSON(method, repo, suffix string, reqBody any, des
 	if !validAdmissionRepo(repo) {
 		return 0, &PRAPIError{StatusCode: 400, Message: "invalid repository"}
 	}
+	return t.doJSONAt(method, t.apiBase()+"/repos/"+repo+suffix, reqBody, dest)
+}
+
+func (t *GitHubPRTransport) doJSONAt(method, endpoint string, reqBody any, dest any) (int, error) {
 	var bodyReader io.Reader
 	if reqBody != nil {
 		raw, err := json.Marshal(reqBody)
@@ -693,7 +773,7 @@ func (t *GitHubPRTransport) doJSON(method, repo, suffix string, reqBody any, des
 		}
 		bodyReader = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequest(method, t.apiBase()+"/repos/"+repo+suffix, bodyReader)
+	req, err := http.NewRequest(method, endpoint, bodyReader)
 	if err != nil {
 		return 0, fmt.Errorf("invalid API request")
 	}
@@ -736,9 +816,11 @@ func (t *GitHubPRTransport) doJSON(method, repo, suffix string, reqBody any, des
 
 type ghRESTPull struct {
 	Number         int    `json:"number"`
+	NodeID         string `json:"node_id"`
 	HTMLURL        string `json:"html_url"`
 	URL            string `json:"url"`
 	State          string `json:"state"`
+	Draft          bool   `json:"draft"`
 	Body           string `json:"body"`
 	MergeCommitSHA string `json:"merge_commit_sha"`
 	ClosedAt       string `json:"closed_at"`
@@ -810,6 +892,7 @@ func (t *GitHubPRTransport) mapRESTPull(repo string, p ghRESTPull, includeChecks
 	}
 	m := ManagedPR{
 		Number:           p.Number,
+		NodeID:           p.NodeID,
 		URL:              prURL,
 		State:            st,
 		HeadRefName:      p.Head.Ref,
@@ -914,6 +997,73 @@ func (t *GitHubPRTransport) UpdatePR(req UpdatePRRequest) (ManagedPR, error) {
 	return m, nil
 }
 
+// EnableAutoMerge requests a squash merge after GitHub's required checks pass.
+func (t *GitHubPRTransport) EnableAutoMerge(repo string, prNumber int, nodeID string, method string) error {
+	return t.enableAutoMergeAtHead(repo, prNumber, nodeID, method, "", "")
+}
+
+func (t *GitHubPRTransport) enableAutoMergeAtHead(repo string, prNumber int, nodeID, method, expectedHead, expectedBase string) error {
+	if !validAdmissionRepo(repo) || prNumber <= 0 || strings.TrimSpace(nodeID) == "" || method != "SQUASH" {
+		return &PRAPIError{StatusCode: 400, Message: "invalid auto-merge request"}
+	}
+	// Bind the node to the requested repository and PR before the mutation.
+	var pull ghRESTPull
+	if _, err := t.doJSON(http.MethodGet, repo, fmt.Sprintf("/pulls/%d", prNumber), nil, &pull); err != nil {
+		return err
+	}
+	if pull.Number != prNumber || pull.NodeID != nodeID || !strings.EqualFold(pull.State, "open") || pull.Draft {
+		return &PRAPIError{StatusCode: 400, Message: "auto-merge pull request binding mismatch"}
+	}
+	if !IsValidSHA40(pull.Head.SHA) || (expectedHead != "" && pull.Head.SHA != expectedHead) {
+		return &PRAPIError{StatusCode: 400, Message: "auto-merge head changed"}
+	}
+	if pull.Base.Ref != "main" || !IsValidSHA40(pull.Base.SHA) || (expectedBase != "" && pull.Base.SHA != expectedBase) {
+		return &PRAPIError{StatusCode: 400, Message: "auto-merge base changed"}
+	}
+	base := t.apiBase()
+	if strings.HasSuffix(base, "/api/v3") {
+		base = strings.TrimSuffix(base, "/v3")
+	}
+	const mutation = `mutation($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) {
+		enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head}) {
+			pullRequest { id number repository { nameWithOwner } autoMergeRequest { mergeMethod } }
+		}
+	}`
+	var result struct {
+		Data struct {
+			Enable struct {
+				Pull struct {
+					ID         string `json:"id"`
+					Number     int    `json:"number"`
+					Repository struct {
+						Name string `json:"nameWithOwner"`
+					} `json:"repository"`
+					AutoMerge *struct {
+						Method string `json:"mergeMethod"`
+					} `json:"autoMergeRequest"`
+				} `json:"pullRequest"`
+			} `json:"enablePullRequestAutoMerge"`
+		} `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	_, err := t.doJSONAt(http.MethodPost, base+"/graphql", map[string]any{
+		"query": mutation, "variables": map[string]string{"id": nodeID, "method": method, "head": pull.Head.SHA},
+	}, &result)
+	if err != nil {
+		return err
+	}
+	if len(result.Errors) > 0 {
+		return &PRAPIError{Message: result.Errors[0].Message}
+	}
+	p := result.Data.Enable.Pull
+	if p.ID != nodeID || p.Number != prNumber || !strings.EqualFold(p.Repository.Name, repo) || p.AutoMerge == nil || p.AutoMerge.Method != method {
+		return &PRAPIError{Message: "invalid auto-merge response"}
+	}
+	return nil
+}
+
 // =========================================================================
 // End-to-End Managed PR Publish & Reconcile (Git + GitHub API + State)
 // =========================================================================
@@ -966,6 +1116,77 @@ func buildAdmissionPRBody(plan map[string]any, batchID string) string {
 		"```",
 	}
 	return strings.Join(lines, "\n") + "\n"
+}
+
+// admissionAutoMergeEligible requires a complete, consistent selection with no
+// explicit blockers. Research's manual_review_required flag describes the
+// research workflow, so the validated plan carries only explicit blockers.
+func admissionAutoMergeEligible(plan map[string]any) bool {
+	noBlockers := func(m map[string]any, keys ...string) bool {
+		for _, key := range keys {
+			if raw := m[key]; raw != nil {
+				items, err := planningDecode[[]string](raw)
+				if err != nil || len(items) != 0 {
+					return false
+				}
+			}
+		}
+		if raw := m["manual_review_required"]; raw != nil && raw != false {
+			return false
+		}
+		return true
+	}
+	if plan["blockers"] == nil || !noBlockers(plan, "blockers", "manual_blockers", "manual_review_blockers") {
+		return false
+	}
+	asns, err := planningDecode[[]uint32](plan["selected_asns"])
+	if err != nil || len(asns) == 0 || len(asns) > DefaultMaxAdmissionBatchASNs {
+		return false
+	}
+	classes, err := planningDecode[map[string]string](plan["admission_classes"])
+	if err != nil || len(classes) != len(asns) {
+		return false
+	}
+	entries, err := planningDecode[[]map[string]any](plan["selected_entries"])
+	if err != nil || len(entries) != len(asns) {
+		return false
+	}
+	actions, err := planningDecode[[]map[string]any](plan["actions"])
+	if err != nil || len(actions) != len(asns) {
+		return false
+	}
+	wanted := map[uint32]string{}
+	for _, asn := range asns {
+		class := classes[fmt.Sprint(asn)]
+		if asn == 0 || wanted[asn] != "" || (class != "SHARED_INFRA" && class != "CORE_CORPORATE") {
+			return false
+		}
+		wanted[asn] = class
+	}
+	seen := map[uint32]bool{}
+	for _, entry := range entries {
+		asn, ok := planningASN(entry["asn"])
+		class := wanted[asn]
+		dec, hasDecision := entry["decision_record"].(map[string]any)
+		if !ok || class == "" || seen[asn] || entry["recommended_class"] != class ||
+			(class == "CORE_CORPORATE" && entry["false_direct_risk"] != "LOW") || !hasDecision ||
+			!noBlockers(entry, "blockers", "manual_blockers", "manual_review_blockers") ||
+			!noBlockers(dec, "conflicts", "mandatory_source_errors", "blockers", "manual_blockers", "manual_review_blockers") {
+			return false
+		}
+		seen[asn] = true
+	}
+	seen = map[uint32]bool{}
+	for _, action := range actions {
+		asn, ok := planningASN(action["asn"])
+		if !ok || wanted[asn] == "" || seen[asn] || action["action_type"] != "ADD_ASN" ||
+			action["recommended_class"] != wanted[asn] || action["policy_class"] != admissionPolicyClassForTSV(wanted[asn]) ||
+			!noBlockers(action, "blockers", "manual_blockers", "manual_review_blockers") {
+			return false
+		}
+		seen[asn] = true
+	}
+	return true
 }
 
 func buildMaintenancePRBody(plan map[string]any, batchID string) string {
@@ -1198,6 +1419,9 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		res.Status = "NO_CHANGES"
 		res.Action = "noop_empty_plan"
 		res.Reason = "empty_plan"
+		if plan["reason"] == "deferred_shared_infra_batch" {
+			res.Reason = "deferred_shared_infra_batch"
+		}
 		return finish(res)
 	}
 	targets, relPaths, err := resolveManagedPlanTargets(kind, plan)
@@ -1481,7 +1705,7 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		Title:               prTitle,
 		Body:                prBody,
 		EvidenceFingerprint: fp,
-		AutoMergeEnabled:    false,
+		AutoMergeEnabled:    kind == "admission" && admissionAutoMergeEligible(plan),
 		MaxRetries:          DefaultMaxPRRetries,
 		MaxEvidenceAgeDays:  DefaultMaxEvidenceAgeDays,
 		Now:                 now,
