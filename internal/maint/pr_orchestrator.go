@@ -303,7 +303,7 @@ func SyncManagedPR(state map[string]any, transport PRTransport, opts SyncManaged
 		}
 	}
 	bind := func(pr ManagedPR) bool {
-		eligible := kind == "admission" && opts.AutoMergeEnabled
+		eligible := (kind == "admission" || kind == "maintenance") && opts.AutoMergeEnabled
 		if pr.AutoMergeRequest && !eligible {
 			res.Status = "LOCKED"
 			res.Reason = "unexpected_auto_merge_in_progress"
@@ -1189,6 +1189,107 @@ func admissionAutoMergeEligible(plan map[string]any) bool {
 	return true
 }
 
+// maintenanceAutoMergeEligible permits only unblocked review-date renewals.
+func maintenanceAutoMergeEligible(plan map[string]any) bool {
+	for _, key := range []string{"blockers", "manual_blockers", "manual_review_blockers"} {
+		if plan[key] == nil {
+			continue
+		}
+		items, err := planningDecode[[]string](plan[key])
+		if err != nil || len(items) != 0 {
+			return false
+		}
+	}
+	actions, err := planningDecode[[]map[string]any](plan["actions"])
+	if err != nil || len(actions) == 0 {
+		return false
+	}
+	for _, action := range actions {
+		if action["action_type"] != "RENEW_REVIEW_DATE" || action["execution_status"] == "REJECTED_POLICY" {
+			return false
+		}
+		if status := action["execution_status"]; status != nil {
+			if _, ok := status.(string); !ok {
+				return false
+			}
+		}
+	}
+	if plan["touched_files"] == nil {
+		return false
+	}
+	files, err := planningDecode[[]string](plan["touched_files"])
+	if err != nil || len(files) == 0 {
+		return false
+	}
+	for _, file := range files {
+		name := file[strings.LastIndexAny(file, `/\`)+1:]
+		if name == "" {
+			return false
+		}
+		switch strings.ToLower(name) {
+		case "geoip_ru_company_asns.tsv", "geoip_ru_company_asn_policy.tsv",
+			"v41-global-infrastructure-asns.tsv", "v41-reviewed-rkn-ip-records.tsv":
+			return false
+		}
+	}
+	return true
+}
+
+// maintenanceReviewDatesOnly checks the actual registry bytes against the base.
+// A renewal may advance the scheduled date in existing rows only.
+func maintenanceReviewDatesOnly(target, before, after string) bool {
+	dateColumn := ""
+	for _, spec := range reviewSpecs {
+		if spec.file == target {
+			dateColumn = spec.dateCol
+			break
+		}
+	}
+	oldLines, newLines := strings.Split(before, "\n"), strings.Split(after, "\n")
+	if dateColumn == "" || len(oldLines) != len(newLines) || oldLines[0] != newLines[0] {
+		return false
+	}
+	header := strings.Split(strings.TrimSuffix(oldLines[0], "\r"), "\t")
+	dateIndex := -1
+	for i, column := range header {
+		if column == dateColumn {
+			if dateIndex >= 0 {
+				return false
+			}
+			dateIndex = i
+		}
+	}
+	if dateIndex < 0 {
+		return false
+	}
+	changed := false
+	for i := 1; i < len(oldLines); i++ {
+		if oldLines[i] == newLines[i] {
+			continue
+		}
+		if strings.HasSuffix(oldLines[i], "\r") != strings.HasSuffix(newLines[i], "\r") {
+			return false
+		}
+		oldFields := strings.Split(strings.TrimSuffix(oldLines[i], "\r"), "\t")
+		newFields := strings.Split(strings.TrimSuffix(newLines[i], "\r"), "\t")
+		if len(oldFields) != len(header) || len(newFields) != len(header) {
+			return false
+		}
+		for j := range header {
+			if j != dateIndex && oldFields[j] != newFields[j] {
+				return false
+			}
+		}
+		oldDate, oldOK := planningISODate(oldFields[dateIndex])
+		newDate, newOK := planningISODate(newFields[dateIndex])
+		if !oldOK || !newOK || !newDate.After(oldDate) {
+			return false
+		}
+		changed = true
+	}
+	return changed
+}
+
 func buildMaintenancePRBody(plan map[string]any, batchID string) string {
 	touched := toStringSlice(plan["touched_files"])
 	touchedLabels := make([]string, 0, len(touched))
@@ -1625,6 +1726,32 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		res.Reason = "git_add_failed"
 		return finish(res)
 	}
+	maintenanceDatesOnly := false
+	if kind == "maintenance" && maintenanceAutoMergeEligible(plan) {
+		// Inspect the staged blobs against the exact base, including any changes
+		// already staged before this operation.
+		allowed := make(map[string]bool, len(relPaths))
+		for _, rel := range relPaths {
+			allowed[rel] = true
+		}
+		changed, diffErr := git("diff", "--cached", "--name-only", "--no-renames", "-z", freshBaseSHA, "--").Output()
+		maintenanceDatesOnly = diffErr == nil && len(changed) > 0
+		for _, rel := range strings.Split(string(changed), "\x00") {
+			if rel == "" {
+				continue
+			}
+			if !allowed[rel] {
+				maintenanceDatesOnly = false
+				break
+			}
+			before, beforeErr := git("show", freshBaseSHA+":"+rel).Output()
+			after, afterErr := git("show", ":"+rel).Output()
+			if beforeErr != nil || afterErr != nil || !maintenanceReviewDatesOnly(filepath.Base(rel), string(before), string(after)) {
+				maintenanceDatesOnly = false
+				break
+			}
+		}
+	}
 	if _, diffErr := runGit("diff", "--cached", "--quiet"); diffErr == nil {
 		rollback("no_staged_changes", false)
 		res.Status = "NO_CHANGES"
@@ -1705,10 +1832,11 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		Title:               prTitle,
 		Body:                prBody,
 		EvidenceFingerprint: fp,
-		AutoMergeEnabled:    kind == "admission" && admissionAutoMergeEligible(plan),
-		MaxRetries:          DefaultMaxPRRetries,
-		MaxEvidenceAgeDays:  DefaultMaxEvidenceAgeDays,
-		Now:                 now,
+		AutoMergeEnabled: (kind == "admission" && admissionAutoMergeEligible(plan)) ||
+			(kind == "maintenance" && maintenanceAutoMergeEligible(plan) && maintenanceDatesOnly),
+		MaxRetries:         DefaultMaxPRRetries,
+		MaxEvidenceAgeDays: DefaultMaxEvidenceAgeDays,
+		Now:                now,
 	})
 	syncRes.Attempts += res.Attempts
 	return finish(syncRes)

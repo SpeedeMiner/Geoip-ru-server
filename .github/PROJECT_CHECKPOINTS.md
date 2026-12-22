@@ -1,4 +1,17 @@
-## Current state / resume from — research state compaction and CI tool reuse, 2026-12-22 UTC
+## Current state / resume from — maintenance review-date auto-merge, 2026-12-22 UTC
+
+- F-ID N/A, R2 for automatic PR merge eligibility. Base and checked Git HEAD `4036b80d4cd9d453fbe03ecf292f573bd7465037`, branch `fix/maintenance-review-date-automerge`. Checks cover the uncommitted working tree. Go source blob `fad22c651c15ec43100d880ade929a8e40448adc`, test blob `16b6701f3aa858156db23a9e9b2c04bcca6855b1`.
+- Maintenance squash auto-merge requires unblocked `RENEW_REVIEW_DATE` actions and excludes protected registries. The publisher checks staged blobs against the exact base and accepts only forward review-date changes in existing rows. Other maintenance actions remain manual. Admission eligibility is unchanged.
+- Windows PowerShell `go vet ./internal/maint/... ./cmd/geoip-ctl/...` and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS. Race tests ran outside the sandbox with `GIT_ALLOW_PROTOCOL=file` after Git/MSYS denied local bare-repository access inside it. `git diff --check` PASS. GitHub permission failures retain the open PR and return `auto_merge_reason`.
+- Production registries and policy are unchanged. Expected IPv4/IPv6 delta 0/0. Published artifact delta unmeasured. Candidate CI, live auto-merge and publication are unverified. Next verify exact-HEAD PR CI if a PR is opened and record results in its description.
+
+### Merged PR reconciliation — research state compaction and CI tool reuse, 2026-12-22 UTC
+
+- [PR #293](https://github.com/SpeedeMiner/Geoip-ru-server/pull/293), F-ID N/A, R2, base `079d2e32cd6f9856e6a16ad693da10cfe4df1b52`, checked HEAD `72eed755d313a24fc6c7a9f9654281ebda1f5878`, squash merged as `4036b80d4cd9d453fbe03ecf292f573bd7465037` with skip CI.
+- Five exact-HEAD workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51154879571), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51154879681), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51154879559), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51154879580) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51154879620). Build tests, candidate, offline replay and publish-preflight SUCCESS. Publish and dispatch-cas SKIPPED.
+- No push run returned for the merge SHA. Publication and artifact comparison unverified. Expected IPv4/IPv6 delta 0/0.
+
+## Previous state / resume snapshot — research state compaction and CI tool reuse, 2026-12-22 UTC
 
 - F-ID N/A, R2 for managed-state serialization and publication workflow wiring. Base and checked Git HEAD `079d2e32cd6f9856e6a16ad693da10cfe4df1b52`, branch `fix/research-state-workflow-compaction`. Checks cover the uncommitted working tree. No candidate CI or merge exists.
 - Compact only the research state on save and CAS push. Prune active prefixes for the specified terminal and noisy statuses, retain counts, fingerprints, lifecycle, recheck dates and admission batches. Preserve complete prefixes for reviewable candidates and remove matching duplicates from research evidence. Imported coverage refresh uses full active lists when available and leaves old coverage bound to its original masks when lists were pruned.
