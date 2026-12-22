@@ -1647,7 +1647,7 @@ AS47562	-	-	RIR_RU	FASTLINK	Fast Link Ltd	RU	5	1
 AS47564	-	-	RIR_RU	TONUS-AS	Proizvodstvennoe Obyedineniye Tonus Ltd.	RU	6	0
 AS47569	-	-	RIR_RU	ERLANG-AS	Erlang company Ltd.	RU	1	0
 AS47577	-	-	RIR_RU	IXBT-AS	Pravilnyy khosting Ltd	RU	1	0
-AS47586	-	-	RIR_RU	BUSINESS-SVYAZ	Dmitriy V. Kozmenko	RU	12	1
+AS47586	Dmitriy V. Kozmenko	Dmitriy V. Kozmenko	RIR_RU+COMPANY_ALLOWLIST	BUSINESS-SVYAZ	Dmitriy V. Kozmenko	RU	12	1
 AS47594	-	-	RIR_RU	NETCOMLINK-AS	LC COMLINK	RU	4	0
 AS47613	-	-	RIR_RU	MIATEL-MOBILE	MiaTel LLC	RU	2	0
 AS47618	-	-	RIR_RU	PTK	Penzenskaya Telephonnaya company closed joint-stock company	RU	4	0

@@ -1,8 +1,8 @@
 SOURCE	LOCAL_FILE	FETCH_URL	SHA256	BYTES	STATUS
 TELEGRAM OFFICIAL CIDRS	telegram-official-cidrs.txt	https://core.telegram.org/resources/cidr.txt	3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651	227	downloaded
-AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.apnic.net/pub/stats/afrinic/delegated-afrinic-latest	5f1c7735c6897d82e515906160709c6bcfb8476714f6d6f9f48400245a88d50a	497342	downloaded
-APNIC DELEGATED STATS	delegated-apnic-latest	https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest	ac8870428ea21a4a2266ce03b17559e3d2befb75e42f3073d58013b75698a0ca	4375651	downloaded
-ARIN DELEGATED STATS	delegated-arin-extended-latest	https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest	e901c0b0b475848fff78bb22ec03e94f42a762a0c1319cf5ab158f1e422afb9e	13004500	downloaded
+AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.apnic.net/pub/stats/afrinic/delegated-afrinic-latest	576120cab77131b4a441d178cf2b812a2564546f7169ce0a92d561d6047ea0cb	497538	downloaded
+APNIC DELEGATED STATS	delegated-apnic-latest	https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest	3ba1d9d2a484037436a2aa09d3f1591eb97939bcebffa0c9a7b51b7be036fe94	4376441	downloaded
+ARIN DELEGATED STATS	delegated-arin-extended-latest	https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest	6fc058641142049850a32aa6c100376ecc98838da1450a82ae4f8392d24ca95c	13007529	downloaded
 LACNIC DELEGATED STATS	delegated-lacnic-latest	https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest	fba6e26df5f55bfcb17d32f048e215833a58af07a7148fd487f6ff078c6993c8	4621738	downloaded
 RIPE NCC DELEGATED STATS	delegated-ripencc-latest	https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest	8261bb7ddeb266fe0cf5ddfb8d411efa80ba9fd614989264b9c9f553c4365c5f	8340636	downloaded
 IANA IPV4 SPECIAL REGISTRY	iana-ipv4-special-registry.csv	https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry-1.csv	eb6a86019369dfaa928ce6122a9ffa64a60478654ea3122efd146892695d955b	2478	downloaded

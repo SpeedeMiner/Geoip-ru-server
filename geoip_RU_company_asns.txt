@@ -278,3 +278,4 @@ AS216317	TRUBNAYASIV Trubnaya SIV	TRUBNAYASIV Trubnaya SIV LLC	https://stat.ripe
 AS31257	Orion Telecom	Orion Telecom LLC	https://rdap.db.ripe.net/autnum/31257
 AS39785	Axioma	Axioma, LLC	https://rdap.db.ripe.net/autnum/39785
 AS200976	Lifestream	Lifestream Ltd	https://rdap.db.ripe.net/autnum/200976
+AS47586	Dmitriy V. Kozmenko	Dmitriy V. Kozmenko	https://rdap.db.ripe.net/autnum/47586
