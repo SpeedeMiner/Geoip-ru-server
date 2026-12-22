@@ -10,7 +10,7 @@ An invalid mirror falls through to the next configured mirror.
 The PR workflow pins one release commit and verifies its DAT checksum. The
 exact IPv4/IPv6 delta, Antifilter comparison, watched ASN report and provider
 report use that same commit. The new reports are advisory and run on pull
-requests only. They are not added to releases or to the three-file CDN branch.
+requests only. They are not added to releases or to the client-only CDN branch.
 
 - **Watched ASNs:** distinguishes observed BGP, selected origin attribution and
   actual DIRECT coverage. If a checksum-bound historic archive is unavailable,
@@ -25,9 +25,9 @@ requests only. They are not added to releases or to the three-file CDN branch.
   reachability or an instruction to include or exclude an IP.
 
 Both reports bind their inputs and output exact ranges for review. No historical
-ZIPs or provider snapshots are required in the source tree. Go and Python tests
-also exercise the interval helpers and Python DAT encoding against upstream
-v2fly protobuf types.
+ZIPs or provider snapshots are required in the source tree. Go tests exercise
+the interval helpers and DAT encoding against upstream v2fly protobuf types
+through [`internal/emit/`](../internal/emit/).
 
 ## Third-party CDN database
 
