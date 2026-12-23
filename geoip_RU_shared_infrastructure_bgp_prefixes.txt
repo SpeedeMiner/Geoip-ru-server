@@ -1,6 +1,6 @@
 # v41 SHARED_INFRA origin prefixes (protected from resolver-only blocks)
 # Exact selected-origin prefixes from the same pinned ipverse snapshot used by the base builder.
-# selected_origin_input_sha256=529fa946e50d6576aea6052b9931a6d357dd048caa0e0d8c845f6cf068aeeabf
+# selected_origin_input_sha256=fd9b66a7e10d0a3fcd891116723c5dc62011cb282b86a968a7ce56d6ffccdb4a
 # company_registry_sha256=a86aaa0e3ee609c27e5831e3c999e2a3b7a15a6f0c4a34cf5ebaa7eee0f9cad1
 # exception_policy_sha256=acb87288f8859f59f90e4e5af7a1c2b9b174ec1eaf41a0541bb6bb47d2beb1e3
 2.16.20.0/23 # AS12389
@@ -1432,8 +1432,7 @@
 85.26.178.0/24 # AS31163
 85.26.181.0/24 # AS31163
 85.26.182.0/23 # AS31163
-85.26.185.0/24 # AS31163
-85.26.186.0/23 # AS31163
+85.26.184.0/22 # AS31163
 85.26.188.0/23 # AS31163
 85.26.191.0/24 # AS31163
 85.28.206.0/23 # AS12389
@@ -4286,6 +4285,7 @@
 213.142.63.0/24 # AS12389
 213.145.0.0/19 # AS12714
 213.147.32.0/19 # AS8359
+213.147.200.0/21 # AS8359
 213.154.160.0/19 # AS20632,AS31133
 213.155.196.0/22 # AS12389
 213.155.200.0/21 # AS12389
@@ -4538,6 +4538,7 @@
 2a02:2101::/32 # AS50340
 2a02:2102::/32 # AS50340
 2a02:2168::/29 # AS42610
+2a02:22a8::/32 # AS8369
 2a02:24b0::/32 # AS29470
 2a02:2620::/32 # AS29124
 2a02:2698::/38 # AS12768
