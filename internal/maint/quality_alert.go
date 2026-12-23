@@ -17,13 +17,13 @@ import (
 
 // QualityAlertOptions configures quality audit issue reconciliation.
 type QualityAlertOptions struct {
-	Repo, DNSBGPPath, RPKIPath, OperatorOriginPath, ReviewSchedulePath string
-	DataDir, SummaryPath, TelegramCIDRPath, CDNLeakPath                string
-	ResearchStatePath, PositiveDiscoveryPath                           string
-	DryRun                                                             bool
-	APIBaseURL                                                         string
-	HTTPClient                                                         *http.Client
-	Token                                                              string
+	Repo, DNSBGPPath, RPKIPath, OperatorOriginPath, ReviewSchedulePath   string
+	DataDir, SummaryPath, TelegramCIDRPath, CDNLeakPath, RUBlockedFPPath string
+	ResearchStatePath, PositiveDiscoveryPath                             string
+	DryRun                                                               bool
+	APIBaseURL                                                           string
+	HTTPClient                                                           *http.Client
+	Token                                                                string
 }
 
 type QualityAlertFinding struct {
@@ -46,6 +46,43 @@ type QualityAlertResult struct {
 	Label       string   `json:"label"`
 	DryRun      bool     `json:"dry_run"`
 	Applied     bool     `json:"applied"`
+}
+
+func qualityRUBlockedFindings(report map[string]any) ([]QualityAlertFinding, bool) {
+	if healthString(report, "schema") != ruBlockedSchema || report["advisory_only"] != true {
+		return nil, false
+	}
+	leaks, ok := report["foreign_leaks"].([]any)
+	if !ok {
+		return nil, false
+	}
+	switch healthString(report, "status") {
+	case "PASS":
+		return nil, len(leaks) == 0
+	case "REVIEW_REQUIRED":
+		if len(leaks) == 0 {
+			return nil, false
+		}
+	default:
+		return nil, false
+	}
+	var findings []QualityAlertFinding
+	for _, item := range leaks {
+		leak, _ := item.(map[string]any)
+		domain, ip := healthString(leak, "domain"), healthString(leak, "ip")
+		asn := healthInt64(leak["origin_asn"])
+		prefix, err := netip.ParsePrefix(healthString(leak, "prefix_in_dat"))
+		addr, addrErr := netip.ParseAddr(ip)
+		if !ruBlockedHost(domain) || asn <= 0 || asn > 4294967295 || err != nil || addrErr != nil || !prefix.Contains(addr) {
+			return nil, false
+		}
+		findings = append(findings, QualityAlertFinding{"RU-BLOCKED Foreign IP Leak", fmt.Sprintf("%s %s AS%d", domain, ip, asn)})
+	}
+	sort.Slice(findings, func(i, j int) bool { return findings[i].Detail < findings[j].Detail })
+	if len(findings) > 20 {
+		findings = findings[:20]
+	}
+	return findings, true
 }
 
 // The known shadow is produced by RunKnownIncrementalShadow. Its review_queue
@@ -160,7 +197,7 @@ func qualityPositiveDiscoveryFindings(shadow map[string]any, dataDir string) ([]
 
 // EvaluateQualityAlerts uses only report contents and the reviewed ASN policy.
 // Nil reports represent absent optional inputs.
-func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy map[uint32]string, telegram, cdnLeak map[string]any, extra ...QualityAlertFinding) QualityAlertReport {
+func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy map[uint32]string, telegram, cdnLeak, ruBlocked map[string]any, extra ...QualityAlertFinding) QualityAlertReport {
 	findings := []QualityAlertFinding{}
 	add := func(category, detail string) { findings = append(findings, QualityAlertFinding{category, detail}) }
 	if healthString(dns, "status") == "REVIEW_REQUIRED" {
@@ -220,6 +257,8 @@ func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 			}
 		}
 	}
+	ruFindings, _ := qualityRUBlockedFindings(ruBlocked)
+	findings = append(findings, ruFindings...)
 	findings = append(findings, extra...)
 	sort.Slice(findings, func(i, j int) bool {
 		if findings[i].Category != findings[j].Category {
@@ -497,6 +536,18 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		}
 	}
 	var additionalFindings []QualityAlertFinding
+	var ruBlocked map[string]any
+	ruBlockedUnavailable := false
+	if opts.RUBlockedFPPath != "" {
+		var err error
+		ruBlocked, err = readJSONMap(opts.RUBlockedFPPath)
+		_, valid := qualityRUBlockedFindings(ruBlocked)
+		if err != nil || !valid {
+			ruBlockedUnavailable = true
+			res.Warnings = append(res.Warnings, "RU-BLOCKED FP audit unavailable or incomplete")
+			ruBlocked = nil
+		}
+	}
 	if opts.ResearchStatePath != "" {
 		state, err := readJSONMap(opts.ResearchStatePath)
 		if err != nil {
@@ -533,7 +584,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("Positive discovery unavailable: %v", err))
 		}
 	}
-	res.QualityAlertReport = EvaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5], additionalFindings...)
+	res.QualityAlertReport = EvaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5], ruBlocked, additionalFindings...)
 	for _, warning := range res.Warnings {
 		if err := appendSummaryText(opts.SummaryPath, fmt.Sprintf("### Quality audit warning\n\n%s\n\n", warning)); err != nil {
 			return res, err
@@ -583,6 +634,9 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		}
 	}
 	switch {
+	case res.Status == "CLEAN" && ruBlockedUnavailable:
+		// An unavailable optional audit cannot prove an existing alert clean.
+		res.Action = "NOOP"
 	case res.Status == "CLEAN" && res.IssueNumber == 0:
 		res.Action = "NOOP"
 	case res.Status == "CLEAN":

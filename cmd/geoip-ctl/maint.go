@@ -13,7 +13,7 @@ import (
 
 func runMaint(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|quality-alert|review-schedule|dns-bgp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|quality-alert|review-schedule|dns-bgp-audit|ru-blocked-fp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -196,6 +196,24 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 
+	case "ru-blocked-fp-audit":
+		fs := flag.NewFlagSet("maint ru-blocked-fp-audit", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		var opts maint.RUBlockedFPAuditOptions
+		fs.StringVar(&opts.SourceFile, "source-file", "", "local RU-BLOCKED domain list")
+		fs.StringVar(&opts.ReleaseDir, "release-dir", "", "published release directory")
+		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "ASN policy directory")
+		fs.StringVar(&opts.OutPath, "output", "", "advisory JSON report")
+		fs.StringVar(&opts.SummaryPath, "summary", "", "optional step summary")
+		fs.IntVar(&opts.MaxDomains, "max-domains", 150, "maximum domains per daily sample (1..1000)")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
+			return exitIOError
+		}
+		if err := maint.RunRUBlockedFPAudit(opts); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
 	case "cdn-leak-audit":
 		fs := flag.NewFlagSet("maint cdn-leak-audit", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -240,6 +258,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.RPKIPath, "rpki", "", "RPKI validity JSON")
 		fs.StringVar(&opts.OperatorOriginPath, "operator-origins", "", "operator origins JSON")
 		fs.StringVar(&opts.CDNLeakPath, "cdn-leak", "", "CDN leak audit JSON")
+		fs.StringVar(&opts.RUBlockedFPPath, "ru-blocked-fp", "", "optional RU-BLOCKED FP audit JSON")
 		fs.StringVar(&opts.TelegramCIDRPath, "telegram-cidr", "", "Telegram CIDR audit JSON")
 		fs.StringVar(&opts.ReviewSchedulePath, "review-schedule", "", "review schedule JSON")
 		fs.StringVar(&opts.ResearchStatePath, "research-state", "", "ASN research state JSON")

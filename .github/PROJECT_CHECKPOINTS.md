@@ -1,4 +1,19 @@
-## Current state / resume from — maintenance CLI reuse and findings retention, 2026-12-23 UTC
+## Current state / resume from — RU-BLOCKED FP audit, 2026-12-23 UTC
+
+- F-ID N/A, R1. Base and checked Git HEAD `33e33b012dc7f9c6f3d99c34c3d3e871f42d2681`, branch `feat/ru-blocked-fp-audit`. Checks cover the uncommitted working tree. Candidate CI and publication are unverified.
+- Added a read-only RU-BLOCKED audit of published RU DAT using DoH/ECS and origin ASN evidence. Regional, company and overlay origins are EXPECTED_DOMAIN_POLICY unless globally guarded. Only FOREIGN_LEAK records enter quality alerts, capped at 20. No discovery, admission, registry or DAT writes are connected.
+- The daily hash-ordered sample defaults to 150. HTTPS source reads are limited to 4 MiB and 15 seconds. The full audit has a 55-second deadline. Unavailable evidence is reported and cannot close an existing clean-status alert.
+- A live sample against release `ea5ff9fe9c434f3214869b843621ff6ebfcfea75` checked 150 domains, found 12 expected-policy domains and no confirmed leaks. Five queries lacked complete evidence, so the report was SOURCE_UNAVAILABLE. This sample does not measure global accuracy.
+- Windows PowerShell `go vet ./internal/maint/... ./cmd/geoip-ctl/... ./internal/ciguard/...` and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/... ./internal/ciguard/...` PASS on the working tree. The race suite required execution outside the sandbox with `GIT_ALLOW_PROTOCOL=file` for temporary Git repositories. CGO-disabled Windows/amd64 and Linux/amd64 CLI builds PASS. Production policy, registries and DAT are unchanged. Expected IPv4/IPv6 delta 0/0, published artifact comparison unmeasured.
+- Next verify exact-HEAD PR CI if a PR is opened and record final results in its description. No merge or publication performed.
+
+### Merged PR reconciliation — maintenance CLI reuse and findings retention, 2026-12-23 UTC
+
+- [PR #297](https://github.com/SpeedeMiner/Geoip-ru-server/pull/297), F-ID N/A, R2, base `5078162aa25a658ea901e45bfcec4e37afa82cb0`, GitHub PR HEAD `26f7edcb545130854cbd29a304289ab0ee94f196`, squash merged as `33e33b012dc7f9c6f3d99c34c3d3e871f42d2681` with skip CI.
+- Five exact-HEAD workflows SUCCESS, including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51266095976), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51266095934), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51266096041), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51266095939) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51266095911). Build tests, candidate, offline replay and publish preflight SUCCESS. Publish and dispatch-cas SKIPPED.
+- No push run returned for the merge SHA. Publication and artifact comparison unverified. Expected IPv4/IPv6 delta 0/0. The PR description still names an earlier HEAD, so the GitHub PR HEAD and its runs are the evidence used here.
+
+## Previous state / resume snapshot — maintenance CLI reuse and findings retention, 2026-12-23 UTC
 
 - F-ID N/A, R2 for managed-state deletion and workflow binary reuse. Base and checked Git HEAD `5078162aa25a658ea901e45bfcec4e37afa82cb0`, branch `fix/maintenance-ctl-artifacts-findings-pruning`. Checks cover the uncommitted working tree. PR CI and publication are unverified.
 - Each maintenance workflow builds one Linux/amd64 CLI artifact. Consumers download the exact artifact ID with digest checking and restore executable permissions. Go SDK installation for conditional tests remains in place.
