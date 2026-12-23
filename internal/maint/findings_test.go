@@ -11,6 +11,98 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
+func TestPruneFindings(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	old := findingISO(now.AddDate(0, 0, -31))
+	boundary := findingISO(now.AddDate(0, 0, -30))
+	fresh := findingISO(now.AddDate(0, 0, -1))
+	state := map[string]any{
+		"findings": map[string]any{
+			"resolved":  map[string]any{"status": "RESOLVED", "resolved_at": old},
+			"expected":  map[string]any{"status": "EXPECTED", "updated_at": old},
+			"legacy":    map[string]any{"status": "RESOLVED", "last_researched": old},
+			"boundary":  map[string]any{"status": "EXPECTED", "updated_at": boundary},
+			"fresh":     map[string]any{"status": "RESOLVED", "resolved_at": fresh},
+			"confirmed": map[string]any{"status": "CONFIRMED", "updated_at": old},
+			"recheck":   map[string]any{"status": "RECHECK_PENDING", "updated_at": old},
+			"pending":   map[string]any{"status": "RESOLVED", "updated_at": old},
+			"open":      map[string]any{"status": "EXPECTED", "updated_at": old},
+			"invalid":   map[string]any{"status": "RESOLVED", "updated_at": "invalid"},
+			"unknown":   map[string]any{"status": "EXPECTED"},
+			"recent":    map[string]any{"status": "RESOLVED", "resolved_at": old, "updated_at": fresh},
+		},
+		"corrective_actions": map[string]any{
+			"pending": map[string]any{"status": "PENDING_PR"},
+			"open":    map[string]any{"status": "PR_OPEN"},
+		},
+	}
+	pruneFindings(state, now)
+	findings := state["findings"].(map[string]any)
+	for _, key := range []string{"resolved", "expected", "legacy"} {
+		if _, ok := findings[key]; ok {
+			t.Errorf("old closed finding %q retained", key)
+		}
+	}
+	for _, key := range []string{"boundary", "fresh", "confirmed", "recheck", "pending", "open", "invalid", "unknown", "recent"} {
+		if _, ok := findings[key]; !ok {
+			t.Errorf("finding %q removed", key)
+		}
+	}
+	pruneFindings(state, now)
+	if len(findings) != 9 || len(state["corrective_actions"].(map[string]any)) != 2 {
+		t.Fatal("pruning is not idempotent or changed corrective actions")
+	}
+}
+
+func TestPrunedFindingsPersistAndMerge(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	old := findingISO(now.AddDate(0, 0, -31))
+	state := map[string]any{
+		"schema": findingsSchema, "rules_version": findingsRules, "state_version": 1,
+		"updated_at": old,
+		"findings": map[string]any{
+			"closed":   map[string]any{"status": "RESOLVED", "last_researched": old},
+			"reopened": map[string]any{"status": "EXPECTED", "last_researched": old},
+			"action":   map[string]any{"status": "EXPECTED", "last_researched": old},
+		},
+		"corrective_actions": map[string]any{},
+		"incidents":          []any{},
+	}
+	remote := cloneStateMap(state)
+	path := filepath.Join(t.TempDir(), "findings.json")
+	_, err := reconcileFindings(context.Background(), path, state,
+		map[string]any{"status": "PARTIAL_BUDGET", "monitored_asns": []asnMonitorRow{}},
+		nil, nil, nil, researchCoverageMasks{}, findingLayers{}, 0, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := readJSONMap(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved["findings"].(map[string]any)) != 0 {
+		t.Fatal("old findings persisted")
+	}
+	// A concurrent writer reopened one finding and opened an action for another.
+	remote["findings"].(map[string]any)["reopened"] = map[string]any{
+		"status": "CONFIRMED", "last_researched": findingISO(now),
+	}
+	remote["corrective_actions"].(map[string]any)["action"] = map[string]any{
+		"status": "PR_OPEN", "updated_at": findingISO(now),
+	}
+	merged := MergeFindingsStates(remote, saved)
+	findings := merged["findings"].(map[string]any)
+	if _, ok := findings["closed"]; ok {
+		t.Fatal("merge restored a pruned finding")
+	}
+	if _, ok := findings["reopened"]; !ok {
+		t.Fatal("merge removed a reopened finding")
+	}
+	if _, ok := findings["action"]; !ok {
+		t.Fatal("merge removed a finding with an open action")
+	}
+}
+
 func findingTestSpace(t *testing.T, raw ...string) ipset.Space {
 	t.Helper()
 	var prefixes []netip.Prefix

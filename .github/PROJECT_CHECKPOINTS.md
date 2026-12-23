@@ -1,4 +1,19 @@
-## Current state / resume from — positive discovery quality alerts, 2026-12-23 UTC
+## Current state / resume from — maintenance CLI reuse and findings retention, 2026-12-23 UTC
+
+- F-ID N/A, R2 for managed-state deletion and workflow binary reuse. Base and checked Git HEAD `5078162aa25a658ea901e45bfcec4e37afa82cb0`, branch `fix/maintenance-ctl-artifacts-findings-pruning`. Checks cover the uncommitted working tree. PR CI and publication are unverified.
+- Each maintenance workflow builds one Linux/amd64 CLI artifact. Consumers download the exact artifact ID with digest checking and restore executable permissions. Go SDK installation for conditional tests remains in place.
+- Prune RESOLVED and EXPECTED findings older than 30 days using the latest available update, resolution or research time. Keep entries with open or unknown corrective actions and entries with missing or invalid dates. Apply retention after state merges to prevent restoration of old findings.
+- Production policy, registries and DAT are unchanged. Expected IPv4/IPv6 delta 0/0. Published artifact comparison is unmeasured.
+- Windows PowerShell `go vet ./internal/maint/... ./internal/ciguard/...` and `go test -race -count=1 ./internal/maint/... ./internal/ciguard/...` PASS. The race suite passed outside the sandbox with `GIT_ALLOW_PROTOCOL=file` after Git/MSYS denied temporary bare repositories inside it. Focused retention, merge and workflow tests and Linux/amd64 CGO-disabled CLI build PASS.
+- Next verify exact-HEAD PR CI and record the final CI and merge results in the PR for subsequent checkpoint synchronization. The remote managed state was not updated.
+
+### Merged PR reconciliation — positive discovery quality alerts, 2026-12-23 UTC
+
+- [PR #296](https://github.com/SpeedeMiner/Geoip-ru-server/pull/296), F-ID N/A, R1, base `df14ca3fdcac7bbd83a7ae528c5959f1cfa975ae`, checked HEAD `32db368cc5b2fa2b4cffdf99591a937bd463b4a7`, squash merged as `5078162aa25a658ea901e45bfcec4e37afa82cb0` with skip CI.
+- Nine exact-HEAD workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51260090657), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51260090739), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51260090641), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51260090729), [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51260090658), [external evidence](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51260090621), [Cheburcheck](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51260090651), [RKN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51260090660) and [public reachability](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51260090710).
+- Build publish and dispatch-cas SKIPPED. No push run returned for the merge SHA. Publication and artifact comparison unverified. Expected IPv4/IPv6 delta 0/0.
+
+## Previous state / resume snapshot — positive discovery quality alerts, 2026-12-23 UTC
 
 - F-ID N/A, R1. Base and checked Git HEAD `df14ca3fdcac7bbd83a7ae528c5959f1cfa975ae`, branch `feat/positive-discovery-quality-alert`. Local checks cover the uncommitted working tree. Candidate CI and publication are unverified.
 - `v42-known-shadow.json` is the advisory `maint asn-audit --incremental-known` report. Its `review_queue` contains exact net-new CIDRs and family counts. Alert only priority or known sources with matching counts, excluding global guards and overlay exclusions; cap at 15 ASN findings. Missing or invalid optional input leaves other audits active.

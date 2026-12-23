@@ -1,12 +1,74 @@
 package ciguard
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func TestV42MaintenanceCtlArtifactReuse(t *testing.T) {
+	for _, name := range []string{"v42-daily-maintenance", "v42-quality-audit", "v42-asn-auto-admission"} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", name+".yml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(raw), "\r") {
+				t.Fatal("workflow must use LF line endings")
+			}
+			wf, err := ParseWorkflow(name+".yml", string(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			build := wf.Jobs["build-ctl"]
+			if build == nil || len(build.Needs) != 0 || !maps.Equal(build.Permissions, map[string]string{"contents": "read"}) ||
+				build.Outputs["artifact_id"] != "${{ steps.tool_upload.outputs.artifact-id }}" {
+				t.Fatal("missing read-only build job")
+			}
+			artifact := name + "-geoip-ctl-${{ github.run_id }}-${{ github.run_attempt }}"
+			uploads, builds := 0, 0
+			for _, step := range build.Steps {
+				if strings.Contains(step.Run, "go build -mod=readonly") {
+					builds++
+				}
+				if strings.HasPrefix(step.Uses, "actions/upload-artifact@") && step.ID == "tool_upload" &&
+					step.With["name"] == artifact && step.With["path"] == "/tmp/geoip-ctl" {
+					uploads++
+				}
+			}
+			if builds != 1 || uploads != 1 {
+				t.Fatalf("builds=%d uploads=%d", builds, uploads)
+			}
+			for jobName, job := range wf.Jobs {
+				if jobName == "build-ctl" {
+					continue
+				}
+				download, chmod := false, false
+				for _, step := range job.Steps {
+					if strings.Contains(step.Run, "go build -mod=readonly") {
+						t.Errorf("%s rebuilds geoip-ctl", jobName)
+					}
+					if strings.Contains(step.Run, "install_v41_go_sdk") &&
+						(!strings.Contains(step.Run, "go test") || !strings.Contains(step.Run, `if [[ "$has_changes" == "true" && "$TOKEN_OK" == "true" ]]`)) {
+						t.Errorf("%s installs Go outside conditional tests", jobName)
+					}
+					if strings.HasPrefix(step.Uses, "actions/download-artifact@") &&
+						step.With["artifact-ids"] == "${{ needs.build-ctl.outputs.artifact_id }}" &&
+						step.With["digest-mismatch"] == "error" && step.With["merge-multiple"] == "true" && step.With["path"] == "/tmp" {
+						download = true
+					}
+					chmod = chmod || strings.Contains(step.Run, "chmod +x /tmp/geoip-ctl")
+				}
+				if !slices.Contains(job.Needs, "build-ctl") || !download || !chmod {
+					t.Errorf("%s must depend on and download the executable", jobName)
+				}
+			}
+		})
+	}
+}
 
 func TestGeoipCtlArtifactReuse(t *testing.T) {
 	root := repoRoot(t)
