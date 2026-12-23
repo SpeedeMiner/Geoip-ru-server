@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -196,6 +197,9 @@ func findingsPlanningActions(state map[string]any, registries map[string]map[str
 }
 
 func maintenanceTargetAllowed(kind, target string) bool {
+	if kind == "SYNC_TELEGRAM_OFFICIAL_CIDRS" {
+		return target == telegramPlanFile
+	}
 	if planningRowKeys[target] == "" {
 		return false
 	}
@@ -218,6 +222,121 @@ func maintenanceTargetAllowed(kind, target string) bool {
 		return true
 	}
 	return false
+}
+
+func telegramEvidenceFingerprint(cidrs []string) string {
+	return planningHash(map[string]any{"url": telegramOfficialURL, "cidrs": cidrs})
+}
+
+func telegramSyncAction(report telegramCIDRReport, local []string, now time.Time) (map[string]any, error) {
+	if report.Status != "DRIFT" {
+		return nil, nil
+	}
+	if report.Schema != "v42-telegram-cidr-audit-v1" || report.OfficialURL != telegramOfficialURL || report.UpstreamCount != len(report.UpstreamCIDRs) {
+		return nil, fmt.Errorf("invalid Telegram audit provenance or count")
+	}
+	if err := validateTelegramCIDRs(report.UpstreamCIDRs); err != nil {
+		return nil, err
+	}
+	if err := validateTelegramCIDRs(local); err != nil {
+		return nil, fmt.Errorf("invalid local Telegram CIDRs: %w", err)
+	}
+	if slices.Equal(local, report.UpstreamCIDRs) {
+		return nil, nil
+	}
+	a := map[string]any{
+		"action_type": "SYNC_TELEGRAM_OFFICIAL_CIDRS", "target_file": telegramPlanFile,
+		"source": "telegram_cidr_audit", "source_key": telegramOfficialURL,
+		"original_record": map[string]any{"cidrs": local},
+		"proposed_record": map[string]any{"cidrs": report.UpstreamCIDRs},
+		"reason":          "Synchronize validated official Telegram CIDRs",
+		"rules_version":   planningRules, "evidence_fetched_at": report.GeneratedAt,
+		"evidence_fingerprint": telegramEvidenceFingerprint(report.UpstreamCIDRs),
+	}
+	if err := validateTelegramSyncAction(a, now); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// The same checks are used when planning and when deciding whether to request
+// auto-merge. The publisher also checks the actual staged file against its base.
+func validateTelegramSyncAction(a map[string]any, now time.Time) error {
+	if a["action_type"] != "SYNC_TELEGRAM_OFFICIAL_CIDRS" || a["target_file"] != telegramPlanFile ||
+		a["source"] != "telegram_cidr_audit" || a["source_key"] != telegramOfficialURL || a["subject_asn"] != nil {
+		return fmt.Errorf("invalid Telegram sync source or target")
+	}
+	stamp := researchTime(a["evidence_fetched_at"])
+	if stamp.IsZero() || stamp.After(now.Add(5*time.Minute)) || now.Sub(stamp) > 24*time.Hour {
+		return fmt.Errorf("stale or invalid Telegram audit timestamp")
+	}
+	readCIDRs := func(key string) ([]string, error) {
+		record, ok := a[key].(map[string]any)
+		if !ok || len(record) != 1 {
+			return nil, fmt.Errorf("invalid Telegram %s", key)
+		}
+		cidrs, err := planningDecode[[]string](record["cidrs"])
+		if err != nil {
+			return nil, err
+		}
+		return cidrs, validateTelegramCIDRs(cidrs)
+	}
+	old, err := readCIDRs("original_record")
+	if err != nil {
+		return err
+	}
+	newCIDRs, err := readCIDRs("proposed_record")
+	if err != nil {
+		return err
+	}
+	if slices.Equal(old, newCIDRs) || a["evidence_fingerprint"] != telegramEvidenceFingerprint(newCIDRs) {
+		return fmt.Errorf("unchanged Telegram CIDRs or invalid evidence fingerprint")
+	}
+	return nil
+}
+
+func telegramLocalCIDRs(content string) ([]string, error) {
+	rows, err := parseTelegramCIDRs(strings.NewReader(content))
+	if err != nil {
+		return nil, err
+	}
+	cidrs := make([]string, 0, len(rows))
+	for cidr := range rows {
+		cidrs = append(cidrs, cidr)
+	}
+	sort.Strings(cidrs)
+	return cidrs, validateTelegramCIDRs(cidrs)
+}
+
+func telegramSyncContents(original string, actions []map[string]any, now time.Time) (string, error) {
+	if len(actions) != 1 {
+		return "", fmt.Errorf("expected one Telegram sync action")
+	}
+	a := actions[0]
+	if err := validateTelegramSyncAction(a, now); err != nil {
+		return "", err
+	}
+	local, err := telegramLocalCIDRs(original)
+	if err != nil {
+		return "", err
+	}
+	orig := a["original_record"].(map[string]any)
+	want, _ := planningDecode[[]string](orig["cidrs"])
+	if !slices.Equal(local, want) {
+		return "", fmt.Errorf("stale original Telegram CIDRs")
+	}
+	prop := a["proposed_record"].(map[string]any)
+	cidrs, _ := planningDecode[[]string](prop["cidrs"])
+	lines := strings.Split(strings.ReplaceAll(original, "\r\n", "\n"), "\n")
+	header := []string{}
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed != "" && !strings.HasPrefix(trimmed, "#") {
+			break
+		}
+		header = append(header, line)
+	}
+	return strings.Join(append(header, cidrs...), "\n") + "\n", nil
 }
 
 // The pinned freshness rule: 14 days of age, 300 seconds of clock skew.
@@ -351,6 +470,18 @@ func validateMaintenanceReview(a map[string]any, rows map[string]map[string]any,
 	}
 	if rows == nil {
 		return "missing_target_file:" + target
+	}
+	if kind == "SYNC_TELEGRAM_OFFICIAL_CIDRS" {
+		if err := validateTelegramSyncAction(a, now); err != nil {
+			return err.Error()
+		}
+		current, err := planningDecode[[]string](rows["official"]["cidrs"])
+		original, _ := a["original_record"].(map[string]any)
+		want, wantErr := planningDecode[[]string](original["cidrs"])
+		if err != nil || wantErr != nil || !slices.Equal(current, want) {
+			return "stale_original_telegram_cidrs"
+		}
+		return ""
 	}
 	if kind == "ADD_ASN" {
 		// No maintenance report can substitute for the independent admission review.

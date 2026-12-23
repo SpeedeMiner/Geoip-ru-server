@@ -93,7 +93,7 @@ func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 	if n := healthInt64(counts["OVERDUE"]); n > 0 {
 		add("Review schedule", fmt.Sprintf("OVERDUE=%d", n))
 	}
-	if healthString(telegram, "status") == "DRIFT_DETECTED" {
+	if status := healthString(telegram, "status"); status == "DRIFT" || status == "DRIFT_DETECTED" {
 		for _, key := range []string{"added_upstream", "removed_upstream", "dat_overlap_cidrs"} {
 			b, _ := json.Marshal(telegram[key])
 			add("Telegram CIDR", fmt.Sprintf("%s=%s", key, b))

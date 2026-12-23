@@ -1064,6 +1064,7 @@ type MaintenanceActionsOptions struct {
 	StatePath         string
 	FindingsStatePath string
 	ASNAuditPath      string
+	TelegramCIDRPath  string
 	ReviewPath        string
 	DataDir           string
 	CompanyTXTPath    string
@@ -1181,6 +1182,40 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 			return fmt.Errorf("read asn audit report: %w", err)
 		}
 	}
+	// Telegram sync actions can only be created from the dedicated audit.
+	for _, a := range rawActions {
+		if a["action_type"] == "SYNC_TELEGRAM_OFFICIAL_CIDRS" {
+			return fmt.Errorf("Telegram sync requires the dedicated audit report")
+		}
+	}
+	telegramAuditStatus := ""
+	if opts.TelegramCIDRPath != "" {
+		rep, readErr := readJSONMap(opts.TelegramCIDRPath)
+		if readErr != nil {
+			telegramAuditStatus = "REPORT_UNAVAILABLE"
+		} else {
+			telegramAuditStatus = researchText(rep["status"])
+			report, decodeErr := planningDecode[telegramCIDRReport](rep)
+			if decodeErr != nil {
+				telegramAuditStatus = "INVALID_REPORT"
+			} else if report.Status == "DRIFT" {
+				content, readErr := os.ReadFile(filepath.Join(dataDir, telegramPlanFile))
+				if readErr != nil {
+					return readErr
+				}
+				local, localErr := telegramLocalCIDRs(string(content))
+				if localErr != nil {
+					return localErr
+				}
+				action, actionErr := telegramSyncAction(report, local, now)
+				if actionErr != nil {
+					telegramAuditStatus = "INVALID_REPORT"
+				} else if action != nil {
+					rawActions = append(rawActions, action)
+				}
+			}
+		}
+	}
 
 	filesToLoad := map[string]bool{companyPlanFile: true, policyPlanFile: true, overlayPlanFile: true}
 	for _, a := range rawActions {
@@ -1189,6 +1224,19 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		}
 	}
 	registries := map[string]map[string]map[string]any{}
+	for _, a := range rawActions {
+		if a["action_type"] == "SYNC_TELEGRAM_OFFICIAL_CIDRS" {
+			content, err := os.ReadFile(filepath.Join(dataDir, telegramPlanFile))
+			if err != nil {
+				return err
+			}
+			cidrs, err := telegramLocalCIDRs(string(content))
+			if err != nil {
+				return err
+			}
+			registries[telegramPlanFile] = map[string]map[string]any{"official": {"cidrs": cidrs}}
+		}
+	}
 	for _, target := range sortedKeys(filesToLoad) {
 		rows, rErr := planningRows(dataDir, target)
 		if rErr != nil {
@@ -1242,7 +1290,12 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 			return err
 		}
 		origText := string(origBytes)
-		updatedText, err := applyPlanningActions(target, origText, byFile[target])
+		var updatedText string
+		if target == telegramPlanFile {
+			updatedText, err = telegramSyncContents(origText, byFile[target], now)
+		} else {
+			updatedText, err = applyPlanningActions(target, origText, byFile[target])
+		}
 		if err != nil {
 			return err
 		}
@@ -1341,6 +1394,9 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		"conflict_details":     conflictDetails,
 		"updated_contents":     updatedContents,
 		"automatic_admission":  false,
+	}
+	if opts.TelegramCIDRPath != "" {
+		plan["telegram_cidr_audit_status"] = telegramAuditStatus
 	}
 	return writeJSON(opts.OutPath, plan)
 }

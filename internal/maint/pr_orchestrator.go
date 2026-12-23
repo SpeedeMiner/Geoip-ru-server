@@ -1189,9 +1189,27 @@ func admissionAutoMergeEligible(plan map[string]any) bool {
 	return true
 }
 
-// maintenanceAutoMergeEligible permits only unblocked review-date renewals.
+// maintenanceAutoMergeEligible permits unblocked renewals and Telegram syncs.
 func maintenanceAutoMergeEligible(plan map[string]any) bool {
-	for _, key := range []string{"blockers", "manual_blockers", "manual_review_blockers"} {
+	return maintenanceAutoMergeEligibleAt(plan, time.Now().UTC())
+}
+
+func maintenanceTelegramActions(plan map[string]any) []map[string]any {
+	actions, err := planningDecode[[]map[string]any](plan["actions"])
+	if err != nil {
+		return nil
+	}
+	var out []map[string]any
+	for _, action := range actions {
+		if action["action_type"] == "SYNC_TELEGRAM_OFFICIAL_CIDRS" {
+			out = append(out, action)
+		}
+	}
+	return out
+}
+
+func maintenanceAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
+	for _, key := range []string{"blockers", "manual_blockers", "manual_review_blockers", "blocked_actions", "conflicts"} {
 		if plan[key] == nil {
 			continue
 		}
@@ -1200,16 +1218,30 @@ func maintenanceAutoMergeEligible(plan map[string]any) bool {
 			return false
 		}
 	}
+	if plan["blocked_count"] != nil {
+		count, err := planningDecode[int](plan["blocked_count"])
+		if err != nil || count != 0 {
+			return false
+		}
+	}
 	actions, err := planningDecode[[]map[string]any](plan["actions"])
 	if err != nil || len(actions) == 0 {
 		return false
 	}
+	syncCount := 0
 	for _, action := range actions {
-		if action["action_type"] != "RENEW_REVIEW_DATE" || action["execution_status"] == "REJECTED_POLICY" {
+		switch action["action_type"] {
+		case "RENEW_REVIEW_DATE":
+		case "SYNC_TELEGRAM_OFFICIAL_CIDRS":
+			if validateTelegramSyncAction(action, now) != nil {
+				return false
+			}
+			syncCount++
+		default:
 			return false
 		}
 		if status := action["execution_status"]; status != nil {
-			if _, ok := status.(string); !ok {
+			if status != "MANUAL_REVIEW" {
 				return false
 			}
 		}
@@ -1221,9 +1253,16 @@ func maintenanceAutoMergeEligible(plan map[string]any) bool {
 	if err != nil || len(files) == 0 {
 		return false
 	}
+	telegramFile := false
 	for _, file := range files {
+		if file == ".github/data/"+telegramPlanFile {
+			telegramFile = true
+		}
 		name := file[strings.LastIndexAny(file, `/\`)+1:]
 		if name == "" {
+			return false
+		}
+		if name == telegramPlanFile && file != ".github/data/"+telegramPlanFile {
 			return false
 		}
 		switch strings.ToLower(name) {
@@ -1232,7 +1271,7 @@ func maintenanceAutoMergeEligible(plan map[string]any) bool {
 			return false
 		}
 	}
-	return true
+	return syncCount <= 1 && telegramFile == (syncCount == 1)
 }
 
 // maintenanceReviewDatesOnly checks the actual registry bytes against the base.
@@ -1366,7 +1405,8 @@ func resolveManagedPlanTargets(kind string, plan map[string]any) (map[string]str
 				return nil, nil, fmt.Errorf("disallowed admission target file %q", name)
 			}
 		} else {
-			if planningImmutableFiles[name] || !planningCoverageFiles[name] {
+			telegramTarget := name == telegramPlanFile && len(maintenanceTelegramActions(plan)) == 1
+			if planningImmutableFiles[name] || (!planningCoverageFiles[name] && !telegramTarget) {
 				return nil, nil, fmt.Errorf("disallowed maintenance target file %q", name)
 			}
 		}
@@ -1726,8 +1766,8 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		res.Reason = "git_add_failed"
 		return finish(res)
 	}
-	maintenanceDatesOnly := false
-	if kind == "maintenance" && maintenanceAutoMergeEligible(plan) {
+	maintenanceChangesSafe := false
+	if kind == "maintenance" && maintenanceAutoMergeEligibleAt(plan, now) {
 		// Inspect the staged blobs against the exact base, including any changes
 		// already staged before this operation.
 		allowed := make(map[string]bool, len(relPaths))
@@ -1735,19 +1775,26 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 			allowed[rel] = true
 		}
 		changed, diffErr := git("diff", "--cached", "--name-only", "--no-renames", "-z", freshBaseSHA, "--").Output()
-		maintenanceDatesOnly = diffErr == nil && len(changed) > 0
+		maintenanceChangesSafe = diffErr == nil && len(changed) > 0
 		for _, rel := range strings.Split(string(changed), "\x00") {
 			if rel == "" {
 				continue
 			}
 			if !allowed[rel] {
-				maintenanceDatesOnly = false
+				maintenanceChangesSafe = false
 				break
 			}
 			before, beforeErr := git("show", freshBaseSHA+":"+rel).Output()
 			after, afterErr := git("show", ":"+rel).Output()
-			if beforeErr != nil || afterErr != nil || !maintenanceReviewDatesOnly(filepath.Base(rel), string(before), string(after)) {
-				maintenanceDatesOnly = false
+			valid := beforeErr == nil && afterErr == nil
+			if valid && rel == ".github/data/"+telegramPlanFile {
+				expected, err := telegramSyncContents(string(before), maintenanceTelegramActions(plan), now)
+				valid = err == nil && expected == string(after)
+			} else if valid {
+				valid = maintenanceReviewDatesOnly(filepath.Base(rel), string(before), string(after))
+			}
+			if !valid {
+				maintenanceChangesSafe = false
 				break
 			}
 		}
@@ -1833,7 +1880,7 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		Body:                prBody,
 		EvidenceFingerprint: fp,
 		AutoMergeEnabled: (kind == "admission" && admissionAutoMergeEligible(plan)) ||
-			(kind == "maintenance" && maintenanceAutoMergeEligible(plan) && maintenanceDatesOnly),
+			(kind == "maintenance" && maintenanceAutoMergeEligibleAt(plan, now) && maintenanceChangesSafe),
 		MaxRetries:         DefaultMaxPRRetries,
 		MaxEvidenceAgeDays: DefaultMaxEvidenceAgeDays,
 		Now:                now,

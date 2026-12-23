@@ -169,6 +169,7 @@ var planningActionTypes = map[string]bool{
 	"ADD_ASN": true, "UPDATE_CORPORATE_GROUP": true, "RECLASSIFY_POLICY_CLASS": true, "ADD_LOCAL_CLOUD": true,
 	"REMOVE_LOCAL_CLOUD": true, "UPDATE_OVERLAY_EXCLUSIONS": true, "RENEW_REVIEW_DATE": true,
 	"ADJUST_STATIC_OVERRIDE": true, "UPDATE_VERIFIED_PREFIXES": true, "REMOVE_STALE_RULE": true,
+	"SYNC_TELEGRAM_OFFICIAL_CIDRS": true,
 }
 
 var planningImmutableFiles = map[string]bool{

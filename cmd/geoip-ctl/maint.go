@@ -566,6 +566,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		asnAudit := fs.String("asn-audit", "", "ASN audit or due recheck report JSON")
 		fixture := fs.String("dry-run-fixture", "", "isolated planning fixture JSON; stdout only")
 		review := fs.String("review", "", "review schedule report JSON")
+		telegramCIDR := fs.String("telegram-cidr-audit", "", "official Telegram CIDR audit JSON")
 		dataDir := fs.String("data-dir", ".github/data", "data directory containing registries")
 		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
 		baseSHA := fs.String("base-sha", "", "base commit SHA for plan metadata")
@@ -577,7 +578,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if *state != "" || *findingsState != "" || *asnAudit != "" || *review != "" || *baseSHA != "" || *asOf != "" || *dryRun || *out != "" {
+			if *state != "" || *findingsState != "" || *asnAudit != "" || *review != "" || *telegramCIDR != "" || *baseSHA != "" || *asOf != "" || *dryRun || *out != "" {
 				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
 				return exitIOError
 			}
@@ -598,6 +599,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			FindingsStatePath: *findingsState,
 			ASNAuditPath:      *asnAudit,
 			ReviewPath:        *review,
+			TelegramCIDRPath:  *telegramCIDR,
 			DataDir:           *dataDir,
 			CompanyTXTPath:    *companyTXT,
 			BaseSHA:           *baseSHA,

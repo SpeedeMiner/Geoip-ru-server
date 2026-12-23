@@ -1,4 +1,18 @@
-## Current state / resume from — maintenance review-date auto-merge, 2026-12-22 UTC
+## Current state / resume from — Telegram official CIDR maintenance sync, 2026-12-23 UTC
+
+- F-ID N/A, R2 for automated maintenance PR merging. Base and checked repository HEAD `bf5a014aabf05120b7c98644cd3912f2f79e85dd`, branch `fix/telegram-official-cidr-sync`. Checks cover the uncommitted working tree. Candidate CI and merge are unverified.
+- Official HTTPS audit accepts HTTP 200, at most 64 KiB and 5–50 unique canonical global CIDRs. A fresh DRIFT report supplies the sorted CIDRs to the maintenance planner. Source failures skip sync with a workflow warning.
+- Auto-merge requires an unblocked batch of review renewals and/or validated Telegram sync. The publisher checks the staged Telegram file against the exact base and proposed list, including the preserved comment header. Other changes retain the existing manual handling.
+- Windows PowerShell `go vet ./internal/maint/... ./cmd/geoip-ctl/... ./internal/ciguard/...` and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/... ./internal/ciguard/...` PASS. The race run passed outside the sandbox with `GIT_ALLOW_PROTOCOL=file` after Git/MSYS blocked temporary bare repositories inside it. Live audit PASS, 14 local and 14 official CIDRs. `git diff --check` PASS.
+- No production registry or policy changed in this task. Current IPv4/IPv6 delta 0/0. Future sync impact depends on the official feed and build checks. Publication and artifact comparison unverified. Next verify exact candidate HEAD CI if a PR is opened and record results in its description.
+
+### Merged PR reconciliation — review-date auto-merge, 2026-12-23 UTC
+
+- [PR #294](https://github.com/SpeedeMiner/Geoip-ru-server/pull/294), F-ID N/A, R2, base `4036b80d4cd9d453fbe03ecf292f573bd7465037`, checked HEAD `c345ffccd050f4968afeaea607981d76f9f9f6f3`, squash merged as `bf5a014aabf05120b7c98644cd3912f2f79e85dd` with skip CI.
+- Five exact-HEAD workflows SUCCESS: [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51160863875), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51160863858), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51160863889), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51160863932), [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51160863879). Publish and dispatch-cas SKIPPED. No push run returned for the merge SHA. Publication unverified, expected IPv4/IPv6 delta 0/0.
+
+
+## Previous state / resume snapshot — maintenance review-date auto-merge, 2026-12-22 UTC
 
 - F-ID N/A, R2 for automatic PR merge eligibility. Base and checked Git HEAD `4036b80d4cd9d453fbe03ecf292f573bd7465037`, branch `fix/maintenance-review-date-automerge`. Checks cover the uncommitted working tree. Go source blob `fad22c651c15ec43100d880ade929a8e40448adc`, test blob `16b6701f3aa858156db23a9e9b2c04bcca6855b1`.
 - Maintenance squash auto-merge requires unblocked `RENEW_REVIEW_DATE` actions and excludes protected registries. The publisher checks staged blobs against the exact base and accepts only forward review-date changes in existing rows. Other maintenance actions remain manual. Admission eligibility is unchanged.
