@@ -155,6 +155,25 @@ jobs:
           echo "$expected_sha  $RUNNER_TEMP/v42-release/geoip_RU_v41_manifest.json" | sha256sum -c -
           echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
 
+      - name: Audit official Telegram CIDRs
+        id: telegram
+        shell: bash
+        run: |
+          set -euo pipefail
+          if /tmp/geoip-ctl maint telegram-cidr-audit \
+            --release-dir "$RUNNER_TEMP/v42-release" \
+            --output "$RUNNER_TEMP/v42-maint-out/telegram_cidr_audit.json" \
+            --summary "$GITHUB_STEP_SUMMARY"; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            status="$(jq -r '.status' "$RUNNER_TEMP/v42-maint-out/telegram_cidr_audit.json")"
+            if [[ "$status" == "SOURCE_UNAVAILABLE" ]]; then
+              echo "::warning::Official Telegram CIDR source unavailable or invalid; skipping sync"
+            fi
+          else
+            echo "::warning::Telegram CIDR audit failed; skipping sync"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Reconcile, recheck due findings, investigate reviews and plan maintenance actions
         id: plan
         env:
@@ -166,6 +185,7 @@ jobs:
           AS_OF: ${{ inputs.as_of || '' }}
           MAX_DUE_ITEMS: ${{ inputs.max_due_items || '20' }}
           MAX_REVIEW_ITEMS: ${{ inputs.max_review_items || '25' }}
+          TELEGRAM_AUDIT_READY: ${{ steps.telegram.outputs.ready }}
         run: |
           set -euo pipefail
           common_flags=()
@@ -229,11 +249,16 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY" \
             "${common_flags[@]}"
 
+          telegram_flags=()
+          if [[ "$TELEGRAM_AUDIT_READY" == "true" ]]; then
+            telegram_flags+=(--telegram-cidr-audit "$RUNNER_TEMP/v42-maint-out/telegram_cidr_audit.json")
+          fi
           /tmp/geoip-ctl maint actions from-reports \
             --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
             --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
             --asn-audit "$RUNNER_TEMP/v42-maint-out/due_recheck.json" \
             --review "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
+            "${telegram_flags[@]}" \
             --base-sha "$GITHUB_SHA" \
             --output "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \
             "${common_flags[@]}"

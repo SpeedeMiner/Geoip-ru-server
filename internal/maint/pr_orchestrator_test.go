@@ -2,11 +2,13 @@ package maint
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -129,6 +131,121 @@ func TestMaintenanceAutoMergeEligibility(t *testing.T) {
 			p["touched_files"] = []any{".github/data/" + file}
 			if maintenanceAutoMergeEligible(p) {
 				t.Fatal("protected file accepted")
+			}
+		})
+	}
+}
+
+func TestTelegramMaintenanceAutoMerge(t *testing.T) {
+	now := time.Now().UTC()
+	local := append([]string{}, telegramTestCIDRs()...)
+	local[0] = "91.108.16.0/22"
+	sort.Strings(local)
+	action, err := telegramSyncAction(telegramTestReport(now), local, now)
+	if err != nil || action == nil {
+		t.Fatalf("create sync action: %v", err)
+	}
+	action["execution_status"] = "MANUAL_REVIEW"
+	for _, tc := range []struct {
+		name   string
+		change func(map[string]any, map[string]any)
+		want   bool
+	}{
+		{"sync only", func(_, _ map[string]any) {}, true},
+		{"mixed renewal", func(p, _ map[string]any) {
+			p["actions"] = append(p["actions"].([]any), map[string]any{"action_type": "RENEW_REVIEW_DATE"})
+			p["touched_files"] = append(p["touched_files"].([]any), ".github/data/"+planningBYOIPFile)
+		}, true},
+		{"blocker", func(p, _ map[string]any) { p["blockers"] = []string{"blocked"} }, false},
+		{"blocked action", func(p, _ map[string]any) { p["blocked_count"] = 1 }, false},
+		{"wrong target", func(_, a map[string]any) { a["target_file"] = policyPlanFile }, false},
+		{"wrong source", func(_, a map[string]any) { a["source_key"] = "https://example.org/" }, false},
+		{"bad fingerprint", func(_, a map[string]any) { a["evidence_fingerprint"] = "wrong" }, false},
+		{"stale", func(_, a map[string]any) { a["evidence_fetched_at"] = now.Add(-25 * time.Hour).Format(time.RFC3339) }, false},
+		{"private", func(_, a map[string]any) {
+			a["proposed_record"] = map[string]any{"cidrs": []string{"10.0.0.0/8"}}
+		}, false},
+		{"missing target", func(p, _ map[string]any) { p["touched_files"] = []string{".github/data/" + planningBYOIPFile} }, false},
+		{"other action", func(p, _ map[string]any) {
+			p["actions"] = append(p["actions"].([]any), map[string]any{"action_type": "REMOVE_STALE_RULE"})
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(action)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var a map[string]any
+			if err := json.Unmarshal(raw, &a); err != nil {
+				t.Fatal(err)
+			}
+			p := map[string]any{"actions": []any{a}, "touched_files": []any{".github/data/" + telegramPlanFile}}
+			tc.change(p, a)
+			if got := maintenanceAutoMergeEligibleAt(p, now); got != tc.want {
+				t.Fatalf("eligible = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestManagedTelegramPublishChecksStagedContent(t *testing.T) {
+	for _, tampered := range []bool{false, true} {
+		t.Run(fmt.Sprint("tampered=", tampered), func(t *testing.T) {
+			repo, remote, data, _, _ := setupAdmissionFixtureRepo(t)
+			local := append([]string{}, telegramTestCIDRs()...)
+			local[0] = "91.108.16.0/22"
+			sort.Strings(local)
+			before := "# Official\n" + strings.Join(local, "\n") + "\n"
+			if err := os.WriteFile(filepath.Join(data, telegramPlanFile), []byte(before), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{
+				{"add", "--", ".github/data/" + telegramPlanFile},
+				{"-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-m", "Telegram fixture"},
+				{"push", "origin", "main"},
+			} {
+				cmd := exec.Command("git", args...)
+				cmd.Dir = repo
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v: %s", args, err, out)
+				}
+			}
+			baseBytes, err := exec.Command("git", "-C", repo, "rev-parse", "HEAD").Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC()
+			action, err := telegramSyncAction(telegramTestReport(now), local, now)
+			if err != nil || action == nil {
+				t.Fatalf("create action: %v", err)
+			}
+			action["execution_status"] = "MANUAL_REVIEW"
+			updated, err := telegramSyncContents(before, []map[string]any{action}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tampered {
+				updated = strings.Replace(updated, "# Official", "# Changed header", 1)
+			}
+			plan := map[string]any{
+				"has_changes": true, "batch_id": "telegram-test", "base_sha": strings.TrimSpace(string(baseBytes)),
+				"actions": []any{action}, "selected_actions": []any{action},
+				"touched_files":    []any{".github/data/" + telegramPlanFile},
+				"updated_contents": map[string]any{telegramPlanFile: updated},
+			}
+			dir := t.TempDir()
+			planPath := filepath.Join(dir, "plan.json")
+			if err := writeJSON(planPath, plan); err != nil {
+				t.Fatal(err)
+			}
+			transport := NewInMemoryPRTransport(nil)
+			res, err := RunManagedPRPublish(ManagedPRPublishOptions{
+				Kind: "maintenance", Repo: "owner/repo", RepoDir: repo, RemoteURL: remote,
+				StatePath: filepath.Join(dir, "state.json"), PlanPath: planPath, Transport: transport,
+				Now: func() time.Time { return now },
+			})
+			if err != nil || res.Status != "PR_CREATED" || res.AutoMergeEnabled == tampered {
+				t.Fatalf("publish = %+v, err = %v", res, err)
 			}
 		})
 	}
