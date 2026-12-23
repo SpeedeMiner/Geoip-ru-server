@@ -156,26 +156,27 @@ func verifyHashMatch(manifestInputSHA map[string]string, key, path string) error
 
 // ValidateOverlay performs the independent class-aware protobuf & block-precedence validation.
 func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
+	ctx, err := loadPrePublishContext(PrePublishOptions{Overlay: opts}, true, false, false)
+	if err != nil {
+		return err
+	}
+	return validateOverlay(ctx, opts, stdout)
+}
+
+func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writer) error {
 	if opts.Engine == "go" && opts.BGPIndexDir == "" {
 		return errors.New("--bgp-index-dir is required when --engine=go")
 	}
 	dataDir := resolveDataDir(opts.DataDir, opts.RegionalAdmissionPath)
 	reduced := opts.NormalizedDir != ""
 
-	cats, datSHA, err := ReadStrictDAT(opts.GeoIPPath)
+	dat, err := ctx.dat(opts.GeoIPPath)
 	if err != nil {
 		return err
 	}
+	cats, datSHA := dat.categories, dat.sha
 	ru, priv := cats["RU"], cats["PRIVATE"]
-
-	manRaw, err := os.ReadFile(opts.ManifestPath)
-	if err != nil {
-		return err
-	}
-	var man map[string]json.RawMessage
-	if err := json.Unmarshal(manRaw, &man); err != nil {
-		return err
-	}
+	man := ctx.manifest
 	var outSHA string
 	_ = json.Unmarshal(man["output_sha256"], &outSHA)
 	if outSHA != datSHA {
@@ -184,7 +185,7 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	var inputSHA map[string]string
 	_ = json.Unmarshal(man["input_sha256"], &inputSHA)
 
-	coreProfile, err := coreGuardProfile(man, opts.NormalizedDir)
+	coreProfile, err := coreGuardProfileWithReader(man, opts.NormalizedDir, ctx.readFile)
 	if err != nil {
 		return err
 	}
@@ -217,7 +218,7 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		"corporate_asn_policy":                  filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"),
 		"routing_fixtures":                      filepath.Join(dataDir, "v41-routing-fixtures.tsv"),
 	} {
-		if err := verifyHashMatch(inputSHA, key, path); err != nil {
+		if err := ctx.verifyHash(inputSHA, key, path); err != nil {
 			return err
 		}
 	}
@@ -226,7 +227,7 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		if ovPath == "" {
 			ovPath = filepath.Join(dataDir, "v42-verified-service-overlay.tsv")
 		}
-		if err := verifyHashMatch(inputSHA, "verified_service_overlay", ovPath); err != nil {
+		if err := ctx.verifyHash(inputSHA, "verified_service_overlay", ovPath); err != nil {
 			return err
 		}
 		if val, exists := inputSHA["hxehex_ipwhitelist"]; exists && val != "" {
@@ -239,14 +240,11 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	if feedPath == "" {
 		feedPath = filepath.Join(dataDir, "v41-telegram-official-cidrs.txt")
 	}
-	tgPrefixes, err := policy.ReadOfficialTelegram(feedPath)
+	tgPrefixes, err := ctx.readTelegram(feedPath)
 	if err != nil {
 		return err
 	}
-	tgSHA, err := shaFileHex(feedPath)
-	if err != nil {
-		return err
-	}
+	tgSHA := ctx.file(feedPath).sha
 	var tgMeta struct {
 		CIDRs       int    `json:"cidrs"`
 		InputSHA256 string `json:"input_sha256"`
@@ -256,7 +254,7 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	}
 
 	// Disjointness checks: RU vs PRIVATE, RU vs effective_blocked
-	effList, err := readCIDRList(opts.EffectiveBlockedPath, true)
+	effList, err := ctx.readCIDRs(opts.EffectiveBlockedPath, true)
 	if err != nil {
 		return err
 	}
@@ -269,15 +267,15 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	}
 
 	// Company core/shared partition check
-	compAllList, err := readCIDRList(opts.CompanyAllPath, false)
+	compAllList, err := ctx.readCIDRs(opts.CompanyAllPath, false)
 	if err != nil {
 		return err
 	}
-	compCoreList, err := readCIDRList(opts.CompanyCorePath, false)
+	compCoreList, err := ctx.readCIDRs(opts.CompanyCorePath, false)
 	if err != nil {
 		return err
 	}
-	compSharedList, err := readCIDRList(opts.CompanySharedPath, false)
+	compSharedList, err := ctx.readCIDRs(opts.CompanySharedPath, false)
 	if err != nil {
 		return err
 	}
@@ -286,15 +284,15 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	}
 
 	// Blocked union == exact | resolved
-	bUnionList, err := readCIDRList(opts.BlockedUnionPath, true)
+	bUnionList, err := ctx.readCIDRs(opts.BlockedUnionPath, true)
 	if err != nil {
 		return err
 	}
-	bExactList, err := readCIDRList(opts.BlockedExactPath, true)
+	bExactList, err := ctx.readCIDRs(opts.BlockedExactPath, true)
 	if err != nil {
 		return err
 	}
-	bResList, err := readCIDRList(opts.BlockedResolvedPath, true)
+	bResList, err := ctx.readCIDRs(opts.BlockedResolvedPath, true)
 	if err != nil {
 		return err
 	}
@@ -330,14 +328,11 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	}
 
 	// Reviewed foreign admission roles & records
-	v6Prefixes, v6Rows, err := ReadReviewedIPv6Admission(opts.ReviewedIPv6AdmissionPath)
+	v6Prefixes, v6Rows, err := ctx.readTSV(opts.ReviewedIPv6AdmissionPath, true)
 	if err != nil {
 		return err
 	}
-	v6TableSHA, err := shaFileHex(opts.ReviewedIPv6AdmissionPath)
-	if err != nil {
-		return err
-	}
+	v6TableSHA := ctx.file(opts.ReviewedIPv6AdmissionPath).sha
 	var v6Sec struct {
 		Role    string          `json:"role"`
 		Records json.RawMessage `json:"records"`
@@ -346,7 +341,7 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		inputSHA[ReviewedIPv6RecordKey] != v6TableSHA || !manifestRecordsEqual(v6Sec.Records, v6Rows) {
 		return errors.New("Reviewed IPv6 admission exclusion provenance mismatch")
 	}
-	regList, regRows, err := readFirstColumnTSVPrefixes(opts.RegionalAdmissionPath)
+	regList, regRows, err := ctx.readTSV(opts.RegionalAdmissionPath, false)
 	if err != nil {
 		return err
 	}
@@ -360,13 +355,13 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	}
 
 	// CORE/BYOIP coverage check after PRIVATE & mandatory exclusions
-	byoipList, _, err := readFirstColumnTSVPrefixes(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"))
+	byoipList, _, err := ctx.readTSV(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"), false)
 	if err != nil {
 		return err
 	}
-	corpSp, _ := ipset.FromPrefixes(append(compCoreList, byoipList...))
-	geoSp, _ := ipset.FromPrefixes(append(regList, v6Prefixes...))
-	cdnSp, err := reviewedCDNForProfile(man, dataDir, coreProfile)
+	corpSp, _ := ipset.FromPrefixes(joinPrefixes(compCoreList, byoipList))
+	geoSp, _ := ipset.FromPrefixes(joinPrefixes(regList, v6Prefixes))
+	cdnSp, err := reviewedCDNForProfileWithReader(man, dataDir, coreProfile, ctx.readFile)
 	if coreProfile && err != nil {
 		return err
 	}
@@ -380,7 +375,7 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	}
 
 	// RIR country set == {RU, BY, KZ}
-	rirRaw, err := os.ReadFile(opts.RIRPath)
+	rirRaw, err := ctx.readFile(opts.RIRPath)
 	if err != nil {
 		return err
 	}
@@ -410,7 +405,7 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 	}
 
 	// Quality report markers
-	qualRaw, err := os.ReadFile(opts.QualityPath)
+	qualRaw, err := ctx.readFile(opts.QualityPath)
 	if err != nil {
 		return err
 	}
@@ -421,9 +416,8 @@ func ValidateOverlay(opts OverlayOptions, stdout io.Writer) error {
 		}
 	}
 
-	fi, _ := os.Stat(opts.GeoIPPath)
 	rep := map[string]any{
-		"geoip_bytes":                    fi.Size(),
+		"geoip_bytes":                    dat.bytes,
 		"geoip_sha256":                   datSHA,
 		"ru_cidrs":                       len(ru.ToCIDRs()),
 		"private_cidrs":                  len(priv.ToCIDRs()),
@@ -489,6 +483,10 @@ func readHardSources(path string) ([]hardRow, map[netip.Prefix]map[string]bool, 
 	if err != nil {
 		return nil, nil, err
 	}
+	return parseHardSources(raw)
+}
+
+func parseHardSources(raw []byte) ([]hardRow, map[netip.Prefix]map[string]bool, error) {
 	var rows []hardRow
 	byPrefix := map[netip.Prefix]map[string]bool{}
 	for i, line := range strings.Split(strings.ReplaceAll(strings.TrimPrefix(string(raw), "\xef\xbb\xbf"), "\r\n", "\n"), "\n") {
@@ -540,6 +538,30 @@ func verifyHardEvidence(byPrefix map[netip.Prefix]map[string]bool, subnetFeed, c
 	if err != nil {
 		return err
 	}
+	return checkHardEvidence(byPrefix, subnets, confirmed)
+}
+
+func (c *PrePublishContext) verifyHardEvidence(byPrefix map[netip.Prefix]map[string]bool, subnetFeed, confirmedPath string) error {
+	raw, err := c.readFile(subnetFeed)
+	if err != nil {
+		return err
+	}
+	subnets, _, _, err := replay.ParseBlockedFeed(raw)
+	if err != nil {
+		return err
+	}
+	raw, err = c.readFile(confirmedPath)
+	if err != nil {
+		return err
+	}
+	confirmed, err := replay.ParseConfirmedIPRecords(confirmedPath, raw)
+	if err != nil {
+		return err
+	}
+	return checkHardEvidence(byPrefix, subnets, confirmed)
+}
+
+func checkHardEvidence(byPrefix map[netip.Prefix]map[string]bool, subnets []netip.Prefix, confirmed map[netip.Prefix]bool) error {
 	expected := map[netip.Prefix]map[string]bool{}
 	add := func(p netip.Prefix, src string) {
 		m := expected[p]
@@ -580,20 +602,25 @@ func verifyHardEvidence(byPrefix map[netip.Prefix]map[string]bool, subnetFeed, c
 // ValidateReleaseGate executes the fail-closed v41 pre-publication hard/DIRECT policy gate
 // and appends PRE_PUBLICATION_V41_HARD_POLICY_GATE (+ GLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS) to QualityPath.
 func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
+	ctx, err := loadPrePublishContext(PrePublishOptions{ReleaseGate: opts}, false, true, false)
+	if err != nil {
+		return err
+	}
+	return validateReleaseGate(ctx, opts, stdout, verifyCoreGlobalGuard, func(section string) error {
+		return appendReleaseGateReport(opts.QualityPath, section, opts.GlobalGuardRoot != "", stdout)
+	})
+}
+
+type coreGuardVerifier func(string, string, string, string, string, string, *PrePublishContext) error
+
+func validateReleaseGate(ctx *PrePublishContext, opts ReleaseGateOptions, stdout io.Writer, verifyGuard coreGuardVerifier, publish func(string) error) error {
 	if opts.Engine == "go" && opts.BGPIndexDir == "" {
 		return errors.New("--bgp-index-dir is required when --engine=go")
 	}
 	dataDir := resolveDataDir(opts.DataDir, opts.RegionalAdmissionPath)
 	reduced := opts.NormalizedDir != ""
 
-	manRaw, err := os.ReadFile(opts.ManifestPath)
-	if err != nil {
-		return err
-	}
-	var man map[string]json.RawMessage
-	if err := json.Unmarshal(manRaw, &man); err != nil {
-		return err
-	}
+	man := ctx.manifest
 	var schema int
 	_ = json.Unmarshal(man["schema"], &schema)
 	if schema != 2 {
@@ -601,18 +628,18 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	}
 	var outSHA string
 	_ = json.Unmarshal(man["output_sha256"], &outSHA)
-	datSHA, err := shaFileHex(opts.GeoIPPath)
+	dat, err := ctx.dat(opts.GeoIPPath)
 	if err != nil {
 		return err
 	}
-	if outSHA != datSHA {
+	if outSHA != dat.sha {
 		return errors.New("GeoIP SHA-256 does not match current build manifest")
 	}
 	var inputSHA map[string]string
 	if err := json.Unmarshal(man["input_sha256"], &inputSHA); err != nil || inputSHA == nil {
 		return errors.New("missing manifest input SHA-256 mapping")
 	}
-	coreProfile, err := coreGuardProfile(man, opts.NormalizedDir)
+	coreProfile, err := coreGuardProfileWithReader(man, opts.NormalizedDir, ctx.readFile)
 	if err != nil {
 		return err
 	}
@@ -635,17 +662,17 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 			}
 			continue
 		}
-		if err := verifyHashMatch(inputSHA, key, fieldPaths[field]); err != nil {
+		if err := ctx.verifyHash(inputSHA, key, fieldPaths[field]); err != nil {
 			return err
 		}
 	}
-	if err := verifyHashMatch(inputSHA, "reviewed_corporate_byoip", filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv")); err != nil {
+	if err := ctx.verifyHash(inputSHA, "reviewed_corporate_byoip", filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv")); err != nil {
 		return err
 	}
-	if err := verifyHashMatch(inputSHA, "corporate_asn_policy", filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv")); err != nil {
+	if err := ctx.verifyHash(inputSHA, "corporate_asn_policy", filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv")); err != nil {
 		return err
 	}
-	if err := verifyHashMatch(inputSHA, "routing_fixtures", filepath.Join(dataDir, "v41-routing-fixtures.tsv")); err != nil {
+	if err := ctx.verifyHash(inputSHA, "routing_fixtures", filepath.Join(dataDir, "v41-routing-fixtures.tsv")); err != nil {
 		return err
 	}
 	if reduced {
@@ -653,15 +680,12 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 		if ovPath == "" {
 			ovPath = filepath.Join(dataDir, "v42-verified-service-overlay.tsv")
 		}
-		if err := verifyHashMatch(inputSHA, "verified_service_overlay", ovPath); err != nil {
+		if err := ctx.verifyHash(inputSHA, "verified_service_overlay", ovPath); err != nil {
 			return err
 		}
 	}
 
-	cats, _, err := ReadStrictDAT(opts.GeoIPPath)
-	if err != nil {
-		return err
-	}
+	cats := dat.categories
 	ru, priv := cats["RU"], cats["PRIVATE"]
 
 	// Bind input provenance SHA & verify ipverse archive when global guard root is set
@@ -692,14 +716,11 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	if feedPath == "" {
 		feedPath = filepath.Join(dataDir, "v41-telegram-official-cidrs.txt")
 	}
-	tgPrefixes, err := policy.ReadOfficialTelegram(feedPath)
+	tgPrefixes, err := ctx.readTelegram(feedPath)
 	if err != nil {
 		return err
 	}
-	tgSHA, err := shaFileHex(feedPath)
-	if err != nil {
-		return err
-	}
+	tgSHA := ctx.file(feedPath).sha
 	var tgMeta struct {
 		InputSHA256 string `json:"input_sha256"`
 	}
@@ -708,7 +729,7 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	}
 
 	// Verify foreign admission provenance
-	v6Prefixes, v6Rows, err := ReadReviewedIPv6Admission(opts.ReviewedIPv6AdmissionPath)
+	v6Prefixes, v6Rows, err := ctx.readTSV(opts.ReviewedIPv6AdmissionPath, true)
 	if err != nil {
 		return err
 	}
@@ -719,7 +740,7 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	if err := json.Unmarshal(man[ReviewedIPv6RecordKey], &v6Sec); err != nil || v6Sec.Role != DirectAdmissionRole || !manifestRecordsEqual(v6Sec.Records, v6Rows) {
 		return errors.New("Missing exact foreign admission policy")
 	}
-	regPrefixes, regRows, err := readFirstColumnTSVPrefixes(opts.RegionalAdmissionPath)
+	regPrefixes, regRows, err := ctx.readTSV(opts.RegionalAdmissionPath, false)
 	if err != nil {
 		return err
 	}
@@ -732,21 +753,25 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	}
 
 	if coreProfile {
-		if err := verifyHashMatch(inputSHA, ReviewedIPv6RecordKey, opts.ReviewedIPv6AdmissionPath); err != nil {
+		if err := ctx.verifyHash(inputSHA, ReviewedIPv6RecordKey, opts.ReviewedIPv6AdmissionPath); err != nil {
 			return err
 		}
 	}
 
 	// Reconstruct and verify exact hard sidecar evidence
-	hardRows, hardByPrefix, err := readHardSources(opts.HardPath)
+	hardRaw, err := ctx.readFile(opts.HardPath)
 	if err != nil {
 		return err
 	}
-	if err := verifyHardEvidence(hardByPrefix, opts.CurrentSubnetFeedPath, opts.ConfirmedIPRecordsPath); err != nil {
+	hardRows, hardByPrefix, err := parseHardSources(hardRaw)
+	if err != nil {
+		return err
+	}
+	if err := ctx.verifyHardEvidence(hardByPrefix, opts.CurrentSubnetFeedPath, opts.ConfirmedIPRecordsPath); err != nil {
 		return err
 	}
 
-	effList, err := readCIDRList(opts.EffectiveBlockedPath, true)
+	effList, err := ctx.readCIDRs(opts.EffectiveBlockedPath, true)
 	if err != nil {
 		return err
 	}
@@ -755,15 +780,15 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 		return errors.New("DIRECT intersects effective blocked set")
 	}
 
-	coreList, err := readCIDRList(opts.CorePath, false)
+	coreList, err := ctx.readCIDRs(opts.CorePath, false)
 	if err != nil {
 		return err
 	}
-	sharedList, err := readCIDRList(opts.SharedPath, false)
+	sharedList, err := ctx.readCIDRs(opts.SharedPath, false)
 	if err != nil {
 		return err
 	}
-	byoipList, _, err := readFirstColumnTSVPrefixes(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"))
+	byoipList, _, err := ctx.readTSV(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"), false)
 	if err != nil {
 		return err
 	}
@@ -771,15 +796,15 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	sharedSp, _ := ipset.FromPrefixes(sharedList)
 	byoipSp, _ := ipset.FromPrefixes(byoipList)
 	corporateSp := coreSp.Union(byoipSp)
-	localCloudSp, err := readLocalCloudPrefixes(filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"), opts.RegionalOriginPrefixesPath)
+	localCloudSp, err := ctx.readLocalCloudPrefixes(filepath.Join(dataDir, "geoip_RU_company_asn_policy.tsv"), opts.RegionalOriginPrefixesPath)
 	if err != nil {
 		return err
 	}
-	cdnSp, err := reviewedCDNForProfile(man, dataDir, coreProfile)
+	cdnSp, err := reviewedCDNForProfileWithReader(man, dataDir, coreProfile, ctx.readFile)
 	if err != nil {
 		return err
 	}
-	geoSp, _ := ipset.FromPrefixes(append(regPrefixes, v6Prefixes...))
+	geoSp, _ := ipset.FromPrefixes(joinPrefixes(regPrefixes, v6Prefixes))
 	admSp := geoSp.Subtract(cdnSp.Union(corporateSp))
 	if coreProfile && !ru.Intersect(admSp).IsEmpty() {
 		return errors.New("DIRECT intersects reviewed foreign admission exclusion")
@@ -829,7 +854,7 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	}
 
 	// Reconstruct both masks before claiming PASS.
-	if err := VerifyCoreGlobalGuard(opts.GlobalGuardRoot, dataDir, opts.BGPIndexDir, opts.NormalizedDir, opts.ManifestPath, opts.GeoIPPath); err != nil {
+	if err := verifyGuard(opts.GlobalGuardRoot, dataDir, opts.BGPIndexDir, opts.NormalizedDir, opts.ManifestPath, opts.GeoIPPath, ctx); err != nil {
 		return err
 	}
 	// Verify global guard manifest presence if requested
@@ -927,24 +952,16 @@ func ValidateReleaseGate(opts ReleaseGateOptions, stdout io.Writer) error {
 	sec.WriteString("Observed CIDRs describe current DIRECT/hard overlaps, not blocks or approvals\n")
 	sec.WriteString("Unresolved source conflicts: audit-only; no automatic changes to DIRECT\n")
 
-	return appendReleaseGateReport(opts.QualityPath, sec.String(), opts.GlobalGuardRoot != "", stdout)
+	return publish(sec.String())
 }
 
 func appendReleaseGateReport(path, section string, guard bool, stdout io.Writer) error {
-	origRaw, err := os.ReadFile(path)
-	if err != nil {
-		return err
+	ctx := newPrePublishContext()
+	original := ctx.loadFile(path)
+	if original.err != nil {
+		return original.err
 	}
-	orig := string(origRaw)
-	if strings.Contains(orig, ReleaseGateReportMarker) {
-		return errors.New("release gate report marker already exists in quality report")
-	}
-	guardLine := ""
-	if guard {
-		guardLine = "\nGLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS\n"
-	}
-	updated := strings.TrimRight(orig, "\n") + "\n" + section + guardLine
-	if err := os.WriteFile(path, []byte(updated), 0o644); err != nil {
+	if err := updateQualityReport(path, original, section, guard, false); err != nil {
 		return err
 	}
 	if stdout != nil {
@@ -953,12 +970,80 @@ func appendReleaseGateReport(path, section string, guard bool, stdout io.Writer)
 	return nil
 }
 
+func updateQualityReport(path string, original snapshotFile, section string, guard, idempotent bool) error {
+	if original.err != nil || original.info == nil {
+		return errors.New("quality report was not loaded")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(original.info, info) || original.info.Size() != info.Size() || !original.info.ModTime().Equal(info.ModTime()) {
+		return errors.New("quality report changed during validation")
+	}
+	orig := string(original.raw)
+	guardLine := ""
+	if guard {
+		guardLine = "\nGLOBAL_INFRASTRUCTURE_GUARD_GATE: PASS\n"
+	}
+	if strings.Contains(orig, ReleaseGateReportMarker) {
+		if idempotent && strings.Count(orig, ReleaseGateReportMarker) == 1 &&
+			strings.Contains(orig, section+guardLine) {
+			return nil
+		}
+		return errors.New("release gate report marker already exists in quality report")
+	}
+	if section == "" || !strings.HasPrefix(section, "\n"+ReleaseGateReportMarker+"\n") {
+		return errors.New("invalid release gate report section")
+	}
+	updated := strings.TrimRight(orig, "\n") + "\n" + section + guardLine
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".quality-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err = tmp.Chmod(info.Mode().Perm()); err == nil {
+		_, err = io.WriteString(tmp, updated)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	closeErr := tmp.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	return nil
+}
+
 func readLocalCloudPrefixes(policyPath, regionalOriginsPath string) (ipset.Space, error) {
-	registry, err := replay.ReadCompanyASNRegistry(filepath.Join(filepath.Dir(policyPath), "geoip_RU_company_asns.tsv"), nil, 1)
+	return readLocalCloudPrefixesWithReader(policyPath, regionalOriginsPath, os.ReadFile)
+}
+
+func (c *PrePublishContext) readLocalCloudPrefixes(policyPath, regionalOriginsPath string) (ipset.Space, error) {
+	return readLocalCloudPrefixesWithReader(policyPath, regionalOriginsPath, c.readFile)
+}
+
+func readLocalCloudPrefixesWithReader(policyPath, regionalOriginsPath string, readFile func(string) ([]byte, error)) (ipset.Space, error) {
+	registryRaw, err := readFile(filepath.Join(filepath.Dir(policyPath), "geoip_RU_company_asns.tsv"))
 	if err != nil {
 		return ipset.Space{}, err
 	}
-	policies, err := replay.ReadCompanyASNPolicy(policyPath, registry, nil)
+	registry, err := replay.ParseCompanyASNRegistry(registryRaw, nil, 1)
+	if err != nil {
+		return ipset.Space{}, err
+	}
+	policyRaw, err := readFile(policyPath)
+	if err != nil {
+		return ipset.Space{}, err
+	}
+	policies, err := replay.ParseCompanyASNPolicy(policyRaw, registry, nil)
 	if err != nil {
 		return ipset.Space{}, err
 	}
@@ -976,7 +1061,7 @@ func readLocalCloudPrefixes(policyPath, regionalOriginsPath string) (ipset.Space
 	if len(lcASNs) == 0 {
 		return ipset.Space{}, errors.New("no LOCAL_CLOUD entries in policy")
 	}
-	origRaw, err := os.ReadFile(regionalOriginsPath)
+	origRaw, err := readFile(regionalOriginsPath)
 	if err != nil {
 		return ipset.Space{}, err
 	}

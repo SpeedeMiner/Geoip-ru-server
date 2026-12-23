@@ -24,11 +24,13 @@ func appendTextFile(path, text string) error {
 
 func runValidate(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl validate <download|services-input|service-inventory|telegram|publication-bounds|priority-loss|block-feed-counts|routing-matrix|reviewed-ipv6|base-artifacts|overlay|release-gate> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl validate <download|services-input|service-inventory|telegram|publication-bounds|priority-loss|block-feed-counts|routing-matrix|reviewed-ipv6|base-artifacts|overlay|release-gate|pre-publish> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
+	case "pre-publish":
+		return runValidatePrePublish(rest, stdout, stderr)
 	case "download":
 		return runValidateDownload(rest, stdout, stderr)
 	case "services-input":
@@ -259,6 +261,18 @@ func runValidateOverlay(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("validate overlay", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	opts := gate.OverlayOptions{}
+	bindOverlayFlags(fs, &opts)
+	if err := fs.Parse(args); err != nil {
+		return exitIOError
+	}
+	if err := gate.ValidateOverlay(opts, stdout); err != nil {
+		fmt.Fprintf(stderr, "ERROR: %v\n", err)
+		return exitIOError
+	}
+	return exitOK
+}
+
+func bindOverlayFlags(fs *flag.FlagSet, opts *gate.OverlayOptions) {
 	fs.StringVar(&opts.GlobalGuardRoot, "global-guard-root", "", "")
 	fs.StringVar(&opts.RISDir, "ris-dir", "", "")
 	fs.StringVar(&opts.Engine, "engine", "go", "")
@@ -284,11 +298,45 @@ func runValidateOverlay(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&opts.RIRPath, "rir", "", "")
 	fs.StringVar(&opts.VerifiedServiceOverlayPath, "verified-service-overlay", "", "")
 	fs.StringVar(&opts.DataDir, "data-dir", "", "")
+}
+
+func runValidatePrePublish(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("validate pre-publish", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	opts := gate.PrePublishOptions{}
+	o := &opts.Overlay
+	bindOverlayFlags(fs, o)
+	r := &opts.ReleaseGate
+	fs.StringVar(&r.CurrentSubnetFeedPath, "current-subnet-feed", "", "")
+	fs.StringVar(&r.ConfirmedIPRecordsPath, "confirmed-ip-records", "", "")
+	fs.StringVar(&opts.CandidatePath, "candidate", "", "candidate DAT, defaults to --geoip")
+	fs.StringVar(&opts.ReferencePath, "reference", "", "reference DAT")
+	fs.StringVar(&opts.ReviewedSHA256, "reviewed-sha256", "", "reviewed candidate SHA-256")
+	// Accept the legacy release-gate flag names for the shared paths.
+	fs.StringVar(&o.BlockedExactPath, "hard", "", "")
+	fs.StringVar(&o.CompanyCorePath, "core", "", "")
+	fs.StringVar(&o.CompanySharedPath, "shared", "", "")
+	fs.StringVar(&o.EffectiveBlockedPath, "effective", "", "")
+	fs.StringVar(&o.TelegramFeedPath, "official-feed", "", "")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
 	}
-	if err := gate.ValidateOverlay(opts, stdout); err != nil {
-		fmt.Fprintf(stderr, "ERROR: %v\n", err)
+	if fs.NArg() != 0 || opts.ReferencePath == "" {
+		fmt.Fprintln(stderr, "ERROR: --reference is required and positional arguments are not accepted")
+		return exitIOError
+	}
+	// The two validators receive exactly the same shared input paths.
+	r.GlobalGuardRoot, r.RISDir, r.Engine = o.GlobalGuardRoot, o.RISDir, o.Engine
+	r.BGPIndexDir, r.NormalizedDir, r.BasePath = o.BGPIndexDir, o.NormalizedDir, o.BasePath
+	r.GeoIPPath, r.ManifestPath, r.QualityPath = o.GeoIPPath, o.ManifestPath, o.QualityPath
+	r.HardPath, r.TelegramFeedPath = o.BlockedExactPath, o.TelegramFeedPath
+	r.RegionalAdmissionPath, r.ReviewedIPv6AdmissionPath = o.RegionalAdmissionPath, o.ReviewedIPv6AdmissionPath
+	r.ReviewedOperatorPrefixesPath, r.TemporaryRetentionPath = o.ReviewedOperatorPrefixesPath, o.TemporaryRetentionPath
+	r.EffectiveBlockedPath, r.CorePath, r.SharedPath = o.EffectiveBlockedPath, o.CompanyCorePath, o.CompanySharedPath
+	r.RegionalOriginPrefixesPath, r.RIRPath = o.RegionalOriginPrefixesPath, o.RIRPath
+	r.VerifiedServiceOverlayPath, r.DataDir = o.VerifiedServiceOverlayPath, o.DataDir
+	if err := gate.RunPrePublish(opts, stdout); err != nil {
+		fmt.Fprintf(stderr, "ERROR: pre-publish validation: %v\n", err)
 		return exitIOError
 	}
 	return exitOK

@@ -14,7 +14,6 @@ import (
 	"strconv"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
-	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 )
 
 const (
@@ -184,6 +183,10 @@ func ReadStrictDAT(path string) (map[string]ipset.Space, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	return parseStrictDAT(raw)
+}
+
+func parseStrictDAT(raw []byte) (map[string]ipset.Space, string, error) {
 	topFields, err := decodeWireFields(raw)
 	if err != nil {
 		return nil, "", err
@@ -363,14 +366,22 @@ func cidrCountDelta(before, after, relativeBP, floor int) (PubBoundsDelta, bool)
 
 // ValidatePublicationBounds enforces absolute and relative bounds against a reference DAT.
 func ValidatePublicationBounds(candidatePath, referencePath, reviewedSHA string, enforceDelta bool, stdout io.Writer) (*PubBoundsReport, error) {
-	oldCats, _, err := ReadStrictDAT(referencePath)
+	ctx := newPrePublishContext()
+	ctx.loadDAT(candidatePath)
+	ctx.loadDAT(referencePath)
+	return validatePublicationBounds(ctx, candidatePath, referencePath, reviewedSHA, enforceDelta, stdout)
+}
+
+func validatePublicationBounds(ctx *PrePublishContext, candidatePath, referencePath, reviewedSHA string, enforceDelta bool, stdout io.Writer) (*PubBoundsReport, error) {
+	old, err := ctx.dat(referencePath)
 	if err != nil {
 		return nil, err
 	}
-	newCats, sha, err := ReadStrictDAT(candidatePath)
+	candidate, err := ctx.dat(candidatePath)
 	if err != nil {
 		return nil, err
 	}
+	oldCats, newCats, sha := old.categories, candidate.categories, candidate.sha
 	b4, a4 := countV4(oldCats["RU"]), countV4(newCats["RU"])
 	add4, rem4 := diffSizeV4(newCats["RU"], oldCats["RU"]), diffSizeV4(oldCats["RU"], newCats["RU"])
 	lim4 := (b4 * RelBP4) / 10_000
@@ -437,16 +448,25 @@ func ValidateTelegram(geoipPath, officialFeedPath string) (int, error) {
 	if feedPath == "" {
 		feedPath = ".github/data/v41-telegram-official-cidrs.txt"
 	}
-	prefixes, err := policy.ReadOfficialTelegram(feedPath)
+	ctx := newPrePublishContext()
+	ctx.loadTelegram(feedPath)
+	if geoipPath != "" {
+		ctx.loadDAT(geoipPath)
+	}
+	return validateTelegram(ctx, geoipPath, feedPath)
+}
+
+func validateTelegram(ctx *PrePublishContext, geoipPath, feedPath string) (int, error) {
+	prefixes, err := ctx.readTelegram(feedPath)
 	if err != nil {
 		return 0, err
 	}
 	if geoipPath != "" {
-		cats, _, err := ReadStrictDAT(geoipPath)
+		dat, err := ctx.dat(geoipPath)
 		if err != nil {
 			return 0, err
 		}
-		ru := cats["RU"]
+		ru := dat.categories["RU"]
 		for _, p := range prefixes {
 			sp, _ := ipset.FromPrefixes([]netip.Prefix{p})
 			ov := sp.Intersect(ru)

@@ -1,7 +1,9 @@
 package gate
 
 import (
+	"crypto/sha256"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,6 +78,10 @@ func ReadReviewedIPv6Admission(path string) ([]netip.Prefix, []map[string]string
 	if err != nil {
 		return nil, nil, err
 	}
+	return parseReviewedIPv6Admission(path, raw)
+}
+
+func parseReviewedIPv6Admission(path string, raw []byte) ([]netip.Prefix, []map[string]string, error) {
 	r := csv.NewReader(strings.NewReader(string(raw)))
 	r.Comma = '\t'
 	header, err := r.Read()
@@ -149,6 +155,10 @@ func readCIDRList(path string, allowHosts bool) ([]netip.Prefix, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseCIDRList(path, raw, allowHosts)
+}
+
+func parseCIDRList(path string, raw []byte, allowHosts bool) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for i, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
 		if idx := strings.IndexByte(line, '#'); idx >= 0 {
@@ -183,6 +193,10 @@ func readFirstColumnTSVPrefixes(path string) ([]netip.Prefix, []map[string]strin
 	if err != nil {
 		return nil, nil, err
 	}
+	return parseFirstColumnTSVPrefixes(path, raw)
+}
+
+func parseFirstColumnTSVPrefixes(path string, raw []byte) ([]netip.Prefix, []map[string]string, error) {
 	r := csv.NewReader(strings.NewReader(string(raw)))
 	r.Comma = '\t'
 	header, err := r.Read()
@@ -231,6 +245,10 @@ func manifestRecordsEqual(raw json.RawMessage, expected []map[string]string) boo
 // reviewedCDNForProfile preserves the reviewed interpretation and verifies the
 // authoritative reviewed CDN registry directly for a new Core candidate.
 func reviewedCDNForProfile(man map[string]json.RawMessage, dataDir string, core bool) (ipset.Space, error) {
+	return reviewedCDNForProfileWithReader(man, dataDir, core, os.ReadFile)
+}
+
+func reviewedCDNForProfileWithReader(man map[string]json.RawMessage, dataDir string, core bool, readFile func(string) ([]byte, error)) (ipset.Space, error) {
 	if !core {
 		return extractCDNPrefixes(man)
 	}
@@ -244,12 +262,13 @@ func reviewedCDNForProfile(man map[string]json.RawMessage, dataDir string, core 
 		return ipset.Space{}, err
 	}
 	path := filepath.Join(dataDir, "v41-reviewed-reachable-cdn.tsv")
-	if err := verifyHashMatch(inputs, "reviewed_reachable_cdn", path); err != nil {
-		return ipset.Space{}, err
-	}
-	raw, err := os.ReadFile(path)
+	raw, err := readFile(path)
 	if err != nil {
 		return ipset.Space{}, err
+	}
+	sum := sha256.Sum256(raw)
+	if inputs["reviewed_reachable_cdn"] != hex.EncodeToString(sum[:]) {
+		return ipset.Space{}, errors.New("build input SHA-256 mismatch: reviewed_reachable_cdn")
 	}
 	r := csv.NewReader(strings.NewReader(string(raw)))
 	r.Comma = '\t'

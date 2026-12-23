@@ -138,6 +138,11 @@ func ReadCompanyASNRegistry(path string, guardASNs map[uint32]bool, minimum int)
 	if err != nil {
 		return nil, err
 	}
+	return ParseCompanyASNRegistry(data, guardASNs, minimum)
+}
+
+// ParseCompanyASNRegistry validates a company registry snapshot.
+func ParseCompanyASNRegistry(data []byte, guardASNs map[uint32]bool, minimum int) (map[uint32]CompanyASNRow, error) {
 	result := make(map[uint32]CompanyASNRow)
 	lineCount := 0
 	for i, raw := range splitLinesLF(trimBOM(data)) {
@@ -180,6 +185,11 @@ func ReadCompanyASNPolicy(path string, registry map[uint32]CompanyASNRow, guardA
 	if err != nil {
 		return nil, err
 	}
+	return ParseCompanyASNPolicy(data, registry, guardASNs)
+}
+
+// ParseCompanyASNPolicy validates policy against the supplied registry snapshot.
+func ParseCompanyASNPolicy(data []byte, registry map[uint32]CompanyASNRow, guardASNs map[uint32]bool) (map[uint32]CompanyPolicyRow, error) {
 	policy := make(map[uint32]CompanyPolicyRow)
 	headerSeen := false
 	for i, raw := range splitLinesLF(trimBOM(data)) {

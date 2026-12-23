@@ -124,6 +124,11 @@ func readBlockedFeed(path string) (nets []netip.Prefix, dataLines, invalid int, 
 	if rerr != nil {
 		return nil, 0, 0, rerr
 	}
+	return ParseBlockedFeed(data)
+}
+
+// ParseBlockedFeed parses a blocked-source snapshot.
+func ParseBlockedFeed(data []byte) (nets []netip.Prefix, dataLines, invalid int, err error) {
 	for _, raw := range splitLinesLF(data) {
 		trimmed := strings.TrimSpace(strings.TrimPrefix(raw, "\ufeff"))
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
@@ -147,6 +152,11 @@ func readConfirmedIPRecords(path string) (map[netip.Prefix]bool, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ParseConfirmedIPRecords(path, data)
+}
+
+// ParseConfirmedIPRecords validates a reviewed registry snapshot.
+func ParseConfirmedIPRecords(path string, data []byte) (map[netip.Prefix]bool, error) {
 	lines := splitLinesLF(trimBOM(data))
 	if len(lines) == 0 {
 		return nil, errSyntax("%s: empty reviewed registry TSV", path)

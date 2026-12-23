@@ -17,6 +17,10 @@ import (
 // selected by the caller, and checks the actual candidate sidecar and DAT.
 // No legacy normalized sets or third-party inputs are required.
 func VerifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifestPath, datPath string) error {
+	return verifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifestPath, datPath, nil)
+}
+
+func verifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifestPath, datPath string, ctx *PrePublishContext) error {
 	if inputsDir == "" || dataDir == "" || indexDir == "" {
 		return errors.New("Core global guard requires bound raw, registry and BGP inputs")
 	}
@@ -24,15 +28,25 @@ func VerifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifest
 	if filepath.Base(indexDir) != "loo-bgp-index" {
 		return errors.New("Core global guard requires the bound replay BGP index")
 	}
-	raw, err := os.ReadFile(manifestPath)
-	if err != nil {
-		return err
-	}
 	var man map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &man); err != nil {
-		return err
+	var err error
+	if ctx != nil {
+		man = ctx.manifest
+	} else {
+		raw, readErr := os.ReadFile(manifestPath)
+		if readErr != nil {
+			return readErr
+		}
+		if err := json.Unmarshal(raw, &man); err != nil {
+			return err
+		}
 	}
-	core, err := coreGuardProfile(man, normalizedDir)
+	var core bool
+	if ctx != nil {
+		core, err = coreGuardProfileWithReader(man, normalizedDir, ctx.readFile)
+	} else {
+		core, err = coreGuardProfile(man, normalizedDir)
+	}
 	if err != nil || !core {
 		return errors.New("Core global guard requires the bound Core overlay contract")
 	}
@@ -46,7 +60,14 @@ func VerifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifest
 		datPath: outputSHA,
 		filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv"): provenanceSHA,
 	} {
-		got, err := shaFileHex(path)
+		var got string
+		var err error
+		if ctx != nil && snapshotKey(path) == snapshotKey(datPath) {
+			dat, datErr := ctx.dat(datPath)
+			got, err = dat.sha, datErr
+		} else {
+			got, err = shaFileHex(path)
+		}
 		if err != nil || got != want {
 			return fmt.Errorf("Core guard generation SHA-256 mismatch: %s", path)
 		}
@@ -89,9 +110,18 @@ func VerifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifest
 	if err != nil {
 		return err
 	}
-	final, _, err := ReadStrictDAT(datPath)
-	if err != nil {
-		return err
+	var final map[string]ipset.Space
+	if ctx != nil {
+		dat, datErr := ctx.dat(datPath)
+		if datErr != nil {
+			return datErr
+		}
+		final = dat.categories
+	} else {
+		final, _, err = ReadStrictDAT(datPath)
+		if err != nil {
+			return err
+		}
 	}
 	if !sameGuardSpace(pre["PRIVATE"], final["PRIVATE"]) || !pre["RU"].Intersect(pre["PRIVATE"]).IsEmpty() {
 		return errors.New("Core pre-guard PRIVATE mismatch or overlap")

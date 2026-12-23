@@ -548,82 +548,41 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           cat "$OUTPUT_SHA_FILE"
 
-      # geoip-ctl validate overlay (read-only) and release-gate are independent
-      # verifiers over the same immutable build outputs. The gate appends its section to the
-      # quality report, which the overlay validator reads, so the gate works on a private copy
-      # of the report; the copy (original + gate section, exactly what the in-place run used to
-      # produce) replaces the report only after both validators have passed.
-
+      # All post-build checks share one immutable input snapshot. The quality report
+      # is updated only after every check passes.
       - name: Validate overlay and enforce current-build v41 hard/DIRECT policy before release publication (parallel)
         shell: bash
         run: |
           set -euo pipefail
-          # Fatal invariants run against this job's *freshly built* outputs.
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
           input=(--base "$OUTPUT_FILE")
           if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
           bgp_args=()
-          if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
+          if [[ "$V42_BGP_INDEX_ENGINE" == go || "$V42_UPSTREAM_SOURCE_PROFILE" == native ]]; then
             bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/geoip-ctl-replay/loo-bgp-index")
           fi
-          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == native ]]; then
-            bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/geoip-ctl-replay/loo-bgp-index")
-          fi
-          gate_quality="$RUNNER_TEMP/v41-quality-report-gate-copy.txt"
-          cp -- "$V41_QUALITY_REPORT" "$gate_quality"
-
-          validate_overlay() {
-            "$GEOIP_CTL" validate overlay \
-              --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
-              "${input[@]}" \
-              --geoip "$V41_OUTPUT_FILE" \
-              --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
-              --blocked-union "$BLOCKED_IP_INPUT" \
-              --blocked-exact "$BLOCKED_IP_EXACT_INPUT" \
-              --blocked-resolved "$BLOCKED_IPRESOLVE_ONLY_INPUT" \
-              --company-all "$COMPANY_ASN_PREFIXES" \
-              --company-core "$CORE_COMPANY_PREFIXES" \
-              --company-shared "$SHARED_INFRASTRUCTURE_PREFIXES" \
-              --regional-origin-prefixes "$REGIONAL_ORIGIN_PREFIXES" \
-              --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
-              --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
-              --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
-              --temporary-retention "$RETENTION_TABLE" \
-              --effective-blocked "$V41_BLOCKED_FILE" \
-              --manifest "$V41_MANIFEST" \
-              --quality "$V41_QUALITY_REPORT" \
-              --rir "$RIR_RUKZBY_PREFIX_INPUT"
-          }
-
-          enforce_release_gate() {
-            "$GEOIP_CTL" validate release-gate \
-              --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" "${input[@]}" \
-              --geoip "$V41_OUTPUT_FILE" \
-              --manifest "$V41_MANIFEST" \
-              --quality "$gate_quality" \
-              --hard "$BLOCKED_IP_EXACT_INPUT" \
-              --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
-              --current-subnet-feed "$BLOCKED_SUBNET_INPUT" \
-              --confirmed-ip-records .github/data/v41-reviewed-rkn-ip-records.tsv \
-              --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
-              --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
-              --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
-              --temporary-retention "$RETENTION_TABLE" \
-              --effective "$V41_BLOCKED_FILE" \
-              --core "$CORE_COMPANY_PREFIXES" \
-              --shared "$SHARED_INFRASTRUCTURE_PREFIXES" \
-              --regional-origin-prefixes "$REGIONAL_ORIGIN_PREFIXES" \
-              --rir "$RIR_RUKZBY_PREFIX_INPUT"
-          }
-
-          source .github/scripts/v41_parallel_pair.sh
-          v41_run_pair "geoip-ctl validate overlay" validate_overlay \
-            "geoip-ctl validate release-gate" enforce_release_gate
-          # Both passed: publish the gate's section in the existing report.
-          cp -- "$gate_quality" "$V41_QUALITY_REPORT"
-          # This is the existing quality report shipped both as a Release
-          # asset and in the generated release branch; no extra audit files.
+          "$GEOIP_CTL" validate pre-publish \
+            --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
+            "${input[@]}" \
+            --geoip "$V41_OUTPUT_FILE" --reference "$V41_OUTPUT_FILE" \
+            --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
+            --blocked-union "$BLOCKED_IP_INPUT" \
+            --blocked-exact "$BLOCKED_IP_EXACT_INPUT" \
+            --blocked-resolved "$BLOCKED_IPRESOLVE_ONLY_INPUT" \
+            --company-all "$COMPANY_ASN_PREFIXES" \
+            --company-core "$CORE_COMPANY_PREFIXES" \
+            --company-shared "$SHARED_INFRASTRUCTURE_PREFIXES" \
+            --regional-origin-prefixes "$REGIONAL_ORIGIN_PREFIXES" \
+            --regional-admission-exclusions .github/data/v41-regional-admission-exclusions.tsv \
+            --reviewed-ipv6-admission-exclusions .github/data/v41-reviewed-ipv6-admission-exclusions.tsv \
+            --reviewed-operator-prefixes .github/data/v41-reviewed-operator-prefixes.tsv \
+            --temporary-retention "$RETENTION_TABLE" \
+            --effective-blocked "$V41_BLOCKED_FILE" \
+            --current-subnet-feed "$BLOCKED_SUBNET_INPUT" \
+            --confirmed-ip-records .github/data/v41-reviewed-rkn-ip-records.tsv \
+            --manifest "$V41_MANIFEST" --quality "$V41_QUALITY_REPORT" \
+            --rir "$RIR_RUKZBY_PREFIX_INPUT"
           grep -q '^PRE_PUBLICATION_V41_HARD_POLICY_GATE$' "$V41_QUALITY_REPORT"
           {
             echo '### Pre-publication v41 DIRECT/hard quality gate'
@@ -631,20 +590,6 @@ jobs:
             echo 'Hard-source exceptions: see geoip_RU_quality_report.txt'
           } >> "$GITHUB_STEP_SUMMARY"
           tail -n 17 "$V41_QUALITY_REPORT"
-
-      - name: Verify final DIRECT against the full official Telegram feed
-        shell: bash
-        run: |
-          set -euo pipefail
-          "$GEOIP_CTL" validate telegram \
-            --geoip "$V41_OUTPUT_FILE" --official-feed "$TELEGRAM_OFFICIAL_INPUT"
-
-      - name: Verify absolute publication bounds independently
-        shell: bash
-        run: |
-          "$GEOIP_CTL" validate publication-bounds \
-            --candidate "$V41_OUTPUT_FILE" --reference "$V41_OUTPUT_FILE"
-
       - name: Verify and retain the exact ipverse build input
         shell: bash
         run: |

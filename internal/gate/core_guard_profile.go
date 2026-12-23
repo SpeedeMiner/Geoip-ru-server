@@ -1,6 +1,8 @@
 package gate
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,6 +46,10 @@ var coreOverlayInputs = map[string]bool{
 // presence or absence of an advisory file. A new Core overlay must bind the
 // normalized Core manifest.
 func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (bool, error) {
+	return coreGuardProfileWithReader(man, normalizedDir, os.ReadFile)
+}
+
+func coreGuardProfileWithReader(man map[string]json.RawMessage, normalizedDir string, readFile func(string) ([]byte, error)) (bool, error) {
 	var profile, contract string
 	for key, dst := range map[string]*string{"source_profile": &profile, "pipeline_contract": &contract} {
 		if raw, ok := man[key]; ok {
@@ -105,7 +111,7 @@ func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (boo
 		}
 	}
 	path := filepath.Join(normalizedDir, "manifest.json")
-	raw, err := os.ReadFile(path)
+	raw, err := readFile(path)
 	if err != nil {
 		return false, err
 	}
@@ -116,8 +122,8 @@ func coreGuardProfile(man map[string]json.RawMessage, normalizedDir string) (boo
 	if json.Unmarshal(raw, &normalized) != nil || normalized.Schema != contract || normalized.Profile != "core-v42" {
 		return false, errors.New("mixed Core normalized profile")
 	}
-	got, err := shaFileHex(path)
-	if err != nil || got != digest {
+	sum := sha256.Sum256(raw)
+	if hex.EncodeToString(sum[:]) != digest {
 		return false, errors.New("Core normalized manifest SHA-256 mismatch")
 	}
 	return true, nil

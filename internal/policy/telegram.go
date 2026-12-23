@@ -15,6 +15,11 @@ func ReadOfficialTelegram(path string) ([]netip.Prefix, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ParseOfficialTelegram(raw)
+}
+
+// ParseOfficialTelegram validates the exact records from an official feed snapshot.
+func ParseOfficialTelegram(raw []byte) ([]netip.Prefix, error) {
 	if len(raw) == 0 || len(raw) > 16384 {
 		return nil, errors.New("invalid Telegram feed size")
 	}
