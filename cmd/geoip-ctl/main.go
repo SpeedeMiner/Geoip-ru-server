@@ -411,6 +411,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	inputsDir := fs.String("inputs-dir", "", "raw locked inputs directory")
 	replayDir := fs.String("replay-dir", "", "optional prepared geoip-ctl replay directory")
+	replayOutDir := fs.String("replay-out-dir", "", "run strict native replay in this directory before building")
 	lockFile := fs.String("lock-file", "", "optional explicit inputs.lock.json path (same as replay)")
 	dataDir := fs.String("data-dir", "", "repository .github/data directory (defaults to <inputs-dir>/.github/data)")
 	outDir := fs.String("out-dir", "", "output directory for client artifacts and manifests")
@@ -435,6 +436,19 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
 	}
+	var replayDirSet, replayOutDirSet bool
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "replay-dir" {
+			replayDirSet = true
+		}
+		if f.Name == "replay-out-dir" {
+			replayOutDirSet = true
+		}
+	})
+	if replayDirSet && replayOutDirSet || replayOutDirSet && *replayOutDir == "" {
+		fmt.Fprintln(stderr, "build error: --replay-out-dir must be nonempty and cannot be combined with --replay-dir")
+		return exitIOError
+	}
 	_ = workers
 	if *inputsDir == "" || *outDir == "" {
 		fmt.Fprintln(stderr, "build error: --inputs-dir and --out-dir are required")
@@ -447,16 +461,23 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	}
 
 	effectiveReplayDir := *replayDir
+	var prepared *policy.ReplayPreparation
 	if effectiveReplayDir == "" {
-		tmpReplay, err := os.MkdirTemp("", "geoip-ctl-build-replay-*")
-		if err != nil {
-			fmt.Fprintf(stderr, "build error: create temp replay dir: %v\n", err)
-			return exitIOError
+		if *replayOutDir != "" {
+			effectiveReplayDir = *replayOutDir
+			prepared = policy.NewReplayPreparation()
+		} else {
+			tmpReplay, err := os.MkdirTemp("", "geoip-ctl-build-replay-*")
+			if err != nil {
+				fmt.Fprintf(stderr, "build error: create temp replay dir: %v\n", err)
+				return exitIOError
+			}
+			defer os.RemoveAll(tmpReplay)
+			effectiveReplayDir = tmpReplay
 		}
-		defer os.RemoveAll(tmpReplay)
-		if _, err := replay.Run(replay.Options{
+		replayOpts := replay.Options{
 			InputsDir:      *inputsDir,
-			OutDir:         tmpReplay,
+			OutDir:         effectiveReplayDir,
 			DataDir:        dataDirResolved,
 			LockFile:       *lockFile,
 			AsOf:           *asOf,
@@ -466,11 +487,25 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 			CoreBlocks:     *coreBlocks,
 			CoreUpstream:   *coreUpstream,
 			NativeUpstream: *nativeUpstream,
-		}); err != nil {
+		}
+		if prepared != nil {
+			replayOpts.CapturePrepared = true
+			replayOpts.CaptureFiles = prepared.CaptureFiles(*inputsDir, dataDirResolved, effectiveReplayDir)
+			replayOpts.VisitRIR = prepared.VisitRIR
+			replayOpts.VisitIANA = prepared.VisitIANA
+		}
+		manifest, err := replay.Run(replayOpts)
+		if err != nil {
 			fmt.Fprintf(stderr, "build replay error: %v\n", err)
 			return mapErrCode(err)
 		}
-		effectiveReplayDir = tmpReplay
+		if prepared != nil {
+			if err := prepared.Complete(manifest); err != nil {
+				fmt.Fprintf(stderr, "build replay preparation error: %v\n", err)
+				return mapErrCode(err)
+			}
+			*asOf = manifest.AsOf
+		}
 	}
 
 	effectiveNormDir := *normDir
@@ -495,6 +530,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		CoreBlocks:     *coreBlocks,
 		CoreUpstream:   *coreUpstream,
 		NativeUpstream: *nativeUpstream,
+		PreparedReplay: prepared,
 	}
 	res, err := policy.RunBuild(buildOpts)
 	if err != nil {

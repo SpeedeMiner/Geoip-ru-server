@@ -59,9 +59,6 @@ func readPolicyIANA(snapshot policySnapshot, family int) (policySpace, policySpa
 }
 
 func readPolicyPrivate(snapshot policySnapshot) (policySpace, map[string]policyCounterfactual, error) {
-	builtin := newIPTrie()
-	insertBuiltInPrivate(builtin)
-	static := policySpaceFromPrefixes(builtin.toPrefixes())
 	v4, except4, err := readPolicyIANA(snapshot, 32)
 	if err != nil {
 		return policySpace{}, nil, err
@@ -70,6 +67,13 @@ func readPolicyPrivate(snapshot policySnapshot) (policySpace, map[string]policyC
 	if err != nil {
 		return policySpace{}, nil, err
 	}
+	return composePolicyPrivate(v4, except4, v6, except6)
+}
+
+func composePolicyPrivate(v4, except4, v6, except6 policySpace) (policySpace, map[string]policyCounterfactual, error) {
+	builtin := newIPTrie()
+	insertBuiltInPrivate(builtin)
+	static := policySpaceFromPrefixes(builtin.toPrefixes())
 	counterfactuals := map[string]policyCounterfactual{
 		"iana-v4": {status: "measured", replace: policyInputs{"private": static.union(v6).subtract(except6)}},
 		"iana-v6": {status: "measured", replace: policyInputs{"private": static.union(v4).subtract(except4)}},
@@ -264,6 +268,10 @@ func preparePolicySnapshot(snapshot policySnapshot) (policyInputs, map[string]po
 }
 
 func preparePolicySnapshotProfile(snapshot policySnapshot, coreBlocks bool) (policyInputs, map[string]policyCounterfactual, error) {
+	return preparePolicySnapshotWithReplay(snapshot, coreBlocks, nil)
+}
+
+func preparePolicySnapshotWithReplay(snapshot policySnapshot, coreBlocks bool, prepared *ReplayPreparation) (policyInputs, map[string]policyCounterfactual, error) {
 	inputs := make(policyInputs)
 	var err error
 	inputs["verified-hold"], err = loadPolicyHOLD(snapshot)
@@ -283,13 +291,23 @@ func preparePolicySnapshotProfile(snapshot policySnapshot, coreBlocks bool) (pol
 	if err := readPolicyRegistries(snapshot, inputs); err != nil {
 		return nil, nil, err
 	}
-	private, variants, err := readPolicyPrivate(snapshot)
+	var private policySpace
+	var variants map[string]policyCounterfactual
+	if prepared == nil {
+		private, variants, err = readPolicyPrivate(snapshot)
+	} else {
+		private, variants, err = composePolicyPrivate(prepared.iana[0][0], prepared.iana[0][1], prepared.iana[1][0], prepared.iana[1][1])
+	}
 	if err != nil {
 		return nil, nil, err
 	}
 	inputs["private"] = private
 	var registries []policyRIR
 	for _, name := range policyRIRNames {
+		if prepared != nil {
+			registries = append(registries, prepared.registries[name])
+			continue
+		}
 		rir, err := readPolicyRIR(snapshot, name)
 		if err != nil {
 			return nil, nil, err

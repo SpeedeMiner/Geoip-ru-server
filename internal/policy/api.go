@@ -122,6 +122,10 @@ func bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, coreBlock
 }
 
 func bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks, _ bool, replayOutDir ...string) (Snapshot, error) {
+	return bindSnapshotFromDirProfileWithHash(replayDir, bgpIndexDir, dataDir, asOf, coreBlocks, hashRegularFile, replayOutDir...)
+}
+
+func bindSnapshotFromDirProfileWithHash(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks bool, hashFile func(string) (string, error), replayOutDir ...string) (Snapshot, error) {
 	if _, err := time.Parse(time.DateOnly, asOf); err != nil {
 		return Snapshot{}, fmt.Errorf("invalid as-of date %q: %w", asOf, err)
 	}
@@ -134,7 +138,7 @@ func bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf string, co
 	}
 	files := make(map[string]InputFile, len(replayFileBindings)+len(registryFileBindings)+len(indexFileBindings)+6)
 	bind := func(key, path string) error {
-		sum, err := hashRegularFile(path)
+		sum, err := hashFile(path)
 		if err != nil {
 			return fmt.Errorf("bind %s (%s): %w", key, filepath.ToSlash(path), err)
 		}

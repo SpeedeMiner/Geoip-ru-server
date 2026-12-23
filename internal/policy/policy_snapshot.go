@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/csv"
@@ -12,6 +13,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 type policyInputFile struct {
@@ -20,8 +23,25 @@ type policyInputFile struct {
 }
 
 type policySnapshot struct {
-	Files map[string]policyInputFile `json:"files"`
-	AsOf  string                     `json:"as_of"`
+	Files    map[string]policyInputFile `json:"files"`
+	AsOf     string                     `json:"as_of"`
+	prepared *replay.PreparedReplay
+}
+
+func (snapshot policySnapshot) readSmall(name string, limit int64) ([]byte, error) {
+	file, ok := snapshot.Files[name]
+	if !ok {
+		return nil, fmt.Errorf("missing snapshot input %s", name)
+	}
+	reader, captured, err := snapshot.prepared.OpenVerified(file.Path, file.SHA256, limit)
+	if err != nil {
+		return nil, err
+	}
+	if !captured {
+		return readSmallPolicyFile(file, limit)
+	}
+	defer reader.Close()
+	return io.ReadAll(reader)
 }
 
 type policyCounterfactual struct {
@@ -76,6 +96,21 @@ func (snapshot policySnapshot) scan(name string, visit func(string) error) error
 	if !ok {
 		return fmt.Errorf("missing snapshot input %s", name)
 	}
+	reader, captured, err := snapshot.prepared.OpenVerified(file.Path, file.SHA256, 512<<20)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	if captured {
+		defer reader.Close()
+		scanner := bufio.NewScanner(reader)
+		scanner.Buffer(make([]byte, 1024), 4<<20)
+		for line := 1; scanner.Scan(); line++ {
+			if err := visit(scanner.Text()); err != nil {
+				return fmt.Errorf("%s: policy input line %d: %w", name, line, err)
+			}
+		}
+		return scanner.Err()
+	}
 	if err := scanPolicyFile(file.Path, file.SHA256, 512<<20, visit); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
@@ -83,11 +118,11 @@ func (snapshot policySnapshot) scan(name string, visit func(string) error) error
 }
 
 func (snapshot policySnapshot) table(name string, delim rune, columns []string, visit func([]string) error) error {
-	file, ok := snapshot.Files[name]
+	_, ok := snapshot.Files[name]
 	if !ok {
 		return fmt.Errorf("missing snapshot table %s", name)
 	}
-	data, err := readSmallPolicyFile(file, 32<<20)
+	data, err := snapshot.readSmall(name, 32<<20)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}

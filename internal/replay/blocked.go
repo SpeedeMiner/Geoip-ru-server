@@ -50,6 +50,7 @@ type BlockedConfig struct {
 	StatsOut               string
 	ChecksumsOut           string
 	MinAccepted            int
+	hashCache              *FileHashCache
 }
 type BlockedOutputs struct {
 	ApprovedSpace ipset.Space
@@ -362,7 +363,7 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 	var sumSB strings.Builder
 	for _, src := range sourceOrder {
 		p := sourcePaths[src]
-		dig, _, err := SHA256File(p)
+		dig, _, err := hashReplayFile(p, cfg.hashCache)
 		if err != nil {
 			return nil, err
 		}
@@ -374,7 +375,7 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 		{cfg.ResolvedApprovedOut, "resolver-only"},
 		{cfg.ReviewOut, "review-only"},
 	} {
-		dig, _, err := SHA256File(pair.path)
+		dig, _, err := hashReplayFile(pair.path, cfg.hashCache)
 		if err != nil {
 			return nil, err
 		}

@@ -469,15 +469,8 @@ jobs:
           # Replay and policy binding read the verified RIS snapshot from inputs-dir/ris.
           /tmp/geoip-ctl restore-ris --bundle v41-riswhois-inputs.tar.gz --out-dir ris \
             --sha256 "$(sha256sum v41-riswhois-inputs.tar.gz | cut -d' ' -f1)"
-          TZ=UTC LC_ALL=C /usr/bin/time -f "go replay wall=%e s peak=%M KiB" /tmp/geoip-ctl replay \
-              --inputs-dir . --out-dir "$go_replay" \
-              --data-dir .github/data --as-of "$as_of" \
-              --strict-sha256=true --build-index=true --extract-normalized=true "${block_args[@]}" --json-summary
-          rm -rf "$RUNNER_TEMP/v42-bgp-index" normalized
-          cp -a "$go_replay/loo-bgp-index" "$RUNNER_TEMP/v42-bgp-index"
-          cp -a "$go_replay/normalized" ./normalized
           TZ=UTC LC_ALL=C /usr/bin/time -f "go build wall=%e s peak=%M KiB" /tmp/geoip-ctl build \
-              --inputs-dir . --replay-dir "$go_replay" \
+              --inputs-dir . --replay-out-dir "$go_replay" \
               --data-dir .github/data --ris-dir "$RUNNER_TEMP/v41-riswhois" \
               --out-dir . --as-of "$as_of" \
               --sing-box "$compiler_dir/sing-box" \
@@ -485,6 +478,9 @@ jobs:
               --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 \
               --size-metrics "$RUNNER_TEMP/v41-size-metrics.json" \
               --emit-compat-reports=true "${block_args[@]}" "${hold_args[@]}" --json-summary
+          # The assembled candidate contains normalized/ relative to the workspace.
+          rm -rf normalized
+          cp -a "$go_replay/normalized" ./normalized
           test -s "$V41_OUTPUT_FILE" || { echo "::error::v41 GeoIP protobuf was not created: $V41_OUTPUT_FILE"; exit 1; }
           rm -f "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA"
           sha256sum "$V41_OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
@@ -569,7 +565,7 @@ jobs:
           if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
           bgp_args=()
           if [[ "$V42_BGP_INDEX_ENGINE" == go ]]; then
-            bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/v42-bgp-index")
+            bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/geoip-ctl-replay/loo-bgp-index")
           fi
           if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == native ]]; then
             bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/geoip-ctl-replay/loo-bgp-index")
@@ -796,7 +792,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v42-bgp-index-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/v42-bgp-index/
+          path: ${{ runner.temp }}/geoip-ctl-replay/loo-bgp-index/
           if-no-files-found: error
           retention-days: 3
 

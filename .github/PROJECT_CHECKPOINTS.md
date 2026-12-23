@@ -1,4 +1,24 @@
-## Current state / resume from — RU-BLOCKED FP audit, 2026-12-23 UTC
+## Current state / resume from — unified replay and build, 2026-12-23 UTC
+
+- F-ID N/A, R2 for the production build path. Base `1c1c5a4e2a613cf42e78a002c76f31bb0ea8ce95`; branch `refactor/pipeline-unified-replay-build`. Local checks cover the working tree. Exact PR HEAD and CI are to be recorded in the PR after push.
+- Native replay runs RIR/index/ASN, IANA and blocked preparation concurrently. Normalization waits for IANA outputs. The in-process build reuses file hashes and parsed registry evidence; external replay directories retain full inventory verification. Source LOO remains separate.
+- Windows `go vet ./...`, `go test -count=1 ./...`, focused `-race`, native CLI build, gofmt, workflow LF and `git diff --check` PASS. Full tests used local Git file transport outside the sandbox for Windows temporary-repository permissions.
+- Fixed-input Windows comparison passed for DAT, replay digests and all 13 stage summaries. DAT SHA-256 `3f81440cd6457bac13875744e40e72ac0aa77b1c2b64b0bfbab9487edeafad9b`. Expected IPv4/IPv6 delta 0/0. Publication comparison for this change is unverified.
+- Replay RIR statistics use the selected UTC reference date for reproducible digests.
+- Next verify all exact-HEAD PR checks, squash merge only after success, then record merge and publication status in the PR.
+
+### Merged PR reconciliation — RU-BLOCKED FP audit, 2026-12-23 UTC
+
+- [PR #298](https://github.com/SpeedeMiner/Geoip-ru-server/pull/298), F-ID N/A, R1, base `33e33b012dc7f9c6f3d99c34c3d3e871f42d2681`, checked HEAD `6c27b4505e2f684691d1f30693170bb5aa2b5ce5`, merged as `f8a42f7fd2c423064a3e4d62841062c3f09ce81d` with skip CI.
+- Nine exact-HEAD workflows SUCCESS, including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51272085036), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51272084987), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51272085052), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51272084968) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51272085253). Publish and dispatch-cas SKIPPED. No push run returned for the merge SHA. Expected IPv4/IPv6 delta 0/0, publication unverified.
+
+### Merged PR reconciliation — automated ASN admission, 2026-12-23 UTC
+
+- [PR #299](https://github.com/SpeedeMiner/Geoip-ru-server/pull/299), F-ID N/A, R2, base `f8a42f7fd2c423064a3e4d62841062c3f09ce81d`, checked HEAD `b13cae45f3479e85bbc49abf95f9ea6edd71de34`, merged as `1c1c5a4e2a613cf42e78a002c76f31bb0ea8ce95`.
+- Five exact-HEAD workflows SUCCESS, including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51355577407), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51355577473), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51355577740), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51355577394) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51355577420). PR publish and dispatch-cas SKIPPED.
+- [Push build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51356653111) succeeded on the merge SHA and published [snapshot](https://github.com/SpeedeMiner/Geoip-ru-server/releases/tag/geoip-v41-snapshot-51356653111.1). DAT SHA-256 `28269a47e74eee427a2992f745612ad63837648b60c4ba75f60c85afe142ea4c`. Isolated IPv4/IPv6 delta unmeasured.
+
+## Previous state / resume snapshot — RU-BLOCKED FP audit, 2026-12-23 UTC
 
 - F-ID N/A, R1. Base and checked Git HEAD `33e33b012dc7f9c6f3d99c34c3d3e871f42d2681`, branch `feat/ru-blocked-fp-audit`. Checks cover the uncommitted working tree. Candidate CI and publication are unverified.
 - Added a read-only RU-BLOCKED audit of published RU DAT using DoH/ECS and origin ASN evidence. Regional, company and overlay origins are EXPECTED_DOMAIN_POLICY unless globally guarded. Only FOREIGN_LEAK records enter quality alerts, capped at 20. No discovery, admission, registry or DAT writes are connected.

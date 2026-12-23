@@ -15,6 +15,10 @@ var coreNormalizedNames = []string{
 
 func verifyReplayInventory(inputsDir, lockPath string, strict, extractNorm, coreBlocks, coreUpstream bool, nativeOpt ...bool) (int, error) {
 	native := len(nativeOpt) != 0 && nativeOpt[0]
+	return verifyReplayInventoryCached(inputsDir, lockPath, strict, extractNorm, coreBlocks, coreUpstream, native, nil)
+}
+
+func verifyReplayInventoryCached(inputsDir, lockPath string, strict, extractNorm, coreBlocks, coreUpstream, native bool, cache *FileHashCache) (int, error) {
 	if coreUpstream || !native || !strict || !extractNorm || !coreBlocks {
 		return 0, errIntegrity("complete Core inventory requires strict native Core normalized replay")
 	}
@@ -51,21 +55,25 @@ func verifyReplayInventory(inputsDir, lockPath string, strict, extractNorm, core
 		required = append(required, name)
 	}
 	// Verify provenance even if an additional lock is supplied.
-	n, err := verifyProvenanceTSVProfile(inputsDir, nil, false, required...)
+	n, err := verifyProvenanceTSVProfileCached(inputsDir, nil, false, cache, required...)
 	if err != nil {
 		return 0, err
 	}
 	if lockPath != "" {
-		_, err = verifyLockedInputsProfile(inputsDir, lockPath, true, nil, false, required...)
+		_, err = verifyLockedInputsProfileCached(inputsDir, lockPath, true, nil, false, cache, required...)
 	} else if _, statErr := os.Lstat(filepath.Join(inputsDir, "inputs.lock.json")); !os.IsNotExist(statErr) {
-		_, err = verifyLockedInputsProfile(inputsDir, "", true, nil, false, required...)
+		_, err = verifyLockedInputsProfileCached(inputsDir, "", true, nil, false, cache, required...)
 	}
 	return n, err
 }
 
 func buildInputBindingsInventory(inputsDir, dataDir, lockPath string, coreBlocks, coreUpstream bool, nativeOpt ...bool) (map[string]string, error) {
 	native := len(nativeOpt) != 0 && nativeOpt[0]
-	out, err := buildInputBindingsProfile(inputsDir, dataDir, lockPath, coreBlocks)
+	return buildInputBindingsInventoryCached(inputsDir, dataDir, lockPath, coreBlocks, coreUpstream, native, nil)
+}
+
+func buildInputBindingsInventoryCached(inputsDir, dataDir, lockPath string, coreBlocks, coreUpstream, native bool, cache *FileHashCache) (map[string]string, error) {
+	out, err := buildInputBindingsProfileCached(inputsDir, dataDir, lockPath, coreBlocks, cache)
 	if err != nil || (!coreUpstream && !native) {
 		return out, err
 	}
@@ -74,7 +82,7 @@ func buildInputBindingsInventory(inputsDir, dataDir, lockPath string, coreBlocks
 	}
 	bindings := map[string]string{"raw/" + sourceProvenance: filepath.Join(inputsDir, sourceProvenance)}
 	for key, path := range bindings {
-		if err := bindBuildFile(out, key, path); err != nil {
+		if err := bindBuildFile(out, key, path, cache); err != nil {
 			return nil, err
 		}
 	}
@@ -94,14 +102,14 @@ func stageCoreNormalizedRaw(_ string, replayDir string) error {
 	return nil
 }
 
-func bindCoreNormalizedRaw(out, _ map[string]string, dir string) error {
+func bindCoreNormalizedRaw(out, _ map[string]string, dir string, cache ...*FileHashCache) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != len(coreNormalizedNames) {
 		return errIntegrity("unexpected Core normalized raw inventory")
 	}
 	for _, name := range coreNormalizedNames {
 		key := CoreNormalizedRawDir + "/" + name
-		if err := bindBuildFile(out, key, filepath.Join(dir, name)); err != nil {
+		if err := bindBuildFile(out, key, filepath.Join(dir, name), cache...); err != nil {
 			return err
 		}
 		want := out[name]

@@ -310,6 +310,7 @@ func RunASNExtractionFromIndex(
 	companyOut, coreOut, sharedOut, regionalOut string,
 	nowUTC time.Time,
 	minRIR, minCompany, minActiveSelected, minActiveBYKZ, minGlobal int,
+	cache ...*FileHashCache,
 ) (*ASNExtractOutputs, error) {
 	guardASNs, err := LoadGlobalGuardASNs(globalGuardPath)
 	if err != nil {
@@ -575,23 +576,23 @@ func RunASNExtractionFromIndex(
 	if err := writeLF(ruPrefixesOut, ruSB.String()); err != nil {
 		return nil, err
 	}
-	selectedSHA, _, err := SHA256File(ruPrefixesOut)
+	selectedSHA, _, err := hashReplayFile(ruPrefixesOut, cache...)
 	if err != nil {
 		return nil, err
 	}
-	companySHA, _, err := SHA256File(companyPath)
+	companySHA, _, err := hashReplayFile(companyPath, cache...)
 	if err != nil {
 		return nil, err
 	}
-	policySHA, _, err := SHA256File(policyPath)
+	policySHA, _, err := hashReplayFile(policyPath, cache...)
 	if err != nil {
 		return nil, err
 	}
-	ruSHA, _, err := SHA256File(rirRUPath)
+	ruSHA, _, err := hashReplayFile(rirRUPath, cache...)
 	if err != nil {
 		return nil, err
 	}
-	byKzSHA, _, err := SHA256File(rirBYKZPath)
+	byKzSHA, _, err := hashReplayFile(rirBYKZPath, cache...)
 	if err != nil {
 		return nil, err
 	}

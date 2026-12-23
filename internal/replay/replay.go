@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
@@ -26,6 +28,14 @@ type Options struct {
 	CoreBlocks     bool
 	CoreUpstream   bool
 	NativeUpstream bool
+	// CapturePrepared enables the in-process handoff after a successful replay.
+	CapturePrepared bool
+	// CaptureFiles retains selected bytes for the in-process policy reader.
+	CaptureFiles []string
+	// Visitors consume parsed registry rows without reading the files again.
+	// Each visitor is called serially within its branch. Arguments are read-only.
+	VisitRIR  func(string, time.Time, []string) error
+	VisitIANA func(int, []netip.Prefix, []netip.Prefix) error
 }
 
 // DigestEntry records canonical interval digests for a single replay output set.
@@ -52,13 +62,14 @@ type DigestsManifest struct {
 	BGPIndexFiles  map[string]string      `json:"bgp_index_files,omitempty"`
 	BuildInputs    map[string]string      `json:"build_inputs,omitempty"`
 	BuildFiles     map[string]string      `json:"build_files,omitempty"`
+	prepared       *PreparedReplay
 }
 
-func spaceDigestEntry(relPath, absPath string, sp ipset.Space) (DigestEntry, error) {
+func spaceDigestEntry(relPath, absPath string, sp ipset.Space, cache ...*FileHashCache) (DigestEntry, error) {
 	var fileSHA string
 	if absPath != "" {
 		var err error
-		fileSHA, _, err = SHA256File(absPath)
+		fileSHA, _, err = hashReplayFile(absPath, cache...)
 		if err != nil {
 			return DigestEntry{}, err
 		}
@@ -143,14 +154,25 @@ func Run(opts Options) (*DigestsManifest, error) {
 	if (opts.CoreUpstream || opts.NativeUpstream) && !opts.CoreBlocks {
 		return nil, errIntegrity("Core upstream requires Core blocked-source preparation")
 	}
-	verifiedCount, err := verifyReplayInventory(opts.InputsDir, opts.LockFile, opts.StrictSHA256, opts.ExtractNorm, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream)
+	cache := NewFileHashCache()
+	if opts.CapturePrepared {
+		if !opts.StrictSHA256 || !opts.ExtractNorm || !opts.CoreBlocks || !opts.NativeUpstream || opts.CoreUpstream {
+			return nil, errIntegrity("prepared replay requires strict native Core profile")
+		}
+		for _, path := range opts.CaptureFiles {
+			if err := cache.Capture(path); err != nil {
+				return nil, err
+			}
+		}
+	}
+	verifiedCount, err := verifyReplayInventoryCached(opts.InputsDir, opts.LockFile, opts.StrictSHA256, opts.ExtractNorm, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream, cache)
 	if err != nil {
 		return nil, err
 	}
 
 	var buildInputs map[string]string
 	if opts.StrictSHA256 && opts.ExtractNorm {
-		buildInputs, err = buildInputBindingsInventory(opts.InputsDir, dataDir, opts.LockFile, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream)
+		buildInputs, err = buildInputBindingsInventoryCached(opts.InputsDir, dataDir, opts.LockFile, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream, cache)
 		if err != nil {
 			return nil, err
 		}
@@ -166,7 +188,8 @@ func Run(opts Options) (*DigestsManifest, error) {
 		return nil, err
 	}
 
-	// 1. RIR inventories
+	// Each branch writes a distinct set of files. Normalization waits for the
+	// IANA branch because it consumes its generated prefix files.
 	rirPaths := make(map[string]string, len(rirNames))
 	for _, r := range rirNames {
 		rirPaths[r] = filepath.Join(opts.InputsDir, rirFileNames[r])
@@ -177,61 +200,9 @@ func Run(opts Options) (*DigestsManifest, error) {
 	ruRIRStatsOut := filepath.Join(opts.OutDir, "geoip_RU_rir_stats.txt")
 	rukzbyOut := filepath.Join(opts.OutDir, "geoip_RU_BY_KZ_rir_registered_prefixes.tsv")
 	rukzbyStatsOut := filepath.Join(opts.OutDir, "geoip_RU_BY_KZ_rir_stats.txt")
-
-	_, _, ruRIRSpace, err := BuildRIRInventories(
-		rirPaths, asOfDate,
-		ruASNsOut, byKzASNsOut, ruRIRPrefixOut, ruRIRStatsOut,
-		rukzbyOut, rukzbyStatsOut,
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	// 2. IANA special registries
 	ianaPrivOut := filepath.Join(opts.OutDir, "geoip_RU_iana_non_global_prefixes.txt")
 	ianaPubOut := filepath.Join(opts.OutDir, "geoip_RU_iana_global_exceptions.txt")
-	ianaPrivSpace, ianaPubSpace, err := BuildIANASpecialPrefixes(
-		filepath.Join(opts.InputsDir, "iana-ipv4-special-registry.csv"),
-		filepath.Join(opts.InputsDir, "iana-ipv6-special-registry.csv"),
-		ianaPrivOut, ianaPubOut,
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	// 3. Build immutable BGP index inside outDir/loo-bgp-index (single pass!)
 	indexDir := filepath.Join(opts.OutDir, "loo-bgp-index")
-	if opts.StrictSHA256 || opts.BuildIndex || !fileExists(filepath.Join(indexDir, "index-manifest.json")) {
-		if err := os.RemoveAll(indexDir); err != nil {
-			return nil, err
-		}
-		risV4 := filepath.Join(opts.InputsDir, "ris", "riswhoisdump.IPv4.gz")
-		risV6 := filepath.Join(opts.InputsDir, "ris", "riswhoisdump.IPv6.gz")
-		if !fileExists(risV4) {
-			risV4 = ""
-		}
-		if !fileExists(risV6) {
-			risV6 = ""
-		}
-		_, err = bgpindex.Build(bgpindex.Config{
-			IPverseArchive:      filepath.Join(opts.InputsDir, "as-ip-blocks.tar.gz"),
-			RISIPv4:             risV4,
-			RISIPv6:             risV6,
-			RIRRUASNs:           ruASNsOut,
-			RIRBYKZASNs:         byKzASNsOut,
-			CompanyASNs:         companyReg,
-			TargetASNs:          filepath.Join(dataDir, "v42-verified-service-overlay.tsv"),
-			GlobalASNs:          filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv"),
-			OutDir:              indexDir,
-			MinPeers:            5,
-			MinRISIPv6PrefixLen: 12,
-		})
-		if err != nil {
-			return nil, errIntegrity("bgp index build failed: %v", err)
-		}
-	}
-
-	// 4. ASN extraction & corporate prefix classes from the immutable index
 	ruPrefixOut := filepath.Join(opts.OutDir, "geoip_RU_BY_KZ_asn_bgp_prefixes.txt")
 	globalOut := filepath.Join(opts.OutDir, "geoip_RU_global_bgp_prefixes.txt")
 	asnManifestOut := filepath.Join(opts.OutDir, "geoip_RU_BY_KZ_asn_manifest.txt")
@@ -241,28 +212,12 @@ func Run(opts Options) (*DigestsManifest, error) {
 	coreOut := filepath.Join(opts.OutDir, "geoip_RU_company_asn_core_bgp_prefixes.txt")
 	sharedOut := filepath.Join(opts.OutDir, "geoip_RU_shared_infrastructure_bgp_prefixes.txt")
 	regionalOut := filepath.Join(opts.OutDir, "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt")
-
-	asnRes, err := RunASNExtractionFromIndex(
-		indexDir,
-		ruASNsOut, byKzASNsOut, companyReg, companyPol,
-		filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv"),
-		filepath.Join(dataDir, "v41-static-overrides.tsv"),
-		ruPrefixOut, globalOut, asnManifestOut, compManifestOut, asnStatsOut,
-		compOut, coreOut, sharedOut, regionalOut,
-		asOfDate, 25, 10, 25, 5, 10000,
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	// 5. Blocked sources
 	approvedOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt")
 	exactOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt")
 	resolvedOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ipresolve_resolver_only.txt")
 	reviewOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_review_candidates.tsv")
 	blockedStatsOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_stats.txt")
 	blockedSumOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_checksums.sha256sum")
-
 	confirmedPath := filepath.Join(dataDir, "v41-reviewed-rkn-ip-records.tsv")
 	if !fileExists(confirmedPath) {
 		if opts.StrictSHA256 {
@@ -271,31 +226,94 @@ func Run(opts Options) (*DigestsManifest, error) {
 		confirmedPath = ""
 	}
 
-	blockedRes, err := PrepareBlockedSources(BlockedConfig{
-		ConfirmedIPRecordsPath: confirmedPath,
-		SubnetPath:             filepath.Join(opts.InputsDir, "antifilter-subnet.lst"),
-		ApprovedOut:            approvedOut,
-		ExactApprovedOut:       exactOut,
-		ResolvedApprovedOut:    resolvedOut,
-		ReviewOut:              reviewOut,
-		StatsOut:               blockedStatsOut,
-		ChecksumsOut:           blockedSumOut,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	// 6. Optional normalized extraction (for downstream parity)
-	if opts.ExtractNorm {
+	var ruRIRSpace, ianaPrivSpace, ianaPubSpace ipset.Space
+	var asnRes *ASNExtractOutputs
+	var blockedRes *BlockedOutputs
+	var branchErrors [4]error
+	var wg sync.WaitGroup
+	ianaDone := make(chan struct{})
+	wg.Add(4)
+	go func() {
+		defer wg.Done()
+		_, _, ruRIRSpace, branchErrors[0] = buildRIRInventories(rirPaths, asOfDate,
+			ruASNsOut, byKzASNsOut, ruRIRPrefixOut, ruRIRStatsOut, rukzbyOut, rukzbyStatsOut, opts.VisitRIR)
+		if branchErrors[0] != nil {
+			return
+		}
+		if opts.StrictSHA256 || opts.BuildIndex || !fileExists(filepath.Join(indexDir, "index-manifest.json")) {
+			if err := os.RemoveAll(indexDir); err != nil {
+				branchErrors[0] = err
+				return
+			}
+			risV4 := filepath.Join(opts.InputsDir, "ris", "riswhoisdump.IPv4.gz")
+			risV6 := filepath.Join(opts.InputsDir, "ris", "riswhoisdump.IPv6.gz")
+			if !fileExists(risV4) {
+				risV4 = ""
+			}
+			if !fileExists(risV6) {
+				risV6 = ""
+			}
+			_, err := bgpindex.Build(bgpindex.Config{
+				IPverseArchive: filepath.Join(opts.InputsDir, "as-ip-blocks.tar.gz"),
+				RISIPv4:        risV4, RISIPv6: risV6, RIRRUASNs: ruASNsOut, RIRBYKZASNs: byKzASNsOut,
+				CompanyASNs: companyReg, TargetASNs: filepath.Join(dataDir, "v42-verified-service-overlay.tsv"),
+				GlobalASNs: filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv"),
+				OutDir:     indexDir, MinPeers: 5, MinRISIPv6PrefixLen: 12,
+			})
+			if err != nil {
+				branchErrors[0] = errIntegrity("bgp index build failed: %v", err)
+				return
+			}
+		}
+		asnRes, branchErrors[0] = RunASNExtractionFromIndex(indexDir,
+			ruASNsOut, byKzASNsOut, companyReg, companyPol,
+			filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv"),
+			filepath.Join(dataDir, "v41-static-overrides.tsv"),
+			ruPrefixOut, globalOut, asnManifestOut, compManifestOut, asnStatsOut,
+			compOut, coreOut, sharedOut, regionalOut, asOfDate, 25, 10, 25, 5, 10000, cache)
+	}()
+	go func() {
+		defer wg.Done()
+		defer close(ianaDone)
+		ianaPrivSpace, ianaPubSpace, branchErrors[1] = buildIANASpecialPrefixes(
+			filepath.Join(opts.InputsDir, "iana-ipv4-special-registry.csv"),
+			filepath.Join(opts.InputsDir, "iana-ipv6-special-registry.csv"),
+			ianaPrivOut, ianaPubOut, opts.VisitIANA)
+	}()
+	go func() {
+		defer wg.Done()
+		blockedRes, branchErrors[2] = PrepareBlockedSources(BlockedConfig{
+			ConfirmedIPRecordsPath: confirmedPath, SubnetPath: filepath.Join(opts.InputsDir, "antifilter-subnet.lst"),
+			ApprovedOut: approvedOut, ExactApprovedOut: exactOut, ResolvedApprovedOut: resolvedOut,
+			ReviewOut: reviewOut, StatsOut: blockedStatsOut, ChecksumsOut: blockedSumOut, hashCache: cache,
+		})
+	}()
+	go func() {
+		defer wg.Done()
+		if !opts.ExtractNorm {
+			return
+		}
+		<-ianaDone
+		if branchErrors[1] != nil {
+			return
+		}
 		normOut := filepath.Join(opts.OutDir, "normalized")
 		if err := os.RemoveAll(normOut); err != nil {
-			return nil, err
+			branchErrors[3] = err
+			return
 		}
 		if err := stageCoreNormalizedRaw(opts.InputsDir, opts.OutDir); err != nil {
-			return nil, err
+			branchErrors[3] = err
+			return
 		}
 		if err := bgpindex.ExtractCoreNormalized(filepath.Join(opts.OutDir, CoreNormalizedRawDir), normOut); err != nil {
-			return nil, fmt.Errorf("extract Core normalized: %w", err)
+			branchErrors[3] = fmt.Errorf("extract Core normalized: %w", err)
+		}
+	}()
+	wg.Wait()
+	for _, err := range branchErrors {
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -303,7 +321,7 @@ func Run(opts Options) (*DigestsManifest, error) {
 	sets := make(map[string]DigestEntry)
 	addDigest := func(key, path string, sp ipset.Space) error {
 		rel, _ := filepath.Rel(opts.OutDir, path)
-		entry, e := spaceDigestEntry(rel, path, sp)
+		entry, e := spaceDigestEntry(rel, path, sp, cache)
 		if e != nil {
 			return e
 		}
@@ -342,7 +360,7 @@ func Run(opts Options) (*DigestsManifest, error) {
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			h, _, herr := SHA256File(filepath.Join(indexDir, name))
+			h, _, herr := cache.SHA256File(filepath.Join(indexDir, name))
 			if herr != nil {
 				return nil, herr
 			}
@@ -363,7 +381,7 @@ func Run(opts Options) (*DigestsManifest, error) {
 	}
 	if opts.StrictSHA256 && opts.ExtractNorm {
 		manifest.BuildInputs = buildInputs
-		manifest.BuildFiles, err = buildReplayFilesInventory(opts.OutDir, buildInputs, opts.CoreUpstream || opts.NativeUpstream)
+		manifest.BuildFiles, err = buildReplayFilesInventoryCached(opts.OutDir, buildInputs, opts.CoreUpstream || opts.NativeUpstream, cache, true)
 		if err != nil {
 			return nil, err
 		}
@@ -375,6 +393,12 @@ func Run(opts Options) (*DigestsManifest, error) {
 	raw = append(raw, '\n')
 	if err := writeFileLF(filepath.Join(opts.OutDir, "replay-digests.json"), raw); err != nil {
 		return nil, err
+	}
+	if opts.CapturePrepared {
+		if _, _, err := cache.SHA256File(filepath.Join(opts.OutDir, "replay-digests.json")); err != nil {
+			return nil, err
+		}
+		manifest.prepared = &PreparedReplay{options: opts, asOf: asOf, cache: cache, dataDir: dataDir}
 	}
 	return manifest, nil
 }
