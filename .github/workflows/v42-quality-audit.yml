@@ -334,7 +334,7 @@ jobs:
             --state-dir "$RUNNER_TEMP/v42-state" --workflow v42-quality-audit
 
   alert-quality:
-    needs: [quality-audit, operator-origin-audit]
+    needs: [quality-audit, operator-origin-audit, positive-discovery]
     if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' }}
     permissions:
       contents: read
@@ -368,6 +368,14 @@ jobs:
           name: v42-operator-origins-${{ github.run_id }}
           path: ${{ runner.temp }}/v42-operator
 
+      - name: Download known ASN discovery shadow
+        if: needs.positive-discovery.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-known-shadow-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-positive
+
       - name: Pull research state for Geofeed alerts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -388,6 +396,7 @@ jobs:
         run: |
           set -euo pipefail
           /tmp/geoip-ctl maint quality-alert --repo "$GITHUB_REPOSITORY" \
+            --positive-discovery "$RUNNER_TEMP/v42-positive/v42-known-shadow.json" \
             --research-state "$RUNNER_TEMP/v42-alert-state/v42-asn-research-state.json" \
             --cdn-leak "$RUNNER_TEMP/v42-quality-out/cdn_leak_audit.json" \
             --telegram-cidr "$RUNNER_TEMP/v42-quality-out/telegram_cidr_audit.json" \

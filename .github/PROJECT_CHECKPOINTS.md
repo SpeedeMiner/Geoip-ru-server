@@ -1,4 +1,12 @@
-## Current state / resume from — Telegram official CIDR maintenance sync, 2026-12-23 UTC
+## Current state / resume from — positive discovery quality alerts, 2026-12-23 UTC
+
+- F-ID N/A, R1. Base and checked Git HEAD `df14ca3fdcac7bbd83a7ae528c5959f1cfa975ae`, branch `feat/positive-discovery-quality-alert`. Local checks cover the uncommitted working tree. Candidate CI and publication are unverified.
+- `v42-known-shadow.json` is the advisory `maint asn-audit --incremental-known` report. Its `review_queue` contains exact net-new CIDRs and family counts. Alert only priority or known sources with matching counts, excluding global guards and overlay exclusions; cap at 15 ASN findings. Missing or invalid optional input leaves other audits active.
+- The quality alert job downloads the shadow after discovery succeeds and tolerates an unavailable artifact. Production policy, registries and DAT are unchanged. Expected IPv4/IPv6 delta 0/0, published artifact comparison unmeasured.
+- Windows PowerShell `go vet ./internal/maint/... ./cmd/geoip-ctl/... ./internal/ciguard/...` and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/... ./internal/ciguard/...` PASS. Race passed outside the sandbox with `GIT_ALLOW_PROTOCOL=file` after Git/MSYS denied temporary local bare repositories. Workflow LF and `git diff --check` verified.
+- Next verify exact-HEAD PR CI if a PR is opened and record its result in the PR for subsequent checkpoint synchronization. No merge or publication performed.
+
+## Previous state / resume snapshot — Telegram official CIDR maintenance sync, 2026-12-23 UTC
 
 - F-ID N/A, R2 for automated maintenance PR merging. Base and checked repository HEAD `bf5a014aabf05120b7c98644cd3912f2f79e85dd`, branch `fix/telegram-official-cidr-sync`. Checks cover the uncommitted working tree. Candidate CI and merge are unverified.
 - Official HTTPS audit accepts HTTP 200, at most 64 KiB and 5–50 unique canonical global CIDRs. A fresh DRIFT report supplies the sorted CIDRs to the maintenance planner. Source failures skip sync with a workflow warning.
@@ -1398,3 +1406,8 @@ GitHub API confirmed the following merges after the earlier snapshot; links cont
 GitHub API confirms these merge commits. CI and publication are unverified here.
 
 - [#282](https://github.com/SpeedeMiner/Geoip-ru-server/pull/282) — merge `e72ace0f06e8c911f774b7c6a4a0e206eb538af3`; checked HEAD `6ace7fbf29304b2d94478843b8d6ffa332b442fe`; [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50663000945) and [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50663000928) SUCCESS. Publication unverified.
+
+### Merged PR reconciliation — Telegram official CIDR sync, 2026-12-23 UTC
+
+- [PR #295](https://github.com/SpeedeMiner/Geoip-ru-server/pull/295), F-ID N/A, R2, base `bf5a014aabf05120b7c98644cd3912f2f79e85dd`, checked HEAD `9e6c068bb0e6d2d74ddb4b93619fd41b313c50c6`, squash merged as `df14ca3fdcac7bbd83a7ae528c5959f1cfa975ae` with skip CI.
+- Nine exact-HEAD workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51256146081), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51256146022), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51256146025), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51256146107) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51256146108). Build publish and dispatch-cas SKIPPED. No push run returned for the merge SHA; publication unverified. Expected IPv4/IPv6 delta 0/0.

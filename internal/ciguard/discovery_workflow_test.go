@@ -34,9 +34,26 @@ func TestQualityAuditPositiveDiscoveryBoundary(t *testing.T) {
 		t.Fatal("quality audit trigger contract changed")
 	}
 	for name, job := range wf.Jobs {
-		if slices.Contains(job.Needs, "positive-discovery") {
+		if name != "alert-quality" && slices.Contains(job.Needs, "positive-discovery") {
 			t.Fatalf("%s depends on Discovery", name)
 		}
+	}
+	alert := wf.Jobs["alert-quality"]
+	if alert == nil || !slices.Contains(alert.Needs, "positive-discovery") ||
+		strings.Contains(alert.If, "needs.positive-discovery.result == 'success'") {
+		t.Fatal("Quality alerts must accept optional Discovery without requiring its success")
+	}
+	download, reconcile := false, false
+	for _, step := range alert.Steps {
+		if strings.HasPrefix(step.Uses, "actions/download-artifact@") && step.With["name"] == "v42-known-shadow-${{ github.run_id }}" {
+			download = step.If == "needs.positive-discovery.result == 'success'" && step.ContinueErr && step.With["path"] == "${{ runner.temp }}/v42-positive"
+		}
+		if step.Name == "Reconcile quality alert issue" {
+			reconcile = strings.Contains(step.Run, `--positive-discovery "$RUNNER_TEMP/v42-positive/v42-known-shadow.json"`)
+		}
+	}
+	if !download || !reconcile {
+		t.Fatal("Quality alerts must consume the optional known ASN shadow")
 	}
 	for _, step := range discovery.Steps {
 		if strings.HasPrefix(step.Uses, "actions/upload-artifact@") &&
