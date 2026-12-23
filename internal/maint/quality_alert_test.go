@@ -21,6 +21,106 @@ func qualityDoc(s string) map[string]any {
 	return m
 }
 
+func TestPositiveDiscoveryQualityAlerts(t *testing.T) {
+	dir := t.TempDir()
+	dataDir := filepath.Join("..", "..", ".github", "data")
+	path := filepath.Join(dir, "known-shadow.json")
+	write := func(name string, value any) string {
+		t.Helper()
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	shadow := func(rows ...map[string]any) map[string]any {
+		return map[string]any{"mode": "advisory/shadow", "automatic_admission": false, "production_registry_mutation": false, "review_queue": append([]map[string]any{}, rows...)}
+	}
+	row := func(asn uint32, v4, v6 string, prefixes ...string) map[string]any {
+		return map[string]any{"asn": asn, "known_asn": true, "global_guard": false, "status": "REVIEW_NET_NEW", "sources": []string{"ipverse", "ris"}, "net_new_v4_ips": json.Number(v4), "net_new_v6_ips": v6, "net_new_cidrs": prefixes}
+	}
+	opts := QualityAlertOptions{DryRun: true, DataDir: dataDir, PositiveDiscoveryPath: path}
+	check := func(want string, count int) QualityAlertResult {
+		t.Helper()
+		r, err := RunQualityAlert(opts)
+		if err != nil || r.Status != want || len(r.Findings) != count {
+			t.Fatalf("status=%s findings=%+v warnings=%v err=%v", r.Status, r.Findings, r.Warnings, err)
+		}
+		return r
+	}
+	write("known-shadow.json", shadow())
+	check("CLEAN", 0)
+	write("known-shadow.json", map[string]any{"status": "CLEAN"})
+	check("CLEAN", 0)
+	zero := row(13238, "0", "0", "192.0.2.0/24")
+	guard := row(13335, "256", "0", "192.0.2.0/24")
+	guard["global_guard"] = true
+	unknown := row(4294967290, "256", "0", "192.0.2.0/24")
+	unknown["known_asn"] = false
+	excluded := row(59692, "256", "0", "31.57.152.0/24")
+	write("known-shadow.json", shadow(zero, guard, unknown, excluded))
+	check("CLEAN", 0)
+	gap := row(13238, "256", "79228162514264337593543950336", "192.0.2.0/24", "2001:db8::/32")
+	partial := row(59692, "512", "0", "31.57.152.0/23")
+	write("known-shadow.json", shadow(gap, partial))
+	r := check("ALERT", 2)
+	if r.Findings[0].Category != "Positive Discovery Gap" || !strings.Contains(r.Findings[0].Detail, "IPv6=79228162514264337593543950336") ||
+		!strings.Contains(r.Findings[1].Detail, "AS59692 IPv4=256 IPv6=0") || !strings.Contains(r.Findings[1].Detail, "31.57.153.0/24") {
+		t.Fatalf("unexpected gaps: %+v", r.Findings)
+	}
+	priority := row(25106, "256", "0", "192.0.2.0/24")
+	priority["known_asn"] = false
+	write("known-shadow.json", shadow(priority))
+	if r = check("ALERT", 1); !strings.Contains(r.Findings[0].Detail, "AS25106") {
+		t.Fatalf("priority gap: %+v", r.Findings)
+	}
+	// Bound the issue body and keep its hash stable when the input order changes.
+	targets, guards, err := readASNMonitorTargets(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[uint32]bool{}
+	var rows []map[string]any
+	for _, target := range targets {
+		if !guards[target.asn] && !seen[target.asn] && len(target.excluded) == 0 {
+			seen[target.asn] = true
+			rows = append(rows, row(target.asn, "256", "0", "192.0.2.0/24"))
+		}
+		if len(rows) == 20 {
+			break
+		}
+	}
+	if len(rows) != 20 {
+		t.Fatal("insufficient known ASN fixtures")
+	}
+	write("known-shadow.json", shadow(rows...))
+	first := check("ALERT", 15)
+	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
+		rows[i], rows[j] = rows[j], rows[i]
+	}
+	write("known-shadow.json", shadow(rows...))
+	if second := check("ALERT", 15); first.StateHash != second.StateHash {
+		t.Fatal("discovery findings depend on input order")
+	}
+	// A missing or corrupt optional report must leave the main audit usable.
+	opts.DNSBGPPath = write("dns.json", qualityDoc(`{"status":"REVIEW_REQUIRED","findings":[{"domain":"example.org","family":"ipv4","outcome":"FN"}]}`))
+	opts.PositiveDiscoveryPath = filepath.Join(dir, "missing.json")
+	if r = check("ALERT", 1); r.Findings[0].Category != "DNS/BGP" {
+		t.Fatal(r.Findings)
+	}
+	if err := os.WriteFile(path, []byte("invalid JSON"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	opts.PositiveDiscoveryPath = path
+	if r = check("ALERT", 1); len(r.Warnings) != 1 || r.Findings[0].Category != "DNS/BGP" {
+		t.Fatalf("corrupt optional report: %+v", r)
+	}
+}
+
 func TestQualityPolicyLiteralQuotes(t *testing.T) {
 	dir := t.TempDir()
 	data := "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\r\n" +

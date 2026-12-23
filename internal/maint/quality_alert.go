@@ -19,7 +19,7 @@ import (
 type QualityAlertOptions struct {
 	Repo, DNSBGPPath, RPKIPath, OperatorOriginPath, ReviewSchedulePath string
 	DataDir, SummaryPath, TelegramCIDRPath, CDNLeakPath                string
-	ResearchStatePath                                                  string
+	ResearchStatePath, PositiveDiscoveryPath                           string
 	DryRun                                                             bool
 	APIBaseURL                                                         string
 	HTTPClient                                                         *http.Client
@@ -40,11 +40,122 @@ type QualityAlertReport struct {
 
 type QualityAlertResult struct {
 	QualityAlertReport
-	Action      string `json:"action"`
-	IssueNumber int    `json:"issue_number,omitempty"`
-	Label       string `json:"label"`
-	DryRun      bool   `json:"dry_run"`
-	Applied     bool   `json:"applied"`
+	Warnings    []string `json:"warnings,omitempty"`
+	Action      string   `json:"action"`
+	IssueNumber int      `json:"issue_number,omitempty"`
+	Label       string   `json:"label"`
+	DryRun      bool     `json:"dry_run"`
+	Applied     bool     `json:"applied"`
+}
+
+// The known shadow is produced by RunKnownIncrementalShadow. Its review_queue
+// contains address sets already reduced by the release's RU, PRIVATE and policy
+// masks. The separate PositiveDiscoveryReport contains aggregate counts only.
+func qualityPositiveDiscoveryFindings(shadow map[string]any, dataDir string) ([]QualityAlertFinding, error) {
+	if len(shadow) == 0 || healthString(shadow, "status") == "CLEAN" {
+		return nil, nil
+	}
+	if shadow["mode"] != "advisory/shadow" || shadow["automatic_admission"] != false || shadow["production_registry_mutation"] != false {
+		return nil, fmt.Errorf("invalid known discovery shadow")
+	}
+	queue, ok := shadow["review_queue"].([]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid known discovery review queue")
+	}
+	if len(queue) == 0 {
+		return nil, nil
+	}
+	targets, guards, err := readASNMonitorTargets(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	known := map[uint32]bool{}
+	exclusions := map[uint32][]netip.Prefix{}
+	for _, target := range targets {
+		known[target.asn] = true
+		for raw := range target.excluded {
+			exclusions[target.asn] = append(exclusions[target.asn], netip.MustParsePrefix(raw))
+		}
+	}
+	if err := readKnownOperatorSeeds(filepath.Join(dataDir, "v41-reviewed-operator-prefixes.tsv"), known); err != nil {
+		return nil, err
+	}
+	priority, err := readCAIDASeedProviders(filepath.Join(dataDir, "v41-priority-asns.txt"))
+	if err != nil {
+		return nil, err
+	}
+	// A row is useful only when the reported CIDRs reproduce both address
+	// counts. This also handles IPv6 counts larger than machine integers.
+	gaps := map[uint32]ipset.Space{}
+	for _, raw := range queue {
+		row, _ := raw.(map[string]any)
+		asn, err := strconv.ParseUint(fmt.Sprint(row["asn"]), 10, 32)
+		if err != nil || asn == 0 || row["global_guard"] != false || row["status"] != "REVIEW_NET_NEW" || guards[uint32(asn)] ||
+			(!priority[uint32(asn)] && (row["known_asn"] != true || !known[uint32(asn)])) {
+			continue
+		}
+		sources, _ := row["sources"].([]any)
+		hasSource := false
+		for _, source := range sources {
+			if source == "ris" || source == "ipverse" {
+				hasSource = true
+			}
+		}
+		if !hasSource {
+			continue
+		}
+		cidrs, ok := row["net_new_cidrs"].([]any)
+		if !ok || len(cidrs) == 0 {
+			continue
+		}
+		var prefixes []netip.Prefix
+		for _, rawPrefix := range cidrs {
+			value, _ := rawPrefix.(string)
+			p, err := netip.ParsePrefix(value)
+			if err != nil || p != p.Masked() || p.Bits() == 0 || p.Addr().Is4In6() {
+				prefixes = nil
+				break
+			}
+			prefixes = append(prefixes, p)
+		}
+		if len(prefixes) == 0 {
+			continue
+		}
+		space, err := ipset.FromPrefixes(prefixes)
+		if err != nil || space.IsEmpty() || space.V4.Count() != fmt.Sprint(row["net_new_v4_ips"]) || space.V6.Count() != fmt.Sprint(row["net_new_v6_ips"]) {
+			continue
+		}
+		mask, err := ipset.FromPrefixes(exclusions[uint32(asn)])
+		if err != nil {
+			return nil, err
+		}
+		space = space.Subtract(mask)
+		if !space.IsEmpty() {
+			gaps[uint32(asn)] = gaps[uint32(asn)].Union(space)
+		}
+	}
+	asns := make([]uint32, 0, len(gaps))
+	for asn := range gaps {
+		asns = append(asns, asn)
+	}
+	sort.Slice(asns, func(i, j int) bool {
+		if priority[asns[i]] != priority[asns[j]] {
+			return priority[asns[i]]
+		}
+		return asns[i] < asns[j]
+	})
+	var findings []QualityAlertFinding
+	for _, asn := range asns[:min(len(asns), 15)] {
+		space := gaps[asn]
+		prefixes := space.ToCIDRs()
+		samples := make([]string, 0, min(len(prefixes), 2))
+		for _, p := range prefixes[:min(len(prefixes), 2)] {
+			samples = append(samples, p.String())
+		}
+		detail := fmt.Sprintf("AS%d IPv4=%s IPv6=%s CIDRs=%d sample=%s", asn, space.V4.Count(), space.V6.Count(), len(prefixes), strings.Join(samples, ","))
+		findings = append(findings, QualityAlertFinding{"Positive Discovery Gap", detail})
+	}
+	return findings, nil
 }
 
 // EvaluateQualityAlerts uses only report contents and the reviewed ASN policy.
@@ -385,7 +496,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			}
 		}
 	}
-	var geofeedFindings []QualityAlertFinding
+	var additionalFindings []QualityAlertFinding
 	if opts.ResearchStatePath != "" {
 		state, err := readJSONMap(opts.ResearchStatePath)
 		if err != nil {
@@ -395,7 +506,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		if dir == "" {
 			dir = ".github/data"
 		}
-		geofeedFindings, err = qualityGeofeedFindings(state, dir)
+		additionalFindings, err = qualityGeofeedFindings(state, dir)
 		if err != nil {
 			return res, fmt.Errorf("evaluate Geofeed findings: %w", err)
 		}
@@ -403,9 +514,31 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		if err != nil {
 			return res, fmt.Errorf("evaluate IXP findings: %w", err)
 		}
-		geofeedFindings = append(geofeedFindings, ixpFindings...)
+		additionalFindings = append(additionalFindings, ixpFindings...)
 	}
-	res.QualityAlertReport = EvaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5], geofeedFindings...)
+	if opts.PositiveDiscoveryPath != "" {
+		shadow, err := readJSONMap(opts.PositiveDiscoveryPath)
+		if err == nil {
+			dir := opts.DataDir
+			if dir == "" {
+				dir = ".github/data"
+			}
+			var gaps []QualityAlertFinding
+			gaps, err = qualityPositiveDiscoveryFindings(shadow, dir)
+			additionalFindings = append(additionalFindings, gaps...)
+		}
+		// Discovery is optional. An unavailable or invalid shadow must not
+		// prevent reconciliation of the other audit findings.
+		if err != nil && !(shadow == nil && os.IsNotExist(err)) {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("Positive discovery unavailable: %v", err))
+		}
+	}
+	res.QualityAlertReport = EvaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5], additionalFindings...)
+	for _, warning := range res.Warnings {
+		if err := appendSummaryText(opts.SummaryPath, fmt.Sprintf("### Quality audit warning\n\n%s\n\n", warning)); err != nil {
+			return res, err
+		}
+	}
 	if opts.DryRun && opts.Repo == "" {
 		res.Action = "NOOP"
 		if res.Status == "ALERT" {
