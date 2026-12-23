@@ -39,7 +39,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build-ctl:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      artifact_id: ${{ steps.tool_upload.outputs.artifact-id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go and build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+
+      - name: Upload geoip-ctl
+        id: tool_upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-asn-auto-admission-geoip-ctl-${{ github.run_id }}-${{ github.run_attempt }}
+          path: /tmp/geoip-ctl
+          if-no-files-found: error
+          retention-days: 1
+
   admission-authorization:
+    needs: build-ctl
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -53,13 +84,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Go and build geoip-ctl
+      - name: Download geoip-ctl
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-ctl.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: /tmp
+
+      - name: Make geoip-ctl executable
         shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+        run: chmod +x /tmp/geoip-ctl
 
       - name: Preflight admission PR token
         id: preflight
@@ -74,7 +109,7 @@ jobs:
           echo "token_reason=$(jq -r '.reason' "$RUNNER_TEMP/v42-audit-out/auth_preflight.json")" >> "$GITHUB_OUTPUT"
 
   asn-auto-admission:
-    needs: admission-authorization
+    needs: [build-ctl, admission-authorization]
     permissions:
       contents: read
       pull-requests: read
@@ -90,13 +125,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Go and build geoip-ctl
+      - name: Download geoip-ctl
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-ctl.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: /tmp
+
+      - name: Make geoip-ctl executable
         shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+        run: chmod +x /tmp/geoip-ctl
 
       - name: Pull managed state
         env:
@@ -309,7 +348,7 @@ jobs:
           retention-days: 14
 
   publish-managed-pr:
-    needs: [admission-authorization, asn-auto-admission]
+    needs: [build-ctl, admission-authorization, asn-auto-admission]
     if: github.ref == 'refs/heads/main' && inputs.company_gap_research != true && inputs.dry_run != true && needs.admission-authorization.outputs.token_ok == 'true' && needs.asn-auto-admission.outputs.has_changes == 'true'
     permissions:
       contents: read
@@ -324,13 +363,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Go and build geoip-ctl
+      - name: Download geoip-ctl
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-ctl.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: /tmp
+
+      - name: Make geoip-ctl executable
         shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+        run: chmod +x /tmp/geoip-ctl
 
       - name: Download admission plan
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -378,7 +421,7 @@ jobs:
     concurrency:
       group: v42-maintenance-state-push
       cancel-in-progress: false
-    needs: [asn-auto-admission, publish-managed-pr]
+    needs: [build-ctl, asn-auto-admission, publish-managed-pr]
     if: always() && !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.asn-auto-admission.result == 'success' && (needs.asn-auto-admission.outputs.state_changed == 'true' || needs.publish-managed-pr.outputs.state_updated == 'true')
     permissions:
       contents: write
@@ -390,13 +433,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Go and build geoip-ctl
+      - name: Download geoip-ctl
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-ctl.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: /tmp
+
+      - name: Make geoip-ctl executable
         shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+        run: chmod +x /tmp/geoip-ctl
 
       - name: Download post-publish managed state
         if: needs.publish-managed-pr.outputs.state_updated == 'true'

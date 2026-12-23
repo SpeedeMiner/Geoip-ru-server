@@ -208,6 +208,50 @@ func loadFindingsProgress(path string) (map[string]any, error) {
 
 func findingISO(now time.Time) string { return now.UTC().Format("2006-01-02T15:04:05.999999999+00:00") }
 
+// pruneFindings removes only old closed findings. Older state files record the
+// closure or evaluation time in last_researched instead of updated_at/resolved_at.
+func pruneFindings(state map[string]any, now time.Time) {
+	findings, _ := state["findings"].(map[string]any)
+	actions, _ := state["corrective_actions"].(map[string]any)
+	cutoff := now.UTC().AddDate(0, 0, -30)
+	if now.IsZero() {
+		return
+	}
+	for key, raw := range findings {
+		entry, ok := raw.(map[string]any)
+		if !ok || (entry["status"] != "RESOLVED" && entry["status"] != "EXPECTED") {
+			continue
+		}
+		if rawAction, exists := actions[key]; exists {
+			action, ok := rawAction.(map[string]any)
+			if !ok || (action["status"] != "MERGED" && action["status"] != "CANCELLED_RESOLVED") {
+				continue
+			}
+		} else if status := researchText(entry["corrective_action_status"]); status != "" && status != "NONE" && status != "MONITORING_ONLY" && status != "MERGED" && status != "CANCELLED_RESOLVED" {
+			continue
+		}
+		var latest time.Time
+		valid := true
+		for _, field := range []string{"updated_at", "resolved_at", "last_researched"} {
+			value := entry[field]
+			if value == nil || value == "" {
+				continue
+			}
+			stamp := researchTime(value)
+			if stamp.IsZero() {
+				valid = false
+				break
+			}
+			if stamp.After(latest) {
+				latest = stamp
+			}
+		}
+		if valid && !latest.IsZero() && latest.Before(cutoff) {
+			delete(findings, key)
+		}
+	}
+}
+
 func findingHistory(entry map[string]any, now time.Time) {
 	history, _ := entry["history"].([]any)
 	record := map[string]any{"changed_at": findingISO(now)}
@@ -412,6 +456,7 @@ func reconcileFindings(ctx context.Context, path string, state, monitoring map[s
 	if !ok {
 		return nil, fmt.Errorf("invalid findings monitoring rows")
 	}
+	pruneFindings(state, now)
 	notes := map[uint32]string{}
 	for _, t := range targets {
 		if t.layer == "CORPORATE" {

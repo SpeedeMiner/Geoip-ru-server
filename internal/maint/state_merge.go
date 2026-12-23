@@ -907,6 +907,9 @@ func MergeFindingsStates(remoteState, localState map[string]any) map[string]any 
 		}
 	}
 	merged["corrective_actions"] = outActs
+	// The union can restore a finding removed by the local writer. Reapply
+	// retention after merging actions so concurrent open work is preserved.
+	pruneFindings(merged, researchTime(merged["updated_at"]))
 
 	type incKey struct{ subjectType, detectedAt string }
 	incMap := map[incKey]map[string]any{}

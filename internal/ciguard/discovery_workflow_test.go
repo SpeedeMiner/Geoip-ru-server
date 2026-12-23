@@ -25,9 +25,9 @@ func TestQualityAuditPositiveDiscoveryBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	discovery := wf.Jobs["positive-discovery"]
-	if discovery == nil || len(discovery.Needs) != 0 || len(discovery.Outputs) != 0 ||
+	if discovery == nil || !slices.Equal(discovery.Needs, []string{"build-ctl"}) || len(discovery.Outputs) != 0 ||
 		!maps.Equal(discovery.Permissions, map[string]string{"contents": "read"}) {
-		t.Fatal("Discovery must be an independent read-only job with no outputs")
+		t.Fatal("Discovery must be a read-only job depending only on the CLI build")
 	}
 	if !strings.Contains(qualityAudit, "cron: '5 6 * * *'") ||
 		!slices.Contains(wf.Triggers, "schedule") || !slices.Contains(wf.Triggers, "workflow_dispatch") {
@@ -56,6 +56,10 @@ func TestQualityAuditPositiveDiscoveryBoundary(t *testing.T) {
 		t.Fatal("Quality alerts must consume the optional known ASN shadow")
 	}
 	for _, step := range discovery.Steps {
+		if strings.HasPrefix(step.Uses, "actions/download-artifact@") &&
+			step.With["artifact-ids"] == "${{ needs.build-ctl.outputs.artifact_id }}" && step.With["path"] == "/tmp" {
+			continue
+		}
 		if strings.HasPrefix(step.Uses, "actions/upload-artifact@") &&
 			len(step.With) == 4 && step.With["path"] == "${{ runner.temp }}/v42-known-shadow.json" &&
 			step.With["name"] == "v42-known-shadow-${{ github.run_id }}" &&
