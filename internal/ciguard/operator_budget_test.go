@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,9 +14,6 @@ import (
 
 // The origin job has no dependency edge into managed-state persistence.
 func TestOperatorAuditBudgetPreservesState(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("Linux workflow fixture")
-	}
 	root := repoRoot(t)
 	workflow, err := os.ReadFile(filepath.Join(root, ".github/workflows/v42-quality-audit.yml"))
 	if err != nil {
@@ -23,8 +21,18 @@ func TestOperatorAuditBudgetPreservesState(t *testing.T) {
 	}
 	w := string(workflow)
 	quality := strings.SplitN(strings.SplitN(w, "  quality-audit:", 2)[1], "  operator-origin-audit:", 2)[0]
-	if strings.Contains(quality, "run_operator_origin_audit") || !strings.Contains(w, "  persist-quality-state:\n    needs: quality-audit") {
+	wf, err := ParseWorkflow("v42-quality-audit.yml", w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator, persist := wf.Jobs["operator-origin-audit"], wf.Jobs["persist-quality-state"]
+	if strings.Contains(quality, "run_operator_origin_audit") || operator == nil || persist == nil ||
+		!slices.Equal(operator.Needs, []string{"build-ctl"}) ||
+		!slices.Contains(persist.Needs, "quality-audit") || slices.Contains(persist.Needs, "operator-origin-audit") {
 		t.Fatal("operator audit must be independent of quality state persistence")
+	}
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux workflow fixture")
 	}
 	dir := t.TempDir()
 	state := filepath.Join(dir, "managed-state.json")
