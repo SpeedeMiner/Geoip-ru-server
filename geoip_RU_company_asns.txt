@@ -279,3 +279,6 @@ AS31257	Orion Telecom	Orion Telecom LLC	https://rdap.db.ripe.net/autnum/31257
 AS39785	Axioma	Axioma, LLC	https://rdap.db.ripe.net/autnum/39785
 AS200976	Lifestream	Lifestream Ltd	https://rdap.db.ripe.net/autnum/200976
 AS47586	Dmitriy V. Kozmenko	Dmitriy V. Kozmenko	https://rdap.db.ripe.net/autnum/47586
+AS51200	Digital Dialogue-Nets	LLC Digital Dialogue-Nets	https://rdap.db.ripe.net/autnum/51200
+AS56340	Grand	Grand Ltd	https://rdap.db.ripe.net/autnum/56340
+AS58096	Viter Evgeniy Vasilevich	Viter Evgeniy Vasilevich	https://rdap.db.ripe.net/autnum/58096
