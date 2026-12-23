@@ -2,6 +2,7 @@ package maint
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -145,7 +146,7 @@ func TestQualityPolicyRepositoryData(t *testing.T) {
 func TestQualityEvaluation(t *testing.T) {
 	baseline := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"ipv6":{"invalid_ratio":0.012},"invalid_findings":[{"origin_asn":64512,"status":"INVALID_ASN"}]}`)
 	policy := map[uint32]string{64512: "SHARED_INFRA", 64513: "CORE_CORPORATE", 64514: "LOCAL_CLOUD"}
-	clean := EvaluateQualityAlerts(qualityDoc(`{"status":"PARTIAL_SOURCE_UNAVAILABLE","findings":[]}`), baseline, nil, nil, policy, nil, nil)
+	clean := EvaluateQualityAlerts(qualityDoc(`{"status":"PARTIAL_SOURCE_UNAVAILABLE","findings":[]}`), baseline, nil, nil, policy, nil, nil, nil)
 	if clean.Status != "CLEAN" {
 		t.Fatal(clean)
 	}
@@ -159,15 +160,44 @@ func TestQualityEvaluation(t *testing.T) {
 		{review: `{"counts":{"OVERDUE":1}}`},
 	}
 	for _, c := range cases {
-		r := EvaluateQualityAlerts(qualityDoc(c.dns), qualityDoc(c.rpki), qualityDoc(c.op), qualityDoc(c.review), policy, nil, nil)
+		r := EvaluateQualityAlerts(qualityDoc(c.dns), qualityDoc(c.rpki), qualityDoc(c.op), qualityDoc(c.review), policy, nil, nil, nil)
 		if r.Status != "ALERT" || !strings.Contains(r.Body, "quality-audit-state-hash:"+r.StateHash) {
 			t.Fatalf("%+v", r)
 		}
 	}
 	a := qualityDoc(`{"status":"REVIEW_REQUIRED","findings":[{"domain":"b","outcome":"FP"},{"domain":"a","outcome":"FN"}]}`)
 	b := qualityDoc(`{"status":"REVIEW_REQUIRED","findings":[{"domain":"a","outcome":"FN"},{"domain":"b","outcome":"FP"}]}`)
-	if EvaluateQualityAlerts(a, nil, nil, nil, nil, nil, nil).StateHash != EvaluateQualityAlerts(b, nil, nil, nil, nil, nil, nil).StateHash {
+	if EvaluateQualityAlerts(a, nil, nil, nil, nil, nil, nil, nil).StateHash != EvaluateQualityAlerts(b, nil, nil, nil, nil, nil, nil, nil).StateHash {
 		t.Fatal("unstable hash")
+	}
+}
+
+func TestQualityRUBlockedForeignLeaks(t *testing.T) {
+	makeReport := func(status string, leaks []any) map[string]any {
+		return map[string]any{"schema": ruBlockedSchema, "status": status, "advisory_only": true,
+			"foreign_leaks": leaks, "observations": []any{map[string]any{"classification": "EXPECTED_DOMAIN_POLICY", "domain": "local.example"}}}
+	}
+	clean := EvaluateQualityAlerts(nil, nil, nil, nil, nil, nil, nil, makeReport("PASS", []any{}))
+	if clean.Status != "CLEAN" {
+		t.Fatalf("expected policy alerted: %+v", clean)
+	}
+	var leaks []any
+	for i := range 25 {
+		leaks = append(leaks, map[string]any{"domain": fmt.Sprintf("d%d.example", i), "ip": "192.0.2.1", "origin_asn": 13335, "prefix_in_dat": "192.0.2.0/24"})
+	}
+	r := EvaluateQualityAlerts(nil, nil, nil, qualityDoc(`{"counts":{"OVERDUE":1}}`), nil, nil, nil, makeReport("REVIEW_REQUIRED", leaks))
+	count := 0
+	for _, finding := range r.Findings {
+		if finding.Category == "RU-BLOCKED Foreign IP Leak" {
+			count++
+		}
+	}
+	if r.Status != "ALERT" || count != 20 || len(r.Findings) != 21 {
+		t.Fatalf("unexpected findings: %+v", r.Findings)
+	}
+	invalid := makeReport("REVIEW_REQUIRED", []any{map[string]any{"domain": "bad.example", "ip": "198.51.100.1", "origin_asn": 13335, "prefix_in_dat": "192.0.2.0/24"}})
+	if r := EvaluateQualityAlerts(nil, nil, nil, nil, nil, nil, nil, invalid); r.Status != "CLEAN" {
+		t.Fatalf("invalid leak alerted: %+v", r)
 	}
 }
 
@@ -240,6 +270,12 @@ func TestQualityIssueLifecycle(t *testing.T) {
 	run("COMMENT")
 	run("NOOP")
 	write(`{"counts":{"OVERDUE":0}}`)
+	opts.RUBlockedFPPath = filepath.Join(t.TempDir(), "missing.json")
+	run("NOOP")
+	if issue == nil {
+		t.Fatal("unavailable RU-BLOCKED audit closed the issue")
+	}
+	opts.RUBlockedFPPath = ""
 	run("CLOSE")
 	run("NOOP")
 	if len(comments) != 2 {
@@ -252,7 +288,7 @@ func TestCDNQualityAlerts(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			doc := qualityDoc(`{"providers":[{"name":"aws","overlap_count":2,"overlap_cidrs":["192.0.2.0/24"]},{"name":"other","overlap_count":0}]}`)
 			doc["status"] = status
-			report := EvaluateQualityAlerts(nil, nil, nil, nil, nil, nil, doc)
+			report := EvaluateQualityAlerts(nil, nil, nil, nil, nil, nil, doc, nil)
 			if status == "LEAK_DETECTED" {
 				if report.Status != "ALERT" || len(report.Findings) != 1 || report.Findings[0].Category != "CDN leak" || !strings.Contains(report.Findings[0].Detail, "aws overlap_count=2") || !strings.Contains(report.Findings[0].Detail, "192.0.2.0/24") {
 					t.Fatalf("%+v", report)

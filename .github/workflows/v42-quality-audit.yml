@@ -83,12 +83,14 @@ jobs:
           cp -a "$RUNNER_TEMP/v42-state/." "$RUNNER_TEMP/v42-state-before/"
 
       - name: Fetch immutable release DAT and manifest (read-only)
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rel_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release" --jq '.object.sha')"
           [[ "$rel_sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$rel_sha" >> "$GITHUB_OUTPUT"
           for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_manifest.json; do
             curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
               --connect-timeout 10 --max-time 60 --max-filesize 134217728 \
@@ -245,6 +247,27 @@ jobs:
       - name: Audit CDN leaks
         run: |
           /tmp/geoip-ctl maint cdn-leak-audit --release-dir "$RUNNER_TEMP/v42-release" --output "$RUNNER_TEMP/v42-quality-out/cdn_leak_audit.json" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Audit RU-BLOCKED domains (advisory)
+        shell: pwsh
+        env:
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($name in @('geoip_RU_registered_asns.txt', 'geoip_BY_KZ_registered_asns.txt')) {
+            try {
+              $uri = "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:RELEASE_SHA/$name"
+              Invoke-WebRequest -Uri $uri -OutFile "$env:RUNNER_TEMP/v42-release/$name" -TimeoutSec 15 -MaximumRedirection 0
+            } catch {
+              Write-Host "::warning::RU-BLOCKED registry unavailable: $name"
+            }
+          }
+          & /tmp/geoip-ctl maint ru-blocked-fp-audit --release-dir "$env:RUNNER_TEMP/v42-release" `
+            --output "$env:RUNNER_TEMP/v42-quality-out/ru_blocked_fp_audit.json" --summary $env:GITHUB_STEP_SUMMARY
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '::warning::RU-BLOCKED FP audit failed; other quality audits continue.'
+            exit 0
+          }
 
       - name: Upload quality audit reports
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -452,6 +475,7 @@ jobs:
             --positive-discovery "$RUNNER_TEMP/v42-positive/v42-known-shadow.json" \
             --research-state "$RUNNER_TEMP/v42-alert-state/v42-asn-research-state.json" \
             --cdn-leak "$RUNNER_TEMP/v42-quality-out/cdn_leak_audit.json" \
+            --ru-blocked-fp "$RUNNER_TEMP/v42-quality-out/ru_blocked_fp_audit.json" \
             --telegram-cidr "$RUNNER_TEMP/v42-quality-out/telegram_cidr_audit.json" \
             --dns-bgp "$RUNNER_TEMP/v42-quality-out/dns_bgp_audit.json" \
             --rpki "$RUNNER_TEMP/v42-quality-out/rpki_validity.json" \
