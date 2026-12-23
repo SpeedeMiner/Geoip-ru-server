@@ -29,6 +29,8 @@ type BuildOptions struct {
 	CoreBlocks     bool
 	CoreUpstream   bool
 	NativeUpstream bool
+	// PreparedReplay is available only for a replay generated in this process.
+	PreparedReplay *ReplayPreparation
 }
 
 // BuildSelfChecks records the fail-closed pre-emission invariant checks.
@@ -290,14 +292,31 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 				return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("strict build must use bound replay index and normalized directories")}
 			}
 		}
-		if err := replay.VerifyBuildReplayInventory(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream); err != nil {
+		if opts.PreparedReplay != nil {
+			if opts.PreparedReplay.prepared == nil {
+				return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("incomplete prepared replay")}
+			}
+			if err := opts.PreparedReplay.prepared.Validate(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream); err != nil {
+				return nil, err
+			}
+		} else if err := replay.VerifyBuildReplayInventory(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream); err != nil {
 			return nil, err
 		}
 	}
 
-	snapshot, err := bindSnapshotFromDirProfile(opts.InputsDir, bgpIndexDir, dataDir, asOf, opts.CoreBlocks, opts.NativeUpstream, opts.ReplayDir)
+	if opts.PreparedReplay != nil && !opts.StrictSHA256 {
+		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("prepared replay requires strict build")}
+	}
+	hashFile := hashRegularFile
+	if opts.PreparedReplay != nil {
+		hashFile = opts.PreparedReplay.prepared.HashFile
+	}
+	snapshot, err := bindSnapshotFromDirProfileWithHash(opts.InputsDir, bgpIndexDir, dataDir, asOf, opts.CoreBlocks, hashFile, opts.ReplayDir)
 	if err != nil {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("bind snapshot: %w", err)}
+	}
+	if opts.PreparedReplay != nil {
+		snapshot.prepared = opts.PreparedReplay.prepared
 	}
 	if err := bindHoldInputs(&snapshot, opts.HoldInputsDir); err != nil {
 		return nil, &replay.ExitCodeError{Code: 2, Err: err}
@@ -313,7 +332,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 	}
 	snapSHA := sha256HexBytes(append(rawSnap, '\n'))
 
-	inputs, _, err := preparePolicySnapshotProfile(snapshot, opts.CoreBlocks)
+	inputs, _, err := preparePolicySnapshotWithReplay(snapshot, opts.CoreBlocks, opts.PreparedReplay)
 	if err != nil {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("prepare policy snapshot: %w", err)}
 	}
@@ -336,7 +355,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 		subtract(res.stages["P01"], res.stages["P08"], res.stages["P09"]).
 		toIPSetSpace()
 
-	pSnap := policySnapshot{AsOf: snapshot.AsOf, Files: make(map[string]policyInputFile, len(snapshot.Files))}
+	pSnap := policySnapshot{AsOf: snapshot.AsOf, Files: make(map[string]policyInputFile, len(snapshot.Files)), prepared: snapshot.prepared}
 	for k, v := range snapshot.Files {
 		pSnap.Files[k] = policyInputFile{Path: v.Path, SHA256: v.SHA256}
 	}

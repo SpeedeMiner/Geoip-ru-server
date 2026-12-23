@@ -200,11 +200,11 @@ func readPolicyReviewedUnreachable(snapshot policySnapshot) (policyInputs, error
 	}
 	sets := make(policyInputs)
 	seen := make(map[netip.Prefix]bool)
-	file, ok := snapshot.Files["reviewed-unreachable"]
+	_, ok := snapshot.Files["reviewed-unreachable"]
 	if !ok {
 		return nil, errors.New("missing reviewed-unreachable snapshot")
 	}
-	data, err := readSmallPolicyFile(file, 32<<20)
+	data, err := snapshot.readSmall("reviewed-unreachable", 32<<20)
 	if err != nil {
 		return nil, err
 	}

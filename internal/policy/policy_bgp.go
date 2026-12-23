@@ -56,7 +56,7 @@ func readPolicyBGP(snapshot policySnapshot) (policyBGP, error) {
 	index.observations = make(map[uint32][]netip.Prefix)
 	index.targets = make(map[uint32]bool)
 	index.global = make(map[uint32]bool)
-	data, err := readSmallPolicyFile(snapshot.Files["index-manifest.json"], 1<<20)
+	data, err := snapshot.readSmall("index-manifest.json", 1<<20)
 	if err != nil {
 		return index, err
 	}

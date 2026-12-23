@@ -195,8 +195,7 @@ func evaluatePolicyHOLD(snapshot policySnapshot) (policySpace, *HoldReport, erro
 	if err != nil {
 		return hold, nil, err
 	}
-	file := snapshot.Files["hold-policy"]
-	data, err := readSmallPolicyFile(file, holdMaxBytes)
+	data, err := snapshot.readSmall("hold-policy", holdMaxBytes)
 	if err != nil {
 		return hold, nil, err
 	}

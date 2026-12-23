@@ -87,6 +87,15 @@ func BuildRIRInventories(
 	asnOut, byKzASNOut, ruPrefixOut, legacyStatsOut string,
 	rukzbyOut, rukzbyStatsOut string,
 ) (ruASNs map[uint32]bool, byKzASNs map[uint32]bool, ruRIRSpace ipset.Space, err error) {
+	return buildRIRInventories(rirPaths, asOf, asnOut, byKzASNOut, ruPrefixOut, legacyStatsOut,
+		rukzbyOut, rukzbyStatsOut, nil)
+}
+
+func buildRIRInventories(
+	rirPaths map[string]string, asOf time.Time,
+	asnOut, byKzASNOut, ruPrefixOut, legacyStatsOut, rukzbyOut, rukzbyStatsOut string,
+	visit func(string, time.Time, []string) error,
+) (ruASNs map[uint32]bool, byKzASNs map[uint32]bool, ruRIRSpace ipset.Space, err error) {
 	ruASNs = make(map[uint32]bool)
 	byKzASNs = make(map[uint32]bool)
 	ruPrefixesSet := make(map[netip.Prefix]bool)
@@ -120,6 +129,14 @@ func BuildRIRInventories(
 				continue
 			}
 			fields := strings.Split(norm, "|")
+			for i := range fields {
+				fields[i] = strings.TrimSpace(fields[i])
+			}
+			if visit != nil {
+				if err := visit(rirFileNames[reg], asOf, fields); err != nil {
+					return nil, nil, ipset.Space{}, fmt.Errorf("%s policy inventory: %w", reg, err)
+				}
+			}
 			if len(fields) < 7 {
 				continue
 			}
@@ -240,7 +257,7 @@ func BuildRIRInventories(
 	}
 
 	if err := writeLF(legacyStatsOut,
-		"Generated UTC: "+time.Now().UTC().Format(time.RFC3339)+"\n"+
+		"Generated UTC: "+asOf.UTC().Format(time.RFC3339)+"\n"+
 			"Freshness reference UTC date: "+asOf.Format("2006-01-02")+"\n"+
 			strings.Join(legacySummaries, "\n")+"\n"+
 			fmt.Sprintf("RU ASNs: %d\nBY/KZ ASNs: %d\nRU prefixes: %d\n", len(ruASNs), len(byKzASNs), len(ruList)),
@@ -273,7 +290,7 @@ func BuildRIRInventories(
 		return nil, nil, ipset.Space{}, err
 	}
 	if err := writeLF(rukzbyStatsOut,
-		"Generated UTC: "+time.Now().UTC().Format(time.RFC3339)+"\n"+
+		"Generated UTC: "+asOf.UTC().Format(time.RFC3339)+"\n"+
 			"Freshness reference UTC date: "+asOf.Format("2006-01-02")+"\n"+
 			"Rows are resource registration evidence; they do not imply physical geolocation or current BGP reachability.\n"+
 			strings.Join(rukzbySummaries, "\n")+"\n"+
@@ -377,6 +394,10 @@ func ReadIANARegistry(path string, family int) ([]netip.Prefix, []netip.Prefix, 
 
 // BuildIANASpecialPrefixes ports build_v41_iana_special_prefixes.py.
 func BuildIANASpecialPrefixes(v4CSV, v6CSV, privateOut, reachableOut string) (nonGlobal, exceptions ipset.Space, err error) {
+	return buildIANASpecialPrefixes(v4CSV, v6CSV, privateOut, reachableOut, nil)
+}
+
+func buildIANASpecialPrefixes(v4CSV, v6CSV, privateOut, reachableOut string, visit func(int, []netip.Prefix, []netip.Prefix) error) (nonGlobal, exceptions ipset.Space, err error) {
 
 	priv4, pub4, err := ReadIANARegistry(v4CSV, 4)
 	if err != nil {
@@ -385,6 +406,14 @@ func BuildIANASpecialPrefixes(v4CSV, v6CSV, privateOut, reachableOut string) (no
 	priv6, pub6, err := ReadIANARegistry(v6CSV, 6)
 	if err != nil {
 		return ipset.Space{}, ipset.Space{}, err
+	}
+	if visit != nil {
+		if err := visit(32, priv4, pub4); err != nil {
+			return ipset.Space{}, ipset.Space{}, err
+		}
+		if err := visit(128, priv6, pub6); err != nil {
+			return ipset.Space{}, ipset.Space{}, err
+		}
 	}
 	allPriv := append(priv4, priv6...)
 	allPub := append(pub4, pub6...)

@@ -81,6 +81,10 @@ func verifyLockedInputsSelected(inputsDir, lockPath string, strict bool, selecte
 }
 
 func verifyLockedInputsProfile(inputsDir, lockPath string, strict bool, selected map[string]bool, coreBlocks bool, required ...string) (int, error) {
+	return verifyLockedInputsProfileCached(inputsDir, lockPath, strict, selected, coreBlocks, nil, required...)
+}
+
+func verifyLockedInputsProfileCached(inputsDir, lockPath string, strict bool, selected map[string]bool, coreBlocks bool, cache *FileHashCache, required ...string) (int, error) {
 	if lockPath == "" {
 		candidate := filepath.Join(inputsDir, "inputs.lock.json")
 		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
@@ -89,7 +93,7 @@ func verifyLockedInputsProfile(inputsDir, lockPath string, strict bool, selected
 	}
 	if lockPath == "" {
 		if strict {
-			return verifyProvenanceTSVProfile(inputsDir, selected, coreBlocks, required...)
+			return verifyProvenanceTSVProfileCached(inputsDir, selected, coreBlocks, cache, required...)
 		}
 		return 0, nil
 	}
@@ -145,7 +149,7 @@ func verifyLockedInputsProfile(inputsDir, lockPath string, strict bool, selected
 		if err != nil || !info.Mode().IsRegular() {
 			return checked, errIntegrity("missing or non-regular locked input %s", normRel)
 		}
-		got, _, err := SHA256File(target)
+		got, _, err := hashReplayFile(target, cache)
 		if err != nil {
 			return checked, errIntegrity("missing locked input %s: %w", normRel, err)
 		}
@@ -184,6 +188,10 @@ func verifyProvenanceTSVSelected(inputsDir string, selected map[string]bool, req
 }
 
 func verifyProvenanceTSVProfile(inputsDir string, selected map[string]bool, coreBlocks bool, required ...string) (int, error) {
+	return verifyProvenanceTSVProfileCached(inputsDir, selected, coreBlocks, nil, required...)
+}
+
+func verifyProvenanceTSVProfileCached(inputsDir string, selected map[string]bool, coreBlocks bool, cache *FileHashCache, required ...string) (int, error) {
 	provPath := filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv")
 	raw, err := os.ReadFile(provPath)
 	if err != nil {
@@ -266,7 +274,7 @@ func verifyProvenanceTSVProfile(inputsDir string, selected map[string]bool, core
 		if err != nil || !info.Mode().IsRegular() {
 			return checked, errIntegrity("provenance %s line %d: missing or non-regular file %s", filepath.ToSlash(provPath), lineNum, name)
 		}
-		got, _, err := SHA256File(target)
+		got, _, err := hashReplayFile(target, cache)
 		if err != nil {
 			return checked, errIntegrity("failed reading %s: %w", name, err)
 		}
@@ -339,12 +347,12 @@ var buildReplaySets = map[string]string{
 	"blocked_resolved_advisory": "geoip_RU_blocked_ipresolve_resolver_only.txt",
 }
 
-func bindBuildFile(dst map[string]string, key, path string) error {
+func bindBuildFile(dst map[string]string, key, path string, cache ...*FileHashCache) error {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return errIntegrity("missing or non-regular build input/output: %s", key)
 	}
-	digest, _, err := SHA256File(path)
+	digest, _, err := hashReplayFile(path, cache...)
 	if err != nil {
 		return errIntegrity("hash build input/output %s: %v", key, err)
 	}
@@ -359,6 +367,10 @@ func buildInputBindings(inputsDir, dataDir, lockPath string) (map[string]string,
 }
 
 func buildInputBindingsProfile(inputsDir, dataDir, lockPath string, coreBlocks bool) (map[string]string, error) {
+	return buildInputBindingsProfileCached(inputsDir, dataDir, lockPath, coreBlocks, nil)
+}
+
+func buildInputBindingsProfileCached(inputsDir, dataDir, lockPath string, coreBlocks bool, cache *FileHashCache) (map[string]string, error) {
 	out := make(map[string]string)
 	if lockPath == "" {
 		lockPath = filepath.Join(inputsDir, "inputs.lock.json")
@@ -366,21 +378,21 @@ func buildInputBindingsProfile(inputsDir, dataDir, lockPath string, coreBlocks b
 			lockPath = filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv")
 		}
 	}
-	if err := bindBuildFile(out, "inventory", lockPath); err != nil {
+	if err := bindBuildFile(out, "inventory", lockPath, cache); err != nil {
 		return nil, err
 	}
 	for _, name := range buildRegistryFiles {
-		if err := bindBuildFile(out, "registry/"+name, filepath.Join(dataDir, name)); err != nil {
+		if err := bindBuildFile(out, "registry/"+name, filepath.Join(dataDir, name), cache); err != nil {
 			return nil, err
 		}
 	}
 	_ = coreBlocks
 	bundle := filepath.Join(inputsDir, "v41-riswhois-inputs.tar.gz")
 	risManifest := filepath.Join(inputsDir, "ris", "riswhois-manifest.json")
-	if err := bindBuildFile(out, "raw/v41-riswhois-inputs.tar.gz", bundle); err != nil {
+	if err := bindBuildFile(out, "raw/v41-riswhois-inputs.tar.gz", bundle, cache); err != nil {
 		return nil, err
 	}
-	if err := bindBuildFile(out, "ris/riswhois-manifest.json", risManifest); err != nil {
+	if err := bindBuildFile(out, "ris/riswhois-manifest.json", risManifest, cache); err != nil {
 		return nil, err
 	}
 	raw, err := os.ReadFile(risManifest)
@@ -414,7 +426,7 @@ func buildInputBindingsProfile(inputsDir, dataDir, lockPath string, coreBlocks b
 			return nil, errIntegrity("invalid RIS status or digest for IPv%s", family)
 		}
 		key := "ris/" + name
-		if err := bindBuildFile(out, key, path); err != nil {
+		if err := bindBuildFile(out, key, path, cache); err != nil {
 			return nil, err
 		}
 		info, err := os.Stat(path)
@@ -473,29 +485,33 @@ func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]st
 }
 
 func buildReplayFilesInventory(replayDir string, inputs map[string]string, coreUpstream bool) (map[string]string, error) {
+	return buildReplayFilesInventoryCached(replayDir, inputs, coreUpstream, nil, false)
+}
+
+func buildReplayFilesInventoryCached(replayDir string, inputs map[string]string, coreUpstream bool, cache *FileHashCache, fresh bool) (map[string]string, error) {
 	out := make(map[string]string)
 	for _, name := range buildReplayRootFiles {
-		if err := bindBuildFile(out, name, filepath.Join(replayDir, name)); err != nil {
+		if err := bindBuildFile(out, name, filepath.Join(replayDir, name), cache); err != nil {
 			return nil, err
 		}
 	}
-	if err := bindReplayIndexFiles(out, replayDir, inputs); err != nil {
+	if err := bindReplayIndexFiles(out, replayDir, inputs, cache); err != nil {
 		return nil, err
 	}
 	coreRaw := ""
 	if coreUpstream {
 		coreRaw = filepath.Join(replayDir, CoreNormalizedRawDir)
-		if err := bindCoreNormalizedRaw(out, inputs, coreRaw); err != nil {
+		if err := bindCoreNormalizedRaw(out, inputs, coreRaw, cache); err != nil {
 			return nil, err
 		}
 	}
-	if err := bindNormalizedFiles(out, filepath.Join(replayDir, "normalized"), coreRaw); err != nil {
+	if err := bindNormalizedFilesCached(out, filepath.Join(replayDir, "normalized"), coreRaw, cache, fresh); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func bindReplayIndexFiles(out map[string]string, replayDir string, inputs map[string]string) error {
+func bindReplayIndexFiles(out map[string]string, replayDir string, inputs map[string]string, cache ...*FileHashCache) error {
 	indexFiles := []string{"index-manifest.json", "global_bgp_prefixes.txt", "regional_asn_observations.jsonl",
 		"global_asn_ipverse.jsonl", "ipverse_conflicts.tsv", "exact_moas.tsv",
 		"global_asns.txt", "target_asns.txt", "ipv6_guard_ipverse_prefixes.txt"}
@@ -511,7 +527,7 @@ func bindReplayIndexFiles(out map[string]string, replayDir string, inputs map[st
 		return errIntegrity("incomplete or unexpected BGP index inventory")
 	}
 	for _, name := range indexFiles {
-		if err := bindBuildFile(out, "loo-bgp-index/"+name, filepath.Join(indexDir, name)); err != nil {
+		if err := bindBuildFile(out, "loo-bgp-index/"+name, filepath.Join(indexDir, name), cache...); err != nil {
 			return err
 		}
 	}
@@ -558,8 +574,12 @@ func ReadDiagnosticNormalized(normDir, coreRawDir string) (map[string]string, er
 }
 
 func bindNormalizedFiles(out map[string]string, normDir, coreRawDir string) error {
+	return bindNormalizedFilesCached(out, normDir, coreRawDir, nil, false)
+}
+
+func bindNormalizedFilesCached(out map[string]string, normDir, coreRawDir string, cache *FileHashCache, fresh bool) error {
 	for _, name := range []string{"manifest.json", "source-counts.tsv", "category-audit.tsv", "private.cidr.gz"} {
-		if err := bindBuildFile(out, "normalized/"+name, filepath.Join(normDir, name)); err != nil {
+		if err := bindBuildFile(out, "normalized/"+name, filepath.Join(normDir, name), cache); err != nil {
 			return err
 		}
 	}
@@ -583,8 +603,12 @@ func bindNormalizedFiles(out map[string]string, normDir, coreRawDir string) erro
 	if coreRawDir == "" {
 		return errIntegrity("Core normalized manifest requires isolated raw inputs")
 	}
-	if err := bgpindex.VerifyCoreNormalized(coreRawDir, normDir); err != nil {
-		return errIntegrity("verify Core normalized manifest: %v", err)
+	// A fresh replay just generated this tree from the bound Core raw files.
+	// External replay directories always reconstruct and verify the full tree.
+	if !fresh {
+		if err := bgpindex.VerifyCoreNormalized(coreRawDir, normDir); err != nil {
+			return errIntegrity("verify Core normalized manifest: %v", err)
+		}
 	}
 	seen := make(map[string]bool)
 	for _, entry := range norm.Sets {
@@ -596,7 +620,7 @@ func bindNormalizedFiles(out map[string]string, normDir, coreRawDir string) erro
 		}
 		seen[name] = true
 		key := "normalized/" + name
-		if err := bindBuildFile(out, key, filepath.Join(normDir, filepath.FromSlash(name))); err != nil {
+		if err := bindBuildFile(out, key, filepath.Join(normDir, filepath.FromSlash(name)), cache); err != nil {
 			return err
 		}
 		if out[key] != entry.SHA256 {
