@@ -1,12 +1,14 @@
-## Current state / resume from — unified replay and build, 2026-12-23 UTC
+## Current state / resume from — unified pre-publish, 2026-12-23 UTC
 
-- F-ID N/A, R2 for the production build path. Base `1c1c5a4e2a613cf42e78a002c76f31bb0ea8ce95`; branch `refactor/pipeline-unified-replay-build`. Local checks cover the working tree. Exact PR HEAD and CI are to be recorded in the PR after push.
-- Native replay runs RIR/index/ASN, IANA and blocked preparation concurrently. Normalization waits for IANA outputs. The in-process build reuses file hashes and parsed registry evidence; external replay directories retain full inventory verification. Source LOO remains separate.
-- Windows `go vet ./...`, `go test -count=1 ./...`, focused `-race`, native CLI build, gofmt, workflow LF and `git diff --check` PASS. Full tests used local Git file transport outside the sandbox for Windows temporary-repository permissions.
-- Fixed-input Windows comparison passed for DAT, replay digests and all 13 stage summaries. DAT SHA-256 `3f81440cd6457bac13875744e40e72ac0aa77b1c2b64b0bfbab9487edeafad9b`. Expected IPv4/IPv6 delta 0/0. Publication comparison for this change is unverified.
-- Replay RIR statistics use the selected UTC reference date for reproducible digests.
-- Next verify all exact-HEAD PR checks, squash merge only after success, then record merge and publication status in the PR.
+- F-ID N/A, R2 for the production pre-publication validation path. Base and initial HEAD `0d0e7c6236ba1be58a271780af22d823e773ba99`. The working tree unifies overlay, release-gate, Telegram and publication bounds using one read-only snapshot and concurrent checks.
+- The quality report is atomically replaced only after all checks pass. Identical sections remain idempotent. Legacy commands remain available. Production policy and routing inputs are unchanged.
+- Windows gofmt, workflow LF, git diff --check, go vet, full go test, focused go test -race and native CLI build PASS on the working tree. Full tests required execution outside the sandbox for local Git and symlink privileges. Expected IPv4/IPv6 delta 0/0. Publication comparison unverified.
+- Resume from exact-HEAD PR CI, then squash merge only after all required checks pass. Record final CI and merge results in the PR.
+### Merged PR reconciliation — unified replay and build, 2026-12-23 UTC
 
+- [PR #300](https://github.com/SpeedeMiner/Geoip-ru-server/pull/300), F-ID N/A, R2, base `1c1c5a4e2a613cf42e78a002c76f31bb0ea8ce95`, checked HEAD `c42431c4a5db7294d3d64ead813e24e06f9982b5`, squash merged as `0d0e7c6236ba1be58a271780af22d823e773ba99` with skip CI.
+- Nine exact-HEAD workflows SUCCESS, including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51423643107), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51423643185), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51423643121), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51423643506) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51423643157). No push run returned for the merge SHA.
+- Fixed-input comparison preserved DAT and replay digests and all 13 stage summaries. DAT SHA-256 `3f81440cd6457bac13875744e40e72ac0aa77b1c2b64b0bfbab9487edeafad9b`. Expected IPv4/IPv6 delta 0/0. Publication comparison unverified.
 ### Merged PR reconciliation — RU-BLOCKED FP audit, 2026-12-23 UTC
 
 - [PR #298](https://github.com/SpeedeMiner/Geoip-ru-server/pull/298), F-ID N/A, R1, base `33e33b012dc7f9c6f3d99c34c3d3e871f42d2681`, checked HEAD `6c27b4505e2f684691d1f30693170bb5aa2b5ce5`, merged as `f8a42f7fd2c423064a3e4d62841062c3f09ce81d` with skip CI.

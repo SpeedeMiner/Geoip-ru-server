@@ -156,8 +156,6 @@ func TestAuditWorkflowNoBranchSwitches(t *testing.T) {
 		"Build DIRECT GeoIP with Go v42",
 		"Validate pipeline inputs and DIRECT protobuf",
 		"Validate overlay and enforce current-build v41 hard/DIRECT policy before release publication (parallel)",
-		"Verify final DIRECT against the full official Telegram feed",
-		"Verify absolute publication bounds independently",
 		"Compile and verify sing-box and RU-only mihomo rule-sets from the Full DAT",
 	} {
 		found := false
@@ -172,6 +170,23 @@ func TestAuditWorkflowNoBranchSwitches(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("missing required assemble step %q", name)
+		}
+	}
+	for _, s := range wf.Jobs["assemble"].Steps {
+		if s.Name != "Validate overlay and enforce current-build v41 hard/DIRECT policy before release publication (parallel)" {
+			continue
+		}
+		for _, required := range []string{
+			`"$GEOIP_CTL" validate pre-publish`,
+			`--geoip "$V41_OUTPUT_FILE"`,
+			`--reference "$V41_OUTPUT_FILE"`,
+			`--telegram-feed "$TELEGRAM_OFFICIAL_INPUT"`,
+			`--quality "$V41_QUALITY_REPORT"`,
+			`grep -q '^PRE_PUBLICATION_V41_HARD_POLICY_GATE$' "$V41_QUALITY_REPORT"`,
+		} {
+			if !strings.Contains(s.Run, required) {
+				t.Errorf("pre-publication step missing %q", required)
+			}
 		}
 	}
 }
