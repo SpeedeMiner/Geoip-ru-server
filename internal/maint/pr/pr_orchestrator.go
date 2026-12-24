@@ -1,4 +1,4 @@
-package maint
+package pr
 
 import (
 	"bytes"

@@ -87,3 +87,10 @@ func PlanningFixtureMasks(rows map[string][]string) (maintasn.ResearchCoverageMa
 func BYOIPFile() string     { return planningBYOIPFile }
 func RetentionFile() string { return planningRetentionFile }
 func RegionalFile() string  { return planningRegionalFile }
+func ReviewSpecs() []ReviewSpec {
+	out := make([]ReviewSpec, len(reviewSpecs))
+	for i, s := range reviewSpecs {
+		out[i] = ReviewSpec{File: s.file, DateCol: s.dateCol, Identifiers: s.identifiers, Required: s.required, Advisory: s.advisory, NonEmpty: s.nonEmpty}
+	}
+	return out
+}
