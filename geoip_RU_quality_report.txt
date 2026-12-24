@@ -1,7 +1,7 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
 Generated UTC: 2026-12-24T00:00:00+00:00
 Virtual pre-overlay SHA-256: 5ed50b2b3c79fda43cddd9e494cd2cd2b18f1ceb28f1bf6172fe69e8e3c91ddb
-v41 GeoIP SHA-256: 785a6eb8da79988624ae8e2a0c04d808a90bb81cd67649a1abb4356cd84bb66e
+v41 GeoIP SHA-256: 6d38d8fd7c963f68d5d9a968ac0f4d4fa6c55dbc35ac053c34c86f0b7b50a070
 
 POLICY
 - PRIVATE has absolute precedence.
@@ -11,9 +11,9 @@ POLICY
 - Regional registration alone does not imply corporate ownership.
 
 V41 FINAL
-RU CIDRs: 14942
-RU IPv4 addresses: 51998141
-RU IPv6 addresses: 921372486774956924083975407796224
+RU CIDRs: 14945
+RU IPv4 addresses: 51998397
+RU IPv6 addresses: 921372489192808563313233757208576
 PRIVATE IPv4 addresses: 592708862
 PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
 
@@ -24,8 +24,8 @@ All company origin prefixes: 5435; IPv4 addresses=25209344; IPv6 addresses=26169
 CORE_CORPORATE origin prefixes: 621; SHARED_INFRA origin prefixes: 4814
 Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)
 
-SHA-256 output: 785a6eb8da79988624ae8e2a0c04d808a90bb81cd67649a1abb4356cd84bb66e
-UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"921372486774956924083975407796224","before_ipv6_addresses":"922877829116282864186027791089664","ignored_overbroad_ris_routes":2,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1197,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
+SHA-256 output: 6d38d8fd7c963f68d5d9a968ac0f4d4fa6c55dbc35ac053c34c86f0b7b50a070
+UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"921372489192808563313233757208576","before_ipv6_addresses":"922877831534134503415286140502016","ignored_overbroad_ris_routes":2,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1197,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS
