@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"crypto/sha256"
@@ -117,7 +117,7 @@ func ImportCandidateTSV(statePath, tsvPath string, now time.Time) (int, int, err
 // disposition for sufficiently researched shared infrastructure. The original
 // research evidence remains intact and the candidate becomes due after 14 days.
 func FinalizeCoveredImportedCandidates(state map[string]any, masks researchCoverageMasks, now time.Time) ([]string, error) {
-	if masks.maskSHA == "" || masks.datSHA == "" || len(masks.errors) != 0 || masks.ru == nil || masks.private == nil || masks.effective == nil || masks.mandatory == nil || masks.admission == nil {
+	if masks.MaskSHA == "" || masks.DatSHA == "" || len(masks.Errors) != 0 || masks.RU == nil || masks.Private == nil || masks.Effective == nil || masks.Mandatory == nil || masks.Admission == nil {
 		return nil, fmt.Errorf("complete release-bound coverage required for finalization")
 	}
 	entries := state["candidates"].(map[string]any)
@@ -134,7 +134,7 @@ func FinalizeCoveredImportedCandidates(state map[string]any, masks researchCover
 			continue
 		}
 		coverage, _ := entry["coverage"].(map[string]any)
-		if coverage["coverage_status"] != "EXACT" || coverage["dat_sha256"] != masks.datSHA || coverage["masks_sha256"] != masks.maskSHA || coverage["zero_gain_protected_shift"] != true {
+		if coverage["coverage_status"] != "EXACT" || coverage["dat_sha256"] != masks.DatSHA || coverage["masks_sha256"] != masks.MaskSHA || coverage["zero_gain_protected_shift"] != true {
 			continue
 		}
 		if fmt.Sprint(coverage["uncovered_v4_ips"]) != "0" || fmt.Sprint(coverage["uncovered_v6_ips"]) != "0" {
@@ -142,7 +142,7 @@ func FinalizeCoveredImportedCandidates(state map[string]any, masks researchCover
 		}
 		entry["external_inventory_disposition"] = map[string]any{
 			"status": "ALREADY_COVERED", "reason": "verified_zero_gain_shared_infrastructure", "previous_lifecycle_status": entry["lifecycle_status"],
-			"previous_next_recheck_at": entry["next_recheck_at"], "reviewed_at": now.UTC().Format(time.RFC3339Nano), "dat_sha256": masks.datSHA, "masks_sha256": masks.maskSHA,
+			"previous_next_recheck_at": entry["next_recheck_at"], "reviewed_at": now.UTC().Format(time.RFC3339Nano), "dat_sha256": masks.DatSHA, "masks_sha256": masks.MaskSHA,
 		}
 		entry["lifecycle_status"] = "ALREADY_COVERED"
 		entry["state_changed_at"] = now.UTC().Format(time.RFC3339Nano)

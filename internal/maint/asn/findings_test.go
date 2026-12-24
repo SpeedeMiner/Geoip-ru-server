@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"context"
@@ -119,7 +119,7 @@ func findingTestSpace(t *testing.T, raw ...string) ipset.Space {
 func TestNewPrefixesFindingCoverage(t *testing.T) {
 	ru := findingTestSpace(t, "192.0.2.0/24", "2001:db8::/48")
 	empty := findingTestSpace(t)
-	masks := researchCoverageMasks{ru: &ru, private: &empty, effective: &empty, mandatory: &empty, admission: &empty}
+	masks := researchCoverageMasks{RU: &ru, Private: &empty, Effective: &empty, Mandatory: &empty, Admission: &empty}
 	for _, tc := range []struct {
 		name, v4, v6, status, sub, action string
 		partial                           bool
@@ -132,7 +132,7 @@ func TestNewPrefixesFindingCoverage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := masks
 			if tc.partial {
-				m.private = nil
+				m.Private = nil
 			}
 			obs := findingObservation{row: asnMonitorRow{Snapshot: &asnSnapshot{IPv4: []string{tc.v4}, IPv6: []string{tc.v6}}}}
 			got := investigateObservedFinding("NEW_PREFIXES_DETECTED", obs, nil, m, findingLayers{})
@@ -149,7 +149,7 @@ func TestFindingsPinnedFingerprint(t *testing.T) {
 	prefixes := []string{"2001:db8::/48", "192.0.2.0/24"}
 	pol := findingPolicyFingerprint(64512, "CORE_CORPORATE", "LOCAL_CLOUD", false, false, nil)
 	hard := findingHardFingerprint(prefixes, map[string][]netip.Prefix{"mandatory_hard": {netip.MustParsePrefix("192.0.2.128/25")}})
-	dat := findingDATFingerprint(snap, researchCoverageMasks{ru: &ru})
+	dat := findingDATFingerprint(snap, researchCoverageMasks{RU: &ru})
 	fp := computeFindingFingerprint("AS64512", "HARD_EXCLUSION_OVERLAP", "CORE_CORPORATE", "LOCAL_CLOUD", "Тест 😀 <>&", snap.Holder, prefixes, hard, pol, dat, nil)
 	// Pinned Python json.dumps(sort_keys=True), exact v4 integer and v6 string.
 	if pol != "435ff2e1e3190a45" || hard != "caa44ed9096ba675" || dat != "dfd8a44f680a3121" || fp != "be796ae313152e5b" {
@@ -160,7 +160,7 @@ func TestFindingsPinnedFingerprint(t *testing.T) {
 		t.Fatal("policy or hard provenance change did not invalidate fingerprint")
 	}
 	ru = findingTestSpace(t, "192.0.2.0/24", "2001:db8::/48")
-	if findingDATFingerprint(snap, researchCoverageMasks{ru: &ru}) == dat {
+	if findingDATFingerprint(snap, researchCoverageMasks{RU: &ru}) == dat {
 		t.Fatal("DAT coverage change did not invalidate fingerprint")
 	}
 }
@@ -169,7 +169,7 @@ func TestFindingsLifecycleIsolated(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "findings-progress.json")
 	now := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
 	empty := findingTestSpace(t)
-	masks := researchCoverageMasks{ru: &empty, private: &empty, effective: &empty, mandatory: &empty, admission: &empty}
+	masks := researchCoverageMasks{RU: &empty, Private: &empty, Effective: &empty, Mandatory: &empty, Admission: &empty}
 	layers, err := buildFindingLayers(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -263,7 +263,7 @@ func TestFindingsHardPriorityAndIncompleteInputs(t *testing.T) {
 	}
 	obs := findingObservation{row: asnMonitorRow{ASN: 64512, PolicyClass: "CORE_CORPORATE", Status: "REVIEW_REQUIRED",
 		Snapshot: &asnSnapshot{ASN: 64512, IPv4: []string{"192.0.2.0/24"}, IPv6: []string{"2001:db8::/48"}}}}
-	masks := researchCoverageMasks{ru: &ru, mandatory: &mandatory, effective: &empty}
+	masks := researchCoverageMasks{RU: &ru, Mandatory: &mandatory, Effective: &empty}
 	result := investigateFindingOverlap(obs, masks, layers)
 	if result.status != "POLICY_VIOLATION" || result.evidence["leaked_violation_ips_v4"] != "128" || result.evidence["leaked_violation_ips_v6"] != "604462909807314587353088" {
 		t.Fatalf("mandatory precedence or overlap wrong: %+v", result)
@@ -272,7 +272,7 @@ func TestFindingsHardPriorityAndIncompleteInputs(t *testing.T) {
 	if result := investigateFindingOverlap(obs, masks, layers); result.status != "EXPECTED" || result.sub != "EXPECTED_PROTECTED_OVERLAP" {
 		t.Fatalf("permitted remainder was lost: %+v", result)
 	}
-	masks.mandatory = nil
+	masks.Mandatory = nil
 	if result := investigateFindingOverlap(obs, masks, layers); result.status != "SOURCE_UNAVAILABLE" {
 		t.Fatalf("missing hard inputs treated as absence: %+v", result)
 	}
@@ -292,7 +292,7 @@ func TestFindingsFingerprintChangeAndDueRecheck(t *testing.T) {
 		Snapshot: &asnSnapshot{ASN: 64512, Announced: true, IPv4: []string{"192.0.2.0/24"}, IPv6: []string{}},
 		Findings: []map[string]string{{"type": "HARD_EXCLUSION_OVERLAP", "risk": "MEDIUM", "evidence": "overlap"}}}
 	target := asnMonitorTarget{asn: 64512, layer: "CORPORATE", class: "SHARED_INFRA", note: "LOCAL_CLOUD"}
-	masks := researchCoverageMasks{ru: &announced, private: &empty, effective: &external, mandatory: &empty, admission: &empty}
+	masks := researchCoverageMasks{RU: &announced, Private: &empty, Effective: &external, Mandatory: &empty, Admission: &empty}
 	key := "AS64512:HARD_EXCLUSION_OVERLAP"
 	run := func(at time.Time) (map[string]any, map[string]any) {
 		t.Helper()
@@ -338,7 +338,7 @@ func TestFindingsFingerprintChangeAndDueRecheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	masks.effective = &empty
+	masks.Effective = &empty
 	row.Status, row.Findings = "PASS", nil
 	entry, report = run(now.AddDate(0, 0, 33))
 	if entry["status"] != "RESOLVED" || report["resolved_findings"] != 1 || entry["first_seen"] != first {

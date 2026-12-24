@@ -147,7 +147,7 @@ func TestKnownOperatorSeedNewPrefix(t *testing.T) {
 	ru, _ := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/48")})
 	empty := ipset.Space{}
 	report, err := discoverIncrementalPrefixes([]incrementalObservation{
-		{64512, "ris", []string{"192.0.2.0/24", "192.0.3.0/24", "2001:db8:1::/48"}},
+		{ASN: 64512, Source: "ris", Prefixes: []string{"192.0.2.0/24", "192.0.3.0/24", "2001:db8:1::/48"}},
 	}, known, nil, &ru, &empty, &empty)
 	if err != nil {
 		t.Fatal(err)
@@ -184,10 +184,10 @@ func TestIncrementalShadowExactValue(t *testing.T) {
 	}
 	ru, private, hard := space("192.0.2.0/26"), space("192.0.2.64/26"), space("192.0.2.128/26")
 	rows := []incrementalObservation{
-		{64512, "rir-delegated:ripe:RU", []string{}},
-		{64512, "ripestat:announced-prefixes", []string{"192.0.2.0/24", "192.0.2.0/25", "192.0.2.0/24"}},
-		{64512, "independent", []string{"192.0.2.0/24"}},
-		{714, "ripestat:announced-prefixes", []string{"2001:db8::/48"}},
+		{ASN: 64512, Source: "rir-delegated:ripe:RU", Prefixes: []string{}},
+		{ASN: 64512, Source: "ripestat:announced-prefixes", Prefixes: []string{"192.0.2.0/24", "192.0.2.0/25", "192.0.2.0/24"}},
+		{ASN: 64512, Source: "independent", Prefixes: []string{"192.0.2.0/24"}},
+		{ASN: 714, Source: "ripestat:announced-prefixes", Prefixes: []string{"2001:db8::/48"}},
 	}
 	report, err := discoverIncrementalPrefixes(rows, map[uint32]bool{64512: true}, map[uint32]bool{714: true}, ru, private, hard)
 	if err != nil {
@@ -206,7 +206,7 @@ func TestIncrementalShadowExactValue(t *testing.T) {
 		t.Fatalf("missing hard mask treated as empty: %+v", unknown)
 	}
 	for _, prefix := range []string{"0.0.0.0/0", "192.0.2.1/24"} {
-		if _, err := discoverIncrementalPrefixes([]incrementalObservation{{64512, "test", []string{prefix}}}, nil, nil, ru, private, hard); err == nil {
+		if _, err := discoverIncrementalPrefixes([]incrementalObservation{{ASN: 64512, Source: "test", Prefixes: []string{prefix}}}, nil, nil, ru, private, hard); err == nil {
 			t.Fatalf("accepted invalid prefix %s", prefix)
 		}
 	}

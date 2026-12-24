@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"bufio"
@@ -49,8 +49,8 @@ func prioritizeImportedNetNew(queue []uint32, entries map[string]any, masks rese
 	for _, asn := range queue {
 		entry, _ := entries[fmt.Sprint(asn)].(map[string]any)
 		coverage, _ := entry["coverage"].(map[string]any)
-		if masks.datSHA == "" || masks.maskSHA == "" || coverage["coverage_status"] != "EXACT" ||
-			coverage["dat_sha256"] != masks.datSHA || coverage["masks_sha256"] != masks.maskSHA || !researchEvidenceFresh(entry, now) {
+		if masks.DatSHA == "" || masks.MaskSHA == "" || coverage["coverage_status"] != "EXACT" ||
+			coverage["dat_sha256"] != masks.DatSHA || coverage["masks_sha256"] != masks.MaskSHA || !researchEvidenceFresh(entry, now) {
 			unknown = append(unknown, asn)
 			continue
 		}
@@ -432,10 +432,10 @@ func RunKnownIncrementalShadow(dataDir, datPath, risDir, ipversePath, importedSt
 		return err
 	}
 	masks := loadResearchCoverageFrom(releaseDir, dataDir, &effective)
-	if masks.private == nil || masks.effective == nil || masks.mandatory == nil || masks.admission == nil {
-		return fmt.Errorf("verified research masks unavailable: %v", masks.errors)
+	if masks.Private == nil || masks.Effective == nil || masks.Mandatory == nil || masks.Admission == nil {
+		return fmt.Errorf("verified research masks unavailable: %v", masks.Errors)
 	}
-	excluded := ru.Union(*masks.private).Union(*masks.effective).Union(*masks.mandatory).Union(*masks.admission)
+	excluded := ru.Union(*masks.Private).Union(*masks.Effective).Union(*masks.Mandatory).Union(*masks.Admission)
 	f, err := os.Open(ipversePath)
 	if err != nil {
 		return err
@@ -628,57 +628,59 @@ func RunIncrementalShadow(dataDir, seedPath string, rirPaths []string, datPath, 
 	return enc.Encode(report)
 }
 
-type researchCoverageMasks struct {
-	ru, private, effective, mandatory, admission *ipset.Space
-	datSHA                                       string
-	maskSHA                                      string
-	errors                                       []string
+type ResearchCoverageMasks struct {
+	RU, Private, Effective, Mandatory, Admission *ipset.Space
+	DatSHA                                       string
+	MaskSHA                                      string
+	Errors                                       []string
 }
+
+type researchCoverageMasks = ResearchCoverageMasks
 
 func loadResearchCoverageFrom(releaseDir, dataDir string, effective *ipset.Space) researchCoverageMasks {
 	if dataDir == "" {
 		dataDir = ".github/data"
 	}
-	masks := researchCoverageMasks{errors: []string{}}
+	masks := researchCoverageMasks{Errors: []string{}}
 	if releaseDir == "" {
-		masks.errors = append(masks.errors, "release inputs unavailable")
+		masks.Errors = append(masks.Errors, "release inputs unavailable")
 		return masks
 	}
 	cats, manifest, err := loadAuditDATSpaces(releaseDir)
 	if err != nil {
-		masks.errors = append(masks.errors, err.Error())
+		masks.Errors = append(masks.Errors, err.Error())
 		return masks
 	}
 	ru, private := cats["RU"], cats["PRIVATE"]
-	masks.ru, masks.private = &ru, &private
-	masks.datSHA = manifest.Assets["geoip_RU.dat"].SHA256
+	masks.RU, masks.Private = &ru, &private
+	masks.DatSHA = manifest.Assets["geoip_RU.dat"].SHA256
 	effectiveSHA := ""
 	if effective != nil {
 		var err error
 		effectiveSHA, err = discoveryinput.DiscoveryBlockDigest(filepath.Join(releaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt"), *effective)
 		if err == nil {
-			masks.effective = effective
+			masks.Effective = effective
 		}
 	}
-	if masks.effective == nil {
-		masks.errors = append(masks.errors, "effective exclusions unavailable or checksum mismatch")
+	if masks.Effective == nil {
+		masks.Errors = append(masks.Errors, "effective exclusions unavailable or checksum mismatch")
 	}
 	const manifestName = "geoip_RU_v41_manifest.json"
 	manifestPath := filepath.Join(releaseDir, manifestName)
 	want := manifest.Assets[manifestName]
 	asset, err := replay.DescribeAsset(manifestPath, want.Bytes)
 	if err != nil || asset != want {
-		masks.errors = append(masks.errors, "release data manifest size or SHA-256 mismatch")
+		masks.Errors = append(masks.Errors, "release data manifest size or SHA-256 mismatch")
 		return masks
 	}
-	mandatory, admission, err := discoveryinput.ReadDiscoveryMasks(releaseDir, dataDir, masks.datSHA)
+	mandatory, admission, err := discoveryinput.ReadDiscoveryMasks(releaseDir, dataDir, masks.DatSHA)
 	if err != nil {
-		masks.errors = append(masks.errors, err.Error())
+		masks.Errors = append(masks.Errors, err.Error())
 		return masks
 	}
-	masks.mandatory, masks.admission = &mandatory, &admission
+	masks.Mandatory, masks.Admission = &mandatory, &admission
 	if effectiveSHA != "" {
-		masks.maskSHA = fmt.Sprintf("%x", sha256.Sum256([]byte(asset.SHA256+":"+effectiveSHA)))
+		masks.MaskSHA = fmt.Sprintf("%x", sha256.Sum256([]byte(asset.SHA256+":"+effectiveSHA)))
 	}
 	return masks
 }
@@ -708,15 +710,15 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"coverage_status": "PARTIAL_INPUTS", "dat_sha256": masks.datSHA, "announced_v4_cidrs": counts[4], "announced_v6_cidrs": counts[6], "fully_covered_prefixes": nil, "partially_covered_prefixes": nil, "uncovered_prefixes": nil, "zero_gain_protected_shift": nil}
-	if masks.ru != nil {
+	out := map[string]any{"coverage_status": "PARTIAL_INPUTS", "dat_sha256": masks.DatSHA, "announced_v4_cidrs": counts[4], "announced_v6_cidrs": counts[6], "fully_covered_prefixes": nil, "partially_covered_prefixes": nil, "uncovered_prefixes": nil, "zero_gain_protected_shift": nil}
+	if masks.RU != nil {
 		full, partial, uncovered := 0, 0, 0
 		for _, p := range prefixes {
 			one, err := ipset.FromPrefixes([]netip.Prefix{p})
 			if err != nil {
 				return nil, err
 			}
-			overlap := one.Intersect(*masks.ru)
+			overlap := one.Intersect(*masks.RU)
 			switch {
 			case overlap.Equal(one):
 				full++
@@ -727,9 +729,9 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 			}
 		}
 		out["fully_covered_prefixes"], out["partially_covered_prefixes"], out["uncovered_prefixes"] = full, partial, uncovered
-		missing := candidate.Subtract(*masks.ru)
+		missing := candidate.Subtract(*masks.RU)
 		out["uncovered_cidrs"] = missing.ToCIDRs()
-		out["zero_gain_protected_shift"] = !candidate.IsEmpty() && candidate.Subtract(*masks.ru).IsEmpty()
+		out["zero_gain_protected_shift"] = !candidate.IsEmpty() && candidate.Subtract(*masks.RU).IsEmpty()
 	}
 	for _, family := range []int{4, 6} {
 		put := func(label string, s *ipset.Space) {
@@ -744,15 +746,15 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 			}
 		}
 		put("announced", &candidate)
-		if masks.ru != nil {
-			covered, newSpace := candidate.Intersect(*masks.ru), candidate.Subtract(*masks.ru)
+		if masks.RU != nil {
+			covered, newSpace := candidate.Intersect(*masks.RU), candidate.Subtract(*masks.RU)
 			put("covered", &covered)
 			put("uncovered", &newSpace)
 		} else {
 			put("covered", nil)
 			put("uncovered", nil)
 		}
-		for label, mask := range map[string]*ipset.Space{"private_overlap": masks.private, "hard_exclusion_overlap": masks.effective, "mandatory_hard_overlap": masks.mandatory, "admission_exclusion_overlap": masks.admission} {
+		for label, mask := range map[string]*ipset.Space{"private_overlap": masks.Private, "hard_exclusion_overlap": masks.Effective, "mandatory_hard_overlap": masks.Mandatory, "admission_exclusion_overlap": masks.Admission} {
 			if mask != nil {
 				overlap := candidate.Intersect(*mask)
 				put(label, &overlap)
@@ -760,11 +762,11 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 				put(label, nil)
 			}
 		}
-		if masks.ru != nil && masks.private != nil && masks.effective != nil && masks.mandatory != nil && masks.admission != nil {
-			useful := candidate.Subtract(masks.ru.Union(*masks.private).Union(*masks.effective).Union(*masks.mandatory).Union(*masks.admission))
+		if masks.RU != nil && masks.Private != nil && masks.Effective != nil && masks.Mandatory != nil && masks.Admission != nil {
+			useful := candidate.Subtract(masks.RU.Union(*masks.Private).Union(*masks.Effective).Union(*masks.Mandatory).Union(*masks.Admission))
 			put("potentially_admissible", &useful)
 			out["coverage_status"] = "EXACT"
-			out["masks_sha256"] = masks.maskSHA
+			out["masks_sha256"] = masks.MaskSHA
 			out["potentially_admissible_cidrs"] = useful.ToCIDRs()
 		} else {
 			put("potentially_admissible", nil)

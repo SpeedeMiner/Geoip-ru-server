@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"fmt"
@@ -34,10 +34,10 @@ func buildFindingLayers(prefixes map[string][]netip.Prefix) (findingLayers, erro
 
 // Preserve prefix-level provenance (not just a collapsed union) for Python fingerprints.
 func loadFindingLayers(releaseDir, dataDir string, masks researchCoverageMasks) (findingLayers, error) {
-	if len(masks.errors) != 0 || masks.ru == nil || masks.private == nil || masks.effective == nil || masks.mandatory == nil || masks.admission == nil {
+	if len(masks.Errors) != 0 || masks.RU == nil || masks.Private == nil || masks.Effective == nil || masks.Mandatory == nil || masks.Admission == nil {
 		return findingLayers{}, fmt.Errorf("findings coverage inputs unavailable")
 	}
-	layers := map[string][]netip.Prefix{"private": masks.private.ToCIDRs()}
+	layers := map[string][]netip.Prefix{"private": masks.Private.ToCIDRs()}
 	seen := map[netip.Prefix]bool{}
 	parse := func(path string, tsv bool, visit func(netip.Prefix, string)) error {
 		raw, err := os.ReadFile(path)
@@ -129,13 +129,13 @@ func loadFindingLayers(releaseDir, dataDir string, masks researchCoverageMasks) 
 	if err != nil {
 		return findingLayers{}, err
 	}
-	out.all = out.all.Union(*masks.mandatory).Union(*masks.effective)
+	out.all = out.all.Union(*masks.Mandatory).Union(*masks.Effective)
 	return out, nil
 }
 
 func investigateFindingOverlap(obs findingObservation, masks researchCoverageMasks, layers findingLayers) findingResult {
 	result := findingResult{status: "SOURCE_UNAVAILABLE", sub: "SOURCE_UNAVAILABLE", severity: "UNKNOWN", action: "RETRY_WHEN_SOURCE_AVAILABLE", days: 1, resolution: "Hard exclusion or DAT coverage source unavailable"}
-	if !layers.ready || masks.ru == nil || masks.mandatory == nil || masks.effective == nil || obs.row.Snapshot == nil {
+	if !layers.ready || masks.RU == nil || masks.Mandatory == nil || masks.Effective == nil || obs.row.Snapshot == nil {
 		return result
 	}
 	ann, err := asnSnapshotSpace(obs.row.Snapshot)
@@ -143,13 +143,13 @@ func investigateFindingOverlap(obs findingObservation, masks researchCoverageMas
 		return result
 	}
 	s := layers.spaces
-	mandatory := s["private"].Union(s["telegram"]).Union(s["mandatory_hard"]).Union(*masks.mandatory)
+	mandatory := s["private"].Union(s["telegram"]).Union(s["mandatory_hard"]).Union(*masks.Mandatory)
 	external := s["external_subnet"].Subtract(mandatory)
 	admission := s["admission_exclusion"].Subtract(mandatory)
 	unreachable := s["reviewed_unreachable"].Subtract(mandatory)
 	resolver := s["resolver_only"].Subtract(mandatory.Union(external).Union(admission))
 	known := mandatory.Union(external).Union(admission).Union(unreachable).Union(resolver)
-	unprovenanced := s["unprovenanced_hard"].Union(*masks.effective).Subtract(known)
+	unprovenanced := s["unprovenanced_hard"].Union(*masks.Effective).Subtract(known)
 	core := obs.row.PolicyClass == "CORE_CORPORATE"
 	local := obs.row.PolicyClass == "LOCAL_CLOUD"
 	for _, token := range strings.Split(obs.note, ";") {
@@ -179,7 +179,7 @@ func investigateFindingOverlap(obs findingObservation, masks researchCoverageMas
 	protected = protected.Subtract(enforced)
 	ambiguous = ambiguous.Subtract(enforced.Union(protected))
 	overlap := ann.Intersect(enforced.Union(protected).Union(ambiguous))
-	inDAT := ann.Intersect(*masks.ru)
+	inDAT := ann.Intersect(*masks.RU)
 	violated, uncertain, retained := inDAT.Intersect(enforced), inDAT.Intersect(ambiguous), inDAT.Intersect(protected)
 	result.evidence = map[string]any{"asn": obs.row.ASN, "policy_class": obs.row.PolicyClass, "policy_note": obs.note,
 		"overlap_ips_v4": overlap.V4.Count(), "overlap_ips_v6": overlap.V6.Count(),

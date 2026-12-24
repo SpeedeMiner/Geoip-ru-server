@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"os"
@@ -23,7 +23,7 @@ func TestFindingLayersWithoutLegacyBlocks(t *testing.T) {
 		}
 	}
 	empty := ipset.Space{}
-	masks := researchCoverageMasks{ru: &empty, private: &empty, effective: &empty, mandatory: &empty, admission: &empty}
+	masks := researchCoverageMasks{RU: &empty, Private: &empty, Effective: &empty, Mandatory: &empty, Admission: &empty}
 	layers, err := loadFindingLayers(dir, dir, masks)
 	if err != nil || !layers.ready || layers.spaces["external_subnet"].V4.Count() != "256" ||
 		layers.spaces["mandatory_hard"].V4.Count() != "1" || layers.spaces["telegram"].V4.Count() != "1024" {

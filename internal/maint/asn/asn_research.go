@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"bytes"
@@ -556,7 +556,7 @@ func applyResearchEvidence(candidate map[string]any, evidence map[string]any, kn
 	for key, value := range evaluateResearchCandidate(evidence, known, guards) {
 		candidate[key] = value
 	}
-	coverage := map[string]any{"coverage_status": "SOURCE_UNAVAILABLE", "dat_sha256": masks.datSHA}
+	coverage := map[string]any{"coverage_status": "SOURCE_UNAVAILABLE", "dat_sha256": masks.DatSHA}
 	for _, source := range evidence["sources"].([]string) {
 		if source == "ripestat:announced-prefixes" {
 			exact, err := computeExactResearchCoverage(evidence["ipv4_prefixes"].([]string), evidence["ipv6_prefixes"].([]string), masks)
@@ -604,7 +604,7 @@ func buildASNResearch(ctx context.Context, discovery map[string]any, fetch audit
 	case unavailable > 0:
 		status = "PARTIAL_SOURCE_UNAVAILABLE"
 	}
-	return map[string]any{"status": status, "total_candidates": len(candidates), "collected": collected, "mandatory_source_unavailable": unavailable, "limit": limit, "coverage_input_errors": masks.errors, "dat_sha256": masks.datSHA, "automatic_admission": false}
+	return map[string]any{"status": status, "total_candidates": len(candidates), "collected": collected, "mandatory_source_unavailable": unavailable, "limit": limit, "coverage_input_errors": masks.Errors, "dat_sha256": masks.DatSHA, "automatic_admission": false}
 }
 
 // Recompute source taxonomy and claim quorum from individual records, never a saved count.

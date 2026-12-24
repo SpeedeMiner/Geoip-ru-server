@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"context"
@@ -352,6 +352,7 @@ type ASNAuditOptions struct {
 	DryRun                  bool
 	HTTPClient              *http.Client
 	Now                     func() time.Time
+	DueRecheckHandler       func(ASNAuditOptions) error
 }
 
 func deriveASNAuditStatus(monitoring, discovery, research map[string]any) string {
@@ -486,7 +487,10 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		return fmt.Errorf("imported research requires managed state, a bounded limit of 0-50, and no other mode")
 	}
 	if opts.DueRecheck {
-		return runASNDueRecheck(opts)
+		if opts.DueRecheckHandler == nil {
+			return fmt.Errorf("due-recheck handler is unavailable")
+		}
+		return opts.DueRecheckHandler(opts)
 	}
 	dataDir := opts.DataDir
 	if dataDir == "" {
@@ -683,7 +687,7 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		}
 	}
 	if opts.CAIDAASRel != "" && !opts.ResearchImported {
-		seeds, err := readCAIDASeedProviders(filepath.Join(dataDir, "v41-priority-asns.txt"))
+		seeds, err := ReadCAIDASeedProviders(filepath.Join(dataDir, "v41-priority-asns.txt"))
 		if err != nil {
 			return err
 		}
@@ -698,7 +702,7 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		if minimum == 0 {
 			minimum = 2
 		}
-		customers, err := parseCAIDACustomers(opts.CAIDAASRel, seeds, exclude, minimum)
+		customers, err := ParseCAIDACustomers(opts.CAIDAASRel, seeds, exclude, minimum)
 		if err != nil {
 			return fmt.Errorf("CAIDA discovery: %w", err)
 		}
@@ -773,7 +777,7 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s\n- Research/classification: %s (%d/%d); coverage input errors: %d; %s\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"], research["status"], research["collected"], research["total_candidates"], len(masks.errors), lifecycle)
+		_, err = fmt.Fprintf(f, "## v42 ASN Audit\n\n- Monitoring: %s (%d/%d)\n- Effective exclusions: %s\n- Discovery: %s\n- Research/classification: %s (%d/%d); coverage input errors: %d; %s\n", monitoring["status"], monitoring["total_monitored"], monitoring["total_targets"], hardStatus, discovery["status"], research["status"], research["collected"], research["total_candidates"], len(masks.Errors), lifecycle)
 		if err == nil && progress != nil {
 			candidates, _ := progress["candidates"].(map[string]any)
 			uncovered := []string{}

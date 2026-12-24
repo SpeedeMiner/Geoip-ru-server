@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"crypto/sha256"

@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"bytes"
@@ -116,14 +116,14 @@ func findingHardFingerprint(prefixes []string, layers map[string][]netip.Prefix)
 }
 
 func findingDATFingerprint(snap *asnSnapshot, masks researchCoverageMasks) string {
-	if snap == nil || masks.ru == nil {
+	if snap == nil || masks.RU == nil {
 		return ""
 	}
 	ann, err := asnSnapshotSpace(snap)
 	if err != nil {
 		return ""
 	}
-	cov := ann.Intersect(*masks.ru)
+	cov := ann.Intersect(*masks.RU)
 	// Pinned Python reads the absent hard_excluded_v4_ips field (default 0).
 	// Hard overlap provenance is independently part of the outer fingerprint.
 	return findingFingerprint(map[string]any{"v4_cov": json.Number(cov.V4.Count()), "v6_cov": cov.V6.Count(), "hard_v4": 0})
@@ -376,7 +376,7 @@ func verifiedFindingAbsence(kind string, row asnMonitorRow, prev *asnSnapshot, m
 	switch kind {
 	case "HARD_EXCLUSION_OVERLAP":
 		ann, err := asnSnapshotSpace(row.Snapshot)
-		return err == nil && layers.ready && masks.ru != nil && ann.Intersect(layers.all).IsEmpty()
+		return err == nil && layers.ready && masks.RU != nil && ann.Intersect(layers.all).IsEmpty()
 	case "BGP_ANNOUNCEMENTS_DISAPPEARED":
 		return row.Snapshot.Announced && len(row.Snapshot.IPv4)+len(row.Snapshot.IPv6) > 0
 	case "GLOBAL_GUARD_OVERLAP":
@@ -441,11 +441,11 @@ func reconcileFindings(ctx context.Context, path string, state, monitoring map[s
 		// Re-evaluate it from the bound layer inputs rather than treating it
 		// as absent or leaving its policy/coverage fingerprint stale.
 		hardKey := findingKey(subject, "HARD_EXCLUSION_OVERLAP")
-		if layers.ready && row.Snapshot != nil && masks.ru != nil && masks.mandatory != nil && masks.private != nil {
+		if layers.ready && row.Snapshot != nil && masks.RU != nil && masks.Mandatory != nil && masks.Private != nil {
 			ann, err := asnSnapshotSpace(row.Snapshot)
 			if err == nil {
 				_, tracked := store[hardKey]
-				leak := ann.Intersect(*masks.ru).Intersect(masks.mandatory.Union(*masks.private))
+				leak := ann.Intersect(*masks.RU).Intersect(masks.Mandatory.Union(*masks.Private))
 				if (tracked && !ann.Intersect(layers.all).IsEmpty()) || !leak.IsEmpty() {
 					seenHard := false
 					for _, f := range findings {

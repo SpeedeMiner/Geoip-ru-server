@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"bytes"
@@ -358,7 +358,7 @@ func researchQueue(state map[string]any, now time.Time) ([]uint32, int) {
 // Recalculate coverage for saved observations when release masks become
 // available. This does not consume a research slot or change evidence dates.
 func refreshImportedCoverage(state map[string]any, masks researchCoverageMasks) (bool, error) {
-	if len(masks.errors) != 0 || masks.ru == nil || masks.private == nil || masks.effective == nil || masks.mandatory == nil || masks.admission == nil {
+	if len(masks.Errors) != 0 || masks.RU == nil || masks.Private == nil || masks.Effective == nil || masks.Mandatory == nil || masks.Admission == nil {
 		return false, nil
 	}
 	changed := false
@@ -368,7 +368,7 @@ func refreshImportedCoverage(state map[string]any, masks researchCoverageMasks) 
 			continue
 		}
 		old, _ := entry["coverage"].(map[string]any)
-		if old["coverage_status"] == "EXACT" && old["dat_sha256"] == masks.datSHA && old["masks_sha256"] == masks.maskSHA {
+		if old["coverage_status"] == "EXACT" && old["dat_sha256"] == masks.DatSHA && old["masks_sha256"] == masks.MaskSHA {
 			continue
 		}
 		evidence, _ := entry["research_evidence"].(map[string]any)
@@ -641,5 +641,5 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 	case unavailable > 0:
 		status = "PARTIAL_SOURCE_UNAVAILABLE"
 	}
-	return map[string]any{"status": status, "total_candidates": len(queue), "queued_total": len(entries), "collected": len(rows), "mandatory_source_unavailable": unavailable, "limit": limit, "coverage_input_errors": masks.errors, "dat_sha256": masks.datSHA, "automatic_admission": false, "candidates": rows, "imported_zero_gain": importedZero, "research_cursor": state["research_cursor"], "research_cursor_meta": state["research_cursor_meta"]}, nil
+	return map[string]any{"status": status, "total_candidates": len(queue), "queued_total": len(entries), "collected": len(rows), "mandatory_source_unavailable": unavailable, "limit": limit, "coverage_input_errors": masks.Errors, "dat_sha256": masks.DatSHA, "automatic_admission": false, "candidates": rows, "imported_zero_gain": importedZero, "research_cursor": state["research_cursor"], "research_cursor_meta": state["research_cursor_meta"]}, nil
 }
