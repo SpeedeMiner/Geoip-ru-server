@@ -15,6 +15,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 )
 
 // StateFiles is the canonical 7-file managed state set synced on v42-maintenance-state.
@@ -32,19 +34,7 @@ func writeJSON(path string, v any) error {
 	if path == "" {
 		return fmt.Errorf("output path is required")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	b = append(b, '\n')
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fileutil.WriteJSONAtomic(path, v, 0o644)
 }
 
 func readJSONMap(path string) (map[string]any, error) {
@@ -100,14 +90,7 @@ type StateDiffResult struct {
 }
 
 func atomicWriteFile(dst string, data []byte, perm os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, data, perm); err != nil {
-		return err
-	}
-	return os.Rename(tmp, dst)
+	return fileutil.WriteAtomicFile(dst, data, perm)
 }
 
 func recoverStateFromGitHistory(git func(...string) *exec.Cmd, repoDir, ref, relPath string, maxDepth int) map[string]any {

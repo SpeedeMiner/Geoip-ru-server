@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
@@ -58,15 +59,7 @@ func appendSummary(path, text string) error {
 }
 
 func writeJSONFile(path string, v any) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	b = append(b, '\n')
-	return os.WriteFile(path, b, 0o644)
+	return fileutil.WriteJSONAtomic(path, v, 0o644)
 }
 
 func spaceSizeString(sp ipset.Space, family int) string {

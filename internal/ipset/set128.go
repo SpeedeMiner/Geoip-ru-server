@@ -19,6 +19,33 @@ type Range128 struct {
 	End   Uint128
 }
 
+// AddressValue128 maps an IP address into the shared 128-bit address space.
+// IPv4 values use the low 32 bits, matching Set32 interval conversion.
+func AddressValue128(addr netip.Addr) Uint128 {
+	if addr.Is4() {
+		v, _ := Uint32FromAddr(addr)
+		return Uint128{Lo: uint64(v)}
+	}
+	v, _ := Uint128FromAddr(addr)
+	return v
+}
+
+// PrefixRange128 returns the inclusive address interval covered by p.
+func PrefixRange128(p netip.Prefix) Range128 {
+	p = p.Masked()
+	first := AddressValue128(p.Addr())
+	return Range128{Start: first, End: first.BlockEnd(p.Addr().BitLen() - p.Bits())}
+}
+
+// MergeRanges128 canonicalizes arbitrary ranges, returning nil for invalid input.
+func MergeRanges128(input []Range128) []Range128 {
+	set, err := FromRanges128(input)
+	if err != nil {
+		return nil
+	}
+	return set.Ranges()
+}
+
 // Set128 is an immutable canonical set of IPv6 addresses represented as
 // strictly sorted, disjoint, non-adjacent inclusive ranges.
 type Set128 struct {

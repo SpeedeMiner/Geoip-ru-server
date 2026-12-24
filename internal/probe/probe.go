@@ -8,9 +8,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 )
 
 const (
@@ -27,19 +28,7 @@ func writeReportJSON(path string, doc map[string]any) error {
 	if path == "" {
 		return fmt.Errorf("report path is required")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		return err
-	}
-	b = append(b, '\n')
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fileutil.WriteJSONAtomic(path, doc, 0o600)
 }
 
 // BaseReport creates a sanitized advisory-only report envelope.

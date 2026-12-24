@@ -1,4 +1,12 @@
-## Current state / resume from — in-process Source Health, 2026-12-24 UTC
+## Current state / resume from — shared helper deduplication, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `7ed3b81e83f0f380be884003c7479925cb1efeab`; Stage 3 is tested in the local working tree on `codex/dead-code-selfexec-refactor`. No open PR existed at inspection; no push or PR creation was performed.
+- Added `internal/fileutil` and deduplicated: atomic LF/file and JSON writes in emit/maint/policy/replay/audit/probe; byte/file SHA-256 in emit/golden/policy/replay; file copies in audit/replay; generic JSON read/write in sourcehealth/maint/audit/probe; UTC format in maint/policy. `bgpindex` now owns the shared strict CIDR/JSON integer/ASCII/integer separator/RIS count parsing; worker adapters delegate. `ipset` now owns 128-bit address, prefix range and range merge operations; duplicate `RejectPrivateMRS` validation delegates to replay's implementation.
+- No new Go modules; `go.mod` and `go.sum` unchanged. JSON indentation/newline/HTML escaping and timestamp styles are preserved. No production policy, registry or artifact coverage changes; impact N/A.
+- `gofmt -l cmd internal` empty, `go vet ./...`, `go test -race -count=1 ./...`, and `git diff --check` PASS. Full package build/test confirms no import cycle.
+- Next: Stage 4A package split for `internal/maint`, beginning at a leaf package and preserving the root facade.
+
+## Previous state / resume from — in-process Source Health, 2026-12-24 UTC
 
 - F-ID N/A, R0. Base/tested HEAD `590b0a4730ba5ebeefbe5550c03784807445d688`; Stage 2 changes are tested in the local working tree on branch `codex/dead-code-selfexec-refactor`. No open PR existed at inspection; no push or PR creation was performed.
 - `internal/sourcehealth.Run` now calls `worker.Run` in-process. Removed `Options.Builder`, the `--builder` flag, and three `geoip-ctl` self-exec commands; removed the workflow script argument and inverted the ciguard assertion. Worker command tests call the worker package directly. No intended data, policy, or artifact coverage change (N/A).

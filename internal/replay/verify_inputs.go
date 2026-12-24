@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 )
 
 // ExitCodeError carries a deterministic geoip-ctl exit code:
@@ -47,17 +48,7 @@ func SHA256FileHex(path string) (string, error) {
 
 // SHA256File returns the lowercase hex SHA-256 digest of path.
 func SHA256File(path string) (string, int64, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", 0, err
-	}
-	defer f.Close()
-	h := sha256.New()
-	n, err := io.Copy(h, f)
-	if err != nil {
-		return "", 0, err
-	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
+	return fileutil.SHA256File(path)
 }
 
 func isValidSHA256Hex(s string) bool {

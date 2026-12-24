@@ -12,12 +12,7 @@ import (
 type address128 = ipset.Uint128
 
 func addressValue(addr netip.Addr) address128 {
-	if addr.Is4() {
-		v, _ := ipset.Uint32FromAddr(addr)
-		return address128{Lo: uint64(v)}
-	}
-	v, _ := ipset.Uint128FromAddr(addr)
-	return v
+	return ipset.AddressValue128(addr)
 }
 
 type addressInterval struct {
@@ -27,9 +22,8 @@ type addressInterval struct {
 type intervalSet []addressInterval
 
 func prefixInterval(p netip.Prefix) addressInterval {
-	first := addressValue(p.Masked().Addr())
-	host := p.Addr().BitLen() - p.Bits()
-	return addressInterval{first: first, last: first.BlockEnd(host)}
+	r := ipset.PrefixRange128(p)
+	return addressInterval{first: r.Start, last: r.End}
 }
 
 func toRanges128(set intervalSet) []ipset.Range128 {
@@ -59,34 +53,15 @@ func mergeIntervals(values intervalSet) intervalSet {
 	if len(values) == 0 {
 		return nil
 	}
-	out := slices.Clone(values)
-	for _, value := range out {
-		if value.last.Less(value.first) {
-			return nil
-		}
+	ranges := ipset.MergeRanges128(toRanges128(values))
+	if len(ranges) == 0 {
+		return nil
 	}
-	slices.SortFunc(out, func(a, b addressInterval) int {
-		if c := a.first.Cmp(b.first); c != 0 {
-			return c
-		}
-		return a.last.Cmp(b.last)
-	})
-	n := 0
-	for _, value := range out {
-		if n != 0 {
-			last := &out[n-1]
-			next, ok := last.last.AddOne()
-			if !last.last.Less(value.first) || (ok && next == value.first) {
-				if last.last.Less(value.last) {
-					last.last = value.last
-				}
-				continue
-			}
-		}
-		out[n] = value
-		n++
+	out := make(intervalSet, len(ranges))
+	for i, r := range ranges {
+		out[i] = addressInterval{first: r.Start, last: r.End}
 	}
-	return out[:n]
+	return out
 }
 
 func (set intervalSet) subtract(mask intervalSet) intervalSet {

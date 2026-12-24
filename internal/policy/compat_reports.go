@@ -1,8 +1,6 @@
 package policy
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -12,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
@@ -32,15 +31,11 @@ type CompatReportOptions struct {
 }
 
 func sha256HexBytes(b []byte) string {
-	s := sha256.Sum256(b)
-	return hex.EncodeToString(s[:])
+	return fileutil.SHA256BytesHex(b)
 }
 
 func writeLF(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0644)
+	return fileutil.WriteAtomicLF(path, data)
 }
 
 func formatCIDRListLF(header string, sp ipset.Space) []byte {

@@ -48,6 +48,36 @@ func ParseStrictPrefix(raw string) (netip.Prefix, error) {
 	return prefix, err
 }
 
+// ParsePythonCIDR parses a CIDR or bare address with the repository's
+// Python-compatible lexical, netmask, and host-bit rules.
+func ParsePythonCIDR(raw string) (netip.Prefix, int, bool, error) {
+	return parsePythonCIDR(raw)
+}
+
+// ParseJSONStrictInt accepts only a JSON integer token without decimal or exponent syntax.
+func ParseJSONStrictInt(raw json.RawMessage) (int64, bool) { return parseJSONStrictInt(raw) }
+
+// IsASCIIString reports whether all bytes in s are ASCII.
+func IsASCIIString(s string) bool { return isASCIIString(s) }
+
+// WithoutIntegerSeparators validates and removes Python-style integer underscores.
+func WithoutIntegerSeparators(token string) (string, error) {
+	return withoutIntegerSeparators(token)
+}
+
+// ParseRISPeerCountParts returns the exact bounded and wide representations of a RIS count.
+func ParseRISPeerCountParts(token string) (int64, *string, error) {
+	count, err := parseRISPeerCount(token)
+	return count.small, count.wide, err
+}
+
+// RISPeerCountGreater compares canonical decimal RIS peer-count strings.
+func RISPeerCountGreater(a, b string) bool {
+	left, leftErr := parseRISPeerCount(a)
+	right, rightErr := parseRISPeerCount(b)
+	return leftErr == nil && rightErr == nil && left.greater(right)
+}
+
 // BuiltInPrivatePrefixes returns the built-in local/reserved prefixes used by extract.go.
 func BuiltInPrivatePrefixes() []string {
 	return []string{

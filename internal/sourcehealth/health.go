@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/sourcehealth/worker"
 )
@@ -81,11 +82,7 @@ func verifyDigest(path, expected string) error {
 }
 
 func readJSON(path string, target any) error {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(raw, target)
+	return fileutil.ReadJSON(path, target)
 }
 
 func loadPolicy(path, provenance string) (buildPolicy, map[string]json.RawMessage, error) {
