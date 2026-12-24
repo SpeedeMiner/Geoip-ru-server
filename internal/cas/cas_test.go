@@ -12,6 +12,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -473,5 +475,202 @@ func TestDefaultTransportConcurrentPublicFetch(t *testing.T) {
 	wg.Wait()
 	if got := tr.HTTPRequests.Load(); got != 8 {
 		t.Fatalf("public requests: got %d, want 8", got)
+	}
+}
+
+func TestPlanRetention(t *testing.T) {
+	var approved Pin
+	for p, allowed := range ApprovedSeedPins {
+		if allowed {
+			approved = p
+			break
+		}
+	}
+	if approved == (Pin{}) {
+		t.Fatal("expected an approved pin")
+	}
+	name := func(i int) string { return IndexName(fmt.Sprintf("%040x", i), fmt.Sprintf("%064x", i)) }
+	spec := func(i int) replay.ReleaseAsset { return replay.ReleaseAsset{Bytes: 1, SHA256: fmt.Sprintf("%064x", i)} }
+	assets := map[string]AssetMeta{}
+	stored := map[string]Index{}
+	add := func(n string, p Pin, date string, ids ...int) {
+		idx := Index{SnapshotTag: p.SnapshotTag, ReleaseCommit: p.ReleaseCommit, ReleaseManifestSHA256: p.ManifestSHA256, Objects: map[string]replay.ReleaseAsset{}}
+		for _, id := range ids {
+			idx.Objects[fmt.Sprint(id)] = spec(id)
+		}
+		stored[n] = idx
+		assets[n] = AssetMeta{CreatedAt: date}
+	}
+	pin := func(i int) Pin {
+		return Pin{"geoip-v41-snapshot-1.1", fmt.Sprintf("%040x", i), fmt.Sprintf("%064x", i)}
+	}
+	add(IndexName(approved.ReleaseCommit, approved.ManifestSHA256), approved, "2000-01-01T00:00:00Z", 1)
+	add(name(2), pin(2), "2026-01-01T00:00:00.000000001Z", 2, 3, 4)
+	add(name(3), pin(3), "2026-01-01T00:00:00.000000001Z", 3, 5)
+	add(name(4), pin(4), "2026-01-01T00:00:00.000000002Z", 2, 6)
+	add(name(5), pin(5), "2025-01-01T00:00:00Z", 7)
+	pending := map[string]bool{ObjectName(spec(4)): true}
+	indices, objects, err := PlanRetention(assets, stored, name(5), pending, 1, 2)
+	if err != nil || !reflect.DeepEqual(indices, []string{name(2), name(3)}) || !reflect.DeepEqual(objects, []string{ObjectName(spec(3)), ObjectName(spec(5))}) {
+		t.Fatalf("indices=%v objects=%v err=%v", indices, objects, err)
+	}
+	// A new automatic index consumes a slot. The prune limit bounds backlog recovery.
+	indices, _, err = PlanRetention(assets, stored, name(9), nil, 4, 1)
+	if err != nil || !reflect.DeepEqual(indices, []string{name(5)}) {
+		t.Fatalf("new pending slot: %v, %v", indices, err)
+	}
+	indices, _, err = PlanRetention(assets, stored, name(9), nil, 4, 20)
+	if err != nil || !reflect.DeepEqual(indices, []string{name(5)}) {
+		t.Fatalf("new pending slot: %v, %v", indices, err)
+	}
+	assets[name(4)] = AssetMeta{CreatedAt: "bad"}
+	if _, _, err := PlanRetention(assets, stored, name(9), nil, 30, 20); err == nil {
+		t.Fatal("invalid timestamp must refuse even without pruning")
+	}
+}
+
+func TestSeedRetentionBatch(t *testing.T) {
+	for _, fault := range []string{"", "index", "pinned", "object"} {
+		t.Run("fault="+fault, func(t *testing.T) {
+			tr := newFakeTransport()
+			tr.env = map[string]string{
+				"GITHUB_REPOSITORY": Repo, "GITHUB_EVENT_NAME": "workflow_dispatch",
+				"GITHUB_REF": "refs/heads/main", "GITHUB_SHA": strings.Repeat("a", 40),
+				"GITHUB_WORKFLOW_REF": Repo + "/.github/workflows/locked-inputs-cas.yml@refs/heads/main",
+			}
+			assets := map[string]AssetMeta{}
+			nextID := int64(1)
+			addAsset := func(name string, data []byte, created time.Time) {
+				if _, exists := assets[name]; exists {
+					return
+				}
+				spec := shaSpec(data)
+				assets[name] = AssetMeta{ID: nextID, Size: spec.Bytes, Digest: "sha256:" + spec.SHA256,
+					State: "uploaded", CreatedAt: created.Format(time.RFC3339Nano), UpdatedAt: created.Format(time.RFC3339Nano)}
+				nextID++
+				tr.files[PublicBase+"/"+Tag+"/"+name] = data
+			}
+			var firstName, firstObject string
+			for i := 1; i <= MaxAutoSnapshots+1; i++ {
+				pin, idx := makeSnapshotFixture(t, tr, fmt.Sprintf("geoip-v41-snapshot-%d.1", i),
+					fmt.Sprintf("%040x", i), strings.Repeat("b", 40))
+				name := IndexName(pin.ReleaseCommit, pin.ManifestSHA256)
+				if i == 1 {
+					firstName = name
+					firstObject = ObjectName(idx.Objects[replay.ReleaseManifestName])
+				}
+				created := tr.now.Add(-time.Duration(100-i) * 24 * time.Hour)
+				addAsset(name, tr.files[PublicBase+"/"+Tag+"/"+name], created)
+				for _, spec := range idx.Objects {
+					obj := ObjectName(spec)
+					addAsset(obj, tr.files[PublicBase+"/"+Tag+"/"+obj], created)
+				}
+			}
+			pin, idx := makeSnapshotFixture(t, tr, "geoip-v41-snapshot-999.1", strings.Repeat("c", 40), strings.Repeat("b", 40))
+			ApprovedSeedPins[pin] = true
+			t.Cleanup(func() { delete(ApprovedSeedPins, pin) })
+			for filename, spec := range idx.Objects {
+				obj := ObjectName(spec)
+				tr.files[PublicBase+"/"+pin.SnapshotTag+"/"+filename] = tr.files[PublicBase+"/"+Tag+"/"+obj]
+				addAsset(obj, tr.files[PublicBase+"/"+Tag+"/"+obj], tr.now)
+			}
+			oldStray := "sha256-" + strings.Repeat("e", 64)
+			youngStray := "sha256-" + strings.Repeat("f", 64)
+			addAsset(oldStray, []byte("old"), tr.now.Add(-OrphanAge-time.Second))
+			addAsset(youngStray, []byte("young"), tr.now.Add(-time.Hour))
+			switch fault {
+			case "index":
+				tr.files[PublicBase+"/"+Tag+"/"+firstName] = []byte("corrupt")
+			case "pinned":
+				url := PublicBase + "/" + Tag + "/" + firstName
+				var bad Index
+				if err := json.Unmarshal(tr.files[url], &bad); err != nil {
+					t.Fatal(err)
+				}
+				bad.SourceCommit = strings.Repeat("d", 40)
+				raw, _ := CanonicalIndexBytes(bad)
+				delete(assets, firstName)
+				addAsset(firstName, raw, tr.now.Add(-99*24*time.Hour))
+			case "object":
+				delete(assets, firstObject)
+			}
+			var events []string
+			tr.ghFn = func(args ...string) (string, string, int, error) {
+				if len(args) >= 2 && args[0] == "api" && args[1] == "--include" {
+					return "HTTP/2.0 200 OK\r\n", "", 0, nil
+				}
+				if len(args) >= 2 && args[0] == "api" && args[1] == API+"/tags/"+Tag {
+					return fmt.Sprintf(`{"tag_name":%q,"prerelease":true,"draft":false,"immutable":false,"id":1}`, Tag), "", 0, nil
+				}
+				if len(args) >= 2 && args[0] == "api" && args[1] == "--paginate" {
+					events = append(events, "inventory")
+					type named struct {
+						AssetMeta
+						Name string `json:"name"`
+					}
+					page := []named{}
+					for name, meta := range assets {
+						page = append(page, named{meta, name})
+					}
+					sort.Slice(page, func(i, j int) bool { return page[i].Name < page[j].Name })
+					raw, _ := json.Marshal([][]named{page})
+					return string(raw), "", 0, nil
+				}
+				if len(args) == 4 && args[0] == "api" && args[1] == "--method" && args[2] == "DELETE" {
+					for name, meta := range assets {
+						if args[3] == fmt.Sprintf("%s/assets/%d", API, meta.ID) {
+							events = append(events, "delete:"+name)
+							delete(assets, name)
+							return "", "", 0, nil
+						}
+					}
+				}
+				if len(args) >= 4 && args[0] == "release" && args[1] == "upload" {
+					raw, err := os.ReadFile(args[3])
+					if err != nil {
+						return "", "", 1, err
+					}
+					addAsset(filepath.Base(args[3]), raw, tr.now)
+					return "", "", 0, nil
+				}
+				return "", "", 1, fmt.Errorf("unexpected gh: %v", args)
+			}
+			var out bytes.Buffer
+			err := Seed(pin, false, tr, &out)
+			if fault != "" {
+				if err == nil || !strings.Contains(err.Error(), "GC refused") {
+					t.Fatalf("expected GC refusal, got %v", err)
+				}
+				for _, event := range events {
+					if strings.HasPrefix(event, "delete:") {
+						t.Fatalf("deleted after corruption: %v", events)
+					}
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := assets[youngStray]; !ok {
+				t.Fatal("young stray deleted")
+			}
+			if _, ok := assets[oldStray]; ok {
+				t.Fatal("old orphan retained")
+			}
+			if !strings.Contains(out.String(), "CAS prune: removed 1 snapshots") {
+				t.Fatalf("missing prune summary: %s", out.String())
+			}
+			if len(events) < 5 || events[0] != "inventory" || events[1] != "inventory" ||
+				events[2] != "delete:"+firstName {
+				t.Fatalf("unexpected batch start: %v", events)
+			}
+			i := 3
+			for i < len(events) && strings.HasPrefix(events[i], "delete:sha256-") {
+				i++
+			}
+			if i == 3 || i >= len(events) || events[i] != "inventory" {
+				t.Fatalf("expected objects then one inventory: %v", events)
+			}
+		})
 	}
 }
