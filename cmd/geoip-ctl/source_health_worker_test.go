@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/sourcehealth/worker"
 )
 
 func TestSourceHealthWorkerCommands(t *testing.T) {
@@ -19,8 +21,8 @@ func TestSourceHealthWorkerCommands(t *testing.T) {
 			if err := os.WriteFile(req, []byte("{}"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if code := run([]string{tc.command, req, dir}, os.Stdout, os.Stderr); code != exitOK {
-				t.Fatalf("exit %d", code)
+			if err := worker.Run(tc.command, []string{req, dir}); err != nil {
+				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(filepath.Join(dir, tc.output))
 			if err != nil {
@@ -33,7 +35,7 @@ func TestSourceHealthWorkerCommands(t *testing.T) {
 			if tc.command == "source-health-inventory" && result["error"] == nil {
 				t.Fatal("invalid inventory must fail closed")
 			}
-			if code := run([]string{tc.command}, os.Stdout, os.Stderr); code == exitOK {
+			if err := worker.Run(tc.command, nil); err == nil {
 				t.Fatal("missing arguments accepted")
 			}
 		})

@@ -1,4 +1,11 @@
-## Current state / resume from — CI and quality audit fixes, 2026-12-24 UTC
+## Current state / resume from — in-process Source Health, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `590b0a4730ba5ebeefbe5550c03784807445d688`; Stage 2 changes are tested in the local working tree on branch `codex/dead-code-selfexec-refactor`. No open PR existed at inspection; no push or PR creation was performed.
+- `internal/sourcehealth.Run` now calls `worker.Run` in-process. Removed `Options.Builder`, the `--builder` flag, and three `geoip-ctl` self-exec commands; removed the workflow script argument and inverted the ciguard assertion. Worker command tests call the worker package directly. No intended data, policy, or artifact coverage change (N/A).
+- `go vet ./...` and `go test -race ./cmd/geoip-ctl/... ./internal/sourcehealth/... ./internal/ciguard/...` PASS. `bash -n .github/scripts/verify_v41_publication_candidate.sh` PASS; no CR bytes. `rg` finds no `exec.Command` or `--builder` in `internal/sourcehealth/`, `cmd/`, or the publication script.
+- Next: Stage 3 helper deduplication, maintaining byte-identical serialization and no import cycles.
+
+## Previous state / resume from — CI and quality audit fixes, 2026-12-24 UTC
 
 - F-ID N/A, R1. Base and initial HEAD `11df06de819b2de49ef4ec186186f7dedf7c277c`, branch `fix/ci-audit-health-quality`. Tested working tree on this base; final commit and exact-HEAD CI are to be recorded in the PR.
 - Health fallback jobs accept failed recovery and use existing initial artifacts. Quality alert waits for state persistence and prevents closing on missing reports or invalid discovery. Corrected PR change detection, CAS build guard and obsolete lint trigger; removed orphan script.
@@ -230,8 +237,8 @@
 
 ## Current state / resume from — dead-code audit, 2026-12-24 UTC
 
-- F-ID N/A, R0. Base `4d733e041d25fb0cf3c713a210992f6b4bf54f75`; checks below ran on the corresponding local working tree before its Stage 1 commit. Working branch `codex/dead-code-selfexec-refactor`; GitHub had no open PR at inspection, and no push or PR creation was performed.
-- Removed confirmed unreferenced declarations across `internal/{audit,bgpindex,cas,gate,ipset,maint,policy,replay,upstream}` (733 deleted / 170 added lines, net 563 LOC). Moved `copyManagedState` and `runPolicyShadowCLI` into test-only files. Kept `parsePythonInt64` and `intervalSet.contains`: both have production callers despite appearing in the requested removal list. No production policy, registry, or data artifact changes; coverage impact N/A.
+- F-ID N/A, R0. Base `4d733e041d25fb0cf3c713a210992f6b4bf54f75`; tested tree is the content committed as `590b0a4730ba5ebeefbe5550c03784807445d688`. Working branch `codex/dead-code-selfexec-refactor`; GitHub had no open PR at inspection, and no push or PR creation was performed.
+- Removed confirmed unreferenced declarations across `internal/{audit,bgpindex,cas,gate,ipset,maint,policy,replay,upstream}` (733 deleted / 186 added lines, net 547 LOC). Moved `copyManagedState` and `runPolicyShadowCLI` into test-only files. Kept `parsePythonInt64` and `intervalSet.contains`: both have production callers despite appearing in the requested removal list. No production policy, registry, or data artifact changes; coverage impact N/A.
 - `gofmt -l cmd internal` empty; `go vet ./...`, `go test -race ./...`, and `git diff --check` PASS. `deadcode`/`staticcheck` unavailable locally with `GOPROXY=off`; exact symbol references were checked with `rg`.
 - Next: Stage 2, replace source-health self-exec with in-process worker calls; rerun affected checks and commit as a separate logical stage.
 
