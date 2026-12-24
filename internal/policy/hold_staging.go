@@ -2,6 +2,7 @@ package policy
 
 import (
 	"errors"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -33,7 +34,7 @@ func VerifyStagingHOLD(opts HoldPrepareOptions, retention, predecessor, predeces
 	}
 	snapshot := Snapshot{AsOf: doc.AsOf, Files: map[string]InputFile{}}
 	for key, path := range map[string]string{"hold-policy": opts.PolicyPath, "retention": retention} {
-		digest, err := hashRegularFile(path)
+		digest, err := replay.SHA256FileHex(path)
 		if err != nil {
 			return err
 		}
@@ -43,7 +44,7 @@ func VerifyStagingHOLD(opts HoldPrepareOptions, retention, predecessor, predeces
 		return errors.New("HOLD staging policy or retention digest mismatch")
 	}
 	if ctx := doc.Hold.Context; ctx != nil {
-		manifestSHA, err := hashRegularFile(predecessorManifest)
+		manifestSHA, err := replay.SHA256FileHex(predecessorManifest)
 		if err != nil || ctx.PreviousRelease != predecessor || ctx.ReleaseManifests[predecessor] != manifestSHA {
 			return errors.New("HOLD staging predecessor manifest mismatch")
 		}
@@ -65,7 +66,7 @@ func VerifyStagingHOLD(opts HoldPrepareOptions, retention, predecessor, predeces
 		if err := bindHoldInputs(&snapshot, opts.OutputDir); err != nil {
 			return err
 		}
-		datSHA, err := hashRegularFile(predecessorDAT)
+		datSHA, err := replay.SHA256FileHex(predecessorDAT)
 		if err != nil || snapshot.Files["hold-dat-"+predecessor].SHA256 != datSHA {
 			return errors.New("HOLD staging predecessor DAT mismatch")
 		}

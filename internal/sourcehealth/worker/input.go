@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"net"
 	"net/netip"
 
@@ -41,7 +42,7 @@ func parsePythonCIDR(raw string) (prefix netip.Prefix, family int, hostBitsSet b
 		return netip.Prefix{}, 0, false, fmt.Errorf("invalid CIDR: %q", raw)
 	}
 	bits, convErr := strconv.Atoi(bitsPart)
-	if !isASCIIDigits(bitsPart) && addr.Is4() {
+	if !bgpindex.IsASCIIDigits(bitsPart) && addr.Is4() {
 		mask, maskErr := netip.ParseAddr(bitsPart)
 		if maskErr == nil && mask.Is4() {
 			octets := mask.As4()
@@ -59,7 +60,7 @@ func parsePythonCIDR(raw string) (prefix netip.Prefix, family int, hostBitsSet b
 		}
 	}
 	if convErr != nil || bits < 0 || bits > addr.BitLen() ||
-		(!isASCIIDigits(bitsPart) && !strings.Contains(bitsPart, ".")) {
+		(!bgpindex.IsASCIIDigits(bitsPart) && !strings.Contains(bitsPart, ".")) {
 		return netip.Prefix{}, 0, false, fmt.Errorf("invalid CIDR: %q", raw)
 	}
 	p := netip.PrefixFrom(addr, bits)
@@ -108,7 +109,7 @@ func withoutIntegerSeparators(token string) (string, error) {
 	if strings.Contains(token, "_") {
 		for i := range len(token) {
 			if token[i] == '_' && (i == 0 || i == len(token)-1 ||
-				!isASCIIDigits(token[i-1:i]) || !isASCIIDigits(token[i+1:i+2])) {
+				!bgpindex.IsASCIIDigits(token[i-1:i]) || !bgpindex.IsASCIIDigits(token[i+1:i+2])) {
 				return "", errors.New("invalid integer separator")
 			}
 		}

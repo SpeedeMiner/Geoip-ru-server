@@ -1,25 +1,12 @@
 package worker
 
 import (
-	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"net/netip"
+	"slices"
 	"strconv"
 	"sync"
 )
-
-func parseASNToken(raw string) (uint32, error) { return bgpindex.ParseASNToken(raw) }
-func isASCIIDigits(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return true
-}
 
 // address128 bridges legacy policy call sites directly to ipset.Uint128.
 type address128 = ipset.Uint128
@@ -72,11 +59,34 @@ func mergeIntervals(values intervalSet) intervalSet {
 	if len(values) == 0 {
 		return nil
 	}
-	s, err := ipset.FromRanges128(toRanges128(values))
-	if err != nil {
-		return nil
+	out := slices.Clone(values)
+	for _, value := range out {
+		if value.last.Less(value.first) {
+			return nil
+		}
 	}
-	return fromSet128(s)
+	slices.SortFunc(out, func(a, b addressInterval) int {
+		if c := a.first.Cmp(b.first); c != 0 {
+			return c
+		}
+		return a.last.Cmp(b.last)
+	})
+	n := 0
+	for _, value := range out {
+		if n != 0 {
+			last := &out[n-1]
+			next, ok := last.last.AddOne()
+			if !last.last.Less(value.first) || (ok && next == value.first) {
+				if last.last.Less(value.last) {
+					last.last = value.last
+				}
+				continue
+			}
+		}
+		out[n] = value
+		n++
+	}
+	return out[:n]
 }
 
 func (set intervalSet) subtract(mask intervalSet) intervalSet {
@@ -105,12 +115,18 @@ func (set intervalSet) size() string {
 	return s.Count()
 }
 
+// contains searches a canonical set returned by mergeIntervals or set operations.
 func (set intervalSet) contains(addr address128) bool {
-	if len(set) == 0 {
-		return false
-	}
-	s, _ := ipset.FromRanges128(toRanges128(set))
-	return s.Contains(addr)
+	_, found := slices.BinarySearchFunc(set, addr, func(interval addressInterval, key address128) int {
+		if interval.last.Less(key) {
+			return -1
+		}
+		if key.Less(interval.first) {
+			return 1
+		}
+		return 0
+	})
+	return found
 }
 
 type bgpIndexRISCounts struct {

@@ -166,8 +166,8 @@ func readHealthIPverse(filename string, limits healthArchiveLimits) (result heal
 			continue
 		}
 		token := path.Base(parent)
-		asn, err := parseASNToken(token)
-		if err != nil || !isASCIIDigits(token) || token[0] == '0' || len(token) > 10 ||
+		asn, err := bgpindex.ParseASNToken(token)
+		if err != nil || !bgpindex.IsASCIIDigits(token) || token[0] == '0' || len(token) > 10 ||
 			seen[asn] || header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size > 16<<20 {
 			return result, errors.New("invalid or duplicate ipverse aggregate")
 		}

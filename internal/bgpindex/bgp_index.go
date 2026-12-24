@@ -231,7 +231,8 @@ func formatPrefixSlice(prefixes []netip.Prefix) []string {
 	return out
 }
 
-func isASCIIDigits(s string) bool {
+// IsASCIIDigits reports whether s is a nonempty sequence of ASCII digits.
+func IsASCIIDigits(s string) bool {
 	if len(s) == 0 {
 		return false
 	}
@@ -279,7 +280,7 @@ func parsePythonCIDR(raw string) (prefix netip.Prefix, family int, hostBitsSet b
 		return netip.Prefix{}, 0, false, fmt.Errorf("invalid CIDR: %q", raw)
 	}
 	bits, convErr := strconv.Atoi(bitsPart)
-	if !isASCIIDigits(bitsPart) && addr.Is4() {
+	if !IsASCIIDigits(bitsPart) && addr.Is4() {
 		mask, maskErr := netip.ParseAddr(bitsPart)
 		if maskErr == nil && mask.Is4() {
 			octets := mask.As4()
@@ -297,7 +298,7 @@ func parsePythonCIDR(raw string) (prefix netip.Prefix, family int, hostBitsSet b
 		}
 	}
 	if convErr != nil || bits < 0 || bits > addr.BitLen() ||
-		(!isASCIIDigits(bitsPart) && !strings.Contains(bitsPart, ".")) {
+		(!IsASCIIDigits(bitsPart) && !strings.Contains(bitsPart, ".")) {
 		return netip.Prefix{}, 0, false, fmt.Errorf("invalid CIDR: %q", raw)
 	}
 	p := netip.PrefixFrom(addr, bits)
@@ -313,7 +314,7 @@ func parseASNToken(raw string) (uint32, error) {
 	token := strings.TrimSpace(raw)
 	upper := strings.ToUpper(token)
 	upper = strings.TrimPrefix(upper, "AS")
-	if !isASCIIDigits(upper) {
+	if !IsASCIIDigits(upper) {
 		return 0, fmt.Errorf("invalid ASN %q", raw)
 	}
 	val, err := strconv.ParseUint(upper, 10, 64)
@@ -659,7 +660,7 @@ func parseRISStreamBounded(path string, family, minPeers int, maxBytes int64, ma
 		}
 		token := strings.TrimPrefix(origin, "AS")
 		var asn uint32
-		if isASCIIDigits(token) {
+		if IsASCIIDigits(token) {
 			if len(token) > 4300 {
 				return stats, fmt.Errorf("RIS origin is too long in IPv%d", family)
 			}
@@ -725,7 +726,7 @@ func withoutIntegerSeparators(token string) (string, error) {
 	if strings.Contains(token, "_") {
 		for i := range len(token) {
 			if token[i] == '_' && (i == 0 || i == len(token)-1 ||
-				!isASCIIDigits(token[i-1:i]) || !isASCIIDigits(token[i+1:i+2])) {
+				!IsASCIIDigits(token[i-1:i]) || !IsASCIIDigits(token[i+1:i+2])) {
 				return "", errors.New("invalid integer separator")
 			}
 		}
@@ -758,7 +759,7 @@ func parseRISPeerCount(token string) (risPeerCount, error) {
 		return risPeerCount{}, errors.New("RIS peer count is too long")
 	}
 	small, err := strconv.ParseInt(token, 10, 64)
-	if errors.Is(err, strconv.ErrRange) && isASCIIDigits(digits) {
+	if errors.Is(err, strconv.ErrRange) && IsASCIIDigits(digits) {
 		wide := strings.TrimLeft(digits, "0")
 		return risPeerCount{small: small, wide: &wide}, nil
 	}

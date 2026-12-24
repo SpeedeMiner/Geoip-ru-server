@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -81,19 +81,6 @@ var indexFileBindings = []string{
 	"ipv6_guard_ipverse_prefixes.txt",
 }
 
-func hashRegularFile(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
 // BindSnapshotFromDir binds and hashes all replay, registry, and BGP index inputs
 // directly in Go (mirroring audit_v42_policy_shadow.bind_snapshot).
 func BindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, replayOutDir ...string) (Snapshot, error) {
@@ -122,7 +109,7 @@ func bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, coreBlock
 }
 
 func bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks, _ bool, replayOutDir ...string) (Snapshot, error) {
-	return bindSnapshotFromDirProfileWithHash(replayDir, bgpIndexDir, dataDir, asOf, coreBlocks, hashRegularFile, replayOutDir...)
+	return bindSnapshotFromDirProfileWithHash(replayDir, bgpIndexDir, dataDir, asOf, coreBlocks, replay.SHA256FileHex, replayOutDir...)
 }
 
 func bindSnapshotFromDirProfileWithHash(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks bool, hashFile func(string) (string, error), replayOutDir ...string) (Snapshot, error) {

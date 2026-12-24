@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"io"
 	"net/netip"
 	"os"
@@ -108,7 +109,7 @@ func readHealthGuardASNs(path string) (map[uint32]bool, error) {
 		token := strings.TrimPrefix(row[asnColumn], "AS")
 		value, err := strconv.ParseUint(token, 10, 32)
 		asn, policy := uint32(value), row[policyColumn]
-		if err != nil || !isASCIIDigits(token) || asn == 0 || seen[asn] || (policy != "SHADOW_ONLY" && policy != "DENY_GEOIP_ONLY") {
+		if err != nil || !bgpindex.IsASCIIDigits(token) || asn == 0 || seen[asn] || (policy != "SHADOW_ONLY" && policy != "DENY_GEOIP_ONLY") {
 			return nil, errors.New("invalid or duplicate guard registry ASN or policy")
 		}
 		seen[asn] = true

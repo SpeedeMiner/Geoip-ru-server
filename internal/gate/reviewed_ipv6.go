@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"io"
 	"net/netip"
 	"net/url"
@@ -380,7 +381,7 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 	if err != nil {
 		return 0, 0, err
 	}
-	tableSHA, err := shaFileHex(opts.TablePath)
+	tableSHA, err := replay.SHA256FileHex(opts.TablePath)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -398,7 +399,7 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 		return 0, 0, errors.New("Missing exact foreign admission policy")
 	}
 
-	datSHA, err := shaFileHex(opts.GeoIPPath)
+	datSHA, err := replay.SHA256FileHex(opts.GeoIPPath)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -423,7 +424,7 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 	if err != nil {
 		return 0, 0, err
 	}
-	regSHA, err := shaFileHex(opts.RegionalTablePath)
+	regSHA, err := replay.SHA256FileHex(opts.RegionalTablePath)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -441,14 +442,14 @@ func VerifyReviewedIPv6Candidate(opts ReviewedIPv6Options) (regCount, v6Count in
 	if !core {
 		return 0, 0, errors.New("reviewed IPv6 requires Core profile")
 	}
-	byoipSHA, err := shaFileHex(byoipPath)
+	byoipSHA, err := replay.SHA256FileHex(byoipPath)
 	if err != nil {
 		return 0, 0, err
 	}
 	if inputSHA["reviewed_corporate_byoip"] != byoipSHA {
 		return 0, 0, errors.New("Corporate BYOIP hash mismatch")
 	}
-	coreSHA, err := shaFileHex(opts.CorePath)
+	coreSHA, err := replay.SHA256FileHex(opts.CorePath)
 	if err != nil {
 		return 0, 0, err
 	}

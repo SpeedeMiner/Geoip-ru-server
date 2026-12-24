@@ -144,7 +144,7 @@ func verifyHashMatch(manifestInputSHA map[string]string, key, path string) error
 	if path == "" {
 		return fmt.Errorf("missing input path for %s", key)
 	}
-	got, err := shaFileHex(path)
+	got, err := replay.SHA256FileHex(path)
 	if err != nil {
 		return err
 	}
@@ -698,7 +698,7 @@ func validateReleaseGate(ctx *PrePublishContext, opts ReleaseGateOptions, stdout
 		provPath := filepath.Join(opts.GlobalGuardRoot, "geoip_RU_input_provenance.tsv")
 		var boundProv string
 		_ = json.Unmarshal(man["input_provenance_sha256"], &boundProv)
-		gotProv, err := shaFileHex(provPath)
+		gotProv, err := replay.SHA256FileHex(provPath)
 		if err != nil || boundProv != gotProv {
 			return errors.New("mandatory source provenance not bound to release gate")
 		}
@@ -1126,7 +1126,7 @@ func ReadASNResearchMasks(manifestPath, datSHA, hardPath, telegramPath, regional
 	if err := verifyHashMatch(man.InputSHA, "blocked_exact_and_legacy", hardPath); err != nil {
 		return zero, zero, err
 	}
-	tgSHA, err := shaFileHex(telegramPath)
+	tgSHA, err := replay.SHA256FileHex(telegramPath)
 	if err != nil || tgSHA != man.Telegram.SHA {
 		return zero, zero, errors.New("research Telegram snapshot hash mismatch")
 	}

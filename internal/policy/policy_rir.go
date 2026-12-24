@@ -177,7 +177,7 @@ type policyOrigins struct {
 func readPolicyOrigins(snapshot policySnapshot) (policyOrigins, error) {
 	origins := policyOrigins{make(map[uint32]string), make(map[netip.Prefix]uint32)}
 	err := snapshot.table("company-policy", '\t', []string{"ASN", "EXCEPTION_CLASS", "POLICY_NOTE"}, func(row []string) error {
-		asn, err := parseASNToken(row[0])
+		asn, err := bgpindex.ParseASNToken(row[0])
 		if err != nil || origins.company[asn] != "" {
 			return errors.New("invalid company policy ASN")
 		}
@@ -201,7 +201,7 @@ func readPolicyOrigins(snapshot policySnapshot) (policyOrigins, error) {
 	}
 	err = snapshot.table("static-registry", '\t', []string{"cidr", "asn"}, func(row []string) error {
 		prefix, err := policyCIDR(row[0])
-		asn, aerr := parseASNToken(row[1])
+		asn, aerr := bgpindex.ParseASNToken(row[1])
 		if err != nil || aerr != nil || prefix.Bits() == 0 || origins.static[prefix] != 0 {
 			return errors.New("invalid static origin")
 		}

@@ -2,6 +2,7 @@ package gate
 
 import (
 	"encoding/json"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,7 +11,7 @@ import (
 func TestCoreGuardProfile(t *testing.T) {
 	dir := t.TempDir()
 	path := mustWrite(t, dir, "manifest.json", []byte(`{"schema_version":"v42-core-v2","source_profile":"core-v42"}`))
-	digest, err := shaFileHex(path)
+	digest, err := replay.SHA256FileHex(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func TestCoreGuardProfile(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"schema_version":"v42-core-v2","source_profile":"core-v42"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	digest, err = shaFileHex(path)
+	digest, err = replay.SHA256FileHex(path)
 	if err != nil {
 		t.Fatal(err)
 	}

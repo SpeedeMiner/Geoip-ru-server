@@ -204,7 +204,7 @@ func parseRISDump(path string, family, minRows int, asns map[uint32]bool, maxByt
 		}
 		tok := strings.TrimPrefix(originTok, "AS")
 		var asn uint32
-		if isASCIIDigits(tok) && tok != "" {
+		if bgpindex.IsASCIIDigits(tok) && tok != "" {
 			v, aerr := strconv.ParseUint(tok, 10, 32)
 			if aerr != nil || v == 0 {
 				counts.Excluded++
@@ -240,15 +240,6 @@ func parseRISDump(path string, family, minRows int, asns map[uint32]bool, maxByt
 		return nil, RISCounts{}, errors.New("RIS dump unexpectedly small or empty")
 	}
 	return routes, counts, nil
-}
-
-func isASCIIDigits(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
-		}
-	}
-	return true
 }
 
 // ReadIPverseOrigins streams as-ip-blocks.tar.gz and returns IPv4/IPv6 prefix sets for wanted ASNs.

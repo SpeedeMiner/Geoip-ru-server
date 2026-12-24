@@ -39,6 +39,12 @@ func errGuard(format string, args ...any) error {
 	return &ExitCodeError{Code: 3, Err: fmt.Errorf(format, args...)}
 }
 
+// SHA256FileHex returns the lowercase hex SHA-256 digest of path.
+func SHA256FileHex(path string) (string, error) {
+	digest, _, err := SHA256File(path)
+	return digest, err
+}
+
 // SHA256File returns the lowercase hex SHA-256 digest of path.
 func SHA256File(path string) (string, int64, error) {
 	f, err := os.Open(path)

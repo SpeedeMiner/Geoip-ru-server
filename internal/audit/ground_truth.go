@@ -2,12 +2,11 @@ package audit
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/csv"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"io"
 	"net/netip"
 	"os"
@@ -761,15 +760,6 @@ func RenderGroundTruthMarkdown(report *GroundTruthReport) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func sha256FileHex(path string) (string, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:]), nil
-}
-
 func writeExclusiveFile(path string, data []byte) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 	if err != nil {
@@ -798,7 +788,7 @@ func RunGroundTruth(opts GroundTruthOptions, stdout io.Writer) (*GroundTruthRepo
 	if err != nil {
 		return nil, err
 	}
-	panelSHA, err := sha256FileHex(opts.Panel)
+	panelSHA, err := replay.SHA256FileHex(opts.Panel)
 	if err != nil {
 		return nil, err
 	}
@@ -815,13 +805,13 @@ func RunGroundTruth(opts GroundTruthOptions, stdout io.Writer) (*GroundTruthRepo
 			return nil, err
 		}
 		candEval := EvaluateGroundTruth(panel, cand)
-		ruSHA, err := sha256FileHex(opts.Candidate)
+		ruSHA, err := replay.SHA256FileHex(opts.Candidate)
 		if err != nil {
 			return nil, err
 		}
 		var privSHA *string
 		if opts.CandidatePrivate != "" {
-			s, err := sha256FileHex(opts.CandidatePrivate)
+			s, err := replay.SHA256FileHex(opts.CandidatePrivate)
 			if err != nil {
 				return nil, err
 			}
@@ -836,13 +826,13 @@ func RunGroundTruth(opts GroundTruthOptions, stdout io.Writer) (*GroundTruthRepo
 				return nil, err
 			}
 			baseEval := EvaluateGroundTruth(panel, base)
-			baseRUSHA, err := sha256FileHex(opts.Baseline)
+			baseRUSHA, err := replay.SHA256FileHex(opts.Baseline)
 			if err != nil {
 				return nil, err
 			}
 			var basePrivSHA *string
 			if opts.BaselinePrivate != "" {
-				s, err := sha256FileHex(opts.BaselinePrivate)
+				s, err := replay.SHA256FileHex(opts.BaselinePrivate)
 				if err != nil {
 					return nil, err
 				}

@@ -5,11 +5,10 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
-	"crypto/sha256"
 	"encoding/csv"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"io"
 	"net/http"
 	"net/netip"
@@ -41,15 +40,6 @@ var (
 	ipverseMemRe = regexp.MustCompile(`(?:^|/)as/([0-9]+)/aggregated\.json$`)
 	ipv4Mapped   = netip.MustParsePrefix("::ffff:0:0/96")
 )
-
-func sha256File(path string) (string, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	s := sha256.Sum256(b)
-	return hex.EncodeToString(s[:]), nil
-}
 
 func appendSummary(path, text string) error {
 	if path == "" {
@@ -754,7 +744,7 @@ func TraceDeltaOverlaps(deltaJSON, mode string, sources []string, out io.Writer)
 			continue
 		}
 		label, path := parts[0], parts[1]
-		dig, err := sha256File(path)
+		dig, err := replay.SHA256FileHex(path)
 		if err != nil {
 			fmt.Fprintf(out, "Source %s: unavailable (%v)\n", label, err)
 			continue

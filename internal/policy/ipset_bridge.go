@@ -3,6 +3,7 @@ package policy
 import (
 	"errors"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,8 +18,7 @@ type globalASNIPverseRecord = bgpindex.GlobalASNIPverseRecord
 
 const bgpIndexSchemaVersion = bgpindex.SchemaVersion
 
-func parseASNToken(raw string) (uint32, error) { return bgpindex.ParseASNToken(raw) }
-func normalizeName(v string) string            { return bgpindex.NormalizeName(v) }
+func normalizeName(v string) string { return bgpindex.NormalizeName(v) }
 
 func cidrPrefix(cidr *router.CIDR) (netip.Prefix, bool) {
 	if cidr == nil || cidr.Prefix > 128 {
@@ -42,39 +42,6 @@ func cidrPrefix(cidr *router.CIDR) (netip.Prefix, bool) {
 	}
 	prefix := netip.PrefixFrom(addr, int(cidr.Prefix))
 	return prefix, prefix == prefix.Masked()
-}
-
-// ipTrie is a lightweight dual-family prefix collector backed by ipset.Space.
-type ipTrie struct {
-	v4 []netip.Prefix
-	v6 []netip.Prefix
-}
-
-func newIPTrie() *ipTrie { return &ipTrie{} }
-
-func (t *ipTrie) insert(p netip.Prefix) {
-	p = p.Masked()
-	if p.Addr().Is4() {
-		t.v4 = append(t.v4, p)
-	} else {
-		t.v6 = append(t.v6, p)
-	}
-}
-
-func (t *ipTrie) compress() {}
-
-func (t *ipTrie) toPrefixes() []netip.Prefix {
-	s4, _ := ipset.FromPrefixes32(t.v4)
-	s6, _ := ipset.FromPrefixes128(t.v6)
-	return (ipset.Space{V4: s4, V6: s6}).ToCIDRs()
-}
-
-func insertBuiltInPrivate(t *ipTrie) {
-	for _, value := range bgpindex.BuiltInPrivatePrefixes() {
-		if p, err := netip.ParsePrefix(value); err == nil {
-			t.insert(p)
-		}
-	}
 }
 
 var curatedWideBlockedPrefixes = map[netip.Prefix]bool{
@@ -202,11 +169,34 @@ func mergeIntervals(values intervalSet) intervalSet {
 	if len(values) == 0 {
 		return nil
 	}
-	s, err := ipset.FromRanges128(toRanges128(values))
-	if err != nil {
-		return nil
+	out := slices.Clone(values)
+	for _, value := range out {
+		if value.last.Less(value.first) {
+			return nil
+		}
 	}
-	return fromSet128(s)
+	slices.SortFunc(out, func(a, b addressInterval) int {
+		if c := a.first.Cmp(b.first); c != 0 {
+			return c
+		}
+		return a.last.Cmp(b.last)
+	})
+	n := 0
+	for _, value := range out {
+		if n != 0 {
+			last := &out[n-1]
+			next, ok := last.last.AddOne()
+			if !last.last.Less(value.first) || (ok && next == value.first) {
+				if last.last.Less(value.last) {
+					last.last = value.last
+				}
+				continue
+			}
+		}
+		out[n] = value
+		n++
+	}
+	return out[:n]
 }
 
 func (set intervalSet) subtract(mask intervalSet) intervalSet {
