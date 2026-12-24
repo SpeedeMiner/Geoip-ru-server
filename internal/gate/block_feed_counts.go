@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"io"
 	"os"
 	"regexp"
@@ -139,7 +140,7 @@ func BlockFeedReviewDigest(statsPath string, feeds [3]string) (string, error) {
 	labels := []string{"stats", blockFeedRequired[0], blockFeedRequired[1], blockFeedRequired[2]}
 	paths := []string{statsPath, feeds[0], feeds[1], feeds[2]}
 	for i, label := range labels {
-		sha, err := shaFileHex(paths[i])
+		sha, err := replay.SHA256FileHex(paths[i])
 		if err != nil {
 			return "", err
 		}
@@ -161,7 +162,7 @@ func CoreBlockFeedReviewDigest(statsPath, subnetPath string) (string, error) {
 	h := sha256.New()
 	_, _ = h.Write([]byte("geoip-v42-core-block-feed-review-v1\n"))
 	for _, item := range [][2]string{{"stats", statsPath}, {"antifilter-subnet.lst", subnetPath}} {
-		sha, err := shaFileHex(item[1])
+		sha, err := replay.SHA256FileHex(item[1])
 		if err != nil {
 			return "", err
 		}

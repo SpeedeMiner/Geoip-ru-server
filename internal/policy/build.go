@@ -86,7 +86,7 @@ func bindHoldInputs(snap *Snapshot, holdDir string) error {
 	if err != nil || !info.Mode().IsRegular() {
 		return nil
 	}
-	ctxSHA, err := hashRegularFile(ctxPath)
+	ctxSHA, err := replay.SHA256FileHex(ctxPath)
 	if err != nil {
 		return fmt.Errorf("bind hold-context: %w", err)
 	}
@@ -100,7 +100,7 @@ func bindHoldInputs(snap *Snapshot, holdDir string) error {
 		if _, exists := snap.Files[key]; exists {
 			return fmt.Errorf("duplicate HOLD input: %s", key)
 		}
-		sum, err := hashRegularFile(path)
+		sum, err := replay.SHA256FileHex(path)
 		if err != nil {
 			return err
 		}
@@ -125,7 +125,7 @@ func bindHoldInputs(snap *Snapshot, holdDir string) error {
 		}
 		switch {
 		case name == "v42-review-state.json":
-			sum, err := hashRegularFile(full)
+			sum, err := replay.SHA256FileHex(full)
 			if err != nil {
 				return fmt.Errorf("bind hold-state: %w", err)
 			}
@@ -307,7 +307,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 	if opts.PreparedReplay != nil && !opts.StrictSHA256 {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("prepared replay requires strict build")}
 	}
-	hashFile := hashRegularFile
+	hashFile := replay.SHA256FileHex
 	if opts.PreparedReplay != nil {
 		hashFile = opts.PreparedReplay.prepared.HashFile
 	}

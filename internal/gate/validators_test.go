@@ -3,6 +3,7 @@ package gate
 import (
 	"bytes"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"math/big"
 	"net/netip"
 	"os"
@@ -276,7 +277,7 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 	normPath := write("manifest.json", `{"schema_version":"v42-core-v2","source_profile":"core-v42"}`)
 
 	mustSHA := func(p string) string {
-		s, err := shaFileHex(p)
+		s, err := replay.SHA256FileHex(p)
 		if err != nil {
 			t.Fatal(err)
 		}

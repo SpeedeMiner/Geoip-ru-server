@@ -1,12 +1,11 @@
 package gate
 
 import (
-	"crypto/sha256"
 	"encoding/csv"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"io"
 	"math/big"
 	"net/netip"
@@ -38,15 +37,6 @@ type PriorityLossOptions struct {
 	ReviewedSHA256     string
 	AutoCoveredASNLoss bool
 	ReportOnly         bool
-}
-
-func shaFileHex(path string) (string, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	s := sha256.Sum256(b)
-	return hex.EncodeToString(s[:]), nil
 }
 
 func readPriorityASNs(path string) (map[uint32]bool, error) {
@@ -189,15 +179,15 @@ func RunPriorityLoss(opts PriorityLossOptions, stdout io.Writer) error {
 	if err := json.Unmarshal(manRaw, &man); err != nil {
 		return err
 	}
-	datSHA, err := shaFileHex(opts.CandidateDAT)
+	datSHA, err := replay.SHA256FileHex(opts.CandidateDAT)
 	if err != nil {
 		return err
 	}
-	rirSHA, err := shaFileHex(opts.CandidateRIR)
+	rirSHA, err := replay.SHA256FileHex(opts.CandidateRIR)
 	if err != nil {
 		return err
 	}
-	compSHA, err := shaFileHex(opts.CompanyPrefixes)
+	compSHA, err := replay.SHA256FileHex(opts.CompanyPrefixes)
 	if err != nil {
 		return err
 	}
@@ -208,7 +198,7 @@ func RunPriorityLoss(opts PriorityLossOptions, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	origSHA, err := shaFileHex(opts.CandidateOrigins)
+	origSHA, err := replay.SHA256FileHex(opts.CandidateOrigins)
 	if err != nil {
 		return err
 	}

@@ -138,11 +138,11 @@ func allowNegativeFromPolicy(policyPath, expectedDigest, feedPath string) bool {
 	if err != nil {
 		return false
 	}
-	gotPolSHA, err := shaFileHex(policyPath)
+	gotPolSHA, err := replay.SHA256FileHex(policyPath)
 	if err != nil || gotPolSHA != expectedDigest {
 		return false
 	}
-	feedSHA, err := shaFileHex(feedPath)
+	feedSHA, err := replay.SHA256FileHex(feedPath)
 	if err != nil {
 		return false
 	}

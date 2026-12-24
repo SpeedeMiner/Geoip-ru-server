@@ -3,6 +3,7 @@ package policy
 import (
 	"errors"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"maps"
 	"net/netip"
 	"net/url"
@@ -71,9 +72,13 @@ func readPolicyPrivate(snapshot policySnapshot) (policySpace, map[string]policyC
 }
 
 func composePolicyPrivate(v4, except4, v6, except6 policySpace) (policySpace, map[string]policyCounterfactual, error) {
-	builtin := newIPTrie()
-	insertBuiltInPrivate(builtin)
-	static := policySpaceFromPrefixes(builtin.toPrefixes())
+	var prefixes []netip.Prefix
+	for _, value := range bgpindex.BuiltInPrivatePrefixes() {
+		if prefix, err := netip.ParsePrefix(value); err == nil {
+			prefixes = append(prefixes, prefix)
+		}
+	}
+	static := policySpaceFromPrefixes(prefixes)
 	counterfactuals := map[string]policyCounterfactual{
 		"iana-v4": {status: "measured", replace: policyInputs{"private": static.union(v6).subtract(except6)}},
 		"iana-v6": {status: "measured", replace: policyInputs{"private": static.union(v4).subtract(except4)}},
@@ -135,7 +140,7 @@ func readPolicyRegistries(snapshot policySnapshot, inputs policyInputs) error {
 		return nil
 	}
 	canonicalASN := func(value string) bool {
-		asn, err := parseASNToken(value)
+		asn, err := bgpindex.ParseASNToken(value)
 		return err == nil && fmt.Sprintf("AS%d", asn) == value
 	}
 	if err := parse("reviewed-operator", "operators", []string{"prefix", "country", "origin_asn"},

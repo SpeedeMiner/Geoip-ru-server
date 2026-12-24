@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"io"
 	"net/netip"
 	"os"
@@ -393,18 +394,18 @@ func RunCompactionAudit(opts CompactionOptions, stdout io.Writer) (map[string]an
 		compactionHardName:     manifest.InputSHA256["blocked_exact_and_legacy"],
 	}
 	for name, want := range pins {
-		got, err := sha256FileHex(filepath.Join(opts.Snapshot, name))
+		got, err := replay.SHA256FileHex(filepath.Join(opts.Snapshot, name))
 		if err != nil || got != want {
 			return nil, fmt.Errorf("snapshot digest mismatch: %s", name)
 		}
 	}
 	provPath := filepath.Join(opts.Restored, compactionProvenanceName)
-	provSHA, err := sha256FileHex(provPath)
+	provSHA, err := replay.SHA256FileHex(provPath)
 	if err != nil || provSHA != manifest.InputProvenanceSHA256 {
 		return nil, fmt.Errorf("provenance does not match policy manifest")
 	}
 	archivePath := filepath.Join(opts.Restored, compactionArchiveName)
-	archiveSHA, err := sha256FileHex(archivePath)
+	archiveSHA, err := replay.SHA256FileHex(archivePath)
 	if err != nil {
 		return nil, err
 	}
@@ -840,7 +841,7 @@ func RunCompactionAudit(opts CompactionOptions, stdout io.Writer) (map[string]an
 
 	digests := make(map[string]string)
 	for _, name := range []string{compactionDATName, compactionPolicyName, compactionRegionalName, compactionHardName, compactionEffectiveName, compactionBlockedProv} {
-		h, _ := sha256FileHex(filepath.Join(opts.Snapshot, name))
+		h, _ := replay.SHA256FileHex(filepath.Join(opts.Snapshot, name))
 		digests[name] = h
 	}
 

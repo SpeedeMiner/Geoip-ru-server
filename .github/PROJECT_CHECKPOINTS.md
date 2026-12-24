@@ -1,4 +1,16 @@
-## Current state / resume from — unified pre-publish, 2026-12-23 UTC
+## Current state / resume from — pipeline dedup and IPSet bridges, 2026-12-24 UTC
+
+- F-ID N/A, R2 for changes to policy and source-health interval handling. Base and initial Git HEAD `c264da17729089fcbb4d5997ed0c2cd09de27827`, branch `refactor/pipeline-dedup-ipset-utils`. Local checks cover the working tree before this checkpoint.
+- File hashing uses replay SHA-256 streaming, ASN parsing and ASCII digit checks use bgpindex. Policy retains its interval representation. Interval normalization avoids IPSet round trips and source-health sentinel lookups search canonical intervals directly. Built-in private prefixes no longer pass through a temporary prefix collector.
+- Windows PowerShell gofmt, go vet ./..., go test -count=1 ./..., focused go test -race and readonly CLI build PASS. Full tests ran outside the sandbox for Windows symlink privileges. Randomized interval parity tests PASS. The sandbox baseline failed the bgpindex symlink test for lack of privilege.
+- Expected IPv4/IPv6 coverage delta 0/0. No production inputs or policy rules changed. Published artifact comparison unmeasured.
+- Resume from exact-HEAD PR CI. Record final checks and any merge/publication evidence in the PR without a SHA-only commit.
+
+### Merged PR reconciliation — unified pre-publish, 2026-12-24 UTC
+
+- [PR #301](https://github.com/SpeedeMiner/Geoip-ru-server/pull/301), F-ID N/A, R2, base `0d0e7c6236ba1be58a271780af22d823e773ba99`, checked HEAD `84066f810f4a326de8b5bc218bf82d55cd633606`, merged as `c264da17729089fcbb4d5997ed0c2cd09de27827`.
+- Nine exact-HEAD workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51429921341), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51429921249), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51429921057), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51429921510) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51429921210). No run returned for the merge SHA. Publication comparison unverified; expected IPv4/IPv6 delta 0/0.
+## Previous state / resume snapshot — unified pre-publish, 2026-12-23 UTC
 
 - F-ID N/A, R2 for the production pre-publication validation path. Base and initial HEAD `0d0e7c6236ba1be58a271780af22d823e773ba99`. The working tree unifies overlay, release-gate, Telegram and publication bounds using one read-only snapshot and concurrent checks.
 - The quality report is atomically replaced only after all checks pass. Identical sections remain idempotent. Legacy commands remain available. Production policy and routing inputs are unchanged.

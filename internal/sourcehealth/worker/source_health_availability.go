@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"io"
 	"math/big"
 	"os"
@@ -64,7 +65,7 @@ func readHealthProvenance(path string, required, advisory []string) (map[string]
 		}
 		var count *big.Int
 		if len(row) == len(header) && row[5] == "downloaded" && healthSHA256.MatchString(row[3]) &&
-			len(row[4]) <= 4300 && isASCIIDigits(row[4]) {
+			len(row[4]) <= 4300 && bgpindex.IsASCIIDigits(row[4]) {
 			count, _ = new(big.Int).SetString(row[4], 10)
 		}
 		if count == nil || count.Sign() <= 0 || (requiredSource && found[name].Size != nil) {

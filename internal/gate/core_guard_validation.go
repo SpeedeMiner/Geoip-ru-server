@@ -66,7 +66,7 @@ func verifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifest
 			dat, datErr := ctx.dat(datPath)
 			got, err = dat.sha, datErr
 		} else {
-			got, err = shaFileHex(path)
+			got, err = replay.SHA256FileHex(path)
 		}
 		if err != nil || got != want {
 			return fmt.Errorf("Core guard generation SHA-256 mismatch: %s", path)
@@ -90,7 +90,7 @@ func verifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifest
 		filepath.Join(inputsDir, replay.IPverseArchiveName):          guard.IPverseSHA,
 		filepath.Join(inputsDir, "v41-riswhois-inputs.tar.gz"):       guard.RISSHA,
 	} {
-		got, err := shaFileHex(path)
+		got, err := replay.SHA256FileHex(path)
 		if err != nil || got != want {
 			return fmt.Errorf("Core guard input SHA-256 mismatch: %s", path)
 		}

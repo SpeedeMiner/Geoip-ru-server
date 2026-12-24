@@ -80,7 +80,7 @@ func readPolicyBGP(snapshot policySnapshot) (policyBGP, error) {
 		{"global_asns.txt", manifest.GlobalASNsCount, index.global},
 	} {
 		if err := snapshot.scan(entry.name, func(line string) error {
-			asn, err := parseASNToken(line)
+			asn, err := bgpindex.ParseASNToken(line)
 			if err != nil || entry.asns[asn] {
 				return errors.New("invalid or duplicate ASN in index")
 			}
@@ -186,7 +186,7 @@ func readPolicyBGP(snapshot policySnapshot) (policyBGP, error) {
 			return errors.New("invalid ipverse conflict row")
 		}
 		prefix, err := policyCIDR(row[1])
-		asn, aerr := parseASNToken(row[2])
+		asn, aerr := bgpindex.ParseASNToken(row[2])
 		if err != nil || aerr != nil || index.global[asn] ||
 			((row[0] == "4") != prefix.Addr().Is4()) {
 			return errors.New("invalid indexed ipverse conflict")
@@ -346,7 +346,7 @@ func (index policyBGP) guardInputs(includeRIS bool) (policySpace, policySpace) {
 func (index policyBGP) serviceInputs(snapshot policySnapshot) (policySpace, policySpace, bool, error) {
 	exclude := make(map[uint32]policySpace)
 	err := snapshot.table("service-registry", '\t', []string{"asn", "service", "country", "reason", "reviewed_at", "source_evidence", "excluded_prefixes"}, func(row []string) error {
-		asn, err := parseASNToken(row[0])
+		asn, err := bgpindex.ParseASNToken(row[0])
 		if err != nil || fmt.Sprintf("AS%d", asn) != row[0] || index.global[asn] || !index.targets[asn] {
 			return errors.New("unexpected service ASN")
 		}
