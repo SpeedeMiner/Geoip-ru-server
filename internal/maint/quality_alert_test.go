@@ -276,6 +276,36 @@ func TestQualityIssueLifecycle(t *testing.T) {
 		t.Fatal("unavailable RU-BLOCKED audit closed the issue")
 	}
 	opts.RUBlockedFPPath = ""
+	missing := filepath.Join(t.TempDir(), "missing.json")
+	for _, tc := range []struct {
+		name string
+		set  func(*QualityAlertOptions)
+	}{
+		{"dns", func(o *QualityAlertOptions) { o.DNSBGPPath = missing }},
+		{"rpki", func(o *QualityAlertOptions) { o.RPKIPath = missing }},
+		{"operator", func(o *QualityAlertOptions) { o.OperatorOriginPath = missing }},
+		{"review", func(o *QualityAlertOptions) { o.ReviewSchedulePath = missing }},
+		{"telegram", func(o *QualityAlertOptions) { o.TelegramCIDRPath = missing }},
+		{"cdn", func(o *QualityAlertOptions) { o.CDNLeakPath = missing }},
+		{"positive", func(o *QualityAlertOptions) { o.PositiveDiscoveryPath = missing }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testOpts := opts
+			tc.set(&testOpts)
+			before := writes
+			r, err := RunQualityAlert(testOpts)
+			if err != nil || r.Action != "NOOP" || len(r.Warnings) == 0 || issue == nil || writes != before {
+				t.Fatalf("incomplete audit: %+v err=%v writes=%d", r, err, writes-before)
+			}
+		})
+	}
+	corrupt := filepath.Join(t.TempDir(), "v42-known-shadow.json")
+	if err := os.WriteFile(corrupt, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	opts.PositiveDiscoveryPath = corrupt
+	run("NOOP")
+	opts.PositiveDiscoveryPath = ""
 	run("CLOSE")
 	run("NOOP")
 	if len(comments) != 2 {

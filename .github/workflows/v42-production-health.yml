@@ -218,7 +218,7 @@ jobs:
 
   alert-health:
     needs: [build-ctl, health-check, recover-health]
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.health-check.result == 'success' && (needs.recover-health.result == 'success' || needs.recover-health.result == 'skipped') && inputs.dry_run != true }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.health-check.result == 'success' && needs.recover-health.result != 'cancelled' && inputs.dry_run != true }}
     permissions:
       contents: read
       issues: write
@@ -271,7 +271,7 @@ jobs:
       group: v42-maintenance-state-push
       cancel-in-progress: false
     needs: [build-ctl, health-check, recover-health]
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.health-check.result == 'success' && (needs.recover-health.result == 'success' || needs.recover-health.result == 'skipped') && inputs.dry_run != true && (needs.health-check.outputs.state_changed == 'true' || needs.recover-health.outputs.state_changed == 'true') }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.health-check.result == 'success' && needs.recover-health.result != 'cancelled' && inputs.dry_run != true && (needs.health-check.outputs.state_changed == 'true' || needs.recover-health.outputs.state_changed == 'true') }}
     permissions:
       contents: write
     runs-on: ubuntu-latest

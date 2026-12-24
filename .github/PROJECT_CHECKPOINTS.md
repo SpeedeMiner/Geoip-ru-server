@@ -1,4 +1,15 @@
-## Current state / resume from — remaining geoip-ctl workflows, 2026-12-24 UTC
+## Current state / resume from — CI and quality audit fixes, 2026-12-24 UTC
+
+- F-ID N/A, R1. Base and initial HEAD `11df06de819b2de49ef4ec186186f7dedf7c277c`, branch `fix/ci-audit-health-quality`. Tested working tree on this base; final commit and exact-HEAD CI are to be recorded in the PR.
+- Health fallback jobs accept failed recovery and use existing initial artifacts. Quality alert waits for state persistence and prevents closing on missing reports or invalid discovery. Corrected PR change detection, CAS build guard and obsolete lint trigger; removed orphan script.
+- Windows PowerShell gofmt, LF, go vet and full `go test -mod=readonly -race -count=1 ./internal/... ./cmd/...` PASS. Full race passed outside sandbox after Git/MSYS and symlink privilege failures inside it.
+- Expected IPv4/IPv6 delta 0/0. Production inputs and policy unchanged; published artifact comparison unmeasured. Next verify exact-HEAD PR CI. Record merge and publication evidence in the PR if applicable.
+
+### Merged PR reconciliation — 2026-12-24 UTC
+
+- [PR #303](https://github.com/SpeedeMiner/Geoip-ru-server/pull/303), F-ID N/A, R1, base `8bb0abe46ded47ad4e037b22cc675d0242a01096`, checked HEAD `bab1398d6d04149ae2fe24a8828cb6a86f66cd6c`, merged as `11df06de819b2de49ef4ec186186f7dedf7c277c`.
+- Seven exact-HEAD runs SUCCESS: [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51517206393), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51517206409), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51517206455), [RKN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51517206396), [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51517206519), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51517206390), [Cheburcheck](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51517206472). Expected IPv4/IPv6 delta 0/0; publication comparison unverified.
+## Previous state / resume snapshot — remaining geoip-ctl workflows, 2026-12-24 UTC
 
 - F-ID N/A, R1. Base and initial HEAD `8bb0abe46ded47ad4e037b22cc675d0242a01096`, branch `ci/single-geoip-ctl-remaining-workflows`. Local checks cover the working tree; PR HEAD CI remains unverified.
 - Production health, locked inputs CAS, Cheburcheck and RKN each build one Linux/amd64 CLI artifact. Consumers download by ID with digest enforcement. CAS regression and public adapter tests retain the pinned SDK for Go tests. CAS writer conditions and permissions remain unchanged.

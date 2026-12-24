@@ -208,10 +208,8 @@ jobs:
               .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
               internal/*|cmd/geoip-ctl/*|go.mod|go.sum|\
               .github/scripts/*v41*|.github/scripts/*v42*|\
-              .github/scripts/build_*|.github/scripts/audit_*|.github/scripts/validate_*|\
-              .github/scripts/prepare_*|.github/scripts/download_*|.github/scripts/bundle_*|\
-              .github/scripts/report_*|.github/scripts/verify_*|.github/scripts/check_*|\
-              .github/scripts/extract_*|\
+              .github/scripts/*.sh|\
+              .github/data/v42-temporary-hold-policy.json|\
               .github/data/geoip_RU_company_*|.github/data/v41-*|.github/data/v42-verified-service-overlay.tsv|\
               geoip_RU_company_asns.txt|docs/GEOIP_RU_V41_POLICY.md|docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv|\
               docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md|docs/V41_EXECUTION_JOURNAL.md|docs/V41_ROLLING_RELEASE_NOTES.md)

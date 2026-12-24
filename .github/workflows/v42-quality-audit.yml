@@ -406,8 +406,8 @@ jobs:
             --state-dir "$RUNNER_TEMP/v42-state" --workflow v42-quality-audit
 
   alert-quality:
-    needs: [build-ctl, quality-audit, operator-origin-audit, positive-discovery]
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' }}
+    needs: [build-ctl, quality-audit, operator-origin-audit, positive-discovery, persist-quality-state]
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' && needs.persist-quality-state.result != 'cancelled' }}
     permissions:
       contents: read
       issues: write

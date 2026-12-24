@@ -503,12 +503,15 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 	}
 	paths := []string{opts.DNSBGPPath, opts.RPKIPath, opts.OperatorOriginPath, opts.ReviewSchedulePath, opts.TelegramCIDRPath, opts.CDNLeakPath}
 	docs := make([]map[string]any, len(paths))
+	incompleteAudit := false
 	for i, path := range paths {
 		if path == "" {
 			continue
 		}
 		doc, err := readJSONMap(path)
 		if os.IsNotExist(err) {
+			incompleteAudit = true
+			res.Warnings = append(res.Warnings, fmt.Sprintf("Quality audit report missing: %s", path))
 			continue
 		}
 		if err != nil {
@@ -548,6 +551,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			ruBlocked = nil
 		}
 	}
+	incompleteAudit = incompleteAudit || ruBlockedUnavailable
 	if opts.ResearchStatePath != "" {
 		state, err := readJSONMap(opts.ResearchStatePath)
 		if err != nil {
@@ -578,9 +582,10 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			gaps, err = qualityPositiveDiscoveryFindings(shadow, dir)
 			additionalFindings = append(additionalFindings, gaps...)
 		}
-		// Discovery is optional. An unavailable or invalid shadow must not
-		// prevent reconciliation of the other audit findings.
-		if err != nil && !(shadow == nil && os.IsNotExist(err)) {
+		// An unavailable or invalid shadow must not
+		// prevent reporting other findings, but cannot establish a clean audit.
+		if err != nil {
+			incompleteAudit = true
 			res.Warnings = append(res.Warnings, fmt.Sprintf("Positive discovery unavailable: %v", err))
 		}
 	}
@@ -634,7 +639,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		}
 	}
 	switch {
-	case res.Status == "CLEAN" && ruBlockedUnavailable:
+	case res.Status == "CLEAN" && incompleteAudit:
 		// An unavailable optional audit cannot prove an existing alert clean.
 		res.Action = "NOOP"
 	case res.Status == "CLEAN" && res.IssueNumber == 0:
