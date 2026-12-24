@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/probe"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/probe/vpn"
 )
 
 func runProbe(args []string, stdout, stderr io.Writer) int {
@@ -126,7 +127,7 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "ERROR: --dry-run-fixture cannot be combined with live/mutating flags (--work, --report) or sub-modes")
 				return exitIOError
 			}
-			if err := probe.RunVPNGateDryRunFixture(*dryRunFixture, stdout); err != nil {
+			if err := vpn.RunVPNGateDryRunFixture(*dryRunFixture, stdout); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
@@ -148,9 +149,9 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 		var err error
 		switch mode {
 		case "prepare":
-			err = probe.RunVPNGatePrepare(*work, *report)
+			err = vpn.RunVPNGatePrepare(*work, *report)
 		case "measure":
-			err = probe.RunVPNGateMeasure(*work, *report)
+			err = vpn.RunVPNGateMeasure(*work, *report)
 		default:
 			fmt.Fprintf(stderr, "unknown vpn-gate mode %q\n", mode)
 			return exitIOError
@@ -173,13 +174,13 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *dryRunFixture != "" {
-			if err := probe.RunVPNWatchdogPreflightDryRunFixture(*dryRunFixture, stdout); err != nil {
+			if err := vpn.RunVPNWatchdogPreflightDryRunFixture(*dryRunFixture, stdout); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
 			return exitOK
 		}
-		if err := probe.RunVPNWatchdogPreflight(ctx); err != nil {
+		if err := vpn.RunVPNWatchdogPreflight(ctx); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}

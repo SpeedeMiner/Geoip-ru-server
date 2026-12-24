@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -92,40 +91,6 @@ func Placeholder(fetchURL string) []byte {
 	return []byte(fmt.Sprintf("# Optional source unavailable during this build: %s\n", fetchURL))
 }
 
-func isAdvisoryGroup(g CatalogGroup) bool {
-	if len(g.Files) != 1 {
-		return false
-	}
-	for name, path := range g.Files {
-		spec, ok := AdvisoryDAT[name]
-		if !ok {
-			return false
-		}
-		if g.Repo != spec.Repo || path != spec.Path {
-			return false
-		}
-		if spec.Selector == "branch" && g.Branch == spec.Value && g.Release == "" {
-			return true
-		}
-		if spec.Selector == "release" && g.Release == spec.Value && g.Branch == "" {
-			return true
-		}
-	}
-	return false
-}
-
-func isHxehexDiagnosticGroup(g CatalogGroup) bool {
-	if g.Repo != HxehexRepo || g.Branch != "main" || g.Release != "" || len(g.Files) != len(HxehexFiles) {
-		return false
-	}
-	for k, v := range HxehexFiles {
-		if g.Files[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
 // SafePath validates GitHub/local relative paths.
 func SafePath(value string) bool {
 	if value == "" {
@@ -169,53 +134,6 @@ type ResolvedEntry struct {
 	Size        int64
 	GitHash     string
 	ReleaseHash string
-}
-
-// ValidateTextPrefixFeed validates UTF-8 aligned non-default CIDRs and distinct-CIDR floor.
-func ValidateTextPrefixFeed(name string, data []byte) (v4, v6 int, err error) {
-	spec, ok := TextPrefixFeeds[name]
-	if !ok {
-		return 0, 0, fmt.Errorf("unknown text prefix feed %q", name)
-	}
-	text := strings.TrimPrefix(string(data), "\xef\xbb\xbf")
-	seen := make(map[netip.Prefix]bool)
-	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
-	for i, raw := range lines {
-		token := raw
-		if idx := strings.IndexByte(token, '#'); idx >= 0 {
-			token = token[:idx]
-		}
-		token = strings.TrimSpace(token)
-		if token == "" {
-			continue
-		}
-		addrPart, bitsPart, hasSlash := strings.Cut(token, "/")
-		if !hasSlash || strings.ContainsRune(addrPart, '%') || !isDigits(bitsPart) {
-			return 0, 0, fmt.Errorf("%s:%d: expected an aligned non-default CIDR", name, i+1)
-		}
-		p, perr := netip.ParsePrefix(token)
-		if perr != nil || p != p.Masked() || p.Bits() == 0 {
-			return 0, 0, fmt.Errorf("%s:%d: expected an aligned non-default CIDR", name, i+1)
-		}
-		if spec.Family == 4 && !p.Addr().Is4() {
-			return 0, 0, fmt.Errorf("%s:%d: expected an aligned non-default IPv4 CIDR", name, i+1)
-		}
-		if spec.Family == 6 && !p.Addr().Is6() {
-			return 0, 0, fmt.Errorf("%s:%d: expected an aligned non-default IPv6 CIDR", name, i+1)
-		}
-		if !seen[p] {
-			seen[p] = true
-			if p.Addr().Is4() {
-				v4++
-			} else {
-				v6++
-			}
-		}
-	}
-	if len(seen) < spec.Minimum {
-		return 0, 0, fmt.Errorf("%s: only %d distinct CIDRs; minimum=%d", name, len(seen), spec.Minimum)
-	}
-	return v4, v6, nil
 }
 
 func isDigits(s string) bool {
@@ -481,14 +399,6 @@ type TransferFunc func(fetchURL, output string, capBytes int64, metadata bool) e
 func DefaultTransfer(fetchURL, output string, capBytes int64, metadata bool) error {
 	_, _, err := httpTransfer(fetchURL, output, capBytes, metadata, nil)
 	return err
-}
-
-func defaultRevalidate(fetchURL, output string, headers map[string]string) (int, map[string]string, error) {
-	hdrs := map[string]string{"Cache-Control": "no-cache"}
-	for k, v := range headers {
-		hdrs[k] = v
-	}
-	return httpTransfer(fetchURL, output, MetadataCap, true, hdrs)
 }
 
 // Resolve resolves a CatalogGroup against the GitHub API using get.

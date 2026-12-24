@@ -1,7 +1,6 @@
 package maint
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -14,11 +13,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	maintstate "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/state"
 )
 
 // The pinned admission caps apply to proposed review batches, not to production.
@@ -42,51 +40,7 @@ func planningDecode[T any](v any) (T, error) {
 // Python uses compact UTF-8 for evidence fingerprints and spaced ASCII JSON
 // for maintenance action IDs, batch fingerprints and signal ordering.
 func planningJSON(v any, ascii bool) string {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		panic(err) // Internal JSON-compatible plan fields only.
-	}
-	raw := strings.TrimSuffix(b.String(), "\n")
-	var out strings.Builder
-	inString := false
-	for i := 0; i < len(raw); {
-		if inString && raw[i] == '\\' {
-			// Go escapes these two Unicode separators even with EscapeHTML off.
-			if !ascii && strings.HasPrefix(raw[i:], `\u2028`) {
-				out.WriteRune('\u2028')
-				i += 6
-				continue
-			}
-			if !ascii && strings.HasPrefix(raw[i:], `\u2029`) {
-				out.WriteRune('\u2029')
-				i += 6
-				continue
-			}
-			out.WriteString(raw[i : i+2])
-			i += 2
-			continue
-		}
-		r, n := utf8.DecodeRuneInString(raw[i:])
-		i += n
-		switch {
-		case r == '"':
-			inString = !inString
-			out.WriteRune(r)
-		case ascii && r >= 0x7f && r <= 0xffff:
-			fmt.Fprintf(&out, "\\u%04x", r)
-		case ascii && r > 0xffff:
-			hi, lo := utf16.EncodeRune(r)
-			fmt.Fprintf(&out, "\\u%04x\\u%04x", hi, lo)
-		default:
-			out.WriteRune(r)
-			if ascii && !inString && (r == ':' || r == ',') {
-				out.WriteByte(' ')
-			}
-		}
-	}
-	return out.String()
+	return maintstate.PlanningJSON(v, ascii)
 }
 
 func planningHash(v any) string {

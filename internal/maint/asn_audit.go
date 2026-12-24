@@ -354,24 +354,6 @@ type ASNAuditOptions struct {
 	Now                     func() time.Time
 }
 
-// RunASNAudit runs advisory monitoring, discovery and bounded research collection.
-func RunASNAudit(statePath, releaseDir, outPath, summaryPath, progressPath string, maxMonitor, maxResearch int, findingsPath ...string) error {
-	opts := ASNAuditOptions{
-		StatePath:           statePath,
-		ResearchProgress:    progressPath,
-		ReleaseDir:          releaseDir,
-		OutPath:             outPath,
-		SummaryPath:         summaryPath,
-		MaxMonitor:          maxMonitor,
-		MaxDiscoveryQueries: 20,
-		MaxResearch:         maxResearch,
-	}
-	if len(findingsPath) > 0 {
-		opts.FindingsProgress = findingsPath[0]
-	}
-	return RunASNAuditWithOptions(opts)
-}
-
 func deriveASNAuditStatus(monitoring, discovery, research map[string]any) string {
 	monStatus, _ := monitoring["status"].(string)
 	discStatus, _ := discovery["status"].(string)

@@ -1,6 +1,7 @@
-package maint
+package health
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -9,9 +10,23 @@ import (
 	"time"
 )
 
+// IsUnavailableSource identifies statuses that cannot be treated as negative evidence.
+func IsUnavailableSource(status string) bool {
+	switch strings.ToUpper(strings.TrimSpace(status)) {
+	case "", "UNAVAILABLE", "SOURCE_UNAVAILABLE", "TIMEOUT", "TIMED_OUT", "ERROR", "UNKNOWN", "RATE_LIMITED":
+		return true
+	default:
+		return false
+	}
+}
+
+// Digest returns the lowercase SHA-256 digest used by health bindings.
+func Digest(raw []byte) string { return fmt.Sprintf("%x", sha256.Sum256(raw)) }
+
 const (
 	defaultHealthIssueLabel = "production-health"
 	healthLifecycleSchema   = "v42-production-health-v2"
+	DefaultHealthIssueLabel = defaultHealthIssueLabel
 )
 
 var (
@@ -166,6 +181,9 @@ func sliceContains(xs []string, target string) bool {
 	}
 	return false
 }
+
+// SliceContains reports whether target occurs in xs.
+func SliceContains(xs []string, target string) bool { return sliceContains(xs, target) }
 
 // HealthSourceObservation represents one delivery endpoint (release_branch,
 // github_release, snapshot_release, cdn_branch, jsdelivr) in fixture/mock mode.
@@ -464,7 +482,7 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 		"recovery_action": recoveryAction,
 		"issues":          sortedIssues,
 	})
-	stateHash := healthDigest(hashBytes)[:12]
+	stateHash := Digest(hashBytes)[:12]
 
 	fp := ""
 	if healthState != "HEALTHY" && status != "RUN_IN_PROGRESS" {
@@ -478,7 +496,7 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 		}
 		fpRaw := fmt.Sprintf("%s|%s|%s|%s|%s|%s",
 			status, failureInfo.FailureClass, failedJob, failedStep, failureInfo.HeadSHA, in.SnapshotTag)
-		fp = healthDigest([]byte(fpRaw))[:16]
+		fp = Digest([]byte(fpRaw))[:16]
 	}
 
 	gen := ""

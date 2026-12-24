@@ -1,4 +1,4 @@
-package probe
+package vpn
 
 import (
 	"bytes"
@@ -1084,7 +1084,7 @@ func RunVPNGatePrepareWithDeps(ctx context.Context, workDir, reportPath string, 
 	}
 
 	report := diagnosticReport(map[string]any{"reason": "NO_APPROVED_TARGETS"})
-	if err := writeReportJSON(reportPath, report); err != nil {
+	if err := writeVPNReportJSON(reportPath, report); err != nil {
 		return err
 	}
 	// Never reuse a previously prepared plan if this run skips or fails.
@@ -1094,7 +1094,7 @@ func RunVPNGatePrepareWithDeps(ctx context.Context, workDir, reportPath string, 
 		report["status"] = "UNKNOWN"
 		report["reason"] = "PREPARE_ERROR"
 		report["prepare_error"] = errorCategory(err)
-		_ = writeReportJSON(reportPath, report)
+		_ = writeVPNReportJSON(reportPath, report)
 		return err
 	}
 
@@ -1131,7 +1131,7 @@ func RunVPNGatePrepareWithDeps(ctx context.Context, workDir, reportPath string, 
 	}
 	if _, err := AuthorizeExactTargets(targets, approved); err != nil {
 		report["reason"] = "TARGETS_NOT_AUTHORIZED"
-		return writeReportJSON(reportPath, report)
+		return writeVPNReportJSON(reportPath, report)
 	}
 
 	sha := d.Getenv("V41_RELEASE_COMMIT")
@@ -1189,7 +1189,7 @@ func RunVPNGatePrepareWithDeps(ctx context.Context, workDir, reportPath string, 
 		"max_attempts":      count,
 		"targets":           boundTargets,
 	})
-	if err := writeReportJSON(reportPath, report); err != nil {
+	if err := writeVPNReportJSON(reportPath, report); err != nil {
 		return err
 	}
 
@@ -1222,7 +1222,7 @@ func RunVPNGatePrepareWithDeps(ctx context.Context, workDir, reportPath string, 
 	}
 
 	report["reason"] = "PREPARED"
-	return writeReportJSON(reportPath, report)
+	return writeVPNReportJSON(reportPath, report)
 }
 
 func routeUsesTun(ctx context.Context, runCmd func(context.Context, []byte, string, ...string) ([]byte, error), ip string) (bool, error) {
@@ -1373,7 +1373,7 @@ func RunVPNGateMeasureWithDeps(ctx context.Context, workDir, reportPath string, 
 	})
 	save := func() {
 		report["attempts"] = attempts
-		_ = writeReportJSON(reportPath, report)
+		_ = writeVPNReportJSON(reportPath, report)
 	}
 	save()
 

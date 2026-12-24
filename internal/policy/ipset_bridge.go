@@ -3,7 +3,6 @@ package policy
 import (
 	"errors"
 	"net/netip"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -17,8 +16,6 @@ type regionalASNObservation = bgpindex.RegionalASNObservation
 type globalASNIPverseRecord = bgpindex.GlobalASNIPverseRecord
 
 const bgpIndexSchemaVersion = bgpindex.SchemaVersion
-
-func normalizeName(v string) string { return bgpindex.NormalizeName(v) }
 
 func cidrPrefix(cidr *router.CIDR) (netip.Prefix, bool) {
 	if cidr == nil || cidr.Prefix > 128 {
@@ -59,17 +56,6 @@ var curatedWideBlockedPrefixes = map[netip.Prefix]bool{
 	netip.MustParsePrefix("2a0a:f280::/32"):     true,
 }
 
-func isApprovedBlockedPrefix(prefix netip.Prefix) bool {
-	prefix = prefix.Masked()
-	if prefix.Bits() == prefix.Addr().BitLen() || curatedWideBlockedPrefixes[prefix] {
-		return true
-	}
-	if prefix.Addr().Is4() {
-		return prefix.Bits() >= 16
-	}
-	return prefix.Bits() >= 112
-}
-
 type risKey struct {
 	prefix netip.Prefix
 	asn    uint32
@@ -84,50 +70,26 @@ func parseRISPeerCount(token string) (risPeerCount, error) {
 	if token == "" || strings.Contains(token, "_") {
 		return risPeerCount{}, errors.New("invalid RIS peer count")
 	}
-	digits := strings.TrimPrefix(token, "+")
-	if len(strings.TrimPrefix(digits, "-")) > 4300 {
-		return risPeerCount{}, errors.New("RIS peer count is too long")
+	small, wide, err := bgpindex.ParseRISPeerCountParts(token)
+	return risPeerCount{small: small, wide: wide}, err
+}
+
+func (p risPeerCount) String() string {
+	if p.wide != nil {
+		return *p.wide
 	}
-	small, err := strconv.ParseInt(token, 10, 64)
-	if errors.Is(err, strconv.ErrRange) {
-		allDigits := len(digits) > 0
-		for i := 0; i < len(digits); i++ {
-			if digits[i] < '0' || digits[i] > '9' {
-				allDigits = false
-				break
-			}
-		}
-		if allDigits {
-			wide := strings.TrimLeft(digits, "0")
-			return risPeerCount{small: small, wide: &wide}, nil
-		}
-	}
-	return risPeerCount{small: small}, err
+	return strconv.FormatInt(p.small, 10)
 }
 
 func (p risPeerCount) greater(other risPeerCount) bool {
-	switch {
-	case p.wide == nil:
-		return other.wide == nil && p.small > other.small
-	case other.wide == nil:
-		return true
-	case len(*p.wide) != len(*other.wide):
-		return len(*p.wide) > len(*other.wide)
-	default:
-		return *p.wide > *other.wide
-	}
+	return bgpindex.RISPeerCountGreater(p.String(), other.String())
 }
 
 // address128 bridges legacy policy call sites directly to ipset.Uint128.
 type address128 = ipset.Uint128
 
 func addressValue(addr netip.Addr) address128 {
-	if addr.Is4() {
-		v, _ := ipset.Uint32FromAddr(addr)
-		return address128{Lo: uint64(v)}
-	}
-	v, _ := ipset.Uint128FromAddr(addr)
-	return v
+	return ipset.AddressValue128(addr)
 }
 
 type addressInterval struct {
@@ -137,9 +99,8 @@ type addressInterval struct {
 type intervalSet []addressInterval
 
 func prefixInterval(p netip.Prefix) addressInterval {
-	first := addressValue(p.Masked().Addr())
-	host := p.Addr().BitLen() - p.Bits()
-	return addressInterval{first: first, last: first.BlockEnd(host)}
+	r := ipset.PrefixRange128(p)
+	return addressInterval{first: r.Start, last: r.End}
 }
 
 func toRanges128(set intervalSet) []ipset.Range128 {
@@ -169,34 +130,15 @@ func mergeIntervals(values intervalSet) intervalSet {
 	if len(values) == 0 {
 		return nil
 	}
-	out := slices.Clone(values)
-	for _, value := range out {
-		if value.last.Less(value.first) {
-			return nil
-		}
+	ranges := ipset.MergeRanges128(toRanges128(values))
+	if len(ranges) == 0 {
+		return nil
 	}
-	slices.SortFunc(out, func(a, b addressInterval) int {
-		if c := a.first.Cmp(b.first); c != 0 {
-			return c
-		}
-		return a.last.Cmp(b.last)
-	})
-	n := 0
-	for _, value := range out {
-		if n != 0 {
-			last := &out[n-1]
-			next, ok := last.last.AddOne()
-			if !last.last.Less(value.first) || (ok && next == value.first) {
-				if last.last.Less(value.last) {
-					last.last = value.last
-				}
-				continue
-			}
-		}
-		out[n] = value
-		n++
+	out := make(intervalSet, len(ranges))
+	for i, r := range ranges {
+		out[i] = addressInterval{first: r.Start, last: r.End}
 	}
-	return out[:n]
+	return out
 }
 
 func (set intervalSet) subtract(mask intervalSet) intervalSet {

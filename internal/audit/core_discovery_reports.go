@@ -16,11 +16,9 @@ import (
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
-	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/upstream"
-	"google.golang.org/protobuf/proto"
 )
 
 const CoreReportSchema = "v42-core-report-v1"
@@ -193,58 +191,6 @@ func readGzipPrefixes(path string) ([]netip.Prefix, string, int64, error) {
 		return nil, "", 0, integrityErr("scan normalized set %s: %v", filepath.Base(path), err)
 	}
 	return prefixes, hex.EncodeToString(sum[:]), int64(len(raw)), nil
-}
-
-func parseStrictDATCategories(data []byte, required []string) (map[string][]netip.Prefix, error) {
-	if len(data) == 0 {
-		return nil, integrityErr("empty GeoIP DAT")
-	}
-	if bytes.HasPrefix(data, []byte("# Optional source unavailable during this build: ")) {
-		return nil, integrityErr("placeholder file is not a valid GeoIP DAT")
-	}
-	list := new(router.GeoIPList)
-	if err := proto.Unmarshal(data, list); err != nil {
-		return nil, integrityErr("invalid GeoIP DAT protobuf: %v", err)
-	}
-	if len(list.Entry) == 0 {
-		return nil, integrityErr("GeoIP DAT contains no categories")
-	}
-	out := make(map[string][]netip.Prefix, len(list.Entry))
-	for _, entry := range list.Entry {
-		if entry.InverseMatch {
-			return nil, integrityErr("GeoIP DAT contains inverse_match category %q", entry.CountryCode)
-		}
-		cat := strings.ToUpper(strings.TrimSpace(entry.CountryCode))
-		if cat == "" {
-			return nil, integrityErr("GeoIP DAT contains empty category code")
-		}
-		if _, dup := out[cat]; dup {
-			return nil, integrityErr("GeoIP DAT contains duplicate category %q", cat)
-		}
-		prefixes := make([]netip.Prefix, 0, len(entry.Cidr))
-		for _, c := range entry.Cidr {
-			addr, ok := netip.AddrFromSlice(c.Ip)
-			if !ok {
-				return nil, integrityErr("GeoIP DAT category %q contains invalid IP bytes", cat)
-			}
-			bits := int(c.Prefix)
-			if bits <= 0 || bits > addr.BitLen() {
-				return nil, integrityErr("GeoIP DAT category %q contains invalid or default prefix length %d", cat, bits)
-			}
-			p := netip.PrefixFrom(addr, bits)
-			if p != p.Masked() {
-				return nil, integrityErr("GeoIP DAT category %q contains non-canonical prefix %s", cat, p)
-			}
-			prefixes = append(prefixes, p)
-		}
-		out[cat] = prefixes
-	}
-	for _, req := range required {
-		if len(out[req]) == 0 {
-			return nil, integrityErr("GeoIP DAT missing or empty required category %q", req)
-		}
-	}
-	return out, nil
 }
 
 func parseStrictCoreTextFile(path string) ([]netip.Prefix, int, string, int64, error) {

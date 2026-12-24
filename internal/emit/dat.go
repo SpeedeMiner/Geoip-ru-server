@@ -1,13 +1,11 @@
 package emit
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"net/netip"
-	"os"
 	"path/filepath"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 	router "github.com/SpeedeMiner/Geoip-ru-server/internal/geoipproto"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
@@ -22,23 +20,11 @@ type ArtifactDigest struct {
 }
 
 func sha256Hex(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
+	return fileutil.SHA256BytesHex(data)
 }
 
 func writeAtomicLF(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
+	return fileutil.WriteAtomicLF(path, data)
 }
 
 func writeChecksumSidecar(outDir, filename string, data []byte) (ArtifactDigest, error) {

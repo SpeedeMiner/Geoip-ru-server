@@ -14,6 +14,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 )
@@ -78,8 +79,7 @@ type IntervalMismatch struct {
 }
 
 func sha256Bytes(b []byte) string {
-	s := sha256.Sum256(b)
-	return hex.EncodeToString(s[:])
+	return fileutil.SHA256BytesHex(b)
 }
 
 // CanonicalJSONPython encodes an arbitrary JSON value identically to Python's

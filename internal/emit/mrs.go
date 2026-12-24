@@ -24,10 +24,9 @@ var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
 
 // RejectPrivateMRS fails closed if forbidden geoip_PRIVATE.mrs* artifacts exist.
 func RejectPrivateMRS(outDir string) error {
-	for _, name := range []string{"geoip_PRIVATE.mrs", "geoip_PRIVATE.mrs.sha256sum"} {
-		if _, err := os.Lstat(filepath.Join(outDir, name)); err == nil {
-			return &replay.ExitCodeError{Code: 3, Err: fmt.Errorf("forbidden v41 artifact exists: %s", name)}
-		}
+	if err := replay.RejectPrivateMRS(outDir); err != nil {
+		name := strings.TrimPrefix(err.Error(), "Forbidden v41 artifact: ")
+		return &replay.ExitCodeError{Code: 3, Err: fmt.Errorf("forbidden v41 artifact exists: %s", name)}
 	}
 	return nil
 }

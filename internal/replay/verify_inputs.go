@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 )
 
 // ExitCodeError carries a deterministic geoip-ctl exit code:
@@ -47,17 +48,7 @@ func SHA256FileHex(path string) (string, error) {
 
 // SHA256File returns the lowercase hex SHA-256 digest of path.
 func SHA256File(path string) (string, int64, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", 0, err
-	}
-	defer f.Close()
-	h := sha256.New()
-	n, err := io.Copy(h, f)
-	if err != nil {
-		return "", 0, err
-	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
+	return fileutil.SHA256File(path)
 }
 
 func isValidSHA256Hex(s string) bool {
@@ -185,10 +176,6 @@ func requireVerifiedInputs(verified map[string]bool, required []string) error {
 	return nil
 }
 
-func verifyProvenanceTSV(inputsDir string, required ...string) (int, error) {
-	return verifyProvenanceTSVSelected(inputsDir, nil, required...)
-}
-
 func verifyProvenanceTSVSelected(inputsDir string, selected map[string]bool, required ...string) (int, error) {
 	return verifyProvenanceTSVProfile(inputsDir, selected, false, required...)
 }
@@ -301,10 +288,6 @@ func verifyProvenanceTSVProfileCached(inputsDir string, selected map[string]bool
 
 func blockAdvisoryInput(string) bool { return false }
 
-func replayRequiredInputs(_, _ bool) []string {
-	return requiredReplayInputs()
-}
-
 func requiredReplayInputs() []string {
 	required := []string{
 		"as-ip-blocks.tar.gz", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv",
@@ -364,12 +347,6 @@ func bindBuildFile(dst map[string]string, key, path string, cache ...*FileHashCa
 	}
 	dst[key] = digest
 	return nil
-}
-
-// Bind the verified lock/provenance, replay-affecting registries and restored RIS
-// members. A RIS family explicitly declared unknown must have no restored bytes.
-func buildInputBindings(inputsDir, dataDir, lockPath string) (map[string]string, error) {
-	return buildInputBindingsProfile(inputsDir, dataDir, lockPath, false)
 }
 
 func buildInputBindingsProfile(inputsDir, dataDir, lockPath string, coreBlocks bool) (map[string]string, error) {
@@ -637,12 +614,6 @@ func bindNormalizedFilesCached(out map[string]string, normDir, coreRawDir string
 		return errIntegrity("normalized PRIVATE set missing")
 	}
 	return nil
-}
-
-// VerifyBuildReplay revalidates the supplied replay before policy execution. Its
-// manifest is a local integrity binding, not a signature or a replacement for CAS.
-func VerifyBuildReplay(inputsDir, dataDir, replayDir, lockPath, asOf string) error {
-	return VerifyBuildReplayProfile(inputsDir, dataDir, replayDir, lockPath, asOf, false)
 }
 
 // VerifyBuildReplayProfile requires the caller to select the same prep profile

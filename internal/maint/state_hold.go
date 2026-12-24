@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 )
 
 const (
@@ -44,13 +46,7 @@ func parseHoldUTC(raw any) (time.Time, bool) {
 
 // formatHoldUTC formats a UTC instant in canonical Python isoformat (+00:00).
 func formatHoldUTC(t time.Time) string {
-	u := t.UTC()
-	if u.Nanosecond() == 0 {
-		return u.Format("2006-01-02T15:04:05+00:00")
-	}
-	// Truncate to microsecond precision to match Python datetime.isoformat().
-	us := u.Nanosecond() / 1000
-	return fmt.Sprintf("%s.%06d+00:00", u.Format("2006-01-02T15:04:05"), us)
+	return fileutil.FormatUTC(t, false)
 }
 
 func isExplicitUTC(t time.Time) bool {

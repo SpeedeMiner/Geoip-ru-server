@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"sort"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 )
 
 const (
@@ -184,7 +186,7 @@ func holdContextEqual(a, b HoldContext) bool {
 }
 
 func formatHoldUTC(t time.Time) string {
-	return t.UTC().Format("2006-01-02T15:04:05.999999+00:00")
+	return fileutil.FormatUTC(t, true)
 }
 
 // PrepareHoldInputs captures and verifies immutable HOLD inputs from published GitHub refs.

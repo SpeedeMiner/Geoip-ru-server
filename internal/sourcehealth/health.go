@@ -11,14 +11,15 @@ import (
 	"maps"
 	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/sourcehealth/worker"
 )
 
 type Snapshot struct {
@@ -26,11 +27,11 @@ type Snapshot struct {
 }
 
 type Options struct {
-	Previous, Candidate                                                               Snapshot
-	PreviousReleaseManifest, CandidateReleaseManifest, CandidateDAT, Builder, DataDir string
-	PreviousDAT                                                                       string
-	PreviousTag, CandidateTag, Predecessor, HealthyArchive, Mode                      string
-	NormalizedDir, BaseOrigins, BaseRIR, BaseBlocked                                  string
+	Previous, Candidate                                                      Snapshot
+	PreviousReleaseManifest, CandidateReleaseManifest, CandidateDAT, DataDir string
+	PreviousDAT                                                              string
+	PreviousTag, CandidateTag, Predecessor, HealthyArchive, Mode             string
+	NormalizedDir, BaseOrigins, BaseRIR, BaseBlocked                         string
 
 	ReviewedSemanticDriftSHA string
 }
@@ -81,11 +82,7 @@ func verifyDigest(path, expected string) error {
 }
 
 func readJSON(path string, target any) error {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(raw, target)
+	return fileutil.ReadJSON(path, target)
 }
 
 func loadPolicy(path, provenance string) (buildPolicy, map[string]json.RawMessage, error) {
@@ -204,7 +201,7 @@ func risInputs(input Snapshot, root string) ([2]map[string]any, error) {
 	return result, nil
 }
 
-func runWorker(builder, dir, command, filename string, req, result any) error {
+func runWorker(dir, command, filename string, req, result any) error {
 	raw, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -213,7 +210,7 @@ func runWorker(builder, dir, command, filename string, req, result any) error {
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		return err
 	}
-	if err := exec.Command(builder, command, path, dir).Run(); err != nil {
+	if err := worker.Run(command, []string{path, dir}); err != nil {
 		return err
 	}
 	response := filepath.Join(dir, filename)
@@ -341,7 +338,7 @@ func Run(opts Options, stdout io.Writer) error {
 		Rows []json.RawMessage `json:"rows"`
 	}
 	required := slices.Sorted(maps.Keys(newPaths))
-	if err := runWorker(opts.Builder, dir, "source-health-availability", "health-availability.json", map[string]any{
+	if err := runWorker(dir, "source-health-availability", "health-availability.json", map[string]any{
 		"previous": comparisonProvenance, "candidate": opts.Candidate.Provenance, "required": required, "advisory": []string{},
 	}, &availability); err != nil {
 		return err
@@ -397,7 +394,7 @@ func Run(opts Options, stdout io.Writer) error {
 		RoutingHard      []netip.Prefix          `json:"routing_hard"`
 		RoutingSentinels map[string][]netip.Addr `json:"routing_sentinels"`
 	}
-	if err := runWorker(opts.Builder, dir, "source-health-inventory", "health.json", map[string]any{
+	if err := runWorker(dir, "source-health-inventory", "health.json", map[string]any{
 		"snapshots":          specs,
 		"sentinel_path":      filepath.Join(opts.DataDir, "v41-routing-fixtures.tsv"),
 		"sentinel_sha256":    candidate.InputSHA["routing_fixtures"],
@@ -434,7 +431,7 @@ func Run(opts Options, stdout io.Writer) error {
 			Rows      []any
 		}
 	}
-	if err := runWorker(opts.Builder, dir, "source-health-publication", "health-publication.json", map[string]any{
+	if err := runWorker(dir, "source-health-publication", "health-publication.json", map[string]any{
 		"semantic_sources": rows, "predecessor_release_sha": opts.Predecessor, "observed_sha256": after,
 		"candidate_snapshot": tag, "integrity_ok": integrity, "core_blocks": candidate.CoreBlocks,
 		"input_provenance_sha256": candidate.ProvenanceSHA, "candidate_sha256": candidate.OutputSHA,

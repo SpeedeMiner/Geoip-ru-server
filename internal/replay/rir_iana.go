@@ -80,17 +80,6 @@ func validateRIRHeader(lines []string, expectedRegistry string, reference time.T
 	return time.Time{}, errSyntax("invalid/mismatched %s stats header", expectedRegistry)
 }
 
-// BuildRIRInventories ports build_v41_rir_legacy_inventory.py and build_rir_rukzby_prefixes.py.
-func BuildRIRInventories(
-	rirPaths map[string]string,
-	asOf time.Time,
-	asnOut, byKzASNOut, ruPrefixOut, legacyStatsOut string,
-	rukzbyOut, rukzbyStatsOut string,
-) (ruASNs map[uint32]bool, byKzASNs map[uint32]bool, ruRIRSpace ipset.Space, err error) {
-	return buildRIRInventories(rirPaths, asOf, asnOut, byKzASNOut, ruPrefixOut, legacyStatsOut,
-		rukzbyOut, rukzbyStatsOut, nil)
-}
-
 func buildRIRInventories(
 	rirPaths map[string]string, asOf time.Time,
 	asnOut, byKzASNOut, ruPrefixOut, legacyStatsOut, rukzbyOut, rukzbyStatsOut string,

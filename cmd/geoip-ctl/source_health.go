@@ -32,7 +32,6 @@ func runSourceHealth(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&opts.Candidate.Manifest, "manifest", "", "candidate policy manifest")
 	fs.StringVar(&opts.PreviousReleaseManifest, "previous-release-manifest", "", "bound predecessor release manifest")
 	fs.StringVar(&opts.CandidateReleaseManifest, "release-manifest", "", "candidate release manifest")
-	fs.StringVar(&opts.Builder, "builder", "", "native F-043-v2 worker")
 	fs.StringVar(&opts.DataDir, "data-dir", "", "reviewed source registries")
 	fs.StringVar(&opts.NormalizedDir, "normalized", "", "candidate normalized output")
 	fs.StringVar(&opts.BaseOrigins, "base-origins", "", "candidate selected origin base sidecar")

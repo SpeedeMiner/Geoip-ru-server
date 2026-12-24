@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
 )
 
 func ensureParentDir(path string) error {
@@ -12,7 +14,7 @@ func ensureParentDir(path string) error {
 }
 
 func writeBytesAtomicLF(path string, data []byte) error {
-	return os.WriteFile(path, data, 0644)
+	return fileutil.WriteAtomicLF(path, data)
 }
 
 func splitLinesLF(data []byte) []string {

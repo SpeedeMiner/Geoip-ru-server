@@ -240,7 +240,7 @@ if [[ -n "${REVIEWED_SEMANTIC_DRIFT_SHA:-}" ]]; then
   raw_args+=(--reviewed-semantic-drift-sha256 "$REVIEWED_SEMANTIC_DRIFT_SHA")
 fi
 /usr/bin/time -f "Source Health $stage wall=%e s peak=%M KiB" "$geoip_ctl" source-health \
-  --builder "$geoip_ctl" --data-dir "$scripts/../data" --normalized "$(dirname "$V41_MANIFEST")/$NORMALIZED_DIR" \
+  --data-dir "$scripts/../data" --normalized "$(dirname "$V41_MANIFEST")/$NORMALIZED_DIR" \
   --base-origins "$RU_PREFIX_INPUT" --base-rir "$RIR_PREFIX_INPUT" --base-blocked "$BLOCKED_IP_INPUT" \
   --previous "$previous_provenance" --candidate "$INPUT_PROVENANCE" --manifest "$V41_MANIFEST" \
   --dat "$V41_OUTPUT_FILE" --previous-dat "$RUNNER_TEMP/previous-geoip.dat" --previous-manifest "$previous_manifest" \

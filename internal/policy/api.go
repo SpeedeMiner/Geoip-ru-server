@@ -179,36 +179,6 @@ func bindSnapshotFromDirProfileWithHash(replayDir, bgpIndexDir, dataDir, asOf st
 	return Snapshot{AsOf: asOf, Files: files}, nil
 }
 
-// WriteSnapshotJSON writes a canonical LF JSON snapshot binding manifest.
-func WriteSnapshotJSON(path string, snap Snapshot) (string, error) {
-	// Normalize paths with ToSlash for manifest determinism across OSes.
-	norm := Snapshot{AsOf: snap.AsOf, Files: make(map[string]InputFile, len(snap.Files))}
-	for k, v := range snap.Files {
-		norm.Files[k] = InputFile{Path: filepath.ToSlash(v.Path), SHA256: v.SHA256}
-	}
-	raw, err := json.Marshal(norm)
-	if err != nil {
-		return "", err
-	}
-	raw = append(raw, '\n')
-	if err := os.WriteFile(path, raw, 0644); err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:]), nil
-}
-
-// ScenarioNames returns the sorted full catalog of source LOO scenarios.
-func ScenarioNames() []string {
-	catalog := policyScenarioCatalog()
-	names := make([]string, 0, len(catalog))
-	for name := range catalog {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
-}
-
 // RunSourceLOO executes the consolidated native Go Source LOO evaluation
 // backed by internal/ipset and preserving the exact PR #190 report schema and
 // BinaryDigest encoding.

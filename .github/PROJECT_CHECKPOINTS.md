@@ -1,4 +1,47 @@
-## Current state / resume from — CI and quality audit fixes, 2026-12-24 UTC
+## Current state / resume from — pre-push audit, 2026-12-24 UTC
+
+- F-ID N/A, R2 (source-health in-process refactor and shared `policy`/`ipset` bridge changes). Base: `origin/main` at `4d733e041d25fb0cf3c713a210992f6b4bf54f75`. Locally tested implementation HEAD: `cb991dfb12ed3058330eb1dd0805526c3a0d4e2a`; branch `codex/dead-code-selfexec-refactor` is seven commits ahead. Local checks PASS: `gofmt -l cmd internal` (empty), `go vet ./...`, `go test -race -count=1 ./...`, `git diff --check`, and `bash -n .github/scripts/verify_v41_publication_candidate.sh`. No remote CI has been run or claimed.
+- Protected dependency, registry and compatibility-contract diff is empty. Source Health no longer self-execs: no `exec.Command` or `--builder` remains in `internal/sourcehealth/`, `cmd/`, or the publication-candidate script. Worker command names remain as in-process dispatch identifiers and are covered by direct worker tests.
+- Extracted maint state, health and CAIDA ASN leaf packages; extracted VPN code and tests to `internal/probe/vpn`. The remaining `internal/maint` ASN/research and PR lifecycle/orchestrator split is deferred to a follow-up because those clusters depend on root-maint admission, state and API helpers. No push, PR creation, merge, workflow dispatch or remote CI has occurred.
+
+
+## Current state / resume from — probe VPN package split, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `6e0f37eb516337a8152b66d5bb193a5c6b1ec0eb`; Stage 4B VPN extraction is tested in the working tree on `codex/dead-code-selfexec-refactor`.
+- Moved VPN exact-target probing, inventory, identity, isolation, netns, watchdog, fixtures, and their tests into `internal/probe/vpn`. `cmd/geoip-ctl` uses the new package; root `internal/probe` retains compatibility entry points and shared reachability aliases/validation. No production policy, coverage, or dependency changes.
+- `go vet ./...` and `go test -race -count=1 ./...` PASS. `go.mod` and `go.sum` unchanged.
+- Next: continue Stage 4A ASN and PR leaf package splits and split remaining non-VPN `internal/probe` domains; then run requested final validation. No push, PR creation, or merge performed.
+
+## Current state / resume from — maint health package split, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `faf9cdecb1d296308a935a96a888d5e2fd3b59c6`; health extraction is tested in the local working tree on `codex/dead-code-selfexec-refactor`.
+- Moved deterministic production health classification, evaluation and incident reconciliation into `internal/maint/health`. Root `internal/maint` preserves type aliases and wrapper functions for existing callers. No policy or artifact coverage impact (N/A).
+- `go vet ./...` and `go test -race ./internal/maint/... ./cmd/geoip-ctl/...` PASS. No dependency changes.
+- Next: continue Stage 4A with ASN and PR leaf package boundaries; then Stage 4B probe/VPN.
+
+## Previous state / resume from — maint state package split, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `67291b059b761e14d1dd8e311a71b932c46ae359`; Stage 4A state extraction is tested in the working tree on `codex/dead-code-selfexec-refactor`.
+- Created `internal/maint/state` for strict state JSON decoding, canonical bytes/fingerprints, the managed state file inventory, and deterministic planning JSON. `internal/maint` retains compatibility wrappers and the state merge/HOLD facade; no CLI or caller signatures changed. No policy or coverage impact (N/A).
+- `go vet ./...` and `go test -race ./internal/maint/... ./cmd/geoip-ctl/...` PASS. No dependency changes.
+- Next: continue Stage 4A with a separate health leaf package after mapping its dependencies.
+
+## Previous state / resume from — shared helper deduplication, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `7ed3b81e83f0f380be884003c7479925cb1efeab`; Stage 3 is tested in the local working tree on `codex/dead-code-selfexec-refactor`. No open PR existed at inspection; no push or PR creation was performed.
+- Added `internal/fileutil` and deduplicated: atomic LF/file and JSON writes in emit/maint/policy/replay/audit/probe; byte/file SHA-256 in emit/golden/policy/replay; file copies in audit/replay; generic JSON read/write in sourcehealth/maint/audit/probe; UTC format in maint/policy. `bgpindex` now owns the shared strict CIDR/JSON integer/ASCII/integer separator/RIS count parsing; worker adapters delegate. `ipset` now owns 128-bit address, prefix range and range merge operations; duplicate `RejectPrivateMRS` validation delegates to replay's implementation.
+- No new Go modules; `go.mod` and `go.sum` unchanged. JSON indentation/newline/HTML escaping and timestamp styles are preserved. No production policy, registry or artifact coverage changes; impact N/A.
+- `gofmt -l cmd internal` empty, `go vet ./...`, `go test -race -count=1 ./...`, and `git diff --check` PASS. Full package build/test confirms no import cycle.
+- Next: Stage 4A package split for `internal/maint`, beginning at a leaf package and preserving the root facade.
+
+## Previous state / resume from — in-process Source Health, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `590b0a4730ba5ebeefbe5550c03784807445d688`; Stage 2 changes are tested in the local working tree on branch `codex/dead-code-selfexec-refactor`. No open PR existed at inspection; no push or PR creation was performed.
+- `internal/sourcehealth.Run` now calls `worker.Run` in-process. Removed `Options.Builder`, the `--builder` flag, and three `geoip-ctl` self-exec commands; removed the workflow script argument and inverted the ciguard assertion. Worker command tests call the worker package directly. No intended data, policy, or artifact coverage change (N/A).
+- `go vet ./...` and `go test -race ./cmd/geoip-ctl/... ./internal/sourcehealth/... ./internal/ciguard/...` PASS. `bash -n .github/scripts/verify_v41_publication_candidate.sh` PASS; no CR bytes. `rg` finds no `exec.Command` or `--builder` in `internal/sourcehealth/`, `cmd/`, or the publication script.
+- Next: Stage 3 helper deduplication, maintaining byte-identical serialization and no import cycles.
+
+## Previous state / resume from — CI and quality audit fixes, 2026-12-24 UTC
 
 - F-ID N/A, R1. Base and initial HEAD `11df06de819b2de49ef4ec186186f7dedf7c277c`, branch `fix/ci-audit-health-quality`. Tested working tree on this base; final commit and exact-HEAD CI are to be recorded in the PR.
 - Health fallback jobs accept failed recovery and use existing initial artifacts. Quality alert waits for state persistence and prevents closing on missing reports or invalid discovery. Corrected PR change detection, CAS build guard and obsolete lint trigger; removed orphan script.
@@ -227,6 +270,13 @@
 
 - PR #283 https://github.com/SpeedeMiner/Geoip-ru-server/pull/283 merged as `84fce8476bcb5c0095fb95a5f105eb6d0f5c801b`, base `e72ace0f06e8c911f774b7c6a4a0e206eb538af3`, checked HEAD `abe2fc1ec8802fd1ed1597148a97dad085209052`, F-ID N/A, R2. Nine PR workflows SUCCESS including https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50665114817 and https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50665114801. Main [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50665832387), [quality](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50666112352) and [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50666462580) SUCCESS. Publication unverified; IPv4/IPv6 artifact delta unmeasured.
 # Project checkpoint log
+
+## Current state / resume from — dead-code audit, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base `4d733e041d25fb0cf3c713a210992f6b4bf54f75`; tested tree is the content committed as `590b0a4730ba5ebeefbe5550c03784807445d688`. Working branch `codex/dead-code-selfexec-refactor`; GitHub had no open PR at inspection, and no push or PR creation was performed.
+- Removed confirmed unreferenced declarations across `internal/{audit,bgpindex,cas,gate,ipset,maint,policy,replay,upstream}` (733 deleted / 186 added lines, net 547 LOC). Moved `copyManagedState` and `runPolicyShadowCLI` into test-only files. Kept `parsePythonInt64` and `intervalSet.contains`: both have production callers despite appearing in the requested removal list. No production policy, registry, or data artifact changes; coverage impact N/A.
+- `gofmt -l cmd internal` empty; `go vet ./...`, `go test -race ./...`, and `git diff --check` PASS. `deadcode`/`staticcheck` unavailable locally with `GOPROXY=off`; exact symbol references were checked with `rg`.
+- Next: Stage 2, replace source-health self-exec with in-process worker calls; rerun affected checks and commit as a separate logical stage.
 
 ## Current state / resume from — CDN leak audit and P10, 2026-12-20 UTC
 
