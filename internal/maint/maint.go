@@ -17,18 +17,11 @@ import (
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
+	maintstate "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/state"
 )
 
 // StateFiles is the canonical 7-file managed state set synced on v42-maintenance-state.
-var StateFiles = []string{
-	"v42-asn-research-state.json",
-	"v42-findings-state.json",
-	"v42-review-state.json",
-	"v42-maintenance-actions-state.json",
-	"v42-production-health-state.json",
-	"asn_audit_prev.json",
-	"dns_bgp_audit_prev.json",
-}
+var StateFiles = maintstate.StateFiles
 
 func writeJSON(path string, v any) error {
 	if path == "" {

@@ -1,4 +1,11 @@
-## Current state / resume from — shared helper deduplication, 2026-12-24 UTC
+## Current state / resume from — maint state package split, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `67291b059b761e14d1dd8e311a71b932c46ae359`; Stage 4A state extraction is tested in the working tree on `codex/dead-code-selfexec-refactor`.
+- Created `internal/maint/state` for strict state JSON decoding, canonical bytes/fingerprints, the managed state file inventory, and deterministic planning JSON. `internal/maint` retains compatibility wrappers and the state merge/HOLD facade; no CLI or caller signatures changed. No policy or coverage impact (N/A).
+- `go vet ./...` and `go test -race ./internal/maint/... ./cmd/geoip-ctl/...` PASS. No dependency changes.
+- Next: continue Stage 4A with a separate health leaf package after mapping its dependencies.
+
+## Previous state / resume from — shared helper deduplication, 2026-12-24 UTC
 
 - F-ID N/A, R0. Base/tested HEAD `7ed3b81e83f0f380be884003c7479925cb1efeab`; Stage 3 is tested in the local working tree on `codex/dead-code-selfexec-refactor`. No open PR existed at inspection; no push or PR creation was performed.
 - Added `internal/fileutil` and deduplicated: atomic LF/file and JSON writes in emit/maint/policy/replay/audit/probe; byte/file SHA-256 in emit/golden/policy/replay; file copies in audit/replay; generic JSON read/write in sourcehealth/maint/audit/probe; UTC format in maint/policy. `bgpindex` now owns the shared strict CIDR/JSON integer/ASCII/integer separator/RIS count parsing; worker adapters delegate. `ipset` now owns 128-bit address, prefix range and range merge operations; duplicate `RejectPrivateMRS` validation delegates to replay's implementation.
