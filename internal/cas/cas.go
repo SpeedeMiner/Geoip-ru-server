@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,16 +25,18 @@ import (
 )
 
 const (
-	Repo       = "SpeedeMiner/Geoip-ru-server"
-	Tag        = "locked-inputs-cas"
-	API        = "repos/" + Repo + "/releases"
-	PublicBase = "https://github.com/" + Repo + "/releases/download"
-	RawBase    = "https://raw.githubusercontent.com/" + Repo
-	MaxTotal   = int64(2) << 30 // 2 GiB
-	MaxAssets  = 900
-	MaxIndex   = 32768
-	OrphanAge  = 7 * 24 * time.Hour
-	MaxLogSize = int64(32) << 20
+	Repo                    = "SpeedeMiner/Geoip-ru-server"
+	Tag                     = "locked-inputs-cas"
+	API                     = "repos/" + Repo + "/releases"
+	PublicBase              = "https://github.com/" + Repo + "/releases/download"
+	RawBase                 = "https://raw.githubusercontent.com/" + Repo
+	MaxTotal                = int64(2) << 30 // 2 GiB
+	MaxAssets               = 900
+	MaxAutoSnapshots        = 30
+	MaxPruneSnapshotsPerRun = 20
+	MaxIndex                = 32768
+	OrphanAge               = 7 * 24 * time.Hour
+	MaxLogSize              = int64(32) << 20
 )
 
 var (
@@ -746,46 +747,135 @@ func Matches(asset AssetMeta, spec replay.ReleaseAsset) bool {
 	return asset.State == "uploaded" && asset.Size == spec.Bytes && asset.Digest == "sha256:"+spec.SHA256
 }
 
-// ReferencedObjects fetches and verifies every stored index in assets and returns all referenced object names.
-func ReferencedObjects(assets map[string]AssetMeta, workDir string, tr Transport) (map[string]bool, error) {
+// storedIndices verifies every stored index and its object metadata before GC.
+func storedIndices(assets map[string]AssetMeta, workDir string, tr Transport) (map[string]Index, map[string]bool, error) {
+	stored := make(map[string]Index)
 	refs := make(map[string]bool)
+	refused := func(err error) (map[string]Index, map[string]bool, error) {
+		return nil, nil, fmt.Errorf("GC refused: %w", err)
+	}
 	for name, asset := range assets {
 		if !IndexRe.MatchString(name) {
 			continue
 		}
 		if asset.State != "uploaded" || asset.Size <= 0 || asset.Size > MaxIndex || !digestRe.MatchString(asset.Digest) {
-			return nil, errors.New("invalid stored manifest metadata")
+			return refused(errors.New("invalid stored manifest metadata"))
 		}
 		path := filepath.Join(workDir, name)
 		spec := replay.ReleaseAsset{Bytes: asset.Size, SHA256: strings.TrimPrefix(asset.Digest, "sha256:")}
 		if err := VerifiedFetch(tr, PublicBase+"/"+Tag+"/"+name, path, spec); err != nil {
-			return nil, err
+			return refused(err)
 		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
-			return nil, err
+			return refused(err)
 		}
 		data, err := ParseIndex(raw, name)
 		if err != nil {
-			return nil, err
+			return refused(err)
 		}
 		expected, err := PinnedIndex(Pin{data.SnapshotTag, data.ReleaseCommit, data.ReleaseManifestSHA256}, workDir, tr)
 		if err != nil {
-			return nil, err
+			return refused(err)
 		}
 		if !indicesEqual(data, expected) {
-			return nil, errors.New("stored index differs from pinned manifest; GC refused")
+			return refused(errors.New("stored index differs from pinned manifest"))
 		}
 		for _, ospec := range data.Objects {
 			obj := ObjectName(ospec)
 			existing, ok := assets[obj]
 			if !ok || !Matches(existing, ospec) {
-				return nil, errors.New("broken stored snapshot; GC refused")
+				return refused(errors.New("broken stored snapshot"))
 			}
 			refs[obj] = true
 		}
+		stored[name] = data
 	}
-	return refs, nil
+	return stored, refs, nil
+}
+
+// ReferencedObjects fetches and verifies every stored index in assets and returns all referenced object names.
+func ReferencedObjects(assets map[string]AssetMeta, workDir string, tr Transport) (map[string]bool, error) {
+	_, refs, err := storedIndices(assets, workDir, tr)
+	return refs, err
+}
+
+// PlanRetention selects old automatic indices and exclusively owned objects for removal.
+func PlanRetention(assets map[string]AssetMeta, stored map[string]Index, pendingIdx string, pendingObjs map[string]bool, maxAuto, maxPrune int) ([]string, []string, error) {
+	if maxAuto < 0 || maxPrune < 0 || !IndexRe.MatchString(pendingIdx) {
+		return nil, nil, errors.New("GC refused: invalid retention parameters")
+	}
+	type candidate struct {
+		name    string
+		created time.Time
+	}
+	var candidates []candidate
+	auto := 0
+	for name, idx := range stored {
+		pin := Pin{idx.SnapshotTag, idx.ReleaseCommit, idx.ReleaseManifestSHA256}
+		if ApprovedSeedPins[pin] {
+			continue
+		}
+		meta, ok := assets[name]
+		if !ok {
+			return nil, nil, errors.New("GC refused: missing stored index metadata")
+		}
+		created, err := time.Parse(time.RFC3339Nano, meta.CreatedAt)
+		if err != nil {
+			return nil, nil, fmt.Errorf("GC refused: invalid snapshot timestamp: %w", err)
+		}
+		auto++
+		if name != pendingIdx {
+			candidates = append(candidates, candidate{name, created})
+		}
+	}
+	if _, exists := stored[pendingIdx]; !exists {
+		approved := false
+		for pin, allowed := range ApprovedSeedPins {
+			if allowed && IndexName(pin.ReleaseCommit, pin.ManifestSHA256) == pendingIdx {
+				approved = true
+				break
+			}
+		}
+		if !approved {
+			auto++
+		}
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].created.Equal(candidates[j].created) {
+			return candidates[i].name < candidates[j].name
+		}
+		return candidates[i].created.Before(candidates[j].created)
+	})
+	n := min(max(0, auto-maxAuto), maxPrune, len(candidates))
+	var indices, objects []string
+	removed := make(map[string]bool, n)
+	for _, c := range candidates[:n] {
+		indices = append(indices, c.name)
+		removed[c.name] = true
+	}
+	kept := make(map[string]bool)
+	for name, idx := range stored {
+		if !removed[name] {
+			for _, spec := range idx.Objects {
+				kept[ObjectName(spec)] = true
+			}
+		}
+	}
+	prune := make(map[string]bool)
+	for name := range removed {
+		for _, spec := range stored[name].Objects {
+			obj := ObjectName(spec)
+			if !kept[obj] && !pendingObjs[obj] {
+				prune[obj] = true
+			}
+		}
+	}
+	for obj := range prune {
+		objects = append(objects, obj)
+	}
+	sort.Strings(objects)
+	return indices, objects, nil
 }
 
 // OrphanNames returns sorted object names unreferenced by any stored index or pending set and older than OrphanAge.
@@ -929,7 +1019,7 @@ func Seed(pin Pin, automatic bool, tr Transport, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	refs, err := ReferencedObjects(assets, work, tr)
+	stored, refs, err := storedIndices(assets, work, tr)
 	if err != nil {
 		return err
 	}
@@ -938,8 +1028,10 @@ func Seed(pin Pin, automatic bool, tr Transport, stdout io.Writer) error {
 			if !Matches(existing, spec) {
 				return errors.New("existing object differs; no overwrite")
 			}
-			if err := VerifiedFetch(tr, PublicBase+"/"+Tag+"/"+obj, filepath.Join(work, "check-"+obj), spec); err != nil {
-				return err
+			if obj != idxName {
+				if err := VerifiedFetch(tr, PublicBase+"/"+Tag+"/"+obj, filepath.Join(work, "check-"+obj), spec); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -947,13 +1039,31 @@ func Seed(pin Pin, automatic bool, tr Transport, stdout io.Writer) error {
 	for k := range pending {
 		pendingSet[k] = true
 	}
+	pruneIndices, pruneObjects, err := PlanRetention(assets, stored, idxName, pendingSet, MaxAutoSnapshots, MaxPruneSnapshotsPerRun)
+	if err != nil {
+		return err
+	}
 	orphans, err := OrphanNames(assets, refs, pendingSet, tr.Now())
 	if err != nil {
 		return err
 	}
+	objects := make(map[string]bool, len(pruneObjects)+len(orphans))
+	for _, obj := range append(pruneObjects, orphans...) {
+		objects[obj] = true
+	}
+	deleteObjects := make([]string, 0, len(objects))
+	for obj := range objects {
+		deleteObjects = append(deleteObjects, obj)
+	}
+	sort.Strings(deleteObjects)
+	deletions := append(append([]string(nil), pruneIndices...), deleteObjects...)
+	removed := make(map[string]bool, len(deletions))
+	for _, name := range deletions {
+		removed[name] = true
+	}
 	projected := make(map[string]AssetMeta, len(assets))
 	for k, v := range assets {
-		if !slices.Contains(orphans, k) {
+		if !removed[k] {
 			projected[k] = v
 		}
 	}
@@ -961,7 +1071,7 @@ func Seed(pin Pin, automatic bool, tr Transport, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	for _, obj := range orphans {
+	if len(deletions) > 0 {
 		cur, err := Inventory(false, tr)
 		if err != nil {
 			return err
@@ -969,10 +1079,20 @@ func Seed(pin Pin, automatic bool, tr Transport, stdout io.Writer) error {
 		if !inventoriesEqual(cur, assets) {
 			return errors.New("CAS inventory changed during cleanup")
 		}
-		if _, _, _, derr := tr.GH("api", "--method", "DELETE", fmt.Sprintf("%s/assets/%d", API, assets[obj].ID)); derr != nil {
-			return derr
+		for _, obj := range deletions {
+			if _, _, _, derr := tr.GH("api", "--method", "DELETE", fmt.Sprintf("%s/assets/%d", API, assets[obj].ID)); derr != nil {
+				return derr
+			}
+			delete(assets, obj)
 		}
-		delete(assets, obj)
+		after, err := Inventory(false, tr)
+		if err != nil {
+			return err
+		}
+		if !inventoriesEqual(after, assets) {
+			return errors.New("CAS inventory changed during cleanup")
+		}
+		fmt.Fprintf(stdout, "CAS prune: removed %d snapshots, %d objects (%d orphans)\n", len(pruneIndices), len(deleteObjects), len(orphans))
 	}
 	order := make([]string, 0, len(pending))
 	for obj := range pending {
