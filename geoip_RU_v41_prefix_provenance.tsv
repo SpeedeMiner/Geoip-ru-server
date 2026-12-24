@@ -440,9 +440,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					217.23.118.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					217.23.120.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					217.69.128.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					217.73.112.0/22
-core-company-asn-origins	CORE_CORPORATE exact origin					217.73.120.0/22
-core-company-asn-origins	CORE_CORPORATE exact origin					217.73.125.0/24
-core-company-asn-origins	CORE_CORPORATE exact origin					217.73.126.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					217.73.120.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					217.174.188.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					217.175.128.0/19
 core-company-asn-origins	CORE_CORPORATE exact origin					2001:678:14::/47

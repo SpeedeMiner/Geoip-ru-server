@@ -508,6 +508,7 @@ KZ	111.88.140.0/22	ripencc	allocated
 KZ	128.127.96.0/21	ripencc	allocated
 KZ	130.193.6.0/24	ripencc	allocated
 KZ	132.243.189.0/24	ripencc	allocated
+KZ	136.148.179.0/24	ripencc	assigned
 KZ	141.133.134.0/23	ripencc	allocated
 KZ	141.133.142.0/23	ripencc	allocated
 KZ	141.133.144.0/22	ripencc	allocated
@@ -6203,6 +6204,7 @@ RU	94.187.192.0/22	ripencc	allocated
 RU	94.187.196.0/22	ripencc	allocated
 RU	94.187.200.0/22	ripencc	allocated
 RU	94.187.204.0/22	ripencc	allocated
+RU	94.187.208.0/20	ripencc	allocated
 RU	94.188.0.0/17	ripencc	allocated
 RU	94.190.0.0/17	ripencc	allocated
 RU	94.198.0.0/21	ripencc	allocated
@@ -6759,6 +6761,7 @@ RU	109.238.240.0/20	ripencc	allocated
 RU	109.239.208.0/20	ripencc	allocated
 RU	109.252.0.0/16	ripencc	allocated
 RU	109.254.0.0/16	ripencc	allocated
+RU	111.88.72.0/23	ripencc	allocated
 RU	111.88.78.0/24	ripencc	assigned
 RU	111.88.80.0/22	ripencc	allocated
 RU	111.88.84.0/22	ripencc	allocated
@@ -6874,6 +6877,8 @@ RU	137.22.158.0/24	ripencc	assigned
 RU	137.22.159.0/24	ripencc	assigned
 RU	137.44.128.0/19	ripencc	allocated
 RU	137.44.160.0/21	ripencc	allocated
+RU	137.44.168.0/21	ripencc	allocated
+RU	137.44.176.0/20	ripencc	allocated
 RU	137.44.192.0/20	ripencc	assigned
 RU	137.44.208.0/21	ripencc	assigned
 RU	137.44.228.0/22	ripencc	assigned
@@ -6990,7 +6995,8 @@ RU	147.78.180.0/22	ripencc	allocated
 RU	147.78.188.0/22	ripencc	allocated
 RU	147.138.224.0/22	ripencc	allocated
 RU	147.138.228.0/22	ripencc	allocated
-RU	147.138.232.0/21	ripencc	allocated
+RU	147.138.232.0/22	ripencc	allocated
+RU	147.138.236.0/22	ripencc	allocated
 RU	147.138.240.0/20	ripencc	allocated
 RU	149.62.0.0/19	ripencc	allocated
 RU	149.62.48.0/21	ripencc	allocated
@@ -7020,6 +7026,7 @@ RU	152.89.108.0/22	ripencc	allocated
 RU	152.89.132.0/22	ripencc	allocated
 RU	152.89.196.0/24	ripencc	allocated
 RU	152.89.216.0/22	ripencc	allocated
+RU	152.228.110.0/23	ripencc	assigned
 RU	152.228.112.0/21	ripencc	allocated
 RU	152.228.120.0/21	ripencc	assigned
 RU	153.51.32.0/19	ripencc	assigned
