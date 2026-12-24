@@ -39,7 +39,8 @@ func TestQualityAuditPositiveDiscoveryBoundary(t *testing.T) {
 		}
 	}
 	alert := wf.Jobs["alert-quality"]
-	if alert == nil || !slices.Contains(alert.Needs, "positive-discovery") ||
+	if alert == nil || !slices.Contains(alert.Needs, "positive-discovery") || !slices.Contains(alert.Needs, "persist-quality-state") ||
+		!strings.Contains(alert.If, "needs.persist-quality-state.result != 'cancelled'") ||
 		strings.Contains(alert.If, "needs.positive-discovery.result == 'success'") {
 		t.Fatal("Quality alerts must accept optional Discovery without requiring its success")
 	}

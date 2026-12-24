@@ -1,8 +1,5 @@
 name: GeoIP v41 workflow syntax and source lint
 on:
-  push:
-    branches:
-      - feature/geoip-direct-rukzby-v41-integration
   pull_request:
     branches: [main]
 

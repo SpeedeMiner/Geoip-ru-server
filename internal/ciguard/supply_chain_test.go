@@ -96,7 +96,7 @@ func validateWorkflow(name, src string) error {
 
 	if name == "v42-quality-audit.yml" {
 		alert := wf.Jobs["alert-quality"]
-		if alert == nil || alert.If != "${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' }}" {
+		if alert == nil || alert.If != "${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' && needs.persist-quality-state.result != 'cancelled' }}" {
 			return fmt.Errorf("quality alert must run only on main after a successful quality audit")
 		}
 	}
@@ -123,7 +123,7 @@ func validateWorkflow(name, src string) error {
 			}
 		}
 		if !maps.Equal(wf.Jobs["build-ctl"].Permissions, map[string]string{"contents": "read"}) ||
-			wf.Jobs["build-ctl"].If != "" || len(wf.Jobs["build-ctl"].Needs) != 0 ||
+			wf.Jobs["build-ctl"].If != guard || len(wf.Jobs["build-ctl"].Needs) != 0 ||
 			!maps.Equal(wf.Jobs["resolve"].Permissions, map[string]string{"contents": "read", "actions": "read"}) ||
 			!maps.Equal(wf.Jobs["regression"].Permissions, map[string]string{"contents": "read"}) ||
 			!maps.Equal(wf.Jobs["verify"].Permissions, map[string]string{"contents": "read"}) {
