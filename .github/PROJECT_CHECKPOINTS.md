@@ -1,9 +1,9 @@
 ## Current state / resume from — maint PR package split, 2026-12-24 UTC
 
-- F-ID N/A, R0 structural refactor. Base `origin/main` `41becb1ee80e186f3912889d22a12ddcd76d16f1`; work is on local branch `codex/maint-package-split`. No push, PR, merge, workflow dispatch, or remote CI.
-- Stage 1 commit `e59eda5` expanded `internal/maint/state` and added `internal/maint/ghclient`. Stage 2 commit `da42a13` moved ASN audit/research and related code into `internal/maint/asn`. Stage 3 commit `07296a6` moved planning, Telegram CIDR audit, and review scheduling to `internal/maint/planning`. Stage 4 moves PR lifecycle/orchestration and fixtures to `internal/maint/pr`; root callers keep compatibility facades. No production inputs, policy, JSON/TSV formats, CLI flags, or exit codes intentionally changed.
-- Go `1.26.12` is used from `/tmp/toolchain/go` (outside the checkout). `go vet ./...` and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS on Stage 2 working tree. Coverage impact N/A.
-- Base `origin/main` `41becb1ee80e186f3912889d22a12ddcd76d16f1`; branch `codex/maint-package-split`. Stage 4 checks PASS on the implementation based on `07296a6`. Next: complete health and the root facade, then run the full repository race suite and package LOC map. No push, PR, merge, workflow dispatch, or remote CI.
+- F-ID N/A, R1 (package-boundary refactor and local verification only). Base `origin/main` `41becb1ee80e186f3912889d22a12ddcd76d16f1`; final local branch `codex/maint-package-split`. This checkpoint is included in the Stage 5 commit (the commit itself is the final local HEAD). No push, PR, merge, workflow dispatch, or remote CI.
+- Stages 1–5 are committed atomically: `e59eda5`, `da42a13`, `07296a6`, `edbf79b`, then the Stage 5 commit. The split covers state, ASN, planning, PR and health packages; root `internal/maint` retains compatibility facades and daily/periodic orchestration. No production inputs, policy, JSON/TSV formats, CLI flags, or exit codes intentionally changed. Coverage impact N/A.
+- Go `1.26.12` from `/tmp/toolchain/go` was used. Stage 5 `go vet ./...` and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS. Full final repository checks are recorded in the completion summary when finished. No remote CI result is claimed.
+- No `.toolchain/` is tracked or present in the checkout. No push, PR, merge, or remote CI.
 
 ### 2026-12-24 UTC — PR #2 Stage 2: ASN package extraction
 
@@ -22,6 +22,12 @@
 - F-ID N/A, R0 structural refactor. Base `da42a13`; branch `codex/maint-package-split`.
 - Moved admission/maintenance planning, coverage modeling, fixture and registry transformations, Telegram CIDR audit, and review scheduling into `internal/maint/planning`. Exported ASN and planning APIs plus state helpers (`ParseAsOfTime`, `PersistStateIfChanged`, `EnsureMap`, `ToAnyStringMap`) remove the root import dependency. Root command/caller compatibility facades remain. No policy or coverage impact (N/A).
 - `go vet ./...` PASS; `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS on the tested implementation. No remote CI. Next: Stage 4 `internal/maint/pr` extraction.
+
+### 2026-12-24 UTC — PR #2 Stage 5: health package extraction
+
+- F-ID N/A, R1 (structural refactor). Based on Stage 4 HEAD `edbf79b`; final local HEAD is this Stage 5 commit on `codex/maint-package-split`.
+- Moved health lifecycle, quality alert, fixed input recovery and their package tests into `internal/maint/health`. Root `internal/maint` retains compatibility facades and integration tests. No policy or production input changes; coverage impact N/A.
+- `gofmt -l cmd internal` is empty; `go vet ./...` PASS; `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS; full `go test -race -count=1 ./...` PASS; `git diff --check` PASS. All results are local; no remote CI was run. Protected dependency, data, eval, workflow and script diff is empty. No push or PR action.
 
 ### 2026-12-24 UTC — PR #2 Stage 4: PR lifecycle package extraction
 

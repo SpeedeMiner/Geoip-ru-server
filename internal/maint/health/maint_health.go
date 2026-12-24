@@ -1,4 +1,4 @@
-package maint
+package health
 
 import (
 	"bytes"
@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	mainthealth "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/health"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/pubgen"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
@@ -33,6 +32,7 @@ var (
 
 const (
 	rollingHealthTag            = "latest-geoip-client-v41"
+	RollingHealthTag            = rollingHealthTag
 	defaultHealthWorkflow       = "geoip-v41.yml"
 	defaultHealthRef            = "main"
 	defaultMaxReleaseAgeHours   = 30
@@ -64,7 +64,8 @@ var healthConfirmedTransientClasses = map[string]bool{
 	"NETWORK_TIMEOUT":                true,
 }
 
-type healthAPI func(string) (map[string]any, int, error)
+type HealthAPI func(string) (map[string]any, int, error)
+type healthAPI = HealthAPI
 
 // HealthCheckOptions configures geoip-ctl maint health check.
 type HealthCheckOptions struct {
@@ -319,7 +320,7 @@ func healthInt64(v any) int64 {
 }
 
 func healthDigest(raw []byte) string {
-	return mainthealth.Digest(raw)
+	return Digest(raw)
 }
 
 func healthRef(doc map[string]any) string {
@@ -451,14 +452,14 @@ func failureClassificationToMap(fc HealthFailureClassification) map[string]any {
 	}
 }
 
-func inspectProductionHealth(repo string, now time.Time, fetch pubgen.FetchFunc, api healthAPI) map[string]any {
+func inspectProductionHealth(repo string, now time.Time, fetch pubgen.FetchFunc, api HealthAPI) map[string]any {
 	return inspectProductionHealthWithOptions(repo, now, fetch, api, inspectHealthOpts{})
 }
 
 // inspectProductionHealthWithOptions observes the real generation, both releases,
 // the client hashes across origin & CDN, the IPv6 policy guard, production run cadence,
 // failure classification, and bounded recovery planning.
-func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen.FetchFunc, api healthAPI, opts inspectHealthOpts) map[string]any {
+func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen.FetchFunc, api HealthAPI, opts inspectHealthOpts) map[string]any {
 	nowUTC := now.UTC()
 	status := "HEALTHY"
 	recoveryAction := "NONE"

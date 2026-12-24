@@ -1,4 +1,4 @@
-package maint
+package health
 
 import (
 	"crypto/sha256"

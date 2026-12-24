@@ -152,7 +152,9 @@ func LoadResearchCoverageFrom(releaseDir, dataDir string, effective *ipset.Space
 
 func LoadAuditRUSpace(releaseDir string) (ipset.Space, error) {
 	categories, _, err := loadAuditDATSpaces(releaseDir)
-	if err != nil { return ipset.Space{}, err }
+	if err != nil {
+		return ipset.Space{}, err
+	}
 	return categories["RU"], nil
 }
 

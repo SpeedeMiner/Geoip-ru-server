@@ -1,4 +1,4 @@
-package maint
+package health
 
 import (
 	"encoding/json"
@@ -24,7 +24,7 @@ func qualityDoc(s string) map[string]any {
 
 func TestPositiveDiscoveryQualityAlerts(t *testing.T) {
 	dir := t.TempDir()
-	dataDir := filepath.Join("..", "..", ".github", "data")
+	dataDir := filepath.Join("..", "..", "..", ".github", "data")
 	path := filepath.Join(dir, "known-shadow.json")
 	write := func(name string, value any) string {
 		t.Helper()
@@ -137,7 +137,7 @@ func TestQualityPolicyLiteralQuotes(t *testing.T) {
 }
 
 func TestQualityPolicyRepositoryData(t *testing.T) {
-	policy, err := qualityPolicy(filepath.Join("..", "..", ".github", "data"))
+	policy, err := qualityPolicy(filepath.Join("..", "..", "..", ".github", "data"))
 	if err != nil || len(policy) == 0 {
 		t.Fatalf("policy entries=%d err=%v", len(policy), err)
 	}
@@ -363,7 +363,7 @@ func TestGeofeedQualityAlerts(t *testing.T) {
 func TestIXPQualityAlertsAndRegistryReconciliation(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"geoip_RU_company_asns.tsv", "geoip_RU_company_asn_policy.tsv", "v41-global-infrastructure-asns.tsv", "v42-verified-service-overlay.tsv", "v41-regional-admission-exclusions.tsv"} {
-		raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "data", name))
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "data", name))
 		if err != nil {
 			t.Fatal(err)
 		}
