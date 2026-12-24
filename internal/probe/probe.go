@@ -4,14 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"io"
+	"net/netip"
 	"os"
-	"os/exec"
 	"regexp"
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/probe/vpn"
 )
 
 const (
@@ -20,8 +21,11 @@ const (
 )
 
 var (
-	sha40Re = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	sha64Re = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	sha40Re           = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	sha64Re           = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	exactTargetIDRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+	exactTargetHostRe = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+	countryCodeRe     = regexp.MustCompile(`^[A-Z]{2}$`)
 )
 
 func writeReportJSON(path string, doc map[string]any) error {
@@ -48,27 +52,17 @@ func BaseReport(adapter, status, reason string) map[string]any {
 // RunVPNGatePrepare validates targets, verifies the pinned immutable release snapshot,
 // discovers bounded public OpenVPN profiles, and writes workDir/measure.json when ready.
 func RunVPNGatePrepare(workDir, reportPath string) error {
-	return RunVPNGatePrepareWithDeps(context.Background(), workDir, reportPath, nil)
+	return vpn.RunVPNGatePrepare(workDir, reportPath)
 }
 
 // RunVPNGateMeasure executes bounded isolated VPN exact-target measurements inside a disposable netns.
 func RunVPNGateMeasure(workDir, reportPath string) error {
-	return RunVPNGateMeasureWithDeps(context.Background(), workDir, reportPath, nil)
+	return vpn.RunVPNGateMeasure(workDir, reportPath)
 }
 
 // RunVPNWatchdogPreflight checks that GNU timeout terminates a hung child cleanly.
 func RunVPNWatchdogPreflight(ctx context.Context) error {
-	tctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(tctx, "sleep", "5")
-	err := cmd.Run()
-	if err == nil {
-		return errors.New("watchdog preflight failed: child exited without timeout")
-	}
-	if !errors.Is(tctx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("watchdog preflight unexpected error: %w", err)
-	}
-	return nil
+	return vpn.RunVPNWatchdogPreflight(ctx)
 }
 
 // MarkVPNFailure updates a VPN gate report JSON after a namespace or watchdog failure.
@@ -93,4 +87,28 @@ func MarkVPNFailure(reportPath string) error {
 		}
 	}
 	return writeReportJSON(reportPath, doc)
+}
+
+// SnapshotPin is retained as a compatibility alias for reachability correlation APIs.
+type SnapshotPin = vpn.SnapshotPin
+
+// ValidateSnapshotPin validates immutable lowercase hex pins.
+func ValidateSnapshotPin(pin SnapshotPin) error { return vpn.ValidateSnapshotPin(pin) }
+
+// IsUnavailableProbeStatus identifies statuses that cannot serve as negative evidence.
+func IsUnavailableProbeStatus(status string) bool { return vpn.IsUnavailableProbeStatus(status) }
+
+const ApprovedProbePort = vpn.ApprovedProbePort
+
+func ParsePublicIPv4(raw string) (netip.Addr, error) { return vpn.ParsePublicIPv4(raw) }
+func DecodeStrictJSON(raw []byte, dst any) error     { return vpn.DecodeStrictJSON(raw, dst) }
+
+func writeCanonicalProbeJSON(v any, w io.Writer) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	_, err = w.Write(b)
+	return err
 }

@@ -1,3 +1,10 @@
+## Current state / resume from — probe VPN package split, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `6e0f37eb516337a8152b66d5bb193a5c6b1ec0eb`; Stage 4B VPN extraction is tested in the working tree on `codex/dead-code-selfexec-refactor`.
+- Moved VPN exact-target probing, inventory, identity, isolation, netns, watchdog, fixtures, and their tests into `internal/probe/vpn`. `cmd/geoip-ctl` uses the new package; root `internal/probe` retains compatibility entry points and shared reachability aliases/validation. No production policy, coverage, or dependency changes.
+- `go vet ./...` and `go test -race -count=1 ./...` PASS. `go.mod` and `go.sum` unchanged.
+- Next: continue Stage 4A ASN and PR leaf package splits and split remaining non-VPN `internal/probe` domains; then run requested final validation. No push, PR creation, or merge performed.
+
 ## Current state / resume from — maint health package split, 2026-12-24 UTC
 
 - F-ID N/A, R0. Base/tested HEAD `faf9cdecb1d296308a935a96a888d5e2fd3b59c6`; health extraction is tested in the local working tree on `codex/dead-code-selfexec-refactor`.

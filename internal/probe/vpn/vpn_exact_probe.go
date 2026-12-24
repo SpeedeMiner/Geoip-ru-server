@@ -1,4 +1,4 @@
-package probe
+package vpn
 
 import (
 	"bufio"
