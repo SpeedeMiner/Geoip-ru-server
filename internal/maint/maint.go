@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/fileutil"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/ghclient"
 	maintstate "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/state"
 )
 
@@ -111,18 +112,7 @@ func recoverStateFromGitHistory(git func(...string) *exec.Cmd, repoDir, ref, rel
 }
 
 func remoteBranchSHA(git func(...string) *exec.Cmd, remote, branch string) (string, bool, error) {
-	out, err := git("ls-remote", "--exit-code", "--heads", remote, "refs/heads/"+branch).Output()
-	if err == nil {
-		fields := strings.Fields(strings.TrimSpace(string(out)))
-		if len(fields) > 0 {
-			return fields[0], true, nil
-		}
-		return "", false, fmt.Errorf("cannot read authoritative state branch")
-	}
-	if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 2 {
-		return "", false, nil
-	}
-	return "", false, fmt.Errorf("cannot read authoritative state branch")
+	return ghclient.RemoteBranchSHA(git, remote, branch)
 }
 
 // RunStateDiff compares canonical managed state files between beforeDir and afterDir
@@ -915,30 +905,11 @@ func RecordAuthorizationBlocked(statePath, planPath, reason string) error {
 
 // admissionGitHubClient never follows redirects carrying a writer credential.
 func admissionGitHubClient() *http.Client {
-	return &http.Client{
-		Timeout: 15 * time.Second,
-		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	return ghclient.AdmissionHTTPClient()
 }
 
 func validAdmissionRepo(repo string) bool {
-	parts := strings.Split(repo, "/")
-	if len(parts) != 2 {
-		return false
-	}
-	for _, part := range parts {
-		if part == "" || part == "." || part == ".." {
-			return false
-		}
-		for _, ch := range part {
-			if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-", ch) {
-				return false
-			}
-		}
-	}
-	return true
+	return ghclient.ValidAdmissionRepo(repo)
 }
 
 func admissionGitHubGET(client *http.Client, repo, suffix, token string, dest any) (int, error) {

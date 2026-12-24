@@ -1,4 +1,4 @@
-package maint
+package state
 
 import (
 	"fmt"
@@ -44,10 +44,16 @@ func parseHoldUTC(raw any) (time.Time, bool) {
 	return t.UTC(), true
 }
 
+// ParseHoldUTC parses the canonical UTC timestamps accepted by HOLD state.
+func ParseHoldUTC(raw any) (time.Time, bool) { return parseHoldUTC(raw) }
+
 // formatHoldUTC formats a UTC instant in canonical Python isoformat (+00:00).
 func formatHoldUTC(t time.Time) string {
 	return fileutil.FormatUTC(t, false)
 }
+
+// FormatHoldUTC formats a UTC instant in the persisted HOLD timestamp format.
+func FormatHoldUTC(t time.Time) string { return formatHoldUTC(t) }
 
 func isExplicitUTC(t time.Time) bool {
 	if t.IsZero() {

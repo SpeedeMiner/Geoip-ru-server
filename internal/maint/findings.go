@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	maintstate "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/state"
 	"net/netip"
 	"os"
 	"sort"
@@ -211,45 +212,7 @@ func findingISO(now time.Time) string { return now.UTC().Format("2006-01-02T15:0
 // pruneFindings removes only old closed findings. Older state files record the
 // closure or evaluation time in last_researched instead of updated_at/resolved_at.
 func pruneFindings(state map[string]any, now time.Time) {
-	findings, _ := state["findings"].(map[string]any)
-	actions, _ := state["corrective_actions"].(map[string]any)
-	cutoff := now.UTC().AddDate(0, 0, -30)
-	if now.IsZero() {
-		return
-	}
-	for key, raw := range findings {
-		entry, ok := raw.(map[string]any)
-		if !ok || (entry["status"] != "RESOLVED" && entry["status"] != "EXPECTED") {
-			continue
-		}
-		if rawAction, exists := actions[key]; exists {
-			action, ok := rawAction.(map[string]any)
-			if !ok || (action["status"] != "MERGED" && action["status"] != "CANCELLED_RESOLVED") {
-				continue
-			}
-		} else if status := researchText(entry["corrective_action_status"]); status != "" && status != "NONE" && status != "MONITORING_ONLY" && status != "MERGED" && status != "CANCELLED_RESOLVED" {
-			continue
-		}
-		var latest time.Time
-		valid := true
-		for _, field := range []string{"updated_at", "resolved_at", "last_researched"} {
-			value := entry[field]
-			if value == nil || value == "" {
-				continue
-			}
-			stamp := researchTime(value)
-			if stamp.IsZero() {
-				valid = false
-				break
-			}
-			if stamp.After(latest) {
-				latest = stamp
-			}
-		}
-		if valid && !latest.IsZero() && latest.Before(cutoff) {
-			delete(findings, key)
-		}
-	}
+	maintstate.PruneFindings(state, now)
 }
 
 func findingHistory(entry map[string]any, now time.Time) {

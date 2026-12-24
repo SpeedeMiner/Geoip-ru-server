@@ -1,3 +1,10 @@
+## Current state / resume from — maint state foundation, 2026-12-24 UTC
+
+- F-ID N/A, R0 structural refactor. Base `origin/main` `41becb1ee80e186f3912889d22a12ddcd76d16f1`; work is on local branch `codex/maint-package-split`. No push, PR, merge, workflow dispatch, or remote CI.
+- Expanded `internal/maint/state` with deterministic state merges, HOLD/recovery logic, merge fixtures, cloning/integer/ASN-state helpers, and findings retention pruning. Added `internal/maint/ghclient` for redirect-safe HTTP client setup, repo validation, and remote branch SHA lookup. Existing `internal/maint` call sites retain compatibility facades. No production inputs, policy, JSON/TSV formats, CLI flags, or exit codes intentionally changed.
+- Go `1.26.12` is installed locally under `.toolchain/go`. `go vet ./...` PASS and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS on the tested working tree. Coverage impact N/A.
+- Tested working tree is based on `41becb1`; local stage commit records this checkpoint. Next extend `internal/maint/asn` and preserve the acyclic dependency graph. Full repository race suite, package map, and final verification remain pending. No remote CI claimed.
+
 ## Current state / resume from — pre-push audit, 2026-12-24 UTC
 
 - F-ID N/A, R2 (source-health in-process refactor and shared `policy`/`ipset` bridge changes). Base: `origin/main` at `4d733e041d25fb0cf3c713a210992f6b4bf54f75`. Locally tested implementation HEAD: `cb991dfb12ed3058330eb1dd0805526c3a0d4e2a`; branch `codex/dead-code-selfexec-refactor` is seven commits ahead. Local checks PASS: `gofmt -l cmd internal` (empty), `go vet ./...`, `go test -race -count=1 ./...`, `git diff --check`, and `bash -n .github/scripts/verify_v41_publication_candidate.sh`. No remote CI has been run or claimed.

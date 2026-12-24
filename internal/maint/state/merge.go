@@ -1,4 +1,4 @@
-package maint
+package state
 
 import (
 	"bytes"
@@ -41,6 +41,9 @@ func cloneStateMap(m map[string]any) map[string]any {
 	}
 	return out
 }
+
+// CloneStateMap deep-copies JSON-like state maps.
+func CloneStateMap(m map[string]any) map[string]any { return cloneStateMap(m) }
 
 func cloneStateValue(v any) any {
 	switch x := v.(type) {
@@ -97,6 +100,9 @@ func stateInt(v any) int {
 		return n
 	}
 }
+
+// StateInt converts the JSON integer forms used in managed state to int.
+func StateInt(v any) int { return stateInt(v) }
 
 func stateString(m map[string]any, key string) string {
 	if m == nil {
@@ -1415,3 +1421,6 @@ func mapFromStringKeys(m map[string]string) map[string]bool {
 	}
 	return out
 }
+
+// MapFromStringKeys converts map keys to a set.
+func MapFromStringKeys(m map[string]string) map[string]bool { return mapFromStringKeys(m) }

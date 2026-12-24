@@ -1,4 +1,4 @@
-package maint
+package state
 
 import (
 	"bytes"
@@ -213,6 +213,9 @@ func decodeFixtureJSON(raw []byte, dst any) error {
 	}
 	return strictFixtureDecode(b, dst)
 }
+
+// DecodeFixtureJSON strictly decodes one fixture object.
+func DecodeFixtureJSON(raw []byte, dst any) error { return decodeFixtureJSON(raw, dst) }
 
 func strictFixtureDecode(b []byte, dst any) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
