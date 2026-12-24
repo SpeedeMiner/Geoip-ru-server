@@ -172,11 +172,6 @@ type inspectHealthOpts struct {
 	FailedLogFetcher   func(runID int64) string
 }
 
-// Fetch only the bounded release/client files required by the health monitor.
-func healthFetch(rawURL string, timeout time.Duration) ([]byte, error) {
-	return healthFetchWithClient(nil, rawURL, timeout)
-}
-
 func healthFetchWithClient(client *http.Client, rawURL string, timeout time.Duration) ([]byte, error) {
 	if client == nil {
 		client = &http.Client{Timeout: timeout}
@@ -1345,16 +1340,6 @@ func appendSummaryText(path, text string) error {
 		return wErr
 	}
 	return cErr
-}
-
-// RunHealthCheck runs production health evaluation with default options.
-func RunHealthCheck(repo, statePath, outPath, summaryPath string) error {
-	return RunHealthCheckWithOptions(HealthCheckOptions{
-		Repo:        repo,
-		StatePath:   statePath,
-		OutPath:     outPath,
-		SummaryPath: summaryPath,
-	})
 }
 
 // RunHealthCheckWithOptions evaluates live production health, plans bounded recovery,

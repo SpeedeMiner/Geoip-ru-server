@@ -18,8 +18,6 @@ type globalASNIPverseRecord = bgpindex.GlobalASNIPverseRecord
 
 const bgpIndexSchemaVersion = bgpindex.SchemaVersion
 
-func normalizeName(v string) string { return bgpindex.NormalizeName(v) }
-
 func cidrPrefix(cidr *router.CIDR) (netip.Prefix, bool) {
 	if cidr == nil || cidr.Prefix > 128 {
 		return netip.Prefix{}, false
@@ -59,17 +57,6 @@ var curatedWideBlockedPrefixes = map[netip.Prefix]bool{
 	netip.MustParsePrefix("2a0a:f280::/32"):     true,
 }
 
-func isApprovedBlockedPrefix(prefix netip.Prefix) bool {
-	prefix = prefix.Masked()
-	if prefix.Bits() == prefix.Addr().BitLen() || curatedWideBlockedPrefixes[prefix] {
-		return true
-	}
-	if prefix.Addr().Is4() {
-		return prefix.Bits() >= 16
-	}
-	return prefix.Bits() >= 112
-}
-
 type risKey struct {
 	prefix netip.Prefix
 	asn    uint32
@@ -103,19 +90,6 @@ func parseRISPeerCount(token string) (risPeerCount, error) {
 		}
 	}
 	return risPeerCount{small: small}, err
-}
-
-func (p risPeerCount) greater(other risPeerCount) bool {
-	switch {
-	case p.wide == nil:
-		return other.wide == nil && p.small > other.small
-	case other.wide == nil:
-		return true
-	case len(*p.wide) != len(*other.wide):
-		return len(*p.wide) > len(*other.wide)
-	default:
-		return *p.wide > *other.wide
-	}
 }
 
 // address128 bridges legacy policy call sites directly to ipset.Uint128.

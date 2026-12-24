@@ -850,17 +850,6 @@ func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now ti
 	return nil
 }
 
-// RunDNSBGPAudit evaluates actual DNS and BGP evidence against a verified
-// production DAT. Findings remain advisory and never mutate a registry.
-func RunDNSBGPAudit(releaseDir, previousPath, outPath, summaryPath string) error {
-	return RunDNSBGPAuditWithOptions(DNSBGPAuditOptions{
-		ReleaseDir:   releaseDir,
-		PreviousPath: previousPath,
-		OutPath:      outPath,
-		SummaryPath:  summaryPath,
-	})
-}
-
 // RunDNSBGPAuditWithOptions runs the DNS/BGP audit and optionally updates
 // the managed dns_bgp_audit_prev.json baseline without clobbering it on outage.
 func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {

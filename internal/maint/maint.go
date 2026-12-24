@@ -110,36 +110,6 @@ func atomicWriteFile(dst string, data []byte, perm os.FileMode) error {
 	return os.Rename(tmp, dst)
 }
 
-// copyManagedState validates all available authoritative files before copying any.
-func copyManagedState(srcDir, dstDir string, files []string) error {
-	staged := make(map[string][]byte)
-	for _, name := range files {
-		src := filepath.Join(srcDir, name)
-		b, err := os.ReadFile(src)
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("read state %s: %w", name, err)
-		}
-		if _, err := DecodeStateJSONStrict(b); err != nil {
-			return fmt.Errorf("corrupt state %s: %w", name, err)
-		}
-		staged[name] = b
-	}
-	for name, b := range staged {
-		dst := filepath.Join(dstDir, name)
-		tmp := dst + ".tmp"
-		if err := os.WriteFile(tmp, b, 0o600); err != nil {
-			return err
-		}
-		if err := os.Rename(tmp, dst); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func recoverStateFromGitHistory(git func(...string) *exec.Cmd, repoDir, ref, relPath string, maxDepth int) map[string]any {
 	if maxDepth <= 0 {
 		maxDepth = 10
@@ -906,27 +876,9 @@ func buildReviewSchedule(dataDir, statePath string, now time.Time) (map[string]a
 	}, nil
 }
 
-// RunReviewSchedule reads the ten dated registries and reports actual due items.
-func RunReviewSchedule(statePath, outPath, summaryPath string) error {
-	return RunReviewScheduleWithOptions(ReviewScheduleOptions{
-		StatePath:   statePath,
-		OutPath:     outPath,
-		SummaryPath: summaryPath,
-	})
-}
-
 // =========================================================================
 // 4. ASN Audit & Auto-Admission
 // =========================================================================
-
-// RunASNAdmissionPlan builds an admission plan JSON from managed research state and audit report.
-func RunASNAdmissionPlan(statePath, auditPath, outPath string) error {
-	return RunASNAdmissionPlanWithOptions(ASNAdmissionPlanOptions{
-		StatePath: statePath,
-		AuditPath: auditPath,
-		OutPath:   outPath,
-	})
-}
 
 // RecordAuthorizationBlockedWithKind annotates admission or maintenance state when AUTO_ADMISSION_TOKEN is unavailable.
 func RecordAuthorizationBlockedWithKind(kind, statePath, planPath, reason string) error {
@@ -980,16 +932,6 @@ func RecordAuthorizationBlocked(statePath, planPath, reason string) error {
 // =========================================================================
 // 5. Maintenance Actions
 // =========================================================================
-
-// RunMaintenanceActionsFromReports builds a maintenance plan JSON from audit/review reports.
-func RunMaintenanceActionsFromReports(statePath, asnAuditPath, reviewPath, outPath string) error {
-	return RunMaintenanceActionsFromReportsWithOptions(MaintenanceActionsOptions{
-		StatePath:    statePath,
-		ASNAuditPath: asnAuditPath,
-		ReviewPath:   reviewPath,
-		OutPath:      outPath,
-	})
-}
 
 // =========================================================================
 // 6. Admission PR Preflight & Reconcile

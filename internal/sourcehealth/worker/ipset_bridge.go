@@ -98,15 +98,6 @@ func (set intervalSet) subtract(mask intervalSet) intervalSet {
 	return fromSet128(a.Subtract(b))
 }
 
-func (set intervalSet) intersect(other intervalSet) intervalSet {
-	if len(set) == 0 || len(other) == 0 {
-		return nil
-	}
-	a, _ := ipset.FromRanges128(toRanges128(set))
-	b, _ := ipset.FromRanges128(toRanges128(other))
-	return fromSet128(a.Intersect(b))
-}
-
 func (set intervalSet) size() string {
 	if len(set) == 0 {
 		return "0"

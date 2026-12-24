@@ -101,25 +101,6 @@ func (a Uint128) BlockEnd(hostBits int) Uint128 {
 	}
 }
 
-// BlockStart returns a with the lowest hostBits cleared to 0.
-// hostBits must be in [0, 128]; out-of-range values are clamped.
-func (a Uint128) BlockStart(hostBits int) Uint128 {
-	switch {
-	case hostBits <= 0:
-		return a
-	case hostBits < 64:
-		mask := ^((uint64(1) << hostBits) - 1)
-		return Uint128{Hi: a.Hi, Lo: a.Lo & mask}
-	case hostBits == 64:
-		return Uint128{Hi: a.Hi, Lo: 0}
-	case hostBits < 128:
-		hiMask := ^((uint64(1) << (hostBits - 64)) - 1)
-		return Uint128{Hi: a.Hi & hiMask, Lo: 0}
-	default:
-		return ZeroUint128
-	}
-}
-
 // Uint32FromAddr converts an IPv4 netip.Addr to uint32.
 // IPv6 addresses (including IPv4-mapped IPv6) return (0, false).
 func Uint32FromAddr(addr netip.Addr) (uint32, bool) {

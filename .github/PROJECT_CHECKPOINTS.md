@@ -228,6 +228,13 @@
 - PR #283 https://github.com/SpeedeMiner/Geoip-ru-server/pull/283 merged as `84fce8476bcb5c0095fb95a5f105eb6d0f5c801b`, base `e72ace0f06e8c911f774b7c6a4a0e206eb538af3`, checked HEAD `abe2fc1ec8802fd1ed1597148a97dad085209052`, F-ID N/A, R2. Nine PR workflows SUCCESS including https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50665114817 and https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50665114801. Main [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50665832387), [quality](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50666112352) and [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/50666462580) SUCCESS. Publication unverified; IPv4/IPv6 artifact delta unmeasured.
 # Project checkpoint log
 
+## Current state / resume from — dead-code audit, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base `4d733e041d25fb0cf3c713a210992f6b4bf54f75`; checks below ran on the corresponding local working tree before its Stage 1 commit. Working branch `codex/dead-code-selfexec-refactor`; GitHub had no open PR at inspection, and no push or PR creation was performed.
+- Removed confirmed unreferenced declarations across `internal/{audit,bgpindex,cas,gate,ipset,maint,policy,replay,upstream}` (733 deleted / 170 added lines, net 563 LOC). Moved `copyManagedState` and `runPolicyShadowCLI` into test-only files. Kept `parsePythonInt64` and `intervalSet.contains`: both have production callers despite appearing in the requested removal list. No production policy, registry, or data artifact changes; coverage impact N/A.
+- `gofmt -l cmd internal` empty; `go vet ./...`, `go test -race ./...`, and `git diff --check` PASS. `deadcode`/`staticcheck` unavailable locally with `GOPROXY=off`; exact symbol references were checked with `rg`.
+- Next: Stage 2, replace source-health self-exec with in-process worker calls; rerun affected checks and commit as a separate logical stage.
+
 ## Current state / resume from — CDN leak audit and P10, 2026-12-20 UTC
 
 - F-ID N/A, R2 for fail-closed P10 validation and R1 for advisory CDN audit. Base and repository HEAD `e72ace0f06e8c911f774b7c6a4a0e206eb538af3` (merged PR #282). Candidate is prepared for PR delivery; the PR records the resulting HEAD and CI.

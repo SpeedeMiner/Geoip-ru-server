@@ -13,13 +13,6 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
-// VerifyCoreGlobalGuard independently reconstructs P10/P11 from a strict replay
-// selected by the caller, and checks the actual candidate sidecar and DAT.
-// No legacy normalized sets or third-party inputs are required.
-func VerifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifestPath, datPath string) error {
-	return verifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifestPath, datPath, nil)
-}
-
 func verifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifestPath, datPath string, ctx *PrePublishContext) error {
 	if inputsDir == "" || dataDir == "" || indexDir == "" {
 		return errors.New("Core global guard requires bound raw, registry and BGP inputs")

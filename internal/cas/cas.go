@@ -3,8 +3,6 @@ package cas
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -794,12 +792,6 @@ func storedIndices(assets map[string]AssetMeta, workDir string, tr Transport) (m
 	return stored, refs, nil
 }
 
-// ReferencedObjects fetches and verifies every stored index in assets and returns all referenced object names.
-func ReferencedObjects(assets map[string]AssetMeta, workDir string, tr Transport) (map[string]bool, error) {
-	_, refs, err := storedIndices(assets, workDir, tr)
-	return refs, err
-}
-
 // PlanRetention selects old automatic indices and exclusively owned objects for removal.
 func PlanRetention(assets map[string]AssetMeta, stored map[string]Index, pendingIdx string, pendingObjs map[string]bool, maxAuto, maxPrune int) ([]string, []string, error) {
 	if maxAuto < 0 || maxPrune < 0 || !IndexRe.MatchString(pendingIdx) {
@@ -1152,19 +1144,4 @@ func Seed(pin Pin, automatic bool, tr Transport, stdout io.Writer) error {
 		fmt.Fprintln(stdout, "::warning::CAS inventory at or above 80% capacity")
 	}
 	return nil
-}
-
-// HashFileHex returns the lowercase hex SHA-256 of path.
-func HashFileHex(path string) (string, int64, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", 0, err
-	}
-	defer f.Close()
-	h := sha256.New()
-	n, err := io.Copy(h, f)
-	if err != nil {
-		return "", 0, err
-	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
 }

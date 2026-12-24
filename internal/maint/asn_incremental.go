@@ -635,10 +635,6 @@ type researchCoverageMasks struct {
 	errors                                       []string
 }
 
-func loadResearchCoverage(releaseDir string, effective *ipset.Space) researchCoverageMasks {
-	return loadResearchCoverageFrom(releaseDir, ".github/data", effective)
-}
-
 func loadResearchCoverageFrom(releaseDir, dataDir string, effective *ipset.Space) researchCoverageMasks {
 	if dataDir == "" {
 		dataDir = ".github/data"

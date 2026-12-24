@@ -550,15 +550,6 @@ func CreateBundleMembers(provenancePath, sourceDir, outPath string, baseMembers 
 	return res, nil
 }
 
-// CheckedBlockBundleMembers verifies a block-inputs bundle against provenance and returns its raw member bytes.
-func CheckedBlockBundleMembers(provenancePath, archivePath string) (*BundleResult, map[string][]byte, error) {
-	baseMembers, isBlock, err := ResolveBundleMembers(BundleScopeBlock, "")
-	if err != nil {
-		return nil, nil, err
-	}
-	return checkedBundleMembers(provenancePath, archivePath, baseMembers, isBlock, true)
-}
-
 // VerifyBundle strictly validates a bundle archive against provenance.
 func VerifyBundle(provenancePath, archivePath string, scope BundleScope, catalogPath string) (*BundleResult, error) {
 	baseMembers, isBlock, err := resolveGenerationBundleMembers(scope, catalogPath, provenancePath)
