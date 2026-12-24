@@ -1,9 +1,9 @@
-## Current state / resume from — maint ASN CAIDA leaf split, 2026-12-24 UTC
+## Current state / resume from — pre-push audit, 2026-12-24 UTC
 
-- F-ID N/A, R0. Base/tested HEAD `61225622d7f60f66bb703cc52da52c38646e55cd`; the CAIDA ASN leaf extraction is tested in the working tree on `codex/dead-code-selfexec-refactor`.
-- Added `internal/maint/asn` for bounded CAIDA AS-relationship parsing and seed-provider loading; moved parser tests with it. The root `internal/maint` facade keeps its existing helper names and owns the merge into research state. No policy or data semantics changed.
-- `go vet ./...` and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS. No dependency changes.
-- Next: continue 4A with broader ASN/research and PR leaf boundaries, then 4B non-VPN probe split and final full validation. No push, PR creation, or merge performed.
+- F-ID N/A, R2 (source-health in-process refactor and shared `policy`/`ipset` bridge changes). Base: `origin/main` at `4d733e041d25fb0cf3c713a210992f6b4bf54f75`. Locally tested implementation HEAD: `cb991dfb12ed3058330eb1dd0805526c3a0d4e2a`; branch `codex/dead-code-selfexec-refactor` is seven commits ahead. Local checks PASS: `gofmt -l cmd internal` (empty), `go vet ./...`, `go test -race -count=1 ./...`, `git diff --check`, and `bash -n .github/scripts/verify_v41_publication_candidate.sh`. No remote CI has been run or claimed.
+- Protected dependency, registry and compatibility-contract diff is empty. Source Health no longer self-execs: no `exec.Command` or `--builder` remains in `internal/sourcehealth/`, `cmd/`, or the publication-candidate script. Worker command names remain as in-process dispatch identifiers and are covered by direct worker tests.
+- Extracted maint state, health and CAIDA ASN leaf packages; extracted VPN code and tests to `internal/probe/vpn`. The remaining `internal/maint` ASN/research and PR lifecycle/orchestrator split is deferred to a follow-up because those clusters depend on root-maint admission, state and API helpers. No push, PR creation, merge, workflow dispatch or remote CI has occurred.
+
 
 ## Current state / resume from — probe VPN package split, 2026-12-24 UTC
 
