@@ -1,4 +1,16 @@
-## Current state / resume from — pipeline dedup and IPSet bridges, 2026-12-24 UTC
+## Current state / resume from — remaining geoip-ctl workflows, 2026-12-24 UTC
+
+- F-ID N/A, R1. Base and initial HEAD `8bb0abe46ded47ad4e037b22cc675d0242a01096`, branch `ci/single-geoip-ctl-remaining-workflows`. Local checks cover the working tree; PR HEAD CI remains unverified.
+- Production health, locked inputs CAS, Cheburcheck and RKN each build one Linux/amd64 CLI artifact. Consumers download by ID with digest enforcement. CAS regression and public adapter tests retain the pinned SDK for Go tests. CAS writer conditions and permissions remain unchanged.
+- Windows PowerShell gofmt, workflow LF, git diff --check, go vet ./..., go test -count=1 ./internal/ciguard/... and full go test -count=1 ./... PASS. Full tests require Windows Git and symlink privileges outside the sandbox.
+- Expected IPv4/IPv6 delta 0/0. No routing inputs or production policy changed. Publication comparison unmeasured. Next verify exact-HEAD PR CI and record merge and publication evidence in the PR.
+
+### Merged PR reconciliation — pipeline dedup, 2026-12-24 UTC
+
+- [PR #302](https://github.com/SpeedeMiner/Geoip-ru-server/pull/302), F-ID N/A, R2, base `c264da17729089fcbb4d5997ed0c2cd09de27827`, checked HEAD `e7641cce4a6436ff1e4413f8fc64a3cde44ebbee`, merged as `8bb0abe46ded47ad4e037b22cc675d0242a01096`.
+- Five exact-HEAD workflows SUCCESS including [build](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51514863905), [lint](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51514863798), [CAS](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51514863785), [LOO](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51514863992) and [CDN](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51514864010). No push run returned for merge SHA. Expected IPv4/IPv6 delta 0/0, publication comparison unverified.
+
+## Previous state / resume snapshot — pipeline dedup and IPSet bridges, 2026-12-24 UTC
 
 - F-ID N/A, R2 for changes to policy and source-health interval handling. Base and initial Git HEAD `c264da17729089fcbb4d5997ed0c2cd09de27827`, branch `refactor/pipeline-dedup-ipset-utils`. Local checks cover the working tree before this checkpoint.
 - File hashing uses replay SHA-256 streaming, ASN parsing and ASCII digit checks use bgpindex. Policy retains its interval representation. Interval normalization avoids IPSet round trips and source-health sentinel lookups search canonical intervals directly. Built-in private prefixes no longer pass through a temporary prefix collector.
