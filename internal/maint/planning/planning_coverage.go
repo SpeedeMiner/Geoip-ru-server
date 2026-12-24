@@ -1,4 +1,4 @@
-package maint
+package planning
 
 import (
 	"fmt"

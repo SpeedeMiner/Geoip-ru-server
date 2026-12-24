@@ -1,9 +1,9 @@
-## Current state / resume from — maint ASN package split, 2026-12-24 UTC
+## Current state / resume from — maint planning package split, 2026-12-24 UTC
 
 - F-ID N/A, R0 structural refactor. Base `origin/main` `41becb1ee80e186f3912889d22a12ddcd76d16f1`; work is on local branch `codex/maint-package-split`. No push, PR, merge, workflow dispatch, or remote CI.
-- Stage 1 commit `e59eda5` expanded `internal/maint/state` and added `internal/maint/ghclient`. Stage 2 moved ASN audit/research, findings, geofeed, PeeringDB IXP, Shodan, and corporate policy drift implementations and their package-owned tests into `internal/maint/asn`; root callers retain a compatibility facade. No production inputs, policy, JSON/TSV formats, CLI flags, or exit codes intentionally changed.
+- Stage 1 commit `e59eda5` expanded `internal/maint/state` and added `internal/maint/ghclient`. Stage 2 commit `da42a13` moved ASN audit/research, findings, geofeed, PeeringDB IXP, Shodan, and corporate policy drift code and tests into `internal/maint/asn`. Stage 3 moves planning, Telegram CIDR audit, and review scheduling to `internal/maint/planning`; root callers keep compatibility facades. No production inputs, policy, JSON/TSV formats, CLI flags, or exit codes intentionally changed.
 - Go `1.26.12` is used from `/tmp/toolchain/go` (outside the checkout). `go vet ./...` and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS on Stage 2 working tree. Coverage impact N/A.
-- Base `origin/main` `41becb1ee80e186f3912889d22a12ddcd76d16f1`; branch `codex/maint-package-split`. Stage 2 checkpoint is committed locally. Stage 3 planning extraction is blocked on a package boundary: planning sources are called from daily maintenance through root-private helpers and test fixtures; moving them creates unresolved cross-package dependencies, while importing root `maint` creates a cycle. The exploratory move was discarded, leaving the tested Stage 2 tree intact. Stages 3–5, full repository race suite, and package LOC map remain pending. No push, PR, merge, workflow dispatch, or remote CI.
+- Base `origin/main` `41becb1ee80e186f3912889d22a12ddcd76d16f1`; branch `codex/maint-package-split`. Stage 3 checks PASS on the implementation based on `da42a13`. Next: extract PR orchestration/lifecycle, then complete health and the root facade. Full repository race suite and package LOC map remain pending. No push, PR, merge, workflow dispatch, or remote CI.
 
 ### 2026-12-24 UTC — PR #2 Stage 2: ASN package extraction
 
@@ -16,6 +16,12 @@
 - F-ID N/A, R0 structural refactor. Tested base remains `8a8f53f`; the attempted uncommitted planning move did not compile and was discarded. Working tree returned to the Stage 2 commit.
 - Stage 3 requires first extracting or relocating daily-maintenance orchestration and shared helpers so `internal/maint/planning` can own its implementation without importing the root package. The current planning files depend on root-private state, schedule, and Telegram audit APIs. No production behavior changed.
 - Stage 3 is BLOCKED pending that boundary design. Stage 2 checks remain PASS on `8a8f53f`; no claim is made for full `./...` race tests. Next: resolve the daily-maintenance/planning API boundary, then resume Stage 3. No push or PR action.
+
+### 2026-12-24 UTC — PR #2 Stage 3: planning package extraction
+
+- F-ID N/A, R0 structural refactor. Base `da42a13`; branch `codex/maint-package-split`.
+- Moved admission/maintenance planning, coverage modeling, fixture and registry transformations, Telegram CIDR audit, and review scheduling into `internal/maint/planning`. Exported ASN and planning APIs plus state helpers (`ParseAsOfTime`, `PersistStateIfChanged`, `EnsureMap`, `ToAnyStringMap`) remove the root import dependency. Root command/caller compatibility facades remain. No policy or coverage impact (N/A).
+- `go vet ./...` PASS; `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS on the tested implementation. No remote CI. Next: Stage 4 `internal/maint/pr` extraction.
 
 ## Current state / resume from — pre-push audit, 2026-12-24 UTC
 

@@ -1,4 +1,4 @@
-package maint
+package planning
 
 import (
 	"bufio"
@@ -22,7 +22,7 @@ type TelegramCIDRAuditOptions struct {
 	HTTPClient                                               *http.Client
 	Now                                                      func() time.Time
 }
-type telegramCIDRReport struct {
+type TelegramCIDRReport struct {
 	Schema        string   `json:"schema"`
 	Status        string   `json:"status"`
 	GeneratedAt   string   `json:"generated_at"`
@@ -35,6 +35,8 @@ type telegramCIDRReport struct {
 	Overlap       []string `json:"dat_overlap_cidrs"`
 	Advisory      bool     `json:"advisory_only"`
 }
+
+type telegramCIDRReport = TelegramCIDRReport
 
 const (
 	telegramOfficialURL = "https://core.telegram.org/resources/cidr.txt"
@@ -80,6 +82,8 @@ func validateTelegramCIDRs(cidrs []string) error {
 	}
 	return nil
 }
+
+func ValidateTelegramCIDRs(cidrs []string) error { return validateTelegramCIDRs(cidrs) }
 
 func parseTelegramUpstream(data []byte) ([]string, error) {
 	lines := strings.Split(string(data), "\n")
@@ -171,6 +175,8 @@ func parseTelegramCIDRs(r io.Reader) (map[string]netip.Prefix, error) {
 	}
 	return out, nil
 }
+
+func ParseTelegramCIDRs(r io.Reader) (map[string]netip.Prefix, error) { return parseTelegramCIDRs(r) }
 func RunTelegramCIDRAudit(o TelegramCIDRAuditOptions) error {
 	if o.OfficialURL == "" {
 		o.OfficialURL = telegramOfficialURL

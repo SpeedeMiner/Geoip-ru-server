@@ -1,4 +1,4 @@
-package maint
+package planning
 
 import (
 	"crypto/sha256"
@@ -209,7 +209,7 @@ func RunPlanningFixture(mode, path string, stdout io.Writer) error {
 			return err
 		}
 		plan["review_schedule_status"] = schedule["status"]
-		plan["due_items"], plan["deferred_due_items"] = selectDueReviewItems(schedule["due_items"].([]reviewItem), now)
+		plan["due_items"], plan["deferred_due_items"] = selectDueReviewItems(schedule["due_items"].([]ReviewItem), now)
 	default:
 		return fmt.Errorf("unknown planning fixture mode")
 	}

@@ -1,4 +1,4 @@
-package maint
+package planning
 
 import (
 	"fmt"
@@ -773,8 +773,8 @@ func planMaintenanceReview(actions []map[string]any, registries map[string]map[s
 	return map[string]any{"has_changes": false, "automatic_admission": false, "decision": "MANUAL_REVIEW", "mode": "isolated-dry-run", "selected_actions": selected, "blocked_actions": blocked, "deferred": deferred, "conflicts": conflicts, "conflict_details": details, "blockers": blockers, "review_fingerprint": fp}
 }
 
-func selectDueReviewItems(items []reviewItem, now time.Time) ([]reviewItem, []map[string]any) {
-	selected, deferred := []reviewItem{}, []map[string]any{}
+func selectDueReviewItems(items []ReviewItem, now time.Time) ([]ReviewItem, []map[string]any) {
+	selected, deferred := []ReviewItem{}, []map[string]any{}
 	for _, item := range items { // buildReviewSchedule already orders by pinned priority.
 		prev, _ := item.Investigation.(map[string]any)
 		reason := ""

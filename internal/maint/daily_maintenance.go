@@ -1,7 +1,6 @@
 package maint
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,22 +21,6 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	maintasn "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/asn"
 )
-
-func parseAsOfTime(raw string, nowFn func() time.Time) (time.Time, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		if nowFn != nil {
-			return nowFn().UTC(), nil
-		}
-		return time.Now().UTC(), nil
-	}
-	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, time.DateOnly} {
-		if t, err := time.Parse(layout, trimmed); err == nil {
-			return t.UTC(), nil
-		}
-	}
-	return time.Time{}, fmt.Errorf("invalid --as-of timestamp %q (expected YYYY-MM-DD or RFC3339)", raw)
-}
 
 func appendSummaryMarkdown(path, md string) error {
 	if path == "" || md == "" {
@@ -89,32 +72,6 @@ func enqueueMigratedOrigins(research map[string]any, origins []uint32, known, gu
 		changed = true
 	}
 	return changed
-}
-
-func persistStateIfChanged(path string, state map[string]any, before []byte, now time.Time) (bool, error) {
-	if path == "" || state == nil {
-		return false, nil
-	}
-	after, err := json.Marshal(state)
-	if err != nil {
-		return false, err
-	}
-	if bytes.Equal(before, after) {
-		return false, nil
-	}
-	version, _ := researchCounter(state["state_version"])
-	state["state_version"] = version + 1
-	state["updated_at"] = findingISO(now)
-	var writeErr error
-	if filepath.Base(path) == "v42-asn-research-state.json" {
-		writeErr = writeResearchState(path, state)
-	} else {
-		writeErr = writeJSON(path, state)
-	}
-	if writeErr != nil {
-		return false, writeErr
-	}
-	return true, nil
 }
 
 // =========================================================================

@@ -370,14 +370,6 @@ func stringMapEqual(a any, b map[string]string) bool {
 	return true
 }
 
-func toAnyStringMap(m map[string]string) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
-}
-
 func clonePRMap(src map[string]any) map[string]any {
 	if src == nil {
 		return nil
@@ -402,15 +394,6 @@ func clonePRValue(v any) any {
 	default:
 		return v
 	}
-}
-
-func ensureMap(parent map[string]any, key string) map[string]any {
-	if existing, ok := parent[key].(map[string]any); ok && existing != nil {
-		return existing
-	}
-	m := map[string]any{}
-	parent[key] = m
-	return m
 }
 
 func isCandidateEvidenceFresh(cand map[string]any, now time.Time, maxAgeDays int) bool {

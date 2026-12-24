@@ -1,4 +1,4 @@
-package maint
+package planning
 
 import (
 	"crypto/sha256"

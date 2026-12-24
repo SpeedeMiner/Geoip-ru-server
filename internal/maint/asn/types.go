@@ -150,6 +150,12 @@ func LoadResearchCoverageFrom(releaseDir, dataDir string, effective *ipset.Space
 	return loadResearchCoverageFrom(releaseDir, dataDir, effective)
 }
 
+func LoadAuditRUSpace(releaseDir string) (ipset.Space, error) {
+	categories, _, err := loadAuditDATSpaces(releaseDir)
+	if err != nil { return ipset.Space{}, err }
+	return categories["RU"], nil
+}
+
 func RunPersistentASNResearch(ctx context.Context, path string, state map[string]any, fetch JSONFetcher, limit int, known, guards map[uint32]bool, masks ResearchCoverageMasks, now time.Time, importedOnly ...bool) (map[string]any, error) {
 	return runPersistentASNResearch(ctx, path, state, fetch, limit, known, guards, masks, now, importedOnly...)
 }

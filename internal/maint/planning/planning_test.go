@@ -1,4 +1,4 @@
-package maint
+package planning
 
 import (
 	"encoding/json"
@@ -236,9 +236,9 @@ func TestMaintenancePlanningReview(t *testing.T) {
 	if len(p["selected_actions"].([]map[string]any)) != 0 || len(p["conflicts"].([]string)) != 1 {
 		t.Fatal(p)
 	}
-	items := []reviewItem{{Entry: "overdue", Status: "OVERDUE", Investigation: map[string]any{"next_recheck_at": now.Add(time.Hour).Format(time.RFC3339)}}, {Entry: "backoff", Status: "DUE_SOON", Investigation: map[string]any{"next_recheck_at": now.Add(time.Hour).Format(time.RFC3339)}}}
+	items := []ReviewItem{{Entry: "overdue", Status: "OVERDUE", Investigation: map[string]any{"next_recheck_at": now.Add(time.Hour).Format(time.RFC3339)}}, {Entry: "backoff", Status: "DUE_SOON", Investigation: map[string]any{"next_recheck_at": now.Add(time.Hour).Format(time.RFC3339)}}}
 	for i := 0; i < 25; i++ {
-		items = append(items, reviewItem{Entry: fmt.Sprint(i), Status: "AGED"})
+		items = append(items, ReviewItem{Entry: fmt.Sprint(i), Status: "AGED"})
 	}
 	due, deferred := selectDueReviewItems(items, now)
 	if len(due) != 25 || due[0].Entry != "overdue" || len(deferred) != 2 || deferred[0]["reason"] != "recheck_backoff" {

@@ -1,7 +1,6 @@
 package asn
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,24 +14,13 @@ import (
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	maintstate "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/state"
 )
 
 func RunASNDueRecheck(opts ASNAuditOptions) error { return runASNDueRecheck(opts) }
 
 func parseAsOfTime(raw string, nowFn func() time.Time) (time.Time, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		if nowFn != nil {
-			return nowFn().UTC(), nil
-		}
-		return time.Now().UTC(), nil
-	}
-	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, time.DateOnly} {
-		if stamp, err := time.Parse(layout, trimmed); err == nil {
-			return stamp.UTC(), nil
-		}
-	}
-	return time.Time{}, fmt.Errorf("invalid --as-of timestamp %q (expected YYYY-MM-DD or RFC3339)", raw)
+	return maintstate.ParseAsOfTime(raw, nowFn)
 }
 
 func appendSummaryMarkdown(path, markdown string) error {
@@ -55,28 +43,13 @@ func appendSummaryMarkdown(path, markdown string) error {
 }
 
 func persistStateIfChanged(path string, state map[string]any, before []byte, now time.Time) (bool, error) {
-	if path == "" || state == nil {
-		return false, nil
+	writer := func(path string, state map[string]any) error {
+		if filepath.Base(path) == "v42-asn-research-state.json" {
+			return writeResearchState(path, state)
+		}
+		return writeJSON(path, state)
 	}
-	after, err := json.Marshal(state)
-	if err != nil {
-		return false, err
-	}
-	if bytes.Equal(before, after) {
-		return false, nil
-	}
-	version, _ := researchCounter(state["state_version"])
-	state["state_version"] = version + 1
-	state["updated_at"] = findingISO(now)
-	if filepath.Base(path) == "v42-asn-research-state.json" {
-		err = writeResearchState(path, state)
-	} else {
-		err = writeJSON(path, state)
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
+	return maintstate.PersistStateIfChanged(path, state, before, now, writer)
 }
 
 func planningASN(value any) (uint32, bool) {
