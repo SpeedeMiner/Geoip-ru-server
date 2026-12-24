@@ -29,6 +29,34 @@ permissions:
   contents: read
 
 jobs:
+  build-ctl:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      artifact_id: ${{ steps.tool_upload.outputs.artifact-id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Go and build geoip-ctl
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=local go build -mod=readonly -trimpath -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+      - name: Upload geoip-ctl
+        id: tool_upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: locked-inputs-cas-geoip-ctl-${{ github.run_id }}-${{ github.run_attempt }}
+          path: /tmp/geoip-ctl
+          if-no-files-found: error
+          retention-days: 1
+
   regression:
     permissions:
       contents: read
@@ -49,7 +77,7 @@ jobs:
 
   resolve:
     if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch'
-    needs: regression
+    needs: [build-ctl, regression]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -65,15 +93,16 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Set up pinned Go SDK
+      - name: Download geoip-ctl
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-ctl.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: /tmp
+      - name: Make geoip-ctl executable
         shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-      - name: Build geoip-ctl
-        shell: bash
-        run: GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+        run: chmod +x /tmp/geoip-ctl
       - name: Resolve exact publication pin (read only)
         id: pin
         env:
@@ -87,7 +116,7 @@ jobs:
 
   seed:
     if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch' && needs.resolve.outputs.eligible == 'true'
-    needs: resolve
+    needs: [build-ctl, resolve]
     concurrency:
       group: locked-inputs-cas-writer
       cancel-in-progress: false
@@ -100,15 +129,16 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Set up pinned Go SDK
+      - name: Download geoip-ctl
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-ctl.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: /tmp
+      - name: Make geoip-ctl executable
         shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-      - name: Build geoip-ctl
-        shell: bash
-        run: GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+        run: chmod +x /tmp/geoip-ctl
       - name: Seed exact approved snapshot only
         env:
           GH_TOKEN: ${{ github.token }}
@@ -123,7 +153,7 @@ jobs:
 
   verify:
     if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch' && needs.resolve.outputs.eligible == 'true'
-    needs: [resolve, seed]
+    needs: [build-ctl, resolve, seed]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -133,15 +163,16 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Set up pinned Go SDK
+      - name: Download geoip-ctl
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-ctl.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: /tmp
+      - name: Make geoip-ctl executable
         shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-      - name: Build geoip-ctl
-        shell: bash
-        run: GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+        run: chmod +x /tmp/geoip-ctl
       - name: Independent public readback without credentials or original asset fallback
         env:
           SNAPSHOT_TAG: ${{ needs.resolve.outputs.snapshot_tag }}
