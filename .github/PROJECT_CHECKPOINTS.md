@@ -1,3 +1,10 @@
+## Current state / resume from — maint ASN CAIDA leaf split, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `61225622d7f60f66bb703cc52da52c38646e55cd`; the CAIDA ASN leaf extraction is tested in the working tree on `codex/dead-code-selfexec-refactor`.
+- Added `internal/maint/asn` for bounded CAIDA AS-relationship parsing and seed-provider loading; moved parser tests with it. The root `internal/maint` facade keeps its existing helper names and owns the merge into research state. No policy or data semantics changed.
+- `go vet ./...` and `go test -race -count=1 ./internal/maint/... ./cmd/geoip-ctl/...` PASS. No dependency changes.
+- Next: continue 4A with broader ASN/research and PR leaf boundaries, then 4B non-VPN probe split and final full validation. No push, PR creation, or merge performed.
+
 ## Current state / resume from — probe VPN package split, 2026-12-24 UTC
 
 - F-ID N/A, R0. Base/tested HEAD `6e0f37eb516337a8152b66d5bb193a5c6b1ec0eb`; Stage 4B VPN extraction is tested in the working tree on `codex/dead-code-selfexec-refactor`.
