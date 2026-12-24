@@ -1700,7 +1700,7 @@
     },
     "AS202611:POSSIBLE_MIXED_HOSTING": {
       "asn": 202611,
-      "attempts": 5,
+      "attempts": 6,
       "automatic_admission": false,
       "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
@@ -2039,12 +2039,31 @@
           "resolution": "YCTL Yandex.Telecom LLC",
           "status": "EVIDENCE_INSUFFICIENT",
           "sub_status": "EVIDENCE_INSUFFICIENT"
+        },
+        {
+          "attempts": 5,
+          "changed_at": "2026-12-24T12:23:53.176829263+00:00",
+          "evidence": "YCTL Yandex.Telecom LLC",
+          "evidence_fingerprint": "b64da848d367d280",
+          "evidence_snapshot": {
+            "asn": 202611,
+            "policy_class": "CORE_CORPORATE",
+            "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          "fingerprint": "3b6cfdfee9cb2229",
+          "last_researched": "2026-12-23T07:40:15.728537733+00:00",
+          "last_seen": "2026-12-20T15:46:27.151926928+00:00",
+          "next_recheck": "2026-12-24T07:40:15.728537733+00:00",
+          "policy_fingerprint": "f7bbc7b29800a979",
+          "resolution": "YCTL Yandex.Telecom LLC",
+          "status": "EVIDENCE_INSUFFICIENT",
+          "sub_status": "EVIDENCE_INSUFFICIENT"
         }
       ],
       "key": "AS202611:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-23T07:40:15.728537733+00:00",
+      "last_researched": "2026-12-24T12:23:53.176829263+00:00",
       "last_seen": "2026-12-20T15:46:27.151926928+00:00",
-      "next_recheck": "2026-12-24T07:40:15.728537733+00:00",
+      "next_recheck": "2026-12-25T12:23:53.176829263+00:00",
       "policy_fingerprint": "f7bbc7b29800a979",
       "pr_number": null,
       "recommended_action": "MANUAL_REVIEW_FINDING",
@@ -2058,7 +2077,7 @@
     },
     "AS206673:POSSIBLE_MIXED_HOSTING": {
       "asn": 206673,
-      "attempts": 5,
+      "attempts": 6,
       "automatic_admission": false,
       "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
@@ -2394,12 +2413,31 @@
           "resolution": "Sberbank-Telecom Sberbank-Telecom LLC",
           "status": "EVIDENCE_INSUFFICIENT",
           "sub_status": "EVIDENCE_INSUFFICIENT"
+        },
+        {
+          "attempts": 5,
+          "changed_at": "2026-12-24T12:23:53.176829263+00:00",
+          "evidence": "Sberbank-Telecom Sberbank-Telecom LLC",
+          "evidence_fingerprint": "bf34e0909e9cbf9a",
+          "evidence_snapshot": {
+            "asn": 206673,
+            "policy_class": "CORE_CORPORATE",
+            "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          "fingerprint": "f3de27cb629ae5d5",
+          "last_researched": "2026-12-23T07:40:15.728537733+00:00",
+          "last_seen": "2026-12-20T15:46:27.151926928+00:00",
+          "next_recheck": "2026-12-24T07:40:15.728537733+00:00",
+          "policy_fingerprint": "697c08e76f8fb1cd",
+          "resolution": "Sberbank-Telecom Sberbank-Telecom LLC",
+          "status": "EVIDENCE_INSUFFICIENT",
+          "sub_status": "EVIDENCE_INSUFFICIENT"
         }
       ],
       "key": "AS206673:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-23T07:40:15.728537733+00:00",
+      "last_researched": "2026-12-24T12:23:53.176829263+00:00",
       "last_seen": "2026-12-20T15:46:27.151926928+00:00",
-      "next_recheck": "2026-12-24T07:40:15.728537733+00:00",
+      "next_recheck": "2026-12-25T12:23:53.176829263+00:00",
       "policy_fingerprint": "697c08e76f8fb1cd",
       "pr_number": null,
       "recommended_action": "MANUAL_REVIEW_FINDING",
@@ -2684,7 +2722,7 @@
     },
     "AS208795:POSSIBLE_MIXED_HOSTING": {
       "asn": 208795,
-      "attempts": 6,
+      "attempts": 7,
       "automatic_admission": false,
       "corrective_action_status": "NONE",
       "decision": "MANUAL_REVIEW",
@@ -3038,12 +3076,31 @@
           "resolution": "YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP",
           "status": "EVIDENCE_INSUFFICIENT",
           "sub_status": "EVIDENCE_INSUFFICIENT"
+        },
+        {
+          "attempts": 6,
+          "changed_at": "2026-12-24T12:23:53.176829263+00:00",
+          "evidence": "YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP",
+          "evidence_fingerprint": "2b425e4ce718773d",
+          "evidence_snapshot": {
+            "asn": 208795,
+            "policy_class": "CORE_CORPORATE",
+            "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          "fingerprint": "d407076c8dce06f3",
+          "last_researched": "2026-12-23T07:40:15.728537733+00:00",
+          "last_seen": "2026-12-20T15:46:27.151926928+00:00",
+          "next_recheck": "2026-12-24T07:40:15.728537733+00:00",
+          "policy_fingerprint": "9f821f4770e080e8",
+          "resolution": "YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP",
+          "status": "EVIDENCE_INSUFFICIENT",
+          "sub_status": "EVIDENCE_INSUFFICIENT"
         }
       ],
       "key": "AS208795:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-23T07:40:15.728537733+00:00",
+      "last_researched": "2026-12-24T12:23:53.176829263+00:00",
       "last_seen": "2026-12-20T15:46:27.151926928+00:00",
-      "next_recheck": "2026-12-24T07:40:15.728537733+00:00",
+      "next_recheck": "2026-12-25T12:23:53.176829263+00:00",
       "policy_fingerprint": "9f821f4770e080e8",
       "pr_number": null,
       "recommended_action": "MANUAL_REVIEW_FINDING",
@@ -3373,7 +3430,7 @@
     },
     "AS213952:POSSIBLE_MIXED_HOSTING": {
       "asn": 213952,
-      "attempts": 5,
+      "attempts": 6,
       "automatic_admission": false,
       "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
@@ -3700,12 +3757,31 @@
           "resolution": "YACLOUDII Yandex.Telecom LLC",
           "status": "EVIDENCE_INSUFFICIENT",
           "sub_status": "EVIDENCE_INSUFFICIENT"
+        },
+        {
+          "attempts": 5,
+          "changed_at": "2026-12-24T12:23:53.176829263+00:00",
+          "evidence": "YACLOUDII Yandex.Telecom LLC",
+          "evidence_fingerprint": "2a4fc03f0b7bb682",
+          "evidence_snapshot": {
+            "asn": 213952,
+            "policy_class": "CORE_CORPORATE",
+            "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          "fingerprint": "2dbd57934ada7b3f",
+          "last_researched": "2026-12-23T07:40:15.728537733+00:00",
+          "last_seen": "2026-12-20T15:46:27.151926928+00:00",
+          "next_recheck": "2026-12-24T07:40:15.728537733+00:00",
+          "policy_fingerprint": "88cc02d268a870d3",
+          "resolution": "YACLOUDII Yandex.Telecom LLC",
+          "status": "EVIDENCE_INSUFFICIENT",
+          "sub_status": "EVIDENCE_INSUFFICIENT"
         }
       ],
       "key": "AS213952:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-23T07:40:15.728537733+00:00",
+      "last_researched": "2026-12-24T12:23:53.176829263+00:00",
       "last_seen": "2026-12-20T15:46:27.151926928+00:00",
-      "next_recheck": "2026-12-24T07:40:15.728537733+00:00",
+      "next_recheck": "2026-12-25T12:23:53.176829263+00:00",
       "policy_fingerprint": "88cc02d268a870d3",
       "pr_number": null,
       "recommended_action": "MANUAL_REVIEW_FINDING",
@@ -3942,7 +4018,7 @@
     },
     "AS24638:POSSIBLE_MIXED_HOSTING": {
       "asn": 24638,
-      "attempts": 5,
+      "attempts": 6,
       "automatic_admission": false,
       "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
@@ -4317,12 +4393,31 @@
           "resolution": "RAMBLER-TELECOM-AS Rambler Internet Holding LLC",
           "status": "EVIDENCE_INSUFFICIENT",
           "sub_status": "EVIDENCE_INSUFFICIENT"
+        },
+        {
+          "attempts": 5,
+          "changed_at": "2026-12-24T12:23:53.176829263+00:00",
+          "evidence": "RAMBLER-TELECOM-AS Rambler Internet Holding LLC",
+          "evidence_fingerprint": "cf7e7b15dfa588ba",
+          "evidence_snapshot": {
+            "asn": 24638,
+            "policy_class": "CORE_CORPORATE",
+            "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          "fingerprint": "99fe18ac2e6b1079",
+          "last_researched": "2026-12-23T07:40:15.728537733+00:00",
+          "last_seen": "2026-12-20T15:46:27.151926928+00:00",
+          "next_recheck": "2026-12-24T07:40:15.728537733+00:00",
+          "policy_fingerprint": "8d1d8361a6c4c602",
+          "resolution": "RAMBLER-TELECOM-AS Rambler Internet Holding LLC",
+          "status": "EVIDENCE_INSUFFICIENT",
+          "sub_status": "EVIDENCE_INSUFFICIENT"
         }
       ],
       "key": "AS24638:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-23T07:40:15.728537733+00:00",
+      "last_researched": "2026-12-24T12:23:53.176829263+00:00",
       "last_seen": "2026-12-20T15:46:27.151926928+00:00",
-      "next_recheck": "2026-12-24T07:40:15.728537733+00:00",
+      "next_recheck": "2026-12-25T12:23:53.176829263+00:00",
       "policy_fingerprint": "8d1d8361a6c4c602",
       "pr_number": null,
       "recommended_action": "MANUAL_REVIEW_FINDING",
@@ -7371,6 +7466,6 @@
   "incidents": [],
   "rules_version": "v42-findings-v2",
   "schema": "v42-findings-state-v1",
-  "state_version": 79,
-  "updated_at": "2026-12-23T07:40:15.728537733+00:00"
+  "state_version": 81,
+  "updated_at": "2026-12-24T12:23:53.176829263+00:00"
 }
