@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	mainthealth "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/health"
 )
 
 const reviewInvestigationRulesVersion = "v42-review-investigate-v1"
@@ -15,12 +17,7 @@ const reviewInvestigationRulesVersion = "v42-review-investigate-v1"
 // source is NEVER negative evidence and must never trigger removal, narrowing,
 // or UNREACHABLE/DEGRADED_NEG classification.
 func IsUnavailableSource(status string) bool {
-	switch strings.ToUpper(strings.TrimSpace(status)) {
-	case "", "UNAVAILABLE", "SOURCE_UNAVAILABLE", "TIMEOUT", "TIMED_OUT", "ERROR", "UNKNOWN", "RATE_LIMITED":
-		return true
-	default:
-		return false
-	}
+	return mainthealth.IsUnavailableSource(status)
 }
 
 func isRegionalCountryCode(cc string) bool {

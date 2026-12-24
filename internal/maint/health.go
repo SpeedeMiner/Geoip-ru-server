@@ -3,7 +3,6 @@ package maint
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -17,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	mainthealth "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/health"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/pubgen"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
@@ -319,7 +319,7 @@ func healthInt64(v any) int64 {
 }
 
 func healthDigest(raw []byte) string {
-	return fmt.Sprintf("%x", sha256.Sum256(raw))
+	return mainthealth.Digest(raw)
 }
 
 func healthRef(doc map[string]any) string {

@@ -1,4 +1,11 @@
-## Current state / resume from — maint state package split, 2026-12-24 UTC
+## Current state / resume from — maint health package split, 2026-12-24 UTC
+
+- F-ID N/A, R0. Base/tested HEAD `faf9cdecb1d296308a935a96a888d5e2fd3b59c6`; health extraction is tested in the local working tree on `codex/dead-code-selfexec-refactor`.
+- Moved deterministic production health classification, evaluation and incident reconciliation into `internal/maint/health`. Root `internal/maint` preserves type aliases and wrapper functions for existing callers. No policy or artifact coverage impact (N/A).
+- `go vet ./...` and `go test -race ./internal/maint/... ./cmd/geoip-ctl/...` PASS. No dependency changes.
+- Next: continue Stage 4A with ASN and PR leaf package boundaries; then Stage 4B probe/VPN.
+
+## Previous state / resume from — maint state package split, 2026-12-24 UTC
 
 - F-ID N/A, R0. Base/tested HEAD `67291b059b761e14d1dd8e311a71b932c46ae359`; Stage 4A state extraction is tested in the working tree on `codex/dead-code-selfexec-refactor`.
 - Created `internal/maint/state` for strict state JSON decoding, canonical bytes/fingerprints, the managed state file inventory, and deterministic planning JSON. `internal/maint` retains compatibility wrappers and the state merge/HOLD facade; no CLI or caller signatures changed. No policy or coverage impact (N/A).
