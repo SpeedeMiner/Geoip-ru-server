@@ -18,6 +18,39 @@ func regionalRISRoute(row risRow, ranges [][2]uint64, guard map[uint32]bool) boo
 	return i < len(ranges) && ranges[i][0] <= asn
 }
 
+// overlayRISRoute corroborates strong RIS routes for registered overlay ASNs.
+// An excluded range blocks the whole overlapping route, including more-specifics.
+func overlayRISRoute(row risRow, overlayExclusions map[uint32][]netip.Prefix, guard map[uint32]bool) bool {
+	if row.asn == 0 || row.peers.small < healthMinPeers || len(guard) == 0 || guard[row.asn] {
+		return false
+	}
+	excluded, ok := overlayExclusions[row.asn]
+	if !ok || !validOverlayRISPrefix(row.prefix) {
+		return false
+	}
+	for _, prefix := range excluded {
+		if prefix.IsValid() && prefix.Overlaps(row.prefix) {
+			return false
+		}
+	}
+	return true
+}
+
+func validOverlayRISPrefix(prefix netip.Prefix) bool {
+	if !prefix.IsValid() || prefix != prefix.Masked() {
+		return false
+	}
+	addr := prefix.Addr()
+	minimum := 24
+	if addr.Is4() {
+		minimum = 8
+	} else if !addr.Is6() {
+		return false
+	}
+	return prefix.Bits() >= minimum && addr.IsGlobalUnicast() && !addr.IsPrivate() &&
+		!addr.IsLinkLocalUnicast() && !addr.IsLoopback() && !addr.IsMulticast() && !addr.IsUnspecified()
+}
+
 type risRow struct {
 	prefix netip.Prefix
 	asn    uint32

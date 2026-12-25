@@ -187,6 +187,30 @@ func TestSourceHealthIntervalDigest(t *testing.T) {
 	}
 }
 
+func TestSemanticHealthReviewDigestIgnoresUnconfirmedCIDRDiagnostics(t *testing.T) {
+	base := `{"source":"routing-outcome:RU","family":4,"added":"256","removed":"0","unconfirmed_added":"256","hard_exclusion_overlap":"0","reasons":["UNCONFIRMED_DIRECT_EXPANSION"],"needs_review":true,"affected_intervals_digest":"abc"}`
+	withPrefixes := `{"source":"routing-outcome:RU","family":4,"added":"256","removed":"0","unconfirmed_added":"256","hard_exclusion_overlap":"0","reasons":["UNCONFIRMED_DIRECT_EXPANSION"],"needs_review":true,"affected_intervals_digest":"abc","unconfirmed_prefixes":["192.0.2.0/24"],"unconfirmed_prefixes_truncated":true}`
+	parse := func(data string) healthPublicationRow {
+		t.Helper()
+		var row healthPublicationRow
+		if err := json.Unmarshal([]byte(data), &row); err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	before, beforeRows, err := semanticHealthReviewDigest(strings.Repeat("a", 40), []healthPublicationRow{parse(base)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, afterRows, err := semanticHealthReviewDigest(strings.Repeat("a", 40), []healthPublicationRow{parse(withPrefixes)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before != after || beforeRows != afterRows {
+		t.Fatalf("CIDR diagnostics changed semantic review digest: %s/%s -> %s/%s", before, beforeRows, after, afterRows)
+	}
+}
+
 func TestSourceHealthRegionalASNRanges(t *testing.T) {
 	records := map[string]map[healthASNRange]struct{}{
 		"rir": {
