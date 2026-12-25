@@ -1,5 +1,28 @@
 {
-  "active_incident": null,
+  "active_incident": {
+    "cdn_repair_count": 0,
+    "failed_jobs": [
+      "candidate",
+      "build"
+    ],
+    "failed_steps": [
+      "Bind strict source health to the candidate policy",
+      "Require all build gates"
+    ],
+    "failure_class": "MANDATORY_SOURCE_HEALTH_FAILED",
+    "fingerprint": "5d500be4781df6e8",
+    "generation": "f73e19d95ddefb07e595d5f978963fab2dd79cc4:06322831aadcabcc51736a1444155d9aac01f943c4ba69d629072874e607adfe:51667295578:1:geoip-v41-snapshot-51667295578.1",
+    "head_sha": "e4f51840ad59127b497f9d39dbd957ff934e56a1",
+    "initial_run_id": 51775115064,
+    "last_recovery_action": "NONE",
+    "last_state_hash": "6b592d8a3d7f",
+    "latest_run_id": 51775115064,
+    "opened_at": "2026-12-25T11:43:07Z",
+    "recovery_run_id": null,
+    "retry_count": 0,
+    "status": "POLICY_VIOLATION",
+    "updated_at": "2026-12-25T11:43:07Z"
+  },
   "history": [
     {
       "cdn_repair_count": 0,
@@ -35,6 +58,6 @@
     "verified_at": "2026-12-24T11:48:54Z"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 24,
-  "updated_at": "2026-12-24T11:48:54Z"
+  "state_version": 25,
+  "updated_at": "2026-12-25T11:43:07Z"
 }
