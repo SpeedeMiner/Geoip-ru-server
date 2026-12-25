@@ -85,6 +85,38 @@ func TestCompareRoutingOutcome(t *testing.T) {
 	})
 }
 
+func TestCompareRoutingOutcomeUnconfirmedCIDRs(t *testing.T) {
+	space := func(prefixes ...netip.Prefix) ipset.Space {
+		t.Helper()
+		result, err := ipset.FromPrefixes(prefixes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	old := map[string]ipset.Space{"RU": space(netip.MustParsePrefix("10.0.0.0/8"))}
+	private := map[string]ipset.Space{"PRIVATE": {}}
+	rows := compareRoutingOutcome(old, map[string]ipset.Space{"RU": space(netip.MustParsePrefix("192.0.2.0/24"))}, ipset.Space{}, ipset.Space{}, nil)
+	ru := rows[0].(map[string]any)
+	want := []string{"192.0.2.0/24"}
+	if !slices.Equal(ru["unconfirmed_prefixes"].([]string), want) || ru["unconfirmed_prefixes_truncated"] != nil {
+		t.Fatalf("unexpected CIDR diagnostic: %#v", ru)
+	}
+	rows = compareRoutingOutcome(private, private, ipset.Space{}, ipset.Space{}, nil)
+	if _, ok := rows[0].(map[string]any)["unconfirmed_prefixes"]; ok {
+		t.Fatal("healthy row contains unconfirmed_prefixes")
+	}
+	prefixes := make([]netip.Prefix, 65)
+	for i := range prefixes {
+		prefixes[i] = netip.PrefixFrom(netip.AddrFrom4([4]byte{192, 0, byte(i), 1}), 32)
+	}
+	rows = compareRoutingOutcome(map[string]ipset.Space{"RU": {}}, map[string]ipset.Space{"RU": space(prefixes...)}, ipset.Space{}, ipset.Space{}, nil)
+	ru = rows[0].(map[string]any)
+	if len(ru["unconfirmed_prefixes"].([]string)) != 64 || ru["unconfirmed_prefixes_truncated"] != true {
+		t.Fatalf("diagnostic cap not applied: %#v", ru)
+	}
+}
+
 func TestWeakRISLossWithUnchangedRouting(t *testing.T) {
 	space := func(prefixes ...string) ipset.Space {
 		t.Helper()

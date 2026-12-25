@@ -200,6 +200,18 @@ func compareRoutingOutcome(previous, candidate map[string]ipset.Space, admission
 		}
 		ru := deltaRow("routing-outcome:RU", prevRU, candRU, addedRU, removedRU, ruReasons, ruDigest)
 		ru["unconfirmed_added"], ru["hard_exclusion_overlap"] = count(unconfirmed), count(overlap)
+		if !unconfirmed.IsEmpty() {
+			prefixes := project(unconfirmed).ToCIDRs()
+			if len(prefixes) > 64 {
+				prefixes = prefixes[:64]
+				ru["unconfirmed_prefixes_truncated"] = true
+			}
+			values := make([]string, len(prefixes))
+			for i, prefix := range prefixes {
+				values[i] = prefix.String()
+			}
+			ru["unconfirmed_prefixes"] = values
+		}
 		ru["lost_direct_sentinels"], ru["leaked_proxy_sentinels"] = lostDirect, leakedProxy
 		priv := deltaRow("routing-outcome:PRIVATE", prevPrivate, candPrivate, addedPrivate, removedPrivate, privateReasons, affectedIntervalsDigest(addedPrivate, removedPrivate))
 		priv["lost_private_sentinels"] = lostPrivate

@@ -1174,6 +1174,9 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 				if regionalRISRoute(row, result.RegionalASNRanges, guards) {
 					regionalRIS[i] = append(regionalRIS[i], row.prefix)
 				}
+				if overlayRISRoute(row, req.OverlayExclusions, guards) {
+					regionalRIS[i] = append(regionalRIS[i], row.prefix)
+				}
 			}
 		}
 		new, err = loadHealthRIS(req.Snapshots[1].RIS[i], family, minimumRows[i], visit)
@@ -1217,7 +1220,7 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 			}
 		}
 		for _, assignment := range snapshots[1].assignments {
-			if excluded, ok := req.OverlayExclusions[assignment.asn]; ok && !slices.Contains(excluded, assignment.prefix) {
+			if excluded, ok := req.OverlayExclusions[assignment.asn]; ok && !overlayPrefixExcluded(assignment.prefix, excluded) {
 				result.RoutingExtra = append(result.RoutingExtra, assignment.prefix)
 			}
 		}
@@ -1250,6 +1253,15 @@ func compareSourceHealth(req sourceHealthRequest, limits healthArchiveLimits, mi
 		result.RIS = append(result.RIS, assessHealthRIS(4+2*i, comparison.delta, comparison.evidence, assignments, guards)...)
 	}
 	return result, nil
+}
+
+func overlayPrefixExcluded(prefix netip.Prefix, excluded []netip.Prefix) bool {
+	for _, exclusion := range excluded {
+		if exclusion.IsValid() && prefix.IsValid() && exclusion.Overlaps(prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func healthRISBroadBits(familyIndex int) int {
