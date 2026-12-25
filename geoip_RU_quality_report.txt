@@ -25,7 +25,7 @@ CORE_CORPORATE origin prefixes: 621; SHARED_INFRA origin prefixes: 4823
 Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)
 
 SHA-256 output: 7b5f2ebbe09af8e16f4de68fb9f3b3f0d52c04c7e2bfb74292c0860d87087b3a
-UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"920738665101620268227114580312064","before_ipv6_addresses":"922244007442946208329166963605504","ignored_overbroad_ris_routes":2,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1198,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
+UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"920738665101620268227114580312064","before_ipv6_addresses":"922244007442946208329166963605504","ignored_overbroad_ris_routes":2,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1197,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS
