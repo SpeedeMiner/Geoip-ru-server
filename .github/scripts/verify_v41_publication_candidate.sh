@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
+source "$scripts/fetch_v41_release_file.sh"
 stage="${1:-publish}"
 case "$stage" in
   --bind-health|--check-health|publish) ;;
@@ -111,25 +112,21 @@ elif [[ "$stage" == --check-health && -n "${PENDING_SHA:-}" ]]; then
 fi
 if [[ "$stage" == publish ]]; then
 previous_block_stats="$RUNNER_TEMP/previous-block-feed-stats.tsv"
-curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-  --connect-timeout 15 --max-time 90 --max-filesize 65536 \
-  "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU_blocked_source_stats.txt" -o "$previous_block_stats"
+fetch_v41_repo_file "$GITHUB_REPOSITORY" "$ref" geoip_RU_blocked_source_stats.txt \
+  "$previous_block_stats" 90 65536 false
 fi
 previous_provenance="$RUNNER_TEMP/previous-block-feed-provenance.tsv"
 feed_provenance=()
-if curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-  --connect-timeout 15 --max-time 30 --max-filesize 1048576 \
-  "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU_input_provenance.tsv" -o "$previous_provenance"; then
+if fetch_v41_repo_file "$GITHUB_REPOSITORY" "$ref" geoip_RU_input_provenance.tsv \
+  "$previous_provenance" 30 1048576 true && [[ -f "$previous_provenance" ]]; then
   feed_provenance=(--provenance "$previous_provenance" "$INPUT_PROVENANCE")
 else
   echo "::warning::Previous release input provenance unavailable; required-source health check will fail closed."
 fi
-curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-  --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
-  "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU.dat" -o "$RUNNER_TEMP/previous-geoip.dat"
-curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-  --connect-timeout 15 --max-time 90 --max-filesize 256 \
-  "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU.dat.sha256sum" -o "$RUNNER_TEMP/previous-geoip.sha"
+fetch_v41_repo_file "$GITHUB_REPOSITORY" "$ref" geoip_RU.dat \
+  "$RUNNER_TEMP/previous-geoip.dat" 90 8388608 false
+fetch_v41_repo_file "$GITHUB_REPOSITORY" "$ref" geoip_RU.dat.sha256sum \
+  "$RUNNER_TEMP/previous-geoip.sha" 90 256 false
 expected="$(awk 'NR==1 {print $1}' "$RUNNER_TEMP/previous-geoip.sha")"
 [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
 printf '%s  %s\n' "$expected" "$RUNNER_TEMP/previous-geoip.dat" | sha256sum -c -
@@ -139,9 +136,8 @@ if [[ "$stage" == publish ]]; then
   --reviewed-sha256 "$REVIEWED_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
 fi
 for name in "$RU_PREFIX_INPUT" "$RIR_RUKZBY_PREFIX_INPUT" "$REGIONAL_ORIGIN_PREFIXES"; do
-  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-    --connect-timeout 15 --max-time 90 --max-filesize 67108864 \
-    "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/${name}" -o "$RUNNER_TEMP/previous-${name}"
+  fetch_v41_repo_file "$GITHUB_REPOSITORY" "$ref" "$name" \
+    "$RUNNER_TEMP/previous-${name}" 90 67108864 false
 done
 if [[ "$stage" == publish ]]; then
 "$geoip_ctl" validate priority-loss \
@@ -153,17 +149,14 @@ if [[ "$stage" == publish ]]; then
 fi
 previous_manifest="$RUNNER_TEMP/previous-source-health-manifest.json"
 previous_release_manifest="$RUNNER_TEMP/previous-source-health-release-manifest.json"
-curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-  --connect-timeout 15 --max-time 90 --max-filesize 8388608 \
-  "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU_v41_manifest.json" -o "$previous_manifest"
-curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-  --connect-timeout 15 --max-time 90 --max-filesize 1048576 \
-  "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU_v41_release_manifest.json" -o "$previous_release_manifest"
+fetch_v41_repo_file "$GITHUB_REPOSITORY" "$ref" geoip_RU_v41_manifest.json \
+  "$previous_manifest" 90 8388608 false
+fetch_v41_repo_file "$GITHUB_REPOSITORY" "$ref" geoip_RU_v41_release_manifest.json \
+  "$previous_release_manifest" 90 1048576 false
 # Archives are immutable snapshot release assets, not files in the release Git tree.
 previous_snapshot_marker="$RUNNER_TEMP/previous-snapshot-tag.txt"
-curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-  --connect-timeout 15 --max-time 30 --max-filesize 256 \
-  "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${ref}/geoip_RU_ipverse_snapshot_tag.txt" -o "$previous_snapshot_marker"
+fetch_v41_repo_file "$GITHUB_REPOSITORY" "$ref" geoip_RU_ipverse_snapshot_tag.txt \
+  "$previous_snapshot_marker" 30 256 false
 previous_tag="$(cat "$previous_snapshot_marker")"
 if [[ ! "$previous_tag" =~ ^(geoip-v41-snapshot-[1-9][0-9]{0,19}\.[1-9][0-9]{0,9}|v41\.(0|[1-9][0-9]{0,5}))$ ]]; then
   echo "::error::Invalid previous release snapshot tag" >&2
@@ -189,9 +182,8 @@ if jq -e 'has("temporary_hold")' "$V41_MANIFEST" >/dev/null; then
     if [[ "$hold_source_sha" != "$(git -C "$scripts/../.." rev-parse HEAD)" ]]; then
       hold_data="$compiler_dir"
       for name in v42-temporary-hold-policy.json v41-temporary-release-retention.tsv; do
-        curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-          --connect-timeout 15 --max-time 90 --max-filesize 1048576 \
-          "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${hold_source_sha}/.github/data/$name" -o "$hold_data/$name"
+        fetch_v41_repo_file "$GITHUB_REPOSITORY" "$hold_source_sha" ".github/data/$name" \
+          "$hold_data/$name" 90 1048576 false
       done
     fi
   fi
