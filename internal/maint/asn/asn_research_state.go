@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -208,7 +209,7 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 		activeKey, evidenceKey := "active_"+family+"_prefixes", family+"_prefixes"
 		active, activeOK := researchPrefixList(entry[activeKey])
 		raw, rawOK := researchPrefixList(evidence[evidenceKey])
-		if prune && rawOK {
+		if rawOK && ((activeOK && slices.Equal(active, raw)) || (!activeOK && prune)) {
 			delete(evidence, evidenceKey)
 		}
 		if prune {
@@ -249,28 +250,6 @@ func compactTerminalCoverage(entry map[string]any) {
 		}
 	}
 	compact["prefix_count"] = prefixCount
-	covered, uncovered := map[string]any{}, map[string]any{}
-	for _, family := range []string{"v4", "v6"} {
-		for _, item := range []struct {
-			label  string
-			target map[string]any
-		}{{"covered", covered}, {"uncovered", uncovered}} {
-			key := item.label + "_" + family + "_ips"
-			if value, exists := coverage[key]; exists {
-				item.target[family] = value
-			}
-		}
-	}
-	if len(covered) > 0 {
-		compact["covered_ips"] = covered
-	} else if coverage["covered_v4_ips"] != nil || coverage["covered_v6_ips"] != nil {
-		compact["covered_ips"] = covered
-	}
-	if len(uncovered) > 0 {
-		compact["uncovered_ips"] = uncovered
-	} else if coverage["uncovered_v4_ips"] != nil || coverage["uncovered_v6_ips"] != nil {
-		compact["uncovered_ips"] = uncovered
-	}
 	entry["coverage"] = compact
 }
 

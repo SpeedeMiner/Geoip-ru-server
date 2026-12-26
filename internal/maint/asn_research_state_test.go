@@ -45,7 +45,7 @@ func TestCompactResearchStateMigratesWithoutChangingAdmission(t *testing.T) {
 			compact["lifecycle_status"] != status || compact["next_recheck_at"] != terminal["next_recheck_at"] || compact["fingerprint"] != terminal["fingerprint"] ||
 			compact["decision_record"].(map[string]any)["rules_version"] != "rules" || compact["decision_record"].(map[string]any)["fetched_at"] != "2026-12-22T10:00:00Z" ||
 			compact["coverage"].(map[string]any)["dat_sha256"] != "dat" || compact["coverage"].(map[string]any)["masks_sha256"] != "masks" || compact["coverage"].(map[string]any)["uncovered_v4_ips"] != "307200" ||
-			compact["coverage"].(map[string]any)["prefix_count"] != len(prefixes) || compact["coverage"].(map[string]any)["uncovered_cidrs"] != nil ||
+			compact["coverage"].(map[string]any)["prefix_count"] != len(prefixes) || compact["coverage"].(map[string]any)["uncovered_cidrs"] != nil || compact["coverage"].(map[string]any)["covered_ips"] != nil || compact["coverage"].(map[string]any)["uncovered_ips"] != nil ||
 			compact["research_evidence"].(map[string]any)["country_signals"] != nil || compact["research_evidence"].(map[string]any)["source_independence"] != nil ||
 			compact["research_evidence"].(map[string]any)["geofeed_foreign_prefixes"] == nil {
 			t.Fatalf("incorrect compaction for %s: %v", status, compact)
@@ -60,7 +60,7 @@ func TestCompactResearchStateMigratesWithoutChangingAdmission(t *testing.T) {
 		}
 		compact := compactResearchCandidate(active)
 		if !reflect.DeepEqual(compact["active_ipv4_prefixes"], prefixes) ||
-			!reflect.DeepEqual(compact["research_evidence"].(map[string]any)["ipv4_prefixes"], prefixes) ||
+			compact["research_evidence"].(map[string]any)["ipv4_prefixes"] != nil ||
 			compact["research_evidence"].(map[string]any)["country_signals"] == nil ||
 			compact["decision_record"].(map[string]any)["source_independence"] == nil ||
 			compact["coverage"].(map[string]any)["uncovered_cidrs"] == nil {
@@ -87,11 +87,12 @@ func TestCompactResearchStateMigratesWithoutChangingAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	loadedEntry := loaded["candidates"].(map[string]any)["64513"].(map[string]any)
-	loadedEvidence, decodeErr := planningDecode[[]string](loadedEntry["research_evidence"].(map[string]any)["ipv4_prefixes"])
-	wantEvidence, wantDecodeErr := planningDecode[[]string](entry["research_evidence"].(map[string]any)["ipv4_prefixes"])
+	loadedActive, decodeErr := planningDecode[[]string](loadedEntry["active_ipv4_prefixes"])
+	wantActive, wantDecodeErr := planningDecode[[]string](entry["active_ipv4_prefixes"])
 	if admissionEvidenceFingerprint([]map[string]any{entry}) != admissionEvidenceFingerprint([]map[string]any{loadedEntry}) ||
 		loadedEntry["fingerprint"] != entry["fingerprint"] ||
-		decodeErr != nil || wantDecodeErr != nil || !slices.Equal(loadedEvidence, wantEvidence) ||
+		decodeErr != nil || wantDecodeErr != nil || !slices.Equal(loadedActive, wantActive) ||
+		loadedEntry["research_evidence"].(map[string]any)["ipv4_prefixes"] != nil ||
 		!reflect.DeepEqual(loaded["admission_batches"], state["admission_batches"]) {
 		t.Fatal("admission fingerprint, evidence, or batches changed")
 	}
