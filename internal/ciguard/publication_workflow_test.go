@@ -105,6 +105,61 @@ func TestPublishStepOrderingAndAggregateGates(t *testing.T) {
 	}
 }
 
+func TestV41PushPathFilterAndProductionJobGates(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if strings.Contains(text, "\r") {
+		t.Fatal("workflow must use LF line endings")
+	}
+	wf, err := ParseWorkflow("geoip-v41.yml", text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes := wf.Jobs["changes"]
+	if changes == nil {
+		t.Fatal("missing changes job")
+	}
+	var filter string
+	for _, step := range changes.Steps {
+		if step.ID == "filter" {
+			filter = step.Run
+			break
+		}
+	}
+	for _, required := range []string{
+		`"$EVENT_NAME" == schedule || "$EVENT_NAME" == workflow_dispatch || -n "$PENDING_SHA"`,
+		`git diff --name-only "origin/${base_ref}...HEAD"`,
+		`git diff --name-only "$BEFORE...$PUSH_SHA"`,
+		"git merge-base --is-ancestor",
+		"internal/policy/**", "internal/replay/**", "internal/gate/**", "internal/emit/**",
+		"internal/bgpindex/**", "internal/ipset/**", "internal/sourcehealth/**", "internal/upstream/**",
+		"internal/pubgen/**", "internal/fileutil/**", "internal/geoipproto/**", "cmd/geoip-ctl/**",
+		".github/data/geoip_RU_company_*", ".github/data/v41-*", ".github/data/v42-verified-service-overlay.tsv",
+		".github/data/v42-temporary-hold-policy.json", ".github/scripts/*",
+	} {
+		if !strings.Contains(filter, required) {
+			t.Errorf("changes filter missing %q", required)
+		}
+	}
+	for _, irrelevant := range []string{"internal/cas/**", "internal/maint/**", "internal/probe/**", "README.md", "AGENTS.md", "docs/**", ".github/workflows/v42-*.yml"} {
+		if strings.Contains(filter, irrelevant) {
+			t.Errorf("push path filter must not include irrelevant path %q", irrelevant)
+		}
+	}
+	for _, name := range []string{"tests", "assemble", "candidate", "build", "publish", "dispatch-cas"} {
+		job := wf.Jobs[name]
+		if job == nil || !strings.Contains(job.If, "github.event_name == 'push'") ||
+			!strings.Contains(job.If, "needs.changes.outputs.relevant != 'true'") ||
+			!strings.Contains(job.If, "needs.changes.outputs.pending_sha == ''") {
+			t.Errorf("%s must skip irrelevant pushes unless publication is pending; if=%q", name, job.If)
+		}
+	}
+}
+
 func TestRollingWriteProbeAndNonForceTagPush(t *testing.T) {
 	root := repoRoot(t)
 	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))

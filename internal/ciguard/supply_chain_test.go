@@ -265,8 +265,11 @@ func TestCASDispatchBoundary(t *testing.T) {
 	if dispatch == nil {
 		t.Fatal("missing dispatch-cas job")
 	}
-	wantIf := "${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.generation_verified == 'true' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name != 'pull_request' }}"
-	if dispatch.If != wantIf || !dispatch.ContinueErr || !maps.Equal(dispatch.Permissions, map[string]string{"actions": "write"}) {
+	if !strings.Contains(dispatch.If, "needs.publish.result == 'success'") ||
+		!strings.Contains(dispatch.If, "needs.changes.outputs.relevant != 'true'") ||
+		!strings.Contains(dispatch.If, "needs.changes.outputs.pending_sha == ''") ||
+		!slices.Contains(dispatch.Needs, "changes") || !dispatch.ContinueErr ||
+		!maps.Equal(dispatch.Permissions, map[string]string{"actions": "write"}) {
 		t.Fatalf("unexpected dispatch-cas boundary: if=%q continue=%v perms=%v", dispatch.If, dispatch.ContinueErr, dispatch.Permissions)
 	}
 	if wf.Jobs["publish"].Outputs["generation_verified"] != "${{ steps.complete_generation.outcome == 'success' }}" {

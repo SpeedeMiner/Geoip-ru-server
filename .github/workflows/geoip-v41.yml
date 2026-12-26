@@ -181,44 +181,11 @@ jobs:
       pending_mode: ${{ steps.generation.outputs.pending_mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           persist-credentials: false
           fetch-depth: 0
           filter: blob:none
-      - id: filter
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
-            echo "relevant=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          base_ref="$GITHUB_BASE_REF"
-          git fetch --no-tags --filter=blob:none origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
-          if ! git merge-base "origin/${base_ref}" HEAD >/dev/null; then
-            echo "::error::No merge base between origin/${base_ref} and HEAD"
-            exit 1
-          fi
-          changed="$(git diff --name-only "origin/${base_ref}...HEAD")"
-          relevant="false"
-          while IFS= read -r f; do
-            [[ -z "$f" ]] && continue
-            case "$f" in
-              .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
-              internal/*|cmd/geoip-ctl/*|go.mod|go.sum|\
-              .github/scripts/*v41*|.github/scripts/*v42*|\
-              .github/scripts/*.sh|\
-              .github/data/v42-temporary-hold-policy.json|\
-              .github/data/geoip_RU_company_*|.github/data/v41-*|.github/data/v42-verified-service-overlay.tsv|\
-              geoip_RU_company_asns.txt|docs/GEOIP_RU_V41_POLICY.md|docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv|\
-              docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md|docs/V41_EXECUTION_JOURNAL.md|docs/V41_ROLLING_RELEASE_NOTES.md)
-                relevant="true"
-                break
-                ;;
-            esac
-          done <<< "$changed"
-          echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
 
       - name: Checkout publication generation metadata helper
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce
@@ -259,10 +226,86 @@ jobs:
             echo "PUBLICATION_GENERATION: DEGRADED; resuming $pending" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
+          PENDING_SHA: ${{ steps.generation.outputs.pending_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == schedule || "$EVENT_NAME" == workflow_dispatch || -n "$PENDING_SHA" ]]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            base_ref="$GITHUB_BASE_REF"
+            git fetch --no-tags --filter=blob:none origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+            if ! git merge-base "origin/${base_ref}" HEAD >/dev/null; then
+              echo "::error::No merge base between origin/${base_ref} and HEAD"
+              exit 1
+            fi
+            changed="$(git diff --name-only "origin/${base_ref}...HEAD")"
+            relevant="false"
+            while IFS= read -r f; do
+              [[ -z "$f" ]] && continue
+              case "$f" in
+                .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
+                internal/*|cmd/geoip-ctl/*|go.mod|go.sum|\
+                .github/scripts/*v41*|.github/scripts/*v42*|\
+                .github/scripts/*.sh|\
+                .github/data/v42-temporary-hold-policy.json|\
+                .github/data/geoip_RU_company_*|.github/data/v41-*|.github/data/v42-verified-service-overlay.tsv|\
+                geoip_RU_company_asns.txt|docs/GEOIP_RU_V41_POLICY.md|docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv|\
+                docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md|docs/V41_EXECUTION_JOURNAL.md|docs/V41_ROLLING_RELEASE_NOTES.md)
+                  relevant="true"
+                  break
+                  ;;
+              esac
+            done <<< "$changed"
+            echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$EVENT_NAME" != push || "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null || ! git cat-file -e "${PUSH_SHA}^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$BEFORE" "$PUSH_SHA" >/dev/null 2>&1; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! changed="$(git diff --name-only "$BEFORE...$PUSH_SHA")"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          relevant="false"
+          while IFS= read -r f; do
+            [[ -z "$f" ]] && continue
+            case "$f" in
+              .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
+              internal/policy/**|internal/replay/**|internal/gate/**|internal/emit/**|internal/bgpindex/**|\
+              internal/ipset/**|internal/sourcehealth/**|internal/upstream/**|internal/pubgen/**|internal/fileutil/**|internal/geoipproto/**|\
+              cmd/geoip-ctl/**|go.mod|go.sum|\
+              .github/scripts/*|.github/data/v42-temporary-hold-policy.json|\
+              .github/data/geoip_RU_company_*|.github/data/v41-*|.github/data/v42-verified-service-overlay.tsv|\
+              geoip_RU_company_asns.txt|docs/GEOIP_RU_V41_POLICY.md|docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv|\
+              docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md|docs/V41_EXECUTION_JOURNAL.md|docs/V41_ROLLING_RELEASE_NOTES.md)
+                relevant="true"
+                break
+                ;;
+            esac
+          done <<< "$changed"
+          echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
+
   build:
     timeout-minutes: 25
     needs: [changes, assemble, candidate, tests, pr-baseline, pr-evidence, offline-replay]
-    if: ${{ always() && !cancelled() && !inputs.repair_identity && !inputs.repair_nonce && (needs.changes.result != 'success' || github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
+    if: ${{ always() && !cancelled() && !inputs.repair_identity && !inputs.repair_nonce && !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true' && needs.changes.outputs.pending_sha == '') && (needs.changes.result != 'success' || github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
     runs-on: ubuntu-latest
     permissions: {}
     outputs:
@@ -303,7 +346,7 @@ jobs:
   tests:
     timeout-minutes: 35
     needs: changes
-    if: ${{ needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
+    if: ${{ needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true') && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -348,7 +391,7 @@ jobs:
   assemble:
     timeout-minutes: 90
     needs: [changes, compile-geoip-ctl]
-    if: ${{ needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
+    if: ${{ needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true') && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -810,7 +853,8 @@ jobs:
 
   candidate:
     timeout-minutes: 45
-    needs: [assemble, compile-geoip-ctl]
+    needs: [changes, assemble, compile-geoip-ctl]
+    if: ${{ !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true' && needs.changes.outputs.pending_sha == '') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1413,7 +1457,7 @@ jobs:
       generation_verified: ${{ steps.complete_generation.outcome == 'success' }}
     # The build aggregator explicitly gates required jobs; PR-only ancestors
     # legitimately skip on main. Do not inherit an implicit transitive success().
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.build.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.build.result == 'success' && !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true' && needs.changes.outputs.pending_sha == '') && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -1670,8 +1714,8 @@ jobs:
           echo "Blocked source review candidates: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_review_candidates.tsv"
 
   dispatch-cas:
-    needs: publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.generation_verified == 'true' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name != 'pull_request' }}
+    needs: [changes, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.generation_verified == 'true' && !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true' && needs.changes.outputs.pending_sha == '') && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true
