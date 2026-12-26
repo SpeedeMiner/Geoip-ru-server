@@ -37,8 +37,8 @@
       "sha256": "c31968406d88c116093f399d358fa01dea086ee6cdec2b80f0bc60dfbded8427"
     },
     "geoip_RU_input_provenance.tsv": {
-      "bytes": 2057,
-      "sha256": "814a641ea7c0f36320ca0ded462412f5a96156f4c8136a624262d309f43d2636"
+      "bytes": 2055,
+      "sha256": "e1a6960b688a4db4ea1f658a8c55da6157c98fdbdfd5b629d6e6fa7b76752e30"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 4433,
@@ -46,27 +46,27 @@
     },
     "geoip_RU_v41_manifest.json": {
       "bytes": 119038,
-      "sha256": "9a9f051384fd06012267986c51fee0878d3d8053307ae79eb5a866ca21ee112b"
+      "sha256": "90c0b32f023631bab406f44b3f1fb1123161b313cc298192a6f0839c34c9c769"
     },
     "v41-block-inputs.tar.gz": {
-      "bytes": 713,
-      "sha256": "f9c7aa38cdbc1341364068fbf87c53d2aae802f4a62c17d2d86d10fd10c0be81"
+      "bytes": 716,
+      "sha256": "4dbdaed44453a21ccdd1272e2df417dd0a3844197dd1acc32474355bf7efdc26"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 4986698,
-      "sha256": "7a62c15668cc5a2ecd49e754897f13806ae2b36c1f085af1aea8286f99ad0806"
+      "bytes": 4986700,
+      "sha256": "e397146c7714f21c05fa277d2590f04254e8630cd9e8e9806958dacb348adc76"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 7029501,
-      "sha256": "d48fb5250db60ce45ecdb6428a561441d6f5c4073c948858a8a3be0958c26298"
+      "bytes": 7027090,
+      "sha256": "3b6063e52163e9e2636215ad8b02a5e2537041cd8142aceb409ec793df288387"
     },
     "v41-upstream-inputs.tar.gz": {
-      "bytes": 402,
-      "sha256": "a7f9087681bc2ce8169f1eaae17c15454460cbe58599639aae11ce1c34b22e3a"
+      "bytes": 405,
+      "sha256": "0a82fc6b4a4b3803cf13ec8912427c18c2aaa60f974245cc148608af4f369b1b"
     }
   },
   "run_attempt": 1,
   "schema": 3,
-  "source_commit": "09e474d14e3897fe8c6934a3194845d214afd4f4",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51979914450"
+  "source_commit": "29c412bcbbe5db7faa0234ff96b0da2ba2c26c33",
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51993767920"
 }
