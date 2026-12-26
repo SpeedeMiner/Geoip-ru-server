@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func qualityDoc(s string) map[string]any {
@@ -171,6 +172,49 @@ func TestQualityEvaluation(t *testing.T) {
 		t.Fatal("unstable hash")
 	}
 }
+
+func TestQualityRPKIAcknowledgements(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ack.tsv")
+	valid := "PREFIX\tORIGIN_ASN\tROA_ASN\tREASON\tEXPIRES_ON\n" +
+		"154.90.70.0/23\t47764\t17561\tReviewed LARUS ROA mismatch\t2027-06-26\n" +
+		"192.0.2.0/24\t64513\t64512\tExpired review\t2020-01-01\n"
+	if err := os.WriteFile(path, []byte(valid), 0600); err != nil {
+		t.Fatal(err)
+	}
+	acks, err := readRPKIAcknowledgements(path, mustDate("2026-12-26"))
+	if err != nil || len(acks) != 1 {
+		t.Fatalf("acks=%+v err=%v", acks, err)
+	}
+	rpki := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"invalid_findings":[{"prefix":"154.90.70.0/24","origin_asn":47764,"roa_asns":[17561],"status":"INVALID_ASN"},{"prefix":"154.90.71.0/24","origin_asn":47764,"roa_asns":[17561],"status":"INVALID_ASN"}]}`)
+	policy := map[uint32]string{47764: "CORE_CORPORATE"}
+	r := evaluateQualityAlerts(nil, rpki, nil, nil, policy, nil, nil, nil, acks)
+	if r.Status != "CLEAN" || len(r.Findings) != 0 || len(r.AcknowledgedInvalid) != 2 || r.AcknowledgedInvalid[0].ROAASN != 17561 || r.AcknowledgedInvalid[1].ROAASN != 17561 {
+		t.Fatalf("acknowledged result: %+v", r)
+	}
+	changedROA := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"invalid_findings":[{"prefix":"154.90.70.0/24","origin_asn":47764,"roa_asns":[17562],"status":"INVALID_ASN"}]}`)
+	r = evaluateQualityAlerts(nil, changedROA, nil, nil, policy, nil, nil, nil, acks)
+	if r.Status != "ALERT" || len(r.AcknowledgedInvalid) != 0 {
+		t.Fatalf("changed ROA was not re-alerted: %+v", r)
+	}
+	wrongPrefix := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"invalid_findings":[{"prefix":"154.90.72.0/24","origin_asn":47764,"roa_asns":[17561],"status":"INVALID_ASN"}]}`)
+	r = evaluateQualityAlerts(nil, wrongPrefix, nil, nil, policy, nil, nil, nil, acks)
+	if r.Status != "ALERT" {
+		t.Fatalf("unlisted prefix was suppressed: %+v", r)
+	}
+	for _, malformed := range []string{
+		"PREFIX\tORIGIN_ASN\tROA_ASN\tREASON\tEXPIRES_ON\n154.90.70.1/23\t47764\t17561\treason\t2027-06-26\n",
+		"PREFIX\tORIGIN_ASN\tROA_ASN\tREASON\tEXPIRES_ON\n154.90.70.0/23\t47764\t17561\treason\t2027-02-30\n",
+	} {
+		if err := os.WriteFile(path, []byte(malformed), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readRPKIAcknowledgements(path, mustDate("2026-12-26")); err == nil {
+			t.Fatal("accepted malformed acknowledgement")
+		}
+	}
+}
+
+func mustDate(s string) time.Time { t, _ := time.Parse("2006-01-02", s); return t }
 
 func TestQualityRUBlockedForeignLeaks(t *testing.T) {
 	makeReport := func(status string, leaks []any) map[string]any {

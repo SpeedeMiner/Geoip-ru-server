@@ -54,10 +54,13 @@ func TestRPKIClassification(t *testing.T) {
 		{"2001:db9::/32", 64510, "NOT_FOUND"},
 	} {
 		t.Run(fmt.Sprintf("%s/AS%d", tc.prefix, tc.asn), func(t *testing.T) {
-			if got := vrps.classify(netip.MustParsePrefix(tc.prefix), tc.asn); got != tc.want {
+			if got, _ := vrps.classify(netip.MustParsePrefix(tc.prefix), tc.asn); got != tc.want {
 				t.Fatalf("got %s, want %s", got, tc.want)
 			}
 		})
+	}
+	if _, got := vrps.classify(netip.MustParsePrefix("192.0.2.128/25"), 64502); !reflect.DeepEqual(got, []uint32{64500}) {
+		t.Fatalf("unexpected ROA ASNs: %v", got)
 	}
 }
 
@@ -149,7 +152,7 @@ func TestRPKIReportDeterministicAndScoped(t *testing.T) {
 	}
 	want := []RPKIInvalidFinding{
 		{Prefix: "192.0.2.0/25", OriginASN: 64500, Peers: 7, Status: "INVALID_LENGTH", ReviewRequired: true},
-		{Prefix: "192.0.2.128/25", OriginASN: 64555, Peers: 8, Status: "INVALID_ASN", ReviewRequired: true},
+		{Prefix: "192.0.2.128/25", OriginASN: 64555, ROAASNs: []uint32{64500}, Peers: 8, Status: "INVALID_ASN", ReviewRequired: true},
 	}
 	if !reflect.DeepEqual(report.InvalidFindings, want) {
 		t.Fatalf("findings: %+v", report.InvalidFindings)

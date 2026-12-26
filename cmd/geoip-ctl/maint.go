@@ -256,6 +256,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.Repo, "repo", "", "GitHub repository")
 		fs.StringVar(&opts.DNSBGPPath, "dns-bgp", "", "DNS/BGP audit JSON")
 		fs.StringVar(&opts.RPKIPath, "rpki", "", "RPKI validity JSON")
+		fs.StringVar(&opts.RPKIAcknowledgementsPath, "rpki-acknowledgements", "", "RPKI invalid acknowledgement TSV")
 		fs.StringVar(&opts.OperatorOriginPath, "operator-origins", "", "operator origins JSON")
 		fs.StringVar(&opts.CDNLeakPath, "cdn-leak", "", "CDN leak audit JSON")
 		fs.StringVar(&opts.RUBlockedFPPath, "ru-blocked-fp", "", "optional RU-BLOCKED FP audit JSON")
