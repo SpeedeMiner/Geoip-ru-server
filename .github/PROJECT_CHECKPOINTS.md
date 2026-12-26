@@ -1,3 +1,15 @@
+## Current state / resume from — 2026-12-26 UTC
+
+- F-ID N/A, R0. Local documentation branch `docs/sync-v42-docs`; base and verified main `c8b6ba8d807b74c2bca01f5f7c7b6509dee1001a`. Tested working tree on this base, no new commit or remote CI. IPv4/IPv6 coverage and production policy unchanged.
+- Reconciled maint paths and registry counts: 282 company ASNs (169 core, 113 shared including 14 local cloud), six overlays, 135 DNS/BGP domains. Historical snapshot measurements preserved. Documented CAS retention, release fetch fallback and in-process Source Health.
+- GitHub API confirms merged PRs [#305](https://github.com/SpeedeMiner/Geoip-ru-server/pull/305) `4d733e0`, [#306](https://github.com/SpeedeMiner/Geoip-ru-server/pull/306) `41becb1`, [#307](https://github.com/SpeedeMiner/Geoip-ru-server/pull/307) `e4f5184`, [#309](https://github.com/SpeedeMiner/Geoip-ru-server/pull/309) `be2f7be`, [#310](https://github.com/SpeedeMiner/Geoip-ru-server/pull/310) `c8b6ba8`. PR HEAD CI success on `3b0fe6b`, `c4a1c4f`, `c0c39a1`, `347b73e`, `7da6cf0` respectively ([305](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51588447296), [306](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51652000743), [307](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51666509320), [309](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51779887735), [310](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/51785456846)). PR #308 API returned 404; no merge or CI claim.
+- Go 1.26.12 `go test -race -count=1 ./internal/ciguard/...` PASS. PowerShell scan of 23 active Markdown files found zero broken relative file links. No production publication triggered or rechecked.
+- Next: review local Markdown diff. No push, PR creation or workflow dispatch authorized.
+
+### 2026-12-26 UTC — Active documentation synchronization
+
+- F-ID N/A, R0. Base and tested working-tree base `c8b6ba8`; checks and limitations above. Coverage impact N/A. Next: local review.
+
 ## Current state / resume from — maint PR package split, 2026-12-24 UTC
 
 - F-ID N/A, R1 (package-boundary refactor and local verification only). Base `origin/main` `41becb1ee80e186f3912889d22a12ddcd76d16f1`; final local branch `codex/maint-package-split`. This checkpoint is included in the Stage 5 commit (the commit itself is the final local HEAD). No push, PR, merge, workflow dispatch, or remote CI.

@@ -180,8 +180,7 @@ Preserve OONI attribution/CC-BY-NC-SA-4.0 on its derived observations.
 
 ## Verification and rollback
 
-The new PR workflow runs Python/YAML checks, project Ruff selection and
-offline P1–P7 regressions. Existing Full Build and lint remain unmodified.
+The PR workflow runs offline Go race tests for `./internal/probe/...` and `./internal/ciguard/...`. The lint workflow checks formatting with `gofmt`, runs `go vet ./...` and race tests for `./internal/...` and `./cmd/...`. Existing Full Build and lint remain unmodified.
 Before merging, require exact-head CI, actual Full Build, HOLD <=48h,
 OFFLINE_REPLAY_ISOLATION, PUBLICATION_STAGING_PREFLIGHT, RU/PRIVATE/hard
 exclusion and DAT/SRS/MRS parity checks, then A/B/C delta methodology.
