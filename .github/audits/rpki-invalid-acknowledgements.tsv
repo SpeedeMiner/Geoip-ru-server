@@ -1,0 +1,2 @@
+PREFIX	ORIGIN_ASN	ROA_ASN	REASON	EXPIRES_ON
+154.90.70.0/23	47764	17561	LARUS Limited leased AFRINIC space retains an AS17561 ROA while the exact route is originated by LLC VK AS47764; reviewed against RIPEstat on 2026-12-26.	2027-06-26

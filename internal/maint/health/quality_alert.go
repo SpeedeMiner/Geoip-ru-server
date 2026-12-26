@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
@@ -20,6 +21,7 @@ type QualityAlertOptions struct {
 	Repo, DNSBGPPath, RPKIPath, OperatorOriginPath, ReviewSchedulePath   string
 	DataDir, SummaryPath, TelegramCIDRPath, CDNLeakPath, RUBlockedFPPath string
 	ResearchStatePath, PositiveDiscoveryPath                             string
+	RPKIAcknowledgementsPath                                             string
 	DryRun                                                               bool
 	APIBaseURL                                                           string
 	HTTPClient                                                           *http.Client
@@ -32,10 +34,64 @@ type QualityAlertFinding struct {
 }
 
 type QualityAlertReport struct {
-	Status    string                `json:"status"`
-	Findings  []QualityAlertFinding `json:"findings"`
-	StateHash string                `json:"state_hash"`
-	Body      string                `json:"body"`
+	Status              string                `json:"status"`
+	Findings            []QualityAlertFinding `json:"findings"`
+	AcknowledgedInvalid []RPKIAcknowledgement `json:"acknowledged_invalid"`
+	StateHash           string                `json:"state_hash"`
+	Body                string                `json:"body"`
+}
+
+// RPKIAcknowledgement records the exact observed invalid tuple and its expiry.
+type RPKIAcknowledgement struct {
+	Prefix    string `json:"prefix"`
+	OriginASN uint32 `json:"origin_asn"`
+	ROAASN    uint32 `json:"roa_asn"`
+	Reason    string `json:"reason"`
+	ExpiresOn string `json:"expires_on"`
+}
+
+func readRPKIAcknowledgements(path string, today time.Time) ([]RPKIAcknowledgement, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 4096), 1<<20)
+	if !scanner.Scan() || scanner.Text() != "PREFIX\tORIGIN_ASN\tROA_ASN\tREASON\tEXPIRES_ON" {
+		return nil, fmt.Errorf("invalid RPKI acknowledgement header")
+	}
+	var out []RPKIAcknowledgement
+	seen := map[string]bool{}
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		parts := strings.Split(line, "\t")
+		if len(parts) != 5 {
+			return nil, fmt.Errorf("invalid RPKI acknowledgement row")
+		}
+		prefix, err := netip.ParsePrefix(parts[0])
+		origin, originErr := strconv.ParseUint(parts[1], 10, 32)
+		roa, roaErr := strconv.ParseUint(parts[2], 10, 32)
+		expires, dateErr := time.Parse("2006-01-02", parts[4])
+		if err != nil || prefix != prefix.Masked() || originErr != nil || origin == 0 || roaErr != nil || roa == 0 || strings.TrimSpace(parts[3]) == "" || strings.TrimSpace(parts[3]) != parts[3] || dateErr != nil || expires.Format("2006-01-02") != parts[4] {
+			return nil, fmt.Errorf("invalid RPKI acknowledgement row")
+		}
+		key := fmt.Sprintf("%s/%d/%d", prefix, origin, roa)
+		if seen[key] {
+			return nil, fmt.Errorf("duplicate RPKI acknowledgement tuple %s", key)
+		}
+		seen[key] = true
+		if !expires.Before(today) {
+			out = append(out, RPKIAcknowledgement{prefix.String(), uint32(origin), uint32(roa), parts[3], parts[4]})
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 type QualityAlertResult struct {
@@ -198,7 +254,12 @@ func qualityPositiveDiscoveryFindings(shadow map[string]any, dataDir string) ([]
 // EvaluateQualityAlerts uses only report contents and the reviewed ASN policy.
 // Nil reports represent absent optional inputs.
 func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy map[uint32]string, telegram, cdnLeak, ruBlocked map[string]any, extra ...QualityAlertFinding) QualityAlertReport {
+	return evaluateQualityAlerts(dns, rpki, operator, review, policy, telegram, cdnLeak, ruBlocked, nil, extra...)
+}
+
+func evaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy map[uint32]string, telegram, cdnLeak, ruBlocked map[string]any, acknowledgements []RPKIAcknowledgement, extra ...QualityAlertFinding) QualityAlertReport {
 	findings := []QualityAlertFinding{}
+	acknowledged := []RPKIAcknowledgement{}
 	add := func(category, detail string) { findings = append(findings, QualityAlertFinding{category, detail}) }
 	if healthString(dns, "status") == "REVIEW_REQUIRED" {
 		items, _ := dns["findings"].([]any)
@@ -226,7 +287,23 @@ func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 		asn := uint32(healthInt64(m["origin_asn"]))
 		class := policy[asn]
 		if healthString(m, "status") == "INVALID_ASN" && (class == "CORE_CORPORATE" || class == "LOCAL_CLOUD") {
-			add("RPKI", fmt.Sprintf("%s AS%d %s", healthString(m, "prefix"), asn, class))
+			prefix := healthString(m, "prefix")
+			roaSet := map[uint32]bool{}
+			if values, ok := m["roa_asns"].([]any); ok {
+				for _, value := range values {
+					roaSet[uint32(healthInt64(value))] = true
+				}
+			}
+			matched := false
+			for _, ack := range acknowledgements {
+				if ack.Prefix == prefix && ack.OriginASN == asn && roaSet[ack.ROAASN] {
+					acknowledged = append(acknowledged, ack)
+					matched = true
+				}
+			}
+			if !matched {
+				add("RPKI", fmt.Sprintf("%s AS%d %s", prefix, asn, class))
+			}
 		}
 	}
 	items, _ = operator["findings"].([]any)
@@ -285,7 +362,16 @@ func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 		fmt.Fprintf(&body, "- **%s** — %s\n", f.Category, strings.NewReplacer("\n", " ", "\r", " ", "<", "&lt;", ">", "&gt;").Replace(f.Detail))
 	}
 	fmt.Fprintf(&body, "\n<!-- quality-audit-state-hash:%s -->\n", hash)
-	return QualityAlertReport{status, findings, hash, body.String()}
+	sort.Slice(acknowledged, func(i, j int) bool {
+		if acknowledged[i].Prefix != acknowledged[j].Prefix {
+			return acknowledged[i].Prefix < acknowledged[j].Prefix
+		}
+		if acknowledged[i].OriginASN != acknowledged[j].OriginASN {
+			return acknowledged[i].OriginASN < acknowledged[j].OriginASN
+		}
+		return acknowledged[i].ROAASN < acknowledged[j].ROAASN
+	})
+	return QualityAlertReport{Status: status, Findings: findings, AcknowledgedInvalid: acknowledged, StateHash: hash, Body: body.String()}
 }
 
 // Read the reviewed exclusions as literal TSV and compare complete address sets.
@@ -520,6 +606,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		docs[i] = doc
 	}
 	policy := map[uint32]string{}
+	var acknowledgements []RPKIAcknowledgement
 	if docs[1] != nil {
 		items, _ := docs[1]["invalid_findings"].([]any)
 		for _, item := range items {
@@ -536,6 +623,15 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 				}
 				break
 			}
+		}
+		ackPath := opts.RPKIAcknowledgementsPath
+		if ackPath == "" {
+			ackPath = filepath.Join(".github", "audits", "rpki-invalid-acknowledgements.tsv")
+		}
+		var err error
+		acknowledgements, err = readRPKIAcknowledgements(ackPath, time.Now().UTC())
+		if err != nil {
+			return res, fmt.Errorf("read RPKI acknowledgements: %w", err)
 		}
 	}
 	var additionalFindings []QualityAlertFinding
@@ -589,7 +685,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("Positive discovery unavailable: %v", err))
 		}
 	}
-	res.QualityAlertReport = EvaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5], ruBlocked, additionalFindings...)
+	res.QualityAlertReport = evaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5], ruBlocked, acknowledgements, additionalFindings...)
 	for _, warning := range res.Warnings {
 		if err := appendSummaryText(opts.SummaryPath, fmt.Sprintf("### Quality audit warning\n\n%s\n\n", warning)); err != nil {
 			return res, err

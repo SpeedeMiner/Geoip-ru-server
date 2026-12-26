@@ -43,12 +43,13 @@ type RPKIFamilySummary struct {
 }
 
 type RPKIInvalidFinding struct {
-	Prefix             string `json:"prefix"`
-	OriginASN          uint32 `json:"origin_asn"`
-	Peers              uint64 `json:"peers"`
-	Status             string `json:"status"`
-	AutomaticAdmission bool   `json:"automatic_admission"`
-	ReviewRequired     bool   `json:"review_required"`
+	Prefix             string   `json:"prefix"`
+	OriginASN          uint32   `json:"origin_asn"`
+	ROAASNs            []uint32 `json:"roa_asns"`
+	Peers              uint64   `json:"peers"`
+	Status             string   `json:"status"`
+	AutomaticAdmission bool     `json:"automatic_admission"`
+	ReviewRequired     bool     `json:"review_required"`
 }
 
 type RPKIValidityReport struct {
@@ -207,12 +208,13 @@ func readRPKIVRPs(path string) (*rpkiVRPs, error) {
 
 // classify checks every covering VRP. A matching ASN with an insufficient
 // maximum length takes precedence over other ASN mismatches.
-func (v *rpkiVRPs) classify(p netip.Prefix, asn uint32) string {
+func (v *rpkiVRPs) classify(p netip.Prefix, asn uint32) (string, []uint32) {
 	family := 1
 	if p.Addr().Is4() {
 		family = 0
 	}
 	covered, sameASN := false, false
+	var roaASNs []uint32
 	for bits := 0; bits <= p.Bits(); bits++ {
 		if !v.lengths[family][bits] {
 			continue
@@ -222,19 +224,36 @@ func (v *rpkiVRPs) classify(p netip.Prefix, asn uint32) string {
 			covered = true
 			if vrp.asn != 0 && vrp.asn == asn {
 				if p.Bits() <= vrp.maxLength {
-					return "VALID"
+					return "VALID", nil
 				}
 				sameASN = true
+			} else {
+				roaASNs = append(roaASNs, vrp.asn)
 			}
 		}
 	}
 	if sameASN {
-		return "INVALID_LENGTH"
+		return "INVALID_LENGTH", nil
 	}
 	if covered {
-		return "INVALID_ASN"
+		sort.Slice(roaASNs, func(i, j int) bool { return roaASNs[i] < roaASNs[j] })
+		roaASNs = uniqueUint32(roaASNs)
+		return "INVALID_ASN", roaASNs
 	}
-	return "NOT_FOUND"
+	return "NOT_FOUND", nil
+}
+
+func uniqueUint32(values []uint32) []uint32 {
+	if len(values) < 2 {
+		return values
+	}
+	out := values[:1]
+	for _, value := range values[1:] {
+		if value != out[len(out)-1] {
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 type rpkiRUScope struct {
@@ -418,7 +437,7 @@ func RunRPKIValidity(opts RPKIValidityOptions) (*RPKIValidityReport, error) {
 		}
 		for key, peers := range seen {
 			input.summary.TotalObserved++
-			status := vrps.classify(key.p, key.asn)
+			status, roaASNs := vrps.classify(key.p, key.asn)
 			switch status {
 			case "VALID":
 				input.summary.Valid++
@@ -431,7 +450,7 @@ func RunRPKIValidity(opts RPKIValidityOptions) (*RPKIValidityReport, error) {
 			}
 			if status == "INVALID_ASN" || status == "INVALID_LENGTH" {
 				report.InvalidFindings = append(report.InvalidFindings, RPKIInvalidFinding{
-					Prefix: key.p.String(), OriginASN: key.asn, Peers: peers, Status: status, ReviewRequired: true,
+					Prefix: key.p.String(), OriginASN: key.asn, ROAASNs: roaASNs, Peers: peers, Status: status, ReviewRequired: true,
 				})
 			}
 		}
