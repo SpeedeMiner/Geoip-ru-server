@@ -25,9 +25,9 @@ func TestCompactResearchStateMigratesWithoutChangingAdmission(t *testing.T) {
 		"asn": uint32(64512), "lifecycle_status": "EVIDENCE_CONFLICTING", "automatic_admission": false,
 		"next_recheck_at": "2026-12-29T10:00:00Z", "fingerprint": "original-fingerprint",
 		"active_ipv4_prefixes": prefixes, "active_ipv6_prefixes": []string{},
-		"research_evidence": map[string]any{"ipv4_prefixes": prefixes, "ipv6_prefixes": []string{}, "sources": []string{"ripestat:announced-prefixes"}},
-		"coverage":          map[string]any{"announced_v4_cidrs": len(prefixes), "coverage_status": "EXACT"},
-		"decision_record":   map[string]any{"conflicts": []string{"conflict"}},
+		"coverage":          map[string]any{"announced_v4_cidrs": len(prefixes), "coverage_status": "EXACT", "dat_sha256": "dat", "masks_sha256": "masks", "uncovered_v4_ips": "307200", "covered_v4_ips": "0", "uncovered_cidrs": prefixes, "potentially_admissible_cidrs": prefixes},
+		"decision_record":   map[string]any{"rules_version": "rules", "fetched_at": "2026-12-22T10:00:00Z", "reasons": []string{"reason"}, "conflicts": []string{"conflict"}, "missing_evidence": []string{"missing"}, "verified_facts": map[string]any{"org_name": "Example"}, "independent_families": []string{"BGP_ROUTING"}, "source_independence": map[string]any{"valid_claims": make([]string, 200)}},
+		"research_evidence": map[string]any{"ipv4_prefixes": prefixes, "ipv6_prefixes": []string{}, "sources": []string{"ripestat:announced-prefixes"}, "country_signals": make([]string, 200), "ownership_signals": make([]string, 200), "source_independence": map[string]any{"valid_claims": make([]string, 200)}, "geofeed_foreign_prefixes": []string{"198.51.100.0/24"}},
 	}
 	before, err := json.Marshal(terminal)
 	if err != nil {
@@ -37,13 +37,34 @@ func TestCompactResearchStateMigratesWithoutChangingAdmission(t *testing.T) {
 	if err != nil || len(after)*5 > len(before) {
 		t.Fatalf("compaction: before=%d after=%d err=%v", len(before), len(after), err)
 	}
-	for _, status := range []string{"ADMITTED", "PUBLISHED", "REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING"} {
+	t.Logf("terminal multi-prefix candidate: %d -> %d JSON bytes (%d%% smaller)", len(before), len(after), 100-(len(after)*100/len(before)))
+	for _, status := range []string{"REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING"} {
 		terminal["lifecycle_status"] = status
 		compact := compactResearchCandidate(terminal)
 		if compact["active_ipv4_prefixes"] != nil || compact["active_ipv4_prefix_count"] != len(prefixes) || compact["research_evidence"].(map[string]any)["ipv4_prefixes"] != nil ||
 			compact["lifecycle_status"] != status || compact["next_recheck_at"] != terminal["next_recheck_at"] || compact["fingerprint"] != terminal["fingerprint"] ||
-			!reflect.DeepEqual(compact["decision_record"], terminal["decision_record"]) || !reflect.DeepEqual(compact["coverage"], terminal["coverage"]) {
+			compact["decision_record"].(map[string]any)["rules_version"] != "rules" || compact["decision_record"].(map[string]any)["fetched_at"] != "2026-12-22T10:00:00Z" ||
+			compact["coverage"].(map[string]any)["dat_sha256"] != "dat" || compact["coverage"].(map[string]any)["masks_sha256"] != "masks" || compact["coverage"].(map[string]any)["uncovered_v4_ips"] != "307200" ||
+			compact["coverage"].(map[string]any)["prefix_count"] != len(prefixes) || compact["coverage"].(map[string]any)["uncovered_cidrs"] != nil || compact["coverage"].(map[string]any)["covered_ips"] != nil || compact["coverage"].(map[string]any)["uncovered_ips"] != nil ||
+			compact["research_evidence"].(map[string]any)["country_signals"] != nil || compact["research_evidence"].(map[string]any)["source_independence"] != nil ||
+			compact["research_evidence"].(map[string]any)["geofeed_foreign_prefixes"] == nil {
 			t.Fatalf("incorrect compaction for %s: %v", status, compact)
+		}
+	}
+	for _, status := range []string{"MANUAL_REVIEW", "AUTO_APPROVED", "PR_PENDING", "ADMITTED", "PUBLISHED"} {
+		active := map[string]any{
+			"lifecycle_status": status, "active_ipv4_prefixes": prefixes,
+			"research_evidence": map[string]any{"ipv4_prefixes": prefixes, "country_signals": []map[string]string{{"country": "RU"}}, "source_independence": map[string]any{"independent_families": []string{"BGP_ROUTING"}}},
+			"decision_record":   map[string]any{"rules_version": "rules", "source_independence": map[string]any{"effective_independent_count": 2}, "country_signals": []map[string]string{{"country": "RU"}}},
+			"coverage":          map[string]any{"coverage_status": "EXACT", "uncovered_cidrs": prefixes},
+		}
+		compact := compactResearchCandidate(active)
+		if !reflect.DeepEqual(compact["active_ipv4_prefixes"], prefixes) ||
+			compact["research_evidence"].(map[string]any)["ipv4_prefixes"] != nil ||
+			compact["research_evidence"].(map[string]any)["country_signals"] == nil ||
+			compact["decision_record"].(map[string]any)["source_independence"] == nil ||
+			compact["coverage"].(map[string]any)["uncovered_cidrs"] == nil {
+			t.Fatalf("active evidence was compacted for %s", status)
 		}
 	}
 	if terminal["active_ipv4_prefixes"] == nil || terminal["research_evidence"].(map[string]any)["ipv4_prefixes"] == nil {
@@ -66,8 +87,11 @@ func TestCompactResearchStateMigratesWithoutChangingAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	loadedEntry := loaded["candidates"].(map[string]any)["64513"].(map[string]any)
+	loadedActive, decodeErr := planningDecode[[]string](loadedEntry["active_ipv4_prefixes"])
+	wantActive, wantDecodeErr := planningDecode[[]string](entry["active_ipv4_prefixes"])
 	if admissionEvidenceFingerprint([]map[string]any{entry}) != admissionEvidenceFingerprint([]map[string]any{loadedEntry}) ||
 		loadedEntry["fingerprint"] != entry["fingerprint"] ||
+		decodeErr != nil || wantDecodeErr != nil || !slices.Equal(loadedActive, wantActive) ||
 		loadedEntry["research_evidence"].(map[string]any)["ipv4_prefixes"] != nil ||
 		!reflect.DeepEqual(loaded["admission_batches"], state["admission_batches"]) {
 		t.Fatal("admission fingerprint, evidence, or batches changed")
@@ -84,6 +108,31 @@ func TestCompactResearchStateMigratesWithoutChangingAdmission(t *testing.T) {
 	second, err := compactResearchStateBytes(loaded)
 	if err != nil || !bytes.Equal(raw, second) {
 		t.Fatalf("migration is not idempotent: %v", err)
+	}
+	if err := saveResearchProgress(path, loaded, now); err != nil {
+		t.Fatal(err)
+	}
+	resaved, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(raw, resaved) {
+		t.Fatalf("second save changed normalized state: %v", err)
+	}
+	legacyPath := filepath.Join(t.TempDir(), "legacy-research-state.json")
+	legacyBytes, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyPath, legacyBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := loadResearchProgress(legacyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyTerminal := legacy["candidates"].(map[string]any)["64512"].(map[string]any)
+	if legacyTerminal["coverage"].(map[string]any)["uncovered_cidrs"] != nil ||
+		legacyTerminal["decision_record"].(map[string]any)["source_independence"] != nil ||
+		legacyTerminal["research_evidence"].(map[string]any)["ipv4_prefixes"] != nil {
+		t.Fatal("load did not normalize a legacy terminal candidate")
 	}
 	merged := MergeResearchStates(loaded, loaded, nil)
 	mergedEntry := merged["candidates"].(map[string]any)["64512"].(map[string]any)
