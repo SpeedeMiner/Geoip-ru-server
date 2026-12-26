@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -13,11 +14,37 @@ import (
 
 func runPubgen(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl pubgen <select-repair-run|verify-repair|candidate-tag|discover-pending|reconcile-snapshot|verify-rolling-inventory|rolling-paths> [args]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl pubgen <select-repair-run|verify-repair|candidate-tag|discover-pending|reconcile-snapshot|verify-rolling-inventory|rolling-paths|prune-snapshots> [args]")
 		return exitIOError
 	}
 	action, rest := args[0], args[1:]
 	switch action {
+	case "prune-snapshots":
+		fs := flag.NewFlagSet("pubgen prune-snapshots", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		keep := fs.Int("keep", 30, "newest published snapshots to retain")
+		maxDelete := fs.Int("max-delete", 20, "maximum releases to delete in this run")
+		dryRun := fs.Bool("dry-run", false, "list selected deletions without deleting")
+		var protectTags stringListFlag
+		fs.Var(&protectTags, "protect-tag", "snapshot tag to protect (repeatable)")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if fs.NArg() != 1 || *keep < 0 || *maxDelete < 0 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl pubgen prune-snapshots [--keep N] [--max-delete M] [--dry-run] [--protect-tag <tag> ...] <repo>")
+			return exitIOError
+		}
+		result, err := pubgen.PruneSnapshots(fs.Arg(0), *keep, *maxDelete, *dryRun, protectTags, pubgen.DefaultSnapshotPruneAPI())
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		_ = json.NewEncoder(stdout).Encode(result)
+		if len(result.Errors) > 0 {
+			return exitIOError
+		}
+		return exitOK
+
 	case "select-repair-run":
 		if len(rest) != 2 {
 			fmt.Fprintln(stderr, "usage: geoip-ctl pubgen select-repair-run <listing.json> <nonce>")
@@ -176,3 +203,8 @@ func runPubgen(args []string, stdout, stderr io.Writer) int {
 		return exitIOError
 	}
 }
+
+type stringListFlag []string
+
+func (s *stringListFlag) String() string         { return fmt.Sprint([]string(*s)) }
+func (s *stringListFlag) Set(value string) error { *s = append(*s, value); return nil }
