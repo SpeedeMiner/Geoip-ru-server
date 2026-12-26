@@ -1,9 +1,42 @@
-# Repository work log
+# Обязательное ведение журнала работ
 
-For every substantive task in this repository (including work by coding agents):
+Единый журнал проекта — [.github/PROJECT_CHECKPOINTS.md](.github/PROJECT_CHECKPOINTS.md). Его ведение обязательно для каждой существенной задачи.
 
-- Start with [.github/PROJECT_CHECKPOINTS.md](.github/PROJECT_CHECKPOINTS.md); verify current GitHub refs, PR state and applicable [audit findings](docs/audit/2026-12-10/FINDINGS.tsv). Historical records are evidence, not current authorization.
-- Keep a compact durable checkpoint in the same PR: UTC date, F-ID or N/A, risk, base/tested HEAD, result, CI/run/artifact links when applicable, coverage impact or N/A/BLOCKED, remaining blockers and next step. Update only affected current-state/F-ID rows and append the stage record; preserve prior records. Do not copy large logs or raw feeds. A single record may cover related stages; do not add a separate document for each small fix.
-- If explicit task scope forbids editing the checkpoint file, put the same checkpoint in the existing PR description/comment and reconcile the central log in the next authorized documentation update. Read-only requests remain read-only. Record post-commit CI and post-merge/publish results in the PR description/comment, then reconcile on the next authorized checkpoint update; do not create commits solely to chase a changing HEAD or CI run. Distinguish historical tested HEAD, current HEAD, merged SHA and production SHA; do not transfer PASS to changed code.
-- Keep the current-state block and affected implementation status accurate. Preserve the dated audit and historical measurements; merge is not proof of complete F-ID closure. Use PASS only with evidence, N/A with reason, BLOCKED with missing evidence; leave unverified findings explicitly unverified.
-- Update active policy/architecture/operational documentation only when corresponding behavior changes. No new CI gate, direct main/release/cdn write, merge, publication or extra workflow run is authorized by this rule; respect task scope and existing acceptance/authorization requirements.
+## Перед началом работы
+
+- Прочитай `PROJECT_CHECKPOINTS.md` и сверь записи с актуальным `main`, состоянием PR и GitHub Actions. Проверь применимые аудиторские находки в [`docs/audit/2026-12-10/FINDINGS.tsv`](docs/audit/2026-12-10/FINDINGS.tsv). Исторические записи — это доказательства, а не действующая авторизация.
+- Проверь, какие завершённые после последней записи PR ещё не отражены в журнале. Не повторяй завершённые этапы без новых доказательств необходимости.
+- Перед созданием или обновлением PR всегда выполняй `git fetch origin <base>`. Не считай локальный `origin/<base>` актуальным без свежего fetch.
+- До push проверь, что ветка основана на свежем `origin/<base>` и не отстаёт от него. Если отстаёт — перебазируй свою ветку на актуальную базу.
+- После rebase повторно запусти проверки, затронутые изменениями, затем отправь обновлённую ветку и проверь обязательные PR checks. Не выполняй merge, пока GitHub сообщает, что обязательные проверки ожидаются или PR отстаёт от base.
+
+## В процессе работы
+
+- Фиксируй существенные результаты, технические решения, ограничения, блокеры и точки продолжения.
+- Для каждой задачи указывай дату UTC, F-ID или N/A, уровень риска R0/R1/R2, base SHA, проверенный HEAD SHA, результаты CI, влияние на покрытие IPv4/IPv6 и следующий шаг.
+- При обновлении HEAD не переноси результаты проверок предыдущего HEAD на изменённый код.
+- При прерывании работы оставляй достаточный checkpoint для продолжения другим агентом без повторного исследования.
+
+## Перед завершением задачи
+
+- Обнови `PROJECT_CHECKPOINTS.md` в рамках текущего PR, если это допускает разрешённый scope.
+- Внеси не только результаты текущей задачи, но и пропущенные записи о ранее завершённых PR, подтверждённые через GitHub API.
+- Актуализируй блок `Current state / resume from` и затронутые строки реестра F-ID. Сохраняй прежние исторические записи и доказательства.
+- Если изменение журнала запрещено scope, зафиксируй результаты в описании или комментарии существующего PR с явной отметкой о необходимости последующей синхронизации. Перенеси их в центральный журнал при следующем разрешённом обновлении.
+- Read-only задачи не должны изменять репозиторий.
+
+## После CI и merge
+
+- Запиши окончательные результаты проверок, точный проверенный HEAD, merge SHA и состояние публикации в описание или комментарий PR.
+- Не оставляй устаревшие статусы `Draft`, `Pending` или `In progress` без итоговой записи после завершения этапа.
+- Не создавай дополнительные коммиты исключительно ради фиксации нового SHA или завершения CI.
+- Не приравнивай merge к полному закрытию F-ID, а `SKIPPED` — к `PASS`.
+
+## Требования к качеству
+
+- Записи должны быть краткими, фактическими и проверяемыми по ссылкам на PR, CI и артефакты. Не дублируй большие отчёты, логи и исходные данные.
+- Сохраняй `FINDINGS.tsv` как исходный исторический реестр аудита.
+- Не изменяй production-политику, покрытие, workflow и защитные механизмы ради ведения журнала.
+- Не создавай новые журналы, автоматизации, CI-gates или отдельные PR исключительно ради каждой записи.
+- Обновляй активную policy/architecture/operational документацию только при изменении соответствующего поведения.
+- Правила этого файла сами по себе не разрешают прямые записи в `main`/release/cdn, merge, публикацию или запуск дополнительного workflow. Соблюдай scope задачи и ранее выданные разрешения.
