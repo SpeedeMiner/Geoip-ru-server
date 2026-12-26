@@ -124,16 +124,27 @@ func TestV41PushPathFilterAndProductionJobGates(t *testing.T) {
 		t.Fatal("missing changes job")
 	}
 	var filter string
+	checkoutsBeforeFilter := 0
 	for _, step := range changes.Steps {
 		if step.ID == "filter" {
 			filter = step.Run
 			break
 		}
+		if strings.HasPrefix(step.Uses, "actions/checkout@") {
+			checkoutsBeforeFilter++
+			if step.With["fetch-depth"] != "0" || step.With["filter"] != "blob:none" {
+				t.Errorf("changes checkout before filter must retain full commit history with blob filtering; with=%v", step.With)
+			}
+		}
+	}
+	if checkoutsBeforeFilter != 1 {
+		t.Errorf("changes must not overwrite checkout history before filter; found %d checkouts", checkoutsBeforeFilter)
 	}
 	for _, required := range []string{
 		`"$EVENT_NAME" == schedule || "$EVENT_NAME" == workflow_dispatch || -n "$PENDING_SHA"`,
 		`git diff --name-only "origin/${base_ref}...HEAD"`,
 		`git diff --name-only "$BEFORE...$PUSH_SHA"`,
+		`git fetch --no-tags --filter=blob:none origin "$BEFORE" || true`,
 		"git merge-base --is-ancestor",
 		"internal/policy/**", "internal/replay/**", "internal/gate/**", "internal/emit/**",
 		"internal/bgpindex/**", "internal/ipset/**", "internal/sourcehealth/**", "internal/upstream/**",

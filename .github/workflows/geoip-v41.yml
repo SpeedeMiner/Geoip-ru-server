@@ -181,17 +181,11 @@ jobs:
       pending_mode: ${{ steps.generation.outputs.pending_mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && !inputs.repair_identity && !inputs.repair_nonce)
         with:
           persist-credentials: false
           fetch-depth: 0
           filter: blob:none
-
-      - name: Checkout publication generation metadata helper
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
 
       - name: Download the exact Linux geoip-ctl for pending generation
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.repair_identity && !inputs.repair_nonce
@@ -274,6 +268,9 @@ jobs:
           if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --filter=blob:none origin "$BEFORE" || true
           fi
           if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null || ! git cat-file -e "${PUSH_SHA}^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$BEFORE" "$PUSH_SHA" >/dev/null 2>&1; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
