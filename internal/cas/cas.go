@@ -108,6 +108,7 @@ type Transport interface {
 type DefaultTransport struct {
 	HTTPRequests  atomic.Int64
 	GitRefLookups atomic.Int64
+	sleepFn       func(time.Duration)
 }
 
 // NewDefaultTransport returns a production Transport.
@@ -129,58 +130,114 @@ func (t *DefaultTransport) PublicFetch(rawURL, dest string, cap int64, allowMiss
 			return http.ErrUseLastResponse
 		},
 	}
-	cur := rawURL
-	for range 5 {
-		u, err := url.Parse(cur)
-		if err != nil || u.Scheme != "https" || !allowedPublicHosts[u.Host] || u.Fragment != "" || u.User != nil {
-			return false, errors.New("unexpected transport host")
-		}
-		t.HTTPRequests.Add(1)
-		req, err := http.NewRequest(http.MethodGet, cur, nil)
-		if err != nil {
-			return false, err
-		}
-		req.Header.Set("User-Agent", "GeoIP-CAS")
-		resp, err := client.Do(req)
-		if err != nil {
-			return false, err
-		}
-		code := resp.StatusCode
-		if code == 301 || code == 302 || code == 303 || code == 307 || code == 308 {
-			loc := resp.Header.Get("Location")
-			_ = resp.Body.Close()
-			if loc == "" {
-				return false, errors.New("missing redirect URL")
+	for attempt := range 4 {
+		cur := rawURL
+		var retryAfter time.Duration
+		var attemptErr error
+		for range 5 {
+			u, err := url.Parse(cur)
+			if err != nil || u.Scheme != "https" || !allowedPublicHosts[u.Host] || u.Fragment != "" || u.User != nil {
+				return false, errors.New("unexpected transport host")
 			}
-			cur = loc
-			continue
-		}
-		if code == http.StatusNotFound && allowMissing {
+			req, err := http.NewRequest(http.MethodGet, cur, nil)
+			if err != nil {
+				return false, err
+			}
+			req.Header.Set("User-Agent", "GeoIP-CAS")
+			t.HTTPRequests.Add(1)
+			resp, err := client.Do(req)
+			if err != nil {
+				_ = os.Remove(dest)
+				attemptErr = err
+				break
+			}
+			code := resp.StatusCode
+			if code == 301 || code == 302 || code == 303 || code == 307 || code == 308 {
+				loc := resp.Header.Get("Location")
+				_ = resp.Body.Close()
+				if loc == "" {
+					return false, errors.New("missing redirect URL")
+				}
+				cur = loc
+				continue
+			}
+			if code == http.StatusNotFound && allowMissing {
+				_ = resp.Body.Close()
+				return false, nil
+			}
+			if code != http.StatusOK {
+				_ = resp.Body.Close()
+				if retryablePublicStatus(code) {
+					attemptErr = fmt.Errorf("public transport HTTP %d", code)
+					retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
+					_ = os.Remove(dest)
+					break
+				}
+				return false, fmt.Errorf("public transport HTTP %d", code)
+			}
+			f, oerr := os.Create(dest)
+			if oerr != nil {
+				_ = resp.Body.Close()
+				return false, oerr
+			}
+			n, cerr := io.Copy(f, io.LimitReader(resp.Body, cap+1))
 			_ = resp.Body.Close()
-			return false, nil
+			ferr := f.Close()
+			if cerr != nil {
+				_ = os.Remove(dest)
+				attemptErr = errors.Join(cerr, ferr)
+				break
+			}
+			if ferr != nil {
+				_ = os.Remove(dest)
+				return false, ferr
+			}
+			if n <= 0 || n > cap {
+				_ = os.Remove(dest)
+				return false, errors.New("empty or oversized transport response")
+			}
+			return true, nil
 		}
-		if code != http.StatusOK {
-			_ = resp.Body.Close()
-			return false, fmt.Errorf("public transport HTTP %d", code)
+		if attemptErr == nil {
+			return false, errors.New("too many public transport redirects")
 		}
-		f, oerr := os.Create(dest)
-		if oerr != nil {
-			_ = resp.Body.Close()
-			return false, oerr
+		if attempt == 3 {
+			return false, attemptErr
 		}
-		n, cerr := io.Copy(f, io.LimitReader(resp.Body, cap+1))
-		_ = resp.Body.Close()
-		if err := errors.Join(cerr, f.Close()); err != nil {
-			_ = os.Remove(dest)
-			return false, err
+		delay := 2 * time.Second << attempt
+		if retryAfter > delay {
+			delay = retryAfter
 		}
-		if n <= 0 || n > cap {
-			_ = os.Remove(dest)
-			return false, errors.New("empty or oversized transport response")
+		if delay > 15*time.Second {
+			delay = 15 * time.Second
 		}
-		return true, nil
+		if t.sleepFn != nil {
+			t.sleepFn(delay)
+		} else {
+			t.Sleep(delay)
+		}
 	}
-	return false, errors.New("too many public transport redirects")
+	return false, errors.New("public transport retry exhausted")
+}
+
+func retryablePublicStatus(code int) bool {
+	switch code {
+	case http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+func parseRetryAfter(value string) time.Duration {
+	seconds, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil || seconds <= 0 {
+		return 0
+	}
+	if seconds >= 15 {
+		return 15 * time.Second
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 // DirectFetch downloads an HTTPS URL following HTTPS-only redirects without auth headers.

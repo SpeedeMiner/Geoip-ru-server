@@ -451,6 +451,278 @@ func (publicFetchTestTransport) RoundTrip(req *http.Request) (*http.Response, er
 	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("archive")), Header: make(http.Header), Request: req}, nil
 }
 
+type publicFetchRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f publicFetchRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+type publicFetchErrorReader struct{}
+
+func (publicFetchErrorReader) Read([]byte) (int, error) {
+	return 0, errors.New("temporary body read failure")
+}
+
+func publicFetchResponse(req *http.Request, code int, body string, headers http.Header) *http.Response {
+	if headers == nil {
+		headers = make(http.Header)
+	}
+	return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body)), Header: headers, Request: req}
+}
+
+func withPublicFetchTransport(t *testing.T, rt http.RoundTripper) {
+	t.Helper()
+	old := http.DefaultTransport
+	http.DefaultTransport = rt
+	t.Cleanup(func() { http.DefaultTransport = old })
+}
+
+func TestDefaultTransportPublicFetchRetriesTransientResponses(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		codes  []int
+		delays []time.Duration
+	}{
+		{name: "503 twice", codes: []int{503, 503, 200}, delays: []time.Duration{2 * time.Second, 4 * time.Second}},
+		{name: "429", codes: []int{429, 200}, delays: []time.Duration{2 * time.Second}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			withPublicFetchTransport(t, publicFetchRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if got := req.URL.String(); got != PublicBase+"/"+Tag+"/archive" {
+					t.Errorf("request URL = %q", got)
+				}
+				return publicFetchResponse(req, tc.codes[calls-1], "payload", nil), nil
+			}))
+			var delays []time.Duration
+			tr := NewDefaultTransport()
+			tr.sleepFn = func(d time.Duration) { delays = append(delays, d) }
+			dest := filepath.Join(t.TempDir(), "archive")
+			found, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", dest, 100, false)
+			if err != nil || !found {
+				t.Fatalf("PublicFetch = (%v, %v)", found, err)
+			}
+			got, err := os.ReadFile(dest)
+			if err != nil || string(got) != "payload" {
+				t.Fatalf("dest = %q, %v", got, err)
+			}
+			if calls != len(tc.codes) || tr.HTTPRequests.Load() != int64(len(tc.codes)) {
+				t.Fatalf("calls=%d HTTPRequests=%d, want %d", calls, tr.HTTPRequests.Load(), len(tc.codes))
+			}
+			if !reflect.DeepEqual(delays, tc.delays) {
+				t.Fatalf("backoff = %v, want %v", delays, tc.delays)
+			}
+		})
+	}
+}
+
+func TestDefaultTransportPublicFetchPersistent503(t *testing.T) {
+	calls := 0
+	withPublicFetchTransport(t, publicFetchRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		calls++
+		return publicFetchResponse(req, http.StatusServiceUnavailable, "busy", nil), nil
+	}))
+	tr := NewDefaultTransport()
+	tr.sleepFn = func(time.Duration) {}
+	dest := filepath.Join(t.TempDir(), "archive")
+	found, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", dest, 100, false)
+	if found || err == nil || err.Error() != "public transport HTTP 503" {
+		t.Fatalf("PublicFetch = (%v, %v)", found, err)
+	}
+	if calls != 4 || tr.HTTPRequests.Load() != 4 {
+		t.Fatalf("calls=%d HTTPRequests=%d, want 4", calls, tr.HTTPRequests.Load())
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Fatalf("dest remains after retries: stat error %v", err)
+	}
+}
+
+func TestDefaultTransportPublicFetchDoesNotRetryNonTransientStatuses(t *testing.T) {
+	for _, tc := range []struct {
+		code         int
+		allowMissing bool
+		wantFound    bool
+	}{
+		{code: http.StatusNotFound},
+		{code: http.StatusNotFound, allowMissing: true},
+		{code: http.StatusForbidden},
+	} {
+		calls := 0
+		withPublicFetchTransport(t, publicFetchRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls++
+			return publicFetchResponse(req, tc.code, "", nil), nil
+		}))
+		tr := NewDefaultTransport()
+		tr.sleepFn = func(time.Duration) { t.Error("unexpected retry") }
+		found, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", filepath.Join(t.TempDir(), "archive"), 100, tc.allowMissing)
+		if found != tc.wantFound || calls != 1 || tr.HTTPRequests.Load() != 1 {
+			t.Fatalf("status %d allowMissing=%v: found=%v calls=%d requests=%d", tc.code, tc.allowMissing, found, calls, tr.HTTPRequests.Load())
+		}
+		if tc.allowMissing && tc.code == http.StatusNotFound {
+			if err != nil {
+				t.Fatalf("allowMissing 404 error = %v", err)
+			}
+		} else if err == nil {
+			t.Fatalf("status %d: expected error", tc.code)
+		}
+	}
+}
+
+func TestDefaultTransportPublicFetchRetryRestartsAtOriginalURL(t *testing.T) {
+	origin := PublicBase + "/" + Tag + "/archive"
+	target := "https://release-assets.githubusercontent.com/download"
+	wantURLs := []string{origin, target, origin, target}
+	codes := []int{302, 503, 302, 200}
+	calls := 0
+	withPublicFetchTransport(t, publicFetchRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if calls >= len(codes) {
+			t.Fatalf("unexpected request %s", req.URL)
+		}
+		if got := req.URL.String(); got != wantURLs[calls] {
+			t.Errorf("request %d URL = %q, want %q", calls+1, got, wantURLs[calls])
+		}
+		code := codes[calls]
+		calls++
+		headers := make(http.Header)
+		if code == http.StatusFound {
+			headers.Set("Location", target)
+		}
+		body := ""
+		if code == http.StatusOK {
+			body = "archive"
+		}
+		return publicFetchResponse(req, code, body, headers), nil
+	}))
+	tr := NewDefaultTransport()
+	var delays []time.Duration
+	tr.sleepFn = func(d time.Duration) { delays = append(delays, d) }
+	dest := filepath.Join(t.TempDir(), "archive")
+	found, err := tr.PublicFetch(origin, dest, 100, false)
+	if err != nil || !found {
+		t.Fatalf("PublicFetch = (%v, %v)", found, err)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil || string(got) != "archive" {
+		t.Fatalf("dest = %q, %v", got, err)
+	}
+	if calls != 4 || tr.HTTPRequests.Load() != 4 || !reflect.DeepEqual(delays, []time.Duration{2 * time.Second}) {
+		t.Fatalf("calls=%d requests=%d delays=%v", calls, tr.HTTPRequests.Load(), delays)
+	}
+}
+
+func TestDefaultTransportPublicFetchRetriesRequestAndBodyReadErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rt   publicFetchRoundTripFunc
+	}{
+		{
+			name: "client do",
+			rt: func() publicFetchRoundTripFunc {
+				calls := 0
+				return func(req *http.Request) (*http.Response, error) {
+					calls++
+					if calls == 1 {
+						return nil, errors.New("temporary connection failure")
+					}
+					return publicFetchResponse(req, http.StatusOK, "archive", nil), nil
+				}
+			}(),
+		},
+		{
+			name: "io copy",
+			rt: func() publicFetchRoundTripFunc {
+				calls := 0
+				return func(req *http.Request) (*http.Response, error) {
+					calls++
+					if calls == 1 {
+						return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(publicFetchErrorReader{}), Header: make(http.Header), Request: req}, nil
+					}
+					return publicFetchResponse(req, http.StatusOK, "archive", nil), nil
+				}
+			}(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			withPublicFetchTransport(t, publicFetchRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				calls++
+				return tc.rt(req)
+			}))
+			tr := NewDefaultTransport()
+			var delays []time.Duration
+			tr.sleepFn = func(d time.Duration) { delays = append(delays, d) }
+			dest := filepath.Join(t.TempDir(), "archive")
+			found, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", dest, 100, false)
+			if err != nil || !found {
+				t.Fatalf("PublicFetch = (%v, %v)", found, err)
+			}
+			got, err := os.ReadFile(dest)
+			if err != nil || string(got) != "archive" {
+				t.Fatalf("dest = %q, %v", got, err)
+			}
+			if calls != 2 || tr.HTTPRequests.Load() != 2 || !reflect.DeepEqual(delays, []time.Duration{2 * time.Second}) {
+				t.Fatalf("calls=%d requests=%d delays=%v", calls, tr.HTTPRequests.Load(), delays)
+			}
+		})
+	}
+}
+
+func TestDefaultTransportPublicFetchRetryAfterIsCapped(t *testing.T) {
+	calls := 0
+	withPublicFetchTransport(t, publicFetchRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		calls++
+		headers := make(http.Header)
+		headers.Set("Retry-After", "45")
+		if calls == 1 {
+			return publicFetchResponse(req, http.StatusTooManyRequests, "busy", headers), nil
+		}
+		return publicFetchResponse(req, http.StatusOK, "archive", nil), nil
+	}))
+	tr := NewDefaultTransport()
+	var delays []time.Duration
+	tr.sleepFn = func(d time.Duration) { delays = append(delays, d) }
+	if found, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", filepath.Join(t.TempDir(), "archive"), 100, false); err != nil || !found {
+		t.Fatalf("PublicFetch = (%v, %v)", found, err)
+	}
+	if !reflect.DeepEqual(delays, []time.Duration{15 * time.Second}) {
+		t.Fatalf("backoff = %v, want [15s]", delays)
+	}
+}
+
+func TestDefaultTransportPublicFetchValidationFailuresDoNotRetry(t *testing.T) {
+	t.Run("oversized", func(t *testing.T) {
+		calls := 0
+		withPublicFetchTransport(t, publicFetchRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls++
+			return publicFetchResponse(req, http.StatusOK, "too large", nil), nil
+		}))
+		tr := NewDefaultTransport()
+		tr.sleepFn = func(time.Duration) { t.Error("unexpected retry") }
+		if _, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", filepath.Join(t.TempDir(), "archive"), 2, false); err == nil || err.Error() != "empty or oversized transport response" {
+			t.Fatalf("error = %v", err)
+		}
+		if calls != 1 || tr.HTTPRequests.Load() != 1 {
+			t.Fatalf("calls=%d requests=%d", calls, tr.HTTPRequests.Load())
+		}
+	})
+	t.Run("redirect to disallowed host", func(t *testing.T) {
+		calls := 0
+		withPublicFetchTransport(t, publicFetchRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls++
+			headers := make(http.Header)
+			headers.Set("Location", "https://evil.invalid/archive")
+			return publicFetchResponse(req, http.StatusFound, "", headers), nil
+		}))
+		tr := NewDefaultTransport()
+		tr.sleepFn = func(time.Duration) { t.Error("unexpected retry") }
+		if _, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", filepath.Join(t.TempDir(), "archive"), 100, false); err == nil || err.Error() != "unexpected transport host" {
+			t.Fatalf("error = %v", err)
+		}
+		if calls != 1 || tr.HTTPRequests.Load() != 1 {
+			t.Fatalf("calls=%d requests=%d", calls, tr.HTTPRequests.Load())
+		}
+	})
+}
+
 func TestDefaultTransportConcurrentPublicFetch(t *testing.T) {
 	old := http.DefaultTransport
 	http.DefaultTransport = publicFetchTestTransport{}
