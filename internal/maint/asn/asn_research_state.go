@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -131,6 +130,8 @@ func loadResearchProgress(path string, importedOnly ...bool) (map[string]any, er
 		if len(importedOnly) > 0 && importedOnly[0] && len(researchStrings(entry["external_candidate_imports"])) == 0 {
 			continue
 		}
+		candidates[key] = compactResearchCandidate(entry)
+		entry = candidates[key].(map[string]any)
 		// A legacy approval is not an advisory decision and must be researched again.
 		if entry["lifecycle_status"] == "AUTO_APPROVED" {
 			entry["lifecycle_status"] = "RESEARCH_PENDING"
@@ -176,8 +177,8 @@ func researchPrefixList(value any) ([]string, bool) {
 	}
 }
 
-// compactResearchCandidate keeps complete announcements for candidates that can
-// enter admission planning. The fingerprint was computed from the full lists
+// compactResearchCandidate keeps complete evidence for candidates that can
+// enter admission planning. The fingerprint was computed from full evidence
 // during research and must never be recomputed from a pruned record.
 func compactResearchCandidate(entry map[string]any) map[string]any {
 	out := make(map[string]any, len(entry))
@@ -186,7 +187,7 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 	}
 	prune := false
 	switch researchText(entry["lifecycle_status"]) {
-	case "ADMITTED", "PUBLISHED", "REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING":
+	case "REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING":
 		prune = true
 	}
 	evidence, _ := entry["research_evidence"].(map[string]any)
@@ -198,11 +199,16 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 		out["research_evidence"] = copyEvidence
 		evidence = copyEvidence
 	}
+	if prune {
+		compactTerminalCoverage(out)
+		compactTerminalDecision(out)
+		compactTerminalEvidence(evidence)
+	}
 	for _, family := range []string{"ipv4", "ipv6"} {
 		activeKey, evidenceKey := "active_"+family+"_prefixes", family+"_prefixes"
 		active, activeOK := researchPrefixList(entry[activeKey])
 		raw, rawOK := researchPrefixList(evidence[evidenceKey])
-		if rawOK && ((activeOK && slices.Equal(active, raw)) || (!activeOK && prune)) {
+		if prune && rawOK {
 			delete(evidence, evidenceKey)
 		}
 		if prune {
@@ -215,6 +221,83 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 		}
 	}
 	return out
+}
+
+// Coverage CIDR lists can be much larger than the state fields that consume
+// them. Keep scalar counters and hashes, and summarize coverage by address
+// family so audit and scheduling decisions remain stable.
+func compactTerminalCoverage(entry map[string]any) {
+	coverage, ok := entry["coverage"].(map[string]any)
+	if !ok || coverage == nil {
+		return
+	}
+	compact := map[string]any{}
+	for key, value := range coverage {
+		switch value.(type) {
+		case nil, bool, string, int, int64, uint64, float64, json.Number:
+			compact[key] = value
+		}
+	}
+	prefixCount, _ := researchCounter(coverage["prefix_count"])
+	hasFamilyCounts := coverage["announced_v4_cidrs"] != nil || coverage["announced_v6_cidrs"] != nil
+	if hasFamilyCounts {
+		prefixCount = 0
+	}
+	for _, key := range []string{"announced_v4_cidrs", "announced_v6_cidrs"} {
+		if n, err := researchCounter(coverage[key]); hasFamilyCounts && err == nil {
+			prefixCount += n
+		}
+	}
+	compact["prefix_count"] = prefixCount
+	covered, uncovered := map[string]any{}, map[string]any{}
+	for _, family := range []string{"v4", "v6"} {
+		for _, item := range []struct {
+			label  string
+			target map[string]any
+		}{{"covered", covered}, {"uncovered", uncovered}} {
+			key := item.label + "_" + family + "_ips"
+			if value, exists := coverage[key]; exists {
+				item.target[family] = value
+			}
+		}
+	}
+	if len(covered) > 0 {
+		compact["covered_ips"] = covered
+	} else if coverage["covered_v4_ips"] != nil || coverage["covered_v6_ips"] != nil {
+		compact["covered_ips"] = covered
+	}
+	if len(uncovered) > 0 {
+		compact["uncovered_ips"] = uncovered
+	} else if coverage["uncovered_v4_ips"] != nil || coverage["uncovered_v6_ips"] != nil {
+		compact["uncovered_ips"] = uncovered
+	}
+	entry["coverage"] = compact
+}
+
+func compactTerminalDecision(entry map[string]any) {
+	decision, ok := entry["decision_record"].(map[string]any)
+	if !ok || decision == nil {
+		return
+	}
+	strip := map[string]bool{"source_independence": true, "country_signals": true, "ownership_signals": true}
+	compact := map[string]any{}
+	for key, value := range decision {
+		if !strip[key] {
+			compact[key] = value
+		}
+	}
+	entry["decision_record"] = compact
+}
+
+func compactTerminalEvidence(evidence map[string]any) {
+	if evidence == nil {
+		return
+	}
+	// Prefix announcements are handled below. These raw claims duplicate the
+	// compact decision summary and can be fetched again at the scheduled recheck.
+	for _, key := range []string{"country_signals", "ownership_signals", "source_independence"} {
+		delete(evidence, key)
+	}
 }
 
 // compactResearchStateBytes leaves the live state untouched, including during
