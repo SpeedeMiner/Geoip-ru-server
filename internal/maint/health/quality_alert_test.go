@@ -185,18 +185,18 @@ func TestQualityRPKIAcknowledgements(t *testing.T) {
 	if err != nil || len(acks) != 1 {
 		t.Fatalf("acks=%+v err=%v", acks, err)
 	}
-	rpki := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"invalid_findings":[{"prefix":"154.90.70.0/23","origin_asn":47764,"roa_asns":[17561],"status":"INVALID_ASN"}]}`)
+	rpki := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"invalid_findings":[{"prefix":"154.90.70.0/24","origin_asn":47764,"roa_asns":[17561],"status":"INVALID_ASN"},{"prefix":"154.90.71.0/24","origin_asn":47764,"roa_asns":[17561],"status":"INVALID_ASN"}]}`)
 	policy := map[uint32]string{47764: "CORE_CORPORATE"}
 	r := evaluateQualityAlerts(nil, rpki, nil, nil, policy, nil, nil, nil, acks)
-	if r.Status != "CLEAN" || len(r.Findings) != 0 || len(r.AcknowledgedInvalid) != 1 || r.AcknowledgedInvalid[0].ROAASN != 17561 {
+	if r.Status != "CLEAN" || len(r.Findings) != 0 || len(r.AcknowledgedInvalid) != 2 || r.AcknowledgedInvalid[0].ROAASN != 17561 || r.AcknowledgedInvalid[1].ROAASN != 17561 {
 		t.Fatalf("acknowledged result: %+v", r)
 	}
-	changedROA := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"invalid_findings":[{"prefix":"154.90.70.0/23","origin_asn":47764,"roa_asns":[17562],"status":"INVALID_ASN"}]}`)
+	changedROA := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"invalid_findings":[{"prefix":"154.90.70.0/24","origin_asn":47764,"roa_asns":[17562],"status":"INVALID_ASN"}]}`)
 	r = evaluateQualityAlerts(nil, changedROA, nil, nil, policy, nil, nil, nil, acks)
 	if r.Status != "ALERT" || len(r.AcknowledgedInvalid) != 0 {
 		t.Fatalf("changed ROA was not re-alerted: %+v", r)
 	}
-	wrongPrefix := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"invalid_findings":[{"prefix":"154.90.71.0/24","origin_asn":47764,"roa_asns":[17561],"status":"INVALID_ASN"}]}`)
+	wrongPrefix := qualityDoc(`{"ipv4":{"invalid_ratio":0.005},"invalid_findings":[{"prefix":"154.90.72.0/24","origin_asn":47764,"roa_asns":[17561],"status":"INVALID_ASN"}]}`)
 	r = evaluateQualityAlerts(nil, wrongPrefix, nil, nil, policy, nil, nil, nil, acks)
 	if r.Status != "ALERT" {
 		t.Fatalf("unlisted prefix was suppressed: %+v", r)

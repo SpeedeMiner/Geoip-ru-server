@@ -295,8 +295,10 @@ func evaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 				}
 			}
 			matched := false
+			findingPrefix, prefixErr := netip.ParsePrefix(prefix)
 			for _, ack := range acknowledgements {
-				if ack.Prefix == prefix && ack.OriginASN == asn && roaSet[ack.ROAASN] {
+				ackPrefix, ackErr := netip.ParsePrefix(ack.Prefix)
+				if prefixErr == nil && ackErr == nil && ackPrefix.Contains(findingPrefix.Addr()) && findingPrefix.Bits() >= ackPrefix.Bits() && ack.OriginASN == asn && roaSet[ack.ROAASN] {
 					acknowledged = append(acknowledged, ack)
 					matched = true
 				}
