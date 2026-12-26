@@ -1671,7 +1671,19 @@ jobs:
           SNAPSHOT_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
         run: |
           set -euo pipefail
-          if ! "$GEOIP_CTL" pubgen prune-snapshots --keep 30 --max-delete 20 --protect-tag "$SNAPSHOT_TAG" "$GITHUB_REPOSITORY"; then
+          if ! health_state_json="$(gh api "repos/$GITHUB_REPOSITORY/contents/v42-production-health-state.json?ref=v42-maintenance-state")"; then
+            echo "::warning::Unable to read production health state; skipping snapshot pruning to preserve its last healthy release"
+            exit 0
+          fi
+          if ! last_healthy_tag="$(jq -er '.content' <<< "$health_state_json" | base64 --decode | jq -r '.last_healthy_release.snapshot_tag // ""')"; then
+            echo "::warning::Unable to parse production health state; skipping snapshot pruning to preserve its last healthy release"
+            exit 0
+          fi
+          protect_args=(--protect-tag "$SNAPSHOT_TAG")
+          if [[ -n "$last_healthy_tag" ]]; then
+            protect_args+=(--protect-tag "$last_healthy_tag")
+          fi
+          if ! "$GEOIP_CTL" pubgen prune-snapshots --keep 30 --max-delete 20 "${protect_args[@]}" "$GITHUB_REPOSITORY"; then
             echo "::warning::Snapshot pruning failed; publication remains verified and pruning can be retried"
           fi
 
