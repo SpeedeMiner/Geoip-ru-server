@@ -3,7 +3,7 @@ AS2854	Orange RU	LLC Orange Business Services	https://rdap.db.ripe.net/autnum/28
 AS3216	Beeline/VimpelCom	PJSC VimpelCom	https://bgp.he.net/country/RU	yes	RU	150	6	yes	no
 AS8342	RTComm	JSC RTComm.RU	https://rdap.db.ripe.net/autnum/8342	yes	RU	75	6	yes	no
 AS8359	MTS	MTS PJSC	https://asnbase.com/countries/ru	yes	RU	172	44	yes	no
-AS8369	Intersvyaz	Intersvyaz-2 JSC	https://rdap.db.ripe.net/autnum/8369	yes	RU	27	1	yes	no
+AS8369	Intersvyaz	Intersvyaz-2 JSC	https://rdap.db.ripe.net/autnum/8369	yes	RU	28	1	yes	no
 AS8402	Beeline/VimpelCom	PJSC VimpelCom / Corbina	https://ipcheckerpro.com/asn?cc=RU	yes	RU	16	1	yes	no
 AS8492	OBIT	OBIT Ltd	https://rdap.db.ripe.net/autnum/8492	yes	RU	96	2	yes	no
 AS8732	Akado	JSC Comcor	https://rdap.db.ripe.net/autnum/8732	yes	RU	16	1	yes	no
@@ -129,7 +129,7 @@ AS49675	SKB Kontur	SKB Kontur Production JSC	https://www.peeringdb.com/asn/49675
 AS50040	RUSSIA_TODAY ANO TV NOVOSTI	RUSSIA_TODAY ANO TV NOVOSTI	https://stat.ripe.net/AS50040	yes	RU	2	0	yes	no
 AS50166	Rostelecom-DC	RTCloud LLC	https://rdap.db.ripe.net/autnum/50166	yes	RU	4	1	yes	no
 AS50339	NSPK	JSC National System of Payment Cards	https://rdap.db.ripe.net/autnum/50339	yes	RU	2	0	yes	no
-AS50340	Selectel	JSC Selectel MSK	https://bgp.he.net/AS50340	yes	RU	297	11	yes	no
+AS50340	Selectel	JSC Selectel MSK	https://bgp.he.net/AS50340	yes	RU	296	11	yes	no
 AS50464	MKB	Credit Bank of Moscow PJSC	https://rdap.db.ripe.net/autnum/50464	yes	RU	1	0	yes	no
 AS50820	OPFM-AS Joint Stock Company Open Financial Marketplace	OPFM-AS Joint Stock Company Open Financial Marketplace	https://stat.ripe.net/AS50820	yes	RU	1	0	yes	no
 AS51115	Qrator	HLL LLC (High Load Lab / Qrator)	https://bgp.tools/as/51115	yes	RU	7	1	yes	no

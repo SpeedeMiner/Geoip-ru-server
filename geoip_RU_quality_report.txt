@@ -1,7 +1,7 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
-Generated UTC: 2026-12-25T00:00:00+00:00
-Virtual pre-overlay SHA-256: da1a7c7a79a34a85e28de24f35b6b98dad3ba5a3021e8f4e2f49bea695059005
-v41 GeoIP SHA-256: 7b5f2ebbe09af8e16f4de68fb9f3b3f0d52c04c7e2bfb74292c0860d87087b3a
+Generated UTC: 2026-12-26T00:00:00+00:00
+Virtual pre-overlay SHA-256: f6d4d8faf98d2754e321544d465f7faa692b3eeb2735c0055f6d68512ecb70e3
+v41 GeoIP SHA-256: 5c08734de47172119968c8d54205b03ce6255a10d259263f9f0af159e47a4964
 
 POLICY
 - PRIVATE has absolute precedence.
@@ -11,9 +11,9 @@ POLICY
 - Regional registration alone does not imply corporate ownership.
 
 V41 FINAL
-RU CIDRs: 14961
-RU IPv4 addresses: 52005821
-RU IPv6 addresses: 920738665101620268227114580312064
+RU CIDRs: 14962
+RU IPv4 addresses: 52005053
+RU IPv6 addresses: 920738683235507562446552200904704
 PRIVATE IPv4 addresses: 592708862
 PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
 
@@ -24,8 +24,8 @@ All company origin prefixes: 5444; IPv4 addresses=25217536; IPv6 addresses=26169
 CORE_CORPORATE origin prefixes: 621; SHARED_INFRA origin prefixes: 4823
 Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)
 
-SHA-256 output: 7b5f2ebbe09af8e16f4de68fb9f3b3f0d52c04c7e2bfb74292c0860d87087b3a
-UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"920738665101620268227114580312064","before_ipv6_addresses":"922244007442946208329166963605504","ignored_overbroad_ris_routes":2,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1197,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
+SHA-256 output: 5c08734de47172119968c8d54205b03ce6255a10d259263f9f0af159e47a4964
+UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"920738683235507562446552200904704","before_ipv6_addresses":"922244025576833502548604584198144","ignored_overbroad_ris_routes":1,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1196,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS
@@ -37,7 +37,7 @@ Exception source membership does not prove a current regulator IP block
 ipv4: hard_direct=0, unprotected=0
   PROTECTED_COVERAGE CORE_CORPORATE: eligible=620800, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE BYOIP: eligible=0, missing_addresses=0, missing_cidrs=0
-  PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1103104, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1102592, missing_addresses=0, missing_cidrs=0
   CORE_CORPORATE: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   SHARED_INFRA: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   OTHER: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
