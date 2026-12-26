@@ -1662,6 +1662,19 @@ jobs:
           V41_CDN_STATUS: ${{ steps.cdn_ref.outputs.cdn_status }}
         run: bash ../.github/scripts/publish_v41_git_refs.sh --complete
 
+      - name: Prune old immutable snapshot releases (bounded, non-blocking)
+        if: steps.complete_generation.outcome == 'success' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_TAG: ${{ steps.snapshot_ref.outputs.snapshot }}
+        run: |
+          set -euo pipefail
+          if ! "$GEOIP_CTL" pubgen prune-snapshots --keep 30 --max-delete 20 --protect-tag "$SNAPSHOT_TAG" "$GITHUB_REPOSITORY"; then
+            echo "::warning::Snapshot pruning failed; publication remains verified and pruning can be retried"
+          fi
+
       - name: Report incomplete publication generation
         if: failure()
         shell: bash

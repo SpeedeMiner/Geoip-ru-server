@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -255,6 +257,206 @@ type FetchFunc func(url string, timeout time.Duration) ([]byte, error)
 
 // APIFunc queries GitHub REST API and returns a JSON object.
 type APIFunc func(path string) (map[string]any, error)
+
+// SnapshotPruneAPI exposes only the GitHub operations needed by PruneSnapshots.
+type SnapshotPruneAPI interface {
+	ListSnapshotReleases(repo string) ([]map[string]any, error)
+	DeleteSnapshotRelease(repo string, id int64) error
+	DeleteSnapshotTag(repo, tag string) error
+}
+
+// SnapshotPruneFuncs is a function adapter useful for callers and tests.
+type SnapshotPruneFuncs struct {
+	List    func(repo string) ([]map[string]any, error)
+	Release func(repo string, id int64) error
+	Tag     func(repo, tag string) error
+}
+
+func (f SnapshotPruneFuncs) ListSnapshotReleases(repo string) ([]map[string]any, error) {
+	return f.List(repo)
+}
+func (f SnapshotPruneFuncs) DeleteSnapshotRelease(repo string, id int64) error {
+	return f.Release(repo, id)
+}
+func (f SnapshotPruneFuncs) DeleteSnapshotTag(repo, tag string) error { return f.Tag(repo, tag) }
+
+// SnapshotPruneResult describes one bounded pruning pass.
+type SnapshotPruneResult struct {
+	Kept      []string `json:"kept"`
+	Protected []string `json:"protected"`
+	Deleted   []string `json:"deleted"`
+	Errors    []string `json:"errors"`
+	DryRun    bool     `json:"dry_run"`
+}
+
+type pruneRelease struct {
+	id             int64
+	tag            string
+	published      time.Time
+	runID, attempt string
+}
+
+// PruneSnapshots retains the newest published automatic snapshots and deletes
+// at most maxDelete older releases and their tags. Drafts and other tags are ignored.
+func PruneSnapshots(repo string, keep, maxDelete int, dryRun bool, protectTags []string, api SnapshotPruneAPI) (SnapshotPruneResult, error) {
+	result := SnapshotPruneResult{DryRun: dryRun}
+	if !repoRe.MatchString(repo) || keep < 0 || maxDelete < 0 || api == nil {
+		return result, errors.New("invalid snapshot pruning options")
+	}
+	releases, err := api.ListSnapshotReleases(repo)
+	if err != nil {
+		return result, err
+	}
+	protected := make(map[string]bool, len(protectTags))
+	for _, tag := range protectTags {
+		protected[tag] = true
+	}
+	var eligible []pruneRelease
+	for _, raw := range releases {
+		tag, _ := raw["tag_name"].(string)
+		draft, hasDraft := raw["draft"].(bool)
+		if !hasDraft || draft || !autoTagRe.MatchString(tag) {
+			continue
+		}
+		id, ok := numericInt64(raw["id"])
+		publishedRaw, _ := raw["published_at"].(string)
+		published, parseErr := time.Parse(time.RFC3339, publishedRaw)
+		if !ok || id < 1 || parseErr != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: invalid release metadata", tag))
+			continue
+		}
+		runID, attempt := snapshotTagNumbers(tag)
+		eligible = append(eligible, pruneRelease{id: id, tag: tag, published: published, runID: runID, attempt: attempt})
+	}
+	sort.Slice(eligible, func(i, j int) bool {
+		a, b := eligible[i], eligible[j]
+		if !a.published.Equal(b.published) {
+			return a.published.After(b.published)
+		}
+		if a.runID != b.runID {
+			return numericStringGreater(a.runID, b.runID)
+		}
+		if a.attempt != b.attempt {
+			return numericStringGreater(a.attempt, b.attempt)
+		}
+		return a.tag > b.tag
+	})
+	for i, r := range eligible {
+		if i < keep {
+			result.Kept = append(result.Kept, r.tag)
+			continue
+		}
+		if protected[r.tag] {
+			result.Protected = append(result.Protected, r.tag)
+		}
+	}
+	var candidates []pruneRelease
+	for i := len(eligible) - 1; i >= 0; i-- {
+		r := eligible[i]
+		if i < keep || protected[r.tag] {
+			continue
+		}
+		candidates = append(candidates, r)
+	}
+	if len(candidates) > maxDelete {
+		candidates = candidates[:maxDelete]
+	}
+	for _, r := range candidates {
+		if dryRun {
+			result.Deleted = append(result.Deleted, r.tag)
+			continue
+		}
+		if err := api.DeleteSnapshotRelease(repo, r.id); err != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: release delete: %v", r.tag, err))
+			continue
+		}
+		if err := api.DeleteSnapshotTag(repo, r.tag); err != nil && !errors.Is(err, ErrSnapshotTagNotFound) {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: tag delete: %v", r.tag, err))
+			continue
+		}
+		result.Deleted = append(result.Deleted, r.tag)
+	}
+	return result, nil
+}
+
+var ErrSnapshotTagNotFound = errors.New("snapshot tag not found")
+
+func numericInt64(value any) (int64, bool) {
+	switch n := value.(type) {
+	case float64:
+		if n >= 1 && n <= 1<<63-1 && n == float64(int64(n)) {
+			return int64(n), true
+		}
+	case int64:
+		if n >= 1 {
+			return n, true
+		}
+	case int:
+		if n >= 1 {
+			return int64(n), true
+		}
+	}
+	return 0, false
+}
+
+func snapshotTagNumbers(tag string) (string, string) {
+	part := strings.TrimPrefix(tag, "geoip-v41-snapshot-")
+	run, attempt, ok := strings.Cut(part, ".")
+	if !ok {
+		return "", ""
+	}
+	return run, attempt
+}
+
+func numericStringGreater(a, b string) bool {
+	if len(a) != len(b) {
+		return len(a) > len(b)
+	}
+	return a > b
+}
+
+// DefaultSnapshotPruneAPI uses gh api for paginated listing and REST DELETE calls.
+func DefaultSnapshotPruneAPI() SnapshotPruneAPI {
+	return SnapshotPruneFuncs{
+		List: func(repo string) ([]map[string]any, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, "gh", "api", "--paginate", "--slurp", "repos/"+repo+"/releases?per_page=100").Output()
+			if err != nil {
+				return nil, err
+			}
+			var pages [][]map[string]any
+			if err := json.Unmarshal(out, &pages); err != nil {
+				return nil, fmt.Errorf("unexpected releases payload: %w", err)
+			}
+			var all []map[string]any
+			for _, page := range pages {
+				all = append(all, page...)
+			}
+			return all, nil
+		},
+		Release: func(repo string, id int64) error {
+			return ghDelete("repos/"+repo+"/releases/"+strconv.FormatInt(id, 10), false)
+		},
+		Tag: func(repo, tag string) error {
+			return ghDelete("repos/"+repo+"/git/refs/tags/"+url.PathEscape(tag), true)
+		},
+	}
+}
+
+func ghDelete(path string, tolerate404 bool) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "gh", "api", "--method", "DELETE", path)
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	if tolerate404 && strings.Contains(string(out), "HTTP 404") {
+		return ErrSnapshotTagNotFound
+	}
+	return fmt.Errorf("gh api DELETE failed: %w: %s", err, strings.TrimSpace(string(out)))
+}
 
 // DefaultFetch fetches <=16384 bytes via HTTPS with a custom User-Agent.
 func DefaultFetch(fetchURL string, timeout time.Duration) ([]byte, error) {

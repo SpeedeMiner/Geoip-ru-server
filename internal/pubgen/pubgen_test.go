@@ -41,6 +41,101 @@ func TestValidTagAndManifestGeneration(t *testing.T) {
 	}
 }
 
+type pruneTestAPI struct {
+	releases       []map[string]any
+	releaseDeletes []int64
+	tagDeletes     []string
+}
+
+func (a *pruneTestAPI) ListSnapshotReleases(string) ([]map[string]any, error) { return a.releases, nil }
+func (a *pruneTestAPI) DeleteSnapshotRelease(_ string, id int64) error {
+	a.releaseDeletes = append(a.releaseDeletes, id)
+	return nil
+}
+func (a *pruneTestAPI) DeleteSnapshotTag(_ string, tag string) error {
+	a.tagDeletes = append(a.tagDeletes, tag)
+	return nil
+}
+
+func pruneFixture() []map[string]any {
+	var releases []map[string]any
+	for i := 1; i <= 6; i++ {
+		releases = append(releases, map[string]any{
+			"id": float64(i), "tag_name": fmt.Sprintf("geoip-v41-snapshot-%d.1", i), "draft": false,
+			"published_at": time.Date(2025, 1, i, 0, 0, 0, 0, time.UTC).Format(time.RFC3339),
+		})
+	}
+	return releases
+}
+
+func TestPruneSnapshotsKeepOrderingAndBatchCap(t *testing.T) {
+	api := &pruneTestAPI{releases: pruneFixture()}
+	got, err := PruneSnapshots("owner/repo", 2, 2, false, nil, api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Kept, []string{"geoip-v41-snapshot-6.1", "geoip-v41-snapshot-5.1"}) {
+		t.Fatalf("kept order = %v", got.Kept)
+	}
+	if !slices.Equal(got.Deleted, []string{"geoip-v41-snapshot-1.1", "geoip-v41-snapshot-2.1"}) || len(api.releaseDeletes) != 2 || len(api.tagDeletes) != 2 {
+		t.Fatalf("batch cap/deletes: result=%+v release=%v tags=%v", got, api.releaseDeletes, api.tagDeletes)
+	}
+}
+
+func TestPruneSnapshotsNumericTieBreak(t *testing.T) {
+	stamp := "2025-02-01T00:00:00Z"
+	api := &pruneTestAPI{releases: []map[string]any{
+		{"id": float64(1), "tag_name": "geoip-v41-snapshot-9.2", "draft": false, "published_at": stamp},
+		{"id": float64(2), "tag_name": "geoip-v41-snapshot-10.1", "draft": false, "published_at": stamp},
+		{"id": float64(3), "tag_name": "geoip-v41-snapshot-10.2", "draft": false, "published_at": stamp},
+	}}
+	got, err := PruneSnapshots("owner/repo", 1, 1, true, nil, api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Kept, []string{"geoip-v41-snapshot-10.2"}) || !slices.Equal(got.Deleted, []string{"geoip-v41-snapshot-9.2"}) {
+		t.Fatalf("numeric tie-break ordering = %+v", got)
+	}
+}
+
+func TestPruneSnapshotsProtectsTagsIgnoresUnsafeAndDrafts(t *testing.T) {
+	releases := pruneFixture()
+	releases = append(releases,
+		map[string]any{"id": float64(7), "tag_name": "locked-inputs-cas", "draft": false, "published_at": "2025-01-07T00:00:00Z"},
+		map[string]any{"id": float64(8), "tag_name": "v41.3", "draft": false, "published_at": "2025-01-08T00:00:00Z"},
+		map[string]any{"id": float64(9), "tag_name": "latest-geoip-client-v41", "draft": false, "published_at": "2025-01-09T00:00:00Z"},
+		map[string]any{"id": float64(10), "tag_name": "geoip-v41-snapshot-10.1", "draft": true, "published_at": "2025-01-10T00:00:00Z"},
+		map[string]any{"id": float64(11), "tag_name": "geoip-v41-snapshot-11.1", "published_at": "2025-01-11T00:00:00Z"},
+	)
+	api := &pruneTestAPI{releases: releases}
+	got, err := PruneSnapshots("owner/repo", 1, 20, false, []string{"geoip-v41-snapshot-2.1", "v41.3"}, api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Protected, []string{"geoip-v41-snapshot-2.1"}) {
+		t.Fatalf("protected = %v", got.Protected)
+	}
+	if slices.Contains(api.tagDeletes, "geoip-v41-snapshot-2.1") || slices.Contains(got.Deleted, "geoip-v41-snapshot-2.1") {
+		t.Fatalf("protected tag deleted: %+v", got)
+	}
+	for _, tag := range []string{"locked-inputs-cas", "v41.3", "latest-geoip-client-v41", "geoip-v41-snapshot-10.1", "geoip-v41-snapshot-11.1"} {
+		if slices.Contains(got.Deleted, tag) || slices.Contains(api.tagDeletes, tag) {
+			t.Errorf("ineligible tag %q was deleted", tag)
+		}
+	}
+}
+
+func TestPruneSnapshotsDryRunDoesNotDelete(t *testing.T) {
+	api := &pruneTestAPI{releases: pruneFixture()}
+	got, err := PruneSnapshots("owner/repo", 1, 3, true, nil, api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Deleted) != 3 || len(api.releaseDeletes) != 0 || len(api.tagDeletes) != 0 {
+		t.Fatalf("dry run result=%+v release deletes=%v tag deletes=%v", got, api.releaseDeletes, api.tagDeletes)
+	}
+}
+
 func TestSelectRepairRunAndVerifyCurrentRepair(t *testing.T) {
 	runs := []map[string]any{
 		{"displayTitle": RepairPrefix + "99.1", "event": "workflow_dispatch", "headBranch": "main", "databaseId": float64(42)},
