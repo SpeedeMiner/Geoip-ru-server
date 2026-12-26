@@ -58,10 +58,10 @@ flowchart TD
 
 **Ключевые границы изоляции:**
 - Production не обращается к исследовательским API (`RIPEstat`, `RIPE DB inverse search`, `dns.google`) и не зависит от них.
-- Quality Audit (`v42-quality-audit.yml`) и Daily Due Maintenance (`v42-daily-maintenance.yml`) синхронизируют постоянную очередь, lifecycle предупреждений ([`internal/maint/findings.go`](../internal/maint/findings.go)), результаты пересмотра 10 реестров ([`internal/maint/review_investigate.go`](../internal/maint/review_investigate.go)) и очередь corrective actions (`geoip-ctl maint actions`) в изолированную служебную ветку `v42-maintenance-state` (без триггера production-сборки на `main`).
+- Quality Audit (`v42-quality-audit.yml`) и Daily Due Maintenance (`v42-daily-maintenance.yml`) синхронизируют постоянную очередь, lifecycle предупреждений ([`internal/maint/asn/findings.go`](../internal/maint/asn/findings.go)), результаты пересмотра 10 реестров ([`internal/maint/review_investigate.go`](../internal/maint/review_investigate.go)) и очередь corrective actions (`geoip-ctl maint actions`) в изолированную служебную ветку `v42-maintenance-state` (без триггера production-сборки на `main`).
 - Production Health (`v42-production-health.yml`) ежедневно контролирует статус сборки/публикации, возраст релиза (`<= 30ч`) и SHA-256 всех 5 клиентских файлов на GitHub Release, ветках `release`/`cdn` и `cdn.jsdelivr.net/@cdn` с ограниченным 1x автовосстановлением.
 - `DNS/BGP Recall & Precision` проверяет именно опубликованный `geoip_RU.dat` из ветки `release` (предварительно сверяя SHA-256 с `geoip_RU_v41_release_manifest.json`).
-- Новые кандидаты ASN (`v42-asn-auto-admission.yml`) и корректирующие действия (`v42-daily-maintenance.yml`) проходят детерминированную валидацию и передаются в PR-контур (`geoip-ctl maint admission-pr`, [`internal/maint/pr_orchestrator.go`](../internal/maint/pr_orchestrator.go)) с обязательными PR checks и `AUTO_ADMISSION_TOKEN`; при недоступности или истечении токена состояние сохраняется в `BLOCKED_AUTHORIZATION` без потери очереди.
+- Новые кандидаты ASN (`v42-asn-auto-admission.yml`) и корректирующие действия (`v42-daily-maintenance.yml`) проходят детерминированную валидацию и передаются в PR-контур (`geoip-ctl maint admission-pr`, [`internal/maint/pr/pr_orchestrator.go`](../internal/maint/pr/pr_orchestrator.go)) с обязательными PR checks и `AUTO_ADMISSION_TOKEN`; при недоступности или истечении токена состояние сохраняется в `BLOCKED_AUTHORIZATION` без потери очереди.
 
 ## Источники данных, сборка и порядок политики
 
@@ -92,18 +92,20 @@ flowchart TD
 
 | Класс | ASN в реестре | Роль |
 | --- | ---: | --- |
-| `CORE_CORPORATE` | 168 | Защищённый корпоративный допуск |
-| `SHARED_INFRA` (включая `LOCAL_CLOUD`) | 111 | — |
+| `CORE_CORPORATE` | 169 | Защищённый корпоративный допуск |
+| `SHARED_INFRA` (включая `LOCAL_CLOUD`) | 113 | — |
 | ↳ в том числе `LOCAL_CLOUD` | 14 | Защищённый облачный допуск (атрибут `SHARED_INFRA`) |
-| ↳ обычный `SHARED_INFRA` | 97 | Классификация и provenance (`classification-only-v1`), без самостоятельного допуска |
-| **Всего корпоративных ASN** | **279** | Реестр [geoip_RU_company_asns.tsv](../.github/data/geoip_RU_company_asns.tsv) и [geoip_RU_company_asn_policy.tsv](../.github/data/geoip_RU_company_asn_policy.tsv) |
+| ↳ обычный `SHARED_INFRA` | 99 | Классификация и provenance (`classification-only-v1`), без самостоятельного допуска |
+| **Всего корпоративных ASN** | **282** | Реестр [geoip_RU_company_asns.tsv](../.github/data/geoip_RU_company_asns.tsv) и [geoip_RU_company_asn_policy.tsv](../.github/data/geoip_RU_company_asn_policy.tsv) |
 | `VERIFIED_SERVICE_OVERLAY` (отдельный реестр) | 6 | Сервисные ASN ([v42-verified-service-overlay.tsv](../.github/data/v42-verified-service-overlay.tsv)) |
 
-`LOCAL_CLOUD` (14 ASN) входит в состав `SHARED_INFRA` (111 ASN) и не суммируется повторно.
+`LOCAL_CLOUD` (14 ASN) входит в состав `SHARED_INFRA` (113 ASN) и не суммируется повторно.
+
+Текущий [DNS/BGP реестр](../.github/data/v42-dns-audit-domains.tsv) содержит 135 доменов.
 
 **Различие между ipverse и живым мониторингом RIPEstat:**
 - На контрольном снимке `51038006760.1` BGP-данные ipverse наблюдались для **271** из 278 корпоративных ASN. Добавленный в PR #286 `AS47586` в этот снимок не входит.
-- Живой мониторинг `v42-quality-audit.yml` через RIPEstat использует **285** целевых ASN суммарно (**279** корпоративных ASN + **6** ASN из `Verified Service Overlay`) после PR #286. Эти метрики относятся к разным источникам и не взаимозаменяемы.
+- Живой мониторинг `v42-quality-audit.yml` через RIPEstat использует **288** целевых ASN суммарно (**282** корпоративных ASN + **6** ASN из `Verified Service Overlay`). Эти метрики относятся к разным источникам и не взаимозаменяемы.
 
 **Hard Policy Gate (снимок `geoip-v41-snapshot-51038006760.1`) — PASS:**
 

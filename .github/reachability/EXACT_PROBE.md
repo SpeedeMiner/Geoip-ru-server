@@ -78,7 +78,7 @@ TLS и HTTP. `TCP_TIMEOUT` — только тайм-аут установлен
 HTTP 3xx — `REDIRECT_REJECTED` (Location не используется ни при каком адресе). Сокет подключается к разрешённому IPv4 literal, не к DNS-ответу. Последовательные пробы, не более шести целей, максимум 5 секунд на операцию, общие watchdog-лимиты сохранены. HTTP 403 — наблюдение транспорта, не доказательство доступности сервиса
 или основание для включения его CIDR. `PROBE_ERROR` — ошибка конкретной
 проверки, `NOT_TESTED` — стадия не запускалась. AAAA не означает, что
-измерялся IPv6-транспорт. Python TLS не имитирует Chrome uTLS.
+измерялся IPv6-транспорт. Go `crypto/tls` проверяет сертификат с SNI и требует TLS 1.2 или новее.
 
 Отчёт указывает SHA релиза, манифеста и DAT, а также членство адреса в
 `RU`, `PRIVATE` или `OUTSIDE`. Он не формирует автоматический вердикт
@@ -133,8 +133,7 @@ UNKNOWN. Никакой статус inbox не редактирует productio
 
 Каждый envelope имеет поля signer, payload, hmac_sha256. Подпись —
 HMAC-SHA256 с ключом bytes.fromhex(key) над UTF-8/ASCII JSON объекта
-{"schema":"v42-rf-inbox-v1","signer":signer,"payload":payload},
-Python json.dumps(sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).
+{"schema":"v42-rf-inbox-v1","signer":signer,"payload":payload} в каноническом компактном JSON с сортировкой ключей и ASCII-экранированием.
 Все поля payload подписаны, включая target_id, ip, af=4, domain (может
 быть пустым), port=443, release_sha, manifest_sha256, checked_at (UTC ISO),
 sha256 и evidence_url артефакта, все поля identity из доверенной записи
@@ -160,15 +159,7 @@ egress_id, egress_ip, issuer, collector, артефакты; те же два о
 будущие timestamps не допускаются. IPv6 transport по-прежнему NOT_TESTED.
 Отрицательная рекомендация относится только к конкретному /32, не CIDR.
 
-CLI v42_review_schedule.py принимает --rf-release-sha и
---rf-manifest-sha256. Daily workflow получает их после проверки DAT,
-передаёт ключ только на main. В review_schedule.json/Markdown появляется
-отдельное rf_evidence_inbox с REVIEW_RECOMMENDED, UNKNOWN или SKIPPED,
-идентификаторами подписантов и digest подписанных payload. Для ручного
-review оператор проверяет исходные артефакты, привязку цели и provider proof.
-Поле не входит в proposed_maintenance_actions, не запускает corrective PR
-или auto-merge и не изменяет coverage, HOLD или production policy.
-F-032 и новые IPv6 пробы остаются вне этой реализации.
+Штатный Go CLI `geoip-ctl maint review-schedule` принимает `--investigate`, `--due-only`, `--max-items`, `--state`, `--research-state`, `--release-dir`, `--output`, `--actions-out` и `--summary`. Daily workflow запускает его после подготовки release. Для проверки подписанного inbox требуется отдельно подтвердить поддержку соответствующего контракта в текущем исполнителе. В интерфейсе этого CLI параметры привязки RF к release не объявлены. Описанный выше формат и правила кворума служат контрактом для внешних свидетельств. F-032 и новые IPv6 пробы остаются вне этой реализации.
 
 ## P6/P7: классы зависимости и абонентский кворум
 
