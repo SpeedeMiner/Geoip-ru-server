@@ -1,28 +1,5 @@
 {
-  "active_incident": {
-    "cdn_repair_count": 0,
-    "failed_jobs": [
-      "candidate",
-      "build"
-    ],
-    "failed_steps": [
-      "Bind strict source health to the candidate policy",
-      "Require all build gates"
-    ],
-    "failure_class": "MANDATORY_SOURCE_HEALTH_FAILED",
-    "fingerprint": "5d500be4781df6e8",
-    "generation": "f73e19d95ddefb07e595d5f978963fab2dd79cc4:06322831aadcabcc51736a1444155d9aac01f943c4ba69d629072874e607adfe:51667295578:1:geoip-v41-snapshot-51667295578.1",
-    "head_sha": "e4f51840ad59127b497f9d39dbd957ff934e56a1",
-    "initial_run_id": 51775115064,
-    "last_recovery_action": "NONE",
-    "last_state_hash": "6b592d8a3d7f",
-    "latest_run_id": 51775115064,
-    "opened_at": "2026-12-25T11:43:07Z",
-    "recovery_run_id": null,
-    "retry_count": 0,
-    "status": "POLICY_VIOLATION",
-    "updated_at": "2026-12-25T11:43:07Z"
-  },
+  "active_incident": null,
   "history": [
     {
       "cdn_repair_count": 0,
@@ -43,21 +20,47 @@
       "retry_count": 0,
       "status": "SOURCE_UNAVAILABLE",
       "updated_at": "2026-12-20T10:19:01Z"
+    },
+    {
+      "cdn_repair_count": 0,
+      "failed_jobs": [
+        "candidate",
+        "build"
+      ],
+      "failed_steps": [
+        "Bind strict source health to the candidate policy",
+        "Require all build gates"
+      ],
+      "failure_class": "MANDATORY_SOURCE_HEALTH_FAILED",
+      "final_state": "RESOLVED",
+      "fingerprint": "5d500be4781df6e8",
+      "generation": "f73e19d95ddefb07e595d5f978963fab2dd79cc4:06322831aadcabcc51736a1444155d9aac01f943c4ba69d629072874e607adfe:51667295578:1:geoip-v41-snapshot-51667295578.1",
+      "head_sha": "e4f51840ad59127b497f9d39dbd957ff934e56a1",
+      "initial_run_id": 51775115064,
+      "last_recovery_action": "NONE",
+      "last_state_hash": "6b592d8a3d7f",
+      "latest_run_id": 51775115064,
+      "opened_at": "2026-12-25T11:43:07Z",
+      "recovery_run_id": null,
+      "resolved_at": "2026-12-26T11:12:12Z",
+      "retry_count": 0,
+      "status": "POLICY_VIOLATION",
+      "updated_at": "2026-12-26T11:12:12Z"
     }
   ],
   "last_healthy_release": {
     "expected_hashes": {
       "geoip_PRIVATE.srs": "b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4",
-      "geoip_RU.dat": "785a6eb8da79988624ae8e2a0c04d808a90bb81cd67649a1abb4356cd84bb66e",
-      "geoip_RU.mrs": "abc6e0eaf79e227cc699e6ca233fb7758675d3f452ba7d56fe9a5d3be1c58a7c",
-      "geoip_RU.mrs.sha256sum": "d7c3a7d631bb7335233dfa24d068b811d12b1bd2eb8c31f537e64399a292b4e9",
-      "geoip_RU.srs": "afe5eb9178ecc92d874e8829c6385d2c56123864c346eb5856be02ab3d8a2ddd"
+      "geoip_RU.dat": "5c08734de47172119968c8d54205b03ce6255a10d259263f9f0af159e47a4964",
+      "geoip_RU.mrs": "0fa75307d94efc0453787e0a46372c1f1900f1b9c7eaf667c09b1d4bff16121b",
+      "geoip_RU.mrs.sha256sum": "ebe4618492455d7bb6683efcb3fc65ab8811a7318cd35097ab9ed564aff175ac",
+      "geoip_RU.srs": "4f96b058dab476b86dd1c0285ab6739a490d41c37eb7c1e9eef9dd143d3bb8b0"
     },
-    "generation": "68ea69621396f371345634ebeeeaad677f1e7f0b:c59eac1ed06c90d2e79edc5edb534f4021093163d1c22c4133aeb1f378fbfd3b:51570125857:1:geoip-v41-snapshot-51570125857.1",
-    "snapshot_tag": "geoip-v41-snapshot-51570125857.1",
-    "verified_at": "2026-12-24T11:48:54Z"
+    "generation": "f518cc6621d0c9eb9a0a0fd10f7de9a028aabe73:60e552af642208eaccdbdc649b34042268aa5fa18e686e7a01901c206a634c85:51935696597:1:geoip-v41-snapshot-51935696597.1",
+    "snapshot_tag": "geoip-v41-snapshot-51935696597.1",
+    "verified_at": "2026-12-26T11:12:12Z"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 25,
-  "updated_at": "2026-12-25T11:43:07Z"
+  "state_version": 26,
+  "updated_at": "2026-12-26T11:12:12Z"
 }
