@@ -1,3 +1,8 @@
+## Current state / resume from — CAS public-fetch retry, 2026-12-26 UTC
+
+- F-ID N/A, R1 (bounded transient public transport retry). Base/tested HEAD `e9851b8`; branch `fix/cas-public-fetch-retry`. `DefaultTransport.PublicFetch` retries 429/500/502/503/504 and request/body-read failures up to four attempts, restarts from the raw URL, and applies capped exponential backoff with `Retry-After`. No data, policy, production gates, or public interfaces changed; coverage impact N/A.
+- Go 1.26.12: `gofmt -l internal/cas` empty; `go vet ./...` PASS; `go test -race -count=1 ./internal/cas/... ./cmd/geoip-ctl/... ./internal/ciguard/...` PASS; `git diff --check` PASS. No remote CI result yet. Next: review Draft PR checks. No workflow_dispatch or merge.
+
 ## Current state / resume from — 2026-12-26 UTC
 
 - F-ID N/A, R0. Local documentation branch `docs/sync-v42-docs`; base and verified main `c8b6ba8d807b74c2bca01f5f7c7b6509dee1001a`. Tested working tree on this base, no new commit or remote CI. IPv4/IPv6 coverage and production policy unchanged.
