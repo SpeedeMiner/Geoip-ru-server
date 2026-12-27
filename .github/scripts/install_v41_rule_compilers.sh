@@ -75,13 +75,6 @@ install_v41_mihomo() {
   chmod 0755 "$dest/mihomo"
 }
 
-install_v41_ruff() {
-  local dest="$1" archive=ruff-x86_64-unknown-linux-gnu.tar.gz
-  v41_fetch_pinned_tool ruff "$dest/$archive" || return
-  tar -xOzf "$dest/$archive" ruff-x86_64-unknown-linux-gnu/ruff > "$dest/ruff" || return
-  chmod 0755 "$dest/ruff"
-}
-
 # The official actions/go-versions archive is independently digest-locked.
 # Do not execute the bundled setup script or use the runner toolcache.
 install_v41_go_sdk() {
