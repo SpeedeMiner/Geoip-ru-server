@@ -1,3 +1,9 @@
+## Current state / resume from — BY/KZ DNS-BGP panel expansion, 2026-12-27 UTC
+
+- F-ID N/A, R0 (advisory DNS-BGP panel only). Base `origin/main` / `main` at `959f19c2fb6dc58c8fb25b86450791a2e86bf081`. Added 20 `DIRECT_REQUIRED` controls: 11 KZ, 8 BY and 1 RU (`max.ru`). Existing `vkvideo.ru`, `rutube.ru`, `kinopoisk.ru` and `cloud.ru` were confirmed in the panel. `portal.gov.by` was excluded because two live DoH checks returned no A or AAAA.
+- On 2026-12-27, Google Public DNS checks with ECS `77.88.8.0/24` repeated the A/AAAA results; RIPEstat network-info and AS overview identified each new domain's observed origin ASN as a local/regional operator. No Cloudflare, Akamai, Fastly or CloudFront CNAME or origin ASN was observed. DNS responses had no AAAA for new domains except `activ.kz`. Fresh `origin/cdn` is `127480a7db6d253970c7856c5372cbc4affc0c24`; `geoip_RU.dat` is available at `/tmp/geoip_RU.cdn.dat` for the planned audit.
+- The work is advisory data only; IPv4/IPv6 coverage and production policy are unchanged. Go `1.26.12` is available at `/workspace/.tools/go/bin/go`. Local format checks and implementation commit are pending; DNS/BGP replay and race tests must be recorded against the resulting HEAD. Next: save the TSV and this checkpoint in the draft PR, then run the requested audit and race suite.
+
 ## Current state / resume from — pre-plaintext CAS index inventory, 2026-12-27 UTC
 
 - F-ID N/A, R1. Base `9e2614c` (`origin/main`). `validIndexInventory()` now enumerates current and pre-plaintext release inventories, with an exact object count and required manifest name. Regression coverage accepts pre-plaintext RIS and non-RIS indices and exercises `Seed` with an old RIS index alongside a new plaintext index.
