@@ -522,17 +522,48 @@ func TestDefaultTransportPublicFetchPersistent503(t *testing.T) {
 		return publicFetchResponse(req, http.StatusServiceUnavailable, "busy", nil), nil
 	}))
 	tr := NewDefaultTransport()
-	tr.sleepFn = func(time.Duration) {}
+	var delays []time.Duration
+	tr.sleepFn = func(d time.Duration) { delays = append(delays, d) }
 	dest := filepath.Join(t.TempDir(), "archive")
 	found, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", dest, 100, false)
-	if found || err == nil || err.Error() != "public transport HTTP 503" {
+	if found || err == nil || err.Error() != "public transport HTTP 503 on github.com (after 6 attempts)" {
 		t.Fatalf("PublicFetch = (%v, %v)", found, err)
 	}
-	if calls != 4 || tr.HTTPRequests.Load() != 4 {
-		t.Fatalf("calls=%d HTTPRequests=%d, want 4", calls, tr.HTTPRequests.Load())
+	if calls != 6 || tr.HTTPRequests.Load() != 6 {
+		t.Fatalf("calls=%d HTTPRequests=%d, want 6", calls, tr.HTTPRequests.Load())
+	}
+	wantDelays := []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second}
+	if !reflect.DeepEqual(delays, wantDelays) {
+		t.Fatalf("backoff = %v, want %v", delays, wantDelays)
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
 		t.Fatalf("dest remains after retries: stat error %v", err)
+	}
+}
+
+func TestDefaultTransportPublicFetchPersistent503OnRedirectHost(t *testing.T) {
+	calls := 0
+	withPublicFetchTransport(t, publicFetchRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.URL.Host == "github.com" {
+			headers := make(http.Header)
+			headers.Set("Location", "https://release-assets.githubusercontent.com/download")
+			return publicFetchResponse(req, http.StatusFound, "", headers), nil
+		}
+		if req.URL.Host != "release-assets.githubusercontent.com" {
+			t.Errorf("request host = %q", req.URL.Host)
+		}
+		return publicFetchResponse(req, http.StatusServiceUnavailable, "busy", nil), nil
+	}))
+	tr := NewDefaultTransport()
+	tr.sleepFn = func(time.Duration) {}
+	found, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", filepath.Join(t.TempDir(), "archive"), 100, false)
+	wantErr := "public transport HTTP 503 on release-assets.githubusercontent.com (after 6 attempts)"
+	if found || err == nil || err.Error() != wantErr {
+		t.Fatalf("PublicFetch = (%v, %v), want error %q", found, err, wantErr)
+	}
+	if calls != 12 || tr.HTTPRequests.Load() != 12 {
+		t.Fatalf("calls=%d HTTPRequests=%d, want 12", calls, tr.HTTPRequests.Load())
 	}
 }
 
@@ -683,8 +714,8 @@ func TestDefaultTransportPublicFetchRetryAfterIsCapped(t *testing.T) {
 	if found, err := tr.PublicFetch(PublicBase+"/"+Tag+"/archive", filepath.Join(t.TempDir(), "archive"), 100, false); err != nil || !found {
 		t.Fatalf("PublicFetch = (%v, %v)", found, err)
 	}
-	if !reflect.DeepEqual(delays, []time.Duration{15 * time.Second}) {
-		t.Fatalf("backoff = %v, want [15s]", delays)
+	if !reflect.DeepEqual(delays, []time.Duration{30 * time.Second}) {
+		t.Fatalf("backoff = %v, want [30s]", delays)
 	}
 }
 
