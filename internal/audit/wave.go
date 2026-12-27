@@ -20,7 +20,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
-var snapshotIDs = []string{"50543622160.1"}
+var snapshotIDs = []string{"52122407982.1"}
 var cases = []string{"client-parity", "client-corruption", "golden-loo", "input-integrity", "missing-input", "input-corruption", "manifest-corruption", "srs-parity"}
 
 type Fixture struct {

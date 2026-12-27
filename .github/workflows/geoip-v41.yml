@@ -1698,6 +1698,11 @@ jobs:
           if [[ -n "$last_healthy_tag" ]]; then
             protect_args+=(--protect-tag "$last_healthy_tag")
           fi
+          for gman in ../testdata/golden/core-v1/*/manifest.v1.json; do
+            [[ -f "$gman" ]] || continue
+            gid="$(jq -er '.snapshot_id' "$gman")"
+            protect_args+=(--protect-tag "geoip-v41-snapshot-${gid}")
+          done
           if ! "$GEOIP_CTL" pubgen prune-snapshots --keep 30 --max-delete 20 "${protect_args[@]}" "$GITHUB_REPOSITORY"; then
             echo "::warning::Snapshot pruning failed; publication remains verified and pruning can be retried"
           fi
