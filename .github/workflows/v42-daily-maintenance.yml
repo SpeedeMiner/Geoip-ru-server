@@ -126,6 +126,7 @@ jobs:
     outputs:
       has_changes: ${{ steps.plan.outputs.has_changes }}
       state_changed: ${{ steps.plan.outputs.state_changed }}
+      review_after_renewable: ${{ steps.review_after.outputs.renewable_count }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -201,6 +202,30 @@ jobs:
           expected_sha="$(jq -er '.assets["geoip_RU_v41_manifest.json"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
           echo "$expected_sha  $RUNNER_TEMP/v42-release/geoip_RU_v41_manifest.json" | sha256sum -c -
           echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify expiring review dates against published DAT
+        id: review_after
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-maint-out/review-after"
+          /tmp/geoip-ctl maint verify-review-dates --data-dir .github/data \
+            --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" --within-days 14 --extend-days 90 --apply=false \
+            > "$RUNNER_TEMP/v42-maint-out/review-after/report.json"
+          renewable="$(jq -er '.renewable' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")"
+          manual="$(jq -er '.needs_manual_review' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")"
+          echo "renewable_count=$renewable" >> "$GITHUB_OUTPUT"
+          echo "manual_review_count=$manual" >> "$GITHUB_OUTPUT"
+          cp "$RUNNER_TEMP/v42-release/geoip_RU.dat" "$RUNNER_TEMP/v42-maint-out/review-after/geoip_RU.dat"
+          echo "Review-after dry-run: renewable=$renewable, manual_review=$manual" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload review-after inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-review-after-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-maint-out/review-after/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Audit official Telegram CIDRs
         id: telegram
@@ -428,6 +453,93 @@ jobs:
           path: ${{ runner.temp }}/v42-state/
           if-no-files-found: error
           retention-days: 14
+
+  publish-review-after-pr:
+    needs: [build-ctl, daily-maintenance]
+    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.daily-maintenance.outputs.review_after_renewable > 0
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download geoip-ctl
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-ctl.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: /tmp
+
+      - name: Make geoip-ctl executable
+        shell: bash
+        run: chmod +x /tmp/geoip-ctl
+
+      - name: Download review-after report and DAT
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-review-after-${{ github.run_id }}
+          path: ${{ runner.temp }}/review-after
+
+      - name: Apply safe review-date renewals and update one PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch=chore/v42-review-after-renewal
+          git fetch origin main
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            git fetch origin "$branch"
+            git checkout -B "$branch" "origin/$branch"
+            git merge --no-edit origin/main
+          else
+            git checkout -B "$branch" origin/main
+          fi
+          /tmp/geoip-ctl maint verify-review-dates --data-dir .github/data \
+            --dat "$RUNNER_TEMP/review-after/geoip_RU.dat" --within-days 14 --extend-days 90 --apply=true \
+            > "$RUNNER_TEMP/review-after/applied-report.json"
+          if git diff --quiet; then
+            echo "No review-after rows changed; no PR update needed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/data/v41-reviewed-operator-prefixes.tsv .github/data/v41-static-overrides.tsv \
+            .github/data/v41-coverage-candidates.tsv .github/data/v41-routing-fixtures.tsv
+          git commit -m "chore(maint): renew verified review-after dates"
+          gh auth setup-git
+          git push origin "$branch"
+          renewable="$(jq -r '.renewable' "$RUNNER_TEMP/review-after/applied-report.json")"
+          manual="$(jq -r '.entries[] | select(.status == "NEEDS_MANUAL_REVIEW") | "- `\(.file)` row \(.row): \(.reason)"' "$RUNNER_TEMP/review-after/report.json")"
+          if [[ -z "$manual" ]]; then manual="- None"; fi
+          rkn="$(jq -r '"Rows: \(.rkn_freshness.rows); CHECKED_ON range: \(.rkn_freshness.min_checked_on // "n/a") to \(.rkn_freshness.max_checked_on // "n/a"); older than 45 days: \(.rkn_freshness.older_than_45_days)"' "$RUNNER_TEMP/review-after/report.json")"
+          body="$(cat <<EOF
+          Automated review-after renewal based on RIPEstat origin and published DAT verification.
+
+          Renewable rows: $renewable
+
+          NEEDS_MANUAL_REVIEW:
+          $manual
+
+          RKN review age summary: $rkn
+
+          IPv4/IPv6 coverage: unchanged. No auto-merge is configured.
+          EOF
+          )"
+          open_pr="$(gh pr list --head "${GITHUB_REPOSITORY%/*}:$branch" --state open --json number --jq '.[0].number // empty')"
+          if [[ -n "$open_pr" ]]; then
+            gh pr edit "$open_pr" --title "chore(maint): renew verified review-after dates" --body "$body"
+          else
+            gh pr create --base main --head "$branch" --title "chore(maint): renew verified review-after dates" --body "$body"
+          fi
 
   persist-managed-state:
     concurrency:

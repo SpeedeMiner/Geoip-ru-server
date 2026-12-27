@@ -352,11 +352,12 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		withinDays := fs.Int("within-days", 60, "include dates expiring within this many days")
 		extendDays := fs.Int("extend-days", 90, "days to add to verified review dates")
 		apply := fs.Bool("apply", false, "write only renewals that pass origin and registration checks")
+		datPath := fs.String("dat", "", "optional geoip_RU.dat used to verify routing fixtures")
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
 			return exitIOError
 		}
 		report, err := maint.RunReviewAfterVerification(context.Background(), maint.ReviewAfterOptions{
-			DataDir: *dataDir, WithinDays: *withinDays, ExtendDays: *extendDays, Apply: *apply,
+			DataDir: *dataDir, WithinDays: *withinDays, ExtendDays: *extendDays, Apply: *apply, DATPath: *datPath,
 		})
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
