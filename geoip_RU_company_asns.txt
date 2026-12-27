@@ -282,3 +282,7 @@ AS47586	Dmitriy V. Kozmenko	Dmitriy V. Kozmenko	https://rdap.db.ripe.net/autnum/
 AS51200	Digital Dialogue-Nets	LLC Digital Dialogue-Nets	https://rdap.db.ripe.net/autnum/51200
 AS56340	Grand	Grand Ltd	https://rdap.db.ripe.net/autnum/56340
 AS58096	Viter Evgeniy Vasilevich	Viter Evgeniy Vasilevich	https://rdap.db.ripe.net/autnum/58096
+AS25355	Intelecom	"Intelecom" LLC	https://stat.ripe.net/AS25355; https://rdap.db.ripe.net/autnum/25355
+AS28890	INSYS	INSYS LLC	https://stat.ripe.net/AS28890; https://rdap.db.ripe.net/autnum/28890
+AS8749	Redcom-lnternet	JSC "Redcom-lnternet"	https://stat.ripe.net/AS8749; https://rdap.db.ripe.net/autnum/8749
+AS44206	Sibirskie Seti	Sibirskie Seti Ltd.	https://stat.ripe.net/AS44206; https://rdap.db.ripe.net/autnum/44206
