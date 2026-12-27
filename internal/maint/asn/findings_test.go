@@ -116,6 +116,54 @@ func findingTestSpace(t *testing.T, raw ...string) ipset.Space {
 	return sp
 }
 
+func TestPossibleMixedHostingBackoff(t *testing.T) {
+	for attempts, wantDays := range []int{1, 7, 30, 90, 90} {
+		entry := map[string]any{"attempts": attempts}
+		got := investigateObservedFinding("POSSIBLE_MIXED_HOSTING", findingObservation{row: asnMonitorRow{
+			Status: "PASS", Snapshot: &asnSnapshot{ASN: 64512},
+		}}, entry, researchCoverageMasks{}, findingLayers{})
+		if got.days != wantDays {
+			t.Errorf("attempts %d: got %d days, want %d", attempts, got.days, wantDays)
+		}
+	}
+}
+
+func TestMOASFindingMonitoringAndVerifiedResolution(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	result := investigateObservedFinding("MOAS_OR_ORIGIN_CHANGE", findingObservation{row: asnMonitorRow{
+		Status: "PASS", Snapshot: &asnSnapshot{ASN: 64512},
+	}}, map[string]any{"attempts": 0}, researchCoverageMasks{}, findingLayers{})
+	state := map[string]any{"corrective_actions": map[string]any{}, "incidents": []any{}}
+	entry := map[string]any{"key": "AS64512:MOAS_OR_ORIGIN_CHANGE", "type": "MOAS_OR_ORIGIN_CHANGE", "asn": uint32(64512), "subject": "AS64512", "attempts": 0}
+	applyFindingResult(state, entry, result, now)
+	if result.action != "PERIODIC_RECHECK" || entry["corrective_action_status"] != "MONITORING_ONLY" || len(state["corrective_actions"].(map[string]any)) != 0 {
+		t.Fatalf("MOAS created a corrective PR action: result=%+v entry=%+v actions=%v", result, entry, state["corrective_actions"])
+	}
+
+	path := filepath.Join(t.TempDir(), "findings.json")
+	progress, err := loadFindingsProgress(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "AS64512:MOAS_OR_ORIGIN_CHANGE"
+	progress["findings"].(map[string]any)[key] = map[string]any{
+		"key": key, "type": "MOAS_OR_ORIGIN_CHANGE", "asn": uint32(64512), "subject": "AS64512",
+		"status": "CONFIRMED", "attempts": 1, "corrective_action_status": "MONITORING_ONLY",
+		"recommended_action": "PERIODIC_RECHECK", "last_researched": findingISO(now),
+	}
+	row := asnMonitorRow{ASN: 64512, Status: "PASS", Snapshot: &asnSnapshot{ASN: 64512, Announced: true, IPv4: []string{"192.0.2.0/24"}}}
+	_, err = reconcileFindings(context.Background(), path, progress,
+		map[string]any{"status": "PASS", "monitored_asns": []asnMonitorRow{row}},
+		[]asnMonitorTarget{{asn: 64512}}, nil, nil, researchCoverageMasks{}, findingLayers{}, 20, now.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved := progress["findings"].(map[string]any)[key].(map[string]any)
+	if resolved["status"] != "RESOLVED" || resolved["recommended_action"] != "NONE" || resolved["corrective_action_status"] != "NONE" {
+		t.Fatalf("verified MOAS absence did not resolve cleanly: %+v", resolved)
+	}
+}
+
 func TestNewPrefixesFindingCoverage(t *testing.T) {
 	ru := findingTestSpace(t, "192.0.2.0/24", "2001:db8::/48")
 	empty := findingTestSpace(t)

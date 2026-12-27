@@ -22,6 +22,14 @@ type TelegramCIDRAuditOptions struct {
 	HTTPClient                                               *http.Client
 	Now                                                      func() time.Time
 }
+
+func telegramAuditHTTPClient(client *http.Client) *http.Client {
+	if client != nil {
+		return client
+	}
+	return &http.Client{Timeout: 15 * time.Second}
+}
+
 type TelegramCIDRReport struct {
 	Schema        string   `json:"schema"`
 	Status        string   `json:"status"`
@@ -190,9 +198,7 @@ func RunTelegramCIDRAudit(o TelegramCIDRAuditOptions) error {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	if o.HTTPClient == nil {
-		o.HTTPClient = http.DefaultClient
-	}
+	o.HTTPClient = telegramAuditHTTPClient(o.HTTPClient)
 	f, err := os.Open(o.LocalPath)
 	if err != nil {
 		return err

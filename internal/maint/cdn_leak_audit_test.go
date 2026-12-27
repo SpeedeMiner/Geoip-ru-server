@@ -52,6 +52,16 @@ func TestNewCDNFeedFormats(t *testing.T) {
 	}
 }
 
+func TestCDNLeakAuditHTTPClientDefaultsToTimeout(t *testing.T) {
+	if got := cdnLeakAuditHTTPClient(nil); got.Timeout != 15*time.Second {
+		t.Fatalf("default HTTP timeout = %s, want 15s", got.Timeout)
+	}
+	override := &http.Client{}
+	if got := cdnLeakAuditHTTPClient(override); got != override {
+		t.Fatal("caller-provided HTTP client was not preserved")
+	}
+}
+
 type cdnTestTransport func(*http.Request) (*http.Response, error)
 
 func (f cdnTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

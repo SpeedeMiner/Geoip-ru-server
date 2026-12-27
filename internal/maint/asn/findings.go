@@ -292,6 +292,8 @@ func applyFindingResult(state, entry map[string]any, result findingResult, now t
 		if result.status == "EXPECTED" {
 			entry["corrective_action_status"] = "MONITORING_ONLY"
 		}
+	} else if result.status == "CONFIRMED" && result.action == "PERIODIC_RECHECK" {
+		entry["corrective_action_status"] = "MONITORING_ONLY"
 	} else if entry["corrective_action_status"] == nil {
 		entry["corrective_action_status"] = "NONE"
 	}
@@ -356,10 +358,14 @@ func investigateObservedFinding(kind string, obs findingObservation, entry map[s
 		result.status, result.sub, result.severity, result.action = "CONFIRMED", "OWNERSHIP_CHANGE_OBSERVED", "HIGH", "CREATE_CORRECTIVE_PLAN_OWNERSHIP_CHANGE"
 	case "MOAS_OR_ORIGIN_CHANGE", "ANOMALOUS_ROUTE_SPIKE":
 		result.status, result.sub, result.action = "CONFIRMED", "ROUTING_ANOMALY_CONFIRMED", "REVIEW_ROUTING_ANOMALY"
+		if kind == "MOAS_OR_ORIGIN_CHANGE" {
+			result.action = "PERIODIC_RECHECK"
+		}
 	case "COUNTRY_CHANGED_SIGNAL":
 		result.sub, result.action, result.days = "COUNTRY_SIGNAL_RECHECK", "VERIFY_REGIONAL_AFFILIATION", 14
 	case "POSSIBLE_MIXED_HOSTING":
-		result.status, result.sub, result.action, result.days = "EVIDENCE_INSUFFICIENT", "EVIDENCE_INSUFFICIENT", "MANUAL_REVIEW_FINDING", 1
+		n, _ := researchCounter(entry["attempts"])
+		result.status, result.sub, result.action, result.days = "EVIDENCE_INSUFFICIENT", "EVIDENCE_INSUFFICIENT", "MANUAL_REVIEW_FINDING", []int{1, 7, 30, 90}[min(n, 3)]
 	}
 	return result
 }
@@ -387,6 +393,8 @@ func verifiedFindingAbsence(kind string, row asnMonitorRow, prev *asnSnapshot, m
 		return row.Delta != nil && prev != nil && prev.Country != "" && row.Snapshot.Country != ""
 	case "NEW_PREFIXES_DETECTED", "ANOMALOUS_ROUTE_SPIKE":
 		return row.Delta != nil && prev != nil
+	case "MOAS_OR_ORIGIN_CHANGE":
+		return row.Status == "PASS"
 	default:
 		// A missing heuristic or unqueried MOAS sample is not negative evidence.
 		return false
