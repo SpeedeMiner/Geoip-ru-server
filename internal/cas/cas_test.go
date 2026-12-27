@@ -213,6 +213,31 @@ func TestRestoreExactBytesAndFailClosedCases(t *testing.T) {
 	}
 }
 
+func TestParseIndexAcceptsPrePlaintextInventories(t *testing.T) {
+	tr := newFakeTransport()
+	tag := "geoip-v41-snapshot-100.1"
+	commit := strings.Repeat("a", 40)
+	pin, current := makeSnapshotFixture(t, tr, tag, commit, strings.Repeat("b", 40))
+	indexName := IndexName(pin.ReleaseCommit, pin.ManifestSHA256)
+
+	for _, inventory := range [][]string{replay.LegacyRISSnapshotAssets, replay.LegacySnapshotAssetsV2} {
+		t.Run(fmt.Sprintf("assets=%d", len(inventory)), func(t *testing.T) {
+			idx := current
+			idx.Objects = map[string]replay.ReleaseAsset{replay.ReleaseManifestName: current.Objects[replay.ReleaseManifestName]}
+			for _, asset := range inventory {
+				idx.Objects[asset] = current.Objects[asset]
+			}
+			raw, err := CanonicalIndexBytes(idx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ParseIndex(raw, indexName); err != nil {
+				t.Fatalf("ParseIndex rejected pre-plaintext inventory: %v", err)
+			}
+		})
+	}
+}
+
 func TestParseIndexRejectsDuplicateKeysAndBadNames(t *testing.T) {
 	tr := newFakeTransport()
 	pin, idx := makeSnapshotFixture(t, tr, "geoip-v41-snapshot-200.1", strings.Repeat("c", 40), strings.Repeat("d", 40))
@@ -833,7 +858,7 @@ func TestPlanRetention(t *testing.T) {
 }
 
 func TestSeedRetentionBatch(t *testing.T) {
-	for _, fault := range []string{"", "index", "pinned", "object"} {
+	for _, fault := range []string{"", "legacy", "index", "pinned", "object"} {
 		t.Run("fault="+fault, func(t *testing.T) {
 			tr := newFakeTransport()
 			tr.env = map[string]string{
@@ -854,6 +879,7 @@ func TestSeedRetentionBatch(t *testing.T) {
 				tr.files[PublicBase+"/"+Tag+"/"+name] = data
 			}
 			var firstName, firstObject string
+			var firstIndex Index
 			for i := 1; i <= MaxAutoSnapshots+1; i++ {
 				pin, idx := makeSnapshotFixture(t, tr, fmt.Sprintf("geoip-v41-snapshot-%d.1", i),
 					fmt.Sprintf("%040x", i), strings.Repeat("b", 40))
@@ -861,6 +887,7 @@ func TestSeedRetentionBatch(t *testing.T) {
 				if i == 1 {
 					firstName = name
 					firstObject = ObjectName(idx.Objects[replay.ReleaseManifestName])
+					firstIndex = idx
 				}
 				created := tr.now.Add(-time.Duration(100-i) * 24 * time.Hour)
 				addAsset(name, tr.files[PublicBase+"/"+Tag+"/"+name], created)
@@ -876,6 +903,42 @@ func TestSeedRetentionBatch(t *testing.T) {
 				obj := ObjectName(spec)
 				tr.files[PublicBase+"/"+pin.SnapshotTag+"/"+filename] = tr.files[PublicBase+"/"+Tag+"/"+obj]
 				addAsset(obj, tr.files[PublicBase+"/"+Tag+"/"+obj], tr.now)
+			}
+			if fault == "legacy" {
+				legacyAssets := make(map[string]replay.ReleaseAsset, len(replay.LegacyRISSnapshotAssets))
+				for _, asset := range replay.LegacyRISSnapshotAssets {
+					legacyAssets[asset] = firstIndex.Objects[asset]
+				}
+				manifest := replay.ReleaseManifest{
+					Schema: replay.SchemaRIS, SourceCommit: firstIndex.SourceCommit,
+					WorkflowRun: fmt.Sprintf("https://github.com/%s/actions/runs/1", Repo), RunAttempt: 1,
+					Assets: legacyAssets,
+				}
+				manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
+				if err != nil {
+					t.Fatal(err)
+				}
+				manifestBytes = append(manifestBytes, '\n')
+				manifestSpec := shaSpec(manifestBytes)
+				legacy := firstIndex
+				legacy.ReleaseManifestSHA256 = manifestSpec.SHA256
+				legacy.Objects = map[string]replay.ReleaseAsset{replay.ReleaseManifestName: manifestSpec}
+				for name, spec := range legacyAssets {
+					legacy.Objects[name] = spec
+				}
+				raw, err := CanonicalIndexBytes(legacy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				oldName := firstName
+				firstName = IndexName(legacy.ReleaseCommit, legacy.ReleaseManifestSHA256)
+				tr.files[RawBase+"/"+legacy.ReleaseCommit+"/"+replay.ReleaseManifestName] = manifestBytes
+				tr.files[PublicBase+"/"+Tag+"/"+firstName] = raw
+				tr.files[PublicBase+"/"+Tag+"/"+ObjectName(manifestSpec)] = manifestBytes
+				delete(assets, firstName)
+				delete(assets, oldName)
+				addAsset(ObjectName(manifestSpec), manifestBytes, tr.now.Add(-99*24*time.Hour))
+				addAsset(firstName, raw, tr.now.Add(-99*24*time.Hour))
 			}
 			oldStray := "sha256-" + strings.Repeat("e", 64)
 			youngStray := "sha256-" + strings.Repeat("f", 64)
@@ -940,7 +1003,7 @@ func TestSeedRetentionBatch(t *testing.T) {
 			}
 			var out bytes.Buffer
 			err := Seed(pin, false, tr, &out)
-			if fault != "" {
+			if fault != "" && fault != "legacy" {
 				if err == nil || !strings.Contains(err.Error(), "GC refused") {
 					t.Fatalf("expected GC refusal, got %v", err)
 				}

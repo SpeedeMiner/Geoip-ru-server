@@ -544,11 +544,14 @@ func PinnedIndex(pin Pin, workDir string, tr Transport) (Index, error) {
 }
 
 func validIndexInventory(entries map[string]replay.ReleaseAsset) bool {
-	for _, schema := range []int{replay.SchemaV1Legacy, replay.SchemaV2, replay.SchemaRIS} {
-		inv, err := replay.ExpectedInventory(schema, true)
-		if err != nil {
-			continue
-		}
+	inventories := [][]string{
+		replay.LegacySnapshotAssets,
+		replay.LegacySnapshotAssetsV2,
+		replay.SnapshotAssets,
+		replay.LegacyRISSnapshotAssets,
+		replay.RISSnapshotAssets,
+	}
+	for _, inv := range inventories {
 		if len(entries) != len(inv)+1 {
 			continue
 		}

@@ -1,3 +1,8 @@
+## Current state / resume from — pre-plaintext CAS index inventory, 2026-12-27 UTC
+
+- F-ID N/A, R1. Base `9e2614c` (`origin/main`). `validIndexInventory()` now enumerates current and pre-plaintext release inventories, with an exact object count and required manifest name. Regression coverage accepts pre-plaintext RIS and non-RIS indices and exercises `Seed` with an old RIS index alongside a new plaintext index.
+- Local checks on the committed source tree (Go 1.26.12): `go vet ./internal/cas/... ./internal/replay/... ./cmd/geoip-ctl/...` PASS; `go test -race -count=1 ./internal/cas/... ./internal/replay/... ./internal/ciguard/...` PASS; `git diff --check` PASS. Exact final HEAD, PR checks, and merge SHA are pending. IPv4/IPv6 coverage: unchanged. Next: push and validate the PR.
+
 ## Current state / resume from — resume incomplete CDN generation, 2026-12-27 UTC
 
 - F-040, R1 (exact CDN migration inventory; not a full F-040 closure). [PR #326](https://github.com/SpeedeMiner/Geoip-ru-server/pull/326) merged as `ea05342a3a18383a1b6df77e663341aac4b79b95`. Its post-merge publication run [52096651761](https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/52096651761) published and verified snapshot `geoip-v41-snapshot-52095756447.1` / `1f699946314912ec4460ed935c8a3b451811c938`, promoted `release`, and verified rolling assets; it failed before updating `cdn`, at `Existing cdn branch has unexpected files or modes`. The durable generation remains pending; workflow summary explicitly requires retrying the original generation, with no automatic rollback.
