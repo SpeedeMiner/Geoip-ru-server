@@ -96,6 +96,49 @@ func TestSameInputParityRejectsEqualSizedPrefixSubstitution(t *testing.T) {
 	code(t, err, 2)
 }
 
+func TestLegacyReferenceWithoutPlaintextAssetChecksCandidateAgainstDAT(t *testing.T) {
+	reference, candidate := t.TempDir(), t.TempDir()
+	private := mustSpace(t, "10.0.0.0/8", "fc00::/7")
+	ru := mustSpace(t, "192.0.2.0/24", "2001:db8::/48")
+	dat, err := emit.EncodeDAT(private, ru)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := []byte("192.0.2.0/24\n2001:db8::/48\n")
+	manifestAssets := map[string]fileIdentity{}
+	for _, name := range emit.ClientArtifactFiles {
+		if name == emit.RUPlaintextCIDRFile || name == emit.RUPlaintextCIDRFile+".sha256sum" {
+			continue
+		}
+		payload := []byte(name)
+		if name == "geoip_RU.dat" {
+			payload = dat
+		}
+		identity := fileIdentity{Size: int64(len(payload)), SHA: fmt.Sprintf("%x", sha256.Sum256(payload))}
+		manifestAssets[name] = identity
+		mustWrite(t, reference, name, payload)
+		mustWrite(t, candidate, name, payload)
+	}
+	mustWrite(t, candidate, emit.RUPlaintextCIDRFile, text)
+	textSidecar := []byte(fmt.Sprintf("%x  %s\n", sha256.Sum256(text), emit.RUPlaintextCIDRFile))
+	mustWrite(t, candidate, emit.RUPlaintextCIDRFile+".sha256sum", textSidecar)
+	raw, err := json.Marshal(map[string]any{"assets": manifestAssets})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := mustWrite(t, reference, "manifest.json", raw)
+	opts := Options{Reference: reference, Candidate: candidate, Manifest: manifest,
+		ManifestSHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}
+	report, err := Check(opts)
+	if err != nil || report.ComparedFiles != 8 || report.MatchedFiles != 8 {
+		t.Fatalf("legacy reference should pass its pinned assets plus text/DAT parity: report=%+v err=%v", report, err)
+	}
+	mustWrite(t, candidate, emit.RUPlaintextCIDRFile, []byte("192.0.2.0/24\n2001:db9::/48\n"))
+	if _, err := Check(opts); err == nil {
+		t.Fatal("accepted candidate text with non-zero SymDiff from DAT RU")
+	}
+}
+
 func TestMandatoryAndProtectedCoverage(t *testing.T) {
 	dir := t.TempDir()
 	raw, err := emit.EncodeDAT(mustSpace(t, "10.0.0.0/8"), mustSpace(t, "192.0.2.0/24"))
