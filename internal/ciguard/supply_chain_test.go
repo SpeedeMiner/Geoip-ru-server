@@ -439,6 +439,30 @@ func TestManagedWriterBoundaries(t *testing.T) {
 	}
 }
 
+func TestCDNInventoryAllowsExistingPrePlaintextTree(t *testing.T) {
+	root := repoRoot(t)
+	filesRaw, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "v41_cdn_files.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	branchRaw, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "publish_v41_cdn_branch.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"geoip_PRIVATE.srs", "geoip_RU.dat", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.srs"}
+	arrayRE := regexp.MustCompile(`(?m)^readonly -a V41_PRE_PLAINTEXT_CDN_FILES=\(([^)]*)\)$`)
+	match := arrayRE.FindSubmatch(filesRaw)
+	if len(match) != 2 {
+		t.Fatal("missing explicit pre-plaintext CDN inventory")
+	}
+	if got := strings.Fields(string(match[1])); !slices.Equal(got, want) {
+		t.Fatalf("pre-plaintext CDN inventory = %v, want %v", got, want)
+	}
+	if !strings.Contains(string(branchRaw), `"$previous_inventory" != "$pre_plaintext"`) {
+		t.Fatal("publisher does not accept the explicit pre-plaintext CDN inventory")
+	}
+}
+
 func TestZeroPythonRepository(t *testing.T) {
 	root := repoRoot(t)
 	badExts := map[string]bool{".py": true, ".pyi": true}
