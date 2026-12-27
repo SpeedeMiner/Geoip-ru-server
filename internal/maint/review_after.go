@@ -25,15 +25,21 @@ const reviewAfterWorkers = 3
 const reviewAfterRequestInterval = 250 * time.Millisecond
 
 type ReviewAfterFetcher func(context.Context, string) ([]byte, error)
+type ReviewAfterSnapshotFetcher func(context.Context, string) (io.ReadCloser, error)
+
+const defaultReviewAfterSnapshotURL = "https://registry.ctreserve.de/api/v3/snapshot/"
 
 type ReviewAfterOptions struct {
-	DataDir    string
-	WithinDays int
-	ExtendDays int
-	Apply      bool
-	AsOf       time.Time
-	Fetcher    ReviewAfterFetcher
-	DATPath    string
+	DataDir            string
+	WithinDays         int
+	ExtendDays         int
+	Apply              bool
+	AsOf               time.Time
+	Fetcher            ReviewAfterFetcher
+	VerifyRKNSnapshot  bool
+	RKNSnapshotURL     string
+	RKNSnapshotFetcher ReviewAfterSnapshotFetcher
+	DATPath            string
 }
 
 type ReviewAfterEntry struct {
@@ -59,10 +65,14 @@ type ReviewAfterReport struct {
 }
 
 type RKNFreshness struct {
-	Rows            int    `json:"rows"`
-	MinCheckedOn    string `json:"min_checked_on,omitempty"`
-	MaxCheckedOn    string `json:"max_checked_on,omitempty"`
-	OlderThan45Days int    `json:"older_than_45_days"`
+	Rows                int      `json:"rows"`
+	MinCheckedOn        string   `json:"min_checked_on,omitempty"`
+	MaxCheckedOn        string   `json:"max_checked_on,omitempty"`
+	OlderThan45Days     int      `json:"older_than_45_days"`
+	SnapshotChecked     bool     `json:"snapshot_checked"`
+	StillBlocked        int      `json:"still_blocked"`
+	UnblockedCandidates []string `json:"unblocked_candidates"`
+	SnapshotError       string   `json:"snapshot_error"`
 }
 
 type reviewAfterFile struct {
@@ -205,6 +215,31 @@ func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (R
 		return report, err
 	}
 	report.RKN = rkn
+	if opts.VerifyRKNSnapshot {
+		if opts.RKNSnapshotURL == "" {
+			opts.RKNSnapshotURL = defaultReviewAfterSnapshotURL
+		}
+		fetchSnapshot := opts.RKNSnapshotFetcher
+		if fetchSnapshot == nil {
+			fetchSnapshot = reviewAfterSnapshotHTTPFetcher(&http.Client{Timeout: 2 * time.Minute})
+		}
+		stream, fetchErr := fetchSnapshot(ctx, opts.RKNSnapshotURL)
+		if fetchErr != nil {
+			report.RKN.SnapshotError = fetchErr.Error()
+		} else {
+			blocked, candidates, parseErr := reviewAfterCompareRKNSnapshot(filepath.Join(opts.DataDir, "v41-reviewed-rkn-ip-records.tsv"), stream)
+			closeErr := stream.Close()
+			if parseErr != nil {
+				report.RKN.SnapshotError = parseErr.Error()
+			} else if closeErr != nil {
+				report.RKN.SnapshotError = closeErr.Error()
+			} else {
+				report.RKN.SnapshotChecked = true
+				report.RKN.StillBlocked = blocked
+				report.RKN.UnblockedCandidates = candidates
+			}
+		}
+	}
 	sort.Slice(report.Entries, func(i, j int) bool {
 		if report.Entries[i].File != report.Entries[j].File {
 			return report.Entries[i].File < report.Entries[j].File
@@ -212,6 +247,129 @@ func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (R
 		return report.Entries[i].Row < report.Entries[j].Row
 	})
 	return report, nil
+}
+
+func reviewAfterSnapshotHTTPFetcher(client *http.Client) ReviewAfterSnapshotFetcher {
+	return func(ctx context.Context, endpoint string) (io.ReadCloser, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", "application/json, text/plain")
+		req.Header.Set("User-Agent", "Geoip-ru-server-geoip-ctl/1.0")
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			resp.Body.Close()
+			return nil, fmt.Errorf("snapshot HTTP status %s", resp.Status)
+		}
+		return resp.Body, nil
+	}
+}
+
+func reviewAfterCompareRKNSnapshot(path string, stream io.Reader) (int, []string, error) {
+	rows, header, err := readReviewAfterTSV(path)
+	if err != nil {
+		return 0, nil, err
+	}
+	idx := reviewAfterHeaderIndex(header)
+	cidrCol, ok := idx["CIDR"]
+	if !ok {
+		return 0, nil, fmt.Errorf("RKN table missing CIDR column")
+	}
+	candidates := make([]netip.Prefix, len(rows))
+	blocked := make([]bool, len(rows))
+	exact := make(map[netip.Addr][]int, len(rows))
+	for i, row := range rows {
+		p, err := netip.ParsePrefix(strings.TrimSpace(row[cidrCol]))
+		if err != nil {
+			return 0, nil, fmt.Errorf("RKN row %d invalid CIDR", i+2)
+		}
+		candidates[i] = p.Masked()
+		if p.Bits() == p.Addr().BitLen() {
+			exact[p.Addr()] = append(exact[p.Addr()], i)
+		}
+	}
+	dec := json.NewDecoder(stream)
+	tok, err := dec.Token()
+	if err != nil {
+		return 0, nil, fmt.Errorf("decode snapshot: %w", err)
+	}
+	if tok != json.Delim('{') {
+		return 0, nil, fmt.Errorf("snapshot root must be an object")
+	}
+	for dec.More() {
+		if _, err := dec.Token(); err != nil {
+			return 0, nil, fmt.Errorf("decode snapshot key: %w", err)
+		}
+		tok, err := dec.Token()
+		if err != nil || tok != json.Delim('[') {
+			return 0, nil, fmt.Errorf("snapshot date value must be an array")
+		}
+		for dec.More() {
+			var entry struct {
+				IPs []string `json:"ips"`
+			}
+			if err := dec.Decode(&entry); err != nil {
+				return 0, nil, fmt.Errorf("decode snapshot entry: %w", err)
+			}
+			for _, raw := range entry.IPs {
+				if p, err := netip.ParsePrefix(strings.TrimSpace(raw)); err == nil {
+					p = p.Masked()
+					for i, candidate := range candidates {
+						if prefixesOverlap(p, candidate) {
+							blocked[i] = true
+						}
+					}
+					continue
+				}
+				addr, err := netip.ParseAddr(strings.TrimSpace(raw))
+				if err != nil {
+					continue
+				}
+				for _, i := range exact[addr] {
+					blocked[i] = true
+				}
+				for i, candidate := range candidates {
+					if candidate.Bits() < candidate.Addr().BitLen() && candidate.Contains(addr) {
+						blocked[i] = true
+					}
+				}
+			}
+		}
+		if _, err := dec.Token(); err != nil {
+			return 0, nil, fmt.Errorf("close snapshot date array: %w", err)
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return 0, nil, fmt.Errorf("close snapshot root: %w", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		if err == nil {
+			return 0, nil, fmt.Errorf("unexpected trailing snapshot data")
+		}
+		return 0, nil, fmt.Errorf("trailing snapshot data: %w", err)
+	}
+	count := 0
+	unblocked := make([]string, 0)
+	for i, isBlocked := range blocked {
+		if isBlocked {
+			count++
+		} else {
+			unblocked = append(unblocked, candidates[i].String())
+		}
+	}
+	sort.Strings(unblocked)
+	return count, unblocked, nil
+}
+
+func prefixesOverlap(a, b netip.Prefix) bool {
+	if a.Addr().Is4() != b.Addr().Is4() {
+		return false
+	}
+	return a.Contains(b.Addr()) || b.Contains(a.Addr())
 }
 
 func verifyReviewAfterEntry(ctx context.Context, fetch ReviewAfterFetcher, item reviewAfterPending, globalASNs map[string]bool, datSpaces map[string]ipset.Space) ReviewAfterEntry {
@@ -548,7 +706,7 @@ func reviewAfterRKNFreshness(path string, asOf time.Time) (RKNFreshness, error) 
 	if !ok {
 		return RKNFreshness{}, fmt.Errorf("RKN table missing CHECKED_ON")
 	}
-	out := RKNFreshness{Rows: len(rows)}
+	out := RKNFreshness{Rows: len(rows), UnblockedCandidates: []string{}}
 	var min, max time.Time
 	for n, row := range rows {
 		d, e := time.Parse(time.DateOnly, row[col])

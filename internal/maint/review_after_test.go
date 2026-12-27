@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"net/url"
 	"os"
@@ -89,6 +92,53 @@ func TestRunReviewAfterVerificationDryRunAndRKN(t *testing.T) {
 		if entry.File == "v41-static-overrides.tsv" && entry.Status == "NEEDS_MANUAL_REVIEW" && entry.Reason != "RIPEstat origin changed from AS64501 to AS64599" {
 			t.Fatalf("origin-change reason is not specific: %+v", entry)
 		}
+	}
+}
+
+func TestReviewAfterCompareRKNSnapshot(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	for _, tc := range []struct {
+		name, snapshot string
+		wantBlocked    int
+		wantCandidates int
+	}{
+		{"all blocked", `{"2026-12-01":[{"ips":["192.0.6.99","192.0.7.5"]}]}`, 2, 0},
+		{"one unblocked", `{"2026-12-01":[{"ips":["192.0.6.99"]}]}`, 1, 1},
+		{"CIDR covers candidate", `{"2026-12-01":[{"ips":["192.0.6.128/25"]}]}`, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			blocked, candidates, err := reviewAfterCompareRKNSnapshot(filepath.Join(dir, "v41-reviewed-rkn-ip-records.tsv"), strings.NewReader(tc.snapshot))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if blocked != tc.wantBlocked || len(candidates) != tc.wantCandidates || candidates == nil {
+				t.Fatalf("blocked=%d candidates=%v", blocked, candidates)
+			}
+		})
+	}
+}
+
+func TestReviewAfterSnapshotUnavailableIsNonFatal(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{
+		DataDir: dir, WithinDays: 60, ExtendDays: 90, Fetcher: reviewAfterFixtureFetcher,
+		VerifyRKNSnapshot:  true,
+		RKNSnapshotFetcher: func(context.Context, string) (io.ReadCloser, error) { return nil, errors.New("fixture network error") },
+	})
+	if err != nil {
+		t.Fatalf("snapshot failure must not fail report: %v", err)
+	}
+	if report.RKN.SnapshotChecked || report.RKN.SnapshotError != "fixture network error" {
+		t.Fatalf("unexpected snapshot state: %+v", report.RKN)
+	}
+}
+
+func TestReviewAfterSnapshotFetcherRejectsHTTP503(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	defer server.Close()
+	stream, err := reviewAfterSnapshotHTTPFetcher(server.Client())(context.Background(), server.URL)
+	if err == nil || stream != nil {
+		t.Fatalf("stream=%v error=%v", stream, err)
 	}
 }
 
