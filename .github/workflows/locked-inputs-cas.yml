@@ -2,6 +2,14 @@ name: GeoIP locked inputs CAS
 on:
   pull_request:
     branches: [main]
+    paths:
+      - '.github/workflows/locked-inputs-cas.yml'
+      - 'internal/cas/**'
+      - 'internal/replay/**'
+      - 'cmd/geoip-ctl/cas.go'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/scripts/install_v41_rule_compilers.sh'
   workflow_dispatch:
     inputs:
       snapshot_tag:
