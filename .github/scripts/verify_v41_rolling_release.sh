@@ -40,7 +40,7 @@ fi
 branch_verified=0
 for delay in 0 5 15 30 60; do
   if (( delay )); then sleep "$delay"; fi
-  rm -f -- "$dest/raw"
+  rm -rf -- "$dest/raw"
   if readback "$branch_uri" "$dest/raw"; then
     branch_verified=1
     break
