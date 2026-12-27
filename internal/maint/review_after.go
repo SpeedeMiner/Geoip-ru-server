@@ -16,6 +16,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
 const reviewAfterWorkers = 3
@@ -30,6 +33,7 @@ type ReviewAfterOptions struct {
 	Apply      bool
 	AsOf       time.Time
 	Fetcher    ReviewAfterFetcher
+	DATPath    string
 }
 
 type ReviewAfterEntry struct {
@@ -84,7 +88,7 @@ var reviewAfterFiles = []reviewAfterFile{
 	{name: "v41-reviewed-operator-prefixes.tsv", key: "prefix", date: "review_after", checked: "checked_on", asn: "origin_asn", registrationURL: "evidence_url", country: "country"},
 	{name: "v41-static-overrides.tsv", key: "cidr", date: "review_after", asn: "asn"},
 	{name: "v41-coverage-candidates.tsv", key: "prefix", date: "review_after", checked: "observed_on", asn: "origin_asn", registrationURL: "registration_evidence"},
-	{name: "v41-routing-fixtures.tsv", key: "address", date: "review_after", noOriginManual: true},
+	{name: "v41-routing-fixtures.tsv", key: "address", date: "review_after", checked: "verified_date", noOriginManual: true},
 }
 
 func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (ReviewAfterReport, error) {
@@ -99,6 +103,29 @@ func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (R
 	}
 	if opts.Fetcher == nil {
 		opts.Fetcher = reviewAfterHTTPFetcher(&http.Client{Timeout: 15 * time.Second})
+	}
+	globalPath := filepath.Join(opts.DataDir, "v41-global-infrastructure-asns.tsv")
+	globalASNs, err := readReviewAfterGlobalASNs(globalPath)
+	if err != nil {
+		return ReviewAfterReport{}, err
+	}
+	var datSpaces map[string]ipset.Space
+	if opts.DATPath != "" {
+		datBytes, err := os.ReadFile(opts.DATPath)
+		if err != nil {
+			return ReviewAfterReport{}, fmt.Errorf("load routing DAT: %w", err)
+		}
+		cats, err := emit.DecodeDAT(datBytes)
+		if err != nil {
+			return ReviewAfterReport{}, fmt.Errorf("load routing DAT: %w", err)
+		}
+		datSpaces = cats
+		if _, ok := datSpaces["RU"]; !ok {
+			return ReviewAfterReport{}, fmt.Errorf("routing DAT lacks RU category")
+		}
+		if _, ok := datSpaces["PRIVATE"]; !ok {
+			return ReviewAfterReport{}, fmt.Errorf("routing DAT lacks PRIVATE category")
+		}
 	}
 	report := ReviewAfterReport{AsOf: opts.AsOf.UTC().Format(time.RFC3339), WithinDays: opts.WithinDays, ExtendDays: opts.ExtendDays, Apply: opts.Apply}
 	var due []reviewAfterPending
@@ -133,7 +160,7 @@ func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (R
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			results[i] = verifyReviewAfterEntry(ctx, opts.Fetcher, item)
+			results[i] = verifyReviewAfterEntry(ctx, opts.Fetcher, item, globalASNs, datSpaces)
 		}(i, item)
 	}
 	wg.Wait()
@@ -187,11 +214,34 @@ func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (R
 	return report, nil
 }
 
-func verifyReviewAfterEntry(ctx context.Context, fetch ReviewAfterFetcher, item reviewAfterPending) ReviewAfterEntry {
+func verifyReviewAfterEntry(ctx context.Context, fetch ReviewAfterFetcher, item reviewAfterPending, globalASNs map[string]bool, datSpaces map[string]ipset.Space) ReviewAfterEntry {
 	entry := item.entry
 	if item.spec.noOriginManual {
-		entry.Status = "NEEDS_MANUAL_REVIEW"
-		entry.Reason = "routing fixture has no pinned origin ASN"
+		if datSpaces == nil {
+			entry.Status = "NEEDS_MANUAL_REVIEW"
+			entry.Reason = "routing fixture verification requires --dat"
+			return entry
+		}
+		addr, err := netip.ParseAddr(entry.Prefix)
+		if err != nil {
+			entry.Status = "NEEDS_MANUAL_REVIEW"
+			entry.Reason = "invalid routing fixture address"
+			return entry
+		}
+		ru, private := reviewAfterSpaceContains(datSpaces["RU"], addr), reviewAfterSpaceContains(datSpaces["PRIVATE"], addr)
+		want := strings.ToUpper(strings.TrimSpace(item.row[reviewAfterHeaderIndex(item.header)["expected"]]))
+		got := "PROXY"
+		if private {
+			got = "PRIVATE"
+		} else if ru {
+			got = "DIRECT"
+		}
+		if got != want {
+			entry.Status = "NEEDS_MANUAL_REVIEW"
+			entry.Reason = fmt.Sprintf("DAT route %s does not match expected %s", got, want)
+			return entry
+		}
+		entry.Status = "RENEWABLE"
 		return entry
 	}
 	asnRaw := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(entry.OriginASN)), "AS")
@@ -241,44 +291,50 @@ func verifyReviewAfterEntry(ctx context.Context, fetch ReviewAfterFetcher, item 
 	same := len(doc.Data.ASNs) == 1 && doc.Data.ASNs[0].ASN == uint32(want)
 	if !same {
 		entry.Status = "NEEDS_MANUAL_REVIEW"
-		entry.Reason = "RIPEstat origin set is empty, changed, or ambiguous"
+		switch len(doc.Data.ASNs) {
+		case 0:
+			entry.Reason = "RIPEstat reports no announced origin ASN"
+		case 1:
+			entry.Reason = fmt.Sprintf("RIPEstat origin changed from AS%d to AS%d", want, doc.Data.ASNs[0].ASN)
+		default:
+			entry.Reason = fmt.Sprintf("RIPEstat reports multiple origin ASNs (MOAS): %d", len(doc.Data.ASNs))
+		}
 		return entry
 	}
-	if item.spec.country == "" {
-		entry.Status = "RENEWABLE"
-		return entry
-	}
-	regURL := "https://rdap.db.ripe.net/ip/" + url.PathEscape(prefix.Addr().String())
-	if idx := reviewAfterHeaderIndex(item.header); item.spec.registrationURL != "" && strings.TrimSpace(item.row[idx[item.spec.registrationURL]]) != "" {
-		regURL = item.row[idx[item.spec.registrationURL]]
-	}
-	rdapRaw, err := reviewAfterFetchRetry(ctx, fetch, regURL)
-	if err != nil {
+	if globalASNs[strconv.FormatUint(want, 10)] {
 		entry.Status = "NEEDS_MANUAL_REVIEW"
-		entry.Reason = "RDAP unavailable: " + err.Error()
-		return entry
-	}
-	var rdap struct {
-		Start   string `json:"startAddress"`
-		End     string `json:"endAddress"`
-		Handle  string `json:"handle"`
-		Name    string `json:"name"`
-		Country string `json:"country"`
-	}
-	if json.Unmarshal(rdapRaw, &rdap) != nil || !rdapCoversPrefix(rdap.Start, rdap.End, prefix) {
-		entry.Status = "NEEDS_MANUAL_REVIEW"
-		entry.Reason = "RDAP registration does not confirm the prefix"
-		return entry
-	}
-	wantCountry := strings.ToUpper(strings.TrimSpace(item.row[reviewAfterHeaderIndex(item.header)[item.spec.country]]))
-	gotCountry := strings.ToUpper(strings.TrimSpace(rdap.Country))
-	if (wantCountry != "RU" && wantCountry != "BY" && wantCountry != "KZ") || gotCountry != wantCountry {
-		entry.Status = "NEEDS_MANUAL_REVIEW"
-		entry.Reason = "RDAP country does not match the reviewed country"
+		entry.Reason = "origin ASN is listed in v41-global-infrastructure-asns.tsv"
 		return entry
 	}
 	entry.Status = "RENEWABLE"
 	return entry
+}
+
+func reviewAfterSpaceContains(space ipset.Space, addr netip.Addr) bool {
+	if addr.Is4() {
+		return space.V4.ContainsAddr(addr)
+	}
+	return space.V6.ContainsAddr(addr)
+}
+
+func readReviewAfterGlobalASNs(path string) (map[string]bool, error) {
+	rows, header, err := readReviewAfterTSV(path)
+	if err != nil {
+		return nil, err
+	}
+	idx := reviewAfterHeaderIndex(header)
+	col, ok := idx["ASN"]
+	if !ok {
+		return nil, fmt.Errorf("%s missing ASN column", path)
+	}
+	out := map[string]bool{}
+	for _, row := range rows {
+		v := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(row[col])), "AS")
+		if n, e := strconv.ParseUint(v, 10, 32); e == nil && n > 0 {
+			out[strconv.FormatUint(n, 10)] = true
+		}
+	}
+	return out, nil
 }
 
 func reviewAfterHTTPFetcher(client *http.Client) ReviewAfterFetcher {

@@ -138,6 +138,57 @@ func TestRemainingGeoipCtlArtifactReuse(t *testing.T) {
 	}
 }
 
+func TestReviewAfterRenewalWorkflowIsBoundedAndSinglePR(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "v42-daily-maintenance.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsRune(string(raw), '\r') {
+		t.Fatal("workflow must use LF line endings")
+	}
+	wf, err := ParseWorkflow("v42-daily-maintenance.yml", string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	daily, publish := wf.Jobs["daily-maintenance"], wf.Jobs["publish-review-after-pr"]
+	if daily == nil || publish == nil {
+		t.Fatal("review-after dry-run and PR publisher jobs are required")
+	}
+	if daily.Outputs["review_after_renewable"] != "${{ steps.review_after.outputs.renewable_count }}" {
+		t.Fatal("missing renewable-count output")
+	}
+	if !maps.Equal(publish.Permissions, map[string]string{"contents": "write", "pull-requests": "write"}) {
+		t.Fatalf("unexpected review-after writer permissions: %v", publish.Permissions)
+	}
+	if !strings.Contains(publish.If, "refs/heads/main") || !strings.Contains(publish.If, "review_after_renewable > 0") {
+		t.Fatal("review-after publisher must be main-only and require renewable rows")
+	}
+	dryRun, apply, artifactDownload, ctlDownload := false, false, false, false
+	for _, step := range daily.Steps {
+		if step.ID == "review_after" && strings.Contains(step.Run, "--dat") && strings.Contains(step.Run, "--within-days 14") && strings.Contains(step.Run, "--apply=false") {
+			dryRun = true
+		}
+	}
+	for _, step := range publish.Steps {
+		if strings.Contains(step.Run, "--apply=true") && strings.Contains(step.Run, "chore/v42-review-after-renewal") && strings.Contains(step.Run, "gh pr create") && strings.Contains(step.Run, "gh pr edit") {
+			apply = true
+		}
+		if strings.Contains(step.Run, "gh pr merge") {
+			t.Fatal("review-after workflow must not auto-merge")
+		}
+		if strings.HasPrefix(step.Uses, "actions/download-artifact@") && step.With["name"] == "v42-review-after-${{ github.run_id }}" {
+			artifactDownload = true
+		}
+		if strings.HasPrefix(step.Uses, "actions/download-artifact@") && step.With["artifact-ids"] == "${{ needs.build-ctl.outputs.artifact_id }}" {
+			ctlDownload = true
+		}
+	}
+	if !dryRun || !apply || !artifactDownload || !ctlDownload {
+		t.Fatalf("workflow missing required dry-run/apply/artifact path: dry=%v apply=%v artifact=%v ctl=%v", dryRun, apply, artifactDownload, ctlDownload)
+	}
+}
+
 func TestGeoipCtlArtifactReuse(t *testing.T) {
 	root := repoRoot(t)
 	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))

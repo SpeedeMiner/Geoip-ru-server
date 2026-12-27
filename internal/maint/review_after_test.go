@@ -9,8 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
 func writeReviewAfterFixture(t *testing.T) string {
@@ -22,6 +26,7 @@ func writeReviewAfterFixture(t *testing.T) string {
 		"v41-coverage-candidates.tsv":        "prefix\torigin_asn\tservice\tobserved_on\treview_after\tbgp_evidence\tregistration_evidence\n192.0.4.0/24\tAS64502\tExample\t2026-11-13\t2027-02-16\thttps://example.test/bgp\thttps://rdap.db.ripe.net/ip/192.0.4.0/24\n192.0.9.0/24\tAS64504\tExample2\t2026-11-13\t2027-02-16\thttps://example.test/bgp\thttps://rdap.db.ripe.net/ip/192.0.9.0/24\n",
 		"v41-routing-fixtures.tsv":           "service\taddress\texpected\tevidence_type\tevidence_url\tverified_date\treview_after\nfixture\t192.0.5.1\tDIRECT\tmanual\thttps://example.test\t2026-11-13\t2027-02-16\n",
 		"v41-reviewed-rkn-ip-records.tsv":    "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n192.0.6.0/24\tDIRECT_IP_OR_SUBNET\t2026-11-13\thttps://example.test/1\n192.0.7.0/24\tDIRECT_IP_OR_SUBNET\t2026-12-01\thttps://example.test/2\n",
+		"v41-global-infrastructure-asns.tsv": "ASN\tPROVIDER\nAS64599\tFixture Global\n",
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
@@ -67,7 +72,7 @@ func TestRunReviewAfterVerificationDryRunAndRKN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Renewable != 2 || report.NeedsManualReview != 4 {
+	if report.Renewable != 3 || report.NeedsManualReview != 3 {
 		t.Fatalf("unexpected status counts: %+v", report)
 	}
 	after, err := os.ReadFile(filepath.Join(dir, "v41-reviewed-operator-prefixes.tsv"))
@@ -80,6 +85,11 @@ func TestRunReviewAfterVerificationDryRunAndRKN(t *testing.T) {
 	if report.RKN.Rows != 2 || report.RKN.MinCheckedOn != "2026-11-13" || report.RKN.MaxCheckedOn != "2026-12-01" || report.RKN.OlderThan45Days != 1 {
 		t.Fatalf("unexpected RKN freshness: %+v", report.RKN)
 	}
+	for _, entry := range report.Entries {
+		if entry.File == "v41-static-overrides.tsv" && entry.Status == "NEEDS_MANUAL_REVIEW" && entry.Reason != "RIPEstat origin changed from AS64501 to AS64599" {
+			t.Fatalf("origin-change reason is not specific: %+v", entry)
+		}
+	}
 }
 
 func TestRunReviewAfterVerificationApplyRenewablesOnly(t *testing.T) {
@@ -88,7 +98,7 @@ func TestRunReviewAfterVerificationApplyRenewablesOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Renewable != 2 || report.NeedsManualReview != 4 {
+	if report.Renewable != 3 || report.NeedsManualReview != 3 {
 		t.Fatalf("unexpected status counts: %+v", report)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "v41-reviewed-operator-prefixes.tsv"))
@@ -96,10 +106,10 @@ func TestRunReviewAfterVerificationApplyRenewablesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(data), "2026-12-31\t2027-05-12") {
-		t.Fatalf("operator row with matching RDAP country not extended: %s", data)
+		t.Fatalf("operator row with matching origin not extended without RDAP: %s", data)
 	}
-	if !strings.Contains(string(data), "2026-11-13\t2027-02-12") {
-		t.Fatal("operator row with mismatched country changed")
+	if !strings.Contains(string(data), "2026-12-31\t2027-05-13") {
+		t.Fatal("operator row with non-RU RDAP country was not extended")
 	}
 	static, err := os.ReadFile(filepath.Join(dir, "v41-static-overrides.tsv"))
 	if err != nil {
@@ -114,6 +124,37 @@ func TestRunReviewAfterVerificationApplyRenewablesOnly(t *testing.T) {
 	}
 	if !strings.Contains(string(coverage), "2026-12-31\t2027-05-17") || !strings.Contains(string(coverage), "2027-02-16") {
 		t.Fatal("coverage candidate same-origin renewal/API failure behavior is incorrect")
+	}
+}
+
+func TestOperatorPrefixesDoNotUseRDAP(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	var requests atomic.Int32
+	fetch := func(_ context.Context, endpoint string) ([]byte, error) {
+		u, err := url.Parse(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.Contains(u.Path, "prefix-overview") {
+			t.Fatalf("unexpected non-RIPEstat request: %s", endpoint)
+		}
+		requests.Add(1)
+		prefix := u.Query().Get("resource")
+		asn := uint32(64500)
+		if prefix == "192.0.8.0/24" {
+			asn = 64503
+		} else if prefix == "192.0.3.0/24" {
+			asn = 64599
+		} else if prefix == "192.0.4.0/24" {
+			asn = 64502
+		}
+		return json.Marshal(map[string]any{"status": "ok", "data": map[string]any{"resource": prefix, "asns": []any{map[string]any{"asn": asn}}}})
+	}
+	if _, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dir, WithinDays: 60, ExtendDays: 90, AsOf: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), Fetcher: fetch}); err != nil {
+		t.Fatal(err)
+	}
+	if requests.Load() != 5 {
+		t.Fatalf("RIPEstat requests=%d, want five due prefix rows", requests.Load())
 	}
 }
 
@@ -160,5 +201,91 @@ func TestRDAPCoverageMustIncludeEntirePrefix(t *testing.T) {
 				t.Fatalf("rdapCoversPrefix()=%v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func writeReviewAfterDAT(t *testing.T, dir string) string {
+	t.Helper()
+	ru, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.5.0/24"), netip.MustParsePrefix("192.0.10.0/24")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.10.0/24")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := emit.EncodeDAT(private, ru)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "geoip_RU.dat")
+	if err := os.WriteFile(path, b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestReviewAfterRoutingFixturesRequireAndUseDAT(t *testing.T) {
+	for _, tc := range []struct {
+		name, address, expected string
+		withDAT                 bool
+		wantStatus, wantReason  string
+	}{
+		{"direct match", "192.0.5.1", "DIRECT", true, "RENEWABLE", ""},
+		{"private match", "192.0.10.1", "PRIVATE", true, "RENEWABLE", ""},
+		{"proxy match", "198.51.100.1", "PROXY", true, "RENEWABLE", ""},
+		{"direct mismatch", "192.0.5.1", "PROXY", true, "NEEDS_MANUAL_REVIEW", "DAT route DIRECT does not match expected PROXY"},
+		{"missing DAT", "192.0.5.1", "DIRECT", false, "NEEDS_MANUAL_REVIEW", "routing fixture verification requires --dat"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := writeReviewAfterFixture(t)
+			p := filepath.Join(dir, "v41-routing-fixtures.tsv")
+			b, _ := os.ReadFile(p)
+			b = []byte(strings.Replace(string(b), "192.0.5.1", tc.address, 1))
+			b = []byte(strings.Replace(string(b), "\tDIRECT\t", "\t"+tc.expected+"\t", 1))
+			_ = os.WriteFile(p, b, 0600)
+			dat := ""
+			if tc.withDAT {
+				dat = writeReviewAfterDAT(t, dir)
+			}
+			report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dir, DATPath: dat, WithinDays: 60, ExtendDays: 90, AsOf: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), Fetcher: reviewAfterFixtureFetcher})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range report.Entries {
+				if entry.File == "v41-routing-fixtures.tsv" {
+					if entry.Status != tc.wantStatus || entry.Reason != tc.wantReason {
+						t.Fatalf("entry=%+v", entry)
+					}
+					return
+				}
+			}
+			t.Fatal("routing entry missing")
+		})
+	}
+}
+
+func TestReviewAfterGlobalGuardAndRoutingApplyDates(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	dat := writeReviewAfterDAT(t, dir)
+	guard := filepath.Join(dir, "v41-global-infrastructure-asns.tsv")
+	if err := os.WriteFile(guard, []byte("ASN\tPROVIDER\nAS64500\tFixture\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dir, DATPath: dat, WithinDays: 60, ExtendDays: 90, Apply: true, AsOf: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), Fetcher: reviewAfterFixtureFetcher})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range report.Entries {
+		if entry.File == "v41-reviewed-operator-prefixes.tsv" && entry.Prefix == "192.0.2.0/24" && (entry.Status != "NEEDS_MANUAL_REVIEW" || entry.Reason != "origin ASN is listed in v41-global-infrastructure-asns.tsv") {
+			t.Fatalf("guard entry=%+v", entry)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "v41-routing-fixtures.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "2026-12-31\t2027-05-17") {
+		t.Fatalf("routing dates were not updated together: %s", b)
 	}
 }
