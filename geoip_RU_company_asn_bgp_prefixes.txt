@@ -1,6 +1,6 @@
 # v41 all allowlisted company-ASN origin prefixes
 # Exact selected-origin prefixes from the same pinned ipverse snapshot used by the base builder.
-# selected_origin_input_sha256=b231b36131a168a85234b121dbb0bc58b19fdc68bdcfa37fa953162da2f33325
+# selected_origin_input_sha256=b4ab9d4aa0447f3b1bd6b49411f47fab7b8c7dafd0622c32128ac66785415590
 # company_registry_sha256=41cbb1162f5c347618b5243ad570db02edd4d0b8a192799527a0568ee15cf744
 # exception_policy_sha256=34c8fbf86032b30f4db629061793fc757e79e6c61e06e9e4a2537bef9d6687e4
 2.16.20.0/23 # AS12389
@@ -4465,7 +4465,6 @@
 195.112.224.0/19 # AS12389
 195.114.104.0/23 # AS57306
 195.114.119.0/24 # AS199599
-195.114.122.0/23 # AS8369
 195.122.224.0/19 # AS8359
 195.128.152.0/24 # AS208677
 195.128.246.0/23 # AS200107
