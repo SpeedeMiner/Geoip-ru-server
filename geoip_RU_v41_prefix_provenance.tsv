@@ -58,7 +58,9 @@ core-company-asn-origins	CORE_CORPORATE exact origin					77.220.216.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					77.220.218.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					77.220.220.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					77.220.223.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					77.240.160.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					78.31.210.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					79.99.216.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					79.133.168.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					79.137.132.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					79.137.139.0/24
@@ -74,6 +76,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					80.67.40.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					80.90.243.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					80.94.84.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					80.173.148.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					80.253.224.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					81.19.64.0/19
 core-company-asn-origins	CORE_CORPORATE exact origin					82.202.184.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					83.166.232.0/21
@@ -109,6 +112,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					89.208.228.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					89.221.228.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					89.221.232.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					89.248.230.0/24
+core-company-asn-origins	CORE_CORPORATE exact origin					89.250.16.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					90.156.148.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					90.156.212.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					90.156.216.0/22
@@ -171,6 +175,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					93.186.224.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					94.100.176.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					94.124.200.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					94.124.206.0/23
+core-company-asn-origins	CORE_CORPORATE exact origin					94.127.248.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					94.131.80.0/20
 core-company-asn-origins	CORE_CORPORATE exact origin					94.131.176.0/21
 core-company-asn-origins	CORE_CORPORATE exact origin					94.131.184.0/22
@@ -262,6 +267,7 @@ core-company-asn-origins	CORE_CORPORATE exact origin					185.86.144.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.89.12.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.89.14.0/23
 core-company-asn-origins	CORE_CORPORATE exact origin					185.100.104.0/22
+core-company-asn-origins	CORE_CORPORATE exact origin					185.103.160.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.110.56.0/22
 core-company-asn-origins	CORE_CORPORATE exact origin					185.112.250.0/24
 core-company-asn-origins	CORE_CORPORATE exact origin					185.123.76.0/24

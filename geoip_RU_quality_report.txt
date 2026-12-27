@@ -20,8 +20,8 @@ PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
 RKN BLOCKS AND CORPORATE COMPANY-ASN EXCEPTION
 Current Core approved blocked CIDRs: 826
 Effective v41 blocked CIDRs after class-aware exceptions: 420
-All company origin prefixes: 5443; IPv4 addresses=25217024; IPv6 addresses=26169918239726961787529093709824
-CORE_CORPORATE origin prefixes: 621; SHARED_INFRA origin prefixes: 4822
+All company origin prefixes: 5489; IPv4 addresses=25350144; IPv6 addresses=26328374564755490462716181610496
+CORE_CORPORATE origin prefixes: 627; SHARED_INFRA origin prefixes: 4862
 Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)
 
 SHA-256 output: 664a46d054f611e58dbde1ed90287825fc7074fb2d169657985c66f06907f011
@@ -35,7 +35,7 @@ CORE, reviewed BYOIP and LOCAL_CLOUD may override external subnet masks; confirm
 LOCAL_CLOUD remains subject to explicit geographic admission exclusions
 Exception source membership does not prove a current regulator IP block
 ipv4: hard_direct=0, unprotected=0
-  PROTECTED_COVERAGE CORE_CORPORATE: eligible=620800, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE CORE_CORPORATE: eligible=637440, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE BYOIP: eligible=0, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1102592, missing_addresses=0, missing_cidrs=0
   CORE_CORPORATE: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

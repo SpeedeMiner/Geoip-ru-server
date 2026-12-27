@@ -7,6 +7,7 @@ AS8369	Intersvyaz	Intersvyaz-2 JSC	https://rdap.db.ripe.net/autnum/8369	yes	RU	2
 AS8402	Beeline/VimpelCom	PJSC VimpelCom / Corbina	https://ipcheckerpro.com/asn?cc=RU	yes	RU	16	1	yes	no
 AS8492	OBIT	OBIT Ltd	https://rdap.db.ripe.net/autnum/8492	yes	RU	96	2	yes	no
 AS8732	Akado	JSC Comcor	https://rdap.db.ripe.net/autnum/8732	yes	RU	16	1	yes	no
+AS8749	Redcom-lnternet	JSC "Redcom-lnternet"	https://stat.ripe.net/AS8749; https://rdap.db.ripe.net/autnum/8749	yes	RU	14	1	yes	no
 AS8901	Moscow City	GKU Mosgortelecom (municipal infrastructure)	https://rdap.db.ripe.net/autnum/8901	yes	RU	16	0	yes	no
 AS8904	Bank of Russia	Bank of Russia	https://rdap.db.ripe.net/autnum/8904	yes	RU	4	0	yes	no
 AS8985	MSK-IX	JSC Internet Exchange MSK-IX	https://rdap.db.ripe.net/autnum/8985	yes	RU	14	4	yes	no
@@ -34,12 +35,14 @@ AS24823	VTB	VTB Bank (Public Joint-Stock Company)	https://rdap.db.ripe.net/autnu
 AS24866	MegaFon	PJSC MegaFon (Cloud-Megafon)	https://rdap.db.ripe.net/autnum/24866	yes	RU	5	0	yes	no
 AS24955	Ufanet	JSC Ufanet	https://rdap.db.ripe.net/autnum/24955	yes	RU	31	4	yes	no
 AS25159	MegaFon	PJSC MegaFon (SONICDUO-AS)	https://rdap.db.ripe.net/autnum/25159	yes	RU	47	29	yes	no
+AS25355	Intelecom	"Intelecom" LLC	https://stat.ripe.net/AS25355; https://rdap.db.ripe.net/autnum/25355	yes	RU	5	0	yes	no
 AS25513	MGTS	PJSC Moscow City Telephone Network	https://ipcheckerpro.com/asn?cc=RU	yes	RU	39	3	yes	no
 AS25532	Masterhost	LLC MASTERHOST	https://rdap.db.ripe.net/autnum/25532	yes	RU	10	1	yes	no
 AS28709	VK/Mail.ru	LLC VK	https://wbdt.ru/AS28709	yes	RU	15	3	yes	no
 AS28812	Rostelecom	PJSC Bashinformsvyaz (Rostelecom subsidiary)	https://rdap.db.ripe.net/autnum/28812	yes	RU	12	1	yes	no
 AS28840	Tattelecom	PJSC TATTELECOM	https://rdap.db.ripe.net/autnum/28840	yes	RU	15	0	yes	no
 AS28849	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL	ASN-GLOBALONEBEL-CORE JSC GLOBALONEBEL	https://stat.ripe.net/AS28849	yes	BY	8	0	no	yes
+AS28890	INSYS	INSYS LLC	https://stat.ripe.net/AS28890; https://rdap.db.ripe.net/autnum/28890	yes	RU	19	1	yes	no
 AS29124	Iskratelecom	Iskratelecom JSC	https://rdap.db.ripe.net/autnum/29124	yes	RU	28	1	yes	no
 AS29470	RETN	JSC RetnNet (RETNRU-MSK-AS)	https://rdap.db.ripe.net/autnum/29470	yes	RU	4	1	yes	no
 AS31133	MegaFon	PJSC MegaFon (MF-MGSM)	https://asnbase.com/countries/ru	yes	RU	54	27	yes	no
@@ -94,6 +97,7 @@ AS43670	NTC-AS New Telecommunication Company	NTC-AS New Telecommunication Compan
 AS43900	ANTCM-AS CIFRA BROKER	ANTCM-AS CIFRA BROKER LLC	https://stat.ripe.net/AS43900	yes	RU	1	0	yes	no
 AS43934	KISC	KISC-AS (historical RIPE registrant; successor identity not verified for this ASN)	https://rdap.db.ripe.net/autnum/43934	yes	KZ	1	0	no	yes
 AS44112	SpaceWeb	SpaceWeb Ltd	https://rdap.db.ripe.net/autnum/44112	yes	RU	17	1	yes	no
+AS44206	Sibirskie Seti	Sibirskie Seti Ltd.	https://stat.ripe.net/AS44206; https://rdap.db.ripe.net/autnum/44206	yes	RU	6	0	yes	no
 AS44288	Banks Processing Center	JSC Banks Processing Center (BY registered origin)	https://rdap.db.ripe.net/autnum/44288	yes	BY	1	0	no	yes
 AS44386	Ozon	LLC Internet Solutions (Ozon)	https://wbdt.ru/AS44386	yes	RU	5	0	yes	no
 AS44408	Sberbank	Sberbank of Russia PJSC (Sber-SMR-AS)	https://rdap.db.ripe.net/autnum/44408	yes	RU	1	0	yes	no
