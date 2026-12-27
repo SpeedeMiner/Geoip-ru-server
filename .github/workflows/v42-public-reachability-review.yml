@@ -5,7 +5,8 @@ on:
     branches: [main]
     paths:
       - 'internal/probe/**'
-      - 'cmd/geoip-ctl/**'
+      - 'cmd/geoip-ctl/main.go'
+      - 'cmd/geoip-ctl/probe*.go'
       - '.github/scripts/v41_vpn_*'
       - '.github/workflows/v42-public-reachability-review.yml'
       - '.github/reachability/PUBLIC_MULTI_VANTAGE.md'
