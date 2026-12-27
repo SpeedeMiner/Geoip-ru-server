@@ -134,3 +134,23 @@ bunny.net	global_cdn_cloud	PROXY_REQUIRED	Global CDN provider Bunny
 digitalocean.com	global_cdn_cloud	PROXY_REQUIRED	Global cloud provider DigitalOcean
 oracle.com	global_cdn_cloud	PROXY_REQUIRED	Global cloud provider Oracle
 ovhcloud.com	global_cdn_cloud	PROXY_REQUIRED	Global cloud provider OVHcloud
+bcc.kz	bank	DIRECT_REQUIRED	Kazakhstan Bank CenterCredit; DNS origin AS43601
+forte.kz	bank	DIRECT_REQUIRED	Kazakhstan ForteBank; DNS origin AS48502
+kolesa.kz	marketplace	DIRECT_REQUIRED	Kazakhstan classifieds; DNS origin AS204706
+krisha.kz	marketplace	DIRECT_REQUIRED	Kazakhstan real estate marketplace; DNS origin AS204706
+enpf.kz	pension	DIRECT_REQUIRED	Kazakhstan pension fund; DNS origin AS207446
+knp.kgd.gov.kz	gov	DIRECT_REQUIRED	Kazakhstan State Revenue Committee portal; DNS origin AS41798
+telecom.kz	telecom	DIRECT_REQUIRED	Kazakhtelecom; DNS origin AS9198
+beeline.kz	telecom	DIRECT_REQUIRED	Kazakhstan mobile operator; DNS origin AS42770
+activ.kz	telecom	DIRECT_REQUIRED	Kazakhstan mobile operator; DNS origin AS29355
+pki.gov.kz	gov	DIRECT_REQUIRED	Kazakhstan public key infrastructure; DNS origin AS15549
+npck.kz	payments	DIRECT_REQUIRED	Kazakhstan Interbank Settlement Centre; DNS origin AS43934
+raschet.by	fintech	DIRECT_REQUIRED	Belarusian Cloud Technologies; DNS origin AS60330
+21vek.by	marketplace	DIRECT_REQUIRED	Belarusian e-commerce; DNS origin AS205820
+onliner.by	media	DIRECT_REQUIRED	Belarusian portal; DNS origin AS6697
+kufar.by	marketplace	DIRECT_REQUIRED	Belarusian classifieds; DNS origin AS215100
+mtbank.by	bank	DIRECT_REQUIRED	Belarusian MTBank; DNS origin AS25106
+priorbank.by	bank	DIRECT_REQUIRED	Belarusian Priorbank; DNS origin AS38980
+mts.by	telecom	DIRECT_REQUIRED	Belarusian MTS; DNS origin AS25106
+a1.by	telecom	DIRECT_REQUIRED	Belarusian A1; DNS origin AS42772
+max.ru	services	DIRECT_REQUIRED	Russian digital platform; DNS origin AS47764
