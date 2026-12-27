@@ -330,11 +330,12 @@ func TestQualityIssueLifecycle(t *testing.T) {
 	run("NOOP")
 	write(`{"counts":{"OVERDUE":0}}`)
 	opts.RUBlockedFPPath = filepath.Join(t.TempDir(), "missing.json")
-	run("NOOP")
-	if issue == nil {
-		t.Fatal("unavailable RU-BLOCKED audit closed the issue")
+	run("CLOSE")
+	if issue != nil {
+		t.Fatal("unavailable RU-BLOCKED audit did not close an unrelated issue")
 	}
 	opts.RUBlockedFPPath = ""
+	issue = map[string]any{"number": 1, "title": "Quality Audit Alert: Review Schedule", "body": "- **Review Schedule** — overdue"}
 	missing := filepath.Join(t.TempDir(), "missing.json")
 	for _, tc := range []struct {
 		name string
@@ -367,8 +368,63 @@ func TestQualityIssueLifecycle(t *testing.T) {
 	opts.PositiveDiscoveryPath = ""
 	run("CLOSE")
 	run("NOOP")
-	if len(comments) != 2 {
+	if len(comments) != 3 {
 		t.Fatal(comments)
+	}
+}
+
+func TestQualityIssueClosesRPKIWhenUnrelatedRUBlockedAuditUnavailable(t *testing.T) {
+	dir := t.TempDir()
+	rpkiPath := filepath.Join(dir, "rpki.json")
+	ackPath := filepath.Join(dir, "acks.tsv")
+	if err := os.WriteFile(rpkiPath, []byte(`{"ipv4":{"invalid_ratio":0.005},"invalid_findings":[{"prefix":"154.90.70.0/24","origin_asn":47764,"roa_asns":[17561],"status":"INVALID_ASN"},{"prefix":"154.90.71.0/24","origin_asn":47764,"roa_asns":[17561],"status":"INVALID_ASN"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ackPath, []byte("PREFIX\tORIGIN_ASN\tROA_ASN\tREASON\tEXPIRES_ON\n154.90.70.0/23\t47764\t17561\tReviewed ROA mismatch\t2027-06-26\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name       string
+		issueTitle string
+		issueBody  string
+		wantAction string
+	}{
+		{name: "Issue 280 RPKI findings are acknowledged by covering slash 23", issueTitle: "Quality Audit Alert: RPKI", issueBody: "## Quality audit: ALERT\n\n- **RPKI** — 154.90.70.0/24 AS47764\n- **RPKI** — 154.90.71.0/24 AS47764\n", wantAction: "CLOSE"},
+		{name: "RU-BLOCKED issue remains open until its audit is available", issueTitle: "Quality Audit Alert: RU-BLOCKED Foreign IP Leak", issueBody: "- **RU-BLOCKED Foreign IP Leak** — example.ru\n", wantAction: "NOOP"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			closed := false
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/issues"):
+					_ = json.NewEncoder(w).Encode([]map[string]any{{"number": 280, "title": tc.issueTitle, "body": tc.issueBody}})
+				case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/comments"):
+					_ = json.NewEncoder(w).Encode([]map[string]any{})
+				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/comments"):
+					w.WriteHeader(http.StatusCreated)
+				case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/280"):
+					closed = true
+					w.WriteHeader(http.StatusOK)
+				default:
+					t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}))
+			defer server.Close()
+			opts := QualityAlertOptions{
+				Repo: "owner/repo", APIBaseURL: server.URL, DataDir: filepath.Join("..", "..", "..", ".github", "data"),
+				RPKIPath: rpkiPath, RPKIAcknowledgementsPath: ackPath,
+				RUBlockedFPPath: filepath.Join(dir, "missing-ru-blocked.json"),
+			}
+			result, err := RunQualityAlert(opts)
+			if err != nil || result.Status != "CLEAN" || result.Action != tc.wantAction {
+				t.Fatalf("result=%+v err=%v", result, err)
+			}
+			if closed != (tc.wantAction == "CLOSE") {
+				t.Fatalf("closed=%t action=%s", closed, result.Action)
+			}
+		})
 	}
 }
 

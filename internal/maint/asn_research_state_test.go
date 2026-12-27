@@ -38,7 +38,7 @@ func TestCompactResearchStateMigratesWithoutChangingAdmission(t *testing.T) {
 		t.Fatalf("compaction: before=%d after=%d err=%v", len(before), len(after), err)
 	}
 	t.Logf("terminal multi-prefix candidate: %d -> %d JSON bytes (%d%% smaller)", len(before), len(after), 100-(len(after)*100/len(before)))
-	for _, status := range []string{"REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING"} {
+	for _, status := range []string{"ADMITTED", "PUBLISHED", "REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING"} {
 		terminal["lifecycle_status"] = status
 		compact := compactResearchCandidate(terminal)
 		if compact["active_ipv4_prefixes"] != nil || compact["active_ipv4_prefix_count"] != len(prefixes) || compact["research_evidence"].(map[string]any)["ipv4_prefixes"] != nil ||
@@ -51,7 +51,7 @@ func TestCompactResearchStateMigratesWithoutChangingAdmission(t *testing.T) {
 			t.Fatalf("incorrect compaction for %s: %v", status, compact)
 		}
 	}
-	for _, status := range []string{"MANUAL_REVIEW", "AUTO_APPROVED", "PR_PENDING", "ADMITTED", "PUBLISHED"} {
+	for _, status := range []string{"NEW", "MANUAL_REVIEW", "AUTO_APPROVED", "PR_PENDING"} {
 		active := map[string]any{
 			"lifecycle_status": status, "active_ipv4_prefixes": prefixes,
 			"research_evidence": map[string]any{"ipv4_prefixes": prefixes, "country_signals": []map[string]string{{"country": "RU"}}, "source_independence": map[string]any{"independent_families": []string{"BGP_ROUTING"}}},
