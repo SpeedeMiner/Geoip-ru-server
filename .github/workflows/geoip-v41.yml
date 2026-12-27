@@ -1734,7 +1734,7 @@ jobs:
           echo "Resolver-only block candidates: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_ipresolve_resolver_only.txt"
           echo "RIR RU+BY+KZ resource inventory: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_BY_KZ_rir_registered_prefixes.tsv"
           echo "RIR RU-only legacy corroboration list: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_rir_registered_prefixes.txt"
-          echo "Global BGP observation set: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_global_bgp_prefixes.txt"
+          echo "Global BGP observation set: retained in the assembled candidate artifact; not copied to the release branch."
           echo "BY/KZ RIR ASN inventory: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_BY_KZ_registered_asns.txt"
           echo "v37 approved blocked prefixes: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_ip_exclusions.txt"
           echo "v41 expanded RKN exclusions: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_blocked_ip_exclusions.txt"

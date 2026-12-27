@@ -95,7 +95,6 @@ var (
 		"antifilter-subnet.lst",
 		"geoip_RU_rir_registered_prefixes.txt",
 		"geoip_RU_rir_stats.txt",
-		"geoip_RU_global_bgp_prefixes.txt",
 	}
 	RollingLegacy = []string{
 		"geoip_RU_v37_additional_provenance.tsv",
