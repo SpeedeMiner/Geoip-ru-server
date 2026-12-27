@@ -31,6 +31,13 @@ type CDNLeakAuditOptions struct {
 	Now                              func() time.Time
 }
 
+func cdnLeakAuditHTTPClient(client *http.Client) *http.Client {
+	if client != nil {
+		return client
+	}
+	return &http.Client{Timeout: 15 * time.Second}
+}
+
 type cdnProviderReport struct {
 	Name         string   `json:"name"`
 	Status       string   `json:"status"`
@@ -324,9 +331,7 @@ func RunCDNLeakAudit(o CDNLeakAuditOptions) error {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	if o.HTTPClient == nil {
-		o.HTTPClient = http.DefaultClient
-	}
+	o.HTTPClient = cdnLeakAuditHTTPClient(o.HTTPClient)
 	if o.Feeds == nil {
 		o.Feeds = defaultCDNFeeds()
 	}

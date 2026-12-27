@@ -11,10 +11,21 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 func telegramTestCIDRs() []string {
 	return []string{"91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "149.154.160.0/20", "2001:b28:f23d::/48"}
+}
+
+func TestTelegramAuditHTTPClientDefaultsToTimeout(t *testing.T) {
+	if got := telegramAuditHTTPClient(nil); got.Timeout != 15*time.Second {
+		t.Fatalf("default HTTP timeout = %s, want 15s", got.Timeout)
+	}
+	override := &http.Client{}
+	if got := telegramAuditHTTPClient(override); got != override {
+		t.Fatal("caller-provided HTTP client was not preserved")
+	}
 }
 
 func TestTelegramCIDRAudit(t *testing.T) {
