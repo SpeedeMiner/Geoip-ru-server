@@ -286,3 +286,11 @@ AS25355	Intelecom	"Intelecom" LLC	https://stat.ripe.net/AS25355; https://rdap.db
 AS28890	INSYS	INSYS LLC	https://stat.ripe.net/AS28890; https://rdap.db.ripe.net/autnum/28890
 AS8749	Redcom-lnternet	JSC "Redcom-lnternet"	https://stat.ripe.net/AS8749; https://rdap.db.ripe.net/autnum/8749
 AS44206	Sibirskie Seti	Sibirskie Seti Ltd.	https://stat.ripe.net/AS44206; https://rdap.db.ripe.net/autnum/44206
+AS8393	ASTEL	"ASTEL" JSC	https://rdap.db.ripe.net/autnum/8393
+AS29226	Mastertel	JSC Mastertel	https://rdap.db.ripe.net/autnum/29226
+AS8470	Macomnet	JSC Macomnet	https://rdap.db.ripe.net/autnum/8470
+AS8641	Nauka-Svyaz	LLC "Nauka-Svyaz"	https://rdap.db.ripe.net/autnum/8641
+AS12695	Digital Network	LLC Digital Network	https://rdap.db.ripe.net/autnum/12695
+AS35810	Big Telecom	Big Telecom JSC	https://rdap.db.ripe.net/autnum/35810
+AS203784	Fiber Telecom	Fiber Telecom Ltd	https://rdap.db.ripe.net/autnum/203784
+AS12494	Post ltd	OOO "Post ltd"	https://rdap.db.ripe.net/autnum/12494
