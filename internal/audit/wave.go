@@ -97,8 +97,22 @@ type fixtureState struct {
 func inventory(state fixtureState) (map[string]string, error) {
 	paths := []string{state.LOOReport, state.manifestPath, filepath.Join(state.goldenDir, "manifest.v1.json"),
 		filepath.Join(state.goldenDir, "expected_loo.tsv")}
+	var release struct {
+		Assets map[string]json.RawMessage `json:"assets"`
+	}
+	releaseRaw, err := os.ReadFile(state.manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(releaseRaw, &release); err != nil {
+		return nil, fmt.Errorf("parse release manifest inventory: %w", err)
+	}
+	legacyTextReference := release.Assets[emit.RUPlaintextCIDRFile] == nil && release.Assets[emit.RUPlaintextCIDRFile+".sha256sum"] == nil
 	for _, name := range emit.ClientArtifactFiles {
-		paths = append(paths, filepath.Join(state.Reference, name), filepath.Join(state.Candidate, name))
+		if !legacyTextReference || (name != emit.RUPlaintextCIDRFile && name != emit.RUPlaintextCIDRFile+".sha256sum") {
+			paths = append(paths, filepath.Join(state.Reference, name))
+		}
+		paths = append(paths, filepath.Join(state.Candidate, name))
 	}
 	if state.PolicyBaseline {
 		paths = append(paths, filepath.Join(state.Candidate, "artifacts.sha256"))

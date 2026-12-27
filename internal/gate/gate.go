@@ -101,10 +101,13 @@ func Check(opts Options) (*Report, error) {
 		}
 		r.RU = diff(got["RU"], want["RU"])
 		r.Private = diff(got["PRIVATE"], want["PRIVATE"])
-		if r.MatchedFiles != len(emit.ClientArtifactFiles) || !got["RU"].Equal(want["RU"]) ||
+		if r.MatchedFiles != r.ComparedFiles || !got["RU"].Equal(want["RU"]) ||
 			!got["PRIVATE"].Equal(want["PRIVATE"]) {
 			return r, failure(2, "same-input byte parity or exact interval coverage mismatch")
 		}
+	}
+	if err := verifyRUPlaintext(opts.Candidate, got["RU"]); err != nil {
+		return r, failure(2, "candidate plaintext CIDR parity failed: %v", err)
 	}
 	r.Guards["ru_disjoint_from_private"] = got["RU"].Intersect(got["PRIVATE"]).IsEmpty()
 	for _, guard := range []struct {
@@ -157,8 +160,16 @@ func compareFiles(r *Report, opts Options) error {
 	if err := json.Unmarshal(raw, &manifest); err != nil {
 		return err
 	}
+	_, textBound := manifest.Assets[emit.RUPlaintextCIDRFile]
+	_, sidecarBound := manifest.Assets[emit.RUPlaintextCIDRFile+".sha256sum"]
+	if textBound != sidecarBound {
+		return failure(2, "release manifest has an incomplete plaintext CIDR asset pair")
+	}
 	for _, name := range emit.ClientArtifactFiles {
-		want := manifest.Assets[name]
+		want, bound := manifest.Assets[name]
+		if !bound && !textBound && (name == emit.RUPlaintextCIDRFile || name == emit.RUPlaintextCIDRFile+".sha256sum") {
+			continue
+		}
 		if want.Size <= 0 || !validSHA(want.SHA) {
 			return fmt.Errorf("invalid release asset binding for %s", name)
 		}
@@ -178,6 +189,31 @@ func compareFiles(r *Report, opts Options) error {
 			}
 		}
 		r.ComparedFiles++
+	}
+	return nil
+}
+
+func verifyRUPlaintext(dir string, want ipset.Space) error {
+	path := filepath.Join(dir, emit.RUPlaintextCIDRFile)
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return nil
+	}
+	got, err := emit.ParseRUPlaintextCIDRs(path)
+	if err != nil {
+		return err
+	}
+	if !got.Equal(want) {
+		return fmt.Errorf("SymDiff with geoip_RU.dat:RU is non-zero")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(raw)
+	wantSidecar := fmt.Sprintf("%x  %s\n", sum, emit.RUPlaintextCIDRFile)
+	sidecar, err := os.ReadFile(path + ".sha256sum")
+	if err != nil || string(sidecar) != wantSidecar {
+		return fmt.Errorf("invalid plaintext CIDR checksum sidecar")
 	}
 	return nil
 }

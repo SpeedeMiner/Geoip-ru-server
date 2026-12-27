@@ -58,10 +58,16 @@ func TestSameInputParityRejectsEqualSizedPrefixSubstitution(t *testing.T) {
 		t.Fatal(err)
 	}
 	inventory := map[string]fileIdentity{}
+	text := []byte("192.0.2.0/24\n2001:db8::/48\n")
+	textSum := fmt.Sprintf("%x  geoip_RU.txt\n", sha256.Sum256(text))
 	for _, name := range emit.ClientArtifactFiles {
 		payload := []byte(name)
 		if name == "geoip_RU.dat" {
 			payload = original
+		} else if name == emit.RUPlaintextCIDRFile {
+			payload = text
+		} else if name == emit.RUPlaintextCIDRFile+".sha256sum" {
+			payload = []byte(textSum)
 		}
 		inventory[name] = fileIdentity{Size: int64(len(payload)), SHA: fmt.Sprintf("%x", sha256.Sum256(payload))}
 		mustWrite(t, reference, name, payload)
