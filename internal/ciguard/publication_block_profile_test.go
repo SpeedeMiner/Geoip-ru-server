@@ -86,7 +86,7 @@ func TestPublicationStagingBlockProfiles(t *testing.T) {
 			}
 			for _, name := range []string{
 				"geoip_RU_company_asn_registry.sha256sum", "geoip_RU.srs", "geoip_RU.srs.sha256sum",
-				"geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum",
+				"geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v4.txt.sha256sum", "geoip_RU_v6.txt", "geoip_RU_v6.txt.sha256sum",
 				"normalized/manifest.json",
 			} {
 				write(name, "fixture")

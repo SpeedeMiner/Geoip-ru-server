@@ -547,8 +547,10 @@ func validIndexInventory(entries map[string]replay.ReleaseAsset) bool {
 	inventories := [][]string{
 		replay.LegacySnapshotAssets,
 		replay.LegacySnapshotAssetsV2,
+		replay.LegacyPlaintextSnapshotAssets,
 		replay.SnapshotAssets,
 		replay.LegacyRISSnapshotAssets,
+		replay.LegacyPlaintextRISSnapshotAssets,
 		replay.RISSnapshotAssets,
 	}
 	for _, inv := range inventories {

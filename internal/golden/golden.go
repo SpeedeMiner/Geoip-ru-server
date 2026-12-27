@@ -609,7 +609,7 @@ func CompareIntervalDirs(expectedDir, actualDir string) (*IntervalComparisonResu
 	return res, nil
 }
 
-// ClientArtifactFiles is the exact 10-file sorted parity contract.
+// ClientArtifactFiles is the exact 14-file sorted parity contract.
 var ClientArtifactFiles = []string{
 	"geoip_PRIVATE.srs",
 	"geoip_PRIVATE.srs.sha256sum",
@@ -621,6 +621,10 @@ var ClientArtifactFiles = []string{
 	"geoip_RU.srs.sha256sum",
 	"geoip_RU.txt",
 	"geoip_RU.txt.sha256sum",
+	"geoip_RU_v4.txt",
+	"geoip_RU_v4.txt.sha256sum",
+	"geoip_RU_v6.txt",
+	"geoip_RU_v6.txt.sha256sum",
 }
 
 // VerifyArtifactsSHA256 verifies that shaPath is strictly LF-formatted, sorted by filename,

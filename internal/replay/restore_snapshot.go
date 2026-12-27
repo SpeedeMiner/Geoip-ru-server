@@ -37,7 +37,8 @@ var snapshotMembers = map[string][]string{
 	},
 }
 
-var snapshotClientBinaries = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt"}
+var snapshotPlaintextClientBinaries = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt"}
+var snapshotClientBinaries = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt", "geoip_RU_v4.txt", "geoip_RU_v6.txt"}
 
 type snapshotReleaseAsset struct {
 	Size int64  `json:"bytes"`
@@ -84,6 +85,8 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 	clientBinaries := snapshotClientBinaries
 	if _, hasText := release.Assets["geoip_RU.txt"]; !hasText {
 		clientBinaries = snapshotLegacyClientBinaries
+	} else if _, hasSplit := release.Assets["geoip_RU_v4.txt"]; !hasSplit {
+		clientBinaries = snapshotPlaintextClientBinaries
 	}
 	for _, filename := range clientBinaries {
 		expected = append(expected, filename, filename+".sha256sum")

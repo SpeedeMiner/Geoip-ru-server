@@ -31,8 +31,8 @@ const (
 )
 
 var (
-	CDNBinaries  = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt"}
-	CDNFiles     = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", CDNRUTxt, CDNRUTxtSidecar}
+	CDNBinaries  = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt", "geoip_RU_v4.txt", "geoip_RU_v6.txt"}
+	CDNFiles     = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", CDNRUTxt, CDNRUTxtSidecar, "geoip_RU_v4.txt", "geoip_RU_v6.txt"}
 	CDNCanonical = []string{"cdn.jsdelivr.net"}
 	CDNEdges     = []string{"cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net"}
 
@@ -47,7 +47,7 @@ var (
 		"v41-block-inputs.tar.gz",
 	}
 	cdnCurrentSnapshot = append(append([]string(nil), cdnLegacySnapshot...),
-		"geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "v41-riswhois-inputs.tar.gz",
+		"geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v4.txt.sha256sum", "geoip_RU_v6.txt", "geoip_RU_v6.txt.sha256sum", "v41-riswhois-inputs.tar.gz",
 	)
 
 	cdnRepoRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
