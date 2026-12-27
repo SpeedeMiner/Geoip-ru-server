@@ -45,8 +45,8 @@
       "sha256": "a76b409a077c0a822f19a2a1430954afdb7de47d8292d92a5db49d3f380ba4fe"
     },
     "geoip_RU_input_provenance.tsv": {
-      "bytes": 2057,
-      "sha256": "588af124dead71f48fbd2c80933d6aa54f2be03db48bc8e0c8fb3b4cd9fe5fcb"
+      "bytes": 2055,
+      "sha256": "55e89dc87405293296eaf58864ba0295c5674d3a98554b3ef3ae45bfe9832c46"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 4433,
@@ -54,27 +54,27 @@
     },
     "geoip_RU_v41_manifest.json": {
       "bytes": 119038,
-      "sha256": "0b75c2f6c011e9940874fe478a2d90b3bf8b0ddea198e6d64764308f6c245e64"
+      "sha256": "98a9d54eb5a9456326af43fbb3bac5a482464ed166f8b6bba1fad53dffe16b6c"
     },
     "v41-block-inputs.tar.gz": {
-      "bytes": 718,
-      "sha256": "6b8ad3409c7b44849813097dd25b7b9394eb244b8856121286ed7f45f38ccbdc"
+      "bytes": 714,
+      "sha256": "8fc9158275094d5c825a40af8f50b2691e565989f3d90072d44f45b0c6b47c9f"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 4986701,
-      "sha256": "98a87214966e9c9ebbe314fb1f250f0394440f57a410615b644665e2f80b28f1"
+      "bytes": 4986697,
+      "sha256": "62dbc4c86dfe0a477cf07ae9eaa955c7388e3e55a8fa923f1926c5e111ae1223"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 7040180,
-      "sha256": "60f8a7e66192ea09be7b184ae102649ca76339011f3f9b431520154479c114ec"
+      "bytes": 7033933,
+      "sha256": "6a547ed807dbf2f8e29d5cf6b791586bb0ebc7824d60b3aff9f16da213313698"
     },
     "v41-upstream-inputs.tar.gz": {
       "bytes": 404,
-      "sha256": "12f7e86513d87a276c00166aa68472a5a7b54451e5d168d23f17ed447d45a756"
+      "sha256": "bfdcc2e6b0fb2ae6efb058993309739dc75f61c7a12a1625e3964f35c2649232"
     }
   },
   "run_attempt": 1,
   "schema": 3,
-  "source_commit": "9e2614ce473d9c7f79c7cd3f1048ec71d4a72a0d",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/52099306156"
+  "source_commit": "d4281e8a04be141de97c51c01753c4c119941b5e",
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/52107681738"
 }
