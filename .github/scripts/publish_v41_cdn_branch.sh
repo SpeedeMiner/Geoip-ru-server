@@ -51,7 +51,7 @@ else
 fi
 
 # Create a new tree from an empty index, not a checkout or a copy of release.
-# Validate every checksum and mirror only the RU MRS sidecar.
+# Validate every checksum and mirror the client text and RU MRS sidecars.
 git -C "$tmp" read-tree --empty
 mkdir "$tmp/verify"
 for file in "${V41_CLIENT_BINARIES[@]}"; do
@@ -65,7 +65,7 @@ for file in "${V41_CLIENT_BINARIES[@]}"; do
   printf '%s  %s\n' "$digest" "$file" | cmp - "$tmp/verify/$file.sha256sum"
   blob="$(git -C "$tmp" rev-parse "$SNAPSHOT_SHA:$file")"
   git -C "$tmp" update-index --add --cacheinfo "100644,$blob,$file"
-  if [[ "$file" == geoip_RU.mrs ]]; then
+  if [[ "$file" == geoip_RU.mrs || "$file" == geoip_RU.txt ]]; then
     blob="$(git -C "$tmp" rev-parse "$SNAPSHOT_SHA:$file.sha256sum")"
     git -C "$tmp" update-index --add --cacheinfo "100644,$blob,$file.sha256sum"
   fi

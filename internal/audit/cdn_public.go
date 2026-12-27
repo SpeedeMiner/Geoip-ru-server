@@ -22,6 +22,8 @@ import (
 const (
 	CDNRUMRS          = "geoip_RU.mrs"
 	CDNMRSSidecar     = "geoip_RU.mrs.sha256sum"
+	CDNRUTxt          = "geoip_RU.txt"
+	CDNRUTxtSidecar   = "geoip_RU.txt.sha256sum"
 	CDNSnapshotMarker = "geoip_RU_ipverse_snapshot_tag.txt"
 	CDNManifestName   = "geoip_RU_v41_manifest.json"
 	CDNAssetSize      = 8 * 1024 * 1024
@@ -29,8 +31,8 @@ const (
 )
 
 var (
-	CDNBinaries  = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs"}
-	CDNFiles     = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum"}
+	CDNBinaries  = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt"}
+	CDNFiles     = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", CDNRUTxt, CDNRUTxtSidecar}
 	CDNCanonical = []string{"cdn.jsdelivr.net"}
 	CDNEdges     = []string{"cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net"}
 
@@ -45,7 +47,7 @@ var (
 		"v41-block-inputs.tar.gz",
 	}
 	cdnCurrentSnapshot = append(append([]string(nil), cdnLegacySnapshot...),
-		"geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "v41-riswhois-inputs.tar.gz",
+		"geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "v41-riswhois-inputs.tar.gz",
 	)
 
 	cdnRepoRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
@@ -287,12 +289,14 @@ func ValidateReleaseLinks(content, repo string) error {
 	return nil
 }
 
-func verifyMRSSidecar(inv map[string]CDNInventoryItem) error {
-	mrs := inv[CDNRUMRS]
-	expected := []byte(fmt.Sprintf("%s  %s\n", hex.EncodeToString(mrs.Digest[:]), CDNRUMRS))
-	want := CDNInventoryItem{Size: len(expected), Digest: sha256.Sum256(expected)}
-	if inv[CDNMRSSidecar] != want {
-		return fmt.Errorf("CDN MRS sidecar does not match the MRS asset")
+func verifyClientSidecars(inv map[string]CDNInventoryItem) error {
+	for _, pair := range [][2]string{{CDNRUMRS, CDNMRSSidecar}, {CDNRUTxt, CDNRUTxtSidecar}} {
+		asset := inv[pair[0]]
+		expected := []byte(fmt.Sprintf("%s  %s\n", hex.EncodeToString(asset.Digest[:]), pair[0]))
+		want := CDNInventoryItem{Size: len(expected), Digest: sha256.Sum256(expected)}
+		if inv[pair[1]] != want {
+			return fmt.Errorf("CDN sidecar does not match %s", pair[0])
+		}
 	}
 	return nil
 }
@@ -495,7 +499,7 @@ func AuditCDN(repo, commit string, hosts []string, releaseCommit, versionedTag s
 			return nil, fmt.Errorf("tree and flat jsDelivr inventories disagree")
 		}
 	}
-	if err := verifyMRSSidecar(tree); err != nil {
+	if err := verifyClientSidecars(tree); err != nil {
 		return nil, err
 	}
 	if verifyGitTree {
@@ -683,7 +687,7 @@ func DiagnoseCDNPlanes(repo, commit string, hosts []string, releaseCommit, versi
 			}
 			ref[name] = CDNInventoryItem{Size: len(data), Digest: sha256.Sum256(data)}
 		}
-		if err := verifyMRSSidecar(ref); err != nil {
+		if err := verifyClientSidecars(ref); err != nil {
 			return nil, err
 		}
 		return ref, nil

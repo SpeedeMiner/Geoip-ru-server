@@ -37,7 +37,7 @@ var snapshotMembers = map[string][]string{
 	},
 }
 
-var snapshotClientBinaries = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs"}
+var snapshotClientBinaries = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt"}
 
 type snapshotReleaseAsset struct {
 	Size int64  `json:"bytes"`
@@ -81,7 +81,11 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 	inputArchives := []string{"v41-registry-inputs.tar.gz", "v41-upstream-inputs.tar.gz", "v41-block-inputs.tar.gz"}
 	expected := append(slices.Clone(rootFiles), inputArchives...)
 	expected = append(expected, "geoip_RU_v41_manifest.json", "geoip_RU_quality_report.txt")
-	for _, filename := range snapshotClientBinaries {
+	clientBinaries := snapshotClientBinaries
+	if _, hasText := release.Assets["geoip_RU.txt"]; !hasText {
+		clientBinaries = snapshotLegacyClientBinaries
+	}
+	for _, filename := range clientBinaries {
 		expected = append(expected, filename, filename+".sha256sum")
 		sidecar := filename + ".sha256sum"
 		canonical := []byte(release.Assets[filename].SHA + "  " + filename + "\n")
@@ -164,6 +168,8 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 	}
 	return nil
 }
+
+var snapshotLegacyClientBinaries = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs"}
 
 func readBounded(path string, cap int64) ([]byte, error) {
 	f, err := os.Open(path)

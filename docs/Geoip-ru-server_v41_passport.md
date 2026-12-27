@@ -143,7 +143,7 @@ flowchart TD
 
 ## Публикация, CDN, Quality Audit и Offline Replay
 
-- **Публикация:** выполняется только при сборках из `main` или по расписанию (`45 3 * * *` UTC). Сначала создаётся версионированный тег и Release (`geoip-v41-snapshot-<run>.<attempt>`), проверяется обратное чтение архивов, затем fast-forward обновляется ветка `release`, rolling-релиз `latest-geoip-client-v41` и клиентская ветка `cdn` (4 бинарника + `geoip_RU.mrs.sha256sum`) с best-effort сбросом и проверкой jsDelivr ([подробнее о CDN](V41_CDN_CACHE_REFRESH.md)).
+- **Публикация:** выполняется только при сборках из `main` или по расписанию (`45 3 * * *` UTC). Сначала создаётся версионированный тег и Release (`geoip-v41-snapshot-<run>.<attempt>`), проверяется обратное чтение архивов, затем fast-forward обновляется ветка `release`, rolling-релиз `latest-geoip-client-v41` и клиентская ветка `cdn` (4 бинарника + plaintext CIDR + RU MRS и text sidecars) с best-effort сбросом и проверкой jsDelivr ([подробнее о CDN](V41_CDN_CACHE_REFRESH.md)).
 - **Quality Audit:** ежедневный (`5 6 * * *` UTC, 06:05) и ручной read-only workflow [`.github/workflows/v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml) ([документация](V42_QUALITY_AUTOMATION.md)).
 - **Offline Replay:** `geoip-ctl restore-snapshot` ([`internal/replay/restore_snapshot.go`](../internal/replay/restore_snapshot.go)) восстанавливает входы по закреплённому манифесту; `geoip-ctl replay` позволяет сверить 4 клиентских файла и их суммы ([инструкция](V41_OFFLINE_SNAPSHOT_REPLAY.md)).
 

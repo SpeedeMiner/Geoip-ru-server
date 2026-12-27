@@ -1,6 +1,6 @@
 # v41 client-only jsDelivr delivery
 
-The supported CDN alias is the `cdn` branch. It contains four client binaries and the RU MRS sidecar.
+The supported CDN alias is the `cdn` branch. It contains four client binaries, the plaintext CIDR list, and the RU MRS and text sidecars.
 
 | Client | Rolling URL |
 | --- | --- |
@@ -9,8 +9,10 @@ The supported CDN alias is the `cdn` branch. It contains four client binaries an
 | sing-box PRIVATE | [geoip_PRIVATE.srs](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_PRIVATE.srs) |
 | mihomo RU | [geoip_RU.mrs](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.mrs) |
 | mihomo RU checksum | [geoip_RU.mrs.sha256sum](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.mrs.sha256sum) |
+| Router/firewall CIDRs | [geoip_RU.txt](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.txt) |
+| Router/firewall CIDR checksum | [geoip_RU.txt.sha256sum](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.txt.sha256sum) |
 
-Only the RU MRS sidecar is mirrored. Other checksums, source DATs, manifests,
+The RU MRS and plaintext CIDR sidecars are mirrored. Other checksums, source DATs, manifests,
 archives and audit reports stay on GitHub. PRIVATE MRS is not part of any release.
 Old `@release` CDN links are not refreshed or supported. This design
 does not revoke previously cached URLs or stop someone from requesting a
@@ -29,7 +31,7 @@ compare-and-swap protected. Unchanged bytes do not create another commit.
 GitHub checksum sidecars are checked before the branch moves. The first
 RU MRS publication can upgrade the exact legacy three-file CDN tree in place.
 
-After the Git update, both paths wait for GitHub Raw to serve all five files
+After the Git update, both paths wait for GitHub Raw to serve all seven files
 from the exact CDN commit. If that check fails, they skip the cache purge.
 All five rolling URLs are then read back before any purge. Normal publication
 purges only initially mismatching files whose blobs changed relative to the
@@ -53,8 +55,8 @@ releases.
 
 - For this repository's Xray DAT or sing-box rule-set URL, replace only
   `@release` with `@cdn`. Keep the filename and client rule configuration.
-- Only the RU MRS checksum uses a jsDelivr URL. Leave other checksum and
-  audit URLs on GitHub Release or GitHub Raw.
+- RU MRS and plaintext CIDR checksums use jsDelivr URLs. Leave other checksum
+  and audit URLs on GitHub Release or GitHub Raw.
 - For a reproducible deployment, choose a versioned GitHub snapshot and
   verify the downloaded file using the checksum from that same snapshot.
   Do not mix a rolling binary with a checksum from another release.
@@ -70,8 +72,8 @@ It does not build GeoIP, retag anything, update `release`, or upload
 GitHub assets. It waits in the same bounded queue as production v41,
 so neither workflow replaces another queued production run.
 
-Before touching `cdn`, repair checks the four client binaries and
-their GitHub checksum sidecars against the promoted `release` commit.
+Before touching `cdn`, repair checks the four client binaries and plaintext
+CIDR file, plus their GitHub checksum sidecars, against the promoted `release` commit.
 If the GitHub rolling release is missing or out of sync, repair stops
 without moving `cdn`. If the public CDN fails read-back after the branch
 is updated, repair reports failure. Once GitHub is correct, running
@@ -92,9 +94,9 @@ geoip-ctl audit cdn-public --edges --verify-git-tree --verify-snapshot
 
 This read-only command uses git to resolve the current `cdn` commit and
 requires the jsDelivr tree and flat inventories to contain exactly the
-five CDN files. It compares their hashes and sizes with pinned GitHub
+seven CDN files. It compares their hashes and sizes with pinned GitHub
 Raw and the actual CDN downloads. With `--edges` it also checks Fastly and
-Gcore. With `--compare-release` it also reads all four binaries and sidecars
+Gcore. With `--compare-release` it also reads all five client files and sidecars
 from both the current pinned release commit and the rolling GitHub Release
 asset URLs. It fails if either branch moves during the check. Without this flag it checks internal CDN consistency only.
 When verifying a specific publication, pass both `--cdn-sha` and
@@ -129,7 +131,7 @@ read-only diagnostics and is not used by the publishing workflows.
 
 ## Automated Production Health monitoring and bounded CDN repair
 
-The daily [Production Health Monitor](../.github/workflows/v42-production-health.yml) (`30 4 * * *` UTC, `geoip-ctl maint health` / [`internal/maint/health/health.go`](../internal/maint/health/health.go)) verifies SHA-256 parity of all five client files (`geoip_RU.dat`, `geoip_RU.srs`, `geoip_PRIVATE.srs`, `geoip_RU.mrs`, `geoip_RU.mrs.sha256sum`) across the promoted `release` manifest, `release` and `cdn` branches, GitHub Rolling and versioned Snapshot Releases, and `cdn.jsdelivr.net/@cdn`.
+The daily [Production Health Monitor](../.github/workflows/v42-production-health.yml) (`30 4 * * *` UTC, `geoip-ctl maint health` / [`internal/maint/health/health.go`](../internal/maint/health/health.go)) verifies SHA-256 parity of the client files (`geoip_RU.dat`, `geoip_RU.srs`, `geoip_PRIVATE.srs`, `geoip_RU.mrs`, `geoip_RU.mrs.sha256sum`, `geoip_RU.txt`, `geoip_RU.txt.sha256sum`) across the promoted `release` manifest, `release` and `cdn` branches, GitHub Rolling and versioned Snapshot Releases, and `cdn.jsdelivr.net/@cdn`.
 
 - If origin (`release`, GitHub Release, and rolling assets) is healthy and within the 30-hour age window, but `cdn` or `cdn.jsdelivr.net/@cdn` is stale (`CDN_STALE`), the monitor triggers at most **one** bounded run of `geoip-v41-cdn-repair.yml` per incident (`cdn_repair_count < 1`, skipped if a build is already in progress) followed by `--readback` verification.
 - If the repair budget is exhausted, or if origin/manifest/hashes disagree (`DELIVERY_MISMATCH`, `SOURCE_UNAVAILABLE`, `POLICY_VIOLATION`), automated repair stops and opens or updates a single deduplicated issue labeled `production-health` (automatically closed once health returns to `HEALTHY`).

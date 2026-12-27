@@ -295,8 +295,8 @@ func TestVerifyArtifactsSHA256AndBuildManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	datSHA := artifacts["geoip_RU.dat"].SHA256
-	if n, err := VerifyArtifactsSHA256(shaPath, dir, datSHA); err != nil || n != 8 {
-		t.Fatalf("expected PASS n=8, got n=%d err=%v", n, err)
+	if n, err := VerifyArtifactsSHA256(shaPath, dir, datSHA); err != nil || n != len(emit.ClientArtifactFiles) {
+		t.Fatalf("expected PASS n=%d, got n=%d err=%v", len(emit.ClientArtifactFiles), n, err)
 	}
 	if _, err := VerifyArtifactsSHA256(shaPath, dir, strings.Repeat("0", 64)); err == nil {
 		t.Fatal("expected wrong DAT digest to fail")

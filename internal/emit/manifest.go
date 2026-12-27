@@ -11,7 +11,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 )
 
-// ClientArtifactFiles is the exact sorted 8-file client byte-parity contract.
+// ClientArtifactFiles is the exact sorted 10-file client byte-parity contract.
 var ClientArtifactFiles = []string{
 	"geoip_PRIVATE.srs",
 	"geoip_PRIVATE.srs.sha256sum",
@@ -21,9 +21,11 @@ var ClientArtifactFiles = []string{
 	"geoip_RU.mrs.sha256sum",
 	"geoip_RU.srs",
 	"geoip_RU.srs.sha256sum",
+	"geoip_RU.txt",
+	"geoip_RU.txt.sha256sum",
 }
 
-// EmitOptions configures deterministic emission of the 8 client artifacts and manifests.
+// EmitOptions configures deterministic emission of client artifacts and manifests.
 type EmitOptions struct {
 	OutDir               string
 	SingBoxPath          string
@@ -55,7 +57,7 @@ type BuildManifest struct {
 	SelfChecks      policy.BuildSelfChecks        `json:"self_checks"`
 }
 
-// EmitAll emits all 8 client artifacts (or 6 when SkipMRS is set for unit tests),
+// EmitAll emits all 10 client artifacts (or 8 when SkipMRS is set for unit tests),
 // artifacts.sha256 (strictly sorted LF), and build-manifest.json (strictly LF, no timestamps).
 func EmitAll(res *policy.BuildResult, opts EmitOptions) (*BuildManifest, error) {
 	if opts.OutDir == "" {
@@ -68,13 +70,20 @@ func EmitAll(res *policy.BuildResult, opts EmitOptions) (*BuildManifest, error) 
 		return nil, err
 	}
 
-	artifacts := make(map[string]ArtifactDigest, 8)
+	artifacts := make(map[string]ArtifactDigest, len(ClientArtifactFiles))
 	datD, datSumD, err := WriteDAT(opts.OutDir, res.PRIVATE, res.RU)
 	if err != nil {
 		return nil, err
 	}
 	artifacts[datD.Name] = datD
 	artifacts[datSumD.Name] = datSumD
+
+	ruTxtD, ruTxtSumD, err := WriteRUPlaintextCIDRs(opts.OutDir, res.RU)
+	if err != nil {
+		return nil, err
+	}
+	artifacts[ruTxtD.Name] = ruTxtD
+	artifacts[ruTxtSumD.Name] = ruTxtSumD
 
 	ruSrsD, ruSrsSumD, err := WriteSRS(opts.OutDir, "geoip_RU.srs", res.RU, opts.SingBoxPath)
 	if err != nil {

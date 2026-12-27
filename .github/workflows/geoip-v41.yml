@@ -671,7 +671,7 @@ jobs:
           source .github/scripts/install_v41_rule_compilers.sh
           install_v41_sing_box "$compiler_dir"
           install_v41_mihomo "$compiler_dir"
-          sha256sum -c geoip_RU.dat.sha256sum geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum geoip_RU.mrs.sha256sum
+          sha256sum -c geoip_RU.dat.sha256sum geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum geoip_RU.mrs.sha256sum geoip_RU.txt.sha256sum
           "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/ru.json" geoip_RU.srs
           "$compiler_dir/sing-box" rule-set decompile --output "$compiler_dir/private.json" geoip_PRIVATE.srs
           "$GEOIP_CTL" rulesets verify-mrs --verify-only --mihomo "$compiler_dir/mihomo" \
@@ -807,6 +807,8 @@ jobs:
             geoip_PRIVATE.srs.sha256sum
             geoip_RU.mrs
             geoip_RU.mrs.sha256sum
+            geoip_RU.txt
+            geoip_RU.txt.sha256sum
             geoip_RU_BY_KZ_asn_bgp_prefixes.txt
             geoip_RU_BY_KZ_asn_manifest.txt
             geoip_RU_BY_KZ_asn_stats.txt
@@ -1373,7 +1375,7 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/v41-offline-tools
 
-      - name: Full offline snapshot replay (all four client files)
+      - name: Full offline snapshot replay (all five client files)
         timeout-minutes: 55
         shell: bash
         run: |
@@ -1709,6 +1711,8 @@ jobs:
             echo "jsDelivr PRIVATE SRS: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_PRIVATE.srs"
             echo "jsDelivr RU MRS: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.mrs"
             echo "jsDelivr RU MRS SHA-256: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.mrs.sha256sum"
+            echo "jsDelivr RU plaintext CIDRs: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.txt"
+            echo "jsDelivr RU plaintext CIDRs SHA-256: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.txt.sha256sum"
           else
             echo "Use the versioned GitHub snapshot above until jsDelivr delivery is verified."
           fi

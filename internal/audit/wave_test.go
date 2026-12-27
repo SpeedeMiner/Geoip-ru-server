@@ -39,9 +39,15 @@ func TestSharedReplayAndIndexMutation(t *testing.T) {
 	state := fixtureState{Fixture: Fixture{Reference: dir, Candidate: dir, Index: index, LOOReport: filepath.Join(dir, "report.json")},
 		goldenDir: dir, manifestPath: filepath.Join(dir, "release.json")}
 	for _, name := range append(append([]string{}, emit.ClientArtifactFiles...), "report.json", "release.json", "manifest.v1.json", "expected_loo.tsv") {
+		if name == "release.json" {
+			continue
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "release.json"), []byte(`{"assets":{}}`), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	indexFile := filepath.Join(index, "index.tsv")
 	if err := os.WriteFile(indexFile, []byte("a"), 0o600); err != nil {

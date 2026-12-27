@@ -51,6 +51,8 @@ var (
 		"geoip_PRIVATE.srs.sha256sum",
 		"geoip_RU.mrs",
 		"geoip_RU.mrs.sha256sum",
+		"geoip_RU.txt",
+		"geoip_RU.txt.sha256sum",
 		"geoip_RU_categories.txt",
 		"geoip_RU_sources.txt",
 		"geoip_RU_source_counts.txt",

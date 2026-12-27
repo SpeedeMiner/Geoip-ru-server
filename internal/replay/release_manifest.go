@@ -32,15 +32,18 @@ var (
 		"geoip_RU.srs", "geoip_RU.srs.sha256sum",
 		"geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum",
 	}
-	CoreAssets          = append(slices.Clone(LegacyCoreAssets), RUMRSName, RUMRSName+".sha256sum")
-	InputAndAuditAssets = []string{
+	LegacyCoreAssetsWithMRS = append(slices.Clone(LegacyCoreAssets), RUMRSName, RUMRSName+".sha256sum")
+	CoreAssets              = append(slices.Clone(LegacyCoreAssets), RUMRSName, RUMRSName+".sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum")
+	InputAndAuditAssets     = []string{
 		"geoip_RU_v41_manifest.json", "geoip_RU_quality_report.txt", "geoip_RU_input_provenance.tsv",
 		"as-ip-blocks.tar.gz", "v41-registry-inputs.tar.gz", "v41-upstream-inputs.tar.gz",
 		"v41-block-inputs.tar.gz",
 	}
-	LegacySnapshotAssets = append(slices.Clone(LegacyCoreAssets), InputAndAuditAssets...)
-	SnapshotAssets       = append(slices.Clone(CoreAssets), InputAndAuditAssets...)
-	RISSnapshotAssets    = append(slices.Clone(SnapshotAssets), RISInputsName)
+	LegacySnapshotAssets    = append(slices.Clone(LegacyCoreAssets), InputAndAuditAssets...)
+	LegacySnapshotAssetsV2  = append(slices.Clone(LegacyCoreAssetsWithMRS), InputAndAuditAssets...)
+	SnapshotAssets          = append(slices.Clone(CoreAssets), InputAndAuditAssets...)
+	LegacyRISSnapshotAssets = append(slices.Clone(LegacySnapshotAssetsV2), RISInputsName)
+	RISSnapshotAssets       = append(slices.Clone(SnapshotAssets), RISInputsName)
 
 	releaseRepoRe    = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	releaseRunIDRe   = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
@@ -269,16 +272,46 @@ func ParseAndValidateReleaseManifest(manifestPath, expectedSHA string, allowLega
 		return nil, errors.New("invalid release manifest")
 	}
 	m.Schema = schemaInt
-	if len(m.Assets) != len(inventory) {
+	if !releaseInventoryMatches(schemaInt, allowLegacy, inventory, m.Assets) {
 		return nil, errors.New("invalid release manifest")
 	}
-	for _, name := range inventory {
+	for name := range m.Assets {
 		spec, ok := m.Assets[name]
 		if !ok || spec.Bytes <= 0 || spec.Bytes > MaxAssetBytes || !isValidSHA256Hex(spec.SHA256) {
 			return nil, errors.New("invalid release manifest")
 		}
 	}
 	return &m, nil
+}
+
+func releaseInventoryMatches(schema int, allowLegacy bool, current []string, assets map[string]ReleaseAsset) bool {
+	if inventoryHasAll(current, assets) {
+		return true
+	}
+	var legacy []string
+	switch schema {
+	case SchemaV2:
+		legacy = LegacySnapshotAssetsV2
+	case SchemaRIS:
+		legacy = LegacyRISSnapshotAssets
+	case SchemaV1Legacy:
+		if allowLegacy {
+			legacy = LegacySnapshotAssets
+		}
+	}
+	return len(assets) == len(legacy) && inventoryHasAll(legacy, assets)
+}
+
+func inventoryHasAll(inventory []string, assets map[string]ReleaseAsset) bool {
+	if len(inventory) != len(assets) {
+		return false
+	}
+	for _, name := range inventory {
+		if _, ok := assets[name]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // VerifyReleaseManifest checks dir contents against manifestPath.
@@ -293,10 +326,22 @@ func VerifyReleaseManifest(dir, manifestPath string, coreOnly, allowLegacy bool)
 	names := SnapshotAssets
 	if coreOnly {
 		names = CoreAssets
+		if m.Schema == SchemaV1Legacy {
+			names = LegacyCoreAssets
+		} else if _, hasText := m.Assets["geoip_RU.txt"]; !hasText {
+			names = LegacyCoreAssetsWithMRS
+		}
 	} else if m.Schema == SchemaRIS {
 		names = RISSnapshotAssets
+		if _, hasText := m.Assets["geoip_RU.txt"]; !hasText {
+			names = LegacyRISSnapshotAssets
+		}
 	} else if m.Schema == SchemaV1Legacy {
 		names = LegacySnapshotAssets
+	} else if m.Schema == SchemaV2 {
+		if _, hasText := m.Assets["geoip_RU.txt"]; !hasText {
+			names = LegacySnapshotAssetsV2
+		}
 	}
 	checkRIS := false
 	for _, name := range names {
