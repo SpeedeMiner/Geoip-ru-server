@@ -60,6 +60,18 @@ func TestSameInputParityRejectsEqualSizedPrefixSubstitution(t *testing.T) {
 	inventory := map[string]fileIdentity{}
 	text := []byte("192.0.2.0/24\n2001:db8::/48\n")
 	textSum := fmt.Sprintf("%x  geoip_RU.txt\n", sha256.Sum256(text))
+	splitDir := t.TempDir()
+	if _, err := emit.WriteRUSplitPlaintextCIDRs(splitDir, ru); err != nil {
+		t.Fatal(err)
+	}
+	splitPayloads := make(map[string][]byte)
+	for _, name := range []string{emit.RUPlaintextV4CIDRFile, emit.RUPlaintextV4CIDRFile + ".sha256sum", emit.RUPlaintextV6CIDRFile, emit.RUPlaintextV6CIDRFile + ".sha256sum"} {
+		payload, err := os.ReadFile(filepath.Join(splitDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		splitPayloads[name] = payload
+	}
 	for _, name := range emit.ClientArtifactFiles {
 		payload := []byte(name)
 		if name == "geoip_RU.dat" {
@@ -68,6 +80,8 @@ func TestSameInputParityRejectsEqualSizedPrefixSubstitution(t *testing.T) {
 			payload = text
 		} else if name == emit.RUPlaintextCIDRFile+".sha256sum" {
 			payload = []byte(textSum)
+		} else if split := splitPayloads[name]; split != nil {
+			payload = split
 		}
 		inventory[name] = fileIdentity{Size: int64(len(payload)), SHA: fmt.Sprintf("%x", sha256.Sum256(payload))}
 		mustWrite(t, reference, name, payload)
@@ -107,7 +121,7 @@ func TestLegacyReferenceWithoutPlaintextAssetChecksCandidateAgainstDAT(t *testin
 	text := []byte("192.0.2.0/24\n2001:db8::/48\n")
 	manifestAssets := map[string]fileIdentity{}
 	for _, name := range emit.ClientArtifactFiles {
-		if name == emit.RUPlaintextCIDRFile || name == emit.RUPlaintextCIDRFile+".sha256sum" {
+		if name == emit.RUPlaintextCIDRFile || name == emit.RUPlaintextCIDRFile+".sha256sum" || name == emit.RUPlaintextV4CIDRFile || name == emit.RUPlaintextV4CIDRFile+".sha256sum" || name == emit.RUPlaintextV6CIDRFile || name == emit.RUPlaintextV6CIDRFile+".sha256sum" {
 			continue
 		}
 		payload := []byte(name)

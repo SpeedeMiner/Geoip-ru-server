@@ -122,7 +122,7 @@ func TestEmitAllDoubleRunAndRejectPrivateMRS(t *testing.T) {
 	if _, err := EmitAll(res, EmitOptions{OutDir: d2, SkipMRS: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"geoip_RU.dat", "geoip_RU.dat.sha256sum", "geoip_RU.srs", "geoip_RU.srs.sha256sum", "geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "artifacts.sha256", "build-manifest.json"} {
+	for _, name := range []string{"geoip_RU.dat", "geoip_RU.dat.sha256sum", "geoip_RU.srs", "geoip_RU.srs.sha256sum", "geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v4.txt.sha256sum", "geoip_RU_v6.txt", "geoip_RU_v6.txt.sha256sum", "artifacts.sha256", "build-manifest.json"} {
 		b1, err := os.ReadFile(filepath.Join(d1, name))
 		if err != nil {
 			t.Fatal(err)
@@ -278,6 +278,42 @@ func TestWriteRUPlaintextCIDRsCanonicalAndRoundTrips(t *testing.T) {
 		if _, err := ParseRUPlaintextCIDRs(path); err == nil {
 			t.Errorf("accepted noncanonical CIDR list %q", bad)
 		}
+	}
+}
+
+func TestWriteRUSplitPlaintextCIDRsAndUnion(t *testing.T) {
+	ru := makeTestSpace(t, "10.0.0.0/8", "77.88.0.0/18", "2001:db8::/32", "2a02:6b8::/32")
+	dir := t.TempDir()
+	digests, err := WriteRUSplitPlaintextCIDRs(dir, ru)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"geoip_RU_v4.txt": "10.0.0.0/8\n77.88.0.0/18\n",
+		"geoip_RU_v6.txt": "2001:db8::/32\n2a02:6b8::/32\n",
+	}
+	var combined ipset.Space
+	for i, name := range []string{RUPlaintextV4CIDRFile, RUPlaintextV6CIDRFile} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || string(data) != want[name] {
+			t.Fatalf("%s contents = %q, err=%v", name, data, err)
+		}
+		space, err := ParseRUPlaintextCIDRsForFamily(filepath.Join(dir, name), i == 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		combined = combined.Union(space)
+	}
+	if !combined.Equal(ru) {
+		t.Fatal("split files do not reconstruct the canonical RU space")
+	}
+	for _, d := range digests {
+		if d.Bytes == 0 || d.SHA256 == "" {
+			t.Fatalf("missing artifact digest: %+v", d)
+		}
+	}
+	if _, err := ParseRUPlaintextCIDRsForFamily(filepath.Join(dir, RUPlaintextV6CIDRFile), true); err == nil {
+		t.Fatal("accepted IPv6 prefixes in an IPv4-only file")
 	}
 }
 

@@ -220,6 +220,27 @@ func VerifyParityAgainst(goDir, refDir string, res *policy.BuildResult) (*Parity
 							}
 						}
 					}
+					v4Space, v4Err := ParseRUPlaintextCIDRsForFamily(filepath.Join(goDir, RUPlaintextV4CIDRFile), true)
+					v6Space, v6Err := ParseRUPlaintextCIDRsForFamily(filepath.Join(goDir, RUPlaintextV6CIDRFile), false)
+					if v4Err != nil || v6Err != nil {
+						failReasons = append(failReasons, fmt.Sprintf("invalid split RU plaintext: v4=%v v6=%v", v4Err, v6Err))
+					} else {
+						splitSpace := v4Space.Union(v6Space)
+						for _, target := range []struct {
+							name  string
+							space ipset.Space
+						}{{"split-txt:RU", txtSpace}, {"split-txt:dat:RU", goSpace}, {"split-txt:policy:RU", res.RU}} {
+							splitParity := compareSpaces(target.name, splitSpace, target.space)
+							report.IPv4RangesCompared += splitParity.IPv4RangesCompared
+							report.IPv6RangesCompared += splitParity.IPv6RangesCompared
+							report.SymDiffIPv4 += splitParity.SymDiffIPv4
+							report.SymDiffIPv6 += splitParity.SymDiffIPv6
+							report.Sets = append(report.Sets, splitParity)
+							if !splitParity.Match {
+								failReasons = append(failReasons, fmt.Sprintf("SymDiff non-zero on %s (v4=%d v6=%d)", splitParity.Set, splitParity.SymDiffIPv4, splitParity.SymDiffIPv6))
+							}
+						}
+					}
 				}
 			}
 		}

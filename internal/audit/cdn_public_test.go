@@ -20,6 +20,8 @@ func buildMockCDNState(repo, cdnSHA, relSHA, tag string) (map[string][]byte, map
 		"geoip_PRIVATE.srs": []byte("srs-priv-content"),
 		"geoip_RU.mrs":      []byte("mrs-ru-content"),
 		"geoip_RU.txt":      []byte("77.88.0.0/18\n2a02:6b8::/32\n"),
+		"geoip_RU_v4.txt":   []byte("77.88.0.0/18\n"),
+		"geoip_RU_v6.txt":   []byte("2a02:6b8::/32\n"),
 	}
 	mrsSum := sha256.Sum256(payloads["geoip_RU.mrs"])
 	payloads[CDNMRSSidecar] = []byte(fmt.Sprintf("%s  %s\n", hex.EncodeToString(mrsSum[:]), CDNRUMRS))

@@ -59,7 +59,7 @@ if [[ "$stage" == --check-health ]]; then
   "$geoip_ctl" release-manifest verify . --manifest "$RELEASE_MANIFEST"
 elif [[ "$stage" == publish ]]; then
 sha256sum -c "$OUTPUT_SHA_FILE"
-sha256sum -c geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum geoip_RU.txt.sha256sum
+sha256sum -c geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum geoip_RU.txt.sha256sum geoip_RU_v4.txt.sha256sum geoip_RU_v6.txt.sha256sum
 "$geoip_ctl" rulesets verify-dat --full "$V41_OUTPUT_FILE" --manifest "$V41_MANIFEST"
 sha256sum -c "$V41_BLOCKED_SHA"
 sha256sum -c "$BLOCK_INPUTS_SHA"

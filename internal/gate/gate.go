@@ -165,9 +165,19 @@ func compareFiles(r *Report, opts Options) error {
 	if textBound != sidecarBound {
 		return failure(2, "release manifest has an incomplete plaintext CIDR asset pair")
 	}
+	_, splitV4Bound := manifest.Assets[emit.RUPlaintextV4CIDRFile]
+	_, splitV4SidecarBound := manifest.Assets[emit.RUPlaintextV4CIDRFile+".sha256sum"]
+	_, splitV6Bound := manifest.Assets[emit.RUPlaintextV6CIDRFile]
+	_, splitV6SidecarBound := manifest.Assets[emit.RUPlaintextV6CIDRFile+".sha256sum"]
+	if splitV4Bound != splitV4SidecarBound || splitV6Bound != splitV6SidecarBound || splitV4Bound != splitV6Bound {
+		return failure(2, "release manifest has an incomplete split plaintext CIDR asset inventory")
+	}
 	for _, name := range emit.ClientArtifactFiles {
 		want, bound := manifest.Assets[name]
 		if !bound && !textBound && (name == emit.RUPlaintextCIDRFile || name == emit.RUPlaintextCIDRFile+".sha256sum") {
+			continue
+		}
+		if !bound && !splitV4Bound && (name == emit.RUPlaintextV4CIDRFile || name == emit.RUPlaintextV4CIDRFile+".sha256sum" || name == emit.RUPlaintextV6CIDRFile || name == emit.RUPlaintextV6CIDRFile+".sha256sum") {
 			continue
 		}
 		if want.Size <= 0 || !validSHA(want.SHA) {
@@ -214,6 +224,39 @@ func verifyRUPlaintext(dir string, want ipset.Space) error {
 	sidecar, err := os.ReadFile(path + ".sha256sum")
 	if err != nil || string(sidecar) != wantSidecar {
 		return fmt.Errorf("invalid plaintext CIDR checksum sidecar")
+	}
+	v4Path := filepath.Join(dir, emit.RUPlaintextV4CIDRFile)
+	v6Path := filepath.Join(dir, emit.RUPlaintextV6CIDRFile)
+	_, v4Err := os.Stat(v4Path)
+	_, v6Err := os.Stat(v6Path)
+	if os.IsNotExist(v4Err) && os.IsNotExist(v6Err) {
+		return nil
+	}
+	if v4Err != nil || v6Err != nil {
+		return fmt.Errorf("split plaintext CIDR files must both exist")
+	}
+	v4, err := emit.ParseRUPlaintextCIDRsForFamily(v4Path, true)
+	if err != nil {
+		return err
+	}
+	v6, err := emit.ParseRUPlaintextCIDRsForFamily(v6Path, false)
+	if err != nil {
+		return err
+	}
+	for _, path := range []string{v4Path, v6Path} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(data)
+		sidecar, err := os.ReadFile(path + ".sha256sum")
+		wantSidecar := fmt.Sprintf("%x  %s\n", sum, filepath.Base(path))
+		if err != nil || string(sidecar) != wantSidecar {
+			return fmt.Errorf("invalid split plaintext CIDR checksum sidecar for %s", filepath.Base(path))
+		}
+	}
+	if !v4.Union(v6).Equal(want) {
+		return fmt.Errorf("split plaintext CIDR files have non-zero SymDiff with geoip_RU.dat:RU")
 	}
 	return nil
 }

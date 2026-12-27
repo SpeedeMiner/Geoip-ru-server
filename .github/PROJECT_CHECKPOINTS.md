@@ -1,6 +1,10 @@
-# Current state / resume from — golden LOO repin and snapshot pruning protection, 2026-12-27 UTC
+# Current state / resume from — PR #335 split RU IPv4/IPv6 lists after LOO repin, 2026-12-27 UTC
 
-- F-ID N/A, R1. Base `origin/main` / implementation test HEAD `4b87ad3` (based on `ce1004cfad08454247ee51d578282c84dbd71dec`); local branch `fix/repin-golden-loo-and-protect-prune`. Repinned the LOO golden to snapshot `52122407982.1` (release `f243a3c67147ff99b5e00b7804f28460b951ff8f`, source `ce1004cfad08454247ee51d578282c84dbd71dec`), protected all golden tags from release pruning, and updated the Wave 15A snapshot references. Replay PASS; native-core LOO measured 42 scenarios; `verify-golden` PASS (43 rows); `go test -race ./...` PASS. IPv4/IPv6 coverage unchanged. Publication is blocked by the applicable user instruction prohibiting push; no new PR or merge performed. Existing Draft [PR #335](https://github.com/SpeedeMiner/Geoip-ru-server/pull/335) currently has `source-loo (50543622160.1)` FAIL and the other required checks PASS; it has not been rebased or updated. Next: resume PR work only within the user's push and merge restrictions.
+- F-ID N/A, R1. Base `origin/main` `996e55d7ed2fad0a0fd5d45258d40b3b22f04607`; PR #335 branch `feat/split-plaintext-v4-v6-cidrs`. Wave 15A inventory omits split plaintext reference paths only when the legacy release manifest has none, and still hashes candidate split assets. Regression test added. Local `go test -race ./...`, `bash -n .github/scripts/*.sh`, and `git diff --check origin/main...HEAD` PASS. Exact-head PR checks on `7eef9798bc65d8ff4627bf222ea275619a6b91ec` PASS, including `source-loo (52122407982.1)`, `tests`, `offline-replay`, `publish-preflight`, lint, build, candidate, and regression. `publish`, `dispatch-cas`, and setup/repair jobs SKIPPED by PR conditions. IPv4/IPv6 coverage unchanged; no production publication. PR #335 is ready for final review and merge.
+
+## Merged PR reconciliation — golden LOO repin and snapshot pruning protection, 2026-12-27 UTC
+
+- [PR #336](https://github.com/SpeedeMiner/Geoip-ru-server/pull/336) merged as `996e55d7ed2fad0a0fd5d45258d40b3b22f04607` from tested head `0956414d4cef61c48f388cec76cae41e8a99a5c7`. Required checks, including `source-loo (52122407982.1)`, passed. `publish` and `dispatch-cas` were skipped by PR conditions. No production publication is asserted.
 
 ## Merged PR reconciliation — release rolling legacy asset pruning, 2026-12-27 UTC
 

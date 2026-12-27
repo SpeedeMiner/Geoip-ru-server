@@ -32,18 +32,22 @@ var (
 		"geoip_RU.srs", "geoip_RU.srs.sha256sum",
 		"geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum",
 	}
-	LegacyCoreAssetsWithMRS = append(slices.Clone(LegacyCoreAssets), RUMRSName, RUMRSName+".sha256sum")
-	CoreAssets              = append(slices.Clone(LegacyCoreAssets), RUMRSName, RUMRSName+".sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum")
-	InputAndAuditAssets     = []string{
+	LegacyCoreAssetsWithMRS   = append(slices.Clone(LegacyCoreAssets), RUMRSName, RUMRSName+".sha256sum")
+	LegacyPlaintextCoreAssets = append(slices.Clone(LegacyCoreAssetsWithMRS), "geoip_RU.txt", "geoip_RU.txt.sha256sum")
+	SplitPlaintextCoreAssets  = append(slices.Clone(LegacyPlaintextCoreAssets), "geoip_RU_v4.txt", "geoip_RU_v4.txt.sha256sum", "geoip_RU_v6.txt", "geoip_RU_v6.txt.sha256sum")
+	CoreAssets                = slices.Clone(SplitPlaintextCoreAssets)
+	InputAndAuditAssets       = []string{
 		"geoip_RU_v41_manifest.json", "geoip_RU_quality_report.txt", "geoip_RU_input_provenance.tsv",
 		"as-ip-blocks.tar.gz", "v41-registry-inputs.tar.gz", "v41-upstream-inputs.tar.gz",
 		"v41-block-inputs.tar.gz",
 	}
-	LegacySnapshotAssets    = append(slices.Clone(LegacyCoreAssets), InputAndAuditAssets...)
-	LegacySnapshotAssetsV2  = append(slices.Clone(LegacyCoreAssetsWithMRS), InputAndAuditAssets...)
-	SnapshotAssets          = append(slices.Clone(CoreAssets), InputAndAuditAssets...)
-	LegacyRISSnapshotAssets = append(slices.Clone(LegacySnapshotAssetsV2), RISInputsName)
-	RISSnapshotAssets       = append(slices.Clone(SnapshotAssets), RISInputsName)
+	LegacySnapshotAssets             = append(slices.Clone(LegacyCoreAssets), InputAndAuditAssets...)
+	LegacySnapshotAssetsV2           = append(slices.Clone(LegacyCoreAssetsWithMRS), InputAndAuditAssets...)
+	LegacyPlaintextSnapshotAssets    = append(slices.Clone(LegacyPlaintextCoreAssets), InputAndAuditAssets...)
+	SnapshotAssets                   = append(slices.Clone(CoreAssets), InputAndAuditAssets...)
+	LegacyRISSnapshotAssets          = append(slices.Clone(LegacySnapshotAssetsV2), RISInputsName)
+	LegacyPlaintextRISSnapshotAssets = append(slices.Clone(LegacyPlaintextSnapshotAssets), RISInputsName)
+	RISSnapshotAssets                = append(slices.Clone(SnapshotAssets), RISInputsName)
 
 	releaseRepoRe    = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	releaseRunIDRe   = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
@@ -288,18 +292,23 @@ func releaseInventoryMatches(schema int, allowLegacy bool, current []string, ass
 	if inventoryHasAll(current, assets) {
 		return true
 	}
-	var legacy []string
+	var legacy [][]string
 	switch schema {
 	case SchemaV2:
-		legacy = LegacySnapshotAssetsV2
+		legacy = [][]string{LegacyPlaintextSnapshotAssets, LegacySnapshotAssetsV2}
 	case SchemaRIS:
-		legacy = LegacyRISSnapshotAssets
+		legacy = [][]string{LegacyPlaintextRISSnapshotAssets, LegacyRISSnapshotAssets}
 	case SchemaV1Legacy:
 		if allowLegacy {
-			legacy = LegacySnapshotAssets
+			legacy = [][]string{LegacySnapshotAssets}
 		}
 	}
-	return len(assets) == len(legacy) && inventoryHasAll(legacy, assets)
+	for _, inv := range legacy {
+		if inventoryHasAll(inv, assets) {
+			return true
+		}
+	}
+	return false
 }
 
 func inventoryHasAll(inventory []string, assets map[string]ReleaseAsset) bool {
@@ -328,19 +337,31 @@ func VerifyReleaseManifest(dir, manifestPath string, coreOnly, allowLegacy bool)
 		names = CoreAssets
 		if m.Schema == SchemaV1Legacy {
 			names = LegacyCoreAssets
-		} else if _, hasText := m.Assets["geoip_RU.txt"]; !hasText {
-			names = LegacyCoreAssetsWithMRS
+		} else if _, hasSplit := m.Assets["geoip_RU_v4.txt"]; !hasSplit {
+			if _, hasText := m.Assets["geoip_RU.txt"]; hasText {
+				names = LegacyPlaintextCoreAssets
+			} else {
+				names = LegacyCoreAssetsWithMRS
+			}
 		}
 	} else if m.Schema == SchemaRIS {
 		names = RISSnapshotAssets
-		if _, hasText := m.Assets["geoip_RU.txt"]; !hasText {
-			names = LegacyRISSnapshotAssets
+		if _, hasSplit := m.Assets["geoip_RU_v4.txt"]; !hasSplit {
+			if _, hasText := m.Assets["geoip_RU.txt"]; hasText {
+				names = LegacyPlaintextRISSnapshotAssets
+			} else {
+				names = LegacyRISSnapshotAssets
+			}
 		}
 	} else if m.Schema == SchemaV1Legacy {
 		names = LegacySnapshotAssets
 	} else if m.Schema == SchemaV2 {
-		if _, hasText := m.Assets["geoip_RU.txt"]; !hasText {
-			names = LegacySnapshotAssetsV2
+		if _, hasSplit := m.Assets["geoip_RU_v4.txt"]; !hasSplit {
+			if _, hasText := m.Assets["geoip_RU.txt"]; hasText {
+				names = LegacyPlaintextSnapshotAssets
+			} else {
+				names = LegacySnapshotAssetsV2
+			}
 		}
 	}
 	checkRIS := false

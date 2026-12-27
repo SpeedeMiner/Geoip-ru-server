@@ -11,7 +11,11 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
-const RUPlaintextCIDRFile = "geoip_RU.txt"
+const (
+	RUPlaintextCIDRFile   = "geoip_RU.txt"
+	RUPlaintextV4CIDRFile = "geoip_RU_v4.txt"
+	RUPlaintextV6CIDRFile = "geoip_RU_v6.txt"
+)
 
 // WriteRUPlaintextCIDRs writes the canonical RU IPv4 and IPv6 CIDRs, one per LF
 // terminated line, and a sha256sum sidecar.
@@ -36,6 +40,49 @@ func WriteRUPlaintextCIDRs(outDir string, ru ipset.Space) (ArtifactDigest, Artif
 		return ArtifactDigest{}, ArtifactDigest{}, err
 	}
 	return file, sidecar, nil
+}
+
+// WriteRUSplitPlaintextCIDRs writes canonical IPv4-only and IPv6-only RU CIDR
+// files, each with a GitHub Release checksum sidecar.
+func WriteRUSplitPlaintextCIDRs(outDir string, ru ipset.Space) ([4]ArtifactDigest, error) {
+	if ru.IsEmpty() || ru.V4.IsEmpty() || ru.V6.IsEmpty() {
+		return [4]ArtifactDigest{}, fmt.Errorf("cannot write empty or single-family RU CIDR space")
+	}
+	var result [4]ArtifactDigest
+	for i, item := range []struct {
+		name string
+		list []netip.Prefix
+	}{{RUPlaintextV4CIDRFile, ru.V4.ToCIDRs()}, {RUPlaintextV6CIDRFile, ru.V6.ToCIDRs()}} {
+		var content bytes.Buffer
+		for _, prefix := range item.list {
+			content.WriteString(prefix.String())
+			content.WriteByte('\n')
+		}
+		data := content.Bytes()
+		if err := writeAtomicLF(filepath.Join(outDir, item.name), data); err != nil {
+			return [4]ArtifactDigest{}, err
+		}
+		result[i*2] = ArtifactDigest{Name: item.name, Bytes: len(data), SHA256: sha256Hex(data)}
+		sidecar, err := writeChecksumSidecar(outDir, item.name, data)
+		if err != nil {
+			return [4]ArtifactDigest{}, err
+		}
+		result[i*2+1] = sidecar
+	}
+	return result, nil
+}
+
+// ParseRUPlaintextCIDRsForFamily validates a split file and rejects prefixes
+// from the other address family.
+func ParseRUPlaintextCIDRsForFamily(path string, ipv4 bool) (ipset.Space, error) {
+	space, err := ParseRUPlaintextCIDRs(path)
+	if err != nil {
+		return ipset.Space{}, err
+	}
+	if ipv4 && !space.V6.IsEmpty() || !ipv4 && !space.V4.IsEmpty() {
+		return ipset.Space{}, fmt.Errorf("%s contains CIDRs from the wrong address family", path)
+	}
+	return space, nil
 }
 
 // ParseRUPlaintextCIDRs accepts only the canonical plaintext format emitted by

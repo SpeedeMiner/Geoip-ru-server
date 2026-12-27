@@ -105,7 +105,7 @@ exit 1
 				"REGISTRY_INPUTS_SHA="+sum, "UPSTREAM_INPUTS_SHA="+sum, "BLOCK_INPUTS_SHA="+sum,
 				"RELEASE_MANIFEST="+release, "INPUT_PROVENANCE="+asset)
 			// The script checks the client asset names in its working directory.
-			for _, name := range []string{"geoip_RU.srs", "geoip_RU.srs.sha256sum", "geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum"} {
+			for _, name := range []string{"geoip_RU.srs", "geoip_RU.srs.sha256sum", "geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v4.txt.sha256sum", "geoip_RU_v6.txt", "geoip_RU_v6.txt.sha256sum"} {
 				write(name, "fixture", 0644)
 			}
 			out, err := cmd.CombinedOutput()

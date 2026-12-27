@@ -11,7 +11,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
 )
 
-// ClientArtifactFiles is the exact sorted 10-file client byte-parity contract.
+// ClientArtifactFiles is the exact sorted 14-file client byte-parity contract.
 var ClientArtifactFiles = []string{
 	"geoip_PRIVATE.srs",
 	"geoip_PRIVATE.srs.sha256sum",
@@ -23,6 +23,10 @@ var ClientArtifactFiles = []string{
 	"geoip_RU.srs.sha256sum",
 	"geoip_RU.txt",
 	"geoip_RU.txt.sha256sum",
+	"geoip_RU_v4.txt",
+	"geoip_RU_v4.txt.sha256sum",
+	"geoip_RU_v6.txt",
+	"geoip_RU_v6.txt.sha256sum",
 }
 
 // EmitOptions configures deterministic emission of client artifacts and manifests.
@@ -109,6 +113,14 @@ func EmitAll(res *policy.BuildResult, opts EmitOptions) (*BuildManifest, error) 
 		artifacts[mrsSumD.Name] = mrsSumD
 		mrsBytes = mrsD.Bytes
 		mrsSumBytes = mrsSumD.Bytes
+	}
+
+	splitCIDRs, err := WriteRUSplitPlaintextCIDRs(opts.OutDir, res.RU)
+	if err != nil {
+		return nil, err
+	}
+	for _, digest := range splitCIDRs {
+		artifacts[digest.Name] = digest
 	}
 
 	// Build sorted artifacts.sha256 (strictly LF, `<64-hex>  <filename>\n`).

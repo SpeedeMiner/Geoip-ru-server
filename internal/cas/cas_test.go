@@ -213,14 +213,14 @@ func TestRestoreExactBytesAndFailClosedCases(t *testing.T) {
 	}
 }
 
-func TestParseIndexAcceptsPrePlaintextInventories(t *testing.T) {
+func TestParseIndexAcceptsLegacyPlaintextInventories(t *testing.T) {
 	tr := newFakeTransport()
 	tag := "geoip-v41-snapshot-100.1"
 	commit := strings.Repeat("a", 40)
 	pin, current := makeSnapshotFixture(t, tr, tag, commit, strings.Repeat("b", 40))
 	indexName := IndexName(pin.ReleaseCommit, pin.ManifestSHA256)
 
-	for _, inventory := range [][]string{replay.LegacyRISSnapshotAssets, replay.LegacySnapshotAssetsV2} {
+	for _, inventory := range [][]string{replay.LegacyRISSnapshotAssets, replay.LegacySnapshotAssetsV2, replay.LegacyPlaintextRISSnapshotAssets, replay.LegacyPlaintextSnapshotAssets} {
 		t.Run(fmt.Sprintf("assets=%d", len(inventory)), func(t *testing.T) {
 			idx := current
 			idx.Objects = map[string]replay.ReleaseAsset{replay.ReleaseManifestName: current.Objects[replay.ReleaseManifestName]}
@@ -232,7 +232,7 @@ func TestParseIndexAcceptsPrePlaintextInventories(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := ParseIndex(raw, indexName); err != nil {
-				t.Fatalf("ParseIndex rejected pre-plaintext inventory: %v", err)
+				t.Fatalf("ParseIndex rejected legacy inventory: %v", err)
 			}
 		})
 	}

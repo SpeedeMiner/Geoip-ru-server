@@ -464,6 +464,29 @@ func TestCDNInventoryAllowsExistingPrePlaintextTree(t *testing.T) {
 	}
 }
 
+func TestSplitPlaintextCDNAndReleaseInventories(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "v41_cdn_files.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	arrays := map[string][]string{
+		"V41_CLIENT_BINARIES": {"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt", "geoip_RU_v4.txt", "geoip_RU_v6.txt"},
+		"V41_CLIENT_ASSETS":   {"geoip_RU.dat", "geoip_RU.dat.sha256sum", "geoip_RU.srs", "geoip_RU.srs.sha256sum", "geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v4.txt.sha256sum", "geoip_RU_v6.txt", "geoip_RU_v6.txt.sha256sum"},
+		"V41_CDN_FILES":       {"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v6.txt"},
+	}
+	for name, want := range arrays {
+		re := regexp.MustCompile(`(?m)^readonly -a ` + name + `=\(([^)]*)\)$`)
+		match := re.FindSubmatch(raw)
+		if len(match) != 2 {
+			t.Fatalf("missing %s", name)
+		}
+		if got := strings.Fields(string(match[1])); !slices.Equal(got, want) {
+			t.Errorf("%s = %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestZeroPythonRepository(t *testing.T) {
 	root := repoRoot(t)
 	badExts := map[string]bool{".py": true, ".pyi": true}
