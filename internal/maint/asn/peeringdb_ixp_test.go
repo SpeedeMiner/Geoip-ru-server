@@ -108,6 +108,28 @@ func TestPeeringDBIXPDiscoveryFiltersAndCooldown(t *testing.T) {
 	}
 }
 
+func TestPeeringDBIXPFiltersTierOneAndAnycastASNs(t *testing.T) {
+	state := map[string]any{"candidates": map[string]any{}}
+	client := ixpTestClient(t, func(req *http.Request) (int, any) {
+		rows := []map[string]any{}
+		if req.URL.Query().Get("ix_id") == "100" {
+			rows = append(rows,
+				map[string]any{"asn": 112, "ix_id": 100, "name": "MSK-IX Moscow: Network"},
+				map[string]any{"asn": 6939, "ix_id": 100, "name": "MSK-IX Moscow: Network"},
+			)
+		}
+		return 200, map[string]any{"data": rows}
+	})
+	checks := 0
+	report := discoverPeeringDBIXP(context.Background(), state, nil, nil, client, func(string) (map[string]any, error) {
+		checks++
+		return nil, fmt.Errorf("denylisted ASN must not reach RIR lookup")
+	}, time.Now().UTC(), func(context.Context, time.Duration) error { return nil })
+	if report["status"] != "COLLECTED" || checks != 0 || len(state["candidates"].(map[string]any)) != 0 {
+		t.Fatalf("denylisted members were not filtered: report=%+v checks=%d candidates=%v", report, checks, state["candidates"])
+	}
+}
+
 func TestPeeringDBIXPUnavailableDoesNotStartCooldown(t *testing.T) {
 	for _, status := range []int{429, 500, 503} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {

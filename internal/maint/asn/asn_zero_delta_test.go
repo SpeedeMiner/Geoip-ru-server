@@ -51,3 +51,46 @@ func TestApplyResearchEvidenceZeroDeltaNonCorporateMovesToAlreadyCovered(t *test
 		})
 	}
 }
+
+func TestCompactResearchCandidateReconcilesZeroDeltaManualStates(t *testing.T) {
+	for _, status := range []string{"EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "MANUAL_REVIEW"} {
+		t.Run(status, func(t *testing.T) {
+			entry := map[string]any{
+				"asn": uint32(25355), "lifecycle_status": status, "automatic_admission": false,
+				"presumed_group": "", "organization": "Example ISP", "registration_country": "RU",
+				"recommended_class": "SHARED_INFRA", "active_ipv4_prefixes": []string{"192.0.2.0/24"},
+				"coverage": map[string]any{"zero_gain_protected_shift": true},
+			}
+			compacted := compactResearchCandidate(entry)
+			if compacted["lifecycle_status"] != "ALREADY_COVERED" {
+				t.Fatalf("status did not reconcile: %#v", compacted)
+			}
+			wantFingerprint := researchFingerprint(25355, "Example ISP", "RU", "", "SHARED_INFRA", "ALREADY_COVERED", []string{"192.0.2.0/24"}, nil)
+			if compacted["fingerprint"] != wantFingerprint {
+				t.Fatalf("fingerprint not updated: got %v want %v", compacted["fingerprint"], wantFingerprint)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name     string
+		group    string
+		auto     bool
+		zeroGain bool
+	}{
+		{name: "corporate candidate", group: "Example Group", zeroGain: true},
+		{name: "automatic candidate", auto: true, zeroGain: true},
+		{name: "non-zero gain candidate", zeroGain: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entry := map[string]any{
+				"asn": uint32(35810), "lifecycle_status": "EVIDENCE_INSUFFICIENT", "automatic_admission": tc.auto,
+				"presumed_group": tc.group, "coverage": map[string]any{"zero_gain_protected_shift": tc.zeroGain},
+			}
+			compacted := compactResearchCandidate(entry)
+			if compacted["lifecycle_status"] != "EVIDENCE_INSUFFICIENT" {
+				t.Fatalf("protected/non-zero candidate changed status: %#v", compacted)
+			}
+		})
+	}
+}

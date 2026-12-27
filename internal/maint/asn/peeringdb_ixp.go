@@ -42,6 +42,11 @@ var peeringDBIXPs = []peeringDBIXP{
 	{358, "DATAIX", "NL"},
 }
 
+var peeringDBIXPTransitDenylist = map[uint32]struct{}{
+	112: {}, 174: {}, 1299: {}, 2914: {}, 3257: {},
+	3356: {}, 6461: {}, 6762: {}, 6939: {}, 7018: {},
+}
+
 type peeringDBIXPMember struct {
 	ASN         uint32 `json:"asn"`
 	IXID        int    `json:"ix_id"`
@@ -219,7 +224,7 @@ func discoverPeeringDBIXP(ctx context.Context, state map[string]any, known, guar
 	asns := make([]uint32, 0, len(members))
 	for asn := range members {
 		entry, _ := candidates[fmt.Sprint(asn)].(map[string]any)
-		if known[asn] || guards[asn] || entry["lifecycle_status"] == "REJECTED_POLICY" || len(ixpDiscoverySources(entry)) > 0 {
+		if _, denied := peeringDBIXPTransitDenylist[asn]; denied || known[asn] || guards[asn] || entry["lifecycle_status"] == "REJECTED_POLICY" || len(ixpDiscoverySources(entry)) > 0 {
 			continue
 		}
 		asns = append(asns, asn)
