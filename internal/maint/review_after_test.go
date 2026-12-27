@@ -1,0 +1,164 @@
+package maint
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func writeReviewAfterFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	files := map[string]string{
+		"v41-reviewed-operator-prefixes.tsv": "country\tprefix\torigin_asn\tchecked_on\treview_after\tevidence_url\nRU\t192.0.2.0/24\tAS64500\t2026-11-13\t2027-02-11\thttps://rdap.db.ripe.net/ip/192.0.2.0/24\nBY\t192.0.8.0/24\tAS64503\t2026-11-13\t2027-02-12\thttps://rdap.db.ripe.net/ip/192.0.8.0/24\n",
+		"v41-static-overrides.tsv":           "cidr\tasn\treason\tadded_date\treview_after\n192.0.3.0/24\tAS64501\tfixture\t2026-11-13\t2027-02-16\n",
+		"v41-coverage-candidates.tsv":        "prefix\torigin_asn\tservice\tobserved_on\treview_after\tbgp_evidence\tregistration_evidence\n192.0.4.0/24\tAS64502\tExample\t2026-11-13\t2027-02-16\thttps://example.test/bgp\thttps://rdap.db.ripe.net/ip/192.0.4.0/24\n192.0.9.0/24\tAS64504\tExample2\t2026-11-13\t2027-02-16\thttps://example.test/bgp\thttps://rdap.db.ripe.net/ip/192.0.9.0/24\n",
+		"v41-routing-fixtures.tsv":           "service\taddress\texpected\tevidence_type\tevidence_url\tverified_date\treview_after\nfixture\t192.0.5.1\tDIRECT\tmanual\thttps://example.test\t2026-11-13\t2027-02-16\n",
+		"v41-reviewed-rkn-ip-records.tsv":    "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n192.0.6.0/24\tDIRECT_IP_OR_SUBNET\t2026-11-13\thttps://example.test/1\n192.0.7.0/24\tDIRECT_IP_OR_SUBNET\t2026-12-01\thttps://example.test/2\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func reviewAfterFixtureFetcher(_ context.Context, endpoint string) ([]byte, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if strings.Contains(u.Path, "prefix-overview") {
+		prefix := u.Query().Get("resource")
+		asn := uint32(64500)
+		if prefix == "192.0.3.0/24" {
+			asn = 64599
+		}
+		if prefix == "192.0.8.0/24" {
+			asn = 64503
+		}
+		if prefix == "192.0.9.0/24" {
+			return nil, errors.New("fixture API failure")
+		}
+		if prefix == "192.0.4.0/24" {
+			asn = 64502
+		}
+		return json.Marshal(map[string]any{"status": "ok", "data": map[string]any{"resource": prefix, "asns": []any{map[string]any{"asn": asn}}}})
+	}
+	country := "RU"
+	return json.Marshal(map[string]any{"startAddress": "192.0.0.0", "endAddress": "192.0.255.255", "handle": "TEST-REG", "name": "Example", "country": country})
+}
+
+func TestRunReviewAfterVerificationDryRunAndRKN(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	before, err := os.ReadFile(filepath.Join(dir, "v41-reviewed-operator-prefixes.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dir, WithinDays: 60, ExtendDays: 90, AsOf: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), Fetcher: reviewAfterFixtureFetcher})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Renewable != 2 || report.NeedsManualReview != 4 {
+		t.Fatalf("unexpected status counts: %+v", report)
+	}
+	after, err := os.ReadFile(filepath.Join(dir, "v41-reviewed-operator-prefixes.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("dry-run modified the registry")
+	}
+	if report.RKN.Rows != 2 || report.RKN.MinCheckedOn != "2026-11-13" || report.RKN.MaxCheckedOn != "2026-12-01" || report.RKN.OlderThan45Days != 1 {
+		t.Fatalf("unexpected RKN freshness: %+v", report.RKN)
+	}
+}
+
+func TestRunReviewAfterVerificationApplyRenewablesOnly(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dir, WithinDays: 60, ExtendDays: 90, Apply: true, AsOf: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), Fetcher: reviewAfterFixtureFetcher})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Renewable != 2 || report.NeedsManualReview != 4 {
+		t.Fatalf("unexpected status counts: %+v", report)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "v41-reviewed-operator-prefixes.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "2026-12-31\t2027-05-12") {
+		t.Fatalf("operator row with matching RDAP country not extended: %s", data)
+	}
+	if !strings.Contains(string(data), "2026-11-13\t2027-02-12") {
+		t.Fatal("operator row with mismatched country changed")
+	}
+	static, err := os.ReadFile(filepath.Join(dir, "v41-static-overrides.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(static), "2027-02-16") {
+		t.Fatal("changed origin row was modified")
+	}
+	coverage, err := os.ReadFile(filepath.Join(dir, "v41-coverage-candidates.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(coverage), "2026-12-31\t2027-05-17") || !strings.Contains(string(coverage), "2027-02-16") {
+		t.Fatal("coverage candidate same-origin renewal/API failure behavior is incorrect")
+	}
+}
+
+func TestRunReviewAfterVerificationSkipsNotDueRows(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	for _, name := range []string{"v41-reviewed-operator-prefixes.tsv", "v41-static-overrides.tsv", "v41-coverage-candidates.tsv", "v41-routing-fixtures.tsv"} {
+		path := filepath.Join(dir, name)
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = []byte(strings.ReplaceAll(string(b), "2027-02-11", "2027-06-11"))
+		b = []byte(strings.ReplaceAll(string(b), "2027-02-12", "2027-06-12"))
+		b = []byte(strings.ReplaceAll(string(b), "2027-02-16", "2027-06-16"))
+		if err := os.WriteFile(path, b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dir, WithinDays: 60, ExtendDays: 90, AsOf: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), Fetcher: reviewAfterFixtureFetcher})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Entries) != 0 {
+		t.Fatalf("non-expiring rows were examined: %+v", report.Entries)
+	}
+}
+
+func TestRDAPCoverageMustIncludeEntirePrefix(t *testing.T) {
+	for _, tc := range []struct {
+		name, start, end, prefix string
+		want                     bool
+	}{
+		{"full IPv4 block", "192.0.2.0", "192.0.2.255", "192.0.2.0/24", true},
+		{"truncated IPv4 block", "192.0.2.0", "192.0.2.254", "192.0.2.0/24", false},
+		{"full IPv6 block", "2001:db8::", "2001:db8::ffff:ffff:ffff:ffff", "2001:db8::/64", true},
+		{"wrong family", "192.0.2.0", "192.0.2.255", "2001:db8::/64", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := netip.ParsePrefix(tc.prefix)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := rdapCoversPrefix(tc.start, tc.end, p); got != tc.want {
+				t.Fatalf("rdapCoversPrefix()=%v, want %v", got, tc.want)
+			}
+		})
+	}
+}
