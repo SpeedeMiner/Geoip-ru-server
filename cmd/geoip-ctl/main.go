@@ -424,7 +424,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	sizeMetrics := fs.String("size-metrics", "", "optional output path for v41-size-metrics.json")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	workers := fs.Int("workers", 4, "worker count (reserved)")
-	verifyParityDir := fs.String("verify-parity-against", "", "optional Python reference output dir for 8-file byte parity and SymDiff")
+	verifyParityDir := fs.String("verify-parity-against", "", "optional Python reference output dir for client-file byte parity and SymDiff")
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError

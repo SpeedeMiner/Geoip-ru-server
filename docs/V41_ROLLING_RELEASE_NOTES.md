@@ -16,7 +16,7 @@ The current company registry contains 282 entries: 169 `CORE_CORPORATE` and 113 
 
 The Hard Policy Gate checks hard exclusions and protected coverage; missing protected addresses and CIDRs must be 0/0. The Global Infrastructure Guard enforces `v41-global-infrastructure-asns.tsv` (`DENY_GEOIP_ONLY`) and the `AS714` prohibition across the corporate registry and Verified Service Overlay. Golden Routing Fixtures cover 42 addresses. Telegram protection, the `PRIVATE` invariant (228-byte PRIVATE SRS on the baseline), and independent publication bounds also gate the candidate; no reviewed override is used for a normal run.
 
-The workflow retains provenance, hashes and input archives in versioned snapshots. Offline replay checks all four client files against the recorded snapshot. A rolling tag is mutable, so use a versioned snapshot and its checksums when exact reproducibility matters. Publication to separate endpoints is not atomic; the workflow verifies public readback.
+The workflow retains provenance, hashes and input archives in versioned snapshots. Offline replay checks all five client files against the recorded snapshot. A rolling tag is mutable, so use a versioned snapshot and its checksums when exact reproducibility matters. Publication to separate endpoints is not atomic; the workflow verifies public readback.
 
 ## Client downloads
 
@@ -28,8 +28,9 @@ The `release` branch contains the promoted published tree; the `cdn` branch prov
 | sing-box RU | [RU SRS](https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU.srs) | [RU SRS](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.srs) |
 | sing-box PRIVATE | [PRIVATE SRS](https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_PRIVATE.srs) | [PRIVATE SRS](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_PRIVATE.srs) |
 | mihomo RU | [RU MRS](https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU.mrs) | [RU MRS](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.mrs) |
+| Router/firewall plaintext CIDRs | [geoip_RU.txt](https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU.txt) | [geoip_RU.txt](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.txt) |
 
-The CDN also carries the [RU MRS SHA-256](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.mrs.sha256sum); GitHub Releases provide all checksum sidecars. `geoip_PRIVATE.mrs` is not published: use the client's own PRIVATE GeoIP data as explained in the [MRS compatibility guide](https://github.com/SpeedeMiner/Geoip-ru-server/blob/main/docs/V41_MIHOMO_MRS_COMPATIBILITY.md).
+The CDN also carries the [RU MRS SHA-256](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.mrs.sha256sum) and [plaintext CIDR SHA-256](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.txt.sha256sum); GitHub Releases provide all checksum sidecars. `geoip_PRIVATE.mrs` is not published: use the client's own PRIVATE GeoIP data as explained in the [MRS compatibility guide](https://github.com/SpeedeMiner/Geoip-ru-server/blob/main/docs/V41_MIHOMO_MRS_COMPATIBILITY.md).
 
 Place domain rules for PROXY before IP-based DIRECT rules when a shared address hosts both types of service. The [project README](https://github.com/SpeedeMiner/Geoip-ru-server/blob/main/README.md) contains client examples, and the [documentation index](https://github.com/SpeedeMiner/Geoip-ru-server/blob/main/docs/README.md) links the passport and offline replay guide.
 

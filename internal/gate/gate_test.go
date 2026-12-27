@@ -75,7 +75,7 @@ func TestSameInputParityRejectsEqualSizedPrefixSubstitution(t *testing.T) {
 	opts := Options{Reference: reference, Candidate: candidate, Manifest: path,
 		ManifestSHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}
 	r, err := Check(opts)
-	if err != nil || r.MatchedFiles != 8 {
+	if err != nil || r.MatchedFiles != len(emit.ClientArtifactFiles) {
 		t.Fatalf("expected exact parity: %v, %v", r, err)
 	}
 	mustWrite(t, candidate, "geoip_RU.dat", changed)

@@ -122,7 +122,7 @@ func TestEmitAllDoubleRunAndRejectPrivateMRS(t *testing.T) {
 	if _, err := EmitAll(res, EmitOptions{OutDir: d2, SkipMRS: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"geoip_RU.dat", "geoip_RU.dat.sha256sum", "geoip_RU.srs", "geoip_RU.srs.sha256sum", "geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum", "artifacts.sha256", "build-manifest.json"} {
+	for _, name := range []string{"geoip_RU.dat", "geoip_RU.dat.sha256sum", "geoip_RU.srs", "geoip_RU.srs.sha256sum", "geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "artifacts.sha256", "build-manifest.json"} {
 		b1, err := os.ReadFile(filepath.Join(d1, name))
 		if err != nil {
 			t.Fatal(err)
@@ -160,7 +160,7 @@ func TestVerifyParityAgainst_PassAndOneBitFail(t *testing.T) {
 	if _, err := EmitAll(res, EmitOptions{OutDir: dRef, SkipMRS: true}); err != nil {
 		t.Fatal(err)
 	}
-	// Stage synthetic matching geoip_RU.mrs + sidecar to exercise full 8-file parity check.
+	// Stage synthetic matching geoip_RU.mrs + sidecar to exercise full client-file parity.
 	fakeMRS := []byte{0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x01}
 	for _, dir := range []string{dGo, dRef} {
 		if err := os.WriteFile(filepath.Join(dir, "geoip_RU.mrs"), fakeMRS, 0644); err != nil {
@@ -189,8 +189,20 @@ func TestVerifyParityAgainst_PassAndOneBitFail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected PASS, got %v", err)
 	}
-	if rep.MatchedFiles != 8 || rep.IPv4RangesCompared == 0 || rep.IPv6RangesCompared == 0 {
+	if rep.MatchedFiles != len(ClientArtifactFiles) || rep.IPv4RangesCompared == 0 || rep.IPv6RangesCompared == 0 {
 		t.Fatalf("unexpected report: %+v", rep)
+	}
+	wrongText := []byte("10.0.0.0/8\n77.88.0.0/19\n2001:db8::/32\n2a02:6b8::/32\n")
+	for _, dir := range []string{dGo, dRef} {
+		if err := os.WriteFile(filepath.Join(dir, RUPlaintextCIDRFile), wrongText, 0644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := writeChecksumSidecar(dir, RUPlaintextCIDRFile, wrongText); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := VerifyParityAgainst(dGo, dRef, res); err == nil {
+		t.Fatal("accepted a plaintext CIDR list with a non-zero SymDiff from RU")
 	}
 
 	if _, err := VerifyParityAgainst(dGo, dGo, res); err == nil {
@@ -233,6 +245,39 @@ func TestVerifyParityAgainst_PassAndOneBitFail(t *testing.T) {
 	}
 	if repBad.SymDiffIPv4 == 0 {
 		t.Fatalf("expected non-zero SymDiffIPv4, got %+v", repBad)
+	}
+}
+
+func TestWriteRUPlaintextCIDRsCanonicalAndRoundTrips(t *testing.T) {
+	ru := makeTestSpace(t, "10.0.0.0/8", "77.88.0.0/18", "2001:db8::/32", "2a02:6b8::/32")
+	dir := t.TempDir()
+	file, sidecar, err := WriteRUPlaintextCIDRs(dir, ru)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.Name != "geoip_RU.txt" || sidecar.Name != "geoip_RU.txt.sha256sum" {
+		t.Fatalf("unexpected artifact names: %+v %+v", file, sidecar)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, file.Name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "10.0.0.0/8\n77.88.0.0/18\n2001:db8::/32\n2a02:6b8::/32\n"
+	if string(raw) != want {
+		t.Fatalf("unexpected canonical CIDR list: %q", raw)
+	}
+	got, err := ParseRUPlaintextCIDRs(filepath.Join(dir, file.Name))
+	if err != nil || !got.Equal(ru) {
+		t.Fatalf("plaintext CIDR round trip mismatch: got=%v err=%v", got.BinaryDigest(), err)
+	}
+	for _, bad := range []string{"10.0.0.0/8\n\n", "77.88.0.0/18\n10.0.0.0/8\n", "10.0.0.0/8\r\n"} {
+		path := filepath.Join(dir, "bad.txt")
+		if err := os.WriteFile(path, []byte(bad), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ParseRUPlaintextCIDRs(path); err == nil {
+			t.Errorf("accepted noncanonical CIDR list %q", bad)
+		}
 	}
 }
 

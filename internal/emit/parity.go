@@ -40,7 +40,7 @@ type SpaceParityResult struct {
 	Match              bool     `json:"match"`
 }
 
-// ParityReport summarizes the full 8-file byte parity and bidirectional SymDiff check.
+// ParityReport summarizes the full client byte parity and bidirectional SymDiff check.
 type ParityReport struct {
 	Status             string              `json:"status"`
 	ComparedFiles      int                 `json:"compared_files"`
@@ -127,7 +127,7 @@ func loadCIDRFileToSpace(path string) (ipset.Space, error) {
 	return ipset.FromPrefixes(prefixes)
 }
 
-// VerifyParityAgainst checks 8-file byte parity and bidirectional IPv4/IPv6 SymDiff
+// VerifyParityAgainst checks client-file byte parity and bidirectional IPv4/IPv6 SymDiff
 // between goDir (candidate) and refDir (Python reference output directory).
 // It fails closed with exit code 2 on any missing file, SHA-256 mismatch, zero
 // comparison counter, or non-zero SymDiff.
@@ -141,7 +141,7 @@ func VerifyParityAgainst(goDir, refDir string, res *policy.BuildResult) (*Parity
 	}
 	var failReasons []string
 
-	// 1. Exact 8-file byte parity
+	// 1. Exact client-file byte parity
 	for _, name := range ClientArtifactFiles {
 		fp := FileParityResult{File: name}
 		goPath := filepath.Join(goDir, name)
@@ -199,6 +199,27 @@ func VerifyParityAgainst(goDir, refDir string, res *policy.BuildResult) (*Parity
 				report.Sets = append(report.Sets, sr)
 				if !sr.Match {
 					failReasons = append(failReasons, fmt.Sprintf("SymDiff non-zero on %s (v4=%d v6=%d)", sr.Set, sr.SymDiffIPv4, sr.SymDiffIPv6))
+				}
+				if cat == "RU" {
+					txtSpace, txtErr := ParseRUPlaintextCIDRs(filepath.Join(goDir, RUPlaintextCIDRFile))
+					if txtErr != nil {
+						failReasons = append(failReasons, "invalid geoip_RU.txt: "+txtErr.Error())
+					} else {
+						for _, target := range []struct {
+							name  string
+							space ipset.Space
+						}{{"txt:RU", res.RU}, {"txt:dat:RU", goSpace}} {
+							txtParity := compareSpaces(target.name, txtSpace, target.space)
+							report.IPv4RangesCompared += txtParity.IPv4RangesCompared
+							report.IPv6RangesCompared += txtParity.IPv6RangesCompared
+							report.SymDiffIPv4 += txtParity.SymDiffIPv4
+							report.SymDiffIPv6 += txtParity.SymDiffIPv6
+							report.Sets = append(report.Sets, txtParity)
+							if !txtParity.Match {
+								failReasons = append(failReasons, fmt.Sprintf("SymDiff non-zero on %s (v4=%d v6=%d)", txtParity.Set, txtParity.SymDiffIPv4, txtParity.SymDiffIPv6))
+							}
+						}
+					}
 				}
 			}
 		}
@@ -288,7 +309,7 @@ func VerifyParityAgainst(goDir, refDir string, res *policy.BuildResult) (*Parity
 
 	if report.ComparedFiles != len(ClientArtifactFiles) || report.MatchedFiles != len(ClientArtifactFiles) {
 		if len(failReasons) == 0 {
-			failReasons = append(failReasons, fmt.Sprintf("incomplete 8-file parity: matched %d/%d", report.MatchedFiles, len(ClientArtifactFiles)))
+			failReasons = append(failReasons, fmt.Sprintf("incomplete client-file parity: matched %d/%d", report.MatchedFiles, len(ClientArtifactFiles)))
 		}
 	}
 	if report.IPv4RangesCompared == 0 || report.IPv6RangesCompared == 0 {
