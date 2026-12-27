@@ -80,6 +80,21 @@ func TestPositiveDiscoveryQualityAlerts(t *testing.T) {
 	if r = check("ALERT", 1); !strings.Contains(r.Findings[0].Detail, "AS25106") {
 		t.Fatalf("priority gap: %+v", r.Findings)
 	}
+	// Prefix-only operator reviews do not make an ASN a whole-ASN monitor target.
+	operatorSeed := row(3327, "256", "0", "192.0.2.0/24")
+	write("known-shadow.json", shadow(operatorSeed))
+	check("CLEAN", 0)
+	// Company ASNs, service overlays and priority ASNs remain monitored.
+	for _, asn := range []uint32{13238, 200449, 25106} {
+		monitored := row(asn, "256", "0", "192.0.2.0/24")
+		if asn == 25106 {
+			monitored["known_asn"] = false
+		}
+		write("known-shadow.json", shadow(monitored))
+		if r = check("ALERT", 1); !strings.Contains(r.Findings[0].Detail, fmt.Sprintf("AS%d ", asn)) {
+			t.Fatalf("monitored ASN %d gap: %+v", asn, r.Findings)
+		}
+	}
 	// Bound the issue body and keep its hash stable when the input order changes.
 	targets, guards, err := readASNMonitorTargets(dataDir)
 	if err != nil {

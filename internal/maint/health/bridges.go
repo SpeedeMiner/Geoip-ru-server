@@ -88,9 +88,6 @@ func readASNMonitorTargets(dataDir string) ([]asnMonitorTarget, map[uint32]bool,
 	}
 	return out, guards, nil
 }
-func readKnownOperatorSeeds(path string, seeds map[uint32]bool) error {
-	return maintasn.ReadKnownOperatorSeeds(path, seeds)
-}
 func readCAIDASeedProviders(path string) (map[uint32]bool, error) {
 	return maintasn.ReadCAIDASeedProviders(path)
 }
