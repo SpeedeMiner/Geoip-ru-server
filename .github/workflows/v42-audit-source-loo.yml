@@ -2,6 +2,21 @@ name: Wave 0 read-only source LOO
 
 on:
   pull_request:
+    branches: [main]
+    paths:
+      - 'internal/policy/**'
+      - 'internal/replay/**'
+      - 'internal/emit/**'
+      - 'internal/gate/**'
+      - 'internal/bgpindex/**'
+      - 'internal/ipset/**'
+      - 'internal/sourcehealth/**'
+      - 'cmd/geoip-ctl/**'
+      - '.github/data/**'
+      - '.github/workflows/v42-audit-source-loo.yml'
+      - 'testdata/golden/**'
+      - 'go.mod'
+      - 'go.sum'
   workflow_dispatch:
 
 permissions:

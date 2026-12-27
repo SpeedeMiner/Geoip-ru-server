@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
+    paths:
+      - '.github/workflows/v41-cdn-asn-evidence.yml'
+      - '.github/data/geoip_RU_company_*'
+      - 'cmd/geoip-ctl/evidence_json.go'
 
 permissions:
   contents: read

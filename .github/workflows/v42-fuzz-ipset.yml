@@ -2,7 +2,10 @@ name: Nightly ipset fuzzing
 
 on:
   schedule:
-    - cron: '37 3 * * *'
+    - cron: '37 3 * * 0'
+  pull_request:
+    branches: [main]
+    paths: ['internal/ipset/**', '.github/workflows/v42-fuzz-ipset.yml']
   workflow_dispatch:
     inputs:
       fuzztime:
@@ -48,7 +51,7 @@ jobs:
       - name: Run all four internal/ipset fuzz targets
         shell: bash
         env:
-          FUZZTIME: ${{ inputs.fuzztime || '3m' }}
+          FUZZTIME: ${{ inputs.fuzztime || (github.event_name == 'pull_request' && '30s') || '3m' }}
         run: |
           set -euo pipefail
           [[ "$FUZZTIME" =~ ^[0-9]+(s|m|h)$ ]]
