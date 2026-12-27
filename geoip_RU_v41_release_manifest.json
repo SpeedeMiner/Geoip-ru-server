@@ -36,9 +36,17 @@
       "bytes": 79,
       "sha256": "3ee5d853bad4ba08ddc84486a4c6350cc7ea01e8983b410a96b2fed4c209a78a"
     },
+    "geoip_RU.txt": {
+      "bytes": 234590,
+      "sha256": "f1d70ff94159569d3d7798bb80a491df0f31f5c20fd2c90dcac98c9a39d1b47c"
+    },
+    "geoip_RU.txt.sha256sum": {
+      "bytes": 79,
+      "sha256": "a76b409a077c0a822f19a2a1430954afdb7de47d8292d92a5db49d3f380ba4fe"
+    },
     "geoip_RU_input_provenance.tsv": {
-      "bytes": 2057,
-      "sha256": "588af124dead71f48fbd2c80933d6aa54f2be03db48bc8e0c8fb3b4cd9fe5fcb"
+      "bytes": 2055,
+      "sha256": "55e89dc87405293296eaf58864ba0295c5674d3a98554b3ef3ae45bfe9832c46"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 4433,
@@ -46,27 +54,27 @@
     },
     "geoip_RU_v41_manifest.json": {
       "bytes": 119038,
-      "sha256": "10d396b84395ef8a9c48cd4524a5176d7e79f052d3a3f3dc5ec21f8885663731"
+      "sha256": "d1cf5543e8b06e734534bf8730f10bf7d80eeecd7845276f491a4d26607b3ba0"
     },
     "v41-block-inputs.tar.gz": {
-      "bytes": 718,
-      "sha256": "6b8ad3409c7b44849813097dd25b7b9394eb244b8856121286ed7f45f38ccbdc"
+      "bytes": 714,
+      "sha256": "8fc9158275094d5c825a40af8f50b2691e565989f3d90072d44f45b0c6b47c9f"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 4986701,
-      "sha256": "98a87214966e9c9ebbe314fb1f250f0394440f57a410615b644665e2f80b28f1"
+      "bytes": 4986697,
+      "sha256": "62dbc4c86dfe0a477cf07ae9eaa955c7388e3e55a8fa923f1926c5e111ae1223"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 7037244,
-      "sha256": "9d3e621c5e29a6505eeae61b9a85158fe7c7b5fc66f87d3e59766bf31916b30f"
+      "bytes": 7039912,
+      "sha256": "20f326198df3d3081f97912646f507415fa8e9f8ec9891880d9f3c9bd57acc8f"
     },
     "v41-upstream-inputs.tar.gz": {
       "bytes": 404,
-      "sha256": "12f7e86513d87a276c00166aa68472a5a7b54451e5d168d23f17ed447d45a756"
+      "sha256": "bfdcc2e6b0fb2ae6efb058993309739dc75f61c7a12a1625e3964f35c2649232"
     }
   },
   "run_attempt": 1,
   "schema": 3,
-  "source_commit": "7506044abcea56a643d3d51c1b89de98a6ebf286",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/52079904962"
+  "source_commit": "ea05342a3a18383a1b6df77e663341aac4b79b95",
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/52095756447"
 }
