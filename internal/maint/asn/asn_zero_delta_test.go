@@ -1,7 +1,10 @@
 package asn
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
@@ -47,6 +50,71 @@ func TestApplyResearchEvidenceZeroDeltaNonCorporateMovesToAlreadyCovered(t *test
 				if candidate["coverage"].(map[string]any)["zero_gain_protected_shift"] != true {
 					t.Fatalf("fixture did not exercise zero delta: %#v", candidate["coverage"])
 				}
+			}
+		})
+	}
+}
+
+func TestCompactResearchStateBytesCompactsTerminalRecordsOnly(t *testing.T) {
+	prefixes := make([]string, 1200)
+	for i := range prefixes {
+		prefixes[i] = "192.0.2.0/24"
+	}
+	signals := make([]string, 1200)
+	for i := range signals {
+		signals[i] = strings.Repeat("evidence-signal-", 8)
+	}
+	makeCandidate := func(status string) map[string]any {
+		return map[string]any{
+			"asn": uint32(64512), "lifecycle_status": status, "automatic_admission": false,
+			"recheck_attempts": 4, "next_recheck_at": "2027-01-01T00:00:00Z", "evidence_fingerprint": "full-evidence-hash",
+			"active_ipv4_prefixes": append([]string(nil), prefixes...), "active_ipv6_prefixes": []string{},
+			"coverage":          map[string]any{"announced_v4_cidrs": append([]string(nil), prefixes...), "announced_v6_cidrs": 0, "zero_gain_protected_shift": false},
+			"research_evidence": map[string]any{"ipv4_prefixes": append([]string(nil), prefixes...), "source_independence": append([]string(nil), signals...), "fetched_at": "2026-12-27T00:00:00Z"},
+			"decision_record":   map[string]any{"verdict": "REVIEW", "reasons": []string{"review retained"}, "source_independence": append([]string(nil), signals...), "fetched_at": "2026-12-27T00:00:00Z"},
+		}
+	}
+	for _, status := range []string{"ADMITTED", "PUBLISHED", "REJECTED_POLICY", "ALREADY_COVERED"} {
+		t.Run(status, func(t *testing.T) {
+			candidate := makeCandidate(status)
+			state := map[string]any{"schema": researchStateSchema, "state_version": 8, "candidates": map[string]any{"64512": candidate}}
+			before, err := json.Marshal(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := compactResearchStateBytes(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) >= len(before)/4 {
+				t.Fatalf("terminal record not compacted enough: before=%d after=%d", len(before), len(got))
+			}
+			var compactedState map[string]any
+			if err := json.Unmarshal(got, &compactedState); err != nil {
+				t.Fatal(err)
+			}
+			compacted := compactedState["candidates"].(map[string]any)["64512"].(map[string]any)
+			if attempts, _ := researchCounter(compacted["recheck_attempts"]); attempts != 4 || compacted["next_recheck_at"] != "2027-01-01T00:00:00Z" || compacted["evidence_fingerprint"] != "full-evidence-hash" {
+				t.Fatalf("recheck or evidence identity lost: %#v", compacted)
+			}
+			if count, _ := researchCounter(compacted["coverage"].(map[string]any)["prefix_count"]); compacted["active_ipv4_prefixes"] != nil || count != 1200 {
+				t.Fatalf("prefix list/count not compacted")
+			}
+			again, err := compactResearchStateBytes(map[string]any{"schema": researchStateSchema, "candidates": map[string]any{"64512": compacted}})
+			if err != nil || !bytes.Contains(again, []byte(`"evidence_fingerprint":"full-evidence-hash"`)) {
+				t.Fatalf("second compaction failed: %v", err)
+			}
+		})
+	}
+	for _, status := range []string{"NEW", "MANUAL_REVIEW", "AUTO_APPROVED"} {
+		t.Run(status+" remains complete", func(t *testing.T) {
+			candidate := makeCandidate(status)
+			compacted := compactResearchCandidate(candidate)
+			if compacted["active_ipv4_prefixes"] == nil || compacted["decision_record"].(map[string]any)["source_independence"] == nil {
+				t.Fatalf("active evidence was pruned for %s", status)
+			}
+			if attempts, _ := researchCounter(compacted["recheck_attempts"]); attempts != 4 || compacted["next_recheck_at"] != "2027-01-01T00:00:00Z" || compacted["evidence_fingerprint"] != "full-evidence-hash" {
+				t.Fatalf("required fields lost for %s: %#v", status, compacted)
 			}
 		})
 	}

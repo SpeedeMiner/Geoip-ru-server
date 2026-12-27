@@ -190,7 +190,7 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 	reconcileZeroDeltaCovered(out)
 	prune := false
 	switch researchText(out["lifecycle_status"]) {
-	case "REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING":
+	case "ADMITTED", "PUBLISHED", "REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING":
 		prune = true
 	}
 	evidence, _ := entry["research_evidence"].(map[string]any)
@@ -273,7 +273,12 @@ func compactTerminalCoverage(entry map[string]any) {
 		prefixCount = 0
 	}
 	for _, key := range []string{"announced_v4_cidrs", "announced_v6_cidrs"} {
-		if n, err := researchCounter(coverage[key]); hasFamilyCounts && err == nil {
+		if !hasFamilyCounts {
+			continue
+		}
+		if prefixes, ok := researchPrefixList(coverage[key]); ok {
+			prefixCount += len(prefixes)
+		} else if n, err := researchCounter(coverage[key]); err == nil {
 			prefixCount += n
 		}
 	}

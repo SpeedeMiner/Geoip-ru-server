@@ -646,7 +646,6 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			ruBlocked = nil
 		}
 	}
-	incompleteAudit = incompleteAudit || ruBlockedUnavailable
 	if opts.ResearchStatePath != "" {
 		state, err := readJSONMap(opts.ResearchStatePath)
 		if err != nil {
@@ -734,7 +733,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		}
 	}
 	switch {
-	case res.Status == "CLEAN" && incompleteAudit:
+	case res.Status == "CLEAN" && (incompleteAudit || (ruBlockedUnavailable && issueHasCategory(issues[0], "RU-BLOCKED"))):
 		// An unavailable optional audit cannot prove an existing alert clean.
 		res.Action = "NOOP"
 	case res.Status == "CLEAN" && res.IssueNumber == 0:
@@ -803,4 +802,13 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		res.Applied = true
 	}
 	return res, appendSummaryText(opts.SummaryPath, fmt.Sprintf("### Quality alert\n\nAction: %s, status: %s, state hash: %s\n", res.Action, res.Status, res.StateHash))
+}
+
+func issueHasCategory(issue map[string]any, category string) bool {
+	if issue == nil || strings.TrimSpace(category) == "" {
+		return false
+	}
+	needle := strings.ToUpper(category)
+	return strings.Contains(strings.ToUpper(healthString(issue, "title")), needle) ||
+		strings.Contains(strings.ToUpper(healthString(issue, "body")), needle)
 }
