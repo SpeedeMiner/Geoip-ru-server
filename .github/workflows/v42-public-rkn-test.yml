@@ -5,7 +5,8 @@ on:
     branches: [main]
     paths:
       - 'internal/probe/**'
-      - 'cmd/geoip-ctl/**'
+      - 'cmd/geoip-ctl/main.go'
+      - 'cmd/geoip-ctl/probe*.go'
       - '.github/workflows/v42-public-rkn-test.yml'
       - '.github/reachability/PUBLIC_RKN_TEST.md'
   workflow_dispatch:
