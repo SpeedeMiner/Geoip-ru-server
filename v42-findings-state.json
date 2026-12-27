@@ -636,9 +636,9 @@
     },
     "AS15774:MOAS_OR_ORIGIN_CHANGE": {
       "asn": 15774,
-      "attempts": 1,
+      "attempts": 2,
       "automatic_admission": false,
-      "corrective_action_status": "PENDING_PR",
+      "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
       "evidence": "RIPEstat reports a conflicting origin for 83.234.136.0/23",
       "evidence_fingerprint": "592539de6dab0d2c",
@@ -673,15 +673,34 @@
           "policy_fingerprint": "519b28fdf798fcfe",
           "resolution": "",
           "status": "INVESTIGATING"
+        },
+        {
+          "attempts": 1,
+          "changed_at": "2026-12-27T11:45:54.804315971+00:00",
+          "evidence": "RIPEstat reports a conflicting origin for 83.234.136.0/23",
+          "evidence_fingerprint": "592539de6dab0d2c",
+          "evidence_snapshot": {
+            "asn": 15774,
+            "policy_class": "SHARED_INFRA",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          "fingerprint": "0c84e1a39cac8198",
+          "last_researched": "2026-12-20T09:22:27.613096474+00:00",
+          "last_seen": "2026-12-20T09:22:27.613096474+00:00",
+          "next_recheck": "2026-12-27T09:22:27.613096474+00:00",
+          "policy_fingerprint": "519b28fdf798fcfe",
+          "resolution": "RIPEstat reports a conflicting origin for 83.234.136.0/23",
+          "status": "CONFIRMED",
+          "sub_status": "ROUTING_ANOMALY_CONFIRMED"
         }
       ],
       "key": "AS15774:MOAS_OR_ORIGIN_CHANGE",
-      "last_researched": "2026-12-20T09:22:27.613096474+00:00",
+      "last_researched": "2026-12-27T11:45:54.804315971+00:00",
       "last_seen": "2026-12-20T09:22:27.613096474+00:00",
-      "next_recheck": "2026-12-27T09:22:27.613096474+00:00",
+      "next_recheck": "2027-01-03T11:45:54.804315971+00:00",
       "policy_fingerprint": "519b28fdf798fcfe",
       "pr_number": null,
-      "recommended_action": "REVIEW_ROUTING_ANOMALY",
+      "recommended_action": "PERIODIC_RECHECK",
       "resolution": "RIPEstat reports a conflicting origin for 83.234.136.0/23",
       "rules_version": "v42-findings-v2",
       "severity": "HIGH",
@@ -862,9 +881,9 @@
     },
     "AS197482:MOAS_OR_ORIGIN_CHANGE": {
       "asn": 197482,
-      "attempts": 1,
+      "attempts": 2,
       "automatic_admission": false,
-      "corrective_action_status": "PENDING_PR",
+      "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
       "evidence": "RIPEstat reports a conflicting origin for 187.98.210.0/24",
       "evidence_fingerprint": "eb7a11d88de920de",
@@ -899,15 +918,34 @@
           "policy_fingerprint": "20e8f2520fbc0c4f",
           "resolution": "",
           "status": "INVESTIGATING"
+        },
+        {
+          "attempts": 1,
+          "changed_at": "2026-12-27T11:45:54.804315971+00:00",
+          "evidence": "RIPEstat reports a conflicting origin for 187.98.210.0/24",
+          "evidence_fingerprint": "eb7a11d88de920de",
+          "evidence_snapshot": {
+            "asn": 197482,
+            "policy_class": "CORE_CORPORATE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          "fingerprint": "f1506a2d4955f30e",
+          "last_researched": "2026-12-20T09:22:27.613096474+00:00",
+          "last_seen": "2026-12-20T09:22:27.613096474+00:00",
+          "next_recheck": "2026-12-27T09:22:27.613096474+00:00",
+          "policy_fingerprint": "20e8f2520fbc0c4f",
+          "resolution": "RIPEstat reports a conflicting origin for 187.98.210.0/24",
+          "status": "CONFIRMED",
+          "sub_status": "ROUTING_ANOMALY_CONFIRMED"
         }
       ],
       "key": "AS197482:MOAS_OR_ORIGIN_CHANGE",
-      "last_researched": "2026-12-20T09:22:27.613096474+00:00",
+      "last_researched": "2026-12-27T11:45:54.804315971+00:00",
       "last_seen": "2026-12-20T09:22:27.613096474+00:00",
-      "next_recheck": "2026-12-27T09:22:27.613096474+00:00",
+      "next_recheck": "2027-01-03T11:45:54.804315971+00:00",
       "policy_fingerprint": "20e8f2520fbc0c4f",
       "pr_number": null,
-      "recommended_action": "REVIEW_ROUTING_ANOMALY",
+      "recommended_action": "PERIODIC_RECHECK",
       "resolution": "RIPEstat reports a conflicting origin for 187.98.210.0/24",
       "rules_version": "v42-findings-v2",
       "severity": "HIGH",
@@ -1700,7 +1738,7 @@
     },
     "AS202611:POSSIBLE_MIXED_HOSTING": {
       "asn": 202611,
-      "attempts": 7,
+      "attempts": 8,
       "automatic_admission": false,
       "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
@@ -2077,12 +2115,31 @@
           "resolution": "YCTL Yandex.Telecom LLC",
           "status": "EVIDENCE_INSUFFICIENT",
           "sub_status": "EVIDENCE_INSUFFICIENT"
+        },
+        {
+          "attempts": 7,
+          "changed_at": "2026-12-27T11:45:54.804315971+00:00",
+          "evidence": "YCTL Yandex.Telecom LLC",
+          "evidence_fingerprint": "b64da848d367d280",
+          "evidence_snapshot": {
+            "asn": 202611,
+            "policy_class": "CORE_CORPORATE",
+            "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          "fingerprint": "3b6cfdfee9cb2229",
+          "last_researched": "2026-12-26T11:39:35.369169807+00:00",
+          "last_seen": "2026-12-20T15:46:27.151926928+00:00",
+          "next_recheck": "2026-12-27T11:39:35.369169807+00:00",
+          "policy_fingerprint": "f7bbc7b29800a979",
+          "resolution": "YCTL Yandex.Telecom LLC",
+          "status": "EVIDENCE_INSUFFICIENT",
+          "sub_status": "EVIDENCE_INSUFFICIENT"
         }
       ],
       "key": "AS202611:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-26T11:39:35.369169807+00:00",
+      "last_researched": "2026-12-27T11:45:54.804315971+00:00",
       "last_seen": "2026-12-20T15:46:27.151926928+00:00",
-      "next_recheck": "2026-12-27T11:39:35.369169807+00:00",
+      "next_recheck": "2027-03-27T11:45:54.804315971+00:00",
       "policy_fingerprint": "f7bbc7b29800a979",
       "pr_number": null,
       "recommended_action": "MANUAL_REVIEW_FINDING",
@@ -2096,7 +2153,7 @@
     },
     "AS206673:POSSIBLE_MIXED_HOSTING": {
       "asn": 206673,
-      "attempts": 7,
+      "attempts": 8,
       "automatic_admission": false,
       "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
@@ -2470,12 +2527,31 @@
           "resolution": "Sberbank-Telecom Sberbank-Telecom LLC",
           "status": "EVIDENCE_INSUFFICIENT",
           "sub_status": "EVIDENCE_INSUFFICIENT"
+        },
+        {
+          "attempts": 7,
+          "changed_at": "2026-12-27T11:45:54.804315971+00:00",
+          "evidence": "Sberbank-Telecom Sberbank-Telecom LLC",
+          "evidence_fingerprint": "bf34e0909e9cbf9a",
+          "evidence_snapshot": {
+            "asn": 206673,
+            "policy_class": "CORE_CORPORATE",
+            "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          "fingerprint": "f3de27cb629ae5d5",
+          "last_researched": "2026-12-26T11:39:35.369169807+00:00",
+          "last_seen": "2026-12-20T15:46:27.151926928+00:00",
+          "next_recheck": "2026-12-27T11:39:35.369169807+00:00",
+          "policy_fingerprint": "697c08e76f8fb1cd",
+          "resolution": "Sberbank-Telecom Sberbank-Telecom LLC",
+          "status": "EVIDENCE_INSUFFICIENT",
+          "sub_status": "EVIDENCE_INSUFFICIENT"
         }
       ],
       "key": "AS206673:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-26T11:39:35.369169807+00:00",
+      "last_researched": "2026-12-27T11:45:54.804315971+00:00",
       "last_seen": "2026-12-20T15:46:27.151926928+00:00",
-      "next_recheck": "2026-12-27T11:39:35.369169807+00:00",
+      "next_recheck": "2027-03-27T11:45:54.804315971+00:00",
       "policy_fingerprint": "697c08e76f8fb1cd",
       "pr_number": null,
       "recommended_action": "MANUAL_REVIEW_FINDING",
@@ -2760,7 +2836,7 @@
     },
     "AS208795:POSSIBLE_MIXED_HOSTING": {
       "asn": 208795,
-      "attempts": 8,
+      "attempts": 9,
       "automatic_admission": false,
       "corrective_action_status": "NONE",
       "decision": "MANUAL_REVIEW",
@@ -3152,12 +3228,31 @@
           "resolution": "YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP",
           "status": "EVIDENCE_INSUFFICIENT",
           "sub_status": "EVIDENCE_INSUFFICIENT"
+        },
+        {
+          "attempts": 8,
+          "changed_at": "2026-12-27T11:45:54.804315971+00:00",
+          "evidence": "YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP",
+          "evidence_fingerprint": "2b425e4ce718773d",
+          "evidence_snapshot": {
+            "asn": 208795,
+            "policy_class": "CORE_CORPORATE",
+            "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          "fingerprint": "d407076c8dce06f3",
+          "last_researched": "2026-12-26T11:39:35.369169807+00:00",
+          "last_seen": "2026-12-20T15:46:27.151926928+00:00",
+          "next_recheck": "2026-12-27T11:39:35.369169807+00:00",
+          "policy_fingerprint": "9f821f4770e080e8",
+          "resolution": "YANDEXCLOUDKZ \"Cloud Services Kazakhstan\" LLP",
+          "status": "EVIDENCE_INSUFFICIENT",
+          "sub_status": "EVIDENCE_INSUFFICIENT"
         }
       ],
       "key": "AS208795:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-26T11:39:35.369169807+00:00",
+      "last_researched": "2026-12-27T11:45:54.804315971+00:00",
       "last_seen": "2026-12-20T15:46:27.151926928+00:00",
-      "next_recheck": "2026-12-27T11:39:35.369169807+00:00",
+      "next_recheck": "2027-03-27T11:45:54.804315971+00:00",
       "policy_fingerprint": "9f821f4770e080e8",
       "pr_number": null,
       "recommended_action": "MANUAL_REVIEW_FINDING",
@@ -3487,7 +3582,7 @@
     },
     "AS213952:POSSIBLE_MIXED_HOSTING": {
       "asn": 213952,
-      "attempts": 7,
+      "attempts": 8,
       "automatic_admission": false,
       "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
@@ -3852,12 +3947,31 @@
           "resolution": "YACLOUDII Yandex.Telecom LLC",
           "status": "EVIDENCE_INSUFFICIENT",
           "sub_status": "EVIDENCE_INSUFFICIENT"
+        },
+        {
+          "attempts": 7,
+          "changed_at": "2026-12-27T11:45:54.804315971+00:00",
+          "evidence": "YACLOUDII Yandex.Telecom LLC",
+          "evidence_fingerprint": "2a4fc03f0b7bb682",
+          "evidence_snapshot": {
+            "asn": 213952,
+            "policy_class": "CORE_CORPORATE",
+            "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          "fingerprint": "2dbd57934ada7b3f",
+          "last_researched": "2026-12-26T11:39:35.369169807+00:00",
+          "last_seen": "2026-12-20T15:46:27.151926928+00:00",
+          "next_recheck": "2026-12-27T11:39:35.369169807+00:00",
+          "policy_fingerprint": "88cc02d268a870d3",
+          "resolution": "YACLOUDII Yandex.Telecom LLC",
+          "status": "EVIDENCE_INSUFFICIENT",
+          "sub_status": "EVIDENCE_INSUFFICIENT"
         }
       ],
       "key": "AS213952:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-26T11:39:35.369169807+00:00",
+      "last_researched": "2026-12-27T11:45:54.804315971+00:00",
       "last_seen": "2026-12-20T15:46:27.151926928+00:00",
-      "next_recheck": "2026-12-27T11:39:35.369169807+00:00",
+      "next_recheck": "2027-03-27T11:45:54.804315971+00:00",
       "policy_fingerprint": "88cc02d268a870d3",
       "pr_number": null,
       "recommended_action": "MANUAL_REVIEW_FINDING",
@@ -4094,7 +4208,7 @@
     },
     "AS24638:POSSIBLE_MIXED_HOSTING": {
       "asn": 24638,
-      "attempts": 7,
+      "attempts": 8,
       "automatic_admission": false,
       "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
@@ -4507,12 +4621,31 @@
           "resolution": "RAMBLER-TELECOM-AS Rambler Internet Holding LLC",
           "status": "EVIDENCE_INSUFFICIENT",
           "sub_status": "EVIDENCE_INSUFFICIENT"
+        },
+        {
+          "attempts": 7,
+          "changed_at": "2026-12-27T11:45:54.804315971+00:00",
+          "evidence": "RAMBLER-TELECOM-AS Rambler Internet Holding LLC",
+          "evidence_fingerprint": "cf7e7b15dfa588ba",
+          "evidence_snapshot": {
+            "asn": 24638,
+            "policy_class": "CORE_CORPORATE",
+            "type": "POSSIBLE_MIXED_HOSTING"
+          },
+          "fingerprint": "99fe18ac2e6b1079",
+          "last_researched": "2026-12-26T11:39:35.369169807+00:00",
+          "last_seen": "2026-12-20T15:46:27.151926928+00:00",
+          "next_recheck": "2026-12-27T11:39:35.369169807+00:00",
+          "policy_fingerprint": "8d1d8361a6c4c602",
+          "resolution": "RAMBLER-TELECOM-AS Rambler Internet Holding LLC",
+          "status": "EVIDENCE_INSUFFICIENT",
+          "sub_status": "EVIDENCE_INSUFFICIENT"
         }
       ],
       "key": "AS24638:POSSIBLE_MIXED_HOSTING",
-      "last_researched": "2026-12-26T11:39:35.369169807+00:00",
+      "last_researched": "2026-12-27T11:45:54.804315971+00:00",
       "last_seen": "2026-12-20T15:46:27.151926928+00:00",
-      "next_recheck": "2026-12-27T11:39:35.369169807+00:00",
+      "next_recheck": "2027-03-27T11:45:54.804315971+00:00",
       "policy_fingerprint": "8d1d8361a6c4c602",
       "pr_number": null,
       "recommended_action": "MANUAL_REVIEW_FINDING",
@@ -5670,9 +5803,9 @@
     },
     "AS49505:MOAS_OR_ORIGIN_CHANGE": {
       "asn": 49505,
-      "attempts": 1,
+      "attempts": 2,
       "automatic_admission": false,
-      "corrective_action_status": "PENDING_PR",
+      "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
       "evidence": "RIPEstat reports a conflicting origin for 91.222.240.0/22",
       "evidence_fingerprint": "65ac2ba52c6d73eb",
@@ -5695,15 +5828,34 @@
           "policy_fingerprint": "2f7abda165d47f55",
           "resolution": "",
           "status": "RESEARCH_PENDING"
+        },
+        {
+          "attempts": 1,
+          "changed_at": "2026-12-27T11:45:54.804315971+00:00",
+          "evidence": "RIPEstat reports a conflicting origin for 91.222.240.0/22",
+          "evidence_fingerprint": "65ac2ba52c6d73eb",
+          "evidence_snapshot": {
+            "asn": 49505,
+            "policy_class": "SHARED_INFRA",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          "fingerprint": "2d0ccdfbd9878c27",
+          "last_researched": "2026-12-20T10:47:30.070626901+00:00",
+          "last_seen": "2026-12-20T09:22:27.613096474+00:00",
+          "next_recheck": "2026-12-27T10:47:30.070626901+00:00",
+          "policy_fingerprint": "2f7abda165d47f55",
+          "resolution": "RIPEstat reports a conflicting origin for 91.222.240.0/22",
+          "status": "CONFIRMED",
+          "sub_status": "ROUTING_ANOMALY_CONFIRMED"
         }
       ],
       "key": "AS49505:MOAS_OR_ORIGIN_CHANGE",
-      "last_researched": "2026-12-20T10:47:30.070626901+00:00",
+      "last_researched": "2026-12-27T11:45:54.804315971+00:00",
       "last_seen": "2026-12-20T09:22:27.613096474+00:00",
-      "next_recheck": "2026-12-27T10:47:30.070626901+00:00",
+      "next_recheck": "2027-01-03T11:45:54.804315971+00:00",
       "policy_fingerprint": "2f7abda165d47f55",
       "pr_number": null,
-      "recommended_action": "REVIEW_ROUTING_ANOMALY",
+      "recommended_action": "PERIODIC_RECHECK",
       "resolution": "RIPEstat reports a conflicting origin for 91.222.240.0/22",
       "rules_version": "v42-findings-v2",
       "severity": "HIGH",
@@ -6056,9 +6208,9 @@
     },
     "AS51115:MOAS_OR_ORIGIN_CHANGE": {
       "asn": 51115,
-      "attempts": 4,
+      "attempts": 5,
       "automatic_admission": false,
-      "corrective_action_status": "PENDING_PR",
+      "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
       "evidence": "RIPEstat reports a conflicting origin for 191.133.12.0/24",
       "evidence_fingerprint": "d72ba03066181fca",
@@ -6107,15 +6259,34 @@
           "resolution": "New prefix 177.122.194.0/24 observed with origins [136809]",
           "status": "RECHECK_PENDING",
           "sub_status": "ROUTING_ANOMALY_CONFIRMED"
+        },
+        {
+          "attempts": 4,
+          "changed_at": "2026-12-27T11:45:54.804315971+00:00",
+          "evidence": "RIPEstat reports a conflicting origin for 191.133.12.0/24",
+          "evidence_fingerprint": "d72ba03066181fca",
+          "evidence_snapshot": {
+            "asn": 51115,
+            "policy_class": "SHARED_INFRA",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          "fingerprint": "6f41979cb687f119",
+          "last_researched": "2026-12-20T10:47:30.070626901+00:00",
+          "last_seen": "2026-12-20T09:22:27.613096474+00:00",
+          "next_recheck": "2026-12-27T10:47:30.070626901+00:00",
+          "policy_fingerprint": "73f470921ed7d1df",
+          "resolution": "RIPEstat reports a conflicting origin for 191.133.12.0/24",
+          "status": "CONFIRMED",
+          "sub_status": "ROUTING_ANOMALY_CONFIRMED"
         }
       ],
       "key": "AS51115:MOAS_OR_ORIGIN_CHANGE",
-      "last_researched": "2026-12-20T10:47:30.070626901+00:00",
+      "last_researched": "2026-12-27T11:45:54.804315971+00:00",
       "last_seen": "2026-12-20T09:22:27.613096474+00:00",
-      "next_recheck": "2026-12-27T10:47:30.070626901+00:00",
+      "next_recheck": "2027-01-03T11:45:54.804315971+00:00",
       "policy_fingerprint": "73f470921ed7d1df",
       "pr_number": null,
-      "recommended_action": "REVIEW_ROUTING_ANOMALY",
+      "recommended_action": "PERIODIC_RECHECK",
       "resolution": "RIPEstat reports a conflicting origin for 191.133.12.0/24",
       "rules_version": "v42-findings-v2",
       "severity": "HIGH",
@@ -7561,6 +7732,6 @@
   "incidents": [],
   "rules_version": "v42-findings-v2",
   "schema": "v42-findings-state-v1",
-  "state_version": 83,
-  "updated_at": "2026-12-26T11:39:35.369169807+00:00"
+  "state_version": 85,
+  "updated_at": "2026-12-27T11:45:54.804315971+00:00"
 }
