@@ -108,8 +108,15 @@ func inventory(state fixtureState) (map[string]string, error) {
 		return nil, fmt.Errorf("parse release manifest inventory: %w", err)
 	}
 	legacyTextReference := release.Assets[emit.RUPlaintextCIDRFile] == nil && release.Assets[emit.RUPlaintextCIDRFile+".sha256sum"] == nil
+	legacySplitTextReference := release.Assets[emit.RUPlaintextV4CIDRFile] == nil &&
+		release.Assets[emit.RUPlaintextV4CIDRFile+".sha256sum"] == nil &&
+		release.Assets[emit.RUPlaintextV6CIDRFile] == nil &&
+		release.Assets[emit.RUPlaintextV6CIDRFile+".sha256sum"] == nil
 	for _, name := range emit.ClientArtifactFiles {
-		if !legacyTextReference || (name != emit.RUPlaintextCIDRFile && name != emit.RUPlaintextCIDRFile+".sha256sum") {
+		legacyTextName := name == emit.RUPlaintextCIDRFile || name == emit.RUPlaintextCIDRFile+".sha256sum"
+		legacySplitTextName := name == emit.RUPlaintextV4CIDRFile || name == emit.RUPlaintextV4CIDRFile+".sha256sum" ||
+			name == emit.RUPlaintextV6CIDRFile || name == emit.RUPlaintextV6CIDRFile+".sha256sum"
+		if !(legacyTextReference && legacyTextName) && !(legacySplitTextReference && legacySplitTextName) {
 			paths = append(paths, filepath.Join(state.Reference, name))
 		}
 		paths = append(paths, filepath.Join(state.Candidate, name))

@@ -75,6 +75,57 @@ func TestSharedReplayAndIndexMutation(t *testing.T) {
 	}
 }
 
+func TestInventoryAcceptsLegacyReferenceWithoutSplitPlaintextAssets(t *testing.T) {
+	reference := t.TempDir()
+	candidate := t.TempDir()
+	goldenDir := t.TempDir()
+	looReport := filepath.Join(candidate, "loo-report.json")
+	manifestPath := filepath.Join(reference, replay.ReleaseManifestName)
+
+	if err := os.WriteFile(manifestPath, []byte(`{"assets":{"geoip_RU.dat":{}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{looReport, filepath.Join(goldenDir, "manifest.v1.json"), filepath.Join(goldenDir, "expected_loo.tsv")} {
+		if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	legacyText := map[string]bool{
+		emit.RUPlaintextCIDRFile: true, emit.RUPlaintextCIDRFile + ".sha256sum": true,
+	}
+	legacySplitText := map[string]bool{
+		emit.RUPlaintextV4CIDRFile: true, emit.RUPlaintextV4CIDRFile + ".sha256sum": true,
+		emit.RUPlaintextV6CIDRFile: true, emit.RUPlaintextV6CIDRFile + ".sha256sum": true,
+	}
+	for _, name := range emit.ClientArtifactFiles {
+		if err := os.WriteFile(filepath.Join(candidate, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if legacyText[name] || legacySplitText[name] {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(reference, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	state := fixtureState{Fixture: Fixture{Reference: reference, Candidate: candidate, LOOReport: looReport},
+		goldenDir: goldenDir, manifestPath: manifestPath}
+	got, err := inventory(state)
+	if err != nil {
+		t.Fatalf("legacy manifest without split text assets was rejected: %v", err)
+	}
+	for name := range legacySplitText {
+		if _, ok := got[filepath.Join(candidate, name)]; !ok {
+			t.Errorf("candidate split asset %s was omitted from inventory", name)
+		}
+		if _, ok := got[filepath.Join(reference, name)]; ok {
+			t.Errorf("legacy reference split asset %s was unexpectedly inventoried", name)
+		}
+	}
+}
+
 func TestCorruptionControlsKeepSharedInputsIntact(t *testing.T) {
 	inputs := t.TempDir()
 	path := filepath.Join(inputs, "iana-ipv4-special-registry.csv")
