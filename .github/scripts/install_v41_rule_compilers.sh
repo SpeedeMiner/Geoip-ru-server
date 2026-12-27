@@ -56,7 +56,6 @@ v41_fetch_pinned_tool() {
     sing-box) v41_fetch_compiler 'https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-linux-amd64.tar.gz' "$archive" '24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33' ;;
     mihomo) v41_fetch_compiler 'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-compatible-v1.19.35.gz' "$archive" '798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f' ;;
     xray) v41_fetch_compiler 'https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-linux-64.zip' "$archive" '8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40' ;;
-    ruff) v41_fetch_compiler 'https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-x86_64-unknown-linux-gnu.tar.gz' "$archive" '94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3' ;;
     go-sdk) v41_fetch_compiler 'https://github.com/actions/go-versions/releases/download/1.26.12-48338781608/go-1.26.12-linux-x64.tar.gz' "$archive" 'b3cbd93ba8afb94dbbfe6dbccb531b8c222e787b966d951aa8f74a2eaeb17a08' ;;
     *) rm -f -- "$archive"; echo "ERROR: no pinned tool: $tool" >&2; return 1 ;;
   esac
@@ -74,13 +73,6 @@ install_v41_mihomo() {
   v41_fetch_pinned_tool mihomo "$dest/$archive" || return
   gzip -dc "$dest/$archive" > "$dest/mihomo" || return
   chmod 0755 "$dest/mihomo"
-}
-
-install_v41_ruff() {
-  local dest="$1" archive=ruff-x86_64-unknown-linux-gnu.tar.gz
-  v41_fetch_pinned_tool ruff "$dest/$archive" || return
-  tar -xOzf "$dest/$archive" ruff-x86_64-unknown-linux-gnu/ruff > "$dest/ruff" || return
-  chmod 0755 "$dest/ruff"
 }
 
 # The official actions/go-versions archive is independently digest-locked.
