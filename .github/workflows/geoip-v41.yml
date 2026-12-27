@@ -287,7 +287,7 @@ jobs:
             [[ -z "$f" ]] && continue
             case "$f" in
               .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
-              internal/policy/**|internal/replay/**|internal/gate/**|internal/emit/**|internal/bgpindex/**|\
+              internal/policy/**|internal/replay/**|internal/gate/**|internal/emit/**|internal/bgpindex/**|internal/maint/health/**|\
               internal/ipset/**|internal/sourcehealth/**|internal/upstream/**|internal/pubgen/**|internal/fileutil/**|internal/geoipproto/**|\
               cmd/geoip-ctl/**|go.mod|go.sum|\
               .github/scripts/*|.github/data/v42-temporary-hold-policy.json|\
