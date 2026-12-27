@@ -1,15 +1,14 @@
-# Current state / resume from — golden LOO repin and snapshot pruning protection, 2026-12-27 UTC
+# Current state / resume from — PR #335 split RU IPv4/IPv6 lists after LOO repin, 2026-12-27 UTC
 
-- F-ID N/A, R1. Base `origin/main` / implementation test HEAD `4b87ad3` (based on `ce1004cfad08454247ee51d578282c84dbd71dec`); local branch `fix/repin-golden-loo-and-protect-prune`. Repinned the LOO golden to snapshot `52122407982.1` (release `f243a3c67147ff99b5e00b7804f28460b951ff8f`, source `ce1004cfad08454247ee51d578282c84dbd71dec`), protected all golden tags from release pruning, and updated the Wave 15A snapshot references. Replay PASS; native-core LOO measured 42 scenarios; `verify-golden` PASS (43 rows); `go test -race ./...` PASS. IPv4/IPv6 coverage unchanged. Draft [PR #336](https://github.com/SpeedeMiner/Geoip-ru-server/pull/336) merged at `996e55d7ed2fad0a0fd5d45258d40b3b22f04607`; all required checks, including `source-loo (52122407982.1)`, PASS. PR #335 is being rebased onto the updated main; no production publication is asserted.
+- F-ID N/A, R1. Base `origin/main` `996e55d7ed2fad0a0fd5d45258d40b3b22f04607`; PR #335 branch `feat/split-plaintext-v4-v6-cidrs`, implementation test HEAD `11b8a9f3ccfc452f4bdc62c428a7a40fd0daeaac` (checkpoint-only amend pending). Rebased the three PR commits onto the merged golden LOO hotfix; a conflict in this checkpoint was resolved by preserving both task records. Emits `geoip_RU_v4.txt` and `geoip_RU_v6.txt`, preserves `geoip_RU.txt`, verifies family and union parity, and retains compatibility with old manifests. `go test -race ./...`, `bash -n .github/scripts/*.sh`, and `git diff --check origin/main...HEAD` PASS. IPv4/IPv6 coverage unchanged; no production publication. PR #335 remains Draft until exact-head checks finish; its earlier `source-loo (50543622160.1)` failure was on the pre-hotfix base.
+
+## Merged PR reconciliation — golden LOO repin and snapshot pruning protection, 2026-12-27 UTC
+
+- [PR #336](https://github.com/SpeedeMiner/Geoip-ru-server/pull/336) merged as `996e55d7ed2fad0a0fd5d45258d40b3b22f04607` from tested head `0956414d4cef61c48f388cec76cae41e8a99a5c7`. Required checks, including `source-loo (52122407982.1)`, passed. `publish` and `dispatch-cas` were skipped by PR conditions. No production publication is asserted.
 
 ## Merged PR reconciliation — release rolling legacy asset pruning, 2026-12-27 UTC
 
 - GitHub confirms [PR #334](https://github.com/SpeedeMiner/Geoip-ru-server/pull/334) merged at `ce1004cfad08454247ee51d578282c84dbd71dec` (checked HEAD `858c565f66fd52092a49d564651287450b759600`). No production publication is asserted by this reconciliation.
-
-# Current state / resume from — split RU plaintext IPv4/IPv6 lists, 2026-12-27 UTC
-
-- F-ID N/A, R1. Base `origin/main` `ce1004cfad08454247ee51d578282c84dbd71dec`; Draft [PR #335](https://github.com/SpeedeMiner/Geoip-ru-server/pull/335), branch `feat/split-plaintext-v4-v6-cidrs`. Emits canonical `geoip_RU_v4.txt` and `geoip_RU_v6.txt` with Release checksums, preserves `geoip_RU.txt`, verifies split-family/union parity against RU DAT, and retains old CAS/release-manifest compatibility. IPv4/IPv6 address coverage is unchanged; no production publication.
-- Original implementation commit `f7044ac45da361c217f13512271d2090668d667f`: local `go test -race ./...` PASS; PR `compile-geoip-ctl`, `lint`, `regression`, `tests`, `pr-baseline`, and assemble PASS. Candidate binding failed because the workflow artifact omitted the new split files. `source-loo` failed because the pinned tag `geoip-v41-snapshot-50543622160.1` has no GitHub Release (`release not found`). Added both files and their sidecars to the assembled candidate artifact and added checksum verification in the workflow; ciguard race tests PASS on the fix. Current PR checks pending for the fix commit; preserve production gates and do not merge while `source-loo` is unresolved.
 
 # Current state / resume from — review-after renewal automation, 2026-12-27 UTC
 
