@@ -94,7 +94,7 @@ AS8369	Intersvyaz	Intersvyaz-2 JSC	RIR_RU+COMPANY_ALLOWLIST	INTERSVYAZ-AS	Inters
 AS8371	-	-	RIR_RU	VIMPELCOM-NN	PJSC Vimpelcom	RU	6	0
 AS8381	-	-	RIR_RU	BAYDAR-AS	PE Pusko Iliya Viktorovich	RU	1	0
 AS8382	-	-	RIR_RU	IRTEL-AS	PJSC Rostelecom	RU	1	0
-AS8393	-	-	RIR_BY/KZ	ASTEL-AS	ASTEL JSC	KZ	10	0
+AS8393	ASTEL	"ASTEL" JSC	RIR_BY/KZ+COMPANY_ALLOWLIST	ASTEL-AS	ASTEL JSC	KZ	10	0
 AS8395	-	-	RIR_RU	EAST-AS	East Telecom Ltd.	RU	1	1
 AS8398	-	-	RIR_RU	TVERSU	Tver Region Center of Informatization at Tver State University	RU	3	0
 AS8402	Beeline/VimpelCom	PJSC VimpelCom / Corbina	RIR_RU+COMPANY_ALLOWLIST	CORBINA-AS	PJSC Vimpelcom	RU	16	1
@@ -109,7 +109,7 @@ AS8440	-	-	RIR_RU	SNCNET-AS	S.SETEVAYA SVYAZ OOO	RU	3	1
 AS8441	-	-	RIR_RU	GARANTSERVICE-AS	OOO NPP Garant Service University	RU	1	0
 AS8443	-	-	RIR_RU	SKHDSV-AS	PJSC Rostelecom	RU	1	0
 AS8460	-	-	RIR_RU	ONSAKH-AS	PE Nikonov Evgeniy Vitalevich	RU	1	0
-AS8470	-	-	RIR_RU	MACOMNET	JSC Macomnet	RU	4	1
+AS8470	Macomnet	JSC Macomnet	RIR_RU+COMPANY_ALLOWLIST	MACOMNET	JSC Macomnet	RU	4	1
 AS8475	-	-	RIR_RU	UUST	Federal State Budgetary Educational Institution of Higher Education Ufa University of Science and Technology	RU	3	0
 AS8480	-	-	RIR_RU	USATU-AS	Federal State Budget Educational Institution of Higher Education Ufa University of Science and Technology	RU	3	0
 AS8484	-	-	RIR_RU	NCLOUDTECH-AS	Novye oblachnye technologii LLC	RU	1	0
@@ -131,7 +131,7 @@ AS8615	-	-	RIR_RU	CNT-AS	Central Telegraph Public Joint-stock Company	RU	6	0
 AS8629	-	-	RIR_RU	MCNTT-AS	Moscow Center of New Telecommunication Technologies JSC	RU	2	0
 AS8630	-	-	RIR_RU	CHUVSU	Fedaral State Educational Institution of higher professional Education 'Chuvash State University'	RU	2	0
 AS8636	-	-	RIR_RU	MAXNET	MAXnet Systems Ltd.	RU	9	1
-AS8641	-	-	RIR_RU	NAUKANET-AS	LLC Nauka-Svyaz	RU	50	3
+AS8641	Nauka-Svyaz	LLC "Nauka-Svyaz"	RIR_RU+COMPANY_ALLOWLIST	NAUKANET-AS	LLC Nauka-Svyaz	RU	50	3
 AS8654	-	-	RIR_RU	CRIMEAINFOCOM-AS	Crimeainfocom Ltd	RU	2	0
 AS8662	-	-	RIR_RU	LENENERGO	PJSC Rosseti Lenenergo	RU	1	0
 AS8663	-	-	RIR_RU	KUBANNET	Federal State Budgetary Educational Institution of Higher Education Kuban State University	RU	2	0
@@ -199,7 +199,7 @@ AS12406	-	-	RIR_BY/KZ	BN-AS	Business Network Ltd	BY	13	1
 AS12418	-	-	RIR_RU	QUANTUM	Quantum CJSC	RU	27	3
 AS12456	-	-	RIR_RU	KLG-AS	KL Group LLC	RU	1	0
 AS12484	-	-	RIR_RU	BORISLTD-AS	Boris Ltd.	RU	2	0
-AS12494	-	-	RIR_RU	ASN-POSTLTD	OOO Post ltd	RU	28	1
+AS12494	Post ltd	OOO "Post ltd"	RIR_RU+COMPANY_ALLOWLIST	ASN-POSTLTD	OOO Post ltd	RU	28	1
 AS12500	-	-	RIR_RU	RCS-PNZ-AS	TransLinkPlus LLC	RU	3	0
 AS12507	-	-	RIR_RU	SWIFT-TRACE-AS	Swift Trace ltd.	RU	1	0
 AS12543	-	-	RIR_RU	KUBTELECOM-AS	PJSC Vimpelcom	RU	3	0
@@ -211,7 +211,7 @@ AS12683	-	-	RIR_RU	STATEL-AS	PJSC Rostelecom	RU	10	0
 AS12686	T-Bank	TBANK JSC (Rosbank legacy ASN)	RIR_RU+COMPANY_ALLOWLIST	ROSBANK-AS	TBANK JSC	RU	4	0
 AS12688	-	-	RIR_RU	BAIKALTRANSTELECOM	Joint Stock Company TransTeleCom	RU	7	0
 AS12690	-	-	RIR_RU	MKSNET-AS	JSC ER-Telecom Holding	RU	1	0
-AS12695	-	-	RIR_RU	DINET-AS	LLC Digital Network	RU	96	9
+AS12695	Digital Network	LLC Digital Network	RIR_RU+COMPANY_ALLOWLIST	DINET-AS	LLC Digital Network	RU	96	9
 AS12714	MegaFon	PJSC MegaFon	RIR_RU+COMPANY_ALLOWLIST	MEGAFON-AS	PJSC MegaFon	RU	98	2
 AS12722	-	-	RIR_RU	RECONN	RECONN LLC	RU	13	4
 AS12724	-	-	RIR_RU	LASERNET-AS	Prokhorov General Physics Institute Russian Academy of Sciences RAS (GPI)	RU	2	0
@@ -515,7 +515,7 @@ AS29190	-	-	RIR_RU	OVERTA-AS	MTS PJSC	RU	16	0
 AS29194	-	-	RIR_RU	ASN-TVT	MTS PJSC	RU	19	0
 AS29196	-	-	RIR_RU	ENGINEER-NETWORKS-TELECOM-RU-AS	LLC INZHENERNYE SETI - TELEKOM	RU	3	0
 AS29209	-	-	RIR_RU	SPBMTS-AS	MTS PJSC	RU	1	0
-AS29226	-	-	RIR_RU	MASTERTEL-AS	JSC Mastertel	RU	43	4
+AS29226	Mastertel	JSC Mastertel	RIR_RU+COMPANY_ALLOWLIST	MASTERTEL-AS	JSC Mastertel	RU	43	4
 AS29233	-	-	RIR_RU	IIP-NET-AS29233	Telecommunications center UMOS LLC	RU	1	0
 AS29258	-	-	RIR_RU	JETINFO-AS	JSC Jet Infosystems	RU	1	0
 AS29285	-	-	RIR_RU	AMTMGTS-AS	PJSC Moscow city telephone network	RU	1	0
@@ -834,7 +834,7 @@ AS35780	-	-	RIR_RU	LOGIX-AS	Logix Telecom LLC	RU	1	0
 AS35783	-	-	RIR_RU	INFO-CONNECT-AS	Info-connect Ltd.	RU	1	0
 AS35802	-	-	RIR_RU	NBKI-AS	OAO National bureau of credit history	RU	1	0
 AS35807	SkyNet	SkyNet Ltd	RIR_RU+COMPANY_ALLOWLIST	AS-SKYNET-SPB	SkyNet Ltd.	RU	9	1
-AS35810	-	-	RIR_RU	BIGTELECOM-AS	Big Telecom JSC	RU	4	2
+AS35810	Big Telecom	Big Telecom JSC	RIR_RU+COMPANY_ALLOWLIST	BIGTELECOM-AS	Big Telecom JSC	RU	4	2
 AS35815	-	-	RIR_RU	URALCOMSETI-AS	LLC Cifrovie Seti Urala	RU	3	0
 AS35816	-	-	RIR_RU	SEVSTAR	Lancom Ltd.	RU	15	1
 AS35824	-	-	RIR_RU	COMMASTER-AS	Commaster Ltd.	RU	2	0
@@ -4132,7 +4132,7 @@ AS203748	-	-	RIR_RU	ITGRAD	Enterprise Cloud Ltd.	RU	0	1
 AS203749	O2Cloud O2 Cloud	O2Cloud O2 Cloud, LLC	RIR_RU+COMPANY_ALLOWLIST	O2CLOUD	O2 Cloud LLC	RU	1	0
 AS203750	-	-	RIR_RU	CIT-ASN-RMS	LLC Information Technology Center	RU	1	0
 AS203753	-	-	RIR_RU	TWOCLOUD-AS	Individual Entrepreneur Lopushenko Vladislav Olegovich	RU	1	0
-AS203784	-	-	RIR_RU	FIBERTELECOM-AS	Fiber Telecom Ltd	RU	1	1
+AS203784	Fiber Telecom	Fiber Telecom Ltd	RIR_RU+COMPANY_ALLOWLIST	FIBERTELECOM-AS	Fiber Telecom Ltd	RU	1	1
 AS203791	-	-	RIR_RU	ASKURIER	OOO Kurier	RU	1	0
 AS203794	-	-	RIR_RU	GALS-TELECOM-AS	LLC Gals-Telecom	RU	2	0
 AS203799	-	-	RIR_BY/KZ	ASTANTALTECH	LLC TANTAL-TECH	BY	1	0

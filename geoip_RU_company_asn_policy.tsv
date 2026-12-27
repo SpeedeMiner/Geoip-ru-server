@@ -285,3 +285,11 @@ AS25355	SHARED_INFRA	Intelecom	Shared infrastructure; no claim that all tenants 
 AS28890	SHARED_INFRA	INSYS	Shared infrastructure; no claim that all tenants are first-party
 AS8749	SHARED_INFRA	Redcom-lnternet	Shared infrastructure; no claim that all tenants are first-party
 AS44206	CORE_CORPORATE	Sibirskie Seti	Dedicated corporate/first-party origin
+AS8393	SHARED_INFRA	ASTEL	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS29226	SHARED_INFRA	Mastertel	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS8470	SHARED_INFRA	Macomnet	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS8641	SHARED_INFRA	Nauka-Svyaz	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS12695	SHARED_INFRA	Digital Network	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS35810	SHARED_INFRA	Big Telecom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS203784	SHARED_INFRA	Fiber Telecom	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
+AS12494	SHARED_INFRA	Post ltd	Shared hosting, CDN, cloud, access or transit infrastructure; retain exact and subnet blocks
