@@ -353,11 +353,14 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		extendDays := fs.Int("extend-days", 90, "days to add to verified review dates")
 		apply := fs.Bool("apply", false, "write only renewals that pass origin and registration checks")
 		datPath := fs.String("dat", "", "optional geoip_RU.dat used to verify routing fixtures")
+		verifyRKNSnapshot := fs.Bool("verify-rkn-snapshot", false, "compare reviewed RKN IP records with the live registry snapshot")
+		rknSnapshotURL := fs.String("rkn-snapshot-url", "https://registry.ctreserve.de/api/v3/snapshot/", "RKN snapshot URL")
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
 			return exitIOError
 		}
 		report, err := maint.RunReviewAfterVerification(context.Background(), maint.ReviewAfterOptions{
 			DataDir: *dataDir, WithinDays: *withinDays, ExtendDays: *extendDays, Apply: *apply, DATPath: *datPath,
+			VerifyRKNSnapshot: *verifyRKNSnapshot, RKNSnapshotURL: *rknSnapshotURL,
 		})
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)

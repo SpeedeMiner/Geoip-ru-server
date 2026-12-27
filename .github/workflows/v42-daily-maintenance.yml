@@ -210,14 +210,22 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/v42-maint-out/review-after"
           /tmp/geoip-ctl maint verify-review-dates --data-dir .github/data \
-            --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" --within-days 14 --extend-days 90 --apply=false \
+            --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" --within-days 14 --extend-days 90 --apply=false --verify-rkn-snapshot \
             > "$RUNNER_TEMP/v42-maint-out/review-after/report.json"
           renewable="$(jq -er '.renewable' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")"
           manual="$(jq -er '.needs_manual_review' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")"
+          still_blocked="$(jq -er '.rkn_freshness.still_blocked' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")"
+          unblocked_count="$(jq -er '.rkn_freshness.unblocked_candidates | length' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")"
+          unblocked="$(jq -r '.rkn_freshness.unblocked_candidates | join(", ")' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")"
           echo "renewable_count=$renewable" >> "$GITHUB_OUTPUT"
           echo "manual_review_count=$manual" >> "$GITHUB_OUTPUT"
           cp "$RUNNER_TEMP/v42-release/geoip_RU.dat" "$RUNNER_TEMP/v42-maint-out/review-after/geoip_RU.dat"
           echo "Review-after dry-run: renewable=$renewable, manual_review=$manual" >> "$GITHUB_STEP_SUMMARY"
+          echo "RKN snapshot audit: still_blocked=$still_blocked, unblocked_candidates=$unblocked_count" >> "$GITHUB_STEP_SUMMARY"
+          echo "Unblocked candidate CIDRs: ${unblocked:-none}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$(jq -r '.rkn_freshness.snapshot_error' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")" != "" ]]; then
+            echo "RKN snapshot unavailable: $(jq -r '.rkn_freshness.snapshot_error' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload review-after inputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
