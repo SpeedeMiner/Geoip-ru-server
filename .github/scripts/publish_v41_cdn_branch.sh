@@ -28,6 +28,7 @@ if [[ "$(git -C "$tmp" rev-parse refs/published/release)" != "$SNAPSHOT_SHA" ]];
 fi
 expected="$(printf '100644 blob %s\n' "${V41_CDN_FILES[@]}" | LC_ALL=C sort)"
 legacy="$(printf '100644 blob %s\n' "${V41_LEGACY_CDN_FILES[@]}" | LC_ALL=C sort)"
+pre_plaintext="$(printf '100644 blob %s\n' "${V41_PRE_PLAINTEXT_CDN_FILES[@]}" | LC_ALL=C sort)"
 tree_inventory() {
   # Inspect the root exactly, including directory entries that -r would hide.
   git -C "$tmp" ls-tree --format='%(objectmode) %(objecttype) %(path)' "$@" | LC_ALL=C sort
@@ -41,7 +42,7 @@ if remote_git ls-remote --exit-code --refs origin "$cdn_ref" > "$tmp/cdn-remote"
   [[ "$(git -C "$tmp" rev-parse refs/published/cdn)" == "$previous" ]]
   previous_inventory="$(tree_inventory "$previous")"
   # Accept only the exact old tree for the transition or the exact new tree.
-  if [[ "$previous_inventory" != "$expected" && "$previous_inventory" != "$legacy" ]]; then
+  if [[ "$previous_inventory" != "$expected" && "$previous_inventory" != "$legacy" && "$previous_inventory" != "$pre_plaintext" ]]; then
     echo "::error::Existing cdn branch has unexpected files or modes"
     exit 1
   fi
