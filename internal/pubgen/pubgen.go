@@ -465,28 +465,58 @@ func ghDelete(path string, tolerate404 bool) error {
 
 // DefaultFetch fetches <=16384 bytes via HTTPS with a custom User-Agent.
 func DefaultFetch(fetchURL string, timeout time.Duration) ([]byte, error) {
+	return defaultFetchWithBackoff(fetchURL, timeout, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}, time.Sleep)
+}
+
+func defaultFetchWithBackoff(fetchURL string, timeout time.Duration, retryDelays []time.Duration, sleep func(time.Duration)) ([]byte, error) {
 	client := &http.Client{Timeout: timeout}
-	req, err := http.NewRequest(http.MethodGet, fetchURL, nil)
-	if err != nil {
-		return nil, err
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequest(http.MethodGet, fetchURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "GeoIP-v41-generation")
+		resp, err := client.Do(req)
+		if err != nil {
+			if attempt >= len(retryDelays) {
+				return nil, err
+			}
+			if sleep != nil {
+				sleep(retryDelays[attempt])
+			}
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			status := resp.StatusCode
+			_ = resp.Body.Close()
+			if !transientFetchStatus(status) || attempt >= len(retryDelays) {
+				return nil, fmt.Errorf("HTTP %d fetching %s", status, fetchURL)
+			}
+			if sleep != nil {
+				sleep(retryDelays[attempt])
+			}
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, 16385))
+		_ = resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		if len(data) > 16384 {
+			return nil, errors.New("oversized generation metadata")
+		}
+		return data, nil
 	}
-	req.Header.Set("User-Agent", "GeoIP-v41-generation")
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
+}
+
+func transientFetchStatus(status int) bool {
+	switch status {
+	case http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway,
+		http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	default:
+		return false
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d fetching %s", resp.StatusCode, fetchURL)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 16385))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > 16384 {
-		return nil, errors.New("oversized generation metadata")
-	}
-	return data, nil
 }
 
 // DefaultAPI calls `gh api <path>`.

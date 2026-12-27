@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,6 +17,54 @@ import (
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
+
+func TestDefaultFetchWithBackoff(t *testing.T) {
+	t.Run("recovers after transient 503 responses", func(t *testing.T) {
+		attempts := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			attempts++
+			if attempts < 3 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_, _ = w.Write([]byte("generation"))
+		}))
+		defer server.Close()
+
+		got, err := defaultFetchWithBackoff(server.URL, time.Second, []time.Duration{0, 0, 0}, nil)
+		if err != nil || string(got) != "generation" || attempts != 3 {
+			t.Fatalf("fetch = %q, err=%v, attempts=%d", got, err, attempts)
+		}
+	})
+
+	t.Run("does not retry 404", func(t *testing.T) {
+		attempts := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			attempts++
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		defer server.Close()
+
+		_, err := defaultFetchWithBackoff(server.URL, time.Second, []time.Duration{0, 0, 0}, nil)
+		if err == nil || err.Error() != fmt.Sprintf("HTTP 404 fetching %s", server.URL) || attempts != 1 {
+			t.Fatalf("err=%v, attempts=%d", err, attempts)
+		}
+	})
+
+	t.Run("returns final 503 after exhausting retries", func(t *testing.T) {
+		attempts := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			attempts++
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		defer server.Close()
+
+		_, err := defaultFetchWithBackoff(server.URL, time.Second, []time.Duration{0, 0, 0}, nil)
+		if err == nil || err.Error() != fmt.Sprintf("HTTP 503 fetching %s", server.URL) || attempts != 4 {
+			t.Fatalf("err=%v, attempts=%d", err, attempts)
+		}
+	})
+}
 
 func TestValidTagAndManifestGeneration(t *testing.T) {
 	for _, tag := range []string{"v41.0", "v41.3", "geoip-v41-snapshot-123.1"} {

@@ -20,7 +20,7 @@ readback() {
   # that any of the client files need to be uploaded again.
   download() {
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-      --retry 2 --retry-all-errors --connect-timeout 15 --max-time 45 --max-filesize 8388608 \
+      --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 15 --max-time 45 --max-filesize 8388608 \
       --output "$dir/$1" "$url/$1"
   }
   download "$file" || return
@@ -37,7 +37,16 @@ if [[ "$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" r
   echo "::error::Cannot verify v41 publication: release branch differs from $SNAPSHOT_SHA"
   exit 1
 fi
-if ! readback "$branch_uri" "$dest/raw"; then
+branch_verified=0
+for delay in 0 5 15 30 60; do
+  if (( delay )); then sleep "$delay"; fi
+  rm -f -- "$dest/raw"
+  if readback "$branch_uri" "$dest/raw"; then
+    branch_verified=1
+    break
+  fi
+done
+if (( ! branch_verified )); then
   echo "::error::v41 release commit files differ from the staged candidate: $SNAPSHOT_SHA"
   exit 1
 fi
