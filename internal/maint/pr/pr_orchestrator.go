@@ -1417,6 +1417,26 @@ func resolveManagedPlanTargets(kind string, plan map[string]any) (map[string]str
 		targets[rel] = text
 		relPaths = append(relPaths, rel)
 	}
+	if kind == "admission" {
+		// The TSV is the canonical company registry. Older or interrupted plans
+		// may contain a TXT value generated from a different starting file, so
+		// never let the two copies reach the writer with independent contents.
+		canonical, ok := targets[".github/data/"+companyPlanFile]
+		if !ok {
+			return nil, nil, fmt.Errorf("admission plan missing canonical company registry %q", companyPlanFile)
+		}
+		targets[companyTXTPlanFile] = canonical
+		foundTXT := false
+		for _, rel := range relPaths {
+			if rel == companyTXTPlanFile {
+				foundTXT = true
+				break
+			}
+		}
+		if !foundTXT {
+			relPaths = append(relPaths, companyTXTPlanFile)
+		}
+	}
 	sort.Strings(relPaths)
 	return targets, relPaths, nil
 }

@@ -402,6 +402,20 @@ func TestManagedPRPublish_AdmissionSynchronizesDifferentRegistryHeaders(t *testi
 	}); err != nil {
 		t.Fatal(err)
 	}
+	plan, err := readJSONMap(planPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, ok := plan["updated_contents"].(map[string]any)
+	if !ok {
+		t.Fatalf("updated_contents has type %T", plan["updated_contents"])
+	}
+	// Reproduce a stale plan created while the TSV and TXT had different
+	// headers. The publisher must normalize both targets from the canonical TSV.
+	updated[companyTXTPlanFile] = "stale, independently generated TXT\n"
+	if err := writeJSON(planPath, plan); err != nil {
+		t.Fatal(err)
+	}
 	srv := newMockGitHubPRServer(t, bareDir, baseSHA)
 	res, err := RunManagedPRPublish(ManagedPRPublishOptions{
 		Kind: "admission", Repo: "SpeedeMiner/Geoip-ru-server", RepoDir: repoDir,
