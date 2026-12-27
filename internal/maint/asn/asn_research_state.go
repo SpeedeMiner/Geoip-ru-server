@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -186,8 +187,9 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 	for key, value := range entry {
 		out[key] = value
 	}
+	reconcileZeroDeltaCovered(out)
 	prune := false
-	switch researchText(entry["lifecycle_status"]) {
+	switch researchText(out["lifecycle_status"]) {
 	case "REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING":
 		prune = true
 	}
@@ -222,6 +224,32 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 		}
 	}
 	return out
+}
+
+// reconcileZeroDeltaCovered retires stale manual research states when a
+// persisted exact coverage result proves the candidate adds no uncovered IPs.
+// Keep the gate narrow so corporate, automatic, and non-zero-gain work remains
+// available for its normal review path.
+func reconcileZeroDeltaCovered(entry map[string]any) bool {
+	if entry["automatic_admission"] == true || strings.TrimSpace(researchText(entry["presumed_group"])) != "" {
+		return false
+	}
+	switch researchText(entry["lifecycle_status"]) {
+	case "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "MANUAL_REVIEW":
+	default:
+		return false
+	}
+	coverage, _ := entry["coverage"].(map[string]any)
+	if coverage["zero_gain_protected_shift"] != true {
+		return false
+	}
+	entry["lifecycle_status"] = "ALREADY_COVERED"
+	if asn, err := researchCounter(entry["asn"]); err == nil && asn > 0 {
+		v4, _ := researchPrefixList(entry["active_ipv4_prefixes"])
+		v6, _ := researchPrefixList(entry["active_ipv6_prefixes"])
+		entry["fingerprint"] = researchFingerprint(uint32(asn), researchText(entry["organization"]), researchText(entry["registration_country"]), researchText(entry["regional_affiliation"]), researchText(entry["recommended_class"]), "ALREADY_COVERED", v4, v6)
+	}
+	return true
 }
 
 // Coverage CIDR lists can be much larger than the state fields that consume
@@ -365,13 +393,17 @@ func researchQueue(state map[string]any, now time.Time) ([]uint32, int) {
 	for key, raw := range state["candidates"].(map[string]any) {
 		entry := raw.(map[string]any)
 		status := researchText(entry["lifecycle_status"])
-		priority, stamp := 1, researchTime(entry["last_researched_at"])
+		priority, stamp := 2, researchTime(entry["last_researched_at"])
 		next := researchTime(entry["next_recheck_at"])
 		switch status {
 		case "ADMITTED", "PUBLICATION_PENDING", "PUBLISHED", "REJECTED_POLICY":
 			continue
 		case "", "NEW", "RESEARCH_PENDING", "RECHECK_PENDING":
-			priority, stamp = 0, researchTime(entry["first_seen_at"])
+			priority, stamp = 1, researchTime(entry["first_seen_at"])
+			country := strings.ToUpper(strings.TrimSpace(researchText(entry["registration_country"])))
+			if len(ixpDiscoverySources(entry)) > 0 || (country != "" && !ixpRegionalCountry(country)) {
+				priority = 0
+			}
 		case "PR_PENDING", "PR_CREATED", "CI_PENDING", "CI_FAILED", "MERGE_PENDING", "ADMISSION_PLANNED", "VALIDATION_PENDING", "VALIDATION_FAILED", "BLOCKED_AUTHORIZATION":
 			batchID := researchText(entry["admission_batch_id"])
 			batch, _ := batches[batchID].(map[string]any)
