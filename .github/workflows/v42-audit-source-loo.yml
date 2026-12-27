@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        snapshot: ['50543622160.1']
+        snapshot: ['52122407982.1']
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -81,7 +81,7 @@ jobs:
           printf '%s  %s\n' "$manifest_sha" "$manifest" | sha256sum --check --strict
           [[ "$(jq -er '.source_commit' "$manifest")" == "$source_sha" ]]
           patterns=()
-          jq -er '.assets | select(length == 16) | to_entries[] | [.key, .value.sha256, .value.bytes] | @tsv' "$manifest" > "$RUNNER_TEMP/loo-pins.tsv"
+          jq -er '.assets | select(length >= 16) | to_entries[] | [.key, .value.sha256, .value.bytes] | @tsv' "$manifest" > "$RUNNER_TEMP/loo-pins.tsv"
           while IFS=$'\t' read -r name sha size; do
             [[ "$name" =~ ^[A-Za-z0-9_.-]+$ && "$sha" =~ ^[0-9a-f]{64}$ && "$size" =~ ^[0-9]+$ ]]
             patterns+=(--pattern "$name")

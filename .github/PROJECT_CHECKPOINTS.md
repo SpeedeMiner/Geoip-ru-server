@@ -1,3 +1,11 @@
+# Current state / resume from — golden LOO repin and snapshot pruning protection, 2026-12-27 UTC
+
+- F-ID N/A, R1. Base `origin/main` / implementation test HEAD `4b87ad3` (based on `ce1004cfad08454247ee51d578282c84dbd71dec`); local branch `fix/repin-golden-loo-and-protect-prune`. Repinned the LOO golden to snapshot `52122407982.1` (release `f243a3c67147ff99b5e00b7804f28460b951ff8f`, source `ce1004cfad08454247ee51d578282c84dbd71dec`), protected all golden tags from release pruning, and updated the Wave 15A snapshot references. Replay PASS; native-core LOO measured 42 scenarios; `verify-golden` PASS (43 rows); `go test -race ./...` PASS. IPv4/IPv6 coverage unchanged. Publication is blocked by the applicable user instruction prohibiting push; no new PR or merge performed. Existing Draft [PR #335](https://github.com/SpeedeMiner/Geoip-ru-server/pull/335) currently has `source-loo (50543622160.1)` FAIL and the other required checks PASS; it has not been rebased or updated. Next: resume PR work only within the user's push and merge restrictions.
+
+## Merged PR reconciliation — release rolling legacy asset pruning, 2026-12-27 UTC
+
+- GitHub confirms [PR #334](https://github.com/SpeedeMiner/Geoip-ru-server/pull/334) merged at `ce1004cfad08454247ee51d578282c84dbd71dec` (checked HEAD `858c565f66fd52092a49d564651287450b759600`). No production publication is asserted by this reconciliation.
+
 # Current state / resume from — review-after renewal automation, 2026-12-27 UTC
 
 - F-ID N/A, R1. Base `origin/main` `172fe85f65c85e93371dcdd60608a92dc5cb4e12`; tested implementation HEAD `679cf85d6e4a6553000067d44685b0b9c753295c` on `feat/automate-review-after-renewal`. RIPEstat origin and global-ASN checks replace RDAP/country requirements for operator/static/candidate rows. Optional `--dat` verifies routing fixtures against RU/PRIVATE, and apply updates `review_after` with `verified_date` atomically. The daily workflow makes a dry-run artifact and opens or updates one fixed-branch PR with minimal writer permissions; no auto-merge. IPv4/IPv6 coverage unchanged; no TSV or production policy edits.
