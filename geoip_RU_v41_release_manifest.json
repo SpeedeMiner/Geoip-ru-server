@@ -46,35 +46,35 @@
     },
     "geoip_RU_input_provenance.tsv": {
       "bytes": 2055,
-      "sha256": "35959e17c99db614f3a7859a07997fd114c7379937de51e06c252d31c8433015"
+      "sha256": "3fae1ba719ee3ea2fd29dd90f8250a9b1e1910c63db8afb23adc4b5f646698ed"
     },
     "geoip_RU_quality_report.txt": {
       "bytes": 4433,
       "sha256": "5a6b4a410f154c3546273d2077c494a224c6f39f49ec859a622f5d198f0c94ac"
     },
     "geoip_RU_v41_manifest.json": {
-      "bytes": 119032,
-      "sha256": "ebf8a1b2bf7ddbe39475a080a5d4791999ba16d0f9aa6ef5b4ef112c41c545fd"
+      "bytes": 119038,
+      "sha256": "fc489dbc5f7bc73cb6497099b00489dbeafe76995280875fe0d996031da07a46"
     },
     "v41-block-inputs.tar.gz": {
-      "bytes": 714,
-      "sha256": "68f9dd2219c003c02073febb97cc2fe601fa84463a601a3f6cd331b93b67e0e3"
+      "bytes": 716,
+      "sha256": "63ac0446de7c4495cc2cb615112ddfa36ba0764d0fa9536d2604faadf708603d"
     },
     "v41-registry-inputs.tar.gz": {
-      "bytes": 4986695,
-      "sha256": "b04abcc70a8b612f1856713ecd642823e9e3826c9128103ca0e496ed126d2f9e"
+      "bytes": 4986717,
+      "sha256": "1f3a2fda74e58763ca023d8c4a30273aaea55d4a3136cfb2f796d690a3afb681"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 7036586,
-      "sha256": "85248f565cafdc3b66d62cd9e7caf159073fa960959a97cd489e5a0581647f59"
+      "bytes": 7035461,
+      "sha256": "1b49fcea1eb74bb297f6f79babb7e43a3ab176d92613bf464ab817f38d5e844e"
     },
     "v41-upstream-inputs.tar.gz": {
       "bytes": 403,
-      "sha256": "1786ca2e0cae110deabba5e67c6e8341db0abdfa96e36b824561f0ac971cca84"
+      "sha256": "6549b273868fed81145e9e4cfed2933f353a579e78fe2e4296a1f9e3ff604e06"
     }
   },
   "run_attempt": 1,
   "schema": 3,
-  "source_commit": "ce1004cfad08454247ee51d578282c84dbd71dec",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/52122407982"
+  "source_commit": "996e55d7ed2fad0a0fd5d45258d40b3b22f04607",
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/52130831937"
 }
