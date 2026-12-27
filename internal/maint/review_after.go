@@ -1,0 +1,518 @@
+package maint
+
+import (
+	"context"
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const reviewAfterWorkers = 3
+const reviewAfterRequestInterval = 250 * time.Millisecond
+
+type ReviewAfterFetcher func(context.Context, string) ([]byte, error)
+
+type ReviewAfterOptions struct {
+	DataDir    string
+	WithinDays int
+	ExtendDays int
+	Apply      bool
+	AsOf       time.Time
+	Fetcher    ReviewAfterFetcher
+}
+
+type ReviewAfterEntry struct {
+	File                string `json:"file"`
+	Row                 int    `json:"row"`
+	Prefix              string `json:"prefix"`
+	OriginASN           string `json:"origin_asn,omitempty"`
+	ReviewAfter         string `json:"review_after"`
+	Status              string `json:"status"`
+	Reason              string `json:"reason,omitempty"`
+	ProposedReviewAfter string `json:"proposed_review_after,omitempty"`
+}
+
+type ReviewAfterReport struct {
+	AsOf              string             `json:"as_of"`
+	WithinDays        int                `json:"within_days"`
+	ExtendDays        int                `json:"extend_days"`
+	Apply             bool               `json:"apply"`
+	Renewable         int                `json:"renewable"`
+	NeedsManualReview int                `json:"needs_manual_review"`
+	Entries           []ReviewAfterEntry `json:"entries"`
+	RKN               RKNFreshness       `json:"rkn_freshness"`
+}
+
+type RKNFreshness struct {
+	Rows            int    `json:"rows"`
+	MinCheckedOn    string `json:"min_checked_on,omitempty"`
+	MaxCheckedOn    string `json:"max_checked_on,omitempty"`
+	OlderThan45Days int    `json:"older_than_45_days"`
+}
+
+type reviewAfterFile struct {
+	name            string
+	key             string
+	date            string
+	checked         string
+	asn             string
+	registrationURL string
+	country         string
+	noOriginManual  bool
+}
+
+type reviewAfterPending struct {
+	entry  ReviewAfterEntry
+	spec   reviewAfterFile
+	row    []string
+	header []string
+	path   string
+}
+
+var reviewAfterFiles = []reviewAfterFile{
+	{name: "v41-reviewed-operator-prefixes.tsv", key: "prefix", date: "review_after", checked: "checked_on", asn: "origin_asn", registrationURL: "evidence_url", country: "country"},
+	{name: "v41-static-overrides.tsv", key: "cidr", date: "review_after", asn: "asn"},
+	{name: "v41-coverage-candidates.tsv", key: "prefix", date: "review_after", checked: "observed_on", asn: "origin_asn", registrationURL: "registration_evidence"},
+	{name: "v41-routing-fixtures.tsv", key: "address", date: "review_after", noOriginManual: true},
+}
+
+func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (ReviewAfterReport, error) {
+	if opts.DataDir == "" {
+		opts.DataDir = ".github/data"
+	}
+	if opts.WithinDays < 0 || opts.ExtendDays <= 0 {
+		return ReviewAfterReport{}, fmt.Errorf("within-days must be non-negative and extend-days must be positive")
+	}
+	if opts.AsOf.IsZero() {
+		opts.AsOf = time.Now().UTC()
+	}
+	if opts.Fetcher == nil {
+		opts.Fetcher = reviewAfterHTTPFetcher(&http.Client{Timeout: 15 * time.Second})
+	}
+	report := ReviewAfterReport{AsOf: opts.AsOf.UTC().Format(time.RFC3339), WithinDays: opts.WithinDays, ExtendDays: opts.ExtendDays, Apply: opts.Apply}
+	var due []reviewAfterPending
+	for _, spec := range reviewAfterFiles {
+		path := filepath.Join(opts.DataDir, spec.name)
+		rows, header, err := readReviewAfterTSV(path)
+		if err != nil {
+			return report, err
+		}
+		idx := reviewAfterHeaderIndex(header)
+		for n, row := range rows {
+			date, err := time.Parse(time.DateOnly, row[idx[spec.date]])
+			if err != nil {
+				return report, fmt.Errorf("%s row %d: invalid %s", spec.name, n+2, spec.date)
+			}
+			if date.After(opts.AsOf.UTC().AddDate(0, 0, opts.WithinDays)) {
+				continue
+			}
+			entry := ReviewAfterEntry{File: spec.name, Row: n + 2, Prefix: row[idx[spec.key]], ReviewAfter: date.Format(time.DateOnly)}
+			if spec.asn != "" {
+				entry.OriginASN = row[idx[spec.asn]]
+			}
+			due = append(due, reviewAfterPending{entry: entry, spec: spec, row: row, header: header, path: path})
+		}
+	}
+	results := make([]ReviewAfterEntry, len(due))
+	sem := make(chan struct{}, reviewAfterWorkers)
+	var wg sync.WaitGroup
+	for i, item := range due {
+		wg.Add(1)
+		go func(i int, item reviewAfterPending) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			results[i] = verifyReviewAfterEntry(ctx, opts.Fetcher, item)
+		}(i, item)
+	}
+	wg.Wait()
+	updates := map[string][][]string{}
+	for i, item := range due {
+		entry := results[i]
+		if entry.Status == "RENEWABLE" {
+			report.Renewable++
+			newDate := mustReviewAfterDate(entry.ReviewAfter).AddDate(0, 0, opts.ExtendDays).Format(time.DateOnly)
+			entry.ProposedReviewAfter = newDate
+			if opts.Apply {
+				row := append([]string(nil), item.row...)
+				idx := reviewAfterHeaderIndex(item.header)
+				row[idx[item.spec.date]] = newDate
+				if item.spec.checked != "" {
+					row[idx[item.spec.checked]] = opts.AsOf.UTC().Format(time.DateOnly)
+				}
+				updates[item.path] = append(updates[item.path], append([]string{strconv.Itoa(item.entry.Row - 2)}, row...))
+			}
+		} else {
+			report.NeedsManualReview++
+		}
+		report.Entries = append(report.Entries, entry)
+	}
+	if opts.Apply {
+		for path, changed := range updates {
+			rows, header, err := readReviewAfterTSV(path)
+			if err != nil {
+				return report, err
+			}
+			for _, change := range changed {
+				n, _ := strconv.Atoi(change[0])
+				rows[n] = change[1:]
+			}
+			if err := writeReviewAfterTSV(path, header, rows); err != nil {
+				return report, err
+			}
+		}
+	}
+	rkn, err := reviewAfterRKNFreshness(filepath.Join(opts.DataDir, "v41-reviewed-rkn-ip-records.tsv"), opts.AsOf)
+	if err != nil {
+		return report, err
+	}
+	report.RKN = rkn
+	sort.Slice(report.Entries, func(i, j int) bool {
+		if report.Entries[i].File != report.Entries[j].File {
+			return report.Entries[i].File < report.Entries[j].File
+		}
+		return report.Entries[i].Row < report.Entries[j].Row
+	})
+	return report, nil
+}
+
+func verifyReviewAfterEntry(ctx context.Context, fetch ReviewAfterFetcher, item reviewAfterPending) ReviewAfterEntry {
+	entry := item.entry
+	if item.spec.noOriginManual {
+		entry.Status = "NEEDS_MANUAL_REVIEW"
+		entry.Reason = "routing fixture has no pinned origin ASN"
+		return entry
+	}
+	asnRaw := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(entry.OriginASN)), "AS")
+	want, err := strconv.ParseUint(asnRaw, 10, 32)
+	if err != nil || want == 0 {
+		entry.Status = "NEEDS_MANUAL_REVIEW"
+		entry.Reason = "invalid or missing pinned origin ASN"
+		return entry
+	}
+	prefix, err := netip.ParsePrefix(entry.Prefix)
+	if err != nil {
+		if addr, e := netip.ParseAddr(entry.Prefix); e == nil {
+			prefix = netip.PrefixFrom(addr, addr.BitLen())
+		} else {
+			entry.Status = "NEEDS_MANUAL_REVIEW"
+			entry.Reason = "invalid prefix"
+			return entry
+		}
+	}
+	if prefix != prefix.Masked() {
+		entry.Status = "NEEDS_MANUAL_REVIEW"
+		entry.Reason = "prefix is not canonical"
+		return entry
+	}
+	resource := prefix.String()
+	endpoint := "https://stat.ripe.net/data/prefix-overview/data.json?resource=" + url.QueryEscape(resource)
+	raw, err := reviewAfterFetchRetry(ctx, fetch, endpoint)
+	if err != nil {
+		entry.Status = "NEEDS_MANUAL_REVIEW"
+		entry.Reason = "RIPEstat unavailable: " + err.Error()
+		return entry
+	}
+	var doc struct {
+		Status string `json:"status"`
+		Data   struct {
+			Resource string `json:"resource"`
+			ASNs     []struct {
+				ASN uint32 `json:"asn"`
+			} `json:"asns"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || doc.Status != "ok" || doc.Data.Resource != resource {
+		entry.Status = "NEEDS_MANUAL_REVIEW"
+		entry.Reason = "invalid RIPEstat response"
+		return entry
+	}
+	same := len(doc.Data.ASNs) == 1 && doc.Data.ASNs[0].ASN == uint32(want)
+	if !same {
+		entry.Status = "NEEDS_MANUAL_REVIEW"
+		entry.Reason = "RIPEstat origin set is empty, changed, or ambiguous"
+		return entry
+	}
+	if item.spec.country == "" {
+		entry.Status = "RENEWABLE"
+		return entry
+	}
+	regURL := "https://rdap.db.ripe.net/ip/" + url.PathEscape(prefix.Addr().String())
+	if idx := reviewAfterHeaderIndex(item.header); item.spec.registrationURL != "" && strings.TrimSpace(item.row[idx[item.spec.registrationURL]]) != "" {
+		regURL = item.row[idx[item.spec.registrationURL]]
+	}
+	rdapRaw, err := reviewAfterFetchRetry(ctx, fetch, regURL)
+	if err != nil {
+		entry.Status = "NEEDS_MANUAL_REVIEW"
+		entry.Reason = "RDAP unavailable: " + err.Error()
+		return entry
+	}
+	var rdap struct {
+		Start   string `json:"startAddress"`
+		End     string `json:"endAddress"`
+		Handle  string `json:"handle"`
+		Name    string `json:"name"`
+		Country string `json:"country"`
+	}
+	if json.Unmarshal(rdapRaw, &rdap) != nil || !rdapCoversPrefix(rdap.Start, rdap.End, prefix) {
+		entry.Status = "NEEDS_MANUAL_REVIEW"
+		entry.Reason = "RDAP registration does not confirm the prefix"
+		return entry
+	}
+	wantCountry := strings.ToUpper(strings.TrimSpace(item.row[reviewAfterHeaderIndex(item.header)[item.spec.country]]))
+	gotCountry := strings.ToUpper(strings.TrimSpace(rdap.Country))
+	if (wantCountry != "RU" && wantCountry != "BY" && wantCountry != "KZ") || gotCountry != wantCountry {
+		entry.Status = "NEEDS_MANUAL_REVIEW"
+		entry.Reason = "RDAP country does not match the reviewed country"
+		return entry
+	}
+	entry.Status = "RENEWABLE"
+	return entry
+}
+
+func reviewAfterHTTPFetcher(client *http.Client) ReviewAfterFetcher {
+	var limiterMu sync.Mutex
+	limiters := map[string]*reviewAfterRateLimiter{}
+	limiterFor := func(host string) *reviewAfterRateLimiter {
+		limiterMu.Lock()
+		defer limiterMu.Unlock()
+		if limiters[host] == nil {
+			limiters[host] = &reviewAfterRateLimiter{interval: reviewAfterRequestInterval}
+		}
+		return limiters[host]
+	}
+	return func(parent context.Context, endpoint string) ([]byte, error) {
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Host == "" {
+			return nil, fmt.Errorf("invalid endpoint URL")
+		}
+		limiter := limiterFor(u.Host)
+		var last error
+		for attempt := 0; attempt < 4; attempt++ {
+			if err := limiter.wait(parent); err != nil {
+				return nil, err
+			}
+			ctx, cancel := context.WithTimeout(parent, 15*time.Second)
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+			if err != nil {
+				cancel()
+				return nil, err
+			}
+			req.Header.Set("Accept", "application/json")
+			req.Header.Set("User-Agent", "Geoip-ru-server-geoip-ctl/1.0")
+			resp, err := client.Do(req)
+			if err != nil {
+				last = err
+				cancel()
+			} else {
+				b, e := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024+1))
+				resp.Body.Close()
+				status := resp.StatusCode
+				cancel()
+				if e == nil && len(b) <= 4*1024*1024 && status == http.StatusOK {
+					return b, nil
+				}
+				if e != nil {
+					last = e
+				} else if status != 429 && status < 500 {
+					return nil, fmt.Errorf("HTTP %d", status)
+				} else {
+					last = fmt.Errorf("HTTP %d", status)
+				}
+			}
+			if attempt < 3 {
+				backoff := 250 * time.Millisecond * time.Duration(1<<attempt)
+				if backoff > 2*time.Second {
+					backoff = 2 * time.Second
+				}
+				select {
+				case <-parent.Done():
+					return nil, parent.Err()
+				case <-time.After(backoff):
+				}
+			}
+		}
+		return nil, last
+	}
+}
+
+type reviewAfterRateLimiter struct {
+	mu       sync.Mutex
+	interval time.Duration
+	next     time.Time
+}
+
+func (l *reviewAfterRateLimiter) wait(ctx context.Context) error {
+	l.mu.Lock()
+	now := time.Now()
+	start := now
+	if l.next.After(start) {
+		start = l.next
+	}
+	l.next = start.Add(l.interval)
+	l.mu.Unlock()
+	if d := time.Until(start); d > 0 {
+		t := time.NewTimer(d)
+		defer t.Stop()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-t.C:
+		}
+	}
+	return nil
+}
+
+func reviewAfterFetchRetry(ctx context.Context, fetch ReviewAfterFetcher, url string) ([]byte, error) {
+	return fetch(ctx, url)
+}
+func rdapCoversPrefix(start, end string, p netip.Prefix) bool {
+	a, e1 := netip.ParseAddr(start)
+	b, e2 := netip.ParseAddr(end)
+	if e1 != nil || e2 != nil || a.BitLen() != p.Addr().BitLen() || b.BitLen() != a.BitLen() {
+		return false
+	}
+	return addrAtOrBefore(a, p.Masked().Addr()) && addrAtOrBefore(prefixLastAddress(p), b)
+}
+func addrAtOrBefore(a, b netip.Addr) bool { return a.Compare(b) <= 0 }
+
+func prefixLastAddress(p netip.Prefix) netip.Addr {
+	a := p.Masked().Addr()
+	width := a.BitLen()
+	var raw []byte
+	if width == 32 {
+		v := a.As4()
+		raw = v[:]
+	} else {
+		v := a.As16()
+		raw = v[:]
+	}
+	for bit := p.Bits(); bit < width; bit++ {
+		raw[bit/8] |= 1 << (7 - uint(bit%8))
+	}
+	if width == 32 {
+		var v [4]byte
+		copy(v[:], raw)
+		return netip.AddrFrom4(v)
+	}
+	var v [16]byte
+	copy(v[:], raw)
+	return netip.AddrFrom16(v)
+}
+func reviewAfterHeaderIndex(h []string) map[string]int {
+	m := map[string]int{}
+	for i, v := range h {
+		m[v] = i
+	}
+	return m
+}
+func readReviewAfterTSV(path string) ([][]string, []string, error) {
+	f, e := os.Open(path)
+	if e != nil {
+		return nil, nil, e
+	}
+	defer f.Close()
+	r := csv.NewReader(f)
+	r.Comma = '\t'
+	r.FieldsPerRecord = -1
+	h, e := r.Read()
+	if e != nil {
+		return nil, nil, e
+	}
+	rows, e := r.ReadAll()
+	if e != nil {
+		return nil, nil, e
+	}
+	for i, row := range rows {
+		if len(row) != len(h) {
+			return nil, nil, fmt.Errorf("%s row %d has %d columns, want %d", path, i+2, len(row), len(h))
+		}
+	}
+	for _, s := range reviewAfterFiles {
+		if filepath.Base(path) == s.name {
+			idx := reviewAfterHeaderIndex(h)
+			for _, col := range []string{s.key, s.date, s.asn, s.checked, s.registrationURL, s.country} {
+				if col != "" {
+					if _, ok := idx[col]; !ok {
+						return nil, nil, fmt.Errorf("%s missing column %s", path, col)
+					}
+				}
+			}
+		}
+	}
+	return rows, h, nil
+}
+func writeReviewAfterTSV(path string, h []string, rows [][]string) error {
+	tmp := path + ".review-after.tmp"
+	f, e := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
+	if e != nil {
+		return e
+	}
+	w := csv.NewWriter(f)
+	w.Comma = '\t'
+	err := w.Write(h)
+	if err == nil {
+		err = w.WriteAll(rows)
+		w.Flush()
+		if w.Error() != nil {
+			err = w.Error()
+		}
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+func reviewAfterRKNFreshness(path string, asOf time.Time) (RKNFreshness, error) {
+	rows, h, e := readReviewAfterTSV(path)
+	if e != nil {
+		return RKNFreshness{}, e
+	}
+	idx := reviewAfterHeaderIndex(h)
+	col, ok := idx["CHECKED_ON"]
+	if !ok {
+		return RKNFreshness{}, fmt.Errorf("RKN table missing CHECKED_ON")
+	}
+	out := RKNFreshness{Rows: len(rows)}
+	var min, max time.Time
+	for n, row := range rows {
+		d, e := time.Parse(time.DateOnly, row[col])
+		if e != nil {
+			return out, fmt.Errorf("RKN row %d invalid CHECKED_ON", n+2)
+		}
+		if min.IsZero() || d.Before(min) {
+			min = d
+		}
+		if max.IsZero() || d.After(max) {
+			max = d
+		}
+		if d.Before(asOf.UTC().AddDate(0, 0, -45)) {
+			out.OlderThan45Days++
+		}
+	}
+	if !min.IsZero() {
+		out.MinCheckedOn = min.Format(time.DateOnly)
+		out.MaxCheckedOn = max.Format(time.DateOnly)
+	}
+	return out, nil
+}
+func mustReviewAfterDate(s string) time.Time { t, _ := time.Parse(time.DateOnly, s); return t }

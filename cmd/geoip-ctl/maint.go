@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -13,7 +14,7 @@ import (
 
 func runMaint(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|quality-alert|review-schedule|dns-bgp-audit|ru-blocked-fp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|quality-alert|review-schedule|verify-review-dates|dns-bgp-audit|ru-blocked-fp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -339,6 +340,29 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			DueOnly:               *dueOnly,
 			DryRun:                *dryRun,
 		}); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "verify-review-dates":
+		fs := flag.NewFlagSet("maint verify-review-dates", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		dataDir := fs.String("data-dir", ".github/data", "data directory containing review registries")
+		withinDays := fs.Int("within-days", 60, "include dates expiring within this many days")
+		extendDays := fs.Int("extend-days", 90, "days to add to verified review dates")
+		apply := fs.Bool("apply", false, "write only renewals that pass origin and registration checks")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
+			return exitIOError
+		}
+		report, err := maint.RunReviewAfterVerification(context.Background(), maint.ReviewAfterOptions{
+			DataDir: *dataDir, WithinDays: *withinDays, ExtendDays: *extendDays, Apply: *apply,
+		})
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		if err := json.NewEncoder(stdout).Encode(report); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}
