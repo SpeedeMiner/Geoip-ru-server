@@ -14,11 +14,33 @@ import (
 
 func runPubgen(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl pubgen <select-repair-run|verify-repair|candidate-tag|discover-pending|reconcile-snapshot|verify-rolling-inventory|rolling-paths|prune-snapshots> [args]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl pubgen <select-repair-run|verify-repair|candidate-tag|discover-pending|reconcile-snapshot|verify-rolling-inventory|rolling-paths|prune-snapshots|prune-rolling-assets> [args]")
 		return exitIOError
 	}
 	action, rest := args[0], args[1:]
 	switch action {
+	case "prune-rolling-assets":
+		fs := flag.NewFlagSet("pubgen prune-rolling-assets", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		dryRun := fs.Bool("dry-run", false, "list selected asset deletions without deleting")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if fs.NArg() != 3 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl pubgen prune-rolling-assets [--dry-run] <repo> <candidate-root> <mode>")
+			return exitIOError
+		}
+		result, err := pubgen.PruneRollingAssets(fs.Arg(0), fs.Arg(1), fs.Arg(2), *dryRun, pubgen.DefaultRollingAssetPruneAPI())
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		_ = json.NewEncoder(stdout).Encode(result)
+		if len(result.Errors) > 0 {
+			return exitIOError
+		}
+		return exitOK
+
 	case "prune-snapshots":
 		fs := flag.NewFlagSet("pubgen prune-snapshots", flag.ContinueOnError)
 		fs.SetOutput(stderr)

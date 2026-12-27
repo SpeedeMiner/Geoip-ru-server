@@ -1300,3 +1300,115 @@ func VerifyRollingInventory(repo, root, mode string) error {
 	}
 	return nil
 }
+
+// RollingAssetPruneAPI exposes only the GitHub operations needed to prune a
+// rolling release's assets.
+type RollingAssetPruneAPI interface {
+	GetRollingRelease(repo, tag string) (map[string]any, error)
+	DeleteRollingAsset(repo string, id int64) error
+}
+
+// RollingAssetPruneFuncs is a function adapter useful for callers and tests.
+type RollingAssetPruneFuncs struct {
+	Get    func(repo, tag string) (map[string]any, error)
+	Delete func(repo string, id int64) error
+}
+
+func (f RollingAssetPruneFuncs) GetRollingRelease(repo, tag string) (map[string]any, error) {
+	return f.Get(repo, tag)
+}
+func (f RollingAssetPruneFuncs) DeleteRollingAsset(repo string, id int64) error {
+	return f.Delete(repo, id)
+}
+
+// RollingAssetPruneResult describes one deterministic pruning pass.
+type RollingAssetPruneResult struct {
+	Kept    []string `json:"kept"`
+	Deleted []string `json:"deleted"`
+	Errors  []string `json:"errors"`
+	DryRun  bool     `json:"dry_run"`
+}
+
+// PruneRollingAssets removes only release assets outside the candidate's
+// canonical rolling inventory. It refuses drafts, missing releases, and
+// malformed asset metadata so uncertain assets are never deleted.
+func PruneRollingAssets(repo, root, mode string, dryRun bool, api RollingAssetPruneAPI) (RollingAssetPruneResult, error) {
+	result := RollingAssetPruneResult{DryRun: dryRun}
+	if !repoRe.MatchString(repo) || api == nil {
+		return result, errors.New("invalid rolling asset pruning options")
+	}
+	paths, err := RollingPathsForCandidate(root, mode)
+	if err != nil {
+		return result, err
+	}
+	allowed := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		allowed[filepath.Base(p)] = true
+	}
+	release, err := api.GetRollingRelease(repo, "latest-geoip-client-v41")
+	if err != nil {
+		return result, err
+	}
+	if release == nil || release["tag_name"] != "latest-geoip-client-v41" {
+		return result, errors.New("rolling release unavailable")
+	}
+	if draft, ok := release["draft"].(bool); !ok || draft {
+		return result, errors.New("rolling release unavailable")
+	}
+	assets, ok := release["assets"].([]any)
+	if !ok {
+		return result, errors.New("invalid rolling release asset inventory")
+	}
+	for _, raw := range assets {
+		asset, ok := raw.(map[string]any)
+		if !ok {
+			result.Errors = append(result.Errors, "invalid asset metadata")
+			continue
+		}
+		name, nameOK := asset["name"].(string)
+		id, idOK := numericInt64(asset["id"])
+		if !nameOK || name == "" || !idOK {
+			result.Errors = append(result.Errors, "invalid asset metadata")
+			continue
+		}
+		if allowed[name] {
+			result.Kept = append(result.Kept, name)
+			continue
+		}
+		if dryRun {
+			result.Deleted = append(result.Deleted, name)
+			continue
+		}
+		if err := api.DeleteRollingAsset(repo, id); err != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", name, err))
+			continue
+		}
+		result.Deleted = append(result.Deleted, name)
+	}
+	sort.Strings(result.Kept)
+	sort.Strings(result.Deleted)
+	sort.Strings(result.Errors)
+	return result, nil
+}
+
+// DefaultRollingAssetPruneAPI uses gh api to inspect and delete release assets.
+func DefaultRollingAssetPruneAPI() RollingAssetPruneAPI {
+	return RollingAssetPruneFuncs{
+		Get: func(repo, tag string) (map[string]any, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, "gh", "api", "repos/"+repo+"/releases/tags/"+url.PathEscape(tag)).Output()
+			if err != nil {
+				return nil, err
+			}
+			var release map[string]any
+			if err := json.Unmarshal(out, &release); err != nil {
+				return nil, fmt.Errorf("unexpected rolling release payload: %w", err)
+			}
+			return release, nil
+		},
+		Delete: func(repo string, id int64) error {
+			return ghDelete("repos/"+repo+"/releases/assets/"+strconv.FormatInt(id, 10), false)
+		},
+	}
+}

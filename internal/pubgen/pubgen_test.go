@@ -385,3 +385,65 @@ func TestRollingPathsNativeUpstream(t *testing.T) {
 		t.Fatal("schema 2 accepted")
 	}
 }
+
+type rollingAssetPruneTestAPI struct {
+	release      map[string]any
+	deletedAsset []int64
+}
+
+func (a *rollingAssetPruneTestAPI) GetRollingRelease(string, string) (map[string]any, error) {
+	return a.release, nil
+}
+func (a *rollingAssetPruneTestAPI) DeleteRollingAsset(_ string, id int64) error {
+	a.deletedAsset = append(a.deletedAsset, id)
+	return nil
+}
+
+func TestPruneRollingAssets(t *testing.T) {
+	root := t.TempDir()
+	policy := fmt.Sprintf(`{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64))
+	rollingPolicyFixture(t, root, policy, replay.SchemaRIS)
+	paths, err := RollingPathsForCandidate(root, "v42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Base(paths[0])
+	api := &rollingAssetPruneTestAPI{release: map[string]any{
+		"tag_name": "latest-geoip-client-v41",
+		"draft":    false,
+		"assets": []any{
+			map[string]any{"id": float64(11), "name": keep},
+			map[string]any{"id": float64(14), "name": "manifest.json"},
+			map[string]any{"id": float64(12), "name": "geoip_RU_v38_pinned_antifilter.txt"},
+			map[string]any{"id": float64(13), "name": "antifilter-ipv4.lst"},
+		},
+	}}
+
+	result, err := PruneRollingAssets("example/geoip", root, "v42", true, api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.DryRun || !slices.Equal(result.Deleted, []string{"antifilter-ipv4.lst", "geoip_RU_v38_pinned_antifilter.txt"}) {
+		t.Fatalf("unexpected dry-run result: %+v", result)
+	}
+	if len(api.deletedAsset) != 0 {
+		t.Fatalf("dry run deleted assets: %v", api.deletedAsset)
+	}
+
+	result, err = PruneRollingAssets("example/geoip", root, "v42", false, api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(api.deletedAsset, []int64{12, 13}) {
+		t.Fatalf("deleted ids = %v", api.deletedAsset)
+	}
+	if !slices.Contains(result.Kept, keep) || !slices.Contains(result.Kept, "manifest.json") || !slices.Equal(result.Deleted, []string{"antifilter-ipv4.lst", "geoip_RU_v38_pinned_antifilter.txt"}) {
+		t.Fatalf("allowlist protection failed: %+v", result)
+	}
+
+	api.release["assets"] = []any{map[string]any{"id": float64(11), "name": keep}}
+	result, err = PruneRollingAssets("example/geoip", root, "v42", false, api)
+	if err != nil || len(result.Deleted) != 0 || len(api.deletedAsset) != 2 {
+		t.Fatalf("second pass should be idempotent: result=%+v err=%v deleted=%v", result, err, api.deletedAsset)
+	}
+}

@@ -1635,12 +1635,26 @@ jobs:
           body_path: docs/V41_ROLLING_RELEASE_NOTES.md
 
       - name: Verify public rolling files against the release commit
+        id: verify_rolling
         shell: bash
         env:
           SNAPSHOT_SHA: ${{ steps.snapshot_ref.outputs.snapshot_sha }}
           GH_TOKEN: ${{ github.token }}
           V41_VERIFY_ALL_ROLLING_ASSETS: "1"
         run: bash ../.github/scripts/verify_v41_rolling_release.sh
+
+      - name: Prune obsolete rolling release assets
+        if: steps.verify_rolling.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! "$GEOIP_CTL" pubgen prune-rolling-assets \
+              "$GITHUB_REPOSITORY" . "$V42_PIPELINE_MODE"; then
+            echo "::warning::Rolling asset pruning failed; verified publication remains available and pruning can be retried"
+          fi
 
       - name: Purge jsDelivr compatibility URLs
         shell: bash
