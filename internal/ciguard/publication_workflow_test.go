@@ -8,6 +8,23 @@ import (
 	"testing"
 )
 
+func TestWorkflowCarriesSplitPlaintextAssets(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(raw)
+	for _, name := range []string{"geoip_RU_v4.txt", "geoip_RU_v4.txt.sha256sum", "geoip_RU_v6.txt", "geoip_RU_v6.txt.sha256sum"} {
+		if !strings.Contains(workflow, "            "+name+"\n") {
+			t.Errorf("assembled candidate artifact omits %s", name)
+		}
+	}
+	if !strings.Contains(workflow, "sha256sum -c geoip_RU.dat.sha256sum geoip_RU.srs.sha256sum geoip_PRIVATE.srs.sha256sum geoip_RU.mrs.sha256sum geoip_RU.txt.sha256sum geoip_RU_v4.txt.sha256sum geoip_RU_v6.txt.sha256sum") {
+		t.Fatal("production build does not validate split plaintext checksum sidecars")
+	}
+}
+
 func TestOrderContractT30(t *testing.T) {
 	root := repoRoot(t)
 	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
