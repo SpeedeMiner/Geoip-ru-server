@@ -170,9 +170,6 @@ func qualityPositiveDiscoveryFindings(shadow map[string]any, dataDir string) ([]
 			exclusions[target.asn] = append(exclusions[target.asn], netip.MustParsePrefix(raw))
 		}
 	}
-	if err := readKnownOperatorSeeds(filepath.Join(dataDir, "v41-reviewed-operator-prefixes.tsv"), known); err != nil {
-		return nil, err
-	}
 	priority, err := readCAIDASeedProviders(filepath.Join(dataDir, "v41-priority-asns.txt"))
 	if err != nil {
 		return nil, err
