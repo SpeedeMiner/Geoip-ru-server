@@ -130,7 +130,7 @@ func (t *DefaultTransport) PublicFetch(rawURL, dest string, cap int64, allowMiss
 			return http.ErrUseLastResponse
 		},
 	}
-	for attempt := range 4 {
+	for attempt := range 6 {
 		cur := rawURL
 		var retryAfter time.Duration
 		var attemptErr error
@@ -168,12 +168,12 @@ func (t *DefaultTransport) PublicFetch(rawURL, dest string, cap int64, allowMiss
 			if code != http.StatusOK {
 				_ = resp.Body.Close()
 				if retryablePublicStatus(code) {
-					attemptErr = fmt.Errorf("public transport HTTP %d", code)
+					attemptErr = fmt.Errorf("public transport HTTP %d on %s", code, u.Host)
 					retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
 					_ = os.Remove(dest)
 					break
 				}
-				return false, fmt.Errorf("public transport HTTP %d", code)
+				return false, fmt.Errorf("public transport HTTP %d on %s", code, u.Host)
 			}
 			f, oerr := os.Create(dest)
 			if oerr != nil {
@@ -201,15 +201,15 @@ func (t *DefaultTransport) PublicFetch(rawURL, dest string, cap int64, allowMiss
 		if attemptErr == nil {
 			return false, errors.New("too many public transport redirects")
 		}
-		if attempt == 3 {
-			return false, attemptErr
+		if attempt == 5 {
+			return false, fmt.Errorf("%w (after %d attempts)", attemptErr, attempt+1)
 		}
 		delay := 2 * time.Second << attempt
 		if retryAfter > delay {
 			delay = retryAfter
 		}
-		if delay > 15*time.Second {
-			delay = 15 * time.Second
+		if delay > 30*time.Second {
+			delay = 30 * time.Second
 		}
 		if t.sleepFn != nil {
 			t.sleepFn(delay)
@@ -234,8 +234,8 @@ func parseRetryAfter(value string) time.Duration {
 	if err != nil || seconds <= 0 {
 		return 0
 	}
-	if seconds >= 15 {
-		return 15 * time.Second
+	if seconds >= 30 {
+		return 30 * time.Second
 	}
 	return time.Duration(seconds) * time.Second
 }
