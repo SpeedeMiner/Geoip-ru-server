@@ -1,6 +1,25 @@
-# GeoIP DIRECT RU + BY + KZ v42
+<p align="center">
+  <a href="https://github.com/SpeedeMiner/Geosite-ru-light">🌐 GeoSite</a> ·
+  <strong>🌐 GeoIP</strong> ·
+  <a href="https://github.com/SpeedeMiner/RU-Speede-VPN">Готовая маршрутизация</a>
+</p>
 
-[Индекс документации](docs/README.md)
+<p align="center">
+  <a href="https://github.com/SpeedeMiner/Geoip-ru-server/actions/workflows/geoip-v41.yml"><img alt="Build GeoIP" src="https://github.com/SpeedeMiner/Geoip-ru-server/actions/workflows/geoip-v41.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/SpeedeMiner/Geoip-ru-server/releases"><img alt="GitHub Release Downloads" src="https://img.shields.io/github/downloads/SpeedeMiner/Geoip-ru-server/total?label=release%20downloads"></a>
+  <a href="https://www.jsdelivr.com/package/gh/SpeedeMiner/Geoip-ru-server"><img alt="jsDelivr hits" src="https://img.shields.io/jsdelivr/gh/hm/SpeedeMiner/Geoip-ru-server"></a>
+  <a href="https://github.com/SpeedeMiner/Geoip-ru-server"><img alt="GitHub stars" src="https://img.shields.io/github/stars/SpeedeMiner/Geoip-ru-server"></a>
+  <img alt="Pure Go" src="https://img.shields.io/badge/Pure-Go-00ADD8?logo=go&logoColor=white">
+  <img alt="Xray / V2Ray" src="https://img.shields.io/badge/client-Xray%20%2F%20V2Ray-blue">
+  <img alt="sing--box" src="https://img.shields.io/badge/client-sing--box-blue">
+  <img alt="Mihomo" src="https://img.shields.io/badge/client-Mihomo-blue">
+</p>
+
+# GeoIP RU + BY + KZ
+
+Pure-Go база `geoip_RU.dat` для Xray/V2Ray и готовые SRS для sing-box и MRS для mihomo. Включает отдельные списки CIDR для IPv4 и IPv6.
+
+[📚 Индекс документации](docs/README.md) · [Назначение и загрузка](#1-назначение-и-direct-by-reachability) · [Порядок правил](#4-порядок-правил-в-xray-sing-box-и-mihomo)
 
 ## 1. Назначение и Direct by Reachability
 
