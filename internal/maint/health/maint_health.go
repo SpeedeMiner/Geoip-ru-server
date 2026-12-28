@@ -24,6 +24,10 @@ var healthClientFiles = []string{
 	"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v4.txt.sha256sum", "geoip_RU_v6.txt", "geoip_RU_v6.txt.sha256sum",
 }
 
+var healthCDNFiles = []string{
+	"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v6.txt",
+}
+
 var (
 	healthSHA40         = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	healthSHA256        = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -856,7 +860,11 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 		{"cdn_branch", cdnBase, true},
 		{"jsdelivr", "https://cdn.jsdelivr.net/gh/" + repo + "@cdn/", true},
 	} {
-		for _, name := range healthClientFiles {
+		files := healthClientFiles
+		if source.cdn {
+			files = healthCDNFiles
+		}
+		for _, name := range files {
 			spec := manifest.Assets[name]
 			raw, err := fetch(source.base+name, 15*time.Second)
 			if err != nil {

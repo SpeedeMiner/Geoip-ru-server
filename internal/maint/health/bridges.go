@@ -106,6 +106,7 @@ func LoadFixedInputRecovery(path, pin, datPath string) map[string]map[string]any
 }
 func AppendSummaryText(path, content string) error { return appendSummaryText(path, content) }
 func HealthClientFiles() []string                  { return append([]string{}, healthClientFiles...) }
+func HealthCDNFiles() []string                     { return append([]string{}, healthCDNFiles...) }
 func MakeHealthFetcher(client *http.Client, rawBase, releasesBase, cdnBase string) pubgen.FetchFunc {
 	return makeHealthFetcher(client, rawBase, releasesBase, cdnBase)
 }
