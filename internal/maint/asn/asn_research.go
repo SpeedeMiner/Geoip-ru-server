@@ -548,7 +548,6 @@ func researchPrefixWHOIS(key, value, object string) bool {
 }
 
 func applyResearchEvidence(candidate map[string]any, evidence map[string]any, known, guards map[uint32]bool, masks researchCoverageMasks) bool {
-	automaticAdmission := candidate["automatic_admission"] == true
 	// Preserve discovery context for grouping only; never add it to fresh claims or sources.
 	evidence["presumed_group"] = candidate["presumed_group"]
 	evidence["discovery_reasons"] = candidate["discovery_reasons"]
@@ -573,10 +572,12 @@ func applyResearchEvidence(candidate map[string]any, evidence map[string]any, kn
 	if coverage["zero_gain_protected_shift"] == true {
 		decision := candidate["decision_record"].(map[string]any)
 		decision["reasons"] = append(decision["reasons"].([]string), "Zero uncovered IP delta in current DAT; admission preserves future routing protection")
-		// Non-corporate zero-gain candidates have no admission work to perform.
-		// Leave protected corporate candidates in their existing lifecycle so
-		// future routing changes can still be admitted through the normal path.
-		if !automaticAdmission && strings.TrimSpace(researchText(candidate["presumed_group"])) == "" {
+		// Shared infrastructure and other ungrouped non-corporate candidates
+		// have no admission work to perform when they add no currently uncovered IPs.
+		// Keep protected corporate candidates available for routing protection.
+		recommendedClass := strings.TrimSpace(researchText(candidate["recommended_class"]))
+		presumedGroup := strings.TrimSpace(researchText(candidate["presumed_group"]))
+		if recommendedClass == "SHARED_INFRA" || (presumedGroup == "" && recommendedClass != "CORE_CORPORATE") {
 			candidate["lifecycle_status"] = "ALREADY_COVERED"
 			if asn, ok := candidate["asn"].(uint32); ok {
 				v4, _ := candidate["active_ipv4_prefixes"].([]string)
