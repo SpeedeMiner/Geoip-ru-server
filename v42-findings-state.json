@@ -4843,9 +4843,9 @@
     },
     "AS28709:MOAS_OR_ORIGIN_CHANGE": {
       "asn": 28709,
-      "attempts": 2,
+      "attempts": 3,
       "automatic_admission": false,
-      "corrective_action_status": "PENDING_PR",
+      "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
       "evidence": "New prefix 91.231.133.0/24 observed with origins [47541, 47764]",
       "evidence_fingerprint": "0227746d0dc51383",
@@ -4875,15 +4875,34 @@
           "resolution": "New prefix 91.231.133.0/24 observed with origins [47541, 47764]",
           "status": "CONFIRMED",
           "sub_status": "ROUTING_ANOMALY_CONFIRMED"
+        },
+        {
+          "attempts": 2,
+          "changed_at": "2026-12-28T14:11:08.692776967+00:00",
+          "evidence": "New prefix 91.231.133.0/24 observed with origins [47541, 47764]",
+          "evidence_fingerprint": "0227746d0dc51383",
+          "evidence_snapshot": {
+            "asn": 28709,
+            "policy_class": "CORE_CORPORATE",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          "fingerprint": "528fc51ab656114a",
+          "last_researched": "2026-12-21T12:55:37.994414197+00:00",
+          "last_seen": "2026-12-13T17:46:08.620030+00:00",
+          "next_recheck": "2026-12-28T12:55:37.994414197+00:00",
+          "policy_fingerprint": "cc51944ea7efea11",
+          "resolution": "New prefix 91.231.133.0/24 observed with origins [47541, 47764]",
+          "status": "CONFIRMED",
+          "sub_status": "ROUTING_ANOMALY_CONFIRMED"
         }
       ],
       "key": "AS28709:MOAS_OR_ORIGIN_CHANGE",
-      "last_researched": "2026-12-21T12:55:37.994414197+00:00",
+      "last_researched": "2026-12-28T14:11:08.692776967+00:00",
       "last_seen": "2026-12-13T17:46:08.620030+00:00",
-      "next_recheck": "2026-12-28T12:55:37.994414197+00:00",
+      "next_recheck": "2027-01-04T14:11:08.692776967+00:00",
       "policy_fingerprint": "cc51944ea7efea11",
       "pr_number": null,
-      "recommended_action": "REVIEW_ROUTING_ANOMALY",
+      "recommended_action": "PERIODIC_RECHECK",
       "resolution": "New prefix 91.231.133.0/24 observed with origins [47541, 47764]",
       "rules_version": "v42-findings-v2",
       "severity": "HIGH",
@@ -4987,9 +5006,9 @@
     },
     "AS3216:MOAS_OR_ORIGIN_CHANGE": {
       "asn": 3216,
-      "attempts": 3,
+      "attempts": 4,
       "automatic_admission": false,
-      "corrective_action_status": "PENDING_PR",
+      "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
       "evidence": "New prefix 217.118.87.0/24 observed with origins [16345]",
       "evidence_fingerprint": "219bc309a7e94637",
@@ -5019,15 +5038,34 @@
           "resolution": "New prefix 217.118.87.0/24 observed with origins [16345]",
           "status": "CONFIRMED",
           "sub_status": "ROUTING_ANOMALY_CONFIRMED"
+        },
+        {
+          "attempts": 3,
+          "changed_at": "2026-12-28T14:11:08.692776967+00:00",
+          "evidence": "New prefix 217.118.87.0/24 observed with origins [16345]",
+          "evidence_fingerprint": "219bc309a7e94637",
+          "evidence_snapshot": {
+            "asn": 3216,
+            "policy_class": "SHARED_INFRA",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          "fingerprint": "996bfe51649e2ae6",
+          "last_researched": "2026-12-21T12:55:37.994414197+00:00",
+          "last_seen": "2026-12-13T17:46:08.620030+00:00",
+          "next_recheck": "2026-12-28T12:55:37.994414197+00:00",
+          "policy_fingerprint": "1c7d31ef90274903",
+          "resolution": "New prefix 217.118.87.0/24 observed with origins [16345]",
+          "status": "CONFIRMED",
+          "sub_status": "ROUTING_ANOMALY_CONFIRMED"
         }
       ],
       "key": "AS3216:MOAS_OR_ORIGIN_CHANGE",
-      "last_researched": "2026-12-21T12:55:37.994414197+00:00",
+      "last_researched": "2026-12-28T14:11:08.692776967+00:00",
       "last_seen": "2026-12-13T17:46:08.620030+00:00",
-      "next_recheck": "2026-12-28T12:55:37.994414197+00:00",
+      "next_recheck": "2027-01-04T14:11:08.692776967+00:00",
       "policy_fingerprint": "1c7d31ef90274903",
       "pr_number": null,
-      "recommended_action": "REVIEW_ROUTING_ANOMALY",
+      "recommended_action": "PERIODIC_RECHECK",
       "resolution": "New prefix 217.118.87.0/24 observed with origins [16345]",
       "rules_version": "v42-findings-v2",
       "severity": "HIGH",
@@ -7285,9 +7323,9 @@
     },
     "AS8402:MOAS_OR_ORIGIN_CHANGE": {
       "asn": 8402,
-      "attempts": 2,
+      "attempts": 3,
       "automatic_admission": false,
-      "corrective_action_status": "PENDING_PR",
+      "corrective_action_status": "MONITORING_ONLY",
       "decision": "MANUAL_REVIEW",
       "evidence": "New prefix 95.30.121.0/24 observed with origins [3216]",
       "evidence_fingerprint": "8777229da8347bad",
@@ -7317,15 +7355,34 @@
           "resolution": "New prefix 95.30.121.0/24 observed with origins [3216]",
           "status": "CONFIRMED",
           "sub_status": "ROUTING_ANOMALY_CONFIRMED"
+        },
+        {
+          "attempts": 2,
+          "changed_at": "2026-12-28T14:11:08.692776967+00:00",
+          "evidence": "New prefix 95.30.121.0/24 observed with origins [3216]",
+          "evidence_fingerprint": "8777229da8347bad",
+          "evidence_snapshot": {
+            "asn": 8402,
+            "policy_class": "SHARED_INFRA",
+            "type": "MOAS_OR_ORIGIN_CHANGE"
+          },
+          "fingerprint": "9013262f87864896",
+          "last_researched": "2026-12-21T12:55:37.994414197+00:00",
+          "last_seen": "2026-12-13T17:46:08.620030+00:00",
+          "next_recheck": "2026-12-28T12:55:37.994414197+00:00",
+          "policy_fingerprint": "633df31099777de9",
+          "resolution": "New prefix 95.30.121.0/24 observed with origins [3216]",
+          "status": "CONFIRMED",
+          "sub_status": "ROUTING_ANOMALY_CONFIRMED"
         }
       ],
       "key": "AS8402:MOAS_OR_ORIGIN_CHANGE",
-      "last_researched": "2026-12-21T12:55:37.994414197+00:00",
+      "last_researched": "2026-12-28T14:11:08.692776967+00:00",
       "last_seen": "2026-12-13T17:46:08.620030+00:00",
-      "next_recheck": "2026-12-28T12:55:37.994414197+00:00",
+      "next_recheck": "2027-01-04T14:11:08.692776967+00:00",
       "policy_fingerprint": "633df31099777de9",
       "pr_number": null,
-      "recommended_action": "REVIEW_ROUTING_ANOMALY",
+      "recommended_action": "PERIODIC_RECHECK",
       "resolution": "New prefix 95.30.121.0/24 observed with origins [3216]",
       "rules_version": "v42-findings-v2",
       "severity": "HIGH",
@@ -7732,6 +7789,6 @@
   "incidents": [],
   "rules_version": "v42-findings-v2",
   "schema": "v42-findings-state-v1",
-  "state_version": 85,
-  "updated_at": "2026-12-27T11:45:54.804315971+00:00"
+  "state_version": 87,
+  "updated_at": "2026-12-28T14:11:08.692776967+00:00"
 }
