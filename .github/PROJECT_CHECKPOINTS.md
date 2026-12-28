@@ -1,7 +1,7 @@
 # Current state / resume from — DNS/BGP control-domain expansion, 2026-12-28 UTC
 
 - F-ID N/A, R1. Base `origin/main` and follow-up starting HEAD `922566205315da103aae80f23dec50fbf0ab1e55` on `feat/expand-dns-audit-domains`. Added 45 domains total (35 DIRECT_REQUIRED, 10 PROXY_REQUIRED), taking the TSV from 155 to 200 entries; README count synchronized. Latest live `dns-bgp-audit` against fetched `origin/release` DAT reports `PASS`, 0 IPv4 FN/FP: 167 TP, 31 TN, 2 DOMAIN_POLICY. IPv6: 24 TP, 21 TN, 153 UNKNOWN, 2 DOMAIN_POLICY; incomplete AAAA observations remain unknown. Excluded `fr.gov.ru` and `motrim.ru` (NXDOMAIN), `mediateka.ru` (FN, 62.122.170.171, AS50245), and `amediateka.ru` (FN, 3.174.113.35/66/68/86, AS16509). `sfr.gov.ru` and `smotrim.ru` resolve in RU and are TP. No production policy, registry or artifact changes.
-- Go 1.26.12. Earlier full code checks passed on implementation HEAD `ba9036d4660778c32f3bd052e0dcc16f6c06c9ab`; TSV validation for this follow-up is pending. GitHub CI/PR checks unavailable because push is prohibited by session instructions; no push or merge. IPv4/IPv6 results are local live-audit results.
+- Go 1.26.12. Earlier full code checks passed on implementation HEAD `ba9036d4660778c32f3bd052e0dcc16f6c06c9ab`; follow-up TSV validation `go test -race ./internal/maint/... -run TestRepoControlDomainsTSVValid` PASS on implementation HEAD `d10cfab938568b581395a4c8c07543e46fc6eb4e`. GitHub CI/PR checks unavailable because push is prohibited by session instructions; no push or merge. IPv4/IPv6 results are local live-audit results.
 
 # Current state / resume from — ASN research compaction and quality alert reconciliation, 2026-12-27 UTC
 
