@@ -48,19 +48,27 @@ func TestHealthFetcherFollowsPublicReleaseRedirects(t *testing.T) {
 func TestInspectProductionHealth(t *testing.T) {
 	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 	repo := "owner/repo"
-	sha, source := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	sha, cdnSHA, source := strings.Repeat("a", 40), strings.Repeat("c", 40), strings.Repeat("b", 40)
 	tag := "geoip-v41-snapshot-123.1"
 	for _, tc := range []struct {
-		name   string
-		status string
-		action string
+		name          string
+		status        string
+		action        string
+		missingSource string
+		missingFile   string
 	}{
-		{"healthy", "HEALTHY", "NONE"},
-		{"stale CDN", "CDN_STALE", "REPAIR_CDN"},
-		{"wrong release hash", "DELIVERY_MISMATCH", "NONE"},
-		{"invalid guard", "SOURCE_UNAVAILABLE", "NONE"},
-		{"unavailable source", "SOURCE_UNAVAILABLE", "NONE"},
-		{"invalid generation", "DELIVERY_MISMATCH", "NONE"},
+		{name: "healthy", status: "HEALTHY", action: "NONE"},
+		{name: "stale CDN", status: "CDN_STALE", action: "REPAIR_CDN"},
+		{name: "wrong release hash", status: "DELIVERY_MISMATCH", action: "NONE"},
+		{name: "invalid guard", status: "SOURCE_UNAVAILABLE", action: "NONE"},
+		{name: "unavailable source", status: "SOURCE_UNAVAILABLE", action: "NONE"},
+		{name: "invalid generation", status: "DELIVERY_MISMATCH", action: "NONE"},
+		{name: "CDN excludes v4 sidecar", status: "HEALTHY", action: "NONE", missingFile: "geoip_RU_v4.txt.sha256sum"},
+		{name: "CDN excludes v6 sidecar", status: "HEALTHY", action: "NONE", missingFile: "geoip_RU_v6.txt.sha256sum"},
+		{name: "release branch missing v4 sidecar", status: "SOURCE_UNAVAILABLE", action: "NONE", missingSource: "release_branch", missingFile: "geoip_RU_v4.txt.sha256sum"},
+		{name: "release branch missing v6 sidecar", status: "SOURCE_UNAVAILABLE", action: "NONE", missingSource: "release_branch", missingFile: "geoip_RU_v6.txt.sha256sum"},
+		{name: "github release missing v4 sidecar", status: "SOURCE_UNAVAILABLE", action: "NONE", missingSource: "github_release", missingFile: "geoip_RU_v4.txt.sha256sum"},
+		{name: "github release missing v6 sidecar", status: "SOURCE_UNAVAILABLE", action: "NONE", missingSource: "github_release", missingFile: "geoip_RU_v6.txt.sha256sum"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			policy := []byte(`{"unobserved_non_regional_ipv6_guard":{"status":"APPLIED","reason":null,"reason_code":null}}`)
@@ -82,7 +90,25 @@ func TestInspectProductionHealth(t *testing.T) {
 				manifest.Assets[name] = replay.ReleaseAsset{Bytes: int64(len(raw)), SHA256: healthDigest(raw)}
 			}
 			manifestRaw, _ := json.Marshal(manifest)
+			cdnSidecarRequests := 0
 			fetch := func(u string, _ time.Duration) ([]byte, error) {
+				if strings.HasSuffix(u, "/"+tc.missingFile) {
+					switch tc.missingSource {
+					case "release_branch":
+						if strings.Contains(u, "/"+sha+"/") {
+							return nil, fmt.Errorf("unavailable")
+						}
+					case "github_release":
+						if strings.Contains(u, "/releases/download/"+rollingHealthTag+"/") {
+							return nil, fmt.Errorf("unavailable")
+						}
+					default:
+						if strings.Contains(u, "/"+cdnSHA+"/") || strings.Contains(u, "@cdn/") {
+							cdnSidecarRequests++
+							return nil, fmt.Errorf("unavailable")
+						}
+					}
+				}
 				switch {
 				case strings.HasSuffix(u, "/"+pubgen.ManifestName):
 					return manifestRaw, nil
@@ -107,8 +133,10 @@ func TestInspectProductionHealth(t *testing.T) {
 					return map[string]any{"workflow_runs": []any{map[string]any{"id": float64(123), "event": "schedule", "status": "completed", "conclusion": "success", "created_at": now.Format(time.RFC3339)}}}, 200, nil
 				case path == "/git/ref/heads/v41-publication-pending":
 					return nil, 404, fmt.Errorf("not found")
-				case path == "/git/ref/heads/release" || path == "/git/ref/heads/cdn":
-					return ref, 200, nil
+				case path == "/git/ref/heads/release":
+					return map[string]any{"object": map[string]any{"type": "commit", "sha": sha}}, 200, nil
+				case path == "/git/ref/heads/cdn":
+					return map[string]any{"object": map[string]any{"type": "commit", "sha": cdnSHA}}, 200, nil
 				case path == "/git/ref/tags/"+tag:
 					ref["ref"] = "refs/tags/" + tag
 					if tc.name == "invalid generation" {
@@ -134,6 +162,11 @@ func TestInspectProductionHealth(t *testing.T) {
 			}
 			if rep["recovery_action"] != tc.action {
 				t.Fatalf("recovery_action = %v, want %s", rep["recovery_action"], tc.action)
+			}
+			if tc.name == "CDN excludes v4 sidecar" || tc.name == "CDN excludes v6 sidecar" {
+				if len(rep["issues"].([]string)) != 0 || cdnSidecarRequests != 0 {
+					t.Fatalf("CDN sidecar caused health issue or was fetched: issues=%v requests=%d", rep["issues"], cdnSidecarRequests)
+				}
 			}
 			if (tc.status == "HEALTHY" || tc.action == "REPAIR_CDN") && (rep["generation"] == "" || len(rep["expected_hashes"].(map[string]string)) != len(healthClientFiles)) {
 				t.Fatalf("report not bound to generation: %v", rep)
