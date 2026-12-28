@@ -154,3 +154,46 @@ priorbank.by	bank	DIRECT_REQUIRED	Belarusian Priorbank; DNS origin AS38980
 mts.by	telecom	DIRECT_REQUIRED	Belarusian MTS; DNS origin AS25106
 a1.by	telecom	DIRECT_REQUIRED	Belarusian A1; DNS origin AS42772
 max.ru	services	DIRECT_REQUIRED	Russian digital platform; DNS origin AS47764
+pochtabank.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+otpbank.ru	bank	DIRECT_REQUIRED	Russian bank primary web
+online.alfabank.ru	bank	DIRECT_REQUIRED	Alfa-Bank online banking
+ib.psbank.ru	bank	DIRECT_REQUIRED	PSB online banking
+banki.ru	fintech	DIRECT_REQUIRED	Russian financial marketplace
+sravni.ru	fintech	DIRECT_REQUIRED	Russian financial comparison service
+rosreestr.gov.ru	gov	DIRECT_REQUIRED	Federal Service for State Registration
+emias.info	gov	DIRECT_REQUIRED	Moscow unified medical information system
+zakupki.gov.ru	gov	DIRECT_REQUIRED	Russian public procurement portal
+service.nalog.ru	gov	DIRECT_REQUIRED	Federal Tax Service online services
+start.ru	video	DIRECT_REQUIRED	Russian streaming service
+premier.one	video	DIRECT_REQUIRED	Russian streaming service
+music.vk.com	media	DIRECT_REQUIRED	VK Music web
+habr.com	media	DIRECT_REQUIRED	Russian tech community platform
+kommersant.ru	media	DIRECT_REQUIRED	Russian business media
+kp.ru	media	DIRECT_REQUIRED	Russian news media
+pikabu.ru	media	DIRECT_REQUIRED	Russian community portal
+drive2.ru	services	DIRECT_REQUIRED	Russian automotive community
+developers.sber.ru	cloud	DIRECT_REQUIRED	Sber developer and AI platform
+firstvds.ru	hosting	DIRECT_REQUIRED	Russian VPS hosting provider
+ruvds.com	hosting	DIRECT_REQUIRED	Russian VPS hosting provider (DDoS-Guard overlay)
+ispsystem.ru	cloud	DIRECT_REQUIRED	Russian hosting software vendor
+1c-bitrix.ru	services	DIRECT_REQUIRED	Russian enterprise software platform
+5ka.ru	retail	DIRECT_REQUIRED	Pyaterochka retail chain
+perekrestok.ru	retail	DIRECT_REQUIRED	Perekrestok retail chain
+lenta.com	retail	DIRECT_REQUIRED	Lenta retail chain
+vkusvill.ru	retail	DIRECT_REQUIRED	VkusVill retail chain
+eldorado.ru	retail	DIRECT_REQUIRED	Russian electronics retail
+sportmaster.ru	retail	DIRECT_REQUIRED	Russian sporting goods retail
+lemanapro.ru	retail	DIRECT_REQUIRED	Russian home improvement retail
+boxberry.ru	logistics	DIRECT_REQUIRED	Russian parcel delivery
+dellin.ru	logistics	DIRECT_REQUIRED	Russian freight logistics
+tutu.ru	transport	DIRECT_REQUIRED	Russian travel and rail ticketing
+reddit.com	foreign_control	PROXY_REQUIRED	Foreign community platform
+twitch.tv	foreign_control	PROXY_REQUIRED	Foreign live streaming platform
+steampowered.com	foreign_control	PROXY_REQUIRED	Foreign gaming platform
+docker.com	foreign_control	PROXY_REQUIRED	Foreign container platform
+npmjs.org	foreign_control	PROXY_REQUIRED	Foreign JavaScript package registry
+pypi.org	foreign_control	PROXY_REQUIRED	Foreign Python package index
+vercel.com	global_cdn_cloud	PROXY_REQUIRED	Global edge cloud platform
+netlify.com	global_cdn_cloud	PROXY_REQUIRED	Global edge cloud platform
+linkedin.com	foreign_control	PROXY_REQUIRED	Foreign professional network
+medium.com	foreign_control	PROXY_REQUIRED	Foreign publishing platform

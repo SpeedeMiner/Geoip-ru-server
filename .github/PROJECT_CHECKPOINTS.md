@@ -1,3 +1,8 @@
+# Current state / resume from — DNS/BGP control-domain expansion, 2026-12-28 UTC
+
+- F-ID N/A, R1. Base `origin/main` and starting HEAD `5275253f69bcb4239c02eb349734b150eddcc23d`; branch `feat/expand-dns-audit-domains`. Added 43 domains (33 DIRECT_REQUIRED, 10 PROXY_REQUIRED), taking the TSV from 155 to 198 entries; README count synchronized. Final live `dns-bgp-audit` against fetched `origin/release` DAT reports `PASS`, 0 IPv4 FN/FP: 165 TP, 31 TN, 2 DOMAIN_POLICY. IPv6: 24 TP, 22 TN, 150 UNKNOWN, 2 DOMAIN_POLICY; incomplete AAAA observations remain unknown. Excluded `fr.gov.ru` and `motrim.ru` (NXDOMAIN) and `mediateka.ru` (FN, 62.122.170.171, AS50245). No production policy, registry or artifact changes.
+- Toolchain is Go 1.26.12. Implementation is committed locally; focused/full tests, go vet, CI and PR are pending. No push or merge. Next: run requested checks on saved HEAD and record results.
+
 # Current state / resume from — ASN research compaction and quality alert reconciliation, 2026-12-27 UTC
 
 - F-ID N/A, R1. Base `origin/main` `08ae51b63dfa6aa8bcbe2ee211340e6584e24e6b`; tested implementation HEAD `d4fc498a2111cc3017dfb5593be63bc85648b88e` on `fix/compact-research-state-and-alert-close`. Research-state saves now prune the requested terminal statuses, preserve recheck/fingerprint fields, and retain prefix counts; active `NEW`, `MANUAL_REVIEW`, and `AUTO_APPROVED` evidence stays intact. Quality alert reconciliation only lets a missing RU-BLOCKED FP audit block closure when the existing issue contains that category.
