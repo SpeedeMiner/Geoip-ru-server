@@ -17,7 +17,8 @@ func TestApplyResearchEvidenceZeroDeltaNonCorporateMovesToAlreadyCovered(t *test
 	}
 	masks := researchCoverageMasks{RU: &ru, Private: &ru, Effective: &ru, Mandatory: &ru, Admission: &ru, DatSHA: "fixture-dat"}
 	evidence := map[string]any{
-		"asn": uint32(25355), "ipv4_prefixes": []string{"192.0.2.0/24"}, "ipv6_prefixes": []string{},
+		"asn": uint32(25355), "org_name": "Example ISP", "holder": "Example ISP", "registration_country": "RU",
+		"peeringdb_type": "Cable/DSL/ISP", "ipv4_prefixes": []string{"192.0.2.0/24"}, "ipv6_prefixes": []string{},
 		"sources": []string{"ripestat:announced-prefixes"}, "mandatory_source_errors": []string{},
 	}
 	for _, tc := range []struct {
@@ -27,8 +28,8 @@ func TestApplyResearchEvidenceZeroDeltaNonCorporateMovesToAlreadyCovered(t *test
 		wantCovered   bool
 	}{
 		{"non-corporate ISP", "", false, true},
-		{"corporate candidate remains protected", "Corporate Group", false, false},
-		{"automatic corporate admission remains protected", "", true, false},
+		{"automatic SHARED_INFRA ISP", "", true, true},
+		{"SHARED_INFRA remains covered when grouped", "Corporate Group", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, asn := range []uint32{25355, 28890, 8749} {
@@ -121,10 +122,10 @@ func TestCompactResearchStateBytesCompactsTerminalRecordsOnly(t *testing.T) {
 }
 
 func TestCompactResearchCandidateReconcilesZeroDeltaManualStates(t *testing.T) {
-	for _, status := range []string{"EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "MANUAL_REVIEW"} {
+	for _, status := range []string{"AUTO_APPROVED", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "MANUAL_REVIEW"} {
 		t.Run(status, func(t *testing.T) {
 			entry := map[string]any{
-				"asn": uint32(25355), "lifecycle_status": status, "automatic_admission": false,
+				"asn": uint32(25355), "lifecycle_status": status, "automatic_admission": true,
 				"presumed_group": "", "organization": "Example ISP", "registration_country": "RU",
 				"recommended_class": "SHARED_INFRA", "active_ipv4_prefixes": []string{"192.0.2.0/24"},
 				"coverage": map[string]any{"zero_gain_protected_shift": true},
@@ -144,16 +145,16 @@ func TestCompactResearchCandidateReconcilesZeroDeltaManualStates(t *testing.T) {
 		name     string
 		group    string
 		auto     bool
+		class    string
 		zeroGain bool
 	}{
-		{name: "corporate candidate", group: "Example Group", zeroGain: true},
-		{name: "automatic candidate", auto: true, zeroGain: true},
-		{name: "non-zero gain candidate", zeroGain: false},
+		{name: "CORE_CORPORATE with presumed group", group: "Example Group", auto: true, class: "CORE_CORPORATE", zeroGain: true},
+		{name: "non-zero gain candidate", class: "SHARED_INFRA", zeroGain: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			entry := map[string]any{
 				"asn": uint32(35810), "lifecycle_status": "EVIDENCE_INSUFFICIENT", "automatic_admission": tc.auto,
-				"presumed_group": tc.group, "coverage": map[string]any{"zero_gain_protected_shift": tc.zeroGain},
+				"presumed_group": tc.group, "recommended_class": tc.class, "coverage": map[string]any{"zero_gain_protected_shift": tc.zeroGain},
 			}
 			compacted := compactResearchCandidate(entry)
 			if compacted["lifecycle_status"] != "EVIDENCE_INSUFFICIENT" {

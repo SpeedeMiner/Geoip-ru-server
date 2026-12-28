@@ -226,16 +226,18 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 	return out
 }
 
-// reconcileZeroDeltaCovered retires stale manual research states when a
-// persisted exact coverage result proves the candidate adds no uncovered IPs.
-// Keep the gate narrow so corporate, automatic, and non-zero-gain work remains
-// available for its normal review path.
+// reconcileZeroDeltaCovered retires research states when a persisted exact
+// coverage result proves shared infrastructure or another ungrouped
+// non-corporate candidate adds no uncovered IPs. Protected corporate work
+// remains available for its normal review path.
 func reconcileZeroDeltaCovered(entry map[string]any) bool {
-	if entry["automatic_admission"] == true || strings.TrimSpace(researchText(entry["presumed_group"])) != "" {
+	recommendedClass := strings.TrimSpace(researchText(entry["recommended_class"]))
+	presumedGroup := strings.TrimSpace(researchText(entry["presumed_group"]))
+	if recommendedClass != "SHARED_INFRA" && (presumedGroup != "" || recommendedClass == "CORE_CORPORATE") {
 		return false
 	}
 	switch researchText(entry["lifecycle_status"]) {
-	case "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "MANUAL_REVIEW":
+	case "AUTO_APPROVED", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "MANUAL_REVIEW":
 	default:
 		return false
 	}
