@@ -337,6 +337,13 @@ func (t *DefaultTransport) GH(args ...string) (string, string, int, error) {
 	cmd.Stdout = &outBuf
 	cmd.Stderr = &errBuf
 	err := cmd.Run()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		subcmd := "command"
+		if len(args) > 1 {
+			subcmd = args[1]
+		}
+		return outBuf.String(), errBuf.String(), -1, fmt.Errorf("gh %s timed out after 180s: %w", subcmd, context.DeadlineExceeded)
+	}
 	exitCode := 0
 	if err != nil {
 		var exitErr *exec.ExitError
@@ -1077,9 +1084,14 @@ func Seed(pin Pin, automatic bool, tr Transport, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	starterDeletions := make([]string, 0)
 	for obj, spec := range pending {
 		if existing, ok := assets[obj]; ok {
-			if !Matches(existing, spec) {
+			if existing.State == "starter" {
+				starterDeletions = append(starterDeletions, obj)
+				continue
+			}
+			if existing.State != "uploaded" || !Matches(existing, spec) {
 				return errors.New("existing object differs; no overwrite")
 			}
 			if obj != idxName {
@@ -1110,7 +1122,8 @@ func Seed(pin Pin, automatic bool, tr Transport, stdout io.Writer) error {
 		deleteObjects = append(deleteObjects, obj)
 	}
 	sort.Strings(deleteObjects)
-	deletions := append(append([]string(nil), pruneIndices...), deleteObjects...)
+	sort.Strings(starterDeletions)
+	deletions := append(append(append([]string(nil), pruneIndices...), deleteObjects...), starterDeletions...)
 	removed := make(map[string]bool, len(deletions))
 	for _, name := range deletions {
 		removed[name] = true
@@ -1146,7 +1159,12 @@ func Seed(pin Pin, automatic bool, tr Transport, stdout io.Writer) error {
 		if !inventoriesEqual(after, assets) {
 			return errors.New("CAS inventory changed during cleanup")
 		}
-		fmt.Fprintf(stdout, "CAS prune: removed %d snapshots, %d objects (%d orphans)\n", len(pruneIndices), len(deleteObjects), len(orphans))
+		if len(pruneIndices) > 0 || len(deleteObjects) > 0 {
+			fmt.Fprintf(stdout, "CAS prune: removed %d snapshots, %d objects (%d orphans)\n", len(pruneIndices), len(deleteObjects), len(orphans))
+		}
+		if len(starterDeletions) > 0 {
+			fmt.Fprintf(stdout, "CAS cleanup: removed %d starter assets\n", len(starterDeletions))
+		}
 	}
 	order := make([]string, 0, len(pending))
 	for obj := range pending {
@@ -1167,20 +1185,76 @@ func Seed(pin Pin, automatic bool, tr Transport, stdout io.Writer) error {
 		if _, need := toUpload[obj]; !need {
 			continue
 		}
-		if _, _, _, uerr := tr.GH("release", "upload", Tag, filepath.Join(staged, obj), "--repo", Repo); uerr != nil {
-			return uerr
-		}
-		after, err := Inventory(false, tr)
-		if err != nil {
-			return err
-		}
-		if len(after) != len(assets)+1 || !Matches(after[obj], pending[obj]) {
-			return errors.New("CAS inventory changed after upload")
-		}
-		for k, va := range assets {
-			if vb, ok := after[k]; !ok || va != vb {
+		var after map[string]AssetMeta
+		uploaded := false
+		for attempt := 0; attempt < 3; attempt++ {
+			_, _, _, uerr := tr.GH("release", "upload", Tag, filepath.Join(staged, obj), "--repo", Repo)
+			if uerr == nil {
+				after, err = Inventory(false, tr)
+				if err != nil {
+					return err
+				}
+				if len(after) != len(assets)+1 || !Matches(after[obj], pending[obj]) {
+					return errors.New("CAS inventory changed after upload")
+				}
+				for k, va := range assets {
+					if vb, ok := after[k]; !ok || va != vb {
+						return errors.New("CAS inventory changed after upload")
+					}
+				}
+				uploaded = true
+				break
+			}
+			if attempt == 2 {
+				return uerr
+			}
+			cur, ierr := Inventory(false, tr)
+			if ierr != nil {
+				return ierr
+			}
+			for k, va := range assets {
+				if vb, ok := cur[k]; !ok || va != vb {
+					return errors.New("CAS inventory changed after upload")
+				}
+			}
+			if len(cur) < len(assets) || len(cur) > len(assets)+1 {
 				return errors.New("CAS inventory changed after upload")
 			}
+			for k := range cur {
+				if _, ok := assets[k]; !ok && k != obj {
+					return errors.New("CAS inventory changed after upload")
+				}
+			}
+			if existing, ok := cur[obj]; ok {
+				switch existing.State {
+				case "uploaded":
+					if !Matches(existing, pending[obj]) {
+						return errors.New("CAS inventory changed after upload")
+					}
+					after = cur
+					uploaded = true
+				case "starter":
+					if _, _, _, derr := tr.GH("api", "--method", "DELETE", fmt.Sprintf("%s/assets/%d", API, existing.ID)); derr != nil {
+						return derr
+					}
+					afterDelete, derr := Inventory(false, tr)
+					if derr != nil {
+						return derr
+					}
+					if !inventoriesEqual(afterDelete, assets) {
+						return errors.New("CAS inventory changed after upload")
+					}
+				default:
+					return errors.New("CAS inventory changed after upload")
+				}
+			}
+			if uploaded {
+				break
+			}
+			tr.Sleep([]time.Duration{5 * time.Second, 15 * time.Second}[attempt])
+		}
+		if !uploaded {
+			return errors.New("CAS upload retry exhausted")
 		}
 		if err := VerifiedFetch(tr, PublicBase+"/"+Tag+"/"+obj, filepath.Join(work, "uploaded-"+obj), pending[obj]); err != nil {
 			return err
