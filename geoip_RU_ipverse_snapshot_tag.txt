@@ -1,1 +1,1 @@
-geoip-v41-snapshot-52142528634.1
+geoip-v41-snapshot-52294981580.1
