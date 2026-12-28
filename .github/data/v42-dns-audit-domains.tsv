@@ -197,3 +197,5 @@ vercel.com	global_cdn_cloud	PROXY_REQUIRED	Global edge cloud platform
 netlify.com	global_cdn_cloud	PROXY_REQUIRED	Global edge cloud platform
 linkedin.com	foreign_control	PROXY_REQUIRED	Foreign professional network
 medium.com	foreign_control	PROXY_REQUIRED	Foreign publishing platform
+sfr.gov.ru	gov	DIRECT_REQUIRED	Social Fund of Russia
+smotrim.ru	video	DIRECT_REQUIRED	VGTRK streaming platform
