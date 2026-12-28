@@ -1040,3 +1040,124 @@ func TestSeedRetentionBatch(t *testing.T) {
 		})
 	}
 }
+
+func TestSeedStarterCleanupAndUploadRetries(t *testing.T) {
+	for _, scenario := range []string{"existing-starter", "uploaded-mismatch", "retry-starter", "retry-uploaded"} {
+		t.Run(scenario, func(t *testing.T) {
+			tr := newFakeTransport()
+			tr.env = map[string]string{
+				"GITHUB_REPOSITORY": Repo, "GITHUB_EVENT_NAME": "workflow_dispatch",
+				"GITHUB_REF": "refs/heads/main", "GITHUB_SHA": strings.Repeat("a", 40),
+				"GITHUB_WORKFLOW_REF": Repo + "/.github/workflows/locked-inputs-cas.yml@refs/heads/main",
+			}
+			pin, idx := makeSnapshotFixture(t, tr, "geoip-v41-snapshot-777.1", strings.Repeat("c", 40), strings.Repeat("b", 40))
+			ApprovedSeedPins[pin] = true
+			t.Cleanup(func() { delete(ApprovedSeedPins, pin) })
+			for filename, spec := range idx.Objects {
+				tr.files[PublicBase+"/"+pin.SnapshotTag+"/"+filename] = tr.files[PublicBase+"/"+Tag+"/"+ObjectName(spec)]
+			}
+
+			assets := map[string]AssetMeta{}
+			nextID := int64(1)
+			assetName := ""
+			var assetSpec replay.ReleaseAsset
+			for _, filename := range replay.RISSnapshotAssets {
+				assetSpec = idx.Objects[filename]
+				assetName = ObjectName(assetSpec)
+				break
+			}
+			if scenario == "existing-starter" || scenario == "uploaded-mismatch" {
+				state, digest, size := "starter", "", assetSpec.Bytes
+				if scenario == "uploaded-mismatch" {
+					state, digest, size = "uploaded", "sha256:"+strings.Repeat("0", 64), assetSpec.Bytes+1
+				}
+				assets[assetName] = AssetMeta{ID: nextID, Size: size, Digest: digest, State: state,
+					CreatedAt: tr.now.Format(time.RFC3339Nano), UpdatedAt: tr.now.Format(time.RFC3339Nano)}
+				nextID++
+			}
+			uploads, deletes := 0, 0
+			targetUploads := 0
+			tr.ghFn = func(args ...string) (string, string, int, error) {
+				if len(args) >= 2 && args[0] == "api" && args[1] == "--include" {
+					return "HTTP/2.0 200 OK\r\n", "", 0, nil
+				}
+				if len(args) >= 2 && args[0] == "api" && args[1] == API+"/tags/"+Tag {
+					return fmt.Sprintf(`{"tag_name":%q,"prerelease":true,"draft":false,"immutable":false,"id":1}`, Tag), "", 0, nil
+				}
+				if len(args) >= 2 && args[0] == "api" && args[1] == "--paginate" {
+					type named struct {
+						AssetMeta
+						Name string `json:"name"`
+					}
+					page := []named{}
+					for name, meta := range assets {
+						page = append(page, named{meta, name})
+					}
+					sort.Slice(page, func(i, j int) bool { return page[i].Name < page[j].Name })
+					raw, _ := json.Marshal([][]named{page})
+					return string(raw), "", 0, nil
+				}
+				if len(args) == 4 && args[0] == "api" && args[1] == "--method" && args[2] == "DELETE" {
+					for name, meta := range assets {
+						if args[3] == fmt.Sprintf("%s/assets/%d", API, meta.ID) {
+							delete(assets, name)
+							deletes++
+							return "", "", 0, nil
+						}
+					}
+				}
+				if len(args) >= 4 && args[0] == "release" && args[1] == "upload" {
+					uploads++
+					name := filepath.Base(args[3])
+					if name == assetName {
+						targetUploads++
+					}
+					body, err := os.ReadFile(args[3])
+					if err != nil {
+						return "", "", 1, err
+					}
+					if scenario == "retry-starter" && name == assetName && targetUploads == 1 {
+						assets[name] = AssetMeta{ID: nextID, Size: int64(len(body)), State: "starter"}
+						nextID++
+						return "", "interrupted", 1, errors.New("timeout")
+					}
+					if scenario == "retry-uploaded" && name == assetName && targetUploads == 1 {
+						spec := shaSpec(body)
+						assets[name] = AssetMeta{ID: nextID, Size: spec.Bytes, Digest: "sha256:" + spec.SHA256, State: "uploaded"}
+						nextID++
+						tr.files[PublicBase+"/"+Tag+"/"+name] = body
+						return "", "response lost", 1, errors.New("timeout")
+					}
+					spec := shaSpec(body)
+					assets[name] = AssetMeta{ID: nextID, Size: spec.Bytes, Digest: "sha256:" + spec.SHA256, State: "uploaded"}
+					nextID++
+					tr.files[PublicBase+"/"+Tag+"/"+name] = body
+					return "", "", 0, nil
+				}
+				return "", "", 1, fmt.Errorf("unexpected gh: %v", args)
+			}
+			var out bytes.Buffer
+			err := Seed(pin, false, tr, &out)
+			if scenario == "uploaded-mismatch" {
+				if err == nil || !strings.Contains(err.Error(), "existing object differs; no overwrite") {
+					t.Fatalf("expected immutable mismatch refusal, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "existing-starter" {
+				if deletes != 1 || uploads < 1 || !strings.Contains(out.String(), "CAS cleanup: removed 1 starter assets") {
+					t.Fatalf("starter cleanup not reflected: deletes=%d uploads=%d output=%s", deletes, uploads, out.String())
+				}
+			}
+			if scenario == "retry-starter" && (targetUploads != 2 || deletes != 1 || tr.sleepCalled != 1) {
+				t.Fatalf("starter retry: target uploads=%d deletes=%d sleeps=%d (all uploads=%d)", targetUploads, deletes, tr.sleepCalled, uploads)
+			}
+			if scenario == "retry-uploaded" && (targetUploads != 1 || tr.sleepCalled != 0) {
+				t.Fatalf("completed upload retried: target uploads=%d sleeps=%d (all uploads=%d)", targetUploads, tr.sleepCalled, uploads)
+			}
+		})
+	}
+}
