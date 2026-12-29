@@ -525,9 +525,16 @@ jobs:
           git commit -m "chore(maint): renew verified review-after dates"
           gh auth setup-git
           git push origin "$branch"
+          manual_count="$(jq -r '[.entries[] | select(.status == "NEEDS_MANUAL_REVIEW")] | length' "$RUNNER_TEMP/review-after/report.json")"
           renewable="$(jq -r '.renewable' "$RUNNER_TEMP/review-after/applied-report.json")"
-          manual="$(jq -r '.entries[] | select(.status == "NEEDS_MANUAL_REVIEW") | "- `\(.file)` row \(.row): \(.reason)"' "$RUNNER_TEMP/review-after/report.json")"
+          manual_raw="$(jq -r '.entries[] | select(.status == "NEEDS_MANUAL_REVIEW") | "- `\(.file)` row \(.row): \(.reason)"' "$RUNNER_TEMP/review-after/report.json")"
+          manual="$manual_raw"
           if [[ -z "$manual" ]]; then manual="- None"; fi
+          if [[ "$manual_count" == "0" ]]; then
+            merge_note="Auto-merge enabled when required checks pass"
+          else
+            merge_note="Auto-merge disabled: NEEDS_MANUAL_REVIEW present"
+          fi
           rkn="$(jq -r '"Rows: \(.rkn_freshness.rows); CHECKED_ON range: \(.rkn_freshness.min_checked_on // "n/a") to \(.rkn_freshness.max_checked_on // "n/a"); older than 45 days: \(.rkn_freshness.older_than_45_days)"' "$RUNNER_TEMP/review-after/report.json")"
           body="$(cat <<EOF
           Automated review-after renewal based on RIPEstat origin and published DAT verification.
@@ -539,14 +546,19 @@ jobs:
 
           RKN review age summary: $rkn
 
-          IPv4/IPv6 coverage: unchanged. No auto-merge is configured.
+          IPv4/IPv6 coverage: unchanged. $merge_note.
           EOF
           )"
           open_pr="$(gh pr list --head "${GITHUB_REPOSITORY%/*}:$branch" --state open --json number --jq '.[0].number // empty')"
           if [[ -n "$open_pr" ]]; then
-            gh pr edit "$open_pr" --title "chore(maint): renew verified review-after dates" --body "$body"
+            pr_num="$open_pr"
+            gh pr edit "$pr_num" --title "chore(maint): renew verified review-after dates" --body "$body"
           else
-            gh pr create --base main --head "$branch" --title "chore(maint): renew verified review-after dates" --body "$body"
+            created_pr="$(gh pr create --base main --head "$branch" --title "chore(maint): renew verified review-after dates" --body "$body")"
+            pr_num="${created_pr##*/}"
+          fi
+          if [[ "$manual_count" == "0" ]]; then
+            gh pr merge --auto --squash "$pr_num" || echo "Auto-merge skipped (enable Allow auto-merge in repo settings if needed)" >> "$GITHUB_STEP_SUMMARY"
           fi
 
   persist-managed-state:

@@ -229,6 +229,65 @@ func TestQualityRPKIAcknowledgements(t *testing.T) {
 	}
 }
 
+func TestQualityRUBlockedFPAcknowledgements(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ru-blocked.tsv")
+	header := "DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON\n"
+	row := "vmeste76.ru\t185.189.15.0/24\t204997\tReviewed shared hosting subnet\t2027-06-29\n"
+	if err := os.WriteFile(path, []byte(header+row), 0600); err != nil {
+		t.Fatal(err)
+	}
+	acks, err := readRUBlockedFPAcknowledgements(path, mustDate("2026-12-29"))
+	if err != nil || len(acks) != 1 {
+		t.Fatalf("acks=%+v err=%v", acks, err)
+	}
+	makeReport := func(domain, ip string, asn int64) map[string]any {
+		prefix := "185.189.15.0/24"
+		if strings.HasPrefix(ip, "185.189.16.") {
+			prefix = "185.189.16.0/24"
+		}
+		return map[string]any{"schema": ruBlockedSchema, "status": "REVIEW_REQUIRED", "advisory_only": true,
+			"foreign_leaks": []any{map[string]any{"domain": domain, "ip": ip, "origin_asn": asn, "prefix_in_dat": prefix}}}
+	}
+	r := evaluateQualityAlertsWithRUBlockedAcknowledgements(nil, nil, nil, nil, nil, nil, nil,
+		makeReport("vmeste76.ru", "185.189.15.13", 204997), nil, acks)
+	if r.Status != "CLEAN" || len(r.Findings) != 0 || len(r.AcknowledgedRUBlockedFP) != 1 || r.AcknowledgedRUBlockedFP[0].Domain != "vmeste76.ru" {
+		t.Fatalf("active acknowledgement did not suppress exact finding: %+v", r)
+	}
+	for name, report := range map[string]map[string]any{
+		"wrong domain":   makeReport("other.ru", "185.189.15.13", 204997),
+		"wrong ASN":      makeReport("vmeste76.ru", "185.189.15.13", 204998),
+		"outside prefix": makeReport("vmeste76.ru", "185.189.16.13", 204997),
+	} {
+		result := evaluateQualityAlertsWithRUBlockedAcknowledgements(nil, nil, nil, nil, nil, nil, nil, report, nil, acks)
+		if result.Status != "ALERT" || len(result.AcknowledgedRUBlockedFP) != 0 {
+			t.Errorf("%s was suppressed: %+v", name, result)
+		}
+	}
+	expired, err := readRUBlockedFPAcknowledgements(path, mustDate("2027-06-30"))
+	if err != nil || len(expired) != 0 {
+		t.Fatalf("expired acknowledgement active: %+v err=%v", expired, err)
+	}
+	result := evaluateQualityAlertsWithRUBlockedAcknowledgements(nil, nil, nil, nil, nil, nil, nil,
+		makeReport("vmeste76.ru", "185.189.15.13", 204997), nil, expired)
+	if result.Status != "ALERT" || len(result.AcknowledgedRUBlockedFP) != 0 {
+		t.Fatalf("expired acknowledgement suppressed finding: %+v", result)
+	}
+	for _, malformed := range []string{
+		"DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON\nvmeste76.ru\t185.189.15.1/24\t204997\treason\t2027-06-29\n",
+		"DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON\nvmeste76.ru\t185.189.15.0/24\t0\treason\t2027-06-29\n",
+		"DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON\nvmeste76.ru\t185.189.15.0/24\t204997\t  \t2027-06-29\n",
+		"DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON\nvmeste76.ru\t185.189.15.0/24\t204997\treason\t2027-02-30\n",
+		header + row + row,
+	} {
+		if err := os.WriteFile(path, []byte(malformed), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readRUBlockedFPAcknowledgements(path, mustDate("2026-12-29")); err == nil {
+			t.Errorf("accepted malformed acknowledgement: %q", malformed)
+		}
+	}
+}
+
 func mustDate(s string) time.Time { t, _ := time.Parse("2006-01-02", s); return t }
 
 func TestQualityRUBlockedForeignLeaks(t *testing.T) {
