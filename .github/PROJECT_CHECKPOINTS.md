@@ -1,4 +1,9 @@
-# Current state / resume from — maintenance automation loop closure, 2026-12-29 UTC
+# Current state / resume from — v42 toolchain version and permission guard, 2026-12-29 UTC
+
+- F-ID N/A, R1. Base `origin/main` `84cb497079da0441e1cdba735ae4444125f51ce9`, which includes merged [PR #359](https://github.com/SpeedeMiner/Geoip-ru-server/pull/359) (GitHub confirms merge commit `84cb497079da0441e1cdba735ae4444125f51ce9`). Branch `fix/v42-toolchain-update-current-version`. The updater selects compiler pins by requested tool, rejects empty or multiline current pins, fetches the remote updater branch before force-with-lease, and has only `contents: read`; ciguard verifies that boundary and exercises all four pins from the installer. IPv4/IPv6 coverage and production policy are unchanged.
+- Pinned Go SDK `go1.26.12` was downloaded through the installer and its version verified. `go test -race ./...` and `git diff --check` pass on implementation commit `3ecf8ac0ba2164ba19ef337e73edd125c626f15a`; no PR CI or production publication has been run. Next: push the saved branch as a Draft PR, verify exact-HEAD required checks, then squash-merge only after GitHub reports them passing.
+
+## Previous state / resume snapshot — maintenance automation loop closure, 2026-12-29 UTC
 
 - F-ID N/A, R1. Base `origin/main` `a1d4fe1b903b8b553a231c0263c5673f85411252`; branch `feat/close-maintenance-automation-loops`, implementation HEAD `57f632c16f77d1c2ffa88a65f3c1cfaa954d40cd`. Added RU-BLOCKED FP TSV acknowledgement parsing, exact domain/prefix/ASN suppression and report recording; gated review-after auto-merge when the manual-review count is zero; monthly grouped Go and GitHub Actions Dependabot updates. IPv4/IPv6 coverage and production policy are unchanged.
 - Go 1.26.12 focused health/ciguard tests, full `go test -race ./...`, `git diff --check`, and strict LF/path-scope checks PASS on the implementation tree. No production publication. Next: push branch, open Draft PR, verify required exact-HEAD CI (`build`, `lint`, `publish-preflight`), and merge only after all required checks pass.
