@@ -3,6 +3,7 @@ package audit
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/netip"
@@ -14,6 +15,42 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
+
+func TestRunPrefixCandidatesWithEmptyList(t *testing.T) {
+	dir := t.TempDir()
+	dat, err := emit.EncodeDAT(mustSpace(t, "10.0.0.0/8", "fc00::/7"), mustSpace(t, "8.8.8.0/24", "2001:4860::/32"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	datPath := filepath.Join(dir, "candidate.dat")
+	if err := os.WriteFile(datPath, dat, 0600); err != nil {
+		t.Fatal(err)
+	}
+	candidatesPath := filepath.Join(dir, "candidates.tsv")
+	const header = "prefix\torigin_asn\tservice\tobserved_on\treview_after\tbgp_evidence\tregistration_evidence\n"
+	if err := os.WriteFile(candidatesPath, []byte(header), 0600); err != nil {
+		t.Fatal(err)
+	}
+	outPath := filepath.Join(dir, "report.json")
+	summaryPath := filepath.Join(dir, "summary.md")
+	if err := RunPrefixCandidates(datPath, candidatesPath, filepath.Join(dir, "missing-provider-snapshot.json"), outPath, summaryPath); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		Candidates []any  `json:"candidates"`
+		Role       string `json:"role"`
+	}
+	if err := json.Unmarshal(raw, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Candidates == nil || len(report.Candidates) != 0 || report.Role != "advisory-no-routing-change" {
+		t.Fatalf("unexpected empty-candidate report: %+v", report)
+	}
+}
 
 func TestPRDeltaCoreToCore(t *testing.T) {
 	dir := t.TempDir()

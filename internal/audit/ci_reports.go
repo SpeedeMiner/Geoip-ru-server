@@ -1081,7 +1081,7 @@ func RunPrefixCandidates(datPath, candidatesPath, snapshotPath, outPath, summary
 	ru := cats["RU"]
 	priv := cats["PRIVATE"]
 
-	var rows []map[string]any
+	rows := make([]map[string]any, 0)
 	seen := map[string]bool{}
 	for {
 		rec, err := r.Read()
@@ -1146,9 +1146,6 @@ func RunPrefixCandidates(datPath, candidatesPath, snapshotPath, outPath, summary
 			"coverage":                 status,
 			"cdn_ip_database_overlaps": cdnHits,
 		})
-	}
-	if len(rows) == 0 {
-		return fmt.Errorf("coverage candidate list is empty")
 	}
 	report := map[string]any{
 		"candidate_sha256":       digest,
