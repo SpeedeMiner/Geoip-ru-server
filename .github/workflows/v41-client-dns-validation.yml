@@ -60,13 +60,13 @@ jobs:
           assets="$RUNNER_TEMP/v41-client-assets"
           mkdir "$assets"
           source .github/scripts/install_v41_rule_compilers.sh
-          cd "$assets"
           get() {
             curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
               --connect-timeout 10 --max-time 90 --retry 2 --max-filesize 67108864 --output "$1" "$2"
           }
           install_v41_sing_box "$assets"
           install_v41_xray "$assets"
+          cd "$assets"
           release=https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/5b490ab1ab59492216a08760f20904e281875eb0
           for file in geoip_RU.dat geoip_RU.srs geoip_PRIVATE.srs; do
             get "$file" "$release/$file"
