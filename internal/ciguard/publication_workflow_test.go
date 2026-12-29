@@ -178,7 +178,7 @@ func TestV41PushPathFilterAndProductionJobGates(t *testing.T) {
 			t.Errorf("push path filter must not include irrelevant path %q", irrelevant)
 		}
 	}
-	for _, name := range []string{"tests", "assemble", "candidate", "build", "publish", "dispatch-cas"} {
+	for _, name := range []string{"tests", "assemble", "candidate", "build", "publish", "dispatch-cas", "dispatch-health"} {
 		job := wf.Jobs[name]
 		if job == nil || !strings.Contains(job.If, "github.event_name == 'push'") ||
 			!strings.Contains(job.If, "needs.changes.outputs.relevant != 'true'") ||
