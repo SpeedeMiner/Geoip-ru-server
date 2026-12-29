@@ -164,6 +164,41 @@ func TestMOASFindingMonitoringAndVerifiedResolution(t *testing.T) {
 	}
 }
 
+func TestPeriodicRecheckCancelsOnlyUnopenedPendingAction(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name      string
+		action    string
+		prNumber  any
+		wantState string
+	}{
+		{name: "periodic recheck", action: "PERIODIC_RECHECK", wantState: "CANCELLED_RESOLVED"},
+		{name: "no action", action: "NONE", wantState: "CANCELLED_RESOLVED"},
+		{name: "open pull request", action: "PERIODIC_RECHECK", prNumber: 417, wantState: "PENDING_PR"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key := "AS64512:MOAS_OR_ORIGIN_CHANGE"
+			oldUpdated := "2026-12-20T00:00:00+00:00"
+			action := map[string]any{"key": key, "status": "PENDING_PR", "pr_number": tc.prNumber, "updated_at": oldUpdated}
+			state := map[string]any{"corrective_actions": map[string]any{key: action}, "incidents": []any{}}
+			entry := map[string]any{"key": key, "type": "MOAS_OR_ORIGIN_CHANGE", "asn": uint32(64512), "subject": "AS64512", "corrective_action_status": "PENDING_PR"}
+			applyFindingResult(state, entry, findingResult{
+				status: "CONFIRMED", sub: "ROUTING_ANOMALY_CONFIRMED", severity: "MEDIUM", action: tc.action,
+			}, now)
+			if action["status"] != tc.wantState {
+				t.Fatalf("action status = %v, want %s", action["status"], tc.wantState)
+			}
+			if tc.prNumber == nil {
+				if action["updated_at"] != findingISO(now) || entry["corrective_action_status"] != "CANCELLED_RESOLVED" {
+					t.Fatalf("unopened action not synchronized: action=%+v entry=%+v", action, entry)
+				}
+			} else if action["updated_at"] != oldUpdated || entry["corrective_action_status"] != "MONITORING_ONLY" {
+				t.Fatalf("open PR action was changed: action=%+v entry=%+v", action, entry)
+			}
+		})
+	}
+}
+
 func TestNewPrefixesFindingCoverage(t *testing.T) {
 	ru := findingTestSpace(t, "192.0.2.0/24", "2001:db8::/48")
 	empty := findingTestSpace(t)

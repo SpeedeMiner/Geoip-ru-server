@@ -1,9 +1,6 @@
 name: v42 Production Health
 
 on:
-  workflow_run:
-    workflows: ["Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41"]
-    types: [completed]
   schedule:
     - cron: '30 4 * * *'
   workflow_dispatch:
@@ -23,7 +20,6 @@ concurrency:
 
 jobs:
   build-ctl:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main' }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04

@@ -112,7 +112,7 @@ func validateWorkflowWithPins(name, src string, seen map[string]actionPin) error
 
 	if name == "v42-quality-audit.yml" {
 		persist := wf.Jobs["persist-quality-state"]
-		if persist == nil || persist.If != "always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' && needs.quality-audit.outputs.state_changed == 'true'" ||
+		if persist == nil || persist.If != "always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' && (needs.quality-audit.outputs.state_changed == 'true' || needs.positive-discovery.result == 'success')" ||
 			!slices.Equal(persist.Needs, []string{"build-ctl", "quality-audit", "positive-discovery"}) {
 			return fmt.Errorf("quality state persistence must retain its main/success/change gates and consume optional discovery: if=%q needs=%v", persist.If, persist.Needs)
 		}
@@ -602,12 +602,12 @@ func TestManagedWriterBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	hSrc := string(hRaw)
-	if !strings.Contains(hSrc, "workflow_run:\n    workflows: [\"Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41\"]\n    types: [completed]") ||
-		strings.Contains(hSrc, "    branches: [main]") ||
+	if strings.Contains(hSrc, "workflow_run:") ||
 		!strings.Contains(hSrc, "schedule:\n    - cron: '30 4 * * *'") ||
-		!strings.Contains(hSrc, "github.event.workflow_run.head_branch == 'main'") ||
+		!strings.Contains(hSrc, "workflow_dispatch:") ||
+		strings.Contains(hSrc, "github.event_name != 'workflow_run'") ||
 		!strings.Contains(hSrc, "github.ref == 'refs/heads/main'") {
-		t.Fatal("v42-production-health.yml must retain its daily watchdog and filter workflow_run jobs to main")
+		t.Fatal("v42-production-health.yml must retain its daily watchdog and workflow_dispatch without a workflow_run trigger")
 	}
 	if !maps.Equal(hwf.Jobs["health-check"].Permissions, map[string]string{"contents": "read", "actions": "read", "issues": "read"}) ||
 		!maps.Equal(hwf.Jobs["recover-health"].Permissions, map[string]string{"contents": "read", "actions": "write"}) ||
@@ -866,7 +866,7 @@ func TestQualityAlertWriterBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, replacement := range [][2]string{
-		{"always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' && needs.quality-audit.outputs.state_changed == 'true'", "true"},
+		{"always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' && (needs.quality-audit.outputs.state_changed == 'true' || needs.positive-discovery.result == 'success')", "true"},
 		{"issues: write", "issues: write\n      actions: write"},
 	} {
 		bad := strings.Replace(src, replacement[0], replacement[1], 1)
