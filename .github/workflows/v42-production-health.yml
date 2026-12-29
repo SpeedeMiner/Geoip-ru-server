@@ -1,6 +1,10 @@
 name: v42 Production Health
 
 on:
+  workflow_run:
+    workflows: ["Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41"]
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '30 4 * * *'
   workflow_dispatch:

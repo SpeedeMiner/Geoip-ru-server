@@ -534,6 +534,12 @@ func TestManagedWriterBoundaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	hSrc := string(hRaw)
+	if !strings.Contains(hSrc, "workflow_run:\n    workflows: [\"Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41\"]\n    types: [completed]\n    branches: [main]") ||
+		!strings.Contains(hSrc, "schedule:\n    - cron: '30 4 * * *'") ||
+		!strings.Contains(hSrc, "github.ref == 'refs/heads/main'") {
+		t.Fatal("v42-production-health.yml must retain its daily watchdog and main-guarded production workflow_run trigger")
+	}
 	if !maps.Equal(hwf.Jobs["health-check"].Permissions, map[string]string{"contents": "read", "actions": "read", "issues": "read"}) ||
 		!maps.Equal(hwf.Jobs["recover-health"].Permissions, map[string]string{"contents": "read", "actions": "write"}) ||
 		!maps.Equal(hwf.Jobs["alert-health"].Permissions, map[string]string{"contents": "read", "issues": "write"}) ||
