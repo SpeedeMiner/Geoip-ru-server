@@ -713,14 +713,6 @@ func MergeFindingsStates(remoteState, localState map[string]any) map[string]any 
 				return status == "CONFIRMED" || status == "PR_CREATED" || action == "PR_CREATED" || action == "PENDING_PR" || action == "PR_OPEN"
 			}
 			rProtected, lProtected := protected(rf), protected(lf)
-			if rProtected != lProtected {
-				if rProtected {
-					outFindings[fid] = cloneStateMap(rf)
-				} else {
-					outFindings[fid] = cloneStateMap(lf)
-				}
-				break
-			}
 			rTS := stateFirstNonEmpty(rf, "last_researched", "last_seen")
 			lTS := stateFirstNonEmpty(lf, "last_researched", "last_seen")
 			rAtt, lAtt := stateInt(rf["attempts"]), stateInt(lf["attempts"])
@@ -733,7 +725,9 @@ func MergeFindingsStates(remoteState, localState map[string]any) map[string]any 
 				lFin = 0
 			}
 			localWins := false
-			if cmp := compareTimestampText(lTS, rTS); cmp != 0 {
+			if rProtected != lProtected {
+				localWins = lProtected
+			} else if cmp := compareTimestampText(lTS, rTS); cmp != 0 {
 				localWins = cmp > 0
 			} else if lAtt != rAtt {
 				localWins = lAtt > rAtt
