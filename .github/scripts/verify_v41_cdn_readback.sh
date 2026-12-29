@@ -26,10 +26,12 @@ raw="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$CDN_SHA"
 cdn="https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@cdn"
 probe() {
   local url="$1" file="$2" out="$3" code expected actual
+  probe_kind=transport
   rm -f -- "$out" "$out.headers"
   if code="$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
       --connect-timeout 8 --max-time 20 --max-filesize 8388608 --dump-header "$out.headers" \
       --write-out '%{http_code}' --output "$out" "$url")" && cmp -s "$file" "$out"; then
+    probe_kind=match
     return 0
   fi
   expected="$(sha256sum "$file" | cut -d' ' -f1)"
@@ -37,30 +39,55 @@ probe() {
   if [[ -f "$out" ]]; then actual="$(sha256sum "$out" | cut -d' ' -f1)"; fi
   printf '::warning::Read-back mismatch: %s HTTP=%s expected_sha256=%s actual_sha256=%s\n' \
     "$url" "${code:-000}" "$expected" "$actual"
+  if [[ "${code:-000}" == 200 ]]; then probe_kind=mismatch; else probe_kind=http; fi
   if [[ -f "$out.headers" ]]; then
     awk 'tolower($0) ~ /^(age|etag|cf-cache-status|x-served-by):/ { sub(/\r$/, ""); print }' "$out.headers"
   fi
   return 1
 }
+sleep_for() {
+  "${V41_CDN_SLEEP_CMD:-sleep}" "$1"
+}
 
 # One shared retry schedule per phase. Successfully verified files leave the
 # pending queue immediately. Targeted delivery uses the first failure set.
 verify_pending() {
-  local base="$1" phase="$2" delay file
+  local base="$1" phase="$2" delay file retry=0
   shift 2
-  local next=()
+  local next=() should_purge
   for delay in "$@"; do
-    if (( delay )); then sleep "$delay"; fi
+    # A stale HTTP 200 can poison the public edge cache. Purge only the files
+    # that returned mismatched bytes before asking the alias again.
+    should_purge=0
+    if (( retry )); then should_purge=1; else
+      for file in "${pending[@]}"; do
+        if [[ "${last_kind[$file]:-}" == mismatch ]]; then should_purge=1; break; fi
+      done
+    fi
+    if (( should_purge )); then
+      targets=()
+      for file in "${pending[@]}"; do
+        [[ "${last_kind[$file]:-}" == mismatch ]] && targets+=("$file")
+      done
+      if (( ${#targets[@]} )); then
+        bash "$(dirname "${BASH_SOURCE[0]}")/purge_v41_jsdelivr.sh" --selected "${targets[@]}" || \
+          echo "::warning::jsDelivr mismatch re-purge not confirmed"
+      fi
+    fi
+    if (( delay )); then sleep_for "$delay"; fi
     next=()
     for file in "${pending[@]}"; do
       if probe "$base/$file" "$file" "$tmp/$phase-$file"; then
         if [[ "$phase" == public ]]; then echo "jsDelivr serving verified bytes: $file"; fi
       else
+        last_kind[$file]="$probe_kind"
+        [[ "$probe_kind" == mismatch ]] || hard_error[$file]=1
         next+=("$file")
       fi
     done
     pending=("${next[@]}")
     if (( ${#pending[@]} == 0 )); then return 0; fi
+    retry=$((retry + 1))
   done
   return 1
 }
@@ -70,7 +97,7 @@ if [[ "$mode" == all || "$mode" == pinned ]]; then
   for file in "${V41_CDN_FILES[@]}"; do
     confirmed=0
     for delay in 0 5 12; do
-      if (( delay )); then sleep "$delay"; fi
+      if (( delay )); then sleep_for "$delay"; fi
       if probe "$raw/$file" "$file" "$tmp/pinned-$file"; then
         confirmed=1
         break
@@ -86,6 +113,7 @@ if [[ "$mode" == all || "$mode" == pinned ]]; then
 fi
 
 pending=("${V41_CDN_FILES[@]}")
+declare -A last_kind=() hard_error=()
 if [[ "$mode" == public-targeted ]]; then
   if verify_pending "$cdn" public 0; then
     exit 0
@@ -133,6 +161,33 @@ else
   delays=(0 5 15 30 60 120)
 fi
 if ! verify_pending "$cdn" public "${delays[@]}"; then
+  # A branch alias can lag even while the immutable package version is sound.
+  # Treat only all-HTTP-200 stale aliases as this soft, recoverable case.
+  immutable_ok=1
+  for file in "${pending[@]}"; do
+    if [[ "${last_kind[$file]:-}" != mismatch || "${hard_error[$file]:-}" == 1 ]]; then
+      immutable_ok=0
+      break
+    fi
+    confirmed=0
+    for delay in 0 5 15; do
+      if (( delay )); then sleep_for "$delay"; fi
+      if probe "https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@$CDN_SHA/$file" \
+          "$file" "$tmp/immutable-$file"; then
+        confirmed=1
+        break
+      fi
+    done
+    if (( ! confirmed )); then immutable_ok=0; fi
+  done
+  if (( immutable_ok )); then
+    echo "::warning::jsDelivr @cdn alias is stale; immutable CDN commit $CDN_SHA serves the expected bytes."
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+      printf 'Warning: jsDelivr @cdn alias is lagging; immutable commit `%s` serves the expected bytes for: %s.\n' \
+        "$CDN_SHA" "${pending[*]}" >> "$GITHUB_STEP_SUMMARY"
+    fi
+    exit 0
+  fi
   for file in "${pending[@]}"; do
     echo "::warning::jsDelivr bytes not confirmed: $file. Use GitHub Release."
   done
