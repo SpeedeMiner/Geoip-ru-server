@@ -382,6 +382,9 @@ func TestManagedPRPublish_AdmissionSynchronizesDifferentRegistryHeaders(t *testi
 	if bytes.Equal(read(tsvPath), read(companyTXT)) {
 		t.Fatal("fixture must have different registry headers")
 	}
+	if err := os.Remove(companyTXT); err != nil {
+		t.Fatal(err)
+	}
 
 	now := time.Date(2026, 12, 15, 11, 0, 0, 0, time.UTC)
 	workDir := t.TempDir()
@@ -409,6 +412,9 @@ func TestManagedPRPublish_AdmissionSynchronizesDifferentRegistryHeaders(t *testi
 	updated, ok := plan["updated_contents"].(map[string]any)
 	if !ok {
 		t.Fatalf("updated_contents has type %T", plan["updated_contents"])
+	}
+	if updated[companyPlanFile] != updated[companyTXTPlanFile] {
+		t.Fatal("planner did not derive the root mirror from the canonical TSV")
 	}
 	// Reproduce a stale plan created while the TSV and TXT had different
 	// headers. The publisher must normalize both targets from the canonical TSV.

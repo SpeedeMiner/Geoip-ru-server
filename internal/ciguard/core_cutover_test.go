@@ -59,7 +59,7 @@ func TestCoreCutoverEventProfiles(t *testing.T) {
 }
 
 func TestPublicReachabilityReviewTriggers(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", "v42-public-reachability-review.yml"))
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "archive", "v42", "workflows", "v42-public-reachability-review.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

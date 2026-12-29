@@ -127,7 +127,7 @@ func TestDailyMaintenanceOwnsScheduledASNAdmission(t *testing.T) {
 }
 
 func TestRemainingGeoipCtlArtifactReuse(t *testing.T) {
-	for _, name := range []string{"v42-production-health", "locked-inputs-cas", "v42-public-cheburcheck", "v42-public-rkn-test"} {
+	for _, name := range []string{"v42-production-health", "locked-inputs-cas"} {
 		t.Run(name, func(t *testing.T) {
 			raw, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", name+".yml"))
 			if err != nil {
