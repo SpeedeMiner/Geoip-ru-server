@@ -267,11 +267,20 @@ func TestDependabotAutomergeWorkflowIsHardened(t *testing.T) {
 	}
 	src := string(raw)
 	for _, want := range []string{
-		"pull_request_target:",
-		"branches: [main]",
-		"types: [opened, synchronize, reopened]",
+		"workflow_run:",
+		"workflows: [\"GeoIP v41 workflow syntax and source lint\"]",
+		"types: [completed]",
 		"permissions: {contents: read}",
-		"github.event.pull_request.user.login == 'dependabot[bot]'",
+		"github.event.workflow_run.conclusion == 'success'",
+		"github.event.workflow_run.actor.login == 'dependabot[bot]'",
+		"github.event.workflow_run.event == 'pull_request'",
+		"github.event.workflow_run.head_sha",
+		"pulls?state=open&base=main&per_page=100",
+		"jq -r -n --arg sha \"$EVENT_HEAD_SHA\"",
+		".head.sha == $sha and .user.login == \"dependabot[bot]\"",
+		"pull_request_target:",
+		"jq -r '.user.login'",
+		"jq -r '.head.sha'",
 		"--match-head-commit",
 		"sed '/<details>/,/<\\/details>/d'",
 		"bump_re=",
@@ -280,6 +289,12 @@ func TestDependabotAutomergeWorkflowIsHardened(t *testing.T) {
 		"::notice::Major update requires manual review; skipping auto-merge",
 		"gh pr merge --repo \"$REPOSITORY\" --auto --squash \"$PR_NUMBER\" --match-head-commit \"$EVENT_HEAD_SHA\"",
 	} {
+		if want == "pull_request_target:" {
+			if strings.Contains(src, want) {
+				t.Errorf("workflow must not use %q", want)
+			}
+			continue
+		}
 		if !strings.Contains(src, want) {
 			t.Errorf("workflow missing required marker %q", want)
 		}
