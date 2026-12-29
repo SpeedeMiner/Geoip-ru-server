@@ -23,6 +23,38 @@ func qualityDoc(s string) map[string]any {
 	return m
 }
 
+func TestBlockedAuthorizationQualityFinding(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	write := func(value any) {
+		t.Helper()
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(map[string]any{
+		"admission_batches": map[string]any{"admit-1": map[string]any{"batch_id": "admit-1", "asns": []any{64501, 64502}, "status": "BLOCKED_AUTHORIZATION", "reason": "token_expired"}},
+		"candidates":        map[string]any{"64503": map[string]any{"lifecycle_status": "BLOCKED_AUTHORIZATION", "reason": "token_invalid"}},
+	})
+	findings, err := blockedAuthorizationFinding(path, "research", false)
+	if err != nil || len(findings) != 1 || findings[0].Category != "Automation Auth" || !strings.Contains(findings[0].Detail, "batch_id=admit-1 count=2 reason=token_expired") || !strings.Contains(findings[0].Detail, "candidate=64503 count=1 reason=token_invalid") {
+		t.Fatalf("findings=%+v err=%v", findings, err)
+	}
+	write(map[string]any{"admission_batches": map[string]any{"admit-1": map[string]any{"status": "PR_CREATED"}}})
+	findings, err = blockedAuthorizationFinding(path, "research", false)
+	if err != nil || len(findings) != 0 {
+		t.Fatalf("cleared findings=%+v err=%v", findings, err)
+	}
+	findings, err = blockedAuthorizationFinding(filepath.Join(dir, "absent.json"), "maintenance", true)
+	if err != nil || len(findings) != 0 {
+		t.Fatalf("optional missing findings=%+v err=%v", findings, err)
+	}
+}
+
 func TestPositiveDiscoveryQualityAlerts(t *testing.T) {
 	dir := t.TempDir()
 	dataDir := filepath.Join("..", "..", "..", ".github", "data")
