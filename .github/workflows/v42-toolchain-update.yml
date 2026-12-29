@@ -106,7 +106,7 @@ jobs:
             ' "$installer" > "$RUNNER_TEMP/install_v41_rule_compilers.sh"
             mv "$RUNNER_TEMP/install_v41_rule_compilers.sh" "$installer"
             if [[ "$tool" == mihomo ]]; then
-              sed -i -E "s/^(  printf '%s\\\\n' ')[0-9a-f]{64}(')$/\\1$bin_digest\\2/" "$installer"
+              sed -i -E "/^v41_mihomo_bin_sha256\\(\\) \\{/,/^}/ s/[0-9a-f]{64}/$bin_digest/" "$installer"
             fi
             if [[ "$tool" == go-sdk ]]; then
               sed -i -E "s/^go [0-9]+\.[0-9]+\.[0-9]+$/go $version/" go.mod
