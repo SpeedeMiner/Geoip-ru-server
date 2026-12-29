@@ -39,23 +39,47 @@ jobs:
             exit 1
           fi
 
-          if grep -Eiq '(^|[^[:alpha:]])major([^[:alpha:]]|$)|semver-major' <<<"${title} ${body}"; then
-            echo "Major updates require manual review" >&2
-            exit 1
+          summary_body="$(sed '/<details>/,/<\/details>/d' <<<"$body")"
+          pair_lines=""
+          bump_re='from[[:space:]]+v?([0-9]+(\.[0-9]+){0,2})[[:space:]]+to[[:space:]]+v?([0-9]+(\.[0-9]+){0,2})'
+          if [[ "$title" =~ $bump_re ]]; then
+            pair_lines="${BASH_REMATCH[1]} ${BASH_REMATCH[3]}"
           fi
-          semver_update=false
-          if grep -Eiq 'version-update:semver-(patch|minor)' <<<"$body"; then
-            semver_update=true
-          elif jq -e --arg title "$title" '
-            try (
-              $title
-              | capture("(?i)from v?(?<from>[0-9]+(\\.[0-9]+){0,2}) to v?(?<to>[0-9]+(\\.[0-9]+){0,2})")
-              | (.from | split(".")[0]) == (.to | split(".")[0])
-            ) catch false
-          ' >/dev/null; then
-            semver_update=true
+          while IFS='|' read -r _ _ from to _; do
+            from="$(xargs <<<"$from")"
+            to="$(xargs <<<"$to")"
+            if [[ "$from" =~ ^v?([0-9]+)(\.[0-9]+){0,2}$ && "$to" =~ ^v?([0-9]+)(\.[0-9]+){0,2}$ ]]; then
+              pair_lines+=$'\n'"${from#v} ${to#v}"
+            fi
+          done < <(grep -F '|' <<<"$summary_body" || true)
+
+          has_major_marker=false
+          if grep -Eiq 'version-update:semver-major' <<<"$summary_body"; then
+            has_major_marker=true
           fi
-          if [[ "$semver_update" != true ]]; then
+          has_safe_marker=false
+          if grep -Eiq 'version-update:semver-(patch|minor)' <<<"$summary_body"; then
+            has_safe_marker=true
+          fi
+
+          has_pairs=false
+          if [[ -n "$pair_lines" ]]; then
+            has_pairs=true
+            while read -r from to; do
+              [[ -n "$from" && -n "$to" ]] || continue
+              from_major="${from%%.*}"
+              to_major="${to%%.*}"
+              if [[ "$from_major" != "$to_major" ]]; then
+                echo "::notice::Major update requires manual review; skipping auto-merge"
+                exit 0
+              fi
+            done <<<"$pair_lines"
+          fi
+          if [[ "$has_major_marker" == true ]]; then
+            echo "::notice::Major update requires manual review; skipping auto-merge"
+            exit 0
+          fi
+          if [[ "$has_pairs" != true && "$has_safe_marker" != true ]]; then
             echo "Dependabot metadata does not identify a patch or minor update" >&2
             exit 1
           fi
@@ -69,4 +93,4 @@ jobs:
             exit 1
           fi
 
-          gh pr merge --auto --squash "$PR_NUMBER" --match-head-commit "$EVENT_HEAD_SHA"
+          gh pr merge --repo "$REPOSITORY" --auto --squash "$PR_NUMBER" --match-head-commit "$EVENT_HEAD_SHA"

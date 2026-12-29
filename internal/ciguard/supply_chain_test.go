@@ -276,9 +276,20 @@ func TestDependabotAutomergeWorkflowIsHardened(t *testing.T) {
 		"permissions: {contents: read}",
 		"github.event.pull_request.user.login == 'dependabot[bot]'",
 		"--match-head-commit",
+		"sed '/<details>/,/<\\/details>/d'",
+		"bump_re=",
+		"from_major=\"${from%%.*}\"",
+		"version-update:semver-(patch|minor)",
+		"::notice::Major update requires manual review; skipping auto-merge",
+		"gh pr merge --repo \"$REPOSITORY\" --auto --squash \"$PR_NUMBER\" --match-head-commit \"$EVENT_HEAD_SHA\"",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("workflow missing required marker %q", want)
+		}
+	}
+	for _, line := range strings.Split(src, "\n") {
+		if strings.Contains(line, "jq ") && strings.Contains(line, "--arg") && !strings.Contains(line, " -n ") {
+			t.Errorf("jq call using --arg without stdin must use -n: %q", line)
 		}
 	}
 	if strings.Contains(src, "uses: actions/checkout") || strings.Contains(src, "git checkout") || strings.Contains(src, "checkout@") {
@@ -291,7 +302,7 @@ func TestDependabotAutomergeWorkflowIsHardened(t *testing.T) {
 	if len(wf.Permissions) != 1 || wf.Permissions["contents"] != "read" {
 		t.Fatalf("workflow top-level permissions must be contents: read, got %v", wf.Permissions)
 	}
-	if !strings.Contains(src, "gh pr merge --auto --squash") {
+	if !strings.Contains(src, "gh pr merge --repo \"$REPOSITORY\" --auto --squash") {
 		t.Fatal("workflow must enable squash auto-merge with gh")
 	}
 }
