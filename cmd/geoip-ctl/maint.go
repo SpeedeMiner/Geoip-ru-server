@@ -377,6 +377,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		apply := fs.Bool("apply", false, "write only renewals that pass origin and registration checks")
 		datPath := fs.String("dat", "", "optional geoip_RU.dat used to verify routing fixtures")
 		verifyRKNSnapshot := fs.Bool("verify-rkn-snapshot", false, "compare reviewed RKN IP records with the live registry snapshot")
+		renewRKNChecked := fs.Bool("renew-rkn-checked", false, "renew CHECKED_ON for old records still present in the verified RKN snapshot")
+		renewAcknowledgements := fs.Bool("renew-acknowledgements", false, "renew expiring acknowledgements only when their live evidence still matches")
 		rknSnapshotURL := fs.String("rkn-snapshot-url", "https://registry.ctreserve.de/api/v3/snapshot/", "RKN snapshot URL")
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
 			return exitIOError
@@ -384,6 +386,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		report, err := maint.RunReviewAfterVerification(context.Background(), maint.ReviewAfterOptions{
 			DataDir: *dataDir, WithinDays: *withinDays, ExtendDays: *extendDays, Apply: *apply, DATPath: *datPath,
 			VerifyRKNSnapshot: *verifyRKNSnapshot, RKNSnapshotURL: *rknSnapshotURL,
+			RenewRKNChecked: *renewRKNChecked, RenewAcknowledgements: *renewAcknowledgements,
 		})
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)

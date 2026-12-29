@@ -212,6 +212,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/v42-maint-out/review-after"
           /tmp/geoip-ctl maint verify-review-dates --data-dir .github/data \
             --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" --within-days 14 --extend-days 90 --apply=false --verify-rkn-snapshot \
+            --renew-rkn-checked --renew-acknowledgements \
             > "$RUNNER_TEMP/v42-maint-out/review-after/report.json"
           renewable="$(jq -er '.renewable' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")"
           manual="$(jq -er '.needs_manual_review' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")"
@@ -518,17 +519,38 @@ jobs:
             git checkout -B "$branch" origin/main
           fi
           /tmp/geoip-ctl maint verify-review-dates --data-dir .github/data \
-            --dat "$RUNNER_TEMP/review-after/geoip_RU.dat" --within-days 14 --extend-days 90 --apply=true \
+            --dat "$RUNNER_TEMP/review-after/geoip_RU.dat" --within-days 14 --extend-days 90 --apply=true --verify-rkn-snapshot \
+            --renew-rkn-checked --renew-acknowledgements \
             > "$RUNNER_TEMP/review-after/applied-report.json"
           if git diff --quiet; then
             echo "No review-after rows changed; no PR update needed." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          check_date_only() {
+            local file="$1" column="$2"
+            git diff --unified=0 -- "$file" | awk -v date_col="$column" '
+              /^--- / || /^\+\+\+ / || /^diff --git / || /^index / || /^@@/ { next }
+              /^-/ { old=substr($0,2); next }
+              /^\+/ {
+                if (old == "") exit 1
+                new=substr($0,2); old_n=split(old,a,"\t"); new_n=split(new,b,"\t")
+                if (old_n != new_n || date_col > old_n || a[date_col] !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ || b[date_col] !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) exit 1
+                for (i=1; i<=old_n; i++) if (i != date_col && a[i] != b[i]) exit 1
+                old=""; changed=1
+              }
+              END { if (old != "" || !changed) exit 1 }
+            '
+          }
+          check_date_only .github/data/v41-reviewed-rkn-ip-records.tsv 3
+          check_date_only .github/audits/rpki-invalid-acknowledgements.tsv 5
+          check_date_only .github/audits/ru-blocked-fp-acknowledgements.tsv 5
           git diff --check
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .github/data/v41-reviewed-operator-prefixes.tsv .github/data/v41-static-overrides.tsv \
-            .github/data/v41-coverage-candidates.tsv .github/data/v41-routing-fixtures.tsv
+            .github/data/v41-coverage-candidates.tsv .github/data/v41-routing-fixtures.tsv \
+            .github/data/v41-reviewed-rkn-ip-records.tsv .github/audits/rpki-invalid-acknowledgements.tsv \
+            .github/audits/ru-blocked-fp-acknowledgements.tsv
           git commit -m "chore(maint): renew verified review-after dates"
           gh auth setup-git
           git push origin "$branch"

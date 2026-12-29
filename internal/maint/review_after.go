@@ -30,16 +30,18 @@ type ReviewAfterSnapshotFetcher func(context.Context, string) (io.ReadCloser, er
 const defaultReviewAfterSnapshotURL = "https://registry.ctreserve.de/api/v3/snapshot/"
 
 type ReviewAfterOptions struct {
-	DataDir            string
-	WithinDays         int
-	ExtendDays         int
-	Apply              bool
-	AsOf               time.Time
-	Fetcher            ReviewAfterFetcher
-	VerifyRKNSnapshot  bool
-	RKNSnapshotURL     string
-	RKNSnapshotFetcher ReviewAfterSnapshotFetcher
-	DATPath            string
+	DataDir               string
+	WithinDays            int
+	ExtendDays            int
+	Apply                 bool
+	AsOf                  time.Time
+	Fetcher               ReviewAfterFetcher
+	VerifyRKNSnapshot     bool
+	RenewRKNChecked       bool
+	RenewAcknowledgements bool
+	RKNSnapshotURL        string
+	RKNSnapshotFetcher    ReviewAfterSnapshotFetcher
+	DATPath               string
 }
 
 type ReviewAfterEntry struct {
@@ -144,6 +146,9 @@ func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (R
 		if _, ok := datSpaces["PRIVATE"]; !ok {
 			return ReviewAfterReport{}, fmt.Errorf("routing DAT lacks PRIVATE category")
 		}
+	}
+	if opts.RenewRKNChecked && !opts.VerifyRKNSnapshot {
+		return ReviewAfterReport{}, fmt.Errorf("--renew-rkn-checked requires --verify-rkn-snapshot")
 	}
 	report := ReviewAfterReport{AsOf: opts.AsOf.UTC().Format(time.RFC3339), WithinDays: opts.WithinDays, ExtendDays: opts.ExtendDays, Apply: opts.Apply}
 	report.ExpiringAcknowledgements, err = FindExpiringAcknowledgements(opts.DataDir, opts.AsOf, 14)
@@ -252,6 +257,25 @@ func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (R
 			}
 		}
 	}
+	if opts.RenewRKNChecked && report.RKN.SnapshotChecked && report.RKN.SnapshotError == "" {
+		if err := renewRKNCheckedDates(filepath.Join(opts.DataDir, "v41-reviewed-rkn-ip-records.tsv"), opts.AsOf, &report); err != nil {
+			return report, err
+		}
+	}
+	if opts.RenewAcknowledgements {
+		ackEntries, ackErr := verifyAcknowledgements(ctx, opts, datSpaces)
+		if ackErr != nil {
+			return report, ackErr
+		}
+		for _, entry := range ackEntries {
+			report.Entries = append(report.Entries, entry)
+			if entry.Status == "RENEWABLE" {
+				report.Renewable++
+			} else {
+				report.NeedsManualReview++
+			}
+		}
+	}
 	sort.Slice(report.Entries, func(i, j int) bool {
 		if report.Entries[i].File != report.Entries[j].File {
 			return report.Entries[i].File < report.Entries[j].File
@@ -325,6 +349,217 @@ func FindExpiringAcknowledgements(dataDir string, asOf time.Time, withinDays int
 		return out[i].Row < out[j].Row
 	})
 	return out, nil
+}
+
+func renewRKNCheckedDates(path string, asOf time.Time, report *ReviewAfterReport) error {
+	rows, header, err := readReviewAfterTSV(path)
+	if err != nil {
+		return err
+	}
+	idx := reviewAfterHeaderIndex(header)
+	cidrCol, cidrOK := idx["CIDR"]
+	dateCol, dateOK := idx["CHECKED_ON"]
+	if !cidrOK || !dateOK {
+		return fmt.Errorf("RKN table missing CIDR or CHECKED_ON column")
+	}
+	unblocked := map[string]bool{}
+	for _, p := range report.RKN.UnblockedCandidates {
+		unblocked[p] = true
+	}
+	changed := false
+	for i, row := range rows {
+		p, parseErr := netip.ParsePrefix(strings.TrimSpace(row[cidrCol]))
+		if parseErr != nil {
+			return fmt.Errorf("RKN row %d invalid CIDR", i+2)
+		}
+		if unblocked[p.Masked().String()] {
+			continue
+		}
+		checked, parseErr := time.Parse(time.DateOnly, row[dateCol])
+		if parseErr != nil {
+			return fmt.Errorf("RKN row %d invalid CHECKED_ON", i+2)
+		}
+		if !checked.Before(asOf.UTC().AddDate(0, 0, -30)) {
+			continue
+		}
+		old := row[dateCol]
+		row[dateCol] = asOf.UTC().Format(time.DateOnly)
+		rows[i] = row
+		changed = true
+		report.Renewable++
+		report.Entries = append(report.Entries, ReviewAfterEntry{File: "v41-reviewed-rkn-ip-records.tsv", Row: i + 2, Prefix: p.Masked().String(), ReviewAfter: old, Status: "RENEWABLE", ProposedReviewAfter: row[dateCol], Reason: "present in fresh RKN snapshot (still_blocked)"})
+	}
+	if changed && report.Apply {
+		return writeReviewAfterTSV(path, header, rows)
+	}
+	return nil
+}
+
+func verifyAcknowledgements(ctx context.Context, opts ReviewAfterOptions, datSpaces map[string]ipset.Space) ([]ReviewAfterEntry, error) {
+	auditDir := filepath.Join(filepath.Dir(opts.DataDir), "audits")
+	operatorRows, operatorHeader, err := readReviewAfterTSV(filepath.Join(opts.DataDir, "v41-reviewed-operator-prefixes.tsv"))
+	if err != nil {
+		return nil, err
+	}
+	operatorIdx := reviewAfterHeaderIndex(operatorHeader)
+	operatorSet := map[string]bool{}
+	for _, row := range operatorRows {
+		operatorSet[row[operatorIdx["prefix"]]+"|"+normalizeReviewASN(row[operatorIdx["origin_asn"]])] = true
+	}
+	paths := []string{"rpki-invalid-acknowledgements.tsv", "ru-blocked-fp-acknowledgements.tsv"}
+	var entries []ReviewAfterEntry
+	for _, name := range paths {
+		path := filepath.Join(auditDir, name)
+		rows, header, err := readReviewAfterTSV(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
+		}
+		idx := reviewAfterHeaderIndex(header)
+		changed := false
+		for i, row := range rows {
+			dateCol := idx["EXPIRES_ON"]
+			expires, err := time.Parse(time.DateOnly, row[dateCol])
+			if err != nil {
+				return nil, fmt.Errorf("%s row %d invalid EXPIRES_ON", name, i+2)
+			}
+			if expires.After(opts.AsOf.UTC().AddDate(0, 0, opts.WithinDays)) {
+				continue
+			}
+			entry := ReviewAfterEntry{File: name, Row: i + 2, ReviewAfter: row[dateCol], Status: "NEEDS_MANUAL_REVIEW"}
+			var reason string
+			if name == "ru-blocked-fp-acknowledgements.tsv" {
+				prefix := row[idx["PREFIX"]]
+				entry.Prefix = prefix
+				if datSpaces == nil {
+					reason = "published DAT is unavailable"
+				} else if !operatorSet[prefix+"|"+normalizeReviewASN(row[idx["ORIGIN_ASN"]])] {
+					reason = "PREFIX and ORIGIN_ASN no longer match reviewed operator registry"
+				} else if !reviewAfterDATCovers(datSpaces, prefix) {
+					reason = "published DAT does not cover PREFIX"
+				} else {
+					entry.Status = "RENEWABLE"
+				}
+			} else {
+				prefix := row[idx["PREFIX"]]
+				entry.Prefix = prefix
+				ok, why := verifyRPKIAcknowledgement(ctx, opts.Fetcher, prefix, row[idx["ORIGIN_ASN"]], row[idx["ROA_ASN"]])
+				if ok {
+					entry.Status = "RENEWABLE"
+				} else {
+					reason = why
+				}
+			}
+			if entry.Status == "RENEWABLE" {
+				newDate := opts.AsOf.UTC().AddDate(0, 0, 180).Format(time.DateOnly)
+				entry.ProposedReviewAfter = newDate
+				if opts.Apply {
+					row[dateCol] = newDate
+					rows[i] = row
+					changed = true
+				}
+			} else {
+				entry.Reason = reason
+			}
+			entries = append(entries, entry)
+		}
+		if opts.Apply && changed {
+			for _, e := range entries {
+				if e.File == name && e.Status == "RENEWABLE" {
+					rows[e.Row-2][idx["EXPIRES_ON"]] = e.ProposedReviewAfter
+				}
+			}
+			if err := writeReviewAfterTSV(path, header, rows); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return entries, nil
+}
+
+func normalizeReviewASN(raw string) string {
+	return strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(raw)), "AS")
+}
+
+func reviewAfterDATCovers(spaces map[string]ipset.Space, raw string) bool {
+	p, err := netip.ParsePrefix(raw)
+	if err != nil || p != p.Masked() {
+		return false
+	}
+	for _, category := range []string{"RU", "PRIVATE"} {
+		for _, block := range spaces[category].ToCIDRs() {
+			if block.Addr().Is4() == p.Addr().Is4() && block.Bits() <= p.Bits() && block.Contains(p.Addr()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func verifyRPKIAcknowledgement(ctx context.Context, fetch ReviewAfterFetcher, rawPrefix, rawOrigin, rawROA string) (bool, string) {
+	p, err := netip.ParsePrefix(rawPrefix)
+	if err != nil || p != p.Masked() {
+		return false, "invalid PREFIX"
+	}
+	origin, err := strconv.ParseUint(normalizeReviewASN(rawOrigin), 10, 32)
+	if err != nil || origin == 0 {
+		return false, "invalid ORIGIN_ASN"
+	}
+	roa, err := strconv.ParseUint(normalizeReviewASN(rawROA), 10, 32)
+	if err != nil || roa == 0 {
+		return false, "invalid ROA_ASN"
+	}
+	resource := p.String()
+	endpoint := "https://stat.ripe.net/data/prefix-overview/data.json?resource=" + url.QueryEscape(resource)
+	b, err := reviewAfterFetchRetry(ctx, fetch, endpoint)
+	if err != nil {
+		return false, "RIPEstat unavailable: " + err.Error()
+	}
+	var overview struct {
+		Status string `json:"status"`
+		Data   struct {
+			Resource string `json:"resource"`
+			ASNs     []struct {
+				ASN uint32 `json:"asn"`
+			} `json:"asns"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(b, &overview) != nil || overview.Status != "ok" || overview.Data.Resource != resource || len(overview.Data.ASNs) != 1 || overview.Data.ASNs[0].ASN != uint32(origin) {
+		return false, "RIPEstat origin changed or response invalid"
+	}
+	endpoint = "https://stat.ripe.net/data/rpki-validation/data.json?resource=" + strconv.FormatUint(origin, 10) + "&prefix=" + url.QueryEscape(resource)
+	b, err = reviewAfterFetchRetry(ctx, fetch, endpoint)
+	if err != nil {
+		return false, "RIPEstat RPKI validation unavailable: " + err.Error()
+	}
+	var validation struct {
+		Status string `json:"status"`
+		Data   struct {
+			Status string `json:"status"`
+			Prefix string `json:"prefix"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(b, &validation) != nil || validation.Status != "ok" || validation.Data.Status != "invalid_asn" || validation.Data.Prefix != resource {
+		return false, "RIPEstat no longer confirms conflicting invalid ROA"
+	}
+	endpoint = "https://stat.ripe.net/data/rpki-validation/data.json?resource=" + strconv.FormatUint(roa, 10) + "&prefix=" + url.QueryEscape(resource)
+	b, err = reviewAfterFetchRetry(ctx, fetch, endpoint)
+	if err != nil {
+		return false, "RIPEstat ROA ASN validation unavailable: " + err.Error()
+	}
+	var roaValidation struct {
+		Status string `json:"status"`
+		Data   struct {
+			Status string `json:"status"`
+			Prefix string `json:"prefix"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(b, &roaValidation) != nil || roaValidation.Status != "ok" || roaValidation.Data.Status != "valid" || roaValidation.Data.Prefix != resource {
+		return false, "specified ROA ASN no longer authorizes PREFIX"
+	}
+	return true, ""
 }
 
 func reviewAfterSnapshotHTTPFetcher(client *http.Client) ReviewAfterSnapshotFetcher {
