@@ -43,7 +43,6 @@ var (
 		"v42-production-health.yml/persist-health-state":   {"contents": "write"},
 		"v42-quality-audit.yml/persist-quality-state":      {"contents": "write"},
 		"v42-quality-audit.yml/alert-quality":              {"contents": "read", "issues": "write"},
-		"v42-toolchain-update.yml/check-and-pr":            {"contents": "write", "pull-requests": "write"},
 	}
 
 	sha1HexRe        = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -704,7 +703,7 @@ func TestV42ToolchainUpdateWorkflowBoundary(t *testing.T) {
 	if !slices.Equal(wf.Triggers, []string{"schedule", "workflow_dispatch"}) ||
 		wf.Concurrency["group"] != "v42-toolchain-update" || wf.Concurrency["cancel-in-progress"] != false ||
 		wf.Jobs["check-and-pr"].If != "github.ref == 'refs/heads/main'" ||
-		!maps.Equal(wf.Jobs["check-and-pr"].Permissions, map[string]string{"contents": "write", "pull-requests": "write"}) {
+		!maps.Equal(wf.Jobs["check-and-pr"].Permissions, map[string]string{"contents": "read"}) {
 		t.Fatalf("unexpected toolchain updater boundary: triggers=%v concurrency=%v job=%+v", wf.Triggers, wf.Concurrency, wf.Jobs["check-and-pr"])
 	}
 	for _, want := range []string{
@@ -722,6 +721,48 @@ func TestV42ToolchainUpdateWorkflowBoundary(t *testing.T) {
 		if strings.Contains(src, forbidden) {
 			t.Errorf("workflow must not contain out-of-scope marker %q", forbidden)
 		}
+	}
+}
+
+func TestV42ToolchainUpdateCurrentVersions(t *testing.T) {
+	root := repoRoot(t)
+	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "v42-toolchain-update.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(workflow)
+	start := strings.Index(src, "          current_version() {")
+	if start < 0 {
+		t.Fatal("workflow current_version function not found")
+	}
+	end := strings.Index(src[start:], "\n          }")
+	if end < 0 {
+		t.Fatal("workflow current_version function is not terminated")
+	}
+	function := src[start : start+end+len("\n          }")]
+	lines := strings.Split(function, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimPrefix(lines[i], "          ")
+	}
+	installer := filepath.Join(root, ".github", "scripts", "install_v41_rule_compilers.sh")
+	code := "installer=\"$1\"\n" + strings.Join(lines, "\n") + `
+for tool in sing-box mihomo xray go-sdk; do
+  old="$(current_version "$tool")"
+  [[ -n "$old" && "$old" != *$'\n'* && "$old" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+    printf '%s: invalid current version (%q)\n' "$tool" "$old" >&2
+    exit 1
+  }
+  printf '%s=%s\n' "$tool" "$old"
+done
+`
+	cmd := exec.Command("bash", "-c", code, "bash", installer)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("current_version against installer: %v, %s", err, out)
+	}
+	want := "sing-box=1.14.9\nmihomo=1.19.35\nxray=26.7.28\ngo-sdk=1.26.12\n"
+	if string(out) != want {
+		t.Fatalf("unexpected current versions:\n%s\nwant:\n%s", out, want)
 	}
 }
 

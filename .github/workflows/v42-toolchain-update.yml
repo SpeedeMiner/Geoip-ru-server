@@ -23,8 +23,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,7 +52,7 @@ jobs:
           current_version() {
             case "$1" in
               go-sdk) sed -nE "s#.*actions/go-versions/releases/download/([^/]+)/go-([^/]+)-linux-x64.tar.gz.*#\2#p" "$installer" ;;
-              sing-box|mihomo|xray) sed -nE "s#.*releases/download/([^/]+)/.*#\1#p" "$installer" | sed 's/^v//' ;;
+              sing-box|mihomo|xray) sed -nE "s#^[[:space:]]*${1}\)[[:space:]]+v41_fetch_compiler '[^']*/releases/download/([^/]+)/.*#\1#p" "$installer" | sed 's/^v//' ;;
             esac
           }
           current_digest() {
@@ -79,7 +78,7 @@ jobs:
             version="${tag#v}"
             old="$(current_version "$tool")"
             old_digest="$(current_digest "$tool")"
-            [[ -n "$old" ]] || { echo "Could not read current $tool pin" >&2; exit 1; }
+            [[ -n "$old" && "$old" != *$'\n'* ]] || { echo "Could not read a single-line current $tool pin" >&2; exit 1; }
             [[ -n "$old_digest" ]] || { echo "Could not read current $tool digest" >&2; exit 1; }
             if [[ "$old" == "$version" && "$old_digest" == "${digest#sha256:}" ]]; then
               echo "$tool: already pinned to $version with the current SHA-256"
@@ -132,6 +131,7 @@ jobs:
           git switch --force-create "$branch"
           git add -- .github/scripts/install_v41_rule_compilers.sh go.mod
           git -c core.hooksPath=/dev/null commit -m 'ci: update pinned toolchains'
+          git fetch origin "$branch" >/dev/null 2>&1 || true
           git push --force-with-lease origin "HEAD:$branch"
           pr="$(gh pr list --repo "$REPOSITORY" --base main --head "$branch" --state open --json number --jq '.[0].number // empty')"
           if [[ -z "$pr" ]]; then
