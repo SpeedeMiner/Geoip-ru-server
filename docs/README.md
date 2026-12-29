@@ -22,7 +22,7 @@
 
 ## 4. Quality Audit и автономное сопровождение
 
-- [Автоматизация сопровождения и контроля качества](V42_QUALITY_AUTOMATION.md) — расписание workflows, постоянное состояние (`v42-maintenance-state`), бюджеты и retry, исследование и допуск ASN (`v42-asn-auto-admission.yml`, `geoip-ctl maint admission-pr`), lifecycle предупреждений, ежедневное сопровождение и corrective actions (`v42-daily-maintenance.yml`, `geoip-ctl maint actions`), автоматический пересмотр 10 реестров (`geoip-ctl maint review-schedule`), DNS/BGP Recall & Precision, Production Health (`v42-production-health.yml`) и ipset fuzzing. Реализация находится в [`internal/maint/`](../internal/maint/), аудит описан в [`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml).
+- [Автоматизация сопровождения и контроля качества](V42_QUALITY_AUTOMATION.md) — расписание workflows, постоянное состояние (`v42-maintenance-state`), бюджеты и retry, исследование и допуск ASN (`v42-daily-maintenance.yml`, `geoip-ctl maint admission-pr`), lifecycle предупреждений, ежедневное сопровождение и corrective actions (`v42-daily-maintenance.yml`, `geoip-ctl maint actions`), автоматический пересмотр 10 реестров (`geoip-ctl maint review-schedule`), DNS/BGP Recall & Precision, Production Health (`v42-production-health.yml`) и ipset fuzzing. Реализация находится в [`internal/maint/`](../internal/maint/), аудит описан в [`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml).
 
 ## 5. Клиентская настройка
 
